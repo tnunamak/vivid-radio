@@ -18,7 +18,9 @@ void main(){ float c=cos(place.x),s=sin(place.x); mat2 R=mat2(c,s,-s,c); vec3 p=
 export const SHELL_FRAG = `precision highp float;
 uniform vec3 uEye,uCandle,uKey; uniform float uCandleLight,uReach,uKeyLight,uOutLight,uThin,uHeart,uNight,uFar,uSlide,uCut,uRing,uRingLight,uWarm;
 varying vec3 vP,vN,vInfo,vLamp; varying vec4 vRoom; varying float vHalf;
-${HER}vec3 film(float t){ vec3 c=.5+.5*cos(6.2832*(t+vec3(0.,.40,.66))); return mix(vec3(.68,.81,.84),vec3(1.02,1.,.98),c); }
+// .5+.5*cos(2 pi t), to one part in a hundred and much cheaper: the pearl asks for it a dozen times at every point
+${HER}vec3 swell(vec3 t){ vec3 x=abs(fract(t)*2.-1.); return x*x*(3.-2.*x); }
+vec3 film(float t){ return mix(vec3(.68,.81,.84),vec3(1.02,1.,.98),swell(t+vec3(0.,.40,.66))); }
 // From the sea: dusky, with the flames that a nautilus wears, and behind its wall, here and there, a light
 void outside(vec3 N,vec3 V,float seam){
  float i=vRoom.y,f=vInfo.z,g=i*6.2832,edge=1.-max(dot(N,V),0.); vec3 T=normalize(vec3(-vP.y,vP.x,0.)+1e-5); N=normalize(N+T*(.05*cos(g*3.+.7*sin(f*9.))+.035*cos(g*9.)));
@@ -29,10 +31,10 @@ void outside(vec3 N,vec3 V,float seam){
  c+=her(vP,N)*(skin*1.6+.05); gl_FragColor=vec4(c+vec3(1.,.90,.80)*seam*.9,1.); }
 void main(){
  // the nearer half draws back along the lines in which it has grown, from the mouth to the middle; where it has gone, the cut is to be seen
- float gone=vRoom.y-uCut; if(vHalf<0.?gone>0.:vInfo.x>1.5&&vInfo.x<2.6&&gone<0.)discard;
- float seam=vHalf<0.?exp(-gone*gone*900.)*(1.-smoothstep(3.,6.4,uCut))*.5:0.;
+ float gone=vRoom.y-uCut; if(vHalf<0.?gone>0.:vInfo.x>1.5&&vInfo.x<2.6&&gone<0.)discard; // the cut
+ float seam=vHalf<0.?exp(-gone*gone*900.)*(1.-smoothstep(3.,6.4,uCut))*.5*smoothstep(10.,22.,distance(uEye,vP)):0.; // next to us it goes by dark
  vec3 V=normalize(uEye-vP),N=normalize(vN); if(vInfo.x<.5&&gl_FrontFacing==(vHalf<0.)){ outside(-N,V,seam); return; } if(dot(N,V)<0.)N=-N;
- if(vInfo.x<.5){ vec3 T=normalize(vec3(-vP.y,vP.x,0.)+1e-5); float g=vRoom.y*6.2832+.35*sin(vInfo.z*9.); N=normalize(N+T*(.030*cos(g*9.)*(1.-.7*uFar)*(1.-.8*uWarm)+.045*cos(g*3.)*(1.-.5*uWarm)+.008*cos(g*23.)*(1.-uFar))); }
+ if(vInfo.x<.5){ vec3 T=normalize(vec3(-vP.y,vP.x,0.)+1e-5); vec3 g=swell((vRoom.y+.0557*sin(vInfo.z*9.))*vec3(9.,3.,23.))*2.-1.; N=normalize(N+T*(.030*g.x*(1.-.7*uFar)*(1.-.8*uWarm)+.045*g.y*(1.-.5*uWarm)+.008*g.z*(1.-uFar))); }
  float S=vRoom.x,kind=vInfo.x; bool back=kind<.5,sept=kind>.5&&kind<1.5,edge=kind>1.5&&kind<2.9,stair=kind>2.9;
  float shade=1.; if(back){ float f=vInfo.z; shade=mix(.6,1.,smoothstep(0.,.16,f))*mix(.5,1.,smoothstep(0.,.14,1.-f)); }
  if(stair)shade=mix(.55,1.,vInfo.y);
@@ -40,18 +42,21 @@ void main(){
  vec3 P[4],C[4]; float F[4],face=dot(N,V);
  P[0]=uCandle; C[0]=vec3(1.,.66,.38)*uCandleLight*1.5; F[0]=uReach;
  P[1]=vLamp; C[1]=(vec3(1.,.52,.19)*2.3*vRoom.z+vec3(1.,.72,.46)*1.3*vRoom.w); F[1]=.125*S;
- P[2]=vP+uKey*50.; C[2]=vec3(.60,.78,1.)*uKeyLight; F[2]=1e4;
+ C[2]=vec3(.60,.78,1.)*uKeyLight;
  P[3]=vec3(0.,0.,.6); C[3]=vec3(1.,.90,.74)*uHeart*.8; F[3]=1.5;
  vec3 ground=stair?vec3(.66,.62,.62):vec3(.74,.75,.82),sum=ground*vec3(.012,.018,.044)*(.5+uNight)*shade;
- for(int i=0;i<4;i++){ vec3 L=P[i]-vP; float d=length(L)+1e-4; L/=d; float x=d/F[i],a=1./(1.+x*x),nl=dot(N,L),h=max(dot(N,normalize(L+V)),0.); if(i==2)a=1.;
+ for(int i=0;i<4;i++){ vec3 L=uKey; float a=1.; if(i!=2){ L=P[i]-vP; float d=length(L)+1e-4,x=d/F[i]; L/=d; a=1./(1.+x*x); }
+  float nl=dot(N,L),h=max((nl+face)*inversesqrt(2.0001+2.*dot(L,V)),0.),h2=h*h,h4=h2*h2,h8=h4*h4,h16=h8*h8,h64=h16*h16; h64*=h64; // h: how near the mirror is, and its powers
   float dif=max(nl*.85+.15,0.),through=max(-nl*.7+.3,0.)*uThin*(sept?1.1:0.);
   vec3 hue=film((1.-h)*(i==0?7.:2.6)+(sept?2.*(1.-face)+.5*vInfo.z:1.1*(1.-face))+thick),pure=mix(C[i],vec3(.98,.96,.94)*dot(C[i],vec3(.3,.5,.2)),i==0?.72-.5*uWarm:.72); hue=hue*hue*hue; if(i==0)hue=mix(hue,vec3(.62),.55*uWarm);
-  float shine=i==0?calm*(1.-.55*uWarm):1.; sum+=shade*(C[i]*a*ground*mix(.55,1.,shine)*(dif*(i==2?.10:i==0?.34:.5)+through)+shine*pure*(i==2?(sept?.36:.34):sqrt(a)*a*1.2)*hue*pow(max(h,0.),i==2?9.:4.)*(stair?.1:1.)+shine*pure*a*pow(max(h,0.),90.)*.4*(stair||i==2?0.:1.)); }
+  float shine=i==0?calm*(1.-.55*uWarm):1.; sum+=shade*(C[i]*a*ground*mix(.55,1.,shine)*(dif*(i==2?.10:i==0?.34:.5)+through)+shine*pure*(i==2?(sept?.36:.34):sqrt(a)*a*1.2)*hue*(i==2?h8*h:h4)*(stair?.1:1.)+shine*pure*a*h64*h16*h8*h2*.4*(stair||i==2?0.:1.)); }
  sum*=1.+(edge?.25:.5)*vRoom.w;
- { vec3 hers=her(vP,N); sum+=hers*ground*shade*mix(.42,.25,uFar); if(!stair){ float r=length(uHerAt.xyz-vP)/max(uHerAt.w,.1),w=r*.55-uRing; sum+=film(r*.16-uRing*.35)*film(r*.16-uRing*.35)*uRingLight*exp(-w*w*1.3)*shade*(.25+.75*face)/(1.+r*.10); } }
+ { vec3 hers=her(vP,N); sum+=hers*ground*shade*mix(.42,.25,uFar); if(!stair&&uRingLight>0.){ float r=length(uHerAt.xyz-vP)/max(uHerAt.w,.1),w=r*.55-uRing; vec3 c=film(r*.16-uRing*.35); sum+=c*c*uRingLight*exp(-w*w*1.3)*shade*(.25+.75*face)/(1.+r*.10); } }
  if(edge)sum=sum*(.08+.92*smoothstep(.03,.34,max(uKeyLight,uOutLight*.6)))+vec3(.90,.93,1.)*film(.45*N.x+.4*N.y+.085*vRoom.y)*(.02+.85*max(uKeyLight,uOutLight*.36))*(.12+.95*max(dot(N,uKey),0.)); sum+=vec3(1.,.90,.80)*seam*.9;
  if(stair)sum=mix(sum,vec3(.50,.33,.17)*vRoom.z*(.62+.38*smoothstep(.0,.9,vInfo.y+step(3.3,kind))),uFar*.8);
  gl_FragColor=vec4(sum,1.); }`
+/** The same once it stands open and nothing of it has to be left out any more: without `discard` what lies behind a nearer wall is not lit for nothing. */
+export const OPEN_FRAG = SHELL_FRAG.replace(/ if[^\n]*discard; \/\/ the cut/, "")
 export const SKY_VERT = `varying vec2 v; void main(){ v=position.xy; gl_Position=vec4(position.xy,.9999,1.); }`
 export const SKY_FRAG = `precision highp float; varying vec2 v; uniform mat3 uRay; uniform vec3 uEye; uniform float uFar,uTime,uOpen;
 float hash(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
