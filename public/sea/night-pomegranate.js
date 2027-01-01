@@ -1,332 +1,360 @@
-// Inside a pomegranate as large as a cathedral: thousands of ruby seeds in
-// chambers of cream skin, a tiny lamp-walker on one wall, and on the release
-// the fruit breaks open on a golden evening where other fruits hang as moons.
-export const about = {name: "pomegranate", says: "inside a cathedral-sized pomegranate that breaks open on a golden evening"}
-const sat = x => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0)); const clamp = (x, a, b) => Math.max(a, Math.min(b, x))
-
-const COMMON = `
-uniform float uT, uOpen, uGather, uKick, uGlowAmt, uLampAmt;
-uniform vec3 uGlowPos, uLampPos, uCenter;
-float hash1(float n) { return fract(sin(n * 127.1) * 43758.5453); }
-vec3 rotAxis(vec3 p, vec3 ax, float a) {
-  float c = cos(a), s = sin(a);
-  return p * c + cross(ax, p) * s + ax * dot(ax, p) * (1. - c);
-}
-vec3 quatRot(vec4 q, vec3 p) { return p + 2. * cross(q.xyz, cross(q.xyz, p) + q.w * p); }
-`
-// Where a point of the fruit goes as the halves part: sideways from the crack,
-// a little back and up, more the higher it sits in the vault.
-const PART = `
-vec3 parted(vec3 p, float side) {
-  float lift = smoothstep(-24., 46., p.y);
-  p.x += side * uOpen * (5.5 + 4.5 * lift);
-  p.z -= uOpen * 3.0 * lift;
-  p.y += uOpen * 1.6 * lift;
-  return p;
-}
-`
+// Inside a pomegranate as large as a cathedral. The seeds are packed like a
+// honeycomb in curved rows that run together toward one warm light at the
+// crown; each is a lamp of wine-red flesh round a pale kernel, most of them
+// deep garnet. Thin cream skins divide the chambers, and somebody tiny walks
+// one skin's edge with a lamp, waking the seeds near them. On the release the
+// vault cracks from the top down, the halves part with weight, golden evening
+// floods along the rows like fire along a fuse, and hundreds of seeds come
+// loose and drift out past us into a blue-green dusk where other fruits hang
+// as moons. The lower middle stays dark garnet and calm behind her.
+import {COMMON, partedJS, addSeeds} from "./night-pomegranate-seeds.js"
+export const about = {name: "pomegranate", says: "inside a cathedral pomegranate that cracks open on a blue-green dusk"}
+const sat = x => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0))
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x))
+const lerp = (a, b, k) => a + (b - a) * k
+const sstep = (a, b, x) => { const k = clamp((x - a) / (b - a), 0, 1); return k * k * (3 - 2 * k) }
+const crackX = y => 2.2 * Math.sin((y - 6) * .055) + 1
 
 export function create({THREE, quality, random, seed, width, height}) {
-  const scene = new THREE.Scene(); const eye = new THREE.PerspectiveCamera(54, width / Math.max(1, height), .1, 900)
-  const detail = clamp(quality && Number.isFinite(quality.detail) ? quality.detail : .7, .35, 1); let s = (seed | 0) || 17
+  const scene = new THREE.Scene()
+  const eye = new THREE.PerspectiveCamera(57, width / Math.max(1, height), .1, 1400)
+  const detail = clamp(quality && Number.isFinite(quality.detail) ? quality.detail : .7, .45, 1)
+  let s0 = (seed | 0) || 17
   const rnd = typeof random === "function" ? random : () => {
-    s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t
+    s0 = s0 + 0x6D2B79F5 | 0; let t = Math.imul(s0 ^ s0 >>> 15, 1 | s0)
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t
     return ((t ^ t >>> 14) >>> 0) / 4294967296
-  }; const CENTER = new THREE.Vector3(0, 12, -30), R = 44; const resources = []; const u = {
-    uT: {value: 0}, uOpen: {value: 0}, uGather: {value: 0}, uKick: {value: 0},
-    uGlowAmt: {value: 1}, uLampAmt: {value: 1},
-    uGlowPos: {value: new THREE.Vector3(-18, 22, -58)},
-    uLampPos: {value: new THREE.Vector3(14, 6, -34)},
-    uCenter: {value: CENTER}, uSeed: {value: (seed % 997) * .037},
-  }; const mat = (vs, fs, opts) => {
-    const m = new THREE.ShaderMaterial(Object.assign({uniforms: u, vertexShader: vs, fragmentShader: fs, toneMapped: false}, opts || {}))
+  }
+  const C = new THREE.Vector3(0, 9, -26), R = 42
+  const AXIS = new THREE.Vector3(.16, .64, -.75).normalize()          // toward the crown light
+  const U = new THREE.Vector3().crossVectors(AXIS, new THREE.Vector3(0, 1, 0)).normalize()
+  const V = new THREE.Vector3().crossVectors(AXIS, U)
+  const resources = []
+  const u = {
+    uT: {value: 0}, uOpen: {value: 0}, uGather: {value: 0}, uBuild: {value: 0},
+    uKick: {value: 0}, uLevel: {value: 0}, uCrownAmt: {value: .6}, uLampAmt: {value: .9},
+    uFlood: {value: 0}, uFly: {value: 0}, uSeed: {value: (seed % 997) * .037},
+    uCrownPos: {value: C.clone().addScaledVector(AXIS, 52)},          // beyond the crown, shining through
+    uLampPos: {value: new THREE.Vector3(8, 23, -46)}, uCenter: {value: C},
+  }
+  const mat = (vs, fs, opts, extra) => {
+    const m = new THREE.ShaderMaterial(Object.assign(
+      {uniforms: extra ? Object.assign({}, u, extra) : u, vertexShader: vs, fragmentShader: fs, toneMapped: false}, opts || {}))
     resources.push(m); return m
-  }; const add = (geo, material, order) => {
-    const mesh = new THREE.Mesh(geo, material); mesh.frustumCulled = false; mesh.renderOrder = order || 0
+  }
+  const add = (geo, material, order) => {
+    const mesh = new THREE.Mesh(geo, material)
+    mesh.frustumCulled = false; mesh.renderOrder = order || 0
     scene.add(mesh); resources.push(geo); return mesh
   }
+  const FLAT_V = `varying vec3 vWorld; varying vec3 vNorm;
+    void main() { vec4 w = modelMatrix * vec4(position, 1.); vWorld = w.xyz;
+      vNorm = normalize(mat3(modelMatrix) * normal);
+      gl_Position = projectionMatrix * viewMatrix * w; }`
 
-  // ---- the far inside of the fruit, and through the crack, evening ----
+  // ---- far away: garnet dark of the closed fruit, then blue-green dusk ----
   add(new THREE.SphereGeometry(620, 36, 22), mat(
-    `varying vec3 vDir; void main() { vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`,
+    `varying vec3 vDir; void main() { vDir = position;
+       gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`,
     COMMON + `
     varying vec3 vDir;
     void main() {
       vec3 d = normalize(vDir);
-      float up = clamp(d.y, -1., 1.);
-      // Garnet dark of the closed fruit, warmer low behind the seeds.
-      vec3 col = mix(vec3(.030, .006, .010), vec3(.008, .003, .012), smoothstep(-.5, .8, up));
-      col += vec3(.10, .028, .010) * exp(-abs(d.y + .18) * 3.2) * (1. - uOpen * .55);
-      col += vec3(.05, .012, .020) * exp(-abs(d.x) * 2.4) * smoothstep(-.2, .7, up);
-      // The crack: a widening seam of evening, gold at its foot, dusk above.
-      float seam = 1. - smoothstep(.015, .015 + uOpen * .30, abs(d.x) * (1.15 - .35 * up));
-      float inFront = smoothstep(.05, .45, -d.z);
-      vec3 sky = mix(vec3(.30, .13, .030), vec3(.012, .045, .055), smoothstep(-.25, .75, up));
-      sky += vec3(.55, .26, .06) * exp(-abs(d.y + .06) * 5.5);
-      col = mix(col, sky * (0.55 + 1.5 * uOpen), seam * inFront * uOpen);
-      col += vec3(1.4, .62, .16) * exp(-abs(d.x) * 26.) * inFront * uOpen * smoothstep(-.6, .5, up);
+      vec3 col = mix(vec3(.026, .005, .008), vec3(.005, .004, .013), smoothstep(-.5, .8, d.y));
+      float crown = pow(max(dot(d, normalize(vec3(.16, .64, -.75))), 0.), 9.);
+      col += vec3(.30, .11, .025) * crown * uCrownAmt;
+      col += vec3(.045, .010, .008) * exp(-abs(d.y + .16) * 3.4);
+      float az = atan(d.x, max(-d.z, .001));
+      vec3 dusk = mix(vec3(.013, .058, .062), vec3(.003, .016, .034), smoothstep(-.12, .68, d.y));
+      dusk += vec3(.50, .24, .065) * exp(-abs(d.y - .015) * 6.5) * exp(-az * az * 4.8);
+      dusk += vec3(.10, .16, .15) * exp(-abs(d.y - .30) * 3.2) * .55;
+      vec2 g = vec2(az, asin(clamp(d.y, -1., 1.))) * 90.;
+      vec2 cell = floor(g), f = fract(g) - .5;
+      float star = (1. - smoothstep(.02, .10, length(f))) * step(.972, hash1(cell.x * 57. + cell.y * 131.));
+      dusk += vec3(.30, .38, .42) * star * smoothstep(.14, .5, d.y) * .6;
+      col = mix(col, dusk, uOpen * .94);
+      col *= mix(.38, 1., smoothstep(-.55, .12, d.y));
       gl_FragColor = vec4(col, 1.);
     }`, {side: THREE.BackSide, depthWrite: false}), 0)
 
-  // ---- other fruits, large as moons, on a dark branch ----
-  const fruitMat = mat(
-    `varying vec3 vLocal; varying vec3 vNorm; varying vec3 vWorld;
+  // ---- other fruits, large as moons, hanging from a dark branch ----
+  const fruitGeo = new THREE.SphereGeometry(1, 34, 24); resources.push(fruitGeo)
+  const fruitMat = openAmt => mat(FLAT_V, COMMON + `
+    uniform float uFruitOpen;
+    varying vec3 vWorld; varying vec3 vNorm;
+    void main() {
+      vec3 n = normalize(vNorm);
+      vec3 v = normalize(cameraPosition - vWorld);
+      float rim = pow(1. - abs(dot(n, v)), 2.4);
+      vec3 col = vec3(.004, .016, .015) + vec3(.016, .055, .048) * rim;
+      col += vec3(.10, .045, .010) * pow(max(dot(n, normalize(vec3(0., -.3, .55))), 0.), 2.) * (.25 + uOpen);
+      float ph = sin(vWorld.x * .13) * 2.;
+      float crackD = abs(n.x - .20 * sin(n.y * 2.3 + ph));
+      float open2 = uFruitOpen * smoothstep(.30, .95, uOpen);
+      float wedge = (1. - smoothstep(.015, .015 + open2 * .34, crackD)) * open2;
+      vec3 cellId = floor(vec3(n.y * 9., n.z * 9., n.x * 5.) + ph);
+      float cell = hash1(cellId.x * 17. + cellId.y * 41. + cellId.z * 71.);
+      vec3 inside = mix(vec3(.16, .014, .020), vec3(.55, .10, .035), cell);
+      inside += vec3(.45, .30, .16) * step(.82, cell) * .7;
+      col = mix(col, inside * (.55 + 1.15 * open2), wedge * smoothstep(-.35, .45, n.z));
+      col += vec3(1.35, .58, .15) * exp(-crackD * 20.) * open2;
+      gl_FragColor = vec4(col, 1.);
+    }`, null, {uFruitOpen: {value: openAmt}})
+  const branchMat = mat(FLAT_V, COMMON + `
+    varying vec3 vWorld; varying vec3 vNorm;
+    void main() {
+      vec3 n = normalize(vNorm);
+      vec3 col = vec3(.003, .011, .010);
+      col += vec3(.09, .04, .008) * pow(max(-n.y, 0.), 2.) * (.2 + uOpen);
+      col += vec3(.012, .04, .036) * pow(max(n.y, 0.), 2.) * uOpen;
+      gl_FragColor = vec4(col, 1.);
+    }`)
+  const FRUITS = [[-40, 56, -188, 23, 1], [32, 70, -208, 29, 1], [68, 32, -178, 16, 0], [-76, 28, -198, 18, 0]]
+  for (const [x, y, z, r, openAmt] of FRUITS) {
+    const f = new THREE.Mesh(fruitGeo, fruitMat(openAmt))
+    f.position.set(x, y, z); f.scale.set(r, r * 1.13, r)
+    f.frustumCulled = false; f.renderOrder = 1; scene.add(f)
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(.55, .9, 26, 6), branchMat)
+    stem.position.set(x + r * .12, y + r * 1.13 + 11, z); stem.rotation.z = .16
+    stem.frustumCulled = false; stem.renderOrder = 1; scene.add(stem); resources.push(stem.geometry)
+  }
+  const branch = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-170, 104, -220), new THREE.Vector3(-80, 88, -202),
+    new THREE.Vector3(6, 100, -214), new THREE.Vector3(92, 80, -198), new THREE.Vector3(175, 96, -224)])
+  add(new THREE.TubeGeometry(branch, 42, 2.4, 7), branchMat, 1)
+  const twig = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-30, 94, -208), new THREE.Vector3(-58, 82, -196), new THREE.Vector3(-84, 76, -204)])
+  add(new THREE.TubeGeometry(twig, 20, .9, 6), branchMat, 1)
+
+  // ---- chamber skins: three thin curved membranes, cream, lit through ----
+  // Each runs from low at the side of the frame up to the crown, tapering to
+  // a point at both ends, its width reaching into the depth.
+  const SKINS = [
+    {x0: -9.5, x1: -2.4, y0: -8, y1: 33, z0: -4, z1: -56, w: 3.7, tone: .92, phase: 1.7, side: -1},
+    {x0: 9.5, x1: 2.8, y0: -6, y1: 35, z0: -6, z1: -57, w: 3.9, tone: 1, phase: 4.1, side: 1},
+    {x0: -1.6, x1: 1.1, y0: -13, y1: 30, z0: -34, z1: -62, w: 2.7, tone: .58, phase: 2.9, side: 1},
+  ]
+  const skinPoint = (sk, s, across, out) => {
+    const side = sk.x0 >= 0 ? 1 : -1
+    const cx = lerp(sk.x0, sk.x1, s) + side * 2.0 * Math.sin(s * Math.PI)
+    const cy = lerp(sk.y0, sk.y1, Math.pow(s, 1.15))
+    const cz = lerp(sk.z0, sk.z1, s * s * (3 - 2 * s))
+    const halfW = sk.w * Math.pow(Math.max(Math.sin(Math.PI * clamp(s, .001, .999)), 0), .7)
+      * (1 + .10 * Math.sin(s * 33 + sk.phase + across * 3))
+    const wx = side * .51, wy = .22, wz = -.86
+    const bulge = (1 - across * across) * 1.15
+    out.set(cx + wx * across * halfW - side * .28 * bulge,
+            cy + wy * across * halfW + .48 * bulge,
+            cz + wz * across * halfW + .82 * bulge)
+    return out
+  }
+  {
+    const pos = [], uvA = [], sideA = [], toneA = [], idx = [], p = new THREE.Vector3()
+    const ROWS = 46, COLS = 8
+    for (const sk of SKINS) {
+      const base = pos.length / 3
+      for (let i = 0; i <= ROWS; i++) for (let j = 0; j <= COLS; j++) {
+        const s = i / ROWS, across = j / COLS * 2 - 1
+        skinPoint(sk, s, across, p)
+        pos.push(p.x, p.y, p.z); uvA.push(s, across)
+        sideA.push(sk.side); toneA.push(sk.tone)   // a skin rides one half whole
+      }
+      for (let i = 0; i < ROWS; i++) for (let j = 0; j < COLS; j++) {
+        const a = base + i * (COLS + 1) + j, b = a + COLS + 1
+        idx.push(a, b, a + 1, b, b + 1, a + 1)
+      }
+    }
+    const geo = new THREE.BufferGeometry()
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3))
+    geo.setAttribute("uv", new THREE.Float32BufferAttribute(uvA, 2))
+    geo.setAttribute("aSide", new THREE.Float32BufferAttribute(sideA, 1))
+    geo.setAttribute("aTone", new THREE.Float32BufferAttribute(toneA, 1))
+    geo.setIndex(idx); geo.computeVertexNormals()
+    add(geo, mat(COMMON + `
+      attribute float aSide; attribute float aTone;
+      varying vec2 vUv; varying vec3 vWorld; varying vec3 vNorm; varying float vTone;
+      void main() {
+        vUv = uv; vTone = aTone;
+        vec3 p = parted(position, aSide);
+        vWorld = p; vNorm = normal;
+        gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.);
+      }`, COMMON + `
+      varying vec2 vUv; varying vec3 vWorld; varying vec3 vNorm; varying float vTone;
+      void main() {
+        vec3 n = normalize(vNorm) * (gl_FrontFacing ? 1. : -1.);
+        vec3 v = normalize(cameraPosition - vWorld);
+        float crownAtt = exp(-length(vWorld - uCrownPos) * .040) * uCrownAmt;
+        float lampAtt = exp(-length(vWorld - uLampPos) * .125) * uLampAmt;
+        float flood = uOpen * exp(-abs(vWorld.x - crackAt(vWorld.y)) * .055);
+        float through = .040 + .62 * crownAtt + .95 * lampAtt + .55 * flood
+                      + .10 * uKick * lampAtt + .05 * uLevel;
+        float veinA = pow(.5 + .5 * sin(vUv.x * 210. + sin(vUv.y * 8.) * 4. + vUv.y * 22.), 16.);
+        float veinB = pow(.5 + .5 * sin(vUv.x * 74. - vUv.y * 15. + sin(vUv.x * 31.) * 2.5), 20.);
+        float midrib = exp(-abs(vUv.y) * 5.5);
+        float veins = clamp(veinA * .55 + veinB * .7 + midrib * .45, 0., 1.);
+        vec3 cream = vec3(.60, .47, .30) * through * (1. - .34 * veins);
+        cream += vec3(.34, .13, .03) * crownAtt * .8;
+        cream += vec3(.42, .20, .05) * flood;
+        cream += vec3(.20, .10, .03) * pow(1. - abs(dot(n, v)), 2.5) * (crownAtt + lampAtt + flood);
+        cream *= vTone * mix(.30, 1., smoothstep(-9., 17., vWorld.y));
+        cream *= 1. - .26 * uGather;
+        float edge = 1. - smoothstep(.70, .99, abs(vUv.y) + .07 * sin(vUv.x * 41. + vUv.y * 5.));
+        float ends = smoothstep(0., .10, vUv.x) * (1. - smoothstep(.90, 1., vUv.x));
+        gl_FragColor = vec4(cream, .94 * edge * ends);
+      }`, {side: THREE.DoubleSide, transparent: true, depthWrite: false}), 4)
+  }
+
+  addSeeds(THREE, {mat, add, resources, C, R, AXIS, U, V, detail, rnd, crackX, sstep, clamp, lerp})
+
+  // ---- the crack itself: a golden seam down the vault from the top ----
+  {
+    const pos = [], acrossA = [], alongA = [], idx = [], ROWS = 34
+    for (let i = 0; i <= ROWS; i++) {
+      const s = i / ROWS, y = lerp(40, -16, s), x = crackX(y)
+      const z = C.z - Math.sqrt(Math.max(R * R - x * x - (y - C.y) * (y - C.y), 25)) + 5
+      pos.push(x, y, z, x, y, z); acrossA.push(-1, 1); alongA.push(s, s)
+      if (i < ROWS) { const a = i * 2; idx.push(a, a + 2, a + 1, a + 2, a + 3, a + 1) }
+    }
+    const geo = new THREE.BufferGeometry()
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3))
+    geo.setAttribute("aAcross", new THREE.Float32BufferAttribute(acrossA, 1))
+    geo.setAttribute("aAlong", new THREE.Float32BufferAttribute(alongA, 1))
+    geo.setIndex(idx)
+    add(geo, mat(COMMON + `
+      attribute float aAcross; attribute float aAlong;
+      varying float vAcross; varying float vAlong; varying vec3 vWorld;
+      void main() {
+        vAcross = aAcross; vAlong = aAlong;
+        vec3 p = position;
+        p.x += aAcross * (.22 + uOpen * 3.4);
+        vWorld = p;
+        gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.);
+      }`, COMMON + `
+      varying float vAcross; varying float vAlong; varying vec3 vWorld;
+      void main() {
+        float reveal = smoothstep(vAlong, vAlong + .08, uGather * 1.15);
+        float amt = max(uOpen, reveal * .5 * uGather);
+        float core = exp(-vAcross * vAcross * 2.6);
+        float lowFade = mix(.12, 1., smoothstep(4., 20., vWorld.y));
+        float breathe = .82 + .18 * sin(vWorld.y * .45 - uT * .5);
+        vec3 col = vec3(2.3, 1.12, .30) * core * amt * breathe
+                 + vec3(.85, .34, .07) * amt * .55;
+        gl_FragColor = vec4(col * lowFade, amt * lowFade * (.35 + .65 * core));
+      }`, {side: THREE.DoubleSide, transparent: true, depthWrite: false,
+          blending: THREE.AdditiveBlending}), 6)
+  }
+
+  // ---- soft glows: the crown light through the seeds, the walker's lamp ----
+  const spriteMat = (tint, strength) => mat(
+    `varying vec2 vUv; void main() { vUv = uv;
+       gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`,
+    `varying vec2 vUv; uniform vec3 uTint; uniform float uAmt;
      void main() {
-       vLocal = position; vNorm = normalize(mat3(modelMatrix) * normal);
-       vec4 w = modelMatrix * vec4(position, 1.); vWorld = w.xyz;
-       gl_Position = projectionMatrix * viewMatrix * w;
-     }`,
-    COMMON + `
-    uniform float uSeed;
-    varying vec3 vLocal; varying vec3 vNorm; varying vec3 vWorld;
+       vec2 q = vUv - .5;
+       float a = exp(-dot(q, q) * 9.) * uAmt;
+       gl_FragColor = vec4(uTint * a, a);
+     }`, {transparent: true, depthWrite: false, blending: THREE.AdditiveBlending},
+    {uTint: {value: new THREE.Vector3(...tint)}, uAmt: {value: strength}})
+  const crownGlowMat = spriteMat([1.15, .52, .16], .20)
+  const crownGlow = add(new THREE.PlaneGeometry(36, 36), crownGlowMat, 5)
+  crownGlow.position.copy(C).addScaledVector(AXIS, 45)
+  const haloMat = spriteMat([1.5, .85, .34], .5)
+  const halo = add(new THREE.PlaneGeometry(5.2, 5.2), haloMat, 7)
+
+  // ---- somebody tiny on the right skin's edge, with a lamp and a staff ----
+  const walker = new THREE.Group(); scene.add(walker)
+  const figureMat = mat(FLAT_V, COMMON + `
+    varying vec3 vWorld; varying vec3 vNorm;
     void main() {
       vec3 n = normalize(vNorm);
       vec3 v = normalize(cameraPosition - vWorld);
       float rim = pow(1. - abs(dot(n, v)), 2.2);
-      vec3 col = vec3(.006, .020, .018) + vec3(.02, .07, .06) * rim;      // deep blue-green rind
-      col += vec3(.10, .05, .012) * pow(max(dot(n, normalize(vec3(0., -.25, .6))), 0.), 2.);
-      float open2 = smoothstep(.25, 1., uOpen);                            // they open after ours
-      float crack = 1. - smoothstep(.02, .05 + open2 * .30, abs(normalize(vLocal).x));
-      float cells = hash1(floor(vLocal.y * 2.6) * 17. + floor(vLocal.z * 2.6) * 31. + uSeed);
-      vec3 inside = mix(vec3(.30, .03, .04), vec3(.85, .30, .05), cells);
-      col = mix(col, inside * (0.5 + 1.6 * open2), crack * open2 * smoothstep(-.4, .5, n.z));
-      col += vec3(1.5, .66, .18) * exp(-abs(normalize(vLocal).x) * 22.) * open2;
+      vec3 col = vec3(.010, .005, .007) + vec3(.34, .16, .05) * rim * uLampAmt;
+      col += vec3(.20, .07, .02) * pow(max(dot(n, normalize(vec3(.4, .3, .8))), 0.), 2.);
       gl_FragColor = vec4(col, 1.);
     }`)
-  const fruitGeo = new THREE.SphereGeometry(1, 36, 24); resources.push(fruitGeo)
-  for (const [x, y, z, r] of [[-58, 46, -185, 21], [34, 64, -205, 26], [82, 30, -175, 15], [-96, 78, -215, 17]]) {
-    const f = new THREE.Mesh(fruitGeo, fruitMat)
-    f.position.set(x, y, z); f.scale.set(r, r * 1.12, r); f.frustumCulled = false; f.renderOrder = 1; scene.add(f)
-  }; const branchCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(-150, 96, -215), new THREE.Vector3(-70, 76, -200),
-    new THREE.Vector3(10, 88, -210), new THREE.Vector3(90, 62, -195), new THREE.Vector3(160, 84, -220)])
-  add(new THREE.TubeGeometry(branchCurve, 40, 2.6, 7),
-    mat(`void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`,
-        `void main() { gl_FragColor = vec4(vec3(.004, .012, .010), 1.); }`), 1)
-
-  // ---- chamber walls: cream skin, lit through, with fine veins ----
-  const wallPos = [], wallUv = [], wallSide = [], wallIdx = []; const SECTORS = 7; for (let k = 0; k < SECTORS; k++) {
-    const phi = -1.85 + (k + .5) * (3.7 / SECTORS) + (rnd() - .5) * .08; const base = wallPos.length / 3, ROWS = 26, COLS = 5
-    for (let i = 0; i <= ROWS; i++) {
-      const theta = .12 + (i / ROWS) * 2.15; for (let j = 0; j <= COLS; j++) {
-        const rr = 31 + (j / COLS) * 14; const bend = Math.sin(theta * 2.2 + k * 1.7) * .045 * (j / COLS)
-        const ph = phi + bend; const x = CENTER.x + rr * Math.sin(theta) * Math.sin(ph)
-        const y = CENTER.y + rr * Math.cos(theta); const z = CENTER.z + rr * Math.sin(theta) * Math.cos(ph) * -1
-        wallPos.push(x, y, z); wallUv.push(i / ROWS, j / COLS); wallSide.push(x >= 0 ? 1 : -1)
-      }
-    }; for (let i = 0; i < ROWS; i++) for (let j = 0; j < COLS; j++) {
-      const a = base + i * (COLS + 1) + j, b = a + COLS + 1; wallIdx.push(a, b, a + 1, b, b + 1, a + 1)
-    }
-  }; const wallGeo = new THREE.BufferGeometry(); wallGeo.setAttribute("position", new THREE.Float32BufferAttribute(wallPos, 3))
-  wallGeo.setAttribute("uv", new THREE.Float32BufferAttribute(wallUv, 2))
-  wallGeo.setAttribute("aSide", new THREE.Float32BufferAttribute(wallSide, 1))
-  wallGeo.setIndex(wallIdx); wallGeo.computeVertexNormals(); add(wallGeo, mat(
-    COMMON + PART + `
-    attribute float aSide;
-    varying vec2 vUv; varying vec3 vWorld; varying vec3 vNorm;
-    void main() {
-      vUv = uv;
-      vec3 p = parted(position, aSide);
-      vWorld = p; vNorm = normal;
-      gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.);
-    }`,
-    COMMON + `
-    varying vec2 vUv; varying vec3 vWorld; varying vec3 vNorm;
-    void main() {
-      float edge = smoothstep(0., .16, vUv.y) * (1. - smoothstep(.84, 1., vUv.y));
-      float foot = smoothstep(0., .10, vUv.x) * (1. - smoothstep(.90, 1., vUv.x));
-      float vein = pow(.5 + .5 * sin(vUv.x * 190. + sin(vUv.y * 26.) * 3. + vUv.y * 40.), 18.);
-      vein += .6 * pow(.5 + .5 * sin(vUv.y * 120. - vUv.x * 60.), 24.);
-      float glowD = length(vWorld - uGlowPos);
-      float lampD = length(vWorld - uLampPos);
-      float through = .16 + .85 * exp(-glowD * .045) * uGlowAmt
-                    + .9 * exp(-lampD * .16) * uLampAmt
-                    + 1.5 * uOpen * exp(-abs(vWorld.x) * .055);
-      vec3 cream = vec3(.52, .40, .24) * through;
-      cream *= 1. - .38 * clamp(vein, 0., 1.);
-      cream += vec3(.30, .10, .02) * exp(-glowD * .05) * uGlowAmt;
-      vec3 col = mix(vec3(.035, .010, .012), cream, edge * foot);
-      col *= 1. - .30 * uGather;
-      gl_FragColor = vec4(col, 1.);
-    }`, {side: THREE.DoubleSide}), 2)
-
-  // ---- the seeds: one instanced drop, cheap refraction ----
-  const drop = new THREE.SphereGeometry(1, 9, 7); {
-    const p = drop.attributes.position; for (let i = 0; i < p.count; i++) {
-      const y = p.getY(i), taper = 1 - .42 * Math.max(0, y) * Math.max(0, y)
-      p.setXYZ(i, p.getX(i) * taper, y * 1.38 + .18 * Math.max(0, y), p.getZ(i) * taper)
-    }; drop.computeVertexNormals()
-  }; const COUNT = Math.round(950 + 1250 * detail)
-  const home = new Float32Array(COUNT * 4), quat = new Float32Array(COUNT * 4), info = new Float32Array(COUNT * 4)
-  const chamberCenters = []; for (let k = 0; k < SECTORS; k++) {
-    const phi = -1.85 + (k + 1) * (3.7 / SECTORS); chamberCenters.push(new THREE.Vector3(
-      CENTER.x + 40 * Math.sin(1.05) * Math.sin(phi),
-      CENTER.y + 40 * Math.cos(1.05) - 4,
-      CENTER.z - 40 * Math.sin(1.05) * Math.cos(phi)))
-  }
-  const up = new THREE.Vector3(0, 1, 0), dir = new THREE.Vector3(), q = new THREE.Quaternion(), q2 = new THREE.Quaternion(), ax = new THREE.Vector3()
-  let placed = 0, guard = 0; while (placed < COUNT && guard++ < COUNT * 30) {
-    const thetaRaw = .14 + Math.pow(rnd(), .82) * 2.2; const ring = Math.floor(thetaRaw / .088)
-    const theta = ring * .088 + rnd() * .030                     // curved rows, converging at the crown
-    const phi = (rnd() * 2 - 1) * 1.95; const rr = 35 + rnd() * 9.5
-    const x = CENTER.x + rr * Math.sin(theta) * Math.sin(phi); const y = CENTER.y + rr * Math.cos(theta)
-    const z = CENTER.z - rr * Math.sin(theta) * Math.cos(phi)
-    if (z > 2) continue                                          // nothing behind or beside the eye
-    if (y < 3 && Math.abs(x) < 13 && z > -30) continue           // calm and dark behind her
-    const scale = (1.05 + rnd() * 1.15) * (0.8 + rr / R * .35); dir.set(CENTER.x - x, CENTER.y - y, CENTER.z - z).normalize()
-    q.setFromUnitVectors(up, dir); ax.set(rnd() - .5, rnd() - .5, rnd() - .5).normalize()
-    q2.setFromAxisAngle(ax, (rnd() - .5) * .8); q.multiply(q2); home.set([x, y, z, scale], placed * 4)
-    quat.set([q.x, q.y, q.z, q.w], placed * 4); const fly = rnd() < .38 ? 1 : 0
-    info.set([rnd(), rnd(), fly, Math.floor((phi + 1.95) / 3.9 * SECTORS)], placed * 4); placed++
-  }; const seedGeo = new THREE.InstancedBufferGeometry(); seedGeo.index = drop.index
-  seedGeo.setAttribute("position", drop.attributes.position); seedGeo.setAttribute("normal", drop.attributes.normal)
-  seedGeo.setAttribute("aHome", new THREE.InstancedBufferAttribute(home, 4))
-  seedGeo.setAttribute("aQuat", new THREE.InstancedBufferAttribute(quat, 4))
-  seedGeo.setAttribute("aInfo", new THREE.InstancedBufferAttribute(info, 4)); seedGeo.instanceCount = placed
-  resources.push(drop); add(seedGeo, mat(
-    COMMON + PART + `
-    attribute vec4 aHome; attribute vec4 aQuat; attribute vec4 aInfo;
-    varying vec3 vNorm; varying vec3 vWorld; varying vec3 vLocal; varying vec4 vInfo; varying float vFly;
-    void main() {
-      vInfo = aInfo; vLocal = position;
-      float side = aHome.x >= 0. ? 1. : -1.;
-      float fly = aInfo.z * smoothstep(aInfo.y * .62, aInfo.y * .62 + .34, uOpen);
-      vFly = fly;
-      float swell = 1. + .07 * uGather + .012 * uKick * sin(aInfo.y * 80.);
-      vec3 local = quatRot(aQuat, position) * aHome.w * swell;
-      vec3 nrm = quatRot(aQuat, normal);
-      if (fly > .001) {
-        vec3 axis = normalize(vec3(sin(aInfo.y * 91.), .6, cos(aInfo.y * 57.)));
-        float ang = fly * (2.2 + aInfo.y * 2.6) + uT * .14 * fly;
-        local = rotAxis(local, axis, ang); nrm = rotAxis(nrm, axis, ang);
-      }
-      vec3 p = parted(aHome.xyz, side) + local;
-      if (fly > .001) {
-        vec3 outDir = normalize(aHome.xyz - uCenter + vec3(side * 6., 3., 30.));
-        p += outDir * fly * fly * (16. + 15. * aInfo.y);
-        p.x += sin(uT * .30 + aInfo.y * 43.) * 1.1 * fly;
-        p.y += sin(uT * .23 + aInfo.y * 71.) * .9 * fly - fly * 2.0;
-      }
-      vWorld = p; vNorm = nrm;
-      gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.);
-    }`,
-    COMMON + `
-    varying vec3 vNorm; varying vec3 vWorld; varying vec3 vLocal; varying vec4 vInfo; varying float vFly;
-    void main() {
-      vec3 n = normalize(vNorm);
-      vec3 v = normalize(cameraPosition - vWorld);
-      float ndv = clamp(dot(n, v), -1., 1.);
-      float fres = pow(1. - abs(ndv), 2.0);
-      vec3 base = mix(vec3(.20, .018, .030), vec3(.46, .045, .065), vInfo.x);
-      base = mix(base, vec3(.58, .16, .17), step(.93, vInfo.x) * .8);        // a few rose
-      float glowD = length(vWorld - uGlowPos);
-      float lampD = length(vWorld - uLampPos);
-      float back = exp(-glowD * .040) * uGlowAmt;
-      float lampNear = exp(-lampD * .20) * uLampAmt;
-      float flood = uOpen * exp(-abs(vWorld.x) * .045);
-      // Cheap refraction: dark rim, bright far side, one sharp point of light.
-      vec3 col = base * (.30 + .55 * back + .8 * lampNear + 1.1 * flood);
-      col += vec3(.55, .07, .05) * fres * (back * .9 + flood * .8 + lampNear * .7);
-      col += vec3(.16, .012, .020) * pow(max(ndv, 0.), 2.);                   // readable in the quiet
-      float kernel = (1. - smoothstep(.10, .42, length(vLocal.xz))) * smoothstep(-.9, -.2, vLocal.y) * (1. - smoothstep(.5, 1.2, vLocal.y));
-      col += vec3(.42, .26, .16) * kernel * (.16 + .5 * back + .6 * lampNear + .5 * flood);
-      vec3 lampDir = normalize(uLampPos - vWorld);
-      float glint = pow(max(dot(reflect(-lampDir, n), v), 0.), 70.);
-      col += vec3(1.6, 1.0, .45) * glint * (lampNear * 2.2 + .10 + .25 * uKick);
-      vec3 crackDir = normalize(vec3(-sign(vWorld.x + .001), .35, .25));
-      col += vec3(1.3, .55, .12) * pow(max(dot(reflect(-crackDir, n), v), 0.), 46.) * flood;
-      col *= (1. - .34 * uGather) * (.62 + .38 * abs(ndv));
-      col += vec3(.35, .05, .04) * vFly * .25;                                // loose seeds catch the evening
-      gl_FragColor = vec4(col, 1.);
-    }`), 3)
-
-  // ---- the golden seam itself, a ribbon down the vault ----
-  const seamPos = [], seamSide = [], seamIdx = [], SEAM_ROWS = 30; for (let i = 0; i <= SEAM_ROWS; i++) {
-    const theta = -.15 + (i / SEAM_ROWS) * 2.5; const y = CENTER.y + 46 * Math.cos(theta), z = CENTER.z - 46 * Math.sin(theta)
-    seamPos.push(0, y, z, 0, y, z); seamSide.push(-1, 1)
-    if (i < SEAM_ROWS) { const a = i * 2; seamIdx.push(a, a + 2, a + 1, a + 2, a + 3, a + 1) }
-  }; const seamGeo = new THREE.BufferGeometry(); seamGeo.setAttribute("position", new THREE.Float32BufferAttribute(seamPos, 3))
-  seamGeo.setAttribute("aSide", new THREE.Float32BufferAttribute(seamSide, 1)); seamGeo.setIndex(seamIdx); add(seamGeo, mat(
-    COMMON + `
-    attribute float aSide; varying float vEdge; varying vec3 vWorld;
-    void main() {
-      vEdge = aSide;
-      vec3 p = position;
-      p.x += aSide * uOpen * (4.5 + 3.5 * smoothstep(-24., 46., p.y));
-      vWorld = p;
-      gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.);
-    }`,
-    COMMON + `
-    varying float vEdge; varying vec3 vWorld;
-    void main() {
-      float core = exp(-abs(vEdge) * 1.4);
-      vec3 col = vec3(2.6, 1.25, .34) * core * uOpen * (0.75 + .25 * sin(vWorld.y * .5 - uT * .4));
-      col += vec3(.9, .34, .06) * uOpen;
-      gl_FragColor = vec4(col, 1.);
-    }`, {side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true}), 5)
-
-  // ---- somebody tiny, walking a wall's edge with a lamp ----
-  const walker = new THREE.Group(); scene.add(walker); const figureMat = mat(
-    `varying vec3 vNorm; void main() { vNorm = normal; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`,
-    `varying vec3 vNorm; void main() {
-       float rim = pow(1. - abs(normalize(vNorm).z), 2.);
-       gl_FragColor = vec4(vec3(.012, .006, .008) + vec3(.10, .045, .012) * rim, 1.);
-     }`)
-  const cloak = new THREE.Mesh(new THREE.ConeGeometry(.34, 1.25, 10), figureMat); cloak.position.y = .62
-  const head = new THREE.Mesh(new THREE.SphereGeometry(.17, 10, 8), figureMat); head.position.y = 1.42
-  const lampBall = new THREE.Mesh(new THREE.SphereGeometry(.13, 10, 8), mat(
+  const cloak = new THREE.Mesh(new THREE.ConeGeometry(.62, 2.2, 12), figureMat)
+  cloak.position.y = 1.1
+  const head = new THREE.Mesh(new THREE.SphereGeometry(.30, 12, 9), figureMat)
+  head.position.y = 2.48
+  const staff = new THREE.Mesh(new THREE.CylinderGeometry(.045, .045, 2.9, 6), figureMat)
+  staff.position.set(-.62, 1.35, 0); staff.rotation.z = .14
+  const lampBall = new THREE.Mesh(new THREE.SphereGeometry(.20, 12, 9), mat(
     `void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`,
-    `void main() { gl_FragColor = vec4(vec3(3.4, 1.9, .7), 1.); }`)); lampBall.position.set(.42, 1.05, .1)
-  for (const m of [cloak, head, lampBall]) { m.frustumCulled = false; m.renderOrder = 6; walker.add(m); resources.push(m.geometry) }
-  const halo = add(new THREE.PlaneGeometry(3.4, 3.4), mat(
-    `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`,
-    COMMON + `
-    varying vec2 vUv;
-    void main() {
-      float d = length(vUv - .5) * 2.;
-      float a = exp(-d * d * 4.5) * .55 * uLampAmt;
-      gl_FragColor = vec4(vec3(1.5, .8, .3) * a, a);
-    }`, {blending: THREE.AdditiveBlending, depthWrite: false, transparent: true}), 7)
+    COMMON + `void main() { gl_FragColor = vec4(vec3(3.2, 1.85, .68) * uLampAmt, 1.); }`))
+  lampBall.position.set(.72, 1.85, .12)
+  for (const m of [cloak, head, staff, lampBall]) {
+    m.frustumCulled = false; m.renderOrder = 5; walker.add(m); resources.push(m.geometry)
+  }
 
   // ---- the song drives forces, not pixels ----
-  let elapsed = 0, open = 0, opened = false, gather = 0, build = 0, kick = 0, level = 0
-  let glowIdx = 0, glowNext = 1, glowBlend = 0, glowDwell = 0, walkPhase = 0
-  const tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3()
-  const WALL_PHI = -1.85 + 5.5 * (3.7 / SECTORS)   // a front-right wall for the walker
+  let elapsed = 0, open = 0, openVel = 0, opened = false, releaseClock = 0, flyClock = 0
+  let gather = 0, build = 0, level = 0, low = 0, kick = 0, snare = 0
+  const tmp = new THREE.Vector3(), look = new THREE.Vector3()
+  const ease = (cur, goal, rate, dt) => cur + (goal - cur) * (1 - Math.exp(-dt * rate))
 
   return {
     scene, eye,
     step(frame) {
-      const dt = clamp(Number.isFinite(frame.dt) ? frame.dt : 0, 0, .05); const m = frame.music || {}; elapsed += dt
-      const after = sat(m.after), rel = sat(m.release); if (rel > .4 || after > .5) opened = true
-      const target = after > .02 ? after : (opened ? .30 : 0)   // at rest the halves come nearer
-      const rate = target > open ? 1.15 : .32                    // complete about 3 s after release
-      open += (target - open) * (1 - Math.exp(-dt * rate)); gather += (sat(m.gather) - gather) * (1 - Math.exp(-dt * 1.6))
-      build += (Math.max(sat(m.build), after) - build) * (1 - Math.exp(-dt * .8))
-      level += (sat(m.level) - level) * (1 - Math.exp(-dt * 1.2)); kick = Math.max(kick * Math.exp(-dt * 5.5), sat(m.hitKick))
-      u.uT.value = elapsed; u.uOpen.value = open; u.uGather.value = gather; u.uKick.value = kick
-      u.uGlowAmt.value = .75 + .5 * level; u.uLampAmt.value = .9 + .35 * kick + .12 * Math.sin(elapsed * 7.3)
-      // The low warm light wanders chamber to chamber like breath.
-      glowDwell += dt * (.35 + .8 * level)
-      if (glowDwell > 4.5) { glowDwell = 0; glowIdx = glowNext; glowNext = (glowNext + 1 + (glowIdx % 3)) % SECTORS; glowBlend = 0 }
-      glowBlend = Math.min(1, glowBlend + dt * .16); const gb = glowBlend * glowBlend * (3 - 2 * glowBlend)
-      u.uGlowPos.value.copy(chamberCenters[glowIdx]).lerp(chamberCenters[glowNext], gb)
-      // The walker crosses one wall edge, slower in the hush, bobbing on kicks.
-      walkPhase += dt * (.028 + .05 * level) * (1 - .6 * gather); const theta = 1.95 - (Math.sin(walkPhase) * .5 + .5) * 1.25
-      const rr = 32.5; tmp.set(CENTER.x + rr * Math.sin(theta) * Math.sin(WALL_PHI),
-              CENTER.y + rr * Math.cos(theta),
-              CENTER.z - rr * Math.sin(theta) * Math.cos(WALL_PHI)); tmp.x += (tmp.x >= 0 ? 1 : -1) * open * 6
-      walker.position.copy(tmp); walker.position.y += Math.abs(Math.sin(elapsed * 2.1)) * .07 + kick * .05
-      walker.rotation.y = WALL_PHI + Math.PI / 2; walker.rotation.z = Math.sin(elapsed * 2.1) * .05
-      lampBall.position.x = .42 + Math.sin(elapsed * 1.7) * .06 + kick * .08; lampBall.getWorldPosition(u.uLampPos.value)
-      halo.position.copy(u.uLampPos.value); halo.quaternion.copy(eye.quaternion)
-      // A slow camera with weight: in during the build, back and up on the
-      // release so the sky and the moon-fruits enter, then settling.
-      const sway = Math.sin(elapsed * .05) * 1.3
-      eye.position.set(sway, 1.2 + 1.1 * build + 1.6 * open, 6.5 - 4.5 * build + 5.5 * open)
-      tmp2.set(sway * .4, 15 + 7 * open + 2 * gather, -42); eye.lookAt(tmp2)
+      const dt = clamp(Number.isFinite(frame.dt) ? frame.dt : 0, 0, .05)
+      const m = frame.music || {}
+      elapsed += dt
+      const after = sat(m.after), rel = sat(m.release)
+      if (rel > .45 && (!opened || releaseClock > 7)) { opened = true; releaseClock = 0 }
+      if (after > .5) opened = true
+      if (opened) { releaseClock += dt * (.35 + .65 * after); flyClock += dt * (.35 + .65 * after) }
+      // Heavy halves: a damped spring, settled about three seconds on.
+      const openGoal = after > .02 ? .25 + .75 * after : (opened ? .45 : 0)
+      openVel += ((openGoal - open) * 7.5 - openVel * 4.8) * dt
+      open = clamp(open + openVel * dt, 0, 1.05)
+      gather = ease(gather, sat(m.gather), 1.7, dt)
+      build = ease(build, Math.max(sat(m.build), after), .8, dt)
+      level = ease(level, sat(m.level), 1.2, dt)
+      low = ease(low, sat(m.low), 1.4, dt)
+      kick = Math.max(kick * Math.exp(-dt * 5.5), sat(m.hitKick))
+      snare = Math.max(snare * Math.exp(-dt * 6.5), sat(m.hitSnare))
+      const openEff = clamp(open + gather * .035, 0, 1.05)   // strain before the crack
+      u.uT.value = elapsed; u.uOpen.value = openEff; u.uGather.value = gather
+      u.uBuild.value = build; u.uKick.value = kick; u.uLevel.value = level
+      u.uFlood.value = clamp(releaseClock / 2.6, 0, 1.15)
+      u.uFly.value = flyClock   // never resets: loose seeds never pop back
+      const crownAmt = clamp(.58 + .45 * build + .30 * level + .35 * low
+                             - .34 * gather + .55 * open, .18, 1.7)
+      const lampAmt = clamp(.88 + .30 * kick + .18 * snare
+                            + .10 * Math.sin(elapsed * 7.3) - .38 * gather + .30 * open, .25, 1.6)
+      u.uCrownAmt.value = crownAmt; u.uLampAmt.value = lampAmt
+      crownGlowMat.uniforms.uAmt.value = .20 * crownAmt * (1 - .45 * open)
+      haloMat.uniforms.uAmt.value = .48 * lampAmt
+      // The walker climbs the skin's edge through the build, holds still in
+      // the gather, and rides the right half as it parts.
+      const walkS = clamp(.64 + .14 * build - .05 * gather + .05 * open
+                          + Math.sin(elapsed * .07) * .028 * (1 - gather), .45, .9)
+      skinPoint(SKINS[1], walkS, .82, tmp)
+      partedJS(tmp, 1, openEff, sstep)
+      const stepRate = 1.6 + 1.8 * level
+      tmp.y += Math.abs(Math.sin(elapsed * stepRate)) * .07 * (1 - gather) + kick * .05
+      walker.position.copy(tmp)
+      walker.rotation.set(0, -.38, -.12 + Math.sin(elapsed * stepRate) * .035 * (1 - gather))
+      lampBall.position.x = .72 + Math.sin(elapsed * 1.7) * .07 + kick * .09
+      lampBall.position.y = 1.85 + Math.sin(elapsed * 2.3) * .05
+      lampBall.getWorldPosition(u.uLampPos.value)
+      halo.position.copy(u.uLampPos.value)
+      // A slow camera with weight: in during the build, held in the gather,
+      // back and up on the release so the dusk and moon-fruits enter, then
+      // a long slow arc while the seeds drift past.
+      const sway = Math.sin(elapsed * .05) * (1.1 + 1.6 * open) * (1 - .7 * gather)
+      eye.position.set(sway, -1 + 3.2 * build + 4.2 * open - 1.2 * gather,
+                       6 - 6.5 * build + 1.6 * gather + 10.5 * open)
+      look.set(sway * .35 + 1.2 * open, 16 + 3.5 * build + 5.5 * open, -42)
+      eye.lookAt(look)
+      crownGlow.quaternion.copy(eye.quaternion)
+      halo.quaternion.copy(eye.quaternion)
     },
-    resize(w, h) { eye.aspect = w / Math.max(1, h); eye.updateProjectionMatrix() },
+    resize(w, h) {
+      eye.aspect = w / Math.max(1, h)
+      eye.fov = eye.aspect < .75 ? 57 : (eye.aspect > 1.4 ? 46 : 52)
+      eye.updateProjectionMatrix()
+    },
     dispose() { for (const r of resources) r.dispose() },
   }
 }
