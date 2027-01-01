@@ -18,18 +18,18 @@ const fresh = () => ({at: [], n: [], info: [], ix: []})
 // across a cut edge, as if it were round
 const round = (dir, v) => { const k = (v * 2 - 1) * 1.15; return [dir[0] * Math.sin(k), dir[1] * Math.sin(k), Math.cos(k)] }
 
-/** The hollow half of the tube, and the rim where it was cut. Without the rim it is also the other half, which closes the shell. */
-export function* tube(rim = true) {
+/** The hollow half of the tube, and the rim where it was cut. Without the rim it is also the other half, which closes the shell. plain: for the small chambers near the middle, where the triangles would be finer than a point of the picture. */
+export function* tube(rim = true, plain = false) {
   const out = fresh()
-  yield* sheet(out, 10, 26, (u, v) => { const a = u * D, k = q(a), f = v * Math.PI; return at(a, k * (MID + HALF * Math.cos(f)), k * depth(f)) }, (u, v) => [0, u, v]); if (!rim) return out
-  yield* sheet(out, 10, 4, (u, v) => { const a = u * D; return at(a, q(a) * (1 + TAU * v), .006 * Math.sin(v * Math.PI)) }, (u, v) => [2, u, v], (u, v) => round([Math.cos(u * D), Math.sin(u * D)], v))
+  yield* sheet(out, plain ? 4 : 10, plain ? 14 : 26, (u, v) => { const a = u * D, k = q(a), f = v * Math.PI; return at(a, k * (MID + HALF * Math.cos(f)), k * depth(f)) }, (u, v) => [0, u, v]); if (!rim) return out
+  yield* sheet(out, plain ? 4 : 10, plain ? 2 : 4, (u, v) => { const a = u * D; return at(a, q(a) * (1 + TAU * v), .006 * Math.sin(v * Math.PI)) }, (u, v) => [2, u, v], (u, v) => round([Math.cos(u * D), Math.sin(u * D)], v))
   return out
 }
 /** The thin curved wall between two chambers: hollow toward the mouth. */
-export function* wall(rim = true) {
+export function* wall(rim = true, plain = false) {
   const out = fresh(), THICK = .015, bend = x => -BULGE * (1 - x * x)
-  for (const side of [-.5, .5]) yield* sheet(out, 10, 28, (u, v) => { const f = v * Math.PI, x = u, a = bend(x) + side * THICK, k = q(a); return at(a, k * (MID + HALF * x * Math.cos(f)), k * depth(f) * x) }, (u, v) => [1, u * Math.cos(v * Math.PI), u * Math.pow(Math.sin(v * Math.PI), .82)]); if (!rim) return out
-  yield* sheet(out, 3, 40, (u, v) => { const x = 1 - 2 * v, a = bend(x) + (u - .5) * THICK * 1.75, k = q(a); return at(a, k * (MID + HALF * x), .016 + .004 * Math.sin(u * Math.PI)) }, (u, v) => [2.5, v, u], (u, v) => { const a = bend(1 - 2 * v); return round([-Math.sin(a), Math.cos(a)], u) })
+  for (const side of [-.5, .5]) yield* sheet(out, plain ? 4 : 10, plain ? 12 : 28, (u, v) => { const f = v * Math.PI, x = u, a = bend(x) + side * THICK, k = q(a); return at(a, k * (MID + HALF * x * Math.cos(f)), k * depth(f) * x) }, (u, v) => [1, u * Math.cos(v * Math.PI), u * Math.pow(Math.sin(v * Math.PI), .82)]); if (!rim) return out
+  yield* sheet(out, plain ? 1 : 3, plain ? 16 : 40, (u, v) => { const x = 1 - 2 * v, a = bend(x) + (u - .5) * THICK * 1.75, k = q(a); return at(a, k * (MID + HALF * x), .016 + .004 * Math.sin(u * Math.PI)) }, (u, v) => [2.5, v, u], (u, v) => { const a = bend(1 - 2 * v); return round([-Math.sin(a), Math.cos(a)], u) })
   return out
 }
 /** The lip of the mouth, where the shell still grows. */
