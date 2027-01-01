@@ -22,24 +22,30 @@ void way(float s,out vec3 C,out vec3 T,out vec3 N,out float k,out float W){ floa
  C=a.xyz; k=max(a.w,1e-5); W=b.w; T=normalize(b.xyz); N=normalize(c.xyz-T*dot(c.xyz,T)); }
 // where a metres across the strip and h over it come to lie; X and U are the directions along and up there
 vec3 curl(float a,float h,vec3 C,vec3 T,vec3 N,float k,float W,out vec3 X,out vec3 U){ a*=W; h*=W; vec3 B=cross(T,N); float p=k*a, s=sin(p), c=cos(p); X=B*c+N*s; U=N*c-B*s; return C-N*${f(R)}+B*(s/k)+N*((1.-c)/k)+U*h; }`
+// The same for what lies near (uAfar 0) and for the far towns (1): those hang on ways that are made once, in a table of their own, and each way hangs in the air by a matrix of its own, number row.
+// One shader for both: a phone stops for each that it builds, and it would build these lines again for every kind.
+const ROAD = `
+uniform highp sampler2D tWay,tBand; uniform mat4 uBand[${BANDS}]; uniform float uS,uAfar;
+vec4 row_(int i,int r){ return uAfar>.5?texelFetch(tBand,ivec2(i,r),0):texelFetch(tWay,ivec2(i,r),0); }
+void way(float s,float row,out vec3 C,out vec3 T,out vec3 N,out float k,out float W){ bool far=uAfar>.5; float x=far?clamp(s,0.,1.)*${f(SEGS - 1.001)}:clamp((s-(${f(BACK)}))/${f(STEP)},0.,${f(SEGS - 1.001)}); int i=int(x), r=far?int(row+.5)*3:0; float w=fract(x);
+ vec4 a=mix(row_(i,r),row_(i+1,r),w), b=mix(row_(i,r+1),row_(i+1,r+1),w), c=mix(row_(i,r+2),row_(i+1,r+2),w);
+ C=a.xyz; T=normalize(b.xyz); N=normalize(c.xyz-T*dot(c.xyz,T)); if(far){ k=b.w; if(abs(k)<1e-5) k=1e-5; W=1.; } else { k=max(a.w,1e-5); W=b.w; } }
+vec3 curl(float a,float h,vec3 C,vec3 T,vec3 N,float k,float W,out vec3 X,out vec3 U){ a*=W; h*=W; vec3 B=cross(T,N); float p=k*a, s=sin(p), c=cos(p); X=B*c+N*s; U=N*c-B*s; return (uAfar>.5?C:C-N*${f(R)})+B*(s/k)+N*((1.-c)/k)+U*h; }`
+// uPlain: the houses further off are boxes with a roof, and have the size of it in iC
 const HOUSE = `
-attribute float aKind; attribute vec4 iA,iB;
-#ifdef PLAIN
-attribute vec3 iC;
-#endif
+attribute float aKind; attribute vec4 iA,iB; attribute vec3 iC; uniform float uPlain;
 varying vec3 vP; varying vec2 vUv,vS; varying vec4 vLit; varying vec3 vWho; varying float vKind; varying vec4 vVeil;
 void shape(out vec3 p,out vec3 n){ p=position; n=normal;
-#ifdef PLAIN
- if(p.y>1.5) p.z*=iC.z; if(iC.y>.5){ p=vec3(p.z,p.y,-p.x); n=vec3(n.z,n.y,-n.x); } float roof=step(1.,p.y)*iC.x; n=normalize(aKind>.5?n/vec3(iA.z,iC.x,iB.x):n); p=vec3(p.x*iA.z,p.y>1.?iA.w+(p.y-1.)*iC.x:p.y*iA.w,p.z*iB.x);
-#else
- p*=vec3(iA.z,iA.w,iB.x);
-#endif
+ if(uPlain>.5){ if(p.y>1.5) p.z*=iC.z; if(iC.y>.5){ p=vec3(p.z,p.y,-p.x); n=vec3(n.z,n.y,-n.x); } n=normalize(aKind>.5?n/vec3(iA.z,iC.x,iB.x):n); p=vec3(p.x*iA.z,p.y>1.?iA.w+(p.y-1.)*iC.x:p.y*iA.w,p.z*iB.x); }
+ else p*=vec3(iA.z,iA.w,iB.x);
 }
 void light(vec3 n,float h){ vLit=vec4(max(0.,dot(n,vec3(.62,.44,-.65))),.5+.5*n.y,clamp(h/11.,0.,1.),step(.5,n.z)); }`
-export const TOWN = [WAY + AIR + HOUSE + `
-void main(){ vec3 p,n,C,T,N,X,U; float k,W; shape(p,n); way(iA.y-uS,C,T,N,k,W);
- vec3 o=curl(iB.w>.5?iA.x:iA.x+p.x,iB.w>.5?0.:p.y,C,T,N,k,W,X,U); if(iB.w>.5) o+=(X*p.x+U*p.y)*W; vP=o-T*p.z*W; vKind=aKind; vUv=uv; vWho=vec3(iB.yz,iA.x); light(n,p.y); gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.); vS=gl_Position.xy/max(.01,gl_Position.w); vP-=cameraPosition; vVeil=veil(vP); }`, AIR + `
-varying vec3 vP; varying vec2 vUv,vS; varying vec4 vLit; varying vec3 vWho; varying float vKind; varying vec4 vVeil; uniform float uLit,uLow;
+// iB.w: near, whether the house is stiff and does not bend with the ground; far, the number of its way
+export const TOWN = [ROAD + AIR + HOUSE + `
+void main(){ vec3 p,n,C,T,N,X,U; float k,W; bool stiff=uAfar<.5&&iB.w>.5; shape(p,n); way(uAfar>.5?iA.y:iA.y-uS,iB.w,C,T,N,k,W);
+ vec3 o=curl(stiff?iA.x:iA.x+p.x,stiff?0.:p.y,C,T,N,k,W,X,U); if(stiff) o+=(X*p.x+U*p.y)*W; vP=o-T*p.z*W; if(uAfar>.5) vP=(uBand[int(iB.w+.5)]*vec4(vP,1.)).xyz;
+ vKind=aKind; vUv=uv; vWho=vec3(iB.yz,iA.x); light(n,p.y); gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.); vS=gl_Position.xy/max(.01,gl_Position.w); vP-=cameraPosition; vVeil=veil(vP); }`, AIR + `
+varying vec3 vP; varying vec2 vUv,vS; varying vec4 vLit; varying vec3 vWho; varying float vKind; varying vec4 vVeil; uniform float uLit,uLow,uAfar;
 void main(){ float kind=floor(vKind+.5), dist=length(vP), quiet=calm(vS); float who=vWho.x; vec2 w=max(fwidth(vUv),1e-4);
  vec3 key=vec3(1.05,.60,.52), sky=vec3(.155,.115,.29), body, glow=vec3(0.);
  vec3 tile=mix(vec3(.37,.090,.100),vec3(.105,.082,.190),smoothstep(.38,.62,vWho.y)); tile*=.78+.5*who; tile=mix(tile,vec3(.07,.055,.13),quiet*.8);
@@ -52,29 +58,17 @@ void main(){ float kind=floor(vKind+.5), dist=length(vP), quiet=calm(vS); float 
   else { vec2 z=abs(q-vec2(.5,.52)); vec2 half_=kind==5.?vec2(.42,.42):vec2(.20,.29); a=(1.-smoothstep(half_.x-w.x,half_.x+w.x,z.x))*(1.-smoothstep(half_.y-w.y,half_.y+w.y,z.y)); }
   a=mix(kind==3.?.5:.22,a,seen); if(kind==10.) a*=step(abs(id.x-1.),.2)*step(id.y,.5); float h=hash(id+floor(who*913.)*vec2(1.,7.)+vLit.w*3.), part=uLit*(1.-.72*quiet)*mix(1.,.55,smoothstep(120.,420.,dist)); float on=mix(part,smoothstep(h-.04,h+.04,part),seen);
   body=mix(body,vec3(.035,.026,.060),a*.85); glow=mix(vec3(1.9,.72,.19),vec3(2.5,1.25,.48),fract(h*5.7))*a*on*(kind==3.?.62:1.)*(.75+.35*uLow)*(1.-.35*quiet)*mix(1.,.55,smoothstep(150.,600.,dist)*(1.-.6*uOpen)); }
-#ifdef AFAR
- glow*=1.9;
-#endif
+ if(uAfar>.5) glow*=1.9;
  if(kind==6.) glow=vec3(3.2,1.7,.62);
  float near=mix(.42,1.,smoothstep(60.,330.,dist));
  vec3 lit=key*vLit.x*near*(1.-.55*quiet)+sky*(.25+.95*vLit.y)*mix(.55,1.,vLit.z)*(1.-.42*quiet);
  vec3 c=body*lit*1.25+body*vec3(.50,.20,.07)*exp(-vLit.z*5.)*(1.-.6*quiet)+glow; gl_FragColor=vec4(c*vVeil.a+vVeil.rgb,1.); }`]
-export const GROUND = [WAY + `varying vec3 vP; varying vec2 vQ,vS; varying float vUp;
-void main(){ vec3 C,T,N,X,U; float k,W; way(position.y,C,T,N,k,W); vP=curl(position.x,0.,C,T,N,k,W,X,U)-cameraPosition; vQ=vec2(position.x,position.y+uS); gl_Position=projectionMatrix*viewMatrix*vec4(vP+cameraPosition,1.); vS=gl_Position.xy/max(.01,gl_Position.w); }`, AIR + `
+export const GROUND = [ROAD + `attribute vec2 iRow; varying vec3 vP; varying vec2 vQ,vS;
+void main(){ vec3 C,T,N,X,U; float k,W; bool far=uAfar>.5; float a=far?position.x*iRow.y:position.x; way(position.y,iRow.x,C,T,N,k,W); vP=curl(a,0.,C,T,N,k,W,X,U); if(far) vP=(uBand[int(iRow.x+.5)]*vec4(vP,1.)).xyz; vP-=cameraPosition; vQ=vec2(a,far?position.y*1400.:position.y+uS); gl_Position=projectionMatrix*viewMatrix*vec4(vP+cameraPosition,1.); vS=gl_Position.xy/max(.01,gl_Position.w); }`, AIR + `
 varying vec3 vP; varying vec2 vQ,vS; uniform float uLow;
 void main(){ float block=${f(GIRTH / LANES)}, l=abs(fract(vQ.x/block+.5)-.5)*block, q=calm(vS); vec3 c; if(gl_FrontFacing){ float lane=(1.-smoothstep(1.6,2.9,l)), pool=exp(-pow(abs((fract(vQ.y/27.)-.5)*27./6.),2.)); c=vec3(.030,.021,.046)+lane*vec3(.030,.018,.030)+vec3(.40,.145,.045)*lane*(.10+.90*pool)*(.5+.4*uLow)*(1.-.65*q)*(1.-.75*smoothstep(90.,380.,length(vP))); }
  else { float rib=smoothstep(.44,.5,abs(fract(vQ.y/27.)-.5)); c=mix(vec3(.050,.034,.072),vec3(.10,.055,.085),rib); }
  gl_FragColor=vec4(mist(c,vP),1.); }`]
-// the far towns: the same houses on ways that are made once; each way hangs in the air by a matrix of its own
-const FAR = `uniform highp sampler2D tBand; uniform mat4 uBand[${BANDS}]; 
-void way(float s,float row,out vec3 C,out vec3 T,out vec3 N,out float k){ float x=clamp(s,0.,1.)*${f(SEGS - 1.001)}; int i=int(x), r=int(row+.5)*3; float w=fract(x);
- vec4 a=mix(texelFetch(tBand,ivec2(i,r),0),texelFetch(tBand,ivec2(i+1,r),0),w), b=mix(texelFetch(tBand,ivec2(i,r+1),0),texelFetch(tBand,ivec2(i+1,r+1),0),w), c=mix(texelFetch(tBand,ivec2(i,r+2),0),texelFetch(tBand,ivec2(i+1,r+2),0),w);
- C=a.xyz; k=b.w; T=normalize(b.xyz); N=normalize(c.xyz-T*dot(c.xyz,T)); if(abs(k)<1e-5) k=1e-5; }
-vec3 curl(float a,float h,vec3 C,vec3 T,vec3 N,float k,out vec3 X,out vec3 U){ vec3 B=cross(T,N); float p=k*a, s=sin(p), c=cos(p); X=B*c+N*s; U=N*c-B*s; return C+B*(s/k)+N*((1.-c)/k)+U*h; }`
-export const FARTOWN = [FAR + AIR + HOUSE + `
-void main(){ vec3 p,n,C,T,N,X,U; float k; shape(p,n); way(iA.y,iB.w,C,T,N,k); vec3 o=curl(iA.x+p.x,p.y,C,T,N,k,X,U)-T*p.z; vP=(uBand[int(iB.w+.5)]*vec4(o,1.)).xyz; vKind=aKind; vUv=uv; vWho=vec3(iB.yz,iA.x); light(n,p.y); gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.); vS=gl_Position.xy/max(.01,gl_Position.w); vP-=cameraPosition; vVeil=veil(vP); }`, TOWN[1]]
-export const FARGROUND = [FAR + `attribute vec2 iRow; varying vec3 vP; varying vec2 vQ,vS;
-void main(){ vec3 C,T,N,X,U; float k; way(position.y,iRow.x,C,T,N,k); vec3 o=curl(position.x*iRow.y,0.,C,T,N,k,X,U); vP=(uBand[int(iRow.x+.5)]*vec4(o,1.)).xyz-cameraPosition; vQ=vec2(position.x*iRow.y,position.y*1400.); gl_Position=projectionMatrix*viewMatrix*vec4(vP+cameraPosition,1.); vS=gl_Position.xy/max(.01,gl_Position.w); }`, GROUND[1]]
 export const SKY = [`varying vec3 vP; void main(){ vP=position; gl_Position=projectionMatrix*viewMatrix*vec4(position+cameraPosition,1.); gl_Position.z=gl_Position.w*.99999; }`, AIR + `varying vec3 vP; void main(){ vec3 d=normalize(vP), c=air(d); float n=noise(vec2(d.x*5.+uT*.01,d.y*11.))*.6+noise(vec2(d.x*11.-uT*.013,d.y*26.))*.4; c*=1.+uOpen*.38*(n-.5); gl_FragColor=vec4(c,1.); }`]
 // the bridge, each half stiff at its wall (uAt: across, along), and whoever walks free of the town (uFree)
 export const IRON = [WAY + `attribute float aKind; uniform vec2 uAt; varying vec3 vP,vN; varying float vKind; 
@@ -95,9 +89,9 @@ void main(){ float q=iO.w, a=iO.x+uT*(.16+.05*q), r=iO.z*(1.+.35*sin(uT*.11+q*30
 export const WASH = [WAY + `attribute vec4 iA,iB; uniform vec3 uDown; uniform float uT,uLoose; varying vec3 vP,vC; varying float vY;
 void main(){ vec3 C,T,N,X,U; float k,W, s=mod(iA.y-uS+20.,${f(27 * 16)})-20.; way(s,C,T,N,k,W); vec3 o=curl(iA.x,iA.z,C,T,N,k,W,X,U), d=normalize(uDown*1.15-U*.35+T*.25*sin(uT*.9+iB.y*20.)+X*.001); float y=position.y; o+=X*position.x*iB.x; o+=(iB.z>.5?-U:d)*y*iA.w*(1.-smoothstep(330.,408.,s)); o+=(T*sin(uT*1.1+iB.y*30.+y*2.+position.x*3.)*.28+U*uLoose*.9)*y*(iB.z>.5?0.:1.); vP=o-cameraPosition; vY=y; vC=iB.z>.5?vec3(.05,.035,.05):mix(vec3(.66,.56,.55),mix(vec3(.48,.11,.12),vec3(.30,.25,.50),step(.72,iB.y)),step(.45,iB.y)); gl_Position=projectionMatrix*viewMatrix*vec4(vP+cameraPosition,1.); }`, AIR + `varying vec3 vP,vC; varying float vY; void main(){ vec3 c=vC*mix(vec3(.50,.32,.34),vec3(.34,.24,.33),vY); gl_FragColor=vec4(mist(c,vP),1.); }`]
 // smoke goes from each chimney to the middle and lies there as a thread (position.x: side, y: 0..1 of its way)
-export const SMOKE = [WAY + `attribute vec4 iA; uniform float uT; varying vec2 vQ; varying vec3 vP; varying float vA;
+export const SMOKE = [WAY + `attribute vec4 iA; uniform float uT,uOpen; varying vec2 vQ; varying vec3 vP; varying float vA;
 vec3 at(float y,float s){ vec3 C,T,N,X,U; float k,W; way(s+y*y*26.,C,T,N,k,W); return curl(iA.x+sin(y*5.+uT*.35+iA.w*20.)*1.6*y,14.+(${f(R - 17)})*(1.-pow(max(1.-y,0.),1.7)),C,T,N,k,W,X,U); }
-void main(){ float s=mod(iA.y-uS+10.,${f(27 * 14)})-10., y=position.y; vec3 o=at(y,s), d=at(min(1.,y+.04),s)-at(max(0.,y-.04),s), v=normalize(o-cameraPosition), side=normalize(cross(d,v)+1e-4); vP=o+side*position.x*(.5+4.2*y)*iA.z-cameraPosition; vQ=vec2(position.x,y*3.-uT*.22+iA.w*9.); vA=smoothstep(0.,.12,y)*(1.-smoothstep(.55,1.,y))*smoothstep(25.,80.,s)*(1.-smoothstep(290.,365.,s)); gl_Position=projectionMatrix*viewMatrix*vec4(vP+cameraPosition,1.); }`, AIR + `varying vec2 vQ; varying vec3 vP; varying float vA; void main(){ float e=1.-vQ.x*vQ.x; float a=vA*e*e*(.45+.55*noise(vQ*vec2(2.,2.6)))*.17; vec3 c=mist(vec3(.34,.22,.33),vP); gl_FragColor=vec4(c*a,a); }`]
+void main(){ float s=mod(iA.y-uS+10.,${f(27 * 14)})-10., y=position.y; vec3 o,d; for(int i=0;i<32;i++){ if(float(i)>2.5+uOpen*.1) break; /* three places; but a phone that could count them would write the way out three times */ vec3 q=at(i==0?y:i==1?min(1.,y+.04):max(0.,y-.04),s); if(i==0) o=q; else if(i==1) d=q; else d-=q; } vec3 v=normalize(o-cameraPosition), side=normalize(cross(d,v)+1e-4); vP=o+side*position.x*(.5+4.2*y)*iA.z-cameraPosition; vQ=vec2(position.x,y*3.-uT*.22+iA.w*9.); vA=smoothstep(0.,.12,y)*(1.-smoothstep(.55,1.,y))*smoothstep(25.,80.,s)*(1.-smoothstep(290.,365.,s)); gl_Position=projectionMatrix*viewMatrix*vec4(vP+cameraPosition,1.); }`, AIR + `varying vec2 vQ; varying vec3 vP; varying float vA; void main(){ float e=1.-vQ.x*vQ.x; float a=vA*e*e*(.45+.55*noise(vQ*vec2(2.,2.6)))*.17; vec3 c=mist(vec3(.34,.22,.33),vP); gl_FragColor=vec4(c*a,a); }`]
 export const THREAD = [WAY + `uniform float uT,uOpen; varying vec2 vQ; varying vec3 vP; 
 void main(){ vec3 C,T,N; float k,W; way(position.y,C,T,N,k,W); vec3 o=C+vec3(0.,2.,0.)+vec3(sin(position.y*.021+uT*.05)*3.,sin(position.y*.033-uT*.04)*2.,0.), v=normalize(o-cameraPosition), side=normalize(cross(T,v)); vP=o+side*position.x*(5.+2.*sin(position.y*.05+uT*.06))-cameraPosition; vQ=vec2(position.x,(position.y+uS)*.03); gl_Position=projectionMatrix*viewMatrix*vec4(vP+cameraPosition,1.); }`, AIR + `varying vec2 vQ; varying vec3 vP; void main(){ float e=1.-vQ.x*vQ.x, n=noise(vec2(vQ.x*1.4+uT*.03,vQ.y-uT*.02)), d=length(vP); float a=e*e*smoothstep(.15,.75,n+.25*e)*.26*smoothstep(50.,120.,d)*(1.-uOpen); vec3 c=mist(vec3(.50,.31,.38),vP)*1.12; gl_FragColor=vec4(c*a,a); }`]
 export const LAMPS = [WAY + `attribute vec3 iA; uniform float uPx,uLow; varying float vA; void main(){ vec3 C,T,N,X,U; float k,W, s=iA.y*27.-mod(uS,27.)+13.5; way(s,C,T,N,k,W); vec3 o=curl(iA.x,3.6,C,T,N,k,W,X,U); gl_Position=projectionMatrix*viewMatrix*vec4(o,1.); float d=length(o-cameraPosition), px=uPx*2.6/d; vec2 q=gl_Position.xy/max(.01,gl_Position.w); gl_PointSize=clamp(px,2.,40.); vA=min(1.,px*px/4.)*(.55+.3*uLow)*exp(-d/170.)*(1.-.7*(1.-smoothstep(-.4,.05,q.y))); }`, `varying float vA; void main(){ vec2 p=gl_PointCoord*2.-1.; float r=dot(p,p); gl_FragColor=vec4(vec3(2.4,1.02,.30)*(exp(-r*16.)+.13*exp(-r*3.)*(1.-r))*vA*step(r,1.),0.); }`]
