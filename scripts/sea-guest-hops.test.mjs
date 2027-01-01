@@ -10,9 +10,13 @@ const load = f => JSON.parse(readFileSync(f, "utf8")), shelf = load("public/kit/
 const stage = (id, at, {reduced = false, cues = [], ask = 0} = {}) => {
   const gl = new Proxy({}, {get: (_, k) => typeof k !== "string" ? undefined : /^[A-Z]/.test(k) ? k : () => ({})}), kept = new Map(), renderer = {getContext: () => gl, domElement: {height: 678}, state: {bindTexture() {}}, properties: {get: o => kept.get(o) ?? kept.set(o, {}).get(o)}}
   const camera = new THREE.PerspectiveCamera(50, 372 / 678, .05, 220); camera.position.z = 7; camera.updateMatrixWorld()
-  const water = {glsl: "", uniforms: {}, clear: () => 60, ends: 200, cues, stage: {focus: "lead"}}, part = kit.create({THREE, renderer, camera, water, seed: 11, quality: {name: "phone", detail: .55, amount: .4}, patient: false, reduced}), lead = {position: new THREE.Vector3(), velocity: new THREE.Vector3(0, 0, -1)}, still = Object.fromEntries("kick low air pres hitKick hitSnare hitSwell build after level gather release hush".split(" ").map(k => [k, 0]))
+  const water = {almanac: {songs: 1}, glsl: "", uniforms: {}, clear: () => 60, ends: 200, cues, stage: {focus: "lead"}}, part = kit.create({THREE, renderer, camera, water, seed: 11, quality: {name: "phone", detail: .55, amount: .4}, patient: false, reduced}), lead = {position: new THREE.Vector3(), velocity: new THREE.Vector3(0, 0, -1)}, still = Object.fromEntries("kick low air pres hitKick hitSnare hitSwell build after level gather release hush".split(" ").map(k => [k, 0]))
   water.kit.choose = null; water.kit.shelf.offer(load(`public/kit/${id}.json`), true, shelf.find(x => x.id === id).mark); for (let i = 0; i < ask; i++) water.kit.call("nobody"); const g = water.kit.call(id, {stay: 30}); let n = 0
+<<<<<<< ours
   return {g, lead, camera, step() { n++; lead.position.z -= 1 / 60; camera.position.z -= 1 / 60; camera.updateMatrixWorld(); part.step({t: n / 60, dt: 1 / 60, n, music: {...still, beat: false, ...at(n)}, life: .5, lead, camera}); return n }}
+=======
+  return {g, lead, water, part, step() { n++; lead.position.z -= 1 / 60; camera.position.z -= 1 / 60; camera.updateMatrixWorld(); part.step({t: n / 60, dt: 1 / 60, n, music: {...still, beat: false, ...at(n)}, life: .5, lead, camera}); return n }}
+>>>>>>> theirs
 }
 // Two of the same guest, one in silence and one with drums: what differs is the dance
 const dance = (id, song, seconds, o) => { const a = stage(id, song, o), b = stage(id, () => ({}), o), out = []; while (a.step() && b.step() < seconds * 60) out.push(a.g.copies ? a.g.copies.map((c, i) => { const q = b.g.copies[i]; return {y: c.pos.distanceTo(q.pos) * Math.sign(c.pos.y - q.pos.y) / (a.g.dish.got.reach * q.size), roll: c.roll - q.roll, size: q.size, high: c.pos.clone().project(a.camera).y} }) : null), assert.ok(a.g.pos.equals(b.g.pos), id + ": the drums moved its way"); return {out, g: a.g, lead: a.lead} }
@@ -44,6 +48,7 @@ test("no throw carries a guest through the jellyfish or makes it jump", () => {
     while (s.step() && q.step() < 26 * 60) { if (!s.g.copies || s.g.age < 3) continue; const c = s.g.copies[0], r = s.g.dish.got.reach * c.size; near = Math.min(near, c.pos.distanceTo(s.lead.position)); calm = Math.min(calm, q.g.copies[0].pos.distanceTo(q.lead.position)); if (s.g.age > 3.1) step = Math.max(step, c.pos.distanceTo(was) / r); was.copy(c.pos) }
     if (process.env.SAY) console.log(id, ask, "nearest", near.toFixed(2), "calm", calm.toFixed(2), "wide", s.g.wide.toFixed(2), "largest step", step.toFixed(3)); assert.ok(near >= Math.min(calm - .15, s.g.wide * .45 + .9), `${id} ${ask}: ${near} from the lead`); assert.ok(step < .16, `${id} ${ask}: a step of ${step}`) }
 })
+<<<<<<< ours
 test("rocked and turned over, a guest keeps the middle of what one sees of it in its place, wherever its origin lies", async () => {
   const {standing} = await import("../public/sea/kit-check.js"), up = new THREE.Vector3(0, 1, 0)
   for (const id of ["teapot", "moons", "soft-traffic-cone"]) { const s = stage(id, song, {cues: [{t: BIG / 60, size: 1}]}), q = stage(id, n => ({...song(n), hitSnare: 0, release: 0})); let most = 0, off = 0, M = null // the same kicks, but neither snare nor great moment: it only hops
@@ -62,4 +67,17 @@ test("on the great moment a guest near the upper edge turns over in the picture 
   for (const id of ["teapot", "budhouse"]) { const s = stage(id, song, {cues: [{t: BIG / 60, size: 1}]}); let n = 0; while ((n = s.step()) < BIG - 1); const g = s.g, eye = s.camera.position, deep = eye.z - g.pos.z; g.pos.y = eye.y + deep * .466 * .7; g.high = g.wantHigh = .7 * .466 // it stands high in the picture
     let most = -9; while ((n = s.step()) < BIG + 40) { const c = g.copies[0], p = c.pos.clone().project(s.camera); most = Math.max(most, p.y) }
     if (process.env.SAY) console.log(id, "highest", most.toFixed(2)); assert.ok(g.turns === 1 && most < 1, `${id}: its middle goes up to ${most.toFixed(2)}, the edge is 1`) }
+=======
+
+test("a new song drops unused cooked guests but keeps the one already here", t => {
+  const scene=stage("knot",()=>({}));t.after(()=>scene.part.dispose())
+  const kit=scene.water.kit
+  kit.shelf.offer(load("public/kit/peel.json"),true,shelf.find(x=>x.id==="peel").mark)
+  const unused=kit.ready("peel"), active=scene.g.dish
+  assert.equal(unused.state,"ready");assert.equal(active.state,"ready")
+  assert.equal(kit.ready("peel"),unused)
+  scene.water.almanac.songs++;scene.step()
+  assert.equal(kit.ready("knot"),active)
+  assert.notEqual(kit.ready("peel"),unused)
+>>>>>>> theirs
 })

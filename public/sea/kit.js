@@ -22,7 +22,7 @@ export function create(ctx) {
   const {THREE, water, camera, seed, quality} = ctx, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), object = new THREE.Group(), fine = quality.detail > .8 ? 1 : .75
   const slots = Array.from({length: PLACES}, () => { const s = createSlot(ctx); object.add(s.object); return {...s, guest: null} }), kitchen = createKitchen(ctx.patient), dishes = new Map(), shelf = createShelf()
   const view = {B: null, U: V(), R: V(), wide: 1}, to = V(), at = V(), old = V(), sight = V(), aim = V(), was = V(), beside = V(), gateA = V(), gateB = V(), up = V(), dir = V(), side = V(), sum = new Float64Array(10), trig = new Float64Array(10), heard = Object.fromEntries(["loud", "burst", "low", "air", "voice", "gather", "breath", "hush", "life"].map(k => [k, 0]))
-  let now = 0, count = 0, awake = -1 // until when somebody is expected
+  let now = 0, count = 0, awake = -1, dishSong = water.almanac?.songs // until when somebody is expected
   const nameOf = (id, o = {}) => [id, o.skin ?? "", o.company ?? ""].join("|"), miss = (dish, why) => { dish.state = "no"; kit.missed.push(dish.name + ": " + why) }
   // From the shelf through the kitchen: a dish is numbers, ready for a slot
   const ready = (id, o = {}) => { awake = now + 5; const name = nameOf(id, o), had = dishes.get(name); if (had && !(had.again < now)) return had; const dish = {state: "making", name}; dishes.set(name, dish)
@@ -154,7 +154,7 @@ export function create(ctx) {
   return {
     object,
     step(frame) {
-      const {dt, music: m, lead, life} = frame, P = water.pulse; now = frame.t; if (!kit.guests.length && now > awake) { view.B = null; choose(frame); return } // nobody here, nobody expected
+      const {dt, music: m, lead, life} = frame, P = water.pulse; now = frame.t; if (dishSong !== water.almanac?.songs) { dishSong = water.almanac?.songs; for (const [name, dish] of dishes) if (!kit.guests.some(g => g.state !== "gone" && g.dish === dish)) dishes.delete(name) } if (!kit.guests.length && now > awake) { view.B = null; choose(frame); return } // nobody here, nobody expected
       const w = {loud: water.loud ?? m.level, burst: water.burst ?? m.release, low: m.low, air: m.air, voice: P?.sing ?? m.pres, gather: m.gather, breath: P ? Math.max(P.sing, P.breath) : m.pres, hush: m.hush, life}; for (const k in heard) heard[k] += (clamp(w[k] ?? 0) - heard[k]) * (1 - Math.exp(-dt * (w[k] > heard[k] ? 9 : 3)))
       to.set(0, 0, -1).applyQuaternion(camera.quaternion); up.set(0, 1, 0).applyQuaternion(camera.quaternion); view.wide = clamp(camera.aspect / 1.6, .42, 1)
       if (!view.B) { view.B = to.clone(); view.U.copy(up) } else { to.sub(view.B); const quick = Math.min(1, dt * (1.4 + 20 * to.length())) /* the farther it has turned the sooner we turn too: a phone's picture is half a radian wide */; view.B.addScaledVector(to, quick).normalize(); view.U.addScaledVector(up.sub(view.U), quick) } view.U.addScaledVector(view.B, -view.U.dot(view.B)).normalize(); view.R.crossVectors(view.B, view.U)
