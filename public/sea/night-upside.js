@@ -41,15 +41,15 @@ export function create({THREE, random, width, height, plan}) {
     open = ease(turned / 2.2) * (1 - home) + .05 * Math.sin(Math.max(0, turned - 2.3) * 1.5) * Math.exp(-Math.max(0, turned - 2.3) * .5) * (turned > 2.3 ? 1 : 0) * (1 - home)
     grav.v += ((roll - grav.x) * 60 - grav.v * 12) * dt; grav.x += grav.v * dt
     spin += dt * (.018 + .11 * q); round += dt * (.10 + .05 * q); waltz += dt * (.75 + .25 * q); chime = Math.max(chime * Math.exp(-dt * 3), clamp(m.hitKick) * .6, clamp(m.hitSnare) * .6, clamp(m.hitSwell))
-    glowNow += (.20 + .10 * clamp(m.build) + .80 * q - glowNow) * (1 - Math.exp(-dt * 2.2))
+    glowNow += (.20 + .10 * clamp(m.build) + .66 * q - glowNow) * (1 - Math.exp(-dt * 2.2))
     // The way: from far, a little below the drop; in the turn we come close under its root and look up the whole tree.
-    const far = 40 + 1.5 * left * left / (left + 8), z = mix(far, 26 - 1.6 * ease((turned - 3) / 12), q), y = mix(-17 + .3 * Math.sin(time * .2), -5, q), heart0 = mix(-13, -15, q), pitch = Math.atan2(y - heart0, z), at = mix(.27 + .07 * clamp((left - 10) / 12), .42, q) // the heart of the chandelier stands at this height of the picture, and the hall turns round it
+    const far = 40 + 2.3 * left * left / (left + 8), z = mix(far, 26 - 1.6 * ease((turned - 3) / 12), q), y = mix(-17 + .3 * Math.sin(time * .2), -5, q), heart0 = mix(-13, -15, q), pitch = Math.atan2(y - heart0, z), at = mix(.27 + .145 * ease((left - 8) / 12), .42, q) // the heart of the chandelier stands at this height of the picture, and the hall turns round it
     eye.position.set(Math.sin(time * .1) * .7, y, z); eye.rotation.set(-pitch, 0, 0); eye.rotateZ(roll); eye.fov = mix(55, 75, q); eye.setViewOffset(broad, tall, 0, (.5 - at) * tall, broad, tall); eye.updateProjectionMatrix(); u.uPx.value = tall * .5 * eye.projectionMatrix.elements[5]
     u.uTime.value = time; u.uOpen.value = open; u.uLean.value = lean; u.uOut.value = out; u.uSpin.value = spin; u.uUp.value.set(Math.cos(grav.x), Math.sin(grav.x)); u.uSlant.value = Math.max(-.6, Math.min(.6, (roll - grav.x) * 1.5 + lean * .5)); u.uGlow.value = glowNow; u.uChime.value = chime; u.uLit.value = ease((turned - .8) / 1.6) * (1 - home)
     u.uRound.value = round; u.uWaltz.value = waltz * 1.3; u.uBig.value = mix(1.05, 2.75, q); u.uWide.value.x = mix(.86, 1, q); u.uWarm.value = .10 + .90 * ease((turned - .5) / 2) * (1 - home)
     seats.forEach((s, i) => { const a = s[0] + round * (s[1] < .6 ? -1 : 1), r = s[1] * u.uWide.value.x; u.uSeats.value[i].set(Math.cos(a) * r, Math.sin(a) * r, 0, 0) })
     const k = Math.min(1, open), ra = 1.35 + spin, rr = mix(4.9, 6.4, k)
     air.uAt.value.set(0, -14, 0); air.uSize.value.x = mix(13, 21, k); air.uTint.value.set(.52, .235, .068).multiplyScalar(.10 + .10 * (glowNow - .2)); heart.uAt.value.set(0, mix(-13, -12, k), 0); heart.uSize.value.x = mix(6, 9, k); heart.uTint.value.set(.95, .50, .17).multiplyScalar(.05 + .20 * (glowNow - .2))
-    const cr = Math.cos(ra), sr = Math.sin(ra), hx = .88 * sr + .58 * cr, cg = Math.cos(grav.x), sg = Math.sin(grav.x); lamp.uAt.value.set(cr * rr + hx * cg - 1.32 * sg, -mix(12, 12.7, k) + hx * sg + 1.32 * cg, sr * rr - .88 * cr + .58 * sr); lamp.uSize.value.x = 1.0; lamp.uTint.value.set(1.5, .85, .32).multiplyScalar(.7)
+    const cr = Math.cos(ra), sr = Math.sin(ra), hx = .88 * sr + .58 * cr, cg = Math.cos(grav.x), sg = Math.sin(grav.x); lamp.uAt.value.set(cr * rr + hx * cg - 1.32 * sg, -mix(12, 12.7, k) + hx * sg + 1.32 * cg, sr * rr - .88 * cr + .58 * sr); lamp.uSize.value.x = .85; lamp.uTint.value.set(1.5, .85, .32).multiplyScalar(.45)
   }, resize: fit, dispose() { for (const o of owned) o.dispose(); scene.clear() }}
 }
