@@ -304,7 +304,10 @@ if (["new", "play"].includes(new URLSearchParams(location.search).get("sea"))) {
   dawn.dataset.seed = /^\d{1,10}$/.test(asked ?? "") ? Number(asked) >>> 0 : crypto.getRandomValues(new Uint32Array(1))[0]; /* one number for the drawing and for the sea that grows out of it */
   dawn.dataset.since = performance.now(); document.body.append(dawn);
   { const k = Math.min(devicePixelRatio || 1, Math.sqrt(560000 / (innerWidth * innerHeight))), more = {seed: Number(dawn.dataset.seed), reduced: matchMedia("(prefers-reduced-motion:reduce)").matches, width: Math.round(innerWidth * k), height: Math.round(innerHeight * k)};
-    try { const still = canvas.transferControlToOffscreen(), sketch = window.__seaSketch = new Worker("/sea/sketch.js", {type: "module"}); sketch.onmessage = e => { if (e.data === "drawn") sketch.drawn = true }; sketch.onerror = e => e.preventDefault(); sketch.postMessage({word: "begin", more: {...more, canvas: still}}, [still]) } catch { /* the sea comes out of the dark */ } } document.head.append(Object.assign(document.createElement("script"), {src: "/sea/early.js", async: true}));
+    const heard = e => { if (e.data === "drawn") window.__seaSketch.drawn = true }, here = () => { const canvas = document.createElement("canvas"); dawn.replaceChildren(canvas); /* a browser that cannot do it beside the page does it on the page */
+      const sketch = window.__seaSketch = {onmessage: heard, postMessage(m) { ready.then(hear => hear(m), () => {}) }, terminate() { this.postMessage({word: "end"}) }}, ready = import("/sea/sketch.js").then(m => m.serve(word => sketch.onmessage({data: word}))); sketch.postMessage({word: "begin", more: {...more, canvas}}) };
+    try { const still = canvas.transferControlToOffscreen(), sketch = window.__seaSketch = new Worker("/sea/sketch.js", {type: "module"}); sketch.onmessage = heard; sketch.onerror = e => { e.preventDefault(); if (!sketch.drawn) here() }; sketch.postMessage({word: "begin", more: {...more, canvas: still}}, [still]) } catch { here() } }
+  document.head.append(Object.assign(document.createElement("script"), {src: "/sea/early.js", async: true}));
 }
 </script>
 <svg class="symbols" width="0" height="0" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">

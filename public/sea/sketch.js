@@ -97,7 +97,7 @@ export function createSketch({canvas, sheet, seed, reduced = false}) {
     // one long stroke and a glide, and with music a stroke on its beats
     const cycle = t * .56 % 1, stroke = ss(0, .2, cycle) * (1 - ss(.24, .8, cycle)), calm = pose ? Math.exp(-(t - pose.at) * 2.2) : 1
     squeeze = Math.max(stroke * .8 * calm, beat * .9); beat *= Math.exp(-dt * 4.5); shape.step(squeeze, .45, dt); if (!pose) spin += dt * .035
-    lead.velocity += (.55 + 1.7 * squeeze - lead.velocity) * dt * 3; lead.position.addScaledVector(lead.forward, lead.velocity * dt)
+    lead.velocity += (1.15 + 1.7 * squeeze - lead.velocity) * dt * 3; lead.position.addScaledVector(lead.forward, lead.velocity * dt)
     strands.info.forEach((s, c) => { const {p, d, side} = roots[c]; let r, y, dr, dy
       if (s.arm) { r = .1; y = shape.at(.04)[1] - .5; dr = .28; dy = -1 } else { const [r1, y1] = shape.at(.905, 1), [r0, y0] = shape.at(.84, 1), n = Math.hypot(r1 - r0, y1 - y0) || 1; r = r1 + shape.flick * .06; y = y1; dr = (r1 - r0) / n; dy = (y1 - y0) / n - .6 }
       seat(r, y, s.angle, place); p.set(...place).addScaledVector(lead.position, 1); d.set(...seat(dr, dy, s.angle, place)).normalize(); side.set(...seat(0, 0, 0, place).map((_, i) => sideways[i])) })
@@ -154,7 +154,7 @@ export function createSketch({canvas, sheet, seed, reduced = false}) {
       if (grown < 1 && Math.abs(s.off) > .9) spark(point[0], point[1], 5 * wide, pens[1], a * 1.6) }
   }
   function outlines(alpha) {
-    const wide = Math.max(1, h / 900), pulse = 1 + .7 * beat
+    const wide = Math.max(1, h / 900), pulse = (1 + .7 * beat) * (handed < 0 ? 1 : 1 - ss(6, 7.5, t - handed)) // what has not come by then is not waited for
     for (const r of runs) { const age = (t - r.from) * hurry, grown = r.stream ? age >= .75 ? 1 : 0 : clamp(age / .8); if (grown <= 0) continue
       const a = alpha * (r.end < 0 ? 1 : 1 - ss(0, .9, t - r.end)) * clamp(1.25 - r.near / 90, .3, 1) * pulse; if (a < .01) continue
       let ok = true; for (let i = 0; i < KNOTS && ok; i++) { ok = seen(r.points[i * 3], r.points[i * 3 + 1], r.points[i * 3 + 2], point); buffer[i * 2] = point[0]; buffer[i * 2 + 1] = point[1] } if (!ok) continue
@@ -208,7 +208,7 @@ export function createSketch({canvas, sheet, seed, reduced = false}) {
       const dt = last ? clamp(now - last, 0, .1) : 1 / 60; last = now; t = Math.max(t + dt, reduced ? 4 : 0); marks = 0
       while (beats.length && beats[0].at <= now) { const b = beats.shift(); if (now - b.at < .15) beat = Math.max(beat, b.size) }
       if (!reduced || !squeeze) for (owed += dt; owed > 0; owed -= 1 / 60) swim(1 / 60)
-      if (pose) { spin -= spin * Math.min(1, dt * 4); near = handed >= 0 ? near + (1 - near) * Math.min(1, dt * 9) : ss(0, .8, t - pose.at) * .75; if (handed >= 0 && t - handed > .5) { near = 1; spin = 0 } pose.hub?.forEach((x, i) => { hub[i] = mix([0, 0, -FAR][i], x, near) }) }
+      if (pose) { spin -= spin * Math.min(1, dt * (handed < 0 ? .5 : 6)); near = handed >= 0 ? near + (1 - near) * Math.min(1, dt * 9) : ss(0, .8, t - pose.at) * .75; if (handed >= 0 && t - handed > .5) { near = 1; spin = 0 } pose.hub?.forEach((x, i) => { hub[i] = mix([0, 0, -FAR][i], x, near) }) }
       for (const until = performance.now() + 5; wanted.length && performance.now() < until;) if (wanted[0].next().done) wanted.shift()
       settle(); blend(near)
       const since = handed < 0 ? -1 : t - handed, air = since < 0 ? 1 : 1 - ss(.05, .75, since), body = since < 0 ? 1 : 1 - ss(.25, 1.5, since)
@@ -224,10 +224,11 @@ export function createSketch({canvas, sheet, seed, reduced = false}) {
 export function serve(say) {
   let sketch = null, frame = 0, drawn = false, bare = false; const now = () => (performance.timeOrigin + performance.now()) / 1000
   const next = f => typeof requestAnimationFrame === "function" ? requestAnimationFrame(f) : setTimeout(f, 16)
+  const cancel = f => typeof cancelAnimationFrame === "function" ? cancelAnimationFrame(f) : clearTimeout(f)
   const picture = () => { frame = 0; const something = sketch.picture(now()); if (!drawn) { drawn = true; say("drawn") } if (bare === something) { bare = !something; say(bare ? "bare" : "busy") } if (!(bare && sketch.idle)) frame = next(picture) }
   return ({word, more}) => {
     if (word === "begin") { const {width, height} = more; sketch = createSketch({...more, sheet: (w, h) => typeof OffscreenCanvas === "function" ? new OffscreenCanvas(w, h) : Object.assign(document.createElement("canvas"), {width: w, height: h})}); sketch.size(width, height) }
-    else if (word === "size") sketch?.size(...more); else sketch?.tell(word, more)
+    else if (word === "end") { cancel(frame); sketch = null; frame = 0 } else if (word === "size") sketch?.size(...more); else sketch?.tell(word, more)
     if (sketch && !frame) frame = next(picture)
   }
 }

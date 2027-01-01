@@ -2,7 +2,7 @@
 //
 // Three things: at the first step where the lens looks, in what light, and the shapes of all that stands near; with every picture where the
 // lens and the jellyfish are, for as long as lines lie over them; and when a thing has come into the picture, so that its lines may go.
-const REACH = 75, HEAVY = 170000, MOST = 420000, LAST = 25000, TRAILS = 40
+const REACH = 75, HEAVY = 170000, MOST = 420000, LAST = 9000, TRAILS = 40
 const epoch = ms => (performance.timeOrigin + ms) / 1000
 
 /** The sketch of this page, if there is one and it can draw. Every call does nothing without it. */
@@ -51,7 +51,7 @@ export function createSketchLink({dawn, sketch, reduced = false}) {
     /** With each picture. dawn: how far the light has uncovered the world. */
     picture() { if (!world || opened < 0) return; const ms = performance.now() - opened; pictures++
       if (ms > LAST) { gone(); return }
-      if (pictures % 12 === 0 && ms < LAST - 5000) show()
+      if (pictures % 12 === 0 && ms < 4000) show()
       const seen = world.water.uniforms.uDawn.value; for (const [o, thing] of told) if (!thing.stands && o.layers.mask && sighted(o)) { const s = o.geometry.boundingSphere, P = world.frame.lead.position, near = s ? P.clone().sub(s.center.clone().applyMatrix4(o.matrixWorld)).length() - s.radius * .4 : 0; if (seen > near) { thing.stands = true; tell("stands", thing.id) } }
       if (ms < 1700) tell("pose", poseOf(true)); else if (!bare) tell("pose", {camera: lensOf()}) },
     /** The near world stands: the currents have nothing more to become. */
