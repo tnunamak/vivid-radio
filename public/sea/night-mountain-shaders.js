@@ -23,7 +23,7 @@ void main(){ vec3 N=normalize(vN),V=normalize(uEye-vP); float side=abs(N.x);
  vec3 dx=dFdx(vP),dy=dFdy(vP),r1=cross(dy,N),r2=cross(N,dx); float det=dot(dx,r1); vec3 g=sign(det)*(dFdx(h)*r1+dFdy(h)*r2); N=normalize(abs(det)*N-g*.55+N*1e-9);
  vec3 stone=mix(vec3(.30,.33,.42),vec3(.56,.56,.60),.55*a+.35*b+.1*c0); float ao=vB.x;
  vec3 c=stone*ao*vec3(.020,.034,.080)*(.55+.45*N.y)*(.6+.8*uMoon);
- float m=max(dot(N,normalize(vec3(-.56,.62,-.55))),0.)*vB.w,edge=pow(1.-max(dot(N,V),0.),3.); c+=stone*${COOL}*uMoon*(m*.50+edge*.10*ao*ss(-.3,.6,N.y-.5*N.x));
+ float m=max(dot(N,normalize(vec3(-.56,.62,-.55))),0.)*vB.w,edge=pow(max(1.-max(dot(N,V),0.),0.),3.); c+=stone*${COOL}*uMoon*(m*.50+edge*.10*ao*ss(-.3,.6,N.y-.5*N.x));
  float front=vP.y+.9*(a-.5)+.35*abs(vP.x)*.3,climb=1.-ss(uClimb-1.9,uClimb+.1,front);
  float l=sat(dot(N,normalize(vec3(-.56,-.16,.81)))*.85+.15)*vB.y,r=sat(dot(N,normalize(vec3(.78,-.24,.58)))*.85+.15)*vB.z;
  float low=ss(-.2,3.4,vP.y); c+=stone*mix(vec3(1.,.30,.06),vec3(1.,.51,.17),r)*uWarm*climb*ao*(r*r*.95+l*l*.07+.014)*mix(.05,1.,low)*(.70+.45*exp(-sq((vP.y-7.6)*.7)));

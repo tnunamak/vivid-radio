@@ -57,7 +57,7 @@ void main(){
   front+=vec3(.30,.14,.04)*exp(-sq(vW.y/.10))*fall;                    // the lit edge
   vec3 c=mix(top,front,vFace);
   c=mix(c,c*vec3(.55,.62,1.15)+vec3(.001,.002,.008),uJoin*.55);         // evening cools the room as the wall goes
-  float edge=mix(8.,.13,pow(uBoard,.55)), a=1.-vFace*ss(edge-.02-.6*edge*(1.-uBoard),edge,-vW.y);
+  float edge=mix(8.,.13,pow(max(uBoard,0.),.55)), a=1.-vFace*ss(edge-.02-.6*edge*(1.-uBoard),edge,-vW.y);
   gl_FragColor=vec4(c,a);
 }`
 // the plain things, each a designed silhouette with a warm side toward the lamp

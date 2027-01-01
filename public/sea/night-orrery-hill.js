@@ -27,7 +27,7 @@ varying vec3 vP,vN,vO; uniform vec4 uLights[5]; uniform float uLow;
 float pathX(float z){float k=max(0.,(z-(${DOOR.z.toFixed(1)}))/122.);return ${(DOOR.x + 1.2).toFixed(1)}+27.*(1.-exp(-k*3.1))+1.7*sin(k*11.)*min(1.,k*4.);}
 void main(){vec3 V=normalize(cameraPosition-vP),N=normalize(vN);float far=length(cameraPosition-vP),px=fwidth(vP.x)+fwidth(vP.z)*.3;
  // grass that the night wind lays over in long slow waves
- float wind=noise(vec2(vP.x*.050+uT*.10,vP.z*.085-uT*.17)),blades=noise(vec2(vP.x*1.7,vP.z*.55))*(1.-smoothstep(.4,1.5,px)),graze=pow(1.-max(dot(N,V),0.),2.5);
+ float wind=noise(vec2(vP.x*.050+uT*.10,vP.z*.085-uT*.17)),blades=noise(vec2(vP.x*1.7,vP.z*.55))*(1.-smoothstep(.4,1.5,px)),graze=pow(max(1.-max(dot(N,V),0.),0.),2.5);
  vec3 c=vec3(.0042,.0090,.0270)*(.62+.45*wind+.40*(blades-.3))+vec3(.012,.026,.066)*graze*(.45+.75*wind);
  float off=abs(vP.x-pathX(vP.z)),wide=.75+.35*noise(vP.xz*.7),path=(1.-smoothstep(wide*.6,wide+px,off))*smoothstep(-122.,-119.,vP.z);
  c=mix(c,vec3(.020,.030,.060)*(.8+.4*noise(vP.xz*2.3)),path*.8);
@@ -65,7 +65,7 @@ void main(){vec3 N=normalize(vN),V=normalize(cameraPosition-vP);bool in_=dot(N,V
  float old=noise(vec2(a*9.,vO.y*.7))*.6+noise(vec2(a*31.,vO.y*.35))*.4;vec3 copper=mix(vec3(.46,.22,.12),vec3(.20,.34,.34),smoothstep(.35,.7,old));
  N=normalize(N+vec3(-sin(a)*sign(vO.x),0.,cos(a))*seam*(fract(a*3.8197+.25)>.5?.5:-.5));
  vec3 r=reflect(-V,N),l=uLamp-vP;float d2=dot(l,l),q=dot(N,l)/sqrt(d2);
- vec3 c=copper*(vec3(.030,.055,.135)*(.25+.75*max(N.y,0.))+vec3(.05,.095,.22)*pow(1.-max(dot(N,V),0.),3.)*1.4+vec3(.03,.055,.13)*smoothstep(.2,.9,r.y));
+ vec3 c=copper*(vec3(.030,.055,.135)*(.25+.75*max(N.y,0.))+vec3(.05,.095,.22)*pow(max(1.-max(dot(N,V),0.),0.),3.)*1.4+vec3(.03,.055,.13)*smoothstep(.2,.9,r.y));
  c*=1.-.45*seam*(1.-smoothstep(.0,.3,fwidth(a*3.8)));
  float warm=min(1.,uOpen+uGap*.12);
  if(in_)c=vec3(.95,.44,.14)*(.30+.9*max(q,0.))*warm*1.15*(.7+.3*rib)*mix(1.,.45,h);

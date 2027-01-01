@@ -26,7 +26,7 @@ void main(){vec2 p=vP+vec2(0.,uRise*.9); vec4 a=texture2D(tCloud,p*vec2(.33,.30)
 
 // A veil of steam: one cloth that turns and folds. Where it is seen edge on it is dense, as smoke is
 export const VEIL_V = `uniform vec2 uView,uBowl; uniform float uFlow,uTall,uCurl,uFan,uPhase,uGain,uStill,uPulse; varying vec2 vU; varying float vD;
-float line(float u,float h){float t=uFlow, s=u-.5, g=h*(.35+.65*h), w=.030+(.120+.10*uCurl)*pow(h,.8)*uStill+uFan*(.15+h)*1.1; float a=h*4.4-t*.62+uPhase, b=h*7.6-t*.93+uPhase*1.7;
+float line(float u,float h){float t=uFlow, s=u-.5, g=h*(.35+.65*h), w=.030+(.120+.10*uCurl)*pow(max(h,0.),.8)*uStill+uFan*(.15+h)*1.1; float a=h*4.4-t*.62+uPhase, b=h*7.6-t*.93+uPhase*1.7;
 float mid=g*(.075*sin(h*3.3-t*.47+.5*uPhase)+.040*sin(h*7.1-t*.71+1.3))*(.45+.9*uCurl)*uStill+uPulse*.012*sin(h*16.-t*3.)*h;
 return mid+w*(s*1.15*cos(a)+.40*sin(s*4.2+b)+.13*sin(s*10.5-b*1.3+a));}
 void main(){float h=uv.y, u=uv.x, x=line(u,h), dx=abs(line(u+.012,h)-line(u-.012,h))/.024; float w=.030+.12*h+uFan*.5; vD=uGain*w/(dx+.16*w+.010); vU=vec2(u,h); gl_Position=vec4((uBowl+vec2(x,h*uTall))/uView,.2,1.);}`
@@ -44,8 +44,8 @@ gl_FragColor=vec4(col,a);}`
 export const BOWL_V = `uniform vec2 uView,uFoot; uniform float uSize,uTilt; varying vec3 vN,vQ; void main(){vec3 p=position; float a=atan(p.z,p.x), up=smoothstep(.3,1.,p.y); p.y+=up*(.020*sin(a*2.+.6)+.012*sin(a*3.+2.)); p.xz*=1.+.014*sin(a*2.+1.)+.008*sin(a*5.); vQ=position; float c=sqrt(1.-uTilt*uTilt); vec3 n=normalize(normal); vN=vec3(n.x,n.y*c-n.z*uTilt,n.y*uTilt+n.z*c); vec2 s=uFoot+uSize*vec2(p.x,p.y*c-p.z*uTilt); gl_Position=vec4(s/uView,.1-.05*(p.z*c+p.y*uTilt),1.);}`
 export const BOWL_F = PAPERTONE + `varying vec3 vN,vQ; uniform sampler2D tCloud; uniform float uGlow;
 void main(){vec3 n=normalize(vN); if(n.z<0.) n=-n; float a=atan(vQ.z,vQ.x)/6.28318, y=vQ.y; vec2 hair=vec2(a*13.,y*.10); float f=texture2D(tCloud,hair).b, f2=texture2D(tCloud,vec2(a*34.,y*.2+.4)).b, run=smoothstep(.42,.74,.55*f+.45*f2);
-float down=smoothstep(.05,1.,y); vec3 col=vec3(.0050,.0042,.0040)+vec3(.150,.074,.024)*run*pow(down,1.6)+vec3(.055,.050,.042)*pow(run,3.)*down; col=mix(col,vec3(.085,.040,.016),smoothstep(.93,1.,y)); col=mix(vec3(.030,.021,.015),col,smoothstep(.10,.15,y+.03*sin(a*19.)));
-float edge=pow(1.-clamp(abs(n.z),0.,1.),2.6), left=pow(clamp(dot(n,normalize(vec3(-.62,.48,.62))),0.,1.),26.); col*=.45+.9*clamp(.5+.5*dot(n,vec3(-.6,.6,.5)),0.,1.); col+=PAPER*(.20*edge*smoothstep(-.3,.5,n.y+.5)+.42*left*(.6+.8*f)); col+=vec3(1.05,.86,.58)*smoothstep(.990,1.004,y)*(.10+.75*(1.-smoothstep(-.9,.5,n.x))); gl_FragColor=vec4(col,1.);}`
+float down=smoothstep(.05,1.,y); vec3 col=vec3(.0050,.0042,.0040)+vec3(.150,.074,.024)*run*pow(max(down,0.),1.6)+vec3(.055,.050,.042)*pow(max(run,0.),3.)*down; col=mix(col,vec3(.085,.040,.016),smoothstep(.93,1.,y)); col=mix(vec3(.030,.021,.015),col,smoothstep(.10,.15,y+.03*sin(a*19.)));
+float edge=pow(max(1.-clamp(abs(n.z),0.,1.),0.),2.6), left=pow(clamp(dot(n,normalize(vec3(-.62,.48,.62))),0.,1.),26.); col*=.45+.9*clamp(.5+.5*dot(n,vec3(-.6,.6,.5)),0.,1.); col+=PAPER*(.20*edge*smoothstep(-.3,.5,n.y+.5)+.42*left*(.6+.8*f)); col+=vec3(1.05,.86,.58)*smoothstep(.990,1.004,y)*(.10+.75*(1.-smoothstep(-.9,.5,n.x))); gl_FragColor=vec4(col,1.);}`
 export const TEA_V = "uniform vec2 uView,uFoot; uniform float uSize,uTilt; varying vec2 vQ; void main(){vQ=position.xy; float c=sqrt(1.-uTilt*uTilt); vec2 s=uFoot+uSize*vec2(position.x,.80*c+position.y*uTilt); gl_Position=vec4(s/uView,.1-.05*(-position.y*c+.80*uTilt),1.);}"
 export const TEA_F = `varying vec2 vQ; uniform sampler2D tCloud; uniform float uFlow,uKick,uNeedle,uGlow;
 void main(){float r=length(vQ), ring=sin(r*26.-uFlow*5.)*exp(-r*1.5)*(.15+uKick); vec3 col=mix(vec3(.030,.013,.0035),vec3(.120,.056,.013),smoothstep(-.7,.8,vQ.y+.25*vQ.x)); col+=vec3(.26,.20,.12)*smoothstep(.45,1.05,vQ.y+.10*ring+.1*(texture2D(tCloud,vQ*.3+uFlow*.01).r-.5)); col*=.9+.25*ring;

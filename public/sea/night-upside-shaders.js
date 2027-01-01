@@ -7,9 +7,9 @@ const float PI=3.14159265;
 float opened(float t){ float k=clamp(uOpen*1.45-.45*t,0.,1.); return k*k*(3.-2.*k)+max(0.,uOpen-1.); }
 vec2 runs(float layer,float t,float k,out float loose){
   vec2 c,o; float a=t*PI*.5;
-  if(layer<.5){ c=vec2(1.1+3.75*t*t*(.55+.45*t),5.1+6.6*t); o=vec2(1.+8.6*pow(t,1.15),6.2+10.8*sin(t*2.45)); loose=sin(PI*t)*.5; }
-  else if(layer<1.5){ c=vec2(4.85*pow(max(0.,cos(a)),.8),12.2+8.6*sin(a)); o=vec2(.7+4.6*pow(t,1.9),8.4+15.5*sin(t*1.85)); loose=t; }
-  else if(layer<2.5){ c=vec2(3.3*pow(max(0.,cos(a)),.8),12.2+6.*sin(a)); o=vec2(.9+7.4*pow(t,1.45),7.4+13.2*sin(t*2.15)); loose=t*.9; }
+  if(layer<.5){ c=vec2(1.1+3.75*t*t*(.55+.45*t),5.1+6.6*t); o=vec2(1.+8.6*pow(max(t,0.),1.15),6.2+10.8*sin(t*2.45)); loose=sin(PI*t)*.5; }
+  else if(layer<1.5){ c=vec2(4.85*pow(max(0.,cos(a)),.8),12.2+8.6*sin(a)); o=vec2(.7+4.6*pow(max(t,0.),1.9),8.4+15.5*sin(t*1.85)); loose=t; }
+  else if(layer<2.5){ c=vec2(3.3*pow(max(0.,cos(a)),.8),12.2+6.*sin(a)); o=vec2(.9+7.4*pow(max(t,0.),1.45),7.4+13.2*sin(t*2.15)); loose=t*.9; }
   else if(layer<3.5){ c=vec2(4.95,12.3+1.5*t); o=vec2(6.5+1.9*t,12.9+2.2*t); loose=t*.08; }
   else { c=vec2(.3+4.4*t,10.2+1.7*t-1.1*sin(PI*t)); o=vec2(.3+8.9*t,9.6+4.9*t*t-1.5*sin(PI*t)); loose=0.; }
   return mix(c,o,k);
@@ -48,7 +48,7 @@ void main(){
   float f=.5+.5*sin(r.x*9.+r.y*7.+aOn.w*30.), g=f*f; g*=g; g*=g; g*=g; g*=g*(.15+1.3*step(.45,fract(aOn.w*17.))); float cold=max(0.,r.y*.6-r.x*.5+.2), deep=.35+.65*smoothstep(-4.,5.,p.z);
   float ring=uChime*step(.90,fract(aOn.w*91.+floor(uTime*1.3)*.37));
   vec3 tint=aOn.w<.86?vec3(1.,.66,.30):vec3(.95,.55,.62);
-  float wave=pow(.5+.5*sin(t*5.5-uTime*1.7+aOn.x*.9+.6*sin(aOn.z*3.)),6.), open1=min(1.,uOpen), edge=smoothstep(.15,1.,t); vC=(tint*(.018+.10*f*f+(4.2+2.*edge)*g+2.8*ring)*(.07+.85*uGlow)*mix(1.,.80-.35*edge+1.0*g+1.5*wave,open1)+vec3(.10,.17,.42)*(cold*cold*.60+.045)*(1.-.45*open1))*deep; gl_Position=projectionMatrix*mv;
+  float wave=pow(max(.5+.5*sin(t*5.5-uTime*1.7+aOn.x*.9+.6*sin(aOn.z*3.)),0.),6.), open1=min(1.,uOpen), edge=smoothstep(.15,1.,t); vC=(tint*(.018+.10*f*f+(4.2+2.*edge)*g+2.8*ring)*(.07+.85*uGlow)*mix(1.,.80-.35*edge+1.0*g+1.5*wave,open1)+vec3(.10,.17,.42)*(cold*cold*.60+.045)*(1.-.45*open1))*deep; gl_Position=projectionMatrix*mv;
 }`
 export const PLAIN_F = `varying vec3 vC; void main(){ gl_FragColor=vec4(vC,1.); }`
 export const THREAD_V = SHAPE + `attribute vec4 aOn; uniform float uGlow; varying vec3 vC; void main(){ vec3 p=strand(aOn.x,aOn.y,aOn.z); vC=(vec3(.60,.34,.13)*uGlow*.55+vec3(.02,.03,.07))*(.3+.7*smoothstep(-4.,5.,p.z)); gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }`

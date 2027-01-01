@@ -16,12 +16,12 @@ void main(){ float k=floor(vId.x+.5), id=floor(vId.y+.5), flip=mod(id,2.)<.5?1.:
   for(int j=0;j<2;j++){ float f=float(j), s=pow(.56,f); vec2 q=(vP-c-sh*f*.9)/s+c; float w=px/s, d=arch(q), o=smoothstep(-w,w,d);
     float rim=exp(-pow(abs((d-.75)/.62),2.))+.45*exp(-pow(abs((d-2.15)/.22),2.)), up=clamp(q.y/34.,0.,1.); vec3 wall=mix(vec3(.030,.010,.026),vec3(.003,.062,.086),up)+vec3(.95,.46,.14)*rim*(.05+.40*up*up+.05*exp(-q.y*.2)); 
     // a row of small warm lamps around every arch
-    float t=q.y<24.?q.y:24.+atan(q.y-24.,abs(q.x))*9.2, b=fract(t/3.6)-.5; vec2 bp=vec2(b*3.6,d-.8); float lamp=exp(-dot(bp,bp)*3.4)*step(4.,q.y); wall+=vec3(1.9,.98,.40)*lamp*(.13+.12*uLow+.30*uPulse+.34*pow(.5+.5*sin(vSide*9.+k*1.3-uTime*.9+t*.05),4.))*(1.-.22*f);
+    float t=q.y<24.?q.y:24.+atan(q.y-24.,abs(q.x))*9.2, b=fract(t/3.6)-.5; vec2 bp=vec2(b*3.6,d-.8); float lamp=exp(-dot(bp,bp)*3.4)*step(4.,q.y); wall+=vec3(1.9,.98,.40)*lamp*(.13+.12*uLow+.30*uPulse+.34*pow(max(.5+.5*sin(vSide*9.+k*1.3-uTime*.9+t*.05),0.),4.))*(1.-.22*f);
     col+=rem*o*wall*dim; rem*=1.-o;
     vec2 u=vec2(q.x*flip*(j==1?-1.:1.)/${TALL.toFixed(1)}, (q.y-1.4)/${TALL.toFixed(1)}); vec2 in_=step(abs(u-vec2(0.,.5)),vec2(.379,.519)); float vw=mod(view+f*1.,4.); vec4 she=texture2D(uShe,vec2((vw+.5+clamp(u.x,-.379,.379)/.76)*.25,clamp((u.y+.02)/1.04,0.,1.)))*in_.x*in_.y;
     vec3 tint=mix(vec3(1.),vec3(.42,.74,.80),.12+.30*f); col+=rem*she.rgb*tint*dim*1.15; rem*=1.-she.a; dim*=.80; }
   vec2 g=(vP-vec2(0.,11.))/vec2(8.,14.); col+=rem*mix(vec3(.002,.070,.095),vec3(.42,.085,.13),exp(-dot(g,g)*1.5))*dim;
-  float far=clamp((k-1.)/6.,0.,1.); col=mix(col,vec3(.56,.19,.165),pow(far,1.3)*.80); col*=mix(.56,1.,far)*(1.-.42*exp(-vSide*vSide*190.)*(1.-far)); // quieter behind her
+  float far=clamp((k-1.)/6.,0.,1.); col=mix(col,vec3(.56,.19,.165),pow(max(far,0.),1.3)*.80); col*=mix(.56,1.,far)*(1.-.42*exp(-vSide*vSide*190.)*(1.-far)); // quieter behind her
   gl_FragColor=vec4(col*uWake,1.); }`
 // The dark inside of the box: the line of light under the lid, which opens into a wedge. o: how far
 export const COVER_V = `varying vec2 v; void main(){ v=position.xy; gl_Position=vec4(position.xy,.99999,1.); }`

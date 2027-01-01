@@ -12,7 +12,7 @@ vec3 haze(vec3 d) {
   float s = max(dot(d, SUN), 0.);
   vec3 c = mix(vec3(.190, .078, .120), vec3(.026, .016, .098), smoothstep(-.02, .30, d.y));
   c = mix(vec3(.050, .026, .115), c, smoothstep(-.46, -.03, d.y));
-  return c + vec3(.17, .070, .022) * pow(s, 22.) + vec3(.42, .20, .065) * pow(s, 170.);
+  return c + vec3(.17, .070, .022) * pow(max(s,0.), 22.) + vec3(.42, .20, .065) * pow(max(s,0.), 170.);
 }
 // A great soft sun that melts into the haze below it. It is part of the air, so that far ground does not cut it.
 vec3 air(vec3 d) { return haze(d) + vec3(1.60, .88, .33) * smoothstep(.99790, .99862, dot(d, SUN)) * smoothstep(-.046, .026, d.y); }
@@ -30,7 +30,7 @@ void main() {
   // Veils in the haze, hung in the same folds as the skirt.
   float a = atan(d.x, -d.z), e = d.y;
   float q = a * 7. + 2.6 * sin(e * 5. + a * 1.7 + uPhase * .05) + 1.3 * sin(a * 3.1 - e * 9. - uPhase * .07);
-  float veil = pow(.5 + .5 * sin(q), 2.5) * smoothstep(.05, .30, e);
+  float veil = pow(max(.5 + .5 * sin(q),0.), 2.5) * smoothstep(.05, .30, e);
   c *= 1. + .42 * veil;
   float s = dot(d, SUN);
 
@@ -52,7 +52,7 @@ float shadow(vec3 p) {
   float along = dot(p.xz, AWAY), side = dot(p.xz, vec2(AWAY.y, -AWAY.x)), blur = .07 + .030 * max(along, 0.), got = 0.;
   vec2 q = vec2(side, p.y + along * TILT);
   for (int i = 0; i < 5; i++) {
-    float k = float(i) / 4., r = mix(uSkirt, .16, pow(k, .7)), y = mix(uHemY, uBody[0].y, k * k);
+    float k = float(i) / 4., r = mix(uSkirt, .16, pow(max(k,0.), .7)), y = mix(uHemY, uBody[0].y, k * k);
     vec2 at = vec2(side, along - (y - p.y) / TILT);
     got = max(got, 1. - smoothstep(r - .25 - blur, r + .45 + blur, length(at * vec2(1., .6))));
   }
@@ -82,7 +82,7 @@ void main() {
   float patches = smoothstep(-.5, 1., sin(p.x * .17 + 1.3 * sin(p.y * .11)) + .6 * sin(p.y * .23 + p.x * .09));
   float slope = (cos(q) + .7 * cos(q2) + .3 * cos(q * 2. + q2)) * fine * (.12 + .88 * patches);
   vec3 n = normalize(vec3(-.002 * slope, 1., -.0042 * slope));
-  float face = max(dot(n, -v), .02), sheen = .02 + .62 * pow(1. - face, 5.);
+  float face = max(dot(n, -v), .02), sheen = .02 + .62 * pow(max(1. - face,0.), 5.);
   vec3 back = reflect(v, n); back.y = abs(back.y);
   float dark = shadow(vAt), edge = length(p - AWAY * uHem * .10) / uHem;
   dark = max(dark, uWave * (1. - smoothstep(.92, 1.42, edge))); // the wave presses its shade on the ground before it
@@ -92,7 +92,7 @@ void main() {
   float path = pow(max(dot(normalize(back), SUN), 0.), 420.);
   c += GOLD * path * .55 * (1. - dark);
   c *= mix(vec3(1.), vec3(.50, .42, .74), dark);
-  c = mix(c, air(v), 1. - exp(-pow(dist / (uHaze * (1. - .6 * uStill)), 1.6)));
+  c = mix(c, air(v), 1. - exp(-pow(max(dist / (uHaze * (1. - .6 * uStill)),0.), 1.6)));
   gl_FragColor = vec4(c, 1.);
 }
 `
@@ -115,7 +115,7 @@ vec3 cloth(float s, float j, float hem, float wave, out vec4 where) {
   float th = q + chain(uTwist, u) - uWind * out1;
   // the skirt: pleats that deepen toward the hem, and three slow lobes when it flies
   float pleat = .55 * c1 + .33 * cos(f * 2. + 1.1 + 1.5 * u) + .20 * cos(f * 3. + .6 - u);
-  float y = mix(uHemH, uWaist.y, pow(1. - u, mix(2.3, 1.05, uFly)));
+  float y = mix(uHemH, uWaist.y, pow(max(1. - u,0.), mix(2.3, 1.05, uFly)));
   y += (pleat * (.075 + .05 * uFly) * u * (.35 + .65 * u) + (.05 + .20 * uFly) * u * u * sin(3. * th + uPhase * .8) + chain(uHeave, u) * u * u) * (1. - land);
   float rr = r * (1. + .055 * pleat * u * (1. - land));
   // the land: the same folds, grown in proportion, with a long back and a short front
@@ -196,7 +196,7 @@ void main() {
   c += GOLD * (pow(clamp(fold, 0., 1.), 9.) * land * .30 * (.35 + against) + exp(-d * mix(45., 70., land)) * mix(.22, .5 * (1. - smoothstep(22., 60., dist)), land)) * (1. - dark);
   c *= mix(vec3(1.), vec3(.55, .48, .80), dark);
   c *= mix(vec3(1.), mix(vec3(.50, .42, .66), vec3(1.), smoothstep(2., 27., vDown)), land * uAfter); // it grows dark toward us
-  float mist = exp(-pow(dist / uHaze, 1.6));
+  float mist = exp(-pow(max(dist / uHaze,0.), 1.6));
   mist *= 1. - vStill * .92 * (1. - smoothstep(.02, .42, d)); // where two lands meet, mist lies over their hems
   c = mix(haze(v) * 1.08, c, mist) + (air(v) - haze(v)) * (1. - mist);
   gl_FragColor = vec4(c, 1.);
@@ -249,7 +249,7 @@ void main() {
   vec3 skin = mix(vec3(.030, .016, .060), vec3(.130, .055, .045), vPart);
   vec3 c = skin * (vec3(.20, .13, .34) * (1. + n.y) + GOLD * .8 * max(dot(n, LIGHT), 0.));
   c += GOLD * edge * (.16 + .55 * max(dot(n, LIGHT), 0.));
-  c = mix(c, air(v), 1. - exp(-pow(dist / (uHaze * 1.7), 1.6)));
+  c = mix(c, air(v), 1. - exp(-pow(max(dist / (uHaze * 1.7),0.), 1.6)));
   gl_FragColor = vec4(c, 1.);
 }
 `

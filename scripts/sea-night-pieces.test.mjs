@@ -1,11 +1,12 @@
 // No far world may stop the picture while it is made (public/sea/night-stage-guest.js): it is made in pieces, and a picture waits for a few thousandths of a second at most.
 import assert from "node:assert/strict"
 import test from "node:test"
-import {mkdirSync, mkdtempSync, rmSync, writeFileSync} from "node:fs"
+import {mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from "node:fs"
 import {tmpdir} from "node:os"
-import {join} from "node:path"
+import {basename, join} from "node:path"
 import {first} from "./night/first.mjs"
 import {HERE, THREE, paper, pieces, worldOf} from "./night/made.mjs"
+import {pows, worlds} from "./night/pows.mjs"
 const {createGuest} = await worldOf(HERE, "stage-guest"), {WORLDS} = await worldOf(HERE, "stage"), PHONE = {name: "phone", detail: .55}, pause = () => new Promise(setImmediate)
 
 const guestOf = async (t, create) => { let clock = 0; t.mock.method(performance, "now", () => clock); const guest = createGuest({THREE, renderer: paper(), post: {scene: null}, quality: {detail: .55}}, {name: "trial", load: async () => ({create})}, {seed: 1, release: 37.5, likeTarget: () => null, whole: {w: 412, h: 892}})
@@ -59,4 +60,11 @@ test("the measure sees a long piece, and sees that the same work in pieces is sh
   const root = mkdtempSync(join(tmpdir(), "night-pieces-")), work = "let s = 0; const some = n => { for (let i = 0; i < n; i++) s += Math.sqrt(i + s) }"
   try { mkdirSync(join(root, "public/sea"), {recursive: true}); for (const [name, body] of [["long", "some(9e6)"], ["short", "for (let i = 0; i < 90; i++) { some(1e5); yield }"]]) writeFileSync(join(root, `public/sea/night-${name}.js`), `${work}\nexport function* create() { yield; ${body}; return {} }`)
     const long = await pieces("long", PHONE, {root}), short = await pieces("short", PHONE, {root}); assert.ok(long.longest > LIMIT, `${long.longest} ms`); assert.ok(short.longest < LIMIT / 2, `${short.longest} ms`) } finally { rmSync(root, {recursive: true}) }
+})
+
+test("no shader takes a power of something that may be below zero", () => { // undefined in GLSL: a phone may draw it black or white
+  const found = text => pows(text).map(p => p.base)
+  assert.deepEqual(found("a=pow((x-.94)/.085,2.); b=pow(.5+.5*sin(q),3.); c=pow(max(a.x,.2)-1.,2.); d=pow(clamp(x,-1.,1.),2.);"), ["(x-.94)/.085", ".5+.5*sin(q)", "max(a.x,.2)-1.", "clamp(x,-1.,1.)"])
+  assert.deepEqual(found("a=pow(max(x,0.),2.); b=pow(abs(x)/2.2,2.); c=pow(.56,f); d=pow(clamp(x,0.,1.),.5); e=Math.pow(x,2);"), [])
+  assert.deepEqual(worlds().flatMap(f => pows(readFileSync(f, "utf8")).map(p => `${basename(f)}:${p.line} pow(${p.base}`)), [], "node scripts/night/pows.mjs --write")
 })

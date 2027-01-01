@@ -32,11 +32,11 @@ vec3 sky(vec3 d){
    float r=length(p),a=atan(p.y,p.x+1e-8),rm=length(p-off);
    float disk=1.-smoothstep(rad-.0011,rad+.0011,r), moon=1.-smoothstep(rad*1.025-.0010,rad*1.025+.0010,rm);
    float outer=max(0.,r/rad-1.);
-   float strandA=pow(.5+.5*cos(a*17.+outer*3.8*sin(a*3.+.6)+.38*sin(uT*.16+a)),12.);
-   float strandB=pow(.5+.5*cos(a*39.+outer*5.9*sin(a*5.-.9)),8.);
-   float strandC=pow(.5+.5*cos(a*73.-outer*9.3*sin(a*6.+.2)),15.);
-   float wing=(.26+.74*pow(.5+.5*cos(a*2.-.38),1.35))*(.65+.35*sin(a*3.1+.8*sin(a*2.)));
-   float fine=pow(.5+.5*cos(a*87.+outer*7.*sin(a*5.+.9)),15.);
+   float strandA=pow(max(.5+.5*cos(a*17.+outer*3.8*sin(a*3.+.6)+.38*sin(uT*.16+a)),0.),12.);
+   float strandB=pow(max(.5+.5*cos(a*39.+outer*5.9*sin(a*5.-.9)),0.),8.);
+   float strandC=pow(max(.5+.5*cos(a*73.-outer*9.3*sin(a*6.+.2)),0.),15.);
+   float wing=(.26+.74*pow(max(.5+.5*cos(a*2.-.38),0.),1.35))*(.65+.35*sin(a*3.1+.8*sin(a*2.)));
+   float fine=pow(max(.5+.5*cos(a*87.+outer*7.*sin(a*5.+.9)),0.),15.);
    // Short filaments emerge from a smooth continuous glow, not a comb across the sky.
    float stream=plume(a,outer,.28,.48,1.65+.33*uFull,.5)*.13+plume(a,outer,2.12,-.54,1.35+.25*uFull,2.5)*.095+plume(a,outer,-1.44,.64,1.12,4.2)*.056;
    float corona=exp(-outer*2.25)*(strandA*.63+strandB*.27+strandC*.17+fine*.09+.13)*wing+exp(-outer*2.4)*.11+stream*.84;
@@ -46,7 +46,7 @@ vec3 sky(vec3 d){
    col+=vec3(.82,.89,1.)*inner*(.09+.73*uTotal)*mask;
    col+=vec3(5.9,5.6,4.8)*disk*(1.-moon);
    col+=vec3(.30,.21,.13)*exp(-r*13.)*(1.-drain);
-   float rose=pow(.5+.5*cos(a*5.+.8),24.)*exp(-pow(abs((r-rad*1.045)/(rad*.055)),2.));
+   float rose=pow(max(.5+.5*cos(a*5.+.8),0.),24.)*exp(-pow(abs((r-rad*1.045)/(rad*.055)),2.));
    col+=vec3(1.25,.16,.09)*rose*uTotal;
    col+=vec3(.13,.079,.033)*exp(-r*7.)*(1.-uTotal)*.38;
    // The occulting disc is dark but does not blot out the corona outside its edge.

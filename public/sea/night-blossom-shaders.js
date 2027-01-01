@@ -48,8 +48,8 @@ void main(){ float r=length(v),al; vec3 c=col.rgb; if(kind.x>.5)al=exp(-r*r*2.6)
 
 // A flower of five petals and its golden threads, from the closed bud to wide open. position: side, along, which; petals 0 to 4, threads 10 and more, green husk never
 export const FLOWER_VERT = BASE + /* glsl */`attribute vec4 a,b,c; uniform float uFirst; varying vec3 P,N; varying vec3 uvk; varying vec2 s; varying float far,own;
-vec3 petal(float u,float v,float k,float i){ v=clamp(v,0.,1.03); float A=i*1.2566371,c1=1.05*(1.-.25*v*v); float an=A+u*c1+v*.55,r=.37*pow(sin(3.1416*(.06+.90*pow(v,.80))),.8)*(1.+.05*u); vec3 shut=vec3(sin(an)*r,v*1.02,cos(an)*r);
- float w=.60*pow(sin(3.1416*(.05+.80*pow(v,.85))),.75),R=.07+1.02*v-.13*ss(.75,1.,v)*exp(-u*u*9.),y=.10+.34*v*v-.16*v*v*v*v+.13*u*u*v+.03*sin(u*5.+i*2.)*v; vec3 o=vec3(sin(A),0.,cos(A))*R+vec3(cos(A),0.,-sin(A))*u*w; o.y=y+.02*i*(1.-v); 
+vec3 petal(float u,float v,float k,float i){ v=clamp(v,0.,1.03); float A=i*1.2566371,c1=1.05*(1.-.25*v*v); float an=A+u*c1+v*.55,r=.37*pow(max(sin(3.1416*(.06+.90*pow(max(v,0.),.80))),0.),.8)*(1.+.05*u); vec3 shut=vec3(sin(an)*r,v*1.02,cos(an)*r);
+ float w=.60*pow(max(sin(3.1416*(.05+.80*pow(max(v,0.),.85))),0.),.75),R=.07+1.02*v-.13*ss(.75,1.,v)*exp(-u*u*9.),y=.10+.34*v*v-.16*v*v*v*v+.13*u*u*v+.03*sin(u*5.+i*2.)*v; vec3 o=vec3(sin(A),0.,cos(A))*R+vec3(cos(A),0.,-sin(A))*u*w; o.y=y+.02*i*(1.-v); 
  float kk=k*k*(3.-2.*k); vec3 m=mix(shut,o,kk); m.xz*=1.+.25*sin(3.1416*k)*v; return m; }
 vec3 thread(float u,float v,float k,float i){ float A=i*2.39996,L=.34+.16*fract(i*.37),th=(.25+.55*fract(i*.61))*k; vec3 d=vec3(sin(A)*sin(th),cos(th),cos(A)*sin(th)); return vec3(0.,.08,0.)+d*L*v*(.3+.7*k)+vec3(cos(A),0.,-sin(A))*u*(v>.8?.030:.008); }
 void main(){ own=c.y; float k=c.x<.01?uFirst:ss(0.,1.,(uFront-c.x)/(3.+.10*c.x)),i=position.z; float grow=c.x<.01?mix(1.,.84,uFirst):mix(.24,1.,ss(0.,.5,k)); vec3 o,m; 

@@ -65,7 +65,7 @@ void main(){
   vec3 d=normalize(vRay); float b=dot(vO,d),e2=dot(vO,vO)-b*b,e=sqrt(max(e2,0.)),px=max(fwidth(e),.0008);
   if(dot(vO,vO)<1.||b>0.) discard;
   float in_=1.-smoothstep(1.-px*1.5,1.,e), halo=exp(-max(e-1.,0.)*55.)*step(1.-px,e);
-  float h=sqrt(max(1.-e2,0.)); vec3 n=vO+d*(-b-h), q=spin(n); n=normalize(n); float f=pow(1.-clamp(h,0.,1.),3.);
+  float h=sqrt(max(1.-e2,0.)); vec3 n=vO+d*(-b-h), q=spin(n); n=normalize(n); float f=pow(max(1.-clamp(h,0.,1.),0.),3.);
   vec3 add=vec3(0.); float dark=.10+.62*smoothstep(.66,.985,e);
   // the ground, pressed against the glass
   vec3 pin=vec3(0.,-.24,-.34); float g=(vK==0?pin.y+(ground(0,pin.xz+(q.xz-pin.xz)/uGrow)-pin.y)*uGrow:ground(vK,q.xz))+.010*noise(vec2(atan(q.x,q.z)*16.,1.))-.004, under=1.-smoothstep(-.006,.006,q.y-g); float deep=g-q.y;

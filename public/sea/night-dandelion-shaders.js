@@ -9,7 +9,7 @@ float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h2
 vec3 air(vec3 d){
  float c=max(dot(d,uSun),0.),e=d.y;
  vec3 k=mix(mix(vec3(.345,.208,.050),vec3(.285,.190,.072),uRise),mix(vec3(.040,.088,.066),vec3(.058,.135,.140),uRise),smoothstep(-.02,mix(.56,.48,uRise),e));
- k+=mix(vec3(.50,.305,.075),vec3(.44,.31,.13),uRise)*pow(c,12.)*.38*uGlow+vec3(.95,.66,.32)*pow(c,150.)*.16*uGlow;
+ k+=mix(vec3(.50,.305,.075),vec3(.44,.31,.13),uRise)*pow(max(c,0.),12.)*.38*uGlow+vec3(.95,.66,.32)*pow(max(c,0.),150.)*.16*uGlow;
  return mix(k,vec3(.013,.027,.009),(1.-smoothstep(-.235*uLens,.015*uLens,e))*(1.-.25*uRise));
 }
 float haze(float d){float x=d*.0031;return 1.-exp(-x*x);}
@@ -25,7 +25,7 @@ void main(){
  vec3 k=air(d);
  // thin high veils, lit from below
  float veil=noise(vec2(d.x*2.+uT*.010+d.y*3.,d.y*8.)+uSeed)*.65+noise(vec2(d.x*5.-uT*.012+d.y*6.,d.y*19.)+uSeed)*.35;
- k+=vec3(.15,.110,.060)*(.55+.6*uRise)*smoothstep(.30,1.,veil)*smoothstep(.04,.30,d.y)*(.25+.5*pow(c,10.));
+ k+=vec3(.15,.110,.060)*(.55+.6*uRise)*smoothstep(.30,1.,veil)*smoothstep(.04,.30,d.y)*(.25+.5*pow(max(c,0.),10.));
  if(d.y<.03&&uRise>.01){
   float y=max(-d.y,.0015),t=(uCam.y+6.)/y; vec2 p=(uCam.xz+d.xz*t+uDrift)*.0052;
   float far=1.-exp(-t*t*.00000052);
@@ -33,7 +33,7 @@ void main(){
   float river=(1.-smoothstep(.02,.16,abs(n*.62+m*.38-.5)+(s-.5)*.07));
   float bank=(1.-smoothstep(.0,.34,abs(n*.62+m*.38-.5)));
   vec3 land=mix(vec3(.010,.024,.011),vec3(.030,.056,.022),s*.8);
-  vec3 mist=mix(vec3(.17,.145,.085),vec3(.66,.49,.26),pow(c,6.));
+  vec3 mist=mix(vec3(.17,.145,.085),vec3(.66,.49,.26),pow(max(c,0.),6.));
   vec3 g=land+mist*(river*.72+bank*.07);
   g=mix(g,air(vec3(d.x,.01,d.z)),far);
   k=mix(k,g,uRise*(1.-smoothstep(-.02,.0,d.y))*(1.-.35*(1.-smoothstep(-.34,-.12,d.y))));
@@ -122,7 +122,7 @@ export const FAR_FRAG = COMMON + `
 varying vec2 q; varying vec3 vP; varying float vR;
 void main(){vec3 look=vP-uCam; float d=length(look); look/=d; float open=1.+uGone*1.2,r=length(q+vec2(uGone*.5,-.3*uGone))/open,soft=.06+.3*uGone; float f=ahead(look);
  float th=atan(q.y,q.x),spoke=.8+.2*sin(th*46.)*sin(r*40.+th*9.);
- float ball=(1.-smoothstep(1.-soft,1.+soft,r))*(.30+.70*pow(min(r,1.),5.))*spoke*(1.-uGone*.95);
+ float ball=(1.-smoothstep(1.-soft,1.+soft,r))*(.30+.70*pow(max(min(r,1.),0.),5.))*spoke*(1.-uGone*.95);
  float st=(1.-smoothstep(.03,.085,abs(q.x-.10*sin(q.y*.6))))*step(q.y,-.0)*.8+(1.-smoothstep(.10,.17,length(q)))*.8;
  vec3 far=air(vec3(look.x,max(look.y,0.),look.z)); vec3 c=mix(vec3(1.05,.86,.55)*(.55+.7*f),far,haze(d)*.72),s=mix(vec3(.10,.085,.02),far,.35+.6*haze(d));
  float gone=1.-smoothstep(.3,.8,uRise),a=ball*.62*gone; float sa=st*(1.-a)*smoothstep(0.,18.,vP.y)*gone; gl_FragColor=vec4(c*a+s*sa,a+sa);}`
