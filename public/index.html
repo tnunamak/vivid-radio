@@ -1308,7 +1308,7 @@ function updateLyrics() {
   // the playhead once, on the first playing frame, and only if it starts late
   if (!joinProbe && mode === "live" && !audio.paused) {
     joinProbe = true;
-    if (audio.currentTime > 20 && !window.__sea && !LS.get("followHint",false)) { // the new sea has its own hint
+    if (audio.currentTime > 20 && !window.__sea && !$("seaDawn") && !LS.get("followHint",false)) { // the new sea has its own hint
       LS.set("followHint",true);
       joinedToast = true;
       jamToast("Tap a jellyfish to follow · Hold to fly");
