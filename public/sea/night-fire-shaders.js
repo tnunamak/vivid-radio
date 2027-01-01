@@ -6,7 +6,7 @@ vec3 duskAt(float e,float az){ float h=max(e,0.); vec3 c=mix(vec3(.034,.056,.165
 vec3 fireAir(float e,float az){ vec2 q=vec2(az-uTop.x,(e-uTop.y)*1.25); float d=length(q); return (vec3(.95,.235,.060)*.46*exp(-d*12.)+vec3(.34,.056,.030)*(.44*exp(-d*6.4)+.22*exp(-max(e,0.)*10.)*exp(-abs(q.x)*2.2)))*uFire; }
 vec3 veil(vec3 c,vec3 w,float k){ vec3 d=w-cameraPosition; float l=length(d); return mix(c,duskAt(.035,atan(d.x,-d.z))*.62+fireAir(.05,atan(d.x,-d.z))*.50,1.-exp(-l*k)); }
 `
-export const SKY = [`varying vec3 vDir; void main(){ vDir=position; vec4 p=projectionMatrix*modelViewMatrix*vec4(position,1.); gl_Position=p.xyww; }`, COMMON + `
+export const SKY = [`varying vec3 vDir; void main(){ vDir=position; vec4 p=projectionMatrix*modelViewMatrix*vec4(position,1.); gl_Position=vec4(p.xy,p.w*.999999,p.w); }`, COMMON + `
 varying vec3 vDir; uniform float uSpread,uSeed; uniform vec3 uSwell;
 float hash(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7))+uSeed)*43758.5453); }
 float thick(vec2 q,float ell){ vec2 k=q*vec2(.80,1.15); float a=texture2D(uNoise,k*.55+vec2(-uT*.0016,-uT*.0011)).r,b=texture2D(uNoise,k*1.45+(a-.5)*.34+vec2(uT*.0021,-uT*.0035)).g,c=texture2D(uNoise,k*3.6+(b-.5)*.30+vec2(0.,-uT*.006)).b;
@@ -21,7 +21,7 @@ void main(){ vec3 d=normalize(vDir); float e=asin(clamp(d.y,-1.,1.)),az=atan(d.x
  // the cloud the mountain makes: it grows out of the column, leans with the wind, and hangs over the upper half with fire on its underside
  if(uSpread>.001&&e>.05){ vec2 q=vec2(az-uTop.x,e); q.y-=q.x*.16*uSpread;  vec2 mid=vec2(.045+.15*uSpread,uTop.y+.165+.120*uSpread),s=vec2(.035+.80*uSpread,.05+.125*uSpread),p=(q-mid)/s; p.x-=p.y*.35; float ell=length(p)*mix(1.,.86,uSpread);
   float D=thick(q,ell)*smoothstep(1.55,.55,ell)*smoothstep(.03,.34,uSpread);
-  if(D>.002){ vec2 to=vec2(0.,uTop.y+.05)-q; float l=length(to); to/=max(l,.001); float T=thick(q+to*.040,length((q+to*.040-mid)/s)*mix(1.,.86,uSpread));
+  if(D>.012){ vec2 to=vec2(0.,uTop.y+.05)-q; float l=length(to); to/=max(l,.001); float T=thick(q+to*.040,length((q+to*.040-mid)/s)*mix(1.,.86,uSpread));
    float face=clamp(.34+(D-T)*2.1,0.,1.4),wave=.66+.34*sin(l*24.-uT*.95+4.*texture2D(uNoise,q*.5).r)*smoothstep(.03,.2,l),low=exp(-max(0.,q.y-uTop.y-.05)*3.6);
    vec3 body=mix(vec3(.020,.017,.055)*(.5+.5*uDusk),vec3(.030,.016,.040),uFire); vec3 lit=mix(vec3(1.75,.56,.085),vec3(.62,.072,.030),smoothstep(.03,.30,l))*exp(-l*3.5)*face*wave*low*(.9+uSwell.x*.25);
    lit+=vec3(.17,.028,.030)*face*face*exp(-l*1.5)*(.6+.4*wave); c=mix(c,body+lit*(uFire*1.25+uRest*.22),D*.94); } }
@@ -81,8 +81,8 @@ varying vec3 vW; varying vec4 vP; uniform sampler2D uMirror; uniform float uBlac
 void main(){ vec2 s=vP.xy/vP.w*.5+.5; float d=length(vW.xz-cameraPosition.xz),near=smoothstep(330.,14.,d); vec2 p=vW.xz;
  float a=texture2D(uNoise,p*vec2(.0042,.0150)+vec2(uT*.0022,uT*.0060)).r-.5,b=texture2D(uNoise,p*vec2(.017,.062)+vec2(-uT*.005,uT*.011)).g-.5,f=texture2D(uNoise,p*vec2(.060,.240)+vec2(uT*.008,uT*.02)).g-.5,air=texture2D(uNoise,p*vec2(.0011,.0030)+vec2(uT*.0012,0.)).r;
  float breeze=smoothstep(.40,.72,air),amp=mix(.020,.050,near)*(.55+.75*breeze); vec2 off=vec2((b*.55+f*.25)*amp*.34,(a*.8+b*.9+f*.55)*amp); vec3 c=vec3(0.); float len=mix(.006,.050,near)*(.7+.8*breeze),j=(f+.5);
- for(int i=0;i<6;i++){ float k=(float(i)+j)/6.; c+=texture2D(uMirror,clamp(s+off+vec2(off.x*k*.6,(k-.42)*len*2.),vec2(.002),vec2(.998))).rgb*(1.-.55*abs(k-.42)); } c/=4.75;
- float glance=mix(.86,.40,smoothstep(700.,26.,d)); glance*=mix(1.,.70,near)*(1.+.9*(b+f*.6)*mix(.35,1.,near)); c=c/(1.+max(c.r,max(c.g,c.b))*mix(.25,1.15,near))*glance;
+ for(int i=0;i<5;i++){ float k=(float(i)+j)/5.; c+=texture2D(uMirror,clamp(s+off+vec2(off.x*k*.6,(k-.42)*len*2.),vec2(.002),vec2(.998))).rgb*(1.-.55*abs(k-.42)); } c/=3.96;
+ float glance=mix(.86,.40,smoothstep(700.,26.,d)); glance*=mix(1.,.70,near)*(1.+.9*(b+f*.6)*mix(.35,1.,near)); c=c/(1.+max(c.r,max(c.g,c.b))*mix(.25,1.15,near))*glance*(1.+.75*(1.-uFire)*(1.-uBlack));
  c+=vec3(.0045,.0085,.030)*(.3+.7*uDusk)*(1.-uBlack)+duskAt(.03,-.1)*.10*smoothstep(300.,760.,d)*(.6+breeze); c*=1.-.72*uBlack; gl_FragColor=vec4(c,1.); }`]
 
 // Steam: of the summit, and where fire meets snow. One small cloud after another, each rising, growing, thinning
