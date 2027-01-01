@@ -59,7 +59,6 @@ void main(){
 export const SKIN_FS = flip => `
 #define FLIP ${flip ? 1 : 0}
 varying vec2 vOff,vP; varying vec3 vRest,vW,vEye; varying vec2 vOwn;
-uniform float uTall;
 ${PROFILE}
 ${SKY}
 void main(){
@@ -74,7 +73,7 @@ void main(){
  c*=mix(1.,mix(.85,.34,min(1.,vOwn.x*.3)),smoothstep(.10,.55,R.y)); c+=vec3(.026,.067,.136)*smoothstep(.09-soft,.19+soft,R.y)*exp(-max(0.,R.y-.17)*8.)*(.14+.86*smoothstep(-.6,.8,R.x)); // the last cold light of the sky behind the eye
  c*=mix(.34,1.,smoothstep(-.05-soft,.0,R.y)); // it sees the dark pool there
  c=c*fres*deep+vec3(.0012,.0020,.0052);
- c+=vec3(1.25,.47,.16)*pow(1.-nv,4.5)*(.42+.58*uSun)*(1.-smoothstep(.62,.96,N.y))*deep*max(0.,-R.z)*exp(-abs(vW.y-5.)*.13)*.8;
+ c+=vec3(1.25,.47,.16)*pow(1.-nv,4.5)*(.42+.58*uSun)*(1.-smoothstep(.80,.985,N.y))*deep*max(0.,-R.z)*exp(-abs(vW.y-5.)*.13)*.8;
  float alpha=smoothstep(.03,.33,h); if(alpha<.03) discard; // what lies flat is the pool itself
 #if FLIP
  c=mix(vec3(.004,.004,.011),c,smoothstep(-.02,.05,side)); vec3 D=normalize(vW-vEye); c*=.30+.70*pow(1.-min(1.,abs(D.y)),5.);

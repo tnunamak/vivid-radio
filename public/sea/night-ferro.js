@@ -16,7 +16,7 @@ function places() {
 }
 export function create({THREE, seed, width, height}) {
   const scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(50, width / Math.max(1, height), .1, 3000), held = [], at = places()
-  const u = {uT: {value: 0}, uSun: {value: 0}, uGlow: {value: .7}, uDome: {value: 0}, uTall: {value: 0}, uSeed: {value: seed % 97}, uSpire: {value: at.map(p => new THREE.Vector4(p.x, p.z, 0, p.reach))}, uRing: {value: Array.from({length: 5}, () => new THREE.Vector4())}}
+  const u = {uT: {value: 0}, uSun: {value: 0}, uGlow: {value: .7}, uDome: {value: 0}, uSeed: {value: seed % 97}, uSpire: {value: at.map(p => new THREE.Vector4(p.x, p.z, 0, p.reach))}, uRing: {value: Array.from({length: 5}, () => new THREE.Vector4())}}
   const add = (geometry, order, options) => { const material = new THREE.ShaderMaterial({uniforms: u, toneMapped: false, ...options}), mesh = new THREE.Mesh(geometry, material); mesh.frustumCulled = false; mesh.renderOrder = order; scene.add(mesh); held.push(geometry, material); return mesh }
   add(new THREE.PlaneGeometry(2, 2), 0, {vertexShader: POOL_VS, fragmentShader: POOL_FS, depthTest: false, depthWrite: false})
   const lamp = add(new THREE.PlaneGeometry(14, 22), 1, {vertexShader: LAMP_VS, fragmentShader: LAMP_FS, transparent: true, depthTest: false, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor}); lamp.position.set(-21, 0, -150); lamp.scale.setScalar(1.35)
@@ -59,9 +59,9 @@ export function create({THREE, seed, width, height}) {
     for (const r of u.uRing.value) { r.x += dt * 5.2; r.y = r.z * Math.exp(-Math.max(0, r.x - 8) * .05) }
     sun = toward(sun, age < 0 ? 0 : done ? .0 : 1, done ? .45 : 1.5, dt); glow = toward(glow, .62 + .25 * smooth(build) + .25 * (age < 0 ? 0 : after), .8, dt)
     // The eye: far off; nearer as the flower stands; then low, in between the first spires.
-    const come = age < 0 ? 0 : smooth(age / 4.5), go = age < 0 ? 0 : smooth((age - 4) / 11);
-    const z = 76 - 10 * pull - 22 * come - 33 * go, x = 1.6 * Math.sin(time * .11) * (1 - come) + 5.6 * smooth((age - .6) / 4.2) * (1 - smooth((age - 4.6) / 6.5)), y = 3.1 + 3.4 * come - 3.6 * go + .1 * Math.sin(time * .4)
-    eye.position.set(x, y, z); eye.rotation.set(.040 + .042 * come + .16 * go * (1 - rest * .7), Math.atan2(x, z) * (1 - .5 * go), 0, "YXZ")
+    const come = age < 0 ? 0 : smooth(age / 4.5), go = age < 0 ? 0 : smooth((age - 3.6) / 9.4);
+    const z = 76 - 10 * pull - 22 * come - 33.6 * go, x = 1.6 * Math.sin(time * .11) * (1 - come) + 5.6 * smooth((age - .6) / 4.2) * (1 - smooth((age - 4.6) / 6.5)), y = 3.1 + 3.4 * come - 4.1 * go + .1 * Math.sin(time * .4)
+    eye.position.set(x, y, z); eye.rotation.set(.040 + .042 * come + .19 * go * (1 - rest * .7), Math.atan2(x, z) * (1 - .5 * go), 0, "YXZ")
     u.uT.value = time; u.uDome.value = dome; u.uSun.value = sun; u.uGlow.value = glow
   }
   return {scene, eye, step, resize(w, h) { eye.aspect = w / Math.max(1, h); eye.updateProjectionMatrix() }, dispose() { for (const x of held) x.dispose() }}
