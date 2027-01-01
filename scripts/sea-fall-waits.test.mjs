@@ -9,7 +9,7 @@ const THREE = await import("three"), {create} = await import("../public/sea/dive
 // One fall toward the release at 24 s. drums: seconds after the skin is pierced. Gives when things happened, in those seconds.
 function fall({drums = [], snares = [], reduced = false, heart = true} = {}) {
   const camera = new THREE.PerspectiveCamera(50, 1, .05, 220), lead = {position: new THREE.Vector3(), forward: new THREE.Vector3(0, 1, 0)}; camera.position.z = 8
-  const water = {uniforms: {uPale: {value: 0}}, medium: {night: 1, white: 0, gold: 0, violet: 0}, setMedium() {}, cues: [{t: 24, size: 1}], pulse: {count: 0, spark: 0}, ...heart && {heart: {count: 0, pulse: 0}}}
+  const water = {uniforms: {uPale: {value: 0}}, medium: {night: 1, white: 0, gold: 0, violet: 0, asked: [1, 0, 0, 0]}, setMedium() {}, cues: [{t: 24, size: 1}], pulse: {count: 0, spark: 0}, ...heart && {heart: {count: 0, pulse: 0}}}
   const part = create({THREE, camera, water, reduced, renderer: {extensions: {has: () => false}}, post: {scene: {width: 16, height: 16}, fit() {}}, quality: {name: "phone"}, seed: 17}), d = water.dive
   let inside = null, end = null, slow = [], k = 0, s = 0
   try { for (let n = 12 * 60; end === null && n < 50 * 60; n++) { const t = n / 60, since = inside === null ? -1 : t - inside
