@@ -18,5 +18,5 @@ export function BANDWAYS(THREE, rnd) {
     for (let i = 0; i < line; i++) for (let j = 0; j < across; j++) { if (rnd() < .10) continue; const wide = kind.half * 2 / across, turn = rnd() < .35 ? 1 : 0, tall = rnd() < .06; a.push((j + .5) * wide - kind.half, (i + .5 + (rnd() - .5) * .2) / line, tall ? 9 : wide * .93, (tall ? 24 : 8) * (.85 + rnd() * .4)); b.push(tall ? 9 : 19, rnd(), rnd(), r); c.push(tall ? 15 : 9.5 + 3 * rnd(), turn, tall ? .05 : 1) }
   })
   const at = KINDS.map(() => new THREE.Matrix4()), turn = new THREE.Quaternion(), more = new THREE.Quaternion(), e = new THREE.Euler(), axis = new THREE.Vector3(0, 1, 0), where = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1)
-  return {table, a, b, c, rows, at, move(t, flow) { for (let i = 0; i < at.length; i++) { const k = KINDS[i]; turn.setFromEuler(e.set(k.lean[0], k.lean[1], k.lean[2])).multiply(more.setFromAxisAngle(axis, t * k.spin)); at[i].compose(where.set(k.at[0], k.at[1], k.at[2] + flow * .5), turn, one) } }}
+  return {table, a, b, c, rows, at, move(t, flow) { for (let i = 0; i < at.length; i++) { const k = KINDS[i]; turn.setFromEuler(e.set(k.lean[0], k.lean[1], k.lean[2])).multiply(more.setFromAxisAngle(axis, t * k.spin)); at[i].compose(where.set(k.at[0], k.at[1], k.at[2] + flow * .95), turn, one) } }}
 }

@@ -5,7 +5,7 @@ import {DECK, GIRTH, HUMP, LANES, PITCH, R, ROWS, TYPES, bridge, houses, layout,
 import {BANDWAYS} from "./night-rollcity-bands.js"
 export const about = {name: "rollcity", says: "a town inside a tube tips over, lets go of its weight, and unrolls into the air"}
 const sat = x => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0)), ease = x => { x = sat(x); return x * x * x * (x * (x * 6 - 15) + 10) }, soft = x => { x = sat(x); return x * x * (3 - 2 * x) }, mix = (a, b, k) => a + (b - a) * k
-const CLOSER = 9, SPAN = 104 // rows of houses drawn with all their parts; how far off the bridge is at the release
+const CLOSER = 9, SPAN = 104, LEAN = .17 // rows of houses drawn with all their parts; how far off the bridge is at the release; how far the town leans then, and afterwards
 export function create({THREE, random, seed, width, height, plan}) {
   const scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(60, width / Math.max(1, height), .5, 5200), rnd = random ?? (() => .5), kept = [], keep = x => { kept.push(x); return x }
   const less = !!(plan?.reduced || globalThis.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches), TIP = Math.PI * (less ? .25 : 1), SHIFT = -(Math.PI - TIP)
@@ -55,27 +55,27 @@ export function create({THREE, random, seed, width, height, plan}) {
         q[0] += nx * d; q[1] += ny * d; q[2] += nz * d; q[3] = nx; q[4] = ny; q[5] = nz; q[6] = ux / l; q[7] = uy / l; q[8] = uz / l } }
     tWay.needsUpdate = true; return bent }
 
-  let T = 0, turned = -TIP - .46 * (less ? .4 : 1), push = 0, was = false, since = -1, tipFrom = 0, s = 0, v = 0, open = 0, low = 0, lit = .5, glow = 0, falling = false, hold = 0, left = SPAN, flow = 0, floats = 0
+  let T = 0, turned = -TIP + LEAN + .40 * (less ? .4 : 1), push = 0, was = false, since = -1, tipFrom = 0, s = 0, v = 0, open = 0, low = 0, lit = .5, glow = 0, falling = false, hold = 0, left = SPAN, flow = 0, floats = 0
   const spot = new THREE.Vector3(), goal = new THREE.Vector3(), gaze = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0)
   const frame = (w, h) => { eye.aspect = w / Math.max(1, h); eye.fov = eye.aspect > 1 ? 52 : 60; eye.updateProjectionMatrix(); u.uPx.value = h / 2 / Math.tan(eye.fov * Math.PI / 360) }
   const step = ({dt, music: m}) => { dt = Math.min(.05, Math.max(0, dt || 0)); T += dt; const full = sat(m.after), on = m.release > .15
     low += (sat(m.low) - low) * Math.min(1, dt * 2.5); glow += (full - glow) * Math.min(1, dt * .8); lit += (.36 + .14 * sat(m.level) + .22 * full - lit) * Math.min(1, dt * .9)
     if (on && !was && since < 0) { since = 0; tipFrom = turned } was = on
-    if (since < 0) { push += (sat(m.hitKick) * .020 - push * 1.4) * Math.min(1, dt * 3); turned = Math.min(-TIP + .05, turned + ((-TIP + .02 - turned) * .034 + push * .5 * (less ? .4 : 1)) * dt) } else { since += dt; turned = tipFrom + TIP * (ease(since / 3.8) + soft(since / 3.8)) / 2 }
+    if (since < 0) { push += (sat(m.hitKick) * .020 - push * 1.4) * Math.min(1, dt * 3); turned = Math.max(-TIP + LEAN - .06, turned + ((-TIP + LEAN - turned) * .034 - push * .5 * (less ? .4 : 1)) * dt) } else { since += dt; turned = tipFrom + TIP * (ease(since / 3) + 2 * soft(since / 3)) / 3 }
     // the quiet glide runs out by itself, so the bridge stands at the same place whenever the release comes
-    const want = since < 0 ? (START - s) * .035 : since < 3 ? 2.5 : mix(2.5, 15, soft((since - 3) / 3.5)) * mix(.45, 1, full); v += (want - v) * Math.min(1, dt * 1.6); s += v * dt; u.uS.value = s
-    if (since > 7 && full < .55) falling = true; if (since > 3.9) open = falling ? Math.max(0, open - dt * 1.15) : Math.min(6.6, open + dt)
-    const bent = lay(turned + (.24 - (tipFrom + TIP)) * (since < 0 ? 0 : soft((open - .5) / 5.5)), open, .25 * Math.sin(T * .07)), wide = soft((open - .2) / 4.2); settle(s)
+    const want = since < 0 ? (START - s) * .035 : mix(2, 14, soft((since - 1.2) / 3)) * mix(.45, 1, full); v += (want - v) * Math.min(1, dt * 1.6); s += v * dt; u.uS.value = s
+    if (since > 7 && full < .55) falling = true; if (since > .7) open = falling ? Math.max(0, open - dt * 1.3) : Math.min(6.6, open + dt * 2.7)
+    const bent = lay(turned, open, .25 * Math.sin(T * .07)), wide = soft((open - .2) / 4.2); settle(s)
     if (since > .35) { floats += dt; flow += v * dt } u.uFloat.value = floats; u.uFlow.value = flow; u.uOpen.value = wide; u.uT.value = T; u.uLow.value = low; u.uLit.value = lit; u.uGlow.value = glow * .5
     for (const x of adrift) x.visible = floats > 0; for (const x of others) x.visible = open > .3; thread.visible = wide < .98
     // down, as the washing feels it: it comes after the town, and for a while there is none
-    const loose = since < 0 ? 0 : soft(since / 1.2) * (1 - soft((since - 4.5) / 4)); u.uLoose.value = loose; u.uDown.value.set(Math.sin(T * .5) * .12 * (1 + 3 * loose), -1 + loose * .9, 0)
+    const loose = since < 0 ? 0 : soft(since / .9) * (1 - soft((since - 3.5) / 4)); u.uLoose.value = loose; u.uDown.value.set(Math.sin(T * .5) * .12 * (1 + 3 * loose), -1 + loose * .9, 0)
     bands.move(T, flow)
     // the eye: a little under the middle, and it rises through it as we fall upward
-    const rise = since < 0 ? 0 : soft((since - .2) / 5.5), y = mix(-5, 8, rise) + 12 * wide; eye.position.set(.6 * Math.sin(T * .11), y + .5 * Math.sin(T * .17), 0)
+    const rise = since < 0 ? 0 : soft((since - .2) / 3), y = mix(-5, 8, rise) + 12 * wide + 12 * soft((since - 3) / 14); eye.position.set(.6 * Math.sin(T * .11), y + .5 * Math.sin(T * .17), 0)
     const dip = mix(-.130, mix(-.215, -.10, wide), rise); gaze.set(.02 * Math.sin(T * .09), dip, -1).add(eye.position); eye.up.copy(UP); eye.lookAt(gaze)
     { const i = HERE + Math.round(mix(330, 400, wide) / STEP); goal.set(way[i * 4], way[i * 4 + 1], way[i * 4 + 2]).sub(eye.position).normalize(); spot.set(.10, .10, -1).normalize(); u.uFar.value.copy(goal).lerp(spot, wide).normalize() }
-    { const a = (since < .45 ? turned : hold) + SHIFT, hi = DECK + HUMP + .9, go = since < .45 ? 0 : ease((since - .45) / 6.5), off = START + SPAN - s; if (since < .45) { hold = turned; left = off }
+    { const a = (since < .45 ? turned : hold) + SHIFT, hi = DECK + HUMP + .9, go = since < .45 ? 0 : ease((since - .45) / 2.7), off = START + SPAN - s; if (since < .45) { hold = turned; left = off }
       spot.set(Math.sin(a) * hi, -Math.cos(a) * hi, -left); goal.set(-4.6 + 1.5 * Math.sin(T * .23), y + 4.6 + 1.1 * Math.sin(T * .31), -37); who.position.lerpVectors(spot, goal, go)
       who.rotation.set(.18 * go * Math.sin(T * .27), .5 * go * Math.sin(T * .19), mix(a + Math.PI, .20 * Math.sin(T * .33) + .16, go)) }
     eye.updateMatrixWorld() }
