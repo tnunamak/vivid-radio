@@ -1,7 +1,7 @@
 // The people and their umbrellas: one cloth on eight ribs that can open into a flower, somebody in a coat who walks or hangs from the handle, and a dog on a lead.
 import {AIR} from "./night-umbrellas-city.js"
 // The air between us and somebody near: never the haze of the far city
-const NEAR = AIR + `vec3 airy(vec3 c,vec3 w){ return mix(uHaze,c,exp(-distance(w,cameraPosition)*.0035)); }\n`
+const NEAR = AIR + `vec3 airy(vec3 c,vec3 w){ return mix(uHaze,c,exp(-distance(w,cameraPosition)*.0075)); }\n`
 const POSE = /* glsl */`attribute vec4 aHand,aUp,aBody,aMood,aLook; // hand and size; the stick's direction and turn; the body's; lit, open, hanging, seed; colour and pattern
 mat3 stand(vec3 u,float yaw){ u=normalize(u); vec3 f=vec3(sin(yaw),0.,cos(yaw)); vec3 x=normalize(cross(u,f)); return mat3(x,u,cross(x,u)); }
 `
@@ -21,7 +21,7 @@ void main(){ float o=aMood.y,s=aMood.w; mat3 m=stand(aUp.xyz,aUp.w); vec3 p,n; v
  else { float r=max(position.x,.001); p=cloth(r,position.y,o,s); vec3 a=cloth(r+.02,position.y,o,s)-p,b=cloth(r,position.y+.004,o,s)-p; n=normalize(cross(b,a)); }
  vL=p; vQ=position.xy; vMood=aMood; vLook=aLook; vec3 w=aHand.xyz+m*(p+vec3(0.,.98,0.))*aHand.w; vN=m*n; vW=w; gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); }`
 export const CANOPY_F = NEAR + /* glsl */`uniform float uSky,uPix; varying vec3 vN,vW,vL; varying vec2 vQ; varying vec4 vMood,vLook; varying float vPart;
-float line(float d,float w,float aa){ return 1.-smoothstep(w,w+aa,abs(d)); }
+uniform vec3 uEyeAt; float line(float d,float w,float aa){ return 1.-smoothstep(w,w+aa,abs(d)); }
 void main(){ float lit=vMood.x,s=vMood.w,r=vQ.x; vec3 col=vLook.rgb,V=normalize(cameraPosition-vW),n=normalize(vN); if(dot(n,V)<0.) n=-n; bool over=dot(normalize(vN),V)>0.;
  if(vPart>.5){ gl_FragColor=vec4(airy(vec3(.03,.025,.035)+vec3(.5,.28,.1)*.3*lit,vW),1.); return; }
  float aa=distance(vW,cameraPosition)*uPix*1.2,pan=vQ.y*8.,pf=abs(fract(pan)-.5)*2.,rib=(1.-pf)*r*.40; float ribs=line(rib,.012,aa+.012)*clamp(.03/aa,0.,1.); // pf: 1 at a rib, 0 in the middle of a panel
@@ -38,8 +38,8 @@ void main(){ float lit=vMood.x,s=vMood.w,r=vQ.x; vec3 col=vLook.rgb,V=normalize(
  vec3 dark=mix(vec3(.010,.012,.022),col*.05+vec3(.008,.010,.02),.7)*(.6+.7*up); dark+=vec3(.05,.07,.13)*sheen*.9+vec3(.42,.20,.055)*gold*.38+vec3(.03,.04,.075)*smoothstep(.86,1.,r)*.8; dark*=1.-.45*ribs;
  if(s>1.5) { dark=col*(.20+.42*up)*(1.-.55*ribs)*(.78+.3*pf)*(1.+.7*vMood.z*(.4+.6*r))+vec3(.5,.22,.16)*sheen*.5; dark+=col*.22*smoothstep(.82,1.,r); }
  // lit through from below: the silk glows, more toward the rim, and the panels are deeper in colour beside the ribs
- float thin=(.30+.70*smoothstep(0.,.9,r))*(.62+.50*smoothstep(0.,.75,pf)); vec3 silk=mix(col,col*col*1.25,.45*(1.-pf)); vec3 glow=silk*thin*(over?.62:.95);
- vec3 thread=mix(col*1.5+vec3(.10,.06,.03),vec3(.95,.62,.32),.35); glow=mix(glow,mix(glow*.34,thread*thin*.72,step(.5,fract(s*7.3))),pat*.75); glow*=1.-.72*ribs; glow*=1.-.5*(1.-smoothstep(.03,.10,r));
+ float thin=(.30+.70*smoothstep(0.,.9,r))*(.62+.50*smoothstep(0.,.75,pf)); vec3 silk=mix(col,col*col*1.25,.45*(1.-pf)); vec3 side=normalize(vec3(0.,0.,0.)-vW*vec3(1.,0.,1.)+vec3(.01)); float toward=.5+.5*dot(normalize(n*vec3(1.,.25,1.)+vec3(.001)),side); thin*=mix(.55,1.35,toward)*(.80+.35*r); vec3 glow=silk*thin*(over?.60:.95);
+ vec3 thread=mix(col*1.5+vec3(.10,.06,.03),vec3(.95,.62,.32),.35); glow=mix(glow,mix(glow*.34,thread*thin*.72,step(.5,fract(s*7.3))),pat*.48); glow*=1.-.72*ribs; glow*=1.-.5*(1.-smoothstep(.03,.10,r));
  glow+=vec3(1.,.55,.25)*pow(1.-clamp(dot(n,V),0.,1.),3.)*.16;
  vec3 c=mix(dark,glow,lit); float bead=smoothstep(.93,.97,r)*pow(.5+.5*cos(vQ.y*6.28318*40.),8.)*clamp(.03/aa,0.,1.); c+=mix(vec3(.10,.13,.20),vec3(1.1,.85,.62),lit)*bead*.8;
  gl_FragColor=vec4(airy(c,vW),1.); }`
@@ -47,15 +47,15 @@ void main(){ float lit=vMood.x,s=vMood.w,r=vQ.x; vec3 col=vLook.rgb,V=normalize(
 // Parts of a person. Local origin is the hand on the handle. part: 0 coat, 1 head, 2 hair or hat, 3 leg, 4 the arm that holds, 5 scarf, 6 cello case, 7 the other arm
 export function personGeometry(THREE, fine) {
   const pos = [], nor = [], tag = [], put = (g, part, soft) => { g = g.index ? g.toNonIndexed() : g; const p = g.attributes.position, n = g.attributes.normal; for (let i = 0; i < p.count; i++) { pos.push(p.getX(i), p.getY(i), p.getZ(i)); nor.push(n.getX(i), n.getY(i), n.getZ(i)); tag.push(part, soft ? soft(p.getX(i), p.getY(i), p.getZ(i)) : 0) } g.dispose() }
-  const V = (x, y) => new THREE.Vector2(x, y), seg = fine ? 10 : 6
+  const V = (x, y) => new THREE.Vector2(x, y), seg = fine ? 8 : 6
   const coat = new THREE.LatheGeometry([V(.30, -1.52), V(.235, -1.25), V(.165, -.98), V(.185, -.78), V(.17, -.68), V(.05, -.60)], seg); coat.scale(1, 1, .78); put(coat, 0, (x, y) => Math.max(0, (-.95 - y) / .57))
-  const ball = (r, w, h) => new THREE.SphereGeometry(r, w, h); put(ball(.115, fine ? 9 : 6, fine ? 7 : 4).translate(0, -.45, .02), 1)
-  const hair = ball(.135, fine ? 9 : 6, fine ? 6 : 4); hair.scale(1, 1, 1.05); hair.translate(0, -.43, -.035); put(hair, 2)
-  for (const s of [-1, 1]) { const l = new THREE.CylinderGeometry(.062, .05, .62, fine ? 6 : 4, 1, !fine); l.translate(s * .095, -1.78, 0); put(l, 3, (x, y) => s * (-1.45 - y)) ; if (fine) { const b = new THREE.BoxGeometry(.09, .07, .22); b.translate(s * .095, -2.1, .05); put(b, 3, (x, y) => s * (-1.45 - y)) } }
-  const arm = new THREE.CylinderGeometry(.045, .065, 1, fine ? 6 : 4, 1, true); arm.translate(0, -.5, 0); put(arm, 4, (x, y) => -y)
+  const ball = (r, w, h) => new THREE.SphereGeometry(r, w, h); put(ball(.115, fine ? 7 : 5, fine ? 5 : 4).translate(0, -.45, .02), 1)
+  const hair = ball(.135, fine ? 7 : 5, fine ? 5 : 4); hair.scale(1, 1, 1.05); hair.translate(0, -.43, -.035); put(hair, 2)
+  for (const s of [-1, 1]) { const l = new THREE.CylinderGeometry(.062, .05, .62, fine ? 5 : 4, 1, true); l.translate(s * .095, -1.78, 0); put(l, 3, (x, y) => s * (-1.45 - y)) ; if (fine) { const b = new THREE.BoxGeometry(.09, .07, .22); b.translate(s * .095, -2.1, .05); put(b, 3, (x, y) => s * (-1.45 - y)) } }
+  const arm = new THREE.CylinderGeometry(.045, .065, 1, fine ? 5 : 4, 1, true); arm.translate(0, -.5, 0); put(arm, 4, (x, y) => -y)
   if (fine) { const o = new THREE.CylinderGeometry(.058, .04, .55, 6); o.translate(0, -.27, 0); o.rotateZ(-.42); o.translate(-.17, -.70, 0); put(o, 7)
     const scarf = new THREE.PlaneGeometry(.13, .95, 1, 9); scarf.translate(0, -.475, 0); put(scarf, 5, (x, y) => -y / .95)
-    const low = ball(.24, 8, 6); low.scale(1, 1.15, .5); low.translate(0, -1.28, -.27); put(low, 6); const high = ball(.17, 8, 6); high.scale(1, 1.25, .55); high.translate(0, -.95, -.27); put(high, 6); const neck = new THREE.CylinderGeometry(.05, .075, .5, 6); neck.translate(0, -.60, -.27); put(neck, 6) }
+    const low = ball(.24, 7, 5); low.scale(1, 1.15, .5); low.translate(0, -1.28, -.27); put(low, 6); const high = ball(.17, 7, 4); high.scale(1, 1.25, .55); high.translate(0, -.95, -.27); put(high, 6); const neck = new THREE.CylinderGeometry(.05, .075, .5, 6); neck.translate(0, -.60, -.27); put(neck, 6) }
   const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute("aTag", new THREE.Float32BufferAttribute(tag, 2)); return g
 }
 export const PERSON_V = POSE + /* glsl */`attribute vec2 aTag; attribute vec2 aWho; uniform float uTime,uWalk; varying vec3 vN,vW; varying vec4 vMood,vLook; varying float vPart,vY,vWho;
@@ -70,10 +70,10 @@ void main(){ float hang=aMood.z,s=aMood.w,part=aTag.x,k=aTag.y; mat3 m=stand(aBo
  vec3 w=aHand.xyz+m*p*aHand.w; vN=m*n; vW=w; vMood=aMood; vLook=aLook; vPart=part; vY=position.y; vWho=aWho.x; gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); }`
 export const PERSON_F = NEAR + /* glsl */`varying vec3 vN,vW; varying vec4 vMood,vLook; varying float vPart,vY,vWho;
 void main(){ float s=vMood.w,hang=vMood.z; vec3 n=normalize(vN),V=normalize(cameraPosition-vW); if(dot(n,V)<0.) n=-n; bool red=vWho>3.5;
- vec3 b=mix(vec3(.030,.034,.060),vec3(.075,.050,.050),fract(s*5.7)); if(vPart==1.) b=vec3(.42,.25,.17); if(vPart==2.) b=fract(s*3.3)>.5?vec3(.03,.018,.014):vec3(.016,.018,.03); if(vPart==3.) b=vec3(.014,.014,.024); if(vPart==5.) b=mix(vLook.rgb,vec3(.5,.3,.12),.3)*.8; if(vPart==6.) b=vec3(.055,.022,.016);
+ float w=fract(s*5.7); vec3 b=w<.25?vec3(.040,.050,.105):w<.45?vec3(.16,.045,.055):w<.65?vec3(.20,.125,.060):w<.82?vec3(.035,.090,.095):vec3(.15,.13,.125); b*=mix(.55,1.2,hang); if(vPart==1.) b=vec3(.42,.25,.17); if(vPart==2.) b=fract(s*3.3)>.5?vec3(.03,.018,.014):vec3(.016,.018,.03); if(vPart==3.) b=vec3(.014,.014,.024); if(vPart==5.) b=mix(vLook.rgb,vec3(.5,.3,.12),.3)*.8; if(vPart==6.) b=vec3(.055,.022,.016);
  if(red){ if(vPart==0.||vPart==4.||vPart==7.) b=vec3(.30,.25,.22); if(vPart==5.) b=vec3(.75,.03,.035); if(vPart==2.) b=vec3(.05,.022,.014); }
  float below=clamp(.45-.75*n.y,0.,1.),sky=clamp(.5+.5*n.y,0.,1.),rim=pow(1.-clamp(dot(n,V),0.,1.),2.5);
- vec3 c=b*(vec3(.20,.26,.46)*sky*.9+vec3(1.,.56,.24)*(.16+below*mix(.35,1.25,hang))); c+=mix(vec3(.05,.06,.10),vec3(.55,.28,.16),hang)*rim*.30; gl_FragColor=vec4(airy(c,vW),1.); }`
+ vec3 c=b*(vec3(.20,.26,.46)*sky*.9+vec3(1.,.56,.24)*(.16+below*mix(.35,1.25,hang)))*mix(1.,.42+1.0*clamp((-.55-vY)/1.1,0.,1.),hang); c+=mix(vec3(.05,.06,.10),vec3(.62,.30,.42),hang)*rim*.42; gl_FragColor=vec4(airy(c,vW),1.); }`
 
 export function dogGeometry(THREE) {
   const pos = [], nor = [], tag = [], put = (g, part, k) => { g = g.index ? g.toNonIndexed() : g; const p = g.attributes.position, n = g.attributes.normal; for (let i = 0; i < p.count; i++) { pos.push(p.getX(i), p.getY(i), p.getZ(i)); nor.push(n.getX(i), n.getY(i), n.getZ(i)); tag.push(part, k ? k(p.getX(i), p.getY(i), p.getZ(i)) : 0) } g.dispose() }
