@@ -18,8 +18,8 @@ const frond = (cx, cy, z, L, m, more = {}) => { const c = .14, stalk = .36, R = 
   f.x = more.x ?? cx * z + m * R * .9; f.y = more.y ?? cy * z - stalk * L - R * .1; f.z = -z; return f }
 export function grove(rnd) {
   const hero = frond(0, 0, 84, 120, 1, {x: -33, y: -16, c: .148, stalk: .35, from: .78, neck: -.66, to: 1.25, turn: 3.1, yaw: 0, yawOpen: -.5, wait: 0, twist: .42, sink: 0})
-  const near = [frond(-.47, .02, 38, 76, 1, {wait: .1, turn: 1.9, yawOpen: -1.25, twist: .5}), frond(.375, .36, 40, 64, -1, {wait: .1, turn: 1.9, yawOpen: 1.1, twist: .5})]
-  const mid = [[-.17, -.03, 118, 86, 1], [.20, .02, 132, 96, -1], [-.20, .27, 165, 130, 1], [.21, .33, 190, 150, -1], [-.44, .12, 120, 100, 1], [.46, .14, 110, 96, -1], [-.66, .30, 140, 130, 1], [.70, .26, 150, 130, -1]]
+  const near = [frond(-.50, .02, 38, 76, 1, {wait: .1, turn: 1.9, yawOpen: -1.25, twist: .5}), frond(.43, .36, 42, 64, -1, {wait: .1, turn: 1.9, yawOpen: 1.1, twist: .5})]
+  const mid = [[-.17, -.03, 118, 86, 1], [.255, .00, 132, 96, -1], [-.20, .27, 165, 130, 1], [.27, .31, 190, 150, -1], [-.44, .12, 120, 100, 1], [.46, .14, 110, 96, -1], [-.66, .30, 140, 130, 1], [.70, .26, 150, 130, -1]]
     .map(([x, y, z, L, m], i) => frond(x, y, z, L, m, {wait: .12 + z / 420, yaw: (rnd() - .5) * .5, turn: 1.9 + rnd() * .4, late: i === 3 ? 4.5 : i === 1 ? 0 : 0}))
   const far = Array.from({length: 22}, (_, i) => { const z = 430 - i * 10.5, x = ((i * .618 + .1) % 1 - .5) * (i % 3 ? 1.0 : 2.2), m = x < 0 ? 1 : -1; return frond(x + (Math.abs(x) < .1 ? .16 * Math.sign(x || 1) : 0), -.06 + rnd() * .42, z, z * (.55 + rnd() * .35), m, {wait: .3 + z / 560, yaw: (rnd() - .5) * .7, turn: 1.7 + rnd() * .6}) })
   const all = [...far, ...mid.sort((a, b) => a.z - b.z), hero, ...near.sort((a, b) => a.z - b.z)]; all.forEach((f, i) => { f.row = i; f.seed = rnd(); f.far = i < far.length })

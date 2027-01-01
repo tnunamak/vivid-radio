@@ -43,14 +43,14 @@ export function create({THREE, random, width, height}) {
     if (since > 7) resting += ((sat(m.after) < .5 ? 1 : 0) - resting) * Math.min(1, dt * .35)
     open = since < 0 ? 0 : soft((since - .25) / 2.6) * (1 - .55 * resting); light += (.62 + .18 * sat(m.level) - .16 * g * (since < 0 ? 1 : 0) + (since < 0 ? 0 : .22) * sat(m.after) - .25 * resting - light) * Math.min(1, dt * .9)
     bend(dt); const up = since < 0 ? 0 : soft(since / 3.6) * 13 + Math.min(12, since * .5); rise = up
-    eye.position.set(.9 * Math.sin(T * .10), up + .5 * Math.sin(T * .16), 3 - 3 * soft(T / 20)); look.set(.01 * Math.sin(T * .08), mix(.02, .10, soft(since / 3.2)), -1).add(eye.position); eye.lookAt(look); eye.updateMatrixWorld()
+    const near = soft((T + 3) / 25); eye.position.set(mix(5, 0, near) + .9 * Math.sin(T * .10), up + .5 * Math.sin(T * .16), 20 * (1 - near)); look.set(.01 * Math.sin(T * .08), mix(.02, .10, soft(since / 3.2)), -1).add(eye.position); eye.lookAt(look); eye.updateMatrixWorld()
     sun.set(0, mix(.185, .34, open), -1).normalize()
     // they walk a few steps, stand, and are then lifted: always just behind the place where the frond is still rolled
     walked += dt * (since < 0 ? 1 - g : 0); const aim = since < 0 ? .215 + .05 * soft(walked / 16) : .60; foot += (aim - foot) * (since < 0 ? 1 : Math.min(1, dt * 1.3 * soft(since / 1.5))); spot(hero, foot); const thick = (.0042 + .019 * (1 - foot)) * mix(1, .42, open) * hero.L
     who.set(place[0] - Math.sin(place[3]) * thick * .9, place[1] + Math.abs(Math.cos(place[3])) * thick * .9, place[2]); const wave = since > 3.5 ? 1 : 0, h = u.uHold.value; h.x += (.30 + wave * .10 * Math.sin(T * 2.1) - h.x) * Math.min(1, dt * 4); h.y += (.74 + wave * (.26 + .05 * Math.sin(T * 4.2)) - h.y) * Math.min(1, dt * 2)
     u.uWalk.value = walked * 4; const tall = u.uTall.value; lamp.set(who.x + h.x * tall, who.y + h.y * tall, who.z + 1)
     moth.set(lamp.x + 1.9 * Math.sin(T * 1.3) + .5 * Math.sin(T * 4.1), lamp.y + 1.3 + 1.1 * Math.sin(T * 1.9 + 1) + .3 * Math.sin(T * 5.3), lamp.z + Math.cos(T * 1.3)); u.uBeat.value = T * 17
-    u.uT.value = T; u.uOpen.value = open; u.uLight.value = light; u.uLow.value = low; u.uLampOn.value = 1 - .35 * open; u.uShake.value = tremble; u.uFly.value = since < 0 ? 0 : Math.max(.0011, since - .1); u.uShow.value = 1 - soft((since - 9) / 4); if (since > 0) u.uRise.value += dt * (1 + 2 * low); u.uDust.value = open; u.uShaft.value = .34 * open * light; shafts.visible = dust.visible = open > .01 }
+    u.uT.value = T; u.uOpen.value = open; u.uLight.value = light; u.uLow.value = low; u.uLampOn.value = 1 + .25 * open; u.uShake.value = tremble; u.uFly.value = since < 0 ? 0 : Math.max(.0011, since - .1); u.uShow.value = 1 - soft((since - 9) / 4); if (since > 0) u.uRise.value += dt * (1 + 2 * low); u.uDust.value = open; u.uShaft.value = .34 * open * light; shafts.visible = dust.visible = open > .01 }
   const frame = (w, h) => { eye.aspect = w / Math.max(1, h); eye.fov = eye.aspect > 1 ? 44 : 48; eye.updateProjectionMatrix(); u.uPx.value = h / 2 / Math.tan(eye.fov * Math.PI / 360) }
   frame(width, height); step({dt: 0, music: {}})
   return {scene, eye, step, resize: frame, dispose() { for (const x of new Set(kept)) x.dispose() }}
