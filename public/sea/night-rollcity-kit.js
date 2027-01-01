@@ -60,7 +60,7 @@ export function layout(rnd) {
     rows.push(list) }
   return rows }
 // The bridge: its two halves, each fast to its own wall, in the numbers of the stiff frame at that wall. In the quiet the town stands on its head, so its people do too.
-export const DECK = 14, HUMP = 4
+export const DECK = 4, HUMP = 5
 export function bridge(THREE) { const halves = [], deck = x => -DECK - HUMP * (1 - (x / 44) ** 2), foot = Math.acos(DECK / R)
   for (const s of [-1, 1]) { const m = mason(THREE), n = 11, X = i => s * 44 * (1 - i / n) // y here: the head of who walks there
     for (let i = 0; i < n; i++) { const a = X(i), b = X(i + 1), ya = -deck(a), yb = -deck(b), da = ya - 1.1 - 7 * (a / 44) ** 2, db = yb - 1.1 - 7 * (b / 44) ** 2

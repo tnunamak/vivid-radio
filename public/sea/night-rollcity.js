@@ -46,9 +46,9 @@ export function create({THREE, random, seed, width, height, plan}) {
     for (const dir of [1, -1]) { const q = pose; q.fill(0); q[5] = -1; q[6] = Math.sin(turn) * -1; q[7] = Math.cos(turn) // place, along, up
       for (let i = HERE; i >= 0 && i < SEGS; i += dir) { const s = BACK + i * STEP, o = i * 4, d = STEP * dir
         const t0 = sat((s - 300) / 160), e = sat((s - 150) / 300), far = sat((s - 420) / 500)
-        const yaw = mix(.0042 * t0, .0030 * Math.sin((s - 90) / 185 + wind * .5) * e, bent), lift = mix(.0016 * t0, -.0006 * (1 - e) + .0024 * e * Math.cos((s - 300) / 260) + .0007 * far, bent), roll = .0026 * Math.sin((s - 120) / 210 + .6 + wind) * e * bent
+        const yaw = mix(.0040 * t0, .0052 * Math.sin((s - 130) / 125 + wind * .4) * e, bent), lift = mix(.0014 * t0, -.0009 * (1 - e) + .0016 * e * (1 - far) + .0005 * far, bent), roll = -.0050 * Math.sin((s - 130) / 125 + .5 + wind * .5) * e * bent
         const peel = ease((open - sat(s / 1000) * 2.4) / 4); way[o] = q[0]; way[o + 1] = q[1]; way[o + 2] = q[2]; way[o + 3] = mix(1 / R, .14 / R, peel)
-        const a = o + SEGS * 4, b = a + SEGS * 4; way[a] = q[3]; way[a + 1] = q[4]; way[a + 2] = q[5]; way[b] = q[6]; way[b + 1] = q[7]; way[b + 2] = q[8]
+        const a = o + SEGS * 4, b = a + SEGS * 4; way[a] = q[3]; way[a + 1] = q[4]; way[a + 2] = q[5]; way[a + 3] = 1 - .52 * bent * soft((s - 130) / 650); way[b] = q[6]; way[b + 1] = q[7]; way[b + 2] = q[8]
         // yaw and lift are meant as seen, not as the town is turned: right is x, up is y
         const ty = yaw * d, tl = lift * d, tx = q[3], tY = q[4], tz = q[5]; const sx = -tz, sz = tx; let nx = tx + sx * ty, ny = tY + tl, nz = tz + sz * ty, l = Math.hypot(nx, ny, nz); nx /= l; ny /= l; nz /= l
         let ux = q[6], uy = q[7], uz = q[8]; const bx = ny * uz - nz * uy, by = nz * ux - nx * uz, bz = nx * uy - ny * ux; ux += bx * roll * d; uy += by * roll * d; uz += bz * roll * d; const k = ux * nx + uy * ny + uz * nz; ux -= nx * k; uy -= ny * k; uz -= nz * k; l = Math.hypot(ux, uy, uz)
