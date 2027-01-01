@@ -75,14 +75,14 @@ export function create({THREE, random, width, height}) {
       since += dt; for (const k of axis) { rings[0][k] += dt * .78; rings[1][k] = Math.max(0, rings[1][k] - dt * .22) }
       if (open > .97 && since > 1.1 && (sat(m.hitKick) > .4 || sat(m.hitSwell) > .5 || since > 2.6)) { const k = axis[next++ % 3]; rings[0][k] = .1; rings[1][k] = .5 + .5 * low; since = 0 }
       // The shaft somebody walks on: across the picture before, drawn down to the left after
-      const o = ease(open / .8), b = u.uBough.value, aspect = eye.aspect, left = -aspect - .25
+      const o = ease(open / .8), b = u.uBough.value, aspect = eye.aspect, left = -aspect * 1.4 - .1
       b.set(mix(left, left + .02, o), mix(.02, -.06, o) + .008 * Math.sin(t * .5), mix(1.18, 1.50, o) + .012 * Math.sin(t * .43), mix(.42, 1.35, o))
-      const more = u.uBoughMore.value; more.set(1.5 + aspect, mix(.15, .07, o), 0)
-      const way = mix(.25 + aspect * .72 + .05 * Math.min(4, walk * .35), .25 + aspect * .36, o) / more.x, a = b.z + b.w * way
+      const more = u.uBoughMore.value; more.set(1.45 + aspect * 1.2, mix(.15, .07, o), 0)
+      const way = mix(-left - aspect * (.46 - .44 * Math.min(1, walk * .065)), -left - aspect * .64, o) / more.x, a = b.z + b.w * way
       const x = b.x + more.x / b.w * (Math.cos(b.z) - Math.cos(a)), y = b.y + more.x / b.w * (Math.sin(a) - Math.sin(b.z)), size = .052
       man.scale.setScalar(size * .9); man.position.set(x * .9, (y + size * .95) * .9, -PLANE * .9); u.uLamp.value.set(x + size * .6, y + size * 1.05)
       const cx = Math.sin(t * .11) * .05, cy = Math.sin(t * .083) * .03
-      eye.position.set(cx, cy, .22 * (1 - ease(near)) * (1 - o) - .10 * ease(near) * (1 - o) + .10 * o - .022 * Math.min(12, turn)); turn += dt * o; if (open === 0) turn = 0
+      eye.position.set(cx, cy, .62 * (1 - ease(near)) * (1 - o) - .10 * ease(near) * (1 - o) + .10 * o - .022 * Math.min(12, turn)); turn += dt * o; if (open === 0) turn = 0
       u.uTurn.value = Math.sin(turn * .16) * .16
       // All eyes look about together, slowly
       const wake = ease((turn - 1.5) / 2); u.uLook.value.set(Math.sin(turn * .55) * .13, -.05 + Math.sin(turn * .37 + 1) * .09).multiplyScalar(wake)

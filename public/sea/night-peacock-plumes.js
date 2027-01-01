@@ -18,9 +18,9 @@ void main() {
   float e = ease((uOpen * 1.02 - late) / .64), lit = clamp((uOpen - .50 - row * .035 - aMore.z * .05) / .22, 0., 1.);
   float far = mix(mix(1., 1.9, rank), mix(2.1, .8, row / 7.), e), wave = glow(radius) * uAfter;
   // The pose: root, direction, bend, length, half the width of an eye
-  vec2 rootF = vec2(aFold.x * uSpread, 1.30 + .5 * aFold.w), root = mix(rootF, vec2(0., ${CENTRE.toFixed(2)}), e);
+  vec2 rootF = vec2(aFold.x * uSpread, 1.55 + .5 * aFold.w), root = mix(rootF, vec2(0., ${CENTRE.toFixed(2)}), e);
   float dir = mix(side * (3.14159 - side * aFold.y), theta, e), bend = mix(aFold.z, aMore.y, e) + side * 1.15 * sin(3.14159 * e);
-  float len = mix(1.9 + 1.5 * aMore.w, radius, e), w = mix((.085 + .05 * (1. - rank)) * uWide, radius * ${EYE.toFixed(3)}, e), roll = mix(.62, 1., e);
+  float len = mix(2.15 + 1.5 * aMore.w, radius, e), w = mix((.085 + .05 * (1. - rank)) * uWide, radius * ${EYE.toFixed(3)}, e), roll = mix(.62, 1., e);
   float breath = sin(uT * (.35 + .2 * rnd) + rnd * 40.);
   dir += breath * mix(.010, .010, e) + sin(uT * 23. + rnd * 90.) * (.0035 * uGather * uGather * (1. - e) + .006 * wave * e);
   bend += sin(uT * .5 + rnd * 70.) * .03 + sin(uT * 19. + rnd * 50.) * .022 * uGather * uGather * (1. - e) + .10 * wave * sin(uT * 9. + rnd * 30.);
@@ -75,8 +75,8 @@ void main() {
   // --- the wheel: one light behind its foot, green and bronze hair
   float near = exp(-far * far * 1.35);
   vec3 air = mix(vec3(.003, .026, .040), vec3(.42, .17, .035), near);
-  vec3 green = mix(vec3(.0015, .012, .014), mix(vec3(.010, .085, .070), vec3(.30, .19, .035), near), sheen * gloss) * (.45 + .9 * near);
-  green += mix(vec3(.05, .07, .025), vec3(.42, .19, .045), near) * sheen * strand * smoothstep(-.50, .0, reach) * .8;
+  vec3 green = mix(vec3(.0015, .012, .014), mix(vec3(.010, .085, .070), vec3(.19, .095, .022), near), sheen * gloss) * (.45 + .9 * near);
+  green += mix(vec3(.05, .07, .025), vec3(.34, .135, .034), near) * sheen * strand * smoothstep(-.50, .0, reach) * .8;
   green *= mix(.16, 1., smoothstep(-4.2, -.9, y));
   col = mix(col, green, e * step(-.5, row));
   // --- the eye, which grows out of its middle as the feather comes to stand
@@ -85,8 +85,8 @@ void main() {
     vec2 look = vec2(dot(uLook, vec2(vUp.y, -vUp.x)), dot(uLook, vUp));
     float r = (length(vec2(x * 1.10, y * .80)) + rag) / (.25 + .75 * grow), heart = (length(vec2(x * 1.10, (y - .05) * .90) - look) + .13 * exp(-ax * ax * 40.) * smoothstep(.1, -.3, y) + rag * .5) / (.1 + .9 * grow);
     float soft = .038 + fwidth(r), shine = (.20 + 1.15 * sheen) * (.55 + .6 * strand), lift = 1. + 1.9 * vState.z;
-    vec3 eyeC = vec3(.26, .17, .020) * shine * band(.90, .99, soft, r);
-    eyeC += vec3(.030, .17, .045) * shine * band(.80, .90, soft, r);
+    vec3 eyeC = vec3(.24, .125, .020) * shine * band(.90, .99, soft, r);
+    eyeC += vec3(.018, .115, .060) * shine * band(.80, .90, soft, r);
     eyeC += mix(vec3(.30, .065, .016), vec3(.62, .26, .045), smoothstep(.55, .80, r)) * shine * band(.55, .80, soft, r);
     eyeC += mix(vec3(.008, .10, .42), vec3(.02, .52, .46), smoothstep(.34, .55, r)) * (.35 + .95 * shine) * (1. - smoothstep(.55 - soft, .55 + soft, r)) * smoothstep(.32 - soft, .32 + soft * 2., heart);
     eyeC += mix(vec3(.003, .004, .035), vec3(.010, .014, .15), smoothstep(.05, .32, heart)) * (1. - smoothstep(.32 - soft, .32 + soft, heart));
