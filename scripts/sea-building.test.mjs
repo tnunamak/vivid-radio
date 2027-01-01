@@ -42,7 +42,7 @@ test("nothing opens while the song gathers, and its release throws all that wait
 })
 test("the flight draws its wings up before the great moment, strikes down on it, and every later stroke waits for a kick", () => {
   const strokes = []; let high = -9, low = 9, flew = false, last = 0
-  run({seconds: 54, cues: [{t: CUE, size: .9}, {t: 300, size: 1}], release: CUE, look: (song, n) => { const t = n / 60, wing = song.arches.filter(a => a.wing > .9).at(-1); if (!wing) return; flew = true; for (const k of ["px", "py", "pz", "R", "L", "lift", "land"]) assert.ok(Number.isFinite(wing[k]), k)
+  run({seconds: 54, cues: [{t: CUE, size: .9}, {t: 300, size: 1}], release: CUE, look: (song, n) => { const t = n / 60, wing = song.arches.filter(a => a.wing > .9).at(-1); if (!wing) return; flew = true; if (t < CUE) assert.ok(song.flying > .05 && song.flying < .9, `the director still has time to turn to it: ${song.flying}`); else if (t > CUE + 5) assert.ok(song.flying > .99); for (const k of ["px", "py", "pz", "R", "L", "lift", "land"]) assert.ok(Number.isFinite(wing[k]), k)
     if (t < CUE) high = Math.min(high === -9 ? 9 : high, wing.lift); else if (t < CUE + .8) low = Math.max(low === 9 ? -9 : low, wing.lift)
     if (wing.lift > last + .01 && !strokes.at(-1)?.on) strokes.push({n, on: true}); else if (wing.lift <= last && strokes.at(-1)) strokes.at(-1).on = false; last = wing.lift }})
   assert.ok(flew, "it flew"); assert.ok(high < -.6, `drawn up to ${high}`); assert.ok(low > .4, `struck down to ${low}`)

@@ -115,12 +115,12 @@ export function create(ctx) {
   const leap = go => 9 * (1 - exp(-1.8 * go)) // the strike throws it up
   const centre = (f, go, open) => { const run = 1.8 * go + .11 * go * go - f.body * .3, u = min(80, 15 * open + leap(go) + .2 * go * go); return {x: f.x + f.c * run - f.s * f.side * u * .5, y: f.y + u, z: f.z + f.s * run + f.c * f.side * u * .5} }
   // Where it gathers: a clear place in the picture, [across, up] in half frames and metres from the lens, that nothing hides. It heads away and to one side.
-  const SPOTS = [[.1, .32, 100], [-.1, .32, 100], [0, .5, 120], [.25, -.3, 105], [-.25, -.3, 105], [0, .1, 84], [.3, .6, 84], [-.3, .6, 84]], spotAt = ([x, y, d], camera) => { const h = Math.tan(camera.fov * PI / 360) * d; return eye.set(x * h * camera.aspect, y * h, -d).applyQuaternion(camera.quaternion).add(camera.position) }
-  function place(f, camera, dt) {
-    if (f.age - f.asked > .5 || !f.spot) { f.asked = f.age; let most = -1e9, to = null; for (const spot of SPOTS) for (const side of [1, -1]) { const q = spotAt(spot, camera), e = camera.position, stage = water.stage; let score = (f.spot === spot && f.side === side ? 30 : 0) - SPOTS.indexOf(spot)
+  const SPOTS = [[.08, .12, 112], [-.08, .12, 112], [0, .26, 122], [.15, -.24, 116], [-.15, -.24, 116], [0, 0, 100], [.2, .4, 112], [-.2, .4, 112]], spotAt = ([x, y, d], camera) => { const h = Math.tan(camera.fov * PI / 360) * d; return eye.set(x * h * camera.aspect, y * h, -d).applyQuaternion(camera.quaternion).add(camera.position) }
+  function place(f, camera, dt, go = 0) { // go = seconds since the strike
+    if (!go && f.age - f.asked > .5 || !f.spot) { f.asked = f.age; let most = -1e9, to = null; for (const spot of SPOTS) for (const side of [1, -1]) { const q = spotAt(spot, camera), e = camera.position, stage = water.stage; let score = (f.spot === spot && f.side === side ? 30 : 0) - SPOTS.indexOf(spot)
         score += min(30, water.clear?.(q.x, q.y, q.z) ?? 30) * 2; for (const k of [.25, .45, .65, .85]) { const x = mix(e.x, q.x, k), y = mix(e.y, q.y, k), z = mix(e.z, q.z, k); score += min(6, water.clear?.(x, y, z) ?? 6) * 4; if (stage && stage.id !== "song" && stage.focus !== "lead") score -= 30 * ss(stage.radius * 1.3, stage.radius * .7, hypot(x - stage.x, y - stage.y, z - stage.z)) }
         const way = heading(camera) + side * .95; score += min(30, water.clear?.(q.x + 30 * cos(way), q.y + 20, q.z + 30 * sin(way)) ?? 30) * .5; if (score > most) { most = score; to = {spot, side} } } Object.assign(f, to) }
-    const k = dt ? 1 - exp(-dt * 2.4) : 1, want = heading(camera) + f.side * .95, now = atan2(f.s, f.c), turn = atan2(sin(want - now), cos(want - now)) * k; f.c = cos(now + turn); f.s = sin(now + turn)
+    const k = dt ? 1 - exp(-dt * 3 * (1 - ss(.3, 1.6, go))) : 1, want = heading(camera) + f.side * .95, now = atan2(f.s, f.c), turn = atan2(sin(want - now), cos(want - now)) * k; f.c = cos(now + turn); f.s = sin(now + turn)
     const q = spotAt(f.spot, camera), o = centre(f, 0, 1); f.x += (q.x - o.x) * k; f.y += (q.y - o.y) * k; f.z += (q.z - o.z) * k
   }
   const heading = camera => { at.set(0, 0, -1).applyQuaternion(camera.quaternion); return atan2(at.z, at.x) }
@@ -166,8 +166,9 @@ export function create(ctx) {
     // The first stroke belongs to the release itself. Without one it waits, wings high, for a kick; so does every later stroke.
     if (flight) { const f = flight, first = !f.strokes.length; if (first && f.cue) { f.high = f.cue.t; if (abs(f.high - t) > 8) { f.cue = null; f.high = t } } // a pause moves the release; a seek takes it away
       const since = t - (first ? f.high : f.strokes[0]), rest = first ? 0 : REST * calmly; if (since >= rest && (m.beat || first && f.cue || since > rest + 2.4)) { f.strokes.unshift(t); if (f.strokes.length > 4) { f.strokes.pop(); f.whole = false } } }
-    if (flight && !flight.strokes.length && t < flight.ready - .6) { flight.age = t - flight.t; place(flight, frame.camera, dt) } // it goes with the picture until the breath before the strike
-    const F = flight ? t - flight.t : 0, go = flight?.strokes.length ? t - (flight.went ??= t) : 0, unroll = flight ? min(UNROLL, flight.ready - flight.t) : 1, open = flight ? ss(.1, unroll, F) : 0; pub.flying = open * (go ? .85 + .15 * ss(1, 4, go) : .85); // whole only when the strike has been seen
+    const F = flight ? t - flight.t : 0, go = flight?.strokes.length ? t - (flight.went ??= t) : 0, unroll = flight ? min(UNROLL, flight.ready - flight.t) : 1, open = flight ? ss(.1, unroll, F) : 0;
+    if (flight && go < 1.6) { flight.age = F; place(flight, frame.camera, dt, go) } // it goes with the picture until the strike has been seen
+    pub.flying = open * (go ? .85 + .15 * ss(1, 4, go) : .85); // whole only when the strike has been seen
      if (flight && F > 46) { for (let k = arches.length - 1; k >= 0; k--) if (arches[k].id <= flight.to) arches.splice(k, 1); flight = null }
 
     for (const a of arches) {
