@@ -62,7 +62,7 @@ export function createRare(ctx, gate, {p, glsl, call, rows, salt, notes, extra, 
       clock += dt; const heart = water.heart, pulse = heart?.pulse ?? music.hitKick
       if (drums) { // the slow loudness stops at .8, and a snare stands out above it, to 1.25
         const [low, high] = play(music); u[`u${p}Beat`].value = low
-        loud += (smooth(.35, .95, held(music.level)) * .8 * calm - loud) * Math.min(1, dt * 1.6); u[`u${p}Loud`].value = loud + high
+        loud += (smooth(.35, .95, held(music.level)) * .8 * calm - loud) * Math.min(1, dt * 1.6); u[`u${p}Loud`].value = loud + high; if (u[`u${p}Snare`]) u[`u${p}Snare`].value = Math.min(1, high * 2.4) // the snare by itself, for a world that asks for it
       } else {
         u[`u${p}Beat`].value += (Math.max(pulse * .8, music.hitKick) * calm - u[`u${p}Beat`].value) * Math.min(1, dt * 14)
         u[`u${p}Loud`].value += (smooth(.35, .95, music.level) * calm - u[`u${p}Loud`].value) * Math.min(1, dt * 1.6)
