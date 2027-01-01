@@ -7,9 +7,9 @@ uniform float uOpen,uT;
 float unfold(float petal){ float x=clamp(uOpen*1.85-.85*fract(petal/${PETALS}.+.27),0.,1.); return x*x*(3.-2.*x); }
 vec3 roof(float petal,float k,float u){
   float o=unfold(petal),q=1.-o,w=.26179939; float sway=.16*sin(uT*.8+petal*1.9)*o*k;
-  vec2 shut=vec2(mix(${EAVE},.12,k),${RIM}+4.3*(.34*k+.66*k*k)),half_=vec2(${EAVE}+.3-2.2*k,${RIM}+9.0*k),wide=vec2(${EAVE}+5.6*pow(k,1.7),${RIM}+5.4*sin(k*2.05));
+  vec2 shut=vec2(mix(${EAVE},.12,k),${RIM}+4.3*(.34*k+.66*k*k)),half_=vec2(${EAVE}+.3-2.2*k,${RIM}+9.0*k),wide=vec2(${EAVE}+6.2*pow(k,1.15),${RIM}+3.3*sin(k*2.35));
   vec2 p=q*q*shut+2.*q*o*half_+o*o*wide; p+=vec2(.5,1.)*sway; float flat_=shut.x*tan(w);
-  float leaf=${EAVE}*tan(w)*(1.+.22*sin(3.14159*k))*sqrt(max(0.,1.-pow(k,3.6))); float half2=mix(flat_,leaf,o);
+  float leaf=${EAVE}*tan(w)*(1.+.22*sin(3.14159*k))*pow(max(0.,1.-pow(k,2.1)),.85); float half2=mix(flat_,leaf,o);
   p.x-=(.55*u*u*o*sin(3.14159*min(1.,k*.9)))+(1.-cos(u*w))*shut.x*q; p.y+=.35*u*u*o*k;
   float a=petal*.52359878; vec2 out_=vec2(cos(a),sin(a)); return vec3(out_.x*p.x-out_.y*u*half2,p.y,out_.y*p.x+out_.x*u*half2);
 }`
@@ -30,7 +30,7 @@ export function buildCarousel(THREE, {u, material, scene, random, AIR}) {
   { // the edge: a band with two scallops to each petal
     const n = 288, g = new THREE.BufferGeometry(), p = [], id = []; for (let i = 0; i <= n; i++) { const a = i / n * TAU, sc = Math.abs(Math.sin(a * 12)), r = EAVE + .04; for (const y of [RIM + .14, RIM - .22, RIM - .38 - .46 * Math.sqrt(sc)]) p.push(Math.cos(a) * r, y, Math.sin(a) * r) }
     for (let i = 0; i < n; i++) for (let j = 0; j < 2; j++) { const a = i * 3 + j; id.push(a, a + 3, a + 1, a + 1, a + 3, a + 4) } g.setAttribute("position", new THREE.Float32BufferAttribute(p, 3)); g.setIndex(id); g.computeVertexNormals()
-    add(g, (x, y, z) => y > RIM - .2 ? gold : Math.floor(Math.atan2(z, x) / TAU * 24 + 48) % 2 ? [.42, .30, .20, .15] : [.30, .045, .035, .15]) }
+    add(g, (x, y, z) => y > RIM - .2 ? gold : Math.floor(Math.atan2(z, x) / TAU * 24 + 48) % 2 ? [.24, .165, .105, .1] : [.15, .024, .022, .1]) }
   const solid = material(`attribute vec3 normal2; attribute vec4 aC; varying vec3 vN,vW,vL; varying vec4 vC; void main(){ vL=position; vC=aC; vec4 w=modelMatrix*vec4(position,1.); vW=w.xyz; vN=mat3(modelMatrix)*normal2; gl_Position=projectionMatrix*viewMatrix*w; }`, `${AIR}
     varying vec3 vN,vW,vL; varying vec4 vC;
     void main(){ vec3 away=vW-cameraPosition; float far=length(away); vec3 V=-away/far,N=normalize(vN); if(dot(N,V)<0.) N=-N;
@@ -46,9 +46,9 @@ export function buildCarousel(THREE, {u, material, scene, random, AIR}) {
     mesh(geo([["position", p, 3]], id), material(`${ROOF} varying vec3 vW,vP,vI; varying float vO; void main(){ vP=position; vO=unfold(position.x); vec3 q=roof(position.x,position.y,position.z); float a=position.x*.52359878; vI=mat3(modelMatrix)*vec3(-cos(a),0.,-sin(a)); vec4 w=modelMatrix*vec4(q,1.); vW=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }`, `${AIR}
       varying vec3 vW,vP,vI; varying float vO; uniform float uShaft;
       void main(){ vec3 away=vW-cameraPosition; float far=length(away); vec3 V=-away/far,N=normalize(cross(dFdx(vW),dFdy(vW))); if(dot(N,V)<0.) N=-N;
-        float k=vP.y,x=abs(vP.z),aa=fwidth(vP.z)+.02,light=1.-smoothstep(.5-aa,.5+aa,x); vec3 cloth=mix(vec3(.34,.040,.032),vec3(.62,.40,.24),light);
+        float k=vP.y,x=abs(vP.z),aa=fwidth(vP.z)+.02,light=1.-smoothstep(.5-aa,.5+aa,x); vec3 cloth=mix(vec3(.24,.028,.026),vec3(.42,.255,.15),light);
         vec3 L=normalize(vec3(0.,7.,0.)-vW); float inside=smoothstep(-.25,.35,dot(N,L)); // the side that looks at the light
-        float fall=mix(.07+.35*exp(-k*7.),(1.5*exp(-k*1.5)+.10)*mix(.42,1.,inside),vO), fold=.82+.18*cos(vP.z*9.4)*vO;
+        float fall=mix(.07+.35*exp(-k*7.),(1.35*exp(-k*2.3)+.07)*mix(.30,1.,inside),vO), fold=.82+.18*cos(vP.z*9.4)*vO;
         vec3 c=cloth*(vec3(.10,.17,.34)*(.45+.55*max(N.y,0.))+vec3(2.0,.95,.34)*uBulb*fall*fold);
         float hem=smoothstep(.90,1.,x)*(.4+.6*vO); c=mix(c,vec3(.9,.46,.15)*uBulb*fall*1.4,hem*.6);
         gl_FragColor=vec4(mist(c,far,away/far),1.); }`, {side: THREE.DoubleSide})) }

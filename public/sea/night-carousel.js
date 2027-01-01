@@ -16,8 +16,8 @@ vec3 air(vec3 d){ float h=max(d.y,0.),c=1.-dot(d,uCar);
   return a+vec3(.34,.155,.052)*uGlow*exp(-c*230.)+vec3(.060,.030,.052)*uGlow*exp(-c*34.); }
 vec3 mist(vec3 c,float far,vec3 d){ return mix(air(d),c,exp(-far*.0085)); }
 `
-const ORDER = [0, 1, 2, 0, 3, 4, 0], SIZE = [3.0, 2.9, 3.3, 3.1, 3.4], LIFT = [1.5, -.5, 2.6, -1.6, 1.2, -2.2, .2]
-const FAR = 112, NEAR = 43, AWAY = 62
+const ORDER = [0, 1, 2, 0, 3, 4, 0], SIZE = [3.25, 3.1, 3.5, 3.2, 3.6], LIFT = [.5, -3.2, 3.4, -4.2, 2.8, -3.6, 2.2]
+const FAR = 112, NEAR = 47, AWAY = 64
 
 export function create({THREE, quality, random, seed, width, height}) {
   const detail = Math.max(.35, Math.min(1, quality?.detail ?? .7)), scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(52, width / Math.max(1, height), .1, 900), own = []
@@ -40,7 +40,7 @@ export function create({THREE, quality, random, seed, width, height}) {
       float path=exp(-vW.x*vW.x/(10.+.10*max(vW.z,0.)*max(vW.z,0.)*.12))*smoothstep(4.,12.,vW.z)*exp(-max(vW.z-9.,0.)*.070); // wet, toward us
       c+=vec3(.62,.27,.082)*uBulb*(pool*(.35+.65*grass)+path*.50*(.12+1.25*grass*grass));
       float an=atan(vW.z,vW.x)-uSpin*.6,ring=log(max(r,8.)/8.)*3.4; vec2 g=vec2(an/6.2831853*18.,ring),id=vec2(mod(floor(g.x),18.),floor(g.y)),f=fract(g)-.5; float spot=exp(-dot(f*vec2(1.,1.05),f*vec2(1.,1.05))*16.)*step(.45,hash(id+3.3)); // thrown by the mirrors
-      c+=vec3(.60,.33,.14)*spot*uSpots*uBulb*exp(-r*.040)*smoothstep(8.5,11.,r)*(.35+.65*grass);
+      c+=vec3(.60,.33,.14)*spot*uSpots*uBulb*exp(-r*.040)*smoothstep(8.5,11.,r)*(1.-smoothstep(24.,36.,r))*(.35+.65*grass);
       vec2 kid=vW.xz-vec2(-4.9,12.1); c+=vec3(.42,.19,.058)*exp(-dot(kid,kid)*.9);
       float drift=noise(vW.xz*.05+vec2(uT*.03,uSeed))*noise(vW.xz*.12-uT*.02); c+=vec3(.014,.025,.058)*drift*(1.-near);
       gl_FragColor=vec4(mist(c,far*1.25,normalize(vec3(d.x,max(d.y,.004),d.z))),1.); }`), -4)
@@ -49,7 +49,7 @@ export function create({THREE, quality, random, seed, width, height}) {
   // The light that stands out of the open roof in the mist. Who passes before it is a dark shape.
   add(new THREE.PlaneGeometry(90, 74).translate(0, 42.5, 0), material("varying vec2 vP; void main(){ vP=position.xy; vec3 side=normalize(vec3(cameraPosition.z,0.,-cameraPosition.x)); gl_Position=projectionMatrix*viewMatrix*vec4(side*position.x+vec3(0.,position.y,0.),1.); }", `${NOISE} varying vec2 vP; uniform float uT,uShaft,uSpin,uBulb;
     void main(){ float y=vP.y-6.,w=4.2+y*.20,x=vP.x/w,front=uShaft*85.; float q=.72+.56*noise(vec2(x*2.6+uSpin*1.5,y*.022-uT*.10))*(.6+.8*noise(vec2(vP.x*.10-uT*.05,y*.09-uT*.22)));
-      float a=exp(-x*x*1.15)*q*smoothstep(front,front-26.,y)*smoothstep(0.,2.5,y)*min(1.,uShaft*3.); vec3 c=vec3(.62,.28,.095)*exp(-y*.085)+vec3(.120,.070,.085)*exp(-y*.022); gl_FragColor=vec4(c*a*uBulb*(1.-smoothstep(56.,72.,y)),1.); }`, {transparent: true, depthWrite: false, blending: THREE.AdditiveBlending}), 2)
+      float a=(exp(-x*x*1.5)+.35*exp(-x*x*.35))*q*smoothstep(front,front-26.,y)*smoothstep(0.,2.5,y)*min(1.,uShaft*3.); vec3 c=vec3(.46,.205,.052)*exp(-y*.125)+vec3(.034,.030,.046)*exp(-y*.030); gl_FragColor=vec4(c*a*uBulb*(1.-smoothstep(56.,72.,y)),1.); }`, {transparent: true, depthWrite: false, blending: THREE.AdditiveBlending}), 2)
   // A low bank of mist before its feet, lit by it.
   add(new THREE.PlaneGeometry(120, 7).translate(0, 2.4, 0), material("varying vec3 vP; void main(){ vP=position; gl_Position=projectionMatrix*viewMatrix*vec4(position.x,position.y,10.5,1.); }", `${NOISE} varying vec3 vP; uniform float uT,uBulb,uSeed;
     void main(){ float n=noise(vec2(vP.x*.10+uT*.05+uSeed,vP.y*.35))*.6+noise(vec2(vP.x*.27-uT*.06,vP.y*.8+4.))*.4,y=vP.y+1.1; float a=smoothstep(.25,.85,n)*smoothstep(0.,1.6,y)*exp(-y*.62)*(1.-smoothstep(30.,58.,abs(vP.x))); vec3 c=vec3(.030,.050,.115)+vec3(.50,.215,.066)*uBulb*exp(-vP.x*vP.x*.014); gl_FragColor=vec4(c*a*.55,1.); }`, {transparent: true, depthWrite: false, blending: THREE.AdditiveBlending}), 3)
@@ -66,11 +66,11 @@ export function create({THREE, quality, random, seed, width, height}) {
         vec3 L=vec3(0.,5.2,0.)-vW; float r=length(L); L/=r; float near=14./(r*r+14.),reach=mix(near*2.2,.62/(1.+r*.022),smoothstep(7.,16.,r));
         vec3 warm=vec3(1.9,.86,.30)*uBulb*reach; float face=dot(N,L),edge=pow(1.-abs(dot(N,V)),2.6);
         vec3 wood=mix(vec3(.050,.022,.016),vec3(.40,.215,.070),gold),c=wood*(vec3(.06,.10,.22)*(.5+.5*N.y)+warm*max(0.,face*.75+.25));
-        c+=warm*edge*smoothstep(-.05,.75,face)*mix(.55,1.1,gold); c+=warm*gold*.35*pow(max(0.,dot(reflect(d,N),L)),9.);
-        vec3 night=air(d),glass=night*.40+vec3(.010,.020,.052)*(.35+1.5*edge)+warm*edge*smoothstep(0.,.8,face)*.30+gold*warm*.030; c=mix(c,glass,uNight);
+        c+=warm*edge*smoothstep(-.05,.75,face)*mix(1.5,1.1,gold); c+=warm*gold*.35*pow(max(0.,dot(reflect(d,N),L)),9.);
+        vec3 night=air(d),glass=night*.40+vec3(.010,.020,.052)*(.35+1.5*edge)+warm*edge*smoothstep(0.,.8,face)*.80+gold*warm*.030; c=mix(c,glass,uNight);
         gl_FragColor=vec4(mix(night,c,exp(-max(0.,far-20.)*.0115)),1.); }`})
-    const lines = new THREE.ShaderMaterial({uniforms: o, toneMapped: false, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexShader: `${SKIN} attribute vec3 aK; uniform float uSize; varying vec3 vC; void main(){ vec3 p=position,n=normal; skin(p,n); vec4 w=modelMatrix*vec4(p,1.); float far=length(w.xyz-cameraPosition); if(aK.x<.01) w.xyz+=normalize(mat3(modelMatrix)*n)*far*.00085; w.xyz+=normalize(cameraPosition-w.xyz)*.55*uSize; vec4 v=viewMatrix*w; v.xy+=aK.yz*far*.0135*sqrt(aK.x); vC=vec3(aK.yz,aK.x); gl_Position=projectionMatrix*v; }`,
-      fragmentShader: `uniform float uNight; varying vec3 vC; void main(){ vec3 c; if(vC.z<.01) c=vec3(.11,.16,.30); else { float r=dot(vC.xy,vC.xy); c=vec3(2.6,2.5,2.7)*smoothstep(.045,.0,r)+vec3(.22,.28,.52)*pow(max(0.,1.-r),4.); } gl_FragColor=vec4(c*uNight,1.); }`})
+    const lines = new THREE.ShaderMaterial({uniforms: o, toneMapped: false, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexShader: `${SKIN} attribute vec3 aK; uniform float uSize; varying vec3 vC; void main(){ vec3 p=position,n=normal; skin(p,n); vec4 w=modelMatrix*vec4(p,1.); float far=length(w.xyz-cameraPosition); if(aK.x<.01) w.xyz+=normalize(mat3(modelMatrix)*n)*far*.00085; w.xyz+=normalize(cameraPosition-w.xyz)*.55*uSize; vec4 v=viewMatrix*w; v.xy+=aK.yz*mix(.45,min(far,48.)*.0135,.85)*mix(1.,far/60.,.35)*sqrt(aK.x); vC=vec3(aK.yz,aK.x); gl_Position=projectionMatrix*v; }`,
+      fragmentShader: `uniform float uNight; varying vec3 vC; void main(){ vec3 c; if(vC.z<.01) c=vec3(.060,.090,.175); else { float r=dot(vC.xy,vC.xy); c=vec3(2.6,2.5,2.7)*smoothstep(.045,.0,r)+vec3(.22,.28,.52)*pow(max(0.,1.-r),4.); } gl_FragColor=vec4(c*uNight,1.); }`})
     const holder = new THREE.Group(); holder.rotation.order = "YXZ"; const a = new THREE.Mesh(k.body, body), b = new THREE.Mesh(k.sky, lines); a.frustumCulled = b.frustumCulled = false; b.renderOrder = 5; holder.add(a, b); scene.add(holder); own.push(body, lines)
     return {o, k, kind, holder, lines: b, slot: i / 7 * TAU, leave: .30 + i * .40, turns: null, angle: 0, phase: i * .37, go: 0, wing: 0}
   })
@@ -91,11 +91,11 @@ export function create({THREE, quality, random, seed, width, height}) {
     eye.position.set(sway, 2.0 + .25 * Math.sin(now * .13) + .5 * lift, D); const fov = mix(52, 60, smooth(lift)); if (Math.abs(fov - eye.fov) > .002) { eye.fov = fov; eye.updateProjectionMatrix() }
     eye.lookAt(sway * .6, eye.position.y + mix(.2, 3.2, smooth(lift)), 0); sky.position.copy(eye.position); u.uCar.value.set(0, 5.5, 0).sub(eye.position).normalize()
 
-    const s = Math.max(0, since), circle = Math.PI / 2 + .30 * (s - 4.0) + .55 * (1 - Math.exp(-Math.max(0, s - 1) * .5)) - .427, Rx = 10.5 * fit(), Rz = 23
+    const s = Math.max(0, since), circle = Math.PI / 2 + .30 * (s - 4.0) + .55 * (1 - Math.exp(-Math.max(0, s - 1) * .5)) - .427, Rx = 12.5 * fit(), Rz = 23
     for (let i = 0; i < animals.length; i++) { const a = animals[i], o = a.o, pole = spin + a.slot, goal = circle - a.slot, k = smooth((s - a.leave) / 4.4), grow = k * sat(.55 + s * .05)
       if (a.turns === null && since > a.leave) { let way = goal - pole; while (way < 1.4) way += TAU; while (way > 1.4 + TAU) way -= TAU; a.turns = way - (goal - pole) }
       const angle = pole + (a.turns === null ? 0 : (goal + a.turns - pole) * k), c = Math.cos(angle), q = Math.sin(angle), rise = Math.pow(k, 1.45), out = smooth(k * 1.25)
-      const x = c * mix(5.1, Rx, out), z = q * mix(5.1, Rz, out), y = mix(3.02 + .22 * Math.sin(spin * 2.2 + i * 2.4), 19 - 3.6 * q + LIFT[i] + .7 * Math.sin(now * .31 + i * 1.7), rise)
+      const x = c * mix(5.1, Rx, out), z = q * mix(5.1, Rz, out), y = mix(3.02 + .22 * Math.sin(spin * 2.2 + i * 2.4), 22 - 1.2 * q + LIFT[i] + .7 * Math.sin(now * .31 + i * 1.7), rise)
       const tx = -q * mix(1, Rx / Rz, k), tz = c * mix(1, .42, k), size = mix(a.kind === 2 ? .82 : a.kind === 4 ? 1.05 : .98, SIZE[a.kind], Math.pow(k, 1.35)), h = a.holder
       h.position.set(x, y, z); h.rotation.y = Math.atan2(-tz, tx); h.rotation.z = (since < 0 ? 0 : .42 * k * (1 - k) * 2.4 * (1 - .4 * k)) + (a.kind === 2 ? .05 * Math.sin(now * .5) : 0); h.scale.setScalar(size)
       a.go += ((k > 0 ? mix(1, .62, rest) : .34) - a.go) * ease(1.5); a.phase += dt * (k > 0 ? mix(1.25, .50, smooth(s / 9)) * (1 - .45 * rest) : pace * .35)

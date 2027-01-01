@@ -49,7 +49,7 @@ function builder(THREE, detail) {
       for (let j = 0; j < ring; j++) { const g = j / ring * TAU, x = Math.cos(g) * r0, y = Math.sin(g) * r1; put([c[0] + N[0] * x + B[0] * y, c[1] + N[1] * x + B[1] * y, c[2] + N[2] * x + B[2] * y], s) }
     }
     for (let i = 0; i < n; i++) for (let j = 0; j < ring; j++) { const a = first + i * ring + j, b = first + i * ring + (j + 1) % ring; body.idx.push(a, b, a + ring, b, b + ring, a + ring) }
-    if (stars) { let before = from; stars.forEach((at, i) => { const c = curve(rows, Math.min(at, last - 1e-6)), s = skin(at / last, c), here = {p: c, s}; star(c, s, size * (i % 2 ? .75 : 1.1)); if (before) line(before.p, before.s, c, s); before = here }); return before }
+    if (stars) { let before = from; stars.forEach((at, i) => { const c = curve(rows, Math.min(at, last - 1e-6)), s = skin(at / last, c), here = {p: c, s}; star(c, s, size * [1.5, .28, .75, .35, 1.1, .3][(i + Math.round(c[0] * 7 + 40)) % 6]); if (before) line(before.p, before.s, c, s); before = here }); return before }
   }
   function sheet(rows, cols, at, skin) { // a thin skin: wing or fluke; at(u, v) gives the place
     const first = body.pos.length / 3
