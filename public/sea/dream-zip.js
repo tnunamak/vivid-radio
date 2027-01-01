@@ -108,7 +108,7 @@ void main(){ vec3 V=normalize(cameraPosition-p),N=normalize(n); if(dot(N,V)<0.)N
       const want = .32 + .22 * level + .05 * thump * PULL - .10 * (M.gather ?? 0) - .07 * hush + .10 * min(1, release * 1.4); speed += ((want - gape) * 38 - speed * 4.2) * dt; gape += speed * dt * (abs(speed) > 2 ? .5 : 1); if (gape < .08) { gape = .08; speed = max(0, speed) } if (gape > .72) { gape = .72; speed = min(0, speed) }
       spin += (-(swing - .5) * 26 - spin * 2.6) * dt; swing = clamp(swing + spin * dt, -.25, 1.6); shine += (max(release, .35 * level) - shine) * dt * (release > shine ? 5 : .7)
       for (const r of own.uRun.value) if (r.y > .01) { r.x -= dt * 24 / (R * max(.25, sin(clamp(r.x / 2 / it.turns, .05, 3.1)))); r.y *= 1 - dt * .85; if (r.x < 0) r.y = 0 }
-      own.uTick.value = tick; own.uSwing.value = swing; own.uShine.value = shine; own.uNow.value.set(at * PI, gape, reduced ? 0 : .10 + .30 * (M.harmonic ?? .4) * level, .72 + .13 * shine)
+      own.uTick.value = tick; own.uSwing.value = swing; own.uShine.value = shine; own.uNow.value.set(at * PI, gape, reduced ? 0 : .10 + .30 * (M.harmonic ?? .4) * level, .85 + .05 * shine)
     },
     draw() {},
     clear: (x, y, z) => { const far = R + 1 + 3 * gape, up = 1 + max(0, it.tall) + at * gape * .8, l = hypot(x, z); return sqrt(l * l + (y / up) ** 2) - far },

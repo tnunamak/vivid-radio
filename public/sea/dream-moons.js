@@ -18,7 +18,12 @@ export function hang(x) {
     a.ends = a.side ? [two, one] : [one, two]; a.hold = clamp(a.ends[1].w / (a.ends[0].w + a.ends[1].w), .26, .74); for (const e of a.ends) if (e.arm !== undefined) { arms[e.arm].up = [i, a.ends.indexOf(e)]; arms[e.arm].drop = 2.6 + 1.6 * r() + (e === two && !fork ? moons[one.moon].r * 1.1 + moons[one.moon].thread * .6 : 0) }
     if (one.moon !== undefined && two.moon !== undefined) a.span = max(a.span, moons[one.moon].r + moons[two.moon].r + .8) // side by side
     return {arm: i, w: one.w + two.w} }
-  arm(0, want, style === 1 ? 19 : 15); return {arms, moons, style, set: SETS[floor(r() * SETS.length)]}
+  arm(0, want, style === 1 ? 19 : 15); const it = {arms, moons, style, set: SETS[floor(r() * SETS.length)]}, yaws = arms.map(a => a.yaw)
+  // turn the arms every which way: where two moons would meet, the lower arm is let down a little more
+  for (let n = 0, free = 0; n < 80 && free < 26; n++) { for (const a of arms) { a.yaw = r() * TAU; a.tilt = (r() - .5) * .5 } settle(it); free++
+    for (let i = 0; i < moons.length; i++) for (let k = 0; k < i; k++) { const a = moons[i], b = moons[k], near = hypot(a.m[0] - b.m[0], a.m[1] - b.m[1], a.m[2] - b.m[2]) - (a.r + b.r) * 1.05 - .2; if (near >= 0) continue; free = 0
+      const low = a.m[1] < b.m[1] ? a : b, own = low.of[0]; if (own === (low === a ? b : a).of[0]) own.span -= near; else (own.up ? own : (low === a ? b : a).of[0]).drop += .9 } }
+  arms.forEach((a, i) => { a.yaw = yaws[i]; a.tilt = 0 }); return it
 }
 /** Where everything is now: c = the middle of each arm, e = its two ends, m = the middle of each moon. */
 export function settle({arms, moons}, scale = 1, top = 0) {
