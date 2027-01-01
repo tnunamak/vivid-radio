@@ -4,8 +4,11 @@ import * as THREE from "/vendor/three-160.module.js"
 import {createBench} from "./bench.js"
 
 const VERT = "varying vec2 v; void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}"
-// A ceiling on the light other modules lay over the picture, so many shafts together cannot fog the sea.
-const SOFT = "vec3 soft(vec3 c){return c/(1.+3.5*max(c.r,max(c.g,c.b)));}"
+// The light in the air (motes-shafts.js) laid over a picture. Above nothing it is light: it lifts the colours that are there and adds a little
+// of its own, or it lies over the picture as milk, and it has a ceiling. Below nothing it is a shadow in that air, and a cool one: peach in the shade is plum, not brown.
+// What it lifts keeps its own hue for the same reason: champagne light would turn a purple form brown.
+const SOFT = "vec3 soft(vec3 c){c=max(c,0.); return c/(1.+3.5*max(c.r,max(c.g,c.b)));}"
+export const AIR_OVER = SOFT + "\nvec3 airOver(vec3 c,vec3 air,float pale){vec3 beam=soft(air)*(1.-.85*pale); return c*(1.-clamp(-air.g,0.,.85)*vec3(1.,1.04,.58)+4.8*mix(beam.ggg,beam,.3))+.14*beam;}"
 
 // On a phone the last pass lifts both small pictures against the same depth it uses to grade the colour.
 const CONTACT = "vec3 contactAt(vec2 v,float z,vec3 c){return texture2D(shade,v).rgb;}"
@@ -75,7 +78,7 @@ gl_FragColor=vec4(mix(texture2D(a,v).rgb,c/16.,mixUp),1.);}`,
   const finish = pass(`varying vec2 v; uniform sampler2D a,glow,tight,quarter,layer,shade,side; uniform highp sampler2D depth; uniform vec3 uLens,uLead,uTail,uAir; uniform vec4 uStage[2]; uniform vec2 uView,uStaged;
 uniform float uExposure,uGlow,uTight,uSaturation,uVignette,uLife,uPale,uContrast,uApart,uRank,uStand,uMood,uViolet;
 const vec3 Y=vec3(.2126,.7152,.0722);
-${SOFT}
+${AIR_OVER}
 // The house curve, chosen by eye over Khronos neutral, AgX and a Tony McMapface-like curve on one frame. The strongest channel is compressed and the others follow in ratio, so the hue holds. Very bright
 // light opens toward a paler tint of itself, and stops short of white.
 // The shoulder climbs slowly for a long way, so a lamp or a bright petal keeps the form inside it.
@@ -86,7 +89,8 @@ ${CONTACT}
 ${phone ? SHAFT : ""}
 void main(){
  float d=uLens.x*uLens.y/(uLens.y-texture2D(depth,v).r*(uLens.y-uLens.x));
- vec3 scene=texture2D(a,v).rgb,wide=texture2D(glow,v).rgb,c=scene*contactAt(v,d,scene)+soft(${phone ? "shaftAt(v,d)" : "texture2D(layer,v).rgb"})*(1.-.85*uPale);
+ vec3 scene=texture2D(a,v).rgb,wide=texture2D(glow,v).rgb,air=${phone ? "shaftAt(v,d)" : "texture2D(layer,v).rgb"};
+ vec3 c=airOver(scene*contactAt(v,d,scene),air,uPale);
  vec3 near=texture2D(tight,v).rgb;
  ${joined ? "vec3 qLight=texture2D(quarter,v).rgb; near=mix(near,qLight,.5); wide=mix(qLight,wide,.68);" : ""}
  c+=near*uTight*(1.-.70*uPale)+wide*uGlow*(1.-.85*uPale);
