@@ -11,9 +11,9 @@ const quiet = {level: .1, harmonic: .1}, chances = Array.from({length: 60}, (_, 
 // so many seconds of a song: a drum every half second, and whatever `more` says
 const play = (place, seconds, more = {}, drum = 1, from = 0) => { for (let n = 0; n < seconds * 60; n++) { const k = n % 30; place.step({dt: 1 / 60, t: from + n / 60, life: .5, music: {level: .6, harmonic: .4, hitKick: drum * Math.max(0, 1 - k / 8), ...(typeof more === "function" ? more(n) : more)}}) } }
 
-test("the new places are in the sea, after the old ones, and each has its own programs", () => {
+test("the zip is in the sea, after the old places; the moons and the hourglasses are not met yet", () => {
   const water = {glsl: "", uniforms: {}, cues: []}, part = dream.create({THREE, water, quality: {detail: .55}, random: lots(), seed: 5, camera: new THREE.PerspectiveCamera()})
-  assert.deepEqual(part.object.userData.names.slice(0, 7), ["piano", "lamp", "cup", "slabs", "fold", "pendulums", "loom"]); for (const name of ["zip", "moons", "sands"]) assert.ok(part.object.userData.names.includes(name), name)
+  assert.deepEqual(part.object.userData.names.slice(0, 7), ["piano", "lamp", "cup", "slabs", "fold", "pendulums", "loom"]); assert.ok(part.object.userData.names.includes("zip")); for (const name of ["moons", "sands"]) assert.ok(!part.object.userData.names.includes(name), name + " waits until it reads at phone size")
   part.dispose()
 })
 test("the drums unzip the globe, the great moment throws it open, and the next time another sky is inside", () => {
