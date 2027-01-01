@@ -3,7 +3,7 @@
 // across, overhead, underneath, up from the deep, or straight out of the distance. The quiet keeps the arc far off, a shape in the haze.
 import {look, sees} from "./life-sight.js"
 
-const TAU = Math.PI * 2
+const TAU = Math.PI * 2, MIDDLE = .5
 // each arc: from, by, to, in metres as (right, up, beyond the lead) of the view. `by` is multiplied by how near the pass may come.
 const arcs = [[[-46, 9, 30], [-2, 3, 14], [44, 12, 32]], [[16, -14, 62], [7, 8, 11], [-16, 24, -36]], [[-34, -24, 40], [3, -8, 13], [38, 2, 10]], [[18, -44, 34], [8, 0, 14], [-10, 42, 30]], [[-24, 14, 64], [-10, 1, 11], [-24, -16, -30]], [[40, -14, 44], [0, -4, 15], [-42, 10, 26]]]
 
@@ -31,25 +31,30 @@ export function createPass(ctx, {speed, length, turn: most, open, first = 0, arc
     if (!need) flee = 0
     want.copy(hi).multiplyScalar(flee * Math.min(6, need * 1.3)); slip.addScaledVector(want.sub(slip), Math.min(1, dt * 1.6)); duck.addScaledVector(slip, dt); if (!need) duck.multiplyScalar(1 - dt * .12); pos.addScaledVector(slip, dt)
   }
+  let thrust = 0, begin = .12
   const pass = {
+    meet: null, // frame.t at which it should be in the middle of its arc, where it is seen best
+    heavy: 0, // 0 it glides along evenly, 1 its own strokes carry it: push() is one of them, in metres a second
+    push(v) { thrust += v }, get thrust() { return thrust },
     get riding() { return hook },
     leave: false, // no longer wanted: it hurries along its way and out
-    come() { wait = 0 }, // the next one starts at once
+    come(from = .12) { wait = 0; begin = from }, // the next one starts at once, so far along its way
+    drop() { if (alive) { alive = false; wait = Math.max(wait, 8 + random() * 8) } }, // the lead has gone to another place altogether
     pos, dir, roll: 0, turn: 0, pace, get out() { return alive }, get go() { return go }, get near() { return near },
-    step({dt, lead, camera, life, n}, view, hold = false) {
+    step({dt, lead, camera, life, n, t}, view, hold = false) {
       if (n % 20 === 0) find(lead.position)
       if (!alive) { wait -= dt; if (wait > 0 || hold) return
         if (shade && known) { los.copy(giant).sub(camera.position).normalize(); if (los.dot(view.B) > .5) return } // one great thing at a time
         duck.set(0, 0, 0); slip.set(0, 0, 0); flee = 0
-        alive = true; lure.set(0, 0, 0); pull.set(0, 0, 0); carry.copy(lead.velocity); aside.set(0, 0, 0); arc = ways[order[pick++ % order.length]]; mirror = -mirror; go = n < 3 ? .3 : .12; near = open(life); long = 0; const a = V3(), b = V3(); point(0, view, lead.position, a); for (let i = 1; i <= 12; i++) { point(i / 12, view, lead.position, b); long += a.distanceTo(b); a.copy(b) }
-        point(go, view, lead.position, pos); point(go + .03, view, lead.position, goal); dir.copy(goal).sub(pos).normalize(); turned = 0; pace = speed; ride = 0; rode = false; hook = 0 }
+        alive = true; lure.set(0, 0, 0); pull.set(0, 0, 0); carry.copy(lead.velocity); aside.set(0, 0, 0); arc = ways[order[pick++ % order.length]]; mirror = -mirror; go = n < 3 ? .3 : begin; begin = .12; near = open(life); long = 0; const a = V3(), b = V3(); point(0, view, lead.position, a); for (let i = 1; i <= 12; i++) { point(i / 12, view, lead.position, b); long += a.distanceTo(b); a.copy(b) }
+        point(go, view, lead.position, pos); point(go + .03, view, lead.position, goal); dir.copy(goal).sub(pos).normalize(); turned = 0; pace = speed; thrust = 0; ride = 0; rode = false; hook = 0 }
       const fast = lead.velocity.length(); if (wake) { if (fast > .05) way.lerp(side.copy(lead.velocity).divideScalar(fast), dt * 1.5).normalize(); if (!rode && go > .4 && fast > .6) { rode = true; ride = 14 } if (pass.leave) ride = Math.min(ride, 0); ride -= dt; weave += dt * .62; hook = Math.min(1, Math.max(0, hook + (ride > 0 ? dt * .4 : -dt * .3))) }
       if (go < .42) near += (open(life) - near) * dt * .22
       // when a world is near, the arc leans to its lit side, so that the great shadow crosses it
       if (shade && n % 15 === 0 && water.places) { const L = lead.position, S = water.uniforms.uSun.value; let c = water.places(L.x + view.B.x * 14, L.y + view.B.y * 14, L.z + view.B.z * 14, 34, spots); if (typeof c !== "number") c = spots.length
         pull.set(0, 0, 0); point(go, view, L, side).addScaledVector(lure, -Math.sin(Math.PI * go)); for (let i = 0; i < c; i++) { const w = spots[i]; if (w.radius < 2.5 || w.radius > 22) continue; const r = w.radius + 6.5; want.set(w.x + S.x * r, w.y + S.y * r, w.z + S.z * r).sub(side); if (want.length() < 24) { pull.copy(want).clampLength(0, 8); break } } }
       lure.addScaledVector(want.copy(pull).sub(lure), dt * .3)
-      path(go, view, lead, camera, want, 0); const lag = want.distanceTo(pos); go += (ride > 0 ? .06 : pass.leave ? 2.6 : 1) * dt * speed / long * (go > .92 ? .6 : 1) * Math.max(.35, Math.min(1, 1.3 - lag / 26)) // the arc waits for a body that turns slowly
+      path(go, view, lead, camera, want, 0); const lag = want.distanceTo(pos), even = speed / long, left = pass.meet - t, due = pass.meet !== null && left > 0 ? Math.min(2.4, Math.max(.3, (MIDDLE - go) / Math.max(left, .5) / even)) : 0; go += due ? dt * even * due : (ride > 0 ? .06 : pass.leave ? 2.6 : 1) * dt * even * (go > .92 ? .6 : 1) * Math.max(.35, Math.min(1, 1.3 - lag / 26)) // the arc waits for a body that turns slowly
       if (go > .68 && n % 30 === 0) { look(ctx, camera); if (!sees(pos.x, pos.y, pos.z, length * .6 + 4)) go = 1 } // passed and out of sight: let the next one come
       if (go >= 1) { alive = false; wait = rest[0] + random() * (rest[1] - rest[0]); return }
       path(Math.min(1, go + .09), view, lead, camera, goal, 5); want.copy(goal).sub(pos); const gap = want.length(); want.divideScalar(Math.max(gap, .1))
@@ -58,7 +63,7 @@ export function createPass(ctx, {speed, length, turn: most, open, first = 0, arc
       if (water.clear) { const e = 1.5, ahead = length * .5, x = pos.x + dir.x * ahead, y = pos.y + dir.y * ahead, z = pos.z + dir.z * ahead, d = water.clear(x, y, z), room = length * .32; if (d < room) { side.set(water.clear(x + e, y, z) - d, water.clear(x, y + e, z) - d, water.clear(x, y, z + e) - d); if (side.lengthSq() > 1e-6) want.addScaledVector(side.normalize(), (room - d) / room * 2.2) } }
       want.addScaledVector(slip, .12); want.normalize(); want.y = Math.max(-.86, Math.min(.86, want.y)); want.normalize(); old.copy(dir)
       const angle = Math.acos(Math.max(-1, Math.min(1, dir.dot(want)))); dir.lerp(want, Math.min(1, most * dt / Math.max(angle, .02) * Math.min(1, angle * 2.5))).normalize()
-      pace += (Math.max(.65, Math.min(1.9, gap / (long * .09))) * speed - pace) * dt * .35; pos.addScaledVector(dir, pace * dt); carry.addScaledVector(want.copy(lead.velocity).sub(carry), dt * .8); pos.addScaledVector(carry, dt); path(go, view, lead, camera, want, 0); pos.addScaledVector(want.sub(pos).clampLength(0, shade ? 40 : 9), dt * (shade ? .3 : .18 + .5 * hook)); // it travels with the lead, as a dolphin keeps to a ship
+      pace += (Math.max(.65, Math.min(1.9, gap / (long * .09))) * speed - pace) * dt * .35; thrust *= 1 - Math.min(1, dt * 1.7); pos.addScaledVector(dir, (pace * (1 - .5 * pass.heavy) + thrust) * dt); carry.addScaledVector(want.copy(lead.velocity).sub(carry), dt * .8); pos.addScaledVector(carry, dt); path(go, view, lead, camera, want, 0); pos.addScaledVector(want.sub(pos).clampLength(0, shade ? 40 : 9), dt * (shade ? .3 : .18 + .5 * hook)); // it travels with the lead, as a dolphin keeps to a ship
       pass.pace = pace
       // middle and tail keep out of what is solid as well: the whole body is eased aside, and the nose is turned the same way
       if (water.clear) { aside.multiplyScalar(1 - Math.min(1, dt * 1.2)); for (const at of [.42, 0, -.4]) { const e = 1.5, x = pos.x + dir.x * at * length, y = pos.y + dir.y * at * length, z = pos.z + dir.z * at * length, d = water.clear(x, y, z), room = length * (at ? .13 : .2) + 1.2; if (d >= room) continue
