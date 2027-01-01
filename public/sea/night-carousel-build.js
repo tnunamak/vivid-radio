@@ -3,7 +3,7 @@
 // All is measured in carousel metres; BIG of ours are one of them, and a shader says so where it goes over into the picture.
 import {HER} from "./night-her.js"
 export const BIG = 1.6, SEEN = p => `(viewMatrix*vec4((${p})*${BIG.toFixed(2)},1.))`, PLACES = 8, SMALL = 6
-const TAU = Math.PI * 2, PETALS = 12, EAVE = 7.5, RIM = 6.1
+const TAU = Math.PI * 2, PETALS = 12, HUNG = 6.25, EAVE = 7.5, RIM = 6.1
 // Where a point of the roof stands: a = place round the axis in petals, k = 0 at the edge .. 1 at the top, u = -1..1 across.
 export const ROOF = `
 uniform float uUnfold,uT;
@@ -29,7 +29,10 @@ export function* buildCarousel(THREE, {material, scene, AIR}) {
   const paint = (x, y) => y > .60 ? [.064, .038, .036, .6] : y > .44 ? gold : y > .15 ? red : y > -.1 ? gold : y > -5 ? [.13, .026, .030, .35] : gold
   lathe([[0, -5.6], [.30, -5.5], [.42, -5.1], [.9, -4.5], [2.1, -3.6], [3.9, -2.6], [5.7, -1.7], [7.1, -.95], [7.9, -.35]], paint)
   yield "hull"; lathe([[7.9, -.35], [8.05, 0], [8.0, .10], [7.86, .16], [7.86, .40], [7.96, .46], [7.96, .56], [7.72, .62], [0, .62]], paint)
-  yield "platform"; lathe([[0, 5.35], [.16, 5.42], [.22, 5.6], [.9, 5.78], [1.9, 5.95], [2.35, 6.25], [2.0, 6.35], [.12, 6.45], [.08, 10.2]], gold, 32) // a crown of lamps that hangs from the top
+  yield "platform"; lathe([[0, 5.35], [.16, 5.42], [.22, 5.6], [.9, 5.78], [1.9, 5.95], [2.58, 6.25], [2.0, 6.35], [.12, 6.45], [.08, 10.2]], gold, 32) // a crown of lamps that hangs from the top
+  // the frame under the roof, which carries the poles also when the roof stands open: a ring over the large animals, and twelve arms from the crown to the edge
+  yield "crown"; add(new THREE.TorusGeometry(5.1, .06, 6, 64), gold, new THREE.Matrix4().makeRotationX(Math.PI / 2).setPosition(0, 6.1, 0))
+  for (let i = 0; i < 12; i++) { const a = (i + .5) / 12 * TAU; add(new THREE.CylinderGeometry(.035, .045, 5.1, 6), gold, new THREE.Matrix4().makeRotationY(-a).multiply(new THREE.Matrix4().makeRotationZ(Math.PI / 2 - .025)).setPosition(Math.cos(a) * 4.95, 6.17, Math.sin(a) * 4.95)) }
   for (let i = 0; i < 12; i++) { if (i % 3 === 0) yield "posts"; const a = i / 12 * TAU, b = a + TAU / 24; add(new THREE.CylinderGeometry(.065, .075, 5.5, 8), gold, at(Math.cos(b) * 7.3, 3.35, Math.sin(b) * 7.3)); add(new THREE.SphereGeometry(.15, 10, 8), gold, at(Math.cos(b) * 7.3, 5.2, Math.sin(b) * 7.3)) }
   yield "posts"; { // the edge: a band with two scallops to each petal
     const n = 288, g = new THREE.BufferGeometry(), p = [], id = []; for (let i = 0; i <= n; i++) { const a = i / n * TAU, sc = Math.abs(Math.sin(a * 12)), r = EAVE + .04; for (const y of [RIM + .14, RIM - .22, RIM - .38 - .46 * Math.sqrt(sc)]) p.push(Math.cos(a) * r, y, Math.sin(a) * r) }
@@ -44,7 +47,7 @@ export function* buildCarousel(THREE, {material, scene, AIR}) {
       vec3 R=reflect(-V,N); float az=atan(R.z,R.x),shine=vC.a*.34*pow(max(.5+.5*cos(az*12.),0.),6.);
       if(vC.a>.55&&vC.a<.65&&N.y>.9){ // the floor: boards that turn, polished, with the lamps of the edge in them
         float r=length(vW.xz),a=atan(vW.z,vW.x)-uSpin*step(r,6.5),n=r<3.2?24.:48.,g=abs(fract(a/6.2832*n)-.5)*r/n*6.2832,cut=min(g,abs(r-3.2)); cut=min(cut,abs(r-6.5)); float id=floor(a/6.2832*n); float w=fwidth(r)+.012;
-        paint*=(.72+.5*fract(sin(id*12.99)*437.5))*mix(.25,1.,smoothstep(0.,w*1.5,cut)); float t=(5.9-vW.y)/max(R.y,.05); vec2 H=vW.xz+R.xz*t; float ring=length(H)-7.5; shine=.20*exp(-ring*ring*1.6)*(.5+.5*cos(atan(H.y,H.x)*72.))+.13*exp(-dot(H,H)*.20); shine*=.35+.65*smoothstep(1.,7.,far); }
+        paint*=(.72+.5*fract(sin(id*12.99)*437.5))*mix(.25,1.,smoothstep(0.,w*1.5,cut)); float t=(5.9-vW.y)/max(R.y,.05); vec2 H=vW.xz+R.xz*t; float ring=length(H)-7.5; shine=.14*exp(-ring*ring*1.6)*(.5+.5*cos(atan(H.y,H.x)*72.))+.13*exp(-dot(H,H)*.20); shine*=.35+.65*smoothstep(1.,7.,far); }
       vec3 c=paint*(vec3(.10,.17,.34)*(.5+.5*N.y)+warm*in_*(vC.a>.55&&vC.a<.65?.80:1.35)*(1.-.8*under))+warm*shine*vec3(1.,.8,.55)*mix(in_,.35,step(.55,vC.a)*step(vC.a,.65));
       if(under>.5) c+=paint*warm*.10*(.5+.5*N.y+.9*exp(vW.y*1.1))+warm*.05*pow(max(.5+.5*cos(atan(vW.z,vW.x)*12.),0.),24.)*exp(vW.y*.5);
       { vec3 K=uHand-vW; float q=dot(K,K); c+=(paint+.01)*vec3(2.1,1.05,.40)*(.55+.45*dot(N,K/sqrt(q+1e-4)))*.62/(.16+q*1.5); } // the lantern of the child
@@ -54,7 +57,7 @@ export function* buildCarousel(THREE, {material, scene, AIR}) {
       gl_FragColor=vec4(mist(c,far,away/far),1.); }`, {side: THREE.DoubleSide})
   yield "platform"; mesh(geo([["position", pos, 3], ["normal2", nor, 3], ["aC", col, 4]]), solid)
   { const g = new THREE.CylinderGeometry(.045, .045, 5.5, 7).toNonIndexed(), n = g.attributes.position.count, c = []; for (let i = 0; i < n; i++) c.push(...gold); const q = geo([["position", Array.from(g.attributes.position.array), 3], ["normal2", Array.from(g.attributes.normal.array), 3], ["aC", c, 4]]); g.dispose(); for (let i = 0; i < PLACES; i++) { const m = mesh(q, solid); m.position.y = 3.35; poles.push(m) }
-    for (let i = 0; i < SMALL; i++) { const m = mesh(q, solid); m.scale.set(.7, .46, .7); m.position.y = 4.55; poles.push(m) } } // the small ones hang from the crown
+    for (let i = 0; i < SMALL; i++) { const m = mesh(q, solid); m.scale.set(.7, .405, .7); m.position.y = HUNG - 2.75 * .405; poles.push(m) } } // the small ones hang from the crown and end in the bodies of their animals
   // ---- the roof
   yield "platform"; { const p = [], id = [], rows = 18, cols = 8; for (let i = 0; i < PETALS; i++) { const first = p.length / 3; for (let r = 0; r <= rows; r++) for (let c = 0; c <= cols; c++) p.push(i, r / rows, c / cols * 2 - 1); for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) { const a = first + r * (cols + 1) + c, b = a + cols + 1; id.push(a, b, a + 1, b, b + 1, a + 1) } }
     mesh(geo([["position", p, 3]], id), material(`${ROOF} varying vec3 vW,vP,vI; varying float vO; void main(){ vP=position; vO=unfold(position.x); vec3 q=roof(position.x,position.y,position.z); float a=position.x*.52359878; vI=vec3(-cos(a),0.,-sin(a)); vW=q; gl_Position=projectionMatrix*${SEEN("vW")}; }`, `${AIR}
@@ -80,5 +83,8 @@ export function* buildCarousel(THREE, {material, scene, AIR}) {
     put(new THREE.LatheGeometry([v(.225, .30), v(.20, .45), v(.15, .68), v(.125, .84), v(.06, .92), v(0, .93)], 14), coat); for (const x of [-.07, .07]) put(new THREE.CylinderGeometry(.042, .045, .34, 7), coat, at(x, .16, 0)); put(new THREE.SphereGeometry(.118, 14, 11), hood, at(0, 1.03, 0)); put(new THREE.ConeGeometry(.13, .22, 12), hood, at(0, 1.16, .02))
     put(new THREE.CylinderGeometry(.032, .036, .36, 7), coat, new THREE.Matrix4().makeRotationZ(-1.15).setPosition(.24, .70, 0)); put(new THREE.SphereGeometry(.065, 10, 8), [1, .6, .2, 3], at(.42, .50, 0))
     child = mesh(geo([["position", p, 3], ["normal2", n, 3], ["aC", k, 4]]), solid, scene) }
-  return {group, child, poles, dispose() { for (const g of own) g.dispose() }}
+  return {group, child, poles,
+    /** k 1: the small poles hang down through their animals, 0: they are drawn up into the crown. */
+    hang(k) { for (let i = PLACES; i < poles.length; i++) { const m = poles[i]; m.visible = k > .01; m.scale.y = .405 * Math.max(.01, k); m.position.y = HUNG - 2.75 * m.scale.y } },
+    dispose() { for (const g of own) g.dispose() }}
 }

@@ -60,7 +60,7 @@ export function* create({THREE, quality, random, seed, width, height}) {
 
   // The last rein: from the hand of the child to the last of them
   { const p = [], id = []; for (let i = 0; i <= 24; i++) { p.push(i / 24, -1, 0, i / 24, 1, 0); if (i < 24) id.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2) } const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(p, 3)); g.setIndex(id)
-    add(g, material(`varying vec2 vP; uniform vec3 uHand,uMouth; void main(){ float s=position.x; vec3 p=mix(uHand,uMouth,s); p.y-=s*(1.-s)*3.2; vP=position.xy; vec4 v=${SEEN("p")}; v.xy+=vec2(-.6,.8)*position.y*(-v.z)*.0010; gl_Position=projectionMatrix*v; }`, `varying vec2 vP; uniform float uRein; void main(){ gl_FragColor=vec4(vec3(1.9,1.15,.52)*(1.-abs(vP.y))*uRein,1.); }`, {transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending}), 4) }
+    add(g, material(`varying vec2 vP; uniform vec3 uHand,uMouth; void main(){ float s=position.x; vec3 p=mix(uHand,uMouth,s); p.y-=s*(1.-s)*3.2; vP=position.xy; vec4 v=${SEEN("p")}; vec3 way=uMouth-uHand; way.y-=(1.-2.*s)*3.2; vec2 t=(viewMatrix*vec4(way,0.)).xy; v.xy+=vec2(-t.y,t.x)/max(length(t),1e-3)*position.y*(-v.z)*.0022; gl_Position=projectionMatrix*v; }`, `varying vec2 vP; uniform float uRein; void main(){ gl_FragColor=vec4(vec3(1.9,1.15,.52)*pow(max(0.,1.-abs(vP.y)),1.5)*uRein*.8,1.); }`, {transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending}), 4) }
 
   yield "mist"; const kinds = yield* makeKinds(THREE, detail * .7); for (const k of kinds) own.push(k.body, k.sky)
   // who runs: the large ones far up, close to each other; the small ones near the roof. The first of them stand on the carousel until then.
@@ -77,7 +77,7 @@ export function* create({THREE, quality, random, seed, width, height}) {
       float band(float x,float w){ return 1.-smoothstep(w*.6,w,abs(x)); }
       void main(){ vec3 away=vW-uEye; float far=length(away); vec3 d=away/far,V=-d,N=normalize(vN); if(dot(N,V)<0.) N=-N;
         float gold=vG; if(uKind<.5){ gold=max(gold,max(band(vL.x-.24,.035),band(length(vL.xy-vec2(.66,.14))-.40,.030)*step(.3,vL.x))*step(-.45,vL.y)*(1.-step(.5,vL.x-.5))); gold=max(gold,band(vL.y-1.02+(vL.x-1.5)*.55,.022)*step(1.3,vL.x)); }
-        vec3 L=vec3(0.,5.2,0.)-vW; float r=length(L); L/=r; float face=dot(N,L),thin=1.-abs(dot(N,V)),edge=pow(max(thin,0.),2.6)*mix(1.,.30,smoothstep(14.,50.,far)*(1.-vI.y)); vec2 rim=normalize(vW.xz+1e-4)*7.5; vec3 E=vec3(rim.x,6.,rim.y)-vW; float e=dot(E,E);
+        vec3 L=vec3(0.,5.2,0.)-vW; float r=length(L); L/=r; float face=dot(N,L),thin=1.-abs(dot(N,V)),edge=pow(max(thin,0.),2.6)*mix(1.,.30,smoothstep(8.,26.,far)*(1.-vI.y)); vec2 rim=normalize(vW.xz+1e-4)*7.5; vec3 E=vec3(rim.x,6.,rim.y)-vW; float e=dot(E,E);
         vec3 warm=vec3(1.9,.86,.30)*uBulb,lamp=warm*(14./(r*r+14.)*1.5+.25),wood=mix(mix(vec3(.115,.088,.078),mix(vec3(.105,.046,.046),vec3(.040,.052,.100),step(.72,vI.w)),step(.42,vI.w)),vec3(.42,.22,.075),gold),c=wood*(vec3(.10,.17,.36)*(.5+.5*N.y)+lamp*max(0.,face*.7+.34)+warm*max(0.,dot(N,E/sqrt(e))*.7+.3)*1.5/(1.+e*.12));
         c+=lamp*edge*smoothstep(-.05,.75,face)*mix(1.5,1.1,gold);
         vec3 near_=her(vW*${BIG.toFixed(2)},N); c+=near_*(wood*1.4+.02)+near_*edge*.25;
@@ -130,7 +130,7 @@ export function* create({THREE, quality, random, seed, width, height}) {
     { const c = carousel.child, out = smooth((k - .42) / .5), big = mix(.86, 1.7, out); c.scale.setScalar(big); c.position.set(mix(-.72, -1.9, out), .62, mix(-.2, 7.05, out)); c.rotation.y = mix(.25 + .2 * Math.sin(now * .21), -.3, out); u.uHand.value.set(c.position.x + .42 * big, .62 + .50 * big, c.position.z); u.uRein.value = smooth((since - 1.9) / 1.2) * (1 - smooth(home * 3)) * .9 }
 
     flow += dt * (since < 0 ? 0 : (.012 + .016 * low) * smooth((since - 2) / 1.5) + .10 * smooth(home * 2)); go += ((since < 0 ? .34 : mix(.34, 1, stay)) - go) * ease(2); beat += dt * (since < 0 ? pace * .35 : mix(pace * .35, mix(1.5, .72, smooth(since / 4)) + .25 * low, stay)); hair.set(beat * TAU, mix(.45, 1, go)); for (let i = 0; i < 8; i++) gallop(kinds[0], beat + i / 8, go, four[i], backs[i])
-    const leaving = smooth(home * 2.05), standing = since < 0 ? 1 : smooth(home * 2 - 1)
+    const leaving = smooth(home * 2.05), standing = since < 0 ? 1 : smooth(home * 2 - 1); carousel.hang(since < 0 ? 1 : Math.max(standing, 1 - smooth((since - .5) / 1.5)))
     for (const troop of troops) { const [A, T, L] = troop.rows.map(r => r[1].array); troop.who.forEach((h, n) => {
       const j = n * 4, a = h.slot >= 0 ? poleAt(h) : 0, k = since < 0 ? 0 : smooth(Math.pow(sat((since - h.leave) / (3.0 - h.leave)), h.slot < 0 ? .72 : 1)), bob = h.high + .22 * h.big * Math.sin(spin * 2.2 + h.slot * 3); let p = h.p * mix(k, k * k, .35) + flow * k; while (p > TOP) p -= TOP - LOW
       const grow = smooth((p - LOW) / .05) * smooth((TOP - p) / .09) * (1 - leaving), R = wideAt(p, fit) * sink, free = h.slot >= 0 && home < .5 ? smooth(k * 3) : 1, c = Math.cos(turnAt(p)), q = Math.sin(turnAt(p)); let x = c * R, z = q * R, y = 9 + (tallAt(p) - 9) * sink + h.side * sizeAt(p) * 6 * sink, size = sizeAt(p) * grow * sink, tx = -q, tz = c, lay = 1
