@@ -18,7 +18,8 @@ export const PETAL_VERT = NOISE + WIDTH + /* glsl */`
 attribute vec4 where,bend,root; attribute vec3 lie;
 uniform float uLate,uOpen,uTime,uBreath,uGap,uSway;
 varying vec3 vP,vN,vT; varying vec2 vUV; varying vec4 vLie; varying vec3 vKind,vOut; varying float vHigh;
-float wall(float u){ return (u*where.y-lie.x+root.x*mix(.22,1.,where.w))/${WALL.toFixed(1)}; } // below 0 it is still the floor, 1 is the top
+float foot(){ return mix(root.x*.22,.285,where.w); } // the radius at which it begins while the flower is shut
+float wall(float u){ return (u*where.y-lie.x+foot())/${WALL.toFixed(1)}; } // below 0 it is still the floor, 1 is the top
 float turn(float u,float k){ float outer=where.w,b=wall(u);
   float closed=mix(1.28,.25-${TURNIN.toFixed(2)}*b+.5*outer*smoothstep(.86,1.04,b),smoothstep(-.10,.12,b))+uBreath*.02*sin(b*6.);
   float far=u*u,open=mix(bend.x,bend.y,smoothstep(0.,1.,u))+(.25+.75*outer)*.55*far*far;
@@ -27,22 +28,22 @@ float turn(float u,float k){ float outer=where.w,b=wall(u);
   return mix(closed,open,kk)-.45*far*kk*(1.-kk);
 }
 void main(){
-  float s=position.y,w=position.x,outer=where.w,k=clamp(uOpen*1.75-bend.z*.75,0.,1.),L=where.y,in1=mix(outer,1.,smoothstep(0.,1.,k)),r=root.x*mix(.22,1.,in1),y=root.y*mix(.25,1.,in1) /* shut, the white ones begin under the sheaf */,th,du=s/14.;
+  float s=position.y,w=position.x,outer=where.w,k=clamp(uOpen*1.75-bend.z*.75,0.,1.),L=where.y,in1=smoothstep(0.,1.,k),r=mix(foot(),root.x,in1),y=mix(mix(root.y*.25,-.10,outer),root.y,in1) /* shut, the white ones begin under the sheaf */,th,du=s/14.;
   for(int i=0;i<14;i++){th=turn((float(i)+.5)*du,k);r+=sin(th)*du*L;y+=cos(th)*du*L;}
   th=turn(s,k);
   float kk=smoothstep(0.,1.,k),shut=1.-kk,W=max(where.z*mix(mix(wide(s),.95*pow(max(1.-pow(max(s,0.),4.),0.),.7),outer),wide(s),kk),.004),x=w*W;
   // across: a shallow channel, a lazy wave along the edge, and while it is closed one edge lies over the neighbour
   float wave=sin(s*9.+bend.w*40.+uTime*.525)*.5+sin(s*17.-bend.w*23.-uTime*.405)*.28,edge=w*w*w,rise=smoothstep(.1,.5,s);
-  float cup=mix(mix(.02,-.16,outer),.34,kk)*mix(1.,.6,outer),lean=mix(.018,.13,outer)*(1.-kk*kk),plea=mix(.007,.05,outer)*shut+.022*kk /* lower than the gap to the next, or one would cut the other */,curl=mix(mix(.012,.10,outer),.24,kk)*rise;
+  float cup=mix(mix(.02,0.,outer),.34,kk)*mix(1.,.6,outer),lean=mix(.018,.13,outer)*(1.-kk*kk),plea=.007*shut+.022*kk /* lower than the gap to the next, or one would cut the other */,curl=mix(.012,.24,kk)*rise;
   float h=cup*w*w*W+curl*W*edge*wave+lean*x+plea*W*sin(w*7.5+bend.w*30.)-.05*W*kk*exp(-w*w*60.);
-  float slope=2.*cup*w+3.*curl*w*w*wave+lean+plea*7.5*cos(w*7.5+bend.w*30.)+6.*w*kk*.05*exp(-w*w*60.);
+  float slope=2.*(cup-.16*shut*outer)*w+3.*(curl+.09*shut*outer*rise)*w*w*wave+lean+(plea+.043*shut*outer)*7.5*cos(w*7.5+bend.w*30.)+6.*w*kk*.05*exp(-w*w*60.);
   vec2 n2=vec2(-cos(th),sin(th));
   // the way in: before us the folds are drawn aside like a curtain, from the floor up to a point
-  float b=wall(s),g=uGap*(1.-smoothstep(.55,1.,k))*mix(1.,smoothstep(-.10,.06,b),outer)*(1.-smoothstep(.10,.66,b)),a=where.x; a=(a<0.?-1.:1.)*sqrt(a*a+g*g)+shut*.16*(s-.45);
+  float b=wall(s),g=uGap*(1.-smoothstep(.55,1.,k))*mix(1.,smoothstep(-.22,.10,b),outer)*(1.-smoothstep(.10,.66,b)),a=where.x; a=(a<0.?-1.:1.)*sqrt(a*a+g*g)+shut*.16*(s-.45);
   float ph=a+shut*x/max(r,.7);
   vec3 A=vec3(sin(ph),0.,cos(ph)),S=vec3(cos(ph),0.,-sin(ph)),Y=vec3(0.,1.,0.);
-  // where the two sides meet over the way in, the left one lies over the right one
-  h-=shut*(a<0.?.20:-.06)*(1.-smoothstep(.20,.62,abs(where.x)))*smoothstep(-.05,.10,b);
+  // Shut, the outer ones lie like tiles, each over the next, once round the flower; and where many are drawn aside to one place each has its own depth there. Over the way in the left side lies over the right one
+  float q=abs(where.x),e=1.-smoothstep(0.,1.2,q); h-=shut*outer*.30*(where.x<0.?e:(1.-e)*(1.-smoothstep(1.2,3.14,q)))*smoothstep(.2,1.2,r);
   vec3 P=A*(r+h*n2.x)+Y*(y+h*n2.y)+S*x*kk;
   vN=A*n2.x+Y*n2.y-S*slope; vT=A*sin(th)+Y*cos(th);
   vP=P; vUV=vec2(w,s); vLie=vec4(x-r*root.z,x-r*root.w,W,kk); vKind=vec3(outer,bend.w,b); vOut=vec3(x-r*lie.y,x-r*lie.z,r);
@@ -54,7 +55,7 @@ uniform sampler2D uSilk; uniform vec3 uEye,uLampAt; uniform float uHeart,uSeam,u
 varying vec3 vP,vN,vT; varying vec2 vUV; varying vec4 vLie; varying vec3 vKind,vOut; varying float vHigh;
 void main(){
   float w=vUV.x,s=vUV.y,aw=abs(w),outer=vKind.x,own=vKind.y,b=vKind.z,kk=vLie.w,shut=1.-kk;
-  vec3 N=normalize(vN),T=normalize(vT),V=normalize(uEye-vP); float face=dot(N,V),inner=step(0.,face); // the inner side looks to the heart, and lies above when it is open
+  vec3 N=normalize(vN),T=normalize(vT),V=normalize(uEye-vP); float face=dot(N,V),inner=gl_FrontFacing?0.:1.; // asked of the cloth itself: seen along its edge, the folds in the normal would give now one side, now the other. The inner side looks to the heart, and lies above when it is open
   // threads of the cloth: long fine lines, from a small picture that was made once; far off it is only smooth
   vec2 f=texture2D(uSilk,vec2(w*.53+own*7.,s*.33+own*3.)).rg*.42-.21; float l1=f.x,l2=f.y,ribs=cos(w*18.85)*.5+.5; ribs*=ribs;
   vec3 n=normalize(N+cross(N,T)*(cos(w*(7.+5.*own)+own*30.)*.16*(1.-outer*.4)+l1*.5+l2*.35+outer*.30*sin(w*18.85)*(1.-ss(.05,.10,fwidth(w))))),no=inner>.5?n:-n;
@@ -82,7 +83,7 @@ void main(){
   // the small lamp, and her own light; a little of hers goes through
   vec3 la=uLampAt-vP; float ld=dot(la,la); c+=skin*vec3(1.,.56,.24)*uLamp*sat(dot(no,la/sqrt(ld))*.6+.4)/(1.+ld*8.); c+=(skin+.12)*her(vP*${M.toFixed(1)},no)*(.7+.6*ribs*outer)*lines;
   // from outside: what shines out of the way in lies on the folds beside it; and each blade sinks away under the next
-  float front=ss(.4,2.2,vP.z)*(1.-inner); c+=vec3(1.,.50,.26)*(.25+skin)*uSeam*shut*front*exp(-max(abs(vP.x)-uArch*(1.-ss(.1,.66,b)),0.)*2.6)*(1.-ss(.45,.95,b))*(.6+.4*ribs)*lines;
+  float front=ss(.4,2.2,vP.z)*(1.-inner)*(1.-ss(.0,.2,V.y)*(1.-ss(-.15,-.03,b))); c+=vec3(1.,.50,.26)*(.25+skin)*uSeam*shut*front*exp(-max(abs(vP.x)-uArch*(1.-ss(.1,.66,b)),0.)*2.6)*(1.-ss(.45,.95,b))*(.6+.4*ribs)*lines;
   c*=mix(1.,.30,shut*(1.-outer)*(1.-inner)); c*=mix(1.,mix(.22,1.,ss(-.98,-.1,w))*mix(.5,1.,1.-ss(.75,1.,w)),shut*outer*(1.-inner));
   // a low note, or her stroke, runs outward through the cloth
   c+=skin*warm*uPulseGlow*exp(-sq((d-uPulse)/1.1))*(.32+sat(l1+.2))*shade;

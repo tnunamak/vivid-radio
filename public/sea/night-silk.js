@@ -24,7 +24,7 @@ export function* create({THREE, random, width, height}) {
   // Where two of them lie over each other there is always a gap between them, or one would stick through the other; and those beside the way in stay back in the wall, out of the lens's way
   for (let pass = 0; pass < 24; pass++) { for (let i = 0; i < WHITE; i++) for (let j = i + 1; j < WHITE; j++) { const A = list[i], B = list[j], d = Math.abs(A.a - B.a) % (Math.PI * 2); if (Math.min(d, Math.PI * 2 - d) > .74) continue
     const side = B.R >= A.R ? 1 : -1, push = (GAP - Math.abs(B.R - A.R)) / 2; if (push > 0) { A.R = Math.max(beforeUs(A.a) > .55 ? 2.72 : 2.2, Math.min(3.12, A.R - side * push)); B.R = Math.max(beforeUs(B.a) > .55 ? 2.72 : 2.2, Math.min(3.12, B.R + side * push)) } } if (pass % 6 === 5) yield "the gaps" }
-  for (let i = 0; i < BLADES; i++) { const k = (i * 11 % BLADES) / BLADES, a = (i + .5) / BLADES * Math.PI * 2, far = i % 2; list.push({a: a + .05 * (random() - .5), L: mix(12.1, 12.7, far) + .5 * random(), W: mix(.72, .92, far) + .12 * random(), kind: 1, from: mix(1.16, 1.30, far), to: mix(1.62, 1.90, far) + .2 * (random() - .5), turn: .20 * k * (1 - beforeUs(a)), own: random(), r: mix(.25, .32, far), y: mix(-.06, -.14, far), R: mix(3.2, 3.42, far)}) }
+  for (let i = 0; i < BLADES; i++) { const k = (i * 11 % BLADES) / BLADES, a = (i + .5) / BLADES * Math.PI * 2, far = i % 2; list.push({a: a + .05 * (random() - .5), L: mix(12.1, 12.7, far) + .5 * random(), W: mix(.72, .92, far) + .12 * random(), kind: 1, from: mix(1.16, 1.30, far), to: mix(1.62, 1.90, far) + .2 * (random() - .5), turn: .20 * k * (1 - beforeUs(a)), own: random(), r: mix(.25, .32, far), y: mix(-.06, -.14, far), R: 3.34}) }
   yield "the folds"
   const white = add(petals(THREE, list, 0, WHITE, 34), PETAL_VERT, PETAL_FRAG, 1); yield "white petals"
   const blades = add(petals(THREE, list, WHITE, list.length, 48), PETAL_VERT, PETAL_FRAG, 2); yield "blades"
@@ -45,7 +45,7 @@ export function* create({THREE, random, width, height}) {
   const way = []; { let b = 0, best = 9; for (let i = 0; i < 16; i++) { const a = Math.abs(Math.atan2(Math.sin(list[i].a - .12), Math.cos(list[i].a - .12))); if (a < best) { best = a; b = i } } const q = list[b], N = 24; let r = q.r, y = q.y; for (let i = 0; i <= N; i++) { way.push(V3(Math.sin(q.a) * r, y - .02, Math.cos(q.a) * r)); const v = (i + .5) / N * .62, e = v * v * (3 - 2 * v), th = mix(q.from, q.to, e) + .25 * .55 * v ** 4; r += Math.sin(th) * q.L * .62 / N; y += Math.cos(th) * q.L * .62 / N } }
   const along = (v, out) => { const x = sat(v) * (way.length - 1), i = Math.min(way.length - 2, Math.floor(x)); return out.lerpVectors(way[i], way[i + 1], x - i) }
 
-  const p = V3(), q = V3(), aim = V3(), WAITS = V3(.38, .28, .68), mine = {gap: 0, moon: 0, seam: 0, night: 0, gold: 0, heart: 0, lit: 0, halo: 0, dust: 0, lamp: 1, star: 0, her: V3()}
+  const p = V3(), q = V3(), aim = V3(), WAITS = V3(.38, .31, .68), mine = {gap: 0, moon: 0, seam: 0, night: 0, gold: 0, heart: 0, lit: 0, halo: 0, dust: 0, lamp: 1, star: 0, her: V3()}
   let since = -1, home = 0, was = 0, wasKick = 0, beat = 9, called = 0, low = 0, level = 0, held = 0, rise = .2, round1 = 0, gone = false, ready = false
   const lens = () => { eye.updateProjectionMatrix(); eye.projectionMatrix.elements[9] = -rise; eye.projectionMatrixInverse.copy(eye.projectionMatrix).invert() } // the lens is shifted up; also in resize, which comes between two steps
   const arch = gap => Math.max(.04, 3.2 * gap - .95) // half of how wide the way in is at its foot
@@ -80,7 +80,7 @@ export function* create({THREE, random, width, height}) {
 
       // the person waits before the sheaf of threads, a little to the side; when the walls have fallen they walk out on the petal before us, and stand and look
       const walk = since < 0 ? 0 : ease(1.6, 11, since) * stay; along(mix(.10, 1, walk), q); u.uManAt.value.set(WAITS.x + .03 * Math.sin(age * .3), WAITS.y, WAITS.z - .12 * gather).lerp(q, since < 0 ? 0 : ease(.2, 2.6, since) * stay); u.uManSize.value = mix(.44, .60, lit)
-      u.uLampAt.value.copy(u.uManAt.value); u.uLampAt.value.x += .1; u.uLampAt.value.y += .2; u.uLampAt.value.z += .12; u.uLamp.value = .85 + .1 * Math.sin(age * 3.1) + .1 * Math.sin(age * 7.3)
+      u.uLampAt.value.copy(u.uManAt.value); u.uLampAt.value.x += .12; u.uLampAt.value.y += .25; u.uLampAt.value.z += .12; u.uLamp.value = .85 + .1 * Math.sin(age * 3.1) + .1 * Math.sin(age * 7.3)
 
       // The eye: inside by the way in, over the low floor; it waits until the folds before us have fallen, then goes up and back over them. Afterwards it goes round the flower in a wide slow arc, down to its rim and up again, and ever farther
       const aspect = width / Math.max(1, height), broad = ease(.7, 1.6, aspect), turned = since < 0 ? 0 : ease(.1, 2.6, since) * stay, k = since < 0 ? 0 : soft(.55, 3.7, since) * stay, tide = Math.max(0, since - 2.6) * .19
