@@ -182,8 +182,8 @@ export function create(ctx) {
       flight = {t, high: max(t + LEAD * .6, pub.next ?? 0), ready: 0, cue, whole: true, strokes: [], to: head.id, side: 1, c: last.c, s: last.s, spot: null, asked: -9, age: 0, x: head.x, y: head.y, z: head.z, arc: head.arc, long, body: clamp(long * .5, 44, 62), k: rnd(phrase.id, 13)}; lastFlight = t; flown = true; flight.ready = flight.high - .5
       place(flight, frame.camera, 0); last = before = null; phrase = {n: 0, id: phrase.id + 1, scale: 1, beats: 0, tint: 0} }
     // The first stroke belongs to the release itself. Without one it waits, wings high, for a kick; so does every later stroke.
-    if (flight) { const f = flight, first = !f.strokes.length; if (first && f.cue) { f.high = f.cue.t; if (abs(f.high - t) > 8) { f.cue = null; f.high = t } } // a pause moves the release; a seek takes it away
-      const since = t - (first ? f.high : f.strokes[0]), rest = first ? 0 : REST * calmly; if (since >= rest && (m.beat || first && f.cue || since > rest + 2.4)) { f.strokes.unshift(t); if (f.strokes.length > 4) { f.strokes.pop(); f.whole = false } } }
+    if (flight) { const f = flight, first = !f.strokes.length; if (first && f.cue) { f.high = f.cue.t; if (silent < .15 && abs(f.high - t) > 8) { f.cue = null; f.high = t } } // a pause moves the release; a seek takes it away
+      const since = t - (first ? f.high : f.strokes[0]), rest = first ? 0 : REST * calmly; if ((!first || silent < .15) && since >= rest && (m.beat || first && f.cue || since > rest + 2.4)) { f.strokes.unshift(t); if (f.strokes.length > 4) { f.strokes.pop(); f.whole = false } } }
     const F = flight ? t - flight.t : 0, go = flight?.strokes.length ? t - (flight.went ??= t) : 0, unroll = flight ? min(UNROLL, flight.ready - flight.t) : 1, open = flight ? ss(.1, unroll, F) : 0;
     if (flight && go < 1.6) { flight.age = F; place(flight, frame.camera, dt, go) } // it goes with the picture until the strike has been seen
     pub.flying = open * (go ? .85 + .15 * ss(1, 4, go) : .85); // whole only when the strike has been seen
