@@ -56,6 +56,7 @@ export function createHand() {
         if (s > 5.5) { uninvite(); finger.on = 0 }
       }
       if (Math.hypot(finger.x - fromX, finger.y - fromY) > .07) { fromX = finger.x; fromY = finger.y; finger.still = 0 } else if (finger.on) finger.still += dt
+      if (inviting < 0 && !finger.down && finger.on && finger.still > 2) finger.on = Math.max(0, finger.on - dt * .5) // a mouse that only lies there is not pointing at anything
       if (!taken) return
       idle = held || swims || stick.x || stick.y ? 0 : idle + dt; if (idle > (leads ? REST : LONG)) { this.home(); return }
       if (leads) { // The view turns after the lead with weight too, and glides out when the finger leaves

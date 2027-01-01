@@ -58,7 +58,7 @@ export function create({camera, water, random, reduced}) {
     draw(frame) {
       const f = water.finger; if (!f || !awake && !f.on) { if (glow) { glow = 0; look.array.fill(0); look.needsUpdate = true } return }
       if (f.on) place(frame) // the newest finger and the newest lens: the light sits under it in every picture
-      glow = f.on ? f.down ? 1 : f.ghost ? f.on : .55 : glow * Math.exp(-Math.min(.1, Math.max(0, frame.t - drawn)) * 3.5); drawn = frame.t
+      glow = f.on ? f.down ? 1 : f.ghost ? f.on : f.on * 1.4 : glow * Math.exp(-Math.min(.1, Math.max(0, frame.t - drawn)) * 3.5); drawn = frame.t
       const pale = water.uniforms.uPale.value, unit = far / 9; tint.copy(water.uniforms.uShallow.value); tint.multiplyScalar(1.1 / Math.max(tint.r, tint.g, tint.b, .01)); warm.setRGB(1.35, .92, .55); if (pale > 0) { tint.lerp(PALE, pale * .8); warm.lerp(ROSE, pale * .8) }
       put(0, GLOW, here, (f.down ? 1.25 + .25 * Math.exp(-f.age * 5) : 1) * unit, 0, glow)
       rings.forEach((d, i) => { const a = clamp(d.age / d.life); put(1 + i, RING, d.p, d.size * (.12 + .88 * (1 - (1 - a) ** 2.4)), a, d.power * (1 - a) ** 1.6) })
