@@ -12,7 +12,7 @@ vec3 roomHeart(){return normalize(uRoomDeep+vec3(.05,.09,.04));}
 vec3 sunDir(){return uWhite>.5?uWhiteSun:uPlay>.5?roomHeart():uSun;}
 // The white room's air: bright, warm toward the sun and cool away from it, never lilac and never blue. The song brings out its colours, not its brightness.
 vec3 whiteAir(vec3 rd){float up=dot(rd,uWhiteSun)*.5+.5,side=dot(rd,normalize(vec3(.77,-.36,.53)))*.5+.5; vec3 c=mix(vec3(1.26,1.35,1.42),vec3(1.33,1.36,1.40),smoothstep(.2,.8,side)); c=mix(c,vec3(1.46,1.48,1.48),smoothstep(.35,.95,up)); float g=dot(c,vec3(.33)); c=max(mix(vec3(g),c,1.+.9*uRoomBurst),0.);
-  float toward=dot(rd,uWhiteSun); c*=mix(vec3(.20,.23,.36),vec3(1.12,1.02,.84),smoothstep(-.25,.90,toward)); // bright only where the sun stands
+  float toward=dot(rd,uWhiteSun); c*=mix(vec3(.52,.55,.66),vec3(1.12,1.02,.84),smoothstep(-.25,.90,toward)); // bright only where the sun stands
   return uWorld>.5?c*vec3(.95,1.,1.10):c;} // in there the glad song's grade warms everything: white has to stay white
 // A burst gives the white room more colour and a little less light, never more.
 vec3 whiteSong(vec3 c){return max(mix(vec3(dot(c,vec3(.33))),c,1.+1.3*uRoomBurst),0.)*(1.-.13*uRoomBurst);}

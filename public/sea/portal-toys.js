@@ -122,16 +122,16 @@ void main(){
     float pick_=fract(vLook.y*7.13); vec3 hue=pick_<.38?vec3(1.7,.50,.36):pick_<.70?vec3(1.7,1.0,.30):pick_<.86?vec3(1.6,.42,.80):vec3(.30,1.35,1.05); float way=.62+.35*uRoomPulse+.5*burst_,inlay=0.,edge_=0.,wall_=0.,u=1.;
     if(k>6.5){ vec2 p=L.xy,hh2=vSize.xy; wall_=1.; u=hand_(hh2); int kind=int(k-6.5); float dh=holeAt(p/hh2,kind,hh2),hand=fract(vLook.y*3.7),near_=smoothstep(230.*u,90.*u,D),e=max(.05*u,px*1.2); vec2 b=(hh2-abs(p))/u;
       if(m.z>.6&&near_>.0){ vec3 at=vec3(0.); for(int i=0;i<3;i++){vec2 o=p+e*vec2(i==1,i==2); at[i]=plaster(o,hh2,holeAt(o/hh2,kind,hh2),hand,u);} float h0=at.x,hx=at.y,hy=at.z;
-        vec3 Yv=normalize(cross(N,vX))*sign(vM.z); N=normalize(N-near_*(vX*(hx-h0)+Yv*(hy-h0))/e*.8); ao*=mix(1.,hand<.36?clamp(1.+h0/u*.80,.55,1.):clamp(.84+.45*h0/u,.6,1.),near_);
-        if(hand<.36){vec2 n=max(floor(hh2/(1.7*u)+.5),1.),s2=hh2/n,id=floor((p+hh2)/(2.*s2)),q=(s2-abs(mod(p+hh2,2.*s2)-s2))/u; float r=hh(vec3(id,floor(vLook.y*511.))); glow+=hue*smoothstep(.84,1.,min(q.x,q.y))*step(r,.035)*step(3.6,dh/u)*way*.7*near_;} // a few of them are lit from behind
+        vec3 Yv=normalize(cross(N,vX))*sign(vM.z); N=normalize(N-near_*(vX*(hx-h0)+Yv*(hy-h0))/e*.22); // shallow: in one clear light a deep relief draws the eye from the jellyfish
+        ao*=mix(1.,clamp(.95+.25*h0/u,.8,1.),near_);
       }
       ao*=(1.-.34*exp(-max(b.x-.8,0.)/2.6))*(1.-.34*exp(-max(b.y-.8,0.)/2.6)); edge_=exp(-max(dh,0.)/(1.1*u)); if(m.z<.6)edge_=1.;
       inlay=max(smoothstep(.93,1.,vForm.x)*.55,smoothstep(.075*u+px,.035*u,abs(dh-.62*u))*step(.6,m.z)); c=mix(c,c*hue/1.55,.16*exp(-max(dh,0.)/(.9*u))*(.7+.6*burst_)); } // a thin bright line round the way through
     // The plaster itself: worked by hand, never quite even.
     if(white>.5&&D<70.){vec3 q=vP*1.7; float a0=vn(q)+.4*vn(vP*7.); vec3 bump=vec3(vn(q+vec3(.35,0.,0.))+.4*vn(vP*7.+vec3(.6,0.,0.)),vn(q+vec3(0.,.35,0.))+.4*vn(vP*7.+vec3(0.,.6,0.)),vn(q+vec3(0.,0.,.35))+.4*vn(vP*7.+vec3(0.,0.,.6)))-a0; N=normalize(N-bump*.16*smoothstep(70.,15.,D));}
-    float facing=dot(N,sunDir()); vec3 s_=vec3(0.); float nl=smoothstep(-.06-.5*plump,.85,facing); if(nl>0.)s_=whiteSun(vP,normalize(vN)*(gl_FrontFacing?1.:-1.))*sun;
+    float facing=dot(N,sunDir()); vec3 s_=vec3(0.); float nl=smoothstep(-.06-.5*plump,.85,facing); if(nl>0.){float off=smoothstep(45.,120.,D); s_=vec3(WHITE_FAR); if(off<1.)s_=mix(whiteSun(vP,normalize(vN)*(gl_FrontFacing?1.:-1.))*sun,s_,off);} // far off the patches of sun melt together
     vec3 body=mix(c*c*.35+c*.65,c,nl),shade_=whiteShade(vP,N,In); float hold=mix(1.,open*ao,.82); shade_*=mix(shade_*1.15,vec3(1.),clamp(hold*1.2,0.,1.))*hold;
-    lit=glow+body*(vec3(1.66,1.57,1.38)*nl*s_+shade_)+c*vec3(.60,.20,.12)*4.*s_.g*(1.-s_.g)*nl*.14; lit=mix(lit,hue*way*.45,inlay*.7); }
+    lit=glow+body*(vec3(1.66,1.57,1.38)*nl*s_+shade_)+c*vec3(.60,.20,.12)*4.*s_.g*(1.-s_.g)*nl*.14; lit=mix(lit,hue*way*.45,inlay*.35); }
   vec3 R=reflect(rd,N);
   lit+=roomFar(R)*(vec3((.010+.14*fr)*(1.-white)+.10*uDark*(.3+fr))+.55*metal*gilt)*open+vec3(1.6,1.45,1.2)*(1.-.75*uDark)*pow(max(dot(R,from),0.),plump>.5?14.:26.)*(plump>.5?.22:.16)*sun*(1.-white); lit+=c*fr*.35*plump; // a skin of varnish; a bloom of fluff on the soft ones
   lit+=c*uRoomPulse*(.05+.25*plump)+c*c*uHeroGlow*.25/(1.+dot(uHeroPos-vP,uHeroPos-vP)*.04);

@@ -29,6 +29,7 @@ export function wallOutlines(outlines) {
 }
 
 export const whiteGLSL = /* glsl */`
+const float WHITE_FAR=.14; // what of the sun lies on a far wall, all its patches together
 uniform highp sampler2D uOutline,uWhiteTab; uniform float uWhiteSee; uniform mat3 uWhiteTurn; uniform vec3 uWhiteAt;
 float wallPos(int a,int i){return float(i>>4)*${LONG}.+texelFetch(uWhiteTab,ivec2(i&15,48+a),0).x;}
 int roomAt(int a,float x){float k=floor(x/${LONG}.); int i=int(texelFetch(uWhiteTab,ivec2(int((x-k*${LONG}.)/4.)&255,48+a),0).y+.5)+16*int(k); return x>=wallPos(a,i+1)?i+1:i;}
@@ -45,15 +46,15 @@ vec3 whiteSun(vec3 P,vec3 n){
     int a=0,I=0; float T=1e9; for(int k=0;k<3;k++){int i=c[k]+(l[k]>0.?1:0); float t=(wallPos(k,i)-p[k])/(abs(l[k])<1e-4?1e-4:l[k]); if(t<T&&t>-.01){T=t;a=k;I=i;}}
     int u=(a+1)%3,v=(a+2)%3; ivec3 w=c; w[a]=I; vec4 W=wallOf(a,w); vec3 x=p+l*T; vec2 lo=vec2(wallPos(u,c[u]),wallPos(v,c[v])),hi=vec2(wallPos(u,c[u]+1),wallPos(v,c[v]+1)),h=(hi-lo)*.5,q=(vec2(x[u],x[v])-lo)/h-1.;
     int r=int(W.y+.5); if(r==1){q=vec2(q.y,-q.x);h=h.yx;}else if(r==2)q=-q;else if(r==3){q=vec2(-q.y,q.x);h=h.yx;}
-    float soft=.12+T*.009,own_=smoothstep(.05,1.6,T*abs(l[a])),rim=.16+T*.004,dye=fract(W.z*5.3); // a wall does not shade its own rim
+    float soft=.40+T*.012,own_=smoothstep(.05,1.6,T*abs(l[a])),rim=.05+T*.001,dye=fract(W.z*5.3); // a wall does not shade its own rim
     vec3 in_=smoothstep(vec3(soft),vec3(-soft),vec3(holeAt(q,int(W.x+.5),h))+vec3(-.6,.35,.8)*rim),tint=dye<.035?vec3(1.12,.50,.36):dye<.07?vec3(1.12,.78,.26):dye<.10?vec3(.42,1.,.80):dye<.13?vec3(1.08,.46,.72):vec3(1.);
     s*=mix(vec3(1.),in_*mix(vec3(1.),tint,.50+.45*uRoomBurst),own_); if(s.r<.01)return vec3(0.); c[a]+=l[a]>0.?1:-1; }
   return s; }
 // Shade is a cool white, and each part of the place leans a little to its own colour. The song brings the colours out.
-vec3 whiteShade(vec3 P,vec3 n,float L){ // L: how far into the room. The middle distance is cooler and deeper, so that the rooms can be counted
+vec3 whiteShade(vec3 P,vec3 n,float L){ // L: how far into the room. Close by it is real shade; further off the bright air lies before it, so that the openings are the windows of the room and far walls stay in sight
   vec3 s=.5+.5*sin(P.yzx*.023+P*.011+vec3(0.,2.1,4.2)+uTime*.02); float up=dot(n,uWhiteSun)*.5+.5;
   vec3 a=mix(vec3(.74,.785,.81),vec3(.85,.77,.74),.8*smoothstep(.35,.95,s.x)); a=mix(a,vec3(.86,.80,.66),.6*smoothstep(.45,.95,s.z));
-  float g=dot(a,vec3(.33)); return max(mix(vec3(g),a,1.+1.6*uRoomBurst),0.)*mix(vec3(.17,.20,.32),vec3(.52,.48,.46),smoothstep(.22,.92,up))*mix(vec3(1.),vec3(.69,.775,.85),smoothstep(22.,120.,L)); }
+  float g=dot(a,vec3(.33)); return max(mix(vec3(g),a,1.+1.6*uRoomBurst),0.)*mix(vec3(.17,.20,.32),vec3(.46,.43,.42),smoothstep(.22,.92,up))*mix(vec3(1.),vec3(1.9,1.9,1.8),smoothstep(45.,160.,L)); }
 // The plaster: raised lines round the opening, and one of three hands. How far it stands out, in metres.
 float plaster(vec2 p,vec2 h,float dh,float hand,float u){ // u: how large the hand works here
   vec2 e=(h-abs(p))/u; float d=dh/u,border=smoothstep(.6,2.2,min(e.x,e.y)),away=smoothstep(2.6,3.6,d); float g=.30*exp(-pow(abs((d-1.2)/.26),2.))+.16*exp(-pow(abs((d-1.95)/.15),2.))+.09*exp(-pow(abs((d-2.4)/.09),2.));
@@ -69,7 +70,7 @@ vec3 whiteEndless(vec3 eye,vec3 rd,float before){ // before: metres that lie out
     int u=(a+1)%3,v=(a+2)%3; ivec3 w=c; if(l[a]>0.)w[a]++; vec4 W=wallOf(a,w); x=p+l*T; vec2 lo=vec2(wallPos(u,c[u]),wallPos(v,c[v])),hi=vec2(wallPos(u,c[u]+1),wallPos(v,c[v]+1)),h=(hi-lo)*.5,q=(vec2(x[u],x[v])-lo)/h-1.;
     int r=int(W.y+.5); if(r==1){q=vec2(q.y,-q.x);h=h.yx;}else if(r==2)q=-q;else if(r==3){q=vec2(-q.y,q.x);h=h.yx;}
     float px=T*.0016,on=smoothstep(-px,px,holeAt(q,int(W.x+.5),h)),far=roomHaze(max(T-before,0.));
-    if(on>.02){ vec3 n=vec3(0.); n[a]=l[a]>0.?-1.:1.; n=uWhiteTurn*n; vec3 at=eye+rd*T; float nl=smoothstep(-.06,.85,dot(n,uWhiteSun)); vec2 b=(1.-abs(q))*h; vec3 lit=.93*(nl>.0?vec3(1.66,1.57,1.38)*nl*whiteSun(at,n):vec3(0.))+.93*whiteShade(at,n,max(T-before,0.))*(1.-.25*exp(-min(b.x,b.y)/4.));
+    if(on>.02){ vec3 n=vec3(0.); n[a]=l[a]>0.?-1.:1.; n=uWhiteTurn*n; vec3 at=eye+rd*T; float nl=smoothstep(-.06,.85,dot(n,uWhiteSun)); vec2 b=(1.-abs(q))*h; vec3 lit=.93*vec3(1.66,1.57,1.38)*nl*WHITE_FAR+.93*whiteShade(at,n,max(T-before,0.))*(1.-.25*exp(-min(b.x,b.y)/4.));
       if(uWorld>.5)lit*=vec3(.965,1.,1.075); sum+=left*on*mix(lit,air,far); left*=1.-on; }
     if(left<.02||far>.97)break; c[a]+=l[a]>0.?1:-1; }
   return whiteSong(sum+left*air); }
