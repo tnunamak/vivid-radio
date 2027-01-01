@@ -153,9 +153,14 @@ export function create(ctx) {
     camera.quaternion.slerp(q, k); camera.updateMatrixWorld()
   }
 
+  // A world has one great moment. A real song breathes and lets go many times before it, and a world that heard all of that would be over when the moment comes.
+  // So these four are played to it from the one cue; all else is the song as it is.
+  const conducted = {}, conduct = m => { if (!cue) return m; const d = t - cue.t; Object.assign(conducted, m)
+    conducted.build = d < 0 ? smooth(-14, -.4, d) : 0; conducted.gather = d < 0 ? smooth(-4, -.4, d) : 0; conducted.release = d >= 0 && d < 1.2 ? 1 - d / 1.2 : 0; conducted.after = smooth(0, .15, d) * (1 - smooth(11, 17, d)); return conducted }
+
   function step(frame) {
     back()
-    const {dt, music: m} = frame; t = frame.t; lead = frame.lead; scene = object.parent ?? scene; hook(); plan(); age += dt; night.k = 0
+    const {dt} = frame; t = frame.t; lead = frame.lead; scene = object.parent ?? scene; hook(); plan(); age += dt; night.k = 0; const m = conduct(frame.music)
     veil = night.state === "home" ? 1 : Math.max(0, veil - dt / 12)
     if (ownDark && night.state === "away" && veil < .6) ownAgain()
     if (waking) { u_.uDawn.value = u_.uDawn.value * 1.0062 + .01; if (u_.uDawn.value > 260) { u_.uDawn.value = 1e4; waking = false } } // home, the sea's forms come out of the dark as she swims on
