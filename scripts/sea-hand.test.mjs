@@ -10,17 +10,18 @@ const W = 448, H = 923
 
 /** A phone in a listener's hand, before any song: what the page does with a finger goes through the same calls as in live.js. */
 function phone({reduced = false} = {}) {
-  const on = {}, used = [], page = {innerWidth: W, innerHeight: H, document: {body: {}}, addEventListener: (type, f) => { on[type] = f }}, camera = new THREE.PerspectiveCamera(50, W / H, .05, 220)
+  let available=true
+  const on = {}, used = [], page = {innerWidth: W, innerHeight: H, document: {body: {}, addEventListener: (type, f) => { on[type] = f }}, addEventListener: (type, f) => { on[type] = f }}, camera = new THREE.PerspectiveCamera(50, W / H, .05, 220)
   const u = {uWave: {value: new THREE.Vector4()}, uWaveFade: {value: 0}, uPale: {value: 0}, uShallow: {value: new THREE.Color(.1, .8, 1)}}, water = {uniforms: u, cues: [], clear: () => 60, places: (x, y, z, r, out) => { out.length = 0; return 0 }}
   let n = 9; const random = () => (n = n * 16807 % 2147483647) / 2147483647, frame = {t: 0, dt: 1 / 60, n: 0, life: .5, dial: .5, camera, lead: {position: new THREE.Vector3(), velocity: new THREE.Vector3(), forward: new THREE.Vector3(0, 1, 0), pulse: 0, squeeze: 0}}
   frame.music = {kick: 0, low: 0, air: 0, pres: 0, beat: false, hitKick: 0, hitSnare: 0, hitSwell: 0, build: 0, after: 0, level: 0, intimacy: 0, harmonic: 0, spark: 0, airy: 0, gather: 0, release: 0, hush: 0}
   const director = createDirector({THREE, water, camera, random, seed: 5, reduced}), part = handed.create({camera, water, reduced}), answers = createAnswers({camera, water, random, reduced}), hand = part.hand
-  listenToHands(page, {over: e => e.target === "sea", hand: () => hand, swims: () => !reduced, used: what => used.push(what), follow: on => hand.follow(on), point: (at, down) => at ? hand.point(at.clientX / W * 2 - 1, 1 - at.clientY / H * 2, down, at.pointerType === "touch" ? .21 : 0) : hand.unpoint()})
+  listenToHands(page, {over: e => e.target === "sea", hand: () => available ? hand : null, swims: () => !reduced, used: what => used.push(what), follow: on => hand.follow(on), point: (at, down) => at ? hand.point(at.clientX / W * 2 - 1, 1 - at.clientY / H * 2, down, at.pointerType === "touch" ? .21 : 0) : hand.unpoint()})
   const send = (type, x, y, more = {}) => on[type]({type, pointerId: 1, clientX: x, clientY: y, timeStamp: frame.t * 1000, target: "sea", button: 0, pointerType: "touch", preventDefault() {}, ...more})
   const run = (seconds, each) => { for (let i = 0; i < seconds * 60; i++) { frame.n++; frame.t = frame.n / 60; director.step(frame); part.step(frame); answers.step(frame); answers.draw(frame); each?.() } }
   const shown = () => { camera.updateMatrixWorld(); return frame.lead.position.clone().project(camera) } // where the jellyfish stands in the picture
   const glow = () => answers.object.geometry.attributes.aLook.array[2], light = () => new THREE.Vector3().fromArray(answers.object.geometry.attributes.aAt.array).project(camera)
-  return {send, run, shown, hand, frame, camera, used, glow, light, answers}
+  return {send, run, shown, hand, frame, camera, used, glow, light, answers, setAvailable(value) { available=value }, drop() { on.visibilitychange() }}
 }
 
 test("the jellyfish follows a dragged finger, and the ride comes back by itself when it is let go", () => {
@@ -58,4 +59,16 @@ test("water that nobody touches costs no drawing, and one that waits for its sha
   p.send("pointerdown", 224, 400); p.run(1 / 60); assert.equal(mesh.visible, true, "in the picture of the touch itself")
   p.send("pointerup", 224, 400); p.run(1); assert.equal(mesh.visible, true, "the rings run out"); p.run(6); assert.equal(mesh.visible, false, "asleep again")
   mesh.layers.mask = 0; p.run(1 / 60); assert.equal(mesh.visible, true, "sea.js holds it back and makes first what is in sight")
+})
+
+test("a stationary two-finger touch still turns when one stays",()=>{
+  const p=phone();p.run(1);p.send("pointerdown",100,400);p.send("pointerdown",300,400,{pointerId:2});p.send("pointerup",300,400,{pointerId:2});p.send("pointermove",120,400);
+  assert.ok(p.hand.held&&!p.hand.follows);p.send("pointerup",120,400)
+})
+test("a view held while becoming unavailable is released on pointer up or visibility change",()=>{
+  for(const drop of [false,true]){
+    const p=phone();p.run(1);p.send("pointerdown",100,400);p.send("pointerdown",300,400,{pointerId:2});p.send("pointermove",120,400);assert.equal(p.hand.held,true)
+    p.setAvailable(false);if(drop)p.drop();else{p.send("pointerup",300,400,{pointerId:2});p.send("pointerup",120,400)}
+    p.setAvailable(true);assert.equal(p.hand.held,false);assert.equal(p.hand.follows,false)
+  }
 })

@@ -276,7 +276,7 @@ export async function adapterOf(gpu) {
  * `point` hears where the finger or the mouse is, from the moment it goes down; null when it has left.
  * @param {{over: (e: Event) => boolean, hand: () => object | null, tap?: (e: Event) => void, used?: (what: string, pointer?: string) => void, fly?: (at: {x: number, y: number} | null, from?: {x: number, y: number}) => void}} to over: did this start on the picture? */
 export function listenToHands(page, {over, hand, tap = () => {}, used = () => {}, fly = null, swims = () => !!fly, follow = null, point = () => {}}) {
-  const down = new Map(), keys = new Set(); let holding = 0, swimmer = null, gap = 0, moved = 0, began = 0, vx = 0, vy = 0, last = 0
+  const down = new Map(), keys = new Set(); let holding = 0, swimmer = null, heldHand = null, gap = 0, moved = 0, began = 0, vx = 0, vy = 0, last = 0
   const per = () => 3.4 / Math.max(280, Math.min(900, page.innerWidth, page.innerHeight)) // radians for a pixel: across a phone is half way round
   const lookers = () => [...down.keys()].filter(id => id !== swimmer).map(id => down.get(id)), spread = () => { const [a, b] = lookers(); return Math.hypot(a.x - b.x, a.y - b.y) }
   const again = () => { gap = lookers().length > 1 ? spread() : 0; vx = vy = 0 }
@@ -288,7 +288,7 @@ export function listenToHands(page, {over, hand, tap = () => {}, used = () => {}
     const wasSwimmer = swimmer === e.pointerId; down.delete(e.pointerId); clearTimeout(holding)
     if (wasSwimmer) { swimmer = null; if (leads()) follow(false); else fly?.(null); again(); return }
     if (lookers().length) { again(); return }
-    const rested = e.timeStamp - last > 80; hand()?.release(rested ? 0 : vx, rested ? 0 : vy)
+    const rested = e.timeStamp - last > 80; (heldHand ?? hand())?.release(rested ? 0 : vx, rested ? 0 : vy); heldHand = null
     if (e.type === "pointerup" && moved < 10 && e.timeStamp - began < 400) tap(e)
   }
   page.addEventListener("pointerdown", e => {
@@ -296,6 +296,7 @@ export function listenToHands(page, {over, hand, tap = () => {}, used = () => {}
     hand()?.touch?.()
     const at = {x: e.clientX, y: e.clientY, turns}; down.set(e.pointerId, at)
     if (leads() && swimmer !== null) { swimmer = null; follow(false) } // a second finger: now both turn the view
+    if (leads() && down.size > 1) for (const a of down.values()) a.looked = true
     if (down.size === 1 && !turns) point(e, true); else point(null, false)
     const n = lookers().length; if (n === 1) { moved = swimmer === null ? 0 : 99; vx = vy = 0; began = last = e.timeStamp } else moved = 99
     gap = n > 1 ? spread() : 0
@@ -310,7 +311,7 @@ export function listenToHands(page, {over, hand, tap = () => {}, used = () => {}
     moved += Math.hypot(dx, dy); if (moved < 6) return
     if (leads() && !at.turns && !at.looked && lookers().length === 1) { lead(e.pointerId, e.pointerType); return }
     const h = hand(); if (!h) return
-    if (!h.held) h.hold()
+    if (!h.held) h.hold(); heldHand = h
     for (const a of down.values()) a.looked = true // the finger that stays after a pinch goes on turning the view
     if (before < 6) used("look", e.pointerType)
     const n = lookers().length, share = per() / n, turn = -dx * share, tilt = dy * share, dt = Math.max(4, e.timeStamp - last) / 1000; last = e.timeStamp
@@ -338,7 +339,7 @@ export function listenToHands(page, {over, hand, tap = () => {}, used = () => {}
   })
   page.addEventListener("keyup", e => { if (keys.delete(e.code)) press() })
   // A finger or key that is let go while nobody looks is never told.
-  const drop = () => { const was = keys.size; keys.clear(); if (was) press(); clearTimeout(holding); if (swimmer !== null) { if (leads()) follow(false); else fly?.(null) } swimmer = null; point(null, false); down.clear(); hand()?.release() }
+  const drop = () => { const was = keys.size; keys.clear(); if (was) press(); clearTimeout(holding); if (swimmer !== null) { if (leads()) follow(false); else fly?.(null) } swimmer = null; point(null, false); down.clear(); (heldHand ?? hand())?.release(); heldHand = null }
   if (follow) page.addEventListener("contextmenu", e => { if (leads() && over(e)) e.preventDefault() })
   page.addEventListener("blur", drop); page.document.addEventListener?.("visibilitychange", drop)
 }
