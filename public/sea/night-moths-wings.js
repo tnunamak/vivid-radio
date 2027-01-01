@@ -20,9 +20,10 @@ export function paintWings(THREE, random, size = 1024) {
     for (const part of ["hind", "fore"]) { const line = kind[part], fore = part === "fore", up = fore ? 1 : -1; outline(m, line, 1); m.fill()
       if (fore) { outline(g, line, 1.01); g.strokeStyle = "#08020c"; for (const [w, k] of [[.20, .22], [.12, .35], [.05, .7]]) { g.lineWidth = w; g.globalAlpha = k; g.stroke() } g.globalAlpha = 1 } // the back wing lies in the shade of the front one
       g.save(); outline(g, line, 1.03); g.fillStyle = hem; g.fill(); outline(g, line, 1); g.clip()
-      for (const [k, fill] of [[.95, band], [.90, deep], [.85, main]]) { outline(g, line, k); g.fillStyle = fill; g.fill() }
-      const glow = g.createRadialGradient(0, .06, .03, .05, .06, .92); glow.addColorStop(0, root); glow.addColorStop(.28, deep); glow.addColorStop(.62, main); glow.addColorStop(.86, warm); glow.addColorStop(1, main); outline(g, line, .80); g.fillStyle = glow; g.fill()
-      g.lineWidth = fore ? .034 : .022; outline(g, line, .70); g.strokeStyle = pale; g.globalAlpha = fore ? .85 : .55; g.stroke(); g.lineWidth = .05; outline(g, line, .64); g.strokeStyle = band; g.globalAlpha = .65; g.stroke(); g.globalAlpha = 1
+      for (const [k, fill] of [[.965, hem], [.865, band], [.82, deep], [.78, main]]) { outline(g, line, k); g.fillStyle = fill; g.fill() }
+      const glow = g.createRadialGradient(0, .06, .03, .05, .06, .92); glow.addColorStop(0, root); glow.addColorStop(.28, deep); glow.addColorStop(.62, main); glow.addColorStop(.86, warm); glow.addColorStop(1, main); outline(g, line, .76); g.fillStyle = glow; g.fill()
+      g.setLineDash([.001, fore ? .085 : .070]); g.lineCap = "round"; g.lineWidth = fore ? .042 : .036; outline(g, line, .915); g.strokeStyle = pale; g.globalAlpha = .95; g.stroke(); g.setLineDash([]); g.lineCap = "butt"; g.globalAlpha = 1
+      g.lineWidth = fore ? .034 : .022; outline(g, line, .62); g.strokeStyle = pale; g.globalAlpha = fore ? .85 : .55; g.stroke(); g.lineWidth = .05; outline(g, line, .55); g.strokeStyle = band; g.globalAlpha = .65; g.stroke(); g.globalAlpha = 1
       // veins fan out of the root
       g.strokeStyle = root; g.lineWidth = .009; for (let v = 0; v < 9; v++) { const a = up * (.02 + v * .155) + (fore ? .0 : -.02); g.globalAlpha = .5; g.beginPath(); g.moveTo(0, .08); g.quadraticCurveTo(.4 * Math.cos(a), .08 + .5 * Math.sin(a), 1.2 * Math.cos(a * 1.12), .08 + 1.45 * Math.sin(a * 1.12)); g.stroke() }
       for (let n = 0; n < 1500; n++) { const a = random(), b = random() * 2 - 1, l = .012 + random() * .03; g.globalAlpha = .05 + random() * .13; g.strokeStyle = random() < .5 ? "#fff" : root; g.lineWidth = .004; g.beginPath(); g.moveTo(a, b); g.lineTo(a + l * .8, b + l * b); g.stroke() }

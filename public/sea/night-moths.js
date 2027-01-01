@@ -24,9 +24,9 @@ export function create({THREE, renderer, random, width, height}) {
 
   // ---- the moths: shingles in rows. Some of those before us are finely made and pass close by; the rest wind round the tower; far ones are sparks
   const ROWS = 72, ROUND = 30, near = [], mid = [], far = []
-  for (let j = 0; j < ROWS; j++) for (let i = 0; i < ROUND; i++) { const th = (i + (j % 2) * .5 + (random() - .5) * .34) / ROUND * 2 * Math.PI, y = (j + (random() - .5) * .5) / ROWS * HH - 11, r = Math.floor(random() * 1024) / 1024, fine = random() < .11
+  for (let j = 0; j < ROWS; j++) for (let i = 0; i < ROUND; i++) { const th = (i + (j % 2) * .5 + (random() - .5) * .8) / ROUND * 2 * Math.PI, y = (j + (random() - .5) * .9) / ROWS * HH - 11, r = Math.floor(random() * 1024) / 1024, fine = random() < .11
     const hue = ((y + 11) / HH * 2.6 + th / 6.283 * .55 + (random() - .5) * .55), kind = [0, 1, 2, 0, 3][Math.floor(((hue % 1.25) + 1.25) % 1.25 * 4)];
-    (fine ? near : mid).push([th, y, r, .92 + random() * .34, kind, fine ? 0 : 1, (random() + random() + random() - 1.5) * .9, random()]) }
+    (fine ? near : mid).push([th, y, r, .86 + random() * .46, kind, fine ? 0 : 1, (random() + random() + random() - 1.5) * .9, random()]) }
   for (let i = 0; i < 3400; i++) far.push([random() * 2 * Math.PI, random() * HH - 11, Math.floor(random() * 1024) / 1024, .55 + random() * .4, [0, 0, 1, 1, 2, 3][Math.floor(random() * 6)], 2, (random() - .5) * 2, random()])
   for (const [list, across, along, body, order] of [[near, 5, 3, true, 4], [mid, 2, 2, true, 5], [far, 1, 1, false, 6]]) { const made = mothGeometry(THREE, across, along, body), g = new THREE.InstancedBufferGeometry(); g.setAttribute("position", made.position); g.setIndex(made.index)
     g.setAttribute("aSeat", new THREE.InstancedBufferAttribute(new Float32Array(list.flatMap(m => m.slice(0, 4))), 4)); g.setAttribute("aFly", new THREE.InstancedBufferAttribute(new Float32Array(list.flatMap(m => m.slice(4))), 4)); g.instanceCount = list.length; const mesh = add(g, MOTH_V, MOTH_F, order, leaf); if (list === far) things.far = mesh }
