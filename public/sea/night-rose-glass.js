@@ -31,7 +31,7 @@ function pieces(kind, x, y) {
 export function* panes(THREE, N = 512) {
   const out = new Uint8Array(N * N * 4), H = N / 2
   for (let j = 0; j < N; j++) { for (let i = 0; i < N; i++) { const kind = (i >= H ? 1 : 0) + (j >= H ? 2 : 0), [c, w, h] = CELLS[kind], x = ((i % H + .5) / H * 2 - 1) * w, y = c + ((j % H + .5) / H * 2 - 1) * h, k = (j * N + i) * 4, [lead, tone, colour] = pieces(kind, x, y)
-    out[k] = byte(.5 - .5 * shape[kind](x, y) / RANGE); out[k + 1] = byte(lead / .03); out[k + 2] = byte(tone); out[k + 3] = byte(colour) } if (j % 4 === 3) yield "glass" }
+    out[k] = byte(.5 - .5 * shape[kind](x, y) / RANGE); out[k + 1] = byte(lead / .03); out[k + 2] = byte(tone); out[k + 3] = byte(colour) } if (j % 2) yield "glass" }
   return picture(THREE, out, N, N, true)
 }
 /** A twenty-fourth of the stone wheel, round its heart: from the middle of a petal to the middle between two */
@@ -44,7 +44,7 @@ export function* uneven(THREE, random, N = 128) {
   const grid = (n, m) => { const g = Array.from({length: n * m}, random); return (x, y) => { x *= n; y *= m; const i = Math.floor(x), j = Math.floor(y); let f = x - i, h = y - j; f = f * f * (3 - 2 * f); h = h * h * (3 - 2 * h); const at = (a, b) => g[(b % m) * n + a % n]; return (at(i, j) * (1 - f) + at(i + 1, j) * f) * (1 - h) + (at(i, j + 1) * (1 - f) + at(i + 1, j + 1) * f) * h } }
   const a = grid(4, 4), b = grid(9, 9), c = grid(21, 21), s1 = grid(14, 3), s2 = grid(37, 4), s3 = grid(61, 61), out = new Uint8Array(N * N * 4), drops = Array.from({length: 46}, () => [random(), random(), .008 + .014 * random() * random()])
   for (let j = 0; j < N; j++) { for (let i = 0; i < N; i++) { const x = (i + .5) / N, y = (j + .5) / N, k = (j * N + i) * 4; let d = 0; for (const [u, v, r] of drops) { const e = x - u - Math.round(x - u), f = y - v - Math.round(y - v), q = e * e + f * f; if (q < r * r * 4) d = Math.max(d, 1 - Math.sqrt(q) / r / 2) }
-    out[k] = byte(.5 * a(x, y) + .3 * b(x, y) + .2 * c(x, y)); out[k + 1] = byte(.55 * s1(x + .05 * a(y, x), y) + .45 * s2(x + .04 * a(x, y), y)); out[k + 2] = byte(d); out[k + 3] = byte(s3(x, y)) } if (j % 6 === 5) yield "clouds" }
+    out[k] = byte(.5 * a(x, y) + .3 * b(x, y) + .2 * c(x, y)); out[k + 1] = byte(.55 * s1(x + .05 * a(y, x), y) + .45 * s2(x + .04 * a(x, y), y)); out[k + 2] = byte(d); out[k + 3] = byte(s3(x, y)); if (j < 2 && i % 32 === 31) yield "clouds" } if (j < 12 || j % 3 === 2) yield "clouds" }
   const t = picture(THREE, out, N, N, true); t.wrapS = t.wrapT = THREE.RepeatWrapping; return t
 }
 function picture(THREE, data, w, h, small) { const t = new THREE.DataTexture(data, w, h, THREE.RGBAFormat); t.magFilter = THREE.LinearFilter; t.minFilter = small ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter; t.generateMipmaps = small; t.needsUpdate = true; return t }
