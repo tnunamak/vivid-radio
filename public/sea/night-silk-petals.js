@@ -20,7 +20,7 @@ uniform float uLate,uOpen,uTime,uBreath,uGap,uSway;
 varying vec3 vP,vN,vT; varying vec2 vUV; varying vec4 vLie; varying vec3 vKind,vOut; varying float vHigh;
 float wall(float u){ return (u*where.y-lie.x+root.x*mix(.22,1.,where.w))/${WALL.toFixed(1)}; } // below 0 it is still the floor, 1 is the top
 float turn(float u,float k){ float outer=where.w,b=wall(u);
-  float closed=mix(1.28,.25-${TURNIN.toFixed(2)}*b+.5*outer*smoothstep(.86,1.04,b),smoothstep(-.10,.12,b))+uBreath*.02*sin(b*6.+where.x*2.);
+  float closed=mix(1.28,.25-${TURNIN.toFixed(2)}*b+.5*outer*smoothstep(.86,1.04,b),smoothstep(-.10,.12,b))+uBreath*.02*sin(b*6.);
   float far=u*u,open=mix(bend.x,bend.y,smoothstep(0.,1.,u))+(.25+.75*outer)*.55*far*far;
   float kk=smoothstep(0.,1.,clamp(k*1.55-.55*u,0.,1.));
   open+=uLate*(.07*u+.04)+uSway*(.055*sin(uTime*.55+bend.w*6.28-u*2.6)+.035*sin(uTime*.91+bend.w*17.-u*4.))*u;
@@ -33,7 +33,7 @@ void main(){
   float kk=smoothstep(0.,1.,k),shut=1.-kk,W=max(where.z*mix(mix(wide(s),.95*pow(max(1.-pow(max(s,0.),4.),0.),.7),outer),wide(s),kk),.004),x=w*W;
   // across: a shallow channel, a lazy wave along the edge, and while it is closed one edge lies over the neighbour
   float wave=sin(s*9.+bend.w*40.+uTime*.525)*.5+sin(s*17.-bend.w*23.-uTime*.405)*.28,edge=w*w*w,rise=smoothstep(.1,.5,s);
-  float cup=mix(-.16,.34,kk)*mix(1.,.6,outer),lean=.13*(1.-kk*kk),plea=.05*shut+.022*kk,curl=mix(.10,.24,kk)*rise;
+  float cup=mix(mix(-.05,-.16,outer),.34,kk)*mix(1.,.6,outer),lean=mix(.03,.13,outer)*(1.-kk*kk),plea=mix(.007,.05,outer)*shut+.022*kk /* lower than the gap to the next, or one would cut the other */,curl=mix(mix(.012,.10,outer),.24,kk)*rise;
   float h=cup*w*w*W+curl*W*edge*wave+lean*x+plea*W*sin(w*7.5+bend.w*30.)-.05*W*kk*exp(-w*w*60.);
   float slope=2.*cup*w+3.*curl*w*w*wave+lean+plea*7.5*cos(w*7.5+bend.w*30.)+6.*w*kk*.05*exp(-w*w*60.);
   vec2 n2=vec2(-cos(th),sin(th));

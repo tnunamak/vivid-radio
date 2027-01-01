@@ -20,7 +20,7 @@ export function* create({THREE, random, width, height}) {
 
   // The petals, from the heart outwards. The white ones are the inner wall of the hall, short before long, so that the tips of each row stand against the next; the blades are the outer wall, and close it at the top
   const list = [], beforeUs = a => { const c = Math.atan2(Math.sin(a), Math.cos(a)); return Math.exp(-c * c / .85) }
-  for (let i = 0; i < WHITE; i++) { const k = i / (WHITE - 1), a = i * GOLDEN + .25 * (random() - .5), near = beforeUs(a); list.push({a, L: mix(5.6, 9.4, k) * (.93 + .14 * random()) * (1 - .30 * near * k), W: mix(.86, 1.12, k) * (.85 + .3 * random()), kind: 0, from: mix(mix(.16, .62, k), mix(1.02, 1.24, k), near), to: mix(mix(.42, 1.16, k) + .10 * (random() - .5), mix(1.26, 1.52, k), near), turn: mix(mix(0, .85, k), mix(.5, .1, k), near) /* each rises inside the next, so none goes through another */, own: random(), r: mix(.42, .72, k), y: mix(.5, .1, k), R: mix(2.35, 3.0, k)}) }
+  for (let i = 0; i < WHITE; i++) { const k = i / (WHITE - 1), a = i * GOLDEN + .25 * (random() - .5), near = beforeUs(a); list.push({a, L: mix(5.6, 9.4, k) * (.93 + .14 * random()) * (1 - .30 * near * k), W: mix(.86, 1.12, k) * (.85 + .3 * random()), kind: 0, from: mix(mix(.16, .62, k), mix(1.02, 1.24, k), near), to: mix(mix(.42, 1.16, k) + .10 * (random() - .5), mix(1.26, 1.52, k), near), turn: mix(mix(0, .85, k), mix(.5, .1, k), near) /* each rises inside the next, so none goes through another */, own: random(), r: mix(.42, .72, k), y: mix(.5, .1, k), R: mix(mix(2.25, 2.98, k), 2.9 + .1 * k, ease(.3, .8, near))}) }
   for (let i = 0; i < BLADES; i++) { const k = (i * 11 % BLADES) / BLADES, a = (i + .5) / BLADES * Math.PI * 2, far = i % 2; list.push({a: a + .05 * (random() - .5), L: mix(12.1, 12.7, far) + .5 * random(), W: mix(.72, .92, far) + .12 * random(), kind: 1, from: mix(1.16, 1.30, far), to: mix(1.62, 1.90, far) + .2 * (random() - .5), turn: .20 * k * (1 - beforeUs(a)), own: random(), r: mix(.25, .32, far), y: mix(-.06, -.14, far), R: mix(3.2, 3.42, far)}) }
   yield "the folds"
   const white = add(petals(THREE, list, 0, WHITE, 34), PETAL_VERT, PETAL_FRAG, 1); yield "white petals"
@@ -42,7 +42,7 @@ export function* create({THREE, random, width, height}) {
   const way = []; { let b = 0, best = 9; for (let i = 0; i < 16; i++) { const a = Math.abs(Math.atan2(Math.sin(list[i].a - .12), Math.cos(list[i].a - .12))); if (a < best) { best = a; b = i } } const q = list[b], N = 24; let r = q.r, y = q.y; for (let i = 0; i <= N; i++) { way.push(V3(Math.sin(q.a) * r, y - .02, Math.cos(q.a) * r)); const v = (i + .5) / N * .62, e = v * v * (3 - 2 * v), th = mix(q.from, q.to, e) + .25 * .55 * v ** 4; r += Math.sin(th) * q.L * .62 / N; y += Math.cos(th) * q.L * .62 / N } }
   const along = (v, out) => { const x = sat(v) * (way.length - 1), i = Math.min(way.length - 2, Math.floor(x)); return out.lerpVectors(way[i], way[i + 1], x - i) }
 
-  const p = V3(), q = V3(), aim = V3(), WAITS = V3(.38, .26, .68), mine = {gap: 0, moon: 0, seam: 0, night: 0, gold: 0, heart: 0, lit: 0, halo: 0, dust: 0, lamp: 1, star: 0, her: V3()}
+  const p = V3(), q = V3(), aim = V3(), WAITS = V3(.38, .28, .68), mine = {gap: 0, moon: 0, seam: 0, night: 0, gold: 0, heart: 0, lit: 0, halo: 0, dust: 0, lamp: 1, star: 0, her: V3()}
   let since = -1, home = 0, was = 0, wasKick = 0, beat = 9, called = 0, low = 0, level = 0, held = 0, rise = .2, round1 = 0, gone = false, ready = false
   const lens = () => { eye.updateProjectionMatrix(); eye.projectionMatrix.elements[9] = -rise; eye.projectionMatrixInverse.copy(eye.projectionMatrix).invert() } // the lens is shifted up; also in resize, which comes between two steps
   const arch = gap => Math.max(.04, 3.2 * gap - .95) // half of how wide the way in is at its foot
@@ -68,7 +68,7 @@ export function* create({THREE, random, width, height}) {
       const kick = m.hitKick > .5 && wasKick <= .5; wasKick = m.hitKick; beat += dt; const stroke = her.pulse > .6 && called <= .6; called = her.pulse; if (beat > 3 && (stroke || kick && lit > .5) || beat > 6) beat = 0
 
       u.uTime.value = age; u.uOpen.value = open; u.uBreath.value = Math.sin(age * .8) * (.5 + low) + low; u.uSway.value = 1.5 * ease(.3, .95, open)
-      u.uGap.value = .50 - .10 * gather; u.uArch.value = arch(u.uGap.value); u.uSeam.value = .5
+      u.uGap.value = .54 - .05 * gather; u.uArch.value = arch(u.uGap.value); u.uSeam.value = .5
       u.uNight.value = (2.1 + .5 * low - .9 * gather) * (1 - lit); u.uHeart.value = mix(.11 + .04 * low + .10 * build + .4 * gather, 1.55 * (.92 + .16 * level), lit) + .4 * ease(.1, .9, since) * (1 - ease(.9, 2.4, since)); u.uMoon.value = mix(.30, .15, lit); u.uBloom.value = lit
       u.uPulse.value = .6 + beat * 3.2; u.uPulseGlow.value = ease(0, .4, beat) * (1 - ease(1.6, 3, beat)) * mix(2.2, 1.5, lit)
       u.uRise.value = since < 0 ? 0 : soft(.9, 3.4, since) * stay; u.uGold.value = mix(.62 + .2 * build + .25 * gather + .06 * Math.sin(age * 1.7), .9 * (.9 + .2 * level), lit); u.uTwinkle.value = sat(m.hitSnare) * .6; u.uStar.value = lit; u.uDust.value = since < 0 ? 0 : ease(1.8, 5, since) * stay
@@ -82,9 +82,9 @@ export function* create({THREE, random, width, height}) {
       // The eye: inside by the way in, over the low floor; it waits until the folds before us have fallen, then goes up and back over them. Afterwards it goes round the flower in a wide slow arc, down to its rim and up again, and ever farther
       const aspect = width / Math.max(1, height), broad = ease(.7, 1.6, aspect), turned = since < 0 ? 0 : ease(.1, 2.6, since) * stay, k = since < 0 ? 0 : soft(.55, 3.7, since) * stay, tide = Math.max(0, since - 2.6) * .19
       round1 += ((since > 2.6 ? ease(2.6, 8, since) * stay : 0) - round1) * Math.min(1, dt * 1.5); const turn = mix(.05 * Math.sin(age * .11), .08, k) + .44 * round1 * Math.sin(tide), late = since > 0 ? ease(3, 17, since) * stay : 0
-      const near = 2.62 - .12 * build + .18 * gather, far = mix(15.4, 24, late) - 2 * broad, D = near * Math.pow(far / near, k), lift = mix(mix(.16, .66, soft(0, .8, turned)), .60, k) - round1 * .24 * Math.sin(tide) ** 2 // over the middle of the floor, and how high above the level
+      const near = 2.62 - .12 * build, far = mix(15.4, 24, late) - 2 * broad, D = near * Math.pow(far / near, k), lift = mix(mix(.16, .66, soft(0, .8, turned)), .60, k) - round1 * .24 * Math.sin(tide) ** 2 // over the middle of the floor, and how high above the level
       u.uLate.value = late; q.set(0, mix(.76, 2.6, k), 0); p.set(Math.sin(turn) * Math.cos(lift) * D, q.y + Math.sin(lift) * D, Math.cos(turn) * Math.cos(lift) * D)
-      aim.set(0, mix(1.62 + .12 * gather, 2.6, k), 0); eye.position.copy(p).multiplyScalar(M); aim.multiplyScalar(M); eye.aspect = aspect; eye.fov = mix(NEAR_FOV, FAR_FOV, ease(0, 1, k)); eye.lookAt(aim); eye.rotation.z += .02 * Math.sin(age * .07) * k
+      aim.set(0, mix(1.60, 2.6, k), 0); eye.position.copy(p).multiplyScalar(M); aim.multiplyScalar(M); eye.aspect = aspect; eye.fov = mix(NEAR_FOV, FAR_FOV, ease(0, 1, k)); eye.lookAt(aim); eye.rotation.z += .02 * Math.sin(age * .07) * k
       rise = mix(.08, .30, k); lens(); eye.updateMatrixWorld()
       // She swims low over the floor of the hall, between us and the person; and later over the petals that lie before us
       by.set(mix(.5, 1.5, k), mix(4.6, 10, k), mix(7.2, 26, k)); by.applyAxisAngle(eye.up, turn * k); her.reach = mix(7, 6, k); her.step(h, eye, dt)
