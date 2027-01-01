@@ -45,12 +45,12 @@ export function head(x, y, z) {
 }
 
 /** Cuts a solid into triangles (surface nets). It starts at one place on the skin and follows it from cell to cell, so that only corners beside the skin are ever asked. twin: left and right are the same. */
-function cut(solid, lo, hi, cell, twin) {
+function* cut(solid, lo, hi, cell, twin) {
   const nx = Math.ceil((hi[0] - lo[0]) / cell) + 1, ny = Math.ceil((hi[1] - lo[1]) / cell) + 1, nz = Math.ceil((hi[2] - lo[2]) / cell) + 1, s = nx * ny, N = s * nz, val = new Float32Array(N).fill(99), made = new Int32Array(N).fill(-1), x0 = twin ? -cell * (nx - 1) / 2 : lo[0]
   const ask = (i, j, k) => { const q = i + nx * j + s * k; let v = val[q]; if (v === 99) { v = val[q] = solid(x0 + i * cell, lo[1] + j * cell, lo[2] + k * cell); if (twin) val[q + nx - 1 - 2 * i] = v } return v }
-  let room = 1 << 15, at = new Float32Array(room * 3), normal = new Float32Array(room * 3), cells = new Int32Array(room), count = 0, top = 0; const wait = []
+  let room = 1 << 15, at = new Float32Array(room * 3), normal = new Float32Array(room * 3), cells = new Int32Array(room), count = 0, top = 0; const wait = []; let rounds = 0
   { const i = nx >> 1, k = Math.round(nz * .6); let j = ny - 2; while (j > 0 && ask(i, j, k) > 0) j--; made[i + nx * j + s * k] = -2; wait.push(i + nx * j + s * k) }
-  while (wait.length) { const q = wait.pop(), k = q / s | 0, j = (q - k * s) / nx | 0, i = q - k * s - j * nx
+  while (wait.length) { if (++rounds % 500 === 0) yield "cut"; const q = wait.pop(), k = q / s | 0, j = (q - k * s) / nx | 0, i = q - k * s - j * nx
     const a = ask(i, j, k), b = ask(i + 1, j, k), c = ask(i, j + 1, k), d = ask(i + 1, j + 1, k), e = ask(i, j, k + 1), f = ask(i + 1, j, k + 1), g = ask(i, j + 1, k + 1), h = ask(i + 1, j + 1, k + 1)
     const A = a < 0, B = b < 0, C = c < 0, D = d < 0, E = e < 0, F = f < 0, G = g < 0, I = h < 0; let x = 0, y = 0, z = 0, n = 0, t
     if (A !== B) { x += a / (a - b); n++ } if (C !== D) { x += c / (c - d); y++; n++ } if (E !== F) { x += e / (e - f); z++; n++ } if (G !== I) { x += g / (g - h); y++; z++; n++ }
@@ -64,38 +64,38 @@ function cut(solid, lo, hi, cell, twin) {
     const go = (t, free) => { if (free && made[t] === -1) { made[t] = -2; wait.push(t) } }
     if (A !== C || C !== E || E !== G) go(q - 1, i > 0); if (B !== D || D !== F || F !== I) go(q + 1, i < nx - 2); if (A !== B || B !== E || E !== F) go(q - nx, j > 0); if (C !== D || D !== G || G !== I) go(q + nx, j < ny - 2); if (A !== B || B !== C || C !== D) go(q - s, k > 0); if (E !== F || F !== G || G !== I) go(q + s, k < nz - 2) }
   const to = new Uint32Array(count * 9), turn = [1, nx, s]; let m = 0
-  for (let c = 0; c < count; c++) { const q = cells[c], inside = val[q] < 0; for (let d = 0; d < 3; d++) { if (inside === val[q + turn[d]] < 0) continue; const u = turn[(d + 1) % 3], v = turn[(d + 2) % 3]; if (q < u + v) continue; const B = made[q - u], C = made[q - u - v], D = made[q - v]; if (B < 0 || C < 0 || D < 0) continue; if (m + 6 > to.length) break; to[m] = c; to[m + 3] = c; to[m + (inside ? 1 : 2)] = B; to[m + (inside ? 2 : 1)] = C; to[m + (inside ? 4 : 5)] = C; to[m + (inside ? 5 : 4)] = D; m += 6 } }
+  for (let c = 0; c < count; c++) { if (c % 8000 === 0) yield "corners"; const q = cells[c], inside = val[q] < 0; for (let d = 0; d < 3; d++) { if (inside === val[q + turn[d]] < 0) continue; const u = turn[(d + 1) % 3], v = turn[(d + 2) % 3]; if (q < u + v) continue; const B = made[q - u], C = made[q - u - v], D = made[q - v]; if (B < 0 || C < 0 || D < 0) continue; if (m + 6 > to.length) break; to[m] = c; to[m + 3] = c; to[m + (inside ? 1 : 2)] = B; to[m + (inside ? 2 : 1)] = C; to[m + (inside ? 4 : 5)] = C; to[m + (inside ? 5 : 4)] = D; m += 6 } }
   return {at: at.slice(0, count * 3), normal: normal.slice(0, count * 3), to: to.slice(0, m)}
 }
 
 /** A block of distances to ask quickly: every second point is measured, the points between them only near the skin; elsewhere the middle of the neighbours is good enough. */
-function block(solid, lo, hi, g) {
+function* block(solid, lo, hi, g) {
   const n = lo.map((a, i) => Math.ceil((hi[i] - a) / g / 2) * 2 + 1), nx = n[0], ny = n[1], nz = n[2], s = nx * ny, D = new Float32Array(s * nz), near = g * 1.6
-  const ask = (i, j, k) => solid(lo[0] + i * g, lo[1] + j * g, lo[2] + k * g)
-  for (let k = 0; k < nz; k += 2) for (let j = 0; j < ny; j += 2) for (let i = 0; i < nx; i += 2) D[i + nx * j + s * k] = ask(i, j, k)
-  const fill = (i, j, k, o) => { const q = i + nx * j + s * k, v = (D[q - o] + D[q + o]) / 2; D[q] = Math.abs(v) < near ? ask(i, j, k) : v }
-  for (let k = 0; k < nz; k += 2) for (let j = 0; j < ny; j += 2) for (let i = 1; i < nx; i += 2) fill(i, j, k, 1)
-  for (let k = 0; k < nz; k += 2) for (let j = 1; j < ny; j += 2) for (let i = 0; i < nx; i++) fill(i, j, k, nx)
-  for (let k = 1; k < nz; k += 2) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) fill(i, j, k, s)
+  let asked = 0; const ask = (i, j, k) => solid(lo[0] + i * g, lo[1] + j * g, lo[2] + k * g)
+  for (let k = 0; k < nz; k += 2) for (let j = 0; j < ny; j += 2) for (let i = 0; i < nx; i += 2) { D[i + nx * j + s * k] = ask(i, j, k); if (++asked % 1000 === 0) yield "block" }
+  let filled = 0; const fill = (i, j, k, o) => { filled++; const q = i + nx * j + s * k, v = (D[q - o] + D[q + o]) / 2; D[q] = Math.abs(v) < near ? ask(i, j, k) : v }
+  for (let k = 0; k < nz; k += 2) for (let j = 0; j < ny; j += 2) { for (let i = 1; i < nx; i += 2) fill(i, j, k, 1); if (filled > 900) { filled = 0; yield "fill" } }
+  for (let k = 0; k < nz; k += 2) for (let j = 1; j < ny; j += 2) { for (let i = 0; i < nx; i++) fill(i, j, k, nx); if (filled > 900) { filled = 0; yield "fill" } }
+  for (let k = 1; k < nz; k += 2) for (let j = 0; j < ny; j++) { for (let i = 0; i < nx; i++) fill(i, j, k, s); if (filled > 900) { filled = 0; yield "fill" } }
   return (x, y, z, none) => { x = (x - lo[0]) / g; y = (y - lo[1]) / g; z = (z - lo[2]) / g; if (x < 0 || y < 0 || z < 0 || x >= nx - 1 || y >= ny - 1 || z >= nz - 1) return none; const i = x | 0, j = y | 0, k = z | 0, q = i + nx * j + s * k, a = x - i, b = y - j, c = z - k
     return mix(mix(mix(D[q], D[q + 1], a), mix(D[q + nx], D[q + nx + 1], a), b), mix(mix(D[q + s], D[q + s + 1], a), mix(D[q + s + nx], D[q + s + nx + 1], a), b), c) }
 }
 
 /** Where light comes from: the valley left, the valley right (the many lanterns), the moon behind. */
 export const LIGHTS = [[-.56, -.16, .81], [.78, -.24, .58], [-.56, .62, -.55]]
-export function figure(THREE, random) {
+export function* figure(THREE, random) {
   // distances for shade: one coarse block for everything, a finer one round the face and one round the hands
-  const far = block((x, y, z) => { let d = body(x, y, z); if (H(x, y - 8, z - .2) - 2.9 < d) d = Math.min(d, head(x, y, z)); if (H(x, y - 2.9, z - 3.1) - 1.9 < d) d = Math.min(d, hands(x, y, z)); return d }, [-6, -1, -4], [6, 11.5, 6], .28)
-  const part = (solid, a, b, cell, g, face) => { const m = cut(solid, a, b, cell, face), bake = new Float32Array(m.at.length / 3 * 4), G = new THREE.BufferGeometry(), close = g ? block(solid, a, b, g) : far
-    for (let i = 0, o = 0; i < m.at.length; i += 3, o += 4) { const p = m.normal[i], q = m.normal[i + 1], r = m.normal[i + 2], x = m.at[i] + p * .12, y = m.at[i + 1] + q * .12, z = m.at[i + 2] + r * .12
+  const far = yield* block((x, y, z) => { let d = body(x, y, z); if (H(x, y - 8, z - .2) - 2.9 < d) d = Math.min(d, head(x, y, z)); if (H(x, y - 2.9, z - 3.1) - 1.9 < d) d = Math.min(d, hands(x, y, z)); return d }, [-6, -1, -4], [6, 11.5, 6], .28)
+  const part = function* (solid, a, b, cell, g, face) { const m = yield* cut(solid, a, b, cell, face), bake = new Float32Array(m.at.length / 3 * 4), G = new THREE.BufferGeometry(), close = g ? yield* block(solid, a, b, g) : far
+    for (let i = 0, o = 0; i < m.at.length; i += 3, o += 4) { if (i % 1200 === 1197) yield "light"; const p = m.normal[i], q = m.normal[i + 1], r = m.normal[i + 2], x = m.at[i] + p * .12, y = m.at[i + 1] + q * .12, z = m.at[i + 2] + r * .12
       if (r < -.45 && (!face || q * .9 + r * .43 < -.35)) continue // a back that nobody sees, lifted or bowed
       const gap = (h, w, near) => w * Math.max(0, h * .92 - Math.max(0, near ? close(x + p * h, y + q * h, z + r * h, 2) : far(x + p * h, y + q * h, z + r * h, 2) - .06))
       bake[o] = sat(1 - gap(.12, .9, true) - gap(.3, .7, face) - gap(.65, .45) - gap(1.3, .28))
       for (let l = 0; l < 3; l++) { const u = LIGHTS[l][0], v = LIGHTS[l][1], w = LIGHTS[l][2]; if (!face && p * u + q * v + r * w < -.4) continue /* it looks away from this light */; let s = 1, t = .22; for (let c = 0; c < 9 && t < 5; c++) { const X = x + u * t, Y = y + v * t, Z = z + w * t; let d = far(X, Y, Z, 2); if (face && t < 1) d = Math.min(d + .1, close(X, Y, Z, 2)); s = Math.min(s, .5 + .5 * d / (.30 * t)); if (s < .02 || d > 1.9) break; t += Math.max(.16, d) } bake[o + 1 + l] = face ? .38 + .62 * sat(s) : sat(s) } }
     G.setAttribute("position", new THREE.BufferAttribute(m.at, 3)); G.setAttribute("normal", new THREE.BufferAttribute(m.normal, 3)); G.setAttribute("bake", new THREE.BufferAttribute(bake, 4)); G.setIndex(new THREE.BufferAttribute(m.to, 1)); return G }
-  const out = {body: part(body, [-4.9, -.1, -1.25], [4.9, 8.6, 4.1], .115, 0), head: part(head, [-2.1, 5.9, -2.3], [2.1, 10.5, 2.3], .054, .12, true), hands: part(hands, [-1.8, 2.2, 1.7], [1.8, 3.5, 4.5], .040, .10)}
+  const out = {body: yield* part(body, [-4.9, -.1, -1.25], [4.9, 8.6, 4.1], .115, 0), head: yield* part(head, [-2.1, 5.9, -2.3], [2.1, 10.5, 2.3], .054, .12, true), hands: yield* part(hands, [-1.8, 2.2, 1.7], [1.8, 3.5, 4.5], .040, .10)}
   // small pines, where the rock is flat enough and open: on the shoulders, the arms, the knees, and some on the summit.  root: place and height
-  const root = [], grow = (G, n, head, crown) => { const P = G.attributes.position.array, N = G.attributes.normal.array, B = G.attributes.bake.array, c = P.length / 3; for (let t = 0; t < n * 60 && n > 0; t++) { const i = random() * c | 0, x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2], clump = Math.sin(x * 2.3 + z * 1.7 + 1) + Math.sin(z * 3.1 - x * 1.3 + y * 2); if (N[i * 3 + 1] < (head ? .1 : .3) || B[i * 4] < .5 || clump < (head ? -.6 : .1) || Math.abs(x) < 1.7 && !head || y < 1.2 || head && z > .2 || H(x, z - 3) < 1.15 || crown && (Math.abs(x) > .8 || z > -.35)) continue; root.push(x, y - .03, z, (.20 + .26 * random() * random()) * (head ? .8 : 1) * (head ? -1 : 1)); n-- } }
+  yield "light"; const root = [], grow = (G, n, head, crown) => { const P = G.attributes.position.array, N = G.attributes.normal.array, B = G.attributes.bake.array, c = P.length / 3; for (let t = 0; t < n * 60 && n > 0; t++) { const i = random() * c | 0, x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2], clump = Math.sin(x * 2.3 + z * 1.7 + 1) + Math.sin(z * 3.1 - x * 1.3 + y * 2); if (N[i * 3 + 1] < (head ? .1 : .3) || B[i * 4] < .5 || clump < (head ? -.6 : .1) || Math.abs(x) < 1.7 && !head || y < 1.2 || head && z > .2 || H(x, z - 3) < 1.15 || crown && (Math.abs(x) > .8 || z > -.35)) continue; root.push(x, y - .03, z, (.20 + .26 * random() * random()) * (head ? .8 : 1) * (head ? -1 : 1)); n-- } }
   grow(out.body, 480, false); grow(out.head, 118, true); grow(out.head, 16, true, true) /* some always on the crown: bowed, it is the summit */; out.roots = new Float32Array(root)
   const p = [], ix = []; for (let c = 0; c < 3; c++) { const y = .08 + c * .27, r = .30 - .075 * c, o = p.length / 3; p.push(0, y + .46 - .04 * c, 0); for (let i = 0; i < 5; i++) { const w = i / 5 * 6.2832 + c; p.push(Math.sin(w) * r, y, Math.cos(w) * r) } for (let i = 0; i < 5; i++) ix.push(o, o + 1 + i, o + 1 + (i + 1) % 5) } out.pine = {at: p, ix}
   return out

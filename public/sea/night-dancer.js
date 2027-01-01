@@ -15,10 +15,10 @@ const ARM = {
 // What the two arms do in the verse, one after the other; the right one leads.
 const RIGHT = [ARM.low, ARM.front, ARM.high, ARM.reach, ARM.side, ARM.front, ARM.side, ARM.wing], LEFT = [ARM.low, ARM.front, ARM.side, ARM.side, ARM.wing, ARM.front, ARM.high, ARM.side]
 
-function net(THREE, across, round) { // s across, j round
+function* net(THREE, across, round) { // s across, j round
   const pos = new Float32Array((across + 1) * (round + 1) * 3), ix = []
   for (let i = 0, k = 0; i <= across; i++) for (let j = 0; j <= round; j++, k += 3) { pos[k] = i / across; pos[k + 1] = j / round }
-  for (let i = 0; i < across; i++) for (let j = 0; j < round; j++) { const a = i * (round + 1) + j, b = a + round + 1; ix.push(a, a + 1, b, b, a + 1, b + 1) }
+  yield; for (let i = 0; i < across; i++) for (let j = 0; j < round; j++) { if (!j && i % 30 === 29) yield; const a = i * (round + 1) + j, b = a + round + 1; ix.push(a, a + 1, b, b, a + 1, b + 1) }
   return {pos, ix}
 }
 function tubes(rows, round) {
@@ -29,7 +29,7 @@ function tubes(rows, round) {
   return {pos: new Float32Array(pos), ix}
 }
 
-export function create({THREE, random, width, height}) {
+export function* create({THREE, random, width, height}) {
   const scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(46, width / height, .3, 2000), kept = [], v3 = n => Array.from({length: n}, () => new THREE.Vector3())
   const tube = v3(32), body = v3(4), armA = v3(4), armB = v3(4)
   const u = Object.fromEntries(Object.entries({uPhase: 0, uAfter: 0, uThere: 0, uHaze: 62, uHem: 2, uWave: 0, uSkirtR: 2, uSkirt: 2, uHemH: .2, uHemY: .2, uFly: 0, uWind: 0, uFar: 0, uGlow: 0, uStill: 0, uTall: height}).map(([k, value]) => [k, {value}]))
@@ -37,23 +37,23 @@ export function create({THREE, random, width, height}) {
   const add = (geo, vertexShader, fragmentShader, more = {}, Kind = THREE.Mesh) => { const mat = new THREE.ShaderMaterial({uniforms: u, vertexShader, fragmentShader, ...more}), it = new Kind(geo, mat); it.frustumCulled = false; scene.add(it); kept.push(geo, mat); return it }
   const shape = ({pos, ix}, Kind = THREE.BufferGeometry) => { const g = new Kind(); g.setAttribute("position", new THREE.BufferAttribute(pos, 3)); g.setIndex(ix); return g }
 
-  add(new THREE.SphereGeometry(10, 24, 16), SKY_VERT, SKY_FRAG, {side: THREE.BackSide, depthWrite: false}).renderOrder = 9
+  yield; add(new THREE.SphereGeometry(10, 24, 16), SKY_VERT, SKY_FRAG, {side: THREE.BackSide, depthWrite: false}).renderOrder = 9
   const ground = add(new THREE.CircleGeometry(900, 48).rotateX(-Math.PI / 2), GROUND_VERT, GROUND_FRAG); ground.renderOrder = 5
-  add(shape(net(THREE, 170, FOLDS * 24)), CLOTH_VERT, CLOTH_FRAG, {side: THREE.DoubleSide}).renderOrder = 2
-  add(shape(tubes(18, 12)), BODY_VERT, BODY_FRAG, {side: THREE.DoubleSide}).renderOrder = 1
+  yield; add(shape(yield* net(THREE, 170, FOLDS * 24)), CLOTH_VERT, CLOTH_FRAG, {side: THREE.DoubleSide}).renderOrder = 2
+  yield; add(shape(tubes(18, 12)), BODY_VERT, BODY_FRAG, {side: THREE.DoubleSide}).renderOrder = 1
 
   // The others: place, size, how they stand turned, and how much later they let go.
   const at = [[-45, -88, 1.7, 1.1, .0], [-24, -138, 2.1, 2.3, .4], [-70, -182, 2.6, .4, .8], [-52, -256, 3.2, 3.0, 1.1], [62, -122, 1.9, 4.1, .4], [-136, -66, 1.8, 5.2, .8], [52, -226, 2.6, 1.9, 1.1], [-170, -214, 3.0, 3.7, 1.5]]
-  const place = new THREE.InstancedBufferAttribute(new Float32Array(at.flatMap(a => a.slice(0, 4))), 4), late = new THREE.InstancedBufferAttribute(new Float32Array(at.map(a => a[4])), 1)
+  yield; const place = new THREE.InstancedBufferAttribute(new Float32Array(at.flatMap(a => a.slice(0, 4))), 4), late = new THREE.InstancedBufferAttribute(new Float32Array(at.map(a => a[4])), 1)
   const far = (made, vs, fs, order) => { const g = shape(made, THREE.InstancedBufferGeometry); g.instanceCount = at.length; g.setAttribute("aPlace", place); g.setAttribute("aLate", late); const m = add(g, vs, fs, {side: THREE.DoubleSide, defines: {FAR: 1}}); m.renderOrder = order; return m }
-  const others = [far(net(THREE, 44, FOLDS * 10), CLOTH_VERT, CLOTH_FRAG, 4), far(tubes(8, 6), BODY_VERT, BODY_FRAG, 3)]
+  const others = [far(yield* net(THREE, 44, FOLDS * 10), CLOTH_VERT, CLOTH_FRAG, 4)]; yield; others.push(far(tubes(8, 6), BODY_VERT, BODY_FRAG, 3))
 
-  const grains = 4200, seeds = new Float32Array(grains * 4); for (let i = 0; i < seeds.length; i++) seeds[i] = random()
-  const sandGeo = new THREE.BufferGeometry(); sandGeo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(grains * 3), 3)); sandGeo.setAttribute("aSeed", new THREE.BufferAttribute(seeds, 4))
+  yield; const grains = 4200, seeds = new Float32Array(grains * 4); for (let i = 0; i < seeds.length; i++) seeds[i] = random()
+  yield; const sandGeo = new THREE.BufferGeometry(); sandGeo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(grains * 3), 3)); sandGeo.setAttribute("aSeed", new THREE.BufferAttribute(seeds, 4))
   const sand = add(sandGeo, SAND_VERT, SAND_FRAG, {transparent: true, depthWrite: false, blending: THREE.AdditiveBlending}, THREE.Points); sand.renderOrder = 10
 
   // Everything that moves follows its goal as a weight on a spring does, so nothing ever starts or stops at once.
-  const springs = [], spring = (x, w, damp = 1) => { const s = {x, v: 0, w, damp, to: x}; springs.push(s); return s }
+  yield; const springs = [], spring = (x, w, damp = 1) => { const s = {x, v: 0, w, damp, to: x}; springs.push(s); return s }
   const low = spring(.15, 2.5), build = spring(0, 1.6), gather = spring(0, 2.6), quiet = spring(1, .8), open = spring(.2, 1.5, .8), fly = spring(0, 1.3), lift = spring(0, 4.5, .5), near = spring(0, .30), rise = spring(0, 1.25), rest = spring(0, 1.45), gait = spring(.25, 1.1), cloth = spring(.25, 1.0), wind = spring(0, 1.1), grow = spring(0, 5), lean = spring(0, 1.5), look = spring(0, .8)
   const arm = [RIGHT, LEFT].map(list => list[0].map((x, i) => spring(x, 2.5 - .12 * i, .9))) // the shoulder first, the fingers last
   const head = [spring(0, 1.7), spring(0, 1.7), spring(0, 1.7)], twist = new Float32Array(10), heave = new Float32Array(10)

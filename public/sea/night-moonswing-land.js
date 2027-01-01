@@ -1,6 +1,7 @@
 // The land under the moon swing: one rolling hill of combed grass, three bare trees, a fence and
 // a small house. The moon is its only light, so every shadow points away from the place under the
 // moon and turns when the moon swings. The shadows are drawn first into a small picture of the ground.
+import {Numbers} from "./night-pieces.js"
 export const LAND = `
 float land(vec2 p){
  float top=-64.+5.*sin(p.x*.05+.6),d=p.y-top,w=d>0.?25.:15.;
@@ -58,48 +59,48 @@ void main(){vec2 to=normalize((uLight-vP).xy*vec2(1.,1.)); float toward=dot(vDir
 const WOOD_SHADE = PIECE + LAND + CAST + `void main(){vec3 A=aA.xyz,B=aB.xyz,a=fall(A),b=fall(B),P=mix(a,b,aC.x); vec2 t=b.xz-a.xz; if(dot(t,t)<1e-4)t=vec2(1.,0.); t=normalize(t); float r=max(mix(aA.w,aB.w,aC.x)*1.25,.075); P.xz+=vec2(-t.y,t.x)*aC.y*r; gl_Position=vec4(mapOf(P.xz),0.,1.);}`
 const CHILD_FALL = LAND + CAST.replaceAll("uLight.y-P.y", "uLight.y+34.-P.y").replace("(P-uLight)", "(P-uLight-vec3(0.,34.,0.))") + `uniform vec3 uPlace; uniform float uRoll,uPlane,uSize,uEye; varying vec2 vP; void main(){vP=position.xy*1.9+vec2(0.,.75); vec2 p=vP*uSize; float c=cos(uRoll),s=sin(uRoll); p=vec2(c*p.x-s*p.y,s*p.x+c*p.y)+uPlace.xy; gl_Position=vec4(mapOf(fall(vec3(p.x,p.y+uEye,uPlane)).xz),0.,1.);}`
 
-export function createLand({THREE, scene, u, random, detail, childShade}) {
-  const made = [], keep = x => (made.push(x), x)
+export function* createLand({THREE, scene, u, random, detail, childShade, kept = []}) {
+  const made = [], keep = x => (made.push(x), kept.push(x), x)
   const mat = (vertexShader, fragmentShader, more) => keep(new THREE.ShaderMaterial({uniforms: u, vertexShader, fragmentShader, toneMapped: false, ...more}))
   const mesh = (g, m, to = scene, order = 0) => { const x = new THREE.Mesh(g, m); x.frustumCulled = false; x.renderOrder = order; to.add(x); return x }
   // the ground
-  const nx = Math.round(110 * Math.sqrt(detail)), nz = Math.round(170 * Math.sqrt(detail)), v = [], ix = []
-  for (let j = 0; j <= nz; j++) { const z = -5 - 255 * Math.pow(j / nz, 1.35), span = 10 - z * .95; for (let i = 0; i <= nx; i++) v.push((i / nx * 2 - 1) * span, 0, z) }
-  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const a = j * (nx + 1) + i, b = a + nx + 1; ix.push(a, a + 1, b, a + 1, b + 1, b) }
-  const ground = keep(new THREE.BufferGeometry()); ground.setAttribute("position", new THREE.Float32BufferAttribute(v, 3)); ground.setIndex(ix)
+  const nx = Math.round(110 * Math.sqrt(detail)), nz = Math.round(170 * Math.sqrt(detail)), v = new Numbers(), ix = new Numbers()
+  for (let j = 0; j <= nz; j++) { const z = -5 - 255 * Math.pow(j / nz, 1.35), span = 10 - z * .95; for (let i = 0; i <= nx; i++) v.push((i / nx * 2 - 1) * span, 0, z); if (j % 8 === 7) yield "ground" }
+  for (let j = 0; j < nz; j++) { for (let i = 0; i < nx; i++) { const a = j * (nx + 1) + i, b = a + nx + 1; ix.push(a, a + 1, b, a + 1, b + 1, b) } if (j % 8 === 7) yield "ground" }
+  const ground = keep(new THREE.BufferGeometry()); ground.setAttribute("position", new THREE.BufferAttribute(yield* v.array(), 3)); yield "ground"; ground.setIndex(new THREE.BufferAttribute(yield* ix.array(v.length > 196605 ? Uint32Array : Uint16Array), 1)); yield "ground"
   mesh(ground, mat(LAND + `varying vec3 vW,vN; void main(){vec3 p=position; p.y=land(p.xz); float e=.35; vN=normalize(vec3(land(p.xz-vec2(e,0.))-land(p.xz+vec2(e,0.)),2.*e,land(p.xz-vec2(0.,e))-land(p.xz+vec2(0.,e)))); vW=p; gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`, GROUND, {side: THREE.DoubleSide}), scene, -5)
   // blades, most of them along the crest where they stand against the sky
   const count = Math.round(15000 * detail), root = new Float32Array(count * 4), kind = new Float32Array(count * 3)
-  for (let i = 0; i < count; i++) { const crest = random() < .45, d = crest ? 55 + random() * 13 : 17 + 42 * Math.pow(random(), .75), x = (random() * 2 - 1) * (4 + d * .9) * (random() < .6 ? .34 : 1); root.set([x, -d, random(), (.30 + .55 * random()) * (.45 + .55 * smooth(15, 55, d)) * (random() < .06 ? 1.6 : 1)], i * 4); kind.set([random() * 2 - 1, random() * 2 - 1, random()], i * 3) }
+  for (let i = 0; i < count; i++) { const crest = random() < .45, d = crest ? 55 + random() * 13 : 17 + 42 * Math.pow(random(), .75), x = (random() * 2 - 1) * (4 + d * .9) * (random() < .6 ? .34 : 1); root.set([x, -d, random(), (.30 + .55 * random()) * (.45 + .55 * smooth(15, 55, d)) * (random() < .06 ? 1.6 : 1)], i * 4); kind.set([random() * 2 - 1, random() * 2 - 1, random()], i * 3); if (i % 512 === 511) yield "blades" }
   const blades = keep(new THREE.InstancedBufferGeometry()); blades.setAttribute("position", new THREE.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, -.8, .55, 0, .8, .55, 0, 0, 1, 0], 3)); blades.setIndex([0, 1, 2, 1, 3, 2, 2, 3, 4])
   blades.setAttribute("aRoot", new THREE.InstancedBufferAttribute(root, 4)); blades.setAttribute("aKind", new THREE.InstancedBufferAttribute(kind, 3)); blades.instanceCount = count
-  mesh(blades, mat(BLADE_VERT, `varying vec3 vC; varying float vU; void main(){gl_FragColor=vec4(vC,1.);}`, {side: THREE.DoubleSide}), scene, -4)
+  mesh(blades, mat(BLADE_VERT, `varying vec3 vC; varying float vU; void main(){gl_FragColor=vec4(vC,1.);}`, {side: THREE.DoubleSide}), scene, -4); yield "blades"
   // straight pieces
-  const A = [], B = [], C = [], id = []
+  const A = new Numbers(), B = new Numbers(), C = new Numbers(), id = new Numbers(); let grown = 0
   const piece = (a, b, ra, rb, sway = 0) => { const k = A.length / 4; for (const [e, s] of [[0, -1], [0, 1], [1, -1], [1, 1]]) { A.push(...a, ra); B.push(...b, rb); C.push(e, s, sway) } id.push(k, k + 1, k + 2, k + 1, k + 3, k + 2) }
-  const tree = (x, z, tall, lean) => {
-    const grow = (p, d, len, r, depth) => { // each limb bends in three pieces, then divides
-      let at = p, dir = d
-      for (let i = 0; i < 3; i++) { const to = [0, 1, 2].map(k => at[k] + dir[k] * len / 3); piece(at, to, r * (1 - i * .13), r * (1 - (i + 1) * .13), (6 - depth) * .5); at = to; dir = turn(dir, .16, .05); if (depth < 5 && depth > 0 && i < 2 && random() < .55) grow(at, turn(dir, .95, .10), len * .52, r * .42, depth - 2) }
-      if (depth <= 0) return
-      const n = depth > 4 ? 3 : 2; for (let i = 0; i < n; i++) grow(at, turn(dir, .55, .04 - .05 * (5 - depth), n > 1 ? (i / (n - 1) * 2 - 1) * (.72 - .06 * (5 - depth)) : 0), len * (.58 + .32 * random()), r * .61 * (.72 + .28 * random()), depth - 1)
-    }
+  const tree = function* (x, z, tall, lean) {
     const turn = (d, much, up, side = 0) => { const q = [d[0] + side + (random() * 2 - 1) * much * .8, d[1] + up, d[2] + (random() * 2 - 1) * much * .8], l = Math.hypot(...q); return q.map(c => c / l) }
-    grow([x, landAt(x, z) - .3, z], [lean, 1, 0], tall * .25, tall * .026, 5)
+    const grow = function* (p, d, len, r, depth) { // each limb bends in three pieces, then divides
+      if (++grown % 24 === 0) yield "trees"; let at = p, dir = d
+      for (let i = 0; i < 3; i++) { const to = [0, 1, 2].map(k => at[k] + dir[k] * len / 3); piece(at, to, r * (1 - i * .13), r * (1 - (i + 1) * .13), (6 - depth) * .5); at = to; dir = turn(dir, .16, .05); if (depth < 5 && depth > 0 && i < 2 && random() < .55) yield* grow(at, turn(dir, .95, .10), len * .52, r * .42, depth - 2) }
+      if (depth <= 0) return
+      const n = depth > 4 ? 3 : 2; for (let i = 0; i < n; i++) yield* grow(at, turn(dir, .55, .04 - .05 * (5 - depth), n > 1 ? (i / (n - 1) * 2 - 1) * (.72 - .06 * (5 - depth)) : 0), len * (.58 + .32 * random()), r * .61 * (.72 + .28 * random()), depth - 1)
+    }
+    yield* grow([x, landAt(x, z) - .3, z], [lean, 1, 0], tall * .25, tall * .026, 5)
   }
-  tree(-10.2, -55, 11, .20); tree(11.6, -57, 7.6, -.22); tree(-5.3, -66, 5.2, .12); if (detail) { tree(-27, -60, 9, .1); tree(31, -58, 11, -.1) }
+  yield* tree(-10.2, -55, 11, .20); yield* tree(11.6, -57, 7.6, -.22); yield* tree(-5.3, -66, 5.2, .12); if (detail) { yield* tree(-27, -60, 9, .1); yield* tree(31, -58, 11, -.1) } yield "trees"
   // a fence that climbs the hill to the house
-  let last = null; for (let i = 0; i < 34; i++) { const s = i / 33, x = -27 + s * 33.5, z = -35 - 25 * Math.pow(s, 1.1) + 1.2 * Math.sin(s * 8), y = landAt(x, z), tilt = (random() - .5) * .16, top = [x + tilt, y + 1.15 + random() * .15, z]; piece([x, y - .2, z], top, .06, .05); const wire = [[x + tilt * .8, y + .98, z], [x + tilt * .4, y + .55, z]]; if (last) wire.forEach((w, k) => piece(last[k], w, .028, .028)); last = wire }
+  let last = null; for (let i = 0; i < 34; i++) { const s = i / 33, x = -27 + s * 33.5, z = -35 - 25 * Math.pow(s, 1.1) + 1.2 * Math.sin(s * 8), y = landAt(x, z), tilt = (random() - .5) * .16, top = [x + tilt, y + 1.15 + random() * .15, z]; piece([x, y - .2, z], top, .06, .05); const wire = [[x + tilt * .8, y + .98, z], [x + tilt * .4, y + .55, z]]; if (last) for (let k = 0; k < wire.length; k++) piece(last[k], wire[k], .028, .028); last = wire; if (i % 8 === 7) yield "fence" }
   const hx = 7.4, hz = -62.5, hy = landAt(hx, hz) - .2; piece([hx, hy, hz], [hx, hy + 2.5, hz], 1.75, 1.75); piece([hx, hy + 2.35, hz], [hx, hy + 4.1, hz], 2.15, .25); piece([hx + .95, hy + 2.5, hz], [hx + .95, hy + 4.3, hz], .2, .2)
   // tall tufts here and there: each has its own long shadow
-  for (let i = 0; i < 34; i++) { const d = 42 + 20 * random(), x = (random() * 2 - 1) * (2 + d * (i < 60 ? .24 : .8)), y = landAt(x, -d); for (let k = 0; k < 4; k++) { const a = (k - 1.5) * .20 + (random() - .5) * .12, h = .5 + random() * .5; piece([x + a * .3, y - .1, -d], [x + a * h + .08, y + h * .6, -d], .028, .022, 3); piece([x + a * h + .08, y + h * .6, -d], [x + a * h * 2.1 + .2, y + h, -d], .022, .008, 5) } }
-  const wood = keep(new THREE.BufferGeometry()); wood.setAttribute("position", new THREE.Float32BufferAttribute(new Float32Array(A.length / 4 * 3), 3)); wood.setAttribute("aA", new THREE.Float32BufferAttribute(A, 4)); wood.setAttribute("aB", new THREE.Float32BufferAttribute(B, 4)); wood.setAttribute("aC", new THREE.Float32BufferAttribute(C, 3)); wood.setIndex(id)
-  mesh(wood, mat(WOOD_VERT, WOOD, {side: THREE.DoubleSide, transparent: true}), scene, -3)
+  for (let i = 0; i < 34; i++) { const d = 42 + 20 * random(), x = (random() * 2 - 1) * (2 + d * (i < 60 ? .24 : .8)), y = landAt(x, -d); for (let k = 0; k < 4; k++) { const a = (k - 1.5) * .20 + (random() - .5) * .12, h = .5 + random() * .5; piece([x + a * .3, y - .1, -d], [x + a * h + .08, y + h * .6, -d], .028, .022, 3); piece([x + a * h + .08, y + h * .6, -d], [x + a * h * 2.1 + .2, y + h, -d], .022, .008, 5) } if (i % 8 === 7) yield "tufts" }
+  const wood = keep(new THREE.BufferGeometry()); wood.setAttribute("position", new THREE.Float32BufferAttribute(new Float32Array(A.length / 4 * 3), 3)); wood.setAttribute("aA", new THREE.BufferAttribute(yield* A.array(), 4)); yield "wood"; wood.setAttribute("aB", new THREE.BufferAttribute(yield* B.array(), 4)); yield "wood"; wood.setAttribute("aC", new THREE.BufferAttribute(yield* C.array(), 3)); yield "wood"; wood.setIndex(new THREE.BufferAttribute(yield* id.array(A.length > 262140 ? Uint32Array : Uint16Array), 1)); yield "wood"
+  mesh(wood, mat(WOOD_VERT, WOOD, {side: THREE.DoubleSide, transparent: true}), scene, -3); yield "wood"
   // the picture of the shadows, seen straight down
   const shade = keep(new THREE.WebGLRenderTarget(768, 768, {depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter})), under = new THREE.Scene()
   const most = {side: THREE.DoubleSide, depthTest: false, depthWrite: false, transparent: true, blending: THREE.CustomBlending, blendEquation: THREE.MaxEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor}
-  mesh(wood, mat(WOOD_SHADE, `void main(){gl_FragColor=vec4(1.);}`, most), under)
-  mesh(keep(new THREE.PlaneGeometry(2, 2, 8, 8)), mat(CHILD_FALL, childShade, most), under)
+  mesh(wood, mat(WOOD_SHADE, `void main(){gl_FragColor=vec4(1.);}`, most), under); yield "shade"
+  mesh(keep(new THREE.PlaneGeometry(2, 2, 8, 8)), mat(CHILD_FALL, childShade, most), under); yield "shade"
   u.uShade.value = shade.texture
   return {shade, under, dispose() { for (const m of made) m.dispose() }}
 }

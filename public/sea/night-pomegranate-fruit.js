@@ -2,30 +2,30 @@
 // run through the vault, and the dusk outside with other fruits hanging like moons.
 import {COMMON, SEGMENTS} from "./night-pomegranate-seeds.js"
 
-export function addRind(THREE, {mat, add, at, edge, R}) {
+export function* addRind(THREE, {mat, add, at, edge, R}) {
   const pos = [], nor = [], info = [], idx = [], ROWS = 26, COLS = 9, T0 = .012, T1 = 2.02
   const p = new THREE.Vector3(), q = new THREE.Vector3()
   const inner = R + 2.4, outer = R + 6.6
-  const face = (seg, kind, rows, cols, place) => {
+  const face = function* (seg, kind, rows, cols, place) {
     const base = pos.length / 3
-    for (let i = 0; i <= rows; i++) for (let j = 0; j <= cols; j++) {
+    for (let i = 0; i <= rows; i++) { for (let j = 0; j <= cols; j++) {
       place(i / rows, j / cols); pos.push(p.x, p.y, p.z); nor.push(q.x, q.y, q.z); info.push(seg, kind, i / rows, j / cols)
-    }
+    } if (i % 8 === 7) yield "rind" }
     for (let i = 0; i < rows; i++) for (let j = 0; j < cols; j++) {
       const a = base + i * (cols + 1) + j, b = a + cols + 1; idx.push(a, b, a + 1, b, b + 1, a + 1)
     }
   }
   const O = at(0, 0, 0, new THREE.Vector3()).clone(), t = new THREE.Vector3()
   const end = (k, w) => T1 - .16 * (.5 + .5 * Math.sin(w * 9 + k * 2.1)) - .1 * Math.sin(w * 23 + k)
-  for (let k = 0; k < SEGMENTS; k++) {
+  for (let k = 0; k < SEGMENTS; k++) { yield "rind"
     const phi = (th, w) => { const a = edge(k, th), b = edge(k + 1, th); return a + (b - a) * w }
     for (const [kind, rad, sign] of [[0, inner, -1], [1, outer, 1]])
-      face(k, kind, ROWS, COLS, (s, w) => { const th = T0 + (end(k, w) - T0) * s; at(th, phi(th, w), rad, p); q.copy(p).sub(O).normalize().multiplyScalar(sign) })
-    for (const w of [0, 1]) face(k, 2, ROWS, 2, (s, h) => {
+      yield* face(k, kind, ROWS, COLS, (s, w) => { const th = T0 + (end(k, w) - T0) * s; at(th, phi(th, w), rad, p); q.copy(p).sub(O).normalize().multiplyScalar(sign) })
+    for (const w of [0, 1]) yield* face(k, 2, ROWS, 2, (s, h) => {
       const th = T0 + (end(k, w) - T0) * s; at(th, phi(th, w), inner + (outer - inner) * h, p)
       at(th, phi(th, w) + .01, R, t); at(th, phi(th, w) - .01, R, q); q.sub(t).normalize(); if (w) q.multiplyScalar(-1)
     })
-    face(k, 2, 2, COLS, (h, w) => { const th = end(k, w); at(th, phi(th, w), inner + (outer - inner) * h, p); at(th + .01, phi(th, w), R, q); at(th - .01, phi(th, w), R, t); q.sub(t).normalize() })
+    yield* face(k, 2, 2, COLS, (h, w) => { const th = end(k, w); at(th, phi(th, w), inner + (outer - inner) * h, p); at(th + .01, phi(th, w), R, q); at(th - .01, phi(th, w), R, t); q.sub(t).normalize() })
   }
   const g = new THREE.BufferGeometry()
   g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3))
@@ -61,9 +61,9 @@ export function addRind(THREE, {mat, add, at, edge, R}) {
 }
 
 // Thin lines of gold: they lie between the seeds, which move apart to show them.
-export function addCracks(THREE, {mat, add, lines, O}) {
+export function* addCracks(THREE, {mat, add, lines, O}) {
   const pos = [], side = [], along = [], idx = [], t = new THREE.Vector3(), r = new THREE.Vector3(), w = new THREE.Vector3()
-  for (const line of lines) {
+  for (const line of lines) { yield "cracks"
     for (let i = 0; i < line.length; i++) {
       const a = line[Math.max(0, i - 1)].p, b = line[Math.min(line.length - 1, i + 1)].p, c = line[i], base = pos.length / 3
       t.copy(b).sub(a).normalize(); r.copy(c.p).sub(O).normalize(); w.crossVectors(t, r).normalize()
@@ -83,7 +83,7 @@ export function addCracks(THREE, {mat, add, lines, O}) {
   {side: THREE.DoubleSide, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending}), 3)
 }
 
-export function addEvening(THREE, {mat, add, scene, resources, fruits, drop}) {
+export function* addEvening(THREE, {mat, add, scene, resources, fruits, drop}) {
   add(new THREE.SphereGeometry(1400, 32, 20), mat(`varying vec3 vDir; void main() { vDir = position;
       gl_Position = projectionMatrix * viewMatrix * vec4(position + cameraPosition, 1.); }`, COMMON + `
     varying vec3 vDir;
@@ -99,7 +99,7 @@ export function addEvening(THREE, {mat, add, scene, resources, fruits, drop}) {
 
   // another fruit: five lobes of rind with a crown of points, a ball of seeds inside
   const pos = [], nor = [], seg = [], idx = [], ROWS = 22, COLS = 8
-  for (let k = 0; k < 5; k++) {
+  for (let k = 0; k < 5; k++) { yield "evening"
     const base = pos.length / 3
     for (let i = 0; i <= ROWS; i++) for (let j = 0; j <= COLS; j++) {
       const s = i / ROWS, w = j / COLS, phi = (k + w) / 5 * Math.PI * 2, tip = 1 - Math.abs(w * 2 - 1)
@@ -114,13 +114,13 @@ export function addEvening(THREE, {mat, add, scene, resources, fruits, drop}) {
   const shell = new THREE.BufferGeometry(); resources.push(shell)
   shell.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); shell.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3))
   shell.setAttribute("aSeg", new THREE.Float32BufferAttribute(seg, 1)); shell.setIndex(idx)
-  const ball = new THREE.IcosahedronGeometry(.80, 2), N = 210; resources.push(ball)
+  yield "evening"; const ball = new THREE.IcosahedronGeometry(.80, 2), N = 210; resources.push(ball)
   const grains = new THREE.InstancedBufferGeometry(), spot = new Float32Array(N * 4); resources.push(grains)
   for (let i = 0; i < N; i++) { const y = 1 - (i + .5) / N * 2, a = i * 2.39996, r = Math.sqrt(1 - y * y); spot.set([Math.cos(a) * r, y, Math.sin(a) * r, (i * .61803) % 1], i * 4) }
   grains.index = drop.index; grains.setAttribute("position", drop.attributes.position); grains.setAttribute("normal", drop.attributes.normal)
   grains.setAttribute("aSpot", new THREE.InstancedBufferAttribute(spot, 4)); grains.instanceCount = N
   const made = []
-  for (const f of fruits) {
+  for (const f of fruits) { yield "evening"
     const extra = {uWide: {value: 0}, uHaze: {value: f.haze}}
     const rind = new THREE.Mesh(shell, mat(COMMON + `attribute float aSeg; uniform float uWide; varying vec3 vNorm, vWorld, vRest;
       void main() { vec3 p = position, n = normal, ax = vec3(-sin(aSeg), 0., cos(aSeg));

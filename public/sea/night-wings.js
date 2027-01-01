@@ -10,7 +10,7 @@ const HILL = [[1.3, .2, 3, 2, .3], [2.4, -3.2, 2.9, 1.8, 1.15], [-2.3, -6.2, 3.0
 // the back from the tail to the beak: y z and thickness; how far away the same place lies as land; and x, for the neck is bent and the head looks aside
 const BACK = [[-.1, 4.2, .05, 15, 0], [0, 3.5, .36, 5.2, 0], [.05, 2.5, .70, 3.9, 0], [.1, 1.3, .92, 2.9, 0], [.15, .2, 1.0, 1.9, 0], [.25, -.9, .92, .8, 0], [.5, -1.8, .64, -.8, -.04], [1.05, -2.45, .37, -3, -.20], [1.8, -2.8, .25, -6, -.36], [2.6, -2.95, .19, -9, -.34], [3.3, -3.1, .17, -13, -.10], [3.72, -3.3, .235, -18, .20], [3.62, -3.5, .15, -24, .62], [3.36, -3.6, .012, -32, 1.10]]
 
-export function create({THREE, random, width, height}) {
+export function* create({THREE, random, width, height}) {
   const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(FOV, width / Math.max(1, height), .1, 300), owned = []
   const u = Object.fromEntries(Object.entries({uHill: HILL.map(h => new THREE.Vector4(h[0], h[1], h[2], h[3])), uHigh: HILL.map(h => h[4]), uSpine: BACK.map(b => new THREE.Vector4(b[4], b[0], b[1], b[2])), uLandZ: BACK.map(b => b[3]), uBone: [V3(), V3(), V3(), V3()], uChord: V3(0, -.8, .6),
     uOpen: 0, uTime: 0, uLift: 0, uFlex: 0, uWalk: .1, uManSize: .34, uStep: 0, uGoing: 1, uEye: V3(), uSun: V3(0, 3, -8), uLit: 0, uPulse: 0, uRay: V3(), uRight: V3(), uUp: V3(), uFlown: 0, uGlowAt: new THREE.Vector2(0, .4), uAspect: 1, uTall: height, uWide: 1, uPowder: 0, uFlock: 0, uFlockAt: V3()}).map(([k, value]) => [k, {value}]))
@@ -18,7 +18,7 @@ export function create({THREE, random, width, height}) {
   const sheet = (nx, ny, fx = x => x, fy = y => y, g = new THREE.BufferGeometry()) => { const at = [], ix = []; for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) at.push(fx(i / nx * 2 - 1), fy(j / ny), 0); for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const p = j * (nx + 1) + i; ix.push(p, p + 1, p + nx + 1, p + 1, p + nx + 2, p + nx + 1) } g.setAttribute("position", new THREE.Float32BufferAttribute(at, 3)); g.setIndex(ix); return g }
 
   // the feathers of both wings, row over row, and the tail
-  const list = [], rows = [[22, .60, 4.3, 0], [17, .62, 2.3, .10], [13, .62, 1.35, .19], [11, .50, .8, .27]]
+  yield; const list = [], rows = [[22, .60, 4.3, 0], [17, .62, 2.3, .10], [13, .62, 1.35, .19], [11, .50, .8, .27]]
   for (const side of [-1, 1]) { const near = HILL[side < 0 ? 2 : 1], far = HILL[side < 0 ? 4 : 3]
     rows.forEach(([n, W, L, up], kind) => { for (let i = 0; i < n; i++) { const s = (i + .5) / n, own = random(), hill = kind < 2 ? far : near, place = kind < 2 ? i + kind * 22 : i + (kind - 2) * 13, of = kind < 2 ? 39 : 24, cols = kind < 2 ? 7 : 6, row = Math.floor(place / cols), col = place % cols + .5 * (row % 2), deep = Math.ceil(of / cols)
       const x = hill[0] + (col / (cols - .5) * 2 - 1) * hill[2] * 1.25 + .1 * (own - .5), z = hill[1] + hill[3] * mix(-.25, 1.35, row / (deep - 1)), w = hill[2] * .28, l = hill[3] * .75
@@ -26,18 +26,18 @@ export function create({THREE, random, width, height}) {
   for (const side of [-1, 1]) for (let i = 0; i < 28; i++) { const s = (i + .5) / 28, own = random(), out = i % 4 === 0 && s > .5 ? 0 : .34 + 1.15 * ((i * 3) % 4 + .5 * (Math.floor(i / 4) % 2)) / 3.5; list.push([side, 6, s, own, side * (1.4 + 1.6 * (i % 4) / 3), -2.4 + 3 * s, .8, 1.3, .36, 1.15, out, .35 + .2 * own]) }
   for (const out of [-.95, .95, -.5, .5, 0]) list.push([1, 6, 1.06, random(), out * 2, .9, .8, 1.3, .36, 1.5 - .3 * Math.abs(out), out, .5])
   for (let i = 0; i < 11; i++) { const s = i / 10, own = random(); list.push([1, 5, s, own, (s - .5) * 5, 3.2 + .5 * own, .5, 1.4, .42, 3.3 - 2.6 * Math.abs(s - .5), .03 * (5 - Math.abs(i - 5)), .2]) }
-  const feathers = sheet(6, 14, x => x, y => 1 - (1 - y) ** 1.5, new THREE.InstancedBufferGeometry()); ["who", "lie", "fly"].forEach((name, k) => feathers.setAttribute(name, new THREE.InstancedBufferAttribute(new Float32Array(list.flatMap(f => f.slice(k * 4, k * 4 + 4))), 4))); feathers.instanceCount = list.length
-  add(feathers, S.FEATHER_VERT, F.FEATHER_FRAG, 1); add(sheet(64, 120), S.BACK_VERT, F.BACK_FRAG, 3.2, true).material.depthWrite = true
-  const quad = new THREE.PlaneGeometry(2, 2); add(quad, F.SKY_VERT, F.SKY_FRAG, 3)
+  yield; const feathers = sheet(6, 14, x => x, y => 1 - (1 - y) ** 1.5, new THREE.InstancedBufferGeometry()); ["who", "lie", "fly"].forEach((name, k) => feathers.setAttribute(name, new THREE.InstancedBufferAttribute(new Float32Array(list.flatMap(f => f.slice(k * 4, k * 4 + 4))), 4))); feathers.instanceCount = list.length
+  add(feathers, S.FEATHER_VERT, F.FEATHER_FRAG, 1); yield; add(sheet(64, 120), S.BACK_VERT, F.BACK_FRAG, 3.2, true).material.depthWrite = true
+  yield; const quad = new THREE.PlaneGeometry(2, 2); add(quad, F.SKY_VERT, F.SKY_FRAG, 3)
   // the way the person goes, in steps of one length (the same bend as in the shader)
   const way = [], placeOf = t => { const k = t * 13, n = Math.min(12, Math.floor(k)), g = .15 * Math.sin(k * 1.45 - 3.15) * (1 - ease(2.6, 5.4, k)) * .8 + .012; return [Math.sign(g) * Math.abs(g) ** 1.6 * 20, mix(BACK[n][3], BACK[n + 1][3], k - n)] }
-  { let t = .1, [x0, z0] = placeOf(t); while (way.length < PRINTS) { way.push(t); let d = 0; while (d < STRIDE) { t += .0002; const [x1, z1] = placeOf(t); d += Math.hypot(x1 - x0, z1 - z0); x0 = x1; z0 = z1 } } }
-  const prints = new THREE.InstancedBufferGeometry(); prints.index = quad.index; prints.setAttribute("position", quad.attributes.position); { const a = new Float32Array(PRINTS * 2); for (let i = 0; i < PRINTS; i++) { a[i * 2] = way[i]; a[i * 2 + 1] = i % 2 ? 1 : -1 } prints.setAttribute("step2", new THREE.InstancedBufferAttribute(a, 2)) } prints.instanceCount = PRINTS
+  yield; { let t = .1, [x0, z0] = placeOf(t); while (way.length < PRINTS) { way.push(t); let d = 0; while (d < STRIDE) { t += .0002; const [x1, z1] = placeOf(t); d += Math.hypot(x1 - x0, z1 - z0); x0 = x1; z0 = z1 } } }
+  yield; const prints = new THREE.InstancedBufferGeometry(); prints.index = quad.index; prints.setAttribute("position", quad.attributes.position); { const a = new Float32Array(PRINTS * 2); for (let i = 0; i < PRINTS; i++) { a[i * 2] = way[i]; a[i * 2 + 1] = i % 2 ? 1 : -1 } prints.setAttribute("step2", new THREE.InstancedBufferAttribute(a, 2)) } prints.instanceCount = PRINTS
   add(prints, S.PRINT_VERT, F.PRINT_FRAG, 4, true); add(quad, S.MAN_VERT, F.MAN_FRAG, 5, true)
 
   const four = (n, size, f) => { const a = new Float32Array(n * size); for (let i = 0; i < n; i++) a.set(f(i), i * size); return a }
-  const flakes = new THREE.BufferGeometry(); flakes.setAttribute("position", new THREE.BufferAttribute(new Float32Array(SNOW * 3), 3)); flakes.setAttribute("what", new THREE.BufferAttribute(four(SNOW, 4, () => [random(), random(), random(), random()]), 4)); add(flakes, S.SNOW_VERT, F.SNOW_FRAG, 7, true, THREE.Points)
-  const small = new THREE.InstancedBufferGeometry(); small.setAttribute("position", new THREE.Float32BufferAttribute([0, 0, .5, 0, 0, -.5, 1, 0, .35, 0, 0, .5, 0, 0, -.5, -1, 0, .35], 3)); small.setAttribute("what", new THREE.InstancedBufferAttribute(four(FLOCK, 3, i => { const n = Math.ceil(i / 2); return [(i % 2 ? 1 : -1) * n * (.9 + .2 * random()), n * (.9 + .2 * random()), random()] }), 3)); small.instanceCount = FLOCK
+  yield; const flakes = new THREE.BufferGeometry(); flakes.setAttribute("position", new THREE.BufferAttribute(new Float32Array(SNOW * 3), 3)); flakes.setAttribute("what", new THREE.BufferAttribute(four(SNOW, 4, () => [random(), random(), random(), random()]), 4)); add(flakes, S.SNOW_VERT, F.SNOW_FRAG, 7, true, THREE.Points)
+  yield; const small = new THREE.InstancedBufferGeometry(); small.setAttribute("position", new THREE.Float32BufferAttribute([0, 0, .5, 0, 0, -.5, 1, 0, .35, 0, 0, .5, 0, 0, -.5, -1, 0, .35], 3)); small.setAttribute("what", new THREE.InstancedBufferAttribute(four(FLOCK, 3, i => { const n = Math.ceil(i / 2); return [(i % 2 ? 1 : -1) * n * (.9 + .2 * random()), n * (.9 + .2 * random()), random()] }), 3)); small.instanceCount = FLOCK
   const flock = add(small, S.FLOCK_VERT, F.FLOCK_FRAG, 3.5, true)
 
   const p = V3(), aim = V3(), side = V3(), up = V3(); let since = -1, home = 0, was = 0, low = 0, level = 0, walk = 9, stroke = 0, going = 1, flown = 0

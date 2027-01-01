@@ -5,20 +5,20 @@ export const about = {name: "ferro", says: "a still black mirror stands up into 
 const sat = x => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0)), smooth = x => { x = sat(x); return x * x * (3 - 2 * x) }
 const WIDE = 10, TALL = 17, EMPTY = {}
 // Places of a sunflower head, turned so that the eye's way in (x = 0, from +z) runs through the widest gap between the spires.
-function places() {
+function* places() {
   const turn = Math.PI * (3 - Math.sqrt(5)), at = []
   for (let i = 0; i < COUNT; i++) at.push({r: WIDE * ((i + .35) / (COUNT - .65)) ** .5, a: i * turn})
   let best = 0, most = -1
-  for (let k = 0; k < 720; k++) { let gap = 9; for (const p of at) { const x = p.r * Math.sin(p.a + k * Math.PI / 360), z = p.r * Math.cos(p.a + k * Math.PI / 360); if (z > 6.3) gap = Math.min(gap, Math.abs(x)) } if (gap > most) { most = gap; best = k * Math.PI / 360 } }
+  for (let k = 0; k < 720; k++) { if (k % 120 === 119) yield; let gap = 9; for (const p of at) { const x = p.r * Math.sin(p.a + k * Math.PI / 360), z = p.r * Math.cos(p.a + k * Math.PI / 360); if (z > 6.3) gap = Math.min(gap, Math.abs(x)) } if (gap > most) { most = gap; best = k * Math.PI / 360 } }
   for (const p of at) { p.x = p.r * Math.sin(p.a + best); p.z = p.r * Math.cos(p.a + best) }
-  for (const p of at) { const near = at.map((o, i) => [Math.hypot(o.x - p.x, o.z - p.z), i]).sort((a, b) => a[0] - b[0]).slice(1, 9); p.near = near.map(n => n[1]); p.reach = .76 * (near[0][0] + near[1][0] + near[2][0] + near[3][0]) / 4 }
+  yield; for (const p of at) { const near = at.map((o, i) => [Math.hypot(o.x - p.x, o.z - p.z), i]).sort((a, b) => a[0] - b[0]).slice(1, 9); p.near = near.map(n => n[1]); p.reach = .76 * (near[0][0] + near[1][0] + near[2][0] + near[3][0]) / 4 }
   return at
 }
-export function create({THREE, seed, width, height}) {
-  const scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(50, width / Math.max(1, height), .1, 3000), held = [], at = places()
-  const u = {uT: {value: 0}, uSun: {value: 0}, uGlow: {value: .7}, uDome: {value: 0}, uSeed: {value: seed % 97}, uSpire: {value: at.map(p => new THREE.Vector4(p.x, p.z, 0, p.reach))}, uRing: {value: Array.from({length: 5}, () => new THREE.Vector4())}}
+export function* create({THREE, seed, width, height}) {
+  const scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(50, width / Math.max(1, height), .1, 3000), held = [], at = yield* places()
+  yield; const u = {uT: {value: 0}, uSun: {value: 0}, uGlow: {value: .7}, uDome: {value: 0}, uSeed: {value: seed % 97}, uSpire: {value: at.map(p => new THREE.Vector4(p.x, p.z, 0, p.reach))}, uRing: {value: Array.from({length: 5}, () => new THREE.Vector4())}}
   const add = (geometry, order, options) => { const material = new THREE.ShaderMaterial({uniforms: u, toneMapped: false, ...options}), mesh = new THREE.Mesh(geometry, material); mesh.frustumCulled = false; mesh.renderOrder = order; scene.add(mesh); held.push(geometry, material); return mesh }
-  add(new THREE.PlaneGeometry(2, 2), 0, {vertexShader: POOL_VS, fragmentShader: POOL_FS, depthTest: false, depthWrite: false})
+  yield; add(new THREE.PlaneGeometry(2, 2), 0, {vertexShader: POOL_VS, fragmentShader: POOL_FS, depthTest: false, depthWrite: false})
   const lamp = add(new THREE.PlaneGeometry(14, 22), 1, {vertexShader: LAMP_VS, fragmentShader: LAMP_FS, transparent: true, depthTest: false, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor}); lamp.position.set(-21, 0, -150); lamp.scale.setScalar(1.35)
   // A round patch: unit direction and the way out, closer together at the tip
   const patch = (around, out, bend) => { const g = new THREE.InstancedBufferGeometry(), v = [], f = []
@@ -30,10 +30,10 @@ export function create({THREE, seed, width, height}) {
     put("aId", 1, order); put("aNearA", 4, order.flatMap(i => at[i].near.slice(0, 4))); put("aNearB", 4, order.flatMap(i => at[i].near.slice(4, 8))); g.instanceCount = COUNT; return g }
   const skirt = () => { const g = patch(72, 16, .8); g.instanceCount = 1; return g }
   const look = flip => ({vertexShader: SKIN_VS(flip), fragmentShader: SKIN_FS(flip), transparent: true, side: THREE.DoubleSide})
-  add(skirt(), 2, {...look(true), defines: {SKIRT: 1}}); add(spires(16, 10), 3, look(true))
-  add(skirt(), 4, {...look(false), defines: {SKIRT: 1}}); add(spires(30, 16), 5, look(false))
+  yield; add(skirt(), 2, {...look(true), defines: {SKIRT: 1}}); yield; add(spires(16, 10), 3, look(true))
+  yield; add(skirt(), 4, {...look(false), defines: {SKIRT: 1}}); yield; add(spires(30, 16), 5, look(false))
 
-  const size = new Float32Array(COUNT), speed = new Float32Array(COUNT), beats = new Float32Array(256) // the low notes of the last seconds, sixty a second
+  yield; const size = new Float32Array(COUNT), speed = new Float32Array(COUNT), beats = new Float32Array(256) // the low notes of the last seconds, sixty a second
   let time = 0, mark = 0, age = -1, dome = 0, points = 0, low = 0, thump = 0, sun = 0, glow = .7, rest = 0, pull = 0, lastRing = 9, ring = 0, calm = false
   const toward = (a, b, rate, dt) => a + (b - a) * (1 - Math.exp(-rate * dt))
   const throwRing = (from, strength) => { const r = u.uRing.value[ring]; ring = (ring + 1) % 5; r.set(from, strength, strength, 0); lastRing = 0 }
