@@ -14,17 +14,15 @@ const turn = (x, y, a) => [x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + 
 export function stone(a, r) { const x = Math.sin(a) * r, y = Math.cos(a) * r, [x2, y2] = turn(x, y, SIXTH / 2), [x3, y3] = turn(x, y, SIXTH), [x4, y4] = turn(x, y, -SIXTH / 2)
   return Math.min(shape[0](x, y), shape[1](x, y), shape[2](x, y), shape[1](x3, y3), shape[2](x3, y3), shape[3](x2, y2), shape[3](x4, y4), disc(x, y, BEAD.r, BEAD.big)) }
 
-/** The pieces of one pane: [how far the lead is, the piece's own tone, its colour: 0 blue, .5 ruby, 1 gold] */
+/** The pieces of one pane: [how far the lead is, the piece's own tone, its colour: 0 blue, .5 ruby, 1 gold]. A dark border of short pieces round a clear field, in which a few bows follow the heart */
+const JOINTS = [[], [-2.5, -1.35, -.5, .55, 1.3, 2.45], [-2.62, -2.0, -1.3, -.62, -.1, .5, 1.22, 1.9, 2.58], [-2.5, -1.2, .1, 1.3, 2.4]], BORDER = [0, .016, .033, .024], MIDDLE = [0, .30, .635, .868], BOWS = [[], [.315], [.545, .665], []]
 function pieces(kind, x, y) {
-  let lead = 1, id = 0, colour = 0; const line = d => { lead = Math.min(lead, Math.abs(d)) }
+  let lead = 1, n = 0; const line = d => { lead = Math.min(lead, Math.abs(d)) }, chance = k => { const t = Math.sin(k * 12.9898 + kind * 7.7) * 43758.5453; return t - Math.floor(t) }
   const fan = (q, m, bounds) => { const f = Math.atan2(x, q); let n = 0; for (const b of bounds) { if (f > b) n++; if (Math.cos(f - b) > 0) line(m * Math.sin(f - b)) } return n }
-  if (kind === 2) { const q = y - TEAR.r, m = Math.hypot(x, q), c = y + .45 * Math.abs(x) - .015 * Math.sin(x * 30)
-    if (m < .070) { line(m - .070); if (m < .027) { id = 3; colour = .5 } else id = 1 + fan(q, m, [-1.9, .2, 2.3]) * 6; line(m - .027) }
-    else { line(m - .070); if (c < .592) { line((c - .592) * .9); line((c - .532) * .9); id = c < .532 ? 21 : x < 0 ? 23 : 27; if (c > .532) line(x + .004) } else { line((c - .592) * .9); id = 31 + fan(q, m, [-2.05, -1.28, -.45, .40, 1.20, 2.05]) * 5 } } }
-  else if (kind === 1) { const c = y + .5 * Math.abs(x); colour = .5; line((c - .318) * .9); id = c < .318 ? 41 : x < .003 ? 44 : 47; if (c > .318) line(x - .003) }
-  else if (kind === 3) { const q = y - DISC.r, m = Math.hypot(x, q); line(m - .036); id = m < .036 ? 51 : 53 + fan(q, m, [-2.6, -1.3, 0, 1.2, 2.5]) * 3 }
-  else { const m = Math.hypot(x, y); line(m - .040); line(m - .100); if (m < .040) { id = 71; colour = 1 } else { const n = fan(y, m, Array.from({length: 12}, (_, i) => -Math.PI + .12 + i * SIXTH)); id = 73 + n * 3 + (m < .1 ? 0 : 40); colour = m < .100 ? n % 2 ? 1 : .5 : 0 } }
-  const t = Math.sin(id * 12.9898) * 43758.5453; return [lead, t - Math.floor(t), colour]
+  if (!kind) { const m = Math.hypot(x, y); line(m - .042); line(m - .100); if (m < .042) return [lead, 1, 1]; n = fan(y, m, Array.from({length: m < .1 ? 12 : 6}, (_, i) => -Math.PI + .12 + i * SIXTH * (m < .1 ? 1 : 2))); return m < .1 ? [lead, n % 2 ? .75 : .35, n % 2 ? 1 : .5] : [lead, .2 + .3 * chance(n), 0] }
+  const deep = -shape[kind](x, y), colour = kind === 1 ? .5 : 0; line(deep - BORDER[kind])
+  if (deep < BORDER[kind]) { n = fan(y - MIDDLE[kind], Math.hypot(x, y - MIDDLE[kind]), JOINTS[kind]) % JOINTS[kind].length; return [lead, .10 + .34 * chance(n + 3), colour] }
+  for (const b of BOWS[kind]) { const d = y - .55 * x * x / .1 * (kind === 1 ? 2 : 1) - .012 * Math.sin(x * 25) - b; line(d * .9); if (d > 0) n++ } return [lead, [.9, .72, .56][n], colour]
 }
 /** All panes in one picture of four: how deep in the pane, how far from the lead, tone, colour */
 export function* panes(THREE, N = 512) {
