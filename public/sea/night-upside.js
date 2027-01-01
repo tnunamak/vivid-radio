@@ -20,7 +20,7 @@ export function create({THREE, random, width, height}) {
     o.frustumCulled = false; o.renderOrder = order; scene.add(o); owned.push(m, geo); return o
   }
   const rows = []; for (let i = 0; i < PAIRS; i++) for (const side of [-1, 1]) rows.push({x: side * ROW, z: FIRST - i * GAP, rich: i < 4 ? 2 : i < 8 ? 1 : 0})
-  const fine = placed(THREE, chandelier(THREE, true), rows.filter(r => r.rich === 2)), plainGeo = chandelier(THREE, false), plain = placed(THREE, plainGeo, rows.filter(r => r.rich === 1)), some = placed(THREE, plainGeo, rows.filter(r => r.rich)), {points, lines} = lights(THREE, rows, random)
+  const fine = placed(THREE, chandelier(THREE, true), rows.filter(r => r.rich === 2)), plainGeo = chandelier(THREE, false), plain = placed(THREE, plainGeo, rows.filter(r => r.rich === 1)), some = placed(THREE, plainGeo, rows.filter(r => r.rich === 2)), {points, lines} = lights(THREE, rows, random)
   const halo = cards(THREE, rows.flatMap(r => r.rich ? RINGS.map(g => ({at: [r.x, 10 + g.y, r.z], more: [g.r * 1.2 + 1.9, .105, 0]})) : [{at: [r.x, -2, r.z], more: [7, .10, 0]}]))
 
   add("Mesh", new THREE.PlaneGeometry(2, 2), HALL_V, HALL_F, {}, {depthTest: false, depthWrite: false}, 0)
@@ -74,6 +74,6 @@ export function create({THREE, random, width, height}) {
     u.uTime.value = time; u.uGlow.value = glow; u.uSway.value = sway; u.uUp.value.set(Math.cos(candles.x), Math.sin(candles.x)); u.uSwing.value.set(Math.cos(crystals.x), Math.sin(crystals.x)); u.uLean.value = Math.max(-.6, Math.min(.6, (roll - candles.x) * 1.6))
     u.uChime.value = Math.min(1, Math.abs(crystals.v) * .55 + .25 * clamp(m.hitSwell)); u.uArch.value = ease((turned - 1.2) / 2) * (1 - .35 * rest) + .12 * build; u.uTurned.value = moved; u.uDrops.value = inTurn; drops.visible = inTurn > .01; if (since < 0) drops.position.z = z
     u.uStep.value = steps; u.uWalk.value = walk; u.uLook.value = look; u.uSpin.value = inTurn
-    shown[0].uDim.value = (.50 - .30 * moved) * (1 - .4 * rest); shown[1].uDim.value = (.03 + .09 * moved) * (1 - .4 * rest); for (const o of shown[1].parts) o.visible = true
+    shown[0].uDim.value = (.50 - .30 * moved) * (1 - .4 * rest); shown[1].uDim.value = (.03 + .09 * moved) * (1 - .4 * rest); shown[1].parts[0].visible = moved > .05
   }, resize: fit, dispose() { for (const o of owned) o.dispose(); plainGeo.dispose(); scene.clear() }}
 }

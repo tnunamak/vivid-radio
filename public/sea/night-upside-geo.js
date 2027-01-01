@@ -41,7 +41,7 @@ export function chandelier(THREE, rich) {
   const s = sink(), seg = rich ? 10 : 5, stem = []
   // The stem: slim, with a turned knot where each ring of arms leaves it.
   const knots = [[-5.6, .17], ...RINGS.map(r => [r.y + .95, .21]), [FOOT + .5, .17]]
-  for (let i = 0, n = rich ? 86 : 30; i <= n; i++) { const y = FOOT * i / n; let r = .05; for (const [k, big] of knots) r += big * Math.exp(-((y - k) ** 2) / .075) + big * .35 * Math.exp(-((Math.abs(y - k) - .5) ** 2) / .008); stem.push([i === n ? .01 : r, y]) }
+  for (let i = 0, n = rich ? 72 : 30; i <= n; i++) { const y = FOOT * i / n; let r = .05; for (const [k, big] of knots) r += big * Math.exp(-((y - k) ** 2) / .075) + big * .35 * Math.exp(-((Math.abs(y - k) - .5) ** 2) / .008); stem.push([i === n ? .01 : r, y]) }
   lathe(s, stem, seg, y => GOLD.map(v => v * near(y)))
   lathe(s, [[.02, 0], [.62, -.02], [.52, -.09], [.17, -.22], [.05, -.8]], rich ? 20 : 10, () => DARK)
   RINGS.forEach((ring, k) => {
