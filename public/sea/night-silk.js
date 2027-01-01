@@ -42,7 +42,7 @@ export function* create({THREE, random, width, height}) {
   const way = []; { let b = 0, best = 9; for (let i = 0; i < 16; i++) { const a = Math.abs(Math.atan2(Math.sin(list[i].a - .12), Math.cos(list[i].a - .12))); if (a < best) { best = a; b = i } } const q = list[b], N = 24; let r = q.r, y = q.y; for (let i = 0; i <= N; i++) { way.push(V3(Math.sin(q.a) * r, y - .02, Math.cos(q.a) * r)); const v = (i + .5) / N * .62, e = v * v * (3 - 2 * v), th = mix(q.from, q.to, e) + .25 * .55 * v ** 4; r += Math.sin(th) * q.L * .62 / N; y += Math.cos(th) * q.L * .62 / N } }
   const along = (v, out) => { const x = sat(v) * (way.length - 1), i = Math.min(way.length - 2, Math.floor(x)); return out.lerpVectors(way[i], way[i + 1], x - i) }
 
-  const p = V3(), q = V3(), aim = V3(), WAITS = V3(.47, .27, .66), mine = {gap: 0, moon: 0, seam: 0, night: 0, gold: 0, heart: 0, lit: 0, halo: 0, dust: 0, lamp: 1, her: V3()}
+  const p = V3(), q = V3(), aim = V3(), WAITS = V3(.38, .26, .68), mine = {gap: 0, moon: 0, seam: 0, night: 0, gold: 0, heart: 0, lit: 0, halo: 0, dust: 0, lamp: 1, star: 0, her: V3()}
   let since = -1, home = 0, was = 0, wasKick = 0, beat = 9, called = 0, low = 0, level = 0, held = 0, rise = .2, round1 = 0, gone = false, ready = false
   const lens = () => { eye.updateProjectionMatrix(); eye.projectionMatrix.elements[9] = -rise; eye.projectionMatrixInverse.copy(eye.projectionMatrix).invert() } // the lens is shifted up; also in resize, which comes between two steps
   const arch = gap => Math.max(.04, 3.2 * gap - .95) // half of how wide the way in is at its foot
@@ -54,6 +54,7 @@ export function* create({THREE, random, width, height}) {
       u.uEye.value.copy(e.position).divideScalar(M); u.uPixel.value = 2 / e.projectionMatrix.elements[5] / Math.max(1, height); u.uAspect.value = e.aspect; u.uOwn.value = own; u.uSky.value = open
       u.uGap.value = mix(mix(.37, .56, far), mine.gap, own); u.uArch.value = arch(u.uGap.value); u.uMoon.value = mix(mix(1.5, 1.0, far) * shut + .55 * mine.lit, mine.moon, own); u.uSeam.value = mix(1.5 * shut, mine.seam, own); u.uNight.value = mix(1.1, mine.night, own)
       air.visible = open > 0; halo.visible = open > 0 && mine.halo > .01; dust.visible = open > 0 && mine.dust > .01; u.uHalo.value = mine.halo * open; u.uDust.value = mine.dust * open
+      const far1 = mix(1.5 + .7 * mine.lit, 1, own); u.uHeart.value = mine.heart * far1; u.uGold.value = mine.gold * far1; u.uStar.value = mine.star * far1 // the water between takes some of it
       const c = u.uHerAt.value, l = u.uHerLight.value, k = own * mine.lit; if (she) c.set(mix(she.x, her.at.x, own), mix(she.y, her.at.y, own), mix(she.z, her.at.z, own), mix(1.15, her.radius, own)); else c.set(her.at.x, her.at.y, her.at.z, her.radius * her.here)
       const less = mix(1, .3, k); l.set(mine.her.x * less, mine.her.y * less, mine.her.z * less, 1 / (Math.max(c.w, .05) * mix(7, her.reach, own)) ** 2) }}
   return {scene, eye, place: site,
@@ -88,7 +89,7 @@ export function* create({THREE, random, width, height}) {
       // She swims low over the floor of the hall, between us and the person; and later over the petals that lie before us
       by.set(mix(.5, 1.5, k), mix(4.6, 10, k), mix(7.2, 26, k)); by.applyAxisAngle(eye.up, turn * k); her.reach = mix(7, 6, k); her.step(h, eye, dt)
       q.set(0, 2.6 * M, 0).project(eye); u.uMid.value.set(q.x * .5 + .5, q.y * .5 + .5); u.uTall.value = height
-      for (const name of ["gap", "moon", "seam", "night", "halo", "dust", "lamp"]) mine[name] = u["u" + name[0].toUpperCase() + name.slice(1)].value; mine.lit = lit; mine.her.copy(u.uHerLight.value); ready = true
+      for (const name of ["gap", "moon", "seam", "night", "halo", "dust", "lamp", "heart", "gold", "star"]) mine[name] = u["u" + name[0].toUpperCase() + name.slice(1)].value; mine.lit = lit; mine.her.copy(u.uHerLight.value); ready = true
       for (let i = 0; i < 6; i++) site.box[i] = mix(SHUT[i], WIDE[i], ease(0, .5, open)); site.see(eye, 1, 1)
     },
     resize(w, h) { width = w; height = h; eye.aspect = w / Math.max(1, h); lens() },
