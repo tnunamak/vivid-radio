@@ -27,24 +27,24 @@ void main(){
  float bars=smoothstep(.50,.80,s.x*.7+s2.y*.3)*smoothstep(.008,.03,y)*(1.-smoothstep(.10,.17,y));
  col=mix(col,vec3(.085,.075,.105)+vec3(.34,.17,.07)*band,bars*.72);
  // the storm, in three depths, with a light in its heart
- vec2 h=q-uHeart; vec4 wob=N(q*6.5+vec2(uDrift*.5,uSeed)); float r=max(0.,length(h*vec2(.88,1.25))+(wob.x-.5)*.085);
+ vec2 h=q-uHeart; vec4 wob=N(q*6.5+vec2(uDrift*.5,uSeed)); float r=max(0.,length(h*vec2(.88,1.25))+(wob.x-.5)*.055);
  float heart=exp(-r*r*420.), halo=exp(-r*r*78.), wide=exp(-r*8.5);
  vec3 warm=vec3(1.9,.80,.25), ember=vec3(.95,.25,.07);
  vec2 to=mix(-h/(length(h)+.02),vec2(.05,-1.),smoothstep(.08,.34,r));
  for(int k=0;k<3;k++){
-  float f=float(k), sc=6.4-f*1.2; vec2 p=(q-vec2(uDrift*(.045+.035*f),0.))*vec2(sc,sc*1.55)+vec2(uSeed+f*13.7,f*7.9);
-  p+=(N(p*.55+f*3.).xy-.5)*.75+(N(p*2.3+f).zw-.5)*.20;
+  float f=float(k), sc=6.4-f*1.2; vec2 p=(q-vec2(uDrift*(.045+.035*f),0.))*vec2(sc*.82,sc*2.05)+vec2(uSeed+f*13.7,f*7.9);
+  p+=(N(p*.55+f*3.).xy-.5)*.42+(N(p*2.9+f).zw-.5)*.16;
   vec4 a=cloud(p); float n=a.x, n2=cloud(p+to*vec2(1.,1.5)*.15).x;
   float floorAt=.145+f*.030+(a.y-.5)*.22;
   float thick=smoothstep(floorAt-.035,floorAt+.10,y+(n-.5)*.30);
-  float gap=smoothstep(.34,.62,n+.10*f*(1.-halo)-.10*heart+.22*smoothstep(.2,.5,r));
-  float body=thick*gap;
-  float relief=clamp((n-n2)*6.+.42,0.,1.3);
+  float gap=smoothstep(.34,.62,n+.10*f*(1.-halo)-.04*heart+.22*smoothstep(.2,.5,r));
+  float body=thick*gap*(1.-.10*halo);
+  float relief=clamp((n-n2)*5.2+.44,0.,1.25);
   vec3 slate=mix(vec3(.010,.016,.034),vec3(.064,.085,.140),relief*(.85-.22*f));
   slate+=vec3(.16,.085,.050)*relief*exp(-max(0.,y-.10)*9.)*(.8-.2*f);                  // the band lights the storm from below
-  vec3 within=(warm*halo*.34+ember*wide*.15)*uGlow*(.10+.95*relief*relief)*(1.-.24*f);  // and its heart from inside
+  vec3 within=(warm*halo*.25+ember*wide*.17)*uGlow*(.04+1.15*relief*relief)*(1.-.24*f);  // and its heart from inside
   float rim=body*(1.-body)*4.;
-  if(k==0) col+=(warm*heart*1.1+mix(ember,warm,halo)*halo*.38+ember*wide*.05)*uGlow*smoothstep(.10,.24,y);
+  if(k==0) col+=(warm*heart*1.0+mix(ember,warm,halo)*halo*.24+ember*wide*.06)*uGlow*smoothstep(.10,.24,y);
   col=mix(col,slate+within+warm*rim*halo*uGlow*.26,body*(.95-.07*f));
   if(k==0){ // something turns in there
    vec2 c=h*vec2(1.,1.5); float w=atan(c.y,c.x)+uT*.22, ring=length(c)-.052-.016*sin(w*2.)-.010*sin(w*3.+uT*.3);
