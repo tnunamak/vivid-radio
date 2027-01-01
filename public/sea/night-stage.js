@@ -27,7 +27,7 @@ export const WORLDS = [
   {name: "fire", load: () => import("./night-fire.js"), tint: [.78, .62, 1], heart: [-.10, .36], light: music => ({r: 1.22, g: .62, b: .34, power: .80 * (music.after ?? 0)})}, // a snow mountain over a black lake, that wakes
 ]
 export const ON = true // false: no other world at all, and nothing of this part is made
-export const EVERY = 3 // one song in so many has one
+export const EVERY = 2 // one song in so many has one
 /** For films and tests. at: seconds of frame.t when the opening appears, whatever the song does; name: which world, also one that is not in the list. */
 export const TEST = {at: null, name: null}
 
