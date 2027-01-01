@@ -25,7 +25,7 @@ export function coverOf(own, {uTime, uPlane}, eye, at) {
     const f = 1.7 * sin(a * .061 + 1.6 * sin(b * .043)) * sin(b * .052 + 1.1 * sin(a * .031) + 1) + .55 * sin(a * .17 + b * .13 + 1.8 * sin(b * .11)) + .16 * sin(a * .55 - b * .41 + 1.5 * sin(a * .23)) + .05 * own.uBeat.value * sin(a * .9 + time * 1.3) * sin(b * .8 - time)
     return f * far * (1 - k) + press.x * k + ring.y * .62 * sin(t * 1.5) * soft(0, 2.5, t) * Math.exp(-Math.max(t, 0) * .16) * Math.exp(-ring.x * .16) / (1 + r * .03) }
   // The sheet stays within so many metres of its plane. Only there does the line of sight have to be looked at closely
-  const most = 3.2 + abs(press.x), near = e[1][2] ? [(-e[0][2] - most) / e[1][2], (-e[0][2] + most) / e[1][2]].map(t => clamp(t)).sort((a, b) => a - b) : [0, abs(e[0][2]) < most ? 1 : 0]; if (near[1] <= near[0]) return 0
+  const most = 2.41 + .05 * own.uBeat.value + .62 * ring.y + .12 + abs(press.x), near = e[1][2] ? [(-e[0][2] - most) / e[1][2], (-e[0][2] + most) / e[1][2]].map(t => clamp(t)).sort((a, b) => a - b) : [0, abs(e[0][2]) < most ? 1 : 0]; if (near[1] <= near[0]) return 0
   const over = t => { const x = e[0][0] + e[1][0] * t, y = e[0][1] + e[1][1] * t; return e[0][2] + e[1][2] * t + deep(x, y) }
   let left = 1, t0 = near[0], h0 = over(t0); for (let i = 1; i <= 24; i++) { const t1 = near[0] + (near[1] - near[0]) * i / 24, h1 = over(t1); if (h0 < 0 !== h1 < 0) { const t = t0 + (t1 - t0) * h0 / (h0 - h1), x = e[0][0] + e[1][0] * t - hole.x, y = e[0][1] + e[1][1] * t - hole.y, a = atan2(y, x)
       if (hole.z <= 0 || hypot(x, y) > hole.z * (1 + .13 * sin(a * 3 + 1) + .08 * sin(a * 7 + time * .4) + .05 * sin(a * 13))) { // beside the tear
@@ -72,7 +72,7 @@ void main(){
   N=normalize(N+flip*(uAxisX*slope.x+uAxisY*slope.y)*.8/(1.+L*.012)); ao*=mix(1.,.45,clamp(sunk*.12,0.,1.)); 
   // Drawn thin, it lets the light of the other side come through as colour.
   float drawn=smoothstep(.9,6.,sunk)*smoothstep(.05,.5,k); int s=sideOf(cameraPosition);
-  vec3 c=seaLight(alb,N,V,p,thin,ao)+extra; c+=alb*scatterOf(1-s,rd)*drawn*1.6*uOther; c=mix(c,(alb*alb*1.2+vec3(.16,.02,.06))*uSunColor*.6+c*.45,lip*.65);
+  vec3 c=seaLight(alb,N,V,p,thin,ao)+extra; c+=alb*scatterOf(1-s,rd)*drawn*2.2*ao*ao*uOther; c=mix(c,(alb*alb*1.2+vec3(.16,.02,.06))*uSunColor*.6+c*.45,lip*.65);
   c=through(s,c,rd,min(L,130.));
   edge*=mix(.30,1.,smoothstep(1.,9.,abs(dot(cameraPosition,uPlane.xyz)+uPlane.w))); // right at the lens it is a breath of colour, never a curtain over the picture
   if(edge*edge<uBare)discard; // in a rare world: where it is less than half there it leaves nothing, not even its depth
@@ -109,7 +109,6 @@ void main(){ vec3 V=normalize(cameraPosition-p),N=normalize(n); if(dot(N,V)<0.)N
   const eye = new THREE.Vector3(); let cutAt = -99
   const draw = () => {
     if (!object.visible) return
-    short.visible = own.uGrow.value > 0; tall.visible = own.uTall.value > 0
     const camera = ctx.camera.position, hole = own.uHole.value, reach = own.uReach.value
     eye.copy(camera).sub(own.uFoot.value)
     const x = eye.dot(own.uAxisX.value), y = eye.dot(own.uAxisY.value), z = eye.dot(own.uAxisN.value)
@@ -121,7 +120,10 @@ void main(){ vec3 V=normalize(cameraPosition-p),N=normalize(n); if(dot(N,V)<0.)N
     const now = water.uniforms.uTime.value, goal = water.portal?.drawing?.on ? .5 : 0, past = Math.abs(now - cutAt); cutAt = now
     own.uBare.value = past > .5 ? goal : own.uBare.value + Math.max(-past, Math.min(past, goal - own.uBare.value))
     const grazing = .06999, front = reach + .00121, slack = .02 + camera.length() * 1e-6
-    const depth = Math.max(2.46, Math.abs(own.uPress.value.x)) + .62 + 1.10 + slack // folds, travelling ring and rolled lip
+    const depth = Math.max(2.41 + .05 * own.uBeat.value, Math.abs(own.uPress.value.x)) + .62 * own.uRing.value.y + 1.10 + slack // folds, travelling ring and rolled lip
+    // What grows draws in where the spread ends (see grow in its shader). Where that reaches nobody in the field round the eye, none is drawn.
+    const some = wide => { const h = Math.max(0, Math.abs(z) - depth); return reach * .9 > h / Math.hypot(h, wide / 2 + depth) }
+    short.visible = own.uGrow.value > 0 && some(across * CELL * .29); tall.visible = own.uTall.value > 0 && some(across * CELL)
     const apart = Math.hypot(x - hole.x, y - hole.y) + .55 + slack
     const outer = (Math.abs(z) + depth) * Math.sqrt(1 / (grazing * grazing) - 1)
     const inner = front < 1 ? Math.max(0, Math.abs(z) - depth) * Math.sqrt(1 / (front * front) - 1) : 0

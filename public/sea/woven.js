@@ -3,12 +3,12 @@
 // pass from the finished picture and its depth, so whatever joins the sea has a woven self at once, and portal.js opens the frame it runs
 // out of. The rare worlds share one rarity: together they come no oftener than the drawing alone did, and by turns, longest unseen first.
 //
-// The song is in the cloth: on a beat the threads are pulled tight and some of them, others each time, catch the light; loud, the weave
-// opens and light comes through the gaps; and every PAGE beats, or at a release, another weave (plain, twill, satin, knitted loops) runs
+// The drums play it: on a kick the threads are pulled tight in one stroke and some of them, others each time, catch the light; loud, and for a
+// moment on a snare, the weave opens and light comes through the gaps; and at the song's big moment, or after PAGE beats, another weave (plain, twill, satin, knitted loops) runs
 // out from the lead, with the new threads still bright at its edge.
 // It reads the depth five times, the picture once and the dive's lens once for each dot (seven reads); the drawing reads ten times.
 // The head and the controller are rare.js, shared with the glass; what is here is the threads. The threads stand fifteen to forty-two
-// dots apart, on the lead ten to twenty-six; however loud the song opens the weave, a thread stays over eight dots wide, on the lead over five.
+// dots apart, on the lead ten to twenty-six; however loud the song opens the weave (but for the moment of a snare), a thread stays over eight dots wide, on the lead over five.
 import {rareHead, createRare} from "./rare.js"
 
 // The cloths. shade = what shows between the threads, thick = how much of the pitch one thread fills, gold = how much of the light is
@@ -49,7 +49,7 @@ vec3 cloth(vec2 v,vec3 c,vec3 halo,float d,vec3 W,float mine){
   else if(kind>1.5&&kind<2.5)over=step(4.,mod(iu.x+3.*iu.y,5.));
   else if(kind>2.5){fu.x+=.16*sin((fu.y+.5)*6.283);fu.y+=.16*sin((fu.x+.5)*6.283);}
   // On the beat the threads are pulled tight and stand flatter and wider; loud, the weave opens so the light comes through.
-  float thick=clamp(uWovenKind.x*(1.+.10*uWovenBeat-.34*uWovenLoud),.40,.96);
+  float thick=clamp(uWovenKind.x*(1.+.45*uWovenBeat-.34*uWovenLoud),.40,.96);
   // How wide a thread looks depends on how it cuts the form: measured along the form, all are equally wide.
   float aaT=clamp(one/(pitch*wovenalong(B,N)),.02,.30),aaB=clamp(one/(pitch*wovenalong(T,N)),.02,.30);
   float warp=1.-smoothstep(thick*.5-aaT,thick*.5+aaT,abs(fu.x)),weft=1.-smoothstep(thick*.5-aaB,thick*.5+aaB,abs(fu.y));
@@ -70,7 +70,7 @@ vec3 cloth(vec2 v,vec3 c,vec3 halo,float d,vec3 W,float mine){
   dye=mix(dye,vec3(1.,.72,.30),clamp(gold*.85+rim*.6+over*.9*step(.9,uWovenKind.y),0.,1.)); dye=mix(dye,vec3(1.,.95,.86),uWovenKind.w*(.7+.4*own));
   // A round thread, lit from one side, with its twist; on the beat some lengths, others each time, catch the light.
   float flare=smoothstep(.66,.72,turn)*uWovenBeat;
-  vec3 lit=dye*(.26+.92*round_)*arch*fibre*(.40+.95*pow(l,.55))*(1.+.35*flare+.18*uWovenBeat)+dye*min(dot(halo,vec3(.4)),1.)*.35;
+  vec3 lit=dye*(.26+.92*round_)*arch*fibre*(.40+.95*pow(l,.55))*(1.-.32*uWovenBeat+.35*flare)+dye*min(dot(halo,vec3(.4)),1.)*.35;
   vec3 below=mix(dye,vec3(dot(dye,vec3(.33))),.25)*(.34+.34*round_);
   // Between the threads: shade when it is quiet, and the light of the sea itself when loudness has opened the weave.
   vec3 gap=mix(uThreadCol*(.8+.6*l),c*.95+vec3(1.,.90,.72)*.18,clamp(uWovenLoud*.72-.10,0.,1.));
@@ -87,7 +87,7 @@ vec3 wovened(vec2 v,vec3 c,vec3 halo,float d,float mine){
 `
 
 export function createWoven(ctx, gate) {
-  return createRare(ctx, gate, {p: "Woven", glsl: wovenGLSL, call: "c=wovened(v,c,near,d,own);", rows: WEAVES, salt: "woven",
+  return createRare(ctx, gate, {p: "Woven", drums: true, glsl: wovenGLSL, call: "c=wovened(v,c,near,d,own);", rows: WEAVES, salt: "woven",
     notes: ctrl => ["woven", ctrl.pane.name],
     extra: THREE => ({uThreadCol: {value: new THREE.Vector3(.13, .10, .20)}, uWovenKind: {value: new THREE.Vector4(.88, .5, .45, 0)}}),
     choose: (u, row) => { u.uThreadCol.value.set(...row.shade); u.uWovenKind.value.set(row.thick, row.gold, row.deep, row.wool ?? 0) }})

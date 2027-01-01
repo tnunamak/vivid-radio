@@ -16,6 +16,19 @@ function readShift(dir, now=Date.now(), personalKey=process.env.OPENROUTER_API_K
   } catch { return; }
 }
 
+// Glimmer counts planning and JSON against one limit. A top-level budget
+// would be replaced by the gateway when it translates reasoning_effort.
+function boundThinking(body) {
+  const max=body.max_tokens;
+  if (body.reasoning_effort!=="xhigh" || !Number.isSafeInteger(max) || max<=0) return body;
+  const kwargs=body.chat_template_kwargs || {};
+  if (kwargs.enable_thinking===false) return body;
+  const budget=Math.floor(max/2);
+  const current=kwargs.thinking_budget; // -1 means unlimited
+  if (Number.isSafeInteger(current) && current>=0 && current<=budget) return body;
+  return {...body, chat_template_kwargs:{...kwargs, thinking_budget:budget}};
+}
+
 function route(config,shift,through=fetch) {
   return {
     name:shift ? model : config.llmModel,
@@ -27,6 +40,8 @@ function route(config,shift,through=fetch) {
         body={model,messages:body.messages,max_tokens:body.max_tokens||2000,stream:false,
           reasoning:{enabled:false},
           provider:{sort:"price",data_collection:"deny",zdr:true,max_price:{prompt:0.04,completion:0.20,request:0}}};
+      } else if (body.model===config.llmModel) {
+        body=boundThinking(body);
       }
       return send(base+"/v1/chat/completions",{
         method:"POST", signal, redirect:"error",
