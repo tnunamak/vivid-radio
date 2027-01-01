@@ -51,6 +51,11 @@ test("the flight draws its wings up before the great moment, strikes down on it,
   const falls = strokes.filter(s => s.n > CUE * 60 - 12); assert.ok(Math.abs(falls[0].n / 60 - CUE) < .15, `it struck at ${falls[0].n / 60}`); assert.ok(falls.length >= 2)
   for (const {n} of falls.slice(1)) assert.ok([...Array(10)].some((_, k) => drums.has(n - k)), `a stroke at ${n}, without a kick`)
 })
+test("the widest part of the wing is seen to fall within a sixth of a second of the great moment, and never jumps", () => {
+  const way = new Map(); let widest = null, last = null, jump = 0
+  run({seconds: 54, cues: [{t: CUE, size: .9}, {t: 300, size: 1}], release: CUE, look: (song, n) => { const t = n / 60; if (t < CUE - .2) return; widest ??= song.arches.filter(a => a.wing > .9).reduce((a, b) => b.R > a.R ? b : a); if (last !== null) jump = Math.max(jump, Math.abs(widest.lift - last)); last = widest.lift; way.set(n, last) }})
+  const at = x => way.get(Math.round((CUE + x) * 60)), whole = at(.6) - at(-.1); assert.ok(at(1 / 6) - at(-.1) > whole * .3, `only ${((at(1 / 6) - at(-.1)) / whole).toFixed(2)} of its fall`); assert.ok(jump < whole * .12, `a jump of ${(jump / whole).toFixed(2)} in one picture`)
+})
 test("the flight gathers where nothing stands between it and the lens", () => {
   // A ball in the middle of the view, six metres wide, thirty from the lens: the places first in the list lie behind it.
   const wall = new THREE.Vector3(), line = new THREE.Vector3(); let checked = 0
