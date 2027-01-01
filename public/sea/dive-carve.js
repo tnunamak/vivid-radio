@@ -43,7 +43,7 @@ void main(){ivec2 p=ivec2(gl_FragCoord.xy),tile=p/${STORM_CELLS};
 
 // Each place gives: vec3 trace(ro, rd, out T) in its own units, T = metres of its own to what the eye meets.
 export const SHARED = /* glsl */`
-varying vec2 v; uniform vec3 uEye,uE,uAxis,uDark,uMid,uLit,uLamp,uOuter,uNextC,uWin; uniform mat3 uCam; uniform float uAspect,uT,uBeats,uBeat,uR,uScale,uIn,uH,uNext,uNextH,uSeed,uTall;
+varying vec2 v; uniform vec3 uEye,uE,uAxis,uDark,uMid,uLit,uLamp,uOuter,uNextC,uWin; uniform mat3 uCam; uniform float uAspect,uT,uBeats,uBeat,uR,uScale,uIn,uH,uNext,uNextH,uSeed,uTall,uOpen,uSnare,uPick;
 vec2 ball(vec3 o,vec3 d,float r){float b=dot(o,d),e=b*b-dot(o,o)+r*r; if(e<0.)return vec2(1e6,-1e6); e=sqrt(e); return vec2(-b-e,-b+e);}
 vec3 trace(vec3 ro,vec3 rd,out float T);
 float gFrom=0.,gFar=1e6; // the way that is known to be empty, and where the next place takes over: a ray need not walk either
@@ -62,8 +62,8 @@ void main(){
   vec3 rd=normalize(uCam*vec3((v*2.-1.)*vec2(uAspect,1.)*.4663,-1.)),ro=uEye; float t0=0.; vec4 skin=vec4(0.);
   if(uIn<.5){
     vec2 b=ball(ro,rd,uR); if(b.x>1e5)discard; t0=max(b.x,0.);
-    // The skin. It is closed far off. Near, it tears from the middle, and the torn wall shows its own thickness.
-    float reach=acos(clamp(uR/length(ro),0.,1.)),near=uR/length(ro),open=smoothstep(0.,1.,log(near/.15)/1.61)*2.95-1.0+.8*smoothstep(.45,.95,near); vec3 n=normalize(ro+rd*t0); float a=acos(clamp(dot(n,uE),-1.,1.))/reach; vec2 c=vec2(1e6); vec3 n2=n;
+    // The skin. It is closed far off. Near, it tears from the middle (uOpen, when: dive-places.js), and the torn wall shows its own thickness.
+    float reach=acos(clamp(uR/length(ro),0.,1.)),near=uR/length(ro),open=uOpen; vec3 n=normalize(ro+rd*t0); float a=acos(clamp(dot(n,uE),-1.,1.))/reach; vec2 c=vec2(1e6); vec3 n2=n;
     // One place asks for all the noise of the skin, one step after the other: a phone's compiler copies the noise for each place that asks.
     // 0..2 how it is torn, 3..8 where it is whole, 9 how thick the wall is behind a tear, then 0..2 again for that wall, 10 its grain.
     float a2=0.,w=0.,x=0.,fold=0.,grain=0.,vein=0.,wave=0.,band=0.,pleat=0.; bool behind=false;
@@ -110,13 +110,13 @@ void main(){
 
 export const CELL_SHAPE = /* glsl */`
 float cellTone(vec4 a){return fract(a.x*17.3+a.y*31.7+a.z*7.9);}
-vec4 cellShape(vec4 a,float beats){ // it pinches, parts, and heals again, over four beats
-  float ph=fract(beats*.25+cellTone(a)),s=smoothstep(0.,.5,ph)*smoothstep(1.,.74,ph);
+vec4 cellShape(vec4 a,float beats,float burst){ // it parts on one beat and heals on the next, each in its own measure. In the great moment all part at once
+  float ph=fract(beats*.5+cellTone(a)),s=max(smoothstep(0.,.5,ph)*smoothstep(1.,.74,ph),burst);
   return vec4(normalize(a.zxy+vec3(.001,.002,.003))*s*.56*a.w,s);
 }
 `
 export const TISSUE = CELL_SHAPE + /* glsl */`
-uniform sampler3D uCells; vec3 gC; float gR,gH;
+uniform sampler3D uCells; uniform float uBurst; vec3 gC; float gR,gH;
 #ifdef CELL_SHEET
 uniform highp sampler2D uCellShape;
 #endif
@@ -127,7 +127,7 @@ float map(vec3 q){
     #ifdef CELL_SHEET
     ivec3 cell=i&15; vec4 shape=texelFetch(uCellShape,ivec2(cell.x+16*cell.y,cell.z),0);
     #else
-    vec4 shape=cellShape(a,uBeats);
+    vec4 shape=cellShape(a,uBeats,uBurst);
     #endif
     vec3 ax=shape.xyz; float s=shape.w,r=a.w*(1.-.23*s),d1=length(e-ax)-r,d2=length(e+ax)-r,dd=s>.01?smin(d1,d2,.05+.35*s*(1.-s)*2.):d1;
     if(dd<d){gC=q-e+(d1<d2?ax:-ax); gR=r; gH=cellTone(a);} d=smin(d,dd,.10);
@@ -147,7 +147,7 @@ vec3 trace(vec3 o,vec3 rd,out float T){
   if(got){ T=t; vec3 q=o+rd*t; float e=.012+.001*t; vec3 cc=vec3(0.); float r=0.,h=0.,ao=0.;
     vec3 N=vec3(0.); for(int j=0;j<6;j++){vec3 w=corner(j); float m=map(q+(j<4?w*e:j==4?vec3(0.):N*.45)); if(j<4)N+=w*rough(q+w*e,m); else if(j==4){cc=gC;r=gR;h=gH;N=normalize(N);} else ao=clamp(m/.45,0.,1.);} // one place asks, see the storm
     float mu=clamp(dot(N,-rd),0.,1.),f=pow(1.-mu,3.); vec3 L=normalize(-q),key=normalize(uCam*vec3(-.5,.7,.25));
-    vec3 rr=refract(rd,N,.90); float chord=2.*max(-dot(rr,q-cc),.02)*1.; vec2 nu=ball(q-cc,rr,r*.44);
+    vec3 rr=refract(rd,N,.90); float chord=2.*max(-dot(rr,q-cc),.02)*1.; float wide=uSnare*step(fract(h*7.+uPick),.45); vec2 nu=ball(q-cc,rr,r*(.44+.17*wide)); // a snare opens some of the nuclei wide
     float g1=0.,g2=0.,dots=0.,gleam=0.;
     for(int j=0;j<5;j++){float m=octaves(j==0?(q+rr*.18)*vec3(3.,5.,3.)+h*9.:j==1?(q+rr*.55)*2.6+h*5.:j==2?(q+rr*.10)*15.:j==3?(q+rr*.35)*11.:q*9.,j>1); // again one place that asks
       if(j==0)g1=m; else if(j==1)g2=m; else if(j==2)dots=smoothstep(.74,.90,m); else if(j==3)dots+=.7*smoothstep(.76,.9,m); else gleam=m;} // the dots: grains swim at two depths under the wall
@@ -157,7 +157,7 @@ vec3 trace(vec3 o,vec3 rd,out float T){
     vec3 gel=(mix(uMid*.40,hue*.50,smoothstep(.25,.85,g1)*.6)+hue*dots*.42)*(key1*.80+.07+lampward*near*1.9);
     c=mix(back(q,rr,R)*mix(vec3(1.),hue,.4),gel,thick);
     if(nu.x<1e5){ vec3 p=q-cc+rr*nu.x,m=normalize(p); float knots=smoothstep(.34,.72,ns(p*13./r+h*20.)*.6+ns(p*31./r)*.4),mm=clamp(dot(m,-rr),0.,1.);
-      vec3 seed=mix(uDark+uMid*.20,mix(uMid*1.1,uLamp,.18),knots*.8)*(.35+.8*max(dot(m,key),0.))+uLit*.35*pow(1.-mm,2.); c=mix(c,seed,exp(-max(nu.x,0.)*.8)*smoothstep(0.,.35,mm)); }
+      vec3 seed=mix(uDark+uMid*.20,mix(uMid*1.1,uLamp,.18),knots*.8)*(.35+.8*max(dot(m,key),0.))+uLit*(.35+.55*wide)*pow(1.-mm,2.); c=mix(c,seed,exp(-max(nu.x,0.)*.8)*smoothstep(0.,.35,mm)); }
     c*=mix(.22+.78*ao,1.,f); c+=hue*f*(.22+.75*near)*(.4+.6*ao)+vec3(1.,.9,.8)*pow(max(dot(N,normalize(key-rd)),0.),36.)*.16*(.4+gleam);
     c=mix(bg,c,exp(-max(t-1.,0.)/(R*.75+4.)));
   }
@@ -174,13 +174,15 @@ vec4 trunkShape(vec4 a){
 }
 `
 export const FOREST = TRUNK_SHAPE + /* glsl */`
-uniform highp sampler2D uTrunks; uniform float uTowns; vec4 gA; vec2 gE; float gK,gN,gTY; // the trunk we stand before: its row, the offset from its axis, what was met, its number, its town
+uniform highp sampler2D uTrunks; uniform float uTowns; uniform vec4 uWave; vec4 gA; vec2 gE; float gK,gN,gTY; // the trunk we stand before: its row, the offset from its axis, what was met, its number, its town
 #ifdef TRUNK_SHEET
 uniform highp sampler2D uTrunkShape;
 #endif
+// Each kick sends a swelling out from the lamp. uWave: how far the last two have come, in the measure of the place as we see it, and how strong they are.
+float swell(vec3 q){vec2 k=max(1.-abs(length(q)/uScale-uWave.xy)*2.6,0.); return dot(k*k*(3.-2.*k),uWave.zw);}
 float map(vec3 q){
   if(q.y>19.)return q.y-17.4;
-  vec2 b=floor(q.xz/7.); float d=3.2;
+  vec2 b=floor(q.xz/7.); float d=3.2,wave=swell(q);
   for(int n=0;n<4;n++){ ivec2 i=ivec2(b)+ivec2(n&1,n>>1); vec4 a=texelFetch(uTrunks,i&31,0); if(a.z<=0.)continue;
     vec2 e=q.xz-(vec2(i)+a.xy)*7.; if(length(e)>a.z*2.4+d+2.9)continue; // it sways by less than 2.3
     #ifdef TRUNK_SHEET
@@ -190,7 +192,7 @@ float map(vec3 q){
     #endif
     float h=pose.x,up=a.w-q.y; e-=(vec2(sin(q.y*.17+h*40.),cos(q.y*.14+h*70.))-pose.yz)*.8; float l=length(e);
     if(l>a.z*2.4+d+.6)continue;
-    float r=a.z*(1.-.018*q.y)*sqrt(clamp(up/4.,0.,1.)),ty=pose.w,yy=(q.y-ty)/1.05,row=floor(yy+.5),in1=2.6-abs(row)-.01; bool town=in1>0.&&h>uTowns;
+    float ty=pose.w,yy=(q.y-ty)/1.05,row=floor(yy+.5),in1=2.6-abs(row)-.01; bool town=in1>0.&&h>uTowns; float r=a.z*(1.-.018*q.y)*sqrt(clamp(up/4.,0.,1.))*(1.+(town?.12:.42)*wave);
     float least=max(l-max(r*1.07+.03,town?a.z*2.3:0.),-up-.2); if(least>.9){d=min(d,least);continue;} // too far for its bark and its houses to matter
     float ang=atan(e.y,e.x);
     float s=max(l-r-.07*r*sin(ang*7.+q.y*.5+h*30.+2.*sin(q.y*.3))-.03*sin(ang*17.-q.y*.8),-up-.2);
@@ -221,13 +223,14 @@ vec3 trace(vec3 o,vec3 rd,out float T){
   c=skin*(key*(.25+1.0*high)*ao+.06)+uLit*f*.30*high*ao;
   c+=skin*uLamp*(.55+.45*max(dot(N,L),0.))*max(dot(N,L)+.25,0.)*60./(18.+dl*dl)*ao;                // the lamp lights what stands round it
   c+=skin*uLamp*town*.55*(.4+.6*max(-N.y,0.))*ao;                                                  // and each town its own trunk
+  c+=(skin*uLamp*2.2+uLamp*.05)*swell(q)*(.35+.65*mu)*ao;                                            // the swelling carries the lamp's light with it
   if(kind>1.5){float cy=max(q.y,0.),bead=smoothstep(.30,.0,abs(fract(cy*.62+.35*sin(cy*1.7))-.5)); c=uMid*.35+uLamp*(.05+1.15*bead*bead*mu);}
   else{
     float yy=(q.y-ty)/1.05,row=floor(yy+.5),near=smoothstep(.16,.05,px);
     if(kind<.5&&h>uTowns&&abs(row)<2.6){ // windows, some warm, some dark, a few with someone walking past
       float cols=floor(6.2831853*a.z/.34),u=(ang/6.2831853+.5)*cols,id=floor(u); vec2 w=vec2(fract(u)-.5,fract(yy+.5)-.5); float on=h13(vec3(id,row,h*77.)),lit=step(.32+.4*uTowns,on)*(.45+.9*fract(on*13.));
-      lit*=1.-.5*smoothstep(.2,.0,abs(fract(on*7.+uT*.05)-.5)); float pane=smoothstep(.30,.22,abs(w.x))*smoothstep(.26,.19,abs(w.y-.02))*(1.-.55*smoothstep(.05,.02,abs(w.x)));
-      c+=mix(uLamp,uLamp.zyx*.8+.2,step(.93,on))*mix(.20,pane*lit*1.25,near);
+      lit*=1.-.5*smoothstep(.2,.0,abs(fract(on*7.+uT*.05)-.5)); lit=max(lit,1.5*uSnare*step(fract(on*11.+uPick),.4)); float pane=smoothstep(.30,.22,abs(w.x))*smoothstep(.26,.19,abs(w.y-.02))*(1.-.55*smoothstep(.05,.02,abs(w.x)));
+      c+=mix(uLamp,uLamp.zyx*.8+.2,step(.93,on))*mix(.20+.25*uSnare,pane*lit*1.25,near);
     }
     if(kind>.5){ float u=ang*a.z*3.2,on=h13(vec3(floor(u),row,h*33.)),p=length(vec2((fract(u)-.5)*.31*l/a.z,l-a.z*(1.16+.24*on))); c=c*.85+step(.45,on)*uLamp*(smoothstep(.075,.03,p)*2.2+.35*exp(-p*7.))*near+uLamp*.035; }
   }
@@ -236,11 +239,11 @@ vec3 trace(vec3 o,vec3 rd,out float T){
 `
 
 export const STORM = /* glsl */`
-const float RP=.42; vec3 swirl(vec3 n,float w){float c=cos(w),s=sin(w); return n*c+cross(uAxis,n)*s+uAxis*dot(uAxis,n)*(1.-c);}
+const float RP=.42; uniform float uTurn; vec3 swirl(vec3 n,float w){float c=cos(w),s=sin(w); return n*c+cross(uAxis,n)*s+uAxis*dot(uAxis,n)*(1.-c);}
 // Height of the cloud over direction n, 0 is clear air. The storm winds round uAxis; its eye is a well with a high wall.
 float heap(vec3 p){float a=abs(2.*ns(p)-1.); return a*(2.-a);}
 float cloud(vec3 n,int fine){
-  float ax=dot(n,uAxis),rho=ax>0.?length(n-uAxis*ax):1.,reach=smoothstep(1.05,.45,rho),wind=-1.9*log(max(rho,.16)/.7)*smoothstep(1.,.75,rho); vec3 m=swirl(n,wind+uT*.05*reach),m2=swirl(n,wind*.45+uT*.08*reach);
+  float ax=dot(n,uAxis),rho=ax>0.?length(n-uAxis*ax):1.,reach=smoothstep(1.05,.45,rho),wind=-1.9*log(max(rho,.16)/.7)*smoothstep(1.,.75,rho); vec3 m=swirl(n,wind+uTurn*reach),m2=swirl(n,wind*.45+uTurn*1.3*reach);
   float f=ns(m*3.1+uSeed)*.50+heap(m2*6.5+3.)*.30; f+=fine>0?heap(m2*15.+f*2.)*.19+heap(m2*36.)*.110:.10; if(fine>1)f+=heap(m2*85.)*.045+heap(m2*190.)*.018-.02;
   vec3 u=normalize(cross(uAxis,vec3(.31,.2,.9))),w=cross(uAxis,u); float arm=.5+.5*cos(atan(dot(m,w),dot(m,u))*3.);
   float x=max(f+reach*(.10+.20*arm)-mix(.43,.33,reach),0.)/.5,h=x*x*1.5/(.45+x*x+.25*x); // never quite flat on top: a level top shows as a painted patch
@@ -267,10 +270,10 @@ vec3 trace(vec3 o,vec3 rd,out float T){
   N=normalize(N);
   float h=over,hole=well(n),wrap=max(dot(normalize(N+n*.45),sun)*.62+.38,0.),up=dot(n,sun),dusk=smoothstep(-.18,.35,up);
   sh=sh*sh*(3.-2.*sh)*(1.-.88*smoothstep(.25,.8,hole)); vec3 tq=swirl(q,1.3*log(max(length(q),.03))); 
-  float fluff=0.,land=0.,grid=0.,town=0.,bolt=0.,flash=0.;
-  for(int j=0;j<8;){ // again one place that asks
-    vec3 p=j==0?tq*34.:j==1?tq*83.+3.:j==2?tq*190.:j==3?n*5.2+uSeed+8.:j==4?n*150.:j==5?n*22.+3.:j==6?vec3(uT*1.7,2.,uSeed):n*3.+floor(uT*.8)*5.;
-    float m=octaves(p,j!=3); if(j<3)fluff+=m*(j==0?.45:j==1?.33:.22); else if(j==3)land=m; else if(j==4)grid=m; else if(j==5)town=m; else if(j==6)bolt=m; else flash=m; j++;
+  float fluff=0.,land=0.,grid=0.,town=0.,patch_=0.;
+  for(int j=0;j<7;){ // again one place that asks
+    vec3 p=j==0?tq*34.:j==1?tq*83.+3.:j==2?tq*190.:j==3?n*5.2+uSeed+8.:j==4?n*150.:j==5?n*22.+3.:n*4.+uPick*40.;
+    float m=octaves(p,j!=3); if(j<3)fluff+=m*(j==0?.45:j==1?.33:.22); else if(j==3)land=m; else if(j==4)grid=m; else if(j==5)town=m; else patch_=m; j++;
   }
    vec3 tops=mix(uLit,vec3(1.35,1.22,1.15),.40)*.60*mix(vec3(1.),vec3(1.08,.62,.55),smoothstep(.55,.0,up)),shade=(uMid*1.2+uLit*.05)*(.7+.7*hollow);
   vec3 cl=mix(shade*(.22+.5*dusk),tops*.80,wrap*sqrt(wrap)*sh*dusk*(.55+.60*fluff))*(.70+.50*fluff)*(.35+.65*hollow)*(.62+.38*max(smoothstep(.0,1.3,h),hole)); cl+=uLit*.22*pow(1.-max(dot(N,-rd),0.),3.)*dusk;
@@ -279,7 +282,7 @@ vec3 trace(vec3 o,vec3 rd,out float T){
   vec3 low=mix(vec3(.004,.030,.075)+uDark*.5,vec3(.05,.10,.09)+uMid*.22+uLit*.04,smoothstep(.50,.56,land))*(.35+.8*dusk*sh)+uLamp*lamps*(shore+.35*step(.52,land))*1.5+uLit*.35*dusk*pow(max(dot(reflect(rd,n),sun),0.),24.)*step(land,.5);
   c=mix(low,cl,max(smoothstep(.02,.30,h),smoothstep(.0,.25,hole)));
   float dl=length(q); c+=mix(uMid,uLit,.3)*uWin*max(dot(N,-q/dl)*.6+.4,0.)*(.006/(.008+dl*dl))*(.15+.85*hollow)*(1.+1.2*hole);       // the light of the world in the eye climbs its wall
-  c+=uLit*.55*smoothstep(.74,.92,bolt)*smoothstep(.55,.75,flash)*h*(1.-dusk); // far weather, slow and soft
+  c+=mix(uLit,uMid,.35)*uSnare*smoothstep(.58,.80,patch_)*h*(1.-.7*dusk)*.55; // a snare lights one cloud from within, each time another
   return mix(bg,c*.44,mix(1.,exp(-t/2.2),.55))+uMid*.16*day*pow(1.-max(dot(n,-rd),0.),2.); // under the bend of the film curve, or the relief burns flat
 }
 `
