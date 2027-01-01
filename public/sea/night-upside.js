@@ -50,6 +50,6 @@ export function create({THREE, random, width, height, plan}) {
     seats.forEach((s, i) => { const a = s[0] + round * (s[1] < .6 ? -1 : 1), r = s[1] * u.uWide.value.x; u.uSeats.value[i].set(Math.cos(a) * r, Math.sin(a) * r, 0, 0) })
     const k = Math.min(1, open), ra = 1.35 + spin, rr = mix(4.9, 6.4, k)
     air.uAt.value.set(0, -14, 0); air.uSize.value.x = mix(13, 21, k); air.uTint.value.set(.52, .235, .068).multiplyScalar(.10 + .10 * (glowNow - .2)); heart.uAt.value.set(0, mix(-13, -12, k), 0); heart.uSize.value.x = mix(6, 9, k); heart.uTint.value.set(.95, .50, .17).multiplyScalar(.05 + .20 * (glowNow - .2))
-    lamp.uAt.value.set(Math.cos(ra) * (rr + .7), -mix(12, 12.7, k) + 1.3 * Math.cos(grav.x), Math.sin(ra) * (rr + .7)); lamp.uSize.value.x = 1.0; lamp.uTint.value.set(1.5, .85, .32).multiplyScalar(.38)
+    const cr = Math.cos(ra), sr = Math.sin(ra), hx = .88 * sr + .58 * cr, cg = Math.cos(grav.x), sg = Math.sin(grav.x); lamp.uAt.value.set(cr * rr + hx * cg - 1.32 * sg, -mix(12, 12.7, k) + hx * sg + 1.32 * cg, sr * rr - .88 * cr + .58 * sr); lamp.uSize.value.x = 1.0; lamp.uTint.value.set(1.5, .85, .32).multiplyScalar(.7)
   }, resize: fit, dispose() { for (const o of owned) o.dispose(); scene.clear() }}
 }
