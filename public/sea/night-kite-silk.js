@@ -62,7 +62,7 @@ void main(){
  vec2 c=vec2(p.x*5.5+p.y*2.,p.y*6.-p.x*1.), q=vec2(c.x+c.y,c.x-c.y), f=fract(q); float edge=min(min(f.x,1.-f.x),min(f.y,1.-f.y)); face*=1.-.45*(1.-smoothstep(.02,.10,edge))*smoothstep(.02,.35,p.x);
  face*=1.-.80*brush;
  // the eye: large, dark and kind
- vec2 e=(p-vec2(-.275,.145))*mat2(.72,-.15,.15,.72); float lid=uBlink*.10, open=length(vec2(e.x,e.y*1.55+e.x*e.x*1.9))-.118, white=1.-smoothstep(-px,px,max(open,e.y-.048+.20*e.x+lid*1.6)); float r=length(e-vec2(-.016,-.010));
+ vec2 e=(p-vec2(-.275,.145))*mat2(.66,-.10,.10,.66); float lid=uBlink*.10, open=length(vec2(e.x,e.y*1.55+e.x*e.x*1.9))-.118, white=1.-smoothstep(-px,px,max(open,e.y-.048+.20*e.x+lid*1.6)); float r=length(e-vec2(-.016,-.010));
  vec3 eye=mix(mix(vec3(.55,.20,.05),vec3(1.9,.95,.28),1.-smoothstep(.050,.062,r)),vec3(.012,.005,.005),1.-smoothstep(.036,.046,r)); eye+=vec3(2.4,2.1,1.7)*(1.-smoothstep(.010,.018,length(e-vec2(-.034,.010))));
  face=mix(face,vec3(.045,.006,.006),1.-smoothstep(0.,.030,open)); face=mix(face,eye,white);
  vec3 col=horns; col=mix(col,jaws,jaw); col=mix(col,face,skull);
@@ -74,5 +74,5 @@ export const PUFF_F = NOISE + AIR + `
 varying vec2 vP; varying vec4 vB; uniform float uPuff,uDrift,uBeat;
 void main(){ vec2 p=vP; float r=dot(p,p); if(r>1.) discard; float fall=(1.-r)*(1.-r);
  if(vB.y>.5){ float n=rough(p*vec2(2.6,2.2)+vB.x*9.+vec2(uDrift*.4,0.)); gl_FragColor=vec4(mix(vec3(.55,.115,.050),vec3(1.1,.42,.12),fall*n)*vB.z*(1.+.3*uBeat),fall*n*.55*uPuff); return; }
- vec2 g=mat2(.82,-.57,.57,.82)*(p*vec2(1.5,.95))+vB.x*7.+vec2(uDrift*.5,0.); g+=(N(g*.8).xy-.5)*.5; float n=rough(g), m=rough(g+vec2(-.12,.17)), dens=smoothstep(.30,.72,n*.62+fall*.50-.02)*smoothstep(0.,.5,fall);
- vec3 c=mix(vec3(.060,.046,.085),vec3(.50,.17,.085)*vB.z,clamp((n-m)*2.6+.40,0.,1.)); gl_FragColor=vec4(c,min(dens,.88)*uPuff); }`
+ vec2 g=mat2(.82,-.57,.57,.82)*(p*vec2(1.5,.95))+vB.x*7.+vec2(uDrift*.5,0.); g+=(N(g*.8).xy-.5)*.5; float n=rough(g), m=rough(g+vec2(-.12,.17)), dens=smoothstep(.24,.60,n*.62+fall*.50-.02)*smoothstep(0.,.45,fall);
+ vec3 c=mix(vec3(.058,.044,.080),vec3(.36,.135,.105)*vB.z,clamp((n-m)*1.7+.42,0.,1.)); gl_FragColor=vec4(c,min(dens,.88)*uPuff); }`

@@ -20,11 +20,11 @@ vec3 mist(vec3 c,float far,vec3 d){ return mix(air(d),c,exp(-far*.0085)); }
 `
 const FAR = 112, NEAR = 47, AWAY = 104
 // The whirl: p is the way up it, 0 at the roof of the carousel and 1 over our heads. HERO is the place of the large horse in front.
-const TURNS = 2.5, HERO = .80, LOW = .035, TOP = 1.16, tallAt = p => 8.5 + 34 * Math.pow(p, 1.5), wideAt = (p, fit) => (4.5 + 31 * Math.pow(p, .92)) * fit, turnAt = p => Math.PI / 2 - .16 + TAU * TURNS * (p - HERO), sizeAt = p => .95 + 5.0 * Math.pow(p / HERO, 1.25)
+const TURNS = 2.5, HERO = .80, LOW = .035, TOP = 1.16, tallAt = p => 8.5 + 35.5 * Math.pow(p, 1.35), wideAt = (p, fit) => (4.5 + 31 * Math.pow(p, .92)) * fit, turnAt = p => Math.PI / 2 - .16 + TAU * TURNS * (p - HERO), sizeAt = p => .95 + 4.9 * Math.pow(p / HERO, 1.5)
 
 export function* create({THREE, quality, random, seed, width, height}) {
   const detail = Math.max(.35, Math.min(1, quality?.detail ?? .7)), scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(52, width / Math.max(1, height), .1, 900), own = []
-  const u = {uT: {value: 0}, uSpin: {value: 0}, uBulb: {value: .7}, uOpen: {value: 0}, uShaft: {value: 0}, uRest: {value: 0}, uGlow: {value: .5}, uSeed: {value: seed % 89 * .37}, uLook: {value: 0}, uSpots: {value: .5}, uFit: {value: 1}, uRun: {value: 0}, uCar: {value: new THREE.Vector3(0, 0, -1)}}
+  const u = {uT: {value: 0}, uSpin: {value: 0}, uBulb: {value: .7}, uOpen: {value: 0}, uShaft: {value: 0}, uRest: {value: 0}, uGlow: {value: .5}, uSeed: {value: seed % 89 * .37}, uLook: {value: 0}, uSpots: {value: .5}, uFit: {value: 1}, uRun: {value: 0}, uRein: {value: 0}, uHand: {value: new THREE.Vector3(-5.0, 1.9, 12)}, uMouth: {value: new THREE.Vector3(0, 9, 5)}, uCar: {value: new THREE.Vector3(0, 0, -1)}}
   const material = (vertexShader, fragmentShader, more) => { const m = new THREE.ShaderMaterial({uniforms: u, vertexShader, fragmentShader, toneMapped: false, ...more}); own.push(m); return m }
   const add = (g, m, order = 0) => { const x = new THREE.Mesh(g, m); x.frustumCulled = false; x.renderOrder = order; own.push(g); scene.add(x); return x }
 
@@ -68,12 +68,16 @@ export function* create({THREE, quality, random, seed, width, height}) {
   // The path of mist that they run on, from the roof up into the night
   { const p = [], id = [], n = 260; for (let i = 0; i <= n; i++) { p.push(i / n, -1, 0, i / n, 1, 0); if (i < n) id.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2) }
     const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(p, 3)); g.setIndex(id)
-    add(g, material(`varying vec2 vP; uniform float uFit; void main(){ float p=position.x*${TOP.toFixed(2)},a=1.5708-.16+${(TAU * TURNS).toFixed(4)}*(p-${HERO}),r=(4.5+31.*pow(max(p,0.),.92))*uFit,s=.95+5.*pow(max(p/${HERO},0.),1.25); vP=vec2(p,position.y); r+=position.y*s*.75; gl_Position=projectionMatrix*viewMatrix*vec4(cos(a)*r,8.5+34.*pow(max(p,0.),1.5)-s*(1.25-.25*position.y),sin(a)*r,1.); }`, `${NOISE} varying vec2 vP; uniform float uT,uRun,uBulb;
+    add(g, material(`varying vec2 vP; uniform float uFit; void main(){ float p=position.x*${TOP.toFixed(2)},a=1.5708-.16+${(TAU * TURNS).toFixed(4)}*(p-${HERO}),r=(4.5+31.*pow(max(p,0.),.92))*uFit,s=.95+4.9*pow(max(p/${HERO},0.),1.5); vP=vec2(p,position.y); r+=position.y*s*.75; gl_Position=projectionMatrix*viewMatrix*vec4(cos(a)*r,8.5+35.5*pow(max(p,0.),1.35)-s*(1.25-.25*position.y),sin(a)*r,1.); }`, `${NOISE} varying vec2 vP; uniform float uT,uRun,uBulb;
     void main(){ float e=1.-vP.y*vP.y,q=noise(vec2(vP.x*34.-uT*.5,vP.y*1.6))*.6+noise(vec2(vP.x*90.-uT*.9,vP.y*3.))*.4; float a=e*e*smoothstep(.25,.85,q)*(1.-smoothstep(uRun-.10,uRun,vP.x))*smoothstep(0.,.05,vP.x)*(1.-smoothstep(.9,1.14,vP.x)); gl_FragColor=vec4(mix(vec3(.62,.27,.075),vec3(.045,.075,.19),smoothstep(.05,.75,vP.x))*a*uBulb,1.); }`, {transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending}), 2) }
+
+  // The last rein: from the hand of the child to the last of them
+  { const p = [], id = []; for (let i = 0; i <= 24; i++) { p.push(i / 24, -1, 0, i / 24, 1, 0); if (i < 24) id.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2) } const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(p, 3)); g.setIndex(id)
+    add(g, material(`varying vec2 vP; uniform vec3 uHand,uMouth; void main(){ float s=position.x; vec3 p=mix(uHand,uMouth,s); p.y-=s*(1.-s)*3.2; vP=position.xy; vec4 v=viewMatrix*vec4(p,1.); v.xy+=vec2(-.6,.8)*position.y*(-v.z)*.0017; gl_Position=projectionMatrix*v; }`, `varying vec2 vP; uniform float uRein; void main(){ gl_FragColor=vec4(vec3(1.9,1.15,.52)*(1.-abs(vP.y))*uRein,1.); }`, {transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending}), 4) }
 
   yield "mist"; const kinds = yield* makeKinds(THREE, detail * .7); for (const k of kinds) own.push(k.body, k.sky)
   // who runs: the large ones far up, close to each other; the small ones near the roof. The first six stand on the carousel until then.
-  const herd = []; { let p = HERO; while (p < TOP - .07) { herd.unshift({p}); p += sizeAt(p) * 3.5 / (TAU * TURNS * wideAt(p, 1)) } p = HERO; for (;;) { p -= sizeAt(p) * 3.5 / (TAU * TURNS * wideAt(p, 1)); if (p < LOW + .03) break; herd.push({p}) } }
+  const herd = []; { let p = HERO; while (p < TOP - .07) { herd.unshift({p}); p += sizeAt(p) * 4.3 / (TAU * TURNS * wideAt(p, 1)) } p = HERO; for (;;) { p -= sizeAt(p) * 4.3 / (TAU * TURNS * wideAt(p, 1)); if (p < LOW + .03) break; herd.push({p}) } }
   const KIND = [0, 0, 1, 0, 2, 0, 1, 0, 0, 2, 0, 1, 0, 0]; herd.forEach((h, i) => { h.kind = KIND[i % KIND.length]; h.herd = i * 3 % 8; h.own = random(); h.slot = i < 6 ? i / 6 * TAU : -1; h.leave = .10 + .95 * i / herd.length; h.side = (random() - .5) * .10; h.extra = null; h.at = 0 })
   const steps = Array.from({length: 32}, () => new THREE.Vector4()), backs = Array.from({length: 8}, () => new THREE.Vector4()), hair = new THREE.Vector2(0, .45), four = Array.from({length: 8}, (_, i) => steps.slice(i * 4, i * 4 + 4))
   const troops = kinds.map((k, kind) => {
@@ -91,7 +95,7 @@ export function* create({THREE, quality, random, seed, width, height}) {
         c+=lamp*edge*smoothstep(-.05,.75,face)*mix(1.5,1.1,gold);
         // glass: the light of the carousel comes up through it, gold below and the blue of the night above
         float up=vI.x,below=1.-smoothstep(-.85,.75,N.y+vL.y*.35); vec3 fire=warm*mix(.62,.30,smoothstep(0.,1.,up)),ice=vec3(.20,.34,.80);
-        vec3 glass=mix(ice*.10,fire*.42,below)+fire*edge*(.35+1.1*below)+ice*edge*(1.-below)*.75+gold*fire*(.35+.5*thin);
+        vec3 glass=mix(ice*.10,fire*mix(.42,.30,gold),below)+fire*edge*(.35+1.1*below)+ice*edge*(1.-below)*.75+gold*fire*(.05+.60*thin*thin)*mix(1.,.35,smoothstep(.6,1.,up));
         glass=mix(glass,ice*(.05+.75*edge)+gold*ice*.16,vI.z*.80); c=mix(c,glass,vI.y);
         gl_FragColor=vec4(mix(air(d),c,exp(-max(0.,far-20.)*mix(.0078,.0030,vI.y))),1.); }`})
     const lines = new THREE.ShaderMaterial({uniforms: o, toneMapped: false, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexShader: `${SKIN} attribute vec3 aK; varying float vF; varying vec3 vC; void main(){ vec3 p=position,n=normal; skin(p,n); float far=length(p-cameraPosition); if(aK.x<.01) p+=normalize(n)*far*.00085; p+=normalize(cameraPosition-p)*.4*iAt.w; vec4 v=viewMatrix*vec4(p,1.); v.xy+=aK.yz*iAt.w*.17*sqrt(max(aK.x,0.)); vC=vec3(aK.yz,aK.x); vF=iLook.z; gl_Position=projectionMatrix*v; }`,
@@ -101,7 +105,7 @@ export function* create({THREE, quality, random, seed, width, height}) {
   })
 
   const glows = []; scene.traverse(o => { if (o.material?.blending === THREE.AdditiveBlending) glows.push(o.material) }); yield "glows"; share(glows, THREE.DoubleSide); yield "glows" // one shader for all that only glows, for most phones stop for every one
-  const EMPTY = {}; let now = 0, spin = 0, pace = .1, bulb = .6, low = 0, near = 0, since = -1, home = 0, last = false, flow = 0, beat = 0, go = .34, gate = 0
+  const EMPTY = {}, tail = herd[herd.length - 1], lastOf = troops[tail.kind]; let now = 0, spin = 0, pace = .1, bulb = .6, low = 0, near = 0, since = -1, home = 0, last = false, flow = 0, beat = 0, go = .34, gate = 0
   const api = {scene, eye, step({dt, music}) {
     dt = Math.min(.05, Math.max(0, Number.isFinite(dt) ? dt : 0)); now += dt; const m = music || EMPTY, gather = sat(m.gather), build = sat(m.build), ease = s => 1 - Math.exp(-dt * s), on = sat(m.release) > .05
     if (on && !last && since < 0) { since = 0; home = 0; flow = 0; for (const h of herd) h.extra = null } last = on
@@ -109,9 +113,9 @@ export function* create({THREE, quality, random, seed, width, height}) {
     const stay = since < 0 ? 0 : 1 - soft(home), lift = since < 0 ? 0 : soft(since / 2.7) * stay, late = since < 0 ? 0 : smooth((since - 3) / 9) * stay
     low += (sat(m.low) - low) * ease(1.6); gate += (gather - gate) * ease(1.8); if (since < 0 || home > .5) near += (Math.max(build, gather) * (since < 0 ? 1.04 : 0) - near) * ease(.55); near = Math.min(1, near)
     pace += ((since < 0 ? .16 + .22 * low - .15 * gate : .26) - pace) * ease(.9); spin += pace * dt; carousel.group.rotation.y = -spin
-    bulb += ((since < 0 ? .62 + .34 * low - .44 * gate : mix(.62, 1.10, stay) + .2 * low) - bulb) * ease(1.5)
+    bulb += ((since < 0 ? .62 + .34 * low - .44 * gate : mix(.62, 1.0, stay) + .2 * low) - bulb) * ease(1.5)
     const open = (since < 0 ? 0 : smooth(since / 1.9)) * (1 - smooth(home * 1.1)), D = mix(mix(FAR, NEAR, smooth(near)), AWAY, lift), sway = Math.sin(now * .09) * 1.6, fit = Math.pow(Math.max(1, Math.min(2.4, eye.aspect / .462)), .75)
-    u.uT.value = now; u.uSpin.value = spin; u.uBulb.value = bulb; u.uOpen.value = open; u.uShaft.value = .62 * smooth((since - .3) / 3) * stay; u.uGlow.value = bulb * mix(.62, .80, lift); u.uLook.value = smooth((since - 1.2) / 2.2) * stay; u.uSpots.value = .55 + .35 * low; u.uFit.value = fit; u.uRun.value = since < 0 ? 0 : 1.3 * smooth(since / 2.8) * (1 - smooth(home * 1.6))
+    u.uT.value = now; u.uSpin.value = spin; u.uBulb.value = bulb; u.uOpen.value = open; u.uShaft.value = .62 * smooth((since - .3) / 3) * stay; u.uGlow.value = bulb * mix(.62, .60, lift); u.uLook.value = smooth((since - 1.2) / 2.2) * stay; u.uSpots.value = .55 + .35 * low; u.uFit.value = fit; { const c = carousel.child, big = 1.12 * (1 + .75 * lift); c.scale.setScalar(big); c.position.x = -5.4 - 2.2 * lift; u.uHand.value.set(c.position.x + .35 * big, 1.35 * big, 12) } u.uRein.value = smooth((since - 1.9) / 1.2) * (1 - smooth(home * 3)) * .9; u.uRun.value = since < 0 ? 0 : 1.3 * smooth(since / 2.8) * (1 - smooth(home * 1.6))
     eye.position.set(sway, 2.0 + .25 * Math.sin(now * .13) - .6 * lift, D); const fov = mix(52, 62, lift); if (Math.abs(fov - eye.fov) > .002) { eye.fov = fov; eye.updateProjectionMatrix() }
     eye.lookAt(sway * .6, eye.position.y + mix(.2, 2.0, lift), 0); sky.position.copy(eye.position); u.uCar.value.set(0, 5.5, 0).sub(eye.position).normalize()
 
@@ -124,6 +128,7 @@ export function* create({THREE, quality, random, seed, width, height}) {
       if (free < 1) { const a = pole + free * 2, px = Math.cos(a) * 5.1, pz = Math.sin(a) * 5.1, py = 3.02 + .22 * Math.sin(spin * 2.2 + n * 2.4); x = mix(px, x, free); y = mix(py, y, free); z = mix(pz, z, free); tx = mix(-Math.sin(a), tx, free); tz = mix(Math.cos(a), tz, free); size = mix(.98, sizeAt(p), free); lay = free }
       if (h.slot >= 0 && since >= 0 && home >= .5) { const a = pole; x = Math.cos(a) * 5.1; z = Math.sin(a) * 5.1; y = 3.02 + .22 * Math.sin(spin * 2.2 + n * 2.4); tx = -Math.sin(a); tz = Math.cos(a); size = .98 * standing; lay = 0 } else if (h.slot < 0 && since < 0) size = 0
       A[j] = x; A[j + 1] = y; A[j + 2] = z; A[j + 3] = size; T[j] = Math.atan2(-tz, tx); T[j + 1] = ahead * lay; T[j + 2] = .16 * lay; T[j + 3] = h.herd; L[j] = p; L[j + 1] = lay; L[j + 2] = lay * Math.max(smooth((p - .80) / .25) * smooth((since - 1.5) / 2), smooth((since - 5 - h.own * 3) / 6) * .85 * smooth(p * 1.6)) * (1 - leaving); L[j + 3] = h.own })
+      if (troop === lastOf) { const n = troop.who.indexOf(tail) * 4; u.uMouth.value.set(A[n] + 1.5 * A[n + 3] * Math.cos(T[n]), A[n + 1] + .9 * A[n + 3], A[n + 2] - 1.5 * A[n + 3] * Math.sin(T[n])) }
       for (const r of troop.rows) r[1].needsUpdate = true; troop.lines.visible = since > 1.4 && home < .6 }
     },
   resize(w, h) { eye.aspect = w / Math.max(1, h); eye.updateProjectionMatrix() }, dispose() { carousel.dispose(); for (const r of own) r.dispose() }}
