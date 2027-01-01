@@ -42,7 +42,8 @@ export function createLensWay(clear) {
       const here = clear(bx, by, bz)
       if (here > .02) { // who stands in something already (it grew there, or the lens was set down in it) goes on and out
         const least = here > BERTH ? here - (here - BERTH) * SOFT * dt : here + Math.min(.5, BERTH - here) * dt
-        for (let n = 0; n < 4; n++) { const lack = least - clear(x, y, z); if (lack <= 1e-4) break; const o = out(x, y, z); if (!o || n === 3) { x = bx; y = by; z = bz; break } x += o[0] * lack; y += o[1] * lack; z += o[2] * lack } }
+        const X = x, Y = y, Z = z, most = len(x - bx, y - by, z - bz) + .1 // no step can use up more room than it is long: if it does, this is another water, or something has come from nowhere, and nobody is thrown about for that
+        for (let n = 0; n < 4; n++) { const lack = least - clear(x, y, z); if (lack <= 1e-4) break; if (lack > most * (n ? 3 : 1.5)) { x = X; y = Y; z = Z; break } const o = out(x, y, z); if (!o || n === 3) { x = bx; y = by; z = bz; break } x += o[0] * lack; y += o[1] * lack; z += o[2] * lack } }
       const nx = x - c.x, ny = y - c.y, nz = z - c.z; vx = (nx - ox) / dt; vy = (ny - oy) / dt; vz = (nz - oz) / dt; ox = nx; oy = ny; oz = nz
       if (len(ox, oy, oz) < 1e-5 && len(vx, vy, vz) < 1e-4) ox = oy = oz = vx = vy = vz = 0
       bx = x; by = y; bz = z; c.set(x, y, z) },
