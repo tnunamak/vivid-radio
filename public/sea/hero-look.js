@@ -11,8 +11,8 @@ mediump vec3 sunHere(vec3 p){return uSunColor*exp(-vec3(.045,.03,.03)*16.*.55)*m
 mediump vec3 skyHere(vec3 n){return mix(uMid*.8,uShallow*1.15,n.y*.5+.5)*(.45+.6*uLife)*mix(1.,.36,uPale);} // on white the sky would bleach the animal
 // The bell shades what hangs below it, and the shade is the colour of the gel.
 mediump vec3 bellShade(vec3 p){vec3 d=uHeroPos-p; float k=dot(d,uSun); float r=length(d-uSun*k); return mix(vec3(1.),mix(vec3(.4,.3,.5),vec3(.55,.2,.12),uWarm),smoothstep(1.05,.55,r)*smoothstep(-.1,.5,k));}
-// Warm light from the organs, seen by a point in the animal's space.
-mediump vec3 innerLight(vec3 local){vec3 d=local-uLamp; return mix(vec3(.62,.3,.62),vec3(2.5,1.08,.38),uWarm)*uGlow*carry(uHeroPos)/(1.+dot(d,d)*2.3);}
+// Warm light from the organs, seen by a point in the animal's space. While the bell closes, its light is pressed from the crown to the rim, where the arms take it on.
+mediump vec3 innerLight(vec3 local){vec3 d=local-uLamp; mediump float low=smoothstep(.05,.95,-local.y); return mix(vec3(.62,.3,.62),vec3(2.5,1.08,.38),uWarm)*uGlow*carry(uHeroPos)*(1.+uSqueezeNow*(1.5*low-.35))/(1.+dot(d,d)*2.3);}
 `
 
 // Pigment drawn inside the wall: x stripe, y canals, z mottling, w ring muscle.
