@@ -5,7 +5,7 @@ export const about = {name: "sand", says: "a raked sand garden at night with thr
 const sat = x => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0)), ease = (a, b, x) => { const k = sat((x - a) / (b - a)); return k * k * (3 - 2 * k) }, soft = (a, b, x) => { const k = sat((x - a) / (b - a)); return k * k * k * (k * (k * 6 - 15) + 10) }, mix = (a, b, k) => a + (b - a) * k
 const FOV = 40, STONES = [[.50, -1.35, .56, .95], [2.35, .1, .30, .5], [-1.75, .75, .22, .40]], LAMP = [-1.35, -1.5], POST = .78, RING = 1.55
 // the three angles of every chain: thumb last but one, the arm last. Flat in the night, risen, and closing
-const FLAT = [[-.30, .04, .02], [-.32, .04, .02], [-.32, .04, .02], [-.30, .04, .02], [-.10, .05, .02], [0, 0, 0]], RISEN = [[.78, .44, .16], [.94, .66, .26], [1.0, .76, .30], [.84, .58, .20], [.44, .30, -.16], [1.30, 0, 0]], SHUT = [[.26, .30, .12], [.20, .30, .12], [.20, .28, .12], [.26, .32, .14], [.42, .26, .14], [0, 0, 0]]
+const FLAT = [[-.30, .04, .02], [-.32, .04, .02], [-.32, .04, .02], [-.30, .04, .02], [-.10, .05, .02], [0, 0, 0]], RISEN = [[.78, .44, .16], [.94, .66, .26], [1.0, .76, .30], [.84, .58, .20], [.44, .30, -.16], [1.30, 0, 0]], SHUT = [[.36, .38, .14], [.26, .38, .14], [.25, .36, .14], [.34, .42, .18], [.62, .32, .18], [0, 0, 0]]
 
 export function create({THREE, random, width, height}) {
   const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(FOV, width / Math.max(1, height), .1, 200), owned = []
@@ -23,7 +23,7 @@ export function create({THREE, random, width, height}) {
   { const at = [], ix = []; for (let i = 0; i < 6; i++) { at.push(-1, -1, i, 1, -1, i, 1, 1, i, -1, 1, i); const o = i * 4; ix.push(o, o + 1, o + 2, o, o + 2, o + 3) } const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(at, 3)); g.setIndex(ix); mist = add(g, S.MIST_VERT, S.MIST_FRAG, 9, {light: true}) }
   const lampY = ground(...LAMP) + POST + .1, walk = Array.from({length: 65}, (_, i) => ground(STONES[0][0] + RING * Math.cos(i / 64 * Math.PI * 2), STONES[0][1] + RING * Math.sin(i / 64 * Math.PI * 2)))
   u.uLampAt.value.set(LAMP[0], lampY, LAMP[1])
-  const p = V3(), aim = V3(), dawn = V3(); let since = -1, home = 0, was = 0, low = 0, level = 0, way = 1.5, wave = 20, wasKick = 0
+  const p = V3(), aim = V3(), dawn = V3(); let since = -1, home = 0, was = 0, low = 0, level = 0, way = 1.95, wave = 20, wasKick = 0
   return {scene, eye,
     step({dt, age, music: m}) {
       if (m.release > .05 && was <= .05) { since = 0; home = 0 } was = m.release
@@ -37,7 +37,7 @@ export function create({THREE, random, width, height}) {
       const kick = m.hitKick > .5 && wasKick <= .5; wasKick = m.hitKick; wave += dt * 5.5; if ((kick && wave > 13) || wave > 24) wave = 0
       u.uWave.value = wave; u.uWaveGlow.value = lit * ease(0, 1.5, wave) * (.55 + .6 * low); u.uFly.value = lit; birds.visible = mist.visible = lit > .01
       // somebody goes slowly round the great stone and draws the lines behind them
-      way += dt * .045 * (1 + .4 * level); const at = ((way / (Math.PI * 2)) % 1 + 1) % 1 * 64, f = Math.floor(at); u.uManAt.value.set(STONES[0][0] + RING * Math.cos(way), mix(walk[f], walk[f + 1], at - f) - .01, STONES[0][1] + RING * Math.sin(way)); u.uStep.value = way * 26; u.uManSize.value = mix(.74, 1.0, rise); u.uFace.value = 1; u.uRake.value.x = way
+      way += dt * .019 * (1 + .4 * level); const at = ((way / (Math.PI * 2)) % 1 + 1) % 1 * 64, f = Math.floor(at); u.uManAt.value.set(STONES[0][0] + RING * Math.cos(way), mix(walk[f], walk[f + 1], at - f) - .01, STONES[0][1] + RING * Math.sin(way)); u.uStep.value = way * 62; u.uManSize.value = mix(.74, 1.0, rise); u.uFace.value = 1; u.uRake.value.x = way
       const aspect = width / Math.max(1, height), turn = mix(.05 * Math.sin(age * .11), .09 * Math.sin(age * .08) + .30, rise)
       const D = mix(7.4 - .4 * gather, 32.5 - 1.8 * late, rise), lift = mix(.17, .47, soft(0, .9, rise)); aim.set(mix(-.2, -.55, rise), mix(1.0, 3.2, rise), mix(-.9, -2.4, rise))
       p.set(aim.x + Math.sin(turn) * Math.cos(lift) * D, aim.y + Math.sin(lift) * D, aim.z + Math.cos(turn) * Math.cos(lift) * D); eye.position.copy(p); eye.aspect = aspect; eye.fov = FOV; eye.lookAt(aim); eye.rotateZ(-.16 * rise)
