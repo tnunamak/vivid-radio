@@ -1,6 +1,6 @@
 // A picture in a picture without end. Every place is a room with real depth, and its picture hangs at depth 1; the eye flies straight at the one point
 // that all the pictures share. A pixel belongs to exactly one place, however deep: walk in through the pictures until it no longer lies inside one, and draw only that.
-// Every place has a shader of its own, which leaves the pixels of the others alone: one for all five held a phone for most of a second while it was built.
+// Four shaders for the five places and the gold, and each leaves the pixels of the others alone: one for all of them held a phone for most of a second while it was built.
 import {STAIRS, THEATRE, WALL} from "./night-droste-rooms.js"
 import {BIRCHES, CLOUDS} from "./night-droste-scenes.js"
 
@@ -16,7 +16,6 @@ vec2 W; float cam,px,lev; // the point of the picture's wall behind this pixel, 
 float h1(float p){ p=fract(p*.1031); p*=p+33.33; p*=p+p; return fract(p); }
 float h2(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
 float noise(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h2(i),h2(i+vec2(1.,0.)),f.x),mix(h2(i+vec2(0.,1.)),h2(i+vec2(1.,1.)),f.x),f.y); }
-float fbm(vec2 p){ return .53*noise(p)+.27*noise(p*2.03+7.1)+.14*noise(p*4.1+3.7)+.06*noise(p*8.3+1.9); }
 vec2 at(float z){ return F+(W-F)*(z-cam)/(1.-cam); }          // where this pixel's ray meets the plane at depth z
 float wide(float z){ return px*(z-cam)/(1.-cam); }              // a pixel's width there
 float here(float z){ return smoothstep(.03,.17,z-cam); }        // what comes very close melts away
@@ -25,6 +24,8 @@ float cut(float d,float w){ return 1.-smoothstep(-w,w,d); }
 float box(vec2 p,vec2 b){ vec2 d=abs(p)-b; return length(max(d,0.))+min(max(d.x,d.y),0.); }
 float seg(vec2 p,vec2 a,vec2 b){ vec2 q=p-a,e=b-a; return length(q-e*clamp(dot(q,e)/dot(e,e),0.,1.)); }
 const vec3 AMBER=vec3(1.,.50,.17);
+// A phone builds all that a shader calls once for every call, and writes out a loop that it can count. In a loop with this in front it does neither: n rounds, and it cannot know that.
+#define ROUNDS(n) if(float(i)>float(n)-.5+uPx) break;
 `
 const WALKER = `
 // The one who walks through all of them: a hooded coat and a small lantern. q from the feet, s the height, side the hand, turn 1 looks at us
@@ -41,6 +42,11 @@ void walker(inout vec3 col,vec2 q,float s,float side,float turn,float w){
   float eyes=length(vec2(abs(q.x-.012*side)-.024,q.y-.80))-.009; col=mix(col,vec3(.02,.01,.01),cut(eyes,max(w,.004))*turn);
   float cage=box(q-lamp,vec2(.035,.05)); col=mix(col,vec3(3.2,1.75,.62)*(1.+.25*uKick),cut(cage,max(w,.012)));
 }
+`
+// Where they stand in a place, if anywhere. They are drawn once, after the place, by whatever shader: a phone builds all that a shader calls once for every call
+const STAND = `
+vec2 whoAt; float whoTall=0.,whoSide,whoTurn,whoPx,whoHere;
+void stand(vec2 q,float s,float side,float turn,float w,float there){ whoAt=q; whoTall=s; whoSide=side; whoTurn=turn; whoPx=w; whoHere=there; }
 `
 const GOLD = `
 // Old gold, cut straight and joined at the corners. d: from the picture's edge outward, 0..FW. light: where the place's light comes from, and its colour
@@ -65,7 +71,7 @@ void main(){
   vec2 q=vec2(v.x*uA,v.y)-F; q=vec2(q.x*uRoll.x-q.y*uRoll.y,q.x*uRoll.y+q.y*uRoll.x);
   float L=floor(uDepth),first=max(L-2.,uHere),zoom=pow(max(G,0.),uDepth-first); W=F+q*zoom; px=uPx*zoom; lev=first;
   float d=0.;
-  for(int i=0;i<8;i++){ d=square(W-P,uHalf); if(d>0.||px>.16) break; W=(W-P)/G; px/=G; lev+=1.; }
+  for(int i=0;i<128;i++){ ROUNDS(8) d=square(W-P,uHalf); if(d>0.||px>.16) break; W=(W-P)/G; px/=G; lev+=1.; }
   float kind=mod(lev,5.),edge=max(d,0.); vec2 from=W-P;
   ${pick}
   float k=(uDepth-lev)*${(-Math.log(GROW)).toFixed(5)}; cam=1.-exp(-log(1.+exp(5.*k))/5.);
@@ -76,11 +82,14 @@ void main(){
   col*=1.-.62*(1.-smoothstep(-1.,.05,v.y))*(1.-.35*uTurn);
   gl_FragColor=vec4(max(col,0.)+(h2(gl_FragCoord.xy+fract(uT)*61.)-.5)*.0016,${alpha});
 }`
-/** One for each place, in the order in which we fall through them. */
-export const FRAGS = [[WALL, "wall"], [BIRCHES, "birches"], [THEATRE, "theatre"], [CLOUDS, "clouds"], [STAIRS, "stairs"]].map(([place, body], kind) => HELP + WALKER + place + main(
-  `if(abs(kind-${kind}.)>.5||edge<=FW-px) discard; // another place, or the gold covers it`,
-  `vec3 col=${body}();${body === "clouds" ? "" : " float shade=box(from-vec2(0.,-.035),uHalf+FW); col*=1.-.72*exp(-max(shade,0.)*26.);"}`))
-/** And the frames of them all, laid over. Three looks at the gold, for its edges; in a loop, for a phone builds all that a shader calls once for every place where it is called. */
-export const FRAME = HELP + GOLD + main("if(d>=FW+px*1.5) discard;",
-  `vec3 tint,light; ${LAMPS.map(([tint, light], i) => `${i ? "else " : ""}${i < 4 ? `if(kind<${i}.5)` : ""}{ tint=vec3(${tint}); light=vec3(${light}); }`).join(" ")} light=normalize(light);
-  vec3 col=vec3(0.); for(int i=0;i<3;i++){ vec2 off=i==0?vec2(0.):i==1?px*vec2(.3,-.1):-(px*vec2(.3,-.1)); col+=gold(from+off,i==0?edge:i==1?max(edge-px*.55,0.):edge+px*.55,light,tint); } col/=3.;`, "1.-smoothstep(FW-px,FW+px,edge)")
+const PLACE = {wall: [0, WALL], birches: [1, BIRCHES], theatre: [2, THEATRE], clouds: [3, CLOUDS], stairs: [4, STAIRS]}
+const only = names => `if(${names.map(n => `abs(kind-${PLACE[n][0]}.)>.5`).join("&&")}||edge<=FW-px) discard;` // another place, or the gold covers it
+const paint = names => `${names.map((n, i) => `${i < names.length - 1 ? `if(abs(kind-${PLACE[n][0]}.)<.5) ` : ""}col=${n}();`).join(" else ")} if(whoTall>0.){ vec3 with=col; walker(with,whoAt,whoTall,whoSide,whoTurn,whoPx); col=mix(col,with,whoHere); }
+  ${names[0] === "clouds" ? "" : "float shade=box(from-vec2(0.,-.035),uHalf+FW); col*=1.-.72*exp(-max(shade,0.)*26.);"}`
+const bodies = names => HELP + WALKER + STAND + names.map(n => PLACE[n][1]).join("")
+// Three looks at the gold, for its edges; in a loop, for the same reason
+const gilt = `vec3 tint,light; ${LAMPS.map(([tint, light], i) => `${i ? "else " : ""}${i < 4 ? `if(kind<${i}.5)` : ""}{ tint=vec3(${tint}); light=vec3(${light}); }`).join(" ")} light=normalize(light);
+  for(int i=0;i<3;i++){ vec2 off=i==0?vec2(0.):i==1?px*vec2(.3,-.1):-(px*vec2(.3,-.1)); col+=gold(from+off,i==0?edge:i==1?max(edge-px*.55,0.):edge+px*.55,light,tint); } col/=3.;`
+/** The places, in the order in which they are painted. The theatre's also paints, where uGold is one, the frames of all places, which are laid over them. */
+export const FRAGS = [...[["wall", "stairs"], ["birches"], ["clouds"]].map(names => bodies(names) + main(only(names), "vec3 col; " + paint(names)))]
+export const GILDED = bodies(["theatre"]) + GOLD + "uniform float uGold;" + main(`if(uGold>.5){ if(d>=FW+px*1.5) discard; } else ${only(["theatre"])}`, `vec3 col=vec3(0.); if(uGold>.5){ ${gilt} } else { ${paint(["theatre"])} }`, "uGold>.5?1.-smoothstep(FW-px,FW+px,edge):1.")
