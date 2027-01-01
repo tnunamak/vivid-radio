@@ -61,7 +61,7 @@ test("a world that cannot be had is never opened", async () => {
 const endless = (log, moment = {}) => { const whole = world(log); return {*create(ctx) { let done = false; log.begun = (log.begun ?? 0) + 1; try { if (log.begun === 1) for (;;) yield; const made = whole.create(ctx); yield; done = true; return made } finally { if (!done) { log.stopped = (log.stopped ?? 0) + 1; moment.at = 86 } } }} }
 test("a world that is not made in time is let go with all it had begun, and comes with the next great moment", async () => {
   let seed = 0, log; do seed++; while (!(await visit({seed, until: 2})).made)
-  const own = {}, arc = {at: RELEASE, gives: true}, late = {steps: 0, made: 0, drawn: 0, gone: 0, ages: [], let: new Set()}, module = endless(Object.assign(own, late), arc); log = await visit({seed, arc, load: async () => module})
+  const own = {}, arc = {at: 49.5 /* given up at 18 s: what waited for it meanwhile may have its turn, and is over when the next is due */, gives: true}, late = {steps: 0, made: 0, drawn: 0, gone: 0, ages: [], let: new Set()}, module = endless(Object.assign(own, late), arc); log = await visit({seed, arc, load: async () => module})
   assert.equal(own.stopped, 1); assert.equal(own.begun, 2); assert.equal(own.made, 1); assert.equal(own.gone, 1); assert.deepEqual(log.states, ["away", "approach", "inside", "home", "away"]); assert.ok(log.seen.approach > RELEASE - 30 && log.seen.inside < 86, `there from ${log.seen.approach} s, inside at ${log.seen.inside} s`)
 })
 test("a sea that ends while a world is being made leaves nothing of it", async () => {
