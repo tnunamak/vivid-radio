@@ -43,6 +43,11 @@ export const WORLDS = [
   {name: "leviathan", load: () => import("./night-leviathan.js"), tint: [1, .60, .74], heart: [0, .22], light: music => ({r: 1.16, g: .74, b: .70, power: .75 * (music.after ?? 0)})}, // a village on a floating island, and the island opens its eye
   {name: "shaft", load: () => import("./night-shaft.js"), tint: [1, .80, .62], heart: [-.06, .34], light: music => ({r: 1.14, g: .86, b: .58, power: .70 * (music.after ?? 0)})}, // a shaft without end, every ring in another hour, and the stair lets go of the wall
   {name: "dancer", load: () => import("./night-dancer.js"), tint: [1, .70, .62], heart: [-.02, .34], light: music => ({r: 1.16, g: .80, b: .72, power: .75 * (music.after ?? 0)})}, // somebody dances before the sun, and the skirt runs out and becomes the land
+  {name: "droste", load: () => import("./night-droste.js"), tint: [1, .82, .52], heart: [0, .32], light: music => ({r: 1.12, g: .86, b: .66, power: .65 * (music.after ?? 0)})}, // a picture in a picture in a picture, and the fall through all of them
+  {name: "loom", load: () => import("./night-loom.js"), tint: [1, .72, .50], heart: [-.06, .20], light: music => ({r: .96, g: .88, b: 1.06, power: .65 * (music.after ?? 0)})}, // a warp as wide as the night, and the land that is woven into it
+  {name: "balloon", load: () => import("./night-balloon.js"), tint: [1, .52, .50], heart: [0, .18], light: music => ({r: 1.18, g: .74, b: .62, power: .65 * (music.after ?? 0)})}, // slack silk round one lamp, that fills to a dome with the moon in its crown
+  {name: "cello", load: () => import("./night-cello.js"), tint: [1, .62, .42], heart: [0, .22], light: music => ({r: 1.10, g: .80, b: .84, power: .65 * (music.after ?? 0)})}, // the hall inside a cello, whose lid opens on a sky of instruments
+  {name: "upside", load: () => import("./night-upside.js"), tint: [1, .78, .46], heart: [0, .26], light: music => ({r: 1.16, g: .88, b: .62, power: .65 * (music.after ?? 0)})}, // a ballroom that turns over, and somebody in white who walks on its ceiling
 ]
 export const ON = true // false: no other world at all, and nothing of this part is made
 export const EVERY = 2 // one song in so many has one
