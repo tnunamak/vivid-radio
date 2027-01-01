@@ -8,7 +8,7 @@ void main(){ vec2 p=(v-uAt)*vec2(uAspect,1.); float d=length(p*vec2(1.,.8)),h=v.
 // what: sideways, where on its way up, how far, seed
 export const KIN_VERT = SUMS + /* glsl */`attribute vec4 what; uniform mat4 uFrame; uniform vec2 uSee; uniform float uTime,uCall,uCallGlow,uAlive; varying vec2 vQ; varying float vBeat,vSeed,vDim,vFar; 
 void main(){ float stray=what.z,sd=what.w,own=3.2+2.6*fract(sd*7.3),ph=fract(uTime/own+sd),beat=ss(0.,.18,ph)*(1.-ss(.26,.85,ph));
-  float way=fract(what.y+uTime*(.0055+.003*fract(sd*3.7))+.0016*beat),d=mix(mix(100.,15.,pow(way,1.9)),stray,step(1.,stray)),y=mix(-.95,1.45,way)+.24*sin(sd*50.),x=stray>=1.?what.x*1.3:.10+(.24+.72*way)*sin(way*5.6-2.2)+what.x*(.62+.5*way);
+  float way=fract(what.y+uTime*(.0055+.003*fract(sd*3.7))+.0016*beat),d=mix(mix(100.,15.,pow(max(way,0.),1.9)),stray,step(1.,stray)),y=mix(-.95,1.45,way)+.24*sin(sd*50.),x=stray>=1.?what.x*1.3:.10+(.24+.72*way)*sin(way*5.6-2.2)+what.x*(.62+.5*way);
   if(stray<1.)d*=mix(.62,2.6,sq(fract(sd*23.1)));
   vec3 p=(uFrame*vec4(x*uSee.x*d,y*uSee.y*d,-d,1.)).xyz; float size=(1.05+.75*fract(sd*11.7)),lean=.5*sin(sd*40.)+.10*sin(uTime*.2+sd*9.);
   vec2 q=position.xy*vec2(.62,1.); vQ=q; q=vec2(q.x*cos(lean)-q.y*sin(lean),q.x*sin(lean)+q.y*cos(lean))*size*1.9;

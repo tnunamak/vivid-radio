@@ -38,7 +38,7 @@ export function* skirtGeometry(THREE, layers = 6, around = 160, out = 9) {
 }
 // Light in her own turned room: a warm great light above and to the left behind her, a rose one from the right, blue green from below
 const LIGHT = `uniform vec3 uKey; uniform float uLit;
-vec3 porcelain(vec3 n, vec3 e, vec3 tone, float gloss){ float k=dot(n,uKey), w=clamp(k*.62+.38,0.,1.), rim=pow(1.-clamp(dot(n,e),0.,1.),2.6); vec3 h=normalize(uKey+e);
+vec3 porcelain(vec3 n, vec3 e, vec3 tone, float gloss){ float k=dot(n,uKey), w=clamp(k*.62+.38,0.,1.), rim=pow(max(1.-clamp(dot(n,e),0.,1.),0.),2.6); vec3 h=normalize(uKey+e);
   vec3 c=tone*(vec3(1.,.80,.58)*w*w*1.28+vec3(.62,.15,.20)*(.04+.20*clamp(n.x*.9+.1,0.,1.))+vec3(.02,.13,.17)*clamp(.6-n.y*.5,0.,1.)*.8);
   c+=vec3(1.,.72,.46)*rim*(.22+.55*clamp(k+.35,0.,1.)); return c+vec3(1.,.9,.74)*pow(clamp(dot(n,h),0.,1.),gloss)*.55; }`
 export const BODY_V = `attribute float aKind; varying vec3 vN,vE,vP; varying float vKind; uniform mat4 uTurn;

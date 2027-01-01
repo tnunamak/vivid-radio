@@ -30,7 +30,7 @@ const GROUND = `varying vec3 vW,vN;` + LIT + `
 void main(){vec2 p=vW.xz; vec3 to=cameraPosition-vW; float dist=length(to); vec3 V=to/dist,N=normalize(vN),L=normalize(uLight-vW);
  float g=gust(p),comb=smoothstep(.40,.66,g+.10*texture2D(uCloth,p*.031+uWind*.01).g);
  vec2 along=vec2(p.x*.82+p.y*.30,p.y*.95-p.x*.30)+2.2*(g-.5); float blade=texture2D(uCloth,along*vec2(.20,.040)).a,fine=texture2D(uCloth,along*vec2(.47,.085)+.3).a; float hair=(blade*.6+fine*.4-.5)*mix(2.6,1.5,smoothstep(25.,60.,dist));
- float graze=1.-clamp(dot(N,V),0.,1.),rim=pow(graze,3.5); vec2 a=normalize(p-cameraPosition.xz),b=normalize(uLight.xz-cameraPosition.xz); float path=exp(-pow(abs((a.x-b.x)*3.4),2.));
+ float graze=1.-clamp(dot(N,V),0.,1.),rim=pow(max(graze,0.),3.5); vec2 a=normalize(p-cameraPosition.xz),b=normalize(uLight.xz-cameraPosition.xz); float path=exp(-pow(abs((a.x-b.x)*3.4),2.));
  float hill=(1.-smoothstep(-58.,-16.,p.y)),far=smoothstep(72.,110.,-p.y),lit=uShow*front(p),moon=mix(1.,moonAt(p),1.-far);
  float face=clamp(dot(N,L)*1.15+.30,0.,1.);
  vec3 ivory=mix(vec3(.60,.70,.86),vec3(.90,.70,.46),uWarm);

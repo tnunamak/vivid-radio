@@ -152,7 +152,7 @@ float duneH(vec2 p){
   float amp = 1. + 4.5 * smoothstep(50., 450., d);
   float w = sin(p.x * .016 + p.y * .010 + 1.6 * sin(p.y * .005 + p.x * .003));
   float w2 = sin(p.x * .006 - p.y * .014 + 2.1);
-  float h = amp * (pow(.5 + .5 * w, 2.2) * .75 + pow(.5 + .5 * w2, 3.) * .55);
+  float h = amp * (pow(max(.5 + .5 * w,0.), 2.2) * .75 + pow(max(.5 + .5 * w2,0.), 3.) * .55);
   h += 1.7 * pow(abs(.5 + .5 * sin(p.x * .045 + 1.3)), 2.) * smoothstep(-70., 10., p.y);
   float flatK = smoothstep(7., 34., length(p - vec2(-27., -168.)))
     * smoothstep(7., 34., length(p - vec2(31., -196.)))
@@ -190,7 +190,7 @@ void main(){
   float diff = max(dot(N, L), 0.);
   vec3 col = sand * (vec3(.20, .24, .38) + vec3(1.05, .52, .32) * diff * 1.15
     * (1. - .30 * uGather));
-  col += vec3(.10, .12, .22) * pow(1. - max(dot(N, V), 0.), 3.) * .35;
+  col += vec3(.10, .12, .22) * pow(max(1. - max(dot(N, V), 0.),0.), 3.) * .35;
   // The flower's broken light, in slow shards across the dunes.
   vec2 q = vWorld.xz-uCenter.xz;
   float r = length(q);

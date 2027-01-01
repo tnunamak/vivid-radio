@@ -5,6 +5,7 @@
 // between the seeds; on the release the whole fruit opens in five segments, each
 // a hillside of seeds, and stops in the air like a flower. Hundreds of seeds come
 // loose and hang in a blue-green and rose dusk where other fruits are the moons.
+import {share} from "./night-join.js"
 import {COMMON, SEGMENTS, addSeeds} from "./night-pomegranate-seeds.js"
 import {addRind, addCracks, addEvening} from "./night-pomegranate-fruit.js"
 import {normals} from "./night-pieces.js"
@@ -149,8 +150,8 @@ export function* create({THREE, quality, random, seed, width, height}) {
         float crownAtt = exp(-length(vWorld - uCrownPos) * .040) * uCrownAmt, lampAtt = exp(-length(vWorld - uLampPos) * .125) * uLampAmt;
         float flood = uOpen * exp(-max(length(vWorld - uHeart) - 30., 0.) * .03);
         float through = .055 + .62 * crownAtt + .95 * lampAtt + .55 * flood + .10 * uKick * lampAtt + .05 * uLevel;
-        float veinA = pow(.5 + .5 * sin(vUv.x * 210. + sin(vUv.y * 8.) * 4. + vUv.y * 22.), 16.);
-        float veinB = pow(.5 + .5 * sin(vUv.x * 74. - vUv.y * 15. + sin(vUv.x * 31.) * 2.5), 20.);
+        float veinA = pow(max(.5 + .5 * sin(vUv.x * 210. + sin(vUv.y * 8.) * 4. + vUv.y * 22.),0.), 16.);
+        float veinB = pow(max(.5 + .5 * sin(vUv.x * 74. - vUv.y * 15. + sin(vUv.x * 31.) * 2.5),0.), 20.);
         float veins = clamp(veinA * .55 + veinB * .7 + exp(-abs(vUv.y) * 5.5) * .45, 0., 1.);
         vec3 cream = vec3(.60, .47, .30) * through * (1. - .34 * veins) + vec3(.34, .13, .03) * crownAtt * .8 + vec3(.42, .20, .05) * flood;
         cream += vec3(.20, .10, .03) * pow(abs(1. - abs(dot(n, v))), 2.5) * (crownAtt + lampAtt + flood);
@@ -211,6 +212,8 @@ export function* create({THREE, quality, random, seed, width, height}) {
   part(new THREE.CylinderGeometry(.06, .06, .72, 6), .36, 1.72, .08, 0, -1.25); part(new THREE.CylinderGeometry(.028, .028, 2.9, 6), .68, 1.5, .1, 0, -.06)
   const lamp = part(new THREE.SphereGeometry(.19, 12, 9), .98, 2.62, .1, 0, 0, mat(`void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`, COMMON + `void main() { gl_FragColor = vec4(vec3(3.4, 2.0, .75) * uLampAmt, 1.); }`))
 
+  // One shader for the glows and the dust, one for somebody and the lamp: most phones stop for every one
+  const glows = new Set(); scene.traverse(o => { if (o.material?.blending === THREE.AdditiveBlending && o.material.side === THREE.FrontSide) glows.add(o.material) }); yield "small things"; share([...glows]); share([cloth, lamp.material]); yield "small things"
   // ---- the song drives forces, not pixels ----
   const spokes = list((_, k) => (edge(k, .8) + edge(k + 1, .8)) / 2), axes = [], outs = []
   const WIDE = [], twistQ = new THREE.Quaternion(), turnQ = new THREE.Quaternion()

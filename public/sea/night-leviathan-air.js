@@ -5,7 +5,7 @@ vec3 air(vec3 d){
  float e=d.y,s=max(0.,dot(d,S));
  vec3 c=mix(vec3(.40,.105,.130),vec3(.205,.066,.165),ss(.00,.12,e));c=mix(c,vec3(.070,.030,.130),ss(.09,.26,e));c=mix(c,vec3(.020,.013,.062),ss(.24,.66,e));
  c=mix(c,vec3(.150,.046,.122),ss(-.01,-.11,e));c=mix(c,vec3(.050,.022,.088),ss(-.09,-.25,e));c=mix(c,vec3(.017,.011,.050),ss(-.24,-.60,e));
- c+=vec3(.42,.135,.020)*pow(s,30.)*exp(-sq((e-.0)/.11));c*=.66+.34*sq(s);return c;}
+ c+=vec3(.42,.135,.020)*pow(max(s,0.),30.)*exp(-sq((e-.0)/.11));c*=.66+.34*sq(s);return c;}
 vec3 far(vec3 c,vec3 w,float dist){vec3 d=(w-cameraPosition)/dist;return mix(c,air(d),1.-exp(-max(0.,dist-60.)*.00060));}
 `
 // Three pictures that repeat, drawn once, all by one shader, which a phone builds once: height, its two slopes, and something soft in the fourth place.
@@ -22,7 +22,7 @@ float cloud(vec2 p){float w=fb(p+.3,4.);vec2 q=p+vec2(w,-w)*.06;float s=0.,a=.5,
 // called from one place only: a phone builds all that a shader calls once for every call
 float H(vec2 p){return uKind<.5?rock(p):uKind<1.5?stones(p):cloud(p);}
 void main(){float e=1./512.,h=0.;vec2 g=vec2(0.);for(int i=0;i<5;i++){vec2 o=i==0?vec2(0.):i==1?vec2(e,0.):i==2?-vec2(e,0.):i==3?vec2(0.,e):-vec2(0.,e);float x=H(v+o);if(i==0)h=x;else if(i==1)g.x=x;else if(i==2)g.x-=x;else if(i==3)g.y=x;else g.y-=x;}g/=2.*e;gl_FragColor=vec4(h,clamp(g/36.+.5,0.,1.),uKind<.5||uKind>1.5?clamp(.5+fb(v+.5,6.)*1.25,0.,1.):h2(floor(v*14.),vec2(14.)).x);}`
-export const bakeMaterial = (THREE, kind, seed) => new THREE.ShaderMaterial({uniforms: {uKind: {value: kind}, uSeed: {value: seed % 61}}, vertexShader: "varying vec2 v;void main(){v=position.xy*.5+.5;gl_Position=vec4(position.xy,0.,1.);}", fragmentShader: BAKE, depthTest: false})
+export const bakeMaterial = (THREE, seed) => new THREE.ShaderMaterial({uniforms: {uKind: {value: 0}, uSeed: {value: seed % 61}}, vertexShader: "varying vec2 v;void main(){v=position.xy*.5+.5;gl_Position=vec4(position.xy,0.,1.);}", fragmentShader: BAKE, depthTest: false})
 export const SKY_VERT = `varying vec3 vD;void main(){vD=position;gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*position,1.);gl_Position.z=gl_Position.w*.99999;}`
 // Banks of cloud, one behind the other: each has its own height, and the nearer, the darker and the more violet.
 export const SKY_FRAG = AIR + `varying vec3 vD;uniform sampler2D uCloud;uniform float uDrift,uT;
@@ -33,7 +33,7 @@ void main(){vec3 d=normalize(vD);float az=atan(d.x,-d.z),e=d.y;vec3 c=air(d);flo
   float x=az*q+uDrift*(.10+.08*k)+k*2.37;vec4 w=texture2D(uCloud,vec2(x*.13,.13+.21*k)),t=texture2D(uCloud,vec2(x*.47,.61+.17*k+e*.25)),in1=texture2D(uCloud,vec2(x*.33,e*.95+.3*k));
   float edge=base+(w.w-.5)*.20+(t.x-.5)*.045*(.5+w.w),h=edge-e;float a=ss(-.005-.004*k,.012+.012*k,h)*exp(-max(0.,h)*(5.-.5*k))*(.66+.5*in1.w)*.92;
   float lit=exp(-max(0.,h)*(20.-2.5*k))*(.45+.55*ss(.25,.75,w.w))+.16*(in1.w-.5);
-  vec3 dark=mix(vec3(.150,.048,.120),vec3(.016,.010,.046),pow(k/4.,.6)),light=mix(vec3(.72,.215,.150),vec3(.072,.028,.098),pow(k/4.,.55));
+  vec3 dark=mix(vec3(.150,.048,.120),vec3(.016,.010,.046),pow(max(k/4.,0.),.6)),light=mix(vec3(.72,.215,.150),vec3(.072,.028,.098),pow(max(k/4.,0.),.55));
   c=mix(c,mix(dark,light,clamp(lit,0.,1.))*(.62+.38*s),min(a,.96));}
  gl_FragColor=vec4(c,1.);}`
 // Near clouds that stand in space, so that we pass them. aPuff: width, height, a number, how much of the light it takes.

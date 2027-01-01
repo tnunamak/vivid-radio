@@ -29,7 +29,7 @@ void main(){
  g+=near*.018*vec2(sin(p.x*2.1+p.y*.7+h*5.),sin(p.y*1.7-p.x*.9+h*4.));
  g*=1./(1.+dist*.0052);
  vec3 N=normalize(vec3(-g.x,1.,-g.y)), r=reflect(-V,N); r.y=abs(r.y);
- float graze=pow(1.-clamp(dot(N,V),0.,1.),4.), drain=smoothstep(.02,.88,uCover), rise=max(0.,r.y);
+ float graze=pow(max(1.-clamp(dot(N,V),0.,1.),0.),4.), drain=smoothstep(.02,.88,uCover), rise=max(0.,r.y);
  // the broad sky in the cloth
  vec3 day=mix(vec3(.050,.082,.150),vec3(.25,.165,.150),exp(-rise*6.5));
  vec3 night=mix(vec3(.0035,.007,.022),vec3(.120,.050,.062),exp(-rise*13.));
@@ -60,7 +60,7 @@ void main(){
  // the shadow comes over the plain from the far side, and the haze takes the edge off the world
  col*=mix(.74,1.,smoothstep(-30.,60.,p.y-mix(-900.,90.,uShadow))*(1.-uTotal)+uTotal);
  vec3 haze=mix(vec3(.245,.190,.172),vec3(.135,.060,.062),drain);
- col=mix(col,haze,1.-exp(-pow(dist*.00165,1.5)));
+ col=mix(col,haze,1.-exp(-pow(max(dist*.00165,0.),1.5)));
  gl_FragColor=vec4(col,1.);
 }`
 // The lights: her kind, very small and far. Each is a bell with a few threads, and its dim double in the silk.
@@ -91,7 +91,7 @@ void main(){
  float heart=exp(-dot(p-vec2(0.,.42),p-vec2(0.,.42))*55.);
  float drop=clamp((.30-p.y)/1.1,0.,1.), threads=0.;
  for(int i=0;i<4;i++){float k=float(i)-1.5,x=k*.13*(1.-.35*drop)+.10*drop*sin(vSway+drop*4.+k);threads+=exp(-pow(abs((p.x-x)/(.018+.012*drop)),2.));}
- threads*=step(p.y,.30)*pow(1.-drop,1.6);
+ threads*=step(p.y,.30)*pow(max(1.-drop,0.),1.6);
  float halo=exp(-dot(p-vec2(0.,.35),p-vec2(0.,.35))*9.)*.16*(1.-smoothstep(.5,1.,length(p)));
  gl_FragColor=vec4(vTone*(bell*.42+rim*.55+heart*1.1+threads*.34+halo),1.);
 }`

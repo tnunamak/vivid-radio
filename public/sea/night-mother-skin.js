@@ -48,7 +48,7 @@ void main(){
   pane*=(1.-.55*sill)*round2*(.70+.55*exp(-sq(u/.55)));
   pane*=.55+.45*ss(.0,.10,far);
   vec3 up=normalize(vec3(0.,uCrown-.12,0.)-vP);float warm=sat(dot(Nr,up)*.6+.4)/(1.+7.*dot(vP-vec3(0.,uCrown-.05,0.),vP-vec3(0.,uCrown-.05,0.)));
-  vec3 stone=vec3(.030,.026,.060)*(.5+1.1*sat(dot(Nr,normalize(vec3(-.6,.3,-.5)))))+vec3(.27,.145,.085)*warm*(.55+.7*uHeartGlow)+dusk*.5*pow(1.-sat(dot(Nr,V)),3.);
+  vec3 stone=vec3(.030,.026,.060)*(.5+1.1*sat(dot(Nr,normalize(vec3(-.6,.3,-.5)))))+vec3(.27,.145,.085)*warm*(.55+.7*uHeartGlow)+dusk*.5*pow(max(1.-sat(dot(Nr,V)),0.),3.);
   vec3 vault=mix(mix(mix(pane,stone*1.1+dusk*.10,mould*.55),stone*1.5+dusk*.16,arch),stone*(.22+1.05*sq(cos(1.35*round1))+.62*exp(-sq((round1-.66)/.085))-.25*exp(-sq((round1-.45)/.07)))*(1.-.40*exp(-sq((fract(s*30.)-.5)/.045))*ss(.16,.3,s)),rib)+vec3(.20,.17,.30)*lip*(.10+.28*day)*.5*uDusk;
   float beat=exp(-sq((s-uHeart)/.11))*uHeartGlow;
   vault+=vec3(1.,.46,.20)*beat*(.15*rib+.12*t.r+.012+.10*lip);

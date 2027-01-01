@@ -2,6 +2,7 @@
 // striped roof opens like a flower and the carved animals leave their poles, gallop up round its axis in a rising
 // circle until they are as large as clouds, and stay in the sky as constellations over the empty carousel.
 // One light, the carousel's own amber, which the mist soon swallows; everything else is deep blue night.
+import {share} from "./night-join.js"
 import {Numbers} from "./night-pieces.js"
 import {SKIN, makeKinds, gallop} from "./night-carousel-animals.js"
 import {buildCarousel} from "./night-carousel-build.js"
@@ -51,7 +52,7 @@ export function* create({THREE, quality, random, seed, width, height}) {
       for (const [y, e] of [[0, -1], [0, 1], [.55, -.8], [.55, .8], [1, 0]]) { p.push(x + e * w + lean * h * y * y, h * y, z); k.push(y, lean * 9 + x, h) } id.push(f, f + 1, f + 2, f + 1, f + 3, f + 2, f + 2, f + 3, f + 4) }
     const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(yield* p.array(), 3)); yield "grass"; g.setAttribute("aK", new THREE.BufferAttribute(yield* k.array(), 3)); yield "grass"; g.setIndex(id); yield "grass"
     add(g, material("attribute vec3 aK; uniform float uT; varying vec3 vW; varying float vY; void main(){ vY=aK.x; vec3 p=position; p.x+=sin(uT*.9+p.x*.5+p.z*.3+aK.y*.2)*.10*aK.x*aK.x*aK.z*2.; vW=p; gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }", `${AIR} varying vec3 vW; varying float vY; uniform float uSpots;
-      void main(){ vec3 a=vW-cameraPosition; float far=length(a),path=exp(-vW.x*vW.x/(9.+.016*vW.z*vW.z))*exp(-max(vW.z-9.,0.)*.030)+exp(-max(length(vW.xz)-7.,0.)*.10); vec3 c=mix(vec3(.0022,.0050,.013),vec3(.012,.024,.058),vY*vY)+vec3(.62,.28,.085)*uBulb*path*pow(vY,2.5)*.62;
+      void main(){ vec3 a=vW-cameraPosition; float far=length(a),path=exp(-vW.x*vW.x/(9.+.016*vW.z*vW.z))*exp(-max(vW.z-9.,0.)*.030)+exp(-max(length(vW.xz)-7.,0.)*.10); vec3 c=mix(vec3(.0022,.0050,.013),vec3(.012,.024,.058),vY*vY)+vec3(.62,.28,.085)*uBulb*path*pow(max(vY,0.),2.5)*.62;
         float show=(1.-smoothstep(24.,40.,far))*smoothstep(8.,15.,far)*smoothstep(0.,.45,vY); gl_FragColor=vec4(mist(c,far*1.25,normalize(vec3(a.x,max(a.y,.004),a.z))),show); }`, {side: THREE.DoubleSide, transparent: true, depthWrite: false}), -3) }
 
   const carousel = yield* buildCarousel(THREE, {u, material, scene, random, AIR})
@@ -84,6 +85,7 @@ export function* create({THREE, quality, random, seed, width, height}) {
     return {o, k, kind, holder, lines: b, slot: i / 6 * TAU, leave: .20 + i * .40, turns: null, angle: 0, phase: i * .37, go: 0, wing: 0}
   })
 
+  const glows = []; scene.traverse(o => { if (o.material?.blending === THREE.AdditiveBlending) glows.push(o.material) }); yield "glows"; share(glows); yield "glows" // one shader for all that only glows, for most phones stop for every one
   const EMPTY = {}; let now = 0, spin = 0, pace = .1, bulb = .6, low = 0, near = 0, since = -1, full = 0, rest = 0, lift = 0, wait = 0, gate = 0
   const fit = () => Math.max(1, Math.min(2.4, eye.aspect / .462))
   const api = {scene, eye, step({dt, music}) {

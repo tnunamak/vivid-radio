@@ -88,7 +88,7 @@ vec3 thread(float q){
   return p;
 }
 void main(){
-  float q = 1. - pow(1. - position.y, 1.5);
+  float q = 1. - pow(max(1. - position.y,0.), 1.5);
   vec3 p = thread(q), p2 = thread(q + (q < .98 ? .02 : -.02));
   float on = 0., kind = 0.;
   for (int i = 0; i < 3; i++) {
@@ -124,7 +124,7 @@ void main(){
   base = mix(base, vec3(.40, .10, .30), step(.93, vPhase) * .8);
   vec3 toLamp = uLampPos - vW;
   float near = 1. / (1. + dot(toLamp, toLamp) * .0105);
-  float sheen = pow(.5 + .5 * sin(vW.z * .055 + vPhase * 9. + uT * .5), 5.);
+  float sheen = pow(max(.5 + .5 * sin(vW.z * .055 + vPhase * 9. + uT * .5),0.), 5.);
   vec3 col = base * (.20 + .28 * uLow + (.55 + .6 * uLevel) * sheen) * (.45 + .75 * body);
   col = mix(col, vec3(.90, .33, .085) * (.35 + .65 * vTone), clamp(near * near * uLamp * .75, 0., 1.) * (1. - .85 * uFull));
   // The cloth lights the last piece of every thread; the moon most of all.
@@ -134,7 +134,7 @@ void main(){
   col += vec3(1.5, .72, .34) * uFresh * smoothstep(.95, 1., vQ) * step(0., vUp);
   // The river leaves the cloth and runs toward us as light in single threads.
   float rs = (vS + .10) / .16, run = fract(vQ * 2.2 + uT * .22 + vPhase * 5.);
-  col += vec3(.40, .30, .34) * exp(-rs * rs) * step(vUp, 0.) * uFull * smoothstep(.55, .95, vQ) * pow(run, 5.);
+  col += vec3(.40, .30, .34) * exp(-rs * rs) * step(vUp, 0.) * uFull * smoothstep(.55, .95, vQ) * pow(max(run,0.), 5.);
   vec3 hue = vKind < .5 ? vec3(.22, .55, 1.7) : vKind < 1.5 ? vec3(1.6, .34, .62) : vec3(1.7, .92, .28);
   float at = (vQ - .15 - .85 * fract(vPhase)) * 2.;
   col = mix(col, hue * (.5 + .9 * body), clamp(vPluck, 0., 1.) * (.55 + .45 * exp(-at * at)));
@@ -239,7 +239,7 @@ void main(){
   col *= mix(1., relief * tint, k);
   // Gold threads, here and there, glinting as the cloth breathes.
   float gx = vC.x * .42 + hash(vec2(row, 4.)) * 9., gold = step(.84, hash(vec2(row, 21.))) * step(.76, hash(vec2(row, floor(gx)))) * sin(3.14159 * fract(gx));
-  float gl = pow(.5 + .5 * sin(vC.x * .55 + row * 2.1 + vFold * 2.5 + uT * .8), 9.);
+  float gl = pow(max(.5 + .5 * sin(vC.x * .55 + row * 2.1 + vFold * 2.5 + uT * .8),0.), 9.);
   col += vec3(.85, .48, .16) * gold * (.05 + .50 * gl) * mix(.45, round_ * 1.2, k) * (.25 + .75 * smoothstep(-6., 2., vC.y));
   col *= 1. + .34 * vFold;
   vec3 toLamp = uLampPos - vW;

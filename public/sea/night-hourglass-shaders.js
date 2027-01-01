@@ -33,7 +33,7 @@ float land(vec2 p){
   float d=wide*(.5+.5*sin(p.x*.013+p.y*.021+uSeed))*6.0*ridge(q)+.8*wide*ridge(q*2.3+p.y*.019);
   vec2 c=p-CAMP;d+=6.6*exp(-dot(c,c*vec2(.0042,.0075)));
   float k=cone(p),h=.5*(d+k+sqrt((d-k)*(d-k)+1.2));
-  float w=r*.17-uWave;h+=uSwell*pow(.5+.5*sin(w),3.)*1.5*smoothstep(18.,46.,r)*exp(-max(0.,r-40.)*.012);
+  float w=r*.17-uWave;h+=uSwell*pow(max(.5+.5*sin(w),0.),3.)*1.5*smoothstep(18.,46.,r)*exp(-max(0.,r-40.)*.012);
   return h;
 }
 `
@@ -57,7 +57,7 @@ void main(){
   float reach=(1./(1.+r*r*.0008))*(.75+.25*uLow)+.10*uRiver*exp(-r*.022);reach*=.25+.75*(1.-smoothstep(70.,185.,r));reach*=1.-.38*uGlide;
   float grain=.86+.28*noise(p*3.1)*near;
   vec3 c=vec3(.0165,.0105,.033)*(.45+.75*max(n.y-.55,0.)*2.)*grain;
-  c+=vec3(.034,.018,.052)*pow(1.-max(dot(n,v),0.),4.)*.55; // the evening lies on every crest
+  c+=vec3(.034,.018,.052)*pow(max(1.-max(dot(n,v),0.),0.),4.)*.55; // the evening lies on every crest
   c+=GOLD*vec3(1.,.82,.72)*lit*reach*(.20+1.05*uFlow+.65*uRiver)*grain;
   // Small avalanches: tongues that let go under the tip and run down with the low notes.
   if(onCone>0.){float a=atan(p.x,p.y),down=r/max(uHill*1.5,1.);
@@ -66,7 +66,7 @@ void main(){
   c+=GOLD*run*(.05+.42*uFlow+.35*uKick+.5*uRiver)*(.35+.65*shade);
   c+=vec3(1.,.60,.24)*(exp(-r*r*.10)*(.10+1.1*uFlow)+.16*exp(-r*.22)*uFlow)*onCone;} // where it lands
   // Waves of sand carry the light outward, each only on its crest.
-  float w=pow(.5+.5*sin(r*.17-uWave+.5),9.)*uSwell*smoothstep(8.,24.,r)*exp(-r*.020);
+  float w=pow(max(.5+.5*sin(r*.17-uWave+.5),0.),9.)*uSwell*smoothstep(8.,24.,r)*exp(-r*.020);
   c+=GOLD*w*.26;
   // Where the wall meets the sand: from both feet of the outline the line runs on toward us and past us.
   vec3 rim=vec3(0.);
@@ -105,7 +105,7 @@ void main(){
   float ring=exp(-pow(abs((y-H+.9)/max(.45,fwidth(y)*.8)),2.))+.45*exp(-pow(abs((y-H+4.2)/max(.5,fwidth(y)*.8)),2.));
   c+=mix(pale,vec3(1.,.55,.20),.45+.4*uRiver)*ring*(.30+.55*uUp)*(1.-.55*uRest);
   // The wall goes on over our heads: fainter long lights run up the vault to the neck.
-  float more=pow(.5+.5*cos(aa*7.+.6),60.)*smoothstep(.25,.6,aa-vTurn)*smoothstep(.3,1.,up);
+  float more=pow(max(.5+.5*cos(aa*7.+.6),0.),60.)*smoothstep(.25,.6,aa-vTurn)*smoothstep(.3,1.,up);
   c+=pale*more*.035*uUp*(1.-uRest);
   // A room, far out and dark: one tall window of the same dusk, bent near the edge.
   if(d<0.){vec3 v=normalize(vW-cameraPosition);float az=atan(v.x,-v.z)+.05*exp(-abs(d)/9.),el=v.y/length(v.xz);
@@ -129,7 +129,7 @@ void main(){
   c+=vec3(1.5,.72,.22)*(exp(-s*s/(w*w))*1.5+.10*exp(-s/5.))*step(.72,hash(id+41.))*(.85+.15*sin(uTime*.7+k.x*30.));
   c=mix(c,vec3(.015,.010,.032),1.-exp(-max(0.,t-120.)*.0034));
   float turn=1.-abs(dot(n,v)),lineW=smoothstep(.72,1.,turn);
-  c+=PALE*(pow(lineW,3.)*.60+.03*turn)*(1.-.55*uRest)*exp(-(vW.y-H)*.012);
+  c+=PALE*(pow(max(lineW,0.),3.)*.60+.03*turn)*(1.-.55*uRest)*exp(-(vW.y-H)*.012);
   gl_FragColor=vec4(c*known,.94*known);
 }`
 // The sand itself, on one strip that always faces us. x is measured in the units of the land.

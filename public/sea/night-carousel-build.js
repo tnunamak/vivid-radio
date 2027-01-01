@@ -7,9 +7,9 @@ uniform float uOpen,uT;
 float unfold(float petal){ float x=clamp(uOpen*1.85-.85*fract(petal/${PETALS}.+.27),0.,1.); return x*x*(3.-2.*x); }
 vec3 roof(float petal,float k,float u){
   float o=unfold(petal),q=1.-o,w=.26179939; float sway=.16*sin(uT*.8+petal*1.9)*o*k;
-  vec2 shut=vec2(mix(${EAVE},.12,k),${RIM}+4.3*(.34*k+.66*k*k)),half_=vec2(${EAVE}+.3-2.2*k,${RIM}+9.0*k),wide=vec2(${EAVE}+6.2*pow(k,1.15),${RIM}+3.3*sin(k*2.35));
+  vec2 shut=vec2(mix(${EAVE},.12,k),${RIM}+4.3*(.34*k+.66*k*k)),half_=vec2(${EAVE}+.3-2.2*k,${RIM}+9.0*k),wide=vec2(${EAVE}+6.2*pow(max(k,0.),1.15),${RIM}+3.3*sin(k*2.35));
   vec2 p=q*q*shut+2.*q*o*half_+o*o*wide; p+=vec2(.5,1.)*sway; float flat_=shut.x*tan(w);
-  float leaf=${EAVE}*tan(w)*(1.+.22*sin(3.14159*k))*pow(max(0.,1.-pow(k,2.1)),.85); float half2=mix(flat_,leaf,o);
+  float leaf=${EAVE}*tan(w)*(1.+.22*sin(3.14159*k))*pow(max(0.,1.-pow(max(k,0.),2.1)),.85); float half2=mix(flat_,leaf,o);
   p.x-=(.55*u*u*o*sin(3.14159*min(1.,k*.9)))+(1.-cos(u*w))*shut.x*q; p.y-=.35*u*u*o*k*k;
   float a=petal*.52359878; vec2 out_=vec2(cos(a),sin(a)); return vec3(out_.x*p.x-out_.y*u*half2,p.y,out_.y*p.x+out_.x*u*half2);
 }`
@@ -37,8 +37,8 @@ export function* buildCarousel(THREE, {u, material, scene, random, AIR}) {
       vec3 L=vec3(0.,4.6,0.)-vW; float d=length(L); L/=d; float in_=max(0.,dot(N,L)*.6+.4)*9./(d*d+9.); // the bulbs stand all round: soft light from within
       vec2 rim=normalize(vL.xz+1e-4); vec3 B=vec3(rim.x*7.5,5.6,rim.y*7.5)-vL; float e=dot(B,B); in_+=.55/(1.+e*1.4);
       vec3 warm=vec3(1.9,.92,.34)*uBulb,c=vC.rgb*(vec3(.10,.17,.34)*(.5+.5*N.y)+warm*in_*1.5);
-      vec3 R=reflect(-V,N); float az=atan(R.z,R.x); if(vC.a>1.5){ float g=pow(.5+.5*cos(az*18.+uSpin*3.),10.)*exp(-pow(abs(fract(R.y*2.2+vL.y*.33)-.5)*4.2,2.)); c+=warm*(.10+1.25*g)+vec3(.05,.07,.12); }
-      else c+=warm*vC.a*.34*pow(.5+.5*cos(az*12.),6.)*vec3(1.,.8,.55)*in_;
+      vec3 R=reflect(-V,N); float az=atan(R.z,R.x); if(vC.a>1.5){ float g=pow(max(.5+.5*cos(az*18.+uSpin*3.),0.),10.)*exp(-pow(abs(fract(R.y*2.2+vL.y*.33)-.5)*4.2,2.)); c+=warm*(.10+1.25*g)+vec3(.05,.07,.12); }
+      else c+=warm*vC.a*.34*pow(max(.5+.5*cos(az*12.),0.),6.)*vec3(1.,.8,.55)*in_;
       gl_FragColor=vec4(mist(c,far,away/far),1.); }`, {side: THREE.DoubleSide})
   yield "platform"; mesh(geo([["position", pos, 3], ["normal2", nor, 3], ["aC", col, 4]]), solid)
   // ---- the roof
@@ -60,7 +60,7 @@ export function* buildCarousel(THREE, {u, material, scene, random, AIR}) {
     const m = mesh(geo([["position", p, 3], ["aB", q, 4]], id), material(`${ROOF} attribute vec4 aB; uniform float uBulb,uRest,uShaft; varying vec2 vC; varying float vI;
       void main(){ vC=aB.xy; float phase=floor(aB.w/10.),size=aB.w-phase*10.; vec3 p=position; if(aB.z>.5&&aB.z<1.5) p=roof(position.x,position.y,position.z); if(aB.z>1.5) p.y+=uOpen*uOpen*2.;
         vI=(.72+.28*sin(phase*.785-uT*1.3))*mix(1.,.30+.5*step(5.5,phase),uRest)*(aB.z>1.5?1.5*(1.-uOpen):1.); vec4 w=modelMatrix*vec4(p,1.); vec4 v=viewMatrix*w; float s=max(.30*size,-v.z*.0052*sqrt(size)); v.xyz+=normalize(-v.xyz)*.35; v.xy+=aB.xy*s; gl_Position=projectionMatrix*v; }`,
-      `varying vec2 vC; varying float vI; uniform float uBulb; void main(){ float r=dot(vC,vC); if(r>1.) discard; float core=(1.-smoothstep(.03,.16,r)),glow=pow(1.-r,3.)*.20; vec3 c=mix(vec3(1.2,.34,.07),vec3(4.4,2.5,1.05),min(1.,uBulb))*core+vec3(1.5,.62,.18)*glow; gl_FragColor=vec4(c*vI*(.10+uBulb*.9),1.); }`, {transparent: true, depthWrite: false, blending: THREE.AdditiveBlending})); m.renderOrder = 4 }
+      `varying vec2 vC; varying float vI; uniform float uBulb; void main(){ float r=dot(vC,vC); if(r>1.) discard; float core=(1.-smoothstep(.03,.16,r)),glow=pow(max(1.-r,0.),3.)*.20; vec3 c=mix(vec3(1.2,.34,.07),vec3(4.4,2.5,1.05),min(1.,uBulb))*core+vec3(1.5,.62,.18)*glow; gl_FragColor=vec4(c*vI*(.10+uBulb*.9),1.); }`, {transparent: true, depthWrite: false, blending: THREE.AdditiveBlending})); m.renderOrder = 4 }
   // ---- two bare trees far behind, and the child before it
   yield "bulbs"; const tp = [], ti = [], limb = (a, b, r0, r1) => { const d = new THREE.Vector3().subVectors(b, a).normalize(), x = new THREE.Vector3(0, .1, 1).cross(d).normalize(), y = new THREE.Vector3().crossVectors(d, x), f = tp.length / 3; for (const [c, r] of [[a, r0], [b, r1]]) for (let i = 0; i < 5; i++) { const g = i / 5 * TAU, s = Math.sin(g) * r, k = Math.cos(g) * r; tp.push(c.x + x.x * k + y.x * s, c.y + x.y * k + y.y * s, c.z + x.z * k + y.z * s) } for (let i = 0; i < 5; i++) { const j = (i + 1) % 5; ti.push(f + i, f + j, f + i + 5, f + j, f + j + 5, f + i + 5) } }
   let grown = 0; const grow = function* (a, dir, len, r, depth) { if (++grown % 12 === 0) yield "trees"; let p = a, d = dir.clone(); for (let i = 0; i < 3; i++) { d.x += (random() - .5) * .28; d.z += (random() - .5) * .28; d.y += .05; d.normalize(); const e = p.clone().addScaledVector(d, len / 3); limb(p, e, r * (1 - i * .12), r * (.88 - i * .12)); p = e; if (depth > 0 && i > 0) { const side = new THREE.Vector3(random() - .5, .25 + random() * .4, random() - .5).normalize(); yield* grow(p, d.clone().multiplyScalar(.55).addScaledVector(side, .85).normalize(), len * (.60 + random() * .16), r * .52, depth - 1) } } if (depth > 0) yield* grow(p, d, len * .66, r * .6, depth - 1) }

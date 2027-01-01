@@ -29,14 +29,14 @@ vec3 around(vec3 r,vec3 l,float power){
  vec3 c=mix(vec3(.016,.022,.046),vec3(.010,.030,.115),smoothstep(-.2,.8,r.y));
  float q=max(dot(r,l),0.),q4=q*q*q*q;
  c+=vec3(.50,.31,.15)*power*.20*(1.-smoothstep(-.75,.15,r.y));
- c+=vec3(1.,.68,.36)*power*(q4*q*.20+q4*q4*q4*.75+pow(q,50.)*3.4);
+ c+=vec3(1.,.68,.36)*power*(q4*q*.20+q4*q4*q4*.75+pow(max(q,0.),50.)*3.4);
  c+=vec3(.9,.62,.38)*power*exp(-abs(r.y+.10)*24.)*.34;
  return c;
 }
 float lampPower(vec3 P,vec3 V){vec3 l=uLamp-P;return 2.0/(1.+dot(l,l)/900000.)*mix(1.3,.55,smoothstep(.08,.66,-V.y));}
 vec3 metal(vec3 P,vec3 N,vec3 V,float polish,float dirt){
  vec3 l=normalize(uLamp-P);float power=lampPower(P,V);
- vec3 r=reflect(-V,N);float f=pow(1.-max(dot(N,V),0.),4.);
+ vec3 r=reflect(-V,N);float f=pow(max(1.-max(dot(N,V),0.),0.),4.);
  vec3 a=around(r,l,power),c=BRASS*a*mix(.55,1.,polish)+BRASS*vec3(.9,.66,.50)*max(dot(N,l),0.)*power*.050;
  c+=vec3(.9,.8,.7)*a*f*.5*polish;
  return mix(c,c*vec3(.13,.15,.24)+vec3(.0012,.0030,.0075),dirt);
@@ -143,7 +143,7 @@ void main(){
   float y=o.y+(fbm(vec3(o.x*2.,o.y*9.,o.z*2.))-.5)*.07;a=mix(vec3(.80,.63,.38),vec3(.60,.42,.22),.5+.5*sin(y*17.));a=mix(a,vec3(.92,.80,.58),smoothstep(.5,1.,sin(y*41.))*.4);
   float h=dot(N,uRingN);float band=exp(-sq((dot(N,uRingN)-.30)/.055));a*=1.-.62*band*step(0.,h); // the shadow its ring lays on it
  }
- float q=dot(N,L)-(1.-smoothstep(.1,1.,uLit))*1.25*(1.-uEbb),day=smoothstep(-.06,.95,q),dusk=exp(-sq((q-.02)/.11))*max(uEbb,smoothstep(.1,.3,uLit)),rim=pow(1.-max(dot(normalize(vN),V),0.),3.2);
+ float q=dot(N,L)-(1.-smoothstep(.1,1.,uLit))*1.25*(1.-uEbb),day=smoothstep(-.06,.95,q),dusk=exp(-sq((q-.02)/.11))*max(uEbb,smoothstep(.1,.3,uLit)),rim=pow(max(1.-max(dot(normalize(vN),V),0.),0.),3.2);
  vec3 sun=vec3(1.02,.74,.49);
  vec3 c=a*(day*sun+dusk*vec3(.15,.045,.014)+vec3(.007,.014,.038)*(1.+max(N.y,0.)));
  c+=sun*gloss*pow(max(dot(reflect(-V,N),L),0.),26.)*.8;

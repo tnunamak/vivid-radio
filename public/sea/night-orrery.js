@@ -1,5 +1,6 @@
 // Orrery: a tiny observatory with one lit door on a long dark hill. Its dome slides apart, a fan of warm light climbs the night,
 // and what it touches shows itself: the sky is the inside of an immense brass machine, and its planets are worlds on long arms.
+import {share} from "./night-join.js"
 import {AIR, BODY_VERT, RING_FRAG, PART_VERT, PART_FRAG, WORLD_VERT, worldFrag, DUST_FRAG, ringGeometry, wheelGeometry} from "./night-orrery-kit.js"
 import {createHill} from "./night-orrery-hill.js"
 export const about = {name: "orrery", says: "the dome opens and the night sky is the inside of an immense brass machine, turning"}
@@ -82,6 +83,8 @@ export function* create({THREE, quality, random, seed, width, height}) {
   const MOTES = Math.round(200 * detail), seeds = new Float32Array(MOTES * 3); for (let i = 0; i < seeds.length; i++) seeds[i] = random()
   const fan = mesh(new THREE.PlaneGeometry(2, 1).translate(0, .5, 0), FAN_VERT, FAN_FRAG, {own: {}, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, order: 5}), motes = points({position: [new Float32Array(MOTES * 3), 3], aSeed: [seeds, 3]}, MOTE_VERT, MOTE_FRAG, 6)
   stars.renderOrder = -4 // behind the hill and the house
+  // All that only glows needs one shader, for most phones stop for every one; seen from behind, none of it ever is
+  const glows = []; scene.traverse(o => { if (o.material?.transparent) glows.push(o.material) }); yield "glows"; share(glows, THREE.DoubleSide)
   // --- what the music moves; nothing here knows the time of the song ---
   const m4 = new THREE.Matrix4(), quat = new THREE.Quaternion(), q2 = new THREE.Quaternion(), sc = new V3(), p0 = new V3(), dir = new V3(), side = new V3(), X = new V3(1, 0, 0), Y = new V3(0, 1, 0), Z = new V3(0, 0, 1), look = new V3(), pole = new V3(.35, .62, -.70).normalize(), shell4 = new THREE.Matrix4(), toPole = new THREE.Quaternion().setFromUnitVectors(pole, Z)
   const put = (mesh_, i, at, turn, x, y, z) => mesh_.setMatrixAt(i, m4.compose(at, turn, sc.set(x, y, z)))

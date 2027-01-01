@@ -42,7 +42,7 @@ export function make(module, renderer, {seed = 17, quality, width = 412, height 
 export function facts(root) {
   const out = [], seen = new Map(), todo = [["", root]]
   while (todo.length) {
-    const [at, v] = todo.pop(), kind = typeof v
+    let [at, v] = todo.pop(); const kind = typeof v
     if (kind === "function") out.push([at, "a function"])
     else if (v === null || kind !== "object") out.push([at, Object.is(v, -0) ? "-0" : kind === "string" ? JSON.stringify(v) : String(v)])
     else if (seen.has(v)) out.push([at, "the same as " + (seen.get(v) || "the whole")])
@@ -51,7 +51,8 @@ export function facts(root) {
       else if (v.painted) out.push([at, `a canvas ${v.width} x ${v.height}, ${v.painted.length} words: ${createHash("sha1").update(v.painted.map(String).join(" ")).digest("base64")}`])
       else if (v instanceof ArrayBuffer) out.push([at, `bytes ${createHash("sha1").update(new Uint8Array(v)).digest("base64")}`])
       else if (v instanceof Map || v instanceof Set) [...v].forEach((x, i) => todo.push([`${at}{${i}}`, x]))
-      else { const keys = Object.keys(v).sort(); out.push([at, `${v.isInstancedBufferAttribute ? "InstancedBufferAttribute" : v.isBufferAttribute ? "BufferAttribute" /* Float32BufferAttribute is only another way to make one */ : v.constructor?.name ?? "thing"} with ${Array.isArray(v) ? v.length : keys.length}`]); for (const k of keys) if (k !== "uuid" && k !== "_listeners" && !(k === "id" && "uuid" in v)) todo.push([at ? `${at}.${k}` : k, v[k]]) } }
+      else { if (v.userData?.was) v = {...v, ...v.userData.was, constructor: v.constructor, version: 0, userData: {}} // it shares a shader now (night-join.js): what it was before must be the same, and the joined shader is for pictures to prove
+        const keys = Object.keys(v).filter(k => k !== "constructor").sort(); out.push([at, `${v.isInstancedBufferAttribute ? "InstancedBufferAttribute" : v.isBufferAttribute ? "BufferAttribute" /* Float32BufferAttribute is only another way to make one */ : v.constructor?.name ?? "thing"} with ${Array.isArray(v) ? v.length : keys.length}`]); for (const k of keys) if (k !== "uuid" && k !== "_listeners" && !(k === "id" && "uuid" in v)) todo.push([at ? `${at}.${k}` : k, v[k]]) } }
   }
   return out
 }
