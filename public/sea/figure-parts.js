@@ -13,7 +13,7 @@ const ENDS = {head: [-.42, -.12, -.18, .02], hand: [-1.05, -.45, 0, .16]}
 /** The same points under another index, so that the shape itself stays whole for whoever asks. */
 export function under(THREE, source, more = {}) {
   const g = new THREE.BufferGeometry(), all = source.index.array
-  g.setIndex(new THREE.BufferAttribute(source.attributes.position.count < 65536 ? new Uint16Array(all.length) : new Uint32Array(all.length), 1).setUsage(THREE.DynamicDrawUsage))
+  g.setIndex(new THREE.BufferAttribute(new all.constructor(all.length), 1).setUsage(THREE.DynamicDrawUsage))
   g.boundingSphere = new THREE.Sphere(); g.userData.source = source; g.parameters = source.parameters
   source.addEventListener("dispose", function gone() { source.removeEventListener("dispose", gone); g.dispose() })
   return Object.assign(g, more)

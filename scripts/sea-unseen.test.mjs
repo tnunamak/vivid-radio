@@ -46,3 +46,13 @@ test("the pattern of light on the ground is drawn every second step, and again a
   fail = true; assert.throws(() => light.draw(10)); fail = false; assert.equal(times(10), 1); assert.equal(times(10), 0)
   canvas.dispatchEvent(new Event("webglcontextrestored")); assert.equal(times(10), 1, "though the music stands still"); light.dispose()
 })
+
+test("the walls of the house of four dimensions are the same walls when only those in the picture are sent", async () => {
+  const {createRooms} = await import("../public/sea/geometry-rooms.js"), {MAKE} = await import("../public/sea/maker.js"), water = {uniforms: {uHeroPos: {value: new THREE.Vector3()}}, glsl: ""}, camera = new THREE.PerspectiveCamera(50, .48, .05, 220)
+  const rooms = createRooms({THREE, quality: {name: "phone", detail: .55}, water, random: () => .5, make: (name, asked, then) => { then(MAKE[name](...asked)) }}), wall = rooms.object.children[0], whole = wall.geometry, all = whole.index.array, own = new Set(); for (let i = 0; i < all.length; i += 3) own.add(all[i] + "," + all[i + 1] + "," + all[i + 2])
+  rooms.place(0, 0, 0, new THREE.Quaternion()); const sent = (x, z) => { camera.position.set(x, 0, z); camera.updateMatrixWorld(); rooms.far(false, true, new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))); rooms.trim(camera); return wall.geometry }
+  const far = sent(0, 170); assert.notEqual(far, whole); assert.equal(far.drawRange.count, all.length, "from afar all of it is in the picture")
+  const near = sent(20, 24); assert.ok(near.drawRange.count > 0 && near.drawRange.count < all.length * .9, `${near.drawRange.count} of ${all.length}`)
+  for (let i = 0; i < near.drawRange.count; i += 3) assert.ok(own.has(near.index.array[i] + "," + near.index.array[i + 1] + "," + near.index.array[i + 2]), "a triangle that the wall does not have")
+  rooms.dispose()
+})
