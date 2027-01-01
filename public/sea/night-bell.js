@@ -2,14 +2,14 @@
 // Somebody small goes along a ledge with a lamp, and the shadows of the figures wander as if they moved. The clapper, as large as a tower, is drawn aside,
 // held, and falls. At the stroke rings of light run round the wall, and the figures they pass get up out of the bronze and walk, band against band,
 // while the whole bell leans from side to side. At rest they step back into the wall, in another order, and the lamp goes on alone.
-import {ROOM, REACH, figure} from "./night-bell-relief.js"
+import {ROOM, FIT, REACH, figure} from "./night-bell-relief.js"
 import {LEDGE, PROFILE, LIP, radiusAt, WALL_VERT, WALL_FRAG, FIG_VERT, FIG_FRAG, SHADE_VERT, SHADE_FRAG, CLAP_VERT, CLAP_FRAG, DUST_VERT, DUST_FRAG, GLOW_VERT, GLOW_FRAG} from "./night-bell-shaders.js"
 
 export const about = {name: "bell", says: "inside a bell as large as a cathedral, whose figures get up and walk when it is struck"}
 
 const sat = x => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0)), mix = (a, b, k) => a + (b - a) * k, TAU = Math.PI * 2
 const ease01 = x => { x = sat(x); return x * x * x * (x * (x * 6 - 15) + 10) }
-const TOP = 62.5, LONG = 25.5, HELD = .56, STRUCK = -.63, FALL = 1.25, PATH = 3 // the clapper's hinge, its length, how far out it is held, where it strikes, how long it falls; the ledge of the lamp
+const TOP = 62.5, LONG = 25.5, HELD = .53, STRUCK = -.63, FALL = 1.25, PATH = 3 // the clapper's hinge, its length, how far out it is held, where it strikes, how long it falls; the ledge of the lamp
 
 // four soft noises in one small tile, each of four octaves
 function clouds(rand) {
@@ -29,7 +29,7 @@ export function create({THREE, random, width, height, plan}) {
   const noise = keep(new THREE.DataTexture(grain, 128, 128)); noise.wrapS = noise.wrapT = THREE.RepeatWrapping; noise.magFilter = THREE.LinearFilter; noise.minFilter = THREE.LinearMipmapLinearFilter; noise.generateMipmaps = true; noise.needsUpdate = true
   const rings = [0, 1, 2].map(() => new THREE.Vector4(0, 36, 0, 0)), clap = new THREE.Matrix4()
   const u = {uT: value(0), uLow: value(.3), uGold: value(0), uLampI: value(1), uWarm: value(0), uAir: value(0), uEye: value(new THREE.Vector3()), uLamp: value(new THREE.Vector3()), uRing: value(rings), uNoise: value(noise),
-    uWay: value(0), uAge: value(0), uStand: value(0), uSwing: value(0), uClap: value(clap), uLong: value(LONG), uRings: value(0), uPx: value(1), uSize: value(10)}
+    uWay: value(0), uAge: value(0), uStand: value(0), uSwing: value(0), uTurn: value(0), uBloom: value(0), uClap: value(clap), uLong: value(LONG), uRings: value(0), uPx: value(1), uSize: value(10)}
   const add = (geometry, vertexShader, fragmentShader, order, more = {}) => { const m = new THREE.Mesh(keep(geometry), keep(new THREE.ShaderMaterial({uniforms: u, vertexShader, fragmentShader, toneMapped: false, side: THREE.DoubleSide, ...more}))); m.frustumCulled = false; m.renderOrder = order; bell.add(m); return m }
 
   // the wall: one turned surface with its five ledges
@@ -51,12 +51,12 @@ export function create({THREE, random, width, height, plan}) {
 
   // the processions: who goes on which ledge, drawn by lot, the great ones not side by side
   const cast = [["staff", "deer", "rider", "elephant", "child", "banner", "giraffe", "dog"], ["sun", "staff", "elephant", "horn", "tree", "drum", "rider", "deer", "child"], ["moon", "banner", "deer", "horn", "giraffe", "tree", "drum", "dog", "staff", "elephant"], ["rider", "sun", "child", "deer", "tree", "horn", "dog", "elephant", "banner"], ["deer", "sun", "staff", "rider", "tree", "horn", "child", "dog"]]
-  const size = [6.5, 6.2, 5.8, 5.1, 4.2], going = {}
+  const size = [6.1, 5.8, 5.4, 4.75, 4.0], going = {}
   for (let b = 0; b < 5; b++) {
     const all = [], round = LEDGE[b][1] * TAU, bag = []; let used = 0
-    for (;;) { if (!bag.length) { bag.push(...cast[b]); for (let i = bag.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [bag[i], bag[j]] = [bag[j], bag[i]] } } const k = bag.pop(), room = (ROOM[k] + .30) * size[b]; if (used + room > round) break; all.push([k, room]); used += room }
+    for (;;) { if (!bag.length) { bag.push(...cast[b]); for (let i = bag.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [bag[i], bag[j]] = [bag[j], bag[i]] } } const k = bag.pop(), room = (ROOM[k] * (FIT[k] ?? 1) + .30) * size[b]; if (used + room > round) break; all.push([k, room]); used += room }
     const gap = (round - used) / all.length; let x = rand() * round
-    for (const [k, room] of all) { x += (room + gap) / 2; (going[k] ??= []).push(x / LEDGE[b][1] % TAU, b, size[b] * (.94 + rand() * .12), rand()); x += (room + gap) / 2 }
+    for (const [k, room] of all) { x += (room + gap) / 2; (going[k] ??= []).push(x / LEDGE[b][1] % TAU, b, size[b] * (FIT[k] ?? 1) * (.95 + rand() * .08), rand()); x += (room + gap) / 2 }
   }
   const way = b => b % 2 ? 1 : -1
   const many = (base, list, name) => { const g = new THREE.InstancedBufferGeometry(); g.index = base.index; for (const k in base.attributes) g.setAttribute(k, base.attributes[k]); g.setAttribute("aAt", new THREE.InstancedBufferAttribute(new Float32Array(list), 4)); const gait = []; for (let i = 0; i < list.length; i += 4) gait.push(REACH[name], way(list[i + 1])); g.setAttribute("aGait", new THREE.InstancedBufferAttribute(new Float32Array(gait), 2)); g.instanceCount = list.length / 4; return g }
@@ -74,7 +74,7 @@ export function create({THREE, random, width, height, plan}) {
   add(new THREE.LatheGeometry([[.05, 1.2], [1.5, 1.0], [1.7, .2], [1.2, -.6], [.85, -1.6], [.66, -6], [.72, -12], [.90, -17.5], [1.1, -20.2], [1.45, -21], [1.4, -21.4], [1.65, -21.9], [2.5, -22.8], [3.25, -24.1], [3.5, -25.5], [3.3, -26.9], [2.6, -28.2], [1.6, -29], [.9, -29.6], [.65, -30.4], [.7, -31.1], [.45, -31.6], [.02, -31.7]].map(([x, y]) => new THREE.Vector2(x, y)), 44), CLAP_VERT, CLAP_FRAG, 0)
 
   // dust
-  const nFall = 1500, nRing = 1300, dust = new Float32Array((nFall + nRing) * 3), own = new Float32Array((nFall + nRing) * 4), nodes = [[12, 22], [17, 15], [23, 19.5], [29, 11.5], [34, 15], [40, 9], [44.5, 11]]
+  const nFall = 1500, nRing = 2600, dust = new Float32Array((nFall + nRing) * 3), own = new Float32Array((nFall + nRing) * 4), nodes = [[18, 20], [26, 15.5], [33.5, 12], [41, 9], [47.5, 6]]
   for (let i = 0; i < nFall; i++) { const y = 2 + rand() * 54; dust.set([rand() * TAU, y, radiusAt(y)], i * 3); own.set([rand(), rand(), rand(), 0], i * 4) }
   for (let i = 0; i < nRing; i++) { const [y, r] = nodes[Math.floor(rand() * nodes.length)]; dust.set([rand() * TAU, y, r], (nFall + i) * 3); own.set([rand(), rand(), rand() - .5, 1], (nFall + i) * 4) }
   const dustG = keep(new THREE.BufferGeometry()); dustG.setAttribute("position", new THREE.BufferAttribute(dust, 3)); dustG.setAttribute("aSeed", new THREE.BufferAttribute(own, 4))
@@ -83,20 +83,20 @@ export function create({THREE, random, width, height, plan}) {
   add(new THREE.PlaneGeometry(2, 2), GLOW_VERT, GLOW_FRAG, 7, light)
 
   let tilt = 36, back = 23
-  const frame = (w, h) => { const k = sat((w / Math.max(1, h) - .5) / 1.1); eye.aspect = w / Math.max(1, h); eye.fov = mix(80, 66, k); tilt = mix(37, 42, k); eye.updateProjectionMatrix(); u.uPx.value = h / 892 }
+  const frame = (w, h) => { const k = sat((w / Math.max(1, h) - .5) / 1.1); eye.aspect = w / Math.max(1, h); eye.fov = mix(80, 66, k); tilt = mix(38, 42, k); eye.updateProjectionMatrix(); u.uPx.value = h / 892 }
   frame(width, height)
 
   // the plan of the song says when the stroke will be, so that the clapper falls in time; the music itself lets the figures go
   let due = plan ? plan.findIndex(r => r.release > .15) : -1
   let time = 0, struck = -1, low = .3, gold = 0, stand = 0, gather = 0, warm = 0, lamp = 1, way0 = 0, walk = rand() * TAU, step = 0, az = walk + .46, plane = 0, angle = 0, fallFrom = null, next = 0, lean = 0, leanPhase = 0, bar = 0, nextRing = 1, calm = 0
-  const look = new THREE.Vector3(), turn = new THREE.Matrix4(), back4 = new THREE.Matrix4(), feet = new THREE.Vector3()
+  const look = new THREE.Vector3(), turn = new THREE.Matrix4(), back4 = new THREE.Matrix4()
   const strike = force => { const r = rings[nextRing]; r.set(plane + Math.PI, TOP - LONG * Math.cos(STRUCK), 0, force); nextRing = nextRing === 1 ? 2 : 1 }
   return {scene, eye,
     step({dt, n, music}) {
       dt = Math.min(.05, Math.max(0, Number.isFinite(dt) ? dt : 0)); time += dt; const m = music || {}, ease = k => 1 - Math.exp(-dt * k)
       low += (sat(m.low) - low) * ease(1.6); gather += (sat(m.gather) - gather) * ease(3)
       const left = due >= 0 && struck < 0 ? (due - n) / 60 : 99
-      if (struck < 0 && (m.release > .3 || m.after > .5)) { struck = 0; rings[0].set(plane + Math.PI, TOP - LONG * Math.cos(STRUCK), 0, 1); next = 6.4 }
+      if (struck < 0 && (m.release > .3 || m.after > .5)) { struck = 0; rings[0].set(plane + Math.PI, TOP - LONG * Math.cos(STRUCK), 0, 1); next = 7.6 }
       if (struck >= 0) struck += dt
       for (const r of rings) if (r.w > 0) r.z += dt
 
@@ -106,8 +106,8 @@ export function create({THREE, random, width, height, plan}) {
         if (left <= FALL && left > -1) { fallFrom ??= angle; const q = sat(1 - left / FALL); angle = STRUCK + (fallFrom - STRUCK) * Math.cos(q * q * (1.5 - .5 * q) * Math.PI / 2) }
         else angle = mix(idle, HELD + .012 * Math.sin(time * 2.1), ease01(gather * 1.08))
       } else { // rebound, and a slow swing with the bell that dies away at rest
-        const a = STRUCK * (.55 + .45 * Math.exp(-struck * .12)) * Math.cos(struck * TAU / 6.4); angle += ((mix(idle, a, sat(m.after * 1.5 + .0))) - angle) * ease(struck < .05 ? 60 : 9)
-        if (struck > next && m.after > .5) { next += 6.4; strike(.55) }
+        const a = STRUCK * (.40 + .60 * Math.exp(-struck * .55)) * Math.cos(struck * TAU / 7.6); angle += ((mix(idle, a, sat(m.after * 1.5))) - angle) * ease(struck < .05 ? 60 : 9)
+        if (struck > next && m.after > .5) { next += 7.6; strike(.55) }
       }
 
       const awake = struck < 0 ? 0 : sat(m.after); stand += (awake - stand) * ease(awake > stand ? 6 : .8); gold += ((struck < 0 ? 0 : sat(m.after * 1.3)) - gold) * ease(struck >= 0 && m.after > .5 ? 7 : .7)
@@ -115,7 +115,7 @@ export function create({THREE, random, width, height, plan}) {
       // the walker with the lamp keeps one pace; with the others round them they fall into theirs
       const pace = mix(.95, 2.1, ease01(stand)); walk += dt * pace / LEDGE[PATH][1]; step += dt * pace / (REACH.lamp * TALL) * 1.5708
       lamp += ((.92 + .10 * Math.sin(time * 5.1) * .5 + .22 * sat(m.hitKick) + .35 * gather - .25 * stand) - lamp) * ease(7)
-      const r = LEDGE[PATH][1], R = r - 1.3, ahead = walk + .44 * TALL / r, hy = LEDGE[PATH][0] + .98 * TALL; u.uLamp.value.set(Math.cos(ahead) * (radiusAt(hy) - 1.9), hy, Math.sin(ahead) * (radiusAt(hy) - 1.9)); void R
+      const ahead = walk + .44 * TALL / LEDGE[PATH][1], hy = LEDGE[PATH][0] + .98 * TALL, R = radiusAt(hy) - 1.9; u.uLamp.value.set(Math.cos(ahead) * R, hy, Math.sin(ahead) * R)
       walkerU.uFeet.value = walk; walkerU.uStep.value = step
 
       // the bell leans: hardly in the quiet, and after the stroke like a ship
@@ -130,7 +130,7 @@ export function create({THREE, random, width, height, plan}) {
       eye.position.set(-Math.cos(az) * b, .6 * Math.sin(time * .13), -Math.sin(az) * b); eye.up.set(0, 1, 0); eye.lookAt(look.set(Math.cos(az) * Math.cos(up), Math.sin(up), Math.sin(az) * Math.cos(up)).add(eye.position)); eye.rotateZ(lean * .35)
       back4.copy(turn).invert(); u.uEye.value.copy(eye.position).applyMatrix4(back4)
       bar += ((.15 + .85 * sat((low - .25) / .5)) - bar) * ease(.9); u.uRings.value = bar
-      u.uT.value = time; u.uLow.value = low; u.uGold.value = gold; u.uWarm.value = warm; u.uAir.value = gold; u.uLampI.value = lamp; u.uWay.value = way0; u.uAge.value = Math.max(0, struck); u.uStand.value = stand; u.uSwing.value = lean / .078; void feet
+      u.uT.value = time; u.uBloom.value = ease01((struck - 2) / 7); u.uTurn.value = az + 1.05 * Math.sin(Math.max(0, struck) * TAU / 9.5 - .6); u.uLow.value = low; u.uGold.value = gold; u.uWarm.value = warm; u.uAir.value = gold; u.uLampI.value = lamp; u.uWay.value = way0; u.uAge.value = Math.max(0, struck); u.uStand.value = stand; u.uSwing.value = lean / .078
     },
     resize: frame,
     dispose() { for (const x of made) x.dispose() }}
