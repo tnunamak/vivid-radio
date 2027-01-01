@@ -708,7 +708,10 @@ mediump vec3 seaFar(vec3 rd){
   c*=1.-.34*uFarSong.w*mix(1.,.35,pale);
   // A white world has no dark to rest in, so its far dissolves into its own light, and what is near and alive stands clear of it.
   if(pale>.002){mediump vec3 mist=seaScatter(rd),eye=vec3(.3,.5,.2),shade=mix(vec3(.15,.21,.56),vec3(.34,.13,.47),.5+.5*sin(uFarSeed.x*2.3+1.4*v.y)); c=mix(c,mist*shade*(.08+1.15*min(dot(c,eye)/(dot(mist,eye)+.01),1.6)),.85*(1.-.7*smoothstep(.45,1.,flank))*(1.-.8*smoothstep(.05,.9,c.r-c.b))*pale); // what glows warm goes on glowing
-  mediump vec3 dusk=mix(vec3(.13,.15,.42),vec3(.27,.11,.34),.5+.5*sin(uFarSeed.y*2.1+1.7*v.x))*1.6; c*=mix(vec3(1.),mix(dusk,vec3(1.18,1.08,.98),smoothstep(0.,.85,flank)),pale); c+=vec3(1.30,1.02,.62)*(.7*pow(flank,4.)*(1.-.8*calm)*pale);}
+  // The light follows the painting, or it lies over it as grey haze: strong where a form is bright, weak in its hollows, and rose before it is gold.
+  mediump float form_=min(dot(c,eye)/(dot(mist*shade,eye)+.01),1.5); mediump vec3 dusk=mix(vec3(.26,.30,.84),vec3(.54,.22,.68),.5+.5*sin(uFarSeed.y*2.1+1.7*v.x));
+  c*=mix(vec3(1.),mix(dusk,vec3(1.18,1.08,.98),smoothstep(0.,.85,flank)),pale);
+  c+=mix(vec3(1.25,.48,.52),vec3(1.40,.98,.50),smoothstep(.55,1.,flank))*(.45*pow(flank,4.)*(.15+1.25*form_)*(1.-.8*calm)*pale);}
   // The burning body is the one light of the picture. While it is in sight, what lies away from it goes dark, and its own side glows wide.
   mediump float facing=dot(rd,normalize(uFarLamp.xyz-cameraPosition)),lamp_=uFarLamp.w*(1.-pale); c*=1.-.80*lamp_*(1.-smoothstep(.10,.90,facing)); c+=far_(M_bright)*lamp_*(.20*pow(max(facing,0.),22.)+.04*pow(max(facing,0.),5.));
   return c+farLight(rd,day)*mix(1.,.16,pale);
