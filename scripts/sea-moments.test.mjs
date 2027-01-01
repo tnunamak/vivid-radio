@@ -14,7 +14,7 @@ function card() {
   return canvas
 }
 // Eleven seconds, two of them a drawn breath, then it lets go.
-const EVERY = 11, song = Array.from({length: 75 * 60}, (_, n) => { const into = n / 60 % EVERY, on = n >= EVERY * 60, beat = n % 32 === 0
+const EVERY = 11, song = Array.from({length: 58 * 60}, (_, n) => { const into = n / 60 % EVERY, on = n >= EVERY * 60, beat = n % 32 === 0
   return {...SILENCE, beat, kick: beat ? .8 : .2, hitKick: beat ? 1 : 0, low: .4, air: .4, pres: .4, level: .6, harmonic: .5, airy: .4, intimacy: .2, spark: .2, gather: into > EVERY - 2.1 ? (into - EVERY + 2.1) / 2.6 : 0, release: on && into < 1.5 ? .7 * (1 - into / 1.5) : 0} })
 /** One sea through the whole song: what the lens did round each release. How much of the world fits beside the lead: metres across at its distance. */
 function swim(seed, reduced = false, rows = song) {

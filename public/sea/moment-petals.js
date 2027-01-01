@@ -35,7 +35,7 @@ void main(){
   mediump float lit=.5+.5*dot(N,uSun),k=clamp(position.x+.5+.5*(aS.y-.5),0.,1.);
   vC=seaFog(mix(uA,uB,k*k*(3.-2.*k))*(.42+.85*lit*lit+.25*uLife),p); gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
 }`, fragmentShader: "varying mediump vec3 vC; void main(){gl_FragColor=vec4(vC,1.);}"})
-  const object = new THREE.Mesh(leaf, stuff), e = new THREE.Vector3(); object.name = "moment"; object.frustumCulled = false; object.visible = false; let shown = false
+  const object = new THREE.Mesh(leaf, stuff), e = new THREE.Vector3(); object.name = "moment"; object.frustumCulled = object.userData.shadow = false; object.visible = false; let shown = false
   return {
     object,
     gather(n, ready) { shown = ready; const [a, b] = COLOURS[((seed >>> 0) + n) % COLOURS.length]; own.uA.value.set(...a); own.uB.value.set(...b); own.uSpin.value = (seed + n) % 2 ? 1 : -1 },
