@@ -38,7 +38,7 @@ export function create({THREE, random, seed, width, height, plan}) {
   const adrift = []; { const sheet = grid(3, 2, -.6, .6, -.45, .45, new THREE.InstancedBufferGeometry()); sheet.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(sheet.attributes.position.count * 3).map((_, i) => i % 3 === 2 ? 1 : 0), 3)); const m = mason(THREE); umbrella(m, 0, 0, 0, 1.6); m.stick([0, -1.7, 0], [0, 1, 0], .08); const dome = m.done()
     for (const [g, n, kinds] of [[sheet, 64, 2], [dome, 13, 0]]) { const o = [], d = []; for (let i = 0; i < n; i++) { o.push(rnd() * 6.28, 46 + rnd() * (kinds ? 190 : 130), kinds ? .9 + rnd() * .8 : .95 + rnd() * .5, rnd()); d.push(kinds ? (rnd() < .6 ? 0 : 1) : 2, rnd() * 2 - 1, 0) } adrift.push(put(sown(g, {iO: [4, o], iD: [3, d]}), shade(LOOSE, {side: THREE.DoubleSide}), 1)) } }
   // the other towns
-  const others = [put(sown(plain(THREE), {iA: [4, bands.a], iB: [4, bands.b], iC: [3, bands.c]}), shade(FARTOWN, {defines: {PLAIN: 1}})), put(sown(grid(5, SEGS - 1, -1, 1, 0, 1, new THREE.InstancedBufferGeometry()), {iRow: [2, bands.rows]}), shade(FARGROUND, {side: THREE.DoubleSide}))]
+  const others = [put(sown(plain(THREE), {iA: [4, bands.a], iB: [4, bands.b], iC: [3, bands.c]}), shade(FARTOWN, {defines: {PLAIN: 1, AFAR: 1}})), put(sown(grid(5, SEGS - 1, -1, 1, 0, 1, new THREE.InstancedBufferGeometry()), {iRow: [2, bands.rows]}), shade(FARGROUND, {side: THREE.DoubleSide}))]
 
   // the way through the air: bends along it, added up from where we are, forwards and back
   const pose = new Float32Array(12), HERE = -BACK / STEP
