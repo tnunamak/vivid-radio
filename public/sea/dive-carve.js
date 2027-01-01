@@ -225,7 +225,7 @@ vec3 trace(vec3 o,vec3 rd,out float T){
   c=skin*(key*(.25+1.0*high)*ao+.06)+uLit*f*.30*high*ao;
   c+=skin*uLamp*(.55+.45*max(dot(N,L),0.))*max(dot(N,L)+.25,0.)*60./(18.+dl*dl)*ao;                // the lamp lights what stands round it
   c+=skin*uLamp*town*.55*(.4+.6*max(-N.y,0.))*ao;                                                  // and each town its own trunk
-  c+=(skin*uLamp*2.2+uLamp*.05)*swell(q)*(.35+.65*mu)*ao;                                            // the swelling carries the lamp's light with it
+  c+=(skin*uLamp*1.5+uLamp*.04)*swell(q)*(.35+.65*mu)*ao;                                            // the swelling carries the lamp's light with it
   if(kind>1.5){float cy=max(q.y,0.),bead=smoothstep(.30,.0,abs(fract(cy*.62+.35*sin(cy*1.7))-.5)); c=uMid*.35+uLamp*(.05+(1.15+1.2*uSnare)*bead*bead*mu);}
   else{
     float yy=(q.y-ty)/1.05,row=floor(yy+.5),near=smoothstep(.16,.05,px);
@@ -285,7 +285,7 @@ vec3 trace(vec3 o,vec3 rd,out float T){
   c=mix(low,cl,max(smoothstep(.02,.30,h),smoothstep(.0,.25,hole)));
   float dl=length(q); c+=mix(uMid,uLit,.3)*uWin*max(dot(N,-q/dl)*.6+.4,0.)*(.006/(.008+dl*dl))*(.15+.85*hollow)*(1.+1.2*hole);       // the light of the world in the eye climbs its wall
   c+=mix(uLit,uWin,.5)*swell(q*1.9)*(.04+.26*hollow)*max(1.-hole,.3);                                   // each kick goes out from the eye as a ring, with its light
-  float rim=hole*(1.-hole)*4.; c+=mix(uWin,uLit,.3)*uSnare*rim*rim*(.35+1.2*hollow);                     // a snare lights the rim of the eye
+  float rim=hole*(1.-hole)*4.; c+=mix(uWin,uLit,.3)*uSnare*rim*rim*(.38+.35*hollow);                     // a snare lights the rim of the eye
   return mix(bg,c*.44,mix(1.,exp(-t/2.2),.55))+uMid*.16*day*pow(1.-max(dot(n,-rd),0.),2.); // under the bend of the film curve, or the relief burns flat
 }
 `

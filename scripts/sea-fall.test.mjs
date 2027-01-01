@@ -53,7 +53,7 @@ test("the two inner skins crack, hold, and are torn by a drum when one is hit be
   assert.ok(torn > 25)
   for (const k of [1, 2]) for (const hit of [.2, .3]) { const rows = fall({beats: [passes(LAYERS[k] + Math.log(hit * STAND))]})
     for (const r of rows.filter(r => r.open[k] < 1.6)) { const next = rows.find(x => x.t >= r.t + 1 / 15); if (next) assert.ok(next.open[k] - r.open[k] < .65, `skin ${k} is gone at once: the whole picture changes its light`) } }
-  for (const k of [1, 2]) { const held = fall().filter(r => r.near[k] > .26 && r.near[k] < .32); assert.ok(held.length > 2 && held.every(r => r.open[k] < -.2 && r.open[k] > -.6), "it shows cracks, no more") }
+  for (const k of [1, 2]) { const held = fall().filter(r => r.near[k] > .26 && r.near[k] < .32); assert.ok(held.length > 2 && held.every(r => r.open[k] < (k === 1 ? -.2 : .1) && r.open[k] > -.6), "it shows cracks, no more") }
 })
 test("without drums the skins open by themselves, in time", () => {
   for (const beats of [[], [.2]]) for (const k of [1, 2]) assert.ok(fall({beats}).filter(r => r.near[k] > .95).every(r => r.open[k] > 2))

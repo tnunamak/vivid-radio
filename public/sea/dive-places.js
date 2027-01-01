@@ -15,7 +15,7 @@ const STAND = 2.1445, SIZE = [7.3, 40, 1], TILE = 2.3, WOOD = 7, BLOCK = 8 // po
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), smooth = (a, b, x) => { const k = clamp((x - a) / (b - a)); return k * k * (3 - 2 * k) }
 // How far a skin is torn when its ball is this near (radius by distance), as far as the way alone goes.
 const torn = near => smooth(0, 1, Math.log(near / .15) / 1.61) * 2.95 - 1 + .8 * smooth(.45, .95, near)
-const LISTEN = .17, CRACKS = .25, LATEST = .33, RIP = .5 // so near a skin can be torn by a drum, so near it has its first cracks and holds, so near it waits no longer (at .42 it is as high as the picture), and the seconds it takes to tear: evenly, or the whole picture changes its light at once
+const LISTEN = .17, CRACKS = [0, .25, .28], LATEST = .33, RIP = .5 // so near a skin can be torn by a drum, so near it has its first cracks and holds (the lamp shows more of what is in it), so near it waits no longer (at .42 it is as high as the picture), and the seconds it takes to tear: evenly, or the whole picture changes its light at once
 // A stroke from 0 to 1, `age` seconds after its beat: over in a seventh of a second, a little too far, and at rest. A soft beat takes three times as long.
 export const stroke = (age, power) => { if (!(age > 0)) return 0; const a = age * (.3 + .7 * smooth(.3, .6, power)); return 1 - Math.exp(-11 * a) * (Math.cos(15 * a) + 11 / 15 * Math.sin(15 * a)) }
 
@@ -101,7 +101,7 @@ void main(){float span=6.,z=mod(position.z*span-uZ,span)+uZ-1.1; float r=exp(uZ-
   // What the drums do in here. The heart (director.js) keeps how long ago its last four beats were and how hard, so all of it follows from the song alone.
   function play(Z, t) {
     const heart = water.heart, H = water.uniforms?.uHeart?.value ?? rest, W = water.uniforms?.uHeartPower?.value ?? none, count = heart?.count ?? 0
-    if (!(t >= fall.at && t - fall.at < 2)) Object.assign(fall, {from: t, count, Z, great: -99, snares: water.pulse?.count ?? 0, snareAt: -99, held: [], tears: []}) // another fall
+    if (!(t >= fall.at && Z > fall.Z - .5)) Object.assign(fall, {from: t, count, Z, great: -99, snares: water.pulse?.count ?? 0, snareAt: -99, held: [], tears: []}) // another fall
     if (fall.Z < PIERCE && Z >= PIERCE) fall.great = t
     fall.Z = Z; fall.at = t; if ((water.pulse?.count ?? 0) !== fall.snares) { fall.snares = water.pulse.count; fall.snareAt = t }
     let now = count - fall.count; for (const k of "xyzw") now -= 1 - stroke(H[k], reduced ? 0 : W[k])
@@ -116,7 +116,7 @@ void main(){float span=6.,z=mod(position.z*span-uZ,span)+uZ-1.1; float r=exp(uZ-
   function opening(k, near, t) {
     if (!k || reduced || near < LISTEN) return torn(near)
     fall.held[k] ??= t; const H = water.uniforms?.uHeart?.value ?? rest, beat = Math.max(t - H.x, fall.snareAt)
-    const held = torn(Math.min(near, CRACKS)); if (!fall.tears[k] && (beat > fall.held[k] || near > LATEST)) fall.tears[k] = {at: beat > fall.held[k] ? beat : t, open: held}
+    const held = torn(Math.min(near, CRACKS[k])); if (!fall.tears[k] && (beat >= fall.held[k] || near > LATEST)) fall.tears[k] = {at: beat >= fall.held[k] ? beat : t, open: held}
     const tear = fall.tears[k]; return tear ? tear.open + (torn(Math.max(near, .95)) - tear.open) * clamp((t - tear.at) / RIP) : held
   }
 
