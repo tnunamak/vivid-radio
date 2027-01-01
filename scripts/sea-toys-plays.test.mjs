@@ -10,7 +10,7 @@ const V = THREE.Vector3, u = v => ({value: v})
 // Beats as drums play them: no two gaps in a row are alike.
 const GAPS = [31, 21, 52, 31, 39, 28, 47, 26], kicks = new Set(); for (let n = 20, i = 0; n < 6000; n += GAPS[i++ % GAPS.length]) kicks.add(n)
 function room({reduced = false} = {}) {
-  let s = 1; const camera = new THREE.PerspectiveCamera(62, 412 / 860, .1, 2000), water = {uniforms: {uSun: u(new V(.3, .9, .2).normalize()), uTime: u(0)}, glsl: ""}
+  let s = 1; const camera = new THREE.PerspectiveCamera(62, 412 / 860, .1, 2000), water = {uniforms: {uSun: u(new V(.3, .9, .2).normalize()), uTime: u(0), uHeroPos: u(new V())}, glsl: ""}
   const ctx = {THREE, water, camera, make() {}, reduced, quality: {name: "phone", amount: .5}, random: () => (s = s * 16807 % 2147483647) / 2147483647}
   const gate = {at: new V(), X: new V(1, 0, 0), Y: new V(0, 1, 0), N: new V(0, 0, 1), R: 6, uniforms: {uGateOpen: u(1)}}, own = {uWhiteSun: u(new V(0, 1, 0)), uRoomDeep: u(new V(0, 0, -1)), uRoomBurst: u(0)}
   const toys = createToys(ctx, gate, own, ""); toys.align(3, "play")
