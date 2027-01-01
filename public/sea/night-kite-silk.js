@@ -69,7 +69,7 @@ void main(){
  gl_FragColor=vec4(col*(.88+.2*uBeat),a*uShow);
 }`
 // clouds: a (across, height, half width, half height) b (its own number, behind, light, side of the light)
-export const PUFF_V = `attribute vec4 a,b; uniform vec3 uEye0; uniform float uSpread; varying vec2 vP; varying vec4 vB; void main(){ vP=position.xy; vB=b; float d=b.y>.5?950.:290.; vec2 q=vec2(a.x*.2405*uSpread,a.y)+position.xy*vec2(a.z*mix(1.,uSpread,.7),a.w); gl_Position=projectionMatrix*viewMatrix*vec4(uEye0+vec3(q*d,-d),1.); }`
+export const PUFF_V = `attribute vec4 a,b; uniform vec3 uEye0; uniform float uSpread; varying vec2 vP; varying vec4 vB; void main(){ vP=position.xy; vB=b; float d=b.y>.5?950.:290.; vec2 q=vec2(a.x*.2405*uSpread,a.y)+position.xy*vec2(a.z*mix(1.,uSpread,.3),a.w); gl_Position=projectionMatrix*viewMatrix*vec4(uEye0+vec3(q*d,-d),1.); }`
 export const PUFF_F = NOISE + AIR + `
 varying vec2 vP; varying vec4 vB; uniform float uPuff,uDrift,uBeat;
 void main(){ vec2 p=vP; float r=dot(p,p); if(r>1.) discard; float fall=(1.-r)*(1.-r);
