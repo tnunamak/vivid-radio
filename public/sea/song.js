@@ -17,7 +17,7 @@ import {createForms, N, ROWS} from "./song-form.js"
 import {detailScale, level} from "./life-sight.js"
 const {sin, cos, min, max, abs, PI, floor, exp, sqrt, atan2, pow} = Math, hypot = (a, b, c = 0) => sqrt(a * a + b * b + c * c)
 const clamp = (x, a = 0, b = 1) => min(b, max(a, x)), ss = (a, b, x) => { x = clamp((x - a) / (b - a)); return x * x * (3 - 2 * x) }, mix = (a, b, k) => a + (b - a) * k
-const HARD = 1.32, SOFT = .6, LEAD = 5, UNROLL = 4.2, REST = 2.1 // size of an arch by its hit | seconds the flight is ready before its moment, in which the wings unroll, and between two strokes
+const HARD = 1.32, SOFT = .6, STEP = 8, LEAD = 5, UNROLL = 4.2, REST = 2.1 // size of an arch by its hit | the most metres between two neighbours while nothing breaks the building off | seconds the flight is ready before its moment, in which the wings unroll, and between two strokes
 // An arch thrown open: most of the way in a seventh of a second, a little too far, at rest after half a second.
 const thrown = x => x <= 0 ? 0 : 1 - exp(-10 * x) * (cos(11 * x) + .9 * sin(11 * x))
 const rnd = (i, k) => { const x = sin(i * 127.1 + k * 311.7) * 43758.5453; return x - floor(x) }
@@ -183,8 +183,8 @@ export function create(ctx) {
       else if (t > pub.next - LEAD * .55) takeoff = book(cues, t, true); fallAt = fall }
     if (!flight && silent < .5 && builds && bodied && last && !water.portal?.lead && t - lastFlight > 60 && (cues?.length ? !flown && t >= pub.next - LEAD : up && t - began > 34)) {
       const cue = cues?.find(c => c === takeoff && c.t > t + 1) ?? null; if (takeoff) takeoff = {t: takeoff.t} // the song can move a future release, never a flight under way
-      arches.pop(); for (const a of arches) if (a.open === null) throwOpen(a, t, a.e * .7, true); const head = arches[arches.length - 1], tail = arches[0], long = head.arc - tail.arc
-      flight = {t, high: max(t + LEAD * .6, pub.next ?? 0), ready: 0, cue, whole: true, strokes: [], to: head.id, side: 1, c: last.c, s: last.s, spot: null, asked: -9, age: 0, x: head.x, y: head.y, z: head.z, arc: head.arc, long, body: clamp(long * .5, 44, 62), k: rnd(phrase.id, 13)}; lastFlight = t; flown = true; flight.ready = flight.high - .5
+      arches.pop(); for (const a of arches) if (a.open === null) throwOpen(a, t, a.e * .7, true); const head = arches[arches.length - 1]; let long = 0; arches.forEach((a, k) => { a.along = long += k ? min(STEP, a.arc - arches[k - 1].arc) : 0 }) // where the building was broken off, for another world or a game, the body closes up
+      flight = {t, high: max(t + LEAD * .6, pub.next ?? 0), ready: 0, cue, whole: true, strokes: [], to: head.id, side: 1, c: last.c, s: last.s, spot: null, asked: -9, age: 0, x: head.x, y: head.y, z: head.z, long, body: clamp(long * .5, 44, 62), k: rnd(phrase.id, 13)}; lastFlight = t; flown = true; flight.ready = flight.high - .5
       place(flight, frame.camera, 0); last = before = null; phrase = {n: 0, id: phrase.id + 1, scale: 1, beats: 0, tint: 0} }
     // The first stroke belongs to the release itself. Without one it waits, wings high, for a kick; so does every later stroke.
     if (flight) { const f = flight, first = !f.strokes.length; if (first && f.cue) { f.high = f.cue.t; if (silent < .15 && abs(f.high - t) > 8) { f.cue = null; f.high = t } } // a pause moves the release; a seek takes it away
@@ -204,7 +204,7 @@ export function create(ctx) {
       a.px = a.x; a.py = a.y; a.pz = a.z; let lift = a.lift1, land = a.land1, r = a.roll0
       let hc = a.c, hs = a.s, R0 = a.R0, L0 = a.L0; a.wing = 0
       if (fly) { // The ribs unroll from the crown, and the long building draws together into one body: head, two great wings, a tail.
-        const q = clamp((flight.arc - a.arc) / flight.long), k = fly * ss(0, 1, F / unroll * 1.8 - q * .8), s = q * (.16 + .29 * ss(.6, 1.8, go)) /* the great stroke takes the whole body at once, later ones run down it */, stroke = wings(flight, t - s), tip = wings(flight, t - s - .2), beat1 = -.06 - .46 * stroke * k, way = 1.8 * go + .11 * go * go, up1 = min(80, 15 * k + leap(go) + .2 * go * go), run = way - q * flight.body, K = k * k * (3 - 2 * k)
+        const q = clamp((flight.long - a.along) / flight.long), k = fly * ss(0, 1, F / unroll * 1.8 - q * .8), s = q * (.16 + .29 * ss(.6, 1.8, go)) /* the great stroke takes the whole body at once, later ones run down it */, stroke = wings(flight, t - s), tip = wings(flight, t - s - .2), beat1 = -.06 - .46 * stroke * k, way = 1.8 * go + .11 * go * go, up1 = min(80, 15 * k + leap(go) + .2 * go * go), run = way - q * flight.body, K = k * k * (3 - 2 * k)
         lift = mix(lift, beat1, k); land = mix(land, beat1 + .50 + .30 * clamp(stroke - tip, -1.2, 1), k); r = mix(r, 0, k)
         const span = (5 + 31 * pow(max(0, sin(PI * pow(min(1, q / .60), .62))), 1.15) + 13 * exp(-(((q - .91) / .07) ** 2))) * (1 + .04 * sin(a.id * 2.4)); R0 = mix(R0, span, k); L0 = mix(L0, span, k)
         a.px = mix(a.px, flight.x + flight.c * run, K) - flight.s * flight.side * up1 * .5; a.pz = mix(a.pz, flight.z + flight.s * run, K) + flight.c * flight.side * up1 * .5; a.py = mix(a.py, flight.y + 2.5 * sin(q * 5 - F * .5), K) + up1 - 2.6 * stroke * k * (1 - q * .5)
@@ -242,7 +242,8 @@ export function create(ctx) {
         else if (name === "stair") w *= 1 - a.wing
         else if (name === "bloom") { if (a.set < .5 || far > cap * 2.6) continue; w *= 1 - ss(cap * 2, cap * 2.6, far); name = a.bloomLevel === 0 ? "bloom" : "bloomFar" }
         if (w < .02) continue; forms.put(name, x[1], x[2], x[3], x[4], x[5] + swell, x[6], x[7], w); forms.see(name, a, x) }
-      if (a.wing > .05 && a.miss && k + 1 < arches.length && arches[k + 1].wing > .05) for (const [side, from, to] of a.miss) { forms.put("wall", a.i, side, from, to, 3, a.h, .03, a.wing * fade); forms.see("wall", a, null) } }
+      const b = arches[k + 1], feather = a.wing > .05 && a.miss && b?.wing > .05 ? a.wing * fade * (1 - ss(2, 3.2, hypot(a.px - b.px, a.py - b.py, a.pz - b.pz) / STEP)) : 0 // it grows from the one as the other draws near: between two that stand far apart it would be a band through the whole sea
+      if (feather > .02) for (const [side, from, to] of a.miss) { forms.put("wall", a.i, side, from, to, 3, a.h, .03, feather); forms.see("wall", a, null) } }
     forms.end()
   }
   // for taking pictures only: --view=mode,back,across,up,ahead

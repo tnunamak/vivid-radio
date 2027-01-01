@@ -88,7 +88,7 @@ export function create(ctx) {
   const borrow = (dt, P) => { const want = it?.called && !elsewhere() && (!it.leaving || it.seen > .4 && !taken()) /* it is looked after until it is almost gone */ ? 1 - clamp(water.free ?? 0) : 0; borrowed = clamp(borrowed + clamp(want - borrowed, -dt / 6, dt / (reduced ? 8 : 5))); if (borrowed <= 0) return pair.free()
     const k = smooth(0, 1, borrowed), T = tall(); if (it) middle.copy(at).y += .5 * it.g.userData.light[1] * it.scale
     if (borrowed < .02) { camera.getWorldDirection(pair.gaze); stood.copy(camera.position) } pair.turn(dt, to.copy(middle).sub(stood).normalize(), reduced ? .15 : .35)
-    pair.take(camera, P, mix(...BEHIND, T), mix(.05, 0, T), mix(.16, .22, T), mix(.24, .10, T), mix(-.50, -.52, T), k); stood.copy(camera.position) }
+    pair.take(camera, P, mix(...BEHIND, T) * clamp(water.apart ?? 1, .7, 2.6) /* as near to her as the listener likes it */, mix(.05, 0, T), mix(.16, .22, T), mix(.24, .10, T), mix(-.50, -.52, T), k); stood.copy(camera.position) }
   const visited = () => water.stage?.id === it?.id
 
   const set = ({dt, lead}) => { const k = smooth(0, 1, it.turned)
