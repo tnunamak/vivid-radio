@@ -1009,8 +1009,10 @@ test("no part takes a name that the shared shader words already use: its shader 
   // water.glsl is made by the water, and the pulse and the light add to it. A browser compiles the whole; here the names are compared.
   const givers = ["water.js", "pulse.js", "light-keys.js", "light-shadow.js"], shared = new Set(givers.flatMap(name => taken(files[name]))); for (const word of ["uSun", "uBuoy", "uKeyOn", "uShadeA"]) assert.ok(shared.has(word), word)
   // These shaders are drawn without water.glsl, so they say such a name themselves (uEye is only in the light's own screen, never in water.glsl). Before you add one, make sure that it is so.
-  const without = {"answers.js": "uPale", "dive-carve.js": "uEye uMid", "dive-eye.js": "uPale", "geometry-stairs.js": "uEye", "goal-skin.js": "uPale", "life-school.js": "uWave", "light-contact.js": "uEye uHeroPos uHaze uAir", "motes-dust.js": "uPale", "night-eclipse-ground.js": "uSwell", "night-stage-hole.js": "uMid uTime", "portal-pass.js": "uEye", "portal-unicorn.js": "uTime", "post.js": "uAir uLife uPale", "surface.js": "uLow uSun", "temple.js": "uSunColor"}
-  for (const [name, code] of Object.entries(files)) if (name.endsWith(".js") && !givers.includes(name)) assert.deepEqual([...new Set(taken(code))].filter(x => shared.has(x) && !(without[name] ?? "").split(" ").includes(x)), [], name)
+  const without = {"answers.js": "uPale", "dive-carve.js": "uEye uMid", "dive-eye.js": "uPale", "geometry-stairs.js": "uEye", "goal-skin.js": "uPale", "life-school.js": "uWave", "light-contact.js": "uEye uHeroPos uHaze uAir", "motes-dust.js": "uPale", "night-stage-hole.js": "uMid uTime", "portal-pass.js": "uEye", "portal-unicorn.js": "uTime", "post.js": "uAir uLife uPale", "surface.js": "uLow uSun", "temple.js": "uSunColor"}
+  // A whole other world (night-NAME.js) has its own scene and never meets water.glsl, as long as it does not ask for it.
+  const apart = (name, code) => /^night-(?!stage)/.test(name) && !/\.glsl\b|from "\.\/water/.test(code)
+  for (const [name, code] of Object.entries(files)) if (name.endsWith(".js") && !givers.includes(name) && !apart(name, code)) assert.deepEqual([...new Set(taken(code))].filter(x => shared.has(x) && !(without[name] ?? "").split(" ").includes(x)), [], name)
 })
 test("what belongs to an opening stays with it, and a glow keeps its halo", () => {
   assert.match(files["portal-frame.js"], /defines: \{STILL: 1, KIND: kind/); assert.match(files["portal-wings.js"], /defines: \{STILL: 1\}/); assert.match(files["garden-glow.js"], /vertexShader: water\.glsl \+ HALO_V/)
