@@ -5,11 +5,11 @@
 // gather is a 2 s ramp whose height says how big the coming moment is. release starts exactly on the downbeat.
 // hitSwell stays on through a whole chorus, so it is no use as a trigger.
 
-import {createWayOut} from "./way-out.js"
 import {createAlmanac, openingsIn} from "./almanac.js"
 import {createMoment} from "./moment.js"
 import {createArc} from "./arc.js"
 import {lightOfArc} from "./arc-light.js"
+import {createWayOut} from "./way-out.js"
 const TAU = Math.PI * 2
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x))
 const mix = (a, b, k) => a + (b - a) * k
