@@ -8,7 +8,7 @@ import * as G from "./night-shell-shaders.js"
 import {createClock} from "./night-clock.js"
 export const about = {name: "shell", says: "a great dark nautilus in the sea; in its mouth a candle goes up a worn stair beside a shining wall, and then it opens: in every chamber of the one spiral somebody has a light"}
 const sat = x => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0)), ease = (a, b, x) => { const k = sat((x - a) / (b - a)); return k * k * (3 - 2 * k) }, soft = (a, b, x) => { const k = sat((x - a) / (b - a)); return k * k * k * (k * (k * 6 - 15) + 10) }, mix = (a, b, k) => a + (b - a) * k
-const INWARD = 41, OUTWARD = 4, HOME = Math.PI * 5 / 6 /* so the mouth, 120 degrees further, stands upright at the bottom */, FACE = (48 - 90) * Math.PI / 180, SHUT = 6.5, WIDE = -43
+const INWARD = 41, OUTWARD = 4, HOME = Math.PI * 5 / 6 /* so the mouth, 120 degrees further, stands upright at the bottom */, FACE = (48 - 90) * Math.PI / 180, SHUT = 6.5, WIDE = -43, SMALL = -14 /* from this chamber on toward the middle a plain one will do */
 const NEAR_HALF = .40, FAR_HALF = .46, NEAR = 12.5, SIDE = .80
 
 export function* create({THREE, random, width, height}) {
@@ -18,9 +18,12 @@ export function* create({THREE, random, width, height}) {
   const add = (geometry, vertexShader, fragmentShader, order, light = null) => { const material = new THREE.ShaderMaterial({vertexShader, fragmentShader, uniforms: u, side: THREE.DoubleSide, transparent: !!light, depthWrite: !light, ...(light ? {blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: light === "over" ? THREE.OneMinusSrcAlphaFactor : THREE.OneFactor} : {})}); owned.push(material); return put(geometry, material, order) }
   const quad = new THREE.PlaneGeometry(2, 2), places = (from, to, half = 1) => { const all = []; for (let i = to; i >= from; i--) all.push([HOME + i * F.D, F.SIZE * Math.exp(F.B * i * F.D), i, half]); return all } // the mouth first
   const sky = add(quad, G.SKY_VERT, G.SKY_FRAG, -1, "over")
-  const tubes = add(yield* F.geometry(THREE, yield* F.tube(), places(-INWARD, OUTWARD)), G.SHELL_VERT, G.SHELL_FRAG, 1), more = function* (part, list) { return put(yield* F.geometry(THREE, part, list), tubes.material, 1) }
-  const hull = yield* more(yield* F.tube(false), places(-INWARD, OUTWARD, -1)), walls = yield* more(yield* F.wall(), places(-INWARD, 1)), others = yield* more(yield* F.wall(false), places(-1, 1, -1)), steps = yield* more(yield* F.stair(), places(-16, OUTWARD))
-  yield* more(yield* F.lip(), [...places(OUTWARD + 1, OUTWARD + 1), ...places(OUTWARD + 1, OUTWARD + 1, -1)])
+  const tubes = add(yield* F.geometry(THREE, yield* F.tube(), places(SMALL + 1, OUTWARD)), G.SHELL_VERT, G.SHELL_FRAG, 1), more = function* (part, list) { return put(yield* F.geometry(THREE, part, list), tubes.material, 1) }
+  const hull = yield* more(yield* F.tube(false), places(SMALL + 1, OUTWARD, -1)), walls = yield* more(yield* F.wall(), places(SMALL + 1, 1)), others = yield* more(yield* F.wall(false), places(-1, 1, -1)), steps = yield* more(yield* F.stair(), places(-16, OUTWARD))
+  const small = yield* more(yield* F.tube(true, true), places(-INWARD, SMALL)), smallHull = yield* more(yield* F.tube(false, true), places(-INWARD, SMALL, -1)), smallWalls = yield* more(yield* F.wall(true, true), places(-INWARD, SMALL))
+  const lip = yield* more(yield* F.lip(), [...places(OUTWARD + 1, OUTWARD + 1), ...places(OUTWARD + 1, OUTWARD + 1, -1)])
+  // once it stands open: the same forms, the nearer ones first, in a light that leaves out what is hidden
+  const moving = [walls, smallWalls, steps, lip, tubes, small], opened = []; for (const m of moving) opened.push(opened.length ? put(m.geometry, opened[0].material, .5 + opened.length * .01) : add(m.geometry, G.SHELL_VERT, G.OPEN_FRAG, .5))
   const man = add(yield* climber(THREE), G.MAN_VERT, G.MAN_FRAG, 1), lives = []; const lived = places(-22, 2).filter(p => p[2] && p[2] !== 1), kinds = yield* rooms(THREE)
   for (let i = 0; i < kinds.length; i++) { const g = yield* housed(THREE, kinds[i], lived.filter(p => (p[2] === 2 ? 0 : (p[2] + 100) % kinds.length) === i)); lives.push(lives.length ? put(g, lives[0].material, 1) : add(g, G.ROOM_VERT, G.ROOM_FRAG, 1)) }
   const halos = places(-INWARD, 2).filter(p => p[2] && p[2] !== 1).map(p => [...p.slice(0, 3), 0]); halos.push([0, 1, 0, 1], [0, 1, 0, 2]); for (let i = -32; i < 14; i++) halos.push([0, 1, i + .6 * random(), 1.5]); const spots = halos.map(p => p[3] === 1 ? [0, 0, 0, 1.8] : p[3] === 2 ? [0, 0, 0, 5.2] : p[3] === 1.5 ? [random(), random(), random(), .84] : [Math.cos(F.D * .3) * .86, Math.sin(F.D * .3) * .86, -.12, .13])
@@ -37,7 +40,9 @@ export function* create({THREE, random, width, height}) {
     const shut = mine.cut >= SHUT - .01; sky.visible = open > 0; u.uOpen.value = open; u.uOutLight.value = mix(1, mix(.04, .6, ease(SHUT, -14, mine.cut)), own)
     u.uCandleLight.value = mine.candle * (shut ? mix(3, 1, own) : 1); u.uReach.value = shut ? mix(5.5, 5.4, own) : 5.4; u.uWarm.value = shut ? 1 - own : 0 // from the sea: a dark hall, and one warm light in it
     // what cannot be seen is not drawn: shut, only the first rooms from the mouth; open, nothing of the half that has gone
-    hull.visible = mine.cut > WIDE + .5; others.visible = mine.cut > -1.5; tubes.geometry.instanceCount = shut && own >= 1 ? 9 : INWARD + OUTWARD + 1; walls.geometry.instanceCount = shut ? 3 : INWARD + 2; steps.geometry.instanceCount = shut ? 6 : OUTWARD + 17; for (const l of lives) l.visible = u.uRun.value > .01
+    const within = shut && own >= 1, whole = mine.cut <= WIDE + .5; hull.visible = !whole; smallHull.visible = !whole && !within; others.visible = mine.cut > -1.5
+    for (const m of opened) m.visible = whole; for (const m of moving) m.visible = !whole; small.visible &&= !within; smallWalls.visible &&= !shut
+    lip.geometry.instanceCount = whole ? 1 : 2; tubes.geometry.instanceCount = within ? 9 : OUTWARD - SMALL; walls.geometry.instanceCount = shut ? 3 : 1 - SMALL; steps.geometry.instanceCount = shut ? 6 : OUTWARD + 17; for (const l of lives) l.visible = u.uRun.value > .01
   }
   const mouth = -F.SIZE * Math.exp(F.B * (OUTWARD + 1) * F.D), gate = V3(0, mouth + 5, 3.5).applyQuaternion(turn); gate.x -= 2.4 /* nearer to whoever climbs, so that they are seen from the gate on */
   const site = {gate: gate.toArray(), box: [-24, mouth - 3, -24, 24, 17.5, 18], stay: false, see(e, own, open, she) { if (!mine) return; if (she) { inside = own > 0; if (own < 1 && since > 5) left = true } /* without her it is only laid back after a picture */ look(e, own, open, she) }}
