@@ -106,7 +106,7 @@ export function createStrands(THREE, random, tentacles, reduced = false) { // re
   }
   const base = new THREE.Vector3(), T = new THREE.Vector3(), S = new THREE.Vector3()
   const write = roots => {
-    const calm = (reduced ? .3 : 1) * (1 - .5 * Math.min(1, quickly)) // quick strokes follow each other so closely that full bows would only be a flutter
+    const fast = Math.min(1, quickly), calm = (reduced ? .3 : 1) * (1 - .4 * fast) // quick strokes follow each other so closely that full bows would only be a flutter
     // Slack makes neighbouring nodes buckle left and right. Draw the smooth path between them; the curls below show the slack.
     base.copy(roots[0].p); for (let i = 0; i < x.length; i += 3) { shown[i] = x[i] - base.x; shown[i + 1] = x[i + 1] - base.y; shown[i + 2] = x[i + 2] - base.z }
     for (let pass = 0; pass < 6; pass++) for (let c = 0; c < chains; c++) for (let k = 0; k < 3; k++) {
@@ -122,7 +122,7 @@ export function createStrands(THREE, random, tentacles, reduced = false) { // re
         slack += (Math.max(0, 1 - l / seg) - slack) * .4
         S.addScaledVector(T, -S.dot(T)).normalize() // carried along the strand without twisting
         // The ring bows the strand away from the others. It is drawn, not pushed: pushes add up over some strokes and fold the strand.
-        const now = Math.min(1.2, Math.max(-.4, at(ring, i * seg))), u = i / (NODES - 1), bow = (info[c].arm ? .36 : .2) * u / (u + .3) * (1 - .45 * u * u) * now * calm, over = at(snap, i * seg), front = Math.min(1, Math.abs(over - at(snap, i * seg + 1.4))), aside = (info[c].arm ? .27 : .15) * u / (u + .3) * (1 - .45 * u * u) * over * (reduced ? 0 : 1), long = 1 + now + .35 * front // long: the ring is kept as the length of this direction
+        const now = Math.min(1.2, Math.max(-.4, at(ring, i * seg))), u = i / (NODES - 1), bow = (info[c].arm ? .36 : .2) * u / (u + .3) * (1 - .45 * u * u) * now * calm, over = at(snap, i * seg), front = Math.min(1, Math.abs(over - at(snap, i * seg + 1.4))), aside = (info[c].arm ? 1 : .55) * (.36 - .12 * fast) * u / (u + .3) * (1 - .45 * u * u) * over * (reduced ? 0 : 1), long = 1 + now + .35 * front // long: the ring is kept as the length of this direction
         data[q] = shown[a] + (S.y * T.z - S.z * T.y) * bow + S.x * aside; data[q + 1] = shown[a + 1] + (S.z * T.x - S.x * T.z) * bow + S.y * aside; data[q + 2] = shown[a + 2] + (S.x * T.y - S.y * T.x) * bow + S.z * aside; data[q + 3] = slack
         data[w] = S.x * long; data[w + 1] = S.y * long; data[w + 2] = S.z * long; data[w + 3] = info[c].length
       }

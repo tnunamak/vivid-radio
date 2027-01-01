@@ -63,7 +63,7 @@ test("a roll of snares is one throw, not a shake", () => {
 })
 test("with less motion the stroke is a small bow and the snare throws nothing; quick strokes bow less than calm ones", () => {
   const most = o => bow(hang({strokes: [START], ...o}), hang({strokes: [], ...o}), .55).most
-  assert.ok(most({reduced: true}) < .5 * most({})); assert.ok(most({quick: 1}) < .8 * most({quick: .2}))
+  assert.ok(most({reduced: true}) < .5 * most({})); assert.ok(most({quick: 1}) < .9 * most({quick: .2}))
   const a = hang({strokes: [], snares: [START], reduced: true}), b = hang({strokes: [], reduced: true}); assert.ok(a.turned.every((x, n) => Math.abs(x - b.turned[n]) < 1e-6))
 })
 test("the rim lamps answer each hit in a chorus too", () => {
