@@ -17,7 +17,7 @@ export function create({THREE, quality, random, seed, width, height}) {
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const a = j * (nx + 1) + i, b = a + nx + 1; gi.push(a, a + 1, b, a + 1, b + 1, b) }
   const gg = new THREE.BufferGeometry(); gg.setAttribute("position", new THREE.Float32BufferAttribute(gp, 3)); gg.setIndex(gi); add(gg, GROUND_V, GROUND_F, 0, {side: THREE.DoubleSide})
   // long grass, blade by blade, as far as a blade can be seen
-  const wide = Math.max(.5, Math.min(2.1, width / Math.max(1, height))), count = Math.round(19000 * detail * Math.min(1.35, .62 + wide * .6)), home = new Float32Array(count * 4), kind = new Float32Array(count * 2)
+  const wide = Math.max(.5, Math.min(2.1, width / Math.max(1, height))), count = Math.round(15500 * detail * Math.min(1.35, .62 + wide * .6)), home = new Float32Array(count * 4), kind = new Float32Array(count * 2)
   for (let i = 0; i < count; i++) { const back = 9 * random() * random(), far = 2.5 + 92 * Math.pow(random(), 1.5) + 13 * Math.pow(random(), 3), x = (random() * 2 - 1) * (far * .5206 * wide * 1.12 + 2.2); home.set([x, 1 + back - far, .42 + .42 * random(), random()], i * 4); kind.set([random() * 2 - 1, .006 + .006 * random()], i * 2) }
   const bg = new THREE.InstancedBufferGeometry(); bg.setAttribute("position", new THREE.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, -1, .36, 0, 1, .36, 0, -1, .70, 0, 1, .70, 0, 0, 1, 0], 3)); bg.setIndex([0, 1, 2, 1, 3, 2, 2, 3, 4, 3, 5, 4, 4, 5, 6]); bg.setAttribute("aHome", new THREE.InstancedBufferAttribute(home, 4)); bg.setAttribute("aKind", new THREE.InstancedBufferAttribute(kind, 2)); bg.instanceCount = count
   add(bg, GRASS_V, GRASS_F, 1, {side: THREE.DoubleSide})

@@ -3,7 +3,8 @@
 export const NOISE = `
 uniform sampler2D uN;
 vec4 N(vec2 p){ vec2 i=floor(p),f=p-i; f=f*f*(3.-2.*f); return texture2D(uN,(i+f+.5)/128.); }
-vec4 cloud(vec2 p){ return N(p)*.52+N(p*2.07+vec2(17.3,9.1))*.26+N(p*4.31+vec2(3.7,41.2))*.14+N(p*8.9+vec2(29.1,5.5))*.08; }`
+vec4 cloud(vec2 p){ return N(p)*.52+N(p*2.07+vec2(17.3,9.1))*.26+N(p*4.31+vec2(3.7,41.2))*.14+N(p*8.9+vec2(29.1,5.5))*.08; }
+float rough(vec2 p){ return N(p).x*.52+N(p*2.07+vec2(17.3,9.1)).x*.26+N(p*4.31+vec2(3.7,41.2)).x*.14+.04; }`
 
 // The land. One function for the cloth of the ground, the blades and the feet of the child.
 export const LAND = `
@@ -34,7 +35,7 @@ void main(){
  for(int k=0;k<3;k++){
   float f=float(k), sc=6.4-f*1.2; vec2 p=(q-vec2(uDrift*(.045+.035*f),0.))*vec2(sc*.82,sc*2.05)+vec2(uSeed+f*13.7,f*7.9);
   p+=(N(p*.55+f*3.).xy-.5)*.42+(N(p*2.9+f).zw-.5)*.16;
-  vec4 a=cloud(p); float n=a.x, n2=cloud(p+to*vec2(1.,1.5)*.15).x;
+  vec4 a=cloud(p); float n=a.x, n2=rough(p+to*vec2(1.,1.5)*.15);
   float floorAt=.145+f*.030+(a.y-.5)*.22;
   float thick=smoothstep(floorAt-.035,floorAt+.10,y+(n-.5)*.30);
   float gap=smoothstep(.34,.62,n+.10*f*(1.-halo)-.04*heart+.22*smoothstep(.2,.5,r));
