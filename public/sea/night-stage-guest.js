@@ -17,8 +17,8 @@ export function createTurns(now) {
   let last = now(), stopped = last, own = last, usual = 0, calm = false
   return {
     picture(turned) { const t = now(), dt = t - last; last = t; if (dt > .08) { stopped = t; calm = false } else if (dt > 0) { const speed = turned / dt; usual += (speed - usual) * Math.min(1, dt / 3); calm = speed <= Math.max(.02, usual * .7) } },
-    // A calm moment, if one comes before this shader's share of the time is over
-    may(left, many) { return left > HUSH && last - own >= APART && (calm && last - stopped >= APART || last - own >= Math.min(4, (left - HUSH) / Math.max(1, many))) },
+    // A calm moment, if one comes before this shader's share of the time is over. Two shares more than shaders: one for the first look at the whole, and one to spare
+    may(left, many) { return left > HUSH && last - own >= APART && (calm && last - stopped >= APART || last - own >= Math.min(4, (left - HUSH) / (many + 2))) },
     built() { own = stopped = now() },
   }
 }
