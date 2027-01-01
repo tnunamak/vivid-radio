@@ -12,7 +12,7 @@ const GAPS = [31, 42, 52, 31, 39, 48, 47, 36], drums = new Map(); for (let n = 2
 const CUE = 47 // seconds: a great moment that is not the largest, so it belongs to the flight
 function row(n, {beats = true, snares = true, release = -1}) {
   const hit = beats ? drums.get(n) ?? 0 : 0, near = release > 0 ? release - n / 60 : 99
-  return {beat: hit > 0, kick: hit ? .5 + .4 * hit : .3, hitKick: hit ? .6 + .4 * hit : 0, hitSnare: snares && drums.has(n - 14) ? .9 : 0, low: .6, level: .75, air: .3, pres: .35, harmonic: .5, airy: .3, spark: .3, intimacy: 0, hush: 0, gather: near > 0 && near < 2 ? .8 : 0, release: near <= 0 && near > -1 ? 1 + near : 0}
+  return {beat: hit > 0, kick: hit ? .5 + .4 * hit : .3, hitKick: hit ? .6 + .4 * hit : 0, hitSnare: (snares === true || snares && snares(n)) && drums.has(n - 14) ? .9 : 0, low: .6, level: .75, air: .3, pres: .35, harmonic: .5, airy: .3, spark: .3, intimacy: 0, hush: 0, gather: near > 0 && near < 2 ? .8 : 0, release: near <= 0 && near > -1 ? 1 + near : 0}
 }
 // The building alone: a straight way at three metres a second, and a lens that swims ahead and looks back over the one it follows.
 function run({seconds = 30, cues = null, reduced = false, look = () => {}, ...how} = {}) {
@@ -32,6 +32,7 @@ test("one kick throws one waiting arch open, most of the way within a fifth of a
 })
 test("a snare fills one bay; without snares the bays fill by themselves", () => {
   const was = new Map(); let filled = 0; run({look: (song, n) => { let now = 0; for (const a of song.arches) { if (a.filled !== null && !was.has(a.id)) { was.set(a.id, n); filled++; now++; assert.ok(drums.has(n - 14), "between the snares") } } assert.ok(now <= 1) }}); assert.ok(filled >= 3, `${filled} bays`)
+  const set = new Map(); run({snares: n => n > 900, look: song => { for (const a of song.arches) { assert.ok(a.set >= (set.get(a.id) ?? 0) - 1e-6, `a bay went from ${set.get(a.id)} back to ${a.set}`); set.set(a.id, a.set) } }})
   let full = 0; run({snares: false, look: (song, n) => { for (const a of song.arches) { assert.equal(a.filled, null); if (!a.bare && a.set > .9) full++ } }}); assert.ok(full > 0)
 })
 test("without kicks, or with less motion, arches unfold slowly", () => {

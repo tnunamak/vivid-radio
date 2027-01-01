@@ -160,7 +160,7 @@ export function create(ctx) {
     if (up) opened = 1; opened *= exp(-dt * .5)
     const gone = last ? hypot(p.x - last.x, p.y - last.y, p.z - last.z) : 9
     const builds = !water.temple?.on && !water.match?.on // then the whole sea is the hall, and nothing is built in it
-    if (builds && (m.beat && gone > ORDERS[order ?? "nave"].gap * .8 || gone > 5.6)) lay(frame, m.beat); 
+    if (builds && (m.beat && gone > ORDERS[order ?? "nave"].gap * .8 || gone > 5.6)) lay(frame, m.beat)
     // THE HITS. What is open is the song so far. Of the arches that wait, the oldest one in the picture takes the kick.
     const waits = a => a.open === null && !a.away && travel - a.arc > 4, sharp = m.hitSnare > .35 && m.hitSnare > snareWas + .1; snareWas = m.hitSnare
     if (m.beat) { const hit = weigh(m); if (!tense && sinceKick > .2) { const to = best(waits, frame.camera); if (to) { throwOpen(to, t, hit); sinceKick = 0 } } }
@@ -187,11 +187,11 @@ export function create(ctx) {
     const F = flight ? t - flight.t : 0, go = flight?.strokes.length ? t - (flight.went ??= t) : 0, unroll = flight ? min(UNROLL, flight.ready - flight.t) : 1, open = flight ? ss(.1, unroll, F) : 0;
     if (flight && go < 1.6) { flight.age = F; place(flight, frame.camera, dt, go) } // it goes with the picture until the strike has been seen
     pub.flying = open * (go ? .85 + .15 * ss(1, 4, go) : .85); // whole only when the strike has been seen
-     if (flight && F > 46) { for (let k = arches.length - 1; k >= 0; k--) if (arches[k].id <= flight.to) arches.splice(k, 1); flight = null }
+    if (flight && F > 46) { for (let k = arches.length - 1; k >= 0; k--) if (arches[k].id <= flight.to) arches.splice(k, 1); flight = null }
 
     for (const a of arches) {
       const behind = travel - a.arc, age = t - a.birth, wave = beatAt(t - behind / 48) * (1 + .65 * (water.bold ?? 0)), D = a.i * 4
-      const own = a.open === null ? -1 : t - a.open, filled = a.filled === null ? 0 : ss(0, .45, t - a.filled), late = a.dressed && a.filled === null ? ss(5, 11, t - a.joined) : 0 // no snare: it fills by itself
+      const own = a.open === null ? -1 : t - a.open, filled = a.filled === null ? 0 : ss(0, .45, t - a.filled), late = a.dressed ? ss(5, 11, t - a.joined) : 0 // no snare: it fills by itself
       const spread = a.bare ? ss(1, 13, behind) * ss(.05, 2.6, age) : own <= 0 ? 0 : a.soft ? ss(0, 2.6, own) : thrown(own)
       a.grow = a.away ? 0 /* out of a game's way: calm.js */ : spread; a.stone = a.bare ? ss(14, 26, age) : own <= 0 ? 0 : a.soft ? ss(.3, 4, own) : ss(0, .42, own)
       a.set = a.bare ? a.stone : max(filled, late) * a.stone; a.stair = a.bare ? a.grow : a.dressed ? ss(0, 1.2, t - a.joined) : 0; a.glow = wave * (.35 + .75 * a.hit) + (own > 0 && !a.soft && !a.bare ? .7 * a.hit * exp(-own * 2.6) : 0)
