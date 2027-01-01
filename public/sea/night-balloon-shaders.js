@@ -1,7 +1,7 @@
 // The cloth of the balloon and everything painted on or hung in it. SHAPE gives the silk at any place on it (x round the envelope, y from the mouth to the crown): a narrow shaft of hanging
 // folds while slack, a dome three times as wide when full, and between the two a wave that runs up it with weight, a little too far and back. Full: half a ball above the belly, a long
 // cone below it. Slack: a shaft of curtains hung from the crown, gathered shut at the mouth so there is no open underside. Her light is the night-her.js her(), in the silk's metres.
-export const SHAPE = `
+const shape = fine => `
 uniform float uT, uHold, uGather, uPhase, uSeed, uSkirt, uOutside; uniform vec3 uTop;
 const float TAU = 6.2831853;
 float fillAt(vec2 q){ float a = q.x * TAU, s = clamp(q.y, 0., 1.);
@@ -9,22 +9,23 @@ float fillAt(vec2 q){ float a = q.x * TAU, s = clamp(q.y, 0., 1.);
   float up = x <= 0. ? 0. : 1. - exp(-3.3 * x) * (cos(4.6 * x) + .72 * sin(4.6 * x));
   return up * smoothstep(0., 1., uHold * 1.7 - .7 * (1. - s) - .08 * (1. - uHold) * sin(a * 5.)); }
 float lobeAt(vec2 q, float slack){ float a = q.x * TAU; return abs(sin(a * 12. + slack * (.55 * sin(a * 2. + q.y * 7. + uSeed) + .22 * sin(uPhase * .5 + q.y * 9.)))); }
-// the skirt: what hangs out of the gathered mouth. q.x 2 to 3 round it, q.y outward. It hangs as a tassel from afar and unrolls under her as she comes (uSkirt)
-vec3 skirtAt(vec2 q){ float a = q.x * TAU, front = .5 + .5 * cos(a), t = q.y, r = 1.1 + t * mix(20., 66., front * front) * mix(.30, 1., uSkirt), fold = abs(sin(a * 14. + .8 * sin(a * 3. + uSeed) + .5 * sin(t * 5. - uPhase * .3)));
-  float lie = mix(.16, 1., uSkirt), out_ = r * lie, wave = sin(t * 7. - uPhase * .45 + 1.7 * sin(a * 2. + uSeed)) * t; return vec3(sin(a) * out_, -51.2 - r * .55 * (1. - lie) - lie * (.10 * r + .0042 * r * r) + (sqrt(fold + .001) - .6) * (.35 + .050 * r) + wave * 1.5 * lie, cos(a) * out_); }
-vec3 silkAt(vec2 q){ if (q.x > 1.5) return skirtAt(q);
+vec3 silkAt(vec2 q){
   float a = q.x * TAU, s = clamp(q.y, 0., 1.), f = fillAt(q), slack = clamp(1. - f, 0., 1.), lobe = lobeAt(q, slack);
   float up = max(0., s - .5) * 2., dn = max(0., .5 - s) * 2., r1 = s > .5 ? 39. * cos(up * 1.428) : 7. + 32. * cos(dn * 1.5708), y1 = s > .5 ? 5. + (uTop.y - 5.) * sin(up * 1.428) / .9898 : 5. - 60. * dn;
   r1 += (1.5 * sqrt(lobe) + (1.9 * sin(a * 4. + s * 9. + uSeed + uPhase * .30) + .55 * sin(a * 9. - s * 21. + uPhase * .22)) * sin(s * 5. - uPhase * .17)) * (1.-smoothstep(.82,1., s)) * smoothstep(0., .3, s);
   float low = (1.-smoothstep(.50,1., s)) * (.45 + .55 * smoothstep(0., .22, s)), deep = .62 + .38 * sin(a * 5. + uSeed + 1.2 * sin(s * 4.)), r0 = 5.6 + 8.2 * low - 3. * (1.-smoothstep(0.,.2, s)), y0 = mix(-52., uTop.y, s);
-  float fine = abs(sin(a * 31. + 2.1 * sin(a * 3. + s * 6. + uSeed) + .9 * sin(s * 11. + a * 9.))), bx = fract(q.x * 24.) - .5, swag = sin(s * 92. + bx * bx * 15. + 3. * sin(a * 7.));
-  float fold = pow(max(lobe + .0004,0.), .75) * (.35 + 3.3 * low) * deep + sqrt(fine + .0004) * (.10 + .95 * low) * (.55 + .45 * sin(a * 4. + s * 8.)) + swag * .15 * (.25 - bx * bx) * 4. * low + low * 1.5 * sin(a * 3. + s * 5. - uPhase * .33 + uSeed);
+  ${fine ? `float fine = abs(sin(a * 31. + 2.1 * sin(a * 3. + s * 6. + uSeed) + .9 * sin(s * 11. + a * 9.))), bx = fract(q.x * 24.) - .5, swag = sin(s * 92. + bx * bx * 15. + 3. * sin(a * 7.));` : ``}
+  float fold = pow(max(lobe + .0004,0.), .75) * (.35 + 3.3 * low) * deep${fine ? ` + sqrt(fine + .0004) * (.10 + .95 * low) * (.55 + .45 * sin(a * 4. + s * 8.)) + swag * .15 * (.25 - bx * bx) * 4. * low` : ` + .6 * (.10 + .95 * low) * (.55 + .45 * sin(a * 4. + s * 8.))`} + low * 1.5 * sin(a * 3. + s * 5. - uPhase * .33 + uSeed);
   r0 -= fold; r0 *= (1. - .26 * uGather * low) * (.16 + .84 * smoothstep(0., .05, s)); y0 -= low * 1.3 * lobe;
   float neck = smoothstep(.90, .96, s) * (1. - uOutside); float sw = (s - .42) / .21, lb = (s - .986) / .0075; r0 += 1.4 * exp(-sw * sw) * (1. - neck); r0 = mix(r0, .34, neck); r0 = mix(r0, .13, smoothstep(.96, .975, s) * (1. - uOutside)); r0 += .80 * exp(-lb * lb) * (1. - uOutside); r0 *= 1. - .55 * smoothstep(.992, 1., s);
   float lean = slack * low, wide = mix(r0, r1, f) + 1.5 * uOutside * smoothstep(.92, 1., s); return vec3(uTop.x * s + lean * 1.1 * sin(uPhase * .21 + s * 2.) + wide * sin(a), mix(y0, y1, f), uTop.z * s + wide * cos(a)); }
 `
-export const SILK_VERT = SHAPE + `varying vec2 vQ; varying vec3 vP; void main(){ vQ = uv; vP = silkAt(uv); gl_Position = projectionMatrix * modelViewMatrix * vec4(vP, 1.); gl_Position.z = -gl_Position.w + (gl_Position.z + gl_Position.w) * .1; }`
-export const SILK_FRAG = SHAPE + `
+export const SILK_VERT = shape(false) + `
+// the skirt: what hangs out of the gathered mouth. q.x 2 to 3 round it, q.y outward. It hangs as a tassel from afar and unrolls under her as she comes (uSkirt)
+vec3 skirtAt(vec2 q){ float a = q.x * TAU, front = .5 + .5 * cos(a), t = q.y, r = 1.1 + t * mix(20., 66., front * front) * mix(.30, 1., uSkirt), fold = abs(sin(a * 14. + .8 * sin(a * 3. + uSeed) + .5 * sin(t * 5. - uPhase * .3)));
+  float lie = mix(.16, 1., uSkirt), out_ = r * lie, wave = sin(t * 7. - uPhase * .45 + 1.7 * sin(a * 2. + uSeed)) * t; return vec3(sin(a) * out_, -51.2 - r * .55 * (1. - lie) - lie * (.10 * r + .0042 * r * r) + (sqrt(fold + .001) - .6) * (.35 + .050 * r) + wave * 1.5 * lie, cos(a) * out_); }
+varying vec2 vQ; varying vec3 vP; void main(){ vQ = uv; vP = uv.x > 1.5 ? skirtAt(uv) : silkAt(uv); gl_Position = projectionMatrix * modelViewMatrix * vec4(vP, 1.); gl_Position.z = -gl_Position.w + (gl_Position.z + gl_Position.w) * .1; }`
+export const SILK_FRAG = shape(true) + `
 uniform highp vec4 uHerAt, uHerLight; vec3 her(vec3 P, vec3 n){ highp vec3 d = uHerAt.xyz - P; highp float r = dot(d, d), k = 1. / (1. + r * uHerLight.w); return uHerLight.rgb * max((dot(n, d) * inversesqrt(r + 1e-4) + .08) / 1.08, 0.) * k * sqrt(k); }
 varying vec2 vQ; varying vec3 vP; uniform vec3 uGore[24]; uniform vec3 uLamp, uEye; uniform float uLampOn, uGlow, uDusk, uWide, uOwn; uniform vec2 uRes;
 float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -34,11 +35,12 @@ vec4 patchAt(vec2 g, vec2 c, vec2 h, vec3 cloth){ vec2 d = g - c; d.y *= 24.; d 
 void main(){
   vec2 q = vQ; vec3 p, pu, pv; for (int i = 0; i < 3; i++) { vec3 s = silkAt(i == 0 ? q : i == 1 ? q + vec2(.0012, 0.) : q + vec2(0., q.y > .99 ? -.002 : .002)); if (i == 0) p = s; else if (i == 1) pu = s - p; else pv = s - p; }
   if (q.y > .99) pv = -pv;
-  vec3 V = uEye - vP; float dist = length(V); V /= dist; vec3 N = cross(pu, pv); N /= max(length(N), 1e-5); if (dot(N, V) < 0.) N = -N; vec3 T = pv / max(length(pv), 1e-5);
+  vec3 V = uEye - vP; float dist = length(V); V /= dist; vec3 N = cross(pu, pv); N /= max(length(N), 1e-5); if (dot(N, V) < 0.) N = -N; vec3 T = pv / max(length(pv), 1e-5); float skirt = step(1.5, q.x);
+  if (skirt > .5) { float a = q.x * TAU, w = a * 14. + .8 * sin(a * 3. + uSeed) + .5 * sin(q.y * 5. - uPhase * .3); N = normalize(vec3(cos(a), 0., -sin(a)) * cos(w) * sign(sin(w)) * -1.1 + vec3(sin(a) * .35, 1., cos(a) * .35)); }
   float f = clamp(fillAt(q), 0., 1.), slack = 1. - f, lobe = lobeAt(q, slack), gf = q.x * 24., g = floor(gf), x = fract(gf), side = min(x, 1. - x), wx = fwidth(gf) + 1e-4;
-  float skirt = step(1.5, q.x), gateD = length(vec2(min(q.x, 1. - q.x) / .105, (q.y - .157) / .095)), gateK = 1. - .88 * clamp(uWide, 0., 1.); if (gateD < gateK && skirt < .5) discard; float gateRim = (1. - skirt) * exp(-25. * (gateD - gateK) * (gateD - gateK));
+  float gateD = length(vec2(min(q.x, 1. - q.x) / .105, (q.y - .157) / .095)), gateK = 1. - .88 * clamp(uWide, 0., 1.); if (gateD < gateK && skirt < .5) discard; float gateRim = (1. - skirt) * exp(-25. * (gateD - gateK) * (gateD - gateK));
   vec3 C = uGore[int(mod(g, 24.))];
-  vec2 at = vec2(gf, q.y); vec4 pa = patchAt(at, vec2(11.42, .842), vec2(.17, .22), vec3(.20, .05, .02)); C = mix(C, pa.rgb, pa.a); pa = patchAt(at, vec2(10.4, .720), vec2(.20, .17), vec3(.10, .016, .05)); C = mix(C, pa.rgb, pa.a);
+  vec2 at = vec2(gf, q.y); bool upper = q.y > .78; vec4 pa = patchAt(at, upper ? vec2(11.42, .842) : vec2(10.4, .720), upper ? vec2(.17, .22) : vec2(.20, .17), upper ? vec3(.20, .05, .02) : vec3(.10, .016, .05)); C = mix(C, pa.rgb, pa.a);
   float slub = noise(vec2(gf * 16., q.y * 9.)); C *= 1. + .16 * (slub - .5) * clear(fwidth(gf * 16.));
   float seam = (1.-smoothstep(.006,.028 + wx, side)), twin = (1.-smoothstep(0.,.012 + wx, abs(side - .07))) * clear(wx * 9.), band = abs(fract(q.y * 14.) - .5), wb = fwidth(q.y * 14.), tape = (1.-smoothstep(.006,.022 + wb, .5 - band)) * clear(wb * 5.);
   float face = max(abs(dot(N, V)), .05), thin = exp(-.55 * (1. / face - 1.)), cover = (1. - .60 * seam) * (1. - .28 * twin) * (1. - .26 * tape);
@@ -48,8 +50,8 @@ void main(){
   float grey = dot(C, vec3(.3, .5, .2)); col += mix(C, vec3(grey), .22) * vec3(.62, .74, 1.55) * uDusk * dusk * (.35 + .65 * thin) * hollow * cover;
   vec3 L = uLamp - vP; float d2 = dot(L, L); L /= sqrt(d2); float lit = smoothstep(-.25, 1., dot(N, L)), near = 1. / (1. + d2 / 34.) * exp(-d2 / 900.); vec3 H = normalize(L + V); float th = dot(T, H), sheen = pow(max(0., 1. - th * th), 26.);
   col += (C * 1.6 + vec3(.105, .060, .034)) * vec3(1., .48, .17) * uLampOn * (1. - .88 * max(f, min(uGlow, 1.))) * (.25 + .75 * lit) * near * 24. * hollow * cover + vec3(1., .60, .30) * (C + .04) * uLampOn * sheen * 1.7 / (1. + d2 / 300.) * hollow;
-  vec3 F = normalize(vec3(-22., -50., 6.) - vP); float soft = smoothstep(.05, .95, dot(N, F)), fp = fwidth(q.y * 150.), puck = 1. + .30 * f * exp(-side * 7.) * (noise(vec2(q.y * 190. + 6. * side, g * 7. + side * 3.)) - .5) * (1. - smoothstep(.12, .40, fp)), long_ = .86 + .28 * noise(vec2(gf * 5. + 3. * sin(q.y * 9.), q.y * 7.)), heart = .07 + .93 * pow(max(0., sin(3.14159 * x)), 2.); vec3 ga = vP - vec3(-17., 30., -22.), gb = vP - vec3(24., 22., -24.);
-  float pool = .085 + 2.5 * exp(-dot(ga, ga) / 330.) + 1.35 * exp(-dot(gb, gb) / 330.) + .10 * (1.-smoothstep(.50,.72, q.y)), fire = uGlow * f * pool * heart * puck * long_ * cover * (.15 + .85 * soft * soft) * (.35 + .65 * thin);
+  vec3 F = normalize(vec3(-22., -50., 6.) - vP); float soft = smoothstep(.05, .95, dot(N, F)), long_ = .90 + .10 * sin(gf * 11. + 3. * sin(q.y * 23.)) * sin(q.y * 47. + g * 2.4), heart = .07 + .93 * pow(max(0., sin(3.14159 * x)), 2.); vec3 ga = vP - vec3(-17., 30., -22.), gb = vP - vec3(24., 22., -24.);
+  float pool = .085 + 2.5 * exp(-dot(ga, ga) / 330.) + 1.35 * exp(-dot(gb, gb) / 330.) + .10 * (1.-smoothstep(.50,.72, q.y)), fire = uGlow * f * pool * heart * long_ * cover * (.15 + .85 * soft * soft) * (.35 + .65 * thin);
   col += (C * vec3(1.15, .84, .70) * 1.7 + (C * C * vec3(2.2, 2.0, .7) + C * .16 + vec3(.060, .050, .018)) * vec3(1.3, .75, .42) * fire) * fire * 1.25;
   float go = uT - .05 - .95 * q.y; col += (C + .03) * vec3(1., .55, .25) * exp(-go * go * 9.) * step(.001, uT) * uGlow * 1.6 * heart;
   col = mix(col, vec3(.010, .006, .020) + uGlow * vec3(.016, .006, .010), (1. - exp(-dist / 190.)) * mix(.15, 1., uOwn));
@@ -57,7 +59,7 @@ void main(){
   col += her(vP, N) * (C * 1.3 + .05);
   col += (C * 1.5 + .012) * vec3(1., .55, .24) * gateRim * (uLampOn * .55 + uGlow * .3) * mix(1., .35, uOwn); float hemAt = gateD - gateK, hem = (1. - skirt) * (1. - smoothstep(.060, .075, hemAt)), round_ = sqrt(max(0., 1. - (hemAt / .034 - 1.) * (hemAt / .034 - 1.)));
   col = mix(col, vec3(.46, .25, .095) * (.20 + .80 * round_) * (.55 + .45 * sin(atan(q.y - .157, (q.x > .5 ? q.x - 1. : q.x) * .9) * 46. + hemAt * 60.)) * (.16 + .55 * uLampOn * exp(-max(0., q.y - .06) * 9.) + .22 * uLampOn), hem); // a rope is sewn into the edge of the gate
-  float burn = slack * (1. - smoothstep(.30, .42, q.y)), fd = length(vP - vec3(0., -44., 3.)), climb = slack * (1. - uOwn) * (1. - skirt) * (.42 * exp(-q.y * 1.9) + .07) * (1. - smoothstep(.93, .955, q.y)); col += (C * 1.8 + .05) * vec3(1., .52, .20) * burn * uLampOn * 2.2 / (1. + fd * fd / 90.) * hollow * cover;
+  float burn = slack * (1. - smoothstep(.30, .42, q.y)), fd = length(vP - vec3(0., -44., 3.)), climb = slack * (1. - uOwn) * (1. - skirt) * (.40 * exp(-q.y * 1.1) + .10) * (1. - smoothstep(.93, .955, q.y)); col += (C * 1.8 + .05) * vec3(1., .52, .20) * burn * uLampOn * 2.2 / (1. + fd * fd / 90.) * hollow * cover;
   col += (C * 2.1 + C * C * 2. + .012) * vec3(1., .60, .34) * climb * uLampOn * (.30 + .70 * thin) * (.45 + .55 * smoothstep(.0, .7, lobe)) * cover;
   float fl = length(vec2(min(q.x, 1. - q.x) / .018, (q.y - .048) / .032)) + 9. * skirt; col += vec3(1., .55, .18) * slack * uLampOn * (.85 + .15 * sin(uPhase * 7. + sin(uPhase * 13.))) * (3. * exp(-fl * fl) + .8 * exp(-fl * fl * .25));
   float da = abs(fract(q.x * 4.) - .5) * 1.5708, rope = exp(-da * da / .0009) * smoothstep(.30, .45, q.y) * (1. - smoothstep(.945, .960, q.y)) * slack * (1. - skirt); col = mix(col, vec3(.38, .23, .10) * (.45 + .55 * burn + .35 * uDusk * dusk), rope * .85);
@@ -69,12 +71,9 @@ void main(){
 }`
 // The crown: a ring of rope and leather, its flap of silk, and above it the evening.
 export const PLAIN_VERT = `varying vec2 v; void main(){ v = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`
-export const CROWN_FRAG = `varying vec2 v; uniform float uOpen, uGlow, uLampOn, uPhase, uDrift, uOutside, uOwn; uniform vec3 uFlap; uniform vec4 uHerLight;
-float star(vec2 p, vec2 c, float s){ vec2 d = p - c; return .62 * exp(-dot(d, d) / (s * s * 2.6)) + .10 * exp(-dot(d, d) / (s * s * 14.)); }
-void main(){ float r = length(v), a = atan(v.y, v.x), w = fwidth(r) * 1.2; vec2 sky = v + vec2(uDrift, -.4 * uDrift);
+export const CROWN_FRAG = `varying vec2 v; uniform float uOpen, uGlow, uLampOn, uOutside, uOwn; uniform vec3 uFlap; uniform vec4 uHerLight;
+void main(){ float r = length(v), a = atan(v.y, v.x), w = fwidth(r) * 1.2;
   vec3 col = mix(vec3(.006, .012, .045), vec3(.030, .034, .085), (1.-smoothstep(-.9,.9, v.y))) ;
-  float tw = .8 + .2 * sin(uPhase * 1.3); col += vec3(1., .95, .85) * (1.3 * tw * star(sky, vec2(-.42, .30), .026) + 1.0 * star(sky, vec2(.12, .58), .020) + 1.0 * (1.6 - tw) * star(sky, vec2(-.16, -.46), .020) + 1.1 * star(sky, vec2(-.62, -.16), .016) + 1.1 * star(sky, vec2(.56, .34), .017) + .9 * star(sky, vec2(-.1, .12), .014));
-  vec2 m = sky - vec2(.24, .02); float disc = (1.-smoothstep(.175,.205, length(m))), bite = smoothstep(.165, .215, length(m - vec2(-.030, .026))); col += vec3(1.9, 1.65, 1.25) * disc * bite + vec3(.003, .004, .008) * disc + vec3(.050, .046, .060) * exp(-dot(m, m) * 7.);
   vec2 to = vec2(-.82, .57); float e = length(v - to * uOpen * 1.86) - .93, fl = (1.-smoothstep(-w,w, e)), pl = a * 11. + 2.2 * sin(r * 4. + a * 2.) + 1.2 * sin(a * 5. - r * 3.); vec3 cloth = uFlap * (.30 + .70 * pow(max(.5 + .5 * sin(pl),0.), 1.5)) * (.10 + .30 * uGlow) + uFlap * vec3(1., .5, .2) * (.2 + .8 * pow(max(.5 + .5 * sin(pl),0.), 1.5)) * uLampOn * 1.5 * exp(-2.4 * dot(v - vec2(.25, -.8), v - vec2(.25, -.8))); cloth += vec3(.5, .30, .16) * (1.-smoothstep(0.,.07, abs(e + .035))) * (.06 + .08 * uGlow);
   col = mix(col, cloth, fl); col *= 1. - .55 * (1.-smoothstep(0.,.12, e)) * (1. - fl);
   // the ring: leather within, two strands of rope round it
@@ -105,5 +104,5 @@ void main(){ vec2 p = v; float w = .7 * length(vec2(dFdx(p.x), dFdy(p.y))) + .00
   c = mix(c, vec4(skin * (.05 + uLampOn * warm * (.35 + 1.1 * smoothstep(-.12, .16, dot(o - head - vec2(.07, -.02), toLamp)))), 1.), (1. - smoothstep(-w, w, face)) * smoothstep(-.10, -.06, o.x - head.x)); // the face looks to the lamp out of the hood
   // the lamp: a small cage round a flame
   vec2 l = o - lamp; float cage = min(abs(length(l * vec2(1.2, .9)) - .27) - .022, seg(l, vec2(0., .28), vec2(-.03, .46), .03, .03)); c = mix(c, vec4(.05, .025, .012, 1.), (1.-smoothstep(-w,w, cage))); float ll = dot(l, l); c.rgb += vec3(1., .58, .22) * uLampOn * (6.5 * exp(-ll * 34.) + .75 * exp(-ll * 3.6) + .16 * exp(-ll * .42)) * (1.-smoothstep(3.4,5.4, length(l)));
-  for (int i = 0; i < 6; i++) { float k = float(i), b = uPhase * (.9 + .13 * k) + k * 2.4; vec2 m = l - vec2(cos(b) * (.55 + .16 * k), sin(b * 1.31 + k) * (.45 + .12 * k)); m.x /= .35 + .65 * abs(sin(uPhase * 9. + k * 2.)); c.rgb += vec3(1., .74, .46) * uLampOn * 1.1 * exp(-dot(m, m) * 210.); }
+  for (int i = 0; i < 3; i++) { float k = float(i) * 1.7, b = uPhase * (.9 + .13 * k) + k * 2.4; vec2 m = l - vec2(cos(b) * (.55 + .16 * k), sin(b * 1.31 + k) * (.45 + .12 * k)); m.x /= .35 + .65 * abs(sin(uPhase * 9. + k * 2.)); c.rgb += vec3(1., .74, .46) * uLampOn * 1.1 * exp(-dot(m, m) * 210.); }
   c.rgb += uHerLight.rgb * .03 * c.a; gl_FragColor = c * uOwn; }`
