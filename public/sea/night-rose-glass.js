@@ -19,13 +19,13 @@ const JOINTS = [[], [-2.5, -1.35, -.5, .55, 1.3, 2.45], [-2.62, -2.0, -1.3, -.62
 function pieces(kind, x, y) {
   let lead = 1, n = 0; const line = d => { lead = Math.min(lead, Math.abs(d)) }, chance = k => { const t = Math.sin(k * 12.9898 + kind * 7.7) * 43758.5453; return t - Math.floor(t) }
   const fan = (q, m, bounds) => { const f = Math.atan2(x, q); let n = 0; for (const b of bounds) { if (f > b) n++; if (Math.cos(f - b) > 0) line(m * Math.sin(f - b)) } return n }
-  if (!kind) { const m = Math.hypot(x, y); line(m - .042); line(m - .100); if (m < .042) return [lead, 1, 1]; n = fan(y, m, Array.from({length: m < .1 ? 12 : 6}, (_, i) => -Math.PI + .12 + i * SIXTH * (m < .1 ? 1 : 2))); return m < .1 ? [lead, n % 2 ? .75 : .35, n % 2 ? 1 : .5] : [lead, .2 + .3 * chance(n), 0] }
+  if (!kind) { const m = Math.hypot(x, y); line(m - .042); line(m - .100); if (m < .042) return [lead, 1, 1]; n = fan(y, m, Array.from({length: m < .1 ? 12 : 6}, (_, i) => -Math.PI + .12 + i * SIXTH * (m < .1 ? 1 : 2))); return m < .1 ? [lead, n % 2 ? .75 : .35, n % 2 ? 1 : .5] : [lead, .05 + .1 * chance(n), 1] }
   const deep = -shape[kind](x, y), colour = kind === 1 ? .5 : 0; line(deep - BORDER[kind])
-  if (deep < BORDER[kind]) { n = fan(y - MIDDLE[kind], Math.hypot(x, y - MIDDLE[kind]), JOINTS[kind]) % JOINTS[kind].length; return [lead, .10 + .34 * chance(n + 3), colour] }
+  if (deep < BORDER[kind]) { n = fan(y - MIDDLE[kind], Math.hypot(x, y - MIDDLE[kind]), JOINTS[kind]) % JOINTS[kind].length; return [lead, .28 * chance(n + 3), colour] }
   // hand-cut pieces: each place belongs to the nearest of a loose lattice of points
   const g = GRID[kind], q = y - MIDDLE[kind], col = Math.round(x / g), row = Math.round(q / g); let one = 9, two = 9, ax = 0, ay = 0, bx = 0, by = 0, id = 0
   for (let j = row - 2; j <= row + 2; j++) for (let i = col - 2; i <= col + 2; i++) { const px = (i + (j & 1) * .5 + .62 * (chance(i * 7.1 + j * 3.3) - .5)) * g, py = (j + .62 * (chance(i * 2.9 + j * 9.7 + 5) - .5)) * g, d = Math.hypot(x - px, q - py); if (d < one) { two = one; bx = ax; by = ay; one = d; ax = px; ay = py; id = i * 5.3 + j * 11.9 } else if (d < two) { two = d; bx = px; by = py } }
-  line((two * two - one * one) / 2 / (Math.hypot(ax - bx, ay - by) || 1)); return [lead, sat(.38 + .62 * chance(id + 31) ** 1.3), colour]
+  line((two * two - one * one) / 2 / (Math.hypot(ax - bx, ay - by) || 1)); return [lead, .4 + .6 * chance(id + 31), colour]
 }
 /** All panes in one picture of four: how deep in the pane, how far from the lead, tone, colour */
 export function* panes(THREE, N = 512) {
