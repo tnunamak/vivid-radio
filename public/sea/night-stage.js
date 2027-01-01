@@ -38,7 +38,7 @@ export const WORLDS = [
   {name: "leviathan", load: () => import("./night-leviathan.js"), tint: [1, .60, .74], heart: [0, .22], light: music => ({r: 1.16, g: .74, b: .70, power: .75 * (music.after ?? 0)})}, // a village on a floating island, and the island opens its eye
   {name: "shaft", load: () => import("./night-shaft.js"), tint: [1, .80, .62], heart: [-.06, .34], light: music => ({r: 1.14, g: .86, b: .58, power: .70 * (music.after ?? 0)})}, // a shaft without end, every ring in another hour, and the stair lets go of the wall
   {name: "dancer", load: () => import("./night-dancer.js"), tint: [1, .70, .62], heart: [-.02, .34], light: music => ({r: 1.16, g: .80, b: .72, power: .75 * (music.after ?? 0)})}, // somebody dances before the sun, and the skirt runs out and becomes the land
-  {name: "droste", load: () => import("./night-droste.js"), tint: [1, .82, .52], heart: [0, .32], light: music => ({r: 1.12, g: .86, b: .66, power: .65 * (music.after ?? 0)})}, // a picture in a picture in a picture, and the fall through all of them
+  {name: "droste", whirls: true, load: () => import("./night-droste.js"), tint: [1, .82, .52], heart: [0, .32], light: music => ({r: 1.12, g: .86, b: .66, power: .65 * (music.after ?? 0)})}, // a picture in a picture in a picture, and the fall through all of them
   {name: "loom", load: () => import("./night-loom.js"), tint: [1, .72, .50], heart: [-.06, .20], light: music => ({r: .96, g: .88, b: 1.06, power: .65 * (music.after ?? 0)})}, // a warp as wide as the night, and the land that is woven into it
   {name: "balloon", load: () => import("./night-balloon.js"), tint: [1, .52, .50], heart: [0, .18], light: music => ({r: 1.18, g: .74, b: .62, power: .65 * (music.after ?? 0)})}, // slack silk round one lamp, that fills to a dome with the moon in its crown
   {name: "cello", load: () => import("./night-cello.js"), tint: [1, .62, .42], heart: [0, .22], light: music => ({r: 1.10, g: .80, b: .84, power: .65 * (music.after ?? 0)})}, // the hall inside a cello, whose lid opens on a sky of instruments
@@ -49,7 +49,7 @@ export const WORLDS = [
   {name: "house", load: () => import("./night-house.js"), tint: [1, .74, .44], heart: [-.10, .36], light: music => ({r: 1.14, g: .84, b: .74, power: .65 * (music.after ?? 0)})}, // a house front in the snow, everybody alone behind a window: it comes apart into floating rooms, and they dance
   {name: "herd", load: () => import("./night-herd.js"), tint: [.55, .72, 1], heart: [.16, .44], light: music => ({r: .92, g: .86, b: 1.18, power: .65 * (music.after ?? 0)})}, // somebody lights stars from a ladder: the constellations step out of the sky as beasts of dark glass, and walk
   {name: "mother", load: () => import("./night-mother.js"), tint: [.80, .66, 1], heart: [0, .28], light: music => ({r: 1.02, g: .84, b: 1.14, power: .65 * (music.after ?? 0)})}, // a silent vault: it takes a breath, lifts, and was the bell of a jellyfish as large as a mountain
-  {name: "upside", load: () => import("./night-upside.js"), tint: [1, .78, .46], heart: [0, .26], light: music => ({r: 1.16, g: .88, b: .62, power: .65 * (music.after ?? 0)})}, // a ballroom with one huge chandelier: it turns into a tree of light, and the dancers go on head down on the ceiling
+  {name: "upside", whirls: true, load: () => import("./night-upside.js"), tint: [1, .78, .46], heart: [0, .26], light: music => ({r: 1.16, g: .88, b: .62, power: .65 * (music.after ?? 0)})}, // a ballroom with one huge chandelier: it turns into a tree of light, and the dancers go on head down on the ceiling
   {name: "peacock", load: () => import("./night-peacock.js"), tint: [.36, .86, .78], heart: [-.10, .30], light: music => ({r: .92, g: 1.04, b: .86, power: .65 * (music.after ?? 0)})}, // a dark wood of feathers: it opens into a wheel of eyes
   {name: "pomegranate", load: () => import("./night-pomegranate.js"), tint: [1, .40, .32], heart: [.12, .28], light: music => ({r: 1.16, g: .78, b: .72, power: .65 * (music.after ?? 0)})}, // a vault of rubies: it cracks with gold and opens like a flower, and somebody floats away on a seed
   {name: "globe", load: () => import("./night-globe.js"), tint: [.84, .66, 1], heart: [.04, .30], light: music => ({r: 1.06, g: .92, b: .96, power: .65 * (music.after ?? 0)})}, // a snowy street at night, somebody sweeps: we go back through its sky, and it hangs in a glass ball among hundreds of little worlds
@@ -80,6 +80,7 @@ export function create(ctx) {
   if (!ON) return {object: new ctx.THREE.Group(), step() {}, draw() {}, dispose() {}}
   const {THREE, renderer, camera, water, post, quality, random, reduced, seed} = ctx, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z)
   const hole = createHole(THREE, water), dim = createDim(THREE, renderer), object = new THREE.Group(), u = hole.u; object.add(hole.sheet, hole.plug); const river = createRiver({THREE, quality}); object.add(river.object)
+  const some = reduced ? WORLDS.filter(w => !w.whirls) : WORLDS // whoever has asked for less motion is spared the worlds that turn over whole
   const phase = Math.floor(random() * EVERY), turn = Math.floor(random() * 997), way = reduced ? WAY + 6 : WAY
   const night = water.night = {state: "away", name: null, at: null, k: 0, guest: null, bare: false /* for a measurement: the plain sea at this moment */, paid: 0, spared: 0 /* and the pixels of this picture drawn for the opening alone, and those of the sea left out behind it */,
     /** An opening is due within half a minute, or overdue: no other part that takes the whole picture is to begin now, for it would still have it then. */
@@ -148,7 +149,7 @@ export function create(ctx) {
       if (guest) { night.at = cue.t - way - BEFORE; return } // a pause or a seek moves the cue itself
       const m = great(); cue = water.arc ? m && m.in > way + BEFORE + 8 && (water.ends ?? Infinity) - t - m.in > REST + BACK + 2 ? {t: t + m.in, size: m.size ?? 1} : null : chooseCue(cues, water.ends, t, way + BEFORE + 8); if (!cue) return; night.at = cue.t - way - BEFORE; if (night.at - t > PREPARE + 30) return // not yet
     }
-    row = TEST.name ? WORLDS.find(w => w.name === TEST.name) ?? {name: TEST.name, load: () => import(`./night-${TEST.name}.js`), tint: [.6, .6, .7]} : WORLDS[(turn + Math.floor(songs / EVERY)) % WORLDS.length]
+    row = TEST.name ? WORLDS.find(w => w.name === TEST.name) ?? {name: TEST.name, load: () => import(`./night-${TEST.name}.js`), tint: [.6, .6, .7]} : some[(turn + Math.floor(songs / EVERY)) % some.length]
     if (!row) return; guest = night.guest = createGuest({...ctx}, row, {seed: seed + count * 31 + songs & 0xffff, release: cue ? cue.t - night.at : 36, whole, likeTarget: scale => target("trial", scale)}); night.name = row.name; u.uTint.value.setRGB(...row.tint); u.uHeart.value.set(...row.heart ?? [0, 0])
   }
 
@@ -265,7 +266,7 @@ export function create(ctx) {
     u.uClip.value.set(camera.near, camera.far); u.uSize.value.set(whole.w, whole.h); u.uMid.value.set(look.x, look.y); u.uAll.value = all; u.uShow.value = smooth(0, 1, show); u.uHome.value = night.state === "home" ? 1 : 0
     if (night.state === "home") { u.uGain.value = 1; u.uHazy.value = 0; u.uZoom.value = 1; u.uHold.value = 1; const to = target("home", 1, true); u.uPicture.value = u.uPast.value = to.texture; u.uMix.value = 1; u.uDepth.value = to.depthTexture; sleep(); return }
     const part = look.r / Math.min(1, camera.aspect), zoom = reduced ? 1 : clamp(part ** .6, .05, 1), g = smooth(.22, .95, look.full); u.uZoom.value = zoom; u.uBend.value.set(look.r / camera.aspect, look.r).multiplyScalar(.1 / zoom).clampScalar(0, .16) /* a tenth of the hole: a fifth drew things near the rim out to eight times their length, a quarter folds the picture back */; u.uHold.value = reduced ? 1 : smooth(.45, 1, part)
-    const D = camera.position.distanceTo(at); u.uLeast.value = camera.position.distanceTo(lead.position) + 7; u.uGain.value = mix(1.25, 1, g); u.uHazy.value = smooth(80, 116, D); if (all <= 0) { u.uWide.value = 1; hole.sheet.scale.setScalar(radius) }
+    const D = camera.position.distanceTo(at); u.uLeast.value = camera.position.distanceTo(lead.position) + 7; u.uGain.value = mix(1.25, 1, g); u.uHazy.value = smooth(80, 116, D) * (1 - smooth(.12, .8, look.full)) /* late, it opens wide from far off: the haze is gone before it is the whole picture */; if (all <= 0) { u.uWide.value = 1; hole.sheet.scale.setScalar(radius) }
     if (hole.plug.visible) night.spared = Math.round(Math.min(1, Math.PI / 4 * (look.r * .74) ** 2 / camera.aspect) * whole.w * whole.h)
     if (!seen()) return
     // Far off it is a still, drawn anew a few times a second at half size, one melting into the next. Only large and near is it drawn live, and then the sea behind it is not (the plug).
