@@ -42,9 +42,10 @@ void main(){
   int i=int(gl_FragCoord.x); vec4 seat=texelFetch(uSeat,ivec2(i,0),0),r=texelFetch(uSeat2,ivec2(i,0),0),g=texelFetch(uSeat3,ivec2(i,0),0);
   const float h=.07; vec3 p0=place(seat,r,g,0.),p1=place(seat,r,g,h),v=(p0-p1)/h;
   if(gl_FragCoord.y<1.){ gl_FragColor=vec4(p0,length(v)); return; }
-  vec3 p2=place(seat,r,g,h*2.),acc=(p0-2.*p1+p2)/(h*h); v=mix(v,(F0)*max(length(v),1.),.45*uForm.z); vec3 f=normalize(v+vec3(1e-4,0.,0.)); vec3 right=normalize(cross(f,vec3(0.,1.,0.)));
+  vec3 p2=place(seat,r,g,h*2.),acc=(p0-2.*p1+p2)/(h*h); v=mix(v,(F0)*max(length(v),1.),.45*uForm.z); vec3 f=normalize(v*vec3(1.,.6,1.)+uF*1.5+vec3(1e-4,0.,0.)); vec3 right=normalize(cross(f,vec3(0.,1.,0.)));
+  // one that flutters nearly on the spot still heads the school's way, and leans into a turn softly: else it rolls over from one picture to the next
   float side=dot(acc,right),sp=max(length(v),.5);
-  gl_FragColor=vec4(atan(f.z,f.x),asin(clamp(f.y,-.9,.9)),clamp(side*.34,-1.15,1.15),clamp(side/sp*.55,-1.2,1.2));
+  gl_FragColor=vec4(atan(f.z,f.x),asin(clamp(f.y,-.9,.9)),side*.8/(12.+abs(side)),side*1.1/(4.+sp*2.+abs(side)));
 }`.replace("(F0)", "normalize(uF)")
 const ROCKS = 9, WORLDS = 5 // the last four are the great animals: a school streams round those as well
 // Places inside the outline of a great fish, thicker toward its skin.
@@ -96,7 +97,7 @@ export function createSchool(ctx, {count, dims, clear, size, spec, skin, gait, s
   const track = new THREE.CatmullRomCurve3(loop.map(p => new THREE.Vector3(...p)), true, "centripetal"), long = track.getLength()
   const trail = [], now = V3(), mid = V3(), mid2 = V3(), vel = V3(), want = V3(), old = V3(), p = V3()
   const F = u.uF.value, Fv = u.uFv.value, weight = [0, 0, 0, 0], rocks = []
-  let run = phase, here = null, past = null, tight = 0, burst = 0, waveS = 1, calm = 0, inside = false, form = stage.always ? forms[0] : 0, turn = 0, on = false, top = 0, since = 0, haven = null, hold = 0, found = 0, mode = 0, met = 0, pause = 5 + 8 * phase, aim = 0
+  let run = phase, here = null, past = null, tight = 0, burst = 0, waveS = 1, calm = 0, inside = false, form = stage.always ? forms[0] : 0, turn = 0, on = false, top = 0, since = 0, haven = null, hold = 0, found = 0, mode = 0, met = 0, pause = 5 + 8 * phase, aim = 0, age = 0 // age: where its own clock begins. The card counts in 32 bits, and after some hours of listening its small differences would be all noise
   const course = u.uCourse.value, way = V3(), off = V3(), beasts = [] // mode: 0 in company, 1 going ahead of the lead, 2 standing in the world while it comes
   weight[form] = 1
   return {
@@ -107,6 +108,7 @@ export function createSchool(ctx, {count, dims, clear, size, spec, skin, gait, s
       here = here === null ? (inside ? 1 : 0) : Math.min(1, Math.max(0, here + (inside ? dt / 12 : -dt / (this.hurry ? 5 : 11))))
       // the music gives the cue: it gathers into a figure before a phrase and is let go on the downbeat
       // once in a while one school, and only one, draws together into a single great shape for a breath, then is a school again
+      if (here === 0 && t - age > 512) { age = Math.floor(t / 512) * 512; u.uWave.value.x = -99 }
       since += dt
       if (!stage.always) { if (form === 0) { if (here > .95 && t > stage.free && !stage.who && (m.gather > .3 || (t > stage.free + 25 && m.hush < .5))) { stage.who = object; form = forms[turn++ % forms.length]; since = 0 } }
         else if (since > 11 || (since > 5 && m.release > .3) || !inside) { form = 0; since = 0; stage.who = null; stage.free = t + 30 + 25 * random() } }
@@ -140,7 +142,7 @@ export function createSchool(ctx, {count, dims, clear, size, spec, skin, gait, s
       if (tick % EVERY === 0) { const last = trail.pop(); trail.unshift(last.copy(now)) }
       want.copy(now).sub(old); const speed = want.length(); if (speed > 1e-4) { want.divideScalar(speed); want.y = Math.max(-.8, Math.min(.8, want.y)); want.normalize(); old.copy(F); if (tick < 3) F.copy(want); else F.lerp(want, dt * .9 * Math.min(1, speed / dt)).normalize(); Fv.copy(F).sub(old).divideScalar(dt); if (tick < 4) Fv.set(0, 0, 0) }
       tight += (Math.max(m.gather, m.hush * .5) - tight) * dt * 1.3; burst += (m.release - burst) * dt * (m.release > burst ? 2.6 : .5)
-      calm -= dt; if (calm <= 0 && (m.release > .3 || m.hitSwell > .45)) { waveS = -waveS; calm = 6.5 + 3 * random(); u.uWave.value.set(t, waveS * (.9 + .5 * m.release), .35 * waveS, 0) }
+      calm -= dt; if (calm <= 0 && (m.release > .3 || m.hitSwell > .45)) { waveS = -waveS; calm = 6.5 + 3 * random(); u.uWave.value.set(t - age, waveS * (.9 + .5 * m.release), .35 * waveS, 0) }
     },
     draw(frame) {
       base.set(Math.round(now.x), Math.round(now.y), Math.round(now.z)); object.visible = trail.length > 0 && now.distanceTo(frame.camera.position) < 62; if (!object.visible) return
@@ -149,7 +151,7 @@ export function createSchool(ctx, {count, dims, clear, size, spec, skin, gait, s
       rocks.slice(0, WORLDS).forEach((k, i) => u.uRock.value[i].set(k.x - base.x, k.y - base.y, k.z - base.z, i < found ? k.radius : 0))
       const B = stage.beasts ?? beasts; for (let i = 0; i < ROCKS - WORLDS; i++) { const b = B[i]; u.uRock.value[WORLDS + i].set(b ? b.x - base.x : 0, b ? b.y - base.y : 0, b ? b.z - base.z : 0, b ? b.r : 0) }
       u.uLead.value.copy(frame.lead.position).sub(base); u.uLeadV.value.copy(frame.lead.velocity); u.uCam.value.copy(frame.camera.position).sub(base)
-      u.uNow.value = frame.t; u.uTight.value = tight; u.uBurst.value = burst
+      u.uNow.value = frame.t - age; u.uTight.value = tight; u.uBurst.value = burst
       const was = renderer.getRenderTarget(); renderer.setRenderTarget(state); renderer.render(quad, still); renderer.setRenderTarget(was)
     },
     dispose() { state.dispose(); quad.geometry.dispose(); quad.material.dispose(); for (const s of sets) s.geo.dispose(); material.dispose(); u.uSeat.value.dispose(); u.uSeat2.value.dispose(); u.uSeat3.value.dispose() },
