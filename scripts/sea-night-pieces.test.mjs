@@ -35,7 +35,7 @@ const LIMIT = 4, STILL = {fern: 11, balloon: 11, dancer: 11, loom: 9, ferro: 9, 
 const pictures = (ms, slow) => { let all = 1, n = 0, spent = 0; for (const one of ms) { if (n && spent + spent / n >= 3) { all++; n = spent = 0 } n++; spent += one * slow } return all } // as the guest shares them out
 test("no world is longer than four thousandths of a second in one piece", async () => {
   const names = WORLDS.map(w => w.name), left = [...names], wrong = [], lane = async () => { for (let name; (name = left.shift());) { const most = STILL[name] ?? LIMIT; let p = await pieces(name, PHONE); if (p.longest >= most && p.longest < most * 1.5) p = await pieces(name, PHONE, {times: 9}) /* was it the world or the neighbours? */
-    if (pictures(p.ms, 8) > (name === "herd" ? 530 : 450 /* its many animals take longer */)) wrong.push(`${name}: a phone eight times as slow needs ${pictures(p.ms, 8)} pictures to make it. Thirty a second are 15 s, and there are some twenty`)
+    if (pictures(p.ms, 8) > 450) wrong.push(`${name}: a phone eight times as slow needs ${pictures(p.ms, 8)} pictures to make it. Thirty a second are 15 s, and there are some twenty`)
     if (p.longest >= most) wrong.push(`${name}: piece ${p.at} of ${p.count}${p.label ? ` (${p.label})` : ""} takes ${p.longest.toFixed(1)} ms, ${most} is the most`); else if (name in STILL && p.longest < LIMIT * .8) wrong.push(`${name} is in pieces now: take it out of the list`) } }
   await Promise.all(Array.from({length: 6}, lane)); assert.deepEqual(wrong, []); assert.deepEqual(Object.keys(STILL).filter(n => !names.includes(n)), [])
 })
