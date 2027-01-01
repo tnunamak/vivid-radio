@@ -34,7 +34,7 @@ export function create({THREE, random, width, height}) {
       u.uWho.value.set(mix(-.17, 0, k) + .05 * Math.sin(walk * .9) * (1 - k), 0, z)
       const late = since > 0 ? ease(2, 15, since) * stay : 0
       if (since >= 0) deep += dt * (1.5 + 9 * (m.hitSwell ?? 0)); else deep = 42; u.uDeep.value = deep; u.uHigh.value = mix(.55, 1, soft(.1, .95, k)) * (1 + .16 * late)
-      fov = mix(46, 76, k); rise = mix(.16, .42, k); p.set(mix(.10 * Math.sin(age * .1), .5 * Math.sin(age * .07), k), mix(.95, 1.7, k) + .3 * late, z + mix(14.5 - gather, 21, k) - 2 * late)
+      fov = mix(46, 76, k); rise = mix(.16, .42, k); p.set(mix(.10 * Math.sin(age * .1), .5 * Math.sin(age * .07), k), mix(.95, 1.7, k) + .3 * late, z + mix(14.5 - gather, 21, k) - 6 * late)
       eye.position.copy(p); eye.aspect = aspect; eye.rotation.set(mix(0, .24, k), 0, .012 * Math.sin(age * .07)); lens(); eye.updateMatrixWorld()
       const f = 1 / Math.tan(fov * Math.PI / 360); u.uEye.value.copy(p); u.uPixel.value = 2 / f / height; u.uAspect.value = aspect; u.uHorizon.value = rise - Math.tan(eye.rotation.x) * f; u.uZoom.value = 2.36 / f
     },

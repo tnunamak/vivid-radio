@@ -48,7 +48,7 @@ void main(){ float x=vX; float one=exp(-x*x*3.5)-.03;
   vec3 silver=mix(vec3(.50,.66,1.),vec3(.86,.93,1.),lam);
   float near=ss(1.2,5.,vFar),mist=exp(-max(vFar-8.,0.)/mix(20.,58.,vK));
   // in the quiet one slanting beam from the upper left finds the rain round the walker
-  vec3 w=vP-uWho; float beam=exp(-sq((w.x+1.+w.y*.55)/(1.9+.20*max(w.y,0.)))-sq(w.z/11.))*(1.-.5*ss(6.,22.,w.y)); float light=mix((.10+1.9*beam)*(.25+1.5*vOwn*vOwn),1.,vK);
+  vec3 w=vP-uWho; float beam=exp(-sq((w.x+.15+w.y*.42)/(1.7+.16*max(w.y,0.)))-sq(w.z/mix(14.,6.,step(0.,w.z))))*(1.-.5*ss(6.,22.,w.y)); float light=mix((.13+2.3*beam)*(.25+1.5*vOwn*vOwn),1.,vK);
   float e=line*vPower*near*(.30+.95*drop)*lam*mist*light*mix(1.,mix(mix(1.35,.62,vKind),mix(.50,.16,vKind),vShaft)*(.30+.70*(1.-ss(uDeep-7.,uDeep+7.,uWho.z-vP.z))),vK); vec3 col=silver*e*uMoon*mix(1.,uLit,vK);
   // the small gold light at the end of the hall
   vec3 g=uLampAt-vP; float gd=length(g); col+=vec3(1.,.58,.22)*line*vPower*near*uGoldK*mix(1.,.5,vShaft)*(.35+.65*drop)*(.35+.65*sat(dot(vN,g/max(gd,.1))*.5+.5))/(1.+sq(gd/mix(5.,15.,vK)));
@@ -58,7 +58,7 @@ void main(){ float x=vX; float one=exp(-x*x*3.5)-.03;
   gl_FragColor=vec4(col,line*vPower*near*foot*.5*mist); }`
 
 /** Strips, one for each thread: `n` pieces along, and three lists of four numbers for each. They are given from far to near. */
-export function threads(THREE, list, n = 22) {
+export function threads(THREE, list, n = 18) {
   const g = new THREE.InstancedBufferGeometry(), at = new Float32Array((n + 1) * 6), ix = new Uint16Array(n * 6), N = list.length, fall = new Float32Array(N * 4), stand = new Float32Array(N * 4), more = new Float32Array(N * 4)
   for (let j = 0; j <= n; j++) at.set([-1, j / n, 0, 1, j / n, 0], j * 6)
   for (let j = 0; j < n; j++) ix.set([j * 2, j * 2 + 1, j * 2 + 2, j * 2 + 1, j * 2 + 3, j * 2 + 2], j * 6)
@@ -79,7 +79,7 @@ export function plot(random) {
       const put = (f, kind, r, q, power, fat) => { const at = kind === 0 && far < .7 && random() < .42 ? null : [s * random() * 2.1 * W * (random() < .25 ? 1.9 : 1), z + (random() - .5) * B]; list.push({fall: at ? [...at, random(), fat] : [(random() * 2 - 1) * 2.3, random() * 40, random(), -fat * .8], stand: [x, z, reach(f), head(f)], more: [kind, r, q, power]}) }
       const last = b === BAYS, n = far > .6 ? 9 : 12
       for (const f of [0, diagonal, -diagonal, Math.PI / 2, -Math.PI / 2]) { const strong = f === 0 ? 1.25 : 1; if (last && f < 0) continue; for (let i = 0; i < n * strong; i++) { const a = random() * 2 - 1; put(f + a * .075, 0, .52 + .09 * random(), 0, (.3 + .8 * random() ** 2) * (f === 0 ? 1.15 : .9), .011 + .020 * random() ** 3) } }
-      for (let i = 0; i < 46; i++) { const f = (i + random()) / 46 * Math.PI - Math.PI / 2; if (!last || f > 0) put(f, 1, .50, 0, .34 + .24 * random(), .02) }
+      for (let i = 0; i < 38; i++) { const f = (i + random()) / 38 * Math.PI - Math.PI / 2; if (!last || f > 0) put(f, 1, .50, 0, .34 + .24 * random(), .02) }
       for (let i = 0; i < 20; i++) { const q = ((i >> 1) + .5 * random() + .25) / 10 * B / 2; put(i % 2 ? Math.PI / 2 : -Math.PI / 2, 2, .36, q, .20 + .14 * random(), .02) }
     } }
   return list
