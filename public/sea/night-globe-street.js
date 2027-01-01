@@ -53,7 +53,7 @@ export function* scenery(random) {
   const fir = (x, z, h, k = 0) => { const y = ground(k, x, z); stick([x, y - .02, z], [x, y + h * .3, z], h * .03, h * .03, [.06, .045, .05]); for (let i = 0; i < 4; i++) { const b = y + h * (.14 + .2 * i), R = h * (.27 - .055 * i); stick([x, b, z], [x, b + h * .33, z], R, .001, [.07, .12, .15], 7); stick([x, b + h * .075, z], [x, b + h * .345, z], R * .80, .001, SNOW.map(v => v * .85), 7) } }
   for (const [x, z, h] of [[-.43, .22, .20], [.50, .22, .22], [-.11, -.79, .19], [.11, -.83, .16], [.42, -.66, .20], [-.42, -.63, .22], [-.56, .16, .15], [.60, .14, .15], [-.15, -.50, .11]]) fir(x, z, h)
   yield "firs"
-  { const [x, top, z] = LAMP, y = ground(0, x, z), dark = [.045, .05, .075]; stick([x, y - .01, z], [x, y + .03, z], .010, .006, dark, 6); stick([x, y + .03, z], [x + .004, top + .022, z], .0045, .0035, dark, 6); stick([x + .004, top + .022, z], [x - .022, top + .030, z], .003, .003, dark); stick([x - .022, top + .030, z], [x - .022, top + .016, z], .002, .002, dark); stick([x - .022, top + .020, z], [x - .022, top + .010, z], .002, .015, dark, 6); stick([x - .022, top + .010, z], [x - .022, top - .014, z], .012, .008, [1, .62, .24], 6, 5); blob(x - .022, top + .020, z, .010, SNOW, .6, 4, 0); LAMP[0] = .093; halos.push([0, x - .022, top, z, .36, 1.0, .50, .17, .34, 0], [0, x - .022, top, z, .085, 1.0, .66, .30, 1.1, 0]) }
+  { const [x, top, z] = LAMP, y = ground(0, x, z), dark = [.045, .05, .075]; stick([x, y - .01, z], [x, y + .03, z], .010, .006, dark, 6); stick([x, y + .03, z], [x + .004, top + .022, z], .0045, .0035, dark, 6); stick([x + .004, top + .022, z], [x - .022, top + .030, z], .003, .003, dark); stick([x - .022, top + .030, z], [x - .022, top + .016, z], .002, .002, dark); stick([x - .022, top + .020, z], [x - .022, top + .010, z], .002, .015, dark, 6); stick([x - .022, top + .010, z], [x - .022, top - .014, z], .012, .008, [1, .62, .24], 6, 5); blob(x - .022, top + .020, z, .010, SNOW, .6, 4, 0); LAMP[0] = .093; halos.push([0, x - .022, top, z, .085, 1.0, .66, .30, 1.1, 0]) }
   for (let i = 0; i < 9; i++) { const z = .30 - i * .055, x = -.155 + .008 * Math.sin(i * 2), y = ground(0, x, z); stick([x, y - .01, z], [x + .003 * Math.sin(i * 7), y + .045, z], .0045, .004, [.10, .08, .10], 4); blob(x, y + .047, z, .0075, SNOW, .7, 3, 0); if (i) stick([x, y + .028, z], [x + .002, ground(0, x, z + .055) + .028, z + .055], .0022, .0022, [.10, .08, .10], 4) }
   { // somebody small, in a long coat with a red scarf, sweeps the snow under the lamp
     const at = put(...FIGURE, -.5), S = 1.12, coat = [.075, .05, .085], p = (x, y, z) => at([x * S, y * S, z * S]); move = 1
@@ -81,7 +81,7 @@ export function* scenery(random) {
   const out = {split, halos}; for (const [name, list] of [["position", pos], ["normal", nor], ["color", col], ["aux", aux]]) { yield "lists"; out[name] = yield* list.array() } return out
 }
 const PIN = `const vec3 PIN=vec3(0.,-.24,-.34);
-`, INTO = PIN + `uniform vec4 uBall[${NEAR}]; uniform vec2 uTurn[${NEAR}]; uniform float uLit[${NEAR}];
+`, INTO = PIN + `uniform vec4 uBall[${NEAR}]; uniform vec2 uTurn[${NEAR}]; uniform float uLit[${NEAR}],uSpark[${NEAR}],uAway;
 vec3 spun(int i,vec3 p){ vec2 t=uTurn[i]; return vec3(t.x*p.x+t.y*p.z,p.y,-t.y*p.x+t.x*p.z); } // from the ball into the room
 `
 // The light in each ball: that of its sky, one from afar, one lamp
@@ -92,11 +92,11 @@ vec3 swing(vec3 p,float a){ float c=cos(a),s=sin(a); return vec3(c*p.x+s*p.z,p.y
 void main(){
   int i=int(aux.x+.1); vK=i; vSoil=fract(aux.x)*4.; vec3 p=position,n=normal;
   if(aux.w>.5){ p-=uBase; float a=uFig.x+(aux.w>1.5?uFig.y:0.); p=swing(p,a); n=swing(n,a); p.x+=p.y*uFig.z; p+=uFoot; }
-  vQ=p; if(i==0) p=PIN+(p-PIN)*uGrow; vP=p; vN=spun(i,n); vC=color; vGlow=aux.y*(aux.z>0.?smoothstep(0.,.6,uWake-aux.z):1.); if(aux.z>0.&&aux.y>1.) vC=mix(vec3(.045,.05,.11),color,smoothstep(0.,.6,uWake-aux.z)); vLit=uLit[i];
+  vQ=p; if(i==0) p=PIN+(p-PIN)*uGrow; vP=p; vN=spun(i,n); vC=color; vGlow=aux.y*(aux.z>0.?smoothstep(0.,.6,uWake-aux.z):1.); if(aux.z>0.&&aux.y>1.) vC=mix(vec3(.045,.05,.11),color,smoothstep(0.,.6,uWake-aux.z)); vLit=uLit[i]*(1.+uSpark[i]);
   vec3 w=uBall[i].xyz+uBall[i].w*spun(i,p); float D=length(uBall[i].xyz-cameraPosition)/uBall[i].w; vFog=clamp((length(w-cameraPosition)/uBall[i].w-max(D-1.,0.))*.5,0.,1.); gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);
 }`
 export const SCENE_FRAG = GROUND + HER + `
-uniform vec3 uSunD[${NEAR}],uSunC[${NEAR}],uAmb[${NEAR}],uAir[${NEAR}],uPt[${NEAR}],uPtC[${NEAR}],uFoot; uniform vec2 uTurn[${NEAR}]; uniform float uT,uGrow,uOwn,uOpen;
+uniform vec3 uSunD[${NEAR}],uSunC[${NEAR}],uAmb[${NEAR}],uAir[${NEAR}],uPt[${NEAR}],uPtC[${NEAR}],uFoot; uniform vec2 uTurn[${NEAR}]; uniform float uT,uGrow,uOwn,uOpen,uAway;
 varying vec3 vP,vQ,vN,vC; varying float vGlow,vSoil,vFog,vLit; flat varying int vK;
 float h2(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
 float noise(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h2(i),h2(i+vec2(1.,0.)),f.x),mix(h2(i+vec2(0.,1.)),h2(i+vec2(1.,1.)),f.x),f.y); }
@@ -112,7 +112,7 @@ void main(){
   if(vK==0&&vSoil>.5){ float g=h2(floor(vQ.xz*420.)); c+=(lamp*.9+vec3(.10,.11,.17))*step(.985,g)*(.5+.5*sin(uT*1.3+g*900.)); }
   if(vK==0) c*=mix(vec3(1.),vec3(.10,.13,.20),smoothstep(-.27,.16,vQ.z)*(1.-2.5*(uGrow-1.))); if(vK==0) c+=base*vec3(.07,.10,.21)*clamp(N.y*.8+N.z*.2,0.,1.)*(uGrow-1.)*3.; // behind our companion the snow lies in the dark
   if(vK==0){ vec3 ln=vec3(t.x*N.x-t.y*N.z,N.y,t.y*N.x+t.x*N.z); c+=base*her(vQ,ln)*vec3(1.,.88,.80); } // her light on the street and the houses
-  c=mix(c,uAir[vK],smoothstep(.25,1.,vFog)*(vK==0?.62*mix(.18,1.,uOwn):.35)); if(vK==0) c*=mix(.78,1.,uOwn); c+=vC*vGlow; float a=vK==0?1.:uOpen; gl_FragColor=vec4(c*vLit*a,a);
+  c=mix(c,uAir[vK],smoothstep(.25,1.,vFog)*(vK==0?.62*mix(.18,1.,uOwn):.35)); if(vK==0) c*=mix(.92,1.,uOwn); c+=vC*vGlow; float a=vK==0?1.:max(uOpen,smoothstep(0.,.05,uAway)); gl_FragColor=vec4(c*vLit*a,a);
 }`
 // Snow, rain, leaves, petals, and the soft light round every lamp: round specks. aPlace: a place in the ball; aKind: ball, size, 0 halo or 1 falling, its own number
 export const SPECK_VERT = INTO + GROUND + `
@@ -122,7 +122,7 @@ void main(){
   if(aKind.z>.5){ float s=aKind.w;if(i==0) size*=1.+1.9*(uGrow-1.)*3.;float speed=i==2?9.:i==4||i==5?.8:1.;p.y=1.-2.*fract((1.-p.y)*.5+uFall*speed*(.7+.6*s));float q=i==0?uSwirl*(.6+.8*s):uT*.10;float a=q+.25*sin(uT*.5+s*40.)*(i==2?0.:1.);p.xz=mat2(cos(a),-sin(a),sin(a),cos(a))*p.xz;p.x+=.03*sin(uT*.9+s*60.)*(i==2?0.:1.);if(i==0) p.y+=uPuff*.35*sin(s*50.+a*2.)*(1.-p.y*p.y);
     float r=length(p);on=(1.-smoothstep(.86,.97,r))*smoothstep(0.,.03,p.y-(i==0?PIN.y+(ground(0,PIN.xz+(p.xz-PIN.xz)/uGrow)-PIN.y)*uGrow:ground(i,p.xz)));vec3 d=uPt[i]-p;c*=1.+(i==0?uPtC[0]*2.6/(1.+dot(d,d)*55.):vec3(0.));}
   else { if(i==0){ p=PIN+(p-PIN)*uGrow;size*=uGrow;} on*=aKind.w>0.?smoothstep(0.,.6,uWake-aKind.w):1.;}
-  vec3 w=uBall[i].xyz+uBall[i].w*spun(i,p);vec4 m=viewMatrix*vec4(w,1.);float z=max(-m.z,.02);float px=uH*projectionMatrix[1][1]*uBall[i].w*size/z;on*=(i==0?1.:uOpen)*(aKind.z>.5?smoothstep(.10,.30,z/${SCALE}.):1.);float big=max(px,1.3);on*=min(1.,px*px/(big*big)+.12);vRain=i==2&&aKind.z>.5?1.:0.;if(vRain>.5) big*=3.;float blur=aKind.z>.5?1./(1.+max(big-9.,0.)*.10):1.;vC=c*on*uLit[i]*blur;gl_PointSize=min(big,500.);gl_Position=projectionMatrix*m;
+  vec3 w=uBall[i].xyz+uBall[i].w*spun(i,p);vec4 m=viewMatrix*vec4(w,1.);float z=max(-m.z,.02);float px=uH*projectionMatrix[1][1]*uBall[i].w*size/z;on*=(i==0?1.:max(uOpen,smoothstep(0.,.05,uAway)))*(aKind.z>.5?smoothstep(.10,.30,z/${SCALE}.):1.);float big=max(px,1.3);on*=min(1.,px*px/(big*big)+.12);vRain=i==2&&aKind.z>.5?1.:0.;if(vRain>.5) big*=3.;float blur=aKind.z>.5?1./(1.+max(big-9.,0.)*.10):1.;vC=c*on*uLit[i]*(1.+uSpark[i])*blur;gl_PointSize=min(big,500.);gl_Position=projectionMatrix*m;
   if(aKind.z<.5) gl_Position.z-=.0006*gl_Position.w;if(on<.004) gl_Position=vec4(2.,2.,2.,1.);
 }`
 export const SPECK_FRAG = `varying vec3 vC; varying float vHalo,vRain; void main(){ vec2 q=(gl_PointCoord-.5)*2.; if(vRain>.5) q.x*=7.; float r=length(q); if(r>1.) discard; float k=1.-r; gl_FragColor=vec4(vC*mix(smoothstep(0.,.9,k),k*k*k,vHalo),0.); }`

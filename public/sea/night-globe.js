@@ -21,7 +21,7 @@ export function* create({THREE, random, width, height}) {
   const S = G.SCALE, V3 = a => new THREE.Vector3(...a), v = value => ({value}), scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(45, width / Math.max(1, height), .03 * S, 420 * S), made = [], by_ = new THREE.Vector3(), her = createHer(THREE, {by: by_, reach: 4.5})
   const c = Math.cos(OUT.pitch), s = Math.sin(OUT.pitch), place = (x, y, far) => [OUT.x + x * HALF * far, OUT.y + far * (s + y * HALF * c), OUT.z + far * (-c + y * HALF * s)]
   const near = NEAR.map(n => n ? [...place(n[0], n[1], n[2]), n[3], n[0], n[1], n[3] / (n[2] * HALF)] : [0, 0, 0, 1, 0, .36, .38])
-  const u = {uT: v(0), uOwn: v(1), uOpen: v(1), uShe: v(new THREE.Vector3(0, .035, 1)), uRipple: v(new THREE.Vector2(0, 0)), uBall: v(near.map(n => new THREE.Vector4(n[0] * S, n[1] * S, n[2] * S, n[3] * S))), uTurn: v(near.map(() => new THREE.Vector2(1, 0))), uLit: v(new Float32Array(G.NEAR)), uHue: v(HUE.map(V3)), uSlide: v(0), uRing: v(0), uWave: v(0), uWake: v(0), uFall: v(0), uSwirl: v(0), uPuff: v(0), uGrow: v(1), uPulse: v(9), uH: v(height / 2), uPx: v(2 / height),
+  const u = {uT: v(0), uOwn: v(1), uOpen: v(1), uShe: v(new THREE.Vector3(0, .035, 1)), uRipple: v(new THREE.Vector2(0, 0)), uBall: v(near.map(n => new THREE.Vector4(n[0] * S, n[1] * S, n[2] * S, n[3] * S))), uTurn: v(near.map(() => new THREE.Vector2(1, 0))), uLit: v(new Float32Array(G.NEAR)), uHue: v(HUE.map(V3)), uSlide: v(0), uRing: v(0), uWave: v(0), uWake: v(0), uFall: v(0), uAway: v(0), uSpark: v(new Float32Array(G.NEAR)), uSwirl: v(0), uPuff: v(0), uGrow: v(1), uPulse: v(9), uH: v(height / 2), uPx: v(2 / height),
     uFoot: v(V3(FIGURE)), uBase: v(V3(FIGURE)), uFig: v(new THREE.Vector3()), uSunD: v(LIGHT.map(l => V3(l[0]).normalize())), uSunC: v(LIGHT.map(l => V3(l[1]))), uAmb: v(LIGHT.map(l => V3(l[2]))), uAir: v(LIGHT.map(l => V3(l[3]))), uPt: v(LIGHT.map(l => V3(l[4]))), uPtC: v(LIGHT.map(l => V3(l[5]))), uFog: v(V3([.050, .085, .130])), uCore: v(V3(place(.05, .30, 1)).sub(V3([OUT.x, OUT.y, OUT.z])).normalize())}; Object.assign(u, her.u)
   const add = (kind, geometry, vertexShader, fragmentShader, order, extra = {}) => { const m = new THREE[kind](geometry, new THREE.ShaderMaterial({uniforms: u, vertexShader, fragmentShader, toneMapped: false, ...extra})); m.frustumCulled = false; m.renderOrder = order; scene.add(m); made.push(m); return m }
   const over = {transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor}
@@ -34,7 +34,12 @@ export function* create({THREE, random, width, height}) {
   const dark = add("Mesh", new THREE.PlaneGeometry(2, 2), G.DARK_VERT, G.DARK_FRAG, 0, {depthWrite: false, depthTest: false})
   const lit = yield* bark(tree, [...near.map((n, i) => [...n.slice(0, 4), HUE[i].map(x => x * 1.1), ON[i]]), ...many.map((p, i) => [...p, HUE[look[i][0]], look[i][2]])])
   yield "scale"; for (let i = 0; i < tree.position.length; i++) tree.position[i] *= S // the one scale round the whole of it: tree, balls, eye and lights
-  const wood = plain({position: [tree.position, 3], normal: [tree.normal, 3], aLight: [lit, 4]}); wood.setIndex(new THREE.BufferAttribute(tree.index, 1)); const trunk = add("Mesh", wood, TREE_VERT, TREE_FRAG, 1, {...over, depthWrite: true})
+  const sink = new Float32Array(tree.position.length / 3); for (let i = 0; i < tree.metal; i++) sink[i] = 1 // the wood sinks on the way back; caps and threads do not
+  const wood = plain({position: [tree.position, 3], normal: [tree.normal, 3], aLight: [lit, 4], aSink: [sink, 1]}); wood.setIndex(new THREE.BufferAttribute(tree.index, 1)); const trunk = add("Mesh", wood, TREE_VERT, TREE_FRAG, 1, {...over, depthWrite: true, uniforms: {...u, uCap: v(0)}})
+  yield "cap"; const capAt = [], capLight = new Float32Array(56 * 4); for (let i = 0; i < tree.index.length; i += 3) if (tree.index[i] >= tree.metal && tree.index[i] < tree.metal + 56) capAt.push(tree.index[i] - tree.metal, tree.index[i + 1] - tree.metal, tree.index[i + 2] - tree.metal)
+  for (let i = 0; i < 56; i++) capLight.set([1.6, .95, .45, -1], i * 4) // lit by the village windows, always
+  const capGeo = plain({position: [tree.position.subarray(tree.metal * 3, (tree.metal + 56) * 3), 3], normal: [tree.normal.subarray(tree.metal * 3, (tree.metal + 56) * 3), 3], aLight: [capLight, 4], aSink: [new Float32Array(56), 1]}); capGeo.setIndex(capAt)
+  const cap = add("Mesh", capGeo, TREE_VERT, TREE_FRAG, 1, {...over, depthWrite: true, uniforms: {...u, uCap: v(1)}})
   const crowd = add("Mesh", cards(many.length, {aBall: [new Float32Array(many.flatMap(p => p.map(x => x * S))), 4], aLook: [new Float32Array(look.flat()), 4]}), G.MANY_VERT, G.MANY_FRAG, 2, over)
   yield "the many"
   // the seven near ones: sky behind, what stands in them, what falls in them, glass in front
@@ -58,11 +63,14 @@ export function* create({THREE, random, width, height}) {
     see(e, own, open, she) {
       if (!mine) return; u.uOwn.value = own; u.uOpen.value = open
       dark.visible = open > .01; trunk.visible = crowd.visible = mine.beyond && open > .01; for (const o of others) o.visible = mine.beyond && open > .01
+      // on the way back, while it stays: the others go out one after another, far to near, shrinking to a spark; this one stays whole
+      const away = site.stay && mine.out > .5 ? sat(Math.max(1 - open, (1 - own) * .85)) : 0; u.uAway.value = away; cap.visible = !trunk.visible || away > .3
+      for (let i = 1; i < G.NEAR; i++) { const sh = ease(.74 - .16 * sat((NEAR[i][2] - 9) / 3.5), .94 - .16 * sat((NEAR[i][2] - 9) / 3.5), away); u.uBall.value[i].w = near[i][3] * S * mix(1, .02, sh); u.uSpark.value[i] = 3 * sh * sh * (1 - sh) }
       const dim = mix(1, .25, mine.out); u.uHerLight.value.set(herRGB.x * dim, herRGB.y * dim, herRGB.z * dim, 1) // a quarter of her strength in the great picture
       if (she) { const c = u.uHerAt.value, r = mix(1.15, her.radius, own) / S; c.set(mix(she.x, her.at.x, own) / S, mix(she.y, her.at.y, own) / S, mix(she.z, her.at.z, own) / S, r); u.uHerLight.value.w = 1 / (r * her.reach) ** 2; if (Math.hypot(she.x, she.y, she.z) > .2) u.uShe.value.set(she.x / S, she.y / S, she.z / S)
         if (sheWas > S && she.z <= S && Math.hypot(she.x, she.y - IN.y * S) < 9) rippleAt = age; sheWas = she.z
-        const nearGate = Math.max(0, 1 - Math.hypot(she.x, she.y - IN.y * S, she.z - S) / 22), t = age - rippleAt, run = Math.exp(-Math.max(t, 0) * 1.1) * (t < 3 ? 1 : 0)
-        if (run > .55 * nearGate * nearGate) u.uRipple.value.set(.20 + Math.max(t, 0) * .45, run); else u.uRipple.value.set(.14 + .5 * nearGate, .55 * nearGate * nearGate) }
+        const nearGate = Math.max(0, 1 - Math.hypot(she.x, she.y - IN.y * S, she.z - S) / 30), t = age - rippleAt, run = Math.exp(-Math.max(t, 0) * 1.1) * (t < 3 ? 1 : 0)
+        if (run > .55 * nearGate * nearGate) u.uRipple.value.set(.20 + Math.max(t, 0) * .45, run); else u.uRipple.value.set(.14 + .5 * nearGate, .85 * nearGate * nearGate) }
       else { const r = her.radius * her.here / S; u.uHerAt.value.set(her.at.x / S, her.at.y / S, her.at.z / S, r); u.uHerLight.value.w = 1 / (Math.max(r, .01) * her.reach) ** 2; const t = age - rippleAt; u.uRipple.value.set(.20 + Math.max(t, 0) * .45, t < 3 ? Math.exp(-Math.max(t, 0) * 1.1) : 0) }
     }}
   const resize = (w, h) => { eye.aspect = w / Math.max(1, h); eye.updateProjectionMatrix(); u.uH.value = h / 2; u.uPx.value = 2 / Math.max(1, h) }; resize(width, height); eye.rotation.order = "YXZ"
@@ -90,7 +98,7 @@ export function* create({THREE, random, width, height}) {
       // the sweeper: a stroke with every second beat of a calm heart; at the great moment they stop and look out
       still += ((going ? 1 : .8 * ease(.3, 1, sat(m.gather))) - still) * Math.min(1, dt * 1.8); sweep += dt * 2.5 * (1 - still); stroll += (1 - ease(0, .8, sat(m.gather)) - stroll) * Math.min(1, dt * .8); if (going) stroll *= 1 - Math.min(1, dt * .8); path += dt * (1 - still); { const x = FIGURE[0] - (.030 - .030 * Math.cos(path * .23)) * stroll, z = FIGURE[2] + .050 * Math.sin(path * .17) * stroll; u.uFoot.value.set(x, ground(0, x, z), z) } // they work their way about, and stand under the lamp when the great moment comes
       u.uFig.value.set(mix(.18 * Math.sin(sweep * .5), .75, still), .42 * Math.sin(sweep) * (1 - still), .10 * Math.sin(sweep - .6) * (1 - still))
-      const beyond = k > .02; pane.visible = eye.position.z > .98 * S; dark.visible = trunk.visible = crowd.visible = beyond; for (const o of others) o.visible = beyond
+      const beyond = k > .02; pane.visible = eye.position.z > .98 * S; dark.visible = trunk.visible = crowd.visible = beyond; cap.visible = !beyond; for (const o of others) o.visible = beyond
       // she swims low over the snowy street, and out in the great picture before the ball, still over its ground; each stroke sends a ring over the glass
       by_.set(mix(1.8, 10, k), mix(-3.6, -24, k), mix(0, 30, k)); her.step(h, eye, dt); if (her.pulse > .6 && stroke <= .6) rippleAt = age; stroke = her.pulse
       herRGB.copy(u.uHerLight.value); mine = {beyond, out: k}; u.uOwn.value = u.uOpen.value = 1

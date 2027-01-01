@@ -39,9 +39,9 @@ export function* create({THREE, random, seed, width, height, plan}) {
     const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(p), 3)); g.setIndex(ix); return g }
   const noCut = () => ({uCut: {value: new THREE.Vector2(-1e4, 1e4)}})
   const rimMat = shade(GROUND, {side: THREE.DoubleSide, transparent: true, depthWrite: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor}, {...noCut(), uFade: {value: 1}})
-  put(skin([[(x, y) => [-GIRTH / 2 + x * GIRTH, FRONT - 6 + y * 6, -2.5], 64, 1, false], [(x, y) => [-GIRTH / 2 + x * GIRTH, FRONT, -2.5 + y * 2.5], 64, 1, true]]), rimMat); yield "gate"
+  put(skin([[(x, y) => [-GIRTH / 2 + x * GIRTH, FRONT - 6 + y * 6, -1.6], 128, 1, false], [(x, y) => [-GIRTH / 2 + x * GIRTH, FRONT, -1.6 + y * 1.6], 128, 1, true]]), rimMat); yield "gate"
   const capMat = shade(GROUND, {side: THREE.DoubleSide, transparent: true, depthWrite: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor}, {...noCut(), uFade: {value: 0}})
-  const cap = put(skin([[(x, y) => [-GIRTH / 2 + x * GIRTH, CAP, y * R], 64, 6, false]]), capMat); cap.visible = false; yield "gate"
+  const cap = put(skin([[(x, y) => [-GIRTH / 2 + x * GIRTH, CAP, y * R], 128, 6, false]]), capMat); cap.visible = false; yield "gate"
   { const at = []; for (let l = 0; l < LANES; l++) for (let j = -1; j < 24; j++) at.push(-GIRTH / 2 + l * GIRTH / LANES, j, 0); const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(at.length), 3)); g.setAttribute("iA", new THREE.BufferAttribute(new Float32Array(at), 3)); put(g, shade(LAMPS, {transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor}), 4, THREE.Points) }
   // the bridge and the one on it
   yield "lamps"; const START = 62, spans = (yield* bridge(THREE)).map(([a, g]) => { let x = a + SHIFT * R; while (x < -GIRTH / 2) x += GIRTH; return put(g, shade(IRON, {side: THREE.DoubleSide}, {uAt: {value: new THREE.Vector2(x, START + SPAN)}})) })
@@ -72,7 +72,7 @@ export function* create({THREE, random, seed, width, height, plan}) {
         q[0] += nx * d; q[1] += ny * d; q[2] += nz * d; q[3] = nx; q[4] = ny; q[5] = nz; q[6] = ux / l; q[7] = uy / l; q[8] = uz / l } }
     tWay.needsUpdate = true; return bent }
 
-  let T = 0, turned = -TIP + LEAN + .40 * (less ? .4 : 1), push = 0, was = false, since = -1, tipFrom = 0, s = 0, v = 0, open = 0, low = 0, lit = .5, glow = 0, falling = false, hold = 0, left = SPAN, flow = 0, floats = 0
+  let T = 0, roll = 0, turned = -TIP + LEAN + .40 * (less ? .4 : 1), push = 0, was = false, since = -1, tipFrom = 0, s = 0, v = 0, open = 0, low = 0, lit = .5, glow = 0, falling = false, hold = 0, left = SPAN, flow = 0, floats = 0
   const spot = new THREE.Vector3(), goal = new THREE.Vector3(), gaze = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0)
   const frame = (w, h) => { eye.aspect = w / Math.max(1, h); eye.fov = eye.aspect > 1 ? 52 : 60; eye.updateProjectionMatrix(); u.uPx.value = h / 2 / Math.tan(eye.fov * Math.PI / 360) }
   let mine = null
@@ -83,23 +83,25 @@ export function* create({THREE, random, seed, width, height, plan}) {
     // the quiet glide runs out by itself, so the bridge stands at the same place whenever the release comes
     const want = since < 0 ? (START - s) * .035 : mix(2, 14, soft((since - 1.2) / 3)) * mix(.45, 1, full); v += (want - v) * Math.min(1, dt * 1.6); s += v * dt; u.uS.value = s
     if (since > 7 && full < .55 && !site.stay) falling = true; if (since > .7) open = falling ? Math.max(0, open - dt * 1.3) : Math.min(6.6, open + dt * 2.7)
-    const bent = lay(turned, open, .25 * Math.sin(T * .07)), wide = soft((open - .2) / 4.2); settle(s)
+    if (site.stay && since > 8.5 && full < .85) roll = Math.min(1, roll + dt / 8) // on the way back it rolls itself up again, loop after loop, over eight seconds
+    const shut = ease(roll), openNow = open * (1 - shut), bent = lay(turned, openNow, .25 * Math.sin(T * .07)), wide = soft((openNow - .2) / 4.2); settle(s)
     if (since > .35) { floats += dt; flow += v * dt } u.uFloat.value = floats; u.uFlow.value = flow; u.uOpen.value = wide; u.uT.value = T; u.uLow.value = low; u.uLit.value = lit; u.uGlow.value = glow * .5
-    for (const x of adrift) x.visible = floats > 0; for (const x of others) x.visible = open > .3; thread.visible = wide < .98
+    for (const x of adrift) x.visible = floats > 0; for (const x of others) x.visible = openNow > .3; thread.visible = wide < .98 && roll < .5
     // down, as the washing feels it: it comes after the town, and for a while there is none
     const loose = since < 0 ? 0 : soft(since / .9) * (1 - soft((since - 3.5) / 4)); u.uLoose.value = loose; u.uDown.value.set(Math.sin(T * .5) * .12 * (1 + 3 * loose), -1 + loose * .9, 0)
     bands.move(T, flow)
     // the eye: a little under the middle, just behind the gate, and it rises through it as we fall upward. While it stays, at the end it comes back
     // out of the gate and up, so the unrolled ribbon is left standing in the sea before it
     const rise = since < 0 ? 0 : soft((since - .2) / 3), y = mix(-5, 8, rise) + 12 * wide + 12 * soft((since - 3) / 14), back = site.stay && since > 0 ? soft((since - 12) / 20) : 0
-    eye.position.set(.6 * Math.sin(T * .11) * SC, (y + .5 * Math.sin(T * .17)) * SC + 18 * back, 38 * back)
-    const dip = mix(-.130, mix(-.215, -.10, wide), rise); gaze.set(.02 * Math.sin(T * .09) * SC, dip * SC, -SC).add(eye.position); gaze.lerp(goal.set(0, -2, -50), back); eye.up.copy(UP); eye.lookAt(gaze)
+    eye.position.set(.6 * Math.sin(T * .11) * SC * (1 - shut), mix((y + .5 * Math.sin(T * .17)) * SC + 18 * back, 8 + 1.2 * Math.sin(T * .13), shut), mix(38 * back, 66, shut)) // out of its middle, until the whole wheel stands before her
+    const dip = mix(-.130, mix(-.215, -.10, wide), rise); gaze.set(.02 * Math.sin(T * .09) * SC, dip * SC, -SC).add(eye.position); gaze.lerp(goal.set(0, -2, -50), back); gaze.lerp(goal.set(0, 1, -8), shut); eye.up.copy(UP); eye.lookAt(gaze)
     by.set(mix(2, 0, wide), mix(-7, 3, wide), mix(-28, -45, wide)); her.step(h, eye, dt); const quarter = mix(1, .25, wide); u.uHerLight.value.x *= quarter; u.uHerLight.value.y *= quarter; u.uHerLight.value.z *= quarter
-    mine = {barrel: 1 - wide, others: open > .3}; u.uCut.value.set(wide < .5 ? FRONT : -1e4, wide < .5 ? 900 : 1e4); u.uOwn.value = u.uPlace.value = 1; sky.visible = true; cap.visible = false; rimMat.uniforms.uFade.value = 1 - wide; for (const x of others) x.material.uniforms.uFade.value = 1
+    mine = {barrel: 1 - wide, others: openNow > .3, othersFade: soft((openNow - .3) / 1.8)}; u.uCut.value.set(wide < .5 ? FRONT : -1e4, wide < .5 ? 900 : 1e4); u.uOwn.value = u.uPlace.value = 1; sky.visible = true; cap.visible = false; rimMat.uniforms.uFade.value = 1 - wide; for (const x of others) x.material.uniforms.uFade.value = 1
     { const i = HERE + Math.round(mix(330, 400, wide) / STEP); goal.set(way[i * 4] * SC, way[i * 4 + 1] * SC, way[i * 4 + 2] * SC).sub(eye.position).normalize(); spot.set(.10, .10, -1).normalize(); u.uFar.value.copy(goal).lerp(spot, wide).normalize() }
     { const a = (since < .45 ? turned : hold) + SHIFT, hi = DECK + HUMP + .9, go = since < .45 ? 0 : ease((since - .45) / 2.7), off = START + SPAN - s; if (since < .45) { hold = turned; left = off }
       spot.set(Math.sin(a) * hi, -Math.cos(a) * hi, -left); goal.set(-4.6 + 1.5 * Math.sin(T * .23), y + 4.6 + 1.1 * Math.sin(T * .31), -37); who.position.lerpVectors(spot, goal, go)
-      who.position.multiplyScalar(SC); who.rotation.set(.18 * go * Math.sin(T * .27), .5 * go * Math.sin(T * .19), mix(a + Math.PI, .20 * Math.sin(T * .33) + .16, go)) }
+      who.position.multiplyScalar(SC); if (shut > 0) who.position.lerp(goal.set(7 * Math.sin(T * .07), 31 + 1.4 * Math.sin(T * .11), -6), shut) // the red umbrella sails on slowly above the wheel
+      who.rotation.set(.18 * go * Math.sin(T * .27) + .10 * shut * Math.sin(T * .23), .5 * go * Math.sin(T * .19), mix(a + Math.PI, .20 * Math.sin(T * .33) + .16, go)) }
     eye.updateMatrixWorld() }
   // as a place in the sea: the barrel's open end is the gate, its walls are the ground strip cut to the barrel, and its sky and the far towns
   // grow only as the place opens. Her light is hers outside and the world's inside, as in the organ
@@ -108,7 +110,7 @@ export function* create({THREE, random, seed, width, height, plan}) {
       if (!mine) return; u.uOwn.value = own; u.uPlace.value = open; sky.visible = open > 0
       u.uCut.value.set(mine.barrel > .5 ? FRONT : -1e4, mine.barrel > .5 ? mix(CAP, 900, open * open) : 1e4)
       capMat.uniforms.uFade.value = (1 - open) * mine.barrel; cap.visible = capMat.uniforms.uFade.value > .01
-      for (const x of others) { x.material.uniforms.uFade.value = open; x.visible = mine.others && open > .02 }
+      for (const x of others) { x.material.uniforms.uFade.value = open * mine.othersFade; x.visible = mine.others && open > .02 }
       if (she) { const c = u.uHerAt.value; c.set(mix(she.x, her.at.x, own), mix(she.y, her.at.y, own), mix(she.z, her.at.z, own), mix(1.15, her.radius, own)); u.uHerLight.value.w = 1 / (c.w * her.reach) ** 2 }
       else { u.uHerAt.value.set(her.at.x, her.at.y, her.at.z, her.radius * her.here); u.uHerLight.value.w = 1 / (her.radius * her.reach) ** 2 } }}
   yield "ready"; frame(width, height); step({dt: 0, music: {}}); yield "ready"
