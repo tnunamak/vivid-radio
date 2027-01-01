@@ -1,33 +1,60 @@
-// The dreamt machines of the sea stand in a shader. These tests take the sums out of that shader and do them here.
+// The dreamt machines of the sea are worked by the drums. These tests play uneven drums to them and measure every block.
 import test from "node:test"
 import assert from "node:assert/strict"
-import {readFileSync} from "node:fs"
 import {registerHooks} from "node:module"
 const hooks = registerHooks({resolve: (name, from, next) => next(name === "/vendor/three-160.module.js" ? "three" : name, from)})
-const THREE = await import("three"), {createMachines, MACHINES, TICKS} = await import("../public/sea/dream-machines.js"); hooks.deregister()
-const things = createMachines({THREE, water: {glsl: "", uniforms: {}}}, {}), shader = things[0].object.children[0].material, code = shader.vertexShader, TAU = Math.PI * 2
-const formula = (name, args) => { const text = code.match(new RegExp(`\\b${name}=([^;]*);`))[1]; return new Function(...args, `const {sin,cos,floor}=Math,step=0; return ${text.replaceAll("floor(k/2.)", "Math.floor(k/2)").replaceAll("uTick", "tick").replaceAll("uOpen", "open").replaceAll("who.y", "chance")}`) }
-const at = formula("at", ["k", "w", "tick", "chance"]), sw = formula("sw", ["k", "tick", "open"])
+const THREE = await import("three"), {createMachines, MACHINES} = await import("../public/sea/dream-machines.js"); hooks.deregister()
+const make = (more = {}) => createMachines({THREE, water: {glsl: "", uniforms: {}}, quality: {detail: .55}, ...more}, {}), things = make(), shader = things[0].object.children[0].material, code = shader.vertexShader, TAU = Math.PI * 2
+// What of a machine moves, in metres or nearly so: what each block says of itself, and the three numbers they share.
+const SHARE = {slabs: [150, 4.8], fold: [0, 0], pendulums: [60, 16.6], loom: [48, 30]}
+const pose = m => { const u = m.object.children[0].material.uniforms, [n, k] = SHARE[m.name], all = Array.from(m.moves.slice(0, n), x => x * k); if (m.name === "fold") all.push(u.uOpen.value * 10, u.uBow.value * 130); if (m.name === "loom") all.push(u.uTwist.value * 6); return all }
+// Drums as people play them: no two gaps in a row are alike. Every second stroke is a snare.
+const GAPS = [37, 29, 44, 33, 31, 41, 28, 39]
+function play(m, {seconds = 30, drums = true, level = .8, great = -1} = {}) {
+  m.enter(.31); const kicks = [], snares = [], moved = []; let old = pose(m), next = 60, i = 0, kick = 0, snare = 0
+  for (let n = 0; n < seconds * 60; n++) { kick *= .88; snare *= .84; if (drums && n === next) { if (i % 2) { snare = 1; snares.push(n) } else { kick = .8 + .2 * (i % 3) / 2; kicks.push(n) } next += GAPS[i++ % GAPS.length] }
+    const since = n - great; m.step({dt: 1 / 60, life: .5, music: {level, hitKick: kick, hitSnare: snare, gather: great > 0 && since < 0 && since > -120 ? (1 + since / 120) * .41 : 0, release: great > 0 && since >= 0 ? .4 * Math.min(1, since / 12) * Math.exp(-since / 90) : 0, hush: great > 0 && since > -60 && since < 120 ? .45 : 0}})
+    const now = pose(m); assert.ok(now.every(Number.isFinite), m.name); moved.push(now.map((x, j) => Math.abs(x - old[j]))); old = now }
+  return {kicks, snares, moved, pose: old}
+}
+// The loom's shuttles fly for the snare, and its rings turn for everything else.
+const part = (m, moved, shuttles) => m.name === "loom" ? moved.map(r => shuttles ? r.slice(0, 48) : r.slice(48)) : moved
+const most = a => Math.max(...a), total = (moved, at, from, to) => at.reduce((s, n) => s + moved.slice(n + from, n + to).reduce((q, row) => q + row.reduce((a, b) => a + b, 0), 0), 0) / at.length / (to - from)
 
-test("no machine jumps when its clock begins again", () => {
-  const rounds = [...code.matchAll(/([\d.]+)\*uTick\b|uTick\*([\d.]+)/g)]; assert.ok(rounds.length >= 1)
-  const dt = 1.25 / 60, most = f => { let usual = 0; for (let t = 0; t < 60; t += dt) usual = Math.max(usual, Math.abs(f(t + dt) - f(t))); return [Math.abs(f(dt / 2) - f(TICKS - dt / 2)), usual] }
-  for (let k = 0; k < 48; k++) for (const chance of [0, .37, .99]) { const [jump, usual] = most(t => at(k, k % 2 * 2 - 1, t, chance)); assert.ok(jump <= usual * 1.01, `lamp ${k} of the loom: ${jump} against ${usual}`) }
-  for (let k = 0; k < 60; k++) { const [jump, usual] = most(t => sw(k, t, 1)); assert.ok(jump <= usual * 1.01, `pendulum ${k}: ${jump} against ${usual}`) }
-  for (const seconds of [12, 40]) assert.equal(TICKS % seconds, 0, "the sheet breathes and the loom turns a whole number of times")
-  const bad = t => .5 + .46 * Math.sin(t * .35), [jump, usual] = most(bad); assert.ok(jump > usual * 5, "this test would notice the old lamps")
+test("every machine holds still for the drums and moves on them, however uneven they are", () => {
+  for (const m of things) { const {kicks, snares, moved} = play(m); for (const [what, at] of [["kick", kicks], ["snare", snares]]) { const late = at.filter(n => n > 300 && n < 1750), own = part(m, moved, what === "snare"), before = total(own, late, -6, 0), after = total(own, late, 1, 11); assert.ok(after > before * 1.7, `${m.name}, ${what}: ${after} after it, ${before} before it`) } }
+})
+test("kick and snare move different things", () => {
+  const split = (name, f) => { const m = things.find(t => t.name === name), {kicks, snares, moved} = play(m), of = at => { const sum = pose(m).map(() => 0); for (const n of at) if (n > 300 && n < 1750) for (let k = 1; k < 9; k++) moved[n + k].forEach((x, j) => { sum[j] += x / at.length }); return f(sum) }; return [of(kicks), of(snares)] }
+  const half = s => [s.filter((_, k) => k % 2 === 0), s.filter((_, k) => k % 2)].map(a => a.reduce((x, y) => x + y, 0))
+  let [[ka, kb], [sa, sb]] = split("pendulums", half); assert.ok(ka > kb * 2 && sb > sa * 1.5, `lamps outside ${ka} ${sa}, inside ${kb} ${sb}`)
+  ;[[ka, kb], [sa, sb]] = split("fold", s => s); assert.ok(ka > sa * 2 && sb > kb * 2, `opens ${ka} ${sa}, beats ${kb} ${sb}`)
+  ;[[ka, kb], [sa, sb]] = split("loom", s => [s[48], most(s.slice(0, 48))]); assert.ok(ka > sa * 1.5 && sb > kb * 1.5, `turns ${ka} ${sa}, throws ${kb} ${sb}`)
+})
+test("the big moment does what nothing else does, and begins on its very step", () => {
+  const far = {slabs: p => Math.min(...p) / 4.8, fold: p => p[0] / 10, pendulums: p => Math.min(...p) / 16.6, loom: p => -Math.abs(p[48]) / 6 - most(p.slice(0, 48).map(x => Math.abs(x / 30 - .5)))}, least = {slabs: 1.3, fold: .97, pendulums: .5, loom: -.03}
+  for (const m of things) { let usual = -9; const last = Array(12).fill(-9), ordinary = {...m, step: f => { m.step(f); last.push(far[m.name](pose(m))); last.shift(); usual = Math.max(usual, Math.min(...last)) }} // held, not only passed through
+    play(ordinary)
+    const {moved} = play(m, {seconds: 11.2, great: 600}), got = far[m.name](pose(m)); assert.ok(got > least[m.name], `${m.name} ends at ${got}`); assert.ok(usual < least[m.name] - .08, `${m.name} comes to ${usual} with any kick`)
+    assert.ok(total(part(m, moved), [606], 0, 10) > total(part(m, moved), [600], -10, 0), m.name + " waits for it, then goes") }
+})
+test("without drums, and for who wants less motion, they only breathe", () => {
+  for (const m of things) { const loud = play(m), top = most(loud.moved.slice(300).map(r => most(r))); for (const [how, {moved}] of [["no drums", play(m, {drums: false, level: .2})], ["less motion", play(make({reduced: true}).find(t => t.name === m.name), {great: 900})]]) { const rows = moved.slice(60).map(r => most(r)); assert.ok(most(rows) < top * .2, `${m.name}, ${how}: ${most(rows)} against ${top}`); assert.ok(most(rows) > 1e-4, `${m.name}, ${how}: it stands dead`) } }
+})
+test("nothing jumps: no block goes further in one step than a strong stroke takes it, and no two lamps meet", () => {
+  for (const m of things) { const {moved} = play(m, {seconds: 40, great: 1200}); let worst = 0; for (let n = 1; n < moved.length; n++) moved[n].forEach((x, j) => { worst = Math.max(worst, x - moved[n - 1][j]) }); assert.ok(worst < (m.name === "loom" ? 1.4 : .75), `${m.name} starts ${worst} m from one step to the next`) }
+  const m = things.find(t => t.name === "pendulums"); let near = 9; play({...m, step: f => { m.step(f); const p = Array.from(m.moves.slice(0, 60), (a, k) => { const r = 12 + 16.6 * Math.sin(a), b = k / 60 * TAU; return [Math.cos(b) * r, -16.6 * Math.cos(a), Math.sin(b) * r] }); for (let k = 0; k < 60; k++) for (const o of [1, 2]) { const q = p[(k + o) % 60]; near = Math.min(near, Math.hypot(...p[k].map((x, j) => x - q[j]))) } }}, {seconds: 40, great: 1200}); assert.ok(near > 1.15, `two lamps come as near as ${near}`)
 })
 test("nobody is sent through the lamp of a pendulum, however far it swings", () => {
   const {clear} = MACHINES.find(m => m.name === "pendulums"), old = (x, y, z) => { const r = Math.hypot(x, z); return Math.max(Math.abs(r - 12) - 1 - Math.max(0, 11 - y) * .5, Math.abs(y - 2) - 11.5) }
-  let widest = 0, worst = -9, before = -9
-  for (const open of [0, .5, 1]) for (let k = 0; k < 60; k += 7) for (let tick = 0; tick < 12; tick += .05) for (const down of [4, 10, 16.6]) {
-    const s = sw(k, tick, open), a = k / 60 * TAU, r = 12 + down * Math.sin(s), p = [Math.cos(a) * r, 11 - down * Math.cos(s), Math.sin(a) * r]; widest = Math.max(widest, Math.abs(s)); worst = Math.max(worst, clear(...p)); before = Math.max(before, old(...p)) }
-  assert.ok(widest > .639, "it really swings: " + widest); assert.ok(worst <= -.9, "the middle of a lamp is a whole lamp inside: " + worst); assert.ok(before > 2, "this test would notice the old border: " + before)
+  let worst = -9, before = -9, widest = 0; const m = things.find(t => t.name === "pendulums"); play({...m, step: f => { m.step(f); for (let k = 0; k < 60; k++) widest = Math.max(widest, Math.abs(m.moves[k])) }}, {seconds: 30, great: 1200}); assert.ok(widest < .641, "the border knows no wider swing: " + widest)
+  for (let s = -.64; s <= .64; s += .02) for (let k = 0; k < 60; k += 7) for (const down of [4, 10, 16.6]) { const a = k / 60 * TAU, r = 12 + down * Math.sin(s), p = [Math.cos(a) * r, 11 - down * Math.cos(s), Math.sin(a) * r]; worst = Math.max(worst, clear(...p)); before = Math.max(before, old(...p)) }
+  assert.ok(worst <= -.9, "the middle of a lamp is a whole lamp inside: " + worst); assert.ok(before > 2, "this test would notice the old border: " + before)
   assert.ok(clear(0, -5, 0) > 2 && clear(0, 30, 0) > 5 && clear(30, 0, 0) > 5 && clear(12, -12, 0) > 4, "and there is room beside it")
 })
-test("the machines' shader asks nothing that is undefined", () => {
+test("the machines' shader asks nothing that is undefined, and reads no clock", () => {
   const reversed = text => [...text.matchAll(/smoothstep\(([-\d.]+),([-\d.]+),/g)].filter(m => +m[1] >= +m[2]).map(m => m[0]), all = code + shader.fragmentShader
-  assert.deepEqual(reversed(all), []); assert.equal(reversed("smoothstep(12.,0.,x)").length, 1); assert.match(shader.fragmentShader, /face=min\(abs\(dot\(N,V\)\),1\.\)/)
+  assert.deepEqual(reversed(all), []); assert.equal(reversed("smoothstep(12.,0.,x)").length, 1); assert.match(shader.fragmentShader, /face=min\(abs\(dot\(N,V\)\),1\.\)/); assert.doesNotMatch(all, /uTime|uTick/)
 })
 test("the shader has what every machine is made of, and builds the light of the sea once", () => {
   const known = [...shader.fragmentShader.matchAll(/if\(what<(\d)?\.5\)/g)].map(m => +(m[1] ?? 0)); assert.deepEqual(known, [0, 1], "glass and skin; all the rest is light")
