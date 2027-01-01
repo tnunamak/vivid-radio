@@ -61,7 +61,7 @@ void main(){vec3 d=normalize(vDir); float dz=max(.02,-d.z); vec2 p=d.xy/dz*uFar;
  // the night: nearly black above, a breath of blue above the hills
  vec3 col=mix(vec3(.013,.030,.080),vec3(.0026,.0066,.022),smoothstep(0.,20.,y))+vec3(.036,.058,.100)*exp(-y*.16);
  // stars, few
- vec2 g=p*.42+7.,id=floor(g); vec3 k=fract(sin(vec3(dot(id,vec2(127.1,311.7)),dot(id,vec2(269.5,183.3)),dot(id,vec2(419.2,371.9))))*43758.5453); float star=exp(-dot2(g-id-.15-.7*k.xy)*900.)*step(.66,k.z)*(.3+2.2*(k.z-.66));
+ vec2 g=p*.42+7.,id=floor(g); vec3 k=fract(sin(vec3(dot(id,vec2(127.1,311.7)),dot(id,vec2(269.5,183.3)),dot(id,vec2(419.2,371.9))))*43758.5453); float star=exp(-dot2(g-id-.15-.7*k.xy)*mix(760.,300.,smoothstep(.9,1.,k.z)))*step(.70,k.z)*(.14+2.6*(k.z-.70)*(k.z-.70)*6.);
  col+=vec3(.50,.62,.85)*star*uOpen*smoothstep(3.,14.,y)*step(1.01,r);
  // the halo, round the lit side
  float low=away*.5+.5*length(m-vec2(-uTilt.y,-uTilt.x)*uAt.z*.55), halo=exp(-low*.115)*.150+exp(-low*.36)*.26+.010*exp(-abs(away-uAt.z*1.9)*.45);
@@ -82,14 +82,14 @@ void main(){vec3 d=normalize(vDir); float dz=max(.02,-d.z); vec2 p=d.xy/dz*uFar;
  gl_FragColor=vec4(max(col,0.),1.);}`
 
 // The two threads: one clean curve each, from the ends of the seat to the horns, with a sheen that runs down them.
-export const THREAD_VERT = `attribute vec3 aT; uniform vec4 uSeat,uHorns,uAt; uniform vec2 uLean; uniform float uPix,uPlane; varying float vS,vSide; varying vec2 vP;
-vec2 line(float s,float k){vec2 a=uSeat.xy+k*uSeat.zw,b=k<0.?uHorns.xy:uHorns.zw; float w=s*(1.-s); return vec2(mix(a.x,b.x,s),mix(a.y,b.y,s))+uLean*w+vec2(-k*(b.x-a.x)*k*.20,0.)*w;}
+export const THREAD_VERT = `attribute vec3 aT; uniform vec4 uSeat,uHorns,uAt; uniform vec2 uLean; uniform float uPix,uPlane,uStand; varying float vS,vSide; varying vec2 vP;
+vec2 line(float s,float k){vec2 a=uSeat.xy+k*uSeat.zw,b=k<0.?uHorns.xy:uHorns.zw; float w=s*(1.-s); return vec2(mix(a.x,b.x,s),mix(a.y,b.y,s))+uLean*w-vec2((b.x-a.x)*(.20*w+.70*s*exp(-s*7.)*(1.-.75*uStand)),0.);}
 void main(){vec2 c=line(aT.x,aT.y),n=normalize(line(min(1.,aT.x+.01),aT.y)-line(max(0.,aT.x-.01),aT.y)); vS=aT.x; vSide=aT.z; vP=c;
- c+=vec2(-n.y,n.x)*aT.z*uPix*.80; gl_Position=projectionMatrix*viewMatrix*vec4(c.x,c.y+cameraPosition.y,uPlane,1.);}`
+ c+=vec2(-n.y,n.x)*aT.z*uPix*1.7; gl_Position=projectionMatrix*viewMatrix*vec4(c.x,c.y+cameraPosition.y,uPlane,1.);}`
 export const THREAD = `varying float vS,vSide; varying vec2 vP; uniform vec4 uAt; uniform vec2 uTilt; uniform float uT,uOpen,uShow,uWarm,uLow,uRun;
 void main(){vec2 m=vP-uAt.xy,q=vec2(m.x*uTilt.x-m.y*uTilt.y,m.x*uTilt.y+m.y*uTilt.x)/uAt.z; float over=(1.-smoothstep(.97,1.,length(q)))*smoothstep(-.05,-.35,q.y)*uShow;
  float run=fract(vS*1.1+uRun),sheen=exp(-pow((run-.5)*9.,2.)); vec3 c=mix(vec3(.30,.36,.48),vec3(.52,.44,.33),uWarm)*(.62+.5*uShow)+vec3(.85,.80,.68)*sheen*(.35+.65*uLow);
- c=mix(c,vec3(.02,.03,.06),over); float a=(1.-smoothstep(.35,1.,abs(vSide)))*.92; a*=mix(1.-smoothstep(9.,16.5,vP.y),1.,smoothstep(.25,.8,uOpen)); gl_FragColor=vec4(c,a);}`
+ c=mix(c,vec3(.02,.03,.06),over); float a=exp(-vSide*vSide*4.5)*(1.-vSide*vSide)*.95; a*=mix(1.-smoothstep(9.,16.5,vP.y),1.,smoothstep(.25,.8,uOpen)); gl_FragColor=vec4(c,a);}`
 
 // The child, as a shape worked out from a few bones: on the seat in profile with flying hair and bare feet, or standing in the grass, head back.
 const BODY = `uniform float uStand,uKick,uHair,uT;
@@ -102,7 +102,7 @@ float child(vec2 p){float k=uKick,s=uStand; if(s>.5)p.x=-p.x;
  d=min(d,length((p-head)*vec2(1.06,.96))-.205); d=min(d,bone(p,neck+vec2(0.,-.02),head,.06,.06));
  d=min(d,min(bone(p,hip,knee,.10,.065),bone(p,knee,foot,.062,.038))); d=min(d,min(bone(p,hip,knee2,.10,.065),bone(p,knee2,foot2,.062,.038)));
  d=min(d,min(bone(p,foot,foot+mix(vec2(.10,.13),vec2(.17,-.01),s),.040,.026),bone(p,foot2,foot2+mix(vec2(.11,.11),vec2(.16,-.01),s),.040,.026)));
- vec2 h1=mix(vec2(.60,1.02),vec2(.46,2.22),s),h2=mix(vec2(-.72,.98),vec2(-.30,1.02),s); d=min(d,min(bone(p,neck+vec2(.05,-.10),h1,.060,.038),bone(p,neck+vec2(-.05,-.10),h2,.060,.038)));
+ vec2 h1=mix(vec2(.66,1.16),vec2(.46,2.22),s),h2=mix(vec2(-.76,1.14),vec2(-.30,1.02),s); d=min(d,min(bone(p,neck+vec2(.05,-.10),h1,.060,.038),bone(p,neck+vec2(-.05,-.10),h2,.060,.038)));
  // hair: five locks that stream away from the flight
  for(int i=0;i<5;i++){float f=float(i),w=sin(uT*(2.1+.3*f)+f*1.9); vec2 a=head+vec2(-.05*uHair,.15-.06*f),b=a+vec2(-uHair*(.34+.05*f),-.10+.05*w-.05*f-.14*(1.-abs(uHair))),c=b+vec2(-uHair*(.34-.03*f),.02+.11*w-.05*f-.20*(1.-abs(uHair)));
   d=join(d,min(bone(p,a,b,.10,.055),bone(p,b,c,.055,.010)),.05);}
@@ -116,5 +116,5 @@ void main(){float w=uPix/uSize*.75,d=shape(vP); float a=1.-smoothstep(-w,w,d); i
  vec3 c=vec3(.0035,.006,.016)+mix(vec3(.50,.58,.72),vec3(.85,.66,.42),uWarm)*smoothstep(-.01,.08,top)*(.16+.62*uShow); gl_FragColor=vec4(c,a*uPlace.z);}`
 export const CHILD_SHADE = `varying vec2 vP; uniform vec3 uPlace; uniform float uBoard;` + BODY + `void main(){float d=min(child(vP)+(1.-uPlace.z),seat(vP)); gl_FragColor=vec4(1.-smoothstep(-.02,.05,d));}`
 
-export const DUST_VERT = `attribute vec2 aLife; uniform float uPix,uPx; varying float vA; void main(){vA=aLife.x; vec4 m=viewMatrix*vec4(position.x,position.y+cameraPosition.y,position.z,1.); gl_Position=projectionMatrix*m; gl_PointSize=max(1.6,aLife.y*uPx/446.);}`
-export const DUST = `varying float vA; uniform float uWarm; void main(){vec2 p=gl_PointCoord*2.-1.; float g=exp(-dot(p,p)*5.)*(1.-smoothstep(.7,1.,length(p))); gl_FragColor=vec4(mix(vec3(1.,.93,.80),vec3(1.1,.80,.48),uWarm)*g*vA*1.5,1.);}`
+export const DUST_VERT = `attribute vec2 aLife; uniform float uPix,uPx; varying float vA; void main(){vA=aLife.x; vec4 m=viewMatrix*vec4(position.x,position.y+cameraPosition.y,position.z,1.); gl_Position=projectionMatrix*m; gl_PointSize=max(3.,aLife.y*uPx/320.);}`
+export const DUST = `varying float vA; uniform float uWarm; void main(){vec2 p=gl_PointCoord*2.-1.; float g=(exp(-dot(p,p)*14.)*1.1+.22*exp(-dot(p,p)*3.5))*(1.-smoothstep(.7,1.,length(p))); gl_FragColor=vec4(mix(vec3(1.,.93,.80),vec3(1.1,.80,.48),uWarm)*g*vA*1.5,1.);}`

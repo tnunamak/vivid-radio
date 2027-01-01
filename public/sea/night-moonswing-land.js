@@ -53,8 +53,8 @@ const WOOD_VERT = PIECE + `varying float vSide,vUp; varying vec2 vDir2; uniform 
 void main(){vec3 A=swayed(aA.xyz,aC.z),B=swayed(aB.xyz,aC.z),P=mix(A,B,aC.x),t=normalize(B-A),e=normalize(cameraPosition-P),s=normalize(cross(t,e)); if(s.y<0.)s=-s; float r=mix(aA.w,aB.w,aC.x),d=distance(P,cameraPosition),m=uPix*d/60.*.62; vThin=clamp(r/m,.30,1.); r=max(r,m);
  vWide=smoothstep(.3,1.,r); P+=s*aC.y*r+t*(aC.x*2.-1.)*min(r,.08)*.8; vSide=aC.y; vUp=s.y; vDir2=s.xy; vP=P; gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);}`
 const WOOD = `varying float vSide,vUp,vThin,vWide; varying vec2 vDir2; varying vec3 vP; uniform vec3 uLight; uniform float uShow,uWarm;
-void main(){vec2 to=normalize((uLight-vP).xy*vec2(1.,1.)); float toward=dot(vDir2,to)*vSide,e=smoothstep(.15,1.,toward); vec3 ivory=mix(vec3(.56,.66,.82),vec3(.90,.68,.43),uWarm);
- float far=smoothstep(60.,110.,-vP.z); vec3 c=mix(vec3(.0035,.0065,.018),vec3(.016,.034,.086),far)+ivory*e*(.030+.36*uShow)*(1.-.5*far)*(1.-.75*vWide); gl_FragColor=vec4(c,vThin);}`
+void main(){vec2 to=normalize((uLight-vP).xy*vec2(1.,1.)); float toward=dot(vDir2,to)*vSide,e=smoothstep(mix(.15,.90,vWide),1.,toward); vec3 ivory=mix(vec3(.56,.66,.82),vec3(.90,.68,.43),uWarm);
+ float far=smoothstep(60.,110.,-vP.z); vec3 c=mix(vec3(.0035,.0065,.018),vec3(.016,.034,.086),far)+ivory*e*(.030+.36*uShow)*(1.-.5*far)*(1.-.35*vWide); gl_FragColor=vec4(c,vThin);}`
 const WOOD_SHADE = PIECE + LAND + CAST + `void main(){vec3 A=aA.xyz,B=aB.xyz,a=fall(A),b=fall(B),P=mix(a,b,aC.x); vec2 t=b.xz-a.xz; if(dot(t,t)<1e-4)t=vec2(1.,0.); t=normalize(t); float r=max(mix(aA.w,aB.w,aC.x)*1.25,.075); P.xz+=vec2(-t.y,t.x)*aC.y*r; gl_Position=vec4(mapOf(P.xz),0.,1.);}`
 const CHILD_FALL = LAND + CAST.replaceAll("uLight.y-P.y", "uLight.y+34.-P.y").replace("(P-uLight)", "(P-uLight-vec3(0.,34.,0.))") + `uniform vec3 uPlace; uniform float uRoll,uPlane,uSize,uEye; varying vec2 vP; void main(){vP=position.xy*1.9+vec2(0.,.75); vec2 p=vP*uSize; float c=cos(uRoll),s=sin(uRoll); p=vec2(c*p.x-s*p.y,s*p.x+c*p.y)+uPlace.xy; gl_Position=vec4(mapOf(fall(vec3(p.x,p.y+uEye,uPlane)).xz),0.,1.);}`
 

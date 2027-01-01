@@ -70,7 +70,7 @@ export function create({THREE, renderer, quality, random, seed, width, height}) 
     // dust
     const right = u.uHorns.value.w < u.uHorns.value.y, ox = right ? u.uHorns.value.z : u.uHorns.value.x, oy = right ? u.uHorns.value.w : u.uHorns.value.y
     next -= dt * show * (.35 + Math.abs(vx) * .28); for (let i = 0; i < COUNT; i++) { const g = grain[i]
-      if (g.age >= g.life && next < 0) { next += .075; g.turn = (g.turn * 7.3 + 1.7) % 6.283; g.x = ox + Math.sin(g.turn * 5) * 1.3; g.y = oy - .4 + Math.cos(g.turn * 3) * .7; g.vx = vx * .30 + Math.sin(g.turn) * .30; g.vy = -.9; g.age = 0; g.life = 8 + 2.5 * Math.sin(g.turn * 3) }
+      if (g.age >= g.life && next < 0) { next += .11; g.turn = (g.turn * 7.3 + 1.7) % 6.283; g.x = ox + Math.sin(g.turn * 5) * 2.1; g.y = oy - .4 + Math.cos(g.turn * 3) * .7; g.vx = vx * .30 + Math.sin(g.turn) * .30; g.vy = -.9; g.age = 0; g.life = 8 + 2.5 * Math.sin(g.turn * 3) }
       if (g.age < g.life) { g.age += dt; g.vx += (.22 * Math.sin(T * .7 + g.turn) - g.vx * .5) * dt; g.vy += (-1.9 - g.vy) * .55 * dt; g.x += g.vx * dt; g.y += g.vy * dt }
       const q = Math.min(1, g.age / g.life); pos[i * 3] = g.x; pos[i * 3 + 1] = g.y; pos[i * 3 + 2] = FAR; life[i * 2] = q >= 1 ? 0 : Math.min(1, q * 8) * (1 - q) * (.65 + .35 * Math.sin(T * 3 + g.turn * 9)); life[i * 2 + 1] = 1.5 + 1.7 * g.size }
     posA.needsUpdate = lifeA.needsUpdate = true
