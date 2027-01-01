@@ -52,10 +52,10 @@ void main(){
     vec3 d=normalize(mix(normalize(d0),uHeadWay+uWingWay*side*.45*ax,is)+flow*.9*normalize(uRiver[3]-uRiver[0]+.001)+vec3(.0001,.0002,0.));
     vec3 s=normalize(cross(d,vec3(.2,.45,.87))+vec3(.0001,0.,0.)),n=cross(s,d); float roll=mix(.95*sin(phi+a*1.5),.5*sin(run)+.35*sin(ax*5.-t*.8),is);
     vec3 s2=s*cos(roll)+n*sin(roll),n2=n*cos(roll)-s*sin(roll); float flap=.22+.50*sin(uTime*(8.+2.5*seed)+seed*40.);
-    float size=own.y*uSize*mix(mix(uLoose,uSpan*.026,is),.34,flow*(1.-u)),big=max(size,uPixel*far*1.5); // never finer than a point of the picture: paler in its place
+    float size=own.y*uSize*mix(mix(uLoose,uSpan*.0225,is),.34,flow*(1.-u)),big=max(size,uPixel*far*1.5); // never finer than a point of the picture: paler in its place
     p+=(s2*position.x+d*position.y+n2*flap*abs(position.x))*big; alpha=.92*min(1.,sq(size/big)); gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); vQ=vec3(0.);
   } else {
-    float size=mix(mix(uSheet*.075,uSpan*.040*own.y*(1.-.45*ss(.13,.24,spot.y)*step(own.z,-.5)),is),mix(.35,uSpan*.055,u),flow); vec4 w=viewMatrix*vec4(p,1.); w.xy+=position.xy*size; gl_Position=projectionMatrix*w;
+    float size=mix(mix(uSheet*.075,uSpan*.040*own.y*(1.-.45*ss(.10,.20,spot.y)*step(own.z,-.5)),is),mix(.35,uSpan*.055,u),flow); vec4 w=viewMatrix*vec4(p,1.); w.xy+=position.xy*size; gl_Position=projectionMatrix*w;
     alpha=mix(mix(.085+.06*abs(sin(phi)),.26*own.w*(1.-.5*sat(thin)),is),.12,flow); vQ=vec3(position.xy,1.);
   }
   float haze=(1.-exp(-far*.0021))*(1.-.88*is);
@@ -74,13 +74,13 @@ const WRIST = .40
 const front = s => s < WRIST ? .10 + .13 * Math.sin(s / WRIST * Math.PI / 2) : .23 - .47 * ((s - WRIST) / (1 - WRIST)) ** 1.55
 const rear = s => s < WRIST ? -.15 + .05 * Math.sin(s / WRIST * Math.PI / 2) : -.10 - .15 * ((s - WRIST) / (1 - WRIST)) ** .9
 /** Half the width of the body, y -.34 (root of the tail) .. .45 (point of the beak): a full breast, a short neck that flows out of it, a small head. */
-const girth = y => y > .315 ? .029 * (1 - sat((y - .315) / .075)) ** 2.2 + .004 : .026 + .072 * Math.exp(-(((y - .03) / (y > .03 ? .135 : .20)) ** 2)) + .014 * Math.exp(-(((y - .292) / .026) ** 2))
+const girth = y => y > .262 ? .040 * (1 - sat((y - .262) / .066)) ** 2.4 + .003 : .024 + .072 * Math.exp(-(((y - .03) / (y > .03 ? .135 : .20)) ** 2)) + .020 * Math.exp(-(((y - .238) / .026) ** 2))
 
 /** One place in the great bird and in the cloth: [sheet 4, spot 4, own 4]. */
 function place(random, part) {
   const bell = () => (random() + random() + random()) / 1.5 - 1, some = (lo, hi) => lo + (hi - lo) * random()
   let x = 0, y = 0, z = 0, thin = 0, a = 0, b = 0, c = -1, close = 1, late = 0, size = .80 + .42 * random()
-  if (part < .19) { for (let n = 0; n < 40; n++) { y = some(-.36, .39); if (random() * .100 < girth(y) * (y > .15 ? 1.9 : 1)) break } const w = girth(y); x = (random() * 2 - 1 + .3 * bell()) * w * .96; z = bell() * w * .8; a = bell() * .5; b = some(-.8, .8); thin = .10 * smooth(.6, 1, Math.abs(x) / w); close = y > .2 ? 1 : 1.3; if (y > .14) size *= .66
+  if (part < .19) { for (let n = 0; n < 40; n++) { y = some(-.36, .33); if (random() * .100 < girth(y) * (y > .15 ? 2.2 : 1)) break } const w = girth(y); x = (random() * 2 - 1 + .3 * bell()) * w * .96; z = bell() * w * .8; a = bell() * .5; b = some(-.8, .8); thin = .10 * smooth(.6, 1, Math.abs(x) / w); close = y > .2 ? 1 : 1.3; if (y > .13) size *= .62
   } else if (part < .30) { // the tail: short in the middle, and two long outer feathers that end in smoke
     c = -2; let v = 0, w = 0, long = 0, n1 = 0; for (let n = 0; n < 60; n++) { v = random() * 1.12; w = random() * 2 - 1; long = .20 + .52 * Math.abs(w) ** 2.6; n1 = noise(w * 7 + 9, v * 2 + long); if (random() < (1 - .75 * smooth(.3, 1.1, v) * (1 - n1)) * (.45 + .55 * Math.abs(w)) * (v > 1 ? .3 : 1)) break }
     y = -.28 - long * v; x = Math.sign(w) * (Math.abs(w) ** 1.1 * (.035 + .25 * (long * v) ** .85)) + .006 * bell(); z = .012 * bell() + .05 * v * v; thin = smooth(.25, 1, v) * (.55 + .45 * (1 - n1)); close = (1 - .8 * v) * .8; late = .30 + .25 * v; a = bell() * .7; b = -1 + 1.2 * random()

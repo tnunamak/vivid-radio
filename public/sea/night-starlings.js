@@ -73,7 +73,7 @@ export function* create({THREE, quality, random, width, height}) {
       // the hand, and the first bird: it sits, it flies before all the others, and when they loosen it comes back
       const lift = since < 0 ? 0 : ease(0, .65, since) * (1 - ease(.5, .9, home)); hand.set(mix(.52, .42, lift), mix(1.60, 2.02, lift) + .012 * Math.sin(age * 1.3) + .03 * hold, 0); u.uHand.value.set(hand.x, hand.y)
       seat.copy(hand); seat.x += .03; seat.y += .28 * BIRD; u.uRiver.value[0].set(hand.x + .2, hand.y + .3, -5); u.uRiver.value[3].copy(u.uBirdAt.value)
-      head.copy(u.uHeadWay.value).multiplyScalar(.34 * u.uSpan.value).add(u.uBirdAt.value); u.uBeat.value = Math.sin(flutter) * .85 + .15
+      head.copy(u.uHeadWay.value).multiplyScalar(.28 * u.uSpan.value).add(u.uBirdAt.value); u.uBeat.value = Math.sin(flutter) * .85 + .15
       if (since < 0) { restless += dt * (.5 + gather); flutter += dt * 15; u.uFirst.value.copy(seat); u.uFly.value = Math.max(0, u.uFly.value - dt * 2.5); u.uFace.value = Math.max(-1, u.uFace.value - dt * 3); u.uFirstSize.value = BIRD; from.copy(seat)
       } else if (home <= 0) {
         const g = soft(0, 2.05, since), v = 1 - g, r = u.uRiver.value; flutter += dt * mix(17, 8, ease(.3, 2, since))
