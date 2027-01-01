@@ -11,7 +11,7 @@ const F = x => x.toFixed(4), {W, B, SPRING, CROWN, LOW, ARCH} = HALL
 // fall: where it falls (x, z), a number of its own, how thick (less than 0: it falls close round the walker and goes with them).  stand: the pillar it goes to (x, z), the heading away from it, reach to the crown.  more: kind (0 rib, 1 web, 2 wall, 3 stays outside), radius on the pillar, place along the wall, strength
 export const RAIN_VERT = NOISE + `
 const float SPRING=${F(SPRING)},CROWN=${F(CROWN)},LOW=${F(LOW)},ARCH=${F(ARCH)},HALF=${F(B / 2)};` + /* glsl */`
-attribute vec4 fall,stand,more; uniform vec3 uEye,uWho; uniform float uOpen,uTime,uPixel,uBell,uBellTall,uSway,uFocus,uHigh;
+attribute vec4 fall,stand,more; uniform vec3 uEye,uWho; uniform float uOpen,uTime,uPixel,uBell,uBellTall,uSway,uFocus,uHigh,uBroad;
 varying float vShaft; varying float vX,vD,vK,vOwn,vKind,vPower,vFar,vY,vWide; varying vec3 vN,vP;
 // along the hall: u 0 at the crown, 1 on the floor. Gives the place, the way from the crown (d), the side that looks into the nave (n), and the direction in which it runs (t)
 vec3 built(float u,out float d,out vec3 n,out vec3 t){ vec3 away=vec3(sin(stand.w),0.,cos(stand.w)),P=vec3(stand.x,0.,stand.y)+away*more.y,Y=vec3(0.,1.,0.); float wall=step(1.5,more.x);
@@ -29,11 +29,11 @@ void main(){ float u=position.y,d; vec3 n,t;
   float seen=max(fall.w<0.?1.:1.-ss(36.,54.,uEye.z-fall.y),ss(0.,.25,uOpen)); if(seen<=0.||(fall.w>0.&&fall.y>uEye.z+1.&&stand.y>uEye.z+12.)){gl_Position=vec4(2.,2.,2.,1.);return;}
   vec3 c=built(u,d,n,t); float y=c.y+9.*sq(1.-ss(0.,.4,u)),beside=mod(fall.y-uWho.z+ROOM,2.*ROOM)-ROOM;
   // how it falls: straight, and aside round the dry bell. At the great moment the bell grows, and what it pushes away becomes the hall
-  vec2 o=fall.w<0.?vec2(fall.x,beside):vec2(fall.x+.05*sin(uTime*.4+fall.z*40.+y*.3)*uSway,fall.y)-uWho.xz; float r=max(length(o),.02),b=uBell*sqrt(max(1.-sq(min(y/uBellTall,1.)),0.)),wide1=pow(pow(r,5.)+pow(b,5.)+1e-9,.2); o/=r;
+  vec2 o=fall.w<0.?vec2(fall.x,beside):vec2(fall.x*uBroad+.05*sin(uTime*.4+fall.z*40.+y*.3)*uSway,fall.y)-uWho.xz; float r=max(length(o),.02),b=uBell*sqrt(max(1.-sq(min(y/uBellTall,1.)),0.)),wide1=pow(pow(r,5.)+pow(b,5.)+1e-9,.2); o/=r;
   vec3 a=vec3(uWho.x+o.x*wide1,y,uWho.z+o.y*wide1),ta=vec3(0.,-1.,0.); ta.xz=o*b*b*b/sq(sq(wide1))*sq(uBell/uBellTall)*y;
   vec3 na=vec3(o.x,0.,o.y)*sat((wide1-r)/max(uBell,.1)*2.5);
   // the turn from the one to the other: the floor first, the crown last, the far pillars after the near ones
-  float late=.34*(1.-u)+.26*sat(abs(stand.y-uWho.z)/90.)+.14*fract(fall.z*7.),x=sat(uOpen*1.74-late),k=x*x*(3.-2.*x); float e=sat(u/.4),drop=abs(t.y)+18.*(1.-e*e*(3.-2.*e))*6.*e*(1.-e)/.4+.01; c.y*=uHigh; t.y*=uHigh;
+  float late=.34*(1.-u)+.26*sat(abs(stand.y-uWho.z)/90.)+.14*fract(fall.z*7.),x=sat(uOpen*1.74-late),k=x*x*(3.-2.*x); float e=sat(u/.4),drop=abs(t.y)+18.*(1.-e*e*(3.-2.*e))*6.*e*(1.-e)/.4+.01; c.y*=uHigh; t.y*=uHigh; c.x*=uBroad; t.x*=uBroad;
   vec3 p=mix(a,c,k); d=mix(39.-y,d,k); n=mix(na,n,k); vec3 T=mix(ta*drop,t,k)+vec3(c.x-a.x,0.,c.z-a.z)*6.*x*(1.-x)*.34; T/=max(length(T),1e-4);
   vec3 v=uEye-p; float far=length(v); v/=max(far,.01); vec3 side=cross(T,v); side/=max(length(side),.05);
   float web=step(.5,more.x)*(1.-step(2.5,more.x)),wide=mix(abs(fall.w),mix(.10,.30,more.w)*mix(.50,1.05,k),web);
@@ -41,7 +41,7 @@ void main(){ float u=position.y,d; vec3 n,t;
   vX=position.x; vD=d; vK=k; vOwn=fall.z; vKind=web; vShaft=ss(.50,.64,u)*(1.-step(1.5,more.x)); vFar=far; vN=n; vP=p; vY=u; gl_Position=projectionMatrix*viewMatrix*vec4(p+side*position.x*w,1.); }`
 
 export const RAIN_FRAG = NOISE + /* glsl */`
-uniform float uDeep,uFall,uLit,uWave,uWaveGlow,uChoir,uTime,uMoon,uGoldK; uniform vec3 uWho,uLampAt;
+uniform float uBroad,uDeep,uFall,uLit,uWave,uWaveGlow,uChoir,uTime,uMoon,uGoldK; uniform vec3 uWho,uLampAt;
 varying float vShaft,vX,vD,vK,vOwn,vKind,vPower,vFar,vY,vWide; varying vec3 vN,vP;
 void main(){ float x=vX; float one=exp(-x*x*3.5)-.03;
   // a web carries several fine threads side by side
@@ -53,7 +53,7 @@ void main(){ float x=vX; float one=exp(-x*x*3.5)-.03;
   vec3 silver=mix(vec3(.50,.66,1.),vec3(.86,.93,1.),lam);
   float near=ss(1.2,5.,vFar),mist=exp(-max(vFar-8.,0.)/mix(20.,58.,vK));
   // in the quiet one slanting beam from the upper left finds the rain round the walker
-  vec3 w=vP-uWho; float beam=exp(-sq((w.x+.15+w.y*.42)/(1.7+.16*max(w.y,0.)))-sq(w.z/mix(14.,6.,step(0.,w.z))))*(1.-.5*ss(6.,22.,w.y)); float light=mix((.16+2.7*beam)*(.25+1.5*vOwn*vOwn),1.,vK);
+  vec3 w=vP-uWho; float beam=exp(-sq((w.x+.15+w.y*.42)/(uBroad*1.7+.16*max(w.y,0.)))-sq(w.z/mix(14.,6.,step(0.,w.z))))*(1.-.5*ss(6.,22.,w.y)); float light=mix((.16+.34*(uBroad-1.)+2.7*beam)*(.25+1.5*vOwn*vOwn),1.,vK);
   float e=line*vPower*near*mix(.30+.95*drop,.10+1.45*drop*drop*(.4+1.2*own),vK*(1.-.5*ss(50.,100.,vFar)))*lam*mist*light*mix(1.,mix(mix(1.35,.62,vKind),mix(.50,.16,vKind),vShaft)*(.30+.70*(1.-ss(uDeep-7.,uDeep+7.,uWho.z-vP.z))),vK); vec3 col=silver*e*uMoon*mix(1.,uLit,vK);
   // the small gold light at the end of the hall
   vec3 g=uLampAt-vP; float gd=length(g); col+=vec3(1.,.58,.22)*line*vPower*near*uGoldK*mix(1.,.42,vShaft)*mix(.35+.65*drop,.15+.95*drop*drop,vK)*(.22+.78*sat(dot(vN,g/max(gd,.1))*.5+.5))/(1.+sq(gd/mix(5.,15.,vK)));

@@ -2,18 +2,18 @@
 import {HALL, NOISE} from "./night-rain-threads.js"
 const F = x => x.toFixed(2), {W, B, NEAR} = HALL
 export const ROOM_VERT = /* glsl */`uniform mat4 uBack; uniform vec3 uEye; varying vec2 v; varying vec3 vRay; void main(){ v=position.xy; vec4 q=uBack*vec4(v,1.,1.); vRay=q.xyz/q.w-uEye; gl_Position=vec4(v,.9999,1.); }`
-export const ROOM_FRAG = NOISE + /* glsl */`uniform float uOpen,uTime,uAspect,uFall,uHorizon,uZoom,uGoldK,uLampWide; uniform vec3 uEye,uWho,uLampAt; uniform vec2 uLampSeen; varying vec2 v; varying vec3 vRay;
+export const ROOM_FRAG = NOISE + /* glsl */`uniform float uOpen,uTime,uAspect,uFall,uHorizon,uZoom,uGoldK,uLampWide,uBroad; uniform vec3 uEye,uWho,uLampAt; uniform vec2 uLampSeen; varying vec2 v; varying vec3 vRay;
 void main(){ vec2 p=vec2(v.x*uAspect,v.y-uHorizon)*uZoom; float air=step(0.,vRay.y),far=min(uEye.y/max(-vRay.y,1e-5),1.); vec3 P=uEye+vRay*far; float d=length(uEye-P);
   float n=mix(vn(mix(P.xz*vec2(1.6,.8),p*2.2+vec2(uTime*.02,-uTime*.03),air)),.5,(1.-air)*ss(30.,80.,d)); vec3 c;
   if(air>.5){ c=mix(vec3(.0025,.004,.012),vec3(.006,.010,.030),n); float up=.28+.72*ss(0.,.10,p.y),haze=exp(-sq(p.x*1.5)-sq(p.y*2.1))*up; c+=vec3(.024,.040,.092)*haze*(.45+.7*n)*(1.-.45*uOpen);
     // the farthest rain, too fine to stand there thread by thread
     float e=p.x*70.,i=floor(e),f=fract(e)-.5,h=fract(i*.381966+.17),y=fract(p.y*(.5+.6*h)+uFall*.12*(.7+.6*h)+h*31.),rain=exp(-f*f*(24.+40.*h))*(.25+.75*ss(0.,.7,y)*(1.-ss(.8,1.,y)))*ss(.15,.9,h);
     c+=vec3(.05,.075,.14)*rain*up*(.2+.95*exp(-dot(p,p)*1.2))*(1.-.75*uOpen)*(.5+.8*n); c+=vec3(.20,.085,.022)*exp(-dot(p,p)*mix(120.,18.,uOpen))*mix(.35,.75,uOpen)*(.35+.65*up); }
-  else { float mist=exp(-d/40.); c=vec3(.0018,.003,.009)+vec3(.018,.028,.058)*(.2+n)*exp(-sq((P.x-uWho.x)/3.6)-sq((P.z-uWho.z-2.)/7.))*(1.-.6*uOpen); c+=vec3(.022,.036,.085)*.30*(1.-mist)*exp(-sq(P.x/26.))*(1.-.45*uOpen);
+  else { float mist=exp(-d/40.); c=vec3(.0018,.003,.009)+vec3(.018,.028,.058)*(.2+n)*exp(-sq((P.x-uWho.x)/3.6/uBroad)-sq((P.z-uWho.z-2.)/7.))*(1.-.6*uOpen); c+=vec3(.022,.036,.085)*.30*(1.-mist)*exp(-sq(P.x/26.))*(1.-.45*uOpen);
     // splashes round the pillars
-    float z=mod(P.z-${F(NEAR)}+${F(B / 2)},${F(B)})-${F(B / 2)},x=abs(P.x)-${F(W)}; c+=vec3(.10,.16,.30)*uOpen*exp(-(x*x+z*z)*.35)*exp(-d/70.)*(.6+.6*n);
+    float z=mod(P.z-${F(NEAR)}+${F(B / 2)},${F(B)})-${F(B / 2)},x=abs(P.x)-${F(W)}*uBroad; c+=vec3(.10,.16,.30)*uOpen*exp(-(x*x+z*z)*.35)*exp(-d/70.)*(.6+.6*n);
     // light falls in from the left between the pillars and lies in long slanting fields on the stone
-    float q=mod(P.z+P.x*.62-3.,${F(B)})/${F(B)},field=ss(.05,.45,q)*(1.-ss(.55,.95,q))*exp(-sq((P.x+1.)/7.5)); c+=vec3(.024,.038,.072)*field*(.5+.8*n)*uOpen*exp(-d/60.)*(.10+.90*ss(7.,20.,d));
+    float q=mod(P.z+P.x*.62-3.,${F(B)})/${F(B)},field=ss(.05,.45,q)*(1.-ss(.55,.95,q))*exp(-sq((P.x+1.)/7.5/uBroad)); c+=vec3(.024,.038,.072)*field*(.5+.8*n)*uOpen*exp(-d/60.)*(.10+.90*ss(7.,20.,d));
     float g=length(uLampAt.xz-P.xz); c+=vec3(.50,.28,.10)*(.25+.75*uOpen)*exp(-sq(P.x/(1.2+.03*g)))*exp(-g/26.)*(.5+.7*n); }
   float r=length((v-uLampSeen)*vec2(uAspect,1.))/uLampWide; c+=vec3(1.,.60,.24)*(1.-ss(.6,1.,r))*uGoldK*(exp(-r*r*900.)*5.+exp(-r*r*60.)*.55+exp(-r*5.)*.22);
   gl_FragColor=vec4(c,1.); }`
