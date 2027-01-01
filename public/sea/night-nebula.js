@@ -5,7 +5,7 @@
 // laid together: each place of the picture asks how deep the body is there, so that near ridges pass before far ones when the lens moves, and the song sets the lights.
 import {NOISE, NEAREST, FARTHEST, HEART, bake} from "./night-nebula-rock.js"
 export const about = {name: "nebula", says: "a mountain of cloud tears open, and it is burning inside"}
-export const OPENS = [0, .3, .6, .9, 1.2], SHAPES = [3, 20, 5, 10] // the states that are worked out, and the forms that were looked at and found good
+export const OPENS = [0, .3, .6, .9, 1.2], SHAPES = [3, 20, 10] // the states that are worked out, and the forms that were looked at and found good
 const TAN = Math.tan(26 * Math.PI / 180), WIDER = 1.1, sat = x => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0)), ss = (a, b, x) => { const k = sat((x - a) / (b - a)); return k * k * (3 - 2 * k) }
 
 /** How far it is open, and how strong its lights are, out of the music alone. open 0 to 1.2, fire 0 to 1 (strongest some seconds after the release), ember 0 to 1 (it cools), breath 0 to 1. */
@@ -36,17 +36,19 @@ vec2 place(vec3 p){ return p.xy/(-p.z)/vec2(BAKED*uBakedAspect,BAKED)*.5+.5; }
 void main(){ vec2 e=v*2.-1.; vec3 d=vec3(e*uTan,-1.); float L=length(d);
  // It is alive: what one sees of it sways, slowly and by less than a metre, each part in its own time
  vec2 sway=vec2(sin(e.y*3.1+uT*.11)+.6*sin(e.x*4.7-e.y*2.+uT*.17),sin(e.x*2.7-uT*.09+1.)+.6*sin(e.y*5.3+e.x*3.+uT*.15))*.0016;
- float z=6.; vec2 at=vec2(0.); for(int i=0;i<4;i++){ vec3 p=uAt+d*(z+uAt.z); at=place(p)+sway; float t=NEAREST+DEEP*mix(texture2D(uA1,at).r,texture2D(uB1,at).r,uMix); z=mix(z,t/L,.8); }
+ // Along the line of sight to the first place where the body stands, then a little more exactly: so an outline stays one outline when the lens has moved
+ float z=3.7,was=z,over=0.; vec2 at=vec2(0.); for(int i=0;i<9;i++){ vec3 p=uAt+d*(z+uAt.z); at=place(p)+sway; float gap=(NEAREST+DEEP*texture2D(uB1,at).r)/L-z; if(gap<.0){ z=mix(was,z,over/max(over-gap,1e-3)); break; } was=z; over=gap; z+=min(max(gap*.75,.06),.9); }
+ at=place(uAt+d*(z+uAt.z))+sway;
  vec4 x=mix(texture2D(uA0,at),texture2D(uB0,at),uMix),y=mix(texture2D(uA1,at),texture2D(uB1,at),uMix); x*=x; y.gb*=y.gb; x.a=max(x.a,0.);
  float low=mix(.26,1.,smoothstep(.05,.50,v.y)); x.ra*=low; y.b*=sqrt(low);
  vec2 g=(v-vec2(.80,.74))*vec2(.6,1.); float glow=exp(-dot(g,g)*6.);
  vec3 c=mix(vec3(.0035,.007,.021),vec3(.020,.068,.130),glow*(1.-.45*uBreath))*x.b; if(x.b>.02) c+=stars(d.xy/uTan.y*446.)*x.b;
  float I=x.g*12.5*(uFire*1.95);
- float hot=1.-.72*uEmber; vec3 fire=mix(vec3(.50,.045,.030),vec3(.98,.29,.085),smoothstep(.08,.75,I)); fire=mix(fire,vec3(1.08,.74,.36),smoothstep(.65,2.1,I)*hot); fire=mix(fire,vec3(1.22,1.13,.98),smoothstep(1.7,4.6,I)*hot);
+ float hot=1.-.72*uEmber; vec3 fire=mix(vec3(.50,.045,.030),vec3(.98,.29,.085),smoothstep(.06,.50,I)); fire=mix(fire,vec3(1.08,.74,.36),smoothstep(.45,1.3,I)*hot); fire=mix(fire,vec3(1.22,1.13,.98),smoothstep(1.1,2.8,I)*hot);
  vec2 q=(d.xy/(6.2+uAt.z)*6.2-vec2(.10,.62)+uAt.xy)*vec2(1.,.9); float warm=exp(-dot(q,q)*3.6)*uFire*smoothstep(0.,.8,uOpen);
  // In the breath only what the lamp strikes hardest still shows: one thin edge
  float rim=mix(x.r,x.r*x.r*x.r*1.5,.92*uBreath);
- c+=rim*vec3(.42,.66,.80)*mix(1.,.5,min(1.,uOpen))+x.a*vec3(.030,.066,.125)*(1.-.86*uBreath)+y.b*vec3(.80,.31,.17)*1.0*uFire*smoothstep(0.,.5,uOpen)+fire*(.42*I+.42*I*I/(1.+.20*I))+vec3(.070,.021,.009)*warm+vec3(1.,.58,.34)*y.g*2.*(.03+.60*uFire*min(1.,uOpen));
+ c+=rim*vec3(.42,.66,.80)*mix(1.,.5,min(1.,uOpen))+x.a*vec3(.030,.066,.125)*(1.-.86*uBreath)+y.b*vec3(.80,.31,.17)*1.0*uFire*smoothstep(0.,.5,uOpen)+fire*(.30*I+.42*I*I/(1.+.25*I))+vec3(.070,.021,.009)*warm+mix(vec3(1.,.42,.18),vec3(1.1,.98,.80),smoothstep(.10,.75,y.g)*hot)*y.g*(.05+.62*uFire*min(1.,uOpen));
  float far=NEAREST+DEEP*y.r; c=mix(c,vec3(.010,.030,.060)*(1.-.75*uBreath),(1.-exp(-max(far-3.6,0.)*.16))*(1.-x.b)*.8);
  gl_FragColor=vec4(c+(h(gl_FragCoord.xy).x-.5)*.0012,1.); }`
 
@@ -62,9 +64,9 @@ export function create({THREE, renderer, quality, random, seed, width, height}) 
   const scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(52, width / height, .1, 50), made = [], keep = x => (made.push(x), x), phone = quality?.name === "phone", V = (...a) => new THREE.Vector3(...a)
   // ---- the body, worked out little by little
   const shape = SHAPES[Math.abs(Math.floor(seed ?? 0)) % SHAPES.length], volume = keep(new THREE.WebGL3DRenderTarget(64, 64, 64, {depthBuffer: false})), noise = volume.texture
-  noise.type = THREE.HalfFloatType; noise.format = THREE.RGBAFormat; noise.minFilter = noise.magFilter = THREE.LinearFilter; noise.wrapS = noise.wrapT = noise.wrapR = THREE.RepeatWrapping
+  noise.minFilter = noise.magFilter = THREE.LinearFilter; noise.wrapS = noise.wrapT = noise.wrapR = THREE.RepeatWrapping
   const flat = (fragmentShader, uniforms) => keep(new THREE.ShaderMaterial({glslVersion: THREE.GLSL3, vertexShader: "void main(){gl_Position=vec4(position.xy,0.,1.);}", fragmentShader, uniforms, depthTest: false, depthWrite: false}))
-  const grain = flat(NOISE, {uZ: {value: 0}, uSeed: {value: shape}}), work = flat(bake(phone ? 150 : 190), {uNoise: {value: noise}, uOpen: {value: 0}, uCoarse: {value: 1}, uKey: {value: V(.66, .50, -.56).normalize()}, uPx: {value: new THREE.Vector2()}, uTan: {value: new THREE.Vector2()}})
+  const grain = flat(NOISE, {uZ: {value: 0}, uSeed: {value: shape}}), work = flat(bake(phone ? 150 : 190), {uNoise: {value: noise}, uOpen: {value: 0}, uCoarse: {value: 1}, uWas0: {value: null}, uWas1: {value: null}, uKey: {value: V(.66, .50, -.56).normalize()}, uPx: {value: new THREE.Vector2()}, uTan: {value: new THREE.Vector2()}})
   const quad = keep(new THREE.PlaneGeometry(2, 2)), sheet = new THREE.Mesh(quad, work), none = new THREE.Camera(); sheet.frustumCulled = false
   for (const m of [grain, work]) { const o = new THREE.Mesh(quad, m); o.visible = false; scene.add(o) } // only so that the stage builds these shaders in good time
   let states = [], todo = [], aspect = 0, grown = false, steps = 99
@@ -74,7 +76,7 @@ export function create({THREE, renderer, quality, random, seed, width, height}) 
     todo = [0, 4, 2, 1, 3].map(i => ({s: states[i], to: states[i].small, row: 0, level: 1})); todo.splice(1, 0, {s: states[0], to: states[0].fine, row: 0, level: 2}); todo.push(...[4, 2, 1, 3].map(i => ({s: states[i], to: states[i].fine, row: 0, level: 2}))) }
   const lay = dots => { const old = renderer.autoClear; renderer.autoClear = false
     if (!grown) { grown = true; sheet.material = grain; for (let z = 0; z < 64; z++) { grain.uniforms.uZ.value = z; renderer.setRenderTarget(volume, z); renderer.render(sheet, none) } }
-    sheet.material = work; while (dots > 0 && todo.length) { const j = todo[0], {width: w, height: h} = j.to, rows = Math.min(h - j.row, Math.max(1, Math.round(dots / w))), u = work.uniforms; u.uOpen.value = j.s.open; u.uCoarse.value = j.level === 1 ? 2.6 : 1; u.uPx.value.set(1 / w, 1 / h); u.uTan.value.set(TAN * WIDER * aspect, TAN * WIDER)
+    sheet.material = work; while (dots > 0 && todo.length) { const j = todo[0], {width: w, height: h} = j.to, rows = Math.min(h - j.row, Math.max(1, Math.round(dots / w))), u = work.uniforms; u.uOpen.value = j.s.open; if (j.s !== states[0]) { const was = j.level === 1 ? states[0].small : states[0].fine; u.uWas0.value = was.texture[0]; u.uWas1.value = was.texture[1] } else u.uWas0.value = u.uWas1.value = null; u.uCoarse.value = j.level === 1 ? 2.6 : 1; u.uPx.value.set(1 / w, 1 / h); u.uTan.value.set(TAN * WIDER * aspect, TAN * WIDER)
       j.to.scissorTest = true; j.to.scissor.set(0, j.row, w, rows); renderer.setRenderTarget(j.to); renderer.render(sheet, none); j.to.scissorTest = false; dots -= rows * w * (j.level === 1 ? .5 : 1); j.row += rows; if (j.row >= h) { j.s.done = j.level; todo.shift() } }
     renderer.autoClear = old }
   const pick = s => s.done === 2 ? s.fine.texture : s.small.texture
@@ -92,8 +94,8 @@ export function create({THREE, renderer, quality, random, seed, width, height}) 
     step({dt, music}) {
       dt = Math.min(.05, Math.max(0, Number.isFinite(dt) ? dt : 0)); t += dt; steps++; fire.step(dt, music ?? {})
       // The lens: first hardly at all, then towards it with weight, and it does not stop when the light goes down
-      const want = fire.begun ? .125 * ss(0, 3.5, fire.age) * (1 - .6 * ss(9, 16, fire.age)) : .006; drift += (want - drift) * (1 - Math.exp(-dt * .9)); near = Math.min(1.45, near + drift * dt)
-      const k = ss(0, 1.45, near); u.uAt.value.set(.07 * Math.sin(t * .083) + .05 * k, -.05 + .035 * Math.sin(t * .061 + 1) + .30 * k, .30 - near)
+      const want = fire.begun ? .125 * ss(0, 3.5, fire.age) * (1 - .6 * ss(9, 16, fire.age)) : .006; drift += (want - drift) * (1 - Math.exp(-dt * .9)); near = Math.min(1.2, near + drift * dt)
+      const k = ss(0, 1.2, near); u.uAt.value.set(.07 * Math.sin(t * .083) + .05 * k, -.05 + .035 * Math.sin(t * .061 + 1) + .30 * k, .30 - near)
       u.uT.value = t; u.uOpen.value = fire.open; u.uFire.value = fire.fire * (1 + .16 * (fire.low - .4)); u.uEmber.value = fire.ember; u.uBreath.value = fire.breath
       const w = ss(.1, .9, fire.open) * (1 - .6 * fire.ember); light.r = .70 + .42 * w; light.g = .85 - .07 * w; light.b = 1.1 - .25 * w; light.power = .55 - .35 * fire.breath + .35 * w
     },
