@@ -10,10 +10,10 @@ const SETS = [ // two colours for the moons, one for the arms and threads
 ]
 /** The arms and moons of one place, the highest first. An arm hangs by a thread from an end of the arm before it, and is held where it balances. */
 export function hang(x) {
-  const r = lots(x), arms = [], moons = [], style = floor(r() * 3) /* 0 a stair of arms, 1 a tree, 2 something of both */, want = style ? 8 + floor(r() * 7) : 6 + floor(r() * 4) // a stair is the taller the more hang on it
+  const r = lots(x), arms = [], moons = [], style = floor(r() * 3) /* 0 a stair of arms, 1 a tree, 2 something of both */, want = style ? 6 + floor(r() * 5) : 5 + floor(r() * 3) // a stair is the taller the more hang on it
   const moon = size => { moons.push({r: size, kind: floor(r() * 5), hue: r(), thread: .3 + r() * r() * 2.2}); return {moon: moons.length - 1, w: size * size, deep: 0} }
   const arm = (depth, left, span) => { const a = {span, bow: span * mix(.05, .16, r()), drop: 0, side: r() < .5 ? 0 : 1, yaw: r() * TAU, turn: (r() < .5 ? -1 : 1) * mix(.05, .16, r()), ends: [], hold: .5, up: null}, i = arms.push(a) - 1
-    const fork = left >= 5 && (style === 1 || style === 2 && depth === 1), most = depth === 0 ? 3.5 : 3.1, size = () => mix(1.15, most, r() ** 1.3), rest = left - 1
+    const fork = left >= 5 && (style === 1 || style === 2 && depth === 1), most = depth === 0 ? 5 : 4.2, size = () => mix(1.7, most, r() ** 1.2), rest = left - 1
     const one = fork ? arm(depth + 1, floor(left / 2), span * mix(.52, .68, r())) : moon(size()), two = left > 2 ? arm(depth + 1, fork ? left - floor(left / 2) : rest, span * mix(fork ? .5 : .74, fork ? .7 : .92, r())) : moon(size())
     a.ends = a.side ? [two, one] : [one, two]; a.hold = clamp(a.ends[1].w / (a.ends[0].w + a.ends[1].w), .26, .74); for (const e of a.ends) if (e.arm !== undefined) { arms[e.arm].up = [i, a.ends.indexOf(e)]; arms[e.arm].drop = 2.6 + 1.6 * r() + (e === two && !fork ? moons[one.moon].r * 1.1 + moons[one.moon].thread * .6 : 0) }
     if (one.moon !== undefined && two.moon !== undefined) a.span = max(a.span, moons[one.moon].r + moons[two.moon].r + .8) // side by side
@@ -52,10 +52,10 @@ void main(){ float u=position.x,a=position.y*6.2831853; vec3 d=to.xyz-from.xyz,c
 void main(){ vec3 V=normalize(cameraPosition-p),N=normalize(n); if(dot(N,V)<0.)N=-N; mediump vec3 c=mix(uInk[0]*.7,uInk[2],g.x); mediump float f=1.-clamp(dot(N,V),0.,1.); mediump vec3 L=c*(seaScatter(N)*.55+uSunColor*.45*max(dot(N,uSun),0.)+.34)+mirror(N,V,60.)*(.06+.5*f*f*f); gl_FragColor=finish(L,p); }`})
   add(balls, skin_); add(wires, lacquer)
   let it = hang(.5), scale = 1, top = 0, order = [], walk = 0, soft = {pres: 0, air: 0}, wait = {kick: 0, snare: 0, pres: 0, air: 0}, loud = {kick: 0, snare: 0}, was = 0, full = 0, still = 0
-  const strike = (m, v) => { m.goal = m.u > PI ? TAU : 0; m.hot = max(m.hot, v); m.ring = .5; const [a, k] = m.of; a.push += (k ? -1 : 1) * v * (reduced ? .25 : 1) * m.r * .34; a.spin += (k ? 1 : -1) * v * (reduced ? .1 : .35) }
+  const strike = (m, v) => { m.goal = m.u > PI ? TAU : 0; m.hot = max(m.hot, v); m.ring = .22; const [a, k] = m.of; a.push += (k ? -1 : 1) * v * (reduced ? .25 : 1) * m.r * .34; a.spin += (k ? 1 : -1) * v * (reduced ? .1 : .35) }
   const write = () => {
     settle(it, scale, top); it.moons.forEach((m, i) => { at.setXYZW(i, ...m.m, m.r * scale * (1 + .05 * m.hot)); how.setXYZW(i, m.u, m.kind, m.hue, m.hot) }); let n = 0; const put = (a, b, thick, bend) => { from.setXYZW(n, a[0], a[1], a[2], thick); to.setXYZW(n++, b[0], b[1], b[2], bend) }
-    for (const a of it.arms) { put(a.from, a.c, .035, 0); a.e.forEach((q, k) => { put(a.c, q, .17 * sqrt(scale), a.bow * scale * 1.5); const m = it.moons[a.ends[k].moon]; if (m) put(q, m.m, .035, 0) }) }
+    for (const a of it.arms) { put(a.from, a.c, .05, 0); a.e.forEach((q, k) => { put(a.c, q, .24 * sqrt(scale), a.bow * scale * 1.5); const m = it.moons[a.ends[k].moon]; if (m) put(q, m.m, .05, 0) }) }
     balls.instanceCount = it.moons.length; wires.instanceCount = n; at.needsUpdate = how.needsUpdate = from.needsUpdate = to.needsUpdate = true }
   return {
     object, size: REACH, name: "moons", get it() { return it },
@@ -72,7 +72,7 @@ void main(){ vec3 V=normalize(cameraPosition-p),N=normalize(n); if(dot(N,V)<0.)N
       for (const [k, gate] of [["pres", .08], ["air", .09]]) { const x = (M[k] ?? 0) - soft[k]; soft[k] += x * (x > 0 ? .1 : .2); if (x > gate && wait[k] <= 0) { wait[k] = .14; if (k === "pres") { walk += [-2, -1, 1, 2][floor(random() * 4)]; if (walk < low) walk += 3; if (walk > n - 1) walk -= 4; strike(by(walk), clamp(.35 + x * 1.5)) } else strike(by(n - 1 - random() * low), clamp(.3 + x)) } }
       if (release > .25 && was <= .25) { full = 3.2; for (const m of it.moons) strike(m, 1) } was = release; full -= dt
       for (const m of it.moons) { // on its way to full it hurries; then it stays a moment, wanes, goes dark and rests as a thin new crescent on the other side
-        if (m.goal !== null) { m.u += (m.goal - m.u) * (1 - exp(-dt * 13)); if (abs(m.goal - m.u) < .03) { m.u = 0; m.goal = null } } else if (full > 0) m.ring = .3; else if (m.ring > 0) m.ring -= dt; else { const end = TAU - 2.4; if (m.u < end) m.u = min(end, m.u + dt * (.9 + 1.3 * level) * (m.u > 2.3 && m.u < 3.9 ? 1.8 : 1)); }
+        if (m.goal !== null) { m.u += (m.goal - m.u) * (1 - exp(-dt * 13)); if (abs(m.goal - m.u) < .03) { m.u = 0; m.goal = null } } else if (full > 0) m.ring = .3; else if (m.ring > 0) m.ring -= dt; else { const end = TAU - 2.4; if (m.u < end) m.u = min(end, m.u + dt * (2 + 1.2 * level) * (m.u > 2.3 && m.u < 3.9 ? 1.8 : 1)); }
         m.hot *= 1 - dt * (full > 0 ? .5 : 1.7) }
       for (const a of it.arms) { a.push += (-a.tilt * 9 - a.push * 1.1) * dt; a.tilt = clamp(a.tilt + a.push * dt, -.42, .42); a.spin *= 1 - dt * .7; a.yaw += dt * (a.turn * (.6 + 1.6 * level + 3 * max(0, full) / 3.2) * (1 - .9 * still) + a.spin * (1 - still)) * (reduced ? .4 : 1) }
       write()

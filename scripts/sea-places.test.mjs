@@ -29,7 +29,7 @@ test("a globe that wears the night holds a day, and the other way round, and no 
 test("every arm of the mobile is held where it balances, nothing on it touches, and it fits where it hangs", () => {
   const outlines = new Set()
   for (const x of chances) { const it = moons.hang(x), {arms, moons: all} = it, weight = e => e.moon !== undefined ? all[e.moon].r ** 2 : weight(arms[e.arm].ends[0]) + weight(arms[e.arm].ends[1])
-    assert.ok(all.length >= 6 && all.length <= 16, all.length + " moons"); assert.equal(arms.length, all.length - 1); outlines.add(arms.map(a => a.ends.map(e => e.moon === undefined ? "a" : "m").join("")).join())
+    assert.ok(all.length >= 5 && all.length <= 16, all.length + " moons"); assert.equal(arms.length, all.length - 1); outlines.add(arms.map(a => a.ends.map(e => e.moon === undefined ? "a" : "m").join("")).join())
     for (const a of arms) { const [l, r] = a.ends.map(weight), hold = r / (l + r); assert.ok(Math.abs(a.hold - Math.min(.74, Math.max(.26, hold))) < 1e-9, "held at " + a.hold) } }
   assert.ok(outlines.size > 15, outlines.size + " outlines in 60")
   let hits = 0, pairs = 0, out = 0, seen = 0
