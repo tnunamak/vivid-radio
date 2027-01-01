@@ -1,8 +1,8 @@
 // The colossal being: a thin land wrapped round a night. It lies back asleep, and it is never seen whole:
 // a brow that goes up into cloud, a hand like a coast, and slopes of folded ground with a night and one small world inside.
 import {carving, FINGERS} from "./figure-form.js"
-import {breathAt, cellTable, clothCorners, clothVisibility, CLOTH, CLOTH_CORNERS, LOOK} from "./figure-cloth.js"
-import {body, dwell} from "./figure-place.js"
+import {cellTable, clothCorners, clothVisibility, CLOTH, CLOTH_CORNERS, LOOK} from "./figure-cloth.js"
+import {body, dwell, sleep, swell} from "./figure-place.js"
 import {geometryUpload} from "./gpu-upload.js"
 import {createCarving} from "./helper.js"
 
@@ -11,7 +11,7 @@ export const SIZE = 14 // metres in one unit: the face is 28 m from chin to crow
 export function create(ctx) {
   const {THREE, water, quality, camera} = ctx
   const strong = quality.name !== "phone", k = strong ? 1 : 1.5, root = new THREE.Group(); root.userData.figure = true; root.scale.setScalar(SIZE)
-  const own = {uSize: {value: SIZE}, uBreath: {value: 0}, uHeart1: {value: .5}, uOpen1: {value: 0}, uGift: {value: new THREE.Vector3()}, uGiftGlow: {value: .6}, uTo: {value: new THREE.Matrix3()}, uLift: {value: 0}, uFade: {value: 1}, uAside: {value: 0}, uRootI: {value: new THREE.Matrix4()}, uGrey: {value: 0}, uCells3: {value: cellTable(THREE)}}
+  const own = {uSize: {value: SIZE}, uBreath: {value: 0}, uHeart1: {value: .5}, uOpen1: {value: 0}, uGift: {value: new THREE.Vector3()}, uGiftGlow: {value: .6}, uTo: {value: new THREE.Matrix3()}, uLift: {value: 0}, uFade: {value: 1}, uAside: {value: 0}, uRootI: {value: new THREE.Matrix4()}, uGrey: {value: 0}, uRun: {value: 0}, uBloom: {value: new THREE.Vector2()}, uCells3: {value: cellTable(THREE)}}
   const material = (vertexShader, fragmentShader, more = {}) => new THREE.ShaderMaterial({uniforms: {...water.uniforms, ...own, uOwn: {value: null}, uRotOwn: {value: null}, uCut: {value: 0}}, vertexShader: water.glsl + CLOTH + vertexShader, fragmentShader: (strong ? "" : "#define PHONE\n") + water.glsl + LOOK + fragmentShader, ...more})
   const add = (g, m, parent = root) => { const o = new THREE.Mesh(g, m); o.frustumCulled = false; parent.add(o); return o }
 
@@ -162,27 +162,27 @@ void main(){ gl_FragColor=smallWorld(vP,vO,normalize(vR),normalize(vS),distance(
   const way = (id, seconds, eye, look) => { const at = ([a, b, c]) => (k, out) => { const j = 1 - k; return out.set(...a.map((q, i) => j * j * q + 2 * j * k * b[i] + k * k * c[i])).applyMatrix4(root.matrixWorld) }; return {id, seconds, eye: at(eye), look: at(look)} }
   // What tells anybody that this is somebody: the face and the open hand. at = where, to = the way it faces, in the world.
   const marks = () => { root.updateMatrixWorld(true); return [[headGroup, 0, -.35, .62], [handGroup, -.05, .3, .1]].map(([g, x, y, z]) => ({at: g.localToWorld(new THREE.Vector3(x, y, z)), to: new THREE.Vector3(0, 0, 1).transformDirection(g.matrixWorld)})) }
-  water.figure = {middle: home.middle, marks, settle(at) { pose(0); home.settle(at, 0, state.open); pose(0) }, radius: 3.45 * SIZE, get ready() { return own.uFade.value > .9 }, get shapes() { return [...form.head, ...form.palm].filter(g => g !== empty).length }, ways: [
+  water.figure = {middle: home.middle, marks, settle(at) { pose(0); home.settle(at, 0); pose(0) }, radius: 3.45 * SIZE, get ready() { return own.uFade.value > .9 }, get shapes() { return [...form.head, ...form.palm].filter(g => g !== empty).length }, ways: [
     way("coast", 24, [[4.1, -3.7, 1.35], [3.0, -2.9, 1.0], [1.75, -2.35, 1.15]], [[1.5, -1.7, .4], [1.0, -1.3, .45], [.1, -.35, .5]]), // low along the open hand, until what lies behind it is a cheek
     way("cliff", 22, [[1.05, -2.35, .85], [.85, -1.5, 1.05], [.75, -.35, 1.45]], [[.05, -.7, .45], [.08, -.3, .6], [.12, .15, .5]]), // from under the chin, up over the mouth, to the closed eyes
     way("out", 20, [[-.75, -2.7, -1.0], [-1.45, -2.4, -.45], [-1.0, -2.8, 1.35]], [[-1.55, -1.95, -.95], [-.8, -1.2, .4], [.1, -.4, .5]])]} // from the night inside, past the small world, up through the rent, to the face
-  const state = {open: .2, breath: 0, yaw: 0, nod: 0, glow: .4, held: 0, aside: 0, asidePace: 0}, v = new THREE.Vector3(), m4 = new THREE.Matrix4(), to = new THREE.Vector3(), lens = new THREE.Frustum(), ball = new THREE.Sphere(), rest = handGroup.position.clone(), curls = handMat.uniforms.uCurl.value
+  const sleeper = sleep({reduced: ctx.reduced}), state = {yaw: 0, nod: 0, glow: .4, aside: 0, asidePace: 0}, v = new THREE.Vector3(), m4 = new THREE.Matrix4(), to = new THREE.Vector3(), lens = new THREE.Frustum(), ball = new THREE.Sphere(), rest = handGroup.position.clone(), curls = handMat.uniforms.uCurl.value
   const pose = t => {
-    const b = state.breath; headGroup.rotation.set(-.05 + .035 * b + state.nod, .26 + state.yaw, -.12 + state.yaw * .15, "YXZ"); headGroup.position.set(0, -1.35, -.16 + .03 * b).add(v.set(0, 1.35, .2).applyEuler(headGroup.rotation))
-    const curl = .56 - .32 * state.open; curls[0] = curl * .80; curls[1] = curl * .95 + .02 * Math.sin(t * .17); curls[2] = curl * 1.1; curls[3] = curl * 1.3 + .03 * Math.sin(t * .13 + 1); curls[4] = curl * .45
-    const lift = .16 * state.open + .03 * b; own.uLift.value = lift; handGroup.position.copy(rest); handGroup.position.z += lift
+    const turn = state.yaw + sleeper.yaw; headGroup.rotation.set(Math.min(.12, Math.max(-.27, -.05 + sleeper.nod + state.nod)), .26 + turn, -.12 + turn * .15, "YXZ"); headGroup.position.set(0, -1.35, -.16 + .12 * sleeper.lift).add(v.set(0, 1.35, .2).applyEuler(headGroup.rotation))
+    sleeper.curls.forEach((c, i) => { curls[i] = c })
+    own.uLift.value = sleeper.hand; handGroup.position.copy(rest); handGroup.position.z += sleeper.hand + sleeper.lift * swell(rest.x, rest.y) // it lies on the ground and goes up and down with it
     heart.rotation.set(-.2, -t * .04, .1); heart.scale.setScalar(.40 + .015 * own.uHeart1.value)
     root.updateMatrixWorld(true); for (const [g, m] of [[headGroup, headMat], [handGroup, handMat]]) { const u = m.uniforms; u.uRotOwn.value.setFromMatrix4(m4.extractRotation(g.matrixWorld)); u.uOwn.value.copy(u.uRotOwn.value) }
     own.uRootI.value.copy(root.matrixWorld).invert(); own.uTo.value.setFromMatrix4(m4.extractRotation(root.matrixWorld))
-    own.uOpen1.value = state.open; own.uBreath.value = state.breath
+    own.uOpen1.value = sleeper.open; own.uBreath.value = sleeper.lift; own.uRun.value = sleeper.run; own.uBloom.value.set(sleeper.wave, sleeper.glow)
   }
   const opensHere = t => t < .4 && (water.stage?.id === home.id || water.opens === home.id) // also where the song turns to it only after some seconds: it is there from the first, behind us
   let primed = false
   ctx.expect?.(root, () => ctx.arrival(home.middle, 143))
   for (const o of [bowl, heart]) ctx.expect?.(o, () => ctx.arrival(home.middle, 40)) // what it holds shows only close by
   // How far a place, in its own units, is above the sheet, outside the rent and above the bowl's foot. Below 0 it is under, in and below: what is drawn, and what is asked for, both go by this.
-  const sides = p => { const near = Math.hypot(p.x + 1.55, p.y + 2, p.z) - 1.9; return {
-    sheet: Math.min(p.z - inside.height(p.x, p.y), near), foot: p.z + 1.6 - 1.3 * Math.min(1.2, Math.hypot(p.x, p.y + 1.2) / 3.45) ** 3, near } }
+  const ground = (x, y) => inside.height(x, y) + sleeper.lift * swell(x, y), sides = p => { const near = Math.hypot(p.x + 1.55, p.y + 2, p.z) - 1.9; return {
+    sheet: Math.min(p.z - ground(p.x, p.y), near), foot: p.z + 1.6 - 1.3 * Math.min(1.2, Math.hypot(p.x, p.y + 1.2) / 3.45) ** 3, near } }
   // Its other side is asked for by the lens, for only the lens sees it, and wherever it looks, for it can turn round at once: when it is some four
   // seconds from where that side shows, and no farther off than the figure can be seen. Most rides stay above.
   const eye = new THREE.Vector3(), shows = gap => {
@@ -197,13 +197,11 @@ void main(){ gl_FragColor=smallWorld(vP,vO,normalize(vR),normalize(vS),distance(
       const opens = opensHere(t); clock = t; ask(opens)
       beside?.wait(!coarse() && (water.stage?.id === home.id || water.opens === home.id || camera.position.distanceTo(home.middle) < 143) ? 150 : 480) // chosen or in sight with nothing to draw yet: less patience
       if (primed) primed = false; else if (!ready) do sculptSome(); while (opens && !coarse()) // a song that opens on it has it at once: the coarse carving in one go, the fine one follows
-      home.step(lead.position, t, state.open)
+      home.step(lead.position, t)
       const away = camera.position.distanceTo(home.middle), fade = root.userData.always ? 1 : 1 - THREE.MathUtils.smoothstep(away, 122, 143); shown += (((ready || shown > .9 && coarse()) && home.settled ? 1 : 0) - shown) * dt * .6; if (opens && home.settled) shown = 1
       own.uFade.value = fade * Math.min(1, shown * 1.02); root.visible = own.uFade.value > .004; 
-      // a release opens the hand, the palm rises, the world leaves it and hangs above, and the bowed face lifts; asleep the fingers close round the world like a nest
-      state.held = Math.max(m.release, state.held - dt * .07) // and it is held, long after the sound has gone
-      state.open += (Math.max(0, Math.min(1, .05 + .32 * life + 1.0 * state.held + .55 * m.after - .25 * m.gather)) - state.open) * dt * .28
-      state.breath = breathAt(t); state.glow += (.35 + .55 * life + .25 * m.level - state.glow) * dt
+      sleeper.step({t, dt, life, music: m, cues: water.cues}) // the breath, the heart, the fingers and the great gesture
+      state.glow += (.35 + .55 * life + .25 * m.level - state.glow) * dt
       own.uGiftGlow.value = 0; const late = water.pulse?.late ? water.pulse.late(lead.position.distanceTo(home.middle)) : 0, beat = water.pulse?.at ? water.pulse.at(late).mass : water.heart?.pulse || 0; own.uHeart1.value += (.30 + .70 * beat - own.uHeart1.value) * .25
       // one subject at a time: when another wonder is looked at it goes back into the weather, and for a smaller world half as far
       const s = water.stage, mine = s && (s.id === home.id || Math.hypot(s.x - home.middle.x, s.y - home.middle.y, s.z - home.middle.z) < 20), aside = !s || mine ? 0 : s.focus === "wonder" ? 1 : s.focus === "world" ? .45 : 0
@@ -211,7 +209,7 @@ void main(){ gl_FragColor=smallWorld(vP,vO,normalize(vR),normalize(vS),distance(
       if (!root.visible) return
       // it senses the lead behind its closed eyes: the head comes round, far slower than anything else alive
       to.copy(lead.position).applyMatrix4(own.uRootI.value); const d = to.length(), near = 1 - THREE.MathUtils.smoothstep(d, 5, 10), front = THREE.MathUtils.smoothstep(to.z / (d + .1), -.35, .35), k = near * front * (.35 + .65 * life)
-      const yaw = k * THREE.MathUtils.clamp(Math.atan2(to.x, Math.max(to.z, .5)) * .7, -.30, .30) + .05 * Math.sin(t * .09), nod = k * THREE.MathUtils.clamp(-Math.atan2(to.y, Math.hypot(to.x, to.z) + .5) * .35 - .06, -.22, .12)
+      const yaw = k * THREE.MathUtils.clamp(Math.atan2(to.x, Math.max(to.z, .5)) * .7, -.30, .30), nod = k * THREE.MathUtils.clamp(-Math.atan2(to.y, Math.hypot(to.x, to.z) + .5) * .35 - .06, -.22, .12)
       state.yaw += (yaw - state.yaw) * dt * .12; state.nod += (nod - state.nod) * dt * .12
       pose(t)
     },
@@ -238,7 +236,7 @@ void main(){ gl_FragColor=smallWorld(vP,vO,normalize(vR),normalize(vS),distance(
         else o.visible = forms.includes(o.geometry) && stands(o.geometry)
       }
       // the sheet has two sides, and only in the rent can one see both
-      v.copy(camera.position).applyMatrix4(own.uRootI.value); const at = sides(v), over = v.z > inside.height(v.x, v.y), near = at.near < 0, below = at.foot < 0
+      v.copy(camera.position).applyMatrix4(own.uRootI.value); const at = sides(v), over = v.z > ground(v.x, v.y), near = at.near < 0, below = at.foot < 0
       ;(over ? above : under).forEach((o, i) => { o.renderOrder = -50 + .01 * i }) // before the lead, whose glass and threads show what lies behind them
       const h = handGroup.position, wide = off(.1, -1.2, 0, 3.5); put(head, off(0, -.4, 0, 1.5), form.head, [28]); put(palm, off(h.x + .6, h.y - .4, h.z, 1.7), form.palm, [24])
       put(robe, over || near ? wide : -1, [robeGeo, robeFar, robeLast], [4, 45]); put(lining, !over || near ? wide : -1, [liningGeo, robeLast], [30])
