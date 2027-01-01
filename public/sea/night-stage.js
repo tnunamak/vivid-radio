@@ -17,7 +17,8 @@
 import {createDim, createHole} from "./night-stage-hole.js"
 import {createGuest} from "./night-stage-guest.js"
 import {createRiver} from "./night-stage-river.js"
-import {IN, OUT, STOP, WIDEN, clear, createPlace, createSwing} from "./night-place.js"
+import {IN, OUT, STOP, WIDEN, clear, createPlace} from "./night-place.js"
+import {createPair} from "./lens-pair.js"
 
 /** The worlds. Another one is one more line. tint: the light its opening gives far off, linear. heart: where in its picture (-1..1) its main thing stands, which is then in the middle of
  *  the small opening. light: what shines on the lead in there, if the world does not say so itself (`light` below). */
@@ -102,16 +103,16 @@ export function chooseCue(cues, ends, t, lead = WAY + BEFORE + PREPARE) {
 export function create(ctx) {
   if (!ON) return {object: new ctx.THREE.Group(), step() {}, draw() {}, dispose() {}}
   const {THREE, renderer, camera, water, post, quality, random, reduced, seed} = ctx, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z)
-  const hole = createHole(THREE, water), dim = createDim(THREE, renderer), object = new THREE.Group(), u = hole.u; const site = createPlace(THREE), swing = createSwing(THREE); object.add(hole.sheet, hole.plug, site.sheet); const river = createRiver({THREE, quality}); object.add(river.object)
+  const hole = createHole(THREE, water), dim = createDim(THREE, renderer), object = new THREE.Group(), u = hole.u; const site = createPlace(THREE), pair = createPair(THREE); object.add(hole.sheet, hole.plug, site.sheet); const river = createRiver({THREE, quality}); object.add(river.object)
   const some = reduced ? WORLDS.filter(w => !w.whirls) : WORLDS // whoever has asked for less motion is spared the worlds that turn over whole
   const phase = Math.floor(random() * EVERY), turn = Math.floor(random() * 997), way = reduced ? WAY + 6 : WAY
   const night = water.night = {state: "away", name: null, at: null, k: 0, guest: null, veil: 0 /* 1 as she comes home, 0 twelve seconds later: how much of the sea's large forms is still dark water */, bare: false /* for a measurement: the plain sea at this moment */, paid: 0, spared: 0 /* and the pixels of this picture drawn for the opening alone, and those of the sea left out behind it */,
     /** An opening is due within half a minute, or overdue: no other part that takes the whole picture is to begin now, for it would still have it then. */
     get soon() { return night.state === "away" && night.at !== null && !guest?.failed && t > night.at - 32 }}
-  const at = V(), along = V(0, 0, -1), a = V(), b = V(), c = V(), up = V(0, 1, 0), q = new THREE.Quaternion(), q2 = new THREE.Quaternion(), m4 = new THREE.Matrix4()
-  let songs = -1, cues = null, owed = false, cue = null, guest = null, count = 0, age = 0, hold = 0, show = 0, covered = false, all = 0, t = 0, gain = 1, radius = RADIUS, lent = null, scout = null, peak = 0, loud = 0, bend = null, scene = null, lead = null, busy = false, near = 0, parting = -1, told = null, over = 0, speed = 0, apartBy = 0, waking = false, veil = 0, won = false, slow = false, row = null, darkness = 0, sight = 20, rising = -1, room = -1, tries = 0, rare = false, place = null, blind = 0, ended = 0
+  const at = V(), along = V(0, 0, -1), a = V(), b = V(), c = V(), up = V(0, 1, 0), q = new THREE.Quaternion()
+  let songs = -1, cues = null, owed = false, cue = null, guest = null, count = 0, age = 0, hold = 0, show = 0, covered = false, all = 0, t = 0, gain = 1, radius = RADIUS, lent = null, scout = null, peak = 0, loud = 0, bend = null, scene = null, lead = null, busy = false, near = 0, parting = -1, told = null, over = 0, apartBy = 0, waking = false, veil = 0, won = false, slow = false, row = null, darkness = 0, sight = 20, rising = -1, room = -1, tries = 0, rare = false, place = null, blind = 0, ended = 0
   const stood = V() // where the lens of the last picture was. At the beginning of a step the camera stands where the sea's director wants it
-  const u_ = water.uniforms, gaze = V(0, 0, -1), berth = V(), say = state => { if (state !== "approach" && state !== "inside" && water.arc?.winner?.name === night.name) water.arc.claim(night.name, 0) /* it closes before its time: the moment is the sea's again */; night.state = state; age = 0; parting = -1; over = 0 }
+  const u_ = water.uniforms, gaze = pair.gaze, berth = V(), say = state => { if (state !== "approach" && state !== "inside" && water.arc?.winner?.name === night.name) water.arc.claim(night.name, 0) /* it closes before its time: the moment is the sea's again */; night.state = state; age = 0; parting = -1; over = 0 }
   const set0 = water.setMedium; const setMedium = water.setMedium = (...w) => { told = typeof w[0] === "number" ? w : null; return set0.apply(water, w) } // what the song asks for, before this part turns it
 
   // ---- the target that is seen through the opening
@@ -227,17 +228,13 @@ export function create(ctx) {
 
   // The lens on the way: behind the lead, she low in the picture and the opening above her, so both are always seen.
   function lens(dt, {position: P}) {
-    const want = night.state === "away" || night.state === "closing" || night.state === "stays" && age > OUT + 5 ? 0 : smooth(.3, reduced ? 9 : 6.5, night.state === "approach" ? age : 99) * (1 - clamp(water.free ?? 0)); hold += clamp(want - hold, -dt / 5, dt / 2); if (hold <= 0) return swing.free()
+    const want = night.state === "away" || night.state === "closing" || night.state === "stays" && age > OUT + 5 ? 0 : smooth(.3, reduced ? 9 : 6.5, night.state === "approach" ? age : 99) * (1 - clamp(water.free ?? 0)); hold += clamp(want - hold, -dt / 5, dt / 2); if (hold <= 0) return pair.free()
     const k = hold * hold * (3 - 2 * hold), tall = clamp((1 - camera.aspect) / .54), tan = Math.tan(camera.fov * Math.PI / 360), inside = night.state === "inside", ease = Math.min(1, dt * (reduced ? 1 : 2)); near += ((inside ? 1 : smooth(.45, 1, look.full)) - near) * ease
     const d = mix(8.5, 10.5, tall) + (apartBy += ((inside && parting < 0 ? 5 : 0) - apartBy) * Math.min(1, dt * .3)), sway = reduced ? 0 : .12 * Math.sin(t * .09)
     const hx = mix(-.06, 0, near), hy = mix(mix(.10, .24, tall), 0, near), lx = mix(.26, .14, tall) + sway, ly = mix(-.30, -.40, tall)
     if (inside || night.state === "stays") a.copy(along); else { a.subVectors(at, stood); if (place) a.y += 13 * smooth(25, 110, a.length()); /* far off the whole of it, near by its gate */ const far = a.length(); a.normalize(); if (place) { const least = -Math.sin(mix(1.2, LOOK, smooth(48, 24, far))); if (a.y < least) a.setY(0).setLength(Math.sqrt(1 - least * least)).setY(least) } }
     if (hold < .02) camera.getWorldDirection(gaze)
-    const off = gaze.angleTo(a), most = reduced ? .18 : .42; speed += (Math.min(most, off * 1.1) - speed) * Math.min(1, dt * 2); if (off > 1e-4) gaze.lerp(a, Math.min(1, speed * dt / off)).normalize() // it goes round like something with weight
-    b.crossVectors(gaze, up).normalize(); c.crossVectors(b, gaze)
-    a.copy(gaze).multiplyScalar(-d).addScaledVector(b, (hx - lx) * tan * camera.aspect * d).addScaledVector(c, (hy - ly) * tan * d) // from the lead to the lens
-    const far = a.length(); a.divideScalar(far); q.setFromRotationMatrix(m4.lookAt(c.set(0, 0, 0), gaze, up)); q.multiply(q2.setFromEuler(new THREE.Euler(-Math.atan(hy * tan), Math.atan(hx * tan * camera.aspect), 0, "YXZ")))
-    swing.move(camera, P, a, far, q, k)
+    pair.turn(dt, a, reduced ? .18 : .42); pair.take(camera, P, d, hx, hy, lx, ly, k)
   }
 
   // A world has one great moment. A real song breathes and lets go many times before it, and a world that heard all of that would be over when the moment comes.

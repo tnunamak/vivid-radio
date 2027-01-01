@@ -56,7 +56,7 @@ function tree(seed) {
     for (let i = 0; i < 11; i++) { const q = .16 + .84 * (i + .5 * r(f * 40 + i)) / 11, o = at(min(q, .985)), w = (i % 2 * 2 - 1) * (i === 10 ? .15 : 1), a = LEAN[f] + w * mix(.42, .95, r(f * 40 + i + 11)), l = mix(11, 19, r(f * 40 + i + 21)) * (1.15 - .5 * q), z = (r(f * 40 + i + 31) - .5) * 7, bend = (r(f * 40 + i + 41) - .5) * .9, tip = [o[0] + sin(a) * l, o[1] + cos(a) * l, z], mid = [o[0] + sin(a + bend) * l * .5, o[1] + cos(a + bend) * l * .5, z * .4], b = bone(min(q, .99)), twig = curve(o, mid, tip)
       s.limb({off, path: twig, r: k => mix(.74, .08, k) * (1.2 - .4 * q), n: 6, m: 4, bone: () => b, root: o, along: l})
       for (const e of [.3, .52, .74]) { const u = twig(e), y = a + (e < .6 ? -1 : 1) * w * .75, m = l * mix(.30, .5, r(f * 40 + i + e * 99)); s.limb({off, path: curve(u, [u[0] + sin(y) * m * .5, u[1] + cos(y) * m * .5 + .4, u[2]], [u[0] + sin(y + .25 * w) * m, u[1] + cos(y + .25 * w) * m, u[2]]), r: k => mix(.34, .06, k), n: 4, m: 3, bone: () => b, root: o, along: m}) } } }
-  return s.done({light: [5, 39, -14, 13], rises: [3, 20, -14, 12], size: 46})
+  return s.done({light: [5, 39, -14, 13], rises: [3, 20, -14, 12], size: 46, slim: .66})
 }
 function curve1(K) { return s => { const x = min(.9999, max(0, s)) * (K.length - 1), i = floor(x), f = x - i; return mix(K[i], K[i + 1], f * f * (3 - 2 * f)) } }
 

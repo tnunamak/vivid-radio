@@ -3,10 +3,11 @@
 // the director himself swims to it, stays and goes on. One at a time, and for most of a song none: a far goal that always stood there was worse than none.
 import {SHAPES, BONES, SHUT, WINGS, farForm} from "./far-form.js"
 import {farSkins} from "./far-skin.js"
+import {createPair} from "./lens-pair.js"
 
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), mix = (a, b, k) => a + (b - a) * k, smooth = (a, b, x) => { const k = clamp((x - a) / (b - a)); return k * k * (3 - 2 * k) }
 const part = (a, b) => { const x = Math.sin(a * 12.9898 + b * 78.233 + 1.7) * 43758.5453; return x - Math.floor(x) }
-export const FAR = 146, HOLD = 50, LEAST = 120, RISE = 5, ALONE = 48, FIRST = 9, TURNS = 84, ID = 7e11, DRIFT = 2.4, ASKED = 30, KEEP = 150, LOOKS = 122 // metres to where it stands, metres at which one stays before it, least distance at which it may appear; seconds to come out of the haze, without any after one has gone, before the first; metres from where it begins to change; metres a second; seconds it waits, unseen, for somebody to set out; metres it keeps from the jellyfish meanwhile; the director looks no further than 130 m for a wonder, so while it is further away he gets a point on the way to it
+export const FAR = 146, LEAST = 120, RISE = 5, ALONE = 48, FIRST = 9, TURNS = 30, CALL = 3.5, ID = 7e11, ASKED = 30, KEEP = 150, LOOKS = 122 // metres to where it stands, least distance at which it may appear; seconds to come out of the haze, without any after one has gone, before the first; metres before her berth where it begins to change; seconds the lens turns to where it will come, before it comes; seconds it waits, unseen, for somebody to set out; metres it keeps from the jellyfish meanwhile; the director looks no further than 130 m for a wonder, so while it is further away he gets a point on the way to it
 /** For films and tests. kind: which one; at: seconds of frame.t when it may come, whatever the song does. */
 export const TEST = {kind: null, at: null}
 const LOOK = { // the light, what answers it, and the dark
@@ -38,7 +39,7 @@ export function create(ctx) {
   const soon = () => water.night?.at != null && water.night.at > t && water.night.at - t < 80
   const alone = () => { if (water.stage && water.stage.wonder !== water.stage.id) water.stage.wonder = -1 } // from when it wishes to come until it goes nobody else is asked in
   const portal = P => water.portal?.state === "open" && Math.hypot(water.portal.x - P.x, water.portal.y - P.y, water.portal.z - P.z) < 75
-  const geometryOf = kind => made[kind] ??= (() => { const a = farForm(kind, seed % 997 + 3), g = new THREE.BufferGeometry(); for (const [name, n] of [["position", 3], ["normal", 3], ["go", 3], ["bone", 3], ["tag", 4]]) g.setAttribute(name, new THREE.BufferAttribute(a[name], n)); g.setIndex(new THREE.BufferAttribute(a.index, 1)); g.userData = {light: a.light, rises: a.rises, size: a.size, eye: !!a.eye, sway: a.sway, turns: a.turns}; return g })()
+  const geometryOf = kind => made[kind] ??= (() => { const a = farForm(kind, seed % 997 + 3), g = new THREE.BufferGeometry(); for (const [name, n] of [["position", 3], ["normal", 3], ["go", 3], ["bone", 3], ["tag", 4]]) g.setAttribute(name, new THREE.BufferAttribute(a[name], n)); g.setIndex(new THREE.BufferAttribute(a.index, 1)); g.userData = {light: a.light, rises: a.rises, size: a.size, slim: a.slim ?? 1 /* how much of that one really sees: a hand is no wider than that */, eye: !!a.eye, sway: a.sway, turns: a.turns}; return g })()
 
   // Where it stands: ahead, beside the lead, a little above the middle, on the line with the freest sight. One place is weighed in a step.
   const seek = frame => { const i = tries.length, P = frame.lead.position, C = camera.position, tan = Math.tan(camera.fov * Math.PI / 360), n = count * 50 + i; camera.getWorldDirection(to); right.setFromMatrixColumn(camera.matrixWorld, 0); up.setFromMatrixColumn(camera.matrixWorld, 1)
@@ -46,11 +47,13 @@ export function create(ctx) {
     to.addScaledVector(right, x).addScaledVector(up, y); to.y = clamp(to.y, -.20, .26); to.normalize(); const a = {x: C.x + to.x * FAR, y: C.y + to.y * FAR, z: C.z + to.z * FAR, score: 0}
     for (let s = 12; s < FAR + 30; s += 9) a.score += Math.max(0, 1 - (water.clear?.(C.x + to.x * s, C.y + to.y * s, C.z + to.z * s) ?? 60) / (3 + s * .10)) * (s > FAR - 45 ? 1.5 : 1)
     const off = Math.acos(clamp(v.copy(P).sub(C).normalize().dot(to), -1, 1)); a.score += 3 * smooth(.30, .08, off); const many = water.places?.(a.x, a.y, a.z, 90, spots) ?? 0; for (let k = 0; k < Math.min(many, spots.length); k++) { const o = spots[k], gap = Math.hypot(o.x - a.x, o.y - a.y, o.z - a.z) - o.radius; a.score += (o.kind === "wonder" ? 2 : o.radius > 15 ? 1.4 : .6) * smooth(42, 12, gap) }; tries.push(a) } // empty water round it
-  const upright = () => mix(.46, 1, smooth(.5, 1.5, camera.aspect)) // a picture held upright is narrow: there it is smaller, and one stays further from it
+  const upright = () => mix(.36, .5, smooth(.5, 1.5, camera.aspect)) // a picture held upright is narrow: there it is smaller
   const dress = (kind, g) => { const [a, b, c] = LOOK[kind]; own.uWarm.value.fromArray(a); own.uCool.value.fromArray(b); own.uNight.value.fromArray(c); own.uWide.value = g.userData.size; own.uTurned.value = own.uSeen.value = own.uIris.value = 0; }
+  // How far from it she stays: as near as it still stands whole in the picture, which the lens sees from behind her
+  const WHOLE = .62, BROAD = .96, BEHIND = [8.5, 11], tall = () => clamp((1 - camera.aspect) / .54), berth = size => size / (Math.tan(camera.fov * Math.PI / 360) * Math.min(WHOLE, BROAD * camera.aspect)) - mix(...BEHIND, tall())
   const stand = frame => { const best = tries.reduce((a, b) => a.score <= b.score ? a : b); tries = []; const metres = v.set(best.x, best.y, best.z).distanceTo(frame.lead.position); if (best.score > 4.6 + .6 * waited || metres < LEAST) { waited += 1; return } // no free line here: a little later
-    const kind = TEST.kind ?? round.next(), g = geometryOf(kind); it = {id: ID + count++, kind, g, age: 0, seen: 0, turned: 0, met: 0, left: 0, unseen: 0, leaving: false, shown: false, fly: 0}; at.set(best.x, best.y, best.z); body.geometry = g; object.rotation.set(0, Math.atan2(camera.position.x - at.x, camera.position.z - at.z), 0); it.scale = upright(); it.hold = HOLD + 24 * (1 - it.scale); object.scale.setScalar(it.scale); drift.set(0, 0, 0)
-    dress(kind, g); Object.assign(far, {id: it.id, kind, holds: true, seen: 0, turned: 0, metres}) }
+    const kind = TEST.kind ?? round.next(), g = geometryOf(kind); it = {id: ID + count++, kind, g, age: 0, seen: 0, turned: 0, met: 0, left: 0, unseen: 0, leaving: false, shown: false, called: 0, fly: 0}; at.set(best.x, best.y, best.z); body.geometry = g; object.rotation.set(0, Math.atan2(camera.position.x - at.x, camera.position.z - at.z), 0); it.scale = upright(); it.hold = berth(g.userData.size * g.userData.slim * it.scale); it.turns = it.hold + TURNS; object.scale.setScalar(it.scale); drift.set(0, 0, 0); line = 0
+    for (const g of water.kit?.guests ?? []) g.leave(); dress(kind, g); Object.assign(far, {id: it.id, kind, holds: true, seen: 0, turned: 0, metres}) }
   const gone = () => { body.geometry = blank; made[it.kind]?.dispose(); delete made[it.kind] /* the next is another one */; it = null; if (water.turn) water.turn.far = false; rested = waited = 0; Object.assign(far, {id: -1, kind: null, holds: false, seen: 0}); object.visible = false; own.uSeen.value = 0 }
 
   // The joints. k: 0 what it seemed, 1 what it is
@@ -70,13 +73,20 @@ export function create(ctx) {
       if (!it || it.leaving || elsewhere()) return m; const low = at.y - 46 * (1 - it.scale) /* on a tall picture one comes in below it, and it stands over her */, whole = Math.hypot(at.x - x, low - y, at.z - z), d = Math.min(whole, LOOKS), share = d / Math.max(whole, 1); if (d > reach) return m
       const o = {id: it.id, x: mix(x, at.x, share), y: mix(y, low, share), z: mix(z, at.z, share), radius: 16 * it.scale, kind: "wonder", seed: .5, focus: 1, hold: it.hold, comes: true}; let i = m++; for (; i > 0 && Math.hypot(out[i - 1].x - x, out[i - 1].y - y, out[i - 1].z - z) > d; i--) out[i] = out[i - 1]; out[i] = o; return m }
     water.clear = near = (x, y, z) => { const d = clear ? clear(x, y, z) : 60; return it && it.seen > .2 ? Math.min(d, Math.max(0, Math.hypot(x - at.x, (y - at.y) * .8, z - at.z) - 34 * object.scale.x)) : d } } // nobody goes through it
-  // First it is only an invitation: nothing is seen, the director turns to it and sets out, and it keeps its distance and finds its place in his picture. Then it comes out of the haze.
-  // Far off it follows the picture a little, as the moon does: never faster than DRIFT, so nobody sees it move, and it ends before it is near. Without this it hangs half outside a picture held upright
-  const drift = V(), steer = (dt, d, lead) => { const tan = Math.tan(camera.fov * Math.PI / 360), s = smooth(.5, 1.5, camera.aspect); far.side = far.rise = 9; v.copy(at).applyMatrix4(camera.matrixWorldInverse); right.setFromMatrixColumn(camera.matrixWorld, 0); right.y = 0; right.normalize(); to.set(0, 0, 0)
-    if (v.z < -20) { const wide = -v.z * tan * camera.aspect, high = -v.z * tan, x = v.x / wide, y = v.y / high, a = mix(.22, .5, s); far.side = x; far.rise = y; const look = it.shown ? 0 : .5 * Math.sin(it.age * .9) /* until the way to it is free */; to.copy(right).multiplyScalar((clamp(x + look, -a, a) - x) * wide * .25); to.y = (clamp(y, mix(.22, 0, s), .48) - y) * high * .25; to.clampLength(0, it.shown ? DRIFT * mix(.4, 1, smooth(TURNS - 14, TURNS + 16, d)) : 16) }
-    if (it.shown) for (const l of [30, 12]) if (to.lengthSq() > .01 && clear) { const n = l / to.length(), room = clear(at.x + to.x * n, at.y + to.y * n, at.z + to.z * n); if (room < 24 && room < clear(at.x, at.y, at.z)) { to.set(0, 0, 0); break } } // not into a world
-    drift.lerp(to, Math.min(1, dt / (it.shown ? 2.5 : 1))); at.addScaledVector(drift, dt); if (!it.shown) { const off = at.distanceTo(lead.position); at.addScaledVector(v.copy(at).sub(lead.position).normalize(), clamp(KEEP - off, -24 * dt, 24 * dt)) } }
-  const open = () => { if (!clear) return true; if (clear(at.x, at.y, at.z) < 4) return false; let shut = 0; const C = camera.position; for (let k = 2; k < 26; k++) if (clear(mix(C.x, at.x, k / 28), mix(C.y, at.y, k / 28), mix(C.z, at.z, k / 28)) < 3) shut++; return shut < 2 } // empty water there, and nothing much on the line to it
+  // First it is only an invitation: nothing is seen, the director turns to it and sets out, and it keeps its distance and finds its place in his picture. Then the lens turns there, and it comes out of the haze.
+  const drift = V(), steer = (dt, lead) => { const tan = Math.tan(camera.fov * Math.PI / 360), s = smooth(.5, 1.5, camera.aspect); far.side = far.rise = 9; v.copy(at).applyMatrix4(camera.matrixWorldInverse); right.setFromMatrixColumn(camera.matrixWorld, 0); right.y = 0; right.normalize(); to.set(0, 0, 0)
+    if (v.z < -20) { const wide = -v.z * tan * camera.aspect, high = -v.z * tan, x = v.x / wide, y = v.y / high, a = mix(.22, .5, s); far.side = x; far.rise = y; const look = .5 * Math.sin(it.age * .9) /* until the way to it is free */; to.copy(right).multiplyScalar((clamp(x + look, -a, a) - x) * wide * .25); to.y = (clamp(y, mix(.22, 0, s), .48) - y) * high * .25; to.clampLength(0, 16) }
+    drift.lerp(to, Math.min(1, dt)); at.addScaledVector(drift, dt); const off = at.distanceTo(lead.position); at.addScaledVector(v.copy(at).sub(lead.position).normalize(), clamp(KEEP - off, -24 * dt, 24 * dt)) }
+  // Empty water there, and the way to its middle and to its four edges free. One line is looked along in a step; `line` counts those that were free one after the other
+  let line = 0; const LINES = [[0, 0], [-.7, 0], [.7, 0], [0, .6], [0, -.4]], look = () => { if (!clear) return LINES.length; const C = camera.position, [x, y] = LINES[line % LINES.length], r = it.g.userData.size * it.scale, yaw = object.rotation.y, X = at.x + x * r * Math.cos(yaw), Y = at.y + y * r, Z = at.z - x * r * Math.sin(yaw); let shut = clear(at.x, at.y, at.z) < 4 ? 9 : 0
+    for (let k = 2; k < 26 && shut < 2; k++) if (clear(mix(C.x, X, k / 28), mix(C.y, Y, k / 28), mix(C.z, Z, k / 28)) < 2) shut++; return line = shut < 2 ? line + 1 : 0 }
+  const open = () => look() >= LINES.length
+  // The lens of the whole way: she low in the picture, it whole above her, from before it comes until it goes. So nothing else of the ride can cut it off or turn away from it
+  const pair = createPair(THREE), middle = V(), stood = V(); let borrowed = 0
+  const borrow = (dt, P) => { const want = it?.called && !elsewhere() && (!it.leaving || it.seen > .4 && !taken()) /* it is looked after until it is almost gone */ ? 1 - clamp(water.free ?? 0) : 0; borrowed = clamp(borrowed + clamp(want - borrowed, -dt / 6, dt / (reduced ? 8 : 5))); if (borrowed <= 0) return pair.free()
+    const k = smooth(0, 1, borrowed), T = tall(); if (it) middle.copy(at).y += .5 * it.g.userData.light[1] * it.scale
+    if (borrowed < .02) { camera.getWorldDirection(pair.gaze); stood.copy(camera.position) } pair.turn(dt, to.copy(middle).sub(stood).normalize(), reduced ? .15 : .35)
+    pair.take(camera, P, mix(...BEHIND, T), mix(.05, 0, T), mix(.16, .22, T), mix(.24, .10, T), mix(-.50, -.52, T), k); stood.copy(camera.position) }
   const visited = () => water.stage?.id === it?.id
 
   const set = ({dt, lead}) => { const k = smooth(0, 1, it.turned)
@@ -84,27 +94,26 @@ export function create(ctx) {
       const shut = eye ? smooth(5, 7.2, it.stood ?? 0) * smooth(11.5, 8, it.stood ?? 0) : 0; own.uTurned.value = k * (1 - .40 * shut); /* one slow blink */ own.uSeen.value = smooth(0, 1, it.seen); own.uIris.value = eye ? smooth(.10, .55, k) : 0; own.uBeat.value = calm
       // It gives way to the jellyfish: while she swims before the light, the light is less
       v.copy(v).sub(camera.position).normalize(); to.copy(lead.position).sub(camera.position).normalize(); const off = Math.acos(clamp(v.dot(to), -1, 1)), behind = smooth(.30, .08, off); own.uDim.value += ((1 - .55 * behind) - own.uDim.value) * Math.min(1, dt / .8) }
-  object.userData.show = (kind, k, x, y, z) => { const g = geometryOf(kind); it = {id: ID, kind, g, age: 0, seen: 1, turned: k, met: 0, left: 0, unseen: 0, leaving: false, fly: 0, scale: 1, hold: HOLD, still: true}; at.set(x, y, z); body.geometry = g; dress(kind, g); object.rotation.set(0, 0, 0); set(ctx.frame ?? {dt: 1, lead: {position: v.clone().copy(camera.position).add(up.set(0, -3, -9))}}) } // for contact sheets: it stands there and does not change
+  object.userData.show = (kind, k, x, y, z) => { const g = geometryOf(kind); it = {id: ID, kind, g, age: 0, seen: 1, turned: k, met: 0, left: 0, unseen: 0, leaving: false, fly: 0, scale: 1, hold: 50, still: true}; at.set(x, y, z); body.geometry = g; dress(kind, g); object.rotation.set(0, 0, 0); set(ctx.frame ?? {dt: 1, lead: {position: v.clone().copy(camera.position).add(up.set(0, -3, -9))}}) } // for contact sheets: it stands there and does not change
   return {
     object,
     step(frame) {
-      const {dt, music, lead} = frame; t = frame.t; if (!mine) offer(); { const id = water.stage?.id ?? -1; free = typeof id === "string" ? id === "song" ? free + dt : 0 : id >= 2e11 ? 0 : free + dt } // since when nobody visits a wonder: the director takes a rest of 12 s between two
+      const {dt, music, lead} = frame; t = frame.t; if (!mine) offer(); if (!it?.still) borrow(dt, lead.position); { const id = water.stage?.id ?? -1; free = typeof id === "string" ? id === "song" ? free + dt : 0 : id >= 2e11 ? 0 : free + dt } // since when nobody visits a wonder: the director takes a rest of 12 s between two
       calm += ((water.heart?.pulse ?? music.hitKick ?? 0) - calm) * Math.min(1, dt * 3)
       if (!it) { const asked = TEST.at !== null, no = asked ? t > TEST.at && !count ? "" : "test" : rested < (count ? ALONE : FIRST) ? "rest" : soon() ? "night soon" : fits(water.cues, water.ends, t, water.dive?.next) ? "" : "time"; rested += dt; far.holds = !no; if (far.holds) alone()
-        far.why = no || taken() || (free < 9 ? "wonder" : portal(lead.position) ? "portal" : ready && ready() === false ? "making" : "seek")
+        far.why = no || taken() || (free < 9 ? "wonder" : water.kit?.guests?.some(g => g.met === null) ? "guest" /* let it be seen first */ : portal(lead.position) ? "portal" : ready && ready() === false ? "making" : "seek")
         if (far.why !== "seek") { tries = []; return } if (tries.length < 60) seek(frame); else stand(frame); return }
       if (it.still) { set(frame); return }
       if (water.turn) water.turn.far = !it.leaving; if (!it.leaving) alone()
       it.age += dt; const d = at.distanceTo(lead.position); camera.updateMatrixWorld(); lens.setFromProjectionMatrix(sight.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); ball.center.copy(at); ball.radius = it.g.userData.size * .8 * it.scale
       const inLens = lens.intersectsSphere(ball); ball.center.set(own.uLamp.value.x, own.uLamp.value.y, own.uLamp.value.z); ball.radius = 3 * own.uWide.value; it.away = !lens.intersectsSphere(ball) /* its light reaches three times as far as it does (far-skin.js): taken away sooner, the sky would jump */; it.unseen = inLens ? 0 : it.unseen + dt; if (visited()) { it.met += dt; it.left = 0 } else if (it.met > 3) it.left += dt
-      if (!it.shown) { steer(dt, d, lead); far.metres = d; Object.assign(far, {x: at.x, y: at.y, z: at.z}); if (it.age > ASKED || it.left > 2 || taken() || !fits(water.cues, water.ends, t, water.dive?.next, 50)) { waited = 1; const again = ALONE - 14; gone(); rested = again; return }
-        if (!(visited() && it.met > 1 && d > LEAST && Math.abs(far.side) < .7 && far.rise > -.1 && far.rise < .8 && open())) { set(frame); return } it.shown = true; it.age = it.unseen = 0; round.saw(it.kind) }
+      if (!it.shown) { if (!it.called) steer(dt, lead); far.metres = d; Object.assign(far, {x: at.x, y: at.y, z: at.z}); if (it.age > ASKED || it.left > 2 || taken() || !fits(water.cues, water.ends, t, water.dive?.next, 50)) { waited = 1; const again = ALONE - 14; gone(); rested = again; return }
+        if (it.called ? (it.called += dt) < CALL : !(visited() && it.met > 1 && d > LEAST && Math.abs(far.side) < .7 && far.rise > -.1 && far.rise < .8 && open() && (it.called = dt))) { set(frame); return } it.shown = true; it.age = it.unseen = 0; round.saw(it.kind) }
       if (!it.leaving && (it.left > 5 || taken() || it.unseen > 16 && !visited() || it.turned >= 1 && it.stood > 16)) it.leaving = true
       it.seen = clamp(it.seen + (it.leaving ? -dt / (it.kind === "peak" && it.turned > .8 ? 11 : 7) : dt / RISE)); if (it.leaving && (it.seen <= 0 || it.away)) return gone()
       // It changes when somebody is near, as slowly as something so large has to, and never back.
-      if (it.turned > 0 || inLens && (visited() ? d < TURNS : d < TURNS * .8)) it.turned = clamp(it.turned + dt / (reduced ? 16 : 11)); if (it.turned >= 1) it.stood = (it.stood ?? 0) + dt
+      if (it.turned > 0 || inLens && (visited() ? d < it.turns : d < it.turns * .8)) it.turned = clamp(it.turned + dt / (reduced ? 16 : 11)); if (it.turned >= 1) it.stood = (it.stood ?? 0) + dt
       const k = smooth(0, 1, it.turned); if (it.kind === "peak" && (it.leaving || it.stood > 9)) { it.fly = clamp(it.fly + dt / 4); at.y += dt * 5.5 * it.fly * it.fly } // and the moth goes on its way
-      if (!it.leaving) steer(dt, d, lead)
       // It keeps its face to whoever comes, more slowly than one can see
       const yaw = Math.atan2(camera.position.x - at.x, camera.position.z - at.z), by = Math.atan2(Math.sin(yaw - object.rotation.y), Math.cos(yaw - object.rotation.y)); object.rotation.y += clamp(by * .5, -.08, .08) * dt
       set(frame)
