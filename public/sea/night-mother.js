@@ -36,7 +36,7 @@ export function create({THREE, renderer, quality, random, width, height}) {
   motes.setAttribute("position", new THREE.BufferAttribute(zero, 3)); motes.setAttribute("what", new THREE.BufferAttribute(moteAt, 4)); add(motes, D.MOTE_VERT, D.MOTE_FRAG, 7, {}, THREE.Points)
 
   // Where the eye ends: below her and a little to the side, so far that she is whole in the picture. The arms are laid for that eye: down both edges, the middle left free.
-  const last = new THREE.PerspectiveCamera(), C0 = V3(0, -.44, .26), C1 = V3(0, -2.3, .10), C2 = V3(), p = V3(), q = V3(); let wide = 1
+  const last = new THREE.PerspectiveCamera(), C0 = V3(0, -.44, .26), C2 = V3(), p = V3(), q = V3(); let wide = 1
   // sideways and down in the picture (-1..1), how far from the eye, width, 1 = one of the far ones
   const ENDS = [[-.90, -1.3, 1.9, .17, 0], [1.00, -1.35, 1.7, .15, 0], [-.80, -1.0, 3.5, .25, .1], [.66, -1.2, 3.9, .25, .15], [-1.5, -.35, 2.9, .24, .1], [1.55, -.15, 3.2, .22, .1], [-.50, -.75, 7.2, .26, .8], [.36, -.62, 8.0, .28, .9]]
   const aim = (camera, target, high) => { const dy = target.y - camera.position.y, dz = camera.position.z - target.z; camera.rotation.set(Math.atan2(dy, dz) - Math.atan(high * Math.tan(camera.fov * Math.PI / 360)), 0, 0) }
@@ -56,7 +56,7 @@ export function create({THREE, renderer, quality, random, width, height}) {
     step({dt, age, music: m}) {
       if (m.release > .05 && wasRelease <= .05) { since = 0; home = 0; strokeAge = 9; strokeWait = 0 } wasRelease = m.release
       if (since >= 0) { since += dt; if (since > 4) { const back = 1 - ease(.02, .8, m.after); home += Math.max(0, Math.min(back - home, dt / 4.5)); if (home > .995 && m.after < .01) since = -1 } }
-      const out = since < 0 ? 0 : 1 - soft(0, 1, home), fall = since < 0 ? 0 : soft(.0, 2.55, since + .12) * out, alive = since < 0 ? 0 : ease(.05, 1.5, since) * (1 - ease(.15, .85, home)), pour = since < 0 ? 0 : soft(.15, 2.9, since) * (1 - soft(0, .9, home))
+      const out = since < 0 ? 0 : 1 - soft(0, 1, home), way = since < 0 ? 0 : sat((since + .1) / 2.9) * out, fall = soft(0, 1, way), alive = since < 0 ? 0 : ease(.05, 1.5, since) * (1 - ease(.15, .85, home)), pour = since < 0 ? 0 : soft(.15, 2.9, since) * (1 - soft(0, .9, home))
 
       // her beat: the stroke is quick, the glide long
       strokeAge += dt; strokeWait += dt; heartAge += dt; const kick = m.hitKick > .5 && wasKick <= .5; wasKick = m.hitKick
@@ -77,10 +77,10 @@ export function create({THREE, renderer, quality, random, width, height}) {
       u.uHeart.value = heartAge * .55; u.uHeartGlow.value = .8 * ease(0, .5, heartAge) * (1 - ease(1.2, 2.3, heartAge)) * (since < 0 ? 1 : 0); u.uRing.value = .05 + strokeAge * .30; u.uRingGlow.value = ease(.1, .6, strokeAge) * (1 - ease(1.8, 3.2, strokeAge))
       u.uCall.value = 6 + wave * 20; u.uCallGlow.value = 1 - ease(3, 5, wave)
 
-      // the eye: first straight down out of her, then out to the side; the rosette keeps its place in the picture all the while
-      const k = fall, sway = alive * .22 * Math.sin(age * .11), n = 1 - k; C0.y = profile.rim + .09 + .20 * drawn; C0.z = .28 * Math.min(1, profile.rimRadius); p.copy(C0).multiplyScalar(n * n).addScaledVector(C1, 2 * n * k).addScaledVector(C2, k * k)
+      // the eye: straight down out of her, until she hangs over us as a whole flower; then in one arc round to her side. The rosette keeps its place in the picture all the while
+      const k = fall, sway = alive * .22 * Math.sin(age * .11), n = 1 - k; C0.y = profile.rim + .09 + .20 * drawn; C0.z = .28 * Math.min(1, profile.rimRadius); const from = Math.hypot(C0.y, C0.z), to = C2.length(), D = from * (to / from) ** soft(0, .82, way), under = mix(mix(Math.atan2(-C0.y, C0.z), 1.50, soft(0, .22, way)), ELEVATION, soft(.24, 1, way)); p.set(0, -D * Math.sin(under), D * Math.cos(under))
       const late = since > 0 ? ease(2, 14, since) * out : 0; p.z -= .22 * late; p.x += sway * k; p.y -= .10 * stroke * k + .05 * late; p.x += .03 * Math.sin(age * .09) * n; eye.position.copy(p)
-      eye.fov = mix(NEAR_FOV, FAR_FOV, ease(.1, 1, k)); eye.aspect = width / Math.max(1, height); eye.updateProjectionMatrix(); q.set(0, mix(profile.crown, 0, k), 0); aim(eye, q, mix(.30 + .14 * soft(0, 1, drawn), .46, k)); eye.rotation.y = Math.atan2(p.x, p.z + 1e-3) * k * .9; eye.rotation.z = .10 * Math.sin(age * .05) * n - .06 * k * Math.sin(age * .13 + 1)
+      eye.fov = mix(NEAR_FOV, FAR_FOV, ease(.25, 1, way)); eye.aspect = width / Math.max(1, height); eye.updateProjectionMatrix(); q.set(0, mix(profile.crown, 0, k), 0); aim(eye, q, mix(.30 + .14 * soft(0, 1, drawn), .46, k)); eye.rotation.y = Math.atan2(p.x, p.z + 1e-3) * k * .9; eye.rotation.z = .10 * Math.sin(age * .05) * n - .06 * k * Math.sin(age * .13 + 1)
       eye.updateMatrixWorld(); u.uEye.value.copy(p); u.uPixel.value = Math.tan(eye.fov * Math.PI / 360) * 2 / height; q.set(0, 0, 0).project(eye); u.uAt.value.set(q.x * .5 + .5, q.y * .5 + .5)
       kin.visible = front.visible = alive > .04; arms.visible = pour > .002
     },
