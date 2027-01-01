@@ -2,11 +2,11 @@
 // in the law of the dome: u runs across the cell (-1..1, sharp ridges at both ends), q from its hidden foot (0) to its pointed lip (1).
 export const TIERS = 15
 const TONE = `
-const vec3 LAPIS=vec3(.014,.046,.165), TURQ=vec3(.020,.30,.32), GOLD=vec3(.95,.54,.16), CREAM=vec3(.60,.52,.40);
+const vec3 LAPIS=vec3(.014,.046,.165), TURQ=vec3(.020,.30,.32), GOLD=vec3(.95,.54,.16), CREAM=vec3(.66,.53,.35);
 uniform vec3 uEye; uniform vec4 uPlace; uniform float uDim,uMist,uCrown,uWarm,uKey;
 // air between us and a far wall: blue below, pale gold toward the crown
 vec3 mist(vec3 c,vec3 p,float more){ vec3 d=p-uEye; float l=length(d)/uPlace.w, up=d.y/max(.001,length(d));
- float k=(1.-exp(-l*.055*more))*uMist; vec3 air=mix(vec3(.026,.062,.16),vec3(.090,.125,.19),smoothstep(.5,.93,up)); air=mix(air,vec3(.42,.31,.18),smoothstep(.93,1.,up)); return mix(c,air,k); }
+ float k=(1.-exp(-l*.055*more))*uMist; vec3 air=mix(vec3(.026,.062,.16),vec3(.090,.125,.19),smoothstep(.5,.93,up)); air=mix(air,vec3(.40,.30,.18),smoothstep(.972,1.,up)); return mix(c,air,k); }
 `
 export const CELL_VERT = `
 attribute vec4 iA,iB,iC; attribute vec2 cell;
@@ -20,7 +20,7 @@ vec3 sheet(float u,float q,out float hollow){
  vec2 p=iB.xy+iB.zw*vec2(back,rise), n=normalize(vec2(iB.w,-iB.z));
  float bowl=iA.w<.5?1.-pow(au,2.3):iA.w<1.5?1.-pow(au,1.15):iA.w<2.5?(1.-pow(au,2.))*(.90+.10*cos(au*15.7)):(1.-au)*.6;
  hollow=bowl*pow(max(0.,1.-pow(q,2.4)),.55);
- p+=n*iC.y*(hollow+1.15*(1.-q)*(1.-q)*(1.-crown));
+ p+=n*iC.y*(hollow+1.75*(1.-smoothstep(.14,.66,q))*(1.-crown));
  float tip=pow(au,6.)*pow(q,5.)*iC.z*(1.-crown); p-=n*tip; p.y-=tip*.5;
  float a=u*iA.y; return vec3(p.x*sin(a),p.x*cos(a),p.y); }
 void main(){
@@ -32,7 +32,7 @@ void main(){
  vec3 w=vec3(p.x*c+p.y*sn,p.z,p.y*c-p.x*sn); vN=vec3(n.x*c+n.y*sn,n.z,n.y*c-n.x*sn);
  vH=w; vP=w*uPlace.w+uPlace.xyz; vC=cell; vHollow=h0; vS=vec4(iB.x*iA.y,length(iB.zw),iA.w,iC.w);
  // the lamp wakes the hollows it passes: quickly in front, slowly behind
- float d=atan(sin(az-uLamp.x),cos(az-uLamp.x))*uLamp.y, near=d>0.?exp(-d*d*26.):exp(-d*d*3.4);
+ float d=atan(sin(az-uLamp.x),cos(az-uLamp.x))*uLamp.y, near=d>0.?exp(-d*d*26.):exp(-d*d*1.9);
  vWarm=near*iC.x*uLamp.z; vLine=iA.z;
  gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.);
 }`
@@ -49,12 +49,12 @@ void main(){
  // what the sheet is glazed with
  float deep=smoothstep(.10,.80,vHollow);
  vec3 inside=mix(LAPIS*1.25,TURQ,deep*(type>.5&&type<1.5?.45:1.)); 
- vec3 glaze=mix(inside,mix(CREAM,TURQ*1.1,deep*.38),cream*.85);
+ vec3 glaze=mix(inside,mix(CREAM,LAPIS*1.6,deep*.45),cream*.9);
  // stars and stems, only where they are wide enough to be seen
  vec2 g=vec2(vC.x*W,vC.y*L)*3.4, c=abs(fract(g)-.5); float star8=min(max(c.x,c.y),(c.x+c.y)*.7071);
  float gp=px*3.4, lace=line(star8-.27,.014,gp)+.7*line(star8-.13,.010,gp)+.8*line(min(c.x,c.y),.010,gp)*step(.27,star8);
  lace*=(1.-smoothstep(.08,.28,gp))*smoothstep(.05,.16,min(side,lip));
- glaze=mix(glaze,mix(GOLD*.55,LAPIS*1.5,cream),min(1.,lace)*.34);
+ glaze=mix(glaze,mix(GOLD*.55,LAPIS*1.5,cream),min(1.,lace)*mix(.26,.42,cream));
  float band=.032+.012*crown, gold=1.-smoothstep(band,band+px*1.1,min(side,lip)); gold*=min(1.,band*2./max(px,1e-4)*.55+.35);
  float inner=line(min(side,lip)-band*2.6,.006,px)*.5*(1.-smoothstep(.03,.08,px)); gold=max(gold,inner);
  // crown: eight long kites make one star
@@ -69,7 +69,9 @@ void main(){
  float spec=pow(max(0.,dot(reflect(-V,N),normalize(vec3(-.55,-.72,.42)))),26.); col+=vec3(.7,.85,1.)*spec*.05*uKey*shade*uDim*mix(.25,1.,low)*(1.-gold*.3);
  col+=GOLD*gold*(.035+.9*uGold*exp(-pow((vLine-uWave)*.45,2.)))*mix(.3,1.,low)*uDim;
  col+=mix(vec3(1.25,.50,.13),vec3(1.5,.86,.36),deep)*vWarm*(.10+.62*deep*(.35+.65*vC.y)+.35*gold);
- col+=mix(CREAM,GOLD,.3)*star*(.10+.9*uCrown)*uWarm*(.55+.45*vC.y);
+ col+=vec3(.86,.60,.27)*star*(.10+.8*uCrown)*uWarm*(.30+1.1*vC.y*vC.y)*(1.-.5*gold);
+ col*=mix(.30,1.,smoothstep(.6,4.6,vH.y));
+ if(!gl_FrontFacing) col=mix(col*.5,col,gold);
  gl_FragColor=vec4(mist(col,vP,1.),1.);
 }`
 // The gallery, and the plain drum under the cells
@@ -77,9 +79,9 @@ export const RING_VERT = `uniform vec4 uPlace; varying vec3 vP,vH,vN; varying ve
 export const RING_FRAG = `varying vec3 vP,vH,vN; varying vec2 vUv; uniform vec4 uLamp; uniform float uGold;
 ${TONE}
 void main(){ vec3 N=normalize(vN); if(dot(N,uEye-vP)<0.) N=-N; float key=max(0.,dot(N,normalize(vec3(-.80,-.42,.36)))), a=atan(vH.x,vH.z), d=atan(sin(a-uLamp.x),cos(a-uLamp.x))*uLamp.y; vec3 col;
- if(vH.y<4.){ float n=abs(fract(a*16./6.28318)-.5)*2., h=(vH.y+14.)/13., arc=smoothstep(.0,.05,(.82-n)-.5*max(0.,h-.55)/.45); float rim=exp(-abs((.82-n)-.5*max(0.,h-.55)/.45)*40.); col=mix(LAPIS,TURQ*.5,arc*.6)*(.10+.3*key)*uDim+GOLD*rim*.03*uDim; }
- else { float b=abs(fract(a*96./6.28318)-.5)*2., rail=step(.58,vUv.y)+step(vUv.y,.07), holes=(1.-rail)*smoothstep(.55,.75,b);
-  col=mix(mix(LAPIS,CREAM,.16)*(1.-.5*holes),GOLD*.8,rail)*(.07+.5*key*uKey+.20*uCrown)*uDim; col+=GOLD*rail*(.05+.6*uGold)*uDim; col+=vec3(1.5,.66,.2)*exp(-d*d*9.)*(.10+.40*rail)*uLamp.z; }
+ if(vH.y<4.){ float n=abs(fract(a*16./6.28318)-.5)*2., down=smoothstep(-7.,1.4,vH.y), px=fwidth(n); col=mix(LAPIS*.8,TURQ*.55,smoothstep(.1,.9,n)*.8)*(.05+.10*(1.-n)+.16*key)*down*uDim+GOLD*(1.-smoothstep(.0,.03+px,1.-n))*.05*down*uDim; gl_FragColor=vec4(mist(col,vP,1.)*mix(.25,1.,down),1.); return; }
+ else { float b=abs(fract(a*64./6.28318)-.5)*2., rail=step(.58,vUv.y)+step(vUv.y,.07), t=vUv.y/.58, holes=(1.-rail)*(1.-smoothstep(-.06,.06,(1.-b)*.55+t*t*.62-.56));
+  col=mix(mix(mix(LAPIS,TURQ,.5)*1.3,LAPIS*.35,holes),GOLD*.8,rail)*(.07+.5*key*uKey+.20*uCrown)*uDim; col+=GOLD*rail*(.05+.6*uGold)*uDim; col+=vec3(1.5,.66,.2)*exp(-d*d*9.)*(.10+.40*rail)*uLamp.z; }
  gl_FragColor=vec4(mist(col,vP,1.),1.); }`
 // Behind everything: the next dome but one, only air and a few rings of arches
 export const SKY_VERT = `varying vec3 vD; void main(){ vD=position; vec4 p=projectionMatrix*vec4(mat3(viewMatrix)*position,1.); gl_Position=p.xyww; }`
@@ -92,7 +94,7 @@ void main(){ vec3 d=normalize(vD); float r=acos(clamp(d.y,-1.,1.)), a=atan(d.x,d
 export const STAR_VERT = `uniform vec3 uAt; uniform float uSize; varying vec2 v; void main(){ v=position.xy; vec4 c=viewMatrix*vec4(uAt,1.); c.xy+=position.xy*uSize; gl_Position=projectionMatrix*c; }`
 export const STAR_FRAG = `varying vec2 v; uniform float uFlash,uGlow,uSpin; void main(){ float r=length(v), a=atan(v.y,v.x)+uSpin, e=max(0.,1.-r); e*=e;
  float ray=pow(abs(cos(a*4.)),mix(6.,90.,min(1.,r*1.6)))*exp(-r*4.2)+.45*pow(abs(sin(a*4.)),140.)*exp(-r*7.);
- vec3 c=vec3(1.,.72,.38)*ray*1.5*uFlash+vec3(1.,.86,.62)*exp(-r*r*90.)*2.2*uFlash+vec3(.62,.46,.26)*exp(-r*r*7.)*uGlow; gl_FragColor=vec4(c*e,0.); }`
+ vec3 c=vec3(1.,.74,.42)*ray*2.1*uFlash+vec3(1.,.88,.66)*exp(-r*r*260.)*2.6*uFlash+vec3(.55,.42,.25)*exp(-r*5.5)*uGlow; gl_FragColor=vec4(c*e,0.); }`
 // A small person with a lamp, seen from behind and below
 export const MAN_VERT = `varying vec2 v; uniform mat4 uMan; void main(){ v=position.xy; gl_Position=projectionMatrix*viewMatrix*uMan*vec4(position.xy,0.,1.); }`
 export const MAN_FRAG = `varying vec2 v; uniform float uStep,uLook,uShow,uFace; 
@@ -102,7 +104,7 @@ void main(){ vec2 p=v; p.x*=uFace; float w=sin(uStep), lift=abs(cos(uStep))*.012
  d=min(d,cap(q,vec2(-.02,.28),vec2(.10*w,.02),.055,.035)); d=min(d,cap(q,vec2(-.02,.28),vec2(-.10*w,.02),.055,.035)); d=min(d,cap(q,vec2(.03,.66),vec2(.24,.60+.10*uLook),.035,.022));
  vec2 lamp=vec2(.27,.47+.10*uLook)+vec2(.012*sin(uStep*.5),0.); d=min(d,cap(q,vec2(.245,.60+.10*uLook),lamp+vec2(0.,.07),.008,.008)); float l=length((q-lamp)*vec2(1.25,1.)), e=fwidth(v.y);
  float body=1.-smoothstep(-e,e,d), flame=1.-smoothstep(.045,.05+e,l); float rim=smoothstep(-.06,0.,d)*exp(-l*2.6);
- vec3 c=vec3(.010,.012,.030)+vec3(1.5,.62,.18)*(rim*1.1+.16*exp(-l*3.5)); float out1=max(0.,1.-length(v-vec2(0.,.5))/1.5); vec3 glow=vec3(1.5,.60,.16)*(.10/(.12+l*l*9.))*out1*out1+vec3(1.2,.5,.15)*exp(-l*l*60.);
+ vec3 c=vec3(.010,.012,.030)+vec3(1.5,.62,.18)*(rim*1.1+.16*exp(-l*3.5)); float out1=max(0.,1.-length(v-vec2(0.,.5))/1.5); vec3 glow=vec3(1.6,.68,.20)*(.11/(.10+l*l*7.))*out1*out1+vec3(1.8,.8,.25)*exp(-l*l*40.);
  gl_FragColor=vec4((c*body*(1.-flame)+vec3(4.6,2.7,1.05)*flame+glow*(1.-body*.75))*uShow,max(body,flame)*uShow); }`
 export const DOVE_VERT = `attribute vec4 bird; attribute vec3 wing; uniform float uT; uniform vec4 uPlace; varying float vL; 
 void main(){ float a=bird.x+uT*bird.w, r=bird.y+.35*sin(uT*.21+bird.x*3.), flap=sin(uT*(5.2+bird.y)+bird.x*9.)*smoothstep(-.4,.5,sin(uT*.6+bird.x*5.)); vec3 c=vec3(sin(a)*r,bird.z+.5*sin(uT*.3+bird.x),cos(a)*r), f=vec3(cos(a),0.,-sin(a))*sign(bird.w), o=vec3(sin(a),0.,cos(a));

@@ -10,7 +10,7 @@ const COUNT = [32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 16, 16, 16, 8, 8], CREAM 
 const OPEN = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1.25, .62, .70, .80, 1.15] // how far each tier folds back on the one below
 const SCALE = 5, UP = 62 // the second dome
 // Height of the eye after the release, in the first dome's measure
-const PATH_T = [0, 2.2, 4, 5.6, 7.2, 8.7, 10.5, 12.4, 14.2, 16.5, 20], PATH_Y = [0, .15, 1.6, 4.8, 9, 13.2, 20.5, 31, 42.5, 51, 54]
+const PATH_T = [0, 2.2, 4, 5.6, 7.2, 8.7, 10.5, 12.4, 14.2, 16.5, 20], PATH_Y = [0, .15, 1.6, 4.8, 9, 13.6, 23.5, 37, 47.5, 52.6, 54]
 function path(t) {
   if (t <= 0) return 0; const last = PATH_T.length - 1; if (t >= PATH_T[last]) return PATH_Y[last]
   let i = 0; while (t > PATH_T[i + 1]) i++
@@ -73,7 +73,7 @@ export function create({THREE, renderer, random, seed, width, height}) {
   }
   function person(d, azimuth, show) {
     const u = d.u, r = 3.99, s = d.scale; u.uLamp.value.x = azimuth; mp.set(Math.sin(azimuth) * r, 11.42, Math.cos(azimuth) * r).multiplyScalar(s); mp.y += d.y; mz.copy(uEye.value).sub(mp).normalize(); hub.set(-Math.sin(azimuth) * .9, 1, -Math.cos(azimuth) * .9); my.copy(hub).addScaledVector(mz, -hub.dot(mz)).normalize(); mx.crossVectors(my, mz)
-    u.uMan.value.makeBasis(mx, my, mz).scale(hub.set(.46 * s, .46 * s, .46 * s)).setPosition(mp); u.uStep.value = step; u.uShow.value = show
+    u.uMan.value.makeBasis(mx, my, mz).scale(hub.set(.66 * s, .66 * s, .66 * s)).setPosition(mp); u.uStep.value = step; u.uShow.value = show
   }
   function advance({t, dt, music: m}) {
     uT.value = t; const go = (now, want, rate) => now + (want - now) * (1 - Math.exp(-dt * rate))
@@ -91,16 +91,16 @@ export function create({THREE, renderer, random, seed, width, height}) {
     near.show(rise < 17); far.show(s > 2.3)
     if (near.body.visible) {
       turn(n.uTurn.value, s, 1); fold(n.uFold.value, open); n.uLook.value = ease((s - 2) / 1.5); person(near, walk, 1)
-      n.uDim.value = (.80 + .45 * level) * (1 - .30 * held * (since < 0 ? 1 : 0)) + .35 * ease(s / 2); n.uKey.value = .95 + .5 * level; n.uCrown.value = .28 + .35 * level + .2 * kick * .4 + 2.1 * ease((s - 1.4) / 1.6); n.uWarm.value = .8 + .9 * level
+      n.uDim.value = (.80 + .45 * level) * (1 - .30 * held * (since < 0 ? 1 : 0)) + .35 * ease(s / 2); n.uKey.value = .95 + .5 * level; n.uCrown.value = .28 + .35 * level + .2 * kick * .4 + 1.0 * ease((s - 1.4) / 1.6); n.uWarm.value = .8 + .9 * level
       n.uWave.value = s > 0 ? -3 + s * 8.5 : -9; n.uGold.value = since < 0 ? 0 : ease(s / .5) * .9; if (s > 2) n.uWave.value = 14; n.uMist.value = .10
     }
-    const rest = since < 0 ? 1 : ease((1 - (m.after || 0)) * 1.05) * ease((s - 9) / 2), open2 = ease((s - 8.5) / 4.4) * (1 - rest)
+    const rest = since < 0 ? 1 : ease((1 - (m.after || 0)) * 1.05) * ease((s - 9) / 1.5), open2 = ease((s - 6.8) / 4) * (1 - rest)
     if (far.body.visible) {
-      far.body.geometry = s > 8 ? fine : plain; turn(f.uTurn.value, Math.min(3.2, (s - 8.5) * .55), -1, true); fold(f.uFold.value, Math.max(0, open2)); person(far, walk + .75, ease((s - 8) / 3))
+      far.body.geometry = s > 8 ? fine : plain; turn(f.uTurn.value, Math.min(3.2, (s - 5.5) * .5), -1, true); fold(f.uFold.value, Math.max(0, open2)); person(far, walk + .75, ease((s - 8) / 3))
       f.uLamp.value.z = ease((s - 8) / 3); const arrive = ease((rise - 14) / 34); f.uMist.value = (1 - arrive) * .72 + .10; f.uDim.value = 1.5 - .55 * arrive; f.uKey.value = 1.3; f.uCrown.value = 1.5 * (1 - rest) + .4; f.uWarm.value = 1.6 - .5 * rest; f.uWave.value = -3 + (s - 8) * 3; f.uGold.value = ease((s - 8) / 1) * (1 - ease((s - 13) / 2)) * .5; f.uLook.value = 0
     }
     sky.uSky.value = since < 0 ? 0 : 1 - .7 * rest
-    star.uFlash.value = flash; star.uGlow.value = .10 + .12 * level + .55 * ease((s - 2.2) / 2) * (1 - ease((s - 6) / 2)); star.uAt.value.set(0, rise < 11 ? 13.3 : UP + 13.3 * SCALE, 0); star.uSize.value = rise < 11 ? 8 + 3 * flash : 8 * SCALE
+    star.uFlash.value = flash; star.uGlow.value = .10 + .12 * level + .55 * ease((s - 2.2) / 2) * (1 - ease((s - 6) / 2)); star.uAt.value.set(0, rise < 11 ? 13.3 : UP + 13.3 * SCALE, 0); star.uSize.value = rise < 11 ? 9 + 5 * flash : 8 * SCALE
     if (rise >= 11) star.uGlow.value = .35 * (1 - .6 * rest) * passed
     dustU.uSpan.value = 9 * big; dustU.uDust.value = .5 + .6 * level
   }
