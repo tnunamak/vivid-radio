@@ -12,8 +12,8 @@ import {COUNT, SIZE, STATES, WAVES, chainFor, createShapes, still} from "./morph
 import {FRAGMENT, VERTEX, coloursFor} from "./morph-skin.js"
 
 const FADE_IN = 118, GONE = 150, TRIP = 26, TRAVELS = ["flock", "shell", "moon", "flower"], ID = 5e11
-// seconds: the least between two kicks or two snares that it answers, without a kick until it goes on by itself, how long a change may take, how far ahead it waits for a big moment, and how much may go before that
-const KICK_GAP = .4, SNARE_GAP = .3, SILENT = 2.4, LONG = 6, AHEAD = 9, KEPT = .42
+// seconds: the least between two kicks or two snares that it answers (a busy song has six snares a second, and something this vast would shake), without a kick until it goes on by itself, how long a change may take, how far ahead it waits for a big moment, and how much may go before that
+const KICK_GAP = .4, SNARE_GAP = .7, SILENT = 2.4, LONG = 6, AHEAD = 9, KEPT = .42
 const {min, max, hypot, PI} = Math, clamp = (x, a = 0, b = 1) => min(b, max(a, x)), mix = (a, b, k) => a + (b - a) * k, ss = (a, b, x) => { x = clamp((x - a) / (b - a)); return x * x * (3 - 2 * x) }
 
 function blade(THREE, along, across) { // a closed strip: over one face, round the edge and back along the other
@@ -124,13 +124,13 @@ export function create(ctx) {
         turn.rotateTowards(face(camera.position), dt * .035 * ss(24, 50, far))
         // What it hears. Real drums are uneven, so nothing here counts ahead: it is held ready and waits for the hit.
         const hit = fine01(music.hitKick), snap = fine01(music.hitSnare), release = fine01(music.release), breath = fine01(music.gather), gentle = .3 + .7 * loud; loud += (ss(.2, .75, fine01(music.level)) - loud) * min(1, dt * 1.5)
-        const kick = !ctx.reduced && !!music.beat && hit > .12 && t - kickAt >= KICK_GAP, snare = !ctx.reduced && snap > .35 && snap > snareWas + .1 && t - snareAt >= SNARE_GAP, big = release > .08 && releaseWas <= .08; snareWas = snap; releaseWas = release
+        const kick = !ctx.reduced && !!music.beat && hit > .12 && t - kickAt >= KICK_GAP, snare = !ctx.reduced && snap > .6 && snap > snareWas + .1 && t - snareAt >= SNARE_GAP, big = release > .08 && releaseWas <= .08; snareWas = snap; releaseWas = release
         if (kick) { kickAt = t; surge = gentle * (.5 + .5 * hit) } if (big) bigAt = t; const silent = t - kickAt > SILENT, age = t - kickAt
         run += dt * max(mix(.18 + 2.3 * surge * ss(0, .05, age) * (1 - ss(.05, .42, age)), .8, 1 - drums), ctx.reduced ? .8 : 1.6 * (1 - ss(1.6, 2.6, t - bigAt)))
         for (let n = 0; n < WAVES; n++) { waves[n * 2] += dt; if (!P) wings[n * 2] += dt }
         const metres = big && !ctx.reduced ? 3.4 : kick ? 1.9 * gentle * (.35 + .65 * hit) : 0; if (metres) { wave(waves, metres); if (!P) wave(wings, metres) }
-        if (snare) { snareAt = t; side = -side; tipTo = side * .085 * gentle * (.4 + .6 * snap) } else if (t - snareAt > 3) tipTo = 0
-        tipV += ((tipTo - tip) * 190 - tipV * 24) * dt; tip += tipV * dt // one quick tip, hardly past it, and it stays there for the next
+        if (snare) { snareAt = t; side = -side; tipTo = side * .075 * gentle * (.4 + .6 * snap) } else if (t - snareAt > 3) tipTo = 0
+        tipV += ((tipTo - tip) * 150 - tipV * 22) * dt; tip += tipV * dt // one quick tip, hardly past it, and it stays there for the next
         drums += ((silent ? 0 : 1) - drums) * min(1, dt * 3); if (!P) song.drums += (drums - song.drums) * min(1, dt * 4); song.swell = ctx.reduced ? 0 : Math.sin(t * 1.3) * (1 - drums); song.draw += ((ctx.reduced || P > 0 && front >= 1 ? 0 : max(breath, ready * .5)) - song.draw) * min(1, dt * (big ? 20 : 3))
         if (P > 0) { if (cue < t) cue = 0
           if (front < 1) {

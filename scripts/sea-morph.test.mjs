@@ -39,4 +39,5 @@ test("a snare tips it to the other side, and only a snare", () => {
   const hits = [500, 580, 671, 740], steps = run({seconds: 14, row: n => ({hitSnare: hits.includes(n) ? 1 : 0})}), lean = n => steps[n].x, still = run({seconds: 14})
   const base = n => still[n].x, sides = hits.map(n => Math.sign(lean(n + 25) - base(n + 25))); for (const [i, n] of hits.entries()) { assert.ok(Math.abs(lean(n + 25) - base(n + 25)) > .03, `${n}`); if (i) assert.equal(sides[i], -sides[i - 1]) }
   assert.ok(Math.abs(lean(490) - base(490)) < 1e-6)
+  let turns = 0, way = 0; const busy = run({seconds: 14, row: n => ({hitSnare: n % 10 ? 0 : 1})}); for (let n = 481; n < 840; n++) { const d = Math.sign(Math.round((busy[n].x - busy[n - 1].x) * 1e5)); if (d && d !== way) { way = d; turns++ } } assert.ok(turns <= 20, `six snares a second shake it ${turns} times in six seconds`)
 })
