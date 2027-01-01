@@ -14,7 +14,7 @@ const fileOf = p => p === "/lab" ? "scripts/night/lab.html" : p === "/night/song
 const server = createServer((q, r) => { const f = fileOf(new URL(q.url, "http://x").pathname), full = f && path.join(root, f); if (!full || !existsSync(full)) { r.writeHead(404); return r.end() } r.writeHead(200, {"content-type": f.endsWith("html") ? "text/html" : "text/javascript", "cache-control": "no-store"}); r.end(readFileSync(full)) })
 await new Promise(go => server.listen(serve ? 5199 : 0, "127.0.0.1", go)); const url = `http://127.0.0.1:${server.address().port}/lab?part=${name}&seed=${seed}`
 if (serve) { console.log(url); await new Promise(() => {}) }
-const {chromium} = await import("playwright-core"), browser = await chromium.launch({executablePath: process.env.CHROME ?? (existsSync("/usr/bin/google-chrome") ? "/usr/bin/google-chrome" : undefined), args: process.env.SOFT ? ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] : ["--enable-gpu", "--use-angle=vulkan"]})
+const {chromium} = await import("playwright-core"), browser = await chromium.launch({executablePath: process.env.CHROME ?? (existsSync("/usr/bin/google-chrome") ? "/usr/bin/google-chrome" : undefined), args: process.env.SOFT ? ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] : ["--enable-gpu", "--use-angle=" + (process.platform === "darwin" ? "metal" : "vulkan")]})
 let bad = 0; const no = text => { bad = 1; console.log("NO   " + text) }, ok = text => console.log("ok   " + text)
 try {
   mkdirSync(out, {recursive: true}); const faults = [], page = await browser.newPage(); page.on("pageerror", e => faults.push(e.message)); page.on("console", m => { if (m.type() === "error" && !/Failed to load/.test(m.text())) faults.push(m.text().slice(0, 600)) })
