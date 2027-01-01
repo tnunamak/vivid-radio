@@ -13,11 +13,12 @@ const FOOT = [-.035, .022], SIZE = .112 // where the bowl stands, in half height
 
 // The land, far to near. Rocks: [x, top, half width, where its foot is lost in mist, lean, tone, how much it widens below]. The picture is .92 wide on a phone and 2 high
 const LAND = [
-  {box: [-1, -.1, 1, 1.5], par: .14, zoom: .03, force: .30, haze: .5, rocks: [[-.30, 1.02, .085, .34, .05], [.02, .74, .06, .32], [.16, 1.20, .070, .40, -.04], [.42, .98, .10, .36], [-.66, .9, .12, .3], [.74, 1.1, .1, .3], [-.92, 1.2, .08, .3]]},
+  {box: [-1, -.1, 1, 1.5], par: .14, zoom: .03, force: .30, haze: .5, rocks: [[-.30, 1.02, .085, .34, .05], [-.045, .66, .058, .32], [.25, 1.24, .070, .40, -.03], [.46, .98, .10, .36], [-.66, .9, .12, .3], [.74, 1.1, .1, .3], [-.92, 1.2, .08, .3]]},
   {box: [-1, -.1, 1, 1.5], par: .26, zoom: .06, force: .44, haze: .5, rocks: [[-.47, .86, .10, .30], [.33, 1.10, .105, .26, -.03], [-.16, .66, .055, .30, .05], [.66, .7, .12, .24], [-.78, 1.1, .11, .24], [.93, 1.0, .1, .2]], fall: [.292, .93, .44, .0075]},
   {box: [-1, -.3, 1, 1.3], par: .42, zoom: .10, force: .68, haze: .45, rocks: [[-.33, .50, .115, .10, .04], [.055, .46, .070, .12, -.05], [.33, .685, .125, .12], [-.70, .8, .12, .1], [.72, .55, .14, .1], [-.95, .5, .1, .1]], pines: [[-.37, .50, .085, -1], [-.44, .36, .065, -1], [.43, .58, .08, 1], [.235, .46, .055, -1], [.10, .42, .05, 1]]},
   {box: [-1, -.4, 1, 1.4], par: .80, zoom: .18, force: .86, haze: .35, rocks: [[-.52, .80, .145, .0, .03], [.53, .36, .15, -.05, -.05], [.86, .7, .16, .0], [-.90, .5, .14, .0]], pines: [[-.42, .70, .13, 1], [-.395, .46, .10, 1], [.42, .33, .12, -1], [.55, .37, .10, 1]]},
-  {box: [-1, -.2, 1, 1.9], par: 1.30, zoom: .30, force: 1, haze: .25, rocks: [[.60, 1.50, .20, .25, .05], [-.66, .98, .20, .05], [.95, 1.1, .2, .1], [-.97, 1.5, .18, .1]], pines: [[.42, 1.22, .20, -1], [-.47, .86, .17, 1], [.43, .78, .15, -1]]}
+  {box: [-1, -.2, 1, 1.9], par: 1.30, zoom: .30, force: 1, haze: .25, rocks: [[.60, 1.50, .20, .25, .05], [-.66, .98, .20, .05], [.95, 1.1, .2, .1], [-.97, 1.5, .18, .1]], pines: [[.42, 1.22, .20, -1], [-.47, .86, .17, 1], [.43, .78, .15, -1]]},
+  {box: [-1, -.8, 1, .5], par: .11, zoom: .12, force: 1, haze: .12, dark: 1, rocks: [[.05, .005, .19, -1.4, 0, .5, .25], [-.36, .10, .19, -1.4, .03, .5, .22], [.43, .06, .18, -1.4, -.03, .5, .2], [-.80, .15, .2, -1.4], [.84, .12, .2, -1.4]], pines: [[-.33, .09, .13, 1], [-.43, .07, .10, -1], [-.24, .03, .08, 1], [.37, .04, .11, -1], [.46, .05, .09, 1], [.30, -.03, .07, -1]]}
 ]
 
 export function create({THREE, renderer, quality, random, seed, width, height}) {
@@ -26,14 +27,15 @@ export function create({THREE, renderer, quality, random, seed, width, height}) 
   const ink = createInk(THREE, renderer, {rnd, detail: clamp(quality?.detail ?? .7), sheets: LAND.map((L, i) => ({...L, seed: (seed % 53) + i * 3}))}); all.tCloud.value = ink.cloud
   const put = (order, vertexShader, fragmentShader, uniforms = {}, geometry = flat, more) => { const material = keep(new THREE.ShaderMaterial({vertexShader, fragmentShader, uniforms: {...all, ...uniforms}, transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide, ...more})), m = new THREE.Mesh(geometry, material); m.renderOrder = order; m.frustumCulled = false; scene.add(m); return {mesh: m, u: material.uniforms} }
 
-  const paper = put(0, S.PAPER_V, S.PAPER_F, {uSun: {value: new Vector4(.17, 0, .082, 0)}})
+  const paper = put(0, S.PAPER_V, S.PAPER_F, {uSun: {value: new Vector4(.06, 0, .078, 0)}})
   const unit = keep(new THREE.PlaneGeometry(1, 1, 24, 48))
-  const layers = LAND.map((L, i) => put(10 + i * 10, S.SHEET_V, S.SHEET_F, {uBox: {value: new Vector4(...L.box)}, tInk: {value: ink.sheets[i].target.texture}, uPar: {value: L.par}, uZoom: {value: L.zoom}, uForce: {value: L.force}, uHaze: {value: L.haze}, uSeed: {value: i * .37 + .1}, uOpen: {value: 0}, uShow: {value: 1}}, unit))
+  const layers = LAND.map((L, i) => put(i === 5 ? 75 : 10 + i * 10, S.SHEET_V, S.SHEET_F, {uBox: {value: new Vector4(...L.box)}, tInk: {value: ink.sheets[i].target.texture}, uPar: {value: L.par}, uZoom: {value: L.zoom}, uForce: {value: L.force}, uHaze: {value: L.haze}, uSeed: {value: i * .37 + .1}, uOpen: {value: 0}, uShow: {value: 1}, uDark: {value: L.dark ?? 0}}, unit))
   const on = (n, x, y, w, h, f, more) => { const L = layers[n].u; return put(11 + n * 10, S.SMALL_V, f, {uPar: L.uPar, uZoom: L.uZoom, uOpen: L.uOpen, uForce: {value: .9}, uAt: {value: new Vector4(x, y, w, h)}, ...more}) }
   const pavilion = on(2, .315, .722, .088, .088, S.PAVILION_F, {uLamp: {value: 1}})
   const bridge = on(2, -.125, .440, .125, .0625, S.BRIDGE_F, {uWalk: {value: -.6}, uFoot2: {value: 0}})
   const birds = keep(new THREE.BufferGeometry()); { const p = [], a = [], ix = []; [[0, .56, 0], [-.11, .515, 1], [-.19, .59, 2]].forEach((b, i) => { for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { p.push(x, y, 0); a.push(...b) } ix.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3) }); birds.setAttribute("position", new THREE.Float32BufferAttribute(p, 3)); birds.setAttribute("at", new THREE.Float32BufferAttribute(a, 3)); birds.setIndex(ix) }
   const cranes = put(35, S.CRANE_V, S.CRANE_F, {uFly: {value: 0}, uBeat: {value: 0}, uShow: {value: 0}}, birds)
+  const mists = [[.20, .26, .42, 1, 34], [.02, .22, .75, 1.7, 48]].map(([y, h, par, pace, order]) => put(order, S.MIST_V, S.MIST_F, {uBand: {value: new Vector4(y, h, par * .4, pace)}, uThick: {value: 0}}))
   const deep = put(70, S.PAPER_V, S.DEEP_F, {uDeep: {value: 0}})
   const table = put(80, S.PAPER_V, S.TABLE_F, {uDrop: {value: 0}})
 
@@ -60,14 +62,15 @@ export function create({THREE, renderer, quality, random, seed, width, height}) 
       all.uFoot.value.set(FOOT[0], FOOT[1] - drop); all.uBowl.value.set(FOOT[0], FOOT[1] + SIZE * .86 - drop); table.u.uDrop.value = drop; table.mesh.visible = bowl.mesh.visible = tea.mesh.visible = drop < 1.6; tea.u.uNeedle.value = needle
       // in the verse a curl of steam looks for a moment like a ridge
       const peek = age < 0 ? .36 * build * (1 - hold) * smooth(.55, 1, Math.sin(flow * .55)) : 0; glimpse += (peek - glimpse) * near(1.2)
-      layers.forEach((L, i) => { const n = 4 - i, o = age < 0 ? 0 : smooth(.05 + n * .28, 1.7 + n * .34, a) * (1 - smooth(.08 + i * .10, .50 + i * .11, shut)), show = age < 0 ? (i === 2 ? glimpse : 0) : 1; L.u.uOpen.value = age < 0 ? .30 * Math.min(1, glimpse * 6) : o; L.u.uShow.value = show; L.mesh.visible = show > .004 && (age < 0 || o > .004) })
+      layers.forEach((L, i) => { const n = Math.max(0, 4 - i), o = i === 5 ? 1 : age < 0 ? 0 : smooth(.05 + n * .28, 1.7 + n * .34, a) * (1 - smooth(.08 + i * .10, .50 + i * .11, shut)), show = age < 0 ? (i === 2 ? glimpse : 0) : 1; L.u.uOpen.value = age < 0 ? .30 * Math.min(1, glimpse * 6) : i === 5 ? 1 : o; L.u.uShow.value = i === 5 && age >= 0 ? smooth(.35, 1.9, a) * (1 - smooth(.7, .98, shut)) : show; L.mesh.visible = L.u.uShow.value > .004 && (age < 0 || o > .004) })
       const mid = age < 0 ? 0 : layers[2].u.uOpen.value; pavilion.mesh.visible = bridge.mesh.visible = mid > .5; if (mid > .5) { walk += dt * .052; beat += dt * (2.2 + level); fly += dt * .060 } else if (age < 0) { walk = -.62; fly = 0 }
       bridge.u.uWalk.value = Math.min(.9, walk); bridge.u.uFoot2.value = walk * 90; pavilion.u.uLamp.value = .9 + .25 * pulse
       cranes.u.uFly.value = fly + .12; cranes.u.uBeat.value = beat; cranes.u.uShow.value = smooth(2.6, 4, a) * (1 - smooth(.1, .5, shut)); cranes.mesh.visible = cranes.u.uShow.value > .01
+      for (const M of mists) { M.u.uThick.value = .85 * smooth(.8, 3, a) * (1 - smooth(.6, .98, shut)); M.mesh.visible = M.u.uThick.value > .004 }
       deep.u.uDeep.value = smooth(.2, 1.4, a) * (1 - smooth(.7, .98, shut)); deep.mesh.visible = deep.u.uDeep.value > .003
-      paper.u.uSun.value.set(.165, lerp(.02, .60, smooth(4.2, 13, a)) - .12 * shut, .078, smooth(4, 7, a) * (1 - smooth(.15, .7, shut)))
+      paper.u.uSun.value.set(.062, lerp(.04, .60, smooth(2.6, 11, a)) - .12 * shut, .074, smooth(3.4, 6, a) * (1 - smooth(.15, .7, shut)))
       // the steam: fuller with the build, a thin high thread in the held breath, a fan on the release
-      tall += ((.56 + .30 * build + .22 * hold - .08 * (m.hush || 0)) - tall) * near(1.2); const fan = age < 0 ? 0 : smooth(0, 2.6, a) * (1 - shut), gone = age < 0 ? 1 : Math.max(1 - smooth(.9, 2.7, a), smooth(.55, 1, shut))
+      tall += ((.56 + .30 * build + .22 * hold - .08 * (m.hush || 0)) - tall) * near(1.2); const fan = age < 0 ? 0 : smooth(0, 2.6, a) * (1 - shut), gone = age < 0 ? 1 : Math.max(1 - smooth(.8, 2.1, a), smooth(.55, 1, shut))
       for (const v of veils) { v.u.uTall.value = tall * v.tall + .9 * fan; v.u.uCurl.value = (.25 + .6 * low) * (1 - .8 * hold); v.u.uStill.value = 1 - .55 * hold; v.u.uFan.value = fan; v.u.uPulse.value = pulse; v.u.uGain.value = v.gain * (.75 + .5 * build + .3 * hold) * gone * (1 + fan); v.mesh.visible = gone > .004 }
     },
     draw() { ink.next() },

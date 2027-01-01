@@ -15,7 +15,7 @@ float fb(float m,float s){float a=.5,r=0.; for(int i=0;i<5;i++){r+=a*no(v*m,vec2
 void main(){float fib=.5*no(v*vec2(24.,160.),vec2(24.,160.),5.)+.5*no(v*vec2(150.,40.),vec2(150.,40.),9.); gl_FragColor=vec4(fb(4.,11.),fb(4.,71.),fib,1.-abs(2.*fb(5.,131.)-1.));}`
 
 const ROCK = VALUE + `varying vec2 v; uniform vec4 uBox,uP[10],uQ[10]; uniform float uPx;
-void main(){vec2 p=mix(uBox.xy,uBox.zw,v); vec4 o=vec4(0.); float edge=0.;
+void main(){vec2 p=mix(uBox.xy,uBox.zw,v); vec4 o=vec4(0.); float edge=0.,seam=0.;
 for(int i=0;i<10;i++){vec4 P=uP[i],Q=uQ[i]; if(P.z<=0.) continue; float w=P.z,sd=Q.y,dy=P.y-p.y+w*.35*(no(vec2(p.x/w*2.3,sd))-.5)+w*.14*(no(vec2(p.x/w*8.,sd+3.))-.5); if(dy<=0.) continue;
 float c=P.x+Q.x*dy+w*.5*(no(vec2(p.y/w*.6+sd,sd))-.5), s=p.x>c?1.:0.;
 float ledge=no(vec2(p.y/w*1.5+sd*3.,sd+s*9.)), chip=no(vec2(p.y/w*6.+sd,sd+s*5.)), tiny=no(vec2(p.y/w*19.,sd+s*3.));
@@ -23,8 +23,8 @@ float H=w*(.42+.58*smoothstep(0.,2.2,dy/w))*min(1.,sqrt(dy/(w*.34)))*(.78+.42*le
 float e=H-abs(p.x-c); if(e<=-uPx) continue; float u=clamp((p.x-c)/H,-1.,1.);
 vec2 q=vec2((p.x-c)/w*1.7+sd,p.y/w*.42+sd); q.x+=.55*(no(q*vec2(1.,2.6)+4.)-.5); float r1=1.-abs(2.*fb(q*1.15)-1.), r2=1.-abs(2.*fb(q*vec2(2.9,2.2)+9.)-1.), step1=fb(vec2(q.x*1.2,q.y*5.5));
 float h=w*(.95*sqrt(max(0.,1.-u*u))+.62*r1*r1+.26*r2+.34*step1), k=smoothstep(-uPx*.5,uPx*1.2,e);
-float foot=smoothstep(P.w-.08,P.w+.42,p.y+.22*(fb(p*vec2(3.1,5.)+sd)-.5)); o=mix(o,vec4(h+float(i)*.05,1.,foot,Q.z),k); edge=max(edge*(1.-k),k);}
-gl_FragColor=vec4(o.r,edge,o.b,o.a);}`
+float foot=smoothstep(P.w-.08,P.w+.42,p.y+.22*(fb(p*vec2(3.1,5.)+sd)-.5)); o=mix(o,vec4(h+float(i)*.05,1.,foot,Q.z),k); edge=edge*(1.-k)+k; seam=max(seam*(1.-k),smoothstep(uPx*5.,0.,e)*k);}
+gl_FragColor=vec4(o.r,edge,o.b,seam);}`
 
 const INK = VALUE + `varying vec2 v; uniform sampler2D tRock; uniform vec2 uTexel; uniform vec4 uBox,uFall; uniform float uPx,uSeed;
 vec2 slope(vec2 q){return vec2(texture2D(tRock,q+vec2(uTexel.x,0.)).r-texture2D(tRock,q-vec2(uTexel.x,0.)).r,texture2D(tRock,q+vec2(0.,uTexel.y)).r-texture2D(tRock,q-vec2(0.,uTexel.y)).r)/(2.*uPx);}
@@ -35,14 +35,14 @@ float s1=0.,s2=0.,wt=0.; for(int d=0;d<2;d++){vec2 q=v; float sg=d==0?1.:-1.; fo
 s1/=wt; s2/=wt; float hemp=smoothstep(.50,.62,s1), broad=smoothstep(.50,.66,s2);
 // axe cuts: short wedges, slanting, in the shade
 vec2 a=mat2(.80,.60,-.60,.80)*p*vec2(1.)/uPx; float cut=no(vec2(a.x/22.,a.y/4.6)+uSeed)*.65+no(vec2(a.x/9.,a.y/2.6)+uSeed+8.)*.35; cut=smoothstep(.54,.70,cut)*smoothstep(.34,.7,shade);
-float patchy=fb(p*vec2(6.,4.)+uSeed), wash=.08+.62*pow(shade,1.5)*(.65+.6*patchy), ink=wash;
+float patchy=fb(p*vec2(6.,4.)+uSeed), wash=.10+.72*pow(shade,1.35)*(.6+.7*patchy)+.20*smoothstep(.5,1.,k.b)*patchy, ink=wash;
 ink+=hemp*(.10+.30*shade)*smoothstep(.25,.6,patchy+.3*shade)+broad*.20*smoothstep(.3,.8,shade)+cut*.34;
 // the outline: wet and wide on the side away from the light, dry and broken on the other
 float right=1.-texture2D(tRock,v+vec2(4.,1.)*uTexel).g, left=1.-texture2D(tRock,v+vec2(-2.,1.)*uTexel).g, top=1.-texture2D(tRock,v+vec2(0.,2.5)*uTexel).g, wide=1.-texture2D(tRock,v+vec2(11.,2.)*uTexel).g;
-ink+=.45*right+.22*wide+(.5*left+.5*top)*smoothstep(.38,.56,no(p/uPx/vec2(3.,16.)));
+ink+=.45*right+.22*wide+.55*k.a*smoothstep(.30,.60,no(p/uPx/vec2(4.,22.)+5.))+(.5*left+.5*top)*smoothstep(.38,.56,no(p/uPx/vec2(3.,16.)));
 // moss: dots that gather on the crests
 vec2 cell=p/uPx/5.2; vec2 id=floor(cell); float dots=0.; for(int y=-1;y<2;y++) for(int x=-1;x<2;x++){vec2 i=id+vec2(x,y), c=i+.5+.7*(vec2(ha(i+3.),ha(i+9.))-.5); vec2 tc=(c*5.2*uPx-uBox.xy)/(uBox.zw-uBox.xy); float up=texture2D(tRock,tc).g*(1.-texture2D(tRock,tc+vec2(0.,13.)*uTexel).g), crest=clamp(slope(tc).y*-.35+.1,0.,1.); float want=max(up*.85,crest*.5*step(.55,fb(c*.09+uSeed))); dots=max(dots,step(ha(i+21.),want)*(1.-smoothstep(.22,.46,length((cell-c)*vec2(.8,1.1)))));}
-ink=max(ink,dots*.92)*(.72+.56*k.a);
+ink=max(ink,dots*.92);
 // bare paper, where water falls
 float fx=uFall.x+.010*sin(p.y*17.)+.006*sin(p.y*41.), wd=uFall.w*(1.+.8*smoothstep(uFall.y,uFall.z,p.y)), fall=(1.-smoothstep(wd*.6,wd,abs(p.x-fx)))*smoothstep(uFall.y+.01,uFall.y-.01,p.y)*smoothstep(uFall.z,uFall.z+.05,p.y)*step(.0001,uFall.w);
 float bank=(1.-smoothstep(wd,wd*3.4,abs(p.x-fx)))*smoothstep(uFall.y+.03,uFall.y-.02,p.y)*smoothstep(uFall.z,uFall.z+.1,p.y)*step(.0001,uFall.w); ink=mix(ink+bank*.3,0.,fall);
