@@ -39,7 +39,7 @@ void main(){ vDir = position; gl_Position = projectionMatrix * modelViewMatrix *
 export const BG_FRAG = /* glsl */`
 precision highp float;
 varying vec3 vDir;
-uniform float uLamp, uOpen, uT, uGather;
+uniform float uLamp, uFull, uT, uGather;
 uniform vec3 uLampDir;
 void main(){
   vec3 d = normalize(vDir);
@@ -47,7 +47,7 @@ void main(){
   float veil = .5 + .5 * sin(atan(d.y - uLampDir.y, d.x - uLampDir.x) * 5. + sin(far * 9. - uT * .08) * 1.3);
   vec3 col = mix(vec3(.020, .010, .052), vec3(.005, .006, .026), smoothstep(.05, .6, far));
   col += vec3(.020, .007, .040) * veil * exp(-far * 5.);
-  col += vec3(1.25, .50, .16) * (.34 * exp(-far * 26.) + .060 * exp(-far * 9.)) * uLamp * (1. - .8 * uOpen);
+  col += vec3(1.25, .50, .16) * (.34 * exp(-far * 26.) + .060 * exp(-far * 9.)) * uLamp * (1. - .8 * uFull);
   col *= 1. - .5 * smoothstep(.02, .5, uLampDir.y - d.y);
   gl_FragColor = vec4(col, 1.);
 }
@@ -126,7 +126,7 @@ void main(){
   float near = 1. / (1. + dot(toLamp, toLamp) * .0105);
   float sheen = pow(.5 + .5 * sin(vW.z * .055 + vPhase * 9. + uT * .5), 5.);
   vec3 col = base * (.20 + .28 * uLow + (.55 + .6 * uLevel) * sheen) * (.45 + .75 * body);
-  col = mix(col, vec3(.90, .33, .085) * (.35 + .65 * vTone), clamp(near * near * uLamp * .75, 0., 1.) * (1. - .85 * uOpen));
+  col = mix(col, vec3(.90, .33, .085) * (.35 + .65 * vTone), clamp(near * near * uLamp * .75, 0., 1.) * (1. - .85 * uFull));
   // The cloth lights the last piece of every thread; the moon most of all.
   float last = smoothstep(.72, 1., vQ) * step(0., vUp) * uOpen;
   float mx = (vS * uHalf * 1.2 - uMoonX) / 6.;
@@ -248,7 +248,7 @@ void main(){
   col *= mix(.10, 1., smoothstep(-12., -2.5, vC.y));
   // What was just laid still glows.
   float age = max(top - vC.y, 0.);
-  col += vec3(1.9, .85, .42) * uFresh * (exp(-age * 2.6) + .16 * exp(-age * .55)) * mix(1., .5 + .7 * round_, k);
+  col += vec3(1.9, .85, .42) * uFresh * (exp(-age * 2.6) + .09 * exp(-age * .6)) * mix(1., .5 + .7 * round_, k);
   gl_FragColor = vec4(col * uDim, a * smoothstep(0., .12, uOpen));
 }
 `

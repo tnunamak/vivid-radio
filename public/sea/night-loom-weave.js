@@ -20,13 +20,13 @@ void main(){
 export const LAMP_FRAG = /* glsl */`
 precision highp float;
 varying vec2 vP;
-uniform float uLamp, uOpen;
+uniform float uLamp, uFull;
 void main(){
   float r = length(vP * vec2(1., .84));
   float core = 1. - smoothstep(.36, .44, r);
   vec3 col = vec3(3.6, 1.95, .80) * core * (1. - .45 * smoothstep(0., .42, r));
   float edge = max(0., 1. - r / 6.);
-  col += vec3(1.1, .46, .15) * (.42 * exp(-r * 1.25) + .10 * exp(-r * .5)) * edge * edge * mix(1., .55, uOpen);
+  col += vec3(1.1, .46, .15) * (.42 * exp(-r * 1.25) + .10 * exp(-r * .5)) * edge * edge * mix(1., .55, uFull);
   gl_FragColor = vec4(col * uLamp, 1.);
 }
 `
@@ -174,7 +174,7 @@ void main(){
   float s = vB.y * 11. + abs(vB.x) * 3., k = 1. - smoothstep(.25, .9, fwidth(s));
   float rib = mix(.75, .42 + .66 * (.5 + .5 * sin(s * 6.2832)), k), x = abs(vB.x);
   float arm = smoothstep(.02, .30, vB.y + .25 * x * x) * (1. - smoothstep(.9, 1.3, x)) + (1. - smoothstep(.05, .14, x));
-  vec3 col = mix(mix(vec3(1.25, .95, .74), hue(vTone), smoothstep(.1, 1.1, x)) * rib, vec3(.10, .025, .13), .85 * clamp(arm, 0., 1.) * vFree);
+  vec3 col = mix(mix(vec3(1.25, .95, .74), hue(vTone), smoothstep(.1, 1.1, x)) * rib, vec3(.10, .025, .13), .70 * clamp(arm, 0., 1.) * vFree);
   gl_FragColor = vec4(col * mix(.75, 1., vFree), vShow);
 }
 `

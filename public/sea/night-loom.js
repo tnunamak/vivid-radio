@@ -18,7 +18,7 @@ const ease = x => { const k = clamp(x); return k * k * (3 - 2 * k) }
 const lerp = (a, b, k) => a + (b - a) * k
 const BOTTOM = -18, TOP = 17.2
 // When each of the first passes begins, and how high the cloth stands after it.
-const STARTS = [.12, .86, 1.44, 1.90, 2.28, 2.60, 2.88], HEIGHTS = [-9, -3.5, 2.5, 8.5, 13.5, TOP]
+const STARTS = [.34, .98, 1.50, 1.94, 2.30, 2.62, 2.90], HEIGHTS = [-9, -3.5, 2.5, 8.5, 13.5, TOP]
 const PASSES = HEIGHTS.length
 
 export function create({THREE, quality, random, seed, width, height}) {
@@ -98,7 +98,7 @@ export function create({THREE, quality, random, seed, width, height}) {
       if (j < chord.length - 1) idx.push(b, b + 1, b + 2, b + 1, b + 3, b + 2)
     }
     const t = pos.length / 3
-    pos.push(0, .82, 0, .12, .4, 0, -.12, .4, 0, 0, -.3, 0, .24, -.95, 0, -.24, -.95, 0); idx.push(t, t + 1, t + 2, t + 3, t + 4, t + 5)
+    pos.push(0, .86, 0, .11, .4, 0, -.11, .4, 0, 0, -.1, 0, .13, -.92, 0, -.13, -.92, 0); idx.push(t, t + 1, t + 2, t + 3, t + 4, t + 5)
     add(many({pos, idx}, BIRDS, {aFrom: [from, 4], aLook: [look, 2]}), BIRD_VERT, BIRD_FRAG, 8)
     add(many(ribbon(30), BIRDS, {aFrom: [from.slice(), 4], aLook: [look.slice(), 2]}), TRAIL_VERT, TRAIL_FRAG, 7)
   }
@@ -138,7 +138,7 @@ export function create({THREE, quality, random, seed, width, height}) {
     const sx = u.uShX.value, e = sx / u.uHalf.value, mouth = Math.sin(Math.PI * clamp(passT * 1.05))
     const first = age >= 0 ? Math.exp(-Math.max(0, age - .6) * 1.1) : 0
     u.uGap.value = u.uOpen.value * ((pass < 0 ? 0 : mouth * (1.6 + 1.4 * first)) + 9 * first * ease(age / .5))
-    u.uShuttle.value.set(sx, lerp(from, to, .5) + 2.5 * e * e + 1.5 + .5 * mouth, -62 + 13 * e * e)
+    u.uShuttle.value.set(sx, lerp(Math.max(from, -8), Math.max(to, -7), .5) + 2.5 * e * e + 1.5 + .5 * mouth, -62 + 13 * e * e)
     shTilt.value = dir * (.05 + .04 * Math.sin(passT * 3.1)) + 5 * e / u.uHalf.value * .6
     const flying = held && pass >= 0 && passT < .995
     shuttle.visible = weft.visible = flying; u.uShow.value = flying ? ease(passT * 9) * ease((1 - passT) * 9) : 0
