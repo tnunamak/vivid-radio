@@ -38,7 +38,7 @@ export function* create({THREE, quality, random, width, height}) {
     sheet = Math.min(.66 * TAN * 90 * aspect, .46 * TAN * 90); u.uLoose.value = .62 * sheet / 13
     u.uSpan.value = Math.min(1.02 * TAN * AWAY * aspect, .90 * TAN * AWAY)
     lastX = -P0 * last.x / FAR + .58 * aside; lastY = -P5 * last.y / FAR + .16
-    const r = u.uRiver.value; put(r[1], .40 * aside, -.04, 74, last, lastX, lastY); put(r[2], -1.05 * aside, .26, 100, last, lastX, lastY)
+    const r = u.uRiver.value; put(r[1], .29 * aside, -.04, 74, last, lastX, lastY); put(r[2], -1.05 * aside, .26, 100, last, lastX, lastY)
   }
   lay()
 

@@ -40,7 +40,7 @@ void main(){
   float late=spot.w,go=.04+1.02*late+.10*seed,travel=1.95-.70*late,x=sat((uWave-go)/travel),u=x*(1.6-.6*x),v=1.-u;
   vec3 line=uRiver[0]*v*v*v+3.*uRiver[1]*v*v*u+3.*uRiver[2]*v*u*u+uRiver[3]*u*u*u;
   float wide=mix(.10,.085*uSpan,u*u)*(1.-.84*ss(.48,1.,u)); line+=wide*vec3(sheet.y+.3*sin(u*11.-t*2.),sheet.z+.3*cos(u*9.-t*2.),sheet.z*.8);
-  float join=ss(-.42,.10,uWave-go),k=ss(.56,1.06,(uWave-go)/travel);
+  float join=ss(-.42,.10,uWave-go)*ss(0.,.34,uWave),k=ss(.56,1.06,(uWave-go)/travel);
   // and back: no river, the cloth of the wings loosens where it is
   float back=sat(uBack*1.9-.9*(.5+.5*sin(a*3.1+sheet.y*2.3+1.))); back=back*back*(3.-2.*back);
   vec3 p=mix(mix(mix(cloth,line,join),great,k),cloth,back); p+=sin(back*3.14159)*uSheet*.25*vec3(sin(a*3.+1.),cos(a*2.3),sin(a*2.+sheet.y));
