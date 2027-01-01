@@ -16,7 +16,7 @@ void main(){
  vec2 q=clamp(w*.5+.5,.001,.999); vec3 c=texture2D(uPicture,q).rgb; if(uMix<1.)c=mix(texture2D(uPast,q).rgb,c,uMix); c*=uGain; vec3 light=uHome>.5?uTint*.05:own*.9+uTint*.12;
  c=mix(c,uTint*(2.4*exp(-x*x*6.)+.34)+own*.2,uHazy); // far off it is a small clear light in the haze. What stands in it is made out as one comes near
  float rim=(1.-uAll)*smoothstep(.55,1.,x); c*=1.-.86*rim*rim*(1.-.6*uHazy); // it is thick: its own wall shades what is behind
- float edge=(1.-smoothstep(1.02,1.55,x))*(1.-uHazy),wall=exp(-pow((x-.94)/.085,2.))*(.55+.45*sin(a*9.+6.*sin(a*2.+uSeed)+x*14.))*(1.-uAll); // folds in the wall, touched by that light
+ float edge=(1.-smoothstep(1.02,1.55,x))*(1.-uHazy),from=(x-.94)/.085,wall=exp(-from*from)*(.55+.45*sin(a*9.+6.*sin(a*2.+uSeed)+x*14.))*(1.-uAll); // folds in the wall, touched by that light
  vec3 glow=light*(.13*wall*(1.-uHome)+.16*(1.-in_)*smoothstep(1.05,1.5,x)*exp(-(x-1.)*1.7)*(1.-smoothstep(1.7,2.9,x)))+uTint*uHazy*.42*exp(-x*1.5)*(1.-smoothstep(1.9,2.9,x)); // and its light lies in the water before it
  float cover=(1.-(1.-in_)*(1.-.97*edge))*uShow; gl_FragColor=vec4((c*in_+glow)*uShow,min(cover,1.));
  float far=max(z,uLeast),d=clamp((uClip.y/(uClip.y-uClip.x))*(1.-uClip.x/far),0.,1.);
