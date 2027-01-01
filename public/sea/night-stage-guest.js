@@ -9,7 +9,7 @@ const ramp = (a, b, x) => { const k = Math.min(1, Math.max(0, (x - a) / (b - a))
 export const foretell = at => Array.from({length: LONG * 60}, (_, n) => { const t = n / 60, gather = t < at ? ramp(at - 4, at - .4, t) : 0, after = t < at ? 0 : 1 - ramp(at + 10, at + 16, t)
   return {kick: 0, low: .3 + .4 * after, air: .3 + .3 * after, pres: .3 + .3 * after, beat: n % 36 === 0, hitKick: 0, hitSnare: 0, hitSwell: t >= at ? Math.exp(at - t) : 0, build: t < at ? ramp(at - 12, at, t) : 0, after, level: .4 + .45 * after, intimacy: .3, harmonic: .55, spark: .2 + .4 * after, airy: .5, gather, release: t >= at ? Math.max(0, 1 - (t - at) / 1.2) : 0, hush: 0} })
 
-export function createGuest(ctx, {name, load}, {seed, release, likeTarget}) {
+export function createGuest(ctx, {name, load}, {seed, release, likeTarget, whole}) {
   const {THREE, renderer, post, quality} = ctx, warm = createWarm(renderer), gl = renderer.getContext(), todo = []
   let state = "loading", world = null, module = null, age = 0, size = "", gone = false, waits = 0
   const fail = error => { if (gone || guest.failed) return; guest.failed = true; console.warn(`[jam] the other world "${name}" cannot be shown`, error) }
@@ -24,7 +24,7 @@ export function createGuest(ctx, {name, load}, {seed, release, likeTarget}) {
     prepare() {
       if (gone || guest.failed || state === "loading" || state === "ready") return
       if (state === "fetched") return safely(() => { // in one piece, for a world is made by one call
-        const {width, height} = post.scene; world = module.create({THREE, renderer, quality, random: stream, seed, width, height, plan: foretell(release)}); size = width + "x" + height;
+        const {w: width, h: height} = whole; world = module.create({THREE, renderer, quality, random: stream, seed, width, height, plan: foretell(release)}); size = width + "x" + height;
         if (!world?.scene || !world.eye || !world.step) throw Error("It is no world"); world.scene.traverse(o => { if (o.material && o.geometry) todo.push(o) }); state = "building" })
       if (state === "building") return safely(() => {
         const o = todo[0]; if (!o) { state = "trying"; return }

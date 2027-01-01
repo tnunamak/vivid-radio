@@ -17,7 +17,7 @@ import {createGuest} from "./night-stage-guest.js"
 /** The worlds. Another one is one more line. tint: the light its opening gives far off, linear. heart: where in its picture (-1..1) its main thing stands, which is then in the middle of
  *  the small opening. light: what shines on the lead in there, if the world does not say so itself (`light` below). */
 export const WORLDS = [
-  {name: "eclipse", load: () => import("./night-eclipse.js"), tint: [1, .84, .64], heart: [0, .2], light: music => ({r: .80, g: .92, b: 1.12, power: .92 * (music.after ?? 0)})},
+  {name: "eclipse", load: () => import("./night-eclipse.js"), tint: [1, .84, .64], heart: [-.16, .15], light: music => ({r: .80, g: .92, b: 1.12, power: .92 * (music.after ?? 0)})},
 ]
 export const ON = true // false: no other world at all, and nothing of this part is made
 export const EVERY = 3 // one song in so many has one
@@ -52,10 +52,11 @@ export function create(ctx) {
   // Each has its own use and keeps its size: a target whose depth has been looked at cannot be given another one (the card's memory for it is fixed).
   const targets = new Map(), let_go = (...names) => { for (const name of names) { const x = targets.get(name); x?.depthTexture?.dispose(); x?.dispose(); targets.delete(name) } }
   const target = (name, scale, deep = false) => {
-    const w = Math.max(16, Math.round(post.scene.width * scale)), h = Math.max(16, Math.round(post.scene.height * scale)), old = targets.get(name); if (old?.width === w && old.height === h) return old
+    const w = Math.max(16, Math.round(whole.w * scale)), h = Math.max(16, Math.round(whole.h * scale)), old = targets.get(name); if (old?.width === w && old.height === h) return old
     let_go(name); const from = post.scene, {format, type, internalFormat} = from.texture, made = new THREE.WebGLRenderTarget(w, h, {format, type, internalFormat, depthBuffer: true, samples: from.samples}); if (deep) made.depthTexture = new THREE.DepthTexture(w, h, THREE.UnsignedIntType)
     targets.set(name, made); return made
   }
+  const whole = {w: 1, h: 1}; post.fit((w, h) => { whole.w = w; whole.h = h }) // the size of the picture, as it is now
   let newer = "still 1", taken = -9, span = 1
 
   // ---- the loan
@@ -84,7 +85,9 @@ export function create(ctx) {
     const P = frame.lead.position; along.copy(scout.best.d); let far = FAR; do at.copy(P).addScaledVector(along, far += 2); while (far < 150 && at.distanceTo(stood) < FAR) // far from her and from the lens, which may look at her from ahead
     u.uSeed.value = turn + count; scout = null
   }
-  function enter() { covered = true; let_go("trial", "still 1", "still 2", "live"); u.uPicture.value = u.uPast.value = null; say("inside"); peak = 0; room = -1; tries = 0 }
+  // A song has its own dark, and some are brown. Out of the other world she comes into the blue one; the sea goes over to its own again as its forms come back.
+  let ownDark = null; const blue = () => { ownDark ??= {was: water.dark, song: water.opening}; water.dark = 0 }, ownAgain = () => { if (ownDark && water.dark === 0 && ownDark.song === water.opening /* the next song has chosen for itself */) water.dark = ownDark.was; ownDark = null }
+  function enter() { covered = true; blue(); let_go("trial", "still 1", "still 2", "live"); u.uPicture.value = u.uPast.value = null; say("inside"); peak = 0; room = -1; tries = 0 }
   function leave(frame) { say("home"); covered = false; show = all = 0; const P = frame.lead.position; u_.uDawn.value = clamp((water.clear?.(P.x, P.y, P.z) ?? 60) * .9, 7, 17); camera.updateMatrixWorld(); along.set(row?.heart?.[0] ?? 0, row?.heart?.[1] ?? 0, .5).unproject(camera).sub(camera.position).normalize(); /* out of the heart of that world */ at.copy(camera.position).addScaledVector(along, HOME) }
   function home() { covered = false; waking = true; say("away"); unlend(); hole.sheet.visible = hole.plug.visible = false; let_go(...targets.keys()); u.uPicture.value = u.uPast.value = u.uDepth.value = null; forget() }
   /** Nobody is to see that something went wrong: what stands open closes, or the sea comes back at once. */
@@ -104,7 +107,7 @@ export function create(ctx) {
       const m = great(); cue = water.arc ? m && m.in > way + BEFORE + 8 && (water.ends ?? Infinity) - t - m.in > REST + BACK + 2 ? {t: t + m.in, size: m.size ?? 1} : null : chooseCue(cues, water.ends, t, way + BEFORE + 8); if (!cue) return; night.at = cue.t - way - BEFORE; if (night.at - t > PREPARE + 30) return // not yet
     }
     row = TEST.name ? WORLDS.find(w => w.name === TEST.name) ?? {name: TEST.name, load: () => import(`./night-${TEST.name}.js`), tint: [.6, .6, .7]} : WORLDS[(turn + Math.floor(songs / EVERY)) % WORLDS.length]
-    if (!row) return; guest = night.guest = createGuest({...ctx}, row, {seed: seed + count * 31 + songs & 0xffff, release: cue ? cue.t - night.at : 36, likeTarget: scale => target("trial", scale)}); night.name = row.name; u.uTint.value.setRGB(...row.tint); u.uHeart.value.set(...row.heart ?? [0, 0])
+    if (!row) return; guest = night.guest = createGuest({...ctx}, row, {seed: seed + count * 31 + songs & 0xffff, release: cue ? cue.t - night.at : 36, whole, likeTarget: scale => target("trial", scale)}); night.name = row.name; u.uTint.value.setRGB(...row.tint); u.uHeart.value.set(...row.heart ?? [0, 0])
   }
 
   // What shines on her in there: `light` of a world, or of its line in the register. {r, g, b, power, x?, y?, z?}: linear, and where it comes from as the lens sees it, from above and behind if it does not say.
@@ -147,6 +150,7 @@ export function create(ctx) {
     back()
     const {dt, music: m} = frame; t = frame.t; lead = frame.lead; scene = object.parent ?? scene; hook(); plan(); age += dt; night.k = 0
     veil = night.state === "home" ? 1 : Math.max(0, veil - dt / 12)
+    if (ownDark && night.state === "away" && veil < .6) ownAgain()
     if (waking) { u_.uDawn.value = u_.uDawn.value * 1.0062 + .01; if (u_.uDawn.value > 260) { u_.uDawn.value = 1e4; waking = false } } // home, the sea's forms come out of the dark as she swims on
     darkness = clamp(darkness + (night.state === "inside" || night.state === "home" ? dt / 5 : -dt / 16)); if (darkness > 0 && told) { const k = darkness * darkness * (3 - 2 * darkness), sum = told.reduce((x, y) => x + y, 0) || 1; set0.apply(water, [.82, 0, .03, .15].map((x, i) => mix(told[i] / sum, x, k))) }
     const P = lead.position, due = cue ? cue.t - BEFORE - t : TEST.at !== null ? TEST.at + way - t : -1
@@ -193,7 +197,6 @@ export function create(ctx) {
       if (parting >= 0 && (parting += dt) > 2) leave(frame) // she comes nearer again
     }
     const g = Math.max(smooth(.22, .95, look.full), all); night.k = night.state === "inside" ? 1 : night.state === "home" ? 1 - g : g
-    // In there her own light is that of a deep night, also when the sea she came from is a white one.
     hole.sheet.visible = night.state !== "inside"; hole.sheet.position.copy(at); hole.sheet.quaternion.copy(camera.quaternion); hole.sheet.scale.setScalar(radius * (all > 0 ? 8 : 1)); u.uWide.value = all > 0 ? 8 : 1
     hole.plug.visible = hole.sheet.visible && night.state === "approach" && show >= 1 && !night.bare; a.set(0, 0, -1).applyQuaternion(camera.quaternion); b.subVectors(at, camera.position); const z = Math.max(.1, b.dot(a)), least = camera.position.distanceTo(P) + 7, f = (Math.max(z, least) + .6) / z /* behind the sheet, which never stands nearer than that */; hole.plug.position.copy(camera.position).addScaledVector(b, f); hole.plug.quaternion.copy(camera.quaternion); hole.plug.scale.setScalar(radius * f)
   }
@@ -212,11 +215,11 @@ export function create(ctx) {
     if (night.state !== "approach" && night.state !== "closing" && shine.k > .002) { sunWas.copy(u_.uSun.value); sunKept = true; u_.uSun.value.copy(shine.from).applyQuaternion(camera.quaternion).lerp(sunWas, 1 - shine.k).normalize()
       warmth ??= findWarmth(); if (warmth) { warmWas = warmth.value; warmth.value *= 1 - .9 * shine.k } } // a cool light from outside, and her own fire low
     if (night.state === "inside") return sleep()
-    u.uClip.value.set(camera.near, camera.far); u.uSize.value.set(post.scene.width, post.scene.height); u.uMid.value.set(look.x, look.y); u.uAll.value = all; u.uShow.value = smooth(0, 1, show); u.uHome.value = night.state === "home" ? 1 : 0
+    u.uClip.value.set(camera.near, camera.far); u.uSize.value.set(whole.w, whole.h); u.uMid.value.set(look.x, look.y); u.uAll.value = all; u.uShow.value = smooth(0, 1, show); u.uHome.value = night.state === "home" ? 1 : 0
     if (night.state === "home") { u.uGain.value = 1; u.uHazy.value = 0; u.uZoom.value = 1; u.uHold.value = 1; const to = target("home", 1, true); u.uPicture.value = u.uPast.value = to.texture; u.uMix.value = 1; u.uDepth.value = to.depthTexture; sleep(); return }
     const part = look.r / Math.min(1, camera.aspect), zoom = reduced ? 1 : clamp(part ** .6, .05, 1), g = smooth(.22, .95, look.full); u.uZoom.value = zoom; u.uHold.value = reduced ? 1 : smooth(.45, 1, part)
     const D = camera.position.distanceTo(at); u.uLeast.value = camera.position.distanceTo(lead.position) + 7; u.uGain.value = mix(1.25, 1, g); u.uHazy.value = smooth(80, 116, D); if (all <= 0) { u.uWide.value = 1; hole.sheet.scale.setScalar(radius) }
-    if (hole.plug.visible) night.spared = Math.round(Math.min(1, Math.PI / 4 * (look.r * .74) ** 2 / camera.aspect) * post.scene.width * post.scene.height)
+    if (hole.plug.visible) night.spared = Math.round(Math.min(1, Math.PI / 4 * (look.r * .74) ** 2 / camera.aspect) * whole.w * whole.h)
     if (!seen()) return
     // Far off it is a still, drawn anew a few times a second at half size, one melting into the next. Only large and near is it drawn live, and then the sea behind it is not (the plug).
     const every = part < .4 ? .5 : part < .75 ? .22 : .08
@@ -255,6 +258,6 @@ export function create(ctx) {
   }
   return {
     object, step, draw,
-    dispose() { back(); unlend(); forget(); if (post.draw === drawn) post.draw = draw0; if (post.smooth === smoothed) post.smooth = smooth0; if (water.stepMedium === stepMedium) water.stepMedium = step0; if (waking || night.state === "home") u_.uDawn.value = 1e4; if (scene && scene.onBeforeRender === mine) { scene.onBeforeRender = before; scene.onAfterRender = after } let_go(...targets.keys()); hole.dispose(); dim.dispose(); if (water.setMedium === setMedium) water.setMedium = set0; if (water.night === night) delete water.night },
+    dispose() { back(); ownAgain(); unlend(); forget(); if (post.draw === drawn) post.draw = draw0; if (post.smooth === smoothed) post.smooth = smooth0; if (water.stepMedium === stepMedium) water.stepMedium = step0; if (waking || night.state === "home") u_.uDawn.value = 1e4; if (scene && scene.onBeforeRender === mine) { scene.onBeforeRender = before; scene.onAfterRender = after } let_go(...targets.keys()); hole.dispose(); dim.dispose(); if (water.setMedium === setMedium) water.setMedium = set0; if (water.night === night) delete water.night },
   }
 }

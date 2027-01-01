@@ -15,7 +15,7 @@ async function visit({seed = 5, breaks, force = null, until = LONG, load, arc} =
   const kept = WORLDS.splice(0, 9, {name: "trial", load: load ?? (async () => world(log, breaks)), tint: [1, 1, 1]}); TEST.at = force; const sea = createSea({canvas: card(), width: 412, height: 860, quality: "phone", seed, plan}), {water, post, scene} = sea, sheet = () => scene.children.find(o => o.children[0]?.renderOrder === -31).children[0]
   post.draw = (d => function (n) { log.grade = ["uApart", "uRank"].map(k => this.grade[k].value); return d.call(this, n) })(post.draw)
   try {
-    await sea.step(plan[0]); await sea.join({night: stage}); const before = {hook: scene.onBeforeRender, match: water.match, grade: {...Object.fromEntries(Object.entries(post.grade).map(([k, v]) => [k, v.value]))}}
+    await sea.step(plan[0]); if (!sea.water.night) await sea.join({night: stage}); const before = {hook: scene.onBeforeRender, match: water.match, grade: {...Object.fromEntries(Object.entries(post.grade).map(([k, v]) => [k, v.value]))}}
     if (arc) water.arc = {asked: [], moment: {get in() { return arc.at - sea.water.uniforms.uTime.value }, hold: 6, size: 1, song: 1}, claim(name, fit) { this.asked.push({name, fit, in: this.moment.in}); return arc.gives }}
     for (let n = 1; n < until * 60; n++) {
       sea.step(plan[n]); const s = water.night.state, t = n / 60; if (log.states.at(-1) !== s) { log.states.push(s); log.seen[s] = t; } if (s === "approach") { const {position} = sheet(); if (position.lengthSq()) log.far ??= position.distanceTo(sea.camera.position) }
@@ -63,4 +63,9 @@ test("given to another: the opening stays a far sight and goes, and she is free 
 
 test("a song without a great moment has no other world", async () => {
   for (let seed = 1; seed <= 6; seed++) { const log = await visit({seed, until: 2, arc: {at: Infinity, gives: true}}); assert.equal(log.asked.length, 0); assert.deepEqual(log.states, ["away"]) }
+})
+
+test("by itself, as a listener has it: there in time, and home again", async () => {
+  let seed = 1; while (!(await visit({seed, until: 2})).made) seed++
+  const log = await visit({seed}); assert.deepEqual(log.states, ["away", "approach", "inside", "home", "away"]); assert.ok(RELEASE - log.seen.inside > 5 && RELEASE - log.seen.inside < 16); assert.equal(log.clash, 0); assert.equal(log.gone, log.made)
 })
