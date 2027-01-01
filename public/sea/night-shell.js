@@ -5,6 +5,7 @@ import {createHer} from "./night-her.js"
 import * as F from "./night-shell-form.js"
 import {climber, housed, rooms} from "./night-shell-lives.js"
 import * as G from "./night-shell-shaders.js"
+import {createClock} from "./night-clock.js"
 export const about = {name: "shell", says: "a great dark nautilus in the sea; in its mouth a candle goes up a worn stair beside a shining wall, and then it opens: in every chamber of the one spiral somebody has a light"}
 const sat = x => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0)), ease = (a, b, x) => { const k = sat((x - a) / (b - a)); return k * k * (3 - 2 * k) }, soft = (a, b, x) => { const k = sat((x - a) / (b - a)); return k * k * k * (k * (k * 6 - 15) + 10) }, mix = (a, b, k) => a + (b - a) * k
 const INWARD = 41, OUTWARD = 4, HOME = Math.PI * 5 / 6 /* so the mouth, 120 degrees further, stands upright at the bottom */, FACE = (48 - 90) * Math.PI / 180, SHUT = 6.5, WIDE = -43
@@ -26,8 +27,8 @@ export function* create({THREE, random, width, height}) {
   const glow = new THREE.InstancedBufferGeometry(); glow.index = quad.index; glow.setAttribute("position", quad.attributes.position); glow.setAttribute("place", new THREE.InstancedBufferAttribute(new Float32Array(halos.flat()), 4)); glow.setAttribute("spot", new THREE.InstancedBufferAttribute(new Float32Array(spots.flat()), 4)); glow.instanceCount = halos.length; add(glow, G.GLOW_VERT, G.GLOW_FRAG, 3, "add")
 
   const up = V3(0, 1, 0), turn = new THREE.Quaternion().setFromAxisAngle(up, FACE), back = turn.clone().invert(), target = V3(), stand = V3(), a = V3(), b = V3(), c = V3()
-  let since = -1, home = 0, was = 0, low = 0, walk = 0, way = 0, wave = 99, wasKick = 0, climb = 0, slide = 0, ring = 9, stroke = 0, been = 0, inside = true, mine = null, half = NEAR_HALF
-  const lens = () => { eye.aspect = width / Math.max(1, height); eye.fov = Math.atan(half) * 360 / Math.PI; eye.updateProjectionMatrix() }
+  let since = -1, home = 0, was = 0, low = 0, walk = 0, way = 0, wave = 99, wasKick = 0, climb = 0, slide = 0, ring = 9, stroke = 0, been = 0, inside = true, left = false, mine = null, half = NEAR_HALF
+  const song = createClock(), lens = () => { eye.aspect = width / Math.max(1, height); eye.fov = Math.atan(half) * 360 / Math.PI; eye.updateProjectionMatrix() }
   /** All that depends on the eye it is drawn with. */
   const look = (e, own, open, she = null) => {
     e.updateMatrixWorld(); const m = e.projectionMatrix.elements; u.uEye.value.copy(e.position).applyQuaternion(back); a.set(1, 0, 0).applyQuaternion(e.quaternion).applyQuaternion(back); b.set(0, 1, 0).applyQuaternion(e.quaternion).applyQuaternion(back); c.set(0, 0, -1).applyQuaternion(e.quaternion).applyQuaternion(back)
@@ -39,13 +40,15 @@ export function* create({THREE, random, width, height}) {
     hull.visible = mine.cut > WIDE + .5; others.visible = mine.cut > -1.5; tubes.geometry.instanceCount = shut && own >= 1 ? 9 : INWARD + OUTWARD + 1; walls.geometry.instanceCount = shut ? 3 : INWARD + 2; steps.geometry.instanceCount = shut ? 6 : OUTWARD + 17; for (const l of lives) l.visible = u.uRun.value > .01
   }
   const mouth = -F.SIZE * Math.exp(F.B * (OUTWARD + 1) * F.D), gate = V3(0, mouth + 5, 3.5).applyQuaternion(turn); gate.x -= 2.4 /* nearer to whoever climbs, so that they are seen from the gate on */
-  const site = {gate: gate.toArray(), box: [-24, mouth - 1, -24, 24, 17.5, 18], stay: false, see(e, own, open, she) { if (!mine) return; if (she) inside = own > 0; /* without her it is only laid back after a picture */ look(e, own, open, she) }}
+  const site = {gate: gate.toArray(), box: [-24, mouth - 1, -24, 24, 17.5, 18], stay: false, see(e, own, open, she) { if (!mine) return; if (she) { inside = own > 0; if (own < 1 && since > 5) left = true } /* without her it is only laid back after a picture */ look(e, own, open, she) }}
   return {scene, eye, place: site,
     step({dt, age, music: m, her: h}) {
       if (m.release > .05 && was <= .05 && since < 0) { since = 0; home = 0 } was = m.release
-      if (since >= 0) { since += dt; if (since > 4 && !site.stay) { const back = 1 - ease(.02, .94, m.after); home += Math.max(0, Math.min(back - home, dt / 7.5)); if (home > .995 && m.after < .01) since = -1 } }
+      if (since >= 0) { since = left ? since + dt : song.step(since, dt, m) // the song was taken back: softly back with it, and wait for the next release. Once she has left, it stays open
+        if (since === 0) home = 0; else if (m.after > .85) home = Math.max(0, home - dt / 1.5)
+        if (since > 4 && !site.stay) { const back = 1 - ease(.02, .94, m.after); home += Math.max(0, Math.min(back - home, dt / 7.5)); if (home > .995 && m.after < .01) since = -1 } }
       const stay = since < 0 ? 0 : 1 - soft(0, 1, home), aspect = width / Math.max(1, height), wide = ease(.7, 1.6, aspect)
-      const k = since < 0 ? 0 : soft(.25, 2.9, since) * stay, late = since > 0 ? ease(2, 18, since) * stay : 0, lit = since < 0 ? 0 : ease(.1, 2.4, since) * stay, drawn = since < 0 ? 0 : ease(.08, 2.6, since) * stay
+      const k = since < 0 ? 0 : soft(.25, 2.9, since) * stay, lit = since < 0 ? 0 : ease(.1, 2.4, since) * stay, drawn = since < 0 ? 0 : ease(.08, 2.6, since) * stay
       low += ((m.low ?? 0) - low) * Math.min(1, dt * 2.5)
       been = inside ? been + dt : 0; way += dt * (inside ? .0085 + .02 * k : .0085 * (1 - sat(way / .15))); walk += dt * (2.6 + 1.2 * k); slide += dt * (.012 + .05 * (m.level ?? 0)); u.uSlide.value = slide % 1
       // where the candle is: an angle on the floor, going up toward the middle
@@ -53,7 +56,9 @@ export function* create({THREE, random, width, height}) {
       u.uUp.value.set(ux, uy); u.uMan.value.set(Math.cos(A) * floor, Math.sin(A) * floor, -.095 * r); u.uWalk.value = walk
       u.uCandle.value.copy(u.uMan.value); u.uCandle.value.x += (-rx * .29 + ux * .705) * F.TALL; u.uCandle.value.y += (-ry * .29 + uy * .705) * F.TALL; u.uCandle.value.z += .1
       // the eye: it comes in by the mouth high over whoever climbs, as she did, and sinks down beside them; then out through where the wall was, and round before the whole of it
-      half = mix(NEAR_HALF, FAR_HALF, k); const TALLER = mix(42.5, 27, wide) * (1 - .03 * late), FAR = TALLER / FAR_HALF, d = NEAR * Math.pow(FAR / NEAR, k), w = (d - NEAR) / (FAR - NEAR), yaw = mix(SIDE, mix(-.20, -.46, late), ease(0, 1, k)), high = 1 - soft(.4, 6, been), tip = mix(-.05 + .48 * high, mix(.04, .15, late), k), roll = (.02 + .12 * late) * k
+      // and for as long as it sounds slowly round it, to one side and then to the other, lower in the turn, so that the light runs over the pearl
+      const swing = since < 0 ? 0 : ease(1.6, 7, since) * Math.sin(Math.max(0, since - 1.6) * .19)
+      half = mix(NEAR_HALF, FAR_HALF, k); const TALLER = mix(42.5, 29, wide), FAR = TALLER / FAR_HALF, d = NEAR * Math.pow(FAR / NEAR, k), w = (d - NEAR) / (FAR - NEAR), yaw = mix(SIDE, -.12 - .42 * swing, ease(0, 1, k)), high = 1 - soft(.4, 6, been), tip = mix(-.05 + .48 * high, .07 - .17 * swing * swing, k), roll = (.04 + .06 * swing) * k
       const sx = mix(5, -12, wide), sy = mix(16.4, 5.5, wide); target.set(mix(u.uMan.value.x + .2, -sx, w), mix(u.uMan.value.y + .35, -sy, w), mix(u.uMan.value.z, 0, w))
       stand.set(Math.sin(yaw) * Math.cos(tip), Math.sin(tip), Math.cos(yaw) * Math.cos(tip)).multiplyScalar(d).add(target)
       eye.position.copy(stand).applyQuaternion(turn); eye.up.set(-Math.sin(roll), Math.cos(roll), 0).applyQuaternion(turn); eye.lookAt(a.copy(target).applyQuaternion(turn)); lens()
