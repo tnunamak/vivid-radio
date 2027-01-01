@@ -83,7 +83,7 @@ void main(){
   float front=ss(0.,1.5,vP.z);
   c+=mix(vec3(1.,.62,.48)*(.3+skin),vec3(1.,.62,.52)*.34,vKind.z)*uInside*(1.-vK*(1.-vKind.z))*outer*front*(.085*exp(-abs(vP.x)*1.1)+.24*exp(-abs(vP.x)*5.))*(.55+.45*ribs)*(1.-ss(4.5,8.5,vP.y)*.8);
   // before it opens: somebody is awake inside
-  float shut=1.-vK; c+=mix(mix(vec3(1.,.72,.60),vec3(1.,.95,.84),exp(-sq((vP.y-5.)/2.4)))*uInside*(.75+.45*l1)*(.55+.45*ss(-.9,.6,w))*exp(-sq((vP.y-5.)/3.2))*1.5*mix(mix(.02,1.,front*exp(-sq(vP.x/.95))),1.,uBloom),vec3(.95,.25,.16)*uInside*.10*(pow(thin,3.)+.12*ss(-.2,.5,l1+l2))*(1.-ss(.55,.95,s)),outer)*shut;
+  float shut=1.-vK; c+=mix(mix(vec3(1.,.66,.50),vec3(1.,.91,.72),exp(-sq((vP.y-5.)/2.4)))*uInside*(.75+.45*l1)*(.55+.45*ss(-.9,.6,w))*exp(-sq((vP.y-5.)/3.2))*1.5*mix(mix(.02,1.,front*exp(-sq(vP.x/.95))),1.,uBloom),vec3(.95,.25,.16)*uInside*.10*(pow(thin,3.)+.12*ss(-.2,.5,l1+l2))*(1.-ss(.55,.95,s)),outer)*shut;
   // while it is closed each blade sinks away under the next
   float by=front*exp(-abs(vP.x)*1.6); c*=mix(1.,mix(mix(.16,.85,by),1.,ss(-.95,-.1,w))*mix(.55,1.,1.-ss(.8,1.,w)),shut*outer);
   // a low note runs outward through the cloth
@@ -93,16 +93,16 @@ void main(){
   gl_FragColor=vec4(c,1.);
 }`
 
-/** Strips of cloth as one drawing. list: {a, L, W, kind, from, to, turn, own, r, y}. */
-export function petals(THREE, list, along = 34, across = 10) {
+/** Strips of cloth as one drawing: those from `from` up to `to` of the list: {a, L, W, kind, from, to, turn, own, r, y}. */
+export function petals(THREE, list, from, to, along = 34, across = 10) {
   const g = new THREE.InstancedBufferGeometry(), at = [], index = [], n = across + 1
   for (let j = 0; j <= along; j++) for (let i = 0; i <= across; i++) at.push(i / across * 2 - 1, j / along, 0)
   for (let j = 0; j < along; j++) for (let i = 0; i < across; i++) { const p = j * n + i; index.push(p, p + 1, p + n, p + 1, p + n + 1, p + n) }
   g.setAttribute("position", new THREE.Float32BufferAttribute(at, 3)); g.setIndex(index)
   const round = x => Math.atan2(Math.sin(x), Math.cos(x)), where = [], bend = [], root = []
-  list.forEach((p, i) => { // the nearest petal further in, on either side: its shadow falls on this one
+  list.forEach((p, i) => { if (i < from || i >= to) return; // the nearest petal further in, on either side: its shadow falls on this one
     let left = -9, right = 9; for (let j = i - 1; j >= Math.max(0, i - 14); j--) { const d = round(list[j].a - p.a); if (d < 0 && d > left) left = d; if (d >= 0 && d < right) right = d }
     where.push(round(p.a), p.L, p.W, p.kind); bend.push(p.from, p.to, p.turn, p.own); root.push(p.r, p.y, left, right) })
   for (const [name, a] of [["where", where], ["bend", bend], ["root", root]]) g.setAttribute(name, new THREE.InstancedBufferAttribute(new Float32Array(a), 4))
-  g.instanceCount = list.length; return g
+  g.instanceCount = to - from; return g
 }

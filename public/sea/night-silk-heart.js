@@ -33,7 +33,7 @@ export const HALO_VERT = /* glsl */`uniform vec3 uHaloAt; uniform float uHaloSiz
 export const HALO_FRAG = NOISE + /* glsl */`uniform float uHalo; varying vec2 v; void main(){ float r=length(v); gl_FragColor=vec4(vec3(1.,.74,.42)*uHalo*(exp(-r*r*9.)*.5+exp(-r*3.5)*.25)*(1.-ss(.6,1.,r)),0.); }`
 
 export const AIR_VERT = "varying vec2 v; void main(){ v=position.xy*.5+.5; gl_Position=vec4(position.xy,.9999,1.); }"
-export const AIR_FRAG = NOISE + /* glsl */`uniform float uBloom,uTime,uAspect; varying vec2 v; void main(){ vec2 p=(v-vec2(.5,.66))*vec2(uAspect,1.); float r=length(p); float m=vn(p*3.+vec2(0.,-uTime*.02))*.6+vn(p*7.+uTime*.015)*.4; vec3 c=mix(vec3(.002,.003,.012),vec3(.004,.006,.026),m); c+=vec3(.030,.022,.070)*exp(-r*r*4.)*uBloom*(.3+m); gl_FragColor=vec4(c,1.); }`
+export const AIR_FRAG = NOISE + /* glsl */`uniform float uBloom,uTime,uAspect; varying vec2 v; void main(){ vec2 p=(v-vec2(.5,.66))*vec2(uAspect,1.); float r=length(p); float m=vn(p*3.+vec2(0.,-uTime*.02))*.6+vn(p*7.+uTime*.015)*.4; vec3 c=mix(vec3(.002,.003,.012),vec3(.004,.006,.026),m); c+=vec3(.030,.022,.070)*exp(-r*r*4.)*uBloom*(.3+m); c*=mix(1.,.12+.88*ss(.25,.75,v.y),uBloom); gl_FragColor=vec4(c,1.); }`
 
 // A small person in a long coat who holds up a lamp. uGone 0..1: how small
 export const MAN_VERT = /* glsl */`uniform vec3 uManAt; uniform float uManSize; varying vec2 v; void main(){ v=position.xy; vec4 q=viewMatrix*vec4(uManAt,1.); q.xy+=vec2(position.x*.9,position.y+1.)*uManSize*.5; gl_Position=projectionMatrix*q; }`
