@@ -1,6 +1,7 @@
 import test from "node:test"
 import {createPace, createPreparation} from "../public/sea/pace.js"
 import assert from "node:assert/strict"
+import {registerHooks} from "node:module"
 import {existsSync, readFileSync, readdirSync} from "node:fs"
 
 const files = Object.fromEntries(readdirSync("public/sea", {recursive: true}).filter(name => name.endsWith(".js")).map(name => [name, readFileSync("public/sea/" + name, "utf8")]))
@@ -1350,7 +1351,8 @@ test("colours take half the room on a phone's card, places and times stay exact,
 })
 
 test("the far rests in a dark water and keeps its light in a white one", async () => {
-  const {createWater} = await import("../public/sea/water.js"), {ROWS, MEDIA} = await import("../public/sea/media.js"), COUNT = ROWS.length, row = name => ROWS.indexOf(name), names = Object.keys(MEDIA)
+  const hooks = registerHooks({resolve: (name, from, next) => next(name === "/vendor/three-160.module.js" ? "three" : name, from)})
+  const {createWater} = await import("../public/sea/water.js").finally(() => hooks.deregister()), {ROWS, MEDIA} = await import("../public/sea/media.js"), COUNT = ROWS.length, row = name => ROWS.indexOf(name), names = Object.keys(MEDIA)
   const water = createWater(), table = water.uniforms.uTable.value, sum = v => v.x + v.y + v.z, plain = a => a[0] + a[1] + a[2]
   names.forEach((name, m) => { const at = r => table[m * COUNT + row(r)], white = MEDIA[name].far[2] > .9
     for (const r of ["wall", "crest", "heart"]) { const share = sum(at(r)) / plain(MEDIA[name][r]); assert.ok(white ? share > .95 : m === 0 || share < .55, `${name} ${r} ${share}`) }
