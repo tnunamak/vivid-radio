@@ -7,7 +7,7 @@ const path=require("node:path");
 function missing(dockerfile) {
   const image=dockerfile.split(/^FROM /m).at(-1);
   const copied=new Set([...image.matchAll(/(?:\.\/)?([\w./-]+\.c?js)\b/g)].map(m=>m[1]));
-  const seen=new Set(), lacking=new Set(), next=["server.js"];
+  const seen=new Set(), lacking=new Set(), next=["server.js","front.js"];
   while(next.length) {
     const file=next.pop();
     if(seen.has(file)) continue;
