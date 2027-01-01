@@ -12,7 +12,7 @@ vec3 sky(vec3 d,float soft,float line){// soft: sky per pixel
  c=mix(c,vec3(.12,.058,.15),exp(-y*6.5)*(.25+.75*az)*.85);c+=vec3(.42,.135,.075)*exp(-y*15.)*az*uGlow;
  float wide=line+soft*.8;c+=vec3(1.45,.52,.15)*exp(-y/wide)*(line/wide)*az*uGlow;
  if(toward>0.){vec2 p=vec2(d.x/max(.2,-d.z),abs(d.y));p.y-=.035*uSun-.05*(1.-uSun);float r=length(p),e=.002+soft;
-  c+=vec3(7.,3.9,1.7)*(1.-smoothstep(.033-e,.036+e,r))*min(1.,uSun*2.)*min(1.,.04/(.04+soft));
+  c+=vec3(7.,3.9,1.7)*(1.-smoothstep(.033-e,.036+e,r))*min(1.,uSun*2.)*uOpen*uOpen*uOpen*min(1.,.04/(.04+soft));// as she leaves, the sun goes before its sky
   c+=(vec3(1.5,.58,.19)*exp(-r*11.)+vec3(.24,.075,.06)*exp(-r*4.2))*uSun;}
  return c;}`
 export const RINGS = `uniform vec4 uRing[5];
@@ -48,7 +48,7 @@ void main(){
  vec3 V=normalize(vEye-vW),N=normalize(vN);if(dot(N,V)<0.)N=-N;
  float q=vRound*13.+vS*5.,rib=cos(q)*(1.-smoothstep(.5,1.6,fwidth(q)))*(1.-vS)*smoothstep(.0,.12,vS);N=normalize(N+normalize(vec3(N.z,1e-4,-N.x))*rib*mix(.26,.16,uSun));// fine ribs, as if it were drawn up by a hand
  float nv=abs(dot(N,V));vec3 R=reflect(-V,N);
- float soft=min(.5,fwidth(R.y))+.02,edge=1.-nv,e2=edge*edge,line=smoothstep(.40,.88,edge);line*=line*.62;vec3 c=sky(R,soft,.03)*(.5+.5*e2*edge);
+ float soft=min(.5,fwidth(R.y))+.02,edge=1.-nv,e2=edge*edge,line=smoothstep(.40,.88,edge);line*=line*mix(.62,.16,smoothstep(.15,.6,fwidth(edge)));/* thinner than a pixel it would break into dots */vec3 c=sky(R,soft,.03)*(.5+.5*e2*edge);
  c*=mix(.3,1.,smoothstep(-.1-soft,.02,R.y));
  c+=vec3(.95,.31,.14)*(1.-smoothstep(.93,.985,vS))*line*(.48+.52*uSun+.10*(1.-uOwn))*max(0.,.25+V.z*.75)*(.35+.65*vS);
  float run=vS-uRun;c+=vec3(1.4,.55,.24)*exp(-run*run*40.)*(.1+e2)*(.25+vWave)*uSun;
@@ -73,7 +73,7 @@ void main(){
   float t=cameraPosition.y/max(1e-4,-d.y);vec2 p=cameraPosition.xz+d.xz*t;float near=1./(1.+t*.016);
   vec2 s=ringSlope(p/${SCALE})*near+vec2(0.,.0026*sin(p.y*.44+uT*.5+.8*sin(p.x*.147+uT*.17)))*near;
   r=normalize(vec3(d.x-.6*s.x,max(.0004,-d.y+2.*dot(s,normalize(d.xz+1e-5))),d.z));dim=(.34+.66*pow(max(1.+d.y,0.),5.))*.9;
-  al=disc(p)*step(.02,cameraPosition.y);// disc only;none from under it
+  al=max(disc(p),al)*step(.02,cameraPosition.y);// its own disc first, the rest of the water with the sky;none from under it
 }
  if(al<.004)discard;vec3 c=sky(r,px*.5+(d.y<0.?.004:0.),.012);float a=atan(d.x,-d.z),y=abs(r.y);
  float bank=vn(vec2(a*3.+uT*.006,y*26.))*.6+vn(vec2(a*8.-uT*.01,y*60.))*.4;c*=.8+.55*smoothstep(.35,.75,bank)*exp(-y*3.);

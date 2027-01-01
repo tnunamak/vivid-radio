@@ -25,7 +25,7 @@ import {createPair} from "./lens-pair.js"
 export const WORLDS = [
   {name: "eclipse", load: () => import("./night-eclipse.js"), tint: [1, .84, .64], heart: [-.16, .15], light: music => ({r: .80, g: .92, b: 1.12, power: .92 * (music.after ?? 0)})},
   {name: "octa", load: () => import("./night-octa.js"), tint: [.95, .56, .74], heart: [0, .34], light: music => ({r: 1.08, g: .70, b: .84, power: .80 * (music.after ?? 0)})}, // a dark body over a desert that opens into a flower
-  {name: "ferro", load: () => import("./night-ferro.js"), tint: [.07, .030, .016], heart: [0, -.06], light: music => ({r: 1.12, g: .72, b: .62, power: .75 * (music.after ?? 0)})}, // black water that stands up into a flower of spires
+  {name: "ferro", load: () => import("./night-ferro.js"), tint: [.46, .22, .11], heart: [0, -.06], light: music => ({r: 1.12, g: .72, b: .62, power: .75 * (music.after ?? 0)})}, // black water that stands up into a flower of spires
   {name: "frost", load: () => import("./night-frost.js"), tint: [.52, .90, .86], heart: [0, .20], light: music => ({r: .62, g: 1.10, b: .86, power: .75 * (music.after ?? 0)})}, // somebody made of light, under the ice of a lake
   {name: "hourglass", load: () => import("./night-hourglass.js"), tint: [1, .74, .52], heart: [0, .22], light: music => ({r: 1.20, g: .80, b: .46, power: .80 * (music.after ?? 0)})}, // a desert under a thread of gold, and the sky is glass
   {name: "carousel", load: () => import("./night-carousel.js"), tint: [.62, .38, .22], heart: [-.02, .10], light: music => ({r: 1.15, g: .76, b: .52, power: .70 * (music.after ?? 0)})}, // a carousel whose animals gallop up and become stars
