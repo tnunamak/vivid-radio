@@ -1,7 +1,7 @@
 // Orrery: a tiny observatory with one lit door on a long dark hill. Its dome slides apart, a fan of warm light climbs the night,
 // and what it touches shows itself: the sky is the inside of an immense brass machine, and its planets are worlds on long arms.
-import {share} from "./night-join.js"
-import {AIR, BODY_VERT, RING_FRAG, PART_VERT, PART_FRAG, WORLD_VERT, worldFrag, DUST_FRAG, ringGeometry, wheelGeometry} from "./night-orrery-kit.js"
+import {sharing} from "./night-join.js"
+import {AIR, BODY_VERT, RING_FRAG, PART_VERT, PART_FRAG, WORLD_VERT, WORLD_FRAG, DUST_FRAG, ringGeometry, wheelGeometry} from "./night-orrery-kit.js"
 import {createHill} from "./night-orrery-hill.js"
 export const about = {name: "orrery", says: "the dome opens and the night sky is the inside of an immense brass machine, turning"}
 const sat = x => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0)), ease = (x, rate, dt) => x * (1 - Math.exp(-dt * rate)), EMPTY = {}
@@ -61,7 +61,7 @@ export function* create({THREE, quality, random, seed, width, height}) {
   yield* ring({at: new V3(-60, 420, -1900), turn: q(1.02, .22, 0), radius: 900, tall: 22, deep: 52, segments: seg, teeth: 0, count: 480, speed: .012, late: .09, haze: .00074, leanSpeed: .024})
   yield "rings" // --- copies: arms and small rods, toothed wheels, balls ---
   const copies = (g, n, moons) => { g.setAttribute("aMoon", new THREE.InstancedBufferAttribute(new Float32Array(moons), 1)); const m = new THREE.ShaderMaterial({uniforms: u, vertexShader: PART_VERT, fragmentShader: PART_FRAG}), x = new THREE.InstancedMesh(g, m, n); x.frustumCulled = false; machine.add(x); made.push(g, m, x); return x }
-  yield; const MOONS = 6, rods = copies(new THREE.CylinderGeometry(1, 1, 1, 10, 1, true).rotateZ(Math.PI / 2).translate(.5, 0, 0), 4 + MOONS, new Array(4 + MOONS).fill(0)); yield "copies"; const wheels = copies(wheelGeometry(THREE, 22), 6 + MOONS, new Array(6 + MOONS).fill(0)); yield "copies"; const balls = copies(new THREE.SphereGeometry(1, 24, 16), 1 + 4 + MOONS, [0, 0, 0, 0, 0, ...new Array(MOONS).fill(1)])
+  yield; const MOONS = 6, rods = copies(new THREE.CylinderGeometry(1, 1, 1, 10, 1, true).rotateZ(Math.PI / 2).translate(.5, 0, 0), 4 + MOONS, new Array(4 + MOONS).fill(0)); yield "copies"; const wheel = yield* wheelGeometry(THREE, 22); yield "a wheel"; const wheels = copies(wheel, 6 + MOONS, new Array(6 + MOONS).fill(0)); yield "copies"; const balls = copies(new THREE.SphereGeometry(1, 24, 16), 1 + 4 + MOONS, [0, 0, 0, 0, 0, ...new Array(MOONS).fill(1)])
   yield "copies" // --- the worlds ---
   const worlds = [
     {kind: 0, size: 25, at: [-45, 99, -192], go: [1, .15, 0], slow: .25, fast: 5.2, spin: .035, light: [.36, -.88, .14], rod: 3.0, haze: .00012, star: .050, tint: [1.0, .80, .55]},
@@ -72,8 +72,8 @@ export function* create({THREE, quality, random, seed, width, height}) {
   const sphere = new THREE.SphereGeometry(1, Math.round(84 * detail), Math.round(56 * detail)); made.push(sphere)
   const starAt = new Float32Array(12), starLit = new Float32Array(4)
   for (const w of worlds) { w.arm = new V3(...w.at).sub(HUB); w.far = w.arm.length(); w.axis = w.arm.clone().cross(new V3(...w.go).normalize()).normalize(); w.home = w.arm.clone(); w.angle = 0; w.pos = new V3(); w.uSpin = {value: 0}
-    w.own = {uSpin: w.uSpin, uHaze: {value: w.haze}, uLit: w.uLit = {value: 0}, uLight: {value: new V3(...w.light).normalize()}, uRingN: {value: new V3(.34, .88, .32).normalize()}}
-    w.body = mesh(sphere, WORLD_VERT, worldFrag(w.kind), {own: w.own, parent: machine, order: -2}); w.body.scale.setScalar(w.size); w.body.rotation.set(.12, 0, w.kind === 0 ? -.30 : .22) }
+    w.own = {uKind: {value: w.kind}, uSpin: w.uSpin, uHaze: {value: w.haze}, uLit: w.uLit = {value: 0}, uLight: {value: new V3(...w.light).normalize()}, uRingN: {value: new V3(.34, .88, .32).normalize()}}
+    w.body = mesh(sphere, WORLD_VERT, WORLD_FRAG, {own: w.own, parent: machine, order: -2}); w.body.scale.setScalar(w.size); w.body.rotation.set(.12, 0, w.kind === 0 ? -.30 : .22) }
   const gold = worlds[1], dust = mesh(new THREE.RingGeometry(1.25, 2.4, Math.round(120 * detail), 1), WORLD_VERT, DUST_FRAG, {parent: machine, own: {uCentre: {value: gold.pos}, uLight: gold.own.uLight, uBall: {value: gold.size}, uLit: gold.uLit}, transparent: true, depthWrite: false, side: THREE.DoubleSide, order: 3})
   dust.scale.setScalar(gold.size); dust.quaternion.setFromUnitVectors(new V3(0, 0, 1), gold.own.uRingN.value)
   const moons = [[0, 1.55, .15, .42, 0], [0, 2.05, .095, -.27, 2.4], [1, 2.95, .13, .22, 1.1], [2, 1.9, .22, .50, 4.0], [2, 2.7, .13, -.33, .6], [3, 2.3, .26, .6, 2.]].map(([world, reach, size, speed, phase]) => ({w: worlds[world], reach, size, speed, phase: phase + random() * .6, tilt: 1.15 + random() * .35}))
@@ -84,7 +84,7 @@ export function* create({THREE, quality, random, seed, width, height}) {
   const fan = mesh(new THREE.PlaneGeometry(2, 1).translate(0, .5, 0), FAN_VERT, FAN_FRAG, {own: {}, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, order: 5}), motes = points({position: [new Float32Array(MOTES * 3), 3], aSeed: [seeds, 3]}, MOTE_VERT, MOTE_FRAG, 6)
   stars.renderOrder = -4 // behind the hill and the house
   // All that only glows needs one shader, for most phones stop for every one; seen from behind, none of it ever is
-  const glows = []; scene.traverse(o => { if (o.material?.transparent) glows.push(o.material) }); yield "glows"; share(glows, THREE.DoubleSide)
+  const glows = []; scene.traverse(o => { if (o.material?.transparent) glows.push(o.material) }); yield "glows"; yield* sharing(glows, THREE.DoubleSide)
   // --- what the music moves; nothing here knows the time of the song ---
   const m4 = new THREE.Matrix4(), quat = new THREE.Quaternion(), q2 = new THREE.Quaternion(), sc = new V3(), p0 = new V3(), dir = new V3(), side = new V3(), X = new V3(1, 0, 0), Y = new V3(0, 1, 0), Z = new V3(0, 0, 1), look = new V3(), pole = new V3(.35, .62, -.70).normalize(), shell4 = new THREE.Matrix4(), toPole = new THREE.Quaternion().setFromUnitVectors(pole, Z)
   const put = (mesh_, i, at, turn, x, y, z) => mesh_.setMatrixAt(i, m4.compose(at, turn, sc.set(x, y, z)))

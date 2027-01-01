@@ -3,7 +3,7 @@ import assert from "node:assert/strict"
 import test from "node:test"
 import * as THREE from "three"
 import {SILENCE, card} from "./sea-calm-kit.mjs"
-const {createSea} = await import("../public/sea/sea.js"), stage = await import("../public/sea/night-stage.js"), {IN, STOP, createPlace, createSwing} = await import("../public/sea/night-place.js"), {TEST, WORLDS} = stage
+const {createSea} = await import("../public/sea/sea.js"), stage = await import("../public/sea/night-stage.js"), {IN, STOP, createPlace} = await import("../public/sea/night-place.js"), {createSwing} = await import("../public/sea/lens-pair.js"), {TEST, WORLDS} = stage
 TEST.name = null // the world of this test, and not the one that the kit holds the others to
 const V = (x, y, z) => new THREE.Vector3(x, y, z), lens = (p, to, fov = 50) => { const c = new THREE.PerspectiveCamera(fov, .46, .1, 220); c.position.copy(p); c.lookAt(to); c.updateMatrixWorld(); return c }
 const world = {gate: [0, 3, 0], box: [-28, -1, -42, 28, 52, 12]}
@@ -14,6 +14,7 @@ test("seen from the sea, its gate stands where it was put and looks to where she
   const own = eye.position.clone(), undo = site.look(eye, camera, 0), a = seen(eye, V(0, 3, 0)), b = seen(camera, at); assert.ok(Math.hypot(a.x - b.x, a.y - b.y) < 1e-4); assert.ok(eye.position.z > 60, "the lens stands before the gate"); const deep = z => V(0, 3, z).project(eye).z; assert.ok((deep(-7) - deep(0)) * 32768 > 8, `from afar its walls are told from what is behind them: ${(deep(-7) - deep(0)) * 32768} steps of a small depth buffer`)
   undo(); assert.ok(eye.position.distanceTo(own) < 1e-9)
   const [x0, y0, x1, y1] = site.bounds(camera); assert.ok(x0 < b.x && b.x < x1 && y0 < b.y && b.y < y1); assert.equal(site.bounds(lens(camera.position, camera.position.clone().addScaledVector(along, -9))), null, "behind the lens it is not drawn")
+  site.stand(world, V(0, 0, 0), V(0, 0, -1)); const beside = V(40, 20, -15); assert.equal(site.bounds(lens(beside, V(74, 20, 79))), null, "she has swum past it: one end of it is still before the lens, but far beside the picture"); assert.ok(site.bounds(lens(beside, V(0, 20, -15)))); assert.ok(site.bounds(lens(V(0, 9, -15), V(60, 9, -15))), "and from inside there is always something of it")
 })
 
 test("nothing jumps as she goes in, and she goes in through the gate", () => {
