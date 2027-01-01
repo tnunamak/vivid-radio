@@ -19,7 +19,8 @@ export function create({THREE, renderer, quality, random, seed, width, height}) 
   const soft = {depthBuffer: false, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, anisotropy: 4}
   const cloth = keep(new THREE.WebGLRenderTarget(512, 512, soft)), raw = keep(new THREE.WebGLRenderTarget(size, size, {depthBuffer: false, type: THREE.HalfFloatType})), face = keep(new THREE.WebGLRenderTarget(size, size, {depthBuffer: false, type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter}))
   u.uCloth.value = cloth.texture; u.uMoon.value = face.texture; u.uRaw.value = raw.texture
-  const flat = new THREE.Camera(), sheet = keep(new THREE.PlaneGeometry(2, 2)), paint = f => keep(new THREE.ShaderMaterial({uniforms: u, vertexShader: FULL, fragmentShader: f, depthTest: false, depthWrite: false, toneMapped: false}))
+  const flat = new THREE.Camera(), sheet = keep(new THREE.PlaneGeometry(2, 2)), paint = f => keep(new THREE.ShaderMaterial({uniforms: f === CLOTH ? u : {...u, uSeed: N(18)}, vertexShader: FULL, // the moon always turns its best face to us
+    fragmentShader: f, depthTest: false, depthWrite: false, toneMapped: false}))
   const works = [[cloth, paint(CLOTH), 1], [raw, paint(MOON_HEIGHT), 8], [face, paint(MOON_LIGHT), 4]], board = new THREE.Scene(), card = new THREE.Mesh(sheet, works[0][1]); card.frustumCulled = false; board.add(card); let work = 0, strip = 0
   // the sky and the swing
   const mesh = (g, vertexShader, fragmentShader, order, more) => { const m = keep(new THREE.ShaderMaterial({uniforms: u, vertexShader, fragmentShader, toneMapped: false, depthWrite: false, ...more})), x = new THREE.Mesh(g, m); x.frustumCulled = false; x.renderOrder = order; scene.add(x); return x }
