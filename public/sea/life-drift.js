@@ -51,6 +51,20 @@ void main(){ vec3 V=normalize(cameraPosition-vP),N=normalize(vN+V*1e-3); if(dot(
   vec3 col=seaLight(c,N,V,vP,.95,1.)+e; vec3 h=normalize(V+uSun); col+=uSunColor*pow(max(dot(N,h),0.),90.)*.35*(.3+uLife); a=clamp(a+pow(max(dot(N,h),0.),90.)*.4,0.,1.);
   float L=distance(vP,cameraPosition); col=seaFog(col,vP); a*=1.-smoothstep(uFar*.6,uFar,L); if(a<.01) discard; gl_FragColor=vec4(clamp(col,0.,60.),clamp(a,0.,1.)); }`
 
+// Aside from the lead and from the line of sight to it. Where that line sweeps over a small one, the nearest way out changes side from one
+// picture to the next: so it keeps the side it is on, comes round the line by swimming, and never faster than it can.
+const SWIFT = 2.4
+function clearOf(f, x, y, z, L, ax, ay, az, len, dt, cut) {
+  const qx = x - L.x, qy = y - L.y, qz = z - L.z, al = qx * ax + qy * ay + qz * az, k = Math.min(1, Math.max(0, al / len)), bx = qx - ax * al, by = qy - ay * al, bz = qz - az * al, d = Math.hypot(bx, by, bz) || 1e-3
+  const e = al > 0 ? 1 : Math.exp(-(al * al) / 7), need = (2 - .7 * k) * e * (al > len + 1 ? Math.max(0, 1 - (al - len - 1) / 3) : 1), snap = !f.off || cut
+  if (snap) { f.off = {x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0}; f.gx = bx / d; f.gy = by / d; f.gz = bz / d }
+  else { const r = dt * 1.5; f.gx += bx * r; f.gy += by * r; f.gz += bz * r; const a = f.gx * ax + f.gy * ay + f.gz * az; f.gx -= ax * a; f.gy -= ay * a; f.gz -= az * a; const m = Math.hypot(f.gx, f.gy, f.gz) || 1; f.gx /= m; f.gy /= m; f.gz /= m }
+  const o = f.off, on = bx * f.gx + by * f.gy + bz * f.gz, push = Math.sqrt(on * on + need * need) - on, wx = f.gx * push, wy = f.gy * push, wz = f.gz * push
+  if (snap) { o.x = wx; o.y = wy; o.z = wz; f.haste = 0; return }
+  let vx = (wx - o.x) * 2.2, vy = (wy - o.y) * 2.2, vz = (wz - o.z) * 2.2; const v = Math.hypot(vx, vy, vz), s = v > SWIFT ? SWIFT / v : 1, h = dt * 5
+  o.vx += (vx * s - o.vx) * h; o.vy += (vy * s - o.vy) * h; o.vz += (vz * s - o.vz) * h; o.x += o.vx * dt; o.y += o.vy * dt; o.z += o.vz * dt; f.haste = Math.hypot(o.vx, o.vy, o.vz)
+}
+
 export function createDrifters(ctx) {
   const {THREE, random, water, quality: q} = ctx, object = new THREE.Group(), fine = q.detail > .8, between = (a, b) => a + (b - a) * random()
   const HALF = 19, sets = [[butterfly, 81, .1, .2, 2]].map(([build, count, small, big, kind]) => {
@@ -58,36 +72,35 @@ export function createDrifters(ctx) {
     const cx = between(-8, 8)
     for (let i = 0; i < n; i++) { const flock = kind === 2 ? Math.floor(i / 9) : i, r = kind === 2 ? 2.4 : 0
       const seat = kind === 2 && i % 9 ? all[flock * 9] : {x: between(-HALF, HALF), y: between(-HALF, HALF), z: between(-HALF, HALF)}
-      all.push({x: seat.x + between(-r, r), y: seat.y + between(-r, r) * .6, z: seat.z + between(-r, r), size: between(small, big), at: kind === 2 ? Math.min(.95, .08 + flock / Math.ceil(n / 9)) : Math.max(0, i / n - .07) * (kind ? .95 : 1), here: null, phase: random() * 9, rate: kind === 2 ? between(.85, 1.2) : between(.3, .5), a: random() * TAU, b: random() * TAU, seed: random(), ux: 0, uz: 0}) }
+      all.push({x: seat.x + between(-r, r), y: seat.y + between(-r, r) * .6, z: seat.z + between(-r, r), size: between(small, big), at: kind === 2 ? Math.min(.95, .08 + flock / Math.ceil(n / 9)) : Math.max(0, i / n - .07) * (kind ? .95 : 1), here: null, phase: random() * 9, rate: kind === 2 ? between(.85, 1.2) : between(.3, .5), a: random() * TAU, b: random() * TAU, seed: random(), ux: 0, uz: 0, haste: 0, off: null}) }
     const drawn = forms([build(fine), build(false, fine)], new THREE.ShaderMaterial({defines: {KIND: kind}, uniforms: {...water.uniforms, uFar: {value: 21}}, vertexShader: water.glsl + VERT, fragmentShader: water.glsl + FRAG, transparent: true, side: THREE.DoubleSide}), n, [70]); object.add(drawn.object)
     return {kind, all, drawn}
   })
-  let ox = 0
+  let eye = null
   return {
     object, rest: false, get about() { return sets.reduce((s, x) => s + x.all.filter(f => f.here > .05).length, 0) }, dry: false, // dry: only the winged ones, the jellies wait
-    step({t, dt, lead, life, n}) {
-      const L = lead.position
+    step({t, dt, lead, camera, life}) {
+      const L = lead.position, C = camera.position, ax = C.x - L.x, ay = C.y - L.y, az = C.z - L.z, len = Math.hypot(ax, ay, az) || 1, cut = eye && Math.hypot(C.x - eye.x, C.y - eye.y, C.z - eye.z) > 4; (eye ??= C.clone()).copy(C)
       for (const {kind, all} of sets) for (const f of all) {
         const there = this.rest ? false : life >= f.at - (f.here > .5 ? .08 : 0); if (f.here === null) { f.here = there ? 1 : 0; f.x += L.x; f.y += L.y; f.z += L.z }
         else f.here = Math.min(1, Math.max(0, f.here + (there ? dt * .13 : -dt * (this.rest ? .16 + .2 * f.seed : this.dry ? .22 : .1))))
         const qx = f.x - L.x, qy = f.y - L.y, qz = f.z - L.z, d = Math.hypot(qx, qy, qz), startle = Math.max(0, 1 - d / 4.5); if (startle > 0) { const go = startle * dt * (kind === 2 ? 1.6 : .8) / Math.max(d, .3); f.x += qx * go; f.y += qy * go; f.z += qz * go } // a small jelly squeezes and is off
-        f.phase += dt * f.rate * (1 + 2.2 * startle) * (kind === 2 ? 1 + .3 * Math.sin(t * .4 + f.a) : 1)
+        f.phase += dt * f.rate * (1 + 2.2 * startle + .3 * f.haste) * (kind === 2 ? 1 + .3 * Math.sin(t * .4 + f.a) : 1)
         const b = f.phase % 1, kick = kind === 0 ? (b < .3 ? .3 : .06) : kind === 2 ? .12 + .1 * Math.sin(f.phase * TAU) : .07
         f.ux = Math.sin(t * .13 + f.a) * .55; f.uz = Math.cos(t * .11 + f.b) * .55
         f.x += f.ux * kick * dt * 1.4; f.z += (f.uz * kick - (kind === 2 ? .12 : 0)) * dt * 1.4
-        for (const k of ["x", "y", "z"]) { if (f[k] > L[k] + HALF) f[k] -= 2 * HALF; else if (f[k] < L[k] - HALF) f[k] += 2 * HALF }
+        for (const k of ["x", "y", "z"]) { if (f[k] > L[k] + HALF) { f[k] -= 2 * HALF; f.off = null } else if (f[k] < L[k] - HALF) { f[k] += 2 * HALF; f.off = null } }
+        const g = 1 - f.here; if (g >= 1) { f.off = null; continue }
+        let x = f.x, y = f.y + Math.sin(t * .23 + f.b) * .4 + (kind === 0 ? Math.sin(f.phase * TAU - 1) * .03 : 0), z = f.z; const out = 1 + g * g * 22 / Math.max(3, Math.hypot(x - L.x, y - L.y, z - L.z)); x = L.x + (x - L.x) * out; y = L.y + (y - L.y) * out; z = L.z + (z - L.z) * out
+        clearOf(f, x, y, z, L, ax / len, ay / len, az / len, len, dt, cut); f.px = x + f.off.x; f.py = y + f.off.y; f.pz = z + f.off.z
       }
     },
-    draw({t, lead, camera}) {
-      look(ctx, camera); const L = lead.position, C = camera.position, ax = C.x - L.x, ay = C.y - L.y, az = C.z - L.z, len = Math.hypot(ax, ay, az) || 1
-      for (const {kind, all, drawn} of sets) { drawn.begin(); all.forEach(f => {
-        const g = 1 - f.here; if (g >= 1) return; let x = f.x, y = f.y + Math.sin(t * .23 + f.b) * .4 + (kind === 0 ? Math.sin(f.phase * TAU - 1) * .03 : 0), z = f.z; const out = 1 + g * g * 22 / Math.max(3, Math.hypot(x - L.x, y - L.y, z - L.z)); x = L.x + (x - L.x) * out; y = L.y + (y - L.y) * out; z = L.z + (z - L.z) * out
-        // drift aside from the lead and from the line of sight to it
-        const qx = x - L.x, qy = y - L.y, qz = z - L.z, al = (qx * ax + qy * ay + qz * az) / len, k = Math.min(1, Math.max(0, al / len)), bx = qx - ax / len * al, by = qy - ay / len * al, bz = qz - az / len * al, d = Math.hypot(bx, by, bz) || 1e-3
-        const e = al > 0 ? 1 : Math.exp(-(al * al) / 7), need = (2 - .7 * k) * e * (al > len + 1 ? Math.max(0, 1 - (al - len - 1) / 3) : 1), far = Math.sqrt(d * d + need * need) / d - 1; x += bx * far; y += by * far; z += bz * far
-        if (Math.hypot(x - C.x, y - C.y, z - C.z) > 21) return
-        const lean = kind === 0 ? .75 : kind === 1 ? .9 : .5, ux = f.ux * lean + Math.sin(t * .31 + f.a) * .12, uz = f.uz * lean, m = Math.hypot(ux, 1, uz); drawn.put(f, x, y, z, f.size, f.size, f.size * 2.3, ux / m, 1 / m, uz / m, f.a + t * (kind === 1 ? .15 : .05), f.phase, 0, 0, f.seed)
-      }); drawn.end() }
+    draw({t, camera}) {
+      look(ctx, camera); const C = camera.position
+      for (const {kind, all, drawn} of sets) { drawn.begin(); for (const f of all) {
+        if (!f.off || Math.hypot(f.px - C.x, f.py - C.y, f.pz - C.z) > 21) continue
+        const lean = kind === 0 ? .75 : kind === 1 ? .9 : .5, ux = f.ux * lean + Math.sin(t * .31 + f.a) * .12, uz = f.uz * lean, m = Math.hypot(ux, 1, uz); drawn.put(f, f.px, f.py, f.pz, f.size, f.size, f.size * 2.3, ux / m, 1 / m, uz / m, f.a + t * (kind === 1 ? .15 : .05), f.phase, 0, 0, f.seed)
+      } drawn.end() }
     },
     dispose() { for (const s of sets) s.drawn.dispose() },
   }

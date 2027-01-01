@@ -1010,7 +1010,7 @@ test("whoever leaves out unseen stone can ask how far the song may move it", asy
       d.set(random() - .5, random() - .5, random() - .5).normalize(); const r = 5 + 115 * random(), song = water.pulse.at(Math.max(.04, water.pulse.late(r)), row), slow = Math.min(1, Math.max(0, (r - 20) / 70))
       up.set(.35 * (random() * 2 - 1), 1, .35 * (random() * 2 - 1)).normalize(); up.addScaledVector(d, -.8 * up.dot(d))
       way.set(random() * 2 - 1, random() * 2 - 1, random() * 2 - 1); way.addScaledVector(d, -.7 * way.dot(d))
-      move.copy(up).multiplyScalar(Math.min(r * .085, 7) * song.mass).addScaledVector(way, Math.min(r * .017, 1.7) * (song.sway + (song.heave - song.sway) * slow))
+      move.copy(up).multiplyScalar(Math.min(r * .085, 7) * song.lift).addScaledVector(way, Math.min(r * .017, 1.7) * (song.sway + (song.heave - song.sway) * slow))
       move.addScaledVector(up.crossVectors(sun, d), r * .045 * song.breath * Math.min(1, 60 / r)).addScaledVector(d, -r * .05 * song.breath * Math.min(1, 60 / r))
       const bound = water.pulse.reach(r - 3, r + 3), moved = move.length(); most = Math.max(most, moved); tightest = Math.max(tightest, moved / (bound || 1))
       assert.ok(moved <= bound, `${moved} m at ${r} m, bound ${bound}`)
