@@ -197,9 +197,11 @@ export function create(ctx) {
     let best = null, top = -99; for (let i = 0; i < 28; i++) { const y = (1 - i / 13.5) * .3, w = i * 2.4 + hash(8, seed) * 6.28, at = new V(Math.cos(w) * Math.sqrt(1 - y * y), y, Math.sin(w) * Math.sqrt(1 - y * y)).multiplyScalar(78), space = outside(at.x, at.y, at.z); if (space > top) { top = space; best = at } }
     if (top > 14) { make(31 + Math.floor(hash(7, seed) * 900), best, d.copy(best).negate().setY(0)); info.state = "open" }
   }
+  let struck = 0 // the last snare, held for a moment: not every step is drawn
   return {
     object, gate,
     step({dt, t, music, lead, life = .4}) {
+      struck = Math.max(music.hitSnare ?? 0, struck - dt * 8)
       if (!n++) pass.attach(); if (water.match?.on) asked = false; else since += dt; /* what was due while a game had the sea is left out */ age += dt
       const P = lead.position, speed = lead.velocity.length(), pulse = water.heart?.pulse ?? music.hitKick; own.uRoomPulse.value += (pulse - own.uRoomPulse.value) * Math.min(1, dt * 12)
       liveliness += (life - liveliness) * dt * .06; const opening = music.release > .05 && wasRelease <= .05; wasRelease = music.release; if (opening && t - released > 9) { released = t; room.release(t, P) }
@@ -309,7 +311,7 @@ export function create(ctx) {
       plan.cross = close ? clamp(.5 - by / 4) : info.cam; own.uCross.value = plan.cross
       gate.local(lead.position, q); plan.plane = live && (info.cam !== info.lead || close || Math.abs(q.z) < 9 && Math.hypot(q.x, q.y) < wide)
       room.object.visible = plan.on && !info.ink && (info.cam === 1 || seen && by > 0 && gate.open > .004)
-      if (room.object.visible) { room.lay(camera, lens, ball, !info.cam, t, own.uRoomPulse.value) }
+      if (room.object.visible) { room.lay(camera, lens, ball, !info.cam, t, own.uRoomPulse.value, struck) }
     },
     dispose() { for (const w of worlds) w.ctrl.dispose(); pass.dispose(); room.dispose(); frame.dispose(); water.clear = outerClear; water.places = outerPlaces },
   }
