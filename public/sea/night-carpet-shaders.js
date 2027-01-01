@@ -74,44 +74,36 @@ void plan(vec2 p,out float zl,out float zc,out float major){ // where p lies bet
  float k=(p.y-(${CROSS}.))/${STEP}.; zl=fract(k)*${STEP}.; zc=zl-${STEP}.*step(${STEP / 2}.,zl); major=1.-step(.25,abs(fract(floor(k+.5)*.5)-.0));
 }
 // wool: the colour of the cloth at p. end: metres to the woven end. wet: how far this point is from water (negative inside).
-// Each part of the garden is painted in up to five steps, and a step is at most one stripe, one stem and one rosette, in this order. So each of these is called from one place only:
-// a phone builds all that a shader calls once for every call, and written out for each part this held it for nearly twice as long.
+// Written out straight: each part of the garden says where its stripe, its rosette and its curling stem lie, and these are then painted once for all parts, in this order.
+// So a phone builds them a few times and not once for every part; a loop over the steps was as quick to build, but a quarter slower to draw.
 vec3 carpet(vec2 p,float end,out float wet){
- float zl,zc,major; plan(p,zl,zc,major); float ax=abs(p.x), side=HW-ax, rim=min(side,end); wet=waterSdf(p,zc,major);
- const int NONE=0,BORDER=1,BANK=2,TREES=3,BED=4; int part=NONE,from=0,last=-1; vec3 c=MADDER; bool turned=false; // turned: F is given the other way round
- vec2 q=vec2(0.),m=q,o=q; float kind=0.,e=0.,across=0.,along=0.; // the middle of what is painted, that folded, a second place; a number; and where we are on the stripe. Only this goes from step to step: with more a phone runs out of room, and draws slower
- if(rim<20.){ part=BORDER; last=3; wet=9.; // rim: metres in from the edge
-  turned=side>=end; if(turned)F=F.yx; along=turned?p.x+7.5:p.y; across=rim; o=vec2(side,end)-10.; c=INDIGO; float d=rim-10.;
-  float w=along*.2094, stem=d-3.4*sin(w); c=mix(c,GOLD,line(stem,.34,F.x+F.y*.6));
-  kind=floor(along/15.); float sd=mod(kind,2.)*2.-1.; q=vec2(d+sd*-1.5,(fract(along/15.)-.5)*15.); m=vec2(d*sd+5.2,abs(q.y)-4.);
- } else if(wet<0.3){ // woven water: fine ripple lines, and fish that swim up the stream
-  q=ax<4.5||major>.5&&length(vec2(p.x,zc))<22.?p:p.yx; c=vec3(.016,.034,.098);
+ float zl,zc,major; plan(p,zl,zc,major); float ax=abs(p.x), side=HW-ax, rim=min(side,end); wet=waterSdf(p,zc,major); vec3 c=MADDER;
+ if(rim>=20.&&wet<0.3){ // woven water: fine ripple lines, and fish that swim up the stream
+  vec2 q=ax<4.5||major>.5&&length(vec2(p.x,zc))<22.?p:p.yx; c=vec3(.016,.034,.098);
   float y=q.y+.55*sin(q.x*1.9+.6*sin(q.y*.7)); c=mix(c,IVORY*.55,line((fract(y/1.3)-.5)*1.3,.05,F.x*.6+F.y)*.8);
   vec2 s=vec2(mod(q.y,18.)<9.?1.7:-1.5,mod(q.y,9.)-4.5), b=vec2(q.x-s.x+.20*sin(s.y*.7),s.y*.5);
   float fish=max(length(vec2(abs(b.x)+1.2,b.y))-1.85,-9.); float tail=max(abs(b.x)-.10-max(0.,b.y-1.15)*.62,max(1.1-b.y,b.y-1.62-abs(b.x)*.75));
-  float fsh=F.x+F.y*.7; c=mix(c,vec3(.016,.034,.098),fillIn(fish-.3,fsh)); c=mix(c,GOLD*1.1,fillIn(min(fish,tail),fsh)); c=mix(c,IVORY,line(b.x,.05,F.x)*fillIn(fish,fsh));
- } else if(wet<1.5){ part=BANK; from=last=4; across=wet-.3; along=ax<5.6?p.y:p.x; e=ax; }
- else if(ax<11.||abs(zc)<11.){ part=TREES; last=4; // the avenues: a cypress, or a tree in blossom
-  turned=!(ax<11.&&abs(zc)>11.); float slot=turned?floor(ax/11.):floor(zl/11.); q=turned?vec2(abs(zc)-7.4,fract(ax/11.)*11.-.6):vec2(ax-8.1,(slot+1.)*11.-.6-zl);
-  across=(turned?abs(zc):ax)-10.2; along=turned?p.x:p.y; if(turned)F=F.yx; if(mod(slot,2.)<.5){ cypress(c,q,9.8); from=4; }
-  else if(q.y<0.||q.y>9.8||abs(q.x)>2.9)from=4; else { c=mix(c,GOLD,line(q.x,.14,F.x)*step(q.y,9.8*.8)); m=vec2(abs(q.x),q.y); }
- } else { part=BED; last=max(F.x,F.y)>6.?0:1; vec2 b=vec2(ax,abs(zc))-11.; vec2 id=floor(b/22.); q=(fract(b/22.)-.5)*22.; kind=fract((id.x+2.*id.y)*.3334+.17); // 22 m square round q=0
-  m=abs(q); e=max(m.x,m.y); across=e-9.7; turned=m.x<=m.y; if(turned)F=F.yx; along=turned?q.x:q.y; c=mix(c,kind<.34?INDIGO:kind<.67?MADDER*.82:GREEN*.62,fillIn(across,F.x)); }
- for(int i=0;i<32;i++){ int k=from+i; if(float(k)>float(last)+.1+.1*uDusk)break; // the last of it only so that no phone can count the steps, and write them out one by one
-  if(part==BED?k==0:part==BORDER?k>1:k==4){ // the stripe: its width, its ground, its mark
-   float w=part==BORDER?2.4:part==BED?1.3:part==BANK?1.2:.9; vec3 ground=part==BORDER?MADDER:part==BED?DEEP:part==BANK?GOLD*.55:IVORY*.5, mark=part==BORDER?(k==2?IVORY:GOLD):part==BED?GOLD:part==BANK?INDIGO:MADDER;
-   guard(c,part==BORDER?across-(k==2?.6:17.2):across,along,w,part==BANK&&e>=11.?F.y:F.x,part==BANK&&e>=5.6?F.x:F.y,ground,mark);
-   if(part==BORDER&&k==3){ c=mix(c,DEEP,fillIn(across-.6,F.x)); if(turned)F=F.yx; turned=false; if(abs(o.x-o.y)>=14.||max(o.x,o.y)>=10.)break; }
-   if(part==BED){ if(turned)F=F.yx; turned=false; if(last==0)break; float star=min(e,(m.x+m.y)*.7071), fs=foot(q); c=mix(c,IVORY,fillIn(star-5.1,fs)); c=mix(c,kind<.34?MADDER*.8:INDIGO,fillIn(star-4.8,fs)); }
-  }
-  if(part==BANK||part==BORDER&&k==2||part==TREES&&k==4)continue;
-  vec2 at=q; float R=5.2,n=12.; vec3 A=ROSE,B=IVORY; // the rosette, and for two of them the stem it ends
-  if(k==1&&part!=TREES){ vec2 b=m-vec2(6.75); at=part==BORDER?m:m.x>m.y?b:b.yx; R=part==BORDER?2.6:2.75; curl(c,at,R,part==BORDER||kind<.67?GOLD:IVORY); R*=.27; n=6.; }
-  else if(part==BORDER){ if(k==0){ A=mod(kind,4.)<2.?MADDER:ROSE; B=GREEN; } else { at=o; R=7.6; n=8.; A=GOLD; B=MADDER; } }
-  else if(part==BED){ R=4.5; n=kind<.5?8.:12.; A=kind<.34?GOLD:ROSE; B=kind<.34?INDIGO:MADDER; }
-  else { n=5.; if(k<3){ float y=9.8*(.34+.20*float(k)),x=2.0-.45*float(k); c=mix(c,GOLD,line(m.y-y+(x-m.x)*.8,.11,F.x+F.y)*step(m.x,x)); at=m-vec2(x,y); R=.95-.1*float(k); } else { at=q-vec2(0.,9.8*.86); R=1.15; A=IVORY; B=ROSE; } }
-  rosette(c,at,R,n,A,B); }
- if(turned)F=F.yx; return c;
+  float fsh=F.x+F.y*.7; c=mix(c,vec3(.016,.034,.098),fillIn(fish-.3,fsh)); c=mix(c,GOLD*1.1,fillIn(min(fish,tail),fsh)); c=mix(c,IVORY,line(b.x,.05,F.x)*fillIn(fish,fsh)); return c;
+ }
+ vec2 keep=F,q=vec2(0.),m=q,o=q; float across=0.,along=0.,w=.9,fd=F.x,fs=F.y,R=0.,n=5.,R2=0.; vec3 ground=IVORY*.5,mark=MADDER,A=IVORY,B=ROSE,stem=GOLD; bool stripe=true,corner=false;
+ if(rim<20.){ wet=9.; bool turned=side>=end; if(turned)F=F.yx; along=turned?p.x+7.5:p.y; o=vec2(side,end)-10.; corner=abs(o.x-o.y)<14.&&max(o.x,o.y)<10.; c=INDIGO; float d=rim-10.,s=along*.2094;
+  c=mix(c,GOLD,line(d-3.4*sin(s),.34,F.x+F.y*.6)); float cell=floor(along/15.), sd=mod(cell,2.)*2.-1.; q=vec2(d+sd*-1.5,(fract(along/15.)-.5)*15.); m=vec2(d*sd+5.2,abs(q.y)-4.);
+  R=5.2; n=12.; A=mod(cell,4.)<2.?MADDER:ROSE; B=GREEN; R2=2.6; across=rim-.6; w=2.4; ground=MADDER; mark=IVORY; fd=F.x; fs=F.y;
+ } else if(wet<1.5){ across=wet-.3; along=ax<5.6?p.y:p.x; w=1.2; fd=ax<11.?F.x:F.y; fs=ax<5.6?F.y:F.x; ground=GOLD*.55; mark=INDIGO; }
+ else if(ax<11.||abs(zc)<11.){ // the avenues: a cypress, or a tree in blossom
+  bool turned=!(ax<11.&&abs(zc)>11.); float slot=turned?floor(ax/11.):floor(zl/11.); q=turned?vec2(abs(zc)-7.4,fract(ax/11.)*11.-.6):vec2(ax-8.1,(slot+1.)*11.-.6-zl); if(turned)F=F.yx;
+  across=(turned?abs(zc):ax)-10.2; along=turned?p.x:p.y; fd=F.x; fs=F.y;
+  if(mod(slot,2.)<.5)cypress(c,q,9.8); else if(q.y>=0.&&q.y<=9.8&&abs(q.x)<=2.9){ c=mix(c,GOLD,line(q.x,.14,F.x)*step(q.y,9.8*.8)); m=vec2(abs(q.x),q.y);
+   for(int i=0;i<32;i++){ if(float(i)>2.1+.1*uDusk)break; float y=9.8*(.34+.20*float(i)),x=2.0-.45*float(i); c=mix(c,GOLD,line(m.y-y+(x-m.x)*.8,.11,F.x+F.y)*step(m.x,x)); rosette(c,m-vec2(x,y),.95-.1*float(i),5.,ROSE,IVORY); }
+   q.y-=9.8*.86; R=1.15; }
+ } else { vec2 b=vec2(ax,abs(zc))-11.; vec2 id=floor(b/22.); q=(fract(b/22.)-.5)*22.; float kind=fract((id.x+2.*id.y)*.3334+.17); // 22 m square round q=0
+  m=abs(q); float e=max(m.x,m.y); bool turned=m.x<=m.y; fd=turned?F.y:F.x; fs=turned?F.x:F.y; across=e-9.7; along=turned?q.x:q.y; w=1.3; ground=DEEP; mark=GOLD;
+  c=mix(c,kind<.34?INDIGO:kind<.67?MADDER*.82:GREEN*.62,fillIn(across,fd)); guard(c,across,along,w,fd,fs,ground,mark); stripe=false; 
+  if(max(F.x,F.y)<=6.){ float star=min(e,(m.x+m.y)*.7071), fq=foot(q); c=mix(c,IVORY,fillIn(star-5.1,fq)); c=mix(c,kind<.34?MADDER*.8:INDIGO,fillIn(star-4.8,fq));
+   R=4.5; n=kind<.5?8.:12.; A=kind<.34?GOLD:ROSE; B=kind<.34?INDIGO:MADDER; m-=6.75; if(turned)m=m.yx; R2=2.75; if(kind>=.67)stem=IVORY; } }
+ if(R>0.)rosette(c,q,R,n,A,B); if(R2>0.){ curl(c,m,R2,stem); rosette(c,m,R2*.27,6.,ROSE,IVORY); }
+ if(stripe)guard(c,across,along,w,fd,fs,ground,mark); if(rim<20.){ guard(c,rim-17.2,along,w,fd,fs,MADDER,GOLD); c=mix(c,DEEP,fillIn(rim-.6,F.x)); F=keep; if(corner)rosette(c,o,7.6,8.,GOLD,MADDER); }
+ F=keep; return c;
 }`
 export const GROUND_V = `
 uniform float uSpread; varying vec3 vW;
