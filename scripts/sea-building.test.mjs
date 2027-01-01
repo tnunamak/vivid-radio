@@ -15,8 +15,8 @@ function row(n, {beats = true, snares = true, release = -1}) {
   return {beat: hit > 0, kick: hit ? .5 + .4 * hit : .3, hitKick: hit ? .6 + .4 * hit : 0, hitSnare: (snares === true || snares && snares(n)) && drums.has(n - 14) ? .9 : 0, low: .6, level: .75, air: .3, pres: .35, harmonic: .5, airy: .3, spark: .3, intimacy: 0, hush: 0, gather: near > 0 && near < 2 ? .8 : 0, release: near <= 0 && near > -1 ? 1 + near : 0}
 }
 // The building alone: a straight way at three metres a second, and a lens that swims ahead and looks back over the one it follows.
-function run({seconds = 30, cues = null, reduced = false, look = () => {}, ...how} = {}) {
-  const water = {uniforms: {}, glsl: "", cues}, camera = new THREE.PerspectiveCamera(50, .49, .05, 220), lead = {position: new THREE.Vector3(), velocity: new THREE.Vector3(3, 0, 0), forward: new THREE.Vector3(1, 0, 0)}
+function run({seconds = 30, cues = null, reduced = false, water: more = {}, look = () => {}, ...how} = {}) {
+  const water = {uniforms: {}, glsl: "", cues, ...more}, camera = new THREE.PerspectiveCamera(50, .49, .05, 220), lead = {position: new THREE.Vector3(), velocity: new THREE.Vector3(3, 0, 0), forward: new THREE.Vector3(1, 0, 0)}
   const renderer = {getDrawingBufferSize: v => v.set(412, 860)}, part = create({water, THREE, camera, renderer, seed: 17, reduced, quality: {name: "phone", detail: .55}})
   try { for (let n = 1; n < seconds * 60; n++) { lead.position.x = n / 20; camera.position.set(n / 20 + 26, 4, 9); camera.lookAt(lead.position); camera.updateMatrixWorld(); part.step({t: n / 60, dt: 1 / 60, music: row(n, how), lead, camera, life: .7}); look(water.song, n, camera); if (n % 60 === 0) part.draw({camera, lead}) } } finally { part.dispose() }
 }
@@ -49,4 +49,12 @@ test("the flight draws its wings up before the great moment, strikes down on it,
   assert.ok(flew, "it flew"); assert.ok(high < -.6, `drawn up to ${high}`); assert.ok(low > .4, `struck down to ${low}`)
   const falls = strokes.filter(s => s.n > CUE * 60 - 12); assert.ok(Math.abs(falls[0].n / 60 - CUE) < .15, `it struck at ${falls[0].n / 60}`); assert.ok(falls.length >= 2)
   for (const {n} of falls.slice(1)) assert.ok([...Array(10)].some((_, k) => drums.has(n - k)), `a stroke at ${n}, without a kick`)
+})
+test("the flight gathers where nothing stands between it and the lens", () => {
+  // A ball in the middle of the view, six metres wide, thirty from the lens: the places first in the list lie behind it.
+  const wall = new THREE.Vector3(), line = new THREE.Vector3(); let eye = null, checked = 0
+  run({seconds: 48, cues: [{t: CUE, size: .9}, {t: 300, size: 1}], release: CUE, water: {clear: (x, y, z) => eye ? line.set(x, y, z).distanceTo(wall) - 3 : 99}, look: (song, n, camera) => {
+    eye = camera; camera.getWorldDirection(wall).multiplyScalar(30).add(camera.position); if (n / 60 < CUE - .6 || n / 60 > CUE) return
+    const way = line.set(song.x, song.y, song.z).sub(camera.position).normalize().clone(), to = wall.clone().sub(camera.position), off = to.sub(way.multiplyScalar(to.dot(way))).length(); assert.ok(off > 3, `the line to it passes ${off} m from the middle of a ball of 3 m`); checked++ }})
+  assert.ok(checked > 20)
 })

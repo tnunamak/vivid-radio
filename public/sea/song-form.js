@@ -90,9 +90,11 @@ export function createForms({water, quality}, score) {
 
   // THE RIB. A thread of light first; stone climbs it from the foot, with a glowing edge where it sets.
   const RIB = [/* glsl */`varying vec3 p,n; varying vec4 u,m; varying float hot,inn;
+// A rib is a line: it may cross the subject that the walls give way to, or the kick that opens it is heard and not seen.
+float slim(vec3 p){ return smoothstep(1.35,2.1,leadRoom(p))*mix(1.,mix(.75,1.,smoothstep(1.,1.35,beside(p,uStage.xyz,uStage.w,0.))),uStageOn)*smoothstep(uGive*.9,uGive*1.1,distance(p,cameraPosition)); }
 void main(){ Arch s=arch(int(a.x)); vec3 t,o; float v=mix(a.z-.012,a.w+.035,position.x),f=position.y*6.2831853; p=curve(s,a.y,v,t,o); float set=smoothstep(0.,.35,s.k.y*1.35-(1.-v)),L=a.y>0.?s.len.x:s.len.y;
   // a bundle of shafts, thick at the foot, with a collar where each window ends
-  float knot=exp(-pow((v-.36)*26.,2.))+exp(-pow((v-.72)*26.,2.))+1.3*exp(-pow((v-1.)*18.,2.)),thick=(.20+.42*s.m.x+.25*b.x)*mix(.72+.45*v*v+.38*knot,.62*pow(max(1.02-v,.0),.7)+.05,s.g.w),r=mix(max(.014,distance(p,cameraPosition)*.0006),thick,set)*room(p)*b.w*sqrt(max(1.-pow(smoothstep(.985,1.036,v),2.),0.));
+  float knot=exp(-pow((v-.36)*26.,2.))+exp(-pow((v-.72)*26.,2.))+1.3*exp(-pow((v-1.)*18.,2.)),thick=(.20+.42*s.m.x+.25*b.x)*mix(.72+.45*v*v+.38*knot,.62*pow(max(1.02-v,.0),.7)+.05,s.g.w),r=mix(max(.014,distance(p,cameraPosition)*.0006),thick,set)*slim(p)*b.w*sqrt(max(1.-pow(smoothstep(.985,1.036,v),2.),0.));
   float lobes=1.+.20*cos(f*5.); vec2 c=vec2(cos(f),sin(f)*1.45)*lobes; p+=(s.T*c.x+o*c.y)*r; n=normalize(s.T*cos(f)*1.45+o*sin(f)-(s.T*-sin(f)+o*cos(f))*.9*sin(f*5.)*-.6);
   inn=smoothstep(.1,-.9,sin(f))*s.k.x*s.m.w; hot=smoothstep(.0,.25,set)*(1.-smoothstep(.55,1.,set)); u=vec4(f*r*1.2,v*L,set,s.k.z); m=vec4(s.k.w,s.g.zw,s.m.y); gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }`, /* glsl */`varying vec3 p,n; varying vec4 u,m; varying float hot,inn;
 void main(){ yield1(p); vec3 V=normalize(cameraPosition-p),N=normalize(n); if(dot(N,V)<0.)N=-N; float set=floor(m.x+.5); vec3 g=paint(set,2),c=stone(p,N,V,u.yx*vec2(1.,1.4),.55+.45*clamp(abs(cos(u.x)),0.,1.),m.x,u.w,1.);
