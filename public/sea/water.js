@@ -193,6 +193,7 @@ mediump vec3 seaLight(mediump vec3 albedo,vec3 N,vec3 V,vec3 p,mediump float thi
   let from = null, target = null, length = 0
   // The hue lean and the haze of this song, applied to the pure media. Direct light keeps its own colour.
   // Over a song each medium also wanders to a second palette and back: night to jade, violet to crimson, gold to rose, so no song stays navy.
+  const REST = {wall: .65, crest: .72, haze: 2, close: .8}, FAR = ROWS.indexOf("far") // how far the walls sink, how much thicker the mist is, and how much later and faster it closes
   const WANDER = [-.85, -.32, -.40, .95], DARK_WANDER = [-.85, .22, -.30, -.22], wander = () => .5 - .5 * Math.cos(clock.t * .066 + .9)
   let dark = -1, begun = false
   const night = dt => { // the song's own dark, at once when a run begins and over four seconds after that
@@ -205,7 +206,10 @@ mediump vec3 seaLight(mediump vec3 albedo,vec3 N,vec3 V,vec3 p,mediump float thi
     const v = u.uTable.value[m * COUNT + r]; v.set(x, y, z)
     if (r < 6 || r > 9 && r < 13 || r === 15) { const lean = spice.turn + WANDER[m] * wander(), c = Math.cos(lean), s = Math.sin(lean) * .57735, o = (1 - c) * (x + y + z) / 3
       v.set(Math.max(0, x * c + o + (z - y) * s), Math.max(0, y * c + o + (x - z) * s), Math.max(0, z * c + o + (y - x) * s)) }
-    if (ROWS[r] === "air") { v.x *= spice.haze; v.z *= spice.ripple }
+    // The far rests: the painted walls sink, and what stands far off goes into mist, so the eye finds the one thing that leads and sees it answer the song.
+    // Judged blind beside great pictures, a far as bright and as sharp as the near was what lost most. A white far keeps its light.
+    const dark = 1 - rows[FAR][2]; if (ROWS[r] === "wall") v.multiplyScalar(1 - REST.wall * dark); else if (ROWS[r] === "crest" || ROWS[r] === "heart") v.multiplyScalar(1 - REST.crest * dark)
+    if (ROWS[r] === "air") { v.x *= spice.haze * REST.haze; v.y += REST.close; v.z *= spice.ripple }
   }))
   // The mean medium, for light on surfaces. Mixing gives back the colour that averaging takes away.
   const fill = side => { const w = weights[side], rich = 1.1 * (1 - w.reduce((a, b) => a + b * b, 0)); u.uShare.value[side].set(...w)

@@ -281,7 +281,7 @@ export function listenToHands(page, {over, hand, tap = () => {}, used = () => {}
   const down = new Map(), keys = new Set(); let holding = 0, swimmer = null, heldHand = null, gap = 0, moved = 0, began = 0, vx = 0, vy = 0, last = 0
   const per = () => 3.4 / Math.max(280, Math.min(900, page.innerWidth, page.innerHeight)) // radians for a pixel: across a phone is half way round
   const thumbs = e => !!stick && e.pointerType === "touch" && swims(), ROUND = 64, DEAD = 7, TOGETHER = 250, ON = 140 // dots from the middle to a full push, dots that are only a tremble, milliseconds within which two fingers are one pinch, and dots up from where the thumb landed to where the lead swims on by itself
-  const pushed = at => { const dx = at.x - at.from.x, dy = at.y - at.from.y, l = Math.hypot(dx, dy); if (l > ROUND) { at.from.x += dx * (1 - ROUND / l); at.from.y += dy * (1 - ROUND / l) } const k = l ? Math.max(0, Math.min(l, ROUND) - DEAD) / (ROUND - DEAD) / l : 0; const up = at.start.y - at.y, top = Math.max(80, Math.min(ON, at.start.y - 40)), ahead = up > 30 && Math.abs(at.x - at.start.x) < up * .6; at.on = ahead && up >= top - 14; stick({x: dx * k, y: -dy * k}, at.from, at, false, ahead ? {x: at.start.x, y: at.start.y - top, on: at.on} : null) }
+  const pushed = at => { const dx = at.x - at.from.x, dy = at.y - at.from.y, l = Math.hypot(dx, dy); if (l > 10) at.went = true; if (l > ROUND) { at.from.x += dx * (1 - ROUND / l); at.from.y += dy * (1 - ROUND / l) } const k = l ? Math.max(0, Math.min(l, ROUND) - DEAD) / (ROUND - DEAD) / l : 0; const up = at.start.y - at.y, top = Math.max(80, Math.min(ON, at.start.y - 40)), ahead = up > 30 && Math.abs(at.x - at.start.x) < up * .6; at.on = ahead && up >= top - 14; stick({x: dx * k, y: -dy * k}, at.from, at, false, ahead ? {x: at.start.x, y: at.start.y - top, on: at.on} : null) }
   const grips = (id, at) => { clearTimeout(holding); if (!hand()) return; swimmer = id; point(null, false); used("swim", "touch"); pushed(at) }
   const lookers = () => [...down.keys()].filter(id => id !== swimmer && !down.get(id).thumb).map(id => down.get(id)), spread = () => { const [a, b] = lookers(); return Math.hypot(a.x - b.x, a.y - b.y) }
   const again = () => { gap = lookers().length > 1 ? spread() : 0; vx = vy = 0 }
@@ -289,7 +289,7 @@ export function listenToHands(page, {over, hand, tap = () => {}, used = () => {}
   const leads = () => !!follow && swims(), lead = (id, pointer) => { clearTimeout(holding); if (!hand()) return; swimmer = id; follow(true); used("swim", pointer) }
   const end = e => {
     if (!down.has(e.pointerId)) return
-    const own = down.get(e.pointerId); if (own.thumb) { down.delete(e.pointerId); clearTimeout(holding); if (own.on && swimmer === e.pointerId && e.type === "pointerup") go(); else stick(null); if (!down.size) point(null, false); if (swimmer === e.pointerId) swimmer = null; else if (e.type === "pointerup" && e.timeStamp - own.began < 400) tap(e); return }
+    const own = down.get(e.pointerId); if (own.thumb) { down.delete(e.pointerId); clearTimeout(holding); if (own.on && swimmer === e.pointerId && e.type === "pointerup") go(); else stick(null); if (!down.size) point(null, false); if (swimmer === e.pointerId) swimmer = null; if (e.type === "pointerup" && !own.went && e.timeStamp - own.began < 400) tap(e); return }
     if (down.size === 1) point(e.pointerType === "mouse" && e.type === "pointerup" ? e : null, false)
     const wasSwimmer = swimmer === e.pointerId; down.delete(e.pointerId); clearTimeout(holding)
     if (wasSwimmer) { swimmer = null; if (leads()) follow(false); else fly?.(null); again(); return }
@@ -302,8 +302,9 @@ export function listenToHands(page, {over, hand, tap = () => {}, used = () => {}
     hand()?.touch?.()
     const at = {x: e.clientX, y: e.clientY, turns, began: e.timeStamp}
     if (thumbs(e)) {
-      const others = [...down.values()], waits = others.find(a => a.thumb && swimmer === null), alone = others.every(a => a.looked || a.thumb || e.timeStamp - a.began > TOGETHER)
-      if (waits && e.timeStamp - waits.began < TOGETHER) { clearTimeout(holding); waits.thumb = false; stick(null, null, null, true) } // both landed together: a pinch
+      const apart = a => { const x = Math.abs(e.clientX - a.x), y = Math.abs(e.clientY - a.y); return Math.hypot(x, y) > Math.max(400, page.innerWidth / 2) || x > 230 && y < 90 } // two hands: farther than one hand reaches, or side by side across an upright phone. A pinch lies aslant
+      const others = [...down.values()], waits = others.find(a => a.thumb && swimmer === null), alone = others.every(a => a.looked || a.thumb || apart(a) || e.timeStamp - a.began > TOGETHER)
+      if (waits && !apart(waits) && e.timeStamp - waits.began < TOGETHER) { clearTimeout(holding); waits.thumb = false; stick(null, null, null, true) } // both landed together: a pinch
       else if (swimmer === null && !waits && alone && e.clientX < page.innerWidth / 2) { at.thumb = true; at.from = {x: at.x, y: at.y}; at.start = {x: at.x, y: at.y}; down.set(e.pointerId, at); if (down.size === 1) point(e, true); stick({x: 0, y: 0}, at.from, at, true); clearTimeout(holding); holding = setTimeout(() => { if (down.get(e.pointerId) === at && at.thumb) grips(e.pointerId, at) }, 160); return }
     }
     down.set(e.pointerId, at)
@@ -586,7 +587,7 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
     for (const event of ["playing", "emptied", "loadedmetadata"]) audio.removeEventListener(event, follow)
     for (const event of ["pause", "seeking", "seeked"]) audio.removeEventListener(event, resetRows)
     unlinkDrums()
-    lost = true; arriving = false; building = false; clearPictures(); hint?.remove(); back.remove(); ways.innerHTML = oldWays; delete window.__sea; cancelAnimationFrame(frameId)
+    lost = true; arriving = false; building = false; clearPictures(); hint?.remove(); back.remove(); ring.remove(); onward.remove(); ways.innerHTML = oldWays; delete window.__sea; cancelAnimationFrame(frameId)
     // Whatever goes wrong in a game or in the match, the page gets its own picture back.
     try { doors?.dispose() } finally { doors = null; try { river?.dispose() } finally { if (canvas) showCanvas(old); webgpu?.close?.(); world?.dispose(); world = null; if (recover) fallback() } }
   }
@@ -647,6 +648,7 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
     if (now - laid < 250) return; laid = now
     if (onwards && (!world?.hand?.going || host.playing?.() || driving?.() || river?.on)) { onwards = false; if (world?.hand?.going) world.hand.stick(null); if (!world?.hand?.paddles || !world.hand.swims) sign(null) } // the ride or a match took over
     const joined = $("tune")?.style.display === "none", covered = !!document.querySelector("dialog[open]") || !$("console").hidden || !$("sheet").hidden || ["drive", "atDoor"].some(name => document.body.classList.contains(name)), hidden = document.body.classList.contains("immersive"), box = name => hidden ? null : document.querySelector(name)?.getBoundingClientRect(), bar = box(".brandbar")
+    onward.style.visibility = ring.style.visibility = covered ? "hidden" : ""
     show(back, joined && !covered && !!world?.hand?.taken && !world.hand.leads && !doors?.inside)
     back.style.top = Math.max(14, Math.min(innerHeight * .3, (bar?.height ? bar.bottom : 0) + 10)) + "px"
   }
@@ -665,7 +667,7 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
     follow: games ? null : on => world?.hand?.follow(on && !river?.on), stick: games ? null : thumb, go: goes,
     point: (at, down) => { const h = world?.hand; if (!h || games) return; if (!at || building || lost || host.playing?.() || driving?.() || river?.on) { h.unpoint(); return }
       const box = canvas.getBoundingClientRect(); h.point((at.clientX - box.left) / box.width * 2 - 1, 1 - (at.clientY - box.top) / box.height * 2, down, at.pointerType === "touch" ? ABOVE / box.height * 2 : 0); if (down) wake() },
-    used: (what, pointer) => { answer(acts[what], pointer); const half = hint?.querySelector(`[data-hand="${what === "zoom" ? "look" : what}"]`); if (half && hint.querySelectorAll("[data-hand]").length > 1) { half.removeAttribute("data-hand"); half.style.opacity = "0"; return } hint?.firstChild.remove(); hint = null; if (what === "home") return; try { store?.setItem("jj-sea-hand4", "1") } catch { /* told again next time */ } }})
+    used: (what, pointer) => { answer(acts[what], pointer); const halves = hint?.querySelectorAll("[data-hand]").length; const half = hint?.querySelector(`[data-hand="${what === "zoom" ? "look" : what}"]`); if (half && hint.querySelectorAll("[data-hand]").length > 1) { half.removeAttribute("data-hand"); half.style.opacity = "0"; return } if (!half && halves && what !== "home") return /* swam twice: the other half is still to be learned */; hint?.firstChild.remove(); hint = null; if (what === "home") return; try { store?.setItem("jj-sea-hand4", "1") } catch { /* told again next time */ } }})
   // What the hand can do, until it has done it once. And that the page notes its pace, once, in the open and before the first number leaves.
   const kept = key => { try { return !!store?.getItem(key) } catch { return false } }
   const tell = () => {
@@ -701,7 +703,7 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
   function picture(now) {
     frameId = 0
     if (document.hidden || lost || building) return
-    if (driving?.() || host.playing?.()) { show(back, false); endOpening(); resetMotionClock(); resetRows(); ticks = 0; pictured = false; return }
+    if (driving?.() || host.playing?.()) { show(back, false); onward.style.visibility = ring.style.visibility = "hidden"; endOpening(); resetMotionClock(); resetRows(); ticks = 0; pictured = false; return }
     if (doors?.inside || missing() && inGame()) { endOpening(); resetMotionClock(); resetRows(); ticks = 0; pictured = false; wake(); return }
     if (missing()) { build().then(wake, fall); return }
     if (!world) return // the first build has yet to begin, and it wakes the page itself
