@@ -316,7 +316,7 @@ function* making({canvas, width, height, scale, steady, comparedMs, work, warmTi
         camera.position.set(p.x + Math.sin(turn) * away, p.y + height - lower, p.z + Math.cos(turn) * away); camera.lookAt(p.x, p.y - lower, p.z)
       }
     }
-    water.stepMedium(frame.dt, camera.position); post.grade.uPale.value = water.medium.pale; u.uLife.value = post.grade.uLife.value = frame.life; u.uHeroPos.value.copy(frame.lead.position)
+    water.stepMedium(frame.dt, camera.position); post.grade.uPale.value = water.medium.pale; post.grade.uStand.value = 1 - .8 * water.medium.pale; u.uLife.value = post.grade.uLife.value = frame.life; u.uHeroPos.value.copy(frame.lead.position)
     if (frame.n === 1 && !patient) { lit?.parts?.shadow?.warm?.(); for (const [thing, lens, target] of ctx.early) { renderer.setRenderTarget(target); renderer.compile(thing, lens) } renderer.setRenderTarget(null); renderer.compile(scene, camera); for (const o of within(scene)) if (warm.cold(o, post.scene)) warm.draw(o, camera, post.scene) } // build every shader before the first picture, or a new thing arriving stalls the film
   }
   return {
