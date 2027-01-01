@@ -865,7 +865,7 @@ test("the sea counts the size on screen through a resize, and times only queued 
   assert.deepEqual(rows[1].queued, [])
 })
 test("every file of the new sea is asked for at once", () => {
-  const seen = new Set(), walk = name => { if (seen.has(name)) return; seen.add(name); for (const m of files[name].replace(/import\("\.\/(doors|river-host)\.js"\)/g, "").matchAll(/(?:from|import)\s*\(?\s*"\.\/([\w-]+\.js)"/g)) walk(m[1]) }; walk("live.js") // the games have an address of their own (?sea=play), and the match comes when the sea has come to rest
+  const seen = new Set(), walk = name => { if (seen.has(name)) return; seen.add(name); for (const m of files[name].replace(/import\("\.\/(doors|river-host|night-(?!stage)[\w-]+)\.js"\)/g, "").matchAll(/(?:from|import)\s*\(?\s*"\.\/([\w-]+\.js)"/g)) walk(m[1]) }; walk("live.js") // the games have an address of their own (?sea=play), the match comes when the sea has come to rest, and another world (night-stage.js) half a minute before it is seen
   const listed = files["early.js"].match(/`([^`]+)`/)[1].split(" "); assert.deepEqual([...listed].sort(), [...seen].sort())
   assert.match(readFileSync("public/index.html", "utf8"), /\/sea\/early\.js/)
 })
@@ -1025,7 +1025,7 @@ test("no part takes a name that the shared shader words already use: its shader 
   // water.glsl is made by the water, and the pulse and the light add to it. A browser compiles the whole; here the names are compared.
   const givers = ["water.js", "pulse.js", "light-keys.js", "light-shadow.js"], shared = new Set(givers.flatMap(name => taken(files[name]))); for (const word of ["uSun", "uBuoy", "uKeyOn", "uShadeA"]) assert.ok(shared.has(word), word)
   // These shaders are drawn without water.glsl, so they say such a name themselves (uEye is only in the light's own screen, never in water.glsl). Before you add one, make sure that it is so.
-  const without = {"answers.js": "uPale", "dive-carve.js": "uEye uMid", "dive-eye.js": "uPale", "geometry-stairs.js": "uEye", "life-school.js": "uWave", "light-contact.js": "uEye uHeroPos uHaze uAir", "motes-dust.js": "uPale", "portal-pass.js": "uEye", "portal-unicorn.js": "uTime", "post.js": "uAir uLife uPale", "surface.js": "uLow uSun", "temple.js": "uSunColor"}
+  const without = {"answers.js": "uPale", "dive-carve.js": "uEye uMid", "dive-eye.js": "uPale", "geometry-stairs.js": "uEye", "life-school.js": "uWave", "light-contact.js": "uEye uHeroPos uHaze uAir", "motes-dust.js": "uPale", "night-eclipse-ground.js": "uSwell", "night-stage-hole.js": "uMid uTime", "portal-pass.js": "uEye", "portal-unicorn.js": "uTime", "post.js": "uAir uLife uPale", "surface.js": "uLow uSun", "temple.js": "uSunColor"}
   for (const [name, code] of Object.entries(files)) if (name.endsWith(".js") && !givers.includes(name)) assert.deepEqual([...new Set(taken(code))].filter(x => shared.has(x) && !(without[name] ?? "").split(" ").includes(x)), [], name)
 })
 test("what belongs to an opening stays with it, and a glow keeps its halo", () => {
