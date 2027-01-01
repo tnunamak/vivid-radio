@@ -32,11 +32,11 @@ export function createRider({THREE, water, camera, reduced = false}) {
       const loud = water.loud ?? .5, next = water.cues?.find(c => c.t > t + .001)?.t ?? Infinity, left = next - t
 
       // The gait. Nobody guesses the next beat: it hangs gathered until the drum comes. Without drums, or in a quiet song, it lopes along by itself, slower.
-      weight = (reduced ? 0 : clamp((loud - .25) / .3) * (1 - clamp((t - lastKick - 1.2) / 1.5))) || 0
+      weight = (reduced ? 0 : smooth(.18, .36, loud) * (1 - clamp((t - lastKick - 1.2) / 1.5))) || 0
       const u = (((pose.run - READY) / TAU) % 1 + 1) % 1, ready = u < .10 || u > .97, held = dueAt !== null || t - leapt < LEAP * .8
-      if (hit && (u > .72 || u < .12) && !held && weight > .05) { goes = true; push = weight * 7 } if (held || u > .3 && u < .7) goes = false
-      const own = reduced ? 8.2 : 5.2 + 3 * smooth(.2, .6, loud), beaten = goes ? 20 : ready ? .7 : 12.5 * (1 - .6 * smooth(.8, .97, u)), want = held ? ready ? .15 : 9 : own + (beaten - own) * weight
-      rate += (want - rate) * Math.min(1, dt * (goes ? 24 : 10)); pose.run += rate * dt
+      if (hit && (u > .70 || u < .12) && !held && weight > .05) { goes = true; push = weight * 7 } if (held || u > .3 && u < .7) goes = false
+      const own = reduced ? 8.2 : 5.2 + 3 * smooth(.2, .6, loud), beaten = goes ? 30 : ready ? .5 : 15 * (1 - .7 * smooth(.85, .97, u)), want = held ? ready ? .15 : 9 : own + (beaten - own) * weight
+      rate += (want - rate) * Math.min(1, dt * (goes ? 30 : ready ? 20 : 12)); pose.run += rate * dt
       push *= Math.exp(-dt * 4.5); lunge += (push - lunge * 1.9) * dt // thrown forward, and the current takes it back
       whipTo = Math.max(whipTo * Math.exp(-dt * 4.2), snare && !reduced ? .45 + .55 * clamp(loud * 1.3) : 0); pose.whip += (whipTo - pose.whip) * Math.min(1, dt * 22)
 
@@ -45,11 +45,16 @@ export function createRider({THREE, water, camera, reduced = false}) {
       const seen = shown(at, size); if (!visit) unseen = seen ? 0 : unseen + dt
       if (!visit && !reduced && inside) { // does it have to come? For the next great moment, and now and then also without one
         const due = left < COMES + 1.4 && left > 2.6, idle = unseen > 12 && left > COMES + LEAP + 7, side = way.dot(R) < 0 ? -1 : 1; if (due || idle) judge(lead, clear, side)
-        if (!seen && (due && left <= COMES || idle && unseen > 14)) { const i = best(), {high, far} = PLACES[i]; if (marks[i] > 2) visit = {T: due ? next : t + COMES, from: t, x0: -edge() - .17, side, i, h: high, d: far, size: far * .1} }
+        if (!seen && (due && left <= COMES || idle && unseen > 14)) { const i = best(), {high, far} = PLACES[i]; if (marks[i] > 2) visit = {T: due ? next : t + COMES, from: t, x0: -edge() - .17, side, i, h: high, d: far, size: far * .1, dodge: 0, deep: 1, up: 0, in: 0} }
       }
       if (visit) { const v = visit, x = t < v.T ? v.x0 + (-.07 - v.x0) * clamp((t - v.from) / Math.max(.5, v.T - v.from)) : -.07 + (-.07 - v.x0) / COMES * (t - v.T), ease = 1 - Math.exp(-dt * .9)
         judge(lead, clear, v.side); if (n % 30 === 0 && dueAt === null && t - leapt > LEAP) { const i = best(); if (marks[i] > marks[v.i] + 1.2) v.i = i }
-        v.h += (PLACES[v.i].high - v.h) * ease; v.d += (PLACES[v.i].far - v.d) * ease; seat(at, x * v.side, v.h, v.d); way.copy(R).multiplyScalar(v.side).addScaledVector(B, -.30); way.y *= .5; way.normalize(); size = v.size
+        if (!v.dodge && v.deep === 1) { v.h += (PLACES[v.i].high - v.h) * ease; v.d += (PLACES[v.i].far - v.d) * ease } 
+        if (n & 1) { // what stands a second ahead it passes above, below, before or behind, wherever there is most room
+          const room = (h, d) => { seat(to, Math.min(x + .10, .34) * v.side, v.h + h, v.d * d); let c = clear(to.x, to.y, to.z); seat(to, (x + .04) * v.side, v.h + h, v.d * d); return Math.min(c, clear(to.x, to.y, to.z)) }, free = v.size * .85, here = room(0, 1)
+          if (here < free) { let most = here + .3, h = 0, d = 1; for (const [a, b] of [[.07, 1], [-.07, 1], [0, 1.14], [0, .87]]) { const c = Math.min(free, room(a, b)) - Math.abs(v.h + a) * 1.5; if (c > most) { most = c; h = a; d = b } } v.dodge = h; v.deep = d } else { v.dodge = 0; v.deep = 1 } }
+        v.up += (v.dodge * 1.6 - v.up) * Math.min(1, dt * 4); v.in += ((v.deep - 1) * .9 - v.in) * Math.min(1, dt * 4); v.h = clamp(v.h + v.up * dt, -.34, .31); v.d = clamp(v.d * (1 + v.in * dt), 28, 70)
+        seat(at, x * v.side, v.h, v.d); way.copy(R).multiplyScalar(v.side).addScaledVector(B, -.30); way.y *= .5; way.normalize(); size = v.size
         if (x > edge() + .17 && !shown(at, size)) { visit = null; unseen = 0; over = true } }
 
       // The leap. When the song is moved, its moment moves too, and it gets up again
@@ -73,7 +78,7 @@ vec2 spin(vec2 p,vec2 o,float a){p-=o; float c=cos(a),s=sin(a); return vec2(c*p.
 void body(inout vec3 p,inout vec3 n){
   float r=uRun; if(iLeg.x>-.5){ // each leg swings from the hip, folds at the knee as it comes forward, and flicks at the ankle
     bool back=iLeg.x>1.5; float ph=r+(back?2.6:0.)+mod(iLeg.x+.1,2.)*.55; vec2 hip=back?vec2(-.44,-.02):vec2(.42,-.04),knee=hip+(back?vec2(-.02,-.32):vec2(.04,-.32)),ank=knee+(back?vec2(-.13,-.25):vec2(-.03,-.27));
-    float J=max(uPose.x,0.),sw=mix((back?-.10:.12)+.80*sin(ph),(back?-1.18:1.22)+(mod(iLeg.x+.1,2.)-.6)*.16,J),fold=mix(.95*max(cos(ph),0.)+.12-min(uPose.x,0.),back?.04:.16,J),low=smoothstep(hip.y+.10,hip.y-.16,p.y),k=smoothstep(knee.y+.06,knee.y-.06,p.y),a=smoothstep(ank.y+.03,ank.y-.04,p.y);
+    float J=max(uPose.x,0.),sw=mix((back?-.10:.12)+.80*sin(ph),(back?-1.05:1.22)+(mod(iLeg.x+.1,2.)-.6)*.16,J),fold=mix(.95*max(cos(ph),0.)+.12-min(uPose.x,0.),back?.04:.16,J),low=smoothstep(hip.y+.10,hip.y-.16,p.y)*max(smoothstep(.34,.13,abs(p.x-hip.x)),smoothstep(-.27,-.36,p.y)) /* the belly between the legs stays where it is */,k=smoothstep(knee.y+.06,knee.y-.06,p.y),a=smoothstep(ank.y+.03,ank.y-.04,p.y);
     float f=(back?1.15:-1.45)*fold; p.xy=spin(p.xy,ank,a*f*.55); n.xy=spin(n.xy,vec2(0.),a*f*.55); p.xy=spin(p.xy,knee,k*f*(back?1.:1.)); n.xy=spin(n.xy,vec2(0.),k*f); p.xy=spin(p.xy,hip,low*sw); n.xy=spin(n.xy,vec2(0.),low*sw); }
   float nod=(.10*sin(r+.6)+.16*uPose.x-.14*uPose.y)*smoothstep(.35,.7,p.x+p.y*.5); p.xy=spin(p.xy,vec2(.46,.16),nod); n.xy=spin(n.xy,vec2(0.),nod); float bend=.07*sin(r+1.2)*p.x; p.y+=.05*sin(r*1.)-abs(p.x)*.05*cos(r+.4); p.xy=spin(p.xy,vec2(0.),.10*sin(r-.5)); n.xy=spin(n.xy,vec2(0.),.10*sin(r-.5));
 }
