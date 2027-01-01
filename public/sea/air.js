@@ -20,9 +20,10 @@ function* feeling(clear, place, S) { // one look across the world at a time
   return hit ? {x: cx / hit, y: cy / hit, z: cz / hit, r: R * .92 * Math.sqrt(hit / total)} : {x: place.x, y: place.y, z: place.z, r: 0}
 }
 
+const clamp01 = x => Math.min(1, Math.max(0, x))
 export function createAir({THREE, camera, water}) {
   const felt = new Map(), found = [], slots = Array.from({length: BALLS}, () => ({id: null, next: null, k: 0, x: 0, y: 0, z: 0, r: 0})), V = () => new THREE.Vector3(), eye = V(), ray = V(), side = V(), up = V(), at = V(), from = V()
-  let n = 0, last = null, moment = 0, work = null, whose = null // the world that is being felt out
+  let n = 0, last = null, moment = 0, quiet = 1, work = null, whose = null // the world that is being felt out
   // How much of the picture a shadow crosses: followed from its world away from the light, most of all where the lead swims
   const worth = b => { from.set(b.x, b.y, b.z).sub(water.sun).normalize(); let sum = 0; const tall = Math.tan(camera.fov * Math.PI / 360)
     for (const u of [3, 9, 18, 30, 45]) { at.set(b.x, b.y, b.z).addScaledVector(from, u).sub(eye); const z = at.dot(ray); if (z < 2 || z > 75) continue
@@ -57,7 +58,8 @@ export function createAir({THREE, camera, water}) {
       // A white world and a room have light enough of their own
       const pale = water.medium?.pale ?? 0, room = water.portal?.lead || water.portal?.cam ? 1 : 0; this.out = (this.out ?? room) + Math.max(-dt, Math.min(dt, room - (this.out ?? room)))
       const k = Math.min(1, Math.max(0, (pale - .22) / .36))
-      this.strength = Math.min(1, 1.25 * (S.level ?? 0)) * (.66 + .5 * moment) * (1 - k * k * (3 - 2 * k)) * (1 - this.out)
+      { const loud = Math.max(clamp01((water.loud ?? 1) * 2.5 - .6), moment), want = .18 + .82 * loud; quiet += Math.max(-.16 * dt, Math.min(.35 * dt, want - quiet)) } // in a hush the air is nearly still and dark; over seconds it fills as the song does
+      this.strength = Math.min(1, 1.25 * (S.level ?? 0)) * quiet * (.66 + .5 * moment) * (1 - k * k * (3 - 2 * k)) * (1 - this.out)
     },
   }
 }

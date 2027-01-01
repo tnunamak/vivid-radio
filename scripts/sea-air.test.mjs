@@ -33,6 +33,10 @@ test("no light is laid into a white world or a room, and the song opens it slowl
   assert.ok(most * 60 < .5, `a beat may not flash the air: ${most * 60} a second`); const late = beat.steps.slice(-120); assert.ok(Math.max(...late) - Math.min(...late) < .08, "nor pump it")
   const great = ride({}, 2), calm = great.air.strength; great.water.burst = 1; great.run(2); assert.ok(great.air.strength > calm * 1.4, "the great moment is more than the rest")
 })
+test("in a song's quiet part the beams nearly go, and they come back slowly with it", () => {
+  const r = ride({water: {loud: .1}}, 12), low = r.air.strength, full = ride({water: {loud: .9}}, 12).air.strength; assert.ok(low < full * .25, `${low} against ${full}`)
+  r.water.loud = .9; r.run(.5); assert.ok(r.air.strength < full * .5, "no flash"); r.run(4); assert.ok(r.air.strength > full * .95)
+})
 test("whoever lays the air over a picture uses the one formula, for a shadow is less than nothing and breaks any other", async () => {
   const {readFileSync, readdirSync} = await import("node:fs"), dir = new URL("../public/sea/", import.meta.url)
   const readers = readdirSync(dir).filter(f => f.endsWith(".js") && f !== "motes-shafts.js").map(f => [f, readFileSync(new URL(f, dir), "utf8")]).filter(([, t]) => /texture2D\(layer,/.test(t))
