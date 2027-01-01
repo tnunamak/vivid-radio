@@ -27,7 +27,7 @@ void main(){float y=vQ.y+4.5,r=length(vec2(vQ.x,y)),a=atan(vQ.x,y),wide=.10+.30*
  float core=exp(-pow(a/wide,2.)),soft=exp(-pow(a/(wide*1.75),2.));
  float ray=.62+.38*noise(vec2(a*11.+uT*.035,uT*.06))+.22*(noise(vec2(a*37.-uT*.05,3.+uT*.04))-.5);
  float mist=.55+.9*noise(vec2(vQ.x*.030+uT*.03,vQ.y*.022-uT*.10))*noise(vec2(vQ.x*.011-uT*.02,vQ.y*.013-uT*.045)+5.);
- float fall=1.25*exp(-r/7.5)+.30*exp(-r/38.)+.085*exp(-r/150.);
+ float fall=1.25*exp(-r/7.5)+.32*exp(-r/36.)+.050*exp(-r/140.);
  float climb=1.-smoothstep(uFront*420.-60.,uFront*420.+40.,r);
  float i=(core*ray*.75+soft*.32)*mist*fall*smoothstep(-3.,3.5,vQ.y)*climb*max(uOpen,uSlit)*(1.-smoothstep(.72,1.,abs(vQ.x)/330.))*smoothstep(513.,330.,vQ.y);
  gl_FragColor=vec4(vec3(1.,.50+.06*core,.165+.03*core)*i,1.);}`
@@ -35,10 +35,10 @@ const MOTE_VERT = `attribute vec3 aSeed; uniform vec3 uLamp; uniform float uT,uO
  vec3 p=uLamp+vec3(sin(a)*r,cos(a)*r,(aSeed.z-.5)*(6.+r*.3)+.1*r);p.x+=.8*sin(uT*.5+aSeed.x*50.);vec4 v=viewMatrix*vec4(p,1.);gl_Position=projectionMatrix*v;gl_PointSize=clamp(uTall*.16/-v.z*(1.+1.6*aSeed.z),1.,uTall*.006);
  vA=uOpen*smoothstep(0.,.05,k)*(1.-smoothstep(.6,1.,k))*(.35+.65*aSeed.z)*step(r,uFront*420.)*(.6+.4*sin(uT*(1.+aSeed.y)+aSeed.x*60.));}`
 const MOTE_FRAG = `varying float vA; void main(){float a=max(0.,1.-length(gl_PointCoord-.5)*2.);gl_FragColor=vec4(vec3(1.,.62,.28)*a*vA*.9,1.);}`
-const STAR_VERT = `attribute float aSize; attribute vec3 aTint; attribute float aLit; uniform float uTall; varying vec3 vC; varying float vS; void main(){vec4 v=viewMatrix*vec4(position,1.);gl_Position=projectionMatrix*v;vS=aSize;gl_PointSize=uTall*aSize;vC=aTint*aLit;}`
+const STAR_VERT = `attribute float aSize; attribute vec4 aTint; attribute float aLit; uniform float uTall; varying vec3 vC; varying float vS; void main(){vec4 v=viewMatrix*vec4(position,1.);v.xyz*=1.-aTint.w*1.05/length(v.xyz);gl_Position=projectionMatrix*v;vS=aSize;gl_PointSize=uTall*aSize;vC=aTint.xyz*aLit;}`
 const STAR_FRAG = `varying vec3 vC; void main(){vec2 p=(gl_PointCoord-.5)*2.;float r=length(p),e=max(0.,1.-r);gl_FragColor=vec4(vC*(exp(-r*r*190.)*2.6+exp(-r*9.)*.22*e+(exp(-abs(p.x)*60.-abs(p.y)*6.)+exp(-abs(p.y)*60.-abs(p.x)*6.))*.20*e),1.);}`
 export function create({THREE, quality, random, seed, width, height}) {
-  const detail = Math.max(.5, Math.min(1, quality?.detail ?? .7)), scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(62, width / Math.max(1, height), .5, 4000), made = [], V3 = THREE.Vector3
+  const detail = Math.max(.5, Math.min(1, quality?.detail ?? .7)), scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(62, width / Math.max(1, height), 9, 3400), made = [], V3 = THREE.Vector3
   const u = {uT: {value: 0}, uFront: {value: -.2}, uOpen: {value: 0}, uFire: {value: 0}, uSeed: {value: seed % 97}, uLamp: {value: new V3()}, uLow: {value: 0}, uTall: {value: height}, uShell: {value: new THREE.Matrix3()}, uLean: {value: .16}, uSlit: {value: 0}}
   const mesh = (g, vertexShader, fragmentShader, {own = {}, parent = scene, order = 0, ...more} = {}) => { const m = new THREE.ShaderMaterial({uniforms: {...u, ...own}, vertexShader, fragmentShader, ...more}), x = new THREE.Mesh(g, m); x.frustumCulled = false; x.renderOrder = order; parent.add(x); made.push(g, m); return x }
   const dome = mesh(new THREE.SphereGeometry(3000, 32, 20), `varying vec3 vO; void main(){vO=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`, SKY, {side: THREE.BackSide, depthWrite: false, order: -5})
@@ -59,11 +59,11 @@ export function create({THREE, quality, random, seed, width, height}) {
   ring({at: HUB, turn: q(.25, -.80, 0), radius: 590, tall: 60, deep: 14, segments: seg, teeth: 300, tooth: 7, count: 480, speed: -.010, late: .07, haze: .0006, lean: .07, leanSpeed: .022})
   ring({at: new V3(-60, 420, -1900), turn: q(1.02, .22, 0), radius: 900, tall: 22, deep: 52, segments: seg, teeth: 0, count: 480, speed: .006, late: .09, haze: .00074, lean: .03, leanSpeed: .02})
   // --- copies: arms and small rods, toothed wheels, balls ---
-  const copies = (g, n, moons) => { g.setAttribute("aMoon", new THREE.InstancedBufferAttribute(new Float32Array(moons), 1)); const m = new THREE.ShaderMaterial({uniforms: u, vertexShader: PART_VERT, fragmentShader: PART_FRAG, side: THREE.DoubleSide}), x = new THREE.InstancedMesh(g, m, n); x.frustumCulled = false; machine.add(x); made.push(g, m, x); return x }
+  const copies = (g, n, moons) => { g.setAttribute("aMoon", new THREE.InstancedBufferAttribute(new Float32Array(moons), 1)); const m = new THREE.ShaderMaterial({uniforms: u, vertexShader: PART_VERT, fragmentShader: PART_FRAG}), x = new THREE.InstancedMesh(g, m, n); x.frustumCulled = false; machine.add(x); made.push(g, m, x); return x }
   const MOONS = 6, rods = copies(new THREE.CylinderGeometry(1, 1, 1, 10, 1, true).rotateZ(Math.PI / 2).translate(.5, 0, 0), 4 + MOONS, new Array(4 + MOONS).fill(0)), wheels = copies(wheelGeometry(THREE, 22), 6 + MOONS, new Array(6 + MOONS).fill(0)), balls = copies(new THREE.SphereGeometry(1, 24, 16), 1 + 4 + MOONS, [0, 0, 0, 0, 0, ...new Array(MOONS).fill(1)])
   // --- the worlds ---
   const worlds = [
-    {kind: 0, size: 25, at: [-37, 101, -192], go: [1, .13, 0], slow: .25, fast: 3.3, spin: .035, light: [.34, -.86, .30], rod: 3.0, haze: .00012, star: .050, tint: [1.0, .80, .55]},
+    {kind: 0, size: 25, at: [-37, 101, -192], go: [1, .13, 0], slow: .25, fast: 3.3, spin: .035, light: [.36, -.88, .14], rod: 3.0, haze: .00012, star: .050, tint: [1.0, .80, .55]},
     {kind: 3, size: 40, at: [150, 330, -760], go: [-1, .25, .1], slow: .9, fast: 4.2, spin: .06, light: [-.55, -.74, .30], rod: 3.6, haze: .00030, star: .040, tint: [1, .88, .66]},
     {kind: 1, size: 27, at: [-118, 300, -830], go: [.5, .55, .2], slow: 1.1, fast: 5.0, spin: .09, light: [.25, -.82, .36], rod: 3.0, haze: .00026, star: .034, tint: [.62, .82, 1.15]},
     {kind: 2, size: 11, at: [62, 118, -480], go: [-1, .10, 0], slow: .7, fast: 3.4, spin: .05, light: [-.42, -.78, .36], rod: 1.5, haze: .00026, star: .022, tint: [.9, .92, 1]},
@@ -78,7 +78,7 @@ export function create({THREE, quality, random, seed, width, height}) {
   const moons = [[0, 1.55, .15, .42, 0], [0, 2.05, .095, -.27, 2.4], [1, 2.95, .13, .22, 1.1], [2, 1.9, .22, .50, 4.0], [2, 2.7, .13, -.33, .6], [3, 2.3, .26, .6, 2.]].map(([world, reach, size, speed, phase]) => ({w: worlds[world], reach, size, speed, phase: phase + random() * .6, tilt: 1.15 + random() * .35}))
   // --- light: the planets as stars, the fan, its dust ---
   const points = (attributes, vertexShader, fragmentShader, order, more) => { const g = new THREE.BufferGeometry(); for (const [k, [a, n]] of Object.entries(attributes)) g.setAttribute(k, new THREE.BufferAttribute(a, n)); const m = new THREE.ShaderMaterial({uniforms: u, vertexShader, fragmentShader, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, ...more}), x = new THREE.Points(g, m); x.frustumCulled = false; x.renderOrder = order; scene.add(x); made.push(g, m); return x }
-  const stars = points({position: [starAt, 3], aSize: [new Float32Array(worlds.map(w => w.star)), 1], aTint: [new Float32Array(worlds.flatMap(w => w.tint)), 3], aLit: [starLit, 1]}, STAR_VERT, STAR_FRAG, 4, {depthTest: false})
+  const stars = points({position: [starAt, 3], aSize: [new Float32Array(worlds.map(w => w.star)), 1], aTint: [new Float32Array(worlds.flatMap(w => [...w.tint, w.size])), 4], aLit: [starLit, 1]}, STAR_VERT, STAR_FRAG, 4)
   const MOTES = Math.round(200 * detail), seeds = new Float32Array(MOTES * 3); for (let i = 0; i < seeds.length; i++) seeds[i] = random()
   const fan = mesh(new THREE.PlaneGeometry(2, 1).translate(0, .5, 0), FAN_VERT, FAN_FRAG, {own: {}, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, order: 5}), motes = points({position: [new Float32Array(MOTES * 3), 3], aSeed: [seeds, 3]}, MOTE_VERT, MOTE_FRAG, 6)
   stars.renderOrder = -4 // behind the hill and the house

@@ -14,7 +14,7 @@ vec3 air(vec3 d){
 }
 // How far the light has climbed: one where it has been, nought above it.
 float reached(float e,float soft){return 1.-smoothstep(uFront-soft,uFront,e);}
-float burning(float e){float q=(e-uFront+.055)/.040;return exp(-q*q)*uFire;}`
+float burning(float e){float q=(e-uFront+.115)/.050;return exp(-q*q)*uFire;}`
 export const BODY_VERT = `
 attribute vec4 aFace; varying vec3 vP,vN,vTan; varying vec4 vFace;
 void main(){
@@ -23,17 +23,18 @@ void main(){
 }`
 // Brass in a small invented surrounding: the warm dome below, the blue night above, a bright thin horizon between them.
 const METAL = `
-const vec3 BRASS=vec3(1.,.60,.235);
+const vec3 BRASS=vec3(1.,.68,.29);
 vec3 around(vec3 r,vec3 l,float power){
  vec3 c=mix(vec3(.016,.022,.046),vec3(.010,.030,.115),smoothstep(-.2,.8,r.y));
  float q=max(dot(r,l),0.),q4=q*q*q*q;
- c+=vec3(1.,.68,.36)*power*(q4*q*.20+q4*q4*q4*.42+pow(q,60.)*2.4);
+ c+=vec3(.50,.31,.15)*power*.20*smoothstep(.15,-.75,r.y);
+ c+=vec3(1.,.68,.36)*power*(q4*q*.20+q4*q4*q4*.75+pow(q,50.)*3.4);
  c+=vec3(.9,.62,.38)*power*exp(-abs(r.y+.10)*24.)*.34;
  return c;
 }
+float lampPower(vec3 P,vec3 V){vec3 l=uLamp-P;return 2.0/(1.+dot(l,l)/900000.)*mix(1.3,.55,smoothstep(.08,.66,-V.y));}
 vec3 metal(vec3 P,vec3 N,vec3 V,float polish,float dirt){
- vec3 l=uLamp-P;float d=length(l);l/=d;
- float power=1.9/(1.+d*d/900000.)*mix(1.25,.42,smoothstep(.08,.66,-V.y));
+ vec3 l=normalize(uLamp-P);float power=lampPower(P,V);
  vec3 r=reflect(-V,N);float f=pow(1.-max(dot(N,V),0.),4.);
  vec3 a=around(r,l,power),c=BRASS*a*mix(.55,1.,polish)+BRASS*vec3(.9,.66,.50)*max(dot(N,l),0.)*power*.050;
  c+=vec3(.9,.8,.7)*a*f*.5*polish;
@@ -43,12 +44,12 @@ export const RING_FRAG = AIR + METAL + `
 varying vec3 vP,vN,vTan; varying vec4 vFace; // across -1..1, half width, kind (0 plain, 1 engraved, 2 polished edge, 3 tooth), angle
 uniform float uCount,uArc,uLate,uHaze,uNear; // divisions, length of one of them, how late it takes fire, haze, richness
 float seg(vec2 p,vec2 a,vec2 b){vec2 q=p-a,e=b-a;return length(q-e*clamp(dot(q,e)/(dot(e,e)+1e-4),0.,1.));}
-vec2 dot9(float h){h=floor(fract(h)*9.);return vec2(mod(h,3.)-1.,floor(h/3.)-1.)*vec2(.62,.85);}
+vec2 nine(float i){return vec2(mod(i,3.)-1.,floor(i/3.)-1.)*vec2(.58,.80);}
 // A sign nobody can read: two strokes between nine points, and a ring or a dot.
 float sign_(vec2 p,float k){
- float h=hash(vec2(k,3.7)),g=hash(vec2(k,9.1));vec2 a=dot9(h*7.3),b=dot9(g*5.7+.31),c=dot9(h*g*23.+.57);
- float d=min(seg(p,a,b),seg(p,b,c));
- return min(d,h>.45?abs(length(p-c*.6)-.36):length(p+a*.7)-.07);
+ float h=hash(vec2(k,3.7)),g=hash(vec2(k,9.1)),i=floor(h*9.),j=mod(i+2.+floor(g*6.),9.),m=mod(j+2.+floor(fract(h*17.)*6.),9.);
+ vec2 a=nine(i),b=nine(j),c=nine(m);float d=min(seg(p,a,b),seg(p,b,c));
+ return min(d,g>.5?abs(length(p-vec2(0.,.35*sign(h-.5)))-.40):length(p+a*.8)-.10);
 }
 void main(){
  vec3 V=normalize(cameraPosition-vP),N=normalize(vN),T=normalize(vTan),B=cross(N,T);
@@ -70,11 +71,11 @@ void main(){
   float cut=max(g1,g2*.8);
   // the scale: a short line each division, a longer one each fifth, the longest each tenth
   float side=vFace.x,near1=abs(fract(s+.5)-.5)*uArc,near5=abs(fract(s/5.+.5)-.5)*uArc*5.,near10=abs(fract(s/10.+.5)-.5)*uArc*10.;
-  float lw=uArc*.055,t1=(1.-smoothstep(lw,lw+px,near1))*step(.60,side)*step(side,.78)*fine,t5=(1.-smoothstep(lw*1.5,lw*1.5+px,near5))*step(.46,side)*step(side,.78),t10=(1.-smoothstep(lw*2.2,lw*2.2+px,near10))*step(-.78,side)*step(side,.78);
+  float lw=uArc*.055,t1=(1.-smoothstep(lw,lw+px,near1))*step(.60,side)*step(side,.78)*fine,t5=(1.-smoothstep(lw*1.5,lw*1.5+px,near5))*step(.46,side)*step(side,.78),t10=(1.-smoothstep(lw*2.2,lw*2.2+px,near10))*step(.32,side)*step(side,.78)+(1.-smoothstep(lw*2.,lw*2.+px,abs(fract(s/50.+.5)-.5)*uArc*50.))*step(q,.80);
   cut=max(cut,max(t1,max(t5,t10)));
   // a sign in the middle of each tenth, in the centre field
-  float size=min(w*.215,uArc*1.5);vec2 p=vec2((fract(s/5.)-.5)*uArc*5.,across)/size;
-  float stroke=1.-smoothstep(.10,.10+px/size*1.1,sign_(p.yx*vec2(-1.,1.),floor(s/5.)));
+  float size=min(w*.235,uArc*1.6);vec2 p=vec2((fract(s/5.)-.5)*uArc*5.,across)/size;
+  float stroke=1.-smoothstep(.13,.13+px/size*1.1,sign_(p.yx*vec2(-1.,1.),floor(s/5.)));
   cut=max(cut,stroke*step(max(abs(p.x),abs(p.y)),1.3)*(1.-smoothstep(.25,.8,px/size)));
   // a wave of two threads in the lower field
   float yy=(side+.55)/.17,ph=s*.6283*2.;float thread=min(abs(yy-.72*sin(ph)),abs(yy+.72*sin(ph)))*w*.17;
@@ -89,7 +90,10 @@ void main(){
  }else if(vFace.z>1.5&&vFace.z<2.5){polish=1.;dirt*=.15;}
  else if(vFace.z>2.5){polish=.9;dirt=mix(dirt,.75,smoothstep(.55,-.9,vFace.x));}
  vec3 c=metal(vP,N,V,polish,dirt);
- c+=vec3(1.9,.86,.24)*burning(e)*(vFace.z>1.5?1.25:.30)*(1.-dirt*.7);
+ // the long streak of the lamp on turned metal; it breaks from plate to plate and glides as they pass
+ vec3 h=normalize(normalize(uLamp-vP)+V);float sb=dot(h,cross(N,T))/(vFace.z>.5&&vFace.z<1.5?.105:.22),gl=exp(-sb*sb)*max(dot(N,h),0.);
+ c+=vec3(1.,.74,.38)*gl*lampPower(vP,V)*(.30+.20*polish)*(1.-dirt*.93)*(vFace.z<.5?.4:vFace.z>2.5?.5:1.);
+ c+=vec3(1.9,.86,.24)*burning(e)*(vFace.z>1.5?1.6:.34)*(1.-dirt*.7);
  float haze=1.-exp(-far*uHaze);haze=max(haze,1.-smoothstep(-.01,.085,-V.y));
  gl_FragColor=vec4(mix(mist,mix(c,mist+vec3(.030,.016,.006)*uOpen,haze),on),1.);
 }`
@@ -99,7 +103,7 @@ attribute float aMoon; varying vec3 vP,vN,vO; varying float vMoon;
 void main(){vO=position;vMoon=aMoon;mat4 m=modelMatrix*instanceMatrix;vec4 w=m*vec4(position,1.);vP=w.xyz;vN=mat3(m)*(normal/vec3(dot(m[0].xyz,m[0].xyz),dot(m[1].xyz,m[1].xyz),dot(m[2].xyz,m[2].xyz)));gl_Position=projectionMatrix*viewMatrix*w;}`
 export const PART_FRAG = AIR + METAL + `
 varying vec3 vP,vN,vO; varying float vMoon;
-void main(){vec3 V=normalize(cameraPosition-vP),N=normalize(vN);float e=-V.y,on=reached(e,.11);vec3 mist=air(-V);
+void main(){vec3 V=normalize(cameraPosition-vP),N=normalize(vN);float e=-V.y,on=reached(e,.17);if(on<.004)discard;vec3 mist=air(-V);
  vec3 c=metal(vP,N,V,.95,.14+.3*smoothstep(.5,.9,noise(vO.xy*9.+vO.z*5.)));
  if(vMoon>.5){vec3 l=normalize(uLamp-vP+vec3(0.,-60.,0.));float k=smoothstep(-.08,.75,dot(N,l)),g=noise(vO.xy*4.+vO.z*3.)*.6+noise(vO.yz*9.)*.4;c=vec3(.52,.47,.42)*(.55+.7*g)*(k*vec3(1.15,.80,.50)+vec3(.010,.018,.045));}
  c+=vec3(1.6,.74,.22)*burning(e)*.5;
