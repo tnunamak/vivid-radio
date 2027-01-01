@@ -78,6 +78,7 @@ void main(){
  // Dust lies where the plate does not move
  float e=.4,f=figure(p);vec2 g=vec2(figure(p+vec2(e,0.))-f,figure(p+vec2(0.,e))-f)/e;float d=abs(f)/max(length(g),.03),foot=max(length(fwidth(p)),.05);
  float sand=exp(-d*d/(.12+foot*foot*.5))+.16*exp(-d*.7);sand*=(.55+.75*hash(floor(p*7.)))*smoothstep(1.,6.,vUv.z)*uDust*(1.-uLift);
+ col+=vec3(.046,.036,.125)*uFlood*pow(1.-abs(dot(N,V)),2.)*(.7+.5*flame);
  col+=vec3(.80,.62,.42)*sand*(light*.62+.022);
  gl_FragColor=vec4(col,1.);}`
 export const RIB_VS = `attribute vec3 aUv; varying vec3 vP,vN,vUv; varying float vUp; ` + MOVE + `
@@ -91,6 +92,7 @@ void main(){
  if(vUv.z>1.5)wood=vec3(.25,.150,.085)*(.75+.5*noise(vec2(w*40.,y*.05)));else if(vUv.z>.5)wood=vec3(.33,.145,.072)*(.7+.5*noise(vec2(w*2.,y*.12)));
  float corner=(.30+.70*smoothstep(0.,7.,y))*mix(1.,.30+.70*smoothstep(4.,40.,y),uOpen)*smoothstep(${n(HIGH)},${n(HIGH - 6)},y);wood*=corner;
  vec3 col=wood*(lit(vP,N)+lamp(vP,N)*1.25);
+ col+=vec3(.032,.024,.080)*uFlood*(.4+.6*pow(1.-abs(dot(N,V)),2.));
  col+=vec3(1.3,.6,.34)*smoothstep(${n(HIGH - .9)},${n(HIGH - .1)},y)*uFlood*.35*step(vUv.z,1.5);
  gl_FragColor=vec4(col,1.);}`
 export const SHAFT_VS = `uniform mat4 uLid; uniform float uReach; varying vec3 vQ;
@@ -132,7 +134,7 @@ void main(){
  float up=smoothstep(aSeed.z*.38,.62+aSeed.z*.38,uLift);vec3 p=mix(lie,uStar+s,up);p.xz+=vec2(sin(up*3.1416+aSeed.x*6.),cos(up*3.1416+aSeed.y*6.))*sin(up*3.1416)*5.;
  vec4 m=viewMatrix*vec4(p,1.);gl_Position=projectionMatrix*m;float q=uPixel*(.7+.9*aSeed.x)*mix(.10,.100,up)/max(1.,-m.z);gl_PointSize=clamp(q,1.2,6.);
  float thin=min(1.,q*q/1.44);vec3 gold=mix(vec3(1.5,.62,.17),vec3(1.9,1.25,.66),smoothstep(.55,.05,length(s)/uSize));
- vC=mix(vec3(.9,.52,.22)*(.12+.9*beam(lie)*uEve)*uDust*.5,gold*(.46+.30*uLow+.2*uKick)*(.10+.90*smoothstep(.05,.75,k))*smoothstep(.01,.10,k)*(.6+.6*aSeed.y),up)*max(thin,.25);}`
+ vC=mix(vec3(.9,.52,.22)*(.12+.9*beam(lie)*uEve)*uDust*.5,gold*(.46+.30*uLow+.2*uKick)*(.22+.78*smoothstep(.05,.6,k))*smoothstep(.01,.10,k)*(.6+.6*aSeed.y),up)*max(thin,.25);}`
 export const DUST_FS = `varying vec3 vC; void main(){vec2 q=gl_PointCoord-.5;gl_FragColor=vec4(vC*max(0.,1.-dot(q,q)*4.),1.);}`
 export const GLOW_VS = `uniform float uWide; uniform vec3 uAt; varying vec2 v; void main(){v=position.xy;vec4 m=viewMatrix*vec4(uAt,1.);m.xy+=v*uWide;gl_Position=projectionMatrix*m;}`
 export const GLOW_FS = `uniform vec3 uColor; varying vec2 v; void main(){float r=min(1.,length(v)),k=1.-r;gl_FragColor=vec4(uColor*k*k*(.25+.75*k*k*k),1.);}`

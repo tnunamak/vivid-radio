@@ -60,17 +60,17 @@ export function create({THREE, quality, random, seed, width, height}) {
       u.uEve.value = (.62 + .20 * low + .22 * build) * (1 - .45 * gather) + .45 * lift; u.uBow.value = since < 0 ? gather * .30 : mix(.30, 1, ramp(0, 1.1, since)); u.uDust.value = .75 + .25 * low
       u.uWave.value = wave + .035 * low; u.uWaveT.value += dt * (.35 + .65 * wave); u.uBreathe.value = .16 * Math.sin(t * .55) + .30 * (low - .3) - .55 * gather + .9 * on * Math.sin(ramp(0, 1.6, since) * 3.14); u.uSwing.value = .25 * (low - .3) - .5 * gather + on * ramp(0, .9, since)
       const mi = Math.floor(shape) % 6, a = MODES[mi], b = MODES[(mi + 1) % 6]; u.uMode.value.set(a[0], a[1], b[0], b[1]); u.uShape.value = ramp(.45, 1, shape % 1)
-      const fi = Math.floor(form) % 4; u.uForm.value.set(fi, (fi + 1) % 4); u.uStarK.value = ramp(.5, 1, form % 1); u.uTurn.value += dt * (.10 + .14 * low); u.uStar.value.set(0, 21 + 29 * ramp(1, 3.2, since) * on, -44); u.uSize.value = 16 + 8 * ramp(.8, 3, since)
+      const fi = Math.floor(form) % 4; u.uForm.value.set(fi, (fi + 1) % 4); u.uStarK.value = ramp(.5, 1, form % 1); u.uTurn.value += dt * (.10 + .14 * low); u.uStar.value.set(0, 21 + 17 * ramp(1, 3, since) * on, -44); u.uSize.value = 16 + 8 * ramp(.8, 3, since)
       heart.material.uniforms.uColor.value.setRGB(.62, .27, .08).multiplyScalar(lift * (.14 + .3 * low + .25 * kick)); heart.visible = dust.visible = true; heart.visible = lift > .01
 
       // The belly turns on its far edge until it stands against the evening
-      pivot.set(0, LOW, TAIL); lid.matrix.makeRotationX(-Math.atan(TILT) - turn); p3.set(0, -HIGH, -TAIL).applyMatrix4(lid.matrix); lid.matrix.setPosition(p3.x, p3.y + pivot.y + away * .30, p3.z + pivot.z - away); lid.matrixWorldNeedsUpdate = true
+      pivot.set(0, LOW, TAIL); lid.matrix.makeRotationX(-Math.atan(TILT) - turn); p3.set(0, -HIGH, -TAIL).applyMatrix4(lid.matrix); lid.matrix.setPosition(p3.x, p3.y + pivot.y + away * .62, p3.z + pivot.z - away); lid.matrixWorldNeedsUpdate = true
       u.uLid.value.copy(lid.matrix); u.uLidInv.value.copy(lid.matrix).invert(); u.uReach.value = 42 + 34 * u.uOpen.value
       others.visible = swing > .01; if (others.visible) { for (let i = 0; i < 7; i++) { const [x, y, z, size, ry, rz, o] = PLACES[i]; e.set(.10 * Math.sin(t * .11 + o), ry + .10 * Math.sin(t * .09 + o), rz + .07 * Math.sin(t * .13 + o)); q.setFromEuler(e); p3.set(x + 5 * Math.sin(t * .1 + o), y + 30 * (1 - ramp(.5, 5, since)) + 4 * Math.sin(t * .17 + o), z); s3.setScalar(size); others.setMatrixAt(i, m.compose(p3, q, s3)) } others.instanceMatrix.needsUpdate = true }
 
       const sway = Math.sin(t * .9) * .25; u.uLamp.value.set(14.7 + sway, 2.3 + .12 * Math.sin(t * 1.8), -56.8 + .3 * Math.sin(t * .6)); flame.position.copy(u.uLamp.value)
       const near = ramp(0, 1, build * .75 + .25 * gather) * (since < 0 ? 1 : on), w = on * ramp(.3, 3.4, since)
-      eye.position.set(Math.sin(t * .13) * .9, 9 + .6 * Math.sin(t * .17) + 2 * w, 8 - 7 * near - Math.min(5, way * 8) + 6 * w); look.set(Math.sin(t * .11) * .8, eye.position.y + mix(42, 49, w), eye.position.z - 90); eye.lookAt(look); camera()
+      eye.position.set(Math.sin(t * .13) * .9, 9 + .6 * Math.sin(t * .17) + 2 * w, 8 - 7 * near - Math.min(5, way * 8) + 6 * w); look.set(Math.sin(t * .11) * .8, eye.position.y + mix(42, 47, w), eye.position.z - 90); eye.lookAt(look); camera()
     },
     resize(w, h) { eye.aspect = w / h; eye.updateProjectionMatrix(); u.uPixel.value = h; camera() },
     dispose() { for (const x of owned) x.dispose(); others.dispose() }}
