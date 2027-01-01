@@ -7,7 +7,7 @@ float hash(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return 
 float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+vec2(1.,1.)),f.x),f.y);}
 vec3 night(float y){return mix(mix(vec3(.034,.052,.092),vec3(.007,.011,.028),ss(0.,26.,y)),mix(vec3(.050,.046,.066),vec3(.012,.018,.050),ss(0.,34.,y)),uBloom);}
 float haze(vec3 P){return 1.-exp(-length(P-uEye)*uHaze*(1.+2.5*exp(-max(P.y,0.)*.35)));}
-vec3 veil(vec3 c,vec3 P){c=mix(c,night(P.y),haze(P));float m=uBloom*.8*exp(-max(P.y,0.)/2.4)*(.45+.7*vn(P.xz*.22+vec2(uTime*.05,0.)));return mix(c,vec3(.095,.070,.072),sat(m));}
+vec3 veil(vec3 c,vec3 P){c=mix(c,night(P.y),haze(P));float m=uBloom*.55*exp(-max(P.y,0.)/2.)*exp(-sq((P.z-2.)/16.))*(.35+.8*vn(P.xz*.22+vec2(uTime*.05,0.)));return mix(c,vec3(.120,.072,.070),sat(m));}
 float calm(vec3 C){vec2 q=(C.xy/max(C.z,.001)-vec2(0.,-.24))/vec2(.56,.36);float r=dot(q,q);return 1.-.74*uBloom*exp(-r*r);}
 vec3 metal(vec3 n,vec3 V){vec3 R=reflect(-V,n);
   vec3 c=vec3(.50,.66,1.)*uCool*(pow(max(dot(R,vec3(-.10,.20,-.975)),0.),3.)+.16*(.6+.4*R.y)+.20*pow(max(dot(R,vec3(-.55,.35,.758)),0.),4.));
@@ -21,34 +21,46 @@ float lit(){return ss(0.,.7,uWave-note.y);}
 float hot(){float g=0.;for(int i=0;i<4;i++)g+=uNoteGlow[i]*(1.-step(.5,abs(form.w-uNoteId[i])));return g;}
 `
 // position.x: which ring of the turned profile (0 foot .. 6 inside of the top), .y: angle, 0 towards the street
-export const PIPE_VERT = HEAD + /* glsl */`varying vec2 vA,vF,vM; varying vec3 vP,vC; varying vec4 vS; varying float vCap;
+export const PIPE_VERT = HEAD + /* glsl */`varying vec2 vA,vF,vM; varying vec3 vP,vC; varying vec4 vS; varying vec2 vCap;
 void main(){ float k=position.x,a=position.y,r=form.x,top=at.w,w=1.,y=top;
   if(k<.5){w=note.z;y=at.z;}else if(k<1.5){y=max(at.z+.05,note.x-.25*r);}else if(k<2.5){y=top-.34*r;}else if(k<3.5){w=1.07;y=top-.26*r;}else if(k<4.5){w=1.07;}else if(k<5.5){w=.80;y=top-.02*r;}else{w=0.;y=top-.25*r;}
-  vP=vec3(at.x+sin(a+form.y)*r*w,y,at.y+cos(a+form.y)*r*w); vA=vec2(sin(a),cos(a)); vF=vec2(sin(form.y),cos(form.y)); vM=vec2(note.x,r); vS=vec4(lit(),hot(),form.z,top); vCap=step(4.5,k);
+  vP=vec3(at.x+sin(a+form.y)*r*w,y,at.y+cos(a+form.y)*r*w); vA=vec2(sin(a),cos(a)); vF=vec2(sin(form.y),cos(form.y)); vM=vec2(note.x,r); vS=vec4(lit(),hot(),form.z,top); vCap=vec2(step(4.5,k),note.w);
   gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.); vC=gl_Position.xyw; }`
-export const PIPE_FRAG = COMMON + /* glsl */`varying vec2 vA,vF,vM; varying vec3 vP,vC; varying vec4 vS; varying float vCap;
+export const PIPE_FRAG = COMMON + /* glsl */`varying vec2 vA,vF,vM; varying vec3 vP,vC; varying vec4 vS; varying vec2 vCap;
 float arch(vec2 q){return max(length(vec2(q.x,max(q.y-1.05,0.)*.72))-.44,-q.y);}
 void main(){ vec2 l=normalize(vA); float ang=atan(l.x,l.y),r=vM.y,on=vS.x,hit=vS.y,own=vS.z;
   vec3 N0=vec3(l.x*vF.y+l.y*vF.x,0.,l.y*vF.y-l.x*vF.x),T=vec3(N0.z,0.,-N0.x),M=vec3(vF.x,0.,vF.y),V=normalize(uEye-vP),Y=vec3(0.,1.,0.);
-  vec2 q=vec2(ang,(vP.y-vM.x)/r); float d=arch(q),e=clamp(fwidth(d),.004,.35),soft1=calm(vC);
+  vec2 q=vec2(ang,(vP.y-vM.x)/r); float d=arch(q);
+#ifdef GREAT
+  if(d<0.)discard;
+#endif
+  float e=clamp(fwidth(d),.004,.35),soft1=calm(vC);
   // the lips: a raised rim round the mouth, and over it the pipe is pressed flat in the form of a long leaf
   float leaf=(1.-ss(-.06,.05,abs(q.x)-.50*(1.-ss(1.0,3.6,q.y))))*step(0.,q.y)*(1.-ss(2.6,3.4,q.y)); vec3 n=normalize(mix(N0,M,.70*leaf)+vec3(0.,-.10*leaf,0.));
   vec2 g=q.y<0.?vec2(0.,-1.):normalize(vec2(q.x,max(q.y-1.05,0.)*.5)+vec2(1e-4,0.)); float rim=ss(-.01,.02,d)*(1.-ss(.10,.17,d)); n=normalize(n+(T*g.x+Y*g.y)*mix(-1.,1.,ss(.02,.14,d))*rim*.9);
+  float gild=uBloom*leaf*ss(.02,.10,d);
+  // the great show pipes are beaten in a net of diamonds, as the old masters did it
+  float show=uBloom*ss(1.35,1.6,r)*ss(3.6,4.4,q.y)*(1.-ss(-1.25,-.95,(vP.y-vS.w)/r)); if(show>.001){ float m=ang*1.273,w=(vP.y-vM.x)/r*.46; vec2 z=vec2(m+w,m-w),f=fract(z)-.5; float fine=1.-ss(.25,.8,max(fwidth(z.x),fwidth(z.y)));
+    vec2 s=clamp(f*7.,-1.,1.); n=normalize(n+(T*(s.x+s.y)+Y*(s.x-s.y))*.15*show*fine); gild=max(gild,show*fine*.6*(1.-ss(.02,.05,.5-max(abs(f.x),abs(f.y))))); }
   float brushed=vn(vec2(ang*11.+own*50.,vP.y*.30+own*9.))*.6+vn(vec2(ang*29.+own*80.,vP.y*.8))*.4; brushed=mix(brushed,.5,ss(.15,.7,fwidth(ang)*11.));
   float crease=mix(.30,1.,ss(-.35,.60,l.y)),down=1.-.34*exp(-max(vP.y-vM.x+2.5*r,0.)*.9)*step(1.,vM.x);
   vec3 c=metal(n,V)*(.72+.56*brushed)*crease*down*mix(mix(1.,.42,ss(3.,24.,vP.y)),1.,uBloom)*(.86+.28*own);
+  c=mix(c,(dot(c,vec3(.4))+.03)*vec3(1.9,1.02,.40),gild*.75);
   c+=lantern(vP,n)*vec3(.62,.60,.62)*(.8+.4*brushed);
   // its own breath lights the pipe over the mouth; a loud note lights it far up
   float up=max(q.y-.7,0.),front=sat(l.y*.9+.1); c+=vec3(1.,.60,.26)*on*front*(.26*exp(-up/2.6)+hit*.55*exp(-up/6.5)); c+=vec3(1.,.60,.26)*on*rim*.30;
-  float under=(vS.w-vP.y)/r; c*=1.-.45*exp(-sq((under-.40)/.10)); c+=vec3(1.,.55,.40)*uBloom*.16*exp(-max(under,0.)*1.1)*(.4+.6*abs(l.x));
-  c=mix(c,vec3(.010,.012,.022)+vec3(1.,.56,.34)*.22*on,vCap);
+  float under=(vS.w-vP.y)/r; c+=vec3(1.,.62,.34)*on*.34*exp(-sq((under-.13)/.12))*(.35+.65*l.y); c*=1.-.45*exp(-sq((under-.40)/.10)); c+=vec3(1.,.55,.40)*uBloom*.16*exp(-max(under,0.)*1.1)*(.4+.6*abs(l.x));
+  c=mix(c,vec3(.010,.012,.022)+vec3(1.,.56,.34)*.22*on,vCap.x);
   // the mouth is a real hollow: we look past the thickness of the metal at what lies behind
   float deep=max(dot(V,N0),.22); vec2 b=q-clamp(vec2(dot(V,T),V.y)*.34/deep,vec2(-.55),vec2(.55)); float in1=arch(b),back=1.-ss(-e-.01,e+.01,in1);
   float seam=(exp(-max(b.y,0.)*13.)+.28*exp(-abs(in1)*26.))*(uSeam+2.2*hit),boards=.75+.25*ss(.0,.10,abs(fract(b.x*3.4+.5)-.5));
   vec3 door=(vec3(.012,.016,.030)+lantern(vP,N0)*vec3(.50,.34,.24))*boards+vec3(1.,.60,.24)*seam;
   vec3 breath=mix(vec3(1.,.70,.34),vec3(1.,.46,.16),sat(b.y/1.66))*(2.3-1.05*sat(b.y/1.5))*(1.+1.1*hit)*(.86+.14*sin(uTime*.9+own*40.));
   vec3 jamb=vec3(.018,.022,.036)+lantern(vP,-g.x*T+.4*N0)*.6+vec3(1.,.60,.26)*(.55*on+.16*seam); vec3 hole=mix(jamb,mix(door,breath,on),back);
-  c=mix(c,hole,(1.-ss(-e,e,d))*step(0.,l.y)*(1.-vCap)); gl_FragColor=vec4(veil(c*soft1,vP),1.); }`
+  c=mix(c,hole,(1.-ss(-e,e,d))*step(0.,l.y)*(1.-vCap.x)); // far rows stand in the air between them; over the tops of the row before hangs its breath; the wings sink into the night
+  float row=vCap.y,feet=row>.5?exp(-max(vP.y-vM.x+1.2*r,0.)/(3.+1.5*row)):0.; c*=mix(1.,mix(1.15,.34,ss(5.,24.,abs(vP.x))),uBloom);
+  c=mix(c,vec3(.075,.062,.135),uBloom*.17*row); c=mix(c,vec3(.25,.110,.135)*mix(1.,.35,ss(6.,25.,abs(vP.x))),uBloom*.55*feet*on);
+  gl_FragColor=vec4(veil(c*soft1,vP),1.); }`
 
 // The moulding round the doors of the street, a rope of metal. position.x: way round the arch 0..1, .y: round the rope
 export const LIP_VERT = HEAD + /* glsl */`varying vec3 vP,vN,vC; varying vec3 vS;
