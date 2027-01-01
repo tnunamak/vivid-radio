@@ -57,7 +57,24 @@ export function createWings(ctx, gate, own, head) {
   }
   const seed = kind => [random(), random(), random(), random(), kind], many = (n, kind) => Array.from({length: n}, () => seed(kind))
   const close = build(phone ? 12 : 18, phone ? 3 : 4, phone ? 4 : 6, 1, [...many(phone ? 70 : 190, 0), ...many(3, 1), ...many(phone ? 8 : 22, 2)]), far = build(8, 1, 0, 0, many(phone ? 160 : 620, 0))
-  return {object, align() {}, lay(through) { close.visible = far.visible = true }, dispose() { for (const m of made) { m.geometry.dispose(); m.material.dispose() } }}
+  // Only those in the picture are sent. Where each one is follows path() above; how large it can be at most, and how far the lead can push it, is added.
+  const V = THREE.Vector3, at = new V(), turn = new V(), way = new V(), fract = x => x - Math.floor(x), TAU = Math.PI * 2, {sin, cos} = Math, flocks = [[close, 46], [far, 120]].map(([mesh, box]) => ({mesh, box, all: mesh.geometry.attributes.iSeed.array.slice(), kinds: mesh.geometry.attributes.iKind.array.slice()}))
+  for (const {mesh} of flocks) for (const k of ["iSeed", "iKind"]) mesh.geometry.attributes[k].setUsage(THREE.DynamicDrawUsage)
+  const place = (x, y, z, w, kind, t, box, eye) => {
+    if (kind > 1.5) { const a = t * (.16 + .07 * x) + y * TAU, r = 3 + 9 * z, R = gate.R; way.set((x - .5) * R * .9 + sin(a * 2 + w * 9) * 2.2, (w - .5) * R * .9 + r * .5 * (1 - cos(a)) * (z - .4), r * sin(a)); const out = Math.max(way.z, 0) * .6; way.x += out * cos(w * TAU); way.y += out * sin(w * TAU)
+      return at.copy(gate.at).addScaledVector(gate.X, way.x).addScaledVector(gate.Y, way.y).addScaledVector(gate.N, way.z) }
+    const giant = kind > .5, pace = (giant ? 1.6 : 1.5) * (.7 + .6 * w) * t, slow = giant ? .1 : 1, A = giant ? 14 : 2.1, B = giant ? 1 : .45, one = (s, go, e) => e + (fract(s + (go * pace - e) / box) - .5) * box
+    return at.set(one(x, .55, eye.x) + sin(t * .63 * slow + x * 40) * A + sin(t * 1.7 * slow + y * 70) * B, one(y, .12, eye.y) + .8 * sin(t * .81 * slow + y * 40) * A + sin(t * 1.9 * slow + z * 70) * B, one(z, .3, eye.z) + cos(t * .57 * slow + z * 40) * A + cos(t * 1.6 * slow + x * 70) * B)
+  }
+  return {object, align() {}, lay(eye, lens, ball) {
+    if (!phone) { close.visible = far.visible = true; return }
+    const now = water.uniforms.uTime.value, hero = water.uniforms.uHeroPos.value
+    for (const {mesh, box, all, kinds} of flocks) { const g = mesh.geometry, seed = g.attributes.iSeed, kind = g.attributes.iKind; let n = 0
+      for (let i = 0; i < kinds.length; i++) { const e = i * 4, k = kinds[i], w = all[e + 3]; place(all[e], all[e + 1], all[e + 2], w, k, now + w * 60, k > .5 && k < 1.5 ? 300 : box, eye)
+        const near = turn.subVectors(at, hero).length(), size = k > .5 && k < 1.5 ? 11 + 7 * w : 1.7; ball.center.copy(at); ball.radius = size * 1.6 + .3 + (k > .5 && k < 1.5 ? 0 : 3.4 * Math.exp(-near * near * .09)); if (!lens.intersectsSphere(ball)) continue
+        for (let j = 0; j < 4; j++) seed.array[n * 4 + j] = all[e + j]; kind.array[n++] = k }
+      g.instanceCount = n; mesh.visible = n > 0; if (n) for (const [a, size] of [[seed, 4], [kind, 1]]) { a.clearUpdateRanges(); a.addUpdateRange(0, n * size); a.needsUpdate = true } }
+  }, dispose() { for (const m of made) { m.geometry.dispose(); m.material.dispose() } }}
 }
 // The vertex shader needs the opening and the noise, not the light.
 const gateGLSLOf = head => head.slice(head.indexOf("uniform vec3 uGateAt"), head.indexOf("float worldOf")).replace(/float gateHit[\s\S]*$/, "").replace(/\/\/[^\n]*\n/g, "\n") + head.slice(head.indexOf("float hh(vec3 p)"), head.indexOf("// how much of a wide sun"))
