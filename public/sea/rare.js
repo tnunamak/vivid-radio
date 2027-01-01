@@ -45,7 +45,7 @@ export function createRare(ctx, gate, {p, glsl, call, rows, salt, notes, extra, 
   const play = music => {
     const gentle = .3 + .7 * smooth(.2, .8, held(music.level)), hit = held(music.hitSnare)
     if (!ctx.reduced && music.beat && held(music.hitKick) > .12 && clock - kickAt >= .43) { kickAt = clock; kick = .58 * gentle * (.35 + .65 * held(music.hitKick)); tick() } // other pieces each time, chosen while none of them is lit
-    if (!ctx.reduced && hit > .35 && hit > snareWas + .1 && (clock - snareAt >= .25 || clock - snareAt > .04 && hit > answered + .2)) { snareAt = clock; snare = answered = 0 } snareWas = hit // a faint tick does not hide the real snare after it
+    if (!ctx.reduced && hit > .35 && hit > snareWas + .1 && (clock - snareAt >= (swell[3] ?? .25) || clock - snareAt > .04 && hit > answered + .2 && (!swell[3] || answered < .5))) { snareAt = clock; snare = answered = 0 } snareWas = hit // a faint tick does not hide the real snare after it
     if (clock - snareAt < .04) { answered = Math.max(answered, hit); snare = .45 * gentle * (.4 + .6 * answered) } // it takes two or three sixtieths to its height
     return [stroke(clock - kickAt, kick * swell[0], .05, swell[1]), stroke(clock - snareAt, snare, .03, swell[2])]
   }
