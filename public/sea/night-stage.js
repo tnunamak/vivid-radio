@@ -35,6 +35,13 @@ export const WORLDS = [
   {name: "carpet", load: () => import("./night-carpet.js"), tint: [1, .58, .66], heart: [.10, .14], light: music => ({r: 1.15, g: .74, b: .62, power: .75 * (music.after ?? 0)})}, // a carpet that unrolls, and its pattern gets up as a garden
   {name: "kite", load: () => import("./night-kite.js"), tint: [1, .74, .50], heart: [-.30, .06], light: music => ({r: 1.22, g: .70, b: .40, power: .80 * (music.after ?? 0)})}, // a child, a line into a glowing cloud, and the dragon that comes out of it
   {name: "moonswing", load: () => import("./night-moonswing.js"), tint: [.80, .84, 1], heart: [-.04, .24], light: music => ({r: .92, g: .96, b: 1.12, power: .70 * (music.after ?? 0)})}, // a swing that hangs from the moon
+  {name: "tea", load: () => import("./night-tea.js"), tint: [1, .90, .82], heart: [-.08, .20], light: music => ({r: 1.10, g: .84, b: .62, power: .65 * (music.after ?? 0)})}, // the steam of a bowl of tea, and the land of mountains in it
+  {name: "dandelion", load: () => import("./night-dandelion.js"), tint: [1, .84, .56], heart: [-.05, .34], light: music => ({r: 1.18, g: .88, b: .50, power: .75 * (music.after ?? 0)})}, // a dandelion as high as a tower that lets its passengers go
+  {name: "rollcity", load: () => import("./night-rollcity.js"), tint: [1, .70, .72], heart: [-.10, .32], light: music => ({r: 1.10, g: .76, b: .92, power: .70 * (music.after ?? 0)})}, // a town on the inside of a tube, that swings open
+  {name: "muqarnas", load: () => import("./night-muqarnas.js"), tint: [.66, .78, 1], heart: [0, .36], light: music => ({r: 1.10, g: .90, b: .66, power: .70 * (music.after ?? 0)})}, // a dome of blue and gold cells that turns like a lock, and opens on a greater one
+  {name: "leviathan", load: () => import("./night-leviathan.js"), tint: [1, .60, .74], heart: [0, .22], light: music => ({r: 1.16, g: .74, b: .70, power: .75 * (music.after ?? 0)})}, // a village on a floating island, and the island opens its eye
+  {name: "shaft", load: () => import("./night-shaft.js"), tint: [1, .80, .62], heart: [-.06, .34], light: music => ({r: 1.14, g: .86, b: .58, power: .70 * (music.after ?? 0)})}, // a shaft without end, every ring in another hour, and the stair lets go of the wall
+  {name: "dancer", load: () => import("./night-dancer.js"), tint: [1, .70, .62], heart: [-.02, .34], light: music => ({r: 1.16, g: .80, b: .72, power: .75 * (music.after ?? 0)})}, // somebody dances before the sun, and the skirt runs out and becomes the land
 ]
 export const ON = true // false: no other world at all, and nothing of this part is made
 export const EVERY = 2 // one song in so many has one
@@ -242,7 +249,7 @@ export function create(ctx) {
     if (night.state === "inside") return sleep()
     u.uClip.value.set(camera.near, camera.far); u.uSize.value.set(whole.w, whole.h); u.uMid.value.set(look.x, look.y); u.uAll.value = all; u.uShow.value = smooth(0, 1, show); u.uHome.value = night.state === "home" ? 1 : 0
     if (night.state === "home") { u.uGain.value = 1; u.uHazy.value = 0; u.uZoom.value = 1; u.uHold.value = 1; const to = target("home", 1, true); u.uPicture.value = u.uPast.value = to.texture; u.uMix.value = 1; u.uDepth.value = to.depthTexture; sleep(); return }
-    const part = look.r / Math.min(1, camera.aspect), zoom = reduced ? 1 : clamp(part ** .6, .05, 1), g = smooth(.22, .95, look.full); u.uZoom.value = zoom; u.uBend.value.set(look.r / camera.aspect, look.r).multiplyScalar(.2 / zoom).clampScalar(0, .16) /* a fifth of the hole at most: with more than a quarter the picture folds back and a shoreline is seen twice */; u.uHold.value = reduced ? 1 : smooth(.45, 1, part)
+    const part = look.r / Math.min(1, camera.aspect), zoom = reduced ? 1 : clamp(part ** .6, .05, 1), g = smooth(.22, .95, look.full); u.uZoom.value = zoom; u.uBend.value.set(look.r / camera.aspect, look.r).multiplyScalar(.1 / zoom).clampScalar(0, .16) /* a tenth of the hole: a fifth drew things near the rim out to eight times their length, a quarter folds the picture back */; u.uHold.value = reduced ? 1 : smooth(.45, 1, part)
     const D = camera.position.distanceTo(at); u.uLeast.value = camera.position.distanceTo(lead.position) + 7; u.uGain.value = mix(1.25, 1, g); u.uHazy.value = smooth(80, 116, D); if (all <= 0) { u.uWide.value = 1; hole.sheet.scale.setScalar(radius) }
     if (hole.plug.visible) night.spared = Math.round(Math.min(1, Math.PI / 4 * (look.r * .74) ** 2 / camera.aspect) * whole.w * whole.h)
     if (!seen()) return
