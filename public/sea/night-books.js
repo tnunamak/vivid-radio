@@ -15,8 +15,8 @@ export function create({THREE, quality, random, seed, width, height}) {
     dt = Math.min(.05, Math.max(0, Number.isFinite(dt) ? dt : 0)); time += dt
     const m = music || NONE, after = sat(m.after), gather = sat(m.gather), on = sat(m.release) > .15
     if ((on && !was || after > .6) && !flown) { flown = true; F = 0; full = resting = false }
-    was = on; if (flown) F += dt; if (after > .86) full = true; if (full && after < .7) resting = true
-    if (resting) rest = Math.min(1, rest + dt / 6.5)
+    was = on; if (flown) F += dt; if (after > .86) full = true; if (full && after < .9) resting = true
+    if (resting) rest = Math.min(1, rest + dt / 5)
     low += (sat(m.low) - low) * Math.min(1, dt * 1.6); build += (sat(m.build) - build) * Math.min(1, dt * 1.2); kick = Math.max(kick * Math.exp(-dt * 3.5), sat(m.hitKick) * .8 * sat(dt * 9 + kick))
     lamp += (.92 + .22 * low - .34 * gather * (flown ? 0 : 1) + (flown ? .12 : 0) - lamp) * Math.min(1, dt * 1.8)
     first = flown ? Math.min(1, first + dt * 2) : Math.max(first, ease((gather - .35) / .65) * .85)
@@ -24,7 +24,7 @@ export function create({THREE, quality, random, seed, width, height}) {
     u.uT.value = time; u.uF.value = F; u.uOpen.value = open; u.uRest.value = ease(rest); u.uLamp.value = lamp; u.uReach.value = .25 + .55 * low + .5 * build * (1 - gather * .7); u.uKick.value = kick * (flown ? .4 : 1); u.uFront.value = (F - 1.5) / .056
     // The eye: low and still; then it rises with them and looks up between the walls; at last it comes half way down again.
     const want = (flown && F > .5 ? 1 : 0) * (1 - .93 * ease(rest * 1.15)), pull = .95; speed += ((want - rise) * pull * pull - 2 * pull * speed) * dt; rise += speed * dt
-    walk = Math.min(5, walk + dt * (.05 + .06 * build)); const down = ease(rest)
+    walk = Math.min(5, walk + dt * (.09 + .10 * build)); const down = ease(rest)
     const y = mix(1.75, 8.6, rise) + .7 * down, pitch = mix(-.060, .64, rise) + .012 * Math.sin(time * .21), x = .22 * Math.sin(time * .09) + .5 * rise * Math.sin(time * .17), yaw = .016 * Math.sin(time * .11) + .05 * rise * Math.sin(time * .19 + 1)
     eye.position.set(x, y, 8 - walk - 1.5 * rise); u.uEye.value.copy(eye.position); eye.fov = mix(50, 60, rise); eye.updateProjectionMatrix()
     eye.lookAt(x + Math.sin(yaw), y + Math.tan(pitch), eye.position.z - Math.cos(yaw)); shelves.follow(eye)

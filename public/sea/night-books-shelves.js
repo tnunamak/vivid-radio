@@ -7,12 +7,12 @@ const float W=4.4,H=64.,ROW=1.05,BAY=5.25,GAL=6.3; const vec3 LAMP=vec3(.95,3.55
 float hash(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
 float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
 // When a book leaves: the far end first, then a wave toward us that climbs a little.
-float leaves(float z,float h,float r){return 1.0+.056*(z+54.)+.022*h+1.3*r;}
+float leaves(float z,float h,float r){return .7+.056*(z+54.)+.022*h+1.3*r;}
 vec3 lampOn(vec3 p){float d=distance(p,LAMP);return vec3(1.,.50,.16)*uLamp*2.6/(1.+pow(d/(5.+7.*uReach),1.75));}
 // The light of the flock runs along the shelves with it, and stays as pale gold from the open roof.
 vec3 waveOn(vec3 p){float e=(p.z+54.-uFront)/10.;return vec3(1.,.56,.22)*.55*exp(-e*e)*smoothstep(.6,2.2,uF)*(1.-smoothstep(6.,10.,uF))*(.35+.65*exp(-abs(p.y-9.)/14.));}
-vec3 goldOn(vec3 p){return vec3(1.,.66,.33)*uOpen*.62*smoothstep(6.,58.,p.y)*(.45+.55*smoothstep(12.,-30.,p.z));}
-vec3 air(vec3 col,vec3 p,float d){float f=1.-exp(-d/95.);vec3 a=vec3(.010,.021,.064)*(1.+.5*p.y/H)+vec3(.11,.045,.012)*uLamp*exp(-distance(p,LAMP)/9.)+vec3(.13,.078,.034)*uOpen*smoothstep(14.,64.,p.y);return mix(col,a,f);}
+vec3 goldOn(vec3 p){return vec3(1.,.60,.25)*uOpen*.40*smoothstep(6.,58.,p.y)*(.45+.55*smoothstep(12.,-30.,p.z));}
+vec3 air(vec3 col,vec3 p,float d){float f=1.-exp(-d/95.);vec3 a=vec3(.010,.021,.064)*(1.+.5*p.y/H)+vec3(.11,.045,.012)*uLamp*exp(-distance(p,LAMP)/9.)+vec3(.10,.055,.018)*uOpen*smoothstep(14.,64.,p.y);return mix(col,a,f);}
 `
 const WORLD = `varying vec3 vP;varying vec2 vUv;varying float vD;void main(){vUv=uv;vec4 p=modelMatrix*vec4(position,1.);
 #ifdef USE_INSTANCING
@@ -69,21 +69,21 @@ void main(){vec3 p=vP;float a;
  gl_FragColor=vec4(air(vec3(.24,.145,.075)*light,p,vD),a);}`
 const SKYLIGHT = `
 vec3 heaven(vec3 d){
- float up=d.y;vec3 col=mix(vec3(.022,.050,.150),vec3(.006,.014,.052),smoothstep(0.,.55,up));
+ float up=d.y;vec3 col=mix(vec3(.022,.050,.150),vec3(.006,.014,.052),smoothstep(0.,.55,up))*mix(.25,1.,smoothstep(0.,.16,up));
  // Low behind the reader the lamp warms the air.
- col+=vec3(.60,.235,.062)*uLamp*exp(-max(0.,up-.005)*17.)*.62;
+ col+=vec3(.62,.245,.045)*uLamp*exp(-max(0.,up-.005)*17.)*.62;
  vec2 q=vec2(d.x*1.25,up-.90);float r=length(q);
  float veil=noise(vec2(d.x*9.+uT*.05,up*7.-uT*.16))*.6+noise(vec2(d.x*21.-uT*.04,up*15.-uT*.27))*.4;
  float gate=uOpen*exp(-r*r*mix(16.,5.2,uOpen));
- col=mix(col,vec3(.030,.058,.165),uOpen*.5*smoothstep(.0,.5,up));
- col+=vec3(.98,.60,.255)*gate*(.62+.50*veil)+vec3(.55,.42,.26)*uOpen*exp(-r*r*26.)*.9;
+ col=mix(col,vec3(.018,.040,.130),uOpen*.5*smoothstep(.0,.5,up));
+ col+=vec3(.86,.415,.105)*gate*(.55+.60*veil)+vec3(.62,.46,.25)*uOpen*exp(-r*r*26.)*.9;
  return col;}
 vec3 stars(vec3 d){vec2 g=vec2(atan(d.x,-d.z),asin(clamp(d.y,-1.,1.)))*64.,i=floor(g),f=fract(g);float k=hash(i+uSeed),s=length(f-.25-.5*vec2(hash(i+3.1),hash(i+7.7)));return vec3(.55,.68,1.)*smoothstep(.13,.0,s)*step(.84,k)*(.35+.65*hash(i+1.7))*(.8+.2*sin(uT*(.5+k)+k*40.))*(1.-.8*uOpen*smoothstep(.2,.8,d.y));}
 `
 const SKY = SKYLIGHT + `varying vec3 vP;void main(){vec3 d=normalize(vP-cameraPosition);gl_FragColor=vec4(heaven(d)+stars(d)*smoothstep(.03,.12,d.y),1.);}`
 // The street mirrors: the same walls, softened, the slit of sky, and the lamp as one thin line.
 const FLOOR = SKYLIGHT + `varying vec3 vP;varying float vD;
-void main(){vec3 p=vP,v=normalize(p-cameraPosition),r=vec3(v.x,-v.y,v.z);float wob=(noise(p.xz*vec2(1.6,.55))-.5)*.016;r.x+=wob;
+void main(){vec3 p=vP,v=normalize(p-cameraPosition),r=vec3(v.x,-v.y,v.z);float wob=(noise(p.xz*vec2(1.6,.9))-.5)*.006;r.x+=wob;
  float t=(W-sign(r.x)*p.x)/max(1e-4,abs(r.x)),z=p.z+r.z*t,h=r.y*t;vec3 m;
  if(z<-54.||h>H){m=heaven(normalize(r));}
  else{vec3 q=vec3(sign(r.x)*W,h,z);float b=.5+.5*cos(6.28318*h/ROW),far=smoothstep(8.,50.,t);b=mix(.35+.65*b,.62,far);

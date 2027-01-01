@@ -16,13 +16,13 @@ void place(vec3 pos,vec3 dir,float bank,float size,float ph,float glide,float op
  vec4 m=viewMatrix*vec4(vP,1.);vD=-m.z;gl_Position=projectionMatrix*m;}
 `
 const MANY = `attribute vec4 aSeed;attribute vec3 aHome;
+float climb(float T){return mod(aHome.y+2.5+T*(2.0+.4*aSeed.y)+24.*fract(aSeed.x*13.7)*smoothstep(0.,7.,T),76.);}
 vec3 path(float T,float t){
- float y=aHome.y+2.5+T*(2.1+.5*aSeed.y),stray=step(.80,aSeed.x);
- y=mod(y,76.);float s=y/76.;
- float a=6.28318*y/15.5+t*.16+(aSeed.y-.5)*.5+stray*(aSeed.w*6.3+t*.2);
+ float y=climb(T),stray=step(.86,aSeed.x),s=y/76.;
+ float a=6.28318*y/19.+t*.17+(aSeed.y-.5)*.35+stray*(aSeed.w*6.3+t*.2);
  float n1=aSeed.z+fract(aSeed.w*7.3)-1.,n2=fract(aSeed.y*9.1)+fract(aSeed.z*5.7)-1.;
- float R=(3.15+.9*n1)*(1.-.35*s*s)*(1.-.45*stray*aSeed.y);
- vec3 far=vec3(cos(a)*R,y+n2*(1.5+4.*stray),-15.-13.*s*s+sin(a)*R*1.35);
+ float R=(3.3+.6*n1)*(1.-.35*s*s)*(1.-.45*stray*aSeed.y);
+ vec3 far=vec3(cos(a)*R,y+n2*(1.5+5.*stray),-15.-13.*s*s+sin(a)*R*1.35);
  float back=step(aSeed.z,.20)*smoothstep(.1+.3*aSeed.w,.55+.45*aSeed.w,uRest);
  float p=smoothstep(0.,3.4,T)*(1.-back);vec3 o=aHome;o.x-=sign(o.x)*1.5*smoothstep(0.,.9,T)*(1.-smoothstep(.85,1.,back));
  vec3 q=mix(o,far,p);q.y+=sin(p*3.14159)*(1.+3.*aSeed.y);return q;}
@@ -30,8 +30,8 @@ void main(){
  float T=uF-leaves(aHome.z,aHome.y,aSeed.w);
  if(T<=0.){gl_Position=vec4(2.,2.,2.,1.);vP=vec3(0.);vPart=vec3(0.);vPage=vec2(0.);vD=1.;vGlow=0.;vInk=0.;return;}
  vec3 p=path(T,uT),b=path(max(0.,T-.12),uT-.12),c=path(T+.12,uT+.12),dir=c-b+vec3(-sign(aHome.x)*.02,.012,0.),turn=(c-p)-(p-b);
- float y=mod(aHome.y+2.5+T*(2.1+.5*aSeed.y),76.),early=smoothstep(0.,2.4,T);
- float size=(.62+.34*aSeed.x*aSeed.x)*smoothstep(0.,.5,T)*mix(1.,smoothstep(0.,4.,y)*(1.-smoothstep(62.,76.,y)),early)*(1.-.35*uRest);
+ float y=climb(T),early=smoothstep(0.,2.4,T);
+ float size=(.50+.34*aSeed.x*aSeed.x)*smoothstep(0.,.5,T)*mix(1.,smoothstep(0.,4.,y)*(1.-smoothstep(62.,76.,y)),early)*(1.-.35*uRest);
  float glide=smoothstep(.35,.75,sin(uT*.55+aSeed.y*40.)*.5+.5)*smoothstep(1.5,3.,T);
  vInk=aSeed.z;vGlow=.75+.25*aSeed.y;
  place(p,dir,clamp(dot(turn,normalize(cross(dir,vec3(0.,1.,0.))+1e-4))*9.,-.7,.7),size,uT*(1.25+.5*aSeed.x)+aSeed.w*17.,glide,smoothstep(0.,.55,T));}`
@@ -40,17 +40,17 @@ void main(){if(aHow.x<=0.){gl_Position=vec4(2.,2.,2.,1.);vP=vec3(0.);vPart=vec3(
 const BIRD = `varying vec3 vP,vPart;varying vec2 vPage;varying float vD,vGlow,vInk;
 void main(){
  vec3 lamp=lampOn(vP),wave=waveOn(vP),gold=goldOn(vP);vec3 n=normalize(cross(dFdx(vP),dFdy(vP)));vec3 col;
- if(vPart.x<-.5){vec3 ink=vInk<.4?vec3(.20,.030,.026):vInk<.6?vec3(.05,.085,.035):vInk<.82?vec3(.026,.058,.150):vec3(.175,.085,.034);
-  float e=smoothstep(.40,.47,abs(vPage.y))+smoothstep(.52,.57,vPage.x);
-  col=ink*(.5+.5*abs(n.y))*(lamp+wave*1.2+gold*1.1+vec3(.05,.09,.24))*1.3+vec3(1.,.60,.23)*.16*clamp(e,0.,1.)*(lamp+wave+gold+.05);
-  if(vPart.x<-1.5)col*=.6;}
+ float up=clamp(n.y*.5+.5,0.,1.),high=smoothstep(8.,60.,vP.y);
+ if(vPart.x<-.5){vec3 ink=vInk<.45?vec3(.150,.020,.020):vInk<.6?vec3(.030,.050,.026):vInk<.82?vec3(.020,.036,.090):vec3(.125,.056,.024);
+  float a=abs(vPage.y),x=vPage.x,rim=smoothstep(.43,.345,a)+smoothstep(.54,.57,x),frame=max(smoothstep(.012,.004,abs(a-.37))*step(.10,x)*step(x,.49),smoothstep(.012,.004,min(abs(x-.49),abs(x-.10)))*step(a,.37))*(1.-smoothstep(.01,.03,fwidth(vPage.y)));
+  col=ink*(.45+.55*abs(n.y))*(lamp+wave*1.2+gold*.8+vec3(.07,.12,.30))*1.25+vec3(1.,.55,.18)*(.30*clamp(rim,0.,1.)+.20*frame)*(lamp*.6+wave+gold*.8+.05);
+  if(vPart.x<-1.5)col*=.5;}
  else{float k=vPart.x,x=vPage.x,y=vPage.y;
-  // Light comes through paper: warm at the root, where many lie on each other, white at the tips.
-  float thin=.34+.66*smoothstep(.1,.9,x);vec3 paper=mix(vec3(1.,.50,.17),vec3(1.,.80,.52),thin);
+  // Light comes through paper: deep amber at the root, where many lie on each other, pale gold at the tips and edges.
+  float thin=smoothstep(.12,1.,x),lay=smoothstep(0.,.75,y);vec3 paper=mix(vec3(.50,.155,.035),vec3(1.,.66,.33),thin*.75+.25*lay);
   float w=fwidth(y*17.)+1e-4,row=floor(y*17.),l=abs(fract(y*17.)-.5),word=step(.16,hash(vec2(floor(x*26.+row*3.7),row+k*9.)));
   float text=smoothstep(.20+w,.20-w,l)*word*step(.16,x)*step(x,.88-.25*hash(vec2(row,k)))*step(.10,y)*step(y,.90)*(1.-smoothstep(.35,.9,w));
-  float edge=smoothstep(.06,0.,y)*.35;
-  col=paper*(.24+.62*thin)*vGlow*(.55+.45*abs(n.y))*(1.-.52*text)*(1.-edge)*(.52+lamp*.55+wave*.8+gold*.7);}
+  col=paper*(.20+.55*thin)*(.42+.58*lay)*vGlow*(.6+.4*abs(n.y))*(1.-.55*text)*(.30+lamp*.45+wave*.75+gold*.85+.45*high);}
  col=mix(col,air(col,vP,vD),.8);gl_FragColor=vec4(col,1.);}`
 const PAGE = `attribute vec4 aSeed;varying vec3 vP;varying vec2 vUv;varying float vD,vShow;uniform vec3 uEye;
 void main(){vUv=uv;float near=step(aSeed.w,-.5),t=uF-2.2-5.*aSeed.y,fall=(.95+.5*aSeed.z);float y=3.+34.*aSeed.x-mod(t*fall,36.);
@@ -61,7 +61,7 @@ void main(){vUv=uv;float near=step(aSeed.w,-.5),t=uF-2.2-5.*aSeed.y,fall=(.95+.5
  vP=c+(r*position.x*.52+up*position.y*.74)*(.9)*vShow;vec4 m=viewMatrix*vec4(vP,1.);vD=-m.z;gl_Position=projectionMatrix*m;}`
 const PAPER = `varying vec3 vP;varying vec2 vUv;varying float vD,vShow;void main(){vec3 n=normalize(cross(dFdx(vP),dFdy(vP)));float y=vUv.y*19.,w=fwidth(y)+1e-4,row=floor(y);
  float text=smoothstep(.2+w,.2-w,abs(fract(y)-.5))*step(.13,vUv.x)*step(vUv.x,.87-.3*step(.8,hash(vec2(row,2.))))*step(1.5,row)*step(row,17.)*step(.14,hash(vec2(floor(vUv.x*17.+row*.37),row)))*(1.-smoothstep(.35,.9,w));
- vec3 col=vec3(1.,.74,.43)*(.14+.42*abs(n.y))*(1.-.5*text)*(.7+lampOn(vP)*.5+goldOn(vP));gl_FragColor=vec4(air(col,vP,vD),1.);}`
+ vec3 col=vec3(1.,.62,.30)*(.10+.34*abs(n.y))*(1.-.5*text)*(.45+lampOn(vP)*.5+goldOn(vP));gl_FragColor=vec4(air(col,vP,vD),1.);}`
 // fine: how many leaves and how many steps along the wing
 function book(THREE, leaves, steps) {
   const pos = [], part = [], idx = []
@@ -77,18 +77,18 @@ function book(THREE, leaves, steps) {
 }
 // The ways of the great ones: seconds after the release, then a place. Each passes once, slowly, through the upper half.
 const WAYS = [
-  {ink: .1, size: 1.25, way: [[-3, 3.9, 4.6, -47], [-.6, 2.3, 4.9, -47], [.6, .6, 6.6, -46], [1.8, -1.6, 9.5, -38], [3, .5, 12, -27], [4.3, 2.3, 13, -14], [5.6, 1.2, 13, -3.5], [7, -.5, 13.9, -1.2], [8.6, -2.0, 17, -2.5], [10.5, -1.6, 24, -7], [13, 1.5, 36, -13], [17, 1, 56, -22]]},
-  {ink: .7, size: 1.2, way: [[2.2, -3.8, 9, -20], [3.4, -2.2, 11, -16], [5, -.6, 15, -9], [6.6, 1.6, 18.5, -6], [8.2, 2.2, 21, -6], [10, .8, 25, -8], [12, -1.8, 31, -11], [15, 0, 46, -18], [18, 1, 60, -24]]},
+  {ink: .1, size: 1.25, way: [[-3, 3.9, 4.6, -47], [-.6, 2.3, 4.9, -47], [.6, .6, 6.6, -34], [1.8, -1.6, 9.5, -38], [3, .5, 12, -27], [4.3, 2.3, 13, -14], [5.6, 1.2, 13, -3.5], [7, -.5, 13.9, -1.2], [8.6, -2.0, 17, -2.5], [10.5, -1.6, 24, -7], [13, 1.5, 36, -13], [17, 1, 56, -22]]},
+  {ink: .7, size: 1.2, way: [[2.2, -3.8, 9, -20], [3.4, -2.2, 11, -16], [5, -.6, 15, -9], [6.6, 1.6, 18.5, -6], [8.2, 2.2, 21, -6], [10, .8, 25, -8], [12, -1.8, 31, -11], [15, 0, 34, -18], [18, 1, 60, -24]]},
   {ink: .5, size: 1.15, way: [[3.4, 3.8, 6, -9], [4.8, 2.9, 8, -7.5], [6.6, 2.4, 10.4, -6], [8.4, 1.3, 12.6, -3.6], [10, -.4, 13.2, -2.6], [11.6, -1.7, 13.6, -4], [13.4, -1.4, 15, -9], [16, .8, 20, -16], [20, 0, 34, -22]]}]
 export function createFlock({THREE, scene, u, quality, random}) {
-  const owned = [], count = Math.floor(900 + 1100 * Math.max(.3, Math.min(1, quality?.detail ?? .6))), make = (geo, vs, fs) => { const mat = new THREE.ShaderMaterial({uniforms: u, vertexShader: COMMON + vs, fragmentShader: COMMON + fs, side: THREE.DoubleSide, toneMapped: false}), mesh = new THREE.Mesh(geo, mat); mesh.frustumCulled = false; scene.add(mesh); owned.push(geo, mat); return mesh }
+  const owned = [], count = Math.floor(480 + 620 * Math.max(.3, Math.min(1, quality?.detail ?? .6))), make = (geo, vs, fs) => { const mat = new THREE.ShaderMaterial({uniforms: u, vertexShader: COMMON + vs, fragmentShader: COMMON + fs, side: THREE.DoubleSide, toneMapped: false}), mesh = new THREE.Mesh(geo, mat); mesh.frustumCulled = false; scene.add(mesh); owned.push(geo, mat); return mesh }
   const many = book(THREE, 4, 2), seed = new Float32Array(count * 4), home = new Float32Array(count * 3)
   for (let i = 0; i < count; i++) { home.set([(random() < .5 ? -1 : 1) * (W - .1), 1 + Math.pow(random(), 1.25) * 52, -53 + random() * 55], i * 3); seed.set([random(), random(), random(), random()], i * 4) }
   many.setAttribute("aSeed", new THREE.InstancedBufferAttribute(seed, 4)); many.setAttribute("aHome", new THREE.InstancedBufferAttribute(home, 3)); many.instanceCount = count; const mass = make(many, WING + MANY, BIRD)
   const great = book(THREE, 9, 7), N = WAYS.length, at = new Float32Array(N * 3), dir = new Float32Array(N * 3), how = new Float32Array(N * 4), look = new Float32Array(N * 2), attrs = [["aPos", at, 3], ["aDir", dir, 3], ["aHow", how, 4], ["aLook", look, 2]].map(([name, list, n]) => { const a = new THREE.InstancedBufferAttribute(list, n); a.setUsage(THREE.DynamicDrawUsage); great.setAttribute(name, a); return a })
   great.instanceCount = N; const giants = make(great, WING + GREAT, BIRD)
   const sheet = new THREE.PlaneGeometry(1, 1), pages = new THREE.InstancedBufferGeometry(); pages.index = sheet.index; pages.attributes.position = sheet.attributes.position; pages.attributes.uv = sheet.attributes.uv
-  const ps = new Float32Array(46 * 4); for (let i = 0; i < 46; i++) ps.set([random(), random(), random(), i ? random() : -1], i * 4); pages.setAttribute("aSeed", new THREE.InstancedBufferAttribute(ps, 4)); pages.instanceCount = 46; const loose = make(pages, PAGE, PAPER)
+  const ps = new Float32Array(34 * 4); for (let i = 0; i < 34; i++) ps.set([random(), random(), random(), i ? random() : -1], i * 4); pages.setAttribute("aSeed", new THREE.InstancedBufferAttribute(ps, 4)); pages.instanceCount = 34; const loose = make(pages, PAGE, PAPER)
   const a = [0, 0, 0], b = [0, 0, 0], spline = (way, t, o) => { let i = 0; while (i < way.length - 2 && way[i + 1][0] < t) i++; const p1 = way[i], p2 = way[i + 1], p0 = way[i ? i - 1 : 0], p3 = way[Math.min(way.length - 1, i + 2)], h = p2[0] - p1[0], k = Math.max(0, Math.min(1, (t - p1[0]) / h)), k2 = k * k, k3 = k2 * k
     for (let j = 1; j < 4; j++) { const m1 = (p2[j] - p0[j]) / Math.max(.1, p2[0] - p0[0]) * h, m2 = (p3[j] - p1[j]) / Math.max(.1, p3[0] - p1[0]) * h; o[j - 1] = (2 * k3 - 3 * k2 + 1) * p1[j] + (k3 - 2 * k2 + k) * m1 + (-2 * k3 + 3 * k2) * p2[j] + (k3 - k2) * m2 } }
   const bank = new Float32Array(N), glide = new Float32Array(N), phase = new Float32Array(N)
