@@ -21,18 +21,25 @@ export const pixels = (size, d) => size * eye.focal / Math.max(d, .3)
 // 0 is the finest form. borders are pixels, largest first; a form is kept until the size is clearly past the border
 export function level(now, px, borders) { let k = 0; while (k < borders.length && px < borders[k] * (now === undefined ? 1 : now > k ? 1.15 : .87)) k++; return k }
 
+const MOVES = ["iPos", "iDir", "iMove"]
 // Animals told by iPos, iDir, iMove. begin, put those that are seen, end.
 export function forms(geos, material, n, borders) {
-  const object = new THREE.Group(), sets = geos.map(geo => { const at = ["iPos", "iDir", "iMove"].map(k => { const a = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4); a.setUsage(THREE.DynamicDrawUsage); geo.setAttribute(k, a); return a.array })
-    const mesh = new THREE.Mesh(geo, material); mesh.frustumCulled = false; mesh.visible = false; object.add(mesh); return {geo, mesh, at, count: 0} })
+  const object = new THREE.Group(), sets = geos.map(geo => { const at = MOVES.map(k => { const a = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4); a.setUsage(THREE.DynamicDrawUsage); geo.setAttribute(k, a); return a.array })
+    const mesh = new THREE.Mesh(geo, material); mesh.frustumCulled = false; mesh.visible = false; object.add(mesh); return {geo, mesh, at, count: 0, long: 0, reach: 0, coarse: []} }), spot = new THREE.Vector3()
+  // In the light's own picture they are as fine as their size there asks, never finer than in the view, and a mesh of which nobody stands in it is left out.
+  const coarser = (s, k) => { if (!s.coarse[k]) { const g = s.coarse[k] = new THREE.InstancedBufferGeometry(), from = sets[k].geo; g.setIndex(from.index); for (const [name, a] of Object.entries(from.attributes)) g.setAttribute(name, MOVES.includes(name) ? s.geo.attributes[name] : a) } s.coarse[k].instanceCount = s.count; return s.coarse[k] }
+  sets.forEach((s, own) => {
+    s.mesh.userData.shadowForm = (_, texel) => { const k = Math.min(level(undefined, s.long / texel, borders), sets.length - 1); return k > own ? coarser(s, k) : s.geo }
+    s.mesh.userData.sift = sees => { for (let i = 0; i < s.count; i++) if (sees(spot.fromArray(s.at[0], i * 4), s.reach)) return true; return false }
+  })
   return {
-    object, begin() { for (const s of sets) s.count = 0 },
+    object, begin() { for (const s of sets) s.count = s.long = s.reach = 0 },
     // `who` remembers its form. long: its size in metres, reach: how far any part of it may be from its place
     put(who, x, y, z, size, long, reach, dx, dy, dz, bank, a, b, c, d) {
       if (size <= 0 || !sees(x, y, z, reach)) return
-      const k = who.form = level(who.form, pixels(long, distance(x, y, z)), borders), s = sets[Math.min(k, sets.length - 1)], i = s.count++ * 4, [p, q, m] = s.at
+      const k = who.form = level(who.form, pixels(long, distance(x, y, z)), borders), s = sets[Math.min(k, sets.length - 1)], i = s.count++ * 4, [p, q, m] = s.at; s.long = Math.max(s.long, long); s.reach = Math.max(s.reach, reach)
       p[i] = x; p[i + 1] = y; p[i + 2] = z; p[i + 3] = size; q[i] = dx; q[i + 1] = dy; q[i + 2] = dz; q[i + 3] = bank; m[i] = a; m[i + 1] = b; m[i + 2] = c; m[i + 3] = d },
-    end() { for (const {geo, mesh, count} of sets) { mesh.visible = count > 0; if (!count) continue; geo.instanceCount = count; for (const k of ["iPos", "iDir", "iMove"]) geo.attributes[k].needsUpdate = true } },
-    dispose() { for (const g of geos) g.dispose(); material.dispose() },
+    end() { for (const {geo, mesh, count} of sets) { mesh.visible = count > 0; if (!count) continue; geo.instanceCount = count; for (const k of MOVES) geo.attributes[k].needsUpdate = true } },
+    dispose() { for (const g of [...geos, ...sets.flatMap(s => s.coarse.filter(Boolean))]) g.dispose(); material.dispose() },
   }
 }
