@@ -29,7 +29,8 @@ export function create({THREE, random, width, height}) {
   const path = new THREE.BoxGeometry(26, .045, .14); path.translate(0, -.022, 1.05); { const n = path.attributes.normal, top = new Float32Array(n.count); for (let i = 0; i < n.count; i++) top[i] = n.getY(i) > .5 ? 1 : n.getZ(i) > .5 ? .35 : 0; path.setAttribute("aTop", new THREE.BufferAttribute(top, 1)) }
   const road = add(path, L.PATH_VERT, L.PATH_FRAG, 2, true), man = add(quad, L.MAN_VERT, L.MAN_FRAG, 3, true)
 
-  const aim = V3(), p = V3(), q = V3(); let since = -1, home = 0, was = 0, low = 0, level = 0, steps = 0, walk = -4.2, goal = .25, pace = 0, held = 0, build = 0,  wasKick = 0, beat = 9
+  const aim = V3(), p = V3(), q = V3(); let since = -1, home = 0, was = 0, low = 0, level = 0, steps = 0, walk = -4.2, goal = .25, pace = 0, held = 0, build = 0,  wasKick = 0, beat = 9, rise = .34
+  const lens = () => { eye.updateProjectionMatrix(); eye.projectionMatrix.elements[9] = -rise; eye.projectionMatrixInverse.copy(eye.projectionMatrix).invert() } // the lens is shifted up; also in resize, which comes between two steps
   return {scene, eye,
     step({dt, age, music: m}) {
       if (m.release > .05 && was <= .05 && since < 0) { since = 0; home = 0 } was = m.release
@@ -48,9 +49,9 @@ export function create({THREE, random, width, height}) {
       const aspect = width / Math.max(1, height), broad = ease(.7, 1.6, aspect); u.uWide.value = mix(.12, .9, broad) + .55 * ease(3, 15, since) * stay /* a wind rises and lifts the hair */; const D = Math.exp(mix(Math.log(5.3 - .35 * build + .25 * gather), Math.log(60 - 14 * broad + 11 * ease(2.6, 15, since)), go))
       const turn = mix(.06 * Math.sin(age * .11), .17 * Math.sin(age * .16 + .6), go), lift = mix(-.10, -.06, go), k = soft(.15, 1, go)
       aim.set(mix(walk - .15, 0, k), mix(1.02, UP, k), mix(0, 4, go)); p.set(aim.x + Math.sin(turn) * Math.cos(lift) * D, aim.y + Math.sin(lift) * D, aim.z + Math.cos(turn) * Math.cos(lift) * D)
-      eye.position.copy(p); eye.aspect = aspect; eye.fov = FOV; eye.lookAt(aim); eye.rotateZ(.17 * soft(.1, 1, go) + .03 * ease(3, 15, since) * stay /* the great head lies to one side, as sleepers do */); eye.updateProjectionMatrix(); const rise = mix(.34, .30, k); eye.projectionMatrix.elements[9] = -rise; eye.projectionMatrixInverse.copy(eye.projectionMatrix).invert(); eye.updateMatrixWorld()
+      eye.position.copy(p); eye.aspect = aspect; eye.fov = FOV; eye.lookAt(aim); eye.rotateZ(.17 * soft(.1, 1, go) + .03 * ease(3, 15, since) * stay /* the great head lies to one side, as sleepers do */); rise = mix(.34, .30, k); lens(); eye.updateMatrixWorld()
       u.uEye.value.copy(p); q.copy(u.uLampAt.value).project(eye); u.uGleam.value.set(q.x, q.y); u.uAspect.value = aspect; u.uHeadAt.value.set(0, rise); u.uHeadSize.value = GREAT / (Math.tan(FOV * Math.PI / 360) * D)
     },
-    resize(w, h) { width = w; height = h; eye.aspect = w / Math.max(1, h); eye.updateProjectionMatrix() },
+    resize(w, h) { width = w; height = h; eye.aspect = w / Math.max(1, h); lens() },
     dispose() { for (const o of new Set(owned)) o.dispose() }}
 }

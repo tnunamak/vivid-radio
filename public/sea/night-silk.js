@@ -34,7 +34,8 @@ export function create({THREE, random, width, height}) {
 
   // where the person stands at the end: on the petal that lies nearest before us
   const ground = V3(); { let b = 0, best = 9; for (let i = 0; i < 16; i++) { const a = Math.abs(Math.atan2(Math.sin(list[i].a - .12), Math.cos(list[i].a - .12))); if (a < best) { best = a; b = i } } const q = list[b]; let r = q.r, y = q.y; for (let i = 0; i < 12; i++) { const v = (i + .5) / 12 * .66, e = v * v * (3 - 2 * v), th = mix(q.from, q.to, e) + .25 * .55 * v ** 4; r += Math.sin(th) * q.L * .66 / 12; y += Math.cos(th) * q.L * .66 / 12 } ground.set(Math.sin(q.a) * r, y - .03, Math.cos(q.a) * r) }
-  const p = V3(), aim = V3(); let since = -1, home = 0, was = 0, wasKick = 0, beat = 9, low = 0, slow = 0, level = 0, held = 0
+  const p = V3(), aim = V3(); let since = -1, home = 0, was = 0, wasKick = 0, beat = 9, low = 0, slow = 0, level = 0, held = 0, rise = .22
+  const lens = () => { eye.updateProjectionMatrix(); eye.projectionMatrix.elements[9] = -rise; eye.projectionMatrixInverse.copy(eye.projectionMatrix).invert() } // the lens is shifted up; also in resize, which comes between two steps
   return {scene, eye,
     step({dt, age, music: m}) {
       if (m.release > .05 && was <= .05 && since < 0) { since = 0; home = 0 } was = m.release
@@ -60,9 +61,9 @@ export function create({THREE, random, width, height}) {
       const aspect = width / Math.max(1, height), k = since < 0 ? 0 : soft(-.3, 2.9, since) * stay, late = since > 0 ? ease(2, 15, since) * stay : 0, broad = ease(.7, 1.6, aspect) /* a wide picture: nearer, so that the folds fill it */
       const lift = mix(.03, .60, soft(0, .8, k)) + .06 * late, D = mix(8.4 - 1.5 * broad - .4 * build + .4 * gather, 15.4 - 1.2 * late, soft(.05, .95, k)), turn = mix(.05 * Math.sin(age * .11), .12 * Math.sin(age * .09) + .10, k)
       u.uLate.value = late; aim.set(0, mix(5.1 - .3 * broad, 2.6, k), 0); p.set(Math.sin(turn) * Math.cos(lift) * D, aim.y + Math.sin(lift) * D, Math.cos(turn) * Math.cos(lift) * D); eye.position.copy(p); eye.aspect = aspect; eye.fov = FOV; eye.lookAt(aim); eye.rotation.z += .02 * Math.sin(age * .07)
-      eye.updateProjectionMatrix(); eye.projectionMatrix.elements[9] = -mix(.22, .30, k); eye.projectionMatrixInverse.copy(eye.projectionMatrix).invert(); eye.updateMatrixWorld()
+      rise = mix(.22, .30, k); lens(); eye.updateMatrixWorld()
       u.uEye.value.copy(p); u.uPixel.value = Math.tan(FOV * Math.PI / 360) * 2 / height; u.uAspect.value = aspect; u.uTall.value = height
     },
-    resize(w, h) { width = w; height = h; eye.aspect = w / Math.max(1, h); eye.updateProjectionMatrix() },
+    resize(w, h) { width = w; height = h; eye.aspect = w / Math.max(1, h); lens() },
     dispose() { for (const o of new Set(owned)) o.dispose(); quad.dispose() }}
 }
