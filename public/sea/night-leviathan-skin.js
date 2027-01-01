@@ -69,7 +69,7 @@ void main(){
  vec2 e=vP.xy-uE.xy;float around=length(e/vec2(A,2.6));bool face=n.z>.2&&vP.z>0.&&around<2.4;
  vec2 st=vP.xy;float lidlift=0.;
  if(face){float up=e.y-closed(e.x);lidlift=uOpen*ss(-.4,.5,up)*exp(-max(0.,up)*.32)*exp(-sq(sq(e.x/A)));st.y-=lidlift*2.2;}
- vec4 a1=texture2D(uRock,mat2(.94,.34,-.34,.94)*st/vec2(13.,27.)),a2=texture2D(uRock,mat2(.90,-.44,.44,.90)*st/vec2(4.6,8.6)+.31),s1=texture2D(uStones,st/11.);
+ vec4 a1=texture2D(uRock,mat2(.94,.34,-.34,.94)*st/vec2(13.,27.)),a2=texture2D(uRock,mat2(.90,-.44,.44,.90)*st/vec2(4.6,8.6)+.31),s1=texture2D(uStones,st/7.);
  vec3 G=-vec3((a1.yz-.5)*2.6*1.15+(a2.yz-.5)*2.6*.42,0.);float H=1.-(a1.x*.60+a2.x*.40);
  float patchy=max(ss(.50,.66,texture2D(uRock,st/61.+.17).w),ss(.35,.60,a1.w*.5+.55*exp(-dot(e-vec2(-2.6,-4.4),(e-vec2(-2.6,-4.4))*vec2(.25,.5)))))*(1.-top)*ss(1.05,1.5,around);
  float stone=ss(.02,.20,s1.x)*patchy;G.xy=mix(G.xy,(s1.yz-.5)*5.,stone*.8);
@@ -79,8 +79,8 @@ void main(){
   float up=e.y-upper(e.x);vec4 m=texture2D(uRock,vec2(e.x,up)*vec2(.31,.24)+.2),m2=texture2D(uRock,vec2(e.x*.21,up*.5));m2w=m.x;mossy=ss(.42,.70,m2.w*.8+.45*exp(-sq((up-.26)/.22))-.06)*exp(-sq((up-.24)/.30))*exp(-six(e.x/A))*(.35+.65*ss(.3,.7,m.x));G.xy=mix(G.xy,(m.yz-.5)*3.,mossy*.7);}
  vec3 N=normalize(n-(G-n*dot(G,n))*mix(.35,1.,near));
  // an old pale scar or two
- float sc=exp(-sq((st.x+st.y*.35+27.3+.8*sin(st.y*.9))/.16))*ss(-7.5,-5.,st.y)*(1.-ss(3.5,5.5,st.y))+exp(-sq((st.y+.22*st.x+11.2+.5*sin(st.x*.7))/.15))*ss(-24.,-21.,st.x)*(1.-ss(-13.,-9.,st.x));
- vec3 pig=mix(vec3(.016,.046,.060),vec3(.058,.140,.128),ss(.14,.55,H));pig=mix(pig,vec3(.15,.17,.19)*(.6+.8*s1.w),stone*.75);pig=mix(pig,vec3(.20,.22,.24),clamp(sc,0.,1.)*.6*(1.-top));
+ float sc=exp(-sq((st.x+st.y*.35+27.3+.5*sin(st.y*.9)+.14*sin(st.y*3.7)+.5*(a1.w-.5))/(.05+.06*a2.w)))*ss(-7.5,-5.,st.y)*(1.-ss(3.5,5.5,st.y))+exp(-sq((st.y+.22*st.x+11.2+.5*sin(st.x*.7))/.15))*ss(-24.,-21.,st.x)*(1.-ss(-13.,-9.,st.x));
+ vec3 pig=mix(vec3(.016,.046,.060),vec3(.058,.140,.128),ss(.14,.55,H));pig=mix(pig,vec3(.085,.110,.115)*(.45+.9*s1.w),stone*.75);pig=mix(pig,vec3(.135,.165,.160),clamp(sc,0.,1.)*.6*(1.-top));
  vec3 green=mix(vec3(.012,.040,.026),vec3(.058,.090,.034),H);float moss=max(top,ss(.55,.78,a1.w+.30*n.y)*.85*ss(1.,1.9,around));pig=mix(pig,green,moss);pig=mix(pig,vec3(.030,.055,.020)*(.5+1.1*m2w),mossy);
  float way=top*step(0.,vP.z)*(1.-ss(.22,.42,abs(vP.z-(4.6+1.5*sin(vP.x*.21+.6)+ss(4.,30.,vP.x)*1.6)+.25*(H-.5))))*ss(-24.,-22.,vP.x)*(1.-ss(38.,46.,vP.x));pig=mix(pig,vec3(.20,.14,.14),way*.8);
  N=normalize(uTurn*N);float ao=mix(.38,1.12,ss(.12,.50,H));ao*=1.-.55*clamp(-crease*1.3,0.,1.);
@@ -94,7 +94,7 @@ void main(){
   float rim=ss(.20,.06,e.y-hi)*step(hi,e.y)+ss(.17,.05,lo-e.y)*step(e.y,lo);rim*=uOpen*step(abs(e.x),A+.1);
   c=mix(c,vec3(.018,.026,.030)+vec3(.12,.050,.045)*pow(.5+.5*a2.x,5.),rim*.8);
   if(in1>0.){float gl;vec3 o=uCam;vec3 ep=vec3(e,vP.z-uE.z);vec3 b=eyeball(o,normalize(ep-o),e.x,e.y,gl);b+=vec3(1.25,.92,.86)*gl;
-   b+=vec3(.50,.22,.17)*ss(.06,.015,e.y-lo)*ss(.35,.7,a2.x);c=mix(c,b,in1);}}
+   b+=vec3(.50,.22,.17)*ss(.06,.015,e.y-lo)*ss(.35,.8,a2.w)*ss(.3,.7,a1.w+.15);c=mix(c,b,in1);}}
  c=far(c,vW,dist);c=mix(c,vec3(.060,.030,.100),uMist*ss(.1,-1.05,vC.x/vC.y)*.80);
  gl_FragColor=vec4(c,1.);}
 `
