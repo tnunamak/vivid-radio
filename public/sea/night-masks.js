@@ -32,7 +32,7 @@ export function create({THREE, random, width, height}) {
   const aim = V3(), p = V3(), q = V3(); let since = -1, home = 0, was = 0, low = 0, level = 0, steps = 0, walk = -4.2, goal = .25, pace = 0, held = 0, build = 0,  wasKick = 0, beat = 9
   return {scene, eye,
     step({dt, age, music: m}) {
-      if (m.release > .05 && was <= .05) { since = 0; home = 0 } was = m.release
+      if (m.release > .05 && was <= .05 && since < 0) { since = 0; home = 0 } was = m.release
       if (since >= 0) { since += dt; if (since > 4) { const back = 1 - ease(.02, .94, m.after); home += Math.max(0, Math.min(back - home, dt / 7.5)); if (home > .995 && m.after < .01) { since = -1; held = 0; goal = Math.min(goal + 3, 6.3) } } }
       const stay = since < 0 ? 0 : 1 - soft(0, 1, home), go = since < 0 ? 0 : soft(0, 2.85, since) * stay, gather = since < 0 ? (held = soft(0, 1, m.gather)) : held * (1 - ease(0, .8, since)); build += ((since < 0 ? sat(m.build) : 0) - build) * Math.min(1, dt * 2)
       low += ((m.low ?? 0) - low) * Math.min(1, dt * 2.5); level += ((m.level ?? 0) - level) * Math.min(1, dt * .9)
