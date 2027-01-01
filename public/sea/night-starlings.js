@@ -38,7 +38,7 @@ export function* create({THREE, quality, random, width, height}) {
     sheet = Math.min(.74 * TAN * 90 * aspect, .5 * TAN * 90); u.uLoose.value = .62 * sheet / 13
     u.uSpan.value = Math.min(1.56 * TAN * AWAY * aspect, .95 * TAN * AWAY)
     lastX = -P0 * last.x / FAR + .58 * aside; lastY = -P5 * last.y / FAR + .16
-    const r = u.uRiver.value; put(r[1], .95 * aside, -.02, 74, last, lastX, lastY); put(r[2], -1.15 * aside, .30, 100, last, lastX, lastY)
+    const r = u.uRiver.value; put(r[1], .52 * aside, -.04, 74, last, lastX, lastY); put(r[2], -1.05 * aside, .26, 100, last, lastX, lastY)
   }
   lay()
 
@@ -80,7 +80,7 @@ export function* create({THREE, quality, random, width, height}) {
         way.copy(seat).multiplyScalar(v * v * v).addScaledVector(r[1], 3 * v * v * g).addScaledVector(r[2], 3 * v * g * g).addScaledVector(head, g * g * g); u.uFirst.value.copy(way)
         u.uFly.value = ease(0, .22, since); u.uFace.value = mix(-1, 1, ease(0, .40, since)); u.uFirstSize.value = mix(BIRD, 1.8, g) * (1 - ease(1.7, 2.2, since))
       } else { // out of the loosened sky, down to the hand
-        const g = ease(.40, .97, home), v = 1 - g; flutter += dt * mix(9, 16, g); way.copy(u.uBirdAt.value).multiplyScalar(v * v * v); way.x += 3 * v * v * g * 14 * aside + 3 * v * g * g * 4; way.y += 3 * v * v * g * 12 + 3 * v * g * g * 4.5; way.z += 3 * v * v * g * -22; u.uFirst.value.copy(way).addScaledVector(seat, g * g * g)
+        const g = ease(.40, .97, home), v = 1 - g; flutter += dt * mix(9, 16, g); way.copy(u.uBirdAt.value).multiplyScalar(v * v * v); way.x += 3 * v * v * g * 5 * aside + 3 * v * g * g * 3.2; way.y += 3 * v * v * g * 12 + 3 * v * g * g * 4.5; way.z += 3 * v * v * g * -22; u.uFirst.value.copy(way).addScaledVector(seat, g * g * g)
         u.uFly.value = 1 - ease(.95, 1, home); u.uFace.value = -1; u.uFirstSize.value = mix(1.1, BIRD, g) * ease(.40, .52, home) }
       first.visible = u.uFirstSize.value > .002
 

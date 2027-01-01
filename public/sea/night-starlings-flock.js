@@ -36,10 +36,10 @@ void main(){
   vec3 great=uBirdAt+uSpan*(uWingWay*(side*out1+shake.x)+uHeadWay*(ahead+shake.y)+uBackWay*(up+spot.z+shake.z));
 
   // the river: all of it follows the one that flew first, those nearest to the breast in front
-  float late=spot.w,u=sat(uWave/2.05-.08-.60*(.60*late+.40*seed)); u=u*u*(3.-2.*u); float v=1.-u;
+  float late=spot.w,u=sat(uWave/2.0-.04-.72*(.45*late+.55*seed)); u=u*u*(3.-2.*u); float v=1.-u;
   vec3 line=uRiver[0]*v*v*v+3.*uRiver[1]*v*v*u+3.*uRiver[2]*v*u*u+uRiver[3]*u*u*u;
-  float wide=mix(.25,.105*uSpan,ss(0.,.9,u)); vec3 loose=vec3(sheet.y,sheet.z+.5*sin(a*5.),sheet.x*.8); line+=wide*(loose*.8+.25*sin(vec3(5.,4.,3.)*u*2.2+a*2.-t*2.));
-  float join=ss(0.,.95,uWave-.04-.62*late-.12*seed),k=sat((uWave-.95-.80*late-.10*seed)/.95); k=k*k*(3.-2.*k);
+  float wide=mix(.16,.095*uSpan,ss(0.,.9,u)); vec3 loose=vec3(sheet.y,sheet.z+.5*sin(a*5.),sheet.x*.8); line+=wide*(loose*.8+.25*sin(vec3(5.,4.,3.)*u*2.2+a*2.-t*2.));
+  float join=ss(0.,.95,uWave-.02-.50*late-.10*seed),k=sat((uWave-.95-.80*late-.10*seed)/.95); k=k*k*(3.-2.*k);
   // and back: no river, the cloth of the wings loosens where it is
   float back=sat(uBack*1.9-.9*(.5+.5*sin(a*3.1+sheet.y*2.3+1.))); back=back*back*(3.-2.*back);
   vec3 p=mix(mix(mix(cloth,line,join),great,k),cloth,back); p+=sin(back*3.14159)*uSheet*.25*vec3(sin(a*3.+1.),cos(a*2.3),sin(a*2.+sheet.y));
