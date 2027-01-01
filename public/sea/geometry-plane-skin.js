@@ -72,7 +72,7 @@ void main(){
   N=normalize(N+flip*(uAxisX*slope.x+uAxisY*slope.y)*.8/(1.+L*.012)); ao*=mix(1.,.45,clamp(sunk*.12,0.,1.)); 
   // Drawn thin, it lets the light of the other side come through as colour.
   float drawn=smoothstep(.9,6.,sunk)*smoothstep(.05,.5,k); int s=sideOf(cameraPosition);
-  vec3 c=seaLight(alb,N,V,p,thin,ao)+extra; c+=alb*scatterOf(1-s,rd)*drawn*1.6*uOther; c=mix(c,(alb*alb*1.2+vec3(.16,.02,.06))*uSunColor*.6+c*.45,lip*.65);
+  vec3 c=seaLight(alb,N,V,p,thin,ao)+extra; c+=alb*scatterOf(1-s,rd)*drawn*2.2*ao*ao*uOther; c=mix(c,(alb*alb*1.2+vec3(.16,.02,.06))*uSunColor*.6+c*.45,lip*.65);
   c=through(s,c,rd,min(L,130.));
   edge*=mix(.30,1.,smoothstep(1.,9.,abs(dot(cameraPosition,uPlane.xyz)+uPlane.w))); // right at the lens it is a breath of colour, never a curtain over the picture
   if(edge*edge<uBare)discard; // in a rare world: where it is less than half there it leaves nothing, not even its depth
@@ -109,7 +109,6 @@ void main(){ vec3 V=normalize(cameraPosition-p),N=normalize(n); if(dot(N,V)<0.)N
   const eye = new THREE.Vector3(); let cutAt = -99
   const draw = () => {
     if (!object.visible) return
-    short.visible = own.uGrow.value > 0; tall.visible = own.uTall.value > 0
     const camera = ctx.camera.position, hole = own.uHole.value, reach = own.uReach.value
     eye.copy(camera).sub(own.uFoot.value)
     const x = eye.dot(own.uAxisX.value), y = eye.dot(own.uAxisY.value), z = eye.dot(own.uAxisN.value)
@@ -122,6 +121,9 @@ void main(){ vec3 V=normalize(cameraPosition-p),N=normalize(n); if(dot(N,V)<0.)N
     own.uBare.value = past > .5 ? goal : own.uBare.value + Math.max(-past, Math.min(past, goal - own.uBare.value))
     const grazing = .06999, front = reach + .00121, slack = .02 + camera.length() * 1e-6
     const depth = Math.max(2.41 + .05 * own.uBeat.value, Math.abs(own.uPress.value.x)) + .62 * own.uRing.value.y + 1.10 + slack // folds, travelling ring and rolled lip
+    // What grows draws in where the spread ends (see grow in its shader). Where that reaches nobody in the field round the eye, none is drawn.
+    const some = wide => { const h = Math.max(0, Math.abs(z) - depth); return reach * .9 > h / Math.hypot(h, wide / 2 + depth) }
+    short.visible = own.uGrow.value > 0 && some(across * CELL * .29); tall.visible = own.uTall.value > 0 && some(across * CELL)
     const apart = Math.hypot(x - hole.x, y - hole.y) + .55 + slack
     const outer = (Math.abs(z) + depth) * Math.sqrt(1 / (grazing * grazing) - 1)
     const inner = front < 1 ? Math.max(0, Math.abs(z) - depth) * Math.sqrt(1 / (front * front) - 1) : 0
