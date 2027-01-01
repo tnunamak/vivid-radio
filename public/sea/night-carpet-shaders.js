@@ -161,8 +161,8 @@ void main(){
   float c=cos(uYaw),s=sin(uYaw); vec2 o=vec2(p.x-uRollX,p.y-uRollZ); vec2 rl=vec2(o.x*c+o.y*s,-o.x*s+o.y*c); float along=max(0.,abs(rl.x)-uHl);
   col*=1.-.72*exp(-max(0.,abs(rl.y)-uR*.3)/(uR*1.1))*exp(-along*along*.5)*(1.-.6*min(1.,lamp));
   // and the warp threads of its fringe creep out over the sand toward us, each at its own pace
-  float ahead=rl.y-uR*.55, lane=rl.x*1.7+.45*sin(ahead*.22+rl.x*.7), id1=floor(lane), h1=hash(vec2(id1,4.)), reach=uThread*(7.+17.*h1);
-  if(ahead>0.&&ahead<reach&&abs(rl.x)<uHl*.96){ float fw=1.7*(f0.x+f0.y*.10)+1e-3, tip=exp(-(reach-ahead)*1.2); col+=GOLD*line(fract(lane)-.5-.2*(h1-.5),.085,fw)*(.55+2.6*tip+1.6*uKick*exp(-pow(fract(ahead*.06-uT*.35+h1)*9.-4.,2.)))*(.6+min(1.,lamp*2.)); }
+  float ahead=rl.y-uR*.55, lane=p.x*1.1+.34*sin(p.y*.24)+.06*sin(p.y*.8+uT*.2), id1=floor(lane), h1=hash(vec2(id1,4.)), reach=uThread*(11.+27.*h1);
+  if(ahead>0.&&ahead<reach&&abs(rl.x)<uHl*.96){ float fw=1.1*f0.x+f0.y*(.082*abs(cos(p.y*.24))+.03)+1e-3, tip=exp(-(reach-ahead)*1.2); col+=GOLD*line(fract(lane)-.5-.2*(h1-.5),.034,fw)*(.9+3.2*tip+2.2*uKick*exp(-pow(fract(ahead*.06-uT*.35+h1)*9.-4.,2.)))*(.6+min(1.,lamp*2.)); }
  }
  col=mix(col,mist(az),(1.-exp(-max(0.,dist-20.)*.0030))*.94*(1.-(1.-alpha)*.8));
  gl_FragColor=vec4(col,alpha);
@@ -176,7 +176,7 @@ const LIT = `
 uniform vec3 uEye,uLamp; uniform float uLampK;
 vec3 litBy(vec3 w,vec3 n){ vec3 l=uLamp+vec3(0.,.25,0.)-w; float d2=dot(l,l); vec3 v=normalize(uEye-w);
  float back=pow(1.-max(0.,dot(n,v)),3.)*max(0.,n.y*.8+.35)*smoothstep(.3,-1.,n.z-n.y*.9);
- return mix(vec3(.66,.38,.50),vec3(.44,.25,.38),uDusk)*(.07+.93*pow(max(0.,n.y*.5+.5),2.2))+vec3(1.9,.78,.34)*back*.95+vec3(6.,2.9,1.0)*uLampK*(.15+.85*max(0.,dot(n,l)/sqrt(d2)))/(1.+d2*.20); }`
+ return mix(vec3(.66,.38,.50),vec3(.44,.25,.38),uDusk)*(.12+.88*pow(max(0.,n.y*.5+.5),2.))+vec3(1.9,.78,.34)*back*.95+vec3(6.,2.9,1.0)*uLampK*(.15+.85*max(0.,dot(n,l)/sqrt(d2)))/(1.+d2*.20); }`
 export const ROLL_F = SKY + CLOTH + LIT + `
 uniform float uHl,uR,uRollS; varying vec2 vP; varying vec3 vN,vW; varying float vA;
 void main(){ float scale=HW/uHl, s=(3.1415927+1.95-vA)*uR*scale+uRollS; vec2 p=vec2(vP.x*HW,s);

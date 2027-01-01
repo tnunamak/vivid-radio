@@ -48,17 +48,17 @@ export function create({THREE, quality, random, seed, width, height}) {
   const two = {side: THREE.DoubleSide}, trees = [add(planted(shape, cyp, avenue[0]), CYPRESS_V, CYPRESS_F, 1, two, below), add(planted(bush, blo, avenue[1]), BLOSSOM_V, BLOSSOM_F, 1, two, below), add(planted(quad(), sparks), SPARK_V, SPARK_F, 1.5, {...glowing, transparent: false}, below),
     add(planted(shape, cyp), CYPRESS_V, CYPRESS_F, 4, two), add(planted(bush, blo), BLOSSOM_V, BLOSSOM_F, 4, two), add(planted(quad(), sparks), SPARK_V, SPARK_F, 8, glowing)]
   const petals = add(planted(quad(), Array.from({length: Math.round(150 + 130 * detail)}, () => [random(), random(), random(), random()])), PETAL_V, PETAL_F, 7, {blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, depthWrite: false, transparent: true})
-  const EMPTY = {}; let clock = 0, age = -1, last = false, build = 0, gather = 0, low = 0, kick = 0, full = 0, up = 0, rise = 1, dusk = .1, way = 0, pace = 0, rollZ = REST, rollS = 0
+  const EMPTY = {}; let clock = 0, age = -1, last = false, build = 0, gather = 0, low = 0, kick = 0, full = 0, up = 0, rise = 1, dusk = .1, way = 0, pace = 0, rollZ = REST, rollS = 0, wound = 0
   const step = ({dt, music}) => {
     dt = Math.min(.05, Math.max(0, Number.isFinite(dt) ? dt : 0)); clock += dt; const m = music || EMPTY, on = sat(m.release) > .15, near = (v, goal, rate) => v + (goal - v) * (1 - Math.exp(-dt * rate))
-    if (on && !last && age < 0) age = 0; last = on; if (age >= 0) age += dt
+    if (on && !last && age < 0) { age = 0; wound = .05 * clock } last = on; if (age >= 0) age += dt
     build = near(build, sat(m.build), .9); gather = near(gather, sat(m.gather), 2); low = near(low, sat(m.low), 2.2); kick = near(kick, sat(m.hitKick), 9); full = near(full, sat(m.after), 1.2)
     const gone = age >= 0, a = Math.max(0, age), run = Math.pow(sat(a / 3.1), 1.65), was = rollZ
     // The roll: it gathers itself, turns to face us, comes and passes beneath.
     rollZ = REST - .7 * gather * (gone ? Math.exp(-a * 3) : 1) + 62 * run
     const big = ease(.15, 2.2, a), hl = mix(6, HW, Math.pow(ease(.95, 2.7, a), 1.6)), R = mix(3, 4.5, big)
     rollS += (rollZ - was) * HW / hl
-    u.uRollZ.value = rollZ; u.uRollX.value = mix(-2.2, 0, ease(.9, 1.8, a)); u.uHl.value = hl; u.uR.value = R; u.uRollS.value = gone ? rollS : 0; u.uSpin.value = -(rollZ - REST) / (R * 6.283); u.uYaw.value = .56 * (1 - ease(0, .9, a)) + .012 * Math.sin(clock * 1.9) * low * (gone ? 0 : 1)
+    u.uRollZ.value = rollZ; u.uRollX.value = mix(-2.2, 0, ease(.9, 1.8, a)); u.uHl.value = hl; u.uR.value = R; u.uRollS.value = gone ? rollS : 0; u.uSpin.value = -(rollZ - REST) / (R * 6.283) - .05 * clock * (gone ? 0 : 1) - (gone ? wound : 0); u.uYaw.value = .56 * (1 - ease(0, .9, a)) + .012 * Math.sin(clock * 1.9) * low * (gone ? 0 : 1)
     u.uBack.value = gone ? REST - 1 - 1500 * ease(.3, 2.3, a) : 999; u.uSpread.value = ease(.3, 2.2, a); roll.visible = caps.visible = rollZ < 22
     // The garden gets up behind it, near to far, and lies down when the music rests.
     up = a > 2.1 ? up + dt * (34 + 16 * full) : 0; if (a > 7) rise = near(rise, sat((full - .35) / .45), 1.7)
@@ -67,7 +67,7 @@ export function create({THREE, quality, random, seed, width, height}) {
     dusk = near(dusk, gone ? .35 + .55 * (1 - full) * ease(5, 8, a) : .12 + .25 * gather, .5)
     // Whoever sits there stays by the lamp while the land grows from under them, and is found again at the pool.
     const grow = ease(1.15, 2.35, a); u.uSeat.value.set(mix(4.75, 6.3, grow), 0, mix(-32.4, POOL + 22.6, grow)); u.uLamp.value.copy(u.uSeat.value); u.uLamp.value.x -= 1.16
-    u.uLampK.value = (.92 + .05 * Math.sin(clock * 5.3) + .03 * Math.sin(clock * 11.7)) * (1 + .25 * kick)
+    u.uLampK.value = ((gone ? 1 : .72 + .5 * build) + .05 * Math.sin(clock * 5.3) + .03 * Math.sin(clock * 11.7)) * (1 + .25 * kick)
     pace = near(pace, a > 2.2 ? 7. * (.55 + .45 * full) : 0, .8); way += pace * dt
     const high = mix(mix(2.5 + .25 * build, 14, ease(.45, 2.3, a)), 8.2, ease(2.7, 6.5, a)), x = mix(.9 - .5 * build, -.35 + .5 * Math.sin(clock * .17), ease(.8, 3, a)), z = mix(9, 0, sat(build)) - 1.5 * gather * (gone ? Math.exp(-a) : 1) - way
     eye.position.set(x, high, z); eye.lookAt(x - .1 + .3 * Math.sin(clock * .11), high - 4.6 - 1.1 * Math.sin(Math.PI * ease(.6, 4, a)), z - 64)
