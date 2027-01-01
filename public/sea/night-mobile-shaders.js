@@ -14,7 +14,7 @@ vec3 evening(vec3 d){
   c = mix(c, vec3(.060, .030, .128), smoothstep(-.24, .06, y));
   c = mix(c, vec3(.082, .028, .104), smoothstep(.0, .34, y));
   float a = max(dot(d, normalize(uApex - cameraPosition)), 0.);
-  c += vec3(.165, .058, .030) * pow(a, 22.) + vec3(.36, .165, .052) * pow(a, 90.);
+  c += vec3(.165, .058, .030) * pow(max(a,0.), 22.) + vec3(.36, .165, .052) * pow(max(a,0.), 90.);
   return c;
 }
 const vec3 SUN = vec3(.316, .252, -.915);
@@ -29,12 +29,12 @@ float shown = 1.; // the rest of the mobile comes out of the mist only when one 
 float mist(vec3 p, float far){
   float over=smoothstep(-26.,26.,uLevel-p.y+26.*(soft(p.xz*.03+uT*.05)-.5));
   float low=.75*exp(-max(p.y-uHome.y-1.1,0.)/.9)*smoothstep(15.,30.,far)*soft(vec2(p.x*.28+uT*.22,p.z*.3))*step(far,300.);
-  return max(uOpen * uMist * (1. - smoothstep(12., 16., p.z - uHome.z)) * over * (1. - exp(-pow(far / uNear, 3.) - low)), 1. - shown);
+  return max(uOpen * uMist * (1. - smoothstep(12., 16., p.z - uHome.z)) * over * (1. - exp(-pow(max(far / uNear,0.), 3.) - low)), 1. - shown);
 }
 vec3 air(vec3 col, vec3 p){
   vec3 v = p - cameraPosition; float far = length(v); vec3 d = v / max(far, .001);
-  float f = 1. - exp(-pow(max(far - 96., 0.) / 100., 1.15) - 1.1 * (1. - smoothstep(-85., -8., p.y)));
-  col = mix(col, evening(d), clamp(f, 0., .9) * uEve * uOpen);
+  if (uEve > 0.) { float f = 1. - exp(-pow(max(far - 96., 0.) / 100., 1.15) - 1.1 * (1. - smoothstep(-85., -8., p.y)));
+  col = mix(col, evening(d), clamp(f, 0., .9) * uEve * uOpen); }
   return mix(col, morning(d), mist(p, far));
 }
 float shade(vec3 q){
@@ -44,7 +44,7 @@ float shade(vec3 q){
   return o * (1. - .85 * smoothstep(.3, 1.5, back) * (1. - smoothstep(.45, .8 + .05 * max(back, 0.), side)));
 }
 vec3 lit(vec3 c, vec3 n, vec3 p, float glow){
-  vec3 q = p - uHome; float sun = smoothstep(-.15, .9, dot(n, SUN)) * shade(q);
+  vec3 q = p - uHome; float sun = smoothstep(-.15, .9, dot(n, SUN)); if (sun > 0. && uEve < .99) sun *= shade(q);
   vec3 day = mix(vec3(.10, .14, .21), vec3(.30, .38, .52), .5 + .5 * n.y) + vec3(2.3, 1.15, .80) * sun;
   vec3 to = uApex - p; float l = length(to); to /= l;
   float w = clamp((dot(n, to) + .25) / 1.25, 0., 1.);
@@ -67,17 +67,16 @@ void main(){
   gl_FragColor = vec4(mix(c, morning(d), mist(cameraPosition + d * 190., 400.)), 1.) * uOpen;
 }`
 export const LAND_V = AIR + `
-attribute vec3 aColor; attribute vec2 aMore; varying vec3 vN, vP, vC; varying float vG, vHome; uniform float uSince;
+attribute vec4 aSide, aColor; varying vec3 vN, vP, vC; varying float vG, vHome; uniform float uSince;
 attribute float aOn; // when it lights its windows; below nought: the garden
 void main(){
-  vec4 q = vec4(position, 1.); vec3 n = normal; float s = aMore.y, cloth = step(9., s); s -= cloth * 10.;
+  vec4 q = vec4(position, 1.); vec3 n = aSide.xyz; float s = aSide.w;
   q = instanceMatrix * q; n = mat3(instanceMatrix) * n;
   q = modelMatrix * q; n = mat3(modelMatrix) * n;
   float a = uT * 1.5 + position.x * .9 + position.z * .6;
-  q.x += s * (sin(a) * .22 * (.4 + uAir) + uTip * 5. * cloth);
-  q.z += s * cos(a * 1.3 + position.y * 1.4) * (.2 + .5 * cloth) * (.4 + uAir);
-  n.x += cloth * .5 * sin(a * 1.3 + position.y * 1.4);
-  vP = q.xyz; vN = n; vC = aColor; vG = aMore.x;
+  q.x += s * (sin(a) * .22 * (.4 + uAir));
+  q.z += s * cos(a * 1.3 + position.y * 1.4) * .2 * (.4 + uAir);
+  vP = q.xyz; vN = n; vC = aColor.rgb; vG = aColor.a * 16. - 8.;
   vHome = aOn < 0. ? 1. : 0.; float since = uSince - aOn * 13., again = fract(since / (21. + 17. * aOn)); if (aOn >= 0.) vG *= .05 + .95 * smoothstep(0., 1.6, since) * (1. - .95 * smoothstep(.80, .84, again) * (1. - smoothstep(.95, .99, again))); // one island after another lights its windows; later each is dark for a while, and lights them again
   gl_Position = projectionMatrix * viewMatrix * q;
 }`
@@ -96,9 +95,9 @@ void main(){
   else c*=.66+.4*s1+.3*s2;
   vec3 col=lit(c,n,vP,max(vG,0.))+c*her(vP,n);
   float rim=pow(clamp(1.-abs(dot(n,normalize(cameraPosition-vP))),0.,1.),2.),moon=max(dot(n,vec3(-.42,.62,.66)),0.);
-  col+=(c*(vec3(.75,1.,1.5)*moon*moon*1.5+vec3(.16,.22,.36)*(.6-.4*n.y))+vec3(.030,.044,.070)*rim)*vHome*uOut;
+  col+=(c*(vec3(.75,1.,1.5)*moon*moon*2.1+vec3(.16,.22,.36)*(.6-.4*n.y))+vec3(.030,.044,.070)*rim)*vHome*uOut;
   vec3 L=vec3(q.x<0.?-2.2:2.2,6.15,15.1)-q; float d2=dot(L,L); // the two lanterns of the gate light the wood they hang from, the grass, and the ledges below
-  col+=c*vec3(1.,.58,.27)*((.22+.78*max(dot(n,L/sqrt(d2)),0.))*5.2/(1.+.07*d2)*(.94+.06*sin(uT*5.+q.x)))*vHome*max(uOut,uGateK)*(1.-.5*uEve);
+  col+=c*vec3(1.,.58,.27)*((.22+.78*max(dot(n,L/sqrt(d2)),0.))*(made>.5&&made<1.5?10.:5.2)/(1.+.07*d2)*(.94+.06*sin(uT*5.+q.x)))*vHome*max(uOut,uGateK)*(1.-.5*uEve);
   col+=c*her(vP,vec3(0.,1.,0.))*2.4*uGateK*vHome*step(.55,n.y)*(1.-smoothstep(2.,4.,q.y));
   if(vHome<.5)shown=uShow;
   gl_FragColor=vec4(air(col,vP)*a,a);
@@ -179,11 +178,11 @@ void main(){
 }`
 // Banks of mist between the grass and the trees: wide soft cards that drift, each at its own depth.
 export const BANK_V = AIR + `
-attribute vec4 aB; varying vec3 vP; varying vec2 vQ; varying float vS;
-void main(){ vec3 p = uHome + vec3(position.x * 19., aB.y + position.y * aB.z, aB.x); vP = p; vQ = position.xy; vS = aB.w; gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.); }`
-export const BANK_F = AIR + `varying vec3 vP; varying vec2 vQ; varying float vS;
+attribute vec4 aB; varying vec3 vP, vM; varying vec2 vQ; varying float vS;
+void main(){ vec3 p = uHome + vec3(position.x * 19., aB.y + position.y * aB.z, aB.x); vP = p; vQ = position.xy; vS = aB.w; vec3 d = normalize(p - cameraPosition); vM = morning(vec3(d.x, max(d.y, -.02), d.z)) * 1.12; gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.); }`
+export const BANK_F = AIR + `varying vec3 vP, vM; varying vec2 vQ; varying float vS;
 void main(){
   vec2 q = vec2(vQ.x * 5. + vS * 9. + uT * .07 * (1. + vS), vQ.y * 1.3 + vS * 4.); float n = soft(q) * .6 + soft(q * 2.3 + uT * .05) * .4, y = vQ.y + (n - .5) * .9;
-  float a = smoothstep(-1., -.1, vQ.y) * (1. - smoothstep(.0, .9, y)) * (.10 + 1.6 * n * n) * vS; vec3 d = normalize(vP - cameraPosition);
-  float al = clamp(a, 0., .9) * (1. - uEve) * (1. - uEve) * uOpen * uMist; gl_FragColor = vec4(morning(vec3(d.x, max(d.y, -.02), d.z)) * 1.12 * al, al);
+  float a = smoothstep(-1., -.1, vQ.y) * (1. - smoothstep(.0, .9, y)) * (.10 + 1.6 * n * n) * vS;
+  float al = clamp(a, 0., .9) * (1. - uEve) * (1. - uEve) * uOpen * uMist; gl_FragColor = vec4(vM * al, al);
 }`

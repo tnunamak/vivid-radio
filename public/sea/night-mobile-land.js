@@ -50,8 +50,10 @@ export class Kit {
     this.tri(a, b, g, k, k, k); this.tri(a, g, f, k, k, k); this.tri(c, e, f, k, k, k); this.tri(c, f, g, k, k, k); this.tri(a, f, e, k, k, k); this.tri(b, c, g, k, k, k); this.tri(a, e, c, k, k, k); this.tri(a, c, b, k, k, k); return this
   }
   *build() {
-    const {THREE} = this, g = new THREE.BufferGeometry()
-    for (const [n, a, k] of [["position", this.pos, 3], ["normal", this.nor, 3], ["aColor", this.col, 3], ["aMore", this.more, 2]]) { g.setAttribute(n, new THREE.BufferAttribute(yield* a.array(), k)); yield "lists" } return g
+    // Packed, 24 bytes a corner: aSide holds the normal and how far it sways (-1 to 1), aColor the colour and what it is made of or how it glows (-8 to 8)
+    const {THREE} = this, g = new THREE.BufferGeometry(), n = this.pos.length / 3, nor = yield* this.nor.array(), col = yield* this.col.array(), more = yield* this.more.array(), side = new Int8Array(n * 4), color = new Uint16Array(n * 4), unit = x => Math.max(0, Math.min(1, x))
+    for (let i = 0; i < n; i++) { for (let k = 0; k < 3; k++) { side[i * 4 + k] = Math.round(nor[i * 3 + k] * 127); color[i * 4 + k] = Math.round(unit(col[i * 3 + k]) * 65535) } side[i * 4 + 3] = Math.round(Math.min(1, more[i * 2 + 1]) * 127); color[i * 4 + 3] = Math.round(unit(more[i * 2] / 16 + .5) * 65535); if (i % 16384 === 16383) yield "packing" }
+    g.setAttribute("position", new THREE.BufferAttribute(yield* this.pos.array(), 3)); g.setAttribute("aSide", new THREE.BufferAttribute(side, 4, true)); g.setAttribute("aColor", new THREE.BufferAttribute(color, 4, true)); yield "lists"; return g
   }
 }
 
@@ -123,7 +125,7 @@ export const HOME = 16, TREE = [5.0, -4.4], LINE = {a: [-6.6, 5.7, 2.6], b: [4.8
 // each sheet: from, to (along the line, 0 to 1) and how far it hangs down
 export const SHEETS = [[.0, .215, 3.7], [.24, .435, 4.0], [.455, .635, 3.8], [.80, .955, 3.4]]
 export function* garden(THREE, random) {
-  const k = new Kit(THREE); yield* homeland(k, HOME, 17)
+  const k = new Kit(THREE)
   const top = (x, z) => HOME * .07 * (1 - (x * x + z * z) / (HOME * HOME))
   // the house turns its gable to us
   const X = -3.5, Z = -10.2, W = 2.3, D = 3.2, Y = .7, E = 4.7, R = 8.3, WL = [.22, .22, .25], RF = [.10, .075, .09]
@@ -164,7 +166,7 @@ export function* garden(THREE, random) {
     const h = (.22 + .55 * random() * random() + (path > 3.5 ? .35 * random() : 0)) * (z > 6 ? .72 : 1), f = random(), t = blade(x, z, h, [.035, .06, .058], [.10 + .03 * f, .15 + .02 * f, .13]); if (f < .07) k.add(new THREE.OctahedronGeometry(1, 0), t, [.028, .028, .028], [1, .86, .78], {glow: 1.1, sway: h * .55}) }
   yield "grass"; const P = LINE.a; k.post([P[0], 3.2, P[2]], .09, 4.8, WOOD)
   // a gold bead where its threads meet
-  k.blob([0, 17, 0], [.38, .38, .38], [1, .62, .24], {glow: 1.6, fine: 1}); return yield* k.build()
+  k.blob([0, 17, 0], [.38, .38, .38], [1, .62, .24], {glow: 1.6, fine: 1}); yield* homeland(k, HOME, 17); /* last: what stands on it has been painted by then */ return yield* k.build()
 }
 // The sheets: u across and v down each one; the wind is in the shader.
 export function sheets(THREE) { const p = [], s = [], ix = [], M = 18, N = 14
