@@ -12,14 +12,17 @@ const SPARE = 3 // thousandths of a second of each picture, for making a world
 // Most Android phones draw nothing while they build a shader, however early it was asked for. There each is a stop of its own: one at a time, APART seconds and more between two of them
 // (and after any other stop), where the picture turns least, and none in the last HUSH seconds before the opening. What is not done by then waits for the next great moment.
 const APART = 1, HUSH = 10
-/** When the next shader may be built. turned: how far the lens has turned since the last picture. left: seconds to the opening. many: so many shaders are still to come. */
+/** When the next shader may be built. turned: how far the lens has turned since the last picture (null: there was none). left: seconds to the opening. many: so many shaders are still to come. */
 export function createTurns(now) {
-  let last = now(), stopped = last, own = last, usual = 0, calm = false
+  let last = now(), stopped = last, own = last, usual = 0, calm = false, one = 1 / 30 // usual: how fast the lens turns as a rule; one: how long a picture takes as a rule
   return {
-    picture(turned) { const t = now(), dt = t - last; last = t; if (dt > .08) { stopped = t; calm = false } else if (dt > 0) { const speed = turned / dt; usual += (speed - usual) * Math.min(1, dt / 3); calm = speed <= Math.max(.02, usual * .7) } },
+    picture(turned) { const t = now(), dt = t - last; last = t; if (!(dt > 0)) return
+      const stop = dt > Math.max(.08, one * 2.5); one += (Math.min(dt, one * 3) - one) * .1 // where every picture is slow, a slow picture is no stop
+      if (stop || turned === null) { if (stop) stopped = t; calm = false; return }
+      const speed = turned / dt; usual += (speed - usual) * Math.min(1, dt / 3); calm = speed <= Math.max(.02, usual * .85) },
     // A calm moment, if one comes before this shader's share of the time is over. Two shares more than shaders: one for the first look at the whole, and one to spare
-    may(left, many) { return left > HUSH && last - own >= APART && (calm && last - stopped >= APART || last - own >= Math.min(4, (left - HUSH) / (many + 2))) },
-    built() { own = stopped = now() },
+    may(left, many) { return left > HUSH && last - own >= APART && (this.calm || last - own >= Math.min(4, (left - HUSH) / (many + 2))) },
+    built() { own = stopped = now() }, get calm() { return calm && last - stopped >= APART },
   }
 }
 const ramp = (a, b, x) => { const k = Math.min(1, Math.max(0, (x - a) / (b - a))); return k * k * (3 - 2 * k) }
@@ -39,7 +42,7 @@ export function createGuest(ctx, {name, load}, {seed, release, likeTarget, whole
   // A disc nearer than everything, unseen: where the opening home covers the world already, nothing of the world is painted.
   const lid = new THREE.Mesh(new THREE.CircleGeometry(1, 48), new THREE.ShaderMaterial({uniforms: {uAt: {value: new THREE.Vector4()}}, colorWrite: false, depthFunc: THREE.AlwaysDepth, vertexShader: "uniform vec4 uAt; void main(){ gl_Position=vec4(uAt.xy+position.xy*uAt.zw,-1.,1.); }", fragmentShader: "void main(){ gl_FragColor=vec4(0.); }"})), lids = new THREE.Scene(); lid.frustumCulled = false; lids.add(lid)
   const kept = []; let work = null, asks = false, turns = null
-  const dear = !gl.getExtension("KHR_parallel_shader_compile"), looked = new THREE.Quaternion(), count = () => renderer.info.programs?.length ?? 0, known = new Set()
+  const dear = !gl.getExtension("KHR_parallel_shader_compile"), looked = new THREE.Quaternion(0, 0, 0, 0), count = () => renderer.info.programs?.length ?? 0, known = new Set()
   const fresh = o => { const key = [o.material].flat().map(m => [!!o.isInstancedMesh, !!o.instanceColor, m.side, m.transparent, m.blending, m.alphaTest, m.vertexColors, m.fog, JSON.stringify(m.defines ?? ""), m.isShaderMaterial ? m.vertexShader + m.fragmentShader : m.uuid].join()).join(); return known.has(key) ? null : key }
   function* make() {
     const plan = [], {w: width, h: height} = whole; for (let n = 0; n < LONG * 60; n++) { plan.push(foretold(release, n)); if (n % 600 === 599) yield }
@@ -48,11 +51,11 @@ export function createGuest(ctx, {name, load}, {seed, release, likeTarget, whole
   }
   const fits = (w, h) => { const now = w + "x" + h; if (size !== now) { size = now; world.resize?.(w, h) } }
   const guest = {
-    name, failed: false, dear /* on a phone that stops for each of its shaders: made once, it is kept until it is seen */, missed: 0, get ready() { return state === "ready" && !guest.failed }, get state() { return state }, get age() { return age / 60 }, get light() { return world?.light },
+    name, failed: false, dear /* on a phone that stops for each of its shaders: made once, it is kept until it is seen */, missed: 0, get ready() { return state === "ready" && !guest.failed }, get state() { return state }, get age() { return age / 60 }, get turns() { return turns }, get light() { return world?.light },
     /** A little more of what has to be done before its first picture. Once a picture, never in a step. left: seconds to the opening; without it there is no regard for a phone that stops, and everything comes at once, as the tools want it. */
     prepare(left = null) {
       if (gone || guest.failed || state === "loading" || state === "ready") return
-      const slow = dear && left !== null ? turns ??= createTurns(() => ctx.water.uniforms.uTime.value) : null; if (slow) { turns.picture(looked.angleTo(ctx.camera.quaternion)); looked.copy(ctx.camera.quaternion) }
+      const slow = dear && left !== null ? turns ??= createTurns(() => ctx.water.uniforms.uTime.value) : null; if (slow) { turns.picture(looked.lengthSq() ? looked.angleTo(ctx.camera.quaternion) : null); looked.copy(ctx.camera.quaternion) }
       if (state === "fetched") { work = make(); state = "making" }
       if (state === "making") return safely(() => { // at least one piece, and another only if one as long as those before it still fits
         if (asks && slow && !slow.may(left, 12)) return
