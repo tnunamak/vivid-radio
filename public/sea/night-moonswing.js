@@ -42,12 +42,12 @@ export function create({THREE, renderer, quality, random, seed, width, height}) 
   return {scene, eye, step({dt, music}) {
     dt = Math.min(.05, Math.max(0, Number.isFinite(dt) ? dt : 0)); T += dt
     const m = music || EMPTY, after = sat(m.after), build = sat(m.build), gather = sat(m.gather), on = sat(m.release) > .15, reach = 8.1 * wide, pole = reach / .40
-    low = toward(low, sat(m.low), 1.3, dt); held = toward(held, gather, 2.2, dt)
-    if (on && !was && !free) { free = true; age = 0; if (x > -reach * .5) vx -= reach * .2 }
+    low = toward(low, sat(m.low), 1.3, dt); held = toward(held, gather, 3.5, dt)
+    if (on && !was && !free) { free = true; age = 0 }
     was = on
     // Before: the hidden moon barely sways; in the breath it is drawn to its highest point. After: a free pendulum, each arc calmer.
-    if (!free) { const goal = -reach * .98 * ease(held * 1.05) + (1 - held) * (.5 + 1.2 * low) * Math.sin(T * .55), w = 1.5; vx += (w * w * (goal - x) - 2 * w * vx) * dt }
-    else { age += dt; const calm = after > .3 || age < 6 ? .085 : .20; vx += (-HALF * HALF * x - calm * vx) * dt }
+    if (!free) { const goal = -reach * .98 * ease(held * 1.05) + (1 - held) * (.5 + 1.2 * low) * Math.sin(T * .55), w = 1.9; vx += (w * w * (goal - x) - 2 * w * vx) * dt }
+    else { age += dt; const calm = after > .3 || age < 6 ? .085 : .20; vx += (-HALF * HALF * x - calm * vx) * dt; if (age < 2.6) vx += (HALF * Math.sqrt(Math.max(0, reach * reach * 1.1 - x * x)) - vx) * dt * 1.1 } // wherever the release finds it, it falls into the full arc
     x += vx * dt
     // The child follows late, and a little wider.
     vb += (2.1 * (x * 1.20 - bx) - 1.05 * vb) * dt; bx += vb * dt

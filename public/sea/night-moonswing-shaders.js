@@ -42,7 +42,7 @@ void main(){vec2 q=(v*2.-1.)*1.03; float r=length(q); if(r>.995)q*=.995/r; vec3 
  for(int i=0;i<30;i++){float t=.004+.0030*float(i)*(1.+float(i)*.11); vec3 P=n*(1.+h+.0006)+S*t; if(P.z<0.)break; open=min(open,.5+(length(P)-1.-H(P.xy))/(t*.10+.0012));}
  open=clamp(open,0.,1.); float mu=max(0.,dot(N,S)),ball=dot(n,S), lit=pow(mu,mix(.55,.80,n.z))*open*smoothstep(-.03,.07,ball), pale=texture2D(uRaw,q/2.06+.5).g;
  vec3 tint=mix(vec3(.16,.27,.52),vec3(1.,.86,.64),smoothstep(.03,.42,lit));
- vec3 c=tint*lit*pale*1.10+vec3(.011,.022,.056)*pale*(.35+.85*max(0.,N.z))+vec3(.012,.026,.062)*pow(1.-n.z,3.);
+ vec3 c=tint*lit*pale*1.10+vec3(.014,.023,.046)*pale*(.35+.85*max(0.,N.z))+vec3(.012,.026,.062)*pow(1.-n.z,3.);
  gl_FragColor=vec4(c,1.);}`
 
 export const SKY_VERT = `varying vec3 vDir; uniform mat4 uBack; void main(){vec4 p=uBack*vec4(position.xy,1.,1.); vDir=p.xyz/p.w-cameraPosition; gl_Position=vec4(position.xy,.99999,1.);}`
@@ -57,17 +57,17 @@ float bank(vec2 p,float edge,float size,float pace,float off,float gone){
  return body*1.25+hang-gone*(2.05-.050*length(m*vec2(1.,.8)));}
 void main(){vec3 d=normalize(vDir); float dz=max(.02,-d.z); vec2 p=d.xy/dz*uFar; float y=max(p.y,0.);
  vec2 m=p-uAt.xy; float away=length(m); vec2 q=vec2(m.x*uTilt.x-m.y*uTilt.y,m.x*uTilt.y+m.y*uTilt.x)/uAt.z; float r=length(q);
- vec3 ivory=mix(vec3(.80,.84,.92),vec3(1.05,.84,.56),uWarm);
+ vec3 ivory=mix(vec3(.86,.84,.84),vec3(1.05,.84,.56),uWarm);
  // the night: nearly black above, a breath of blue above the hills
- vec3 col=mix(vec3(.013,.030,.080),vec3(.0026,.0066,.022),smoothstep(0.,20.,y))+vec3(.036,.058,.100)*exp(-y*.16);
+ vec3 col=mix(vec3(.010,.023,.062),vec3(.0022,.0054,.0175),smoothstep(0.,18.,y))+vec3(.038,.056,.090)*exp(-y*.17);
  // stars, few
  vec2 g=p*.42+7.,id=floor(g); vec3 k=fract(sin(vec3(dot(id,vec2(127.1,311.7)),dot(id,vec2(269.5,183.3)),dot(id,vec2(419.2,371.9))))*43758.5453); float star=exp(-dot2(g-id-.15-.7*k.xy)*mix(760.,300.,smoothstep(.9,1.,k.z)))*step(.70,k.z)*(.14+2.6*(k.z-.70)*(k.z-.70)*6.);
  col+=vec3(.50,.62,.85)*star*uOpen*smoothstep(3.,14.,y)*step(1.01,r);
  // the halo, round the lit side
  float low=away*.5+.5*length(m-vec2(-uTilt.y,-uTilt.x)*uAt.z*.55), halo=exp(-low*.115)*.150+exp(-low*.36)*.26+.010*exp(-abs(away-uAt.z*1.9)*.45);
- halo*=uShow; col+=ivory*mix(vec3(.52,.74,1.18),vec3(1.),.35)*halo;
+ halo*=uShow; col+=ivory*mix(vec3(.50,.72,1.14),vec3(1.05,1.,.90),clamp(halo*2.6,0.,1.))*halo;
  float disc=0.; if(r<1.02){float w=fwidth(r)+1e-4; disc=(1.-smoothstep(1.-w*1.6,1.,r))*uShow; vec3 face=texture2D(uMoon,q/2.06+.5).rgb; face=mix(face,face*vec3(1.16,.93,.66),uWarm);
-  col=mix(col,face*.98+min(col,vec3(.020,.038,.092))*.62,disc);}
+  col=mix(col,face*.98+min(col,vec3(.020,.034,.074))*.50,disc);}
  // thin veils that stay and drift past, lit where the moon is near
  vec4 v1=texture2D(uCloth,p*vec2(.0075,.026)+vec2(uT*.0035,.2)),v2=texture2D(uCloth,p*vec2(.017,.052)+vec2(-uT*.0048,.63)+v1.rg*.12);
  float veil=smoothstep(.50,.78,v1.r*.62+v2.b*.46)*smoothstep(1.5,8.,y); col=mix(col,vec3(.012,.026,.066)+ivory*vec3(.52,.68,1.)*(.30*exp(-away*.085)*mix(.32,1.,uShow)),veil*(.40-.30*disc));
