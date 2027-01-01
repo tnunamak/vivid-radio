@@ -4,7 +4,7 @@
 // The cup hangs a little above its saucer until the kick sets it down: the tea jumps at the rim and a swelling runs up the cloud. The spoon leans
 // out of the tea and falls against the rim with the snare, and the boat skips at the clink. Before the song's big moment the storm is drawn down into the cup. Exactly on the
 // moment the whole cup of tea leaps out as a crown, throws the boat over the rim, and the thunderhead stands at its full height, as at no other time.
-import {pile, mix, clamp, ss, curve, LIGHT} from "./dream-kit.js"
+import {pile, mix, clamp, ss, curve, LIGHT, ONE} from "./dream-kit.js"
 const {sin, cos, PI} = Math, TAU = PI * 2, RIM = 5.2, TEA = 2.9, BASE = -8.6, SPOON = 3.6
 
 export function createCup({THREE, water, quality, random, reduced}, share) {
@@ -30,7 +30,7 @@ float vine(vec2 q,out float wash){ float x=fract(q.x)*2.-1.; vec2 a=vec2(x,(q.y-
   for(int i=0;i<7;i++){ float f=float(i),u=-.93+f*.31; float v=.24*sin(u*3.14159),up=mod(f,2.)*2.-1.; vec2 at=vec2(u,v+up*.13); if(abs(u)<.32) at.y=v+up*.42; d=min(d,leaf(a,at,up*1.0+.3,.145)); wash=min(wash,leaf(a,at,up*1.0+.3,.13)); } return d; }
 `
   const glaze = new THREE.ShaderMaterial({uniforms, side: THREE.DoubleSide, vertexShader: water.glsl + BOLT + RIDE + /* glsl */`attribute vec4 tag; varying vec3 p,n,m; varying vec4 g; void main(){ vec4 at=modelMatrix*vec4(abs(tag.x-1.)<.5?position:ride(position),1.); p=at.xyz; l=position; m=normal; n=mat3(modelMatrix)*normal; g=tag; gl_Position=projectionMatrix*viewMatrix*at; }`,
-    fragmentShader: water.glsl + LIGHT + BOLT + PAINT + /* glsl */`varying vec3 p,n,m; varying vec4 g;
+    fragmentShader: water.glsl + LIGHT + ONE + BOLT + PAINT + /* glsl */`varying vec3 p,n,m; varying vec4 g;
 void main(){ vec3 V=normalize(cameraPosition-p),N=normalize(n),M=normalize(m); if(dot(N,V)<0.){N=-N;M=-M;} float kind=floor(g.x+.5),ang=atan(l.z,l.x)/6.2831853,r=length(l.xz),far=smoothstep(.03,.25,length(fwidth(l))); vec4 A=skin(l*.045,M),B=skin(l*.5,M);
   float d=9.,wash=9.,gold=0.,px=length(fwidth(l))*.7,outside=kind<.5?smoothstep(-.2,.2,dot(M.xz,l.xz)/max(r,.1)+step(l.y,-7.)):1.;
   if(kind<.5){ float s=5.1; if(outside>.5){ float y=(l.y+5.6)/7.6; d=vine(vec2(ang*7.,y),wash)*s; if(y<-.03||y>1.03){d=9.;wash=9.;} d=min(d,min(abs(l.y+6.0)-.10,min(abs(l.y+6.4)-.04,abs(l.y-2.55)-.05))); float zig=abs(fract(ang*64.)-.5)*.75; d=min(d,abs(l.y-3.3-zig*.9)-.055); d=min(d,abs(l.y-4.2)-.09); }
@@ -46,7 +46,7 @@ void main(){ vec3 V=normalize(cameraPosition-p),N=normalize(n),M=normalize(m); i
   float ao=kind<.5?mix(.55,1.,smoothstep(-8.4,-5.,l.y))*mix(1.,.65,(1.-outside)):mix(.45,1.,smoothstep(5.2,8.5,r)); N=rough(N,p,seam*.4+A.r*.2,.10*(1.-far));
   vec4 leaf=skin(l*.17,M); vec3 G=rough(N,p,leaf.r,.10*(1.-far)); float low=kind<.5?dot(N,uSun):1.; vec3 sp=p+N*(.35+1.9*smoothstep(.45,0.,low)); /* where the light only grazes the bowl its own shadow would show the grid of the shadow map: there the bowl darkens by itself */ vec3 L=whole(seaLight(alb,N,V,sp,.42*smoothstep(-.22,.15,low),ao),N,p); float thin=(1.-line*.75)*(1.-fill*.35)*(1.-gold); L+=alb*thin*(kind<.5?1.:.45)*(flash(l,26.)*1.5+vec3(1.5,.55,.30)*uStorm*(.05+.16*uWake)*smoothstep(-6.,3.,l.y)*(kind<.5?1.:.25));
   L=mix(L,c*mix(vec3(.88,.78,.62),vec3(1.12,1.14,1.),smoothstep(.30,.60,leaf.b*.6+leaf.r*.4))*(seaLight(vec3(.08),G,V,sp,0.,ao)+mirror(G,V,45.)*1.2+flash(l,20.)*.6),gold); vec3 R=mirror(N,V,240.); L+=R*fresnel(N,V,.05)*(1.-gold)*mix(.5,1.,ao);
-  gl_FragColor=finish(L,p); }`})
+  gl_FragColor=finishOne(L,mix(alb,c,gold)*ao,N,V,p,.4,0.); }`})
   const parts = [add(china.done(THREE), glaze)]
 
   // ---- the tea, with cream on it. It thickens into cloud from the middle outward

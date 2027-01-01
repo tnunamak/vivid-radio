@@ -10,10 +10,11 @@ import {createMachines} from "./dream-machines.js"
 import {createZip} from "./dream-zip.js"
 
 const CELL = 104, RISE = 95.68, SEEN = 150, MAKERS = [createPiano, createLamp, createCup], LATER = [createZip] // LATER: after the machines, so that nobody before them draws other lots
+const ONE_SIDED = {cup: 1, slabs: 1} // those that the one light of the picture models, and how much
 const mod = (a, n) => ((a % n) + n) % n, hash = (i, j, k, s) => { let h = Math.imul(i, 374761393) ^ Math.imul(j, 668265263) ^ Math.imul(k, 2147483647) ^ Math.imul(s, 1274126177); h = Math.imul(h ^ h >>> 13, 1103515245); return ((h ^ h >>> 16) >>> 0) / 4294967296 }
 
 export function create(ctx) {
-  const {THREE, water, seed} = ctx, object = new THREE.Group(), share = {uGrain: {value: grain(THREE, ctx.random)}, uAt: {value: new THREE.Vector3()}, uSize: {value: 20}, uWake: {value: .5}, uPulse: {value: 0}, uAside: {value: 0}}
+  const {THREE, water, seed} = ctx, object = new THREE.Group(), share = {uGrain: {value: grain(THREE, ctx.random)}, uAt: {value: new THREE.Vector3()}, uSize: {value: 20}, uWake: {value: .5}, uPulse: {value: 0}, uAside: {value: 0}, uLamp: {value: new THREE.Vector4(0, 1, 0, 0)}, uLampHue: {value: new THREE.Vector3()}}
   const things = [...MAKERS.map(make => make(ctx, share)), ...createMachines(ctx, share), ...LATER.map(make => make(ctx, share))], NAMES = ["piano", "lamp", "cup"], rows = things.map((t, i) => ({name: t.name ??= NAMES[i], i})), stands = new Map(), at = share.uAt.value, back = new THREE.Quaternion(), v = new THREE.Vector3(), lens = new THREE.Frustum(), sight = new THREE.Matrix4(), ball = new THREE.Sphere()
   // The four machines are different arrangements of the same two meshes.
   // Every name for a shared object must request and wait for the same programs.
@@ -30,7 +31,7 @@ export function create(ctx) {
     const visit = water.plan?.find(p => p.id === id && p.from <= t + 30)
     return visit ? Math.max(1, visit.from - t) : Infinity
   }, () => { building = root }))
-  const enter = i => { it = things[i]; it.enter?.(own); water.dreaming = {id, name: it.name}; share.uSize.value = it.size; noted = false; for (const t of things) t.object.visible = false }
+  const enter = i => { it = things[i]; it.enter?.(own); water.dreaming = {id, name: it.name}; share.uSize.value = it.size; share.uLamp.value.w = 0; noted = false; for (const t of things) t.object.visible = false }
   object.userData = {names: rows.map(r => r.name), at, show(name) { const {position: p, quaternion: q} = it.object; enter(rows.find(r => r.name === name).i); it.object.position.copy(p); it.object.quaternion.copy(q); it.object.updateMatrixWorld(true) }} // for contact sheets
   // The nearest cell of ours: i and j are 1 and k is 0, counted in threes. They stand 312 m apart, so there is never more than one to draw.
   const survey = p => { let best = null, bd = 1e18; const J = Math.round(p.y / RISE)
@@ -51,6 +52,9 @@ export function create(ctx) {
     object,
     step(frame) {
       if (n++ % 30 === 0) survey(frame.camera.position); far = at.distanceTo(frame.camera.position); share.uWake.value = frame.life; share.uPulse.value = water.heart?.pulse ?? frame.music.hitKick ?? 0
+      // The one light of the picture (light-place.js). It may take a new place, so its way here turns slowly
+      const S = water.sun, L = share.uLamp.value; if (S && far < SEEN + 40) { v.set(S.x - at.x, S.y - at.y, S.z - at.z).normalize(); const turn = L.w ? 1 - Math.exp(-frame.dt / 1.5) : 1, most = Math.max(S.r, S.g, S.b, .01)
+        v.lerp(L, 1 - turn).normalize(); L.set(v.x, v.y, v.z, (ONE_SIDED[it.name] ?? 0) * (1 - water.medium.pale)); share.uLampHue.value.set(S.r, S.g, S.b).multiplyScalar(1 / most) }
       // The stage: full when it is ours, half back when the lead has it, aside for another wonder. It takes 3 s from end to end.
       const stage = water.stage; if (!noted && stage?.id === id && stage.focus !== "lead") { noted = true; water.almanac?.note(it.name) }
       const aim = !stage || stage.id === id || stage.id === undefined ? 0 : stage.focus === "lead" ? .35 : 1, most = frame.dt / 3

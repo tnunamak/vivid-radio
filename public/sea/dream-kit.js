@@ -60,3 +60,12 @@ vec3 whole(vec3 L,vec3 N,vec3 p){ float over=smoothstep(-.9,.5,dot((p-uAt)/uSize
 vec4 finish(vec3 c,vec3 p){ c=mix(c,dot(c,vec3(.3,.5,.2))*vec3(.62,.62,.80),.5*uAside); float d=min(distance(p,cameraPosition),75.); return vec4(seaFog(c*exp((uAbsorb-uAbsorb.z*.6)*d*.86),mix(cameraPosition,p,.55+.75*uAside)),1.); }
 vec3 warm(float x){ return x<.5?mix(vec3(1.9,.72,.16),vec3(1.9,.30,.34),x*2.):mix(vec3(1.9,.30,.34),vec3(.85,.42,2.1),x*2.-1.); }
 `
+
+// The one light of the picture falls on a great sight from the side where it stands (uLamp: the way to it, and how much it rules here).
+// The near side takes its colour, the far side sinks. It works on what has come through the mist, or nobody would see it from afar.
+// The shade is deep before the bright side of the picture and lighter before the dark one, so the whole outline can always be read.
+// whole_: how much the form shades itself as one, against each surface by itself. deep 1: always the deep shade.
+export const ONE = /* glsl */`uniform vec4 uLamp; uniform mediump vec3 uLampHue;
+vec4 finishOne(mediump vec3 c,mediump vec3 alb,vec3 N,vec3 V,vec3 p,float whole_,float deep){ mediump vec3 o=finish(c,p).rgb; if(uLamp.w<=0.) return vec4(o,1.); float nl=dot(N,uLamp.xyz); mediump float lit=smoothstep(-.35,.50,mix(nl*.8,dot((p-uAt)/uSize,uLamp.xyz),whole_)),e=1.-min(abs(dot(N,V)),1.);
+  return vec4(mix(o,o*mix(mix(vec3(.50,.47,.64),vec3(.20,.18,.30),max(deep,smoothstep(-.2,.7,-dot(V,uLamp.xyz)))),vec3(1.12),lit)+(alb*uLampHue*(lit*(.25+.75*max(nl,0.))*1.3)+seaScatter(uLamp.xyz)*(.45*e*e*e))*exp(-.007*distance(p,cameraPosition))*(1.-.6*uAside),uLamp.w),1.); }
+`

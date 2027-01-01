@@ -8,7 +8,7 @@
 // What they are made of is not theirs: glass with light caught in it, skin with veins, bone, or light itself (MATTER), chosen where they stand.
 // All are the same few hundred rounded blocks. A rule in the vertex shader says where each stands, and one number for each block (go) how far
 // its own weight has carried it; there is one shader for all of them, and changing from one to another costs nothing.
-import {pile, mix, clamp, ss, LIGHT} from "./dream-kit.js"
+import {pile, mix, clamp, ss, LIGHT, ONE} from "./dream-kit.js"
 const {abs, max, min, hypot, sqrt, cos, sin, floor, PI} = Math, TAU = PI * 2
 const WIDE = 50 // of the slabs: after so many the next wave follows on the same road. Three waves, a third of the way round from each other, so one is always on this side
 const SWING = .64, CORD = 16.6, LAMP = 1 // of the pendulums: the widest angle, how far down the middle of a lamp hangs, and how far the lamp reaches from there
@@ -69,7 +69,7 @@ void main(){ vec3 O,X,Y,Z,look; block(who.x,O,X,Y,Z,look); len=vec3(length(X),le
   if(look.x>1.5){ m=normalize(position*vec3(1.,1.,1.)); l=m*s; float thin=1.-.42*smoothstep(-.2,1.,-m.y); l.xz*=thin; m=normalize(m/s*min(s.x,s.y)+vec3(0.,-.25*smoothstep(-.2,1.,-m.y),0.)); } // a drop, drawn out to where it hangs
   else { float r=min(.12,min(s.x,min(s.y,s.z))*.8); vec3 c=edge(position,s,r),q=clamp(c,-(s-r),s-r); m=c-q; m=dot(m,m)<1e-9?normal:normalize(m); l=q+m*r; if(abs(position.x)<.99&&abs(position.y)<.99||abs(position.y)<.99&&abs(position.z)<.99||abs(position.x)<.99&&abs(position.z)<.99) m=normal; }
   vec3 a=O+B*l,b=normalize(m.x*cross(B[1],B[2])+m.y*cross(B[2],B[0])+m.z*cross(B[0],B[1])); vec4 w=modelMatrix*vec4(a,1.); p=w.xyz; n=mat3(modelMatrix)*b; g=look; at=vec2(who.y,uWhat); gl_Position=projectionMatrix*viewMatrix*w; }`,
-    fragmentShader: water.glsl + LIGHT + /* glsl */`uniform vec3 uInk[3],uMatter; uniform float uVein; varying vec3 p,n,l,m,len,g; varying vec2 at;
+    fragmentShader: water.glsl + LIGHT + ONE + /* glsl */`uniform vec3 uInk[3],uMatter; uniform float uVein; varying vec3 p,n,l,m,len,g; varying vec2 at;
 void main(){ vec3 V=normalize(cameraPosition-p),N=normalize(n),M=abs(m); if(dot(N,V)<0.)N=-N; bool sheet=at.y>.5&&at.y<1.5,drop=g.x>1.5; vec3 x=l+at.x*17.*(sheet?0.:1.); if(sheet) x=p*.5;
   vec4 A=vec4(.5),B=A; if(g.x<.5||g.x>1.5){ A=skin(x*.10,normalize(m)); B=skin(x*.45,normalize(m)); } vec3 k=len-abs(l); float e=drop?9.:M.x>M.y&&M.x>M.z?min(k.y,k.z):M.y>M.z?min(k.x,k.z):min(k.x,k.y),f=fwidth(e)+.004,fine=1.-smoothstep(.03,.25,length(fwidth(l))),face=min(abs(dot(N,V)),1.); vec3 L; // a little more than 1 by rounding would give pow a negative number, and a dead speck
   vec3 ink=g.y<.5?mix(uInk[0],uInk[1],g.y*2.):mix(uInk[1],uInk[2],g.y*2.-1.),lit=ink*ink*(.45+.75*uWake); float what=floor((g.x<.5?uMatter.x:g.x<1.5?uMatter.y:uMatter.z)+.5);
@@ -83,7 +83,7 @@ void main(){ vec3 V=normalize(cameraPosition-p),N=normalize(n),M=abs(m); if(dot(
     vec3 alb=mix(ink,ink.gbr*.5+ink*.5,A.b*.55); L=seaLight(alb*mix(1.05,.55,fold_*.6),N,V,p,1.,1.-.25*fold_)+alb*pow(1.-face,2.5)*.6*seaScatter(-V); L+=lit*(vein*(.35+1.3*g.z)*pulse+fold_*.35*g.z+.10); }
   else { // light, thickest in the middle
     float core=drop?face*face:.7; L=mix(ink*1.5,vec3(1.,.86,.66)*2.1,core*core*.42)*(.42+.55*uWake+.75*g.z)*(.82+.3*A.r); }
-  gl_FragColor=finish(L,p); }`})
+  gl_FragColor=finishOne(L,ink*.8,N,V,p,.8,1.); }`})
   const [blocks, drops] = [hard, round].map(g => { const mesh = new THREE.Mesh(g, material); mesh.frustumCulled = false; object.add(mesh); return mesh })
   const INKS = [[[1.0, .16, .10], [1.0, .56, .08], [.95, .22, .52]], [[.06, .52, .60], [.20, .22, .86], [.62, .20, .90]], [[.98, .30, .42], [.98, .80, .62], [.42, .24, .86]], [[.12, .58, .30], [.94, .74, .14], [.06, .46, .66]], [[.90, .12, .44], [.34, .12, .78], [.98, .52, .16]]]
   // ---- what the song does to them. A hit only says where a block should be: each has weight and comes to rest there by itself, so a new hit never makes one jump, however early it comes
