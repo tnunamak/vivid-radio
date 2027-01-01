@@ -1,12 +1,11 @@
 // A thread of gold sand falls through a violet evening without stars onto a low hill; beside it a tent with a lamp.
 // On the release a river bursts down, and its light climbs the walls: the sky was glass. We stand in the lower bulb
 // of an immense hourglass, and above its neck hangs a second desert with its own small lights.
-import {H, TOP, VERT, SKY_FRAG, GROUND_VERT, GROUND_FRAG, GLASS_VERT, GLASS_FRAG, UPPER_FRAG, FALL_VERT, FALL_FRAG, CLOUD_VERT, CLOUD_FRAG, CAMP_FRAG, GRAIN_VERT, DUST_VERT, POINT_FRAG} from "./night-hourglass-shaders.js"
+import {H, TOP, VERT, SKY_FRAG, GROUND_VERT, GROUND_FRAG, GLASS_VERT, GLASS_FRAG, UPPER_FRAG, FALL_VERT, FALL_FRAG, CLOUD_VERT, CLOUD_FRAG, CAMP_FRAG, GRAIN_VERT, DUST_VERT, POINT_FRAG, SHEEN_VERT, SHEEN_FRAG, SEEN} from "./night-hourglass-shaders.js"
 export const about = {name: "hourglass", says: "a thread of gold sand falls in a violet desert, and its light shows the sky was glass"}
 
 const sat = x => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0)), lerp = (a, b, k) => a + (b - a) * k
 const ease = (a, b, x) => { const k = sat((x - a) / (b - a)); return k * k * (3 - 2 * k) }
-const SEEN = 205 // our distance from the fall when the walls appear: the outline is made for the eye at this place
 
 // The lower bulb, found backwards: first the outline we want to see, then the wall that draws it from where we stand inside.
 function bulb(THREE, rows, turns) {
@@ -25,7 +24,7 @@ function bulb(THREE, rows, turns) {
 export function create({THREE, quality, random, seed, width, height}) {
   const scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(58, width / Math.max(1, height), .5, 2400), owned = []
   const detail = Math.max(.5, Math.min(1, quality?.detail ?? .7)), u = {uSeed: {value: seed % 97 * .37}}
-  for (const k of ["uTime", "uFlow", "uRiver", "uFront", "uClimb", "uRest", "uUp", "uLow", "uKick", "uPhase", "uSlide", "uHill", "uWave", "uSwell", "uBurst", "uHush"]) u[k] = {value: 0}
+  for (const k of ["uTime", "uFlow", "uRiver", "uFront", "uClimb", "uRest", "uUp", "uLow", "uKick", "uPhase", "uSlide", "uHill", "uWave", "uSwell", "uBurst", "uHush", "uAround", "uTurn", "uAway", "uGlide", "uBroad", "uPass"]) u[k] = {value: 0}
   const over = {transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor}
   const add = (geometry, vertexShader, fragmentShader, order, options = {}, own = {}) => {
     const m = new THREE.ShaderMaterial({uniforms: {...u, ...own}, vertexShader, fragmentShader, toneMapped: false, ...options}), mesh = new THREE.Mesh(geometry, m)
@@ -45,6 +44,8 @@ export function create({THREE, quality, random, seed, width, height}) {
   const strip = new THREE.PlaneGeometry(2, TOP, 2, 40); strip.translate(0, TOP / 2, 0)
   add(strip, FALL_VERT, FALL_FRAG, 6, {...over, side: THREE.DoubleSide})
   add(new THREE.PlaneGeometry(48, 26), CLOUD_VERT, CLOUD_FRAG, 7, {...over, side: THREE.DoubleSide, depthTest: false})
+
+  const sheen = add(new THREE.PlaneGeometry(2, 2, 1, 24), SHEEN_VERT, SHEEN_FRAG, 10, {...over, side: THREE.DoubleSide, depthTest: false})
 
   const camp = (x, y, z, size, flip, order) => {
     const own = {uOn: {value: 1}, uWalk: {value: 0}, uBack: {value: new THREE.Vector3(.03, .014, .06)}}, g = new THREE.PlaneGeometry(20, 10); g.translate(0, 3.8, 0)
@@ -87,15 +88,17 @@ export function create({THREE, quality, random, seed, width, height}) {
       rest = toward(rest, since > 8 ? 1 - after : 0, .9)
 
       near = toward(near, since >= 0 ? 1 : Math.max(sat(m.build) * .8, gather), .42)
-      const rise = since < 0 ? 0 : ease(6.6, 14.5, since), push = since < 0 ? 0 : ease(0, 9, since)
-      const away = lerp(lerp(258, SEEN, near * near * (3 - 2 * near)) - 20 * push, 88, rise), turn = .05 * Math.sin(time * .05) * (1 - rise), tall = 10 + 28 * rise + .25 * Math.sin(time * .21)
+      // From the fourth second the eye glides in, until the walls stand on both sides of us; the neck stays in the upper part, and only then we look up.
+      const rise = ease(6, 14.5, since), glide = ease(4.3, 11.5, since), push = since < 0 ? 0 : ease(0, 9, since)
+      const away = lerp(lerp(258, SEEN, near * near * (3 - 2 * near)) - 20 * push, 88, glide), turn = .05 * Math.sin(time * .05) * (1 - rise), tall = 10 + 28 * rise + .25 * Math.sin(time * .21)
       eye.position.set(Math.sin(turn) * away, tall, Math.cos(turn) * away)
-      eye.rotation.set(lerp(.034, .43, rise), turn, 0, "YXZ"); glass.rotation.y = turn; sky.position.copy(eye.position)
+      eye.rotation.set(lerp(.034, Math.atan((H - tall) / away) - lerp(.355, .138, ease(8.5, 14.5, since)), ease(2.8, 6, since)), turn, 0, "YXZ"); glass.rotation.y = turn; sky.position.copy(eye.position)
 
       const fallen = Math.pow(ease(.55, 1, gather), 2)
       grain.p.position.y = lerp(104, hill + 1, fallen); grain.own.uAlpha.value = since < 0 ? hush * (1 - ease(.97, 1, fallen)) : 0
       dust.own.uAlpha.value = (.04 + .16 * flow) * (1 - hush) + .55 * river
       here.uWalk.value = 1.2 * Math.sin(time * .13); there.uWalk.value = 1.1 * Math.sin(time * .11 + 2); there.uOn.value = ease(1.5, 2.3, climb)
+      u.uAround.value = ease(3.1, 5.2, since); u.uAway.value = away; u.uGlide.value = glide; u.uBroad.value = Math.tan(eye.fov * Math.PI / 360) * eye.aspect; u.uTurn.value = turn; u.uPass.value = sat((since - 5) / 4.5); sheen.visible = since > 5 && since < 9.5
       glass.visible = climb > 0; above.visible = climb > 1; u.uTime.value = time; u.uFlow.value = flow; u.uRiver.value = river; u.uFront.value = front; u.uClimb.value = climb; u.uRest.value = rest; u.uUp.value = rise; u.uLow.value = low; u.uKick.value = kick
       u.uPhase.value = phase; u.uSlide.value = slide; u.uHill.value = hill; u.uWave.value = wave; u.uSwell.value = swell; u.uBurst.value = burst; u.uHush.value = hush
     },
