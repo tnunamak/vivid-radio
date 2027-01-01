@@ -5,7 +5,7 @@ void main(){vec4 p=uUnproject*vec4(position.xy,1.,1.);vRay=uTurn*(p.xyz/p.w);gl_
 export const FRAG = `
 varying vec3 vRay;
 uniform sampler2D tThread,tCloud;
-uniform float uPhase,uSeed,uOpen,uFan,uLength,uShine,uShort,uGather,uRest,uStar,uTurned,uLow,uKick,uKnot,uPeaks,uLit,uEyeY,uWave,uWaveAmp,uBreath,uMeteorP,uMeteorAmp,uTravel;
+uniform float uPhase,uSeed,uOpen,uFan,uLength,uShine,uShort,uGather,uRest,uStar,uTurned,uLow,uKick,uKnot,uPeaks,uLit,uEyeY,uWave,uWaveAmp,uBreath,uMeteorP,uMeteorAmp,uTravel,uSize;
 uniform vec2 uHead,uAxis,uMeteorA,uMeteorB,uHut;
 const vec3 GOLD=vec3(1.,.70,.36),BLUE=vec3(.20,.44,1.);
 float hash(vec2 p){p=fract(p*vec2(.1031,.1030)+uSeed);p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x*7.13);}
@@ -28,7 +28,7 @@ vec3 sky(vec2 q,float px,float soft){
  col+=vec3(.008,.026,.046)*exp(-h*9.)*(.45+.55*west);
  col+=mix(vec3(.036,.066,.062),vec3(.52,.235,.075),uRest*.85)*exp(-h*34.)*(.22+.78*west)*(.85+.25*uLow);
  // Dust tail. k names a thread: every thread leaves the head along the axis and falls behind in its own curve.
- float s=dot(p,uAxis),v=dot(p,vec2(uAxis.y,-uAxis.x)),r=length(p),run=max(s,0.);
+ vec2 t=p*uSize;float s=dot(t,uAxis),v=dot(t,vec2(uAxis.y,-uAxis.x)),r=length(t),run=max(s,0.);
  float sway=.035*sin(uPhase*.55-r*5.)*uOpen;
  float k=(v-.16*run*run)/(run*run*2.5+.045*run+.0070)/max(uFan*(1.+uBreath),.02)+sway;
  float fine=texture2D(tThread,vec2(k*.62+.1,r*.35-uPhase*.012),soft*3.-.6).r;
@@ -59,7 +59,7 @@ vec3 sky(vec2 q,float px,float soft){
  float river=gauss((across+.10*(milkA-.5))/.13);
  float lane=smoothstep(.38,.66,milkA*.55+milkB*.45+.25*gauss((across+.02)/.035));
  float air=smoothstep(.0,.20,h),night=uStar*air*(1.-.55*uOpen)*(1.-.75*over)*(1.-.5*uGather*exp(-r*5.));
- col+=(vec3(.030,.042,.078)*river*(.35+1.1*milkB)*(1.-.72*lane)+vec3(.05,.03,.035)*gauss(across/.05)*milkB*(1.-lane)*.5)*night;
+ col+=(vec3(.040,.054,.094)*river*(.35+1.1*milkB)*(1.-.72*lane)+vec3(.05,.03,.035)*gauss(across/.05)*milkB*(1.-lane)*.5)*night;
  vec3 pin=stars(w,11.,.50,px*1.2,tall)*1.5+stars(w+3.1,37.,.55-.3*river,px,tall)*.5;
  if(soft<.5)pin+=stars(w+7.7,83.,.62-.5*river,px,1.)*.20;
  col+=pin*night*(1.-.55*soft);
@@ -69,6 +69,7 @@ vec3 sky(vec2 q,float px,float soft){
   col+=vec3(.72,.84,1.)*trail*gauss(off/(px*(.8+.5*soft)))*uMeteorAmp*(1.-.5*soft);
  }
  col+=dustCol*glowTail+BLUE*ion*uShine*1.25*(1.-.45*uRest);
+ s/=uSize;v/=uSize;r/=uSize;
  // The head: a fine drop, blunt toward the sun that is gone, drawn out into the tail.
  float hood=max(r-.80*s,0.);
  float drop=exp(-(v*v*1.25+s*s*(s>0.?.42:1.35))/(.0000125*(1.+.9*uOpen)*(1.+2.5*soft)+px*px*.35));
@@ -99,10 +100,10 @@ void main(){
  float far=exp(-.012*uEyeY/max(deep,.0015));
  float roll=texture2D(tCloud,at*vec2(.011,.046)+vec2(uPhase*.004,uPhase*.011)).r-.5,small=texture2D(tCloud,at*vec2(.05,.21)-vec2(0.,uPhase*.021)).g-.5;
  float band=gauss(log(max(deep,.0015)*uWave/uEyeY)/.22)*uWaveAmp;
- float bend=(roll*.026+small*.010*(1.+uKick))*far*(.5+deep*.6)*(1.-.5*uGather)+band*.012*sin(log(max(deep,.0015)*uWave/uEyeY)*16.);
+ float bend=(roll*.026+small*.010*(1.+uKick))*far*(.5+deep*.6)*(1.-.5*uGather)+band*.007*sin(log(max(deep,.0015)*uWave/uEyeY)*16.);
  vec3 col=sky(vec2(q.x+bend*.16,max(deep*.88+bend,.0004)),px,1.);
  float keep=.09+.88*exp(-deep*5.);
- col=col*keep*vec3(.88,.96,1.06)+vec3(.0025,.0085,.024)*(1.-keep);
+ col=col*keep*vec3(.96,.96,1.02)+vec3(.0025,.0085,.024)*(1.-keep);
  col+=vec3(.05,.07,.11)*band*keep*.25;
  // The lamp in the hut reaches over the water as one thin thread.
  float lamp=gauss((q.x-uHut.x+bend*.5)/(.0022+.016*(deep-uHut.y)))*exp(-max(deep-uHut.y,0.)*22.)*smoothstep(uHut.y-.004,uHut.y+.012,deep);
