@@ -47,6 +47,8 @@ export const WORLDS = [
   {name: "paper", load: () => import("./night-paper.js"), tint: [1, .84, .66], heart: [-.10, .28], light: music => ({r: 1.10, g: .92, b: .76, power: .60 * (music.after ?? 0)})}, // a paper map on a table folds itself up into a gorge with towns, a bridge and a moon on a thread
   {name: "bell", load: () => import("./night-bell.js"), tint: [1, .60, .30], heart: [0, .28], light: music => ({r: 1.14, g: .84, b: .66, power: .65 * (music.after ?? 0)})}, // inside a bell as large as a cathedral: at the stroke the figures leave the wall and walk up into the light
   {name: "house", load: () => import("./night-house.js"), tint: [1, .74, .44], heart: [-.10, .36], light: music => ({r: 1.14, g: .84, b: .74, power: .65 * (music.after ?? 0)})}, // a house front in the snow, everybody alone behind a window: it comes apart into floating rooms, and they dance
+  {name: "herd", load: () => import("./night-herd.js"), tint: [.55, .72, 1], heart: [.16, .44], light: music => ({r: .92, g: .86, b: 1.18, power: .65 * (music.after ?? 0)})}, // somebody lights stars from a ladder: the constellations step out of the sky as beasts of dark glass, and walk
+  {name: "mother", load: () => import("./night-mother.js"), tint: [.80, .66, 1], heart: [0, .28], light: music => ({r: 1.02, g: .84, b: 1.14, power: .65 * (music.after ?? 0)})}, // a silent vault: it takes a breath, lifts, and was the bell of a jellyfish as large as a mountain
 ]
 export const ON = true // false: no other world at all, and nothing of this part is made
 export const EVERY = 2 // one song in so many has one
