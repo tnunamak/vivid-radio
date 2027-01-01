@@ -140,8 +140,8 @@ mediump float caustic(vec3 p){
   vec2 q=p.xz-vec2(.389,.278)*p.y; mediump float ripple=MED(M_air,sideOf(p)).z;
   // One net bent by a slow swell, and a second at another scale and turn that brightens and hides it, so no tile repeats.
   vec2 bend=vec2(sin(q.y*.31+uTime*.10),sin(q.x*.27-uTime*.08))*.35;
-  float a=texture2D(uCaustic,(q+bend)*.082).r;
-  float b=texture2D(uCaustic,mat2(.80,.60,-.60,.80)*q*.033+.37).r;
+  mediump float a=texture2D(uCaustic,(q+bend)*.082).r;
+  mediump float b=texture2D(uCaustic,mat2(.80,.60,-.60,.80)*q*.033+.37).r;
   mediump float net=a*(.45+.55*b);
   net=max(net-.30,0.)*1.45; net=net*4.2/(net+3.2);                   // soft top: the brightest folds stay near 3
   // Wide slow pools of light and shade, metres across.
@@ -157,18 +157,18 @@ mediump float wakeAt(vec3 p){
 ${SHADE}
 ${KEY}// The light of a place, before anybody asks for its colour: plain (times the colour), rich (times the colour and its root), wet (as it is), ink for pale edges; and what the song adds over the ink (pulse.js): glow, and sung through the colour.
 // All of it changes slowly over a surface, so a body of tiny triangles may ask at their corners.
-Lit seaLit(vec3 N,vec3 V,vec3 p,mediump float thin,mediump float ao){
+Lit seaLit(mediump vec3 N,mediump vec3 V,vec3 p,mediump float thin,mediump float ao){
   mediump float wake=mix(uLife,wakeAt(p),.7),day=smoothstep(0.,.9,wake); int s=sideOf(p);
   // Antialiasing reads a normal just outside each triangle, so at the very edge of a shape it may flip.
   // There both sides are averaged, which makes the light continuous and keeps outlines free of sparkle.
-  float nv=dot(N,V),edge=.5+.5*smoothstep(0.,.14,abs(nv)),nl=dot(N,uSun);
+  mediump float nv=dot(N,V),edge=.5+.5*smoothstep(0.,.14,abs(nv)),nl=dot(N,uSun);
   mediump float lit=seaShade(p,N);
   // The net falls on what faces the light. Turned away, a form gets only soft light, so undersides stay calm.
   mediump vec3 sun=mix(MED(M_moon,s),MED(M_sun,s),day)*exp(-MED(M_sunAbsorb,s)*16.)*mix(.8,caustic(p),smoothstep(-.25,.30,nl*(edge*2.-1.)))*lit;
   mediump float front=mix(max((.22-nl)/1.22,0.),max((nl+.22)/1.22,0.),edge); front*=1.-exp(-front*6.); // a soft shoulder, so night comes on gently round a form
   mediump float back=mix(max(nl,0.),max(-nl,0.),edge),toward=max(.5-.5*dot(V,uSun),0.);
   mediump float passed=thin*(back*.9+.30)*(.35+1.5*toward*toward)*(.72+.5*(1.-min(abs(nv),1.)));
-  float ny=nl*(edge*2.-1.); // the fill comes from where the distance is bright, which is around the light
+  mediump float ny=nl*(edge*2.-1.); // the fill comes from where the distance is bright, which is around the light
   mediump vec3 sky=mix(mix(MED(M_nightMid,s)*1.6,MED(M_nightBright,s)*1.5,ny*.5+.5),mix(MED(M_low,s),MED(M_high,s),ny*.5+.5),day);
   seaSet(sun,sky,lit,p); // the hour of this medium, its shade, and who the picture is about: light-keys.js
   mediump vec3 lamp=seaLamp(p,N*(edge*2.-1.))*mix(1.,ao,.6)*(.25+.75*lit); // the lead must not wash out its own shadow
@@ -184,7 +184,7 @@ mediump vec3 seaDyed(Lit l,mediump vec3 albedo){
   // In a pale medium an edge turns to its own deep tone, as if drawn in coloured ink.
   return c*mix(vec3(1.),mix(vec3(.62,.50,.78),vec3(1.),root),l.ink)+l.glow+albedo*uSunColor*l.sung;
 }
-mediump vec3 seaLight(mediump vec3 albedo,vec3 N,vec3 V,vec3 p,mediump float thin,mediump float ao){return seaDyed(seaLit(N,V,p,thin,ao),albedo);}
+mediump vec3 seaLight(mediump vec3 albedo,mediump vec3 N,mediump vec3 V,vec3 p,mediump float thin,mediump float ao){return seaDyed(seaLit(N,V,p,thin,ao),albedo);}
 `
   const weights = [[1, 0, 0, 0], [1, 0, 0, 0]], spice = {turn: 0, haze: 1, ripple: 1}, clock = {t: 0}, table = NAMES.map(n => ROWS.map(r => MEDIA[n][r])), darks = [1, 0, 0, 0]
   const plain = t => Array.isArray(t) ? t : NAMES.map(n => t?.[n] ?? 0), lerp = (a, b, k) => a + (b - a) * k
