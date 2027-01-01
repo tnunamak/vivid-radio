@@ -33,7 +33,7 @@ export function create({THREE, renderer, quality, random, seed, width, height}) 
   const lash = add(many(THREE, grid(THREE, 7, 1), lashes, {aLash: 4, aTwig: 4}), K.LASH_VERT, K.LASH_FRAG, 12, {...veil, ...both})
   const fall = add(many(THREE, plane(), Array.from({length: 84}, (_, i) => [between(-3.3, 3.3), between(0, 1.0) + (i % 5 === 0 ? 1.1 * random() : 0), random(), i % 3 ? 0 : 1]), {aDrop: 4}), K.DROP_VERT, K.DROP_FRAG, 13, veil)
   wing(1, 0, 15); wing(1, 1, 16)
-  const mist = []; for (let i = 0; i < 18; i++) { const x = between(-22, 66); mist.push([x, -underAt(x) - between(-1, 7), between(-6, 12), between(9, 20), 0, random(), 0]) } for (let i = 0; i < 20; i++) { const s = i % 2 ? 1 : -1, k = random(); mist.push([mix(24, 30, k), mix(-2, -2 + 16 * s * 0, k), s * mix(16, 62, k), between(6, 13), 0, random(), 1]) }
+  const mist = []; for (let i = 0; i < 18; i++) { const x = between(-22, 66); mist.push([x, -underAt(x) - between(-1, 7), between(-6, 12), between(9, 20), 0, random(), 0]) } for (let i = 0; i < 20; i++) { const s = i % 2 ? 1 : -1, k = random(); mist.push([mix(24, 30, k), -2, s * mix(16, 62, k), between(6, 13), 0, random(), 1]) }
   add(many(THREE, plane(), mist, {aAt: 3, aMist: 4}), MIST_VERT, MIST_FRAG, 17, veil)
   const puffs = [[-120, -70, -260, 190, 60, .8], [150, -48, -230, 170, 52, .7], [-20, -120, -160, 210, 62, .4], [120, 86, -300, 150, 30, .9], [-130, 60, -340, 140, 26, 1], [-95, -96, 30, 120, 40, .18], [95, -110, 60, 130, 44, .15], [0, -150, 90, 150, 46, .05], [-70, -60, 190, 60, 20, .12], [80, -72, 210, 64, 20, .1]].map(([x, y, z, w, h, l]) => [x + between(-20, 20), y + between(-6, 6), z, w, h, random(), l]).sort((a, b) => a[2] - b[2])
   add(many(THREE, plane(), puffs, {aAt: 3, aPuff: 4}), PUFF_VERT, PUFF_FRAG, 6, {...free, ...veil})
@@ -63,7 +63,7 @@ export function create({THREE, renderer, quality, random, seed, width, height}) 
     to.copy(MIDDLE).lerp(HOME, v1).lerp(eyeNow, v2); if (back > 0) { to.lerp(body, ease(.25, 1, back)) }
     dir.set(mix(mix(-.10, -.34, v1), 0, v2), mix(mix(.05, .17, v1), .02, v2), 1); dir.x = mix(dir.x, .02, back); dir.y = mix(dir.y, mix(.44, .10, soft(10.5, 17, age)), back); dir.normalize()
     const high = mix(mix(.36, .30, v1), .37, v2), lift = mix(high, .36, back)
-    at.copy(to).addScaledVector(dir, dist); tmp.copy(to); tmp.y -= dist * TAN * lift; at.y -= dist * TAN * lift * .0
+    at.copy(to).addScaledVector(dir, dist); tmp.copy(to); tmp.y -= dist * TAN * lift
     at.x += .10 * Math.sin(clock * .23); at.y += .07 * Math.sin(clock * .31)
     eye.position.copy(at); eye.lookAt(tmp); eye.updateMatrixWorld()
     // the eye: it looks up into the air, finds us, and its pupil narrows

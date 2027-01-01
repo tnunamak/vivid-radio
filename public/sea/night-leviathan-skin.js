@@ -19,7 +19,7 @@ vec3 shade(vec3 pig,vec3 N,vec3 V,float wet){
 `
 export const BODY_VERT = BEND + PUT + `varying vec3 vP,vN;varying vec2 vC;void main(){vP=position;vN=normal;put(bend(position));vC=gl_Position.yw;}`
 export const BODY_FRAG = LIGHT + `
-varying vec3 vW,vP,vN;varying vec2 vC;uniform mat3 uTurn;uniform sampler2D uRock,uStones;uniform float uT,uBeat,uMist,uOpen,uPupil,uEyeNear,uStill;uniform vec2 uGaze;uniform vec3 uE,uCam;
+varying vec3 vW,vP,vN;varying vec2 vC;uniform mat3 uTurn;uniform sampler2D uRock,uStones;uniform float uT,uBeat,uMist,uOpen,uPupil;uniform vec2 uGaze;uniform vec3 uE,uCam;
 const float A=3.75,R=4.3;
 float lower(float u){float k=u/A;return -1.30*(1.-k*k)+.10*sin(u*1.1+.7);}
 float closed(float u){float k=u/A;return -1.02*(1.-k*k)+.10*sin(u*1.1+.7);}
@@ -87,7 +87,7 @@ void main(){
  vec3 c=shade(pig,N,V,(1.-moss)*(.02+.20*ss(.5,.75,a2.w))*near)*ao;
  c*=mix(.24,1.,ss(-13.,1.,vP.y));
  // rows of small lights, like the windows of a cliff town, or something older
- {float row=-1.6-2.2*floor((-vP.y-.5)/2.2)*1.,line=vP.y+1.2*sin(vP.x*.09)+3.4;float k=floor(line/2.1);vec2 cell=vec2(vP.x/1.55+k*.37,line/2.1);float id=fract(sin(dot(floor(cell),vec2(12.9,78.2)))*437.5);vec2 f=(fract(cell)-.5)*vec2(1.55,2.1)-vec2((id-.5)*.7,0.);
+ {float line=vP.y+1.2*sin(vP.x*.09)+3.4;float k=floor(line/2.1);vec2 cell=vec2(vP.x/1.55+k*.37,line/2.1);float id=fract(sin(dot(floor(cell),vec2(12.9,78.2)))*437.5);vec2 f=(fract(cell)-.5)*vec2(1.55,2.1)-vec2((id-.5)*.7,0.);
   float d=length(f),on=step(.50,id)*step(-3.,k)*step(k,-.5)*step(0.,vP.z)*ss(-15.,-11.,vP.x)*(1.-ss(66.,76.,vP.x))*(1.-top);float fw=max(.11,dist*.0016);
   c+=vec3(2.6,1.15,.34)*on*(ss(fw*1.5,fw*.4,d)*min(1.,.11*.11/(fw*fw)*2.6)+.055*exp(-d*d*7.))*(.45+.7*fract(id*17.)+.5*uBeat*step(.75,id));}
  if(face&&uOpen>.001){float hi=upper(e.x),lo=low(e.x),aa=fwidth(e.y)*1.2+.004;float in1=ss(-aa,aa,hi-e.y)*ss(-aa,aa,e.y-lo)*step(abs(e.x),A);
@@ -112,7 +112,7 @@ void main(){ // aLash: u on the lid, length, lean, upper (1) or lower (0). aTwig
 export const LASH_FRAG = `varying vec3 vW;varying float vA,vL;void main(){gl_FragColor=vec4(mix(vec3(.006,.008,.016),vec3(.34,.125,.075),vL*vL*.8),vA);}`
 
 export const WING_VERT = BEND + PUT + `
-uniform float uSide,uPair,uFold,uFlap,uSpread;varying vec3 vN;varying vec3 vS;varying float vC;
+uniform float uSide,uPair,uFold,uFlap;varying vec3 vN;varying vec3 vS;varying float vC;
 vec3 wing(float a,float v){
  float span=mix(86.,44.,uPair)*mix(.05,1.,uFold),chord=mix(66.,52.,uPair)*pow(max(0.,1.-pow(v,1.35)),.90);
  float lead=mix(-20.,25.,uPair)+mix(-3.,2.,uPair)*sin(v*2.4)+mix(60.,50.,uPair)*v*v*mix(.35,1.,uFold);
@@ -128,7 +128,6 @@ void main(){float a=position.x,v=position.y;vec3 p=wing(a,v);vec3 n=cross(wing(a
  vN=normalize(mat3(modelMatrix)*(n+vec3(0.,1e-4,0.)));vS=vec3(a,v,p.x);vC=uFold;put(bend(p));}`
 export const WING_FRAG = LIGHT + `
 varying vec3 vW,vN,vS;varying float vC;uniform sampler2D uRock;uniform float uBeat,uGlow,uPair;
-float vein(float x,float w){float d=abs(fract(x)-.5);float aa=fwidth(x);return 1.-ss(w,w+aa*1.4+.02,.5-abs(d-0.)*1.+0.);}
 float line(float x,float w){float d=.5-abs(fract(x)-.5);float aa=fwidth(x)*1.1;return (1.-ss(w,w+aa+.03,d))*(1.-ss(.25,.6,aa));}
 void main(){
  vec3 V=normalize(cameraPosition-vW),N=normalize(vN);if(dot(N,V)<0.)N=-N;float a=vS.x,v=vS.y,dist=distance(cameraPosition,vW);
