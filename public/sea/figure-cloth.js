@@ -179,12 +179,12 @@ vec3 lamps(vec3 p,float L,float amount,vec3 tint){
 vec3 mass=vec3(0.); // which way this part of the whole body faces, under its folds. Zero = as the surface does
 mediump vec3 lit(mediump vec3 alb,vec3 N,vec3 V,vec3 p,mediump float thin,mediump float ao){
   mediump vec3 lamp=seaLamp(p,N)*mix(.4,1.,ao); // the lead's light, as on everything else
-  mediump float day=smoothstep(0.,.9,uLife),nl=dot(N,uSun),far=smoothstep(18.,75.,distance(p,cameraPosition)),toward=max(.5-.5*dot(V,uSun),0.); mediump vec3 sun=mix(uMoonColor,uSunColor,day)*exp(-uSunAbsorb*16.)*mix(1.,caustic(p*.35),.22)*.85*SHADOW(seaShade(p,N));
+  mediump float day=smoothstep(0.,.9,uLife),nl=dot(N,uSun),far=smoothstep(18.,75.,distance(p,cameraPosition)),toward=max(.5-.5*dot(V,uSun),0.); mediump vec3 sun=mix(uMoonColor,uSunColor,day)*exp(-uSunAbsorb*16.)*mix(1.,caustic(p*.35),.22)*.63*SHADOW(seaShade(p,N));
   // One side of it is lit and the other is given to the dark. Without that a thing this large is only a pale shape in haze.
   vec3 nl3=N*uTo; if(dot(mass,mass)>0.)nl3=normalize(nl3*.55+mass); mediump float side=dot(nl3,KEY),given=mix(1.,mix(.07,1.,smoothstep(-.50,.55,side)),.55+.45*far),edge=pow(1.-abs(dot(N,V)),2.2)*smoothstep(-.05,.6,side);
-  mediump float front=max((nl+.3)/1.3,0.); front*=front*1.25; mediump vec3 sky=.62*mix(mix(uNightMid*1.6,uNightShallow*1.5,nl*.5+.5),mix(vec3(.06,.07,.22),vec3(.16,.40,.58),nl*.5+.5),day);
+  mediump float front=max((nl+.3)/1.3,0.); front*=front*1.25; mediump vec3 sky=.46*mix(mix(uNightMid*1.6,uNightShallow*1.5,nl*.5+.5),mix(vec3(.06,.07,.22),vec3(.16,.40,.58),nl*.5+.5),day);
   
-  return alb*(sun*front*mix(1.,ao,.6)*mix(.45,1.,given)*(1.+.35*far)+sky*ao*given)+(alb+.12)*lamp+(alb*.75+.05)*sun*edge*(.6+1.3*far)*mix(.4,1.,ao)+alb*sun*max(side,0.)*max(side,0.)*(.25+.65*far)*ao+alb*sqrt(max(alb,0.))*thin*sun*(max(-nl,0.)*.8+.12)*(.35+1.4*toward*toward)*mix(.35,1.,given);}
+  return alb*(sun*front*mix(1.,ao,.6)*mix(.45,1.,given)*(1.+.35*far)+sky*ao*given)+(alb+.18)*lamp+(alb*.75+.05)*sun*edge*(.6+1.3*far)*mix(.4,1.,ao)+alb*sun*max(side,0.)*max(side,0.)*(.25+.65*far)*ao+alb*sqrt(max(alb,0.))*thin*sun*(max(-nl,0.)*.8+.12)*(.35+1.4*toward*toward)*mix(.35,1.,given);}
 // It is a thin land wrapped round a night. Face, hand and folds are all the same ground.
 // How much of the being is there at all: the rest is weather. l is the part's own space, h the whole being's.
 float along=0.; // how far out toward its edges

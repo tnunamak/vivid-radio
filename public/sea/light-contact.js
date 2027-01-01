@@ -83,7 +83,7 @@ vec3 contactAt(vec2 v,float z,vec3 c){
       depth.uLens.value.set(1 / e[0], 1 / e[5], camera.near, camera.far)
       lift.uniforms.uTint.value.set(c.r, c.g, c.b).multiplyScalar(.22 / m).addScalar(.08 + .14 * pale)
       own.uCam.value.copy(camera.matrixWorld)
-      const l = look.uniforms.uLampAt.value.set(water.uniforms.uHeroPos.value.x, water.uniforms.uHeroPos.value.y, water.uniforms.uHeroPos.value.z, 1).applyMatrix4(camera.matrixWorldInverse); l.z = -l.z; l.w = .8
+      const l = look.uniforms.uLampAt.value.set(water.uniforms.uHeroPos.value.x, water.uniforms.uHeroPos.value.y, water.uniforms.uHeroPos.value.z, 1).applyMatrix4(camera.matrixWorldInverse); l.z = -l.z; l.w = 1
       post.smooth({out: half, make: look, blur, then: full && (() => {
         if (strong) { run(gather, warm); spread.uniforms.a.value = warm.texture; spread.uniforms.px.value.set(1 / w, 0); run(spread, warm2)
           spread.uniforms.a.value = warm2.texture; spread.uniforms.px.value.set(0, 1 / h); run(spread, warm) }

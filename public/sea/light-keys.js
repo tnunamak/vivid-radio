@@ -25,7 +25,7 @@ const DARKS = [
 ]
 const NIGHT = {...KEYS.night, tint: [0, 0, 0], shade: [0, 0, 0], rim: [0, 0, 0]}, NIGHT_SIDES = [[0, 0, 0], [0, 0, 0]]
 function mixNight(dark) { const w = dark ?? [1, 0, 0, 0]; for (const [to, name] of [[NIGHT.tint, "tint"], [NIGHT.shade, "shade"], [NIGHT.rim, "rim"], [NIGHT_SIDES[0], "lit"], [NIGHT_SIDES[1], "far"]]) for (let c = 0; c < 3; c++) { to[c] = 0; for (let i = 0; i < 4; i++) to[c] += DARKS[i][name][c] * w[i] } }
-const NAMES = Object.keys(KEYS), SLOTS = 3, DEPTH = .62 // how much of its shade colour a shadow keeps: with all of it, one arch over another hardly showed
+const NAMES = Object.keys(KEYS), SLOTS = 3, DUSK = .7 /* the day is this much darker than it might be (and the sky in seaSet), so that the lead's own light tells */, DEPTH = .62 // how much of its shade colour a shadow keeps: with all of it, one arch over another hardly showed
 export const STUB = `void seaSet(inout mediump vec3 sun,inout mediump vec3 sky,mediump float lit,vec3 p){sky*=mix(mix(vec3(.36,.38,.60),vec3(.46,.44,.70),uPale),vec3(1.),lit);}
 struct Lit{vec3 plain,rich,wet,glow; float ink,sung;}; // see seaLit
 Lit seaRim(vec3 N,vec3 V,vec3 p,float thin,float lit){return Lit(vec3(0.),vec3(0.),vec3(0.),vec3(0.),0.,0.);}
@@ -43,7 +43,7 @@ mediump float seaStage(vec3 p){ // whole inside the subject, then a long slope: 
 mediump float staged=1.; // seaSet asks where the stage is, and seaRim, right after it, takes the same answer
 void seaSet(inout mediump vec3 sun,inout mediump vec3 sky,mediump float lit,vec3 p){
   if(uKeyOn<.5){sky*=mix(mix(vec3(.36,.38,.60),vec3(.46,.44,.70),uPale),vec3(1.),lit);return;}
-  mediump float k=staged=seaStage(p),rest=mix(1.,.86,uPale); sun*=uKeyTint*mix(.88*rest,1.14,k); sky*=mix(uKeyShade,vec3(1.),lit)*mix(mix(.88,.97,uPale),1.02,k);
+  mediump float k=staged=seaStage(p),rest=mix(1.,.86,uPale); sun*=uKeyTint*mix(.88*rest,1.14,k); sky*=mix(uKeyShade,vec3(1.),lit)*mix(mix(.62,.82,uPale),.76,k);
 }
 struct Lit{mediump vec3 plain,rich,wet,glow; mediump float ink,sung;}; // see seaLit in water.js
 Lit seaRim(mediump vec3 N,mediump vec3 V,vec3 p,mediump float thin,mediump float lit){ // from behind, on the side the light already stands, so it belongs to the same source
@@ -84,7 +84,7 @@ vec3 seaHour(vec3 ray,float z){
       for (const n of NAMES) { const w = share[n], k = n === "night" ? NIGHT : KEYS[n]; at.x += k.at[0] * w; at.y += k.at[1] * w; at.z += k.at[2] * w; soft += k.soft * w
         tint.x += k.tint[0] * w; tint.y += k.tint[1] * w; tint.z += k.tint[2] * w; shade.x += k.shade[0] * w; shade.y += k.shade[1] * w; shade.z += k.shade[2] * w; rim.x += k.rim[0] * w; rim.y += k.rim[1] * w; rim.z += k.rim[2] * w }
       for (const n of NAMES) { const w = share[n], [lit, dark] = n === "night" ? NIGHT_SIDES : SIDES[n]; a.x += lit[0] * w; a.y += lit[1] * w; a.z += lit[2] * w; b.x += dark[0] * w; b.y += dark[1] * w; b.z += dark[2] * w }
-      shade.multiplyScalar(DEPTH); own.uKeyPale.value = m.pale
+      tint.multiplyScalar(DUSK + .15 * m.pale); shade.multiplyScalar(DEPTH); own.uKeyPale.value = m.pale
       own.uKeySoft.value = state.on ? soft : 1; own.uKeyOn.value = +state.on
       water.uniforms.uSun.value.copy(state.on ? at.normalize() : plain)
       if (!stage) return

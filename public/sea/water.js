@@ -199,7 +199,7 @@ Lit seaLit(vec3 N,vec3 V,vec3 p,mediump float thin,mediump float ao){
   mediump float pale=MED(M_far,s).z,film=graze*graze*graze*.22*edge*(1.-pale);
   mediump vec3 wet=(sun*shine*.16*step(0.,nl)+sky*film)*(.5+.5*thin)*ao;
   Lit o=seaRim(N,V,p,thin,lit); mediump float held=mix(1.,ao,.7); // light that crossed a petal comes out richer
-  return Lit(sun*front*mix(1.,ao,.35)+sky*ao+lamp+o.plain*held,sun*passed+o.rich*held,wet+(o.wet+lamp*.12)*held,vec3(0.),pale*graze*graze*edge,0.);
+  return Lit(sun*front*mix(1.,ao,.35)+sky*ao+lamp+o.plain*held,sun*passed+o.rich*held,wet+(o.wet+lamp*.18)*held,vec3(0.),pale*graze*graze*edge,0.);
 }
 mediump vec3 seaDyed(Lit l,mediump vec3 albedo){
   mediump vec3 root=sqrt(max(albedo,0.)),c=albedo*(l.plain+root*l.rich)+l.wet;
