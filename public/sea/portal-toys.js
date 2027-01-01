@@ -70,7 +70,7 @@ float dim(vec3 p,vec3 rd,vec4 s){vec3 o=p-s.xyz; float b=dot(o,rd),h=b*b-dot(o,o
 float shut(vec3 p,vec3 n,vec4 s){vec3 r=s.xyz-p; float l=length(r); return clamp(.5+.5*dot(n,r)/l,0.,1.)*min(s.w*s.w/(l*l),1.);}
 // A thing in the room: a wide sun, light from all the walls, and light that has been inside the paint
 vec3 roomLit(vec3 c,vec3 N,vec3 rd,float sun,float open,float thin){
-  if(uWhite>.5){float d=smoothstep(-.35-.4*thin,1.,dot(N,sunDir()))*sun; return c*(vec3(1.25,1.14,.96)*d+vec3(.66,.69,.74)*(.35+.65*open)*(.80+.35*N.y));}
+  if(uWhite>.5){float d=smoothstep(-.35-.4*thin,1.,dot(N,sunDir()))*sun; return c*(vec3(1.35,1.16,.88)*d+vec3(.15,.18,.28)*(.35+.65*open)*(.80+.35*N.y));}
   float nl=dot(N,sunDir()),day=smoothstep(-.35-.4*thin,1.,nl)*sun; vec3 sky=roomFar(N)*.19,back=vec3(.16,.09,.07)*max(-N.y*.5+.5,0.)+c*.16;
   vec3 light=mix(mix(vec3(.86,.72,.62),vec3(.92,.84,.70),uPlay),vec3(.10,.16,.34),uDark)*day+(sky+back)*(.30+.70*open); vec3 deep=c*mix(vec3(1.),c,.55*(1.-day)*(1.-.4*thin)); return deep*light+c*vec3(.30,.10,.06)*smoothstep(-.5,.15,nl)*smoothstep(.65,.1,nl)*sun*(.4+thin)*(1.-.9*uDark);
 }
@@ -103,7 +103,8 @@ void main(){
   if(uDark>.5){float cloud=vn(L*.7/max(s,.5)+vLook.y*30.); c=mix(mix(vec3(.030,.045,.17),vec3(.10,.028,.17),vLook.y),c*c*.22,.35)*(.65+.8*cloud); metal=smoothstep(.74,.98,vForm.x)*.5*step(k,3.5); c=mix(c,vec3(.95,.40,.13),metal*(.35+.65*vn(L*2.3))); wear=0.;}
   float grain=vn(vec3(L.x*1.2,L.y*16.,L.z*16.)+vLook.y*30.)*.5+vn(L*vec3(5.,60.,60.))*.5; c*=mix(1.,1.+.16*(grain-.5)*fine*(1.-.7*white),step(k,3.5));
   if(plump_){float fuzz=vn(L*38./max(s,.3)); c*=.93+.14*fuzz*fine;}
-  float sun=dim(vP,sunDir(),vOcc),open=(1.-.85*shut(vP,N,vNear))*(1.-.5*shut(vP,N,vOcc)); vec4 lead=vec4(uHeroPos,1.3); sun*=dim(vP,sunDir(),lead);
+  vec3 H=normalize(uRoomDeep),out_=vP-uGateAt,fire=normalize(uGateAt+H*(max(dot(out_,H),0.)+42.)-vP); bool toy=uPlay>.5&&uWhite<.5; // the playroom: the fire is its only light
+  vec3 from=toy?fire:sunDir(); float sun=dim(vP,from,vOcc),open=(1.-.85*shut(vP,N,vNear))*(1.-.5*shut(vP,N,vOcc)); vec4 lead=vec4(uHeroPos,1.3); sun*=dim(vP,from,lead);
   float plump=plump_?1.:0.; vec3 glow=vec3(0.);
   if(uDark>.5){ // windows: every face has floors and rooms, whatever its size, so a large block is a city
     vec3 warm=mix(vec3(3.1,1.45,.36),vec3(2.5,1.75,.95),fract(vLook.y*13.)); float beat=.75+.5*uRoomPulse+.3*uLife;
@@ -113,26 +114,26 @@ void main(){
     if(k>3.5)glow+=c*0.+PAINT[int(clamp(vLook.x,0.,8.)+.5)]*vec3(1.5,1.1,.9)*(.40+.55*pow(clamp(-dot(N,rd),0.,1.),1.5))*beat;
   }
   float face=clamp(-dot(N,rd),0.,1.); if(stone)glow+=seam*vec3(1.55,.72,.20)*(.30+.40*uRoomPulse+2.0*burst_);
-  if(plump_&&uDark<.5&&white<.5){ float rib=abs(fract(atan(L.y,L.x)*2.8648)-.5),line=smoothstep(.16+px*3.,.02,abs(rib-.25))*smoothstep(0.,.3,length(L.xy)/s)*fine; glow+=c*(.10+.22*uRoomPulse+.95*burst_)*(.35+.75*pow(face,1.6))*(1.+1.1*line); c*=1.-.22*line; } // the plump ones are lanterns
-  vec3 H=normalize(uRoomDeep),out_=vP-uGateAt; float ember=clamp(dot(N,normalize(uGateAt+H*(max(dot(out_,H),0.)+42.)-vP))*.72+.28,0.,1.); ember*=ember*(.6+.4*ember); vec3 lit=glow+(c+.05)*ember*open*(.80+.25*uRoomPulse+.15*uLife+1.05*burst_)*mix(mix(vec3(2.1,.92,.36),vec3(1.25,.55,.28),uPlay),vec3(4.2,1.7,.75),uDark)+roomLit(c,N,rd,sun,open*ao,plump*.7)*(1.-.62*smoothstep(30.,130.,In)); float nv=clamp(-dot(N,rd),0.,1.),fr=pow(1.-nv,4.);
+  if(plump_&&uDark<.5&&white<.5){ float rib=abs(fract(atan(L.y,L.x)*2.8648)-.5),line=smoothstep(.16+px*3.,.02,abs(rib-.25))*smoothstep(0.,.3,length(L.xy)/s)*fine; glow+=c*(.10+.22*uRoomPulse+.95*burst_)*(toy?.45:1.)*(.35+.75*pow(face,1.6))*(1.+1.1*line); c*=1.-.22*line; } // the plump ones are lanterns
+  float ember=clamp(dot(N,fire)*.72+.28,0.,1.); ember*=ember*(.6+.4*ember); if(toy)ember*=1.9*sun*mix(.45,1.15,smoothstep(-50.,110.,dot(out_,H))); vec3 lit=glow+(c+.05)*ember*open*(.80+.25*uRoomPulse+.15*uLife+1.05*burst_)*mix(mix(vec3(2.1,.92,.36),vec3(1.25,.55,.28),uPlay),vec3(4.2,1.7,.75),uDark)+roomLit(c,N,rd,toy?0.:sun,open*ao,plump*.7)*(toy?1.:1.-.62*smoothstep(30.,130.,In)); float nv=clamp(-dot(N,rd),0.,1.),fr=pow(1.-nv,4.);
   // Against the fire: the further in, the darker the body and the brighter its edge
   float against=smoothstep(.72,.985,dot(rd,roomHeart())); lit+=mix(mix(vec3(1.9,.78,.26),vec3(2.0,.70,.42),uPlay),vec3(1.9,.50,.12),uDark)*against*(pow(1.-nv,3.)*mix(.07,.40,plump)+smoothstep(.86,1.,vForm.x)*.42*step(k,3.5))*smoothstep(15.,60.,In)*(.55+.25*uRoomPulse+.75*burst_)*open;
   if(uWhite>.5){ // white on white
     float pick_=fract(vLook.y*7.13); vec3 hue=pick_<.38?vec3(1.7,.50,.36):pick_<.70?vec3(1.7,1.0,.30):pick_<.86?vec3(1.6,.42,.80):vec3(.30,1.35,1.05); float way=.62+.35*uRoomPulse+.5*burst_,inlay=0.,edge_=0.,wall_=0.,u=1.;
     if(k>6.5){ vec2 p=L.xy,hh2=vSize.xy; wall_=1.; u=hand_(hh2); int kind=int(k-6.5); float dh=holeAt(p/hh2,kind,hh2),hand=fract(vLook.y*3.7),near_=smoothstep(230.*u,90.*u,D),e=max(.05*u,px*1.2); vec2 b=(hh2-abs(p))/u;
       if(m.z>.6&&near_>.0){ vec3 at=vec3(0.); for(int i=0;i<3;i++){vec2 o=p+e*vec2(i==1,i==2); at[i]=plaster(o,hh2,holeAt(o/hh2,kind,hh2),hand,u);} float h0=at.x,hx=at.y,hy=at.z;
-        vec3 Yv=normalize(cross(N,vX))*sign(vM.z); N=normalize(N-near_*(vX*(hx-h0)+Yv*(hy-h0))/e*.8); ao*=mix(1.,hand<.36?clamp(1.+h0/u*.80,.55,1.):clamp(.84+.45*h0/u,.6,1.),near_);
-        if(hand<.36){vec2 n=max(floor(hh2/(1.7*u)+.5),1.),s2=hh2/n,id=floor((p+hh2)/(2.*s2)),q=(s2-abs(mod(p+hh2,2.*s2)-s2))/u; float r=hh(vec3(id,floor(vLook.y*511.))); glow+=hue*smoothstep(.84,1.,min(q.x,q.y))*step(r,.035)*step(3.6,dh/u)*way*.7*near_;} // a few of them are lit from behind
+        vec3 Yv=normalize(cross(N,vX))*sign(vM.z); N=normalize(N-near_*(vX*(hx-h0)+Yv*(hy-h0))/e*.22); // shallow: in one clear light a deep relief draws the eye from the jellyfish
+        ao*=mix(1.,clamp(.95+.25*h0/u,.8,1.),near_);
       }
       ao*=(1.-.34*exp(-max(b.x-.8,0.)/2.6))*(1.-.34*exp(-max(b.y-.8,0.)/2.6)); edge_=exp(-max(dh,0.)/(1.1*u)); if(m.z<.6)edge_=1.;
       inlay=max(smoothstep(.93,1.,vForm.x)*.55,smoothstep(.075*u+px,.035*u,abs(dh-.62*u))*step(.6,m.z)); c=mix(c,c*hue/1.55,.16*exp(-max(dh,0.)/(.9*u))*(.7+.6*burst_)); } // a thin bright line round the way through
     // The plaster itself: worked by hand, never quite even.
     if(white>.5&&D<70.){vec3 q=vP*1.7; float a0=vn(q)+.4*vn(vP*7.); vec3 bump=vec3(vn(q+vec3(.35,0.,0.))+.4*vn(vP*7.+vec3(.6,0.,0.)),vn(q+vec3(0.,.35,0.))+.4*vn(vP*7.+vec3(0.,.6,0.)),vn(q+vec3(0.,0.,.35))+.4*vn(vP*7.+vec3(0.,0.,.6)))-a0; N=normalize(N-bump*.16*smoothstep(70.,15.,D));}
-    float facing=dot(N,sunDir()),thin_=0.; vec3 s_=vec3(0.); float nl=smoothstep(-.06-.5*plump,.85,facing); bool day=nl>0.; if(day||wall_>.5){vec3 n_=normalize(vN),in_=whiteSun(day?vP:vP-n_*vSize.z*2.2,day?n_*(gl_FrontFacing?1.:-1.):-N); if(day)s_=in_*sun; else thin_=in_.g;}
+    float facing=dot(N,sunDir()); vec3 s_=vec3(0.); float nl=smoothstep(-.06-.5*plump,.85,facing); if(nl>0.){float off=smoothstep(45.,120.,D); s_=vec3(WHITE_FAR); if(off<1.)s_=mix(whiteSun(vP,normalize(vN)*(gl_FrontFacing?1.:-1.))*sun,s_,off);} // far off the patches of sun melt together
     vec3 body=mix(c*c*.35+c*.65,c,nl),shade_=whiteShade(vP,N,In); float hold=mix(1.,open*ao,.82); shade_*=mix(shade_*1.15,vec3(1.),clamp(hold*1.2,0.,1.))*hold;
-    lit=glow+body*(vec3(1.66,1.57,1.38)*nl*s_+shade_)+c*vec3(.60,.20,.12)*4.*s_.g*(1.-s_.g)*nl*.14+c*vec3(1.25,.62,.36)*thin_*(.015+.50*edge_*edge_)*(.8+.6*burst_); lit=mix(lit,hue*way*1.25,inlay*.88); } // sun on the far side shines through where the plaster is thin
+    lit=glow+body*(vec3(1.66,1.57,1.38)*nl*s_+shade_)+c*vec3(.60,.20,.12)*4.*s_.g*(1.-s_.g)*nl*.14; lit=mix(lit,hue*way*.45,inlay*.35); }
   vec3 R=reflect(rd,N);
-  lit+=roomFar(R)*(vec3((.010+.14*fr)*(1.-white)+.10*uDark*(.3+fr))+.55*metal*gilt)*open+vec3(1.6,1.45,1.2)*(1.-.75*uDark)*pow(max(dot(R,sunDir()),0.),plump>.5?14.:26.)*(plump>.5?.22:.16)*sun*(1.-white); lit+=c*fr*.35*plump; // a skin of varnish; a bloom of fluff on the soft ones
+  lit+=roomFar(R)*(vec3((.010+.14*fr)*(1.-white)+.10*uDark*(.3+fr))+.55*metal*gilt)*open+vec3(1.6,1.45,1.2)*(1.-.75*uDark)*pow(max(dot(R,from),0.),plump>.5?14.:26.)*(plump>.5?.22:.16)*sun*(1.-white); lit+=c*fr*.35*plump; // a skin of varnish; a bloom of fluff on the soft ones
   lit+=c*uRoomPulse*(.05+.25*plump)+c*c*uHeroGlow*.25/(1.+dot(uHeroPos-vP,uHeroPos-vP)*.04);
   vec3 col=roomSeen(lit,rd,In); if(uWorld<.5)col=toRoom(col,rd,gateHit(rd)); gl_FragColor=vec4(col,1.);
 }`
@@ -188,7 +189,7 @@ export function createToys(ctx, gate, own, roomGLSL) {
   }
   // What each piece needs to know of its neighbours: which one stands before the sun and which one stands nearest. Returns how far they reach.
   function join(parts) {
-    const light = mood === "white" ? own.uWhiteSun.value : ctx.water.uniforms.uSun.value; let reach = 0
+    const light = mood === "white" ? own.uWhiteSun.value : mood === "play" ? own.uRoomDeep.value : ctx.water.uniforms.uSun.value; let reach = 0
     for (const o of parts) { o.ball = Math.hypot(...o.s) * (o.shape ? .78 : .86); o.edge = Math.min(...o.s) * (o.shape >= STAR ? .55 : .17); reach = Math.max(reach, o.p.length() + o.ball); o.spin = o.h * 57 % 1 < .5 ? 1 : -1 }
     for (const o of parts) { let a = 0, b = 0; o.occ = [0, 0, 0, .001]; o.near = [0, 0, 0, .001]
       for (const x of parts) { if (x === o) continue; ax.subVectors(x.p, o.p); const D = ax.length(), along = ax.dot(light), r = x.ball * .86, side = Math.sqrt(Math.max(0, D * D - along * along)), k1 = along > 0 ? r / (side + r * .3 + .1 * o.ball) / (1 + along * .03) : 0, k2 = r * r / (D * D); if (k1 > a) { a = k1; o.occ = [ax.x, ax.y, ax.z, r] } if (k2 > b) { b = k2; o.near = [ax.x, ax.y, ax.z, r] } } }
@@ -198,7 +199,7 @@ export function createToys(ctx, gate, own, roomGLSL) {
   // It turns about the opening toward whoever looks in, so that one looks straight down it from every side.
   let avenue = [], sway = 0; const LINKS = 9, bend = new THREE.Quaternion(), goal = new THREE.Quaternion() , roll = new THREE.Quaternion(), ahead = new V(), side1 = new V(), axis = new V(0, 0, -1)
   function wind() {
-    let n = 1; const R = () => hash(77, 5, 9, n++), dir = new V(), out = new V(), across = new V(), light = ctx.water.uniforms.uSun.value; avenue = []; let z = 15, w = R() * TAU
+    let n = 1; const R = () => hash(77, 5, 9, n++), dir = new V(), out = new V(), across = new V(), light = mood === "play" ? dir.copy(Z).negate().clone() : ctx.water.uniforms.uSun.value; avenue = []; let z = 15, w = R() * TAU
     for (let l = 0; l < LINKS; l++) { const parts = [], from = z, half = 9 + l * 2.6, at = new V().copy(O).addScaledVector(Z, -(z + half))
       while (z < from + half * 2) { const deep = z / 120, size = 1.5 + 1.5 * deep; w += .33 + .09 * R(); z += .85 + .75 * deep
         for (let side = 0; side < 2; side++) { const a = w + side * Math.PI + .25 * R(), r = 15.5 + 5 * deep + 2.6 * Math.sin(z * .045 + side * 2) + 1.6 * R(), soft = side && R() < .5, tall = R() < .16, s = size * (.7 + .75 * R())

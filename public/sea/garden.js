@@ -94,15 +94,22 @@ vec4 foldTurn(vec3 p,vec4 shape){ // a flower shuts by turning every point about
 float caught(vec3 p,vec4 shape){float n=.5*sin(p.x*1.3+2.*sin(p.y*.9))*sin(p.z*1.1+p.y); return shape.z<.5?0.:smoothstep(0.,-2.,distance(p,uMeet.xyz)+n*2.-uMeet.w);}`
 const SKIN = /* glsl */`
 varying float vNear;
+uniform mediump vec4 uLampWay; // toward the one light of the picture, and how much it rules here (0 in a white world). It stands so far off that one direction serves every world
+mediump float lampSide(vec3 N,vec3 form,mediump float thin){mediump float n=dot(N,uLampWay.xyz),f=.35*mix(n,abs(n),.5*thin)+.65*dot(form,uLampWay.xyz); return mix(1.,mix(.12,1.25,smoothstep(-.15,.65,f)),uLampWay.w);} // the whole world has one bright side, and its small things only a little of their own
+mediump float sided=1.; // what shaded() found here, for edges and lamps: they sink into the shade with the rest
 float paleAt(vec3 p){return smoothstep(.1,.6,MED(M_far,sideOf(p)).z);} // how white the medium is where the thing itself stands
 mediump vec3 shaded(mediump vec3 a,vec3 N,vec3 V,vec3 p,mediump float thin,mediump float ao,mediump float sun,vec3 form){ // form = outward from the world's middle. seaLight has no word for shadow: turn the surface from the sun instead
   a*=mix(1.55,1.,smoothstep(.1,.7,uLife)); // the large lit side and dark side belong to light.js
-  return seaLight(a,normalize(N-uSun*(1.-sun)*max(dot(N,uSun)+.24,0.)),V,p,thin*sun,ao);
+  return seaLight(a,normalize(N-uSun*(1.-sun)*max(dot(N,uSun)+.24,0.)),V,p,thin*sun,ao)*(sided=lampSide(N,form,thin));
 }
 mediump vec3 adapt(mediump vec3 c,vec3 p){return c*exp(uAbsorb*min(distance(p,cameraPosition),26.)*.62);} // the eye corrects for some of the red the water takes
 precision highp sampler2DArray;
-mediump vec3 hazed(mediump vec3 c,vec3 p){mediump float pale=paleAt(p); p=cameraPosition+(p-cameraPosition)*vNear*(1.-(vNear<.57?.78:.6)*pale); // dark under white haze turns grey: in a pale medium stay richer and take less of it
-  float l=dot(c,vec3(.3,.55,.15)),dark=pale*smoothstep(.45,.04,l); c=max(mix(vec3(l),c,1.+.5*dark),0.)*(1.+1.3*dark); return max(seaFog(adapt(c,p),p),0.);}
+mediump vec3 hazed(mediump vec3 c,vec3 p){mediump float pale=paleAt(p); vec3 d=p-cameraPosition,h=uHeroPos-cameraPosition; p=cameraPosition+(p-cameraPosition)*vNear*(1.-(vNear<.57?.78:.6)*pale); // dark under white haze turns grey: in a pale medium stay richer and take less of it
+  float l=dot(c,vec3(.3,.55,.15)),dark=pale*smoothstep(.45,.04,l); c=max(mix(vec3(l),c,1.+.5*dark),0.)*(1.+1.3*dark); 
+  // Behind the jellyfish it is a little quieter. Nothing is darkened for being far: a large shape must be seen from where one sets out for it.
+  mediump float L=length(d),H=length(h),off=dot(d,h)/max(L*H,.01);
+  c=max(seaFog(adapt(c,p),p),0.);
+  return c*(1.-.60*uLampWay.w*smoothstep(.93,.99,off)*smoothstep(H+.5,H+5.,L));}
  uniform sampler2DArray uSkin;
 mediump vec4 skin(vec3 p,vec3 n,float layer,out mediump vec3 g){ // three flat projections, blended by which way the surface faces
   vec3 w=pow(abs(n),vec3(4.)); w/=w.x+w.y+w.z;
@@ -117,7 +124,7 @@ import {FIRM} from "./outline.js"
 export function create(ctx) {
   const {THREE, water, camera, quality, seed} = ctx, amount = quality.amount, detail = quality.detail, HEART = water.heartGLSL ?? "float heart(float late){return 0.;}\n", WAKE = wakeCode("")
   const skin = createSkin(ctx), season = water.almanac?.season ?? 0, atlas = createAtlas(seed, season), wears = SEASONS[season].wears.map(n => FAMILIES.findIndex(f => f.name === n)), object = new THREE.Group(), sheet = new Float32Array(SLOTS * 5 * 4), slotSheet = new THREE.DataTexture(sheet, SLOTS, 5, THREE.RGBAFormat, THREE.FloatType)
-  const shared = {...water.uniforms, uSkin: {value: skin.texture}, uRoll: {value: 0}, uSlots: {value: slotSheet}, uMeet: {value: new THREE.Vector4()}}
+  const shared = {...water.uniforms, uSkin: {value: skin.texture}, uRoll: {value: 0}, uSlots: {value: slotSheet}, uMeet: {value: new THREE.Vector4()}, uLampWay: {value: new THREE.Vector4(0, 1, 0, 0)}}
 
   // ---- what the worlds are made of
   const rockVertex = FIRM /* VEIL and UNDER draw the same triangles before, and they must fall on the same depth */ + water.glsl + WAKE + /* glsl */`
@@ -212,8 +219,8 @@ mediump vec3 c1=mix(uBodyA,uBodyC,met)*.56,c2=mix(uTipB,uTipC,met)*.50; c2=mix(c
   { float f=vInfo.z>.5?vInfo.z-1.:vInfo.z; if(f>0.&&f<.26) ao*=mix(1.,1.-f*4.,max(clamp(vWoken.z,0.,1.),met)); } // the dark at a plant's foot comes with the plant
   g=spin(g,vTurn); N=normalize(N-(g-dot(g,N)*N)*.7); ao=mix(ao,1.,.05);
   vec3 c=shaded(a*(.10+.90*ao),N,V,vP,thin,ao,mix(.06,1.,sun),vForm);
-  mediump float rim=pow(1.-max(dot(N,V),0.),4.); c+=a*rim*(uMid*.9+uShallow*.35)*(.7+.6*uLife)*ao;
-  gl_FragColor=vec4(hazed(c+glow,vP),1.);
+  mediump float rim=pow(1.-max(dot(N,V),0.),4.); c+=a*rim*(uMid*.9+uShallow*.35)*(.7+.6*uLife)*ao*sided;
+  gl_FragColor=vec4(hazed(c+glow*mix(.30,1.,min(sided,1.)),vP),1.);
 }`.replace("wob_(big.x)", "big.x*1.2")
 
   // ---- the plants
@@ -269,10 +276,10 @@ void main(){
     mediump float ink=smoothstep(.20+w,.20-w,abs(fract(l)-.5))*(.72+.28*sin(x*70.+id*9.))*step(2.,id)*step(id,22.)*smoothstep(.12-e,.12+e,x)*smoothstep(end+e,end-e,x)*smoothstep(.8,.3,w); a*=1.-vec3(.46,.50,.46)*ink; } // lines of writing, inside a margin
   if(uLayer==2.) a=mix(a,vTip*.9,smoothstep(.62,.25,d.x)*.75*vW.x);
   mediump vec3 c=shaded(a*(.12+.88*ao),N,V,vP,vK.z,ao,mix(1.,vSun,.9),vForm);
-  c+=a*rim*vK.z*(uMid*1.6+uShallow*.7)*(.4+uLife);                    // soft edge light through fine tissue
+  c+=a*rim*vK.z*(uMid*1.6+uShallow*.7)*(.4+uLife)*sided;                    // soft edge light through fine tissue
   mediump float polyp=smoothstep(.66,.93,d.x)*step(.42,d.w)*uDots; if(uLayer==2.) polyp=smoothstep(.35,.08,d.x)*uDots*.5;
   mediump float beat=.8+.2*uPres+1.1*heart(distance(vP,uHeroPos)/25.)+.12*sin(uTime*.8+vW.z*40.);
-  c+=vLamp*(vK.y*vK.y*.52+polyp*(.10+.38*vK.x))*vW.x*vW.x*beat*(.35+.65*ao);
+  c+=vLamp*(vK.y*vK.y*.52+polyp*(.10+.38*vK.x))*vW.x*vW.x*beat*(.35+.65*ao)*mix(.30,1.,min(sided,1.));
   if(uPaper>.5&&vK.x>.28&&vK.x<.32&&vK.y>1.5){ // another evening beyond each door
     vec2 q=vPage.yx; float s=vW.z,hill=.24+.07*sin(q.x*5.+s*40.)+.03*sin(q.x*13.+s*90.),h=(q.y-hill)/(1.-hill); mediump vec3 low=mix(vec3(2.6,.95,.25),vec3(2.1,.55,.95),fract(s*5.7)),high=mix(vec3(.10,.22,1.05),vec3(.42,.12,.95),fract(s*8.3));
     c=mix(low,high,smoothstep(-.05,.95,h)); mediump float d=length((q-vec2(.3+.4*fract(s*17.),.40+.35*fract(s*23.)))*vec2(.52,1.)); c+=vec3(2.6,2.0,1.2)*smoothstep(.085,.07,d)+low*.5*exp(-d*7.);
@@ -384,7 +391,7 @@ void main(){
 
 
   const betweenStroke=createDistanceStroke(ctx.reduced), crossing = createCrossing(THREE, {shared, glsl: water.glsl, skin: SKIN}), flights = createFlights(THREE, {shared, glsl: water.glsl, skin: SKIN}); object.add(crossing.object, flights.mesh)
-  const glow = createGlow({THREE, water, camera, quality, seed}); object.add(glow.object); object.userData.glow = glow
+  const glow = createGlow({THREE, water, camera, quality, seed, lampWay: shared.uLampWay}); object.add(glow.object); object.userData.glow = glow
   // ---- raising a world: a first rough form and its plants, then a fine form once it is near. A little of the work every step.
   reserve(2.6e6)
   const slots = Array(SLOTS).fill(null), slotOf = new Map(), sunAt = new THREE.Vector3(), q0 = new THREE.Quaternion(), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), dir = new THREE.Vector3()
@@ -436,7 +443,7 @@ void main(){
   let helper = null, asked_ = 0, answer = null, waits = false, busy = false, since = 0 // since: when the request it works on was sent
   const alone = () => { helper?.terminate(); helper = null; answer = null }
   if (ctx.patient && typeof Worker === "function") try { helper = new Worker(new URL("./garden-carver.js", import.meta.url), {type: "module"}); helper.onmessage = e => { answer = e.data; busy = false }; helper.onerror = helper.onmessageerror = alone } catch { /* carved here then */ }
-  function* carved(w, fine) { const fineness_ = fineness(w, fine), sun = sunFor(w)
+  function* carved(w, fine) { const fineness_ = fineness(w, fine) * (!fine && run.length() > 6 && away(w, camera.position) > 34 ? 1.7 : 1), sun = sunFor(w) // far off and soon here: a plainer shape, in a quarter of the time. Near by it is cut finely as ever
     if (helper && waits) for (let n = 0; helper && waits;) {
       if (!n && !busy) { n = ++asked_; busy = true; since = now; answer = null
         const grow = {slot: w.slot, families: w.families, growth: w.growth, feet: fine ? w.feet : null, sow: !fine, kinds: seeds, amount}
@@ -520,21 +527,26 @@ void main(){ if(fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583
   // how much of the world is built. Its centre moves in place, so the same list follows every bob and push.
   const nearby = [], obstacle = w => ({at: w.at, bound: w.bound, fur: w.fur, world: w})
   let known = [], heldAt = new THREE.Vector3(1e9, 0, 0), job = null, jobFor = null, now = 0, changes = 0, lent = false /* to a game: calm.js */; water.atlas = atlas
-  const AWAY = w => w.vast ? 112 : 72, away = (w, p) => Math.hypot(w.at[0] - p.x, w.at[1] - p.y, w.at[2] - p.z) - w.R
+  // Who swims fast needs the worlds ahead, not the nearest ones: those are behind before they stand. `run` is the way the lens goes, in metres a second, evened out.
+  // passing(w): how far from the next seven seconds of that way a world lies, and how far along it. At rest it is the plain distance.
+  const run = new THREE.Vector3(), ranAt = new THREE.Vector3(1e9, 0, 0), gait = new THREE.Vector3(), LEAD = 7
+  const passing = (w, p) => { const v = run.length(); if (v < 4) return away(w, p); const x = w.at[0] - p.x, y = w.at[1] - p.y, z = w.at[2] - p.z, along = (x * run.x + y * run.y + z * run.z) / v, on = Math.min(v * LEAD, Math.max(0, along)) / v
+    return Math.hypot(x - run.x * on, y - run.y * on, z - run.z * on) - w.R + (along < 0 ? -along : Math.max(0, along - w.R) * .35) + (w.vast || along > v * 1.5 ? 0 : 30) } // what would only just stand as one goes by is left
+  const AWAY = w => w.vast ? 112 : 72, seen = w => AWAY(w) + Math.min(w.vast ? 50 : 38, run.length() * 3), away = (w, p) => Math.hypot(w.at[0] - p.x, w.at[1] - p.y, w.at[2] - p.z) - w.R
   const look = p => {
     heldAt.copy(p); known.length = nearby.length = 0
     // The reef's home position tells us whether to make its form.
-    const close = w => Math.hypot(w.x - p.x, w.y - p.y, w.z - p.z) - w.R < AWAY(w) + 12
+    const close = w => Math.hypot(w.x - p.x, w.y - p.y, w.z - p.z) - w.R < seen(w) + 12
     atlas.each(p.x, p.y, p.z, 172, w => { colour(w); atlas.pose(w, now); known.push(w); nearby.push(obstacle(w)) }, close)
   }
   const drop = w => { if (job && jobFor === w) { job.return(); job = null } if (w.mesh) { object.remove(w.mesh); (w.coarse ?? w.source).dispose(); w.fine?.dispose(); w.source = w.coarse = w.fine = null; w.mesh.geometry = nothing; spare.push(w.mesh) } w.tinted = undefined; slots[w.slot] = null; w.slot = undefined; w.kept = false; w.mesh = w.plants = w.solid = w.feet = w.guests = null; w.state = 0; w.shown = 0 }
   const rearrange = () => { changes = atlas.changes; for (const w of known) if (atlas.hidden.has(w.id)) { if (w.slot !== undefined) drop(w); w.push.fill(0); w.aside = undefined } heldAt.set(1e9, 0, 0); for (const e of extras) e.x = 1e9 } // calm.js has left some out, or let them in again
   const next = p => { let best = null, score = 1e9; if (waits) camera.getWorldDirection(eye)
-    for (const w of known) { const d = away(w, p), wants = !w.state ? d * (w.vast ? .6 : 1) : w.state === 1 && d < (w.vast ? 44 : 26) ? d * .8 + 14 : null; if (wants === null) continue // it stands, as fine as it need be
+    for (const w of known) { const d = away(w, p), wants = !w.state ? passing(w, p) * (w.vast ? .6 : 1) : w.state === 1 && d < (w.vast ? 44 : 26) ? d * .8 + 14 : null; if (wants === null) continue // it stands, as fine as it need be
       const ahead = waits ? 1.35 - .65 * ((w.at[0] - p.x) * eye.x + (w.at[1] - p.y) * eye.y + (w.at[2] - p.z) * eye.z) / Math.max(1, away(w, p) + w.R) : 1 // what we are swimming towards comes first
-      const s = ahead * wants; if (d < AWAY(w) && s < score && (w.slot !== undefined || slots.includes(null) || slots.some(o => away(o, p) > d + 12))) { score = s; best = w } }
+      const s = ahead * wants; if (d < (passing(w, p) < AWAY(w) ? seen(w) : AWAY(w)) && s < score && (w.slot !== undefined || slots.includes(null) || slots.some(o => passing(o, p) > passing(w, p) + 12))) { score = s; best = w } }
     if (!best) return false
-    if (best.slot === undefined) { let i = slots.indexOf(null); if (i < 0) { const far = slots.reduce((a, b) => away(a, p) > away(b, p) ? a : b); i = far.slot; drop(far) } best.slot = i; slots[i] = best; best.haze = best.vast ? .28 : .62; best.front = best.goal = best.sprout = 0; best.keep = 1; best.shy = 0; best.burst = -1; best.pole = null; best.kept = true; best.shown = 0; best.state = 0 }
+    if (best.slot === undefined) { let i = slots.indexOf(null); if (i < 0) { const far = slots.reduce((a, b) => passing(a, p) > passing(b, p) ? a : b); i = far.slot; drop(far) } best.slot = i; slots[i] = best; best.haze = best.vast ? .28 : .62; best.front = best.goal = best.sprout = 0; best.keep = 1; best.shy = 0; best.burst = -1; best.pole = null; best.kept = true; best.shown = 0; best.state = 0 }
     jobFor = best; job = best.state ? refine(best) : raise(best); return score }
 
   // ---- what everyone else reads
@@ -619,7 +631,7 @@ void main(){ if(fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583
       w.front += Math.min((w.goal - w.front) * Math.min(1, dt * 3.2), dt * .36); w.sprout = clamp01(w.sprout + dt * (born || bursting ? .16 : d < close + 25 ? .03 : 0) * (1 - hold) - dt * .12 * hold * (w.sprout > .4 ? 1 : 0))
       if (dt > 1) { w.goal = w.front = born ? Math.min(cap, .22) : 0; w.sprout = born ? .6 : 0 } // the first picture: a world that has only begun
       // thin out around what the camera is looking at
-      const keep = !stage || w.vast || w.id === stage.id || silent ? 1 : mix(.38, 1, clamp01(stage.crowd * 1.4)) * ss(.15, .3, stage.crowd); w.keep += Math.max(-dt * .5, Math.min(dt * KEEP_RISE, (keep - w.keep) * Math.min(1, dt * 1.5))) // in the rest after a release only the world on stage stays dressed
+      const keep = !stage || w.id === stage.id || silent ? 1 : w.vast ? mix(.55, .85, clamp01(stage.crowd)) : mix(.25, .65, clamp01(stage.crowd * 1.4)) * ss(.15, .3, stage.crowd); w.keep += Math.max(-dt * .5, Math.min(dt * KEEP_RISE, (keep - w.keep) * Math.min(1, dt * 1.5))) // in the rest after a release only the world on stage stays dressed
       // never the lead's own colour close behind it
       const bx = w.at[0] - C.x, by = w.at[1] - C.y, bz = w.at[2] - C.z, D = Math.hypot(bx, by, bz) || 1, behind = Math.acos(Math.max(-1, Math.min(1, (bx * hx + by * hy + bz * hz) / D / hl))) < Math.asin(Math.min(1, w.R * 1.2 / D)) + .12 && D < 100, shy = d < (w.vast ? 30 : 14) || behind ? 1 : 0; w.shy += (shy - w.shy) * Math.min(1, dt * (shy ? .9 : .25))
       // small worlds drift out of the line from the lens to its subject
@@ -637,7 +649,7 @@ void main(){ if(fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583
     meeting()
     for (const w of slots) if (w) { atlas.pose(w, frame.t)
       const reached = wave.w < 0 ? 0 : fade * ss(0, 12, wave.w - Math.hypot(w.at[0] - wave.x, w.at[1] - wave.y, w.at[2] - wave.z)), want = Math.max(ss(.08, .62, frame.life), reached); w.open += (want - w.open) * Math.min(1, dt * .8)
-      if (w.mesh) w.shown = Math.min(1, w.shown + dt * .4)
+      if (w.mesh) w.shown = Math.min(1, w.shown + dt * (.4 + .05 * Math.min(12, run.length())))
       // It waits drawn in and the drum lets it go to its full size, which is the one that everybody else keeps clear of. So nothing can grow into the lens.
       const beat = water.pulse?.at?.(water.pulse.late(Math.max(0, away(w, frame.lead?.position ?? camera.position))), word).bow, inward = beat === undefined || !w.shown ? 0 : Math.min(.16, 2.4 / w.R) * Math.min(1, Math.max(0, (1 - beat) / 1.6)) * drums
       w.drawn = w.shown * (1 - Math.sqrt(inward / 3)) // the shader's own curve is flat at the top: this much less there is `inward` less here
@@ -668,12 +680,16 @@ void main(){ if(fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583
     for (let k = veiled; k < veils.length; k++) { veils[k].visible = false; veils[k].geometry = nothing }
     under.visible = !!storeys; if (storeys) { under.geometry = storeys.mesh.geometry; under.material.uniforms.uSlot.value = storeys.slot; under.renderOrder = storeys.mesh.renderOrder - 1e-4 } else under.geometry = nothing }
   let turn = 0, first = true, prepared = false
+  // Where the light of the picture stands, also while it is outside the frame. It moves to another place now and then, so the shade goes round slowly and never jumps
+  const lampWay = shared.uLampWay.value, toLamp = new THREE.Vector4()
+  const lampStep = dt => { const S = water.sun, k = first ? 1 : 1 - Math.exp(-dt / 2), p = camera.position; if (!S) return
+    const strength = mix(lampWay.w, Math.min(1, (S.level ?? 0) * 1.4) * (1 - .8 * water.medium.pale), k); toLamp.set(S.x - p.x, S.y - p.y, S.z - p.z, 0).normalize(); lampWay.w = 0; lampWay.lerp(toLamp, k).normalize().setW(strength) }
   const fill = (within = 50) => { waits = false; const p = camera.position; if (p.distanceTo(heldAt) > 6) look(p); if (job) { while (!job.next().done); job = null } while (next(p) < within) while (!job.next().done); job = null; for (const w of slots) if (w && !w.mesh) drop(w); pourRocks(true) }
   object.userData.garden = (front = 1.3) => { // inspection only: finish everything that is wanted from where the camera now stands
     camera.updateMatrixWorld(); fill(); for (const w of slots) if (w) { q0.set(...w.turn).invert(); dir.set(camera.position.x - w.at[0], camera.position.y - w.at[1], camera.position.z - w.at[2]).applyQuaternion(q0).normalize(); w.pole = [dir.x, dir.y, dir.z]; w.front = w.goal = front; w.sprout = Math.min(1, front * 4) } const life = water.uniforms.uLife.value; for (const w of slots) if (w) { w.shown = 1; w.open = ss(.08, .62, life) } settle({t: now, life}, 0); for (let n = 0; n < 3; n++) if (job) { while (!job.next().done); job = null; settle({t: now, life}, 0) } soar(9); beds.forEach(gather) }
   object.userData.worlds = () => slots.filter(w => w?.mesh)
   const worldsFirst = function* (frame) { // the worlds of the first picture, in slices
-    const p = camera.position; look(p); for (const w of slots) if (w && away(w, p) > AWAY(w) + 10 && !w.side) drop(w)
+    const p = camera.position; look(p); for (const w of slots) if (w && away(w, p) > seen(w) + 10 && !w.side) drop(w)
     for (const w of known) w.open = ss(.08, .62, frame.life)
     for (let far = next(p); far !== false && far < 26; far = next(p)) while (!job.next().done) yield true
     job = null; for (const w of slots) if (w && !w.mesh) drop(w)
@@ -683,9 +699,11 @@ void main(){ if(fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583
     prepare(frame) { now = frame.t; look(camera.position); for (const w of known) w.open = ss(.08, .62, frame.life); prepared = waits = true; return [] }, // a page opens with the lead alone in the light: the helper raises the worlds meanwhile
     step(frame) {
       now = frame.t; drum.step(frame, ctx.reduced, water.cues); bookPlay.set(drum.kick, drum.snare, drum.big, drum.on); glow.step(frame); shared.uRoll.value += (frame.music.low * (.3 + .7 * frame.life) - shared.uRoll.value) * frame.dt * 1.6
-      const p = camera.position; lent = !!water.match?.on; if (atlas.changes !== changes) rearrange()
-      if (first && !prepared) for (const _ of worldsFirst(frame)); else if (p.distanceTo(heldAt) > 6) { look(p); for (const w of slots) if (w && away(w, p) > AWAY(w) + 10 && !w.side) drop(w) }
-      settle(frame, first ? 9 : frame.dt); soar(first ? 9 : frame.dt)
+      const p = camera.position; lent = !!water.match?.on
+      { const had = ranAt.x < 1e8, dt = Math.max(frame.dt, 1e-3); gait.copy(p).sub(ranAt).divideScalar(dt); ranAt.copy(p); if (had && gait.length() < 60) run.lerp(gait, Math.min(1, dt * 1.5)) } // a jump of the lens is no swimming
+      if (atlas.changes !== changes) rearrange()
+      if (first && !prepared) for (const _ of worldsFirst(frame)); else if (p.distanceTo(heldAt) > 6) { look(p); for (const w of slots) if (w && away(w, p) > seen(w) + 10 && !w.side) drop(w) }
+      lampStep(frame.dt); settle(frame, first ? 9 : frame.dt); soar(first ? 9 : frame.dt)
       if (first) { camera.updateMatrixWorld(); beds.forEach(gather); first = false; waits = true; return }
       for (let n = water.dive?.covered ? 9 : 1; n--;) if (job) { if (job.next().done) job = null } else next(p) // nobody sees the scene while the dive covers it: a good time to build the new place
       gather(beds[turn++ % beds.length])

@@ -85,7 +85,7 @@ void main(){
   gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.);
 }`
 const FRAG = /* glsl */`
-uniform vec3 uBody,uGlow,uLine,uCore; uniform vec4 uHeart; uniform float uShine,uSeed; varying vec3 vP,vN; varying vec4 vB; flat varying vec4 vLook; varying vec3 vMore;
+uniform vec3 uBody,uGlow,uLine,uCore; uniform vec4 uHeart; uniform mediump vec4 uLampWay; uniform float uShine,uSeed; varying vec3 vP,vN; varying vec4 vB; flat varying vec4 vLook; varying vec3 vMore;
 float hash1(float x){return fract(sin(x*127.1+uSeed)*43758.5);}
 // a luminous line at every whole x, w wide. Finer than a pixel it melts into its own mean.
 float ln(float x,float w){float e=fwidth(x),f=abs(fract(x-.5)-.5); return mix(smoothstep(w+e*.75,max(w-e*.75,0.),f)*min(1.,w/max(e*.5,1e-4)+.35),w*2.,smoothstep(.35,.9,e));}
@@ -112,7 +112,8 @@ void main(){
   float ao=mix(.35,1.,smoothstep(0.,.35,s)),pale=uPale;
   vec3 body=mix(uBody*mix(1.,2.2,pale),uGlow*.30,.08+.22*s*s); body*=1.-.30*lines*pale;
   vec3 c=seaLight(body*(.86+.14*fine),N,V,vP,thin,ao);
-  float power=mix(.26,1.,uShine);
+  mediump float facing=dot(N,uLampWay.xyz),side=mix(1.,mix(.14,1.25,smoothstep(-.1,.75,mix(facing,abs(facing),.35*thin))),uLampWay.w); c*=side; // lit from the one side everything is lit from; its own light is a small lamp beside that
+  float power=mix(.26,1.,uShine)*mix(.28,.9,min(side,1.));
   c+=glow*power*(core*1.25+near*.62+.07+.30*veil*veil+.16*pow(s,3.))*(.45+.55*nv)*wash*run*(kind==3.?.3:kind==1.?2.2:1.)*mix(1.,.45,pale);
   c+=line*power*(lines*(.46+1.30*near)+fine*(.16+.46*near)+edge*(.60+.9*veil))*(kind==1.?1.9:1.)*run*mix(1.,.62,pale);
   c+=mix(uLine,uGlow.brg*1.3,step(.6,eye))*eye*power*.8;
@@ -124,7 +125,7 @@ void main(){ q=position.xy; vec3 c=uAt+spin(vec3(0.,uHeart.x,0.),uTurn)*uScale,d
 const HALO_F = `uniform vec3 uGlow,uLine,uCore; uniform float uShine; varying vec2 q; varying vec3 vP;
 void main(){ float r=length(q),e=max(1.-r,0.); e*=e; float k=exp(-r*r*90.); vec3 c=(mix(uGlow,uCore,.6)*(e*e*.60)+mix(uCore,vec3(1.3),.4)*k*1.4)*mix(.25,1.,uShine)*smoothstep(1.5,4.,distance(vP,cameraPosition))*mix(.25,1.,smoothstep(34.,12.,distance(vP,cameraPosition))); gl_FragColor=seaGlow(seaFade(c,vP)); }`
 
-export function createGlow({THREE, water, camera, quality, seed}) {
+export function createGlow({THREE, water, camera, quality, seed, lampWay}) {
   let state = Math.imul(seed + 7, 0x9E3779B1) >>> 0
   const random = () => { state = state + 0x6D2B79F5 | 0; let t = Math.imul(state ^ state >>> 15, 1 | state); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296 }
   const object = new THREE.Group(), strong = quality.name !== "phone", grid = (nu, nv) => { const p = [], I = []
@@ -137,7 +138,7 @@ export function createGlow({THREE, water, camera, quality, seed}) {
     const g = new THREE.InstancedBufferGeometry(); g.setAttribute("position", sheet.p); g.setIndex(sheet.I); g.instanceCount = 0
     const sets = ["aRoot", "aSize", "aBend", "aLook"].map(n => { const a = new THREE.InstancedBufferAttribute(new Float32Array(BLADES * 4), 4); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(n, a); return a })
     const own = {uAt: {value: new THREE.Vector3()}, uTurn: {value: new THREE.Vector4(0, 0, 0, 1)}, uScale: {value: 0}, uOpen: {value: 0}, uShine: {value: 0}, uSeed: {value: index * 3.7}, uRib: {value: new THREE.Vector3()}, uHeart: {value: new THREE.Vector4()},
-      uBody: {value: new THREE.Vector3()}, uGlow: {value: new THREE.Vector3()}, uLine: {value: new THREE.Vector3()}, uCore: {value: new THREE.Vector3()}}, uniforms = {...water.uniforms, ...own}
+      uBody: {value: new THREE.Vector3()}, uGlow: {value: new THREE.Vector3()}, uLine: {value: new THREE.Vector3()}, uCore: {value: new THREE.Vector3()}}, uniforms = {...water.uniforms, ...own, uLampWay: lampWay}
     const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({uniforms, vertexShader: water.glsl + VERT, fragmentShader: water.glsl + FRAG, side: THREE.DoubleSide, alphaToCoverage: true}))
     const halo = new THREE.Mesh(quad, new THREE.ShaderMaterial({uniforms, vertexShader: water.glsl + HALO_V /* so that it is carried with the body */, fragmentShader: water.glsl + HALO_F, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor}))
     mesh.frustumCulled = halo.frustumCulled = false; mesh.userData.shadow = halo.userData.shadow = false; mesh.renderOrder = 4; halo.renderOrder = 60; object.add(mesh, halo)
@@ -187,7 +188,7 @@ export function createGlow({THREE, water, camera, quality, seed}) {
       own += ((max(m.release, ss(.5, .85, m.level) * .8) * (1 - .8 * max(m.gather, m.hush * (m.release > .05 ? 0 : 1)))) - own) * (1 - Math.exp(-dt * (own < m.release ? 5 : .8)))
       const burst = clamp(water.burst ?? own * mix(.35, 1, frame.life)); past[tick++ % past.length] = burst
       const rest = !!stage && stage.crowd < .2 && frame.t > 3 && m.release < .5, cast = clamp(water.cast?.growth ?? 1)
-      const many = cast < .12 ? 0 : clamp(Math.round((3 + bold * 1.4) * mix(.3, 1, cast)) - (stage?.id >= 0 ? 1 : 0), 1, 4) // the director casts the picture; one fewer while a wonder is on stage
+      const many = cast < .12 ? 0 : clamp(Math.round((2 + bold * 1.4) * mix(.3, 1, cast)) - (stage?.id >= 0 ? 1 : 0), 1, 4) // the director casts the picture; one fewer while a wonder is on stage
       basis()
       for (const g of slots) {
         const near = g.index === 0 || g.index === 3, wanted = [1, 2, 3, 4][g.index] <= many
