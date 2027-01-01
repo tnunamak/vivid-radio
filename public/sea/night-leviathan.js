@@ -47,7 +47,7 @@ export function create({THREE, renderer, quality, random, seed, width, height}) 
     const go = (m.release || 0) > .15; if (go && !was && (age < 0 || age > 60)) age = 0; was = go; if (age >= 0) age += dt
     // near, by what the music draws together; a release that comes unannounced still finds the eye
     const want = age >= 0 ? 1 : sat(.60 * sat(m.build) + .46 * sat(m.gather)); k += (want - k) * (1 - Math.exp(-dt * (age >= 0 ? 4 : 2.6)))
-    drift = Math.min(1, drift + dt * (.026 + .035 * sat(m.level))); low += (sat(m.low) - low) * (1 - Math.exp(-dt * 2)); beat = Math.max(sat(m.hitKick), beat * Math.exp(-dt * 3.5)); calm += ((age > 9 ? sat(1 - (m.after || 0)) : 0) - calm) * (1 - Math.exp(-dt * .5))
+    drift = Math.min(1, drift + dt * (.012 + .016 * sat(m.level))); low += (sat(m.low) - low) * (1 - Math.exp(-dt * 2)); beat = Math.max(sat(m.hitKick), beat * Math.exp(-dt * 3.5)); calm += ((age > 9 ? sat(1 - (m.after || 0)) : 0) - calm) * (1 - Math.exp(-dt * .5))
     tide += dt * mix(1.05, .8, k); breath = Math.sin(tide); u.uBreath.value = breath * mix(.5, 1.25, k)
     const open = age < 0 ? 0 : ease(.05, 2.0, age), back = age < 0 ? 0 : soft(3.7, 9.6, age), wings = age < 0 ? 0 : ease(4.6, 8.4, age), fly = age < 0 ? 0 : ease(5.5, 11, age), gone = Math.max(0, age - 9.5)
     flap += dt * wings * (.62 + .25 * low) * (1 - .25 * calm); swim += dt * (.3 + .6 * fly)
@@ -58,11 +58,11 @@ export function create({THREE, renderer, quality, random, seed, width, height}) 
     being.updateMatrixWorld(); M3.setFromMatrix4(being.matrixWorld); u.uUp.value.set(0, 1, 0).applyMatrix3(M3)
     eyeNow.copy(E).applyMatrix4(being.matrixWorld)
     // from far to the village, from the village down the cliff, and out again in one line
-    const d0 = mix(470, 290, drift) * wide, dist = Math.exp(mix(mix(Math.log(d0), Math.log(13.2), k), Math.log((345 + 15 * gone) * wide), back)), v1 = ease(.02, .5, k), v2 = ease(.48, .94, k)
+    const d0 = mix(640, 400, drift) * wide, dist = Math.exp(mix(mix(Math.log(d0), Math.log(13.2), k), Math.log((345 + 15 * gone) * wide), back)), v1 = ease(.02, .5, k), v2 = ease(.48, .94, k)
     body.set(27, 3, 0).applyMatrix4(being.matrixWorld)
     to.copy(MIDDLE).lerp(HOME, v1).lerp(eyeNow, v2); if (back > 0) { to.lerp(body, ease(.25, 1, back)) }
     dir.set(mix(mix(-.10, -.34, v1), 0, v2), mix(mix(.05, .17, v1), .02, v2), 1); dir.x = mix(dir.x, .02, back); dir.y = mix(dir.y, mix(.44, .10, soft(10.5, 17, age)), back); dir.normalize()
-    const high = mix(mix(.36, .30, v1), .37, v2), lift = mix(high, .36, back)
+    const high = mix(mix(.19, .30, v1), .37, v2), lift = mix(high, .36, back)
     at.copy(to).addScaledVector(dir, dist); tmp.copy(to); tmp.y -= dist * TAN * lift
     at.x += .10 * Math.sin(clock * .23); at.y += .07 * Math.sin(clock * .31)
     eye.position.copy(at); eye.lookAt(tmp); eye.updateMatrixWorld()

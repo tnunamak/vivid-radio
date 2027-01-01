@@ -28,7 +28,7 @@ export const SKY_FRAG = AIR + `varying vec3 vD;uniform sampler2D uCloud;uniform 
 void main(){vec3 d=normalize(vD);float az=atan(d.x,-d.z),e=d.y;vec3 c=air(d);float s=max(0.,dot(d,S));
  // thin veils above
  {vec4 t=texture2D(uCloud,vec2(az*.30+uDrift*.10,e*1.3+.2)),t2=texture2D(uCloud,vec2(az*.55+uDrift*.16+.4,e*3.6));float a=ss(.44,.90,t.w*.66+t2.w*.38)*ss(-.04,.12,e);vec3 lit=mix(vec3(.17,.056,.17),vec3(.60,.175,.150),exp(-abs(e-.04)*9.)*(.35+.65*s));c=mix(c,lit,a*.55);}
- for(int i=0;i<5;i++){float k=float(i),q=1.75-k*.30;float base=-.030-.062*k-.016*k*k;
+ for(int i=0;i<5;i++){float k=float(i),q=1.75-k*.30;float base=-.030-.062*k-.016*k*k;if(e>base+.17)continue;
   float x=az*q+uDrift*(.10+.08*k)+k*2.37;vec4 w=texture2D(uCloud,vec2(x*.13,.13+.21*k)),t=texture2D(uCloud,vec2(x*.47,.61+.17*k+e*.25)),in1=texture2D(uCloud,vec2(x*.33,e*.95+.3*k));
   float edge=base+(w.w-.5)*.20+(t.x-.5)*.045*(.5+w.w),h=edge-e;float a=ss(-.005-.004*k,.012+.012*k,h)*exp(-max(0.,h)*(5.-.5*k))*(.66+.5*in1.w)*.92;
   float lit=exp(-max(0.,h)*(20.-2.5*k))*(.45+.55*ss(.25,.75,w.w))+.16*(in1.w-.5);
@@ -37,7 +37,7 @@ void main(){vec3 d=normalize(vD);float az=atan(d.x,-d.z),e=d.y;vec3 c=air(d);flo
  gl_FragColor=vec4(c,1.);}`
 // Near clouds that stand in space, so that we pass them. aPuff: width, height, a number, how much of the light it takes.
 export const PUFF_VERT = `attribute vec3 aAt;attribute vec4 aPuff;varying vec2 vU;varying vec4 vI;varying vec3 vW;uniform float uDrift;
-void main(){vU=position.xy*2.-1.;vec3 p=aAt;p.x+=uDrift*60.;vec4 m=viewMatrix*vec4(p,1.);m.xy+=vU*aPuff.xy;vW=p;vI=vec4(aPuff.zw,ss(40.,130.,-m.z),0.);gl_Position=projectionMatrix*m;}`
+void main(){vU=position.xy*2.-1.;vec3 p=aAt;p.x+=uDrift*60.;vec4 m=viewMatrix*vec4(p,1.);m.xy+=vU*aPuff.xy;vW=p;vI=vec4(aPuff.zw,ss(40.,130.,-m.z),0.);gl_Position=vI.z>.004?projectionMatrix*m:vec4(2.,2.,2.,1.);}`
 export const PUFF_FRAG = AIR + `varying vec2 vU;varying vec4 vI;varying vec3 vW;uniform sampler2D uCloud;
 void main(){float r=dot(vU,vU);if(r>1.||vI.z<=0.)discard;vec4 t=texture2D(uCloud,vU*vec2(.24,.13)+vI.x*vec2(.37,.61)),t2=texture2D(uCloud,vU*vec2(.62,.36)+vI.x*.7);
  float a=ss(.34,.95,(t.w*.75+t2.w*.32)*1.10-.55*r+.10)*(1.-r)*vI.z;float lit=clamp(.38+(t2.w-.5)*.9+(t.w-.5)*.5+vU.y*.9,0.,1.);vec3 c=mix(vec3(.034,.016,.070),mix(vec3(.095,.036,.115),vec3(.62,.19,.145),vI.y),lit);
@@ -45,6 +45,6 @@ void main(){float r=dot(vU,vU);if(r>1.||vI.z<=0.)discard;vec4 t=texture2D(uCloud
 // Mist that pours from the edges of the wings and lies under the island. aMist: size, which place, a number, 0 under the island or 1 from the wings.
 export const MIST_VERT = `attribute vec3 aAt;attribute vec4 aMist;varying vec2 vU;varying vec3 vI,vW;uniform float uT,uPour,uWind;
 void main(){vU=position.xy*2.-1.;float wing=aMist.w,age=fract(uT*(wing>.5?.16:.035)+aMist.z);vec3 p=aAt;if(wing>.5){p.x+=age*26.;p.y-=age*age*30.;}else{p.y-=age*9.;p.x+=uWind*age*40.;}
- vec4 w=modelMatrix*vec4(p,1.);vW=w.xyz;vec4 m=viewMatrix*w;float s=aMist.x*(.55+1.1*age);m.xy+=vU*s*mix(vec2(1.25,.8),vec2(1.9,.9),wing);vI=vec3(sin(age*3.14159)*mix(.30,.40*uPour,wing)*ss(25.,70.,-m.z),aMist.z,wing);gl_Position=projectionMatrix*m;}`
+ vec4 w=modelMatrix*vec4(p,1.);vW=w.xyz;vec4 m=viewMatrix*w;float s=aMist.x*(.55+1.1*age);m.xy+=vU*s*mix(vec2(1.25,.8),vec2(1.9,.9),wing);vI=vec3(sin(age*3.14159)*mix(.30,.40*uPour,wing)*ss(25.,70.,-m.z),aMist.z,wing);gl_Position=vI.x>.004?projectionMatrix*m:vec4(2.,2.,2.,1.);}`
 export const MIST_FRAG = AIR + `varying vec2 vU;varying vec3 vI,vW;uniform sampler2D uCloud;
 void main(){float r=dot(vU,vU);if(r>1.||vI.x<.003)discard;float t=texture2D(uCloud,vU*.17+vI.y*vec2(3.7,1.9)).x;float a=(1.-r)*(1.-r)*ss(.2,.85,t)*vI.x;gl_FragColor=vec4(far(mix(vec3(.20,.075,.17),vec3(.55,.20,.17),vI.z*.7),vW,distance(cameraPosition,vW)),a);}`
