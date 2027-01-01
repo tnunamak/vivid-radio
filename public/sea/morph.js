@@ -28,7 +28,7 @@ export function create(ctx) {
   const data = new Float32Array(COUNT * 32), pieces = new THREE.InstancedInterleavedBuffer(data, 32, 1).setUsage(THREE.DynamicDrawUsage)
   const own = {uAt: {value: new THREE.Vector3()}, uTurn: {value: new THREE.Matrix3()}, uSize: {value: 1}, uShow: {value: 0}, uFrom: {value: 0}, uTo: {value: 0}, uColour: {value: Array.from({length: 8}, () => new THREE.Vector4())}, uWake: {value: .5}, uPulse: {value: 0}, uReady: {value: 0}, uBurst: {value: 0}, uCoreA: {value: new THREE.Vector4()}, uCoreB: {value: new THREE.Vector4()}, uInk: {value: test?.ink ? 1 : 0}}
   const colours = coloursFor(random)
-  const material = new THREE.ShaderMaterial({uniforms: {...water.uniforms, ...own}, vertexShader: water.glsl + VERTEX, fragmentShader: water.glsl + FRAGMENT, side: THREE.DoubleSide})
+  const material = new THREE.ShaderMaterial({uniforms: {...water.uniforms, ...own}, vertexShader: water.glsl + VERTEX, fragmentShader: water.glsl + FRAGMENT, side: THREE.DoubleSide, transparent: true, forceSinglePass: true, blending: THREE.CustomBlending, blendSrc: THREE.ConstantAlphaFactor, blendDst: THREE.OneMinusConstantAlphaFactor, blendAlpha: 0})
   const make = (a, b) => { const g = blade(THREE, a, b); for (let i = 0; i < 8; i++) g.setAttribute("k" + i, new THREE.InterleavedBufferAttribute(pieces, 4, i * 4)); g.instanceCount = COUNT; const m = new THREE.Mesh(g, material); m.frustumCulled = false; m.visible = false; object.add(m); return m }
   const fine = phone ? make(12, 3) : make(20, 4), coarse = phone ? make(8, 2) : make(12, 3)
 
@@ -158,7 +158,7 @@ export function create(ctx) {
     draw({camera}) {
       aimLens(camera); const far = at.distanceTo(camera.position)
       ball.center.copy(at); ball.radius = SIZE * size + 12 /* it may be drawn this far from where it rests (pulse.js, and its own waves) */; const show = state.on && trip > .004 && far < FADE_IN && lens.intersectsSphere(ball), near = show && far < 62; fine.visible = near; coarse.visible = show && !near; if (!show) return
-      own.uShow.value = 1; own.uSize.value = size; tipped.copy(turn).multiply(lean.setFromAxisAngle(TILT, tip)); own.uTurn.value.setFromMatrix4(m4.makeRotationFromQuaternion(tipped)); own.uReady.value = ready
+      own.uShow.value = ss(FADE_IN, 96, far); material.blendAlpha = own.uShow.value; material.depthWrite = own.uShow.value >= 1; own.uSize.value = size; tipped.copy(turn).multiply(lean.setFromAxisAngle(TILT, tip)); own.uTurn.value.setFromMatrix4(m4.makeRotationFromQuaternion(tipped)); own.uReady.value = ready
       if (dirty) { const from = name(link), to = P > 0 ? name(link + 1) : from; shapes.write(data, from, P > 0 ? to : null, P, clockA, clockB, min(1, ready + burst * .55 + (test ? 0 : 1.2 * (1 - trip))), test ? null : own_, song); pieces.needsUpdate = true; dirty = false
         colour(0, from); colour(1, to); own.uFrom.value = STATES.indexOf(from); own.uTo.value = STATES.indexOf(to)
         const a = CORE[from], b = CORE[to], k = ss(.2, .8, P), mixed = i => (a[i] + (b[i] - a[i]) * k) * size; X.set(mixed(0), mixed(1), mixed(2)).applyQuaternion(tipped).add(at); own.uCoreA.value.set(X.x, X.y, X.z, k); X.set(mixed(3), mixed(4), mixed(5)).applyQuaternion(tipped).add(at); own.uCoreB.value.set(X.x, X.y, X.z, 0) }

@@ -14,9 +14,9 @@
 // travel by. The live lookup follows the guide by an amount the song decides, so the folds and halls themselves answer.
 import * as THREE from "/vendor/three-160.module.js"
 import {createPace} from "./pace.js"
-import {BEATS, createFarBeat} from "./far-beat.js"
+import {BEATS, createFarBeat, createDistanceStroke} from "./far-beat.js"
 
-export function createFar(water, seed, quality, renderer, patient = false, pace = createPace({phone: quality.name === "phone"})) {
+export function createFar(water, seed, quality, renderer, patient = false, pace = createPace({phone: quality.name === "phone"}), reduced = false) {
   const hash = (a, b, c) => { let h = Math.imul(a ^ 0x9E3779B9, 0x85EBCA6B) ^ Math.imul(b + 0x7F4A7C15 | 0, 0xC2B2AE35) ^ Math.imul(c + 101 | 0, 0x27D4EB2F)
     h = Math.imul(h ^ h >>> 15, 0x2C1B3C6D); h = Math.imul(h ^ h >>> 12, 0x297A2D39); return ((h ^ h >>> 15) >>> 0) / 4294967296 }
   const N = 32, grain = new Uint8Array(N * N * N * 4) // four independent noises in one small repeating block
@@ -28,7 +28,7 @@ export function createFar(water, seed, quality, renderer, patient = false, pace 
   const cubes = [0, 1, 2, 3].map(() => new THREE.WebGLCubeRenderTarget(size, {depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter}))
   const guides = [0, 1, 2, 3].map(kind => new THREE.WebGLCubeRenderTarget(phone ? 64 : 128, {type: THREE.HalfFloatType, depthBuffer: false, generateMipmaps: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter}))
   const farSeed = new THREE.Vector3(hash(seed, 1, 1), hash(seed, 1, 2), hash(seed, 1, 3)).multiplyScalar(40)
-  const far = createFarBeat(), own = {uGrain: {value: noise}, uFarSeed: {value: farSeed}, uFar0: {value: cubes[0].texture}, uFar1: {value: cubes[1].texture}, uFar2: {value: cubes[2].texture}, uFar3: {value: cubes[3].texture}, uFarReady: {value: new THREE.Vector4()},
+  const far = createFarBeat(), drive = createDistanceStroke(reduced), own = {uFarStroke:{value:drive.value},uGrain: {value: noise}, uFarSeed: {value: farSeed}, uFar0: {value: cubes[0].texture}, uFar1: {value: cubes[1].texture}, uFar2: {value: cubes[2].texture}, uFar3: {value: cubes[3].texture}, uFarReady: {value: new THREE.Vector4()},
     uGuide0: {value: guides[0].texture}, uGuide1: {value: guides[1].texture}, uGuide2: {value: guides[2].texture}, uGuide3: {value: guides[3].texture}, uGuideLight: {value: new THREE.Vector4()}, uFarMipOffset: {value: new THREE.Vector4()}, uFarSong: {value: new THREE.Vector4()}, uFarBurst: {value: 0}, uFarLow: {value: new Float32Array(LAGS)}, uFarBeat: {value: far.list}}
   // A song may open where two media meet, and a half without its forms reads as a hole with a hard edge.
   // A film carves finely at once. A page carves what is in view coarsely first, one ray a
@@ -358,12 +358,12 @@ export function createFar(water, seed, quality, renderer, patient = false, pace 
   // What the song asks of the far: x the long climb to a release and the slow settling after it, y the singing, z the low notes
   // now. All of it eased over seconds: something this large never throbs.
   let owing = 0 // a strip that took the last fraction of a picture borrows the rest from the next
-  const word = {}, over = (key, from, length) => { let sum = 0, all = 0; for (let i = 0; i < 24; i++) { const x = (i + .5) / 24, w = x * (1 - x) * (1 - x); sum += w * Math.max(0, water.pulse.at(from + x * length, word)[key]); all += w } return sum / all }
+  const word = {}, over = (key, from, length) => { let sum = 0, all = 0; for (let i = 0; i < 24; i++) { const x = (i + .5) / 24, w = x * (1 - x) * (1 - x); const sample = water.pulse.at(from + x * length, word)[key]; sum += w * Math.max(0, Number.isFinite(sample) ? sample : 0); all += w } return sum / all }
   let last = 0, hush = 0, opening = false, refining = false
   const listen = t => {
     hush += ((water.stage?.focus === "wonder" ? 1 : 0) - hush) * (1 - Math.exp(-Math.max(0, t - last) / 1.2)); last = t // a wonder on stage: the distance stands a step darker
-    let climb = 0; for (const c of water.cues ?? []) climb = Math.max(climb, c.size * (t < c.t ? THREE.MathUtils.smootherstep(t, c.t - 13, c.t) : 1 - THREE.MathUtils.smootherstep(t, c.t + .5, c.t + 11)))
-    own.uFarBurst.value = water.burst ?? 0; const s = own.uFarSong.value, low = own.uFarLow.value
+    let climb = 0; for (const c of water.cues ?? []) if (Number.isFinite(c.t) && Number.isFinite(c.size)) climb = Math.max(climb, c.size * (t < c.t ? THREE.MathUtils.smootherstep(t, c.t - 13, c.t) : 1 - THREE.MathUtils.smootherstep(t, c.t + .5, c.t + 11)))
+    own.uFarBurst.value = Number.isFinite(water.burst) ? water.burst : 0; const s = own.uFarSong.value, low = own.uFarLow.value
     if (!water.pulse?.at) { s.set(climb, .35, .35, hush); low.fill(.35); return }
     s.set(climb, over("sing", 0, 3.2), over("mass", 0, 2.4), hush); s.x = Math.max(s.x, .45 * s.y)
     far.listen(water.pulse.at)
@@ -371,6 +371,7 @@ export function createFar(water, seed, quality, renderer, patient = false, pace 
   }
   return {
     uniforms: {...water.uniforms, ...own}, glsl: `#define FAR_FINE ${phone ? 0 : 1}\n#define FAR_QUICK_OPEN ${+quickOpen}\n#define RIM 1.6\n#define SOFT ${phone ? "3.5" : "4.5"}\n#define LAGS ${LAGS}\n#define BEATS ${BEATS}\n#define RING .7\n#define GUIDE ${phone ? .026 : .013}\n` + GRAIN + farGLSL,
+    step(t,dt,music) { drive.step(t,dt,music,water.cues ?? []) },
     /** A page opens: until what is in view is carved, the pictures carve nothing else. */
     wait() { opening = true },
     get opening() { return opening },
@@ -574,7 +575,7 @@ void main(){ // several rays for each point of the picture, so that every edge i
 }`
 
 const farGLSL = /* glsl */`
-uniform samplerCube uFar0,uFar1,uFar2,uFar3; uniform highp samplerCube uGuide0,uGuide1,uGuide2,uGuide3; uniform mediump vec4 uFarReady,uFarSong,uGuideLight,uFarMipOffset; uniform mediump float uFarBurst,uFarLow[LAGS],uFarBeat[BEATS];
+uniform mediump vec3 uFarStroke; uniform samplerCube uFar0,uFar1,uFar2,uFar3; uniform highp samplerCube uGuide0,uGuide1,uGuide2,uGuide3; uniform mediump vec4 uFarReady,uFarSong,uGuideLight,uFarMipOffset; uniform mediump float uFarBurst,uFarLow[LAGS],uFarBeat[BEATS];
 mediump float beatPast(float late){late=clamp(late/.1+2.5,0.,float(BEATS)-1.01); int i=int(late); return mix(uFarBeat[i],uFarBeat[i+1],fract(late));}
 mediump float lowPast(float late){late=clamp(late/.4,0.,float(LAGS)-1.01); int i=int(late); return mix(uFarLow[i],uFarLow[i+1],smoothstep(0.,1.,fract(late)));}
 // Read softly, between its points, or its small squares show at every edge.
@@ -641,7 +642,7 @@ mediump vec3 seaFar(vec3 rd){
   // Behind the lead the painting rests: less light on it, and a plain value set against the lead. In a pale medium that is a deeper blue.
   mediump float calm=exp(-pow(acos(clamp(dot(rd,normalize(uHeroPos-cameraPosition)),-1.,1.))/.36,2.));
   // The far slides a little as we travel, and breathes: a slow swell bends it, wider when the music swells.
-  vec3 v=normalize(rd+cameraPosition/(1500.+length(cameraPosition))+.011*(1.+uFarSong.y)*sin(rd.yzx*3.1+uTime*vec3(.07,.05,.06)));
+  vec3 v=normalize(rd+cameraPosition/(1500.+length(cameraPosition))+.011*(1.+uFarSong.y)*sin(rd.yzx*3.1+uTime*vec3(.07,.05,.06))+vec3(.018*uFarStroke.x*sin(rd.y*5.+rd.z),.015*uFarStroke.y*sin(rd.x*5.-rd.z),0.)+.027*uFarStroke.z*vec3(sin(rd.y*3.),sin(rd.x*3.),sin(rd.z*3.)));
   vec3 dx=dFdx(v),dy=dFdy(v); mediump vec4 own=farMix*farMix; own*=own; own/=own.x+own.y+own.z+own.w; mediump vec4 m=vec4(0.),o; highp vec4 g; mediump float beam=0.,lamp=0.; mediump vec4 rings=vec4(0.); // where two media meet, one form gives way to the other
   // Light finds the far: it spreads from the star, and forms stand dark against it a moment before they are lit.
   mediump float from=acos(clamp(toward,-1.,1.))+.55*(n3(v*2.3+9.)-.5); mediump vec4 cover=smoothstep(-.15,.75,uFarReady*1.9-from),shine=smoothstep(.05,1.5,uFarReady*1.9-from); cover*=step(0.,uFarReady); shine*=cover;
