@@ -28,7 +28,7 @@ void main(){ float s=mix(.004,1.,position.x),a=position.y*6.2831853; vec3 p=bell
   vP=p; vN=normalize(cross(pa,ps)); vAround=normalize(pa); vSA=vec2(s,a); vQ=profile(s).z; gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.); }`
 
 export const SKIN_FRAG = SUMS + /* glsl */`
-uniform sampler2D uBake; uniform float uAlive,uTime,uHeart,uHeartGlow,uGlow,uNear,uDusk,uCrown; uniform vec3 uEye,uRun,uRunGlow,uRunAt;
+uniform sampler2D uBake; uniform float uAlive,uTime,uHeart,uHeartGlow,uGlow,uNear,uDusk,uCrown,uSleep,uLamp; uniform vec3 uEye,uRun,uRunGlow,uRunAt;
 varying vec3 vP,vN,vAround; varying vec2 vSA; varying float vQ;
 void main(){
   float s=vSA.x,a=vSA.y,u=fract(a*2.5464791)*2.-1.,alive=uNear>.5?ss(0.,1.,uAlive*1.7-s*.7):1.;
@@ -52,6 +52,8 @@ void main(){
   vec3 vault=mix(mix(mix(pane,stone*1.1+dusk*.10,mould*.55),stone*1.5+dusk*.16,arch),stone*(.22+1.05*sq(cos(1.35*round1))+.62*exp(-sq((round1-.66)/.085))-.25*exp(-sq((round1-.45)/.07)))*(1.-.40*exp(-sq((fract(s*30.)-.5)/.045))*ss(.16,.3,s)),rib)+vec3(.20,.17,.30)*lip*(.10+.28*day)*.5*uDusk;
   float beat=exp(-sq((s-uHeart)/.11))*uHeartGlow;
   vault+=vec3(1.,.46,.20)*beat*(.15*rib+.12*t.r+.012+.10*lip);
+  // from outside, asleep: a light burns in her, and shows under the raised rim. Her outer skin is dark, with the sea's light on its shoulders
+  vec3 fire=vec3(1.,.46,.17)*uLamp*uSleep; vault+=fire*(.16+.30*t.b+.35*rib+.25*t.r)*ss(.25,.95,s);
 
   // the living one
   float warmth=1./(1.+5.5*dot(vP-vec3(0.,.28,0.),vP-vec3(0.,.28,0.)));
@@ -68,5 +70,8 @@ void main(){
   float hem=ss(.955,.995,s);body+=vec3(.75,.72,1.)*hem*.55;
   body*=uGlow;
   float solid=(mix(.50,.66,t.a)+.30*thin)*mix(.45,1.,ss(.16,.42,s))+.25*t.r+.2*hem;solid=mix(solid,.80,uNear);
-  vec3 c=mix(vault,body,alive);float k=mix(.985,sat(solid),alive)*(uNear>.5?1.:ss(.12,.75,uAlive)*mix(ss(.02,.40,facing),1.,ss(.6,1.,uAlive)));
+  vec3 X=normalize(vec3(vN.x,vN.y,vN.z));float over=.5+.5*X.y,sill2=exp(-sq(length(vP-vec3(0.,uCrown*-.80,1.15))/.42));
+  vec3 shell=mix(vec3(.010,.010,.040),vec3(.060,.085,.215),over*over)*(.55+.75*t.b)*(1.-.35*t.a)+vec3(.10,.17,.42)*thin*.55+vec3(.16,.20,.46)*(rib*.16+t.r*.14)*(.3+over)+fire*(.9*hem+.50*sill2*(.5+.5*rib)+.05*ss(.6,1.,s));
+  body=mix(body,shell,uSleep);
+  vec3 c=mix(vault,body,alive);float k=mix(.985,sat(solid),alive)*(uNear>.5?1.:ss(.12,.75,uAlive)*mix(ss(.02,.40,facing),1.,ss(.6,1.,uAlive))); if(uNear<.5)k=mix(k,1.,uSleep);
   gl_FragColor=vec4(c,k); }`

@@ -40,7 +40,8 @@ float hash(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return 
 `
 // Place of a point of the bell. a goes round, s from crown to rim; window() is -1..1 between two ribs.
 export const BELL = SUMS + /* glsl */`
-uniform highp sampler2D uProfile; uniform float uTime,uAlive;
+uniform highp sampler2D uProfile; uniform float uTime,uAlive,uLift;
+float gate(float a){return ss(.78,.965,sin(a));} // 1 at the place of the rim that is raised like a curtain, towards +z
 vec4 profile(float s){float x=clamp(s,0.,1.)*${(ROWS - 1).toFixed(1)};int i=int(min(floor(x),${(ROWS - 2).toFixed(1)}));return mix(texelFetch(uProfile,ivec2(i,0),0),texelFetch(uProfile,ivec2(i+1,0),0),x-float(i));}
 float window(float a){return fract(a*${(8 / Math.PI).toFixed(7)})*2.-1.;}
 vec3 bell(float s,float a){
@@ -49,6 +50,7 @@ vec3 bell(float s,float a){
   float out1=web*mix(.06,mix(-.27*ss(1.,.55,s),-.10,uAlive),sat(q.z))*ss(.06,.4,s);                                       // the skins belly out between the ribs, and fold in when it closes
   float flap=uAlive*edge*edge*(.055*sin(a*5.-uTime*1.3)+.030*sin(a*9.+uTime*1.7+1.)+.05*web-.02); // the rim ripples like cloth
   vec3 n=vec3(sin(q.w)*cos(a),cos(q.w),sin(q.w)*sin(a));
-  return vec3(q.x*cos(a),q.y,q.x*sin(a))+n*(out1+flap);
+  float up=uLift*gate(a),hem=ss(.42,1.,s); // the curtain: up, and a little out
+  return vec3(q.x*cos(a),q.y,q.x*sin(a))+n*(out1+flap)+vec3(cos(a)*.22,1.,sin(a)*.22)*up*hem*hem;
 }
 `

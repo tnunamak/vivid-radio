@@ -32,7 +32,7 @@ void main(){ int i=int(position.z+.5); vec4 arm=uArm[i]; float w=position.x*uPou
   p+=S*u*W*(1.+.12*ed*fine)+F*W*ed*(.60*fold+.12*fine)+T*W*ed*.10*cos(ph+side);
   vP=p;vU=vec2(u,position.x);vFold=mix(.5,.5+.5*fold,ed);vLong=w*L/max(arm.x,.05);vSeed=sd;vFar=arm.w;
   gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.); }`
-export const ARM_FRAG = SUMS + /* glsl */`uniform sampler2D uBake; uniform float uGlow,uRing,uRingGlow,uPour,uTime; uniform vec3 uRunGlow; varying vec3 vP; varying vec2 vU; varying float vFold,vLong,vSeed,vFar;
+export const ARM_FRAG = SUMS + /* glsl */`uniform sampler2D uBake; uniform float uGlow,uRing,uRingGlow,uPour,uTime,uSleep,uLamp; uniform vec3 uRunGlow; varying vec3 vP; varying vec2 vU; varying float vFold,vLong,vSeed,vFar;
 void main(){ float e=abs(vU.x),w=vU.y*uPour; vec2 q=vec2(vU.x*.42+vSeed,vLong*.16); vec4 t=texture2D(uBake,vec2(q.x,.72+.22*sin(q.y*2.)));
   vec4 m=texture2D(uBake,vec2(q.x*1.7+.3,.5+.3*cos(q.y*1.3+1.)));
   float lace=max(ss(.1,.9,t.g),.8*m.g),hem=ss(.74,1.,e),spine=exp(-sq(vU.x/.16)),hole=ss(.35,.62,m.b+.25*e);
@@ -42,6 +42,7 @@ void main(){ float e=abs(vU.x),w=vU.y*uPour; vec2 q=vec2(vU.x*.42+vSeed,vLong*.1
   c*=1.+1.3*ring+.5*uRunGlow.y; c+=vec3(1.,.66,.36)*.5*exp(-w*14.);
   float a=(.20+.42*vFold*(1.-.6*hole)+.45*lace+.5*hem+.35*spine),out1=ss(1.,.80,vU.y)*ss(.02,.30,uPour);
   a=sat(a)*out1;c*=out1*uGlow*mix(1.,.30,vFar);c=mix(c,c*vec3(.5,.7,1.25),vFar);
+  c=mix(c,vec3(.020,.022,.075)*(.5+vFold+lace)+vec3(1.,.46,.17)*uLamp*.10*exp(-w*1.6)+vec3(.05,.07,.18)*hem,uSleep);
   gl_FragColor=vec4(c*sat(a+.25),a*.85); }`
 
 // In the vault the threads hang from the ribs like chains with a lamp at the end; when she lives they hang from the rim.
