@@ -30,8 +30,8 @@ test("a world that breaks in a later piece has failed, and its sea is not troubl
 })
 
 // How long the longest piece of each world is, in calm thousandths of a second (made.mjs: the thread's own time, in units of a fixed piece of work, the least of several fresh processes).
-// The worlds here are not in pieces yet, each with its own limit, half above what it takes. This list only gets shorter: a new world does not belong in it, it is made in pieces.
-const LIMIT = 4, STILL = {fern: 11, balloon: 11, dancer: 11, loom: 9, ferro: 9, books: 8, dandelion: 7, wings: 6}
+// STILL: a world with a limit of its own. There is none any more, and a new world does not belong here: it is made in pieces.
+const LIMIT = 4, STILL = {}
 const pictures = (ms, slow) => { let all = 1, n = 0, spent = 0; for (const one of ms) { if (n && spent + spent / n >= 3) { all++; n = spent = 0 } n++; spent += one * slow } return all } // as the guest shares them out
 test("no world is longer than four thousandths of a second in one piece", async () => {
   const names = WORLDS.map(w => w.name), left = [...names], wrong = [], lane = async () => { for (let name; (name = left.shift());) { const most = STILL[name] ?? LIMIT; let p = await pieces(name, PHONE); if (p.longest >= most && p.longest < most * 1.5) p = await pieces(name, PHONE, {times: 9}) /* was it the world or the neighbours? */
