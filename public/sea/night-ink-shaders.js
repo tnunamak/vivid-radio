@@ -15,11 +15,11 @@ void main(){ vec2 w=uView.xy+(v*2.-1.)*uView.zw, q=(w-uLow)/uSize; vec4 n=textur
  vec2 l=w-uLamp.xy; l.y*=l.y<0.?2.1:1.; float pool=uLamp.z*exp(-dot(l,l)/uLamp.w); vec2 z=w-uMan.xy; z.y+=z.x*.16; pool*=1.-.85*smoothstep(.02,.12,z.x)*exp(-abs(z.y+.012)/(.02+.10*max(z.x,0.)))*exp(-max(z.x,0.)*1.6); vec3 c=dusk+pool*vec3(.50,.30,.13);
  c*=.94+.07*(n.r-.5)+.06*(m.r-.5)+.20*(n.g-.5)+.05*(m.b-.5);
  // the land: washes of old ink, ridge behind ridge, that stand up out of the sheet when we are far enough away to see them
- for(int i=0;i<3;i++){ float f=float(i), x=w.x*(.20+.05*f)+f*.37, h=mix(-1.3,.30-.20*f+(.17-.03*f)*(texture2D(tGrain,vec2(x,.13+f*.3)).g*2.-1.)+.05*(texture2D(tGrain,vec2(x*4.,.6+f*.1)).g-.5)+.10*smoothstep(.25,1.,abs(w.x-.15)),uRise), d=h-w.y, e=uView.w*.003;
-  float a=smoothstep(-e,e,d)*(.20+.80*exp(-max(d,0.)*(5.-f))); c=mix(c,vec3(.085,.080,.095)*(1.-.26*f),a*(.34+.17*f)); }
+ for(int i=0;i<3;i++){ float f=float(i), x=w.x*(.20+.05*f)+f*.37, h=mix(-.02-.06*f,.30-.20*f+(.17-.03*f)*(texture2D(tGrain,vec2(x,.13+f*.3)).g*2.-1.)+.05*(texture2D(tGrain,vec2(x*4.,.6+f*.1)).g-.5)+.10*smoothstep(.25,1.,abs(w.x-.15)),uRise), d=h-w.y, e=uView.w*.003;
+  float a=smoothstep(-e,e,d)*(.20+.80*exp(-max(d,0.)*(5.-f))); c=mix(c,vec3(.085,.080,.095)*(1.-.26*f),a*(.34+.17*f)*smoothstep(0.,.45,uRise)); }
  vec2 in2=step(0.,q)*step(q,vec2(1.)); float inside=in2.x*in2.y; vec2 flow=uSim*texture2D(tV,q).xy; vec4 D=texture2D(tDrawn,q-flow*uWarp)*inside; vec4 I=texture2D(tI,q)*inside*uSim;
  float th=.14*(m.g-.5)+.10*(m.b-.5), red, wash, ink;
- if(uSim>.5){ float e=max(fwidth(I.b),.02); red=smoothstep(.5-e,.5+e,I.b+th*.5); e=max(fwidth(I.g),.02); wash=smoothstep(.30-e,.30+e,I.g+th); e=max(fwidth(I.r),.03); ink=smoothstep(.5-e,.5+e,I.r+th*.6)*(1.-D.g); }
+ if(uSim>.5){ float e=max(fwidth(I.b),.02); red=smoothstep(.5-e,.5+e,I.b+th*.5); e=max(fwidth(I.g),.02); wash=smoothstep(.30-e,.30+e,I.g+.22*(n.g-.5)); e=max(fwidth(I.r),.03); ink=smoothstep(.5-e,.5+e,I.r+th*.6)*(1.-D.g); }
  else { red=1.-smoothstep(-.004,.004,length(w-uDisc.xy)-uDisc.z*(1.+.05*(n.g-.5))); wash=0.; ink=0.; }
  vec3 sun=vec3(.50,.036,.020)*(.90+.40*(n.g-.5)+.20*(texture2D(tGrain,vec2(length(w-uDisc.xy)*.9,atan(w.y-uDisc.y,w.x-uDisc.x+1e-5)*.159155)).a-.5))*(.70+.30*up); c=mix(c,sun,red*.97);
  c=mix(c,c*vec3(.50,.55,.66),wash*.55); 
@@ -35,5 +35,5 @@ void main(){ float up=uMan.w; vec2 sh=mix(vec2(.03,.50),vec2(.0,.74),up), hip=mi
  vec2 a=vec2(cos(uTurn*.75-.12),sin(uTurn*.75-.12)),k=p-head-vec2(0.,.035); k=vec2(dot(k,a),dot(k,vec2(-a.y,a.x))); float hat=max(abs(k.x)*.52+k.y-.125,-k.y-.004); b=min(b,hat);
  vec2 d=normalize(uTip-hand+1e-4), butt=hand-d*.42; float L=length(uTip-hand); float rod=seg(p,butt,uTip-d*.10,.012,.014), t=dot(p-uTip,d), hair=max(abs(dot(p-uTip,vec2(-d.y,d.x)))-.040*(1.-smoothstep(-.09,0.,t))*(1.-smoothstep(.10,.17,-t)),max(t,-t-.17)); b=min(b,min(rod,hair));
  float e=max(fwidth(b),.002), al=1.-smoothstep(-e,e,b); vec2 nn=vec2(dFdx(b),dFdy(b)); nn/=length(nn)+1e-5; float lit=uGlow*exp(-max(0.,p.x+.34)*2.2)*smoothstep(-.035,0.,b)*max(0.,dot(nn,normalize(vec2(-.36,.10)-p+1e-4))); vec3 c=vec3(.010,.011,.022)+vec3(.50,.26,.09)*lit;
- vec2 z=p-vec2(-.36,.10); float lamp=max(abs(z.x)-.055,abs(z.y)-.085)-.02, la=1.-smoothstep(-e,e,lamp); vec3 f=vec3(2.6,1.45,.55)*uGlow*(1.-.45*smoothstep(.0,.10,abs(z.y))); f=mix(f,vec3(.05,.03,.02),smoothstep(.088,.094,abs(z.y)));
+ vec2 z=p-vec2(-.37,.115); float lamp=length(max(abs(z)-vec2(.050-4.*z.y*z.y,.078),0.))-.036, la=1.-smoothstep(-e,e,lamp); vec3 f=vec3(2.6,1.45,.55)*uGlow*(1.-.45*smoothstep(.0,.10,abs(z.y))); f=mix(f,vec3(.05,.03,.02),max(smoothstep(.092,.098,abs(z.y)),.5*(1.-smoothstep(.004,.010,abs(abs(z.y)-.034)))));
  c=mix(c,f,la); al=max(al,la); if(al<.004) discard; gl_FragColor=vec4(c*al,al); }`

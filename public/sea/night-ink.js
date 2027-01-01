@@ -39,8 +39,8 @@ export function create({THREE, renderer, random, width, height}) {
       const near = quiet ? 1 - gather : ease(.6, 1, home), s = .10 + .10 * Math.sin(age * .5), tx = on(0, s), ty = on(1, s); w.uDrop.value[0].set(tx, ty, .016, near > .5 ? 1 : 0); w.uPush.value[0].set(tx, ty, .9 * near, .35 * near); w.uReach.value[0] = .01
       for (let i = 1; i < 4; i++) { const a = clock * (.33 + .05 * i) + i * 2.1 + own, b = clock * (.27 + .04 * i) + i * 1.3, x = -.20 + .48 * Math.sin(a), y = .88 + .30 * Math.sin(b), live = quiet ? ease(.02, .30, build * .8 + .10 * (i === 1)) * (1 - ease(0, .4, gather)) : 0; w.uDrop.value[i].set(x, y, (.010 + .016 * build) * live, live > .05 ? 1 : 0); w.uPush.value[i].set(x, y, 1.1 * Math.cos(a) * live, .9 * Math.cos(b) * live); w.uReach.value[i] = .012 }
       if (quiet && gather > .01) { const a = clock * 2.6, r = .16 * (1 - gather); w.uDrop.value[1].set(.02 + Math.cos(a) * r, 1.10 + Math.sin(a) * r, .02 + .085 * gather, 1) } else if (!quiet) w.uDrop.value[1].w = 0
-      u.uWarp.value = quiet ? .06 : mix(.34, .05, ease(.2, 2.2, since)) + .4 * ease(.02, .5, home)
-      const c = u.uView.value; w.uPush.value[4].set(c.x, c.y - c.w * .10, 0, 3.2 * kick * (1 - stay) + .15); w.uReach.value[4] = .10; w.uPush.value[5].set(-.62, 1.0, -1.0 * stay, .3 * stay); w.uReach.value[5] = .10
+      u.uWarp.value = quiet ? .06 : mix(.34, .018, ease(.2, 2.2, since)) + .4 * ease(.02, .5, home)
+      const c = u.uView.value; w.uPush.value[4].set(c.x, c.y - c.w * .10, 0, 3.2 * kick * (1 - stay) + .15); w.uReach.value[4] = .10; if (stay > 0) w.uPush.value[5].set(-.62, 1.0, -1.0 * stay, .3 * stay); else w.uPush.value[5].set(-.62, .14, .5 + .8 * gather, 1.0 + 1.6 * gather) /* nothing runs over the person */; w.uReach.value[5] = stay > 0 ? .10 : .035
       const q = u.uMan.value; q.z = mix(.30, .25, view); q.w = quiet ? 0 : ease(.9, 2.6, since) * stay; const up = ease(.9, 2.6, quiet ? 0 : since) * stay; u.uTip.value.set(mix((tx - q.x) / q.z, .42, up), mix((ty - q.y) / q.z, 1.55, up)); u.uTurn.value = up; u.uGlow.value = .92 + .05 * Math.sin(age * 5.1) + .04 * Math.sin(age * 8.7)
     },
     draw() {

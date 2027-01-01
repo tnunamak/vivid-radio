@@ -24,7 +24,7 @@ void main(){ vec2 q=texture2D(tV,v).xy; vec4 i=texture2D(tI,v-uDt*q/uSize), d=te
  for(int k=0;k<4;k++){ float r=uDrop[k].z*(.75+.6*n.g); vec2 e=p-uDrop[k].xy; i.r=max(i.r,uDrop[k].w*(1.-smoothstep(r*.6,r*1.3,length(e)))); }
  i.g=max(i.g*exp(-uDt*.55),i.r*.92);
  float a=atan(p.y-uSun.y,p.x-uSun.x+1e-5), want=1.-smoothstep(-.03,.03,length(p-uSun.xy)-uSun.z*(1.+.020*(n.g-.5)+.035*(texture2D(tGrain,vec2(a*.159155*2.,uSun.w)).g-.5)));
- i.b+=(want-i.b)*(1.-exp(-uDt*(want>i.b?6.:3.)));
+ i.b+=(want-i.b)*(1.-exp(-uDt*(want>i.b?9.:5.)));
  vec2 e=min(v,1.-v); i*=smoothstep(0.,.03,min(e.x,e.y)); gl_FragColor=clamp(i,0.,1.2); }`
 
 export function flow(THREE, renderer, shared) {

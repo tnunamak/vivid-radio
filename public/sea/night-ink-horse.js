@@ -20,7 +20,7 @@ export function horse(pen, x, y, size, lean, turns, wind, lift) {
   bow(hx - .02, hy + .03, -.15, .07, .12, .02, sx + .02, sy + .03, .195, .205, 0, .15, .8, 0); bow(hx + .02, hy - .04, -.12, -.12, .12, -.17, sx, sy - .06, .15, .17, 0, .1, .7, 0)
   // neck and head
   const px = mix(.80, .74, lift), py = mix(.34, .50, lift) + rock, nod = -.62 - .25 * (1 - lift) + rock, mx = px + Math.cos(nod) * .33, my = py + Math.sin(nod) * .33
-  bow(sx + .02, sy + .04, sx + .12, sy + .20, px - .18, py - .06, px - .01, py - .02, .185, .072, 0, .6, 1.15, 0); limb(px, py - .015, mix(px, mx, .45), mix(py, my, .45) - .012, .078, .062, 1.0, 1.3); limb(mix(px, mx, .35), mix(py, my, .35), mx, my, .062, .038, 1.15, 1.45)
+  bow(sx + .02, sy + .04, sx + .12, sy + .20, px - .18, py - .06, px - .01, py - .02, .185, .072, 0, .6, 1.15, 0); limb(px, py - .015, mix(px, mx, .45), mix(py, my, .45) - .012, .086, .070, 1.0, 1.3); limb(mix(px, mx, .35), mix(py, my, .35), mx, my, .066, .043, 1.15, 1.45)
   for (let i = 0; i < 2; i++) bow(px - .03 + i * .045, py + .05, px - .05 + i * .045, py + .10, px - .03 + i * .05, py + .14, px + i * .05, py + .18, .026, .02, 1, 1.3, 1.5, 0)
   hind(run, 0, .7); fore(run, 0, .8)
   // where the brush ran dry: paper and sun shine through
@@ -28,6 +28,6 @@ export function horse(pen, x, y, size, lean, turns, wind, lift) {
   // mane and tail: long loose hairs of ink
   for (let i = 0; i < 15; i++) { const k = i / 14, cx = mix(px - .02, sx - .02, k), cy = mix(py + .06, sy + .20, k) + .05 * Math.sin(k * 3.1), L = (.30 + .30 * Math.sin(i * 2.4) ** 2), w = Math.sin(wind * 1.5 - i * .5), z = Math.sin(wind * 2.1 - i * .7 - 1.3)
     bow(cx, cy, cx - L * .3, cy + .10 + .03 * w, cx - L * .7, cy + .08 + .08 * w, cx - L, cy + .02 + .15 * z, .050, .028, 1, 1.2 + k * .5, 1.9 + k * .6, .5) }
-  for (let i = 0; i < 12; i++) { const k = i / 11 - .5, L = .56 + .24 * Math.sin(i * 1.9) ** 2, w = Math.sin(wind * 1.25 - i * .28), z = Math.sin(wind * 1.7 - i * .35 - 1.6)
-    bow(hx - .16, hy + .12 + k * .05, hx - .16 - L * .30, hy + .34 + k * .16 + .03 * w, hx - .16 - L * .72, hy + .26 + k * .36 + .12 * w, hx - .16 - L, hy - .02 + k * .62 + .20 * z, .062, .040, 1, 1.0 + .05 * i, 2.0 + .06 * i, .5) }
+  for (let i = 0; i < 12; i++) { const k = i / 11 - .5, L = .50 + .36 * Math.sin(i * 1.9 + .6) ** 2, w = Math.sin(wind * 1.25 - i * .28), z = Math.sin(wind * 1.7 - i * .35 - 1.6)
+    bow(hx - .15, hy + .11 + k * .07, hx - .16 - L * .30, hy + .36 + k * .22 + .04 * w, hx - .16 - L * .74, hy + .30 + k * .55 + .13 * w, hx - .16 - L, hy + .02 + k * 1.0 + .22 * z, .050, .034, 1, 1.0 + .05 * i, 2.0 + .06 * i, .5) }
 }
