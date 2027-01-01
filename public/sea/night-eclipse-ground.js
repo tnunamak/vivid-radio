@@ -37,7 +37,7 @@ void main(){
  vec3 col=mix(vec3(.0035,.0045,.012),air*vec3(.80,.74,.92),.10+.72*graze);
  // the light itself: the closing sun, then the crown with its dark heart
  float rad=R*mix(.61,1.17,uApproach);
- vec2 q=vec2(r.x,dot(r,vec3(0.,.98646,.164))); q.y*=.62;
+ vec3 side=normalize(cross(SUN,vec3(0.,1.,0.))); vec2 q=vec2(dot(r,side),dot(r,cross(side,SUN))); q.y*=.62;
  float l=length(q)/rad, a=atan(q.y,q.x+1e-6), o=max(0.,l-1.);
  float open=1.-smoothstep(.0,1.,uCover);
  float sun=exp(-l*l*.80)*(.05+.95*open)*(1.-uTotal);
@@ -56,9 +56,9 @@ void main(){
  float lean=clamp(dot(N,normalize(vec3(0.,.30,-1.)))-.18,0.,1.);
  col+=mix(vec3(.16,.105,.085)*open,vec3(.150,.150,.185),uTotal)*lean*lean*1.5;
  // silver on the crests near us, so that the front of the plain is never empty in the dark
- col+=vec3(.040,.040,.062)*uTotal*near*smoothstep(.25,.95,h*.9+.35);
+ col+=mix(vec3(.012,.012,.030)*drain,vec3(.040,.040,.062),uTotal)*near*smoothstep(.25,.95,h*.9+.35);
  // the shadow comes over the plain from the far side, and the haze takes the edge off the world
- col*=mix(.60,1.,smoothstep(-30.,60.,p.y-mix(-900.,90.,uApproach))*(1.-uTotal)+uTotal);
+ col*=mix(.74,1.,smoothstep(-30.,60.,p.y-mix(-900.,90.,uShadow))*(1.-uTotal)+uTotal);
  vec3 haze=mix(vec3(.245,.190,.172),vec3(.135,.060,.062),drain);
  col=mix(col,haze,1.-exp(-pow(dist*.00165,1.5)));
  gl_FragColor=vec4(col,1.);
@@ -110,7 +110,7 @@ export function createGround({THREE,scene,u,sky,detail=.7,random}){
  // a loose line that begins at the right, bends, and ends under the sun
  const N=11,pos=[],home=[],kind=[],kx=[]
  const quad=[[-1,-1],[1,-1],[1,1],[-1,1]]
- for(let i=0;i<N;i++){const s=i/(N-1),z=-34-Math.pow(s,1.7)*330,x=12.5*Math.pow(1-s,1.1)+Math.sin(s*7)*3.2*(1+s*2)+(random()-.5)*2,y=2.0+random()*1.2,size=1.25+random()*.7+s*1.1
+ for(let i=0;i<N;i++){const s=i/(N-1),z=-34-Math.pow(s,1.7)*330,x=12.5*Math.pow(1-s,1.1)+Math.sin(s*7)*3.2*(1+s*2)-s*24+(random()-.5)*2,y=2.0+random()*1.2,size=1.25+random()*.7+s*1.1
   for(const sign of [-1,1]){const b=pos.length/3;for(const q of quad){pos.push(q[0],q[1],0);home.push(x,y,z,i+random()*.01);kind.push(sign,size)}kx.push(b,b+1,b+2,b,b+2,b+3)}}
  const kg=new THREE.BufferGeometry();kg.setAttribute("position",new THREE.Float32BufferAttribute(pos,3));kg.setAttribute("aHome",new THREE.Float32BufferAttribute(home,4));kg.setAttribute("aKind",new THREE.Float32BufferAttribute(kind,2));kg.setIndex(kx)
  const km=new THREE.ShaderMaterial({uniforms:u,vertexShader:FOLD+KIN_V,fragmentShader:KIN_F,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,side:THREE.DoubleSide,toneMapped:false})
@@ -122,7 +122,7 @@ export function createGround({THREE,scene,u,sky,detail=.7,random}){
    u.uSwell.value+=(Math.max(low*.5,total)-u.uSwell.value)*(1-Math.exp(-dt*.5))
    if(full>.12||u.uFront.value>-699)u.uFront.value+=dt*(u.uFront.value<-120?95:20)
    if(u.uFront.value>130&&full<.05)u.uFront.value=-700
-   const at=u.uFront.value;u.uLift.value=at>130?0:5.2*Math.min(1,Math.max(0,(at+690)/260))*Math.min(1,Math.max(0,(130-at)/60))
+   const at=u.uFront.value;u.uLift.value=at>130?0:3.1*Math.min(1,Math.max(0,(at+690)/260))*Math.min(1,Math.max(0,(130-at)/60))
    u.uKin.value+=(full-u.uKin.value)*(1-Math.exp(-dt*.22));u.uGlow.value+=(total-u.uGlow.value)*(1-Math.exp(-dt*.6))
   },
   height:(x,z)=>foldAt(x,z,u.uF.value,u.uSwell.value,u.uFront.value,u.uLift.value),
