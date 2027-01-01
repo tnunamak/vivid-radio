@@ -19,7 +19,7 @@ export function* create({THREE, random, width, height, kept = []}) {
   const by = V3(.13, .3, 18), her = createHer(THREE, {by, reach: 9}); Object.assign(u, her.u)
   const room = add(quad, R.ROOM_VERT, R.ROOM_FRAG, 0); add(quad, R.WHO_VERT, R.WHO_FRAG, .5, true, {uPart: {value: 2}}); yield "room"
   const list = yield* plot(random), rain = function* (some, n, order) { const g = yield* threads(THREE, list.filter(some), n); add(g, RAIN_VERT, RAIN_FRAG, order); yield "rain" }
-  yield* rain(t => t.fall[3] > 0, 24, 1); const bell = add(quad, R.WHO_VERT, R.WHO_FRAG, 2, true, {uPart: {value: 0}}); yield* rain(t => t.fall[3] < 0, 30, 3); add(quad, R.WHO_VERT, R.WHO_FRAG, 4, true, {uPart: {value: 1}})
+  yield* rain(t => t.fall[3] > 0, 24, 1); const bell = add(quad, R.WHO_VERT, R.WHO_FRAG, 2, true, {uPart: {value: 0}}); yield* rain(t => t.fall[3] < 0, 30, 3); add(quad, R.WHO_VERT, R.WHO_FRAG, 4, true, {uPart: {value: 1}}); const rose = add(quad, R.WHO_VERT, R.WHO_FRAG, 2.5, true, {uPart: {value: 3}})
 
   const p = V3(), way = V3(), song = createClock(); let lampSize = 7, gold = .3, since = -1, home = 0, was = 0, walk = 0, low = 0, level = 0, wave = 99, wasKick = 0, rise = 0, fov = 46, deep = 42
   const lens = () => { eye.fov = fov; eye.updateProjectionMatrix(); eye.projectionMatrix.elements[9] = -rise; eye.projectionMatrixInverse.copy(eye.projectionMatrix).invert(); eye.updateMatrixWorld()
@@ -28,10 +28,10 @@ export function* create({THREE, random, width, height, kept = []}) {
   // The gate is the mouth of the nave, between the first pillars. From outside only the threads and the lamp are there; the room, its sky and floor, grows with `open`, and the walker is only seen from inside.
   const wide = () => 1 + .8 * ease(.7, 1.6, width / Math.max(1, height)), site = {gate: [0, 3.5, HALL.NEAR], box: [-15, -1, -48, 15, 46, 18], stay: false,
     see(e, own, open, she) {
-      const m = e.projectionMatrix.elements, f = m[5]; e.updateMatrixWorld(); u.uOwn.value = own; u.uRoom.value = open; room.visible = open > 0; u.uEye.value.copy(e.position)
+      const m = e.projectionMatrix.elements, f = m[5]; e.updateMatrixWorld(); u.uOwn.value = own; u.uRoom.value = open; room.visible = open > 0; rose.visible = own < 1 && u.uOpen.value < .25; u.uEye.value.copy(e.position)
       if (she) { const c = u.uHerAt.value; c.set(mix(she.x, her.at.x, own), mix(she.y, her.at.y, own), mix(she.z, her.at.z, own), mix(1.15, her.radius, own)); u.uHerLight.value.w = 1 / (c.w * mix(5, her.reach, own)) ** 2 }
       else { u.uHerAt.value.set(her.at.x, her.at.y, her.at.z, her.radius * her.here); u.uHerLight.value.w = 1 / (her.radius * her.reach) ** 2 }
-      u.uBack.value.multiplyMatrices(e.matrixWorld, e.projectionMatrixInverse); u.uLampWide.value = mix(Math.max(lampSize, 15), lampSize, own); u.uGoldK.value = mix(Math.max(gold, .8), gold, own)
+      u.uBack.value.multiplyMatrices(e.matrixWorld, e.projectionMatrixInverse); u.uLampWide.value = mix(Math.max(lampSize, 22), lampSize, own); u.uGoldK.value = mix(Math.max(gold, .8), gold, own)
       e.getWorldDirection(way); u.uPixel.value = 2 / f / Math.max(1, height); u.uAspect.value = e.aspect; u.uHorizon.value = -m[9] - Math.tan(Math.asin(Math.max(-1, Math.min(1, way.y)))) * f; u.uZoom.value = 2.36 / f } }
   return {scene, eye, place: site,
     step({dt, age, music: m, her: h}) {
@@ -52,13 +52,13 @@ export function* create({THREE, random, width, height, kept = []}) {
       const late = since > 0 ? ease(2, 15, since) * stay : 0
       if (since >= 0) deep += dt * (1.5 + 9 * (m.hitSwell ?? 0)); else deep = 42; u.uDeep.value = deep; u.uHigh.value = mix(.55, 1, soft(.1, .95, k)) * (1 + .05 * late)
       // the eye: low behind the walker; then under the vaults; then slowly back and out through the door, in a shallow arc, until the spires are in the picture
-      const out = since < 0 ? 0 : ease(2.2, 21, since) * stay, arc = Math.sin(Math.max(0, since - 2.2) * .16) * out, turn = .30 * arc, high = mix(mix(.95, 1.7, k), 6.4, out)
-      fov = mix(46 - 4 * broad, 76 - 10 * broad, k); rise = mix(mix(.16, .42 + .06 * broad, k), -.02, out); p.set(mix(.10 * Math.sin(age * .1), .5 * Math.sin(age * .07), k), high, mix(z + mix(14.5 - 3.5 * broad - gather, 21 - 4 * broad, k), HALL.NEAR + 53 + 6 * broad, out))
+      const out = since < 0 ? 0 : ease(1.9, 15.5, since) * stay, arc = Math.sin(Math.max(0, since - 2.2) * .16) * out, turn = .20 * arc, high = mix(mix(.95, 1.7, k), 6.4, out)
+      fov = mix(46 - 4 * broad, 76 - 10 * broad, k); rise = mix(mix(.16, .42 + .06 * broad, k), -.02, out); p.set(mix(.10 * Math.sin(age * .1), .5 * Math.sin(age * .07), k), high, mix(z + mix(14.5 - 3.5 * broad - gather, 21 - 4 * broad, k), HALL.NEAR + 50 + 6 * broad, out))
       { const c = HALL.NEAR - 8, d = p.z - c; p.x += Math.sin(turn) * d; p.z = c + Math.cos(turn) * d }
       eye.position.copy(p); eye.aspect = aspect; eye.rotation.set(mix(mix(0, .24, k), .03, out), turn, .012 * Math.sin(age * .07), "YXZ"); lens()
       // she keeps over the wet stone: as far before us as her line of sight is still high enough over it
       { const f = eye.projectionMatrix.elements[5], slope = Math.max(.05, (u.uHorizon.value + .38) / f), d = Math.min(9, (high - mix(.42, 2.6, out)) / slope); by.set(p.x - Math.sin(turn) * d, high - slope * d, p.z - Math.cos(turn) * d) }
-      u.uEye.value.copy(p); her.step(h, eye, dt); room.visible = true
+      u.uEye.value.copy(p); her.step(h, eye, dt); room.visible = true; rose.visible = false
       { const b = wide(), up = since < 0 ? 46 : 47; site.box[0] = -15 * b; site.box[3] = 15 * b; site.box[4] = up }
       u.uOwn.value = u.uRoom.value = 1
     },

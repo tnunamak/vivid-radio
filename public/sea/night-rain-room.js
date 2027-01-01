@@ -26,10 +26,10 @@ void main(){ vec2 p=vec2(v.x*uAspect,v.y-uHorizon)*uZoom; float air=step(0.,vRay
     float ring=(rings(P.xz*.9,uTime)+.7*rings(P.xz*2.1+5.,uTime*1.2))*exp(-d/10.); c+=ring*(mine*.16+vec3(.035,.052,.10)+vec3(.30,.15,.05)*uOpen*.35); }
   gl_FragColor=vec4(c*a,a); }`
 
-// Three small pictures that turn to us, with one shader. uPart 2: the gold lamp. uPart 0: the dry air under the lifted hand, a little darker than the rain behind it.
+// Four small pictures with one shader; the first three turn to us. uPart 2: the gold lamp. 3: the rose of light over the door, which is only there from outside. uPart 0: the dry air under the lifted hand, a little darker than the rain behind it.
 // 1: somebody in a long coat, seen from behind. uArms 0: one hand lifted .. 1: both arms open
-export const WHO_VERT = /* glsl */`uniform vec3 uWho,uLampAt; uniform float uTall,uPart,uBell,uBellTall,uLampWide; varying vec2 v; void main(){ v=position.xy*mix(1.15,1.,min(uPart,1.)); if(uPart>1.5){ vec4 l=viewMatrix*vec4(uLampAt,1.); l.xy+=position.xy*uLampWide; gl_Position=projectionMatrix*l; return; } vec4 q=viewMatrix*vec4(uWho,1.); q.xy+=mix(vec2(v.x*uBell,(v.y+1.)*.5*uBellTall),vec2(v.x,v.y+1.)*uTall*.72,uPart); gl_Position=projectionMatrix*q; }`
-export const WHO_FRAG = NOISE + HER + /* glsl */`uniform float uPart,uArms,uStride,uOpen,uOwn,uWalk,uGoldK; uniform vec3 uWho; varying vec2 v;
+export const WHO_VERT = /* glsl */`uniform vec3 uWho,uLampAt; uniform float uTall,uPart,uBell,uBellTall,uLampWide; varying vec2 v; void main(){ v=position.xy*mix(1.15,1.,min(uPart,1.)); if(uPart>2.5){ gl_Position=projectionMatrix*viewMatrix*vec4(position.x*4.,17.4+position.y*4.,15.3,1.); return; } if(uPart>1.5){ vec4 l=viewMatrix*vec4(uLampAt,1.); l.xy+=position.xy*uLampWide; gl_Position=projectionMatrix*l; return; } vec4 q=viewMatrix*vec4(uWho,1.); q.xy+=mix(vec2(v.x*uBell,(v.y+1.)*.5*uBellTall),vec2(v.x,v.y+1.)*uTall*.72,uPart); gl_Position=projectionMatrix*q; }`
+export const WHO_FRAG = NOISE + HER + /* glsl */`uniform float uPart,uArms,uStride,uOpen,uOwn,uWalk,uGoldK,uLampWide; uniform vec3 uWho; varying vec2 v;
 float seg(vec2 p,vec2 a,vec2 b,float r,float R){vec2 d=b-a;float h=sat(dot(p-a,d)/dot(d,d));return length(p-a-d*h)-mix(r,R,h);}
 float smin(float a,float b,float k){float h=sat(.5+.5*(b-a)/k);return mix(b,a,h)-k*h*(1.-h);}
 float body(vec2 p){ float w=sin(uStride)*uWalk,sway=.03*sin(uStride*.5)*uWalk; vec2 hip=vec2(0.,-.28);
@@ -38,7 +38,10 @@ float body(vec2 p){ float w=sin(uStride)*uWalk,sway=.03*sin(uStride*.5)*uWalk; v
   d=min(d,seg(p,vec2(-.075,-.7),vec2(-.085,-.93+.05*max(w,0.)),.05,.045)); d=min(d,seg(p,vec2(.075,-.7),vec2(.085,-.93+.05*max(-w,0.)),.05,.045));
   vec2 e1=mix(vec2(.24,.36),vec2(.33,.27),uArms),h1=mix(vec2(.25,.68),vec2(.62,.47),uArms),e2=mix(vec2(-.19,-.04),vec2(-.33,.27),uArms),h2=mix(vec2(-.21,-.27),vec2(-.62,.47),uArms);
   d=smin(d,min(seg(p,vec2(.11,.20),e1,.062,.055),seg(p,e1,h1,.055,.030)),.03); d=smin(d,min(seg(p,vec2(-.11,.20),e2,.062,.055),seg(p,e2,h2,.055,.030)),.03); return d; }
-void main(){ vec2 p=v; if(uPart>1.5){ float r=length(p),la=(1.-ss(.6,1.,r))*uGoldK; gl_FragColor=vec4(vec3(1.,.60,.24)*la*(exp(-r*r*900.)*5.+exp(-r*r*60.)*.55+exp(-r*5.)*.22),0.); return; }
+void main(){ vec2 p=v; if(uPart>2.5){ float r=length(p),t=atan(p.y,p.x),e=fwidth(r)+.012,leaf=abs(sin(t*6.)),in_=abs(sin(t*3.)); // twelve outer lights, six inner ones, and lead between them
+    float glass=ss(.20,.20+e*2.,leaf*r)*ss(.52,.52+e,r)*(1.-ss(.80+.07*leaf,.80+.07*leaf+e,r))+ss(.10,.10+e*2.,in_*r)*ss(.17,.17+e,r)*(1.-ss(.43,.43+e,r))+(1.-ss(.11,.11+e,r)),rim=exp(-sq((r-.94)/.035)),fall_=.50+.50*sq(sin(p.x*58.+sin(p.x*23.)*2.))*(.7+.3*sin(p.y*9.+p.x*40.)),pane=mod(floor(t*(r<.47?.9549:1.90986)+(r<.47?.5:0.)),3.),there=(1.-uOwn)*(1.-ss(0.,.25,uOpen));
+    gl_FragColor=vec4((mix(vec3(1.,.50,.15),pane<.5?vec3(.95,.20,.16):vec3(.42,.42,1.),step(pane,1.5)*.62*ss(.15,.2,r))*glass*(.62-.25*r)+vec3(1.,.55,.20)*rim*.40+vec3(1.,.45,.13)*.10*exp(-r*r*2.5)*(1.-ss(.8,1.,r)))*fall_*1.3,.62*(1.-ss(.90,.99,r)))*there; return; }
+  if(uPart>1.5){ float r=length(p),la=(1.-ss(.6,1.,r))*uGoldK; gl_FragColor=vec4(vec3(1.,.60,.24)*la*(exp(-r*r*900.)*5.+exp(-r*r*60.)*.55+exp(-r*5.)*.22),(1.-uOwn)*(1.-uOpen)*.92*(1.-ss(.25,.95,r))*ss(-.3,1.2,p.y*uLampWide+4.5)); return; } // from outside it has the dark of the nave round it
   if(uPart<.5){ float y=(p.y+1.)*.5,r=sqrt(p.x*p.x+y*y*step(0.,y)),foot=ss(-.05,.25,y),gone=1.-ss(0.,.12,uOpen),edge=exp(-sq((r-.97)/.035))*.35*ss(.2,1.,y),inside=(1.-ss(.90,1.,r))*foot*.72*gone; vec2 g=vec2(p.x,y-.34);
     gl_FragColor=vec4(((vec3(.004,.008,.022)+vec3(.060,.096,.180)*exp(-dot(g,g)*3.2))*inside+vec3(.034,.049,.09)*edge*foot*gone)*uOwn,inside*uOwn); return; }
   float d=body(p),e=max(fwidth(p.y),.006),a=1.-ss(-e,e,d),l=d-.045*dFdx(d)/max(dFdx(p.x),1e-5)+.035*dFdy(d)/max(abs(dFdy(p.y)),1e-5)*sign(dFdy(p.y)+1e-9); float rim=sq(sat((l-d)*18.))*ss(-.05,0.,d),fold=.5+.5*sin(p.x*34.+p.y*3.); 

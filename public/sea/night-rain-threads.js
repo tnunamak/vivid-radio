@@ -42,7 +42,7 @@ void main(){ float u=position.y,d; vec3 n,t;
   float late=.34*(1.-u)+.26*sat(abs(stand.y-uWho.z)/90.)+.14*fract(fall.z*7.),x=sat(uOpen*1.74-late),k=x*x*(3.-2.*x); float e=sat(u/.4),drop=abs(t.y)+18.*(1.-e*e*(3.-2.*e))*6.*e*(1.-e)/.4+.01; c.y*=uHigh; t.y*=uHigh; c.x*=uBroad; t.x*=uBroad;
   vec3 p=mix(a,c,k); d=mix(39.-y,d,k); n=mix(na,n,k); vec3 T=mix(ta*drop,t,k)+vec3(c.x-a.x,0.,c.z-a.z)*6.*x*(1.-x)*.34; T/=max(length(T),1e-4);
   vec3 v=uEye-p; float far=length(v); v/=max(far,.01); vec3 side=cross(T,v); side/=max(length(side),.05);
-  float web=step(.5,more.x)*(1.-step(2.5,more.x)),wide=mix(abs(fall.w),mix(.10,.30,more.w)*mix(.50,1.05,k),web);
+  float web=step(.5,more.x)*(1.-step(2.5,more.x)),wide=mix(abs(fall.w),mix(.10,.30,more.w)*mix(.50,1.05,k)+.75*out_*(1.-k),web)+spire*out_*(1.-k)*.10; // from outside the webs are broad sheets of rain, so that the church has a body and the sea does not shine through it
   float tip=mix(1.,ss(0.,.30,u),out_*(1.-k)); float blur=uFocus*abs(1./max(far,.6)-1./13.)*far*.055*(1.-step(13.,far)),w=max(wide+blur,uPixel*far*mix(.62,1.05,web)); vPower=more.w*mix(wide/w,min(1.,wide/w*mix(1.,2.,ss(25.,90.,far))),out_)*seen*mix(1.,ss(0.,.42,u),step(.72,abs(cos(stand.w)))*step(stand.y,uEye.z)*k)*(fall.w<0.?mix((1.-ss(.6*ROOM,ROOM,abs(beside)))*(1.-.85*ss(.45*ROOM,ROOM,abs(fall.x))),1.,k):1.); vWide=w/(uPixel*far); w*=.15+.85*tip; vPower*=ss(0.,.5,tip); // from outside each thread begins as a point, and not with a cut
   vX=position.x; vD=d; vK=k; vOwn=fall.z; vKind=web; vShaft=ss(.50,.64,u)*(1.-step(1.5,more.x)); vFar=far; vN=n; vP=p; vY=u; gl_Position=projectionMatrix*viewMatrix*vec4(p+side*position.x*w,1.); }`
 
@@ -51,7 +51,7 @@ uniform float uBroad,uDeep,uFall,uLit,uWave,uWaveGlow,uChoir,uTime,uMoon,uGoldK,
 varying float vShaft,vX,vD,vK,vOwn,vKind,vPower,vFar,vY,vWide; varying vec3 vN,vP;
 void main(){ float x=vX; float one=exp(-x*x*3.5)-.03;
   // a web carries several fine threads side by side
-  float c=(x+vOwn*7.)*3.,show=1.-ss(.3,.9,fwidth(c)),cell=floor(c),h=fract(cell*.381966+vOwn*53.7),f=fract(c)-.5,fine=mix(.42,exp(-f*f*40.)*(.5+h),show)*(1.-ss(.75,1.,abs(x)));
+  float c=(x+vOwn*7.)*(3.+5.*(1.-uOwn)*(1.-vK)),show=1.-ss(.3,.9,fwidth(c)),cell=floor(c),h=fract(cell*.381966+vOwn*53.7),f=fract(c)-.5,fine=mix(.42,exp(-f*f*40.)*(.5+h),show)*(1.-ss(.75,1.,abs(x)));
   float line=mix(one,fine,vKind),own=mix(vOwn,fract(h*7.31),vKind*show);
   // drops: long soft streaks that run down it
   float run=vD*mix(.085,.095,vK)-uFall*(.75+.5*own)+own*37.,a=fract(run),drop=ss(0.,.75,a)*(1.-ss(.88,1.,a)),b=fract(run*2.7+own*11.); drop=mix(.45,drop*1.1+.16*ss(.2,.8,b)*(1.-ss(.85,1.,b)),1.-ss(40.,110.,vFar));
@@ -64,14 +64,12 @@ void main(){ float x=vX; float one=exp(-x*x*3.5)-.03;
   // the small gold light at the end of the hall
   vec3 g=uLampAt-vP; float gd=length(g); col+=vec3(1.,.58,.22)*line*vPower*near*uGoldK*mix(1.,.42,vShaft)*mix(.35+.65*drop,.15+.95*drop*drop,vK)*(.22+.78*sat(dot(vN,g/max(gd,.1))*.5+.5))/(1.+sq(gd/mix(5.,15.,max(vK,1.-uOwn))));
   // the door: inside a pointed arch the rain is thin, a fine curtain at the front and nothing behind it, so that one sees through to the lamp; and the gold lies on the threads round it
-  float out_=(1.-uOwn)*(1.-vK),dx=abs(vP.x)/uBroad/4.7,arch=10.8*(1.-pow(max(dx,1e-3),1.7)),in_=(1.-ss(.90,1.04,dx))*(1.-ss(arch-.3,arch+1.5,vP.y)),front=ss(10.5,13.,vP.z),edge=length(vec2(max(dx-1.,0.)*4.7,max(vP.y-max(arch,0.),0.)));
-  col*=1.-out_*in_*mix(.97,.45,front); col+=vec3(1.,.50,.16)*line*vPower*near*out_*(1.-in_)*(.35+.65*drop)*(1.5*exp(-edge*1.3)+.30*exp(-edge*.28))*mix(.35,1.,front);
-  // a rose of light over the door
-  { vec2 q=vec2(vP.x/uBroad,vP.y-17.2); float r=length(q),petal=.5+.5*cos(atan(q.y,q.x)*12.); col+=vec3(1.,.55,.20)*line*vPower*near*out_*front*(1.7*exp(-sq((r-3.3)/.40))+.9*exp(-sq((r-2.1)/.70))*petal*petal+1.4*exp(-r*r*3.)+.20*exp(-r*.5)); }
+  float out_=(1.-uOwn)*(1.-vK),dx=abs(vP.x)/uBroad/4.7,arch=10.8*(1.-pow(max(dx,1e-3),1.7)),in_=ss(-37.,-31.,vP.z)*(1.-ss(.90,1.04,dx))*(1.-ss(arch-.3,arch+1.5,vP.y)),front=ss(10.5,13.,vP.z),edge=length(vec2(max(dx-1.,0.)*4.7,max(vP.y-max(arch,0.),0.))),cut=1.-out_*in_*mix(.97,mix(.45,.97,vKind),front),sheet=vKind*out_*(1.-x*x);
+  col+=vec3(.0062,.0105,.028)*sheet*vPower*near*(.35+.9*drop)*(1.+.9*ss(3.,26.,vP.y)); col*=cut; col+=vec3(1.,.50,.16)*line*vPower*near*out_*(1.-in_)*(.35+.65*drop)*(1.5*exp(-edge*1.3)+.22*exp(-edge*.28))*mix(.60,1.,front)*(1.-.45*vKind);
   // the low notes: a wave of brighter drops comes down from the crown
   col+=vec3(.75,.88,1.)*line*vPower*near*mist*uWaveGlow*vK*(exp(-sq((vD-uWave)/2.2))*(.4+drop));
-  float foot=ss(0.,mix(1.1,.5,ss(5.,16.,vFar))+2.4*out_,vP.y)*mix(.35+.65*ss(3.,11.,vFar),1.,vK); col*=foot;
-  col+=silver*her(vP,normalize(uEye-vP))*line*vPower*near*mist*foot; col*=mix(mix(1.25,1.9,vK),1.,uOwn); gl_FragColor=vec4(col,line*vPower*near*foot*.5*mist*(1.-out_*in_*mix(.97,.45,front))); }`
+  float foot=ss(0.,mix(1.1,.5,ss(5.,16.,vFar))+2.4*out_+14.*(1.-uOwn)*vK,vP.y)*mix(.35+.65*ss(3.,11.,vFar),1.,vK); foot=mix(foot,foot*foot*foot,(1.-uOwn)*vK); col*=foot;
+  col+=silver*mix(.55,1.,uOwn)*her(vP,normalize(uEye-vP))*line*vPower*near*mist*foot; col*=mix(mix(1.25,1.15,vK),1.,uOwn); float solid=min(1.,(line*.5+out_*line*.3+.42*sheet)*vPower*near*foot*mist*cut); if(solid+col.r+col.g+col.b<.0012) discard; /* a hundred layers of nearly nothing would still darken what is behind them */ gl_FragColor=vec4(col,solid); }`
 
 /** Strips, one for each thread: `n` pieces along, and three lists of four numbers for each. They are given from far to near. */
 export function* threads(THREE, list, n = 16) {
@@ -95,7 +93,7 @@ export function* plot(random) {
   for (let b = BAYS; b >= 0; b--) { if (b === 1) { spires(); yield "spires" } const z = NEAR - b * B, far = b / BAYS
     for (const s of [-1, 1]) {
       const x = s * W, head = f => Math.atan2(-s * Math.cos(f), Math.sin(f)) // f 0 over the nave, a quarter turn along the wall
-      const put = (f, kind, r, q, power, fat) => { const at = b === 0 && kind === 0 ? [s * 6.5 * random(), z - 1 - 1.3 * random()] /* the front, with the door and the rose over it */ : kind === 0 && far < .7 && random() < .42 ? null : [s * random() * 2.1 * W * (random() < .25 ? 1.9 : 1), z + (random() - .5) * B]; list.push({fall: at ? [...at, random(), fat] : [(random() * 2 - 1) * 2.3, random() * 40, random(), -fat * .8], stand: [x, z, reach(f), head(f)], more: [kind, r, q, power]}) }
+      const put = (f, kind, r, q, power, fat) => { const at = b === 0 && kind === 0 ? [s * 6.5 * random(), z - 1 - 1.3 * random()] /* the front, with the door and the rose over it */ : kind === 0 && far < .7 && random() < .42 ? null : [s * random() * 2.1 * W * (random() < .25 ? 1.9 : 1), b === 0 ? z - 1 - random() * B / 2 : z + (random() - .5) * B]; list.push({fall: at ? [...at, random(), fat] : [(random() * 2 - 1) * 2.3, random() * 40, random(), -fat * .8], stand: [x, z, reach(f), head(f)], more: [kind, r, q, power]}) }
       const last = b === BAYS, distant = far > .55, n = distant ? 6 : 11, more = distant ? 1.45 : 1.08
       for (const f of [0, diagonal, -diagonal, Math.PI / 2, -Math.PI / 2]) { const strong = f === 0 ? 1.25 : 1; if (last && f < 0) continue; for (let i = 0; i < n * strong; i++) { const a = random() * 2 - 1; put(f + a * .075, 0, .52 + .09 * random(), 0, (.3 + .8 * random() ** 2) * (f === 0 ? 1.15 : .9) * more, .011 + .020 * random() ** 3) } }
       for (let i = 0, N = distant ? 16 : 27; i < N; i++) { const f = (i + random()) / N * Math.PI - Math.PI / 2; if (!last || f > 0) put(f, 1, .50, 0, .46 + .30 * random(), .02) }
