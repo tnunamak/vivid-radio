@@ -32,7 +32,7 @@ export const lime = {
     sail: (out, seg) => { const [n, m] = weave(seg); out.sheet(n, Math.max(1, m >> 2), (u, w) => { const chord = .15 * (1 - u) ** .75 + .008, arch = Math.sin(u * 2.15), lean = -.35 - 1.1 * u
       return [.26 - 1.12 * u - (w - .5) * chord * Math.cos(lean) * 1.2, .05 + .36 * arch + (w - .5) * chord * Math.sin(lean) * .9, .05 * Math.sin(u * 4), .24 + 1.12 * u, w * 2 - 1, Math.max(u ** 3, w ** 3), w * 3] }, 5) }},
   skin: `
-vec3 skin(float s,float v,float seed,inout float shine){ vec3 a=mix(vec3(.42,.3,.98),vec3(.2,.07,.7),smoothstep(-.5,.7,v)); a=mix(a,vec3(.7,.95,1.1),exp(-pow((s-.3)/.13,2.))*.75); shine*=.8; return a; }
+vec3 skin(float s,float v,float seed,inout float shine){ vec3 a=mix(vec3(.42,.3,.98),vec3(.2,.07,.7),smoothstep(-.5,.7,v)); a=mix(a,vec3(.7,.95,1.1),exp(-pow(abs((s-.3)/.13),2.))*.75); shine*=.8; return a; }
 vec3 finskin(float part,float s,float u,float edge,float seed){ return mix(vec3(.4,.26,1.),vec3(.55,.9,1.),edge*.9); }
 vec3 eyeskin(float seed){return vec3(.95,.9,.3);}`,
   gait: [.05, .8, .12, .03], fold: 0, plain: true, scales: 50, silver: .42,

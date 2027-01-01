@@ -221,7 +221,7 @@ vec3 trace(vec3 o,vec3 rd,out float T){
   float px=t*.0013; vec3 moon=normalize(vec3(-.5,.75,.35)),L=-q; float dl=length(L); L/=dl;
   float bark=fbm(vec3(ang*5.*a.z,q.y*.55,h*30.)),hair=ns(vec3(ang*34.*a.z,q.y*1.3,h*9.)),moss=smoothstep(.45,.7,fbm(q*.45+h*3.));
   vec3 skin=mix(uDark*4.+uMid*.35,mix(uMid*1.2,uLit*.42,moss),bark*.9)*(.55+.75*hair);
-  float high=smoothstep(-26.,14.,q.y),key=max(dot(N,moon)*.75+.25,0.),town=exp(-pow((q.y-ty)/3.4,2.))*step(uTowns,h);
+  float high=smoothstep(-26.,14.,q.y),key=max(dot(N,moon)*.75+.25,0.),town=exp(-pow(abs((q.y-ty)/3.4),2.))*step(uTowns,h);
   c=skin*(key*(.25+1.0*high)*ao+.06)+uLit*f*.30*high*ao;
   c+=skin*uLamp*(.55+.45*max(dot(N,L),0.))*max(dot(N,L)+.25,0.)*60./(18.+dl*dl)*ao;                // the lamp lights what stands round it
   c+=skin*uLamp*town*.55*(.4+.6*max(-N.y,0.))*ao;                                                  // and each town its own trunk
@@ -250,7 +250,7 @@ float cloud(vec3 n,int fine){
   vec3 u=normalize(cross(uAxis,vec3(.31,.2,.9))),w=cross(uAxis,u); float arm=.5+.5*cos(atan(dot(m,w),dot(m,u))*3.);
   float x=max(f+reach*(.10+.20*arm)-mix(.43,.33,reach),0.)/.5,h=x*x*1.5/(.45+x*x+.25*x); // never quite flat on top: a level top shows as a painted patch
   h+=reach*.45*arm*f*f*1.6; float r=rho/.26;
-  return h+1.25*exp(-pow((r-1.35)/.36,2.))*(.35+1.1*f);
+  return h+1.25*exp(-pow(abs((r-1.35)/.36),2.))*(.35+1.1*f);
 }
 float well(vec3 n){float ax=dot(n,uAxis); return ax>0.?smoothstep(.33,.17,length(n-uAxis*ax)):0.;}
 float over=0.; // the height of the cloud where map() last looked

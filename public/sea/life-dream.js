@@ -97,7 +97,7 @@ export const dreams = {
       float side=mod(k,2.)<.5?1.:-1.;
       if(part>1.5){ float w=.040*pow(max(sin(PI*pow(v,.6)),0.),.8)+.002; return vec3(.32+.22*sin(v*1.5)+(u-.5)*w,.02+.16*v*v+heave+.02*v*sin(ph-1.),side*(.02+.20*v)+(u-.5)*w*side*2.); }
       float hind=k<1.5?0.:1.,late=ph-hind*.7-v*.55,fold=clamp(drive*.5-1.,0.,1.),still=1.-.85*fold,a=mix(mix(mix(1.02,-.20,u),mix(.02,-1.34,u),hind),mix(mix(-1.2,-1.5,u),mix(-1.3,-1.6,u),hind),fold);
-      float r=mix(.80-.22*pow(abs(u-.22)*1.25,1.6),.52+.10*sin(u*3.),hind)*(.94+.06*abs(cos(PI*6.*u))),tail=hind*exp(-pow((u-.80)/.085,2.)); r+=.40*tail; float x=r*v*sin(a),out_=r*v*cos(a),span=mix(.80,.56,hind);
+      float r=mix(.80-.22*pow(abs(u-.22)*1.25,1.6),.52+.10*sin(u*3.),hind)*(.94+.06*abs(cos(PI*6.*u))),tail=hind*exp(-pow(abs((u-.80)/.085),2.)); r+=.40*tail; float x=r*v*sin(a),out_=r*v*cos(a),span=mix(.80,.56,hind);
       float A=(.14+.70*sin(late)*(.6+.4*min(drive,2.)))*still,C=(.95*sin(late-1.2)+.10)*still; vec2 q=arc(A,-C,out_/span)*span;
       float lift=q.y-x*.30*cos(late)*v+.022*v*v*sin(u*21.-ph*2.+k)+.03*v*(1.-v)*cos(PI*12.*u)*.5+tail*v*v*.10*sin(ph-2.4);
       return vec3(x+.10-hind*.12,heave+.012-hind*.014+lift,side*(.012+q.x)); }`,
