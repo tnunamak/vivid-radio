@@ -58,6 +58,7 @@ export const WORLDS = [
   {name: "mobile", load: () => import("./night-mobile.js"), tint: [.86, .94, 1], heart: [.10, .26], light: music => ({r: 1.12, g: .84, b: .88, power: .65 * (music.after ?? 0)})}, // a garden in the morning mist, somebody hangs out washing: the mist sinks, and it is one of many islands on a mobile as large as the evening sky
   {name: "silk", load: () => import("./night-silk.js"), tint: [1, .84, .80], heart: [.02, .30], light: music => ({r: 1.10, g: .92, b: .92, power: .65 * (music.after ?? 0)})}, // somebody with a lamp before a dark curtain with light behind it: the curtain is a flower as large as a cathedral, and it opens for one night
   {name: "masks", load: () => import("./night-masks.js"), tint: [.74, .80, 1], heart: [0, .32], light: music => ({r: 1.16, g: .80, b: .74, power: .65 * (music.after ?? 0)})}, // a wall of sleeping porcelain faces by moonlight, somebody walks by with a lamp: they all turn round, and together they are one sleeping woman
+  {name: "sand", load: () => import("./night-sand.js"), tint: [1, .70, .42], heart: [.08, .44], light: music => ({r: 1.14, g: .82, b: .84, power: .65 * (music.after ?? 0)})}, // a raked garden at night, somebody draws the lines by a lamp: the garden lies in the palm of an open hand as large as a valley, and it closes gently
 ]
 export const ON = true // false: no other world at all, and nothing of this part is made
 export const EVERY = 2 // one song in so many has one
