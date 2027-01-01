@@ -2,14 +2,18 @@
 // settled when the cell is first come near: whatever this listener has not met for longest (almanac.js). It stays there as long as the sea does.
 //   piano   a spiral stair of 88 keys that the song plays
 //   zip     a globe of one sky, unzipped by the drums, with another sky inside
+//   moons   a mobile as tall as a tower, whose moons are the notes of the song
+//   sands   hourglasses in which the sand falls up and is laid down as a picture of the song
 import {grain} from "./dream-kit.js"
 import {createPiano} from "./dream-piano.js"
 import {createLamp} from "./dream-lamp.js"
 import {createCup} from "./dream-cup.js"
 import {createMachines} from "./dream-machines.js"
 import {createZip} from "./dream-zip.js"
+import {createMoons} from "./dream-moons.js"
+import {createSands} from "./dream-sands.js"
 
-const CELL = 104, RISE = 95.68, SEEN = 150, MAKERS = [createPiano, createLamp, createCup], LATER = [createZip] // LATER: after the machines, so that nobody before them draws other lots
+const CELL = 104, RISE = 95.68, SEEN = 150, MAKERS = [createPiano, createLamp, createCup], LATER = [createZip, createMoons, createSands] // LATER: after the machines, so that nobody before them draws other lots
 const mod = (a, n) => ((a % n) + n) % n, hash = (i, j, k, s) => { let h = Math.imul(i, 374761393) ^ Math.imul(j, 668265263) ^ Math.imul(k, 2147483647) ^ Math.imul(s, 1274126177); h = Math.imul(h ^ h >>> 13, 1103515245); return ((h ^ h >>> 16) >>> 0) / 4294967296 }
 
 export function create(ctx) {

@@ -52,13 +52,13 @@ void main(){ vec3 a,b,c; float glow=0.;
 mediump vec3 heaven(vec3 e,mediump float w){ // the sky that is worn (0) or held (1)
   mediump vec3 c=mix(mix(uLo[0],uHi[0],smoothstep(-.7,.8,e.y)),mix(uLo[1],uHi[1],smoothstep(-.7,.8,e.y)),w),puff=mix(uPuff[0],uPuff[1],w); mediump vec2 kind=mix(uKind.xy,uKind.zw,w);
   mediump vec4 A=skin(e*.46+vec3(uTick*.004,0.,0.),e); mediump float k=A.b*.62+A.r*.42; c=mix(c,puff*mix(.66,1.,smoothstep(.50,.68,k)),smoothstep(.49,.55,k)*kind.x);
-  if(kind.y>.5){ vec3 q=e*7.7,i=floor(q),f=q-i-.5; float h=fract(sin(dot(i,vec3(12.99,78.23,37.72)))*4375.85); f-=(vec3(h,fract(h*17.),fract(h*71.))-.5)*.5; mediump float r=length(f),big=.055+.12*h*h; c+=puff*(smoothstep(big,big*.45,r)*2.2+smoothstep(.36,0.,r)*.30*h)*(.75+.25*sin(uTick*1.7+h*40.)); }
+  if(kind.y>.5){ vec3 q=e*7.7,i=floor(q),f=q-i-.5; float h=fract(sin(dot(i,vec3(12.99,78.23,37.72)))*4375.85); f-=(vec3(h,fract(h*17.),fract(h*71.))-.5)*.5; mediump float r=length(f),big=.055+.12*h*h; c+=puff*((1.-smoothstep(big*.45,big,r))*2.2+(1.-smoothstep(0.,.36,r))*.30*h)*(.75+.25*sin(uTick*1.7+h*40.)); }
   return c; }
 void main(){ vec3 V=normalize(cameraPosition-p),N=normalize(n); mediump float face=dot(N,V),day=max(dot(N,uSun),0.),wide=${(R * PI).toFixed(2)}/(uForm.x*uForm.y),e=min(g.x,1.-g.x)*wide; mediump vec3 L;
   if(g.y>.5) L=heaven(normalize(d),1.)*(1.05+.45*uShine)*(.82+.18*abs(face));
   else if(face>0.){ L=heaven(normalize(d),0.)*(.70+.50*day); L=mix(L,whole(L,N,p),.6); mediump float rim=1.-face; L+=(uHi[0]*.5+uLining*.25+seaScatter(N)*.35)*rim*rim*rim; }
   else { mediump float fold=.5+.5*sin(g.z*.7+g.x*3.); L=uLining*(.34+.07*fold+(uLo[1]+uHi[1])*(.32+.40*uShine)*(.45+.55*g.x)); }
-  if(g.y<.5){ mediump float px=wide*fwidth(g.x),tape=smoothstep(.95+px,.95-px,e),weave=.82+.18*step(.5,fract(g.z*2.2)),thread=smoothstep(.13+px,.04,abs(e-1.35))*step(.38,fract(g.z*.8)); // the band that holds the teeth, and the seam beside it
+  if(g.y<.5){ mediump float px=wide*fwidth(g.x),tape=(1.-smoothstep(.95-px,.95+px,e)),weave=.82+.18*step(.5,fract(g.z*2.2)),thread=(1.-smoothstep(.04,.13+px,abs(e-1.35)))*step(.38,fract(g.z*.8)); // the band that holds the teeth, and the seam beside it
     L=mix(L,uLining*uLining*(.22+.55*day)*weave+uLining*.10,tape*.92); L=mix(L,uMetal*(.5+.5*day),thread*.85); L+=mix(uMetal,uPuff[1],.35)*g.w*1.6; }
   gl_FragColor=finish(L,p); }`})
   const peel = add(cloth.done(THREE, {strand: [[0, 1, 2], 1]}, 1), sky), heart = add(inner.done(THREE, {strand: [[0], 1]}, 1), sky); heart.userData.shadow = false
