@@ -24,15 +24,16 @@ function trunk(x, y, z) {
 }
 const field = (x, y, z) => { const l = Math.min(limb(x, y, z, LEGS[0]), limb(x, y, z, LEGS[1])), s = z > 0 ? limb(x, y, z, SLEEVES[0]) : limb(x, y, z, SLEEVES[1]); return melt(melt(trunk(x, y, z), l, 6), s, 1.6) }
 // A skin over the field: one point in each cell that the surface crosses, neighbours joined.
-function skin(cx, cy, cz) {
+function* skin(cx, cy, cz) {
   const lo = [-14, -3.5, -14.5], nx = Math.ceil(30 / cx), ny = Math.ceil(121 / cy), nz = Math.ceil(29 / cz), at = (i, j, k) => i + nx * (j + ny * k), D = new Float32Array(nx * ny * nz).fill(9)
-  const B = 4, reach = Math.hypot(cx, cy, cz) * B * .5 * 1.5 + 2
+  const B = 4, reach = Math.hypot(cx, cy, cz) * B * .5 * 1.5 + 2; let done = 0
   for (let k = 0; k < nz; k += B) for (let j = 0; j < ny; j += B) for (let i = 0; i < nx; i += B) {
     const far = field(lo[0] + (i + 1.5) * cx, lo[1] + (j + 1.5) * cy, lo[2] + (k + 1.5) * cz); if (Math.abs(far) > reach) { if (far < 0) for (let c = k; c < Math.min(nz, k + B); c++) for (let b = j; b < Math.min(ny, j + B); b++) for (let a = i; a < Math.min(nx, i + B); a++) D[at(a, b, c)] = -9; continue }
     for (let c = k; c < Math.min(nz, k + B); c++) for (let b = j; b < Math.min(ny, j + B); b++) for (let a = i; a < Math.min(nx, i + B); a++) D[at(a, b, c)] = field(lo[0] + a * cx, lo[1] + b * cy, lo[2] + c * cz)
+    if (++done % 12 === 0) yield "distances"
   }
   const pos = [], nor = [], way = [], idx = [], id = new Int32Array(nx * ny * nz).fill(-1)
-  for (let k = 0; k < nz - 1; k++) for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) {
+  for (let k = 0; k < nz - 1; k++) { yield "points"; for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) {
     let n = 0, sx = 0, sy = 0, sz = 0
     for (let axis = 0; axis < 3; axis++) for (let e = 0; e < 4; e++) {
       const a = e & 1, b = e >> 1, p = axis === 0 ? [0, a, b] : axis === 1 ? [a, 0, b] : [a, b, 0], d0 = D[at(i + p[0], j + p[1], k + p[2])], d1 = D[at(i + p[0] + (axis === 0), j + p[1] + (axis === 1), k + p[2] + (axis === 2))]
@@ -45,14 +46,15 @@ function skin(cx, cy, cz) {
     id[at(i, j, k)] = pos.length / 3; pos.push(x, y, z); nor.push(gx / g, gy / g, gz / g)
     const t = trunk(x, y, z), l = limb(x, y, z, LEGS[0]), r = limb(x, y, z, LEGS[1]), s = limb(x, y, z, SLEEVES[z > 0 ? 0 : 1])
     way.push(soft(-3, 3, Math.min(t, r, s) - l), soft(-3, 3, Math.min(t, l, s) - r), soft(-2, 2, Math.min(t, l, r) - s) * (1 - soft(74, 80, y)), 0)
-  }
+    if (++done % 100 === 0) yield "points"
+  } }
   const quad = (a, b, c, d, flip) => { if (a < 0 || b < 0 || c < 0 || d < 0) return; flip ? idx.push(a, c, b, a, d, c) : idx.push(a, b, c, a, c, d) }
-  for (let k = 1; k < nz - 1; k++) for (let j = 1; j < ny - 1; j++) for (let i = 1; i < nx - 1; i++) {
+  for (let k = 1; k < nz - 1; k++) { if (k % 4 === 1) yield "skin"; for (let j = 1; j < ny - 1; j++) for (let i = 1; i < nx - 1; i++) {
     const d = D[at(i, j, k)] < 0
     if (d !== D[at(i + 1, j, k)] < 0) quad(id[at(i, j - 1, k - 1)], id[at(i, j, k - 1)], id[at(i, j, k)], id[at(i, j - 1, k)], !d)
     if (d !== D[at(i, j + 1, k)] < 0) quad(id[at(i - 1, j, k - 1)], id[at(i - 1, j, k)], id[at(i, j, k)], id[at(i, j, k - 1)], !d)
     if (d !== D[at(i, j, k + 1)] < 0) quad(id[at(i - 1, j - 1, k)], id[at(i, j - 1, k)], id[at(i, j, k)], id[at(i - 1, j, k)], !d)
-  }
+  } }
   return {pos, nor, way, idx}
 }
 // A tube along points [x, y, z, half depth, half breadth]; hem folds if asked.
@@ -71,31 +73,31 @@ function tube(S, pts, sides, more, fold = 0) {
     }
   }
 }
-function crown(S, random, sides, fine) { // branches that grow from the back of the head
+function* crown(S, random, sides, fine) { // branches that grow from the back of the head
   const mark = S => S.way.push(0, 0, 0, 1)
-  const grow = (x, y, z, dx, dy, dz, long, r, deep) => {
+  function* grow(x, y, z, dx, dy, dz, long, r, deep) {
     const pts = [[x, y, z, r, r]], n = deep > 1 ? 5 : fine ? 4 : 2, bx = (random() - .5) * .22, by = .10 + random() * .10, turns = []
     for (let i = 1; i <= n; i++) { dx += bx * .5 - .05; dy += by * (deep > 1 ? 1 : .6); dz += (random() - .5) * .16; const l = Math.hypot(dx, dy, dz); dx /= l; dy /= l; dz /= l; x += dx * long / n; y += dy * long / n; z += dz * long / n; const q = mix(r, r * .42, i / n); pts.push([x, y, z, q, q]); turns.push([x, y, z, dx, dy, dz, q]) }
     if (!deep) pts[n][3] = pts[n][4] = .03
-    tube(S, pts, sides, mark)
+    tube(S, pts, sides, mark); yield "branches"
     if (!deep) { const r = .13 + .24 * random() ** 2; tube(S, [[x, y - r, z, .02, .02], [x, y - r * .5, z, r * .85, r * .85], [x, y + r * .5, z, r * .85, r * .85], [x, y + r, z, .02, .02]], fine ? 4 : 3, S => S.way.push(0, 0, 0, 2)); return }
     const out = Math.sign(z) || 1
-    for (const [i, s] of deep > 1 ? [[1, 1], [2, -1], [3, 1], [n - 1, -1], [n - 1, .6]] : fine ? [[1, 1], [n - 1, -1], [n - 1, .7]] : [[0, 1], [n - 1, -1]]) { const q = turns[i], w = .55 + random() * .35; grow(q[0], q[1], q[2], q[3] - .1, q[4] + s * w * .75, q[5] + s * w * .8 * out, long * (.5 + random() * .2), q[6] * .8, deep - 1) }
+    for (const [i, s] of deep > 1 ? [[1, 1], [2, -1], [3, 1], [n - 1, -1], [n - 1, .6]] : fine ? [[1, 1], [n - 1, -1], [n - 1, .7]] : [[0, 1], [n - 1, -1]]) { const q = turns[i], w = .55 + random() * .35; yield* grow(q[0], q[1], q[2], q[3] - .1, q[4] + s * w * .75, q[5] + s * w * .8 * out, long * (.5 + random() * .2), q[6] * .8, deep - 1) }
   }
-  for (const s of [1, -1]) { grow(-1.5, 99, 1.2 * s, -.80, .05, .60 * s, 12.5, .62, 2); grow(-1.7, 95.5, .6 * s, -.95, -.25, .2 * s, 8.5, .42, 1) }
+  for (const s of [1, -1]) { yield* grow(-1.5, 99, 1.2 * s, -.80, .05, .60 * s, 12.5, .62, 2); yield* grow(-1.7, 95.5, .6 * s, -.95, -.25, .2 * s, 8.5, .42, 1) }
 }
-function shawl(S, random, n, sides, steps) { // long threads that hang from the shoulders, like a willow
+function* shawl(S, random, n, sides, steps) { // long threads that hang from the shoulders, like a willow
   for (let i = 0; i < n; i++) {
     const w = (i + random() * .8) / n * Math.PI * 2, c = Math.cos(w), s = Math.sin(w), long = 24 + 20 * random(), top = 83 - 9 * random() ** 2, pts = []
     for (let j = 0; j <= steps; j++) { const h = j / steps, out = .55 + .48 * Math.sqrt(h) + .22 * h, q = mix(.95, .05, h * h); pts.push([-1.6 + c * (4.6 * out + .6), top - long * h, s * (6.4 * out + .9), q * .6, q]) }
-    const dim = .45 + .5 * random(); tube(S, pts, sides, S => S.way.push(0, 0, 1, dim))
+    const dim = .45 + .5 * random(); tube(S, pts, sides, S => S.way.push(0, 0, 1, dim)); if (i % 8 === 7) yield "threads"
   }
 }
-function geometry(THREE, S, extra) {
-  const g = new THREE.InstancedBufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(S.pos, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(S.nor, 3))
-  for (const [k, n] of extra) g.setAttribute(k, new THREE.Float32BufferAttribute(S[k], n)); g.setIndex(S.idx); return g
+function* geometry(THREE, S, extra) {
+  const g = new THREE.InstancedBufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(S.pos, 3)); yield "lists"; g.setAttribute("normal", new THREE.Float32BufferAttribute(S.nor, 3))
+  for (const [k, n] of extra) g.setAttribute(k, new THREE.Float32BufferAttribute(S[k], n)); yield "lists"; g.setIndex(S.idx); yield "lists"; return g
 }
-export function giantGeometry(THREE, random, fine) { const S = fine ? skin(.78, 1.5, .78) : skin(1.4, 3.6, 1.4); crown(S, random, fine ? 5 : 3, fine); shawl(S, random, fine ? 58 : 14, 3, fine ? 6 : 3); return geometry(THREE, S, [["way", 4]]) }
+export function* giantGeometry(THREE, random, fine) { const S = yield* fine ? skin(.78, 1.5, .78) : skin(1.4, 3.6, 1.4); yield* crown(S, random, fine ? 5 : 3, fine); yield* shawl(S, random, fine ? 58 : 14, 3, fine ? 6 : 3); return yield* geometry(THREE, S, [["way", 4]]) }
 // The bearers. paint: colour, then the part: 0 cloth, 1 and 2 legs, 3 wheel, 4 lantern, 5 window. x forward, about 5 high.
 const NIGHT = [.20, .22, .34], PALE = [.42, .40, .46], WOOD = [.20, .13, .09]
 const paint = (c, part) => (S, p, along, round) => { S.paint.push(c[0], c[1], c[2], part); S.grain.push(along, round) }
@@ -125,12 +127,12 @@ function bearer(kind, fine) {
   lantern(S, ...L, kind === "house" ? .44 : .46, fine); return S
 }
 export const KINDS = Object.keys(LAMPS), lampOf = k => LAMPS[k]
-export const bearerGeometry = (THREE, kind, fine) => geometry(THREE, bearer(kind, fine), [["paint", 4], ["grain", 2]])
+export function* bearerGeometry(THREE, kind, fine) { const S = bearer(kind, fine); yield "bearer"; return yield* geometry(THREE, S, [["paint", 4], ["grain", 2]]) }
 // The road, measured in steps of equal length, so that nobody hurries in a bend: x, z and the way ahead, from far behind us to the horizon.
 const ROAD = [[40, 420], [26, 320], [10, 225], [-16, 140], [-40, 66], [-38, 8], [-20, -40], [3, -76], [11, -112], [0, -166], [-22, -236], [-28, -320], [14, -412], [52, -520], [34, -650], [-64, -790], [-90, -950], [10, -1180], [90, -1500]]
-export function road(THREE, size = 512) {
+export function* road(THREE, size = 512) {
   const line = new THREE.CatmullRomCurve3(ROAD.map(p => new THREE.Vector3(p[0], 0, p[1])), false, "centripetal"); line.arcLengthDivisions = 1200
-  const long = line.getLength(), data = new Float32Array(size * 4), p = new THREE.Vector3(), t = new THREE.Vector3()
-  for (let i = 0; i < size; i++) { line.getPointAt(i / (size - 1), p); line.getTangentAt(i / (size - 1), t); data.set([p.x, p.z, -t.x, -t.z], i * 4) }
+  const long = line.getLength(); yield "road"; const data = new Float32Array(size * 4), p = new THREE.Vector3(), t = new THREE.Vector3()
+  for (let i = 0; i < size; i++) { line.getPointAt(i / (size - 1), p); line.getTangentAt(i / (size - 1), t); data.set([p.x, p.z, -t.x, -t.z], i * 4); if (i % 128 === 127) yield "road" }
   const map = new THREE.DataTexture(data, size, 1, THREE.RGBAFormat, THREE.FloatType); map.minFilter = map.magFilter = THREE.NearestFilter; map.needsUpdate = true; return {map, long, size}
 }

@@ -21,29 +21,30 @@ const LAND = [
   {box: [-1, -.8, 1, .5], par: .11, zoom: .12, force: 1, haze: .12, dark: 1, rocks: [[.05, .005, .19, -1.4, 0, .5, .25], [-.36, .10, .19, -1.4, .03, .5, .22], [.43, .06, .18, -1.4, -.03, .5, .2], [-.80, .15, .2, -1.4], [.84, .12, .2, -1.4]], pines: [[-.33, .09, .13, 1], [-.43, .07, .10, -1], [-.24, .03, .08, 1], [.37, .04, .11, -1], [.46, .05, .09, 1], [.30, -.03, .07, -1]]}
 ]
 
-export function create({THREE, renderer, quality, random, seed, width, height}) {
-  const scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(46, width / height, .1, 400), owned = [], keep = o => (owned.push(o), o), flat = keep(new THREE.PlaneGeometry(2, 2)), {Vector2, Vector4} = THREE
+export function* create({THREE, renderer, quality, random, seed, width, height, kept = []}) {
+  const scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(46, width / height, .1, 400), owned = [], keep = o => (owned.push(o), kept.push(o), o), flat = keep(new THREE.PlaneGeometry(2, 2)), {Vector2, Vector4} = THREE
   const rnd = random, all = {uView: {value: new Vector2(width / height, 1)}, uRise: {value: 0}, uFlow: {value: 0}, uBowl: {value: new Vector2()}, uFoot: {value: new Vector2()}, uSize: {value: SIZE}, uTilt: {value: .3}, tCloud: {value: null}, uKick: {value: 0}, uGlow: {value: 0}, uSnare: {value: 0}, uWide: {value: .1}}
   // a wide picture wants more land at its sides than the phone's
   const half = Math.min(2.1, Math.max(1, width / height + .12)), widen = L => { if (half === 1) return {}; const more = []; for (const side of [-1, 1]) for (let x = 1.16; x < half + .1 && L.rocks.length + more.length < 16; x += .26 + rnd() * .22) { const r = L.rocks[Math.floor(rnd() * L.rocks.length)]; more.push([side * x, r[1] * (.72 + .4 * rnd()), r[2] * (.8 + .5 * rnd()), r[3], 0, .5, r[6]]) } return {box: [-half, L.box[1], half, L.box[3]], rocks: [...more, ...L.rocks]} }
-  const ink = createInk(THREE, renderer, {rnd, detail: clamp(quality?.detail ?? .7), sheets: LAND.map((L, i) => ({...L, ...widen(L), seed: (seed % 53) + i * 3}))}); all.tCloud.value = ink.cloud
+  const sheets = []; for (let i = 0; i < LAND.length; i++) { const L = LAND[i]; sheets.push({...L, ...widen(L), seed: (seed % 53) + i * 3}); yield "land" }
+  const ink = yield* createInk(THREE, renderer, {rnd, detail: clamp(quality?.detail ?? .7), sheets, kept}); all.tCloud.value = ink.cloud; yield "ink"
   const put = (order, vertexShader, fragmentShader, uniforms = {}, geometry = flat, more) => { const material = keep(new THREE.ShaderMaterial({vertexShader, fragmentShader, uniforms: {...all, ...uniforms}, transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide, ...more})), m = new THREE.Mesh(geometry, material); m.renderOrder = order; m.frustumCulled = false; scene.add(m); return {mesh: m, u: material.uniforms} }
 
-  const paper = put(0, S.PAPER_V, S.PAPER_F, {uSun: {value: new Vector4(.06, 0, .078, 0)}})
-  const unit = keep(new THREE.PlaneGeometry(1, 1, 24, 48))
-  const layers = LAND.map((L, i) => put(i === 5 ? 75 : 10 + i * 10, S.SHEET_V, S.SHEET_F, {uBox: {value: new Vector4(...ink.sheets[i].box)}, tInk: {value: ink.sheets[i].target.texture}, uPar: {value: L.par}, uZoom: {value: L.zoom}, uForce: {value: L.force}, uHaze: {value: L.haze}, uSeed: {value: i * .37 + .1}, uOpen: {value: 0}, uShow: {value: 1}, uDark: {value: L.dark ?? 0}}, unit))
+  const paper = put(0, S.PAPER_V, S.PAPER_F, {uSun: {value: new Vector4(.06, 0, .078, 0)}}); yield "paper"
+  const unit = keep(new THREE.PlaneGeometry(1, 1, 24, 48)); yield "layers"
+  const layers = []; for (let i = 0; i < LAND.length; i++) { const L = LAND[i]; layers.push(put(i === 5 ? 75 : 10 + i * 10, S.SHEET_V, S.SHEET_F, {uBox: {value: new Vector4(...ink.sheets[i].box)}, tInk: {value: ink.sheets[i].target.texture}, uPar: {value: L.par}, uZoom: {value: L.zoom}, uForce: {value: L.force}, uHaze: {value: L.haze}, uSeed: {value: i * .37 + .1}, uOpen: {value: 0}, uShow: {value: 1}, uDark: {value: L.dark ?? 0}}, unit)); yield "layers" }
   const on = (n, x, y, w, h, f, more) => { const L = layers[n].u; return put(11 + n * 10, S.SMALL_V, f, {uPar: L.uPar, uZoom: L.uZoom, uOpen: L.uOpen, uForce: {value: .9}, uAt: {value: new Vector4(x, y, w, h)}, ...more}) }
-  const pavilion = on(2, .315, .722, .088, .088, S.PAVILION_F, {uLamp: {value: 1}})
-  const bridge = on(2, -.125, .440, .125, .0625, S.BRIDGE_F, {uWalk: {value: -.6}, uFoot2: {value: 0}})
+  const pavilion = on(2, .315, .722, .088, .088, S.PAVILION_F, {uLamp: {value: 1}}); yield "pavilion"
+  const bridge = on(2, -.125, .440, .125, .0625, S.BRIDGE_F, {uWalk: {value: -.6}, uFoot2: {value: 0}}); yield "bridge"
   const birds = keep(new THREE.BufferGeometry()); { const p = [], a = [], ix = []; [[0, .56, 0], [-.11, .515, 1], [-.19, .59, 2]].forEach((b, i) => { for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { p.push(x, y, 0); a.push(...b) } ix.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3) }); birds.setAttribute("position", new THREE.Float32BufferAttribute(p, 3)); birds.setAttribute("at", new THREE.Float32BufferAttribute(a, 3)); birds.setIndex(ix) }
-  const cranes = put(35, S.CRANE_V, S.CRANE_F, {uFly: {value: 0}, uBeat: {value: 0}, uShow: {value: 0}}, birds)
-  const mists = [[.20, .26, .36, 1, 28], [.02, .22, .75, 1.7, 48]].map(([y, h, par, pace, order]) => put(order, S.MIST_V, S.MIST_F, {uBand: {value: new Vector4(y, h, par * .4, pace)}, uThick: {value: 0}}))
-  const deep = put(70, S.PAPER_V, S.DEEP_F, {uDeep: {value: 0}})
-  const table = put(80, S.PAPER_V, S.TABLE_F, {uDrop: {value: 0}})
+  const cranes = put(35, S.CRANE_V, S.CRANE_F, {uFly: {value: 0}, uBeat: {value: 0}, uShow: {value: 0}}, birds); yield "cranes"
+  const mists = []; for (const [y, h, par, pace, order] of [[.20, .26, .36, 1, 28], [.02, .22, .75, 1.7, 48]]) { mists.push(put(order, S.MIST_V, S.MIST_F, {uBand: {value: new Vector4(y, h, par * .4, pace)}, uThick: {value: 0}})); yield "mist" }
+  const deep = put(70, S.PAPER_V, S.DEEP_F, {uDeep: {value: 0}}); yield "deep"
+  const table = put(80, S.PAPER_V, S.TABLE_F, {uDrop: {value: 0}}); yield "table"
 
   const turned = [[.01, .03], [.36, .03], [.40, 0], [.47, 0], [.48, .11], [.56, .15], [.78, .33], [1.00, .58], [1.12, .80], [1.16, .95], [1.17, .99], [1.145, 1.01], [1.11, .98], [1.06, .80], [.95, .62], [.70, .40]].map(p => new Vector2(...p)), solid = {depthTest: true, depthWrite: true}
-  const bowl = put(90, S.BOWL_V, S.BOWL_F, {}, keep(new THREE.LatheGeometry(turned, 72)), solid), tea = put(91, S.TEA_V, S.TEA_F, {uNeedle: {value: 0}}, keep(new THREE.CircleGeometry(1.06, 48)), solid)
-  const cloth = keep(new THREE.PlaneGeometry(1, 1, 72, 130)), veils = [[0, 1, 1], [2.3, .7, .86], [4.4, .5, 1.12]].map(([phase, gain, tall], i) => ({gain, tall, ...put(100 + i, S.VEIL_V, S.VEIL_F, {uPhase: {value: phase + (seed % 7)}, uGain: {value: gain}, uTall: {value: 1}, uCurl: {value: 0}, uFan: {value: 0}, uStill: {value: 1}, uPulse: {value: 0}}, cloth)}))
+  const bowl = put(90, S.BOWL_V, S.BOWL_F, {}, keep(new THREE.LatheGeometry(turned, 72)), solid); yield "bowl"; const tea = put(91, S.TEA_V, S.TEA_F, {uNeedle: {value: 0}}, keep(new THREE.CircleGeometry(1.06, 48)), solid); yield "tea"
+  const cloth = keep(new THREE.PlaneGeometry(1, 1, 72, 130)); yield "cloth"; const veils = []; { let i = 0; for (const [phase, gain, tall] of [[0, 1, 1], [2.3, .7, .86], [4.4, .5, 1.12]]) { veils.push({gain, tall, ...put(100 + i, S.VEIL_V, S.VEIL_F, {uPhase: {value: phase + (seed % 7)}, uGain: {value: gain}, uTall: {value: 1}, uCurl: {value: 0}, uFan: {value: 0}, uStill: {value: 1}, uPulse: {value: 0}}, cloth)}); i++; yield "veils" } }
 
   let flow = seed % 29, age = -1, fold = 0, rise = -.55, before = 0, low = 0, level = 0, hold = 0, kick = 0, walk = -.62, fly = 0, beat = 0, tall = .6, glimpse = 0, needle = 0, pulse = 0, folding = false
   return {

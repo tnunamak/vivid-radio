@@ -21,7 +21,7 @@ const BOTTOM = -18, TOP = 17.2
 const STARTS = [.34, .98, 1.50, 1.94, 2.30, 2.62, 2.90], HEIGHTS = [-9, -3.5, 2.5, 8.5, 13.5, TOP]
 const PASSES = HEIGHTS.length
 
-export function create({THREE, quality, random, seed, width, height}) {
+export function* create({THREE, quality, random, seed, width, height}) {
   const detail = clamp(quality?.detail ?? .7, .3, 1)
   const scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(56, 1, .5, 900), made = []
   const lamp = new THREE.Vector3(3.1, 1.5, -60), feet = new THREE.Vector3(0, -3.5, -58)
@@ -55,10 +55,10 @@ export function create({THREE, quality, random, seed, width, height}) {
     return g
   }
 
-  const sky = add(new THREE.SphereGeometry(700, 32, 20), BG_VERT, BG_FRAG, 0, {transparent: false, side: THREE.BackSide})
+  yield; const sky = add(new THREE.SphereGeometry(700, 32, 20), BG_VERT, BG_FRAG, 0, {transparent: false, side: THREE.BackSide})
 
   // The warp. Six of ten threads are the upper layer that runs into the cloth.
-  const THREADS = Math.round(700 + 900 * detail), slots = []
+  yield; const THREADS = Math.round(700 + 900 * detail), slots = []
   {
     const aS = new Float32Array(THREADS), aUp = new Float32Array(THREADS), aR = new Float32Array(THREADS), aTone = new Float32Array(THREADS), aPhase = new Float32Array(THREADS), aId = new Float32Array(THREADS)
     for (let i = 0; i < THREADS; i++) {
@@ -70,21 +70,21 @@ export function create({THREE, quality, random, seed, width, height}) {
     add(many(ribbon(26), THREADS, {aS: [aS, 1], aUp: [aUp, 1], aR: [aR, 1], aTone: [aTone, 1], aPhase: [aPhase, 1], aId: [aId, 1]}), WARP_VERT, WARP_FRAG, 1)
   }
 
-  const card = new THREE.PlaneGeometry(1, 1); card.translate(.5, .5, 0)
+  yield; const card = new THREE.PlaneGeometry(1, 1); card.translate(.5, .5, 0)
   const cloth = (() => {
     const g = new THREE.PlaneGeometry(2, 1, 72, 56); g.translate(0, .5, 0)
     return add(g, CLOTH_VERT, CLOTH_FRAG, 2)
   })()
-  const still = {uTilt: {value: 0}}
+  yield; const still = {uTilt: {value: 0}}
   add(card, CARD_VERT, LAMP_FRAG, 3, {blending: THREE.AdditiveBlending}, {...still, uAt: {value: lamp}, uBox: {value: new THREE.Vector4(-6, -6, 6, 6)}, uSize: {value: 1}})
   const shTilt = {value: 0}, shuttle = add(card, CARD_VERT, SHUTTLE_FRAG, 5, {}, {uTilt: shTilt, uAt: u.uShuttle, uBox: {value: new THREE.Vector4(-1.02, -.16, 1.02, .2)}, uSize: {value: 4.6}, uDir: u.uShDir})
-  const weft = (() => { const s = ribbon(40), g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(s.pos, 3)); g.setIndex(s.idx); return add(g, WEFT_VERT, WEFT_FRAG, 4) })()
+  yield; const weft = (() => { const s = ribbon(40), g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(s.pos, 3)); g.setIndex(s.idx); return add(g, WEFT_VERT, WEFT_FRAG, 4) })()
   const arms = new THREE.Vector4(-.2, .4, .2, .4), lean = {value: 0}
   add(card, CARD_VERT, WEAVER_FRAG, 6, {}, {...still, uAt: {value: feet}, uBox: {value: new THREE.Vector4(-2.4, -.3, 2.4, 1.4)}, uSize: {value: WEAVER}, uArm: {value: arms}, uLean: lean,
     uLampAt: {value: new THREE.Vector2((lamp.x - feet.x) / WEAVER, (lamp.y - feet.y) / WEAVER)}})
 
   // Eleven birds, woven to the left of the moon, leaving one after the other.
-  const BIRDS = 11
+  yield; const BIRDS = 11
   {
     const from = new Float32Array(BIRDS * 4), look = new Float32Array(BIRDS * 2)
     for (let i = 0; i < BIRDS; i++) {
@@ -103,7 +103,7 @@ export function create({THREE, quality, random, seed, width, height}) {
     add(many(ribbon(30), BIRDS, {aFrom: [from.slice(), 4], aLook: [look.slice(), 2]}), TRAIL_VERT, TRAIL_FRAG, 7)
   }
 
-  const EMPTY = {}, look = new THREE.Vector3(), hands = [0, 0]
+  yield; const EMPTY = {}, look = new THREE.Vector3(), hands = [0, 0]
   let age = -1, was = false, open = 0, low = 0, level = 0, gather = 0, build = 0, full = 0, near = 0, fresh = 0, swing = 0
   let pass = -1, passT = 0, passLong = 1, from = BOTTOM, to = BOTTOM, wait = 0, heard = false, turn = 0, sincePluck = 0, next = Math.floor(random() * 97), raise = 0, kick = 0
 
@@ -198,6 +198,6 @@ export function create({THREE, quality, random, seed, width, height}) {
     const tan = Math.tan(eye.fov * Math.PI / 360)
     u.uPx.value = h / (2 * tan); u.uHalf.value = Math.max(15, 64 * tan * eye.aspect)
   }
-  resize(width, height); step({dt: 0, music: EMPTY})
+  yield; resize(width, height); step({dt: 0, music: EMPTY})
   return {scene, eye, step, resize, dispose() { for (const r of new Set(made)) r.dispose() }}
 }

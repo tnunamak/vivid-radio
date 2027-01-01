@@ -1,13 +1,19 @@
 // One other world behind the scenes: fetched, made, its shaders built one at a time, tried once, and thrown away again.
 // A world is public/sea/night-NAME.js: create({THREE, renderer, quality, random, seed, width, height, plan}) -> {scene, eye, step, draw?, resize, dispose}.
+// No world may stop the picture while it is made, so create may hand over its work in pieces: function* create(...) yields between them and returns the world (night-pieces.js
+// helps). `yield false` says that there is nothing to do before the next picture; a word, as in yield "stones", only names the piece that ends there, for the tools. Three rules:
+// the random numbers come in the same order as in one piece; where it yields, the renderer has the target it had before; and whatever it draws with or into before its last yield
+// (targets, geometries, materials) also goes into the list `kept` that it is given, for a song can go on without it, and then that is freed here. scripts/night/same.mjs proves all three.
 // Whatever goes wrong in it is caught here. `failed` says so, and from then on it is never asked again.
 import {createWarm} from "./warm.js"
 
 const LONG = 90
+const SPARE = 3 // thousandths of a second of each picture, for making a world
 const ramp = (a, b, x) => { const k = Math.min(1, Math.max(0, (x - a) / (b - a))); return k * k * (3 - 2 * k) }
 /** What is known of the song when a world is made: its great moment, `at` seconds after the first picture. The real music comes with every step and may differ. */
-export const foretell = at => Array.from({length: LONG * 60}, (_, n) => { const t = n / 60, gather = t < at ? ramp(at - 4, at - .4, t) : 0, after = t < at ? 0 : 1 - ramp(at + 10, at + 16, t)
-  return {kick: 0, low: .3 + .4 * after, air: .3 + .3 * after, pres: .3 + .3 * after, beat: n % 36 === 0, hitKick: 0, hitSnare: 0, hitSwell: t >= at ? Math.exp(at - t) : 0, build: t < at ? ramp(at - 12, at, t) : 0, after, level: .4 + .45 * after, intimacy: .3, harmonic: .55, spark: .2 + .4 * after, airy: .5, gather, release: t >= at ? Math.max(0, 1 - (t - at) / 1.2) : 0, hush: 0} })
+export const foretold = (at, n) => { const t = n / 60, gather = t < at ? ramp(at - 4, at - .4, t) : 0, after = t < at ? 0 : 1 - ramp(at + 10, at + 16, t)
+  return {kick: 0, low: .3 + .4 * after, air: .3 + .3 * after, pres: .3 + .3 * after, beat: n % 36 === 0, hitKick: 0, hitSnare: 0, hitSwell: t >= at ? Math.exp(at - t) : 0, build: t < at ? ramp(at - 12, at, t) : 0, after, level: .4 + .45 * after, intimacy: .3, harmonic: .55, spark: .2 + .4 * after, airy: .5, gather, release: t >= at ? Math.max(0, 1 - (t - at) / 1.2) : 0, hush: 0} }
+export const foretell = at => Array.from({length: LONG * 60}, (_, n) => foretold(at, n))
 
 export function createGuest(ctx, {name, load}, {seed, release, likeTarget, whole}) {
   const {THREE, renderer, post, quality} = ctx, warm = createWarm(renderer), gl = renderer.getContext(), todo = []
@@ -19,15 +25,21 @@ export function createGuest(ctx, {name, load}, {seed, release, likeTarget, whole
   const colour = new THREE.Color(), stream = (s => () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296 })(seed)
   // A disc nearer than everything, unseen: where the opening home covers the world already, nothing of the world is painted.
   const lid = new THREE.Mesh(new THREE.CircleGeometry(1, 48), new THREE.ShaderMaterial({uniforms: {uAt: {value: new THREE.Vector4()}}, colorWrite: false, depthFunc: THREE.AlwaysDepth, vertexShader: "uniform vec4 uAt; void main(){ gl_Position=vec4(uAt.xy+position.xy*uAt.zw,-1.,1.); }", fragmentShader: "void main(){ gl_FragColor=vec4(0.); }"})), lids = new THREE.Scene(); lid.frustumCulled = false; lids.add(lid)
+  const kept = []; let work = null
+  function* make() {
+    const plan = [], {w: width, h: height} = whole; for (let n = 0; n < LONG * 60; n++) { plan.push(foretold(release, n)); if (n % 600 === 599) yield }
+    size = width + "x" + height; const made = module.create({THREE, renderer, quality, random: stream, seed, width, height, plan, kept}); world = typeof made?.next === "function" ? yield* made : made; yield
+    if (!world?.scene || !world.eye || !world.step) throw Error("It is no world"); world.scene.traverse(o => { if (o.material && o.geometry) todo.push(o) }); todo.push(lid)
+  }
   const fits = (w, h) => { const now = w + "x" + h; if (size !== now) { size = now; world.resize?.(w, h) } }
   const guest = {
     name, failed: false, get ready() { return state === "ready" && !guest.failed }, get state() { return state }, get age() { return age / 60 }, get light() { return world?.light },
     /** A little more of what has to be done before its first picture. Once a picture, never in a step. */
     prepare() {
       if (gone || guest.failed || state === "loading" || state === "ready") return
-      if (state === "fetched") return safely(() => { // in one piece, for a world is made by one call
-        const {w: width, h: height} = whole; world = module.create({THREE, renderer, quality, random: stream, seed, width, height, plan: foretell(release)}); size = width + "x" + height;
-        if (!world?.scene || !world.eye || !world.step) throw Error("It is no world"); world.scene.traverse(o => { if (o.material && o.geometry) todo.push(o) }); state = "building" })
+      if (state === "fetched") { work = make(); state = "making" }
+      if (state === "making") return safely(() => { // at least one piece, and another only if one as long as those before it still fits
+        const began = performance.now(); let n = 0, spent = 0; while (!n || spent + spent / n < SPARE) { const r = work.next(); if (r.done) { work = null; state = "building" } if (r.done || r.value === false) return; n++; spent = performance.now() - began } })
       if (state === "building") return safely(() => {
         const o = todo[0]; if (!o) { state = "trying"; return }
         const all = [o.material].flat(), programs = () => all.map(m => renderer.properties.get(m).currentProgram)
@@ -37,7 +49,7 @@ export function createGuest(ctx, {name, load}, {seed, release, likeTarget, whole
         todo.shift(); if (!Array.isArray(o.material) && warm.cold(o, post.scene)) warm.draw(o, world.eye, post.scene) })
       if (state === "trying") safely(() => { // the whole of it once, small and unseen, with all it draws for itself
         while (gl.getError()) if (++waits > 9) break // somebody else's
-        waits = 0; world.step({t: 0, dt: 1 / 60, n: 0, age: 0, music: foretell(99)[0]}); guest.draw(likeTarget(.1), null, [0, 0, .1, .1]); const error = gl.getError(); if (error) throw Error("GL error " + error); state = "ready" })
+        waits = 0; world.step({t: 0, dt: 1 / 60, n: 0, age: 0, music: foretold(99, 0)}); guest.draw(likeTarget(.1), null, [0, 0, .1, .1]); const error = gl.getError(); if (error) throw Error("GL error " + error); state = "ready" })
     },
     step(music) { const n = ++age; safely(() => world.step({t: n / 60, dt: 1 / 60, n, age: n / 60, music})) },
     /** Into a target of its own, or into the one the sea is drawn in. covered: middle and half sizes of a disc, in parts of the picture, that will be painted over. */
@@ -45,7 +57,7 @@ export function createGuest(ctx, {name, load}, {seed, release, likeTarget, whole
       fits(target.width, target.height); world.draw?.()
       renderer.autoClear = true; renderer.setClearColor(0, 1); target.scissorTest = !!cut; if (cut) target.scissor.set(...cut); else target.scissor.set(0, 0, target.width, target.height)
       try { renderer.setRenderTarget(target); if (covered) { lid.material.uniforms.uAt.value.set(...covered); renderer.render(lids, world.eye); renderer.autoClear = false } renderer.render(world.scene, world.eye) } finally { target.scissorTest = false; target.scissor.set(0, 0, target.width, target.height) } }) },
-    dispose() { if (gone) return; gone = true; todo.length = 0; warm.dispose(); lid.geometry.dispose(); lid.material.dispose(); try { world?.dispose?.() } catch (error) { console.warn(`[jam] "${name}" left something behind`, error) } world = null },
+    dispose() { if (gone) return; gone = true; todo.length = 0; warm.dispose(); lid.geometry.dispose(); lid.material.dispose(); try { if (work) { work.return(); for (const o of kept) o.dispose() } world?.dispose?.() } catch (error) { console.warn(`[jam] "${name}" left something behind`, error) } world = work = null },
   }
   Promise.resolve().then(load).then(m => { if (gone) return; if (typeof m?.create !== "function") throw Error("It is no world"); module = m; state = "fetched" }).catch(fail)
   return guest

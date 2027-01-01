@@ -15,7 +15,7 @@ const LIGHT = [ // from where the far light comes, its colour, the sky's light, 
   [[-.5, .7, .3], [.040, .054, .125], [.050, .054, .135], [.16, .085, .155], LAMP, [3.0, 1.35, .40]], [[.42, .45, -.5], [1.6, .85, .32], [.17, .20, .24], [.55, .33, .18], [0, 0, 0], [0, 0, 0]], [[-.5, .6, .5], [.08, .16, .19], [.07, .14, .17], [.06, .15, .17], [.02, .66, .10], [1.6, .8, .3]],
   [[-.85, .28, .10], [.85, .58, .40], [.10, .075, .15], [.34, .14, .09], [.10, -.05, .15], [1.7, .7, .2]], [[.5, .5, .3], [1.1, .62, .28], [.34, .15, .09], [.70, .24, .06], [0, 0, 0], [0, 0, 0]], [[-.4, .6, .4], [.85, .55, .52], [.30, .19, .29], [.62, .32, .38], [-.2, .0, .3], [.5, .2, .1]], [[-.3, .8, .2], [.10, .62, .42], [.05, .085, .20], [.03, .12, .15], [.03, -.10, .30], [1.5, .6, .2]]]
 
-export function create({THREE, random, width, height}) {
+export function* create({THREE, random, width, height}) {
   const V3 = a => new THREE.Vector3(...a), v = value => ({value}), scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(45, width / Math.max(1, height), .03, 420), made = []
   const c = Math.cos(OUT.pitch), s = Math.sin(OUT.pitch), place = (x, y, far) => [OUT.x + x * HALF * far, OUT.y + far * (s + y * HALF * c), OUT.z + far * (-c + y * HALF * s)]
   const near = NEAR.map(n => n ? [...place(n[0], n[1], n[2]), n[3], n[0], n[1], n[3] / (n[2] * HALF)] : [0, 0, 0, 1, 0, .36, .38])
@@ -27,16 +27,17 @@ export function create({THREE, random, width, height}) {
   const cards = (n, parts) => { const g = new THREE.InstancedBufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3)); g.setIndex([0, 1, 2, 0, 2, 3]); for (const [name, [a, k]] of Object.entries(parts)) g.setAttribute(name, new THREE.InstancedBufferAttribute(a, k)); g.instanceCount = n; return g }
 
   // the dark, the tree and the many
-  const tree = grow(random, place, near), E = [OUT.x, OUT.y, OUT.z], far = p => Math.hypot(p[0] - E[0], p[1] - E[1], p[2] - E[2])
+  yield "before"; const tree = yield* grow(random, place, near), E = [OUT.x, OUT.y, OUT.z], far = p => Math.hypot(p[0] - E[0], p[1] - E[1], p[2] - E[2])
   const many = tree.balls.sort((a, b) => far(b) - far(a)), when = p => .35 + 1.75 * Math.sqrt(sat(far(p) / 190)) + .25 * random(), look = many.map(p => { const r = random(), k = r < .17 ? 0 : r < .31 ? 1 : r < .44 ? 2 : r < .60 ? 3 : r < .76 ? 4 : r < .90 ? 5 : 6; return [k, random(), when(p), 0] })
   const dark = add("Mesh", new THREE.PlaneGeometry(2, 2), G.DARK_VERT, G.DARK_FRAG, 0, {depthWrite: false, depthTest: false})
-  const wood = plain({position: [tree.position, 3], normal: [tree.normal, 3], aLight: [bark(tree, [...near.map((n, i) => [...n.slice(0, 4), HUE[i].map(x => x * 1.1), ON[i]]), ...many.map((p, i) => [...p, HUE[look[i][0]], look[i][2]])]), 4]}); wood.setIndex(new THREE.BufferAttribute(tree.index, 1)); const trunk = add("Mesh", wood, TREE_VERT, TREE_FRAG, 1)
+  const wood = plain({position: [tree.position, 3], normal: [tree.normal, 3], aLight: [yield* bark(tree, [...near.map((n, i) => [...n.slice(0, 4), HUE[i].map(x => x * 1.1), ON[i]]), ...many.map((p, i) => [...p, HUE[look[i][0]], look[i][2]])]), 4]}); wood.setIndex(new THREE.BufferAttribute(tree.index, 1)); const trunk = add("Mesh", wood, TREE_VERT, TREE_FRAG, 1)
   const crowd = add("Mesh", cards(many.length, {aBall: [new Float32Array(many.flat()), 4], aLook: [new Float32Array(look.flat()), 4]}), G.MANY_VERT, G.MANY_FRAG, 2, over)
+  yield "the many"
   // the seven near ones: sky behind, what stands in them, what falls in them, glass in front
-  const ids = own => ({aBall: [Float32Array.from(own ? [0] : [6, 5, 4, 3, 2, 1]), 1]}), all = scenery(random), others = []; let pane
+  const ids = own => ({aBall: [Float32Array.from(own ? [0] : [6, 5, 4, 3, 2, 1]), 1]}), all = yield* scenery(random), others = []; let pane
   const part = (from, to) => plain({position: [all.position.subarray(from * 3, to * 3), 3], normal: [all.normal.subarray(from * 3, to * 3), 3], color: [all.color.subarray(from * 3, to * 3), 3], aux: [all.aux.subarray(from * 4, to * 4), 4]})
   const FALL = [[1500, .0062, [.30, .32, .46]], [0], [420, .010, [.16, .24, .28]], [0], [150, .024, [1.0, .32, .04]], [170, .017, [1.0, .52, .60]], [130, .008, [.3, .4, .45]]]
-  for (const own of [false, true]) { // the others first, and then our own over everything: from inside nothing of what lies beyond its sky may show
+  for (const own of [false, true]) { yield "what falls" // the others first, and then our own over everything: from inside nothing of what lies beyond its sky may show
     const at = [], col = [], kind = [], n = own ? 1 : G.NEAR - 1
     for (const h of all.halos) if (!h[0] === own) { at.push(h[1], h[2], h[3]); col.push(h[5] * h[8], h[6] * h[8], h[7] * h[8]); kind.push(h[0], h[4], 0, h[9]) }
     for (const [i, [count, size, colour]] of FALL.entries()) if (!i === own) for (let j = 0; j < count; j++) { const a = random() * 6.2832, r = Math.sqrt(random()) * .97, m = .6 + .8 * random(); at.push(Math.cos(a) * r, 2 * random() - 1, Math.sin(a) * r); col.push(...colour.map(x => x * m)); kind.push(i, size * (.6 + .8 * random()), 1, random()) }

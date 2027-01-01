@@ -61,6 +61,7 @@ export const WORLDS = [
   {name: "sand", load: () => import("./night-sand.js"), tint: [1, .70, .42], heart: [.08, .44], light: music => ({r: 1.14, g: .82, b: .84, power: .65 * (music.after ?? 0)})}, // a raked garden at night, somebody draws the lines by a lamp: the garden lies in the palm of an open hand as large as a valley, and it closes gently
   {name: "mountain", load: () => import("./night-mountain.js"), tint: [1, .68, .42], heart: [.04, .20], light: music => ({r: 1.16, g: .84, b: .70, power: .65 * (music.after ?? 0)})}, // somebody lets one paper lantern go; thousands rise, and in their light the dark mountain is a seated figure that holds them in its hands
   {name: "wings", load: () => import("./night-wings.js"), tint: [.82, .88, 1], heart: [-.35, .12], light: music => ({r: 1.10, g: .86, b: .92, power: .65 * (music.after ?? 0)})}, // somebody in a red coat walks over pale snow hills; they lift and were the folded wings of one white bird, high over the clouds
+  {name: "giantshadow", load: () => import("./night-giantshadow.js"), tint: [1, .60, .26], heart: [.18, .30], light: music => ({r: 1.14, g: .84, b: .74, power: .65 * (music.after ?? 0)})}, // somebody carries a small lamp past a jug and a pear; their shadows on the wall join and are somebody huge, who bends over the light
 ]
 export const ON = true // false: no other world at all, and nothing of this part is made
 export const EVERY = 2 // one song in so many has one

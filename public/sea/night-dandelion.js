@@ -10,7 +10,7 @@ const SIT = [.10, 1.62, .02, 1.12, 0, .16, .62, .20, .70, -.62, .50, .12, .46, -
 const HANG = [-.28, -.92, -.06, -1.16, -.34, -2.10, -.30, -2.86, -.86, -3.42, -.62, -2.72, -1.28, -3.10, .02, -.05, .42, -1.86, .50, -2.20]
 const StanD = [.06, 3.02, 0, 2.50, 0, 1.48, .10, .80, .06, .10, -.10, .80, -.20, .10, .62, 2.62, -.44, 1.56, -.48, 1.16]
 
-export function create({THREE, random, width, height}) {
+export function* create({THREE, random, width, height}) {
   let tan = .466 // half the height of the picture at a distance of one; a wide screen gets a longer lens, or the clock stands small in it
   const scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(50, width / height, .5, 2000), trash = [], v3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), rand = (a = 0, b = 1) => a + (b - a) * random()
   const u = {uT: {value: 0}, uRise: {value: 0}, uLow: {value: 0}, uGone: {value: 0}, uGust: {value: 0}, uLean: {value: 0}, uFocus: {value: 130}, uSeed: {value: rand(0, 40)}, uGlow: {value: 1}, uLens: {value: 1}, uSun: {value: v3(0, .3, -1).normalize()}, uCam: {value: v3()}, uDrift: {value: new THREE.Vector2()},
@@ -18,40 +18,40 @@ export function create({THREE, random, width, height}) {
   const paint = (vertexShader, fragmentShader, more) => { const m = new THREE.ShaderMaterial({uniforms: more ? {...u, ...more} : u, vertexShader, fragmentShader, depthTest: false, depthWrite: false, transparent: true, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor}); trash.push(m); return m }
   const put = (geometry, material, order) => { const m = new (geometry.isPoints ? THREE.Points : THREE.Mesh)(geometry, material); m.frustumCulled = false; m.renderOrder = order; trash.push(geometry); scene.add(m); return m }
   const plane = new THREE.PlaneGeometry(2, 2), card = (fragment, order, w, h, mx, my) => { const own = {uAt: {value: v3()}, uRight: {value: v3(1)}, uUp: {value: v3(0, 1)}, uSize: {value: new THREE.Vector2(w, h)}, uMid: {value: new THREE.Vector2(mx, my)}}; return Object.assign(put(plane, paint(CARD_VERT, fragment, own), order), {own}) }
-  put(plane, paint(QUAD_VERT, SKY_FRAG), 0)
+  yield; put(plane, paint(QUAD_VERT, SKY_FRAG), 0)
 
   // ---- grass. One ribbon, many places; what stands far is drawn first
   const ribbon = (n, place) => { const g = new THREE.InstancedBufferGeometry(), p = [], ix = []; for (let i = 0; i <= n; i++) { p.push(-1, i / n, 0, 1, i / n, 0); if (i < n) ix.push(i * 2, i * 2 + 1, i * 2 + 3, i * 2, i * 2 + 3, i * 2 + 2) }
     g.setAttribute("position", new THREE.Float32BufferAttribute(p, 3)); g.setIndex(ix); for (const [name, size, list] of place) g.setAttribute(name, new THREE.InstancedBufferAttribute(new Float32Array(list), size)); g.instanceCount = place.length ? place[0][2].length / place[0][1] : 1; return g }
   const grass = (list, order) => { list.sort((a, b) => a.z - b.z); return put(ribbon(16, [["aBase", 3, list.flatMap(b => [b.x, -2, b.z])], ["aForm", 4, list.flatMap(b => [b.h, b.w, b.lean, b.droop ?? .4])], ["aKind", 4, list.flatMap(b => [b.n ?? rand(), b.ear ? 1 : 0, b.near ?? 0, b.dew ?? 0])]]), paint(BLADE_VERT, BLADE_FRAG), order) }
-  const back = [], front = [], close = []
+  yield; const back = [], front = [], close = []
   for (const [z, many, low, high] of [[-330, 90, 64, 120], [-210, 80, 46, 88], [-110, 64, 32, 60], [-45, 44, 20, 42]]) for (let i = 0; i < many; i++) { const wide = (170 - z) * .95, x = rand(-1, 1) * wide; back.push({x, z: z + rand(-22, 22), h: rand(low, high) * (.62 + .38 * Math.min(1, Math.abs(x) / wide * 3)), w: rand(.6, 1.4) * (1 - z / 300), lean: rand(-12, 12) * (1 - z / 400), ear: random() < .28}) }
   for (let i = 0; i < 130; i++) { const z = rand(-10, 98), reach = 170 - z, side = random() < .5 ? -1 : 1, x = side * (reach * .075 + 2 + Math.pow(random(), 1.5) * reach * .8); front.push({x, z, h: rand(16, 34) * (.7 + .3 * Math.min(1, Math.abs(x) / 24)) * (1.05 - z / 400), w: rand(.28, .62), lean: side * rand(-2, 9), droop: rand(.2, .7), ear: random() < .22, dew: 1}) }
-  const seat = {x: -19, z: 26, h: 62, w: .78, lean: 11.5, droop: .62, n: .31, dew: 1}, land = {x: -11.5, z: 46, h: 47, w: .9, lean: 8.5, droop: .8, n: .67, dew: 1}; front.push(seat, land, {x: 21, z: 30, h: 50, w: .75, lean: -6, droop: .6, dew: 1}, {x: 25, z: 8, h: 56, w: .6, lean: 3, ear: true}, {x: -26, z: 12, h: 52, w: .6, lean: -3, ear: true})
+  yield; const seat = {x: -19, z: 26, h: 62, w: .78, lean: 11.5, droop: .62, n: .31, dew: 1}, land = {x: -11.5, z: 46, h: 47, w: .9, lean: 8.5, droop: .8, n: .67, dew: 1}; front.push(seat, land, {x: 21, z: 30, h: 50, w: .75, lean: -6, droop: .6, dew: 1}, {x: 25, z: 8, h: 56, w: .6, lean: 3, ear: true}, {x: -26, z: 12, h: 52, w: .6, lean: -3, ear: true})
   for (let i = 0; i < 20; i++) { const side = i % 2 ? 1 : -1, z = 146 - i * 3.4; close.push({x: side * rand(3.3, 5.6), z, h: rand(13, 19.5), w: rand(.25, .6), lean: side * rand(-1.5, 5), droop: rand(.1, .7), near: 1}) }
   for (let i = 0; i < 14; i++) { const side = i % 2 ? 1 : -1; close.push({x: side * rand(7, 30), z: rand(70, 150), h: rand(16, 32), w: rand(.35, .8), lean: side * rand(-3, 6), near: 1, ear: i % 6 === 1 ? 1 : 0}) }
   for (let i = 0; i < 10; i++) { const side = i % 2 ? 1 : -1; close.push({x: side * rand(2.2, 4.4), z: 142 - i * 5, h: rand(8, 12), w: rand(.25, .5), lean: side * rand(.5, 4), droop: .6, near: 1}) }
-  const meadow = [grass(back, 2), grass(front, 7), grass(close, 11)]
+  yield; const meadow = [grass(back, 2)]; yield; meadow.push(grass(front, 7)); yield; meadow.push(grass(close, 11))
   const far = ribbon(1, [["aAt", 4, [-62, 50, -250, 9, 78, 62, -330, 11, 34, 38, -400, 8, -118, 60, -420, 12, 150, 48, -280, 9]]]); far.attributes.position.array.set([-1, -1, 0, 1, -1, 0, -1, 1, 0, 1, 1, 0]); put(far, paint(FAR_VERT, FAR_FRAG), 1)
-  put(ribbon(40, []), paint(STEM_VERT, STEM_FRAG), 3); const head = card(HEAD_FRAG, 4, 12.5, 12.5, 0, 0)
+  yield; put(ribbon(40, []), paint(STEM_VERT, STEM_FRAG), 3); const head = card(HEAD_FRAG, 4, 12.5, 12.5, 0, 0)
 
   // ---- the seeds: a bowl of rays, a stalk, a basket; where each one is, is worked out below and sent sorted from far to near
-  const bowl = (() => { const p = [], part = [], ix = [], R = 3, S = 22; p.push(0, 0, 0); part.push(0); for (let r = 1; r <= R; r++) for (let s = 0; s < S; s++) { const a = s / S * Math.PI * 2, q = r / R * 1.02; p.push(Math.cos(a) * q, Math.sin(a) * q, 0); part.push(0); const n = (s + 1) % S, at = k => 1 + (r - 1) * S + k; if (r === 1) ix.push(0, at(s), at(n)); else ix.push(at(s) - S, at(s), at(n), at(s) - S, at(n), at(n) - S) }
+  yield; const bowl = (() => { const p = [], part = [], ix = [], R = 3, S = 22; p.push(0, 0, 0); part.push(0); for (let r = 1; r <= R; r++) for (let s = 0; s < S; s++) { const a = s / S * Math.PI * 2, q = r / R * 1.02; p.push(Math.cos(a) * q, Math.sin(a) * q, 0); part.push(0); const n = (s + 1) % S, at = k => 1 + (r - 1) * S + k; if (r === 1) ix.push(0, at(s), at(n)); else ix.push(at(s) - S, at(s), at(n), at(s) - S, at(n), at(n) - S) }
     for (const k of [1, 2]) { const at = p.length / 3; p.push(-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0); part.push(k, k, k, k); ix.push(at, at + 1, at + 2, at, at + 2, at + 3) } const g = new THREE.InstancedBufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(p, 3)); g.setAttribute("aPart", new THREE.Float32BufferAttribute(part, 1)); g.setIndex(ix); return g })()
   const send = ["iA", "iB", "iC"].map(name => { const a = new THREE.InstancedBufferAttribute(new Float32Array(N * 4), 4).setUsage(THREE.DynamicDrawUsage); bowl.setAttribute(name, a); return a }); bowl.instanceCount = N; put(bowl, paint(SEED_VERT, SEED_FRAG), 9)
-  const who = card(WHO_FRAG, 10, 2.5, 4.1, -.1, -.1), beetle = card(BEETLE_FRAG, 8, 1.3, 1.3, 0, 0)
-  const own = Array.from({length: N}, (_, i) => { // sunflower order on a ball
+  yield; const who = card(WHO_FRAG, 10, 2.5, 4.1, -.1, -.1), beetle = card(BEETLE_FRAG, 8, 1.3, 1.3, 0, 0)
+  yield; const own = Array.from({length: N}, (_, i) => { // sunflower order on a ball
     const y = 1 - (i + .5) / N * 2, r = Math.sqrt(1 - y * y), a = i * 2.399963, d = [Math.cos(a) * r, y, Math.sin(a) * r], lee = .5 + .5 * (d[0] * .9 - d[1] * .25), spark = i % 13 > 0
     return {d, go: .12 + 1.75 * sat(lee * .86 + rand(0, .14)), last: rand(3.1, 4.5), sx: rand(-1, 1), sy: rand(-.22, 1.02), far: spark ? 190 + 360 * random() : rand(84, 150), vx: rand(-.056, .012), vy: rand(-.022, .038), spin: rand(0, 6), turn: rand(-.4, .4), a: rand(0, 6.3), b: rand(0, 6.3), size: rand(.92, 1.1), n: (i * 89 % N + .5) / N, stay: 0, one: 0} })
   // The few that come close are set by hand: where they hang in the picture (across, up, how far), how they move there, and when they are at that place
-  const near = [[.44, .82, 25, -.040, .034, 7.5], [-.40, .60, 37, .022, .010, 7.5], [-1.62, 1.10, 13, .045, .030, 6.5], [1.02, -.35, 19, -.030, .190, 8.5], [.04, 1.02, 58, -.012, -.014, 8], [.74, .30, 66, -.022, .012, 8], [-.84, .22, 52, .014, .022, 8.5], [-.10, .16, 96, -.01, .006, 8]]
+  yield; const near = [[.44, .82, 25, -.040, .034, 7.5], [-.40, .60, 37, .022, .010, 7.5], [-1.62, 1.10, 13, .045, .030, 6.5], [1.02, -.35, 19, -.030, .190, 8.5], [.04, 1.02, 58, -.012, -.014, 8], [.74, .30, 66, -.022, .012, 8], [-.84, .22, 52, .014, .022, 8.5], [-.10, .16, 96, -.01, .006, 8]]
   const byLee = own.map((s, i) => i).sort((a, b) => own[b].d[2] - own[a].d[2]); near.forEach((m, k) => { const s = own[byLee[k * 3 + 1]]; [s.sx, s.sy, s.far, s.vx, s.vy, s.mid] = m; s.hand = 1; s.last = 3.4 + .15 * k; s.bare = k === 2; if (k === 1) { s.one = 1; s.go = .55; s.size = 1.02 } })
   for (let k = 0, i = N - 3; k < STAY; i -= 23) if (!own[i].hand) { own[i].stay = 1; k++ }
   for (let i = 0; i < N; i += 4) if (!own[i].hand && !own[i].stay) { const s = own[i], side = own[i].d[0] < 0 ? -1 : 1; s.sx = side * rand(1.5, 2.6); s.far = rand(26, 60); s.sy = rand(-.6, 1.3) } // these go past us, outside the picture
-  const ONE = own.find(s => s.one), order = Int16Array.from({length: N}, (_, i) => i), pos = new Float32Array(N * 3), axis = new Float32Array(N * 3), form = new Float32Array(N * 4), deep = new Float32Array(N)
+  yield; const ONE = own.find(s => s.one), order = Int16Array.from({length: N}, (_, i) => i), pos = new Float32Array(N * 3), axis = new Float32Array(N * 3), form = new Float32Array(N * 4), deep = new Float32Array(N)
 
   // ---- pollen near us, and the seeds of all the other clocks far off
-  const dust = new THREE.BufferGeometry(), slots = [], motes = []; for (let i = 0; i < 420; i++) { slots.push(random(), random(), random(), random()); motes.push(i < 90 ? 1 : 0) } dust.setAttribute("position", new THREE.Float32BufferAttribute(new Float32Array(420 * 3), 3)); dust.setAttribute("aSlot", new THREE.Float32BufferAttribute(slots, 4)); dust.setAttribute("aMote", new THREE.Float32BufferAttribute(motes, 1)); dust.isPoints = true; put(dust, paint(SPARK_VERT, SPARK_FRAG), 6)
+  yield; const dust = new THREE.BufferGeometry(), slots = [], motes = []; for (let i = 0; i < 420; i++) { slots.push(random(), random(), random(), random()); motes.push(i < 90 ? 1 : 0) } dust.setAttribute("position", new THREE.Float32BufferAttribute(new Float32Array(420 * 3), 3)); dust.setAttribute("aSlot", new THREE.Float32BufferAttribute(slots, 4)); dust.setAttribute("aMote", new THREE.Float32BufferAttribute(motes, 1)); dust.isPoints = true; put(dust, paint(SPARK_VERT, SPARK_FRAG), 6)
 
   let now = 0, fly = -1, near_ = 0, low = 0, gust = 0, lean = 0, breath = 0, kick = 0, glow = 1, was = false
   const P = u.uCam.value, F = u.uF.value, R = u.uR.value, U = u.uU.value, SUN = u.uSun.value, H = u.uHead.value, at = v3(), perch = v3(), grip = v3(), ground = v3(), look = v3()
@@ -103,7 +103,7 @@ export function create({THREE, random, width, height}) {
   }
   const resize = (w, h) => { eye.aspect = w / h; eye.fov = w > h ? 37 : 50; tan = Math.tan(eye.fov * Math.PI / 360); u.uLens.value = w > h ? .5 : 1; eye.updateProjectionMatrix(); u.uTan.value.set(tan * w / h, tan); u.uSpread.value.set(tan * w / h, tan); u.uScale.value = h / (2 * tan) }
   const show = () => { const rest = place(), low_ = u.uRise.value < .96; for (const m of meadow) m.visible = low_; seeds(rest); people(rest) }
-  resize(width, height); show()
+  yield; resize(width, height); show()
   return {scene, eye, resize,
     step({dt, music: m}) {
       dt = Math.min(.05, Math.max(0, dt || 0)); now += dt; const on = m.release > .15; if (fly < 0 && (on && !was || m.after > .6)) fly = 0; was = on; if (fly >= 0) fly += dt

@@ -101,21 +101,21 @@ void main(){vec3 p=vP,v=normalize(p-cameraPosition),r=vec3(v.x,-v.y,v.z);float w
  float bd=length((p.xz-vec2(-1.9,-11.))*vec2(.62,.34));col+=vec3(1.,.47,.13)*.26*uRest*uRest*exp(-bd*bd*1.5);
  col+=waveOn(vec3(0.,6.,p.z))*.035+vec3(.10,.06,.028)*uOpen*.16;
  gl_FragColor=vec4(air(col,p,vD*.6),1.);}`
-export function createShelves({THREE, scene, u, random}) {
+export function* createShelves({THREE, scene, u, random}) {
   const owned = [], make = (geo, frag, more = {}) => { const mat = new THREE.ShaderMaterial({uniforms: u, vertexShader: WORLD, fragmentShader: COMMON + frag, toneMapped: false, ...more}); owned.push(geo, mat); const mesh = new THREE.Mesh(geo, mat); mesh.frustumCulled = false; scene.add(mesh); return mesh }
   const long = 72, mid = END + long / 2
   for (const s of [-1, 1]) { const wall = make(new THREE.PlaneGeometry(long, H), WALL); wall.position.set(s * W, H / 2, mid); wall.rotation.y = -s * Math.PI / 2 }
-  const floor = make(new THREE.PlaneGeometry(W * 2, long), FLOOR); floor.rotation.x = -Math.PI / 2; floor.position.set(0, 0, mid)
-  const dome = make(new THREE.SphereGeometry(300, 32, 20), SKY, {side: THREE.BackSide, depthWrite: false}); dome.renderOrder = 1 // last of all that is solid: only the sky that is seen is drawn
+  yield; const floor = make(new THREE.PlaneGeometry(W * 2, long), FLOOR); floor.rotation.x = -Math.PI / 2; floor.position.set(0, 0, mid)
+  yield; const dome = make(new THREE.SphereGeometry(300, 32, 20), SKY, {side: THREE.BackSide, depthWrite: false}); dome.renderOrder = 1 // last of all that is solid: only the sky that is seen is drawn
   // Galleries and posts stand out of the wall.
-  const box = new THREE.BoxGeometry(1, 1, 1), wood = new THREE.ShaderMaterial({uniforms: u, vertexShader: WORLD, fragmentShader: COMMON + WOOD, toneMapped: false}); owned.push(box, wood)
+  yield; const box = new THREE.BoxGeometry(1, 1, 1), wood = new THREE.ShaderMaterial({uniforms: u, vertexShader: WORLD, fragmentShader: COMMON + WOOD, toneMapped: false}); owned.push(box, wood)
   const floors = Math.floor((H - 1) / GALLERY), posts = Math.floor(long / BAY) + 1, solid = new THREE.InstancedMesh(box, wood, 2 * (floors * 2 + posts)), m = new THREE.Matrix4(); let n = 0
   const put = (x, y, z, sx, sy, sz) => { m.makeScale(sx, sy, sz).setPosition(x, y, z); solid.setMatrixAt(n++, m) }
   for (const s of [-1, 1]) {
     for (let k = 1; k <= floors; k++) { put(s * (W - .42), k * GALLERY - .07, mid, .84, .14, long); put(s * (W - .15), k * GALLERY - .25, mid, .30, .22, long) }
     for (let k = 0; k < posts; k++) put(s * (W - .17), H / 2, END + k * BAY, .34, H, .26)
   }
-  solid.frustumCulled = false; solid.renderOrder = -1; scene.add(solid)
+  yield; solid.frustumCulled = false; solid.renderOrder = -1; scene.add(solid)
   // Thin things in one piece: uv.y in 0..1 is a rail, from 10 on a ladder.
   const pos = [], uv = [], idx = [], quad = (a, b, c, d, ua, ub, uc, ud) => { const i = pos.length / 3; pos.push(...a, ...b, ...c, ...d); uv.push(...ua, ...ub, ...uc, ...ud); idx.push(i, i + 1, i + 2, i, i + 2, i + 3) }
   for (const s of [-1, 1]) {
@@ -123,7 +123,7 @@ export function createShelves({THREE, scene, u, random}) {
     for (let k = 0; k < 7; k++) { const z = (k < 2 ? [-12, -25][k] : -6 - random() * 40) + s * 3, g = k < 2 ? (s > 0 ? k : 1 - k) : Math.floor(random() * 6), y0 = g * GALLERY, y1 = y0 + GALLERY - .1, a = s * (W - .78), b = s * (W - .12), up = random() * .6 - .3
       quad([a, y0, z - .55], [a, y0, z + .55], [b, y1, z + .55 + up], [b, y1, z - .55 + up], [-.55, 10], [.55, 10], [.55, 10 + GALLERY], [-.55, 10 + GALLERY]) }
   }
-  const thin = new THREE.BufferGeometry(); thin.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); thin.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); thin.setIndex(idx)
+  yield; const thin = new THREE.BufferGeometry(); thin.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); thin.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); thin.setIndex(idx)
   make(thin, THIN, {transparent: true, depthWrite: false, side: THREE.DoubleSide}).renderOrder = 2
   return {follow(eye) { dome.position.copy(eye.position) }, dispose() { solid.dispose(); for (const x of owned) x.dispose() }}
 }

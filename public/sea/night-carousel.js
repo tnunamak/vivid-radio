@@ -2,6 +2,7 @@
 // striped roof opens like a flower and the carved animals leave their poles, gallop up round its axis in a rising
 // circle until they are as large as clouds, and stay in the sky as constellations over the empty carousel.
 // One light, the carousel's own amber, which the mist soon swallows; everything else is deep blue night.
+import {Numbers} from "./night-pieces.js"
 import {SKIN, makeKinds, gallop} from "./night-carousel-animals.js"
 import {buildCarousel} from "./night-carousel-build.js"
 export const about = {name: "carousel", says: "a carousel in the mist opens like a flower, and its carved animals gallop up into the sky"}
@@ -19,7 +20,7 @@ vec3 mist(vec3 c,float far,vec3 d){ return mix(air(d),c,exp(-far*.0085)); }
 const ORDER = [0, 1, 2, 0, 3, 4], SIZE = [3.25, 3.1, 3.5, 3.2, 3.6], LIFT = [1.6, -3.4, 3.4, -4.0, 2.6, -3.8]
 const FAR = 112, NEAR = 47, AWAY = 64
 
-export function create({THREE, quality, random, seed, width, height}) {
+export function* create({THREE, quality, random, seed, width, height}) {
   const detail = Math.max(.35, Math.min(1, quality?.detail ?? .7)), scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(52, width / Math.max(1, height), .1, 900), own = []
   const u = {uT: {value: 0}, uSpin: {value: 0}, uBulb: {value: .7}, uOpen: {value: 0}, uShaft: {value: 0}, uRest: {value: 0}, uGlow: {value: .5}, uSeed: {value: seed % 89 * .37}, uLook: {value: 0}, uSpots: {value: .5}, uCar: {value: new THREE.Vector3(0, 0, -1)}}
   const material = (vertexShader, fragmentShader, more) => { const m = new THREE.ShaderMaterial({uniforms: u, vertexShader, fragmentShader, toneMapped: false, ...more}); own.push(m); return m }
@@ -46,14 +47,14 @@ export function create({THREE, quality, random, seed, width, height}) {
       gl_FragColor=vec4(mist(c,far*1.25,normalize(vec3(d.x,max(d.y,.004),d.z))),1.); }`), -4)
 
   { // wet blades of grass between it and us: dark, their tips catch its light
-    const n = Math.round(15000 * detail), p = [], k = [], id = []; for (let i = 0, cx = 0, cz = 0; i < n; i++) { if (i % 24 === 0) { cx = (random() - .5) * 40; cz = 13 + random() * 62 } const x = cx + (random() + random() - 1) * 1.3, z = cz + (random() + random() - 1) * 1.3, h = .16 + .40 * random() * random(), lean = (random() - .5) * .7, w = .006 + .007 * random(), f = i * 5
+    const n = Math.round(15000 * detail), p = new Numbers(), k = new Numbers(), id = []; for (let i = 0, cx = 0, cz = 0; i < n; i++) { if (i % 384 === 0) yield "grass"; if (i % 24 === 0) { cx = (random() - .5) * 40; cz = 13 + random() * 62 } const x = cx + (random() + random() - 1) * 1.3, z = cz + (random() + random() - 1) * 1.3, h = .16 + .40 * random() * random(), lean = (random() - .5) * .7, w = .006 + .007 * random(), f = i * 5
       for (const [y, e] of [[0, -1], [0, 1], [.55, -.8], [.55, .8], [1, 0]]) { p.push(x + e * w + lean * h * y * y, h * y, z); k.push(y, lean * 9 + x, h) } id.push(f, f + 1, f + 2, f + 1, f + 3, f + 2, f + 2, f + 3, f + 4) }
-    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(p, 3)); g.setAttribute("aK", new THREE.Float32BufferAttribute(k, 3)); g.setIndex(id)
+    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(yield* p.array(), 3)); yield "grass"; g.setAttribute("aK", new THREE.BufferAttribute(yield* k.array(), 3)); yield "grass"; g.setIndex(id); yield "grass"
     add(g, material("attribute vec3 aK; uniform float uT; varying vec3 vW; varying float vY; void main(){ vY=aK.x; vec3 p=position; p.x+=sin(uT*.9+p.x*.5+p.z*.3+aK.y*.2)*.10*aK.x*aK.x*aK.z*2.; vW=p; gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }", `${AIR} varying vec3 vW; varying float vY; uniform float uSpots;
       void main(){ vec3 a=vW-cameraPosition; float far=length(a),path=exp(-vW.x*vW.x/(9.+.016*vW.z*vW.z))*exp(-max(vW.z-9.,0.)*.030)+exp(-max(length(vW.xz)-7.,0.)*.10); vec3 c=mix(vec3(.0022,.0050,.013),vec3(.012,.024,.058),vY*vY)+vec3(.62,.28,.085)*uBulb*path*pow(vY,2.5)*.62;
         float show=(1.-smoothstep(24.,40.,far))*smoothstep(8.,15.,far)*smoothstep(0.,.45,vY); gl_FragColor=vec4(mist(c,far*1.25,normalize(vec3(a.x,max(a.y,.004),a.z))),show); }`, {side: THREE.DoubleSide, transparent: true, depthWrite: false}), -3) }
 
-  const carousel = buildCarousel(THREE, {u, material, scene, random, AIR})
+  const carousel = yield* buildCarousel(THREE, {u, material, scene, random, AIR})
   // The light that stands out of the open roof in the mist. Who passes before it is a dark shape.
   add(new THREE.PlaneGeometry(90, 74).translate(0, 42.5, 0), material("varying vec2 vP; void main(){ vP=position.xy; vec3 side=normalize(vec3(cameraPosition.z,0.,-cameraPosition.x)); gl_Position=projectionMatrix*viewMatrix*vec4(side*position.x+vec3(0.,position.y,0.),1.); }", `${NOISE} varying vec2 vP; uniform float uT,uShaft,uSpin,uBulb;
     void main(){ float y=vP.y-6.,w=4.2+y*.20,x=vP.x/w,front=uShaft*85.; float q=.72+.56*noise(vec2(x*2.6+uSpin*1.5,y*.022-uT*.10))*(.6+.8*noise(vec2(vP.x*.10-uT*.05,y*.09-uT*.22)));
@@ -62,7 +63,7 @@ export function create({THREE, quality, random, seed, width, height}) {
   add(new THREE.PlaneGeometry(120, 7).translate(0, 2.4, 0), material("varying vec3 vP; void main(){ vP=position; gl_Position=projectionMatrix*viewMatrix*vec4(position.x,position.y,10.5,1.); }", `${NOISE} varying vec3 vP; uniform float uT,uBulb,uSeed;
     void main(){ float n=noise(vec2(vP.x*.10+uT*.05+uSeed,vP.y*.35))*.6+noise(vec2(vP.x*.27-uT*.06,vP.y*.8+4.))*.4,y=vP.y+1.1; float a=smoothstep(.25,.85,n)*smoothstep(0.,1.6,y)*exp(-y*.62)*(1.-smoothstep(30.,58.,abs(vP.x))); vec3 c=vec3(.030,.050,.115)+vec3(.50,.215,.066)*uBulb*exp(-vP.x*vP.x*.014); gl_FragColor=vec4(c*a*.55,1.); }`, {transparent: true, depthWrite: false, blending: THREE.AdditiveBlending}), 3)
 
-  const kinds = makeKinds(THREE, detail); for (const k of kinds) own.push(k.body, k.sky)
+  yield "mist"; const kinds = yield* makeKinds(THREE, detail); for (const k of kinds) own.push(k.body, k.sky)
   const animals = ORDER.map((kind, i) => {
     const k = kinds[kind], J = []; for (let j = 0; j < 8; j++) J.push(new THREE.Vector4(k.J[j * 4], k.J[j * 4 + 1], k.J[j * 4 + 2], k.J[j * 4 + 3]))
     const o = {uBulb: u.uBulb, uSpin: u.uSpin, uGlow: u.uGlow, uCar: u.uCar, uT: u.uT, uJ: {value: J}, uA: {value: Array.from({length: 4}, () => new THREE.Vector4())}, uPose: {value: new THREE.Vector4()}, uWave: {value: new THREE.Vector4()}, uNeck: {value: new THREE.Vector2(...k.neck)}, uNight: {value: 0}, uKind: {value: kind}, uSize: {value: 1}}
