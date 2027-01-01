@@ -1010,7 +1010,7 @@ test("whoever leaves out unseen stone can ask how far the song may move it", asy
       d.set(random() - .5, random() - .5, random() - .5).normalize(); const r = 5 + 115 * random(), song = water.pulse.at(Math.max(.04, water.pulse.late(r)), row), slow = Math.min(1, Math.max(0, (r - 20) / 70))
       up.set(.35 * (random() * 2 - 1), 1, .35 * (random() * 2 - 1)).normalize(); up.addScaledVector(d, -.8 * up.dot(d))
       way.set(random() * 2 - 1, random() * 2 - 1, random() * 2 - 1); way.addScaledVector(d, -.7 * way.dot(d))
-      move.copy(up).multiplyScalar(Math.min(r * .085, 7) * song.mass).addScaledVector(way, Math.min(r * .017, 1.7) * (song.sway + (song.heave - song.sway) * slow))
+      move.copy(up).multiplyScalar(Math.min(r * .085, 7) * song.lift).addScaledVector(way, Math.min(r * .017, 1.7) * (song.sway + (song.heave - song.sway) * slow))
       move.addScaledVector(up.crossVectors(sun, d), r * .045 * song.breath * Math.min(1, 60 / r)).addScaledVector(d, -r * .05 * song.breath * Math.min(1, 60 / r))
       const bound = water.pulse.reach(r - 3, r + 3), moved = move.length(); most = Math.max(most, moved); tightest = Math.max(tightest, moved / (bound || 1))
       assert.ok(moved <= bound, `${moved} m at ${r} m, bound ${bound}`)
@@ -1024,7 +1024,7 @@ test("no part takes a name that the shared shader words already use: its shader 
   // water.glsl is made by the water, and the pulse and the light add to it. A browser compiles the whole; here the names are compared.
   const givers = ["water.js", "pulse.js", "light-keys.js", "light-shadow.js"], shared = new Set(givers.flatMap(name => taken(files[name]))); for (const word of ["uSun", "uBuoy", "uKeyOn", "uShadeA"]) assert.ok(shared.has(word), word)
   // These shaders are drawn without water.glsl, so they say such a name themselves (uEye is only in the light's own screen, never in water.glsl). Before you add one, make sure that it is so.
-  const without = {"dive-carve.js": "uEye uMid", "dive-eye.js": "uPale", "geometry-stairs.js": "uEye", "life-school.js": "uWave", "light-contact.js": "uEye uHeroPos uHaze uAir", "motes-dust.js": "uPale", "portal-pass.js": "uEye", "portal-unicorn.js": "uTime", "post.js": "uAir uLife uPale", "surface.js": "uLow uSun", "temple.js": "uSunColor"}
+  const without = {"answers.js": "uPale", "dive-carve.js": "uEye uMid", "dive-eye.js": "uPale", "geometry-stairs.js": "uEye", "life-school.js": "uWave", "light-contact.js": "uEye uHeroPos uHaze uAir", "motes-dust.js": "uPale", "portal-pass.js": "uEye", "portal-unicorn.js": "uTime", "post.js": "uAir uLife uPale", "surface.js": "uLow uSun", "temple.js": "uSunColor"}
   for (const [name, code] of Object.entries(files)) if (name.endsWith(".js") && !givers.includes(name)) assert.deepEqual([...new Set(taken(code))].filter(x => shared.has(x) && !(without[name] ?? "").split(" ").includes(x)), [], name)
 })
 test("what belongs to an opening stays with it, and a glow keeps its halo", () => {

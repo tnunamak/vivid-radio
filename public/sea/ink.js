@@ -3,8 +3,8 @@
 // self at once. portal.js opens a frame in which it can be seen; when the lead comes near, on a beat, the ink runs out of the frame over
 // everything. Later a frame opens with the colours in it, and they flood back the same way.
 //
-// The song draws: the lines swell on its beat, the strokes stand closer when it is loud, and every PAGE beats, or at a release, the page is wiped and drawn anew
-// from the lead outwards.
+// The song draws: the pen waits thin and still and a kick thickens the contours in one stroke, a snare closes the hatching instead, the strokes stand
+// closer when it is loud, and every PAGE beats, or at a release, the page is wiped and drawn anew from the lead outwards.
 import {gateGLSL} from "./portal-gate.js"
 
 // The papers. neg = light ink on a dark ground: there the strokes stand for light, not for shade. wash = how much of the world's own colour stays
@@ -17,6 +17,10 @@ export const PAPERS = [
 ]
 export const REST = 5, STAY = 24, LEAST = 12, PAGE = 32, ODDS = .26 // songs between two drawings, seconds in one before the way back opens, and at least when somebody asks for another place, beats to a page, and how many of the songs that may have one do
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), smooth = (a, b, x) => { const k = clamp((x - a) / (b - a)); return k * k * (3 - 2 * k) }
+const held = x => Number.isFinite(x) ? clamp(x) : 0 // a hit that is no number must not stay in the pen for good
+// One stroke of the pen: up in `rise` seconds, then gone. A kick peaks at .58, not 1: in the shader that widens the sampling radius by .55 of it
+// (+32 %, so the contours thicken) and the darkness by .30 of it (+17 %, so a light paper does not darken as a whole, and no light jumps).
+const pen = (age, amp, rise, fall) => age < 0 || age > .6 ? 0 : amp * (age < rise ? smooth(0, rise, age) : Math.exp(-(age - rise) / fall))
 
 export const inkGLSL = /* glsl */`
 #define cameraPosition uEyeAt
@@ -69,7 +73,7 @@ export function createInk(ctx, gate) {
   if (made) made.onBeforeRender = () => { // the last moment before it is drawn: only now does a fall know what stands in its ball
     const f = post.fall; u.uBall.value.w = f ? 1 : 0; u.uShown.value = f?.shown ?? null; if (!f) return
     u.uBall.value.set(f.x, f.y, f.h0, 1); u.uHole.value.set(f.wx, f.wy, f.h1, 0); u.uFallAt.value.setFromMatrixPosition(f.eye.matrixWorld); u.uFallM.value.setFromMatrix4(f.eye.matrixWorld); u.uFall.value.set(1.9 / f.reach, 1e3 * Math.exp(-f.Z)) }
-  let beats = null, page = 0
+  let beats = null, page = 0, clock = 0, kickAt = -9, kick = 0, snareAt = -9, snare = 0, snareWas = 0, loud = .5, wasRelease = 0, waited = 0
   const ink = {
     uniforms: u, material: made, paper: PAPERS[0], world: 0, age: 0, run: 0, pages: 0, // world: 1 all is drawn. run: how far the change has come (metres), 0 none is on its way
     get on() { return ink.world === 1 || ink.run > 0 },
@@ -83,12 +87,27 @@ export function createInk(ctx, gate) {
     leapt() { if (ink.run) ink.land(); u.uInkPage.value.w = 0 }, // another place in the same sea: the drawing goes along, what was running has arrived
     land() { ink.world ^= 1; ink.run = ink.age = page = 0; u.uInkFrom.value.w = 0; if (!ink.world) u.uInkPage.value.w = 0 },
     step({dt, music, lead}, turned) {
-      const heart = water.heart, pulse = heart?.pulse ?? music.hitKick; u.uInkBeat.value += (Math.max(pulse * .8, music.hitKick) - u.uInkBeat.value) * Math.min(1, dt * 14); u.uInkLoud.value += (smooth(.35, .95, music.level) - u.uInkLoud.value) * Math.min(1, dt * 1.6)
+      clock += dt; const heart = water.heart, gentle = .3 + .7 * smooth(.2, .8, held(music.level)) // a quiet song is drawn gently, however hard its drums are hit
+      // The pen waits for a real kick, at most one every .43 s, and answers it once: up in .05 s, back at rest in .35 s. No drums, no stroke.
+      if (!ctx.reduced && music.beat && held(music.hitKick) > .12 && clock - kickAt >= .43) { kickAt = clock; kick = .58 * gentle * (.35 + .65 * held(music.hitKick)) }
+      u.uInkBeat.value = pen(clock - kickAt, kick, .05, .09)
+      // A snare answers in the hatching: uInkLoud stands the strokes closer, so it rises for a snare and falls again, quicker than a kick.
+      // The slow loudness stops at .8 to leave it room; at the top the spacing is what it was, and only for the snare's moment.
+      const hit = held(music.hitSnare); if (!ctx.reduced && hit > .35 && hit > snareWas + .1 && clock - snareAt >= .25) { snareAt = clock; snare = .22 * gentle * (.4 + .6 * hit) } snareWas = hit
+      loud += (smooth(.35, .95, held(music.level)) * .8 - loud) * Math.min(1, dt * 1.6); u.uInkLoud.value = clamp(loud + pen(clock - snareAt, snare, .03, .06))
       if (ink.run) { ink.run += dt * (5 + ink.run * .95); u.uInkFrom.value.w = ink.run; if (ink.run > 420) ink.land() }
       if (ink.world) ink.age += dt
       const soak = u.uInkSoak; if (ink.on) soak.value += (1 - soak.value) * Math.min(1, dt * .7); else soak.value = .42 // in the frame it is a pale sheet; the colour soaks in when it has run out
       if (heart && heart.count !== beats) { beats = heart.count; page++ }
-      const P = u.uInkPage.value; if (P.w > 0) { P.w += dt * (24 + P.w * .5); if (P.w > 330) P.w = 0 } else if (ink.world && !ink.run && ink.age > 4 && (page >= PAGE || turned && page > 8)) { page = 0; ink.pages++; P.set(lead.position.x, lead.position.y, lead.position.z, .5) }
+      // A page turns on the song's big moment when one comes, not only after its count of beats; a count that falls due while the song
+      // gathers waits for that moment, but not for ever. music.release is where water.cues land in the song, so it carries them here.
+      const release = held(music.release), big = release > .08 && wasRelease <= .08; wasRelease = release
+      const P = u.uInkPage.value
+      if (P.w > 0) { P.w += dt * (24 + P.w * .5); if (P.w > 330) P.w = 0; waited = 0 }
+      else if (ink.world && !ink.run && ink.age > 4) {
+        const gathering = held(music.gather) > .15 && !big; if (page >= PAGE && gathering) waited += dt; else waited = 0
+        if ((big || turned) && page > 8 || page >= PAGE && !gathering || waited > 3) { page = 0; waited = 0; ink.pages++; P.set(lead.position.x, lead.position.y, lead.position.z, .5) }
+      }
     },
     // gated: the frame stands in the picture and shows the other one
     draw(gated) {

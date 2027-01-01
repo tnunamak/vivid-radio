@@ -2,11 +2,14 @@
 // Two laws are broken: it hangs in nothing, and it answers the song. All else is a piano: ivory on spruce, ebony between, a
 // hinge at the back, strings of gold. A struck key sinks under its note, glows from the gap beneath, and a bead of light runs up its string
 // to the key one turn above, which answers. The stair climbs steeper as the song builds and settles into a wide fan when it rests.
+// It plays to whoever is looking: of the keys that stand in the picture the lowest are the kick's, the middle ones the snare's, the highest the melody's.
+// When the song lets go, and only then, the whole stair opens from the bottom up into a flower of keys.
 import {pile, mix, clamp, ss, LIGHT} from "./dream-kit.js"
+const {max, min} = Math
 const WHITE = 52, TURN = 26, R0 = 3.3, R1 = 10.8, DA = Math.PI * 2 / TURN, MID = 24.5
 const BLACK = [1, 0, 1, 1, 0, 1, 1] // from A: is there a black key after this white one?
 
-export function createPiano({THREE, water, quality, random}, share) {
+export function createPiano({THREE, water, quality, reduced}, share) {
   const object = new THREE.Group(), phone = quality.detail < 1
   const store = new Float32Array(64 * 2 * 4), keys = new THREE.DataTexture(store, 64, 2, THREE.RGBAFormat, THREE.FloatType); keys.needsUpdate = true
   const own = {uKeys: {value: keys}, uRise: {value: .4}, uWaveK: {value: 0}, uTick: {value: 0}}, uniforms = {...water.uniforms, ...share, ...own}
@@ -24,8 +27,8 @@ void main(){ float i=which.x,row=which.y; vec4 k=key(i,row); float c=i+row*.5,a0
   // local: x across -1..1, y up in metres, z 0 at the hinge to 1 at the front
   float z=position.z,r=${R0.toFixed(1)}+z*(row<.5?${(R1 - R0).toFixed(1)}:${((R1 - R0) * .63).toFixed(3)}),half1=row<.5?.485:.27,w=r*${DA.toFixed(5)}*half1;
   w-=(row<.5?.0:.10); float tilt=free*.22*sin(uTick*.35+i*2.1); vec3 q=vec3(r,position.y-sink(r,k.r)*(row<.5?1.:.62)+tilt*(r-7.),-position.x*w);
-  vec3 o=vec3(normal.x,normal.y,normal.z); float C=cos(a0),S=sin(a0); vec3 e=vec3(C*q.x-S*q.z,q.y+h,S*q.x+C*q.z); vec3 b=vec3(o.z,o.y,-o.x); b=vec3(C*b.x-S*b.z,b.y,S*b.x+C*b.z);
-  vec4 at=modelMatrix*vec4(e,1.); p=at.xyz; n=mat3(modelMatrix)*b; l=vec3(position.x*w,position.y,r); m=o; g=vec4(position.x,tag.x,i,row); k0=vec4(k.g,row<.5?key(i-1.,0.).g:0.,row<.5?key(i+1.,0.).g:0.,k.r); gl_Position=projectionMatrix*viewMatrix*at; }`
+  vec3 o=normal; o.z+=k.r*(row<.5?.18:.1116)*o.y; float C=cos(a0),S=sin(a0); vec3 e=vec3(C*q.x-S*q.z,q.y+h,S*q.x+C*q.z); vec3 b=vec3(o.z,o.y,-o.x); b=vec3(C*b.x-S*b.z,b.y,S*b.x+C*b.z);
+  vec4 at=modelMatrix*vec4(e,1.); p=at.xyz; n=mat3(modelMatrix)*b; l=vec3(position.x*w,position.y,r); m=normal; g=vec4(position.x,tag.x,i,row); k0=vec4(k.g,row<.5?key(i-1.,0.).g:0.,row<.5?key(i+1.,0.).g:0.,k.r); gl_Position=projectionMatrix*viewMatrix*at; }`
   const mat = new THREE.ShaderMaterial({uniforms, vertexShader: VERT, fragmentShader: water.glsl + LIGHT + /* glsl */`varying vec3 p,n,l,m; varying vec4 g,k0;
 void main(){ vec3 V=normalize(cameraPosition-p),N=normalize(n),M=normalize(m); float i=floor(g.z+.5),row=step(.5,g.w),part=floor(g.y+.5); vec3 x=vec3(l.x+i*3.7,l.y+i*1.3,l.z+i*2.1);
   vec4 A=skin(x*vec3(.21,.21,.21),M),B=skin(x*.93,M); vec4 F=texture2D(uGrain,vec2((M.x*M.x>.5?l.y:l.x)*.55+i*.31,l.z*.045+i*.17)); float far=smoothstep(.02,.12,length(fwidth(l)));
@@ -49,7 +52,7 @@ void main(){ vec3 V=normalize(cameraPosition-p),N=normalize(n),M=normalize(m); f
   gl_FragColor=finish(L,p); }`})
   const add = (geometry, material) => { const mesh = new THREE.Mesh(geometry, material); mesh.frustumCulled = false; object.add(mesh); return mesh }
   // a key lies along z from 0 (hinge) to 1 (front). Its rounding is given in metres, so lengths are divided back afterwards
-  const block = (len, hw, y0, y1, r, tag, out, shrink = 0) => { const s = out.P.length, h = (y1 - y0) / 2; out.box(hw, h, len / 2, r, 2, 1, phone ? 4 : 8, tag); for (let i = s; i < out.P.length; i += 3) { out.P[i] = out.P[i] / hw * (1 - shrink); out.P[i + 1] += (y0 + y1) / 2; out.P[i + 2] = (out.P[i + 2] + len / 2) / len * (1 - shrink * .5) } }
+  const block = (len, hw, y0, y1, r, tag, out, shrink = 0) => { const s = out.P.length, h = (y1 - y0) / 2; out.box(hw, h, len / 2, r, phone ? 1 : 2, 1, phone ? 1 : 8, tag); for (let i = s; i < out.P.length; i += 3) { out.P[i] = out.P[i] / hw * (1 - shrink); out.P[i + 1] += (y0 + y1) / 2; out.P[i + 2] = (out.P[i + 2] + len / 2) / len * (1 - shrink * .5) } }
   const white = pile(), black = pile(), W = [], K = []
   block(R1 - R0, .95, -.17, 0, .07, [0, 0, 0, 0], white); block(R1 - R0, .95, -1.05, -.19, .04, [1, 0, 0, 0], white, .05)
   { const s = black.P.length; block((R1 - R0) * .63, .42, -.5, .80, .10, [2, 0, 0, 0], black); for (let i = s; i < black.P.length; i += 3) { const y = black.P[i + 1], f = ss(.0, .8, y); black.P[i] *= 1 - .22 * f; if (black.P[i + 2] > .5) black.P[i + 2] -= .13 * f } }
@@ -76,32 +79,52 @@ void main(){ vec3 V=normalize(cameraPosition-p),N=normalize(n); if(dot(N,V)<0.)N
   gl_FragColor=finish(L,p); }`})
   parts.push(add(wire.done(THREE), brass))
 
-  // ---- the player. The tape has no notes, only bands and strikes, so it listens for what starts, and puts low sounds low and high ones high.
-  const press = new Float32Array(104), speed = new Float32Array(104), want = new Float32Array(104), energy = new Float32Array(104), bead = new Float32Array(104).fill(2), slow = {low: 0, pres: 0, air: 0}, rest = {low: 0, pres: 0, air: 0, kick: 0, snare: 0}
-  let walk = 34, bar = 0, rise = .4, tick = 0, wave = 0; const ROOTS = [7, 12, 9, 11]
-  const strike = (i, v, row = 0) => { i = Math.round(clamp(i, 1, WHITE - 2)); if (row && !BLACK[i % 7]) row = 0; const e = i + row * WHITE; want[e] = Math.max(want[e], v); energy[e] = Math.max(energy[e], v); if (!row && bead[i] > .5) bead[i] = 1e-3 }
-  const play = ({music: M, dt}) => {
-    for (const k in rest) rest[k] -= dt
-    const start = (band, gate, wait) => { const d = M[band] - slow[band]; slow[band] += d * (d > 0 ? .10 : .20); if (d < gate || rest[band] > 0) return 0; rest[band] = wait; return clamp(.35 + d * 1.6) }
-    if (M.beat) bar++; const root = ROOTS[(bar >> 3) & 3]
-    if (M.hitKick > .3 && rest.kick <= 0) { rest.kick = .22; const v = .6 + .4 * M.hitKick; strike(root - 5, v); strike(root - 1, v * .8) }
-    if (M.hitSnare > .3 && rest.snare <= 0) { rest.snare = .24; const v = .5 + .5 * M.hitSnare; strike(root + 7, v); strike(root + 9, v * .9); strike(root + 11, v * .9); if (random() < .4) strike(root + 12, v * .8, 1) }
-    const low = start("low", .10, .20), pres = start("pres", .08, .13), air = start("air", .09, .12)
-    if (low) strike(root + (random() * 3 | 0) * 2, low)
-    if (pres) { walk += [-3, -2, -1, 1, 1, 2, 3, 4][random() * 8 | 0]; if (walk > 46) walk -= 9; if (walk < 23) walk += 7; strike(walk, pres, random() < .22 ? 1 : 0) }
-    if (air) strike(walk + 5 + (random() * 5 | 0), air * .8, random() < .4 ? 1 : 0)
+  // ---- the player. The tape has no notes, only bands and strikes, so it listens for what starts. Which key answers depends on what the lens has before it.
+  const list = n => new Float32Array(n), press = list(104), speed = list(104), want = list(104), held = list(104), energy = list(104), bead = list(104).fill(2), slow = {low: 0, pres: 0, air: 0}, rest = {low: 0, pres: 0, air: 0, kick: 0, snare: 0}, hit = {kick: 0, snare: 0}
+  let rise = .4, tick = 0, wave = 0, kicks = 0, snares = 0, since = 9, steps = 0, bass = 6, back = 20, line = 34, mean = .4, wide = .1, before = 0, gone = 99, bloom = 0, notch = 0, turned = 0, most = 0, shown = []
+  const loose = i => { const a = max(i - 43, 0) / 8, b = max(4 - i, 0) / 4; return [a, b] }, eye = new THREE.Vector3(), tip = new THREE.Vector3(), out = new THREE.Vector3(), turn = new THREE.Quaternion()
+  const angle = i => { const [a, b] = loose(i); return (i - MID) * DA * mix(1.06, .98, rise) + a * a * .75 - b * b * .16 }, height = i => { const [a, b] = loose(i); return (i - MID) * mix(.27, .5, rise) + a * a * 4.6 - b * b * 1.1 }
+  // The white keys that turn their front to us and stand in the picture, lowest first. At least three: then also those nearest to its edge.
+  const look = ({camera}) => { const near = []; turn.copy(camera.quaternion).invert(); const e = camera.projectionMatrix.elements
+    for (let i = 1; i < WHITE - 1; i++) { const a = angle(i); tip.set(Math.cos(a) * 8.5, height(i), Math.sin(a) * 8.5).applyMatrix4(object.matrixWorld); out.set(Math.cos(a), 0, Math.sin(a)).transformDirection(object.matrixWorld); eye.copy(camera.position).sub(tip); const away = out.dot(eye) < .04 * eye.length()
+      eye.negate().applyQuaternion(turn); near.push([i, (away ? 50 : 0) + (eye.z > -1 ? 99 : max(Math.abs(eye.x * e[0]), Math.abs(eye.y * e[5])) / -eye.z)]) }
+    near.sort((a, b) => a[1] - b[1]); shown = near.filter(([, far], n) => n < 3 || far < .86).map(([i]) => i).sort((a, b) => a - b) }
+  const among = (share, more = 0) => shown[clamp(Math.round(share * (shown.length - 1)) + more, shown.length < 5 ? 0 : 1, shown.length - 1)]
+  const middle = more => shown.find(i => i >= max(among(.36, more), bass + 4)) ?? shown.at(-1) // never so near the foot that two drums look like one
+  const strike = (i, v, row = 0) => { if (i < 1 || i > WHITE - 2 || row && !BLACK[i % 7]) return; const e = i + row * WHITE; want[e] = max(want[e], v); speed[e] += 9 * v; energy[e] = max(energy[e], v); if (!row && bead[i] > .5) bead[i] = 1e-3 }
+  const play = ({music: M, dt, camera}) => {
+    for (const k in rest) rest[k] -= dt; since += dt; steps++
+    const start = (band, gate, wait) => { const d = M[band] - slow[band]; slow[band] += d * (d > 0 ? .10 : .20); if (d < gate || rest[band] > 0) return 0; rest[band] = wait; return clamp(.45 + d * 1.6) }
+    const drum = (name, x) => { const fresh = x > .3 && x > hit[name] + .1 && rest[name] <= 0; hit[name] = x; if (fresh) rest[name] = .15; return fresh }
+    const kick = drum("kick", M.hitKick), snare = drum("snare", M.hitSnare), low = start("low", .10, .3), pres = start("pres", .07, .2), air = start("air", .08, .22)
+    if (kick || snare || pres || air || steps % 30 === 0) { look({camera}); if (!shown.includes(bass)) bass = among(.08); if (shown.at(-1) < bass + 2) bass = shown[0]; if (!shown.includes(back) || back < bass + 2) back = middle(0) }
+    // The foot of the stair: three steps go down together, the same three for a bar. They wait a little raised, and are only changed when they no longer stand in the picture or the bar is over.
+    const foot = v => { for (const k of [-1, 0, 1]) strike(bass + k, k ? v * .85 : v) }
+    if (kick) { since = 0; foot(.75 + .25 * M.hitKick); notch++; if (++kicks % 4 === 0) bass = among(.08, min([0, 2, 1, 3][(kicks >> 2) & 3], shown.length >> 2)); if (shown.at(-1) < bass + 2) bass = shown[0] }
+    else if (low && since > 1.5) foot(.5 * low) // no drums: the bass plays it softly
+    if (snare) { strike(back, .7 + .3 * M.hitSnare); strike(back + 2, .6 + .3 * M.hitSnare); if (++snares % 4 === 0) back = middle([0, 1, 2, 1][(snares >> 2) & 3]) }
+    // The line: the brighter the sound, measured against its last notes, the higher the key
+    if (pres || air) { const off = .45 * M.air + .35 * M.pres + .2 * M.harmonic - mean; mean += off * .15; wide += (Math.abs(off) - wide) * .15; const from = min(shown.length - 4, Math.round(.36 * (shown.length - 1)) + 2), k = clamp(.5 + off / (2.2 * max(wide, .02))); let i = shown[clamp(Math.round(mix(from, shown.length - 1, k)), 0, shown.length - 1)]; if (i === line && want[i] > .3) i = line + (off > 0 ? 1 : -1); line = i; if (pres) strike(line, .9 * pres); if (air) strike(line, air * .9, 1) }
   }
+  // The song lets go: the keys, held down through its last breath, swing up one after another, from the lowest to the highest in half a second, and stand in petals of five. Each kick turns the flower by one key.
+  const flower = ({music: M, dt}) => { const now = M.release ?? 0; if (now > .03 && before <= .03 && gone > 5) { gone = 0; most = 0 } before = now; gone += dt; most = max(most, now); turned += (notch - turned) * (1 - Math.exp(-dt * 14)); bloom = 0
+    const quiet = 1 - ss(.15, .55, M.level ?? 0), breath = (M.gather ?? 0) ** 2 * .6, ready = ss(.2, .6, M.level ?? 0) * .22 * (1 - ss(0, .3, M.gather ?? 0)), size = 1 + .5 * clamp(most * 1.2)
+    for (let i = 0; i < WHITE; i++) for (let row = 0; row < 2; row++) { const c = i + row * .5, t = gone - .012 * c, e = i + row * WHITE, open = ss(0, .22, t) * (1 - ss(3.6, 6.4, gone + .02 * c)); bloom = max(bloom, open)
+      if (t >= 0 && t - dt < 0) energy[e] = max(energy[e], .8)
+      if (reduced) { held[e] = bloom = 0; continue } // less motion: the light alone runs up the stair
+      const petal = open * size * (1.55 + 1.25 * Math.cos((c - turned) * Math.PI * 2 / 5.2)), mine = row ? 0 : Math.abs(i - bass) < 2 || i === back || i === back + 2 ? ready * (1 - open) : 0, sway = quiet * .10 * Math.sin(tick * .8 - c * .35)
+      held[e] = (breath * (gone < 1 ? 0 : 1) - petal - mine + sway) * (row ? 1.61 : 1) } } // a black key has to stay above its white ones: its own stroke is .62 of theirs
   return {
-    object, size: 17, name: "piano",
+    object, size: 17, name: "piano", get play() { return {press, energy, want, shown, bass, back, line, bloom} },
     step(frame) {
-      const {music: M, dt, life} = frame; tick += dt; play(frame)
-      const aim = clamp(.12 + .55 * M.level + .5 * (M.release ?? 0) + .25 * life - .3 * (M.hush ?? 0)); rise += (aim - rise) * dt * .35; wave += ((.05 + .30 * M.level) * (1 - .5 * (M.hush ?? 0)) - wave) * dt * .6
-      for (let e = 0; e < 104; e++) { want[e] *= want[e] > .02 ? 1 - dt * 3.2 : 0; const f = (want[e] - press[e]) * 420 - speed[e] * 30; speed[e] += f * dt; press[e] += speed[e] * dt; energy[e] *= 1 - dt * 1.5
-        if (e < WHITE && bead[e] < 1.5) { const was = bead[e]; bead[e] += dt * .75; if (was < 1 && bead[e] >= 1 && e + TURN < WHITE - 6) { want[e + TURN] = Math.max(want[e + TURN], .35); energy[e + TURN] = Math.max(energy[e + TURN], .5) } }
+      const {music: M, dt, life} = frame; tick += dt; play(frame); flower(frame)
+      const aim = clamp(.12 + .55 * M.level + .5 * (M.release ?? 0) + .25 * life - .3 * (M.hush ?? 0)); rise += (aim - rise) * dt * .35; wave += ((.05 + .10 * M.hitSwell) * (1 - .5 * (M.hush ?? 0)) - wave) * dt * .6
+      for (let e = 0; e < 104; e++) { want[e] *= want[e] > .02 ? 1 - dt * 4.5 : 0; const f = (max(held[e], min(1.1, held[e] + 1.6 * want[e])) - press[e]) * 520 - speed[e] * 34; speed[e] += f * dt; press[e] += speed[e] * dt; energy[e] *= 1 - dt * 2.2
+        if (e < WHITE && bead[e] < 1.5) { const was = bead[e]; bead[e] += dt * .75; if (was < 1 && bead[e] >= 1 && e + TURN < WHITE - 6) { want[e + TURN] = max(want[e + TURN], .12); energy[e + TURN] = max(energy[e + TURN], .4) } }
         const o = (e < WHITE ? e : e - WHITE + 64) * 4; store[o] = press[e]; store[o + 1] = energy[e]; store[o + 2] = e < WHITE && bead[e] < 1 ? bead[e] : 0 }
     },
     draw() { keys.needsUpdate = true; own.uRise.value = rise; own.uWaveK.value = wave; own.uTick.value = tick },
-    clear(x, y, z) { const r = Math.hypot(x, z), a = Math.atan2(z, x) / (DA * mix(1.06, .98, rise)), s = mix(.27, .5, rise); let d = 1e9; for (let k = -2; k < 3; k++) { const i = clamp(a + k * TURN, -MID, WHITE - 1 - MID), da = (a + k * TURN - i) * DA * r, dy = Math.max(0, Math.abs(y - i * s + .1) - 1.1), dr = Math.max(R0 - .4 - r, r - R1); d = Math.min(d, dr < 0 && dy === 0 && da === 0 ? Math.max(dr, -1) : Math.hypot(Math.max(0, dr), dy, da)) } return d },
+    clear(x, y, z) { const r = Math.hypot(x, z), a = Math.atan2(z, x) / (DA * mix(1.06, .98, rise)), s = mix(.27, .5, rise); let d = 1e9; const up = 5.5 * bloom * clamp((r - R0) / (R1 - R0)); for (let k = -2; k < 3; k++) { const i = clamp(a + k * TURN, -MID, WHITE - 1 - MID), da = (a + k * TURN - i) * DA * r, h = y - i * s + .1, dy = Math.max(0, h - 1.1 - up, -h - 1.1), dr = Math.max(R0 - .4 - r, r - R1); d = Math.min(d, dr < 0 && dy === 0 && da === 0 ? Math.max(dr, -1) : Math.hypot(Math.max(0, dr), dy, da)) } return d },
     dispose() { for (const m of parts) m.geometry.dispose(); mat.dispose(); brass.dispose(); keys.dispose() },
   }
 }
