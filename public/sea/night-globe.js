@@ -28,8 +28,9 @@ export function* create({THREE, random, width, height}) {
 
   // the dark, the tree and the many
   yield "before"; const tree = yield* grow(random, place, near), E = [OUT.x, OUT.y, OUT.z], far = p => Math.hypot(p[0] - E[0], p[1] - E[1], p[2] - E[2])
-  const many = tree.balls.sort((a, b) => far(b) - far(a)), when = p => .35 + 1.75 * Math.sqrt(sat(far(p) / 190)) + .25 * random(), look = many.map(p => { const r = random(), k = r < .17 ? 0 : r < .31 ? 1 : r < .44 ? 2 : r < .60 ? 3 : r < .76 ? 4 : r < .90 ? 5 : 6; return [k, random(), when(p), 0] })
+  const away = new Map(tree.balls.map(p => [p, far(p)])), many = tree.balls.sort((a, b) => away.get(b) - away.get(a)); yield "the order"; const when = p => .35 + 1.75 * Math.sqrt(sat(far(p) / 190)) + .25 * random(), look = many.map(p => { const r = random(), k = r < .17 ? 0 : r < .31 ? 1 : r < .44 ? 2 : r < .60 ? 3 : r < .76 ? 4 : r < .90 ? 5 : 6; return [k, random(), when(p), 0] })
   const dark = add("Mesh", new THREE.PlaneGeometry(2, 2), G.DARK_VERT, G.DARK_FRAG, 0, {depthWrite: false, depthTest: false})
+  yield "the looks"
   const wood = plain({position: [tree.position, 3], normal: [tree.normal, 3], aLight: [yield* bark(tree, [...near.map((n, i) => [...n.slice(0, 4), HUE[i].map(x => x * 1.1), ON[i]]), ...many.map((p, i) => [...p, HUE[look[i][0]], look[i][2]])]), 4]}); wood.setIndex(new THREE.BufferAttribute(tree.index, 1)); const trunk = add("Mesh", wood, TREE_VERT, TREE_FRAG, 1)
   const crowd = add("Mesh", cards(many.length, {aBall: [new Float32Array(many.flat()), 4], aLook: [new Float32Array(look.flat()), 4]}), G.MANY_VERT, G.MANY_FRAG, 2, over)
   yield "the many"

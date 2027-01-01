@@ -1,6 +1,6 @@
 // A town on the inside of a tube: roofs below, beside and head down above. On the release down changes its side; the town tips half round, and then
 // the tube opens along one seam and unrolls into a ribbon of roofs that winds through the air among other rolled, ringed and knotted towns.
-import {share} from "./night-join.js"
+import {sharing} from "./night-join.js"
 import {BACK, BANDS, BODY, DOVE, GROUND, IRON, LAMPS, LOOSE, SEGS, SKY, SMOKE, STEP, THREAD, TOWN, WASH} from "./night-rollcity-shaders.js"
 import {DECK, GIRTH, HUMP, LANES, PITCH, R, ROWS, TYPES, bridge, houses, layout, mason, person, plain, umbrella} from "./night-rollcity-kit.js"
 import {BANDWAYS} from "./night-rollcity-bands.js"
@@ -43,7 +43,7 @@ export function* create({THREE, random, seed, width, height, plan}) {
   const others = [put(sown(plain(THREE), {iA: [4, bands.a], iB: [4, bands.b], iC: [3, bands.c]}), shade(TOWN, {}, {uPlain: {value: 1}, uAfar: {value: 1}})), put(sown(yield* grid(5, SEGS - 1, -1, 1, 0, 1, new THREE.InstancedBufferGeometry()), {iRow: [2, bands.rows]}), shade(GROUND, {side: THREE.DoubleSide}, {uAfar: {value: 1}}))]; yield "other towns"
 
   // Two shaders for these six kinds of small things, for most phones stop for every one
-  const of = (...kinds) => scene.children.map(x => x.material).filter(m => kinds.some(([, f]) => m.fragmentShader === f)); share(of(IRON, WASH, DOVE, LOOSE)); share(of(SMOKE, THREAD))
+  const of = (...kinds) => scene.children.map(x => x.material).filter(m => kinds.some(([, f]) => m.fragmentShader === f)); yield* sharing(of(IRON, WASH, DOVE, LOOSE)); yield* sharing(of(SMOKE, THREAD))
   // the way through the air: bends along it, added up from where we are, forwards and back
   const pose = new Float32Array(12), HERE = -BACK / STEP
   const lay = (turn, open, wind) => { const bent = soft(open / 6.2)

@@ -1,6 +1,6 @@
 // Orrery: a tiny observatory with one lit door on a long dark hill. Its dome slides apart, a fan of warm light climbs the night,
 // and what it touches shows itself: the sky is the inside of an immense brass machine, and its planets are worlds on long arms.
-import {share} from "./night-join.js"
+import {sharing} from "./night-join.js"
 import {AIR, BODY_VERT, RING_FRAG, PART_VERT, PART_FRAG, WORLD_VERT, WORLD_FRAG, DUST_FRAG, ringGeometry, wheelGeometry} from "./night-orrery-kit.js"
 import {createHill} from "./night-orrery-hill.js"
 export const about = {name: "orrery", says: "the dome opens and the night sky is the inside of an immense brass machine, turning"}
@@ -61,7 +61,7 @@ export function* create({THREE, quality, random, seed, width, height}) {
   yield* ring({at: new V3(-60, 420, -1900), turn: q(1.02, .22, 0), radius: 900, tall: 22, deep: 52, segments: seg, teeth: 0, count: 480, speed: .012, late: .09, haze: .00074, leanSpeed: .024})
   yield "rings" // --- copies: arms and small rods, toothed wheels, balls ---
   const copies = (g, n, moons) => { g.setAttribute("aMoon", new THREE.InstancedBufferAttribute(new Float32Array(moons), 1)); const m = new THREE.ShaderMaterial({uniforms: u, vertexShader: PART_VERT, fragmentShader: PART_FRAG}), x = new THREE.InstancedMesh(g, m, n); x.frustumCulled = false; machine.add(x); made.push(g, m, x); return x }
-  yield; const MOONS = 6, rods = copies(new THREE.CylinderGeometry(1, 1, 1, 10, 1, true).rotateZ(Math.PI / 2).translate(.5, 0, 0), 4 + MOONS, new Array(4 + MOONS).fill(0)); yield "copies"; const wheels = copies(wheelGeometry(THREE, 22), 6 + MOONS, new Array(6 + MOONS).fill(0)); yield "copies"; const balls = copies(new THREE.SphereGeometry(1, 24, 16), 1 + 4 + MOONS, [0, 0, 0, 0, 0, ...new Array(MOONS).fill(1)])
+  yield; const MOONS = 6, rods = copies(new THREE.CylinderGeometry(1, 1, 1, 10, 1, true).rotateZ(Math.PI / 2).translate(.5, 0, 0), 4 + MOONS, new Array(4 + MOONS).fill(0)); yield "copies"; const wheel = yield* wheelGeometry(THREE, 22); yield "a wheel"; const wheels = copies(wheel, 6 + MOONS, new Array(6 + MOONS).fill(0)); yield "copies"; const balls = copies(new THREE.SphereGeometry(1, 24, 16), 1 + 4 + MOONS, [0, 0, 0, 0, 0, ...new Array(MOONS).fill(1)])
   yield "copies" // --- the worlds ---
   const worlds = [
     {kind: 0, size: 25, at: [-45, 99, -192], go: [1, .15, 0], slow: .25, fast: 5.2, spin: .035, light: [.36, -.88, .14], rod: 3.0, haze: .00012, star: .050, tint: [1.0, .80, .55]},
@@ -84,7 +84,7 @@ export function* create({THREE, quality, random, seed, width, height}) {
   const fan = mesh(new THREE.PlaneGeometry(2, 1).translate(0, .5, 0), FAN_VERT, FAN_FRAG, {own: {}, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, order: 5}), motes = points({position: [new Float32Array(MOTES * 3), 3], aSeed: [seeds, 3]}, MOTE_VERT, MOTE_FRAG, 6)
   stars.renderOrder = -4 // behind the hill and the house
   // All that only glows needs one shader, for most phones stop for every one; seen from behind, none of it ever is
-  const glows = []; scene.traverse(o => { if (o.material?.transparent) glows.push(o.material) }); yield "glows"; share(glows, THREE.DoubleSide)
+  const glows = []; scene.traverse(o => { if (o.material?.transparent) glows.push(o.material) }); yield "glows"; yield* sharing(glows, THREE.DoubleSide)
   // --- what the music moves; nothing here knows the time of the song ---
   const m4 = new THREE.Matrix4(), quat = new THREE.Quaternion(), q2 = new THREE.Quaternion(), sc = new V3(), p0 = new V3(), dir = new V3(), side = new V3(), X = new V3(1, 0, 0), Y = new V3(0, 1, 0), Z = new V3(0, 0, 1), look = new V3(), pole = new V3(.35, .62, -.70).normalize(), shell4 = new THREE.Matrix4(), toPole = new THREE.Quaternion().setFromUnitVectors(pole, Z)
   const put = (mesh_, i, at, turn, x, y, z) => mesh_.setMatrixAt(i, m4.compose(at, turn, sc.set(x, y, z)))

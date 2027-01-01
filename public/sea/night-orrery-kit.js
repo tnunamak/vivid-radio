@@ -197,8 +197,8 @@ export function* ringGeometry(THREE, {radius, tall, deep, segments, teeth = 0, t
   return g
 }
 // A small toothed wheel with spokes, flat in the xy plane, radius one.
-export function wheelGeometry(THREE, teeth) {
+export function* wheelGeometry(THREE, teeth) {
   const s = new THREE.Shape(); for (let i = 0; i < teeth; i++) for (const [k, r] of [[0, .86], [.22, .86], [.32, 1], [.60, 1], [.70, .86]]) { const a = (i + k) / teeth * Math.PI * 2; s[i + k ? "lineTo" : "moveTo"](Math.cos(a) * r, Math.sin(a) * r) }
   for (let i = 0; i < 5; i++) { const a = i / 5 * Math.PI * 2, p = new THREE.Path(); p.moveTo(Math.cos(a + .18) * .28, Math.sin(a + .18) * .28); p.lineTo(Math.cos(a + .12) * .68, Math.sin(a + .12) * .68); p.absarc(0, 0, .68, a + .12, a + 1.13, false); p.lineTo(Math.cos(a + 1.07) * .28, Math.sin(a + 1.07) * .28); p.absarc(0, 0, .28, a + 1.07, a + .18, true); s.holes.push(p) }
-  return new THREE.ExtrudeGeometry(s, {depth: .16, bevelEnabled: false, curveSegments: 4})
+  yield "a wheel"; return new THREE.ExtrudeGeometry(s, {depth: .16, bevelEnabled: false, curveSegments: 4})
 }

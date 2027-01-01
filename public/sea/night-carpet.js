@@ -1,6 +1,6 @@
 // A rolled carpet as high as a house lies in the desert at dusk, and someone sits by it with a lamp. On the release it rolls out beneath us
 // and is the whole land, a Persian garden in plan; then the garden gets up: water, cypresses, blossom. At rest it lies down and is a carpet again.
-import {share} from "./night-join.js"
+import {sharing} from "./night-join.js"
 import {Numbers} from "./night-pieces.js"
 import {HW, STEP, CROSS, SKY, GROUND_V, GROUND_F, ROLL_V, ROLL_F, CAP_V, CAP_F, CYPRESS_V, CYPRESS_F, BLOSSOM_V, BLOSSOM_F, SPARK_V, SPARK_F, PETAL_V, PETAL_F, SEATED_V, SEATED_F, FLAME_V, FLAME_F} from "./night-carpet-shaders.js"
 export const about = {name: "carpet", says: "a carpet unrolls across the desert and its pattern gets up as a garden"}
@@ -72,7 +72,7 @@ export function* create({THREE, quality, random, seed, width, height}) {
   const petalList = []; for (let i = 0, n = Math.round(150 + 130 * detail); i < n; i++) { petalList.push([random(), random(), random(), random()]); if (i % 64 === 63) yield "petals" }
   const petals = add(planted(quad(), petalList), PETAL_V, PETAL_F, 7, {blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, depthWrite: false, transparent: true})
   // Two shaders for all that is small, for most phones stop for every one
-  const of = (...texts) => [...trees, caps, seated, flame, petals].map(x => x.material).filter(m => texts.includes(m.fragmentShader)); yield "small things"; share(of(CYPRESS_F, BLOSSOM_F, CAP_F, SEATED_F), THREE.DoubleSide); share(of(SPARK_F, FLAME_F, PETAL_F)); yield "small things"
+  const of = (...texts) => [...trees, caps, seated, flame, petals].map(x => x.material).filter(m => texts.includes(m.fragmentShader)); yield "small things"; yield* sharing(of(CYPRESS_F, BLOSSOM_F, CAP_F, SEATED_F), THREE.DoubleSide); yield* sharing(of(SPARK_F, FLAME_F, PETAL_F)); yield "small things"
   yield "petals"
   const EMPTY = {}; let clock = 0, age = -1, last = false, build = 0, gather = 0, low = 0, kick = 0, full = 0, up = 0, rise = 1, dusk = .1, way = 0, pace = 0, rollZ = REST, rollS = 0, wound = 0
   const step = ({dt, music}) => {

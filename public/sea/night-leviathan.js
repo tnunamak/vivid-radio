@@ -2,7 +2,7 @@
 // The cliff breathes. On the release its lid lifts: an old, kind eye, as high as a house, with the whole sunset in it, finds us. Then the eye draws back, and the hill
 // spreads two pairs of wings the sun shines through, and carries its woods and lamps away. The shape is in night-leviathan-body.js, the light in -skin.js and -air.js.
 import {EYE_X, EYE_Y, bake, bodyGeometry, grid, ground, houses, many, pathZ, skin, treePicture, underAt, widthAt, woods} from "./night-leviathan-body.js"
-import {share} from "./night-join.js"
+import {sharing} from "./night-join.js"
 import * as K from "./night-leviathan-skin.js"
 import {MIST_FRAG, MIST_VERT, PUFF_FRAG, PUFF_VERT, SKY_FRAG, SKY_VERT, bakeMaterial} from "./night-leviathan-air.js"
 export const about = {name: "leviathan", says: "the wooded island in the dusk is alive: it opens an old kind eye, then spreads its wings and carries its lit windows away"}
@@ -39,7 +39,7 @@ export function* create({THREE, renderer, quality, random, seed, width, height, 
   const puffs = [[-120, -70, -260, 190, 60, .8], [150, -48, -230, 170, 52, .7], [-20, -120, -160, 210, 62, .4], [120, 86, -300, 150, 30, .9], [-130, 60, -340, 140, 26, 1], [-95, -96, 30, 120, 40, .18], [95, -110, 60, 130, 44, .15], [0, -150, 90, 150, 46, .05], [-70, -60, 190, 60, 20, .12], [80, -72, 210, 64, 20, .1]].map(([x, y, z, w, h, l]) => [x + between(-20, 20), y + between(-6, 6), z, w, h, random(), l]).sort((a, b) => a[2] - b[2])
   add(many(THREE, plane(), puffs, {aAt: 3, aPuff: 4}), PUFF_VERT, PUFF_FRAG, 6, {...free, ...veil})
   // Three shaders for the houses, the wings and the seven small things of these: most phones stop for every one
-  const of = (...texts) => made.map(m => m.material).filter(m => texts.some(f => m.fragmentShader === SUMS + f)); yield "small things"; share(of(K.GLOW_FRAG, K.DROP_FRAG, MIST_FRAG, PUFF_FRAG)); share(of(K.HANG_FRAG, K.LASH_FRAG, K.TREE_FRAG), THREE.DoubleSide); share(of(K.WING_FRAG, K.HOUSE_FRAG)); yield "small things"
+  const of = (...texts) => made.map(m => m.material).filter(m => texts.some(f => m.fragmentShader === SUMS + f)); yield "small things"; yield* sharing(of(K.GLOW_FRAG, K.DROP_FRAG, MIST_FRAG, PUFF_FRAG)); yield "small things"; yield* sharing(of(K.HANG_FRAG, K.LASH_FRAG, K.TREE_FRAG), THREE.DoubleSide); yield "small things"; yield* sharing(of(K.WING_FRAG, K.HOUSE_FRAG)); yield "small things"
   // the way we go
   const at = V3(), to = V3(), eyeNow = V3(), body = V3(), dir = V3(), tmp = V3(), inverse = new THREE.Matrix4(), MIDDLE = V3(20, 1, 0), HOME = V3(-12, 4.5, 5)
   let clock = 0, k = 0, drift = 0, age = -1, was = false, beat = 0, breath = 0, flap = 0, swim = 0, walk = 3, way = 1, low = 0, wide = 1, tide = 0, calm = 0
