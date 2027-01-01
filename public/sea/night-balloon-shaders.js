@@ -14,7 +14,7 @@ vec3 silkAt(vec2 q){
   float up = max(0., s - .5) * 2., dn = max(0., .5 - s) * 2., r1 = s > .5 ? 39. * cos(up * 1.428) : 7. + 32. * cos(dn * 1.5708), y1 = s > .5 ? 5. + (uTop.y - 5.) * sin(up * 1.428) / .9898 : 5. - 60. * dn;
   r1 += (1.5 * sqrt(lobe) + (1.9 * sin(a * 4. + s * 9. + uSeed + uPhase * .30) + .55 * sin(a * 9. - s * 21. + uPhase * .22)) * sin(s * 5. - uPhase * .17)) * smoothstep(1., .82, s) * smoothstep(0., .3, s);
   // slack: a shaft of curtains hung from the crown, some folds deeper than others
-  float low = smoothstep(1., .50, s), deep = .62 + .38 * sin(a * 5. + uSeed + 1.2 * sin(s * 4.)), r0 = 5.6 + 8.2 * low - 5. * smoothstep(.3, 0., s), y0 = mix(-52., uTop.y, s);
+  float low = smoothstep(1., .50, s) * (.45 + .55 * smoothstep(0., .22, s)), deep = .62 + .38 * sin(a * 5. + uSeed + 1.2 * sin(s * 4.)), r0 = 5.6 + 8.2 * low - 3. * smoothstep(.2, 0., s), y0 = mix(-52., uTop.y, s);
   float fine = abs(sin(a * 31. + 2.1 * sin(a * 3. + s * 6. + uSeed) + .9 * sin(s * 11. + a * 9.))), bx = fract(q.x * 24.) - .5, swag = sin(s * 92. + bx * bx * 15. + 3. * sin(a * 7.));
   float fold = pow(lobe + .0004, .75) * (.35 + 3.3 * low) * deep + sqrt(fine + .0004) * (.10 + .95 * low) * (.55 + .45 * sin(a * 4. + s * 8.)) + swag * .15 * (.25 - bx * bx) * 4. * low + low * 1.5 * sin(a * 3. + s * 5. - uPhase * .33 + uSeed);
   // the cloth sags between its seams, and a slow breath goes through it
@@ -33,12 +33,12 @@ void main(){
   vec3 V = cameraPosition - vP; float dist = length(V); V /= dist; vec3 N = cross(pu, pv); N /= max(length(N), 1e-5); if (dot(N, V) < 0.) N = -N; vec3 T = pv / max(length(pv), 1e-5);
   float f = clamp(fillAt(q), 0., 1.), slack = 1. - f, lobe = lobeAt(q, slack), gf = q.x * 24., g = floor(gf), x = fract(gf), side = min(x, 1. - x), wx = fwidth(gf) + 1e-4;
   vec3 C = uGore[int(mod(g, 24.))];
-  vec2 at = vec2(gf, q.y); vec4 pa = patchAt(at, vec2(11.42, .842), vec2(.17, .22), vec3(.20, .05, .02)); C = mix(C, pa.rgb, pa.a); pa = patchAt(at, vec2(13.6, .775), vec2(.15, .26), vec3(.16, .05, .02)); C = mix(C, pa.rgb, pa.a); pa = patchAt(at, vec2(10.4, .720), vec2(.20, .17), vec3(.10, .016, .05)); C = mix(C, pa.rgb, pa.a);
+  vec2 at = vec2(gf, q.y); vec4 pa = patchAt(at, vec2(11.42, .842), vec2(.17, .22), vec3(.20, .05, .02)); C = mix(C, pa.rgb, pa.a); pa = patchAt(at, vec2(13.6, .775), vec2(.15, .26), vec3(.13, .020, .06)); C = mix(C, pa.rgb, pa.a); pa = patchAt(at, vec2(10.4, .720), vec2(.20, .17), vec3(.10, .016, .05)); C = mix(C, pa.rgb, pa.a);
   // threads: long soft slubs, and a weave only close by
   float slub = noise(vec2(gf * 16., q.y * 9.)); C *= 1. + .16 * (slub - .5) * clear(fwidth(gf * 16.));
   float seam = smoothstep(.028 + wx, .006, side), twin = smoothstep(.012 + wx, 0., abs(side - .07)) * clear(wx * 9.), band = abs(fract(q.y * 14.) - .5), wb = fwidth(q.y * 14.), tape = smoothstep(.022 + wb, .006, .5 - band) * clear(wb * 5.);
   // thin cloth: looked through square it is clear, along it it is deep; where it lies double, deeper still
-  float face = max(abs(dot(N, V)), .05), thin = exp(-.55 * (1. / face - 1.)), cover = (1. - .60 * seam) * (1. - .28 * twin) * (1. - .16 * tape);
+  float face = max(abs(dot(N, V)), .05), thin = exp(-.55 * (1. / face - 1.)), cover = (1. - .60 * seam) * (1. - .28 * twin) * (1. - .26 * tape);
   float hollow = mix(1., .16 + .84 * smoothstep(0., .8, lobe), slack);
   vec3 col = vec3(.0016, .0013, .0042);
   // the evening outside, seen through the cloth, from the left
@@ -46,10 +46,10 @@ void main(){
   float grey = dot(C, vec3(.3, .5, .2)); col += mix(C, vec3(grey), .22) * vec3(.62, .74, 1.55) * uDusk * dusk * (.35 + .65 * thin) * hollow * cover;
   // the lamp at the crown: its patch of silk, and a long sheen down the folds
   vec3 L = uLamp - vP; float d2 = dot(L, L); L /= sqrt(d2); float lit = smoothstep(-.25, 1., dot(N, L)), near = 1. / (1. + d2 / 34.) * exp(-d2 / 900.); vec3 H = normalize(L + V); float th = dot(T, H), sheen = pow(max(0., 1. - th * th), 26.);
-  col += (C * 1.6 + vec3(.075, .050, .030)) * vec3(1., .50, .18) * uLampOn * (1. - .86 * uGlow) * (.25 + .75 * lit) * near * 15. * hollow * cover + vec3(1., .60, .30) * (C + .04) * uLampOn * sheen * 1.7 / (1. + d2 / 300.) * hollow;
+  col += (C * 1.6 + vec3(.105, .060, .034)) * vec3(1., .48, .17) * uLampOn * (1. - .86 * uGlow) * (.25 + .75 * lit) * near * 24. * hollow * cover + vec3(1., .60, .30) * (C + .04) * uLampOn * sheen * 1.7 / (1. + d2 / 300.) * hollow;
   // the fire below: strong in the belly, sinking into deep colour towards the crown; full in the middle of a gore
-  vec3 F = normalize(vec3(-22., -50., 6.) - vP); float soft = smoothstep(.05, .95, dot(N, F)), heart = .07 + .93 * pow(max(0., sin(3.14159 * x)), 2.); vec3 ga = vP - vec3(-17., 30., -22.), gb = vP - vec3(24., 22., -24.);
-  float pool = .055 + 2.3 * exp(-dot(ga, ga) / 300.) + .75 * exp(-dot(gb, gb) / 300.) + .10 * smoothstep(.72, .50, q.y), fire = uGlow * f * pool * heart * cover * (.15 + .85 * soft * soft) * (.35 + .65 * thin);
+  vec3 F = normalize(vec3(-22., -50., 6.) - vP); float soft = smoothstep(.05, .95, dot(N, F)), fp = fwidth(q.y * 150.), puck = 1. + .34 * f * exp(-side * 9.) * sin(q.y * 942. + 5. * noise(vec2(q.y * 60., g * 7.)) + 9. * side) * (1. - smoothstep(.12, .40, fp)), long_ = .86 + .28 * noise(vec2(gf * 5. + 3. * sin(q.y * 9.), q.y * 7.)), heart = .07 + .93 * pow(max(0., sin(3.14159 * x)), 2.); vec3 ga = vP - vec3(-17., 30., -22.), gb = vP - vec3(24., 22., -24.);
+  float pool = .085 + 2.5 * exp(-dot(ga, ga) / 330.) + 1.35 * exp(-dot(gb, gb) / 330.) + .10 * smoothstep(.72, .50, q.y), fire = uGlow * f * pool * heart * puck * long_ * cover * (.15 + .85 * soft * soft) * (.35 + .65 * thin);
   col += (C * vec3(1.15, .84, .70) * 1.7 + (C * C * vec3(2.2, 2.0, .7) + C * .22 + vec3(.040, .016, .008)) * vec3(1.3, .75, .42) * fire) * fire * 1.25;
   // the front of the wave
   float go = uT - .10 - 1.45 * q.y; col += (C + .03) * vec3(1., .55, .25) * exp(-go * go * 9.) * step(.001, uT) * uGlow * 1.6 * heart;
@@ -69,7 +69,7 @@ void main(){ float beat = sin(uPhase * 2.3 + vWho * 1.9), d = seg(v, vec2(-.16, 
   vec2 e = vec2(.02, .30 * beat + .10), t = vec2(-.20, .62 * beat + .10); d = min(d, seg(v, vec2(.08, .02), e, .105, .085)); d = min(d, seg(v, e, t, .085, .010)); vec2 e2 = e * vec2(1., .8) + vec2(.16, .02), t2 = t * vec2(.5, .85) + vec2(.18, .04); d = min(d, seg(v, vec2(.12, .02), e2, .09, .07)); d = min(d, seg(v, e2, t2, .07, .010));
   float s = smoothstep(.055, -.035, d) * vShow * .80; gl_FragColor = vec4(vec3(1.) - s * vec3(.92, .96, .90), 1.); }`
 export const MOON_FRAG = `varying vec2 v; varying float vWho, vShow; uniform float uPhase;
-void main(){ vec2 p = v * 1.55 - vec2(0., .18); float low = smoothstep(0., 1.15, -p.y), w = p.y > 0. ? sqrt(max(0., 1. - p.y * p.y)) : mix(1., .15, low * low * (1.6 - .6 * low)), body = smoothstep(.0, -.16, abs(p.x) - w) * smoothstep(-1.17, -1.10, p.y) * step(p.y, 1.), k = clamp(p.x / max(w, .05), -1., 1.), rib = .80 + .20 * abs(cos(asin(k) * 5.));
+void main(){ vec2 p = v * 1.55 - vec2(0., .18); float low = smoothstep(0., 1.15, -p.y), w = p.y > 0. ? sqrt(max(0., 1. - p.y * p.y)) : mix(1., .30, pow(low, 1.9)), body = smoothstep(.0, -.16, abs(p.x) - w) * smoothstep(-1.17, -1.10, p.y) * step(p.y, 1.), k = clamp(p.x / max(w, .05), -1., 1.), rib = .80 + .20 * abs(cos(asin(k) * 5.));
   vec2 b = p - vec2(0., -1.36); float basket = smoothstep(.10, .06, max(abs(b.x), abs(b.y) * 1.2)), halo = exp(-dot(v, v) * 3.) * smoothstep(1., .5, length(v)), breath = .88 + .12 * sin(uPhase * .8 + vWho * 2.);
   gl_FragColor = vec4(vec3(1.5, 1.20, 1.0) * (body * rib * (1.15 - .95 * p.y * (1. - .3 * p.y)) * (1. - .25 * k * k) * 1.3 * breath + halo * .55) * (1. - basket) * vShow, 1.); }`
 // The crown: a ring of rope and leather, its flap of silk, and above it the evening.
@@ -79,7 +79,7 @@ float star(vec2 p, vec2 c, float s){ vec2 d = p - c; return .62 * exp(-dot(d, d)
 void main(){ float r = length(v), a = atan(v.y, v.x), w = fwidth(r) * 1.2; vec2 sky = v + vec2(uDrift, -.4 * uDrift);
   vec3 col = mix(vec3(.006, .012, .045), vec3(.030, .034, .085), smoothstep(.9, -.9, v.y)) ;
   float tw = .8 + .2 * sin(uPhase * 1.3); col += vec3(1., .95, .85) * (1.3 * tw * star(sky, vec2(-.42, .30), .026) + 1.0 * star(sky, vec2(.12, .58), .020) + 1.0 * (1.6 - tw) * star(sky, vec2(-.16, -.46), .020) + 1.1 * star(sky, vec2(-.62, -.16), .016) + 1.1 * star(sky, vec2(.56, .34), .017) + .9 * star(sky, vec2(-.1, .12), .014));
-  vec2 m = sky - vec2(.24, .02); float disc = smoothstep(.205, .175, length(m)), bite = smoothstep(.165, .215, length(m - vec2(-.040, .034))); col += vec3(1.9, 1.65, 1.25) * disc * bite + vec3(.008, .010, .018) * disc + vec3(.10, .09, .10) * exp(-dot(m, m) * 9.);
+  vec2 m = sky - vec2(.24, .02); float disc = smoothstep(.205, .175, length(m)), bite = smoothstep(.165, .215, length(m - vec2(-.030, .026))); col += vec3(1.9, 1.65, 1.25) * disc * bite + vec3(.003, .004, .008) * disc + vec3(.050, .046, .060) * exp(-dot(m, m) * 7.);
   vec2 to = vec2(-.82, .57); float e = length(v - to * uOpen * 1.86) - .93, fl = smoothstep(w, -w, e), pl = a * 11. + 2.2 * sin(r * 4. + a * 2.) + 1.2 * sin(a * 5. - r * 3.); vec3 cloth = uFlap * (.30 + .70 * pow(.5 + .5 * sin(pl), 1.5)) * (.10 + .30 * uGlow) + uFlap * vec3(1., .5, .2) * (.2 + .8 * pow(.5 + .5 * sin(pl), 1.5)) * uLampOn * 1.5 * exp(-2.4 * dot(v - vec2(.25, -.8), v - vec2(.25, -.8))); cloth += vec3(.5, .30, .16) * smoothstep(.07, 0., abs(e + .035)) * (.06 + .08 * uGlow);
   col = mix(col, cloth, fl); col *= 1. - .55 * smoothstep(.12, 0., e) * (1. - fl);
   // the ring: leather within, two strands of rope round it

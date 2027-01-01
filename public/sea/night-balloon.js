@@ -18,7 +18,7 @@ export function create({THREE, quality, random, seed, width, height}) {
   const sheets = (count, fragmentShader, order, blend) => { const g = new THREE.InstancedBufferGeometry(), p = new THREE.PlaneGeometry(2, 2, 10, 8); g.index = p.index; g.setAttribute("position", p.attributes.position); const at = new THREE.InstancedBufferAttribute(new Float32Array(count * 4), 4); g.setAttribute("aAt", at); g.setAttribute("aWho", new THREE.InstancedBufferAttribute(Float32Array.from({length: count}, (_, i) => i), 1)); g.instanceCount = count
     const show = {value: 0}, m = new THREE.Mesh(keep(g), keep(new THREE.ShaderMaterial({uniforms: {...u, uShow: show}, vertexShader: CAST_VERT, fragmentShader, side: THREE.DoubleSide, toneMapped: false, ...blend}))); m.frustumCulled = false; m.renderOrder = order; m.visible = false; scene.add(m); return {m, at, show} }
   const moons = sheets(5, MOON_FRAG, 1, custom(THREE.DstColorFactor, THREE.OneFactor)), cranes = sheets(9, CRANE_FRAG, 2, custom(THREE.DstColorFactor, THREE.ZeroFactor))
-  const MOONS = [[13.75, .70, 7.5], [10.35, .745, 5.2], [15.4, .80, 3.6], [8.6, .74, 6.5], [12.35, .815, 2.4]].map(([g, ...o]) => [g / 24, ...o]), FLOCK = Array.from({length: 9}, (_, i) => [(i % 2 ? 1 : -1) * Math.ceil(i / 2) * .019 + .004 * random(), -Math.ceil(i / 2) * .020 - .006 * random(), 4.1 + .8 * random()])
+  const MOONS = [[13.3, .745, 5.4], [10.45, .745, 5.0], [15.4, .80, 3.4], [8.6, .74, 6.0], [12.4, .80, 2.5]].map(([g, ...o]) => [g / 24, ...o]), FLOCK = Array.from({length: 9}, (_, i) => [(i % 2 ? 1 : -1) * Math.ceil(i / 2) * .019 + .004 * random(), -Math.ceil(i / 2) * .020 - .006 * random(), 4.1 + .8 * random()])
   const ropes = (() => { const n = 30, list = [[2.1, 7, 62, 0], [4.3, 8, 66, 2], [5.6, 6, 50, 4]], pos = [], at = [], idx = []; list.forEach((r, k) => { for (let i = 0; i <= n; i++) for (const x of [-1, 1]) { pos.push(x, i / n, 0); at.push(...r) } for (let i = 0; i < n; i++) { const a = k * (n + 1) * 2 + i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2) } }); const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("aRope", new THREE.Float32BufferAttribute(at, 4)); g.setIndex(idx); return add(g, ROPE_VERT, ROPE_FRAG, 4, over) })()
   const crown = add(new THREE.CircleGeometry(1, 64), PLAIN_VERT, CROWN_FRAG, 3, over); crown.scale.setScalar(6.5)
   const sheet = new THREE.PlaneGeometry(13, 15); sheet.translate(1, -7.2, 0); const ladder = add(sheet, PLAIN_VERT, LADDER_FRAG, 5, custom(THREE.OneFactor, THREE.OneMinusSrcAlphaFactor)); ladder.matrixAutoUpdate = false
@@ -29,7 +29,7 @@ export function create({THREE, quality, random, seed, width, height}) {
   return {scene, eye,
     step({dt, music}) {
       dt = dt > 0 ? Math.min(dt, .05) : 0; const m = music ?? {}, after = sat(m.after), to = (a, b, k) => a + (b - a) * (1 - Math.exp(-dt * k))
-      build = to(build, sat(m.build), .8); gather = to(gather, sat(m.gather) * (after > .01 ? 0 : 1), after > .01 ? 5 : 2); low = to(low, sat(m.low), .8); flick = to(flick, sat(m.hitKick), 6); phase += dt * (.7 + .5 * low); near = to(near, 1, .055)
+      build = to(build, sat(m.build), .8); gather = to(gather, sat(m.gather) * (after > .01 ? 0 : 1), after > .01 ? 5 : 2); low = to(low, sat(m.low), .8); flick = to(flick, sat(m.hitKick), 6); phase += dt * (.7 + .5 * low); near = to(near, 1, .075)
       // The filling has a clock of its own, in seconds from the release; at rest the cloth begins to hang again, from below.
       if (after > .3) { T += dt; hold = to(hold, 1, hold < .5 ? 30 : 4) } if (after < .97 && T > 3) hold = Math.min(hold, to(hold, after, .9)); if (after <= .3 && hold < .02) { T = 0; hold = 0 } if (T > 0 && T < .2) hold = 1
       const full = ease(.25, 2.5, T) * hold, fire = ease(0, 1.1, T) * hold
@@ -40,7 +40,7 @@ export function create({THREE, quality, random, seed, width, height}) {
       u.uWind.value = wind; u.uSway.value = sway; u.uWide.value = lift; u.uRise.value += dt * (1 + 9 * full); u.uOpen.value = .10 + .78 * ease(1.4, 2.8, T) * hold; u.uDrift.value = drift
       const top = u.uTop.value.set(.5 * Math.sin(phase * .17) + .5 * sway, 38 - 2.5 * gather + 7 * lift, -1.5 * lift)
       // The eye: far down in the shaft, up it through the verse, sunk in the breath, then lifted.
-      const way = Math.max(near * .55, build), tall = aspect < .8 ? 0 : 1; at.set(.9 * Math.sin(phase * .13) * (1 + 1.6 * lift), lerp(lerp(-36, -25, way) - 3.2 * gather, -5 + 40 * drift, lift), lerp(lerp(4.2, 3.4, way) - gather, 25, lift)); eye.position.copy(at)
+      const way = Math.max(near * .6, build), tall = aspect < .8 ? 0 : 1; at.set(.9 * Math.sin(phase * .13) * (1 + 1.6 * lift), lerp(lerp(-45, -25, way) - 3.2 * gather, -5 + 40 * drift, lift), lerp(lerp(2.4, 3.4, way) - gather, 25, lift)); eye.position.copy(at)
       // The crown stands in the upper half: look below it by a fixed part of the picture.
       side.set(top.x - at.x, top.y - at.y, top.z - at.z); const high = Math.atan2(side.y, Math.hypot(side.x, side.z)) - Math.atan(Math.tan(eye.fov * Math.PI / 360) * lerp(.46, .42, lift)) + tall * .02, turn = Math.sin(phase * .11 + 1) * .035 * (1 + lift), flat = Math.cos(high); look.set(at.x + Math.sin(turn) * flat, at.y + Math.sin(high), at.z - Math.cos(turn) * flat); eye.lookAt(look); eye.rotateZ(.045 * sway); eye.updateMatrixWorld()
       crown.position.set(top.x, top.y - .5, top.z); crown.rotation.x = Math.PI / 2
@@ -50,7 +50,7 @@ export function create({THREE, quality, random, seed, width, height}) {
       u.uLamp.value.set(1.62, -5.6, .8).applyMatrix4(ladder.matrix)
       moons.m.visible = cranes.m.visible = show > .01; moons.show.value = show; cranes.show.value = show
       if (show > .01) { const a = moons.at.array, b = cranes.at.array; for (let i = 0; i < 5; i++) { const o = MOONS[i]; a[i * 4] = o[0] + .010 * Math.sin(phase * .07 + i * 2); a[i * 4 + 1] = o[1] + .035 - drift * (.35 + .12 * i); a[i * 4 + 2] = o[2]; a[i * 4 + 3] = .05 * Math.sin(phase * .3 + i) } moons.at.needsUpdate = true
-        const go = .655 - Math.max(0, T - 1.4) * .026; for (let i = 0; i < 9; i++) { const o = FLOCK[i], x = go - o[1] * 1.25; b[i * 4] = x; b[i * 4 + 1] = .745 + o[0] * 1.25 - .25 * (x - .5) + .004 * Math.sin(phase * .9 + i); b[i * 4 + 2] = o[2]; b[i * 4 + 3] = .10 } cranes.at.needsUpdate = true }
+        const go = .640 - Math.max(0, T - 1.4) * .026; for (let i = 0; i < 9; i++) { const o = FLOCK[i], x = go - o[1] * 1.25; b[i * 4] = x; b[i * 4 + 1] = .790 + o[0] * 1.15 - .25 * (x - .5) + .004 * Math.sin(phase * .9 + i); b[i * 4 + 2] = o[2]; b[i * 4 + 3] = .10 } cranes.at.needsUpdate = true }
     },
     resize(w, h) { aspect = w / Math.max(1, h); view(); u.uPixel.value = h / 892; u.uRes.value.set(w, h) },
     dispose() { for (const x of made) x.dispose() }}
