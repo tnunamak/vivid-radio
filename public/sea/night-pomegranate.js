@@ -261,7 +261,7 @@ export function create({THREE, quality, random, seed, width, height}) {
       const walkS = clamp(.50 + .07 * Math.min(elapsed / 12, 1) + .17 * build - .05 * gather + Math.sin(elapsed * .07) * .028 * (1 - gather), .45, .9), rate = 1.6 + 1.8 * level
       skinPoint(SKINS[1], walkS, .5, tmp); tmp.y += Math.abs(Math.sin(elapsed * rate)) * .07 * (1 - gather)
       const ride = sstep(0, 1, clamp((fly - .102) / .898, 0, 1))
-      skinPoint(SKINS[1], walkS, .5, tmp).sub(u.uFrom.value[SKINS[1].seg]).applyQuaternion(q0.set(...u.uTurn.value[SKINS[1].seg].toArray())).add(u.uTo.value[SKINS[1].seg])
+      skinPoint(SKINS[1], walkS, .5, tmp).sub(u.uFrom.value[SKINS[1].seg]).applyQuaternion(q0.copy(u.uTurn.value[SKINS[1].seg])).add(u.uTo.value[SKINS[1].seg])
       seat.copy(SEAT).sub(HEART); seat.addScaledVector(AXIS, -seat.dot(AXIS) * .92).multiplyScalar(drift).add(SEAT)
       seat.x += Math.sin(elapsed * .37 + 18.9) * .55; seat.y += Math.sin(elapsed * .5 + 12) * .55; seat.z += Math.cos(elapsed * .31 + 6.3) * .55
       seat.addScaledVector(UP1, SEAT_SIZE * .80); tmp.lerp(seat, ride); walker.position.copy(tmp)
