@@ -61,7 +61,7 @@ export function createPlane(ctx) {
       if (water.dive?.covered) { eased = null; if (pub.active) finish(t) }
       if (water.cues !== list) { list = water.cues; since = t; if (!pub.active) anew(t) }
       if (!chosen && t > ask) { chosen = true; crossing = choose(t); if (pub.at === null) { chosen = false; ask = t + 2 } }
-      if (eased && !pub.active) { back += dt / 45; if (back >= 1) eased = null; else { const w = water.plane.director = wish(); water.setMedium(...eased.map((x, i) => mix(x, w[i], ss(0, 1, back)))) } }
+      if (eased && !pub.active) { back += dt / 45; if (back >= 1) eased = null; else { const song = water.medium.asked; water.setMedium(...eased.map((x, i) => mix(x, song[i], ss(0, 1, back)))) } }
       const taken = !!(water.portal?.active || water.portal?.k > 0 || water.dive?.active || water.dive?.k > 0)
       if (pub.at === null || used) { skin.object.visible = false; return }
       const hit = strike(drum, music.hitKick ?? 0, dt); strike(snare, music.hitSnare ?? 0, dt)

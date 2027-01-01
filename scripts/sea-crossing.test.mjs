@@ -107,3 +107,11 @@ test("the pile stays combed while the torn skin swings back through its rest, an
   const {opened, rows} = run({}), after = rows.filter(r => r.t > opened + .1 && r.t < opened + 4); assert.ok(after.some(r => r.press < 0) && after.some(r => r.press > .5), "the skin does not swing")
   const quick = Math.max(...after.slice(1).map((r, i) => Math.abs(r.comb - after[i].comb))); assert.ok(after[0].comb > .8, `it is combed ${after[0].comb} just after the tear`); assert.ok(quick < .02, `the pile turns by ${quick.toFixed(3)} in one step`)
 })
+
+test("the water behind the skin goes over to the song's own little by little", () => {
+  const water = createWater(), camera = new THREE.PerspectiveCamera(50, .55, .05, 220), lead = {position: new THREE.Vector3(), velocity: new THREE.Vector3(), forward: new THREE.Vector3(0, 1, 0)}, song = [.9, .1, 0, 0]; water.cues = [{t: 30, size: 1}]
+  const plane = createPlane({THREE, water, camera, quality: {name: "phone", detail: .4}, random: () => .5, make: createHelper(false)}); let was = null, quick = 0, far = 0
+  try { for (let n = 1; n <= 110 / DT; n++) { water.setMedium(...song); camera.position.set(0, 0, n * DT < 31 ? 8 : 8 - (n * DT - 31) * 6).add(lead.position); camera.quaternion.identity(); plane.step({t: n * DT, dt: DT, camera, lead, music: {low: 0, hitKick: 0, hitSnare: 0}}); water.stepMedium(DT, camera.position)
+    const now = water.uniforms.uShare.value[0].toArray(); if (n * DT > 46) { far = Math.max(far, Math.abs(now[0] - .9)); if (was) quick = Math.max(quick, ...now.map((x, i) => Math.abs(x - was[i]))) } was = now } } finally { plane.dispose() }
+  assert.ok(far > .3, "the other side has no water of its own"); assert.ok(quick < .01, `${quick.toFixed(2)} of the water changes in one step`); assert.ok(Math.abs(was[0] - .9) < .01, `the song asks for .9 and has ${was[0]}`)
+})
