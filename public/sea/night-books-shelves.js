@@ -8,7 +8,7 @@ float hash(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return 
 float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
 // When a book leaves: the far end first, then a wave toward us that climbs a little.
 float leaves(float z,float h,float r){return .45+.058*(z+54.)+.022*h+1.3*r;}
-vec3 lampOn(vec3 p){float d=distance(p,LAMP);return vec3(1.,.50,.16)*uLamp*2.6/(1.+pow(d/(5.+7.*uReach),1.75))*(.12+.88*exp(-max(0.,p.y-7.)/13.));}
+vec3 lampOn(vec3 p){float d=distance(p,LAMP);return vec3(1.,.50,.16)*uLamp*2.9/(1.+pow(d/(5.+9.*uReach),1.75))*(.12+.88*exp(-max(0.,p.y-7.)/13.));}
 // The light of the flock runs along the shelves with it, and stays as pale gold from the open roof.
 vec3 waveOn(vec3 p){float e=(p.z+54.-uFront)/10.;return vec3(1.,.56,.22)*.55*exp(-e*e)*smoothstep(.6,2.2,uF)*(1.-smoothstep(6.,10.,uF))*(.35+.65*exp(-abs(p.y-9.)/14.));}
 vec3 goldOn(vec3 p){return vec3(1.,.56,.20)*uOpen*.58*smoothstep(6.,58.,p.y)*(.45+.55*smoothstep(12.,-30.,p.z));}
@@ -43,7 +43,7 @@ void main(){
  float gone2=max(0.,z-LAMP.z),q=mod(z+54.,BAY),reach=.085*gone2,a1=.05+.012*gone2;float post=smoothstep(reach-a1,reach+a1,q);
  float g=mod(h,GAL),gh=h-g,lift=max(0.,gh-LAMP.y)*.245,led=gh<1.?1.:smoothstep(lift-.25,lift+.25,g);
  float under=smoothstep(0.,1.5,GAL-g);
- vec3 warm=lamp*(.18+.82*post)*(.22+.78*led),sky=vec3(.070,.130,.350)*(.65+.8*h/H)*(.35+.65*under);
+ vec3 warm=lamp*(.18+.82*post)*(.22+.78*led),sky=vec3(.090,.165,.420)*(.65+.8*h/H)*(.35+.65*under);
  float deep=smoothstep(top-.02,ROW,y);
  vec3 light=warm+wave*(.4+.6*post)+gold*(.35+1.25*under)*(.6+.4*post)+sky;
  vec3 col=ink*round*light*1.9*book+ink*.10*light*(1.-book)*(1.-deep*.6);
