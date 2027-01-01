@@ -6,13 +6,13 @@ const HALL = `
 vec3 dusk(vec2 a){ float r=length(a*vec2(1.,.82)); return DUSK*(.05+1.7*exp(-r*7.)+.62*exp(-r*2.6)); }
 `
 const ROOM = `
-uniform float uTime,uSway,uFlip,uPx; uniform vec2 uUp,uSwing; uniform vec4 uRings[8];
+uniform float uTime,uSway,uFlip,uPx,uAlong; uniform vec2 uUp,uSwing; uniform vec4 uRings[8];
 attribute vec2 aBase; attribute vec3 aHang;
 vec3 inRoom(vec3 p,vec3 hang,vec2 up){
-  float k=p.y/16.; k*=k; float w=aBase.y*.055+uTime*.62;
+  float k=p.y/16.; k*=k; float w=(aBase.y+uAlong)*.055+uTime*.62;
   p.xz+=vec2(sin(w),.45*cos(w*.8+1.))*uSway*k;
   p+=vec3(hang.x*up.x-hang.y*up.y,hang.x*up.y+hang.y*up.x,hang.z);
-  return p+vec3(aBase.x,10.,aBase.y);
+  return p+vec3(aBase.x,10.,aBase.y+uAlong);
 }
 // A point as the mirror at height uFlip shows it. The ring that runs over the lacquer pushes the picture aside where it is just now.
 vec3 mirrored(vec3 p){
@@ -60,9 +60,9 @@ export const LINE_V = ROOM + `varying float vA; void main(){ vec4 mv=viewMatrix*
 export const LINE_F = `uniform float uGlow,uDim; varying float vA; void main(){ gl_FragColor=vec4(vec3(.62,.40,.17)*vA*(.10+.26*uGlow)*uDim,1.); }`
 // Warm air round a ring of candles.
 export const HALO_V = `
-uniform float uTime,uSway,uFlip; attribute vec3 aAt,aMore; varying vec2 vQ; varying float vA;
+uniform float uTime,uSway,uFlip,uAlong; attribute vec3 aAt,aMore; varying vec2 vQ; varying float vA;
 void main(){
-  vec3 p=aAt; float k=(10.-p.y)/16.; k*=k; float w=p.z*.055+uTime*.62; p.xz+=vec2(sin(w),.45*cos(w*.8+1.))*uSway*k; if(uFlip!=0.) p.y=2.*uFlip-p.y;
+  vec3 p=aAt; p.z+=uAlong; float k=(10.-p.y)/16.; k*=k; float w=p.z*.055+uTime*.62; p.xz+=vec2(sin(w),.45*cos(w*.8+1.))*uSway*k; if(uFlip!=0.) p.y=2.*uFlip-p.y;
   vec4 mv=viewMatrix*vec4(p,1.); vQ=position.xy; vA=aMore.y*exp(-max(0.,-mv.z-25.)*.0095)*smoothstep(4.,16.,-mv.z); mv.xy+=position.xy*aMore.x; gl_Position=projectionMatrix*mv;
 }`
 export const HALO_F = `uniform float uGlow,uDim; varying vec2 vQ; varying float vA; void main(){ float r=dot(vQ,vQ), g=max(0.,1.-r); g=g*g*(.35+.65*g*g); gl_FragColor=vec4(vec3(.80,.40,.115)*g*vA*(.25+.9*uGlow)*uDim,1.); }`
@@ -92,7 +92,7 @@ void main(){
   gl_FragColor=vec4(c,1.);
 }`
 // Drops that hang in the air while the room goes round, each with the hall the wrong way up inside it.
-export const DROP_V = `uniform float uTime,uDrops; attribute vec3 aAt,aMore; varying vec2 vQ; varying float vD; void main(){ vec3 p=aAt+vec3(sin(uTime*.4+aMore.y),cos(uTime*.33+aMore.y*2.),0.)*.22; vec4 mv=viewMatrix*vec4(p,1.); vD=-mv.z; vQ=position.xy; float s=clamp(uDrops*1.6-aMore.z*.6,0.,1.); mv.xy+=position.xy*aMore.x*s*s*(3.-2.*s)*smoothstep(3.,9.,vD); gl_Position=projectionMatrix*mv; }`
+export const DROP_V = `uniform float uTime,uDrops; attribute vec3 aAt,aMore; varying vec2 vQ; varying float vD; void main(){ vec3 p=aAt+vec3(sin(uTime*.4+aMore.y),cos(uTime*.33+aMore.y*2.),0.)*.22; vec4 mv=modelViewMatrix*vec4(p,1.); vD=-mv.z; vQ=position.xy; float s=clamp(uDrops*1.6-aMore.z*.6,0.,1.); mv.xy+=position.xy*aMore.x*s*s*(3.-2.*s)*smoothstep(3.,9.,vD); gl_Position=projectionMatrix*mv; }`
 export const DROP_F = HALL + `uniform vec2 uUp; uniform float uGlow; varying vec2 vQ; varying float vD;
 void main(){
   float r=length(vQ); if(r>=1.) discard; float w=fwidth(r)+1e-3, in1=1.-smoothstep(1.-1.6*w,1.,r), bend=1.+.9*r*r; vec2 q=-vQ*bend; q=vec2(q.x*uUp.x-q.y*uUp.y,q.x*uUp.y+q.y*uUp.x);

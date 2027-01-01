@@ -75,10 +75,10 @@ function garlands() {
 }
 // Everything that shines and is small: kind 0 crystal, 1 flame. `rows` are the places of the chandeliers with their richness 2, 1, 0.
 export function lights(THREE, rows, random) {
-  const base = [], pos = [], hang = [], look = [], lineBase = [], linePos = [], lineHang = [], strings = garlands()
-  const put = (r, p, h, size, kind) => { base.push(r.x, r.z); pos.push(...p); hang.push(...h); look.push(size, kind, random()) }
+  const base = [], pos = [], hang = [], look = [], lineBase = [], linePos = [], lineHang = [], strings = garlands(), chance = Array.from({length: 509}, random); let at = 0 // every chandelier glints alike, so one may take the place of another unseen
+  const put = (r, p, h, size, kind) => { base.push(r.x, r.z); pos.push(...p); hang.push(...h); look.push(size, kind, chance[at++ % chance.length]) }
   for (const r of rows) {
-    RINGS.forEach((ring, k) => { for (let i = 0; i < ring.n; i++) { if (r.rich === 0 && (i + k) % 2 && r.z < -170) continue; const p = tip(ring, i); put(r, p, [0, .92, 0], .62, 1)
+    at = 0; RINGS.forEach((ring, k) => { for (let i = 0; i < ring.n; i++) { if (r.rich === 0 && (i + k) % 2 && r.z < -170) continue; const p = tip(ring, i); put(r, p, [0, .92, 0], .62, 1)
       if (r.rich === 2) { put(r, p, [0, -.34, 0], .11, 0); put(r, p, [0, -.52, 0], .17, 0) } } })
     if (!r.rich) continue
     for (const g of strings) { let last = null; const n = r.rich === 2 ? g.n : Math.ceil(g.n / 2)

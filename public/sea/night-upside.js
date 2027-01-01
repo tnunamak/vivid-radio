@@ -9,10 +9,11 @@ export const about = {name: "upside", says: "a ballroom turns over, and its chan
 const clamp = x => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0)), ease = x => { const k = clamp(x); return k * k * (3 - 2 * k) }
 const ROW = 5.4, GAP = 21, FIRST = -18, PAIRS = 15, TALL = 2.35, VANISH = .42
 
-export function create({THREE, random, width, height}) {
+export function create({THREE, random, width, height, plan}) {
+  const told = plan?.findIndex(r => r.release > .1) ?? -1, due = told > 0 ? told / 60 : 20, far = left => 2 + 2.5 * left * left / (left + 6) // where we are, seconds before the release
   const scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(55, 1, .5, 700), owned = []
   const many = n => ({value: Array.from({length: n}, () => new THREE.Vector4(0, 0, 0, 0))})
-  const u = {uTime: {value: 0}, uSway: {value: 0}, uPx: {value: 800}, uUp: {value: new THREE.Vector2(1, 0)}, uSwing: {value: new THREE.Vector2(1, 0)}, uRings: many(8), uUnder: many(4), uGlow: {value: .4}, uChime: {value: 0}, uLean: {value: 0},
+  const u = {uTime: {value: 0}, uAlong: {value: 0}, uSway: {value: 0}, uPx: {value: 800}, uUp: {value: new THREE.Vector2(1, 0)}, uSwing: {value: new THREE.Vector2(1, 0)}, uRings: many(8), uUnder: many(4), uGlow: {value: .4}, uChime: {value: 0}, uLean: {value: 0},
     uArch: {value: 0}, uTurned: {value: 0}, uDrops: {value: 0}, uStep: {value: 0}, uWalk: {value: 0}, uLook: {value: 0}, uSpin: {value: 0}}
   const light = {transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor}
   const add = (kind, geo, vertexShader, fragmentShader, own, how, order) => {
@@ -35,7 +36,7 @@ export function create({THREE, random, width, height}) {
   const fit = (w, h) => { eye.aspect = w / Math.max(1, h); eye.setViewOffset(w, h, 0, (.5 - VANISH) * h, w, h); eye.updateProjectionMatrix(); u.uPx.value = h * .5 * eye.projectionMatrix.elements[5] }; fit(width, height)
   const swing = (s, goal, pull, drag, dt) => { s.v += ((goal - s.x) * pull - s.v * drag) * dt; s.x += s.v * dt }
   const candles = {x: 0, v: 0}, crystals = {x: 0, v: 0}, rings = Array.from({length: 8}, () => ({x: 0, z: 0, age: 99, amp: 0})), under = Array.from({length: 4}, () => ({x: 0, z: 0, age: 99, amp: 0}))
-  let time = 0, z = 16, pace = .5, since = -1, glow = .42, sway = .12, build = 0, rest = 0, lean = 0, walk = 0, steps = 0, at = -49.5, next = 0, nextUnder = 0, calm = 3, look = 0, seen = 0, breath = false
+  let time = 0, z = far(due), pace = 2, since = -1, glow = .42, sway = .12, build = 0, rest = 0, lean = 0, walk = 0, steps = 0, at = -49.5, next = 0, nextUnder = 0, calm = 3, look = 0, seen = 0, breath = false
   const drop = (list, k, x, zz, amp) => { const r = list[k % list.length]; r.x = x; r.z = zz; r.age = 0; r.amp = amp }
   const spread = (list, out, dt, speed, life) => list.forEach((r, i) => { r.age += dt; const k = clamp(r.age / life); out[i].set(r.x, r.z, r.age * speed, r.amp * (1 - k) * (1 - k) * clamp(r.age * 5)) })
 
@@ -53,8 +54,9 @@ export function create({THREE, random, width, height}) {
     swing(candles, roll, 70, 13, dt); swing(crystals, roll, 15, 2.5, dt)
     const inTurn = Math.sin(Math.PI * clamp(turned / 3)), moved = ease(turned / 3)
     // The way: a slow glide that never quite ends, then down the avenue after the one in white.
-    const want = since < 0 ? (.16 + .5 * clamp((z - 1) / 9)) * (1 - .6 * gather) : 1.15 + .9 * inTurn - .75 * rest
+    const want = since < 0 ? .16 + Math.max(0, Math.min(3, (z - far(Math.max(0, due - time))) * 2)) : 1.15 + .9 * inTurn - .75 * rest + Math.max(0, z - at - 50) * .4
     pace += (want - pace) * (1 - Math.exp(-dt * 1.6)); z -= pace * dt
+    u.uAlong.value = GAP * Math.floor((z + 21) / GAP) // what lies behind us is hung up again at the far end
     eye.position.set(Math.sin(time * .11) * .55, Math.sin(time * .083) * .35, z); eye.rotation.set(0, Math.sin(time * .07) * .008, roll)
     // The one in white keeps their place in our picture: the room goes round them.
     const going = since < 0 ? 0 : ease((turned - .35) / 1.1) * (1 - .96 * rest); walk += (going - walk) * (1 - Math.exp(-dt * 3))
