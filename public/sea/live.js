@@ -7,6 +7,7 @@ import {createScoreRows, alignScore} from "./score-rows.js"
 import {createSlowOpening} from "./slow-opening.js"
 import {createAhead} from "./ahead.js"
 import {nameOf} from "./warm.js"
+import {createSketchLink} from "./sketch-world.js"
 
 const NORMAL_MOTION = Object.freeze({speed: 1, rush: false})
 const API = "/api/direction-v1/", RETRY = [4000, 15000, 30000, 60000], HZ = 60
@@ -18,10 +19,10 @@ const scoreOf = audio => { const [, own, song] = heardIn(audio) ?? []; return so
 // The parts were tuned on a measured spectrum. The score ranks each band within its song, so treble, voice and swell stand higher there:
 // these factors bring the average of two whole minutes back to the measured one. Everything slower is the same number in both.
 /** The sea of a visit in which no song plays yet. Before Listen no recording is attached, so its number cannot come from the song:
- *  every visit draws its own, and keeps it when the sea is built again. ?seed=17 in the address brings one back, for a test or a report. */
-export function visitSeed(search, draw = () => crypto.getRandomValues(new Uint32Array(1))[0]) {
+ *  every visit draws its own, and keeps it when the sea is built again. The page has drawn it already where its first drawing stands (sketch.js), for that has its colours from it. ?seed=17 in the address brings one back, for a test or a report. */
+export function visitSeed(search, draw = () => globalThis.document?.getElementById?.("seaDawn")?.dataset.seed ?? crypto.getRandomValues(new Uint32Array(1))[0]) {
   const asked = new URLSearchParams(search).get("seed")
-  return /^\d{1,10}$/.test(asked ?? "") ? Number(asked) >>> 0 : draw() >>> 0
+  return /^\d{1,10}$/.test(asked ?? "") ? Number(asked) >>> 0 : Number(draw()) >>> 0
 }
 
 /** One row for each sixtieth of a second of the song: what the sea hears. */
@@ -348,7 +349,7 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
       if (body?.id === key) { const {sheet} = score.readScore(body.sheet); loud = sheet.bands ?? null; complete = !!loud; reader = kit.reader(sheet); next = planOf(sheet, kit, window.createScoreRhythm, reader) }
     } catch { /* the sea swims on without a score */ }
     if (key !== id || mine !== songs) return
-    if (next && (complete || !rows)) { changed ||= !rows; rows = next; read = reader; bands = loud; full = complete } // a fuller score of the same song is not a new song
+    if (next && (complete || !rows)) { changed ||= !rows; rows = next; read = reader; bands = loud; full = complete; drums() } // a fuller score of the same song is not a new song
     if (!full && attempt < RETRY.length) timer = setTimeout(load, RETRY[attempt++], key, address, mine)
   }
   function follow() {
@@ -362,10 +363,9 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
 
   let light = $("seaDawn") // what the sea comes out of. It stands since the page began (index.html)
   const clearLight = () => { light?.remove(); light = null }
-  // Said where nothing else stands, and for as long as it is true: a slow phone needs longer than a passing notice lasts.
-  const notice = document.createElement("div"); notice.setAttribute("role", "status"); notice.textContent = "Opening the new sea…"
-  notice.style.cssText = "position:fixed;left:0;right:0;top:31%;z-index:3;text-align:center;pointer-events:none;color:var(--sand);font:550 15px/1.4 var(--font);transition:opacity .8s;opacity:0;text-shadow:0 0 3px rgba(0,0,0,.9),0 1px 14px rgba(0,0,0,.9),0 0 34px rgba(0,0,0,.7)"
-  document.body.appendChild(notice); const soon = setTimeout(() => { notice.style.opacity = "1" }, 3500) // most phones never need the words
+  let sketch = createSketchLink({dawn: light, sketch: window.__seaSketch, reduced: reduced.matches}) // the drawing on it, which the first picture takes over from
+  const drums = () => { if (!sketch || !rows || audio.paused || audio.seeking) return; const at = audio.currentTime, now = performance.now(), list = []; for (let i = Math.max(0, Math.ceil(at * HZ)), end = Math.min(rows.length, i + 30 * HZ); i < end; i++) if (rows[i].beat) list.push({at: now + (i / HZ - at) * 1000, size: .35 + .65 * Math.min(1, rows[i].hitKick || 0)}); sketch.beats(list) }
+  audio.addEventListener("playing", drums)
   const search = new URLSearchParams(location.search).get("gpu"), here = ["localhost", "127.0.0.1"].includes(location.hostname), tries = here && (search === "1" || search === "careful") // ?gpu=
   const adapter = tries ? null : adapterOf(navigator.gpu) // whoever tries WebGPU asks for it himself, and leaves a note before (gpu/note.js). For all others: the question may cost the chip a moment, so it is put while the page still waits for the score and nothing moves
   await Promise.race([follow() ?? 0, new Promise(done => setTimeout(done, 4000))])
@@ -509,7 +509,7 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
       }
       check(); ahead?.enough(); if (gpu) await webgpu.whole(() => made.draw()); else made.draw(); await breathe(); check()
       fitCanvas(made, next) // the phone can turn while the first picture is being prepared
-      next.id = "abyss"; showCanvas(next)
+      next.id = "abyss"; showCanvas(next); if (!last && sketch && !sketch.open(made)) sketch = null
       made.draw(); check() // a canvas that joins the page starts empty
       next.addEventListener("webglcontextlost", event => { if (next !== canvas) return; event.preventDefault(); if (asleep()) return; dropped(); stop() })
       report.canvas(made.renderer.getContext().getContextAttributes()?.preserveDrawingBuffer); doors?.built(made, next); river?.built(made, next)
@@ -523,7 +523,7 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
     }
     // The first time, the lead swims as soon as it can, and the world grows round it. Later there is a whole picture to keep until the next.
     arriving = !last
-    try { await made.begin(firstRows?.[firstIndex] ?? SILENCE, breathe, last ? undefined : present, last ? undefined : report.say); if (last) await present() }
+    try { await made.begin(firstRows?.[firstIndex] ?? SILENCE, breathe, last ? undefined : present, last ? undefined : (what, more) => { if (what === "stepped") return sketch?.stepped(made); if (what === "joined") sketch?.close(); report.say(what, more) }); if (last) await present() }
     catch (error) { if (!kept) made.dispose(); throw error } // it never came onto the page, so nothing else lets it go
     if (leaving || over()) return
     arriving = false; cut = true; since0 = 0; report.part(); report.say("whole") // cut: the phone may have been turned meanwhile
@@ -542,7 +542,7 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
   function stop(recover = true) { // the usual world takes over
     if (lost || leaving) return
     if (webgpu?.on) return leaveGpu()
-    lensRow.hidden = false; window.jamFilmReady = false; clearLight()
+    lensRow.hidden = false; window.jamFilmReady = false; sketch?.leave(); sketch = null; clearLight()
     clearTimeout(timer); id = ""
     for (const event of ["playing", "emptied", "loadedmetadata"]) audio.removeEventListener(event, follow)
     for (const event of ["pause", "seeking", "seeked"]) audio.removeEventListener(event, resetRows)
@@ -612,7 +612,7 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
       !kept("jj-sea-told") && !report.quiet && ["This page notes how fast pictures appear here, without names. You can stop that in the settings.", "font-size:13px;font-weight:450;max-width:19em;margin:.6em auto 0"]]
     if (!lines[1]) report.open()
     if (!lines.some(Boolean)) return
-    const sheet = notice.cloneNode(); sheet.style.opacity = "0"
+    const sheet = document.createElement("div"); sheet.setAttribute("role", "status"); sheet.style.cssText = "position:fixed;left:0;right:0;top:31%;z-index:3;text-align:center;pointer-events:none;color:var(--sand);font:550 15px/1.4 var(--font);transition:opacity .8s;opacity:0;text-shadow:0 0 3px rgba(0,0,0,.9),0 1px 14px rgba(0,0,0,.9),0 0 34px rgba(0,0,0,.7)"
     const [hand, note] = lines.map(line => line && Object.assign(document.createElement("div"), {textContent: line[0], style: line[1]})); sheet.append(...[hand, note].filter(Boolean))
     if (hand) hint = sheet; document.body.appendChild(sheet)
     setTimeout(() => { sheet.style.opacity = "1" }, 1800); setTimeout(() => { sheet.style.opacity = "0"; hint = null; setTimeout(() => sheet.remove(), 900) }, 10000)
@@ -686,6 +686,7 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
       const renderInfo = report.quiet ? null : world.renderer.info?.render
       const drawCalls = renderInfo?.calls, drawnTriangles = renderInfo?.triangles
       const drawnPlace = report.quiet ? undefined : picturePlace(world.water, world.post)
+      if (sketch) { sketch.picture(); if (sketch.gone) sketch = light = null }
       if (window.drawJamFilm) window.drawJamFilm(canvas) // after the grade, before the drawing buffer is discarded
       if (world.pace.uploaded) report.work("upload", world.pace.uploaded)
       doors?.picture(world, canvas, river?.on); river?.picture(world, canvas, doors?.away); const mark = gl.fenceSync(37143, 0); gl.flush(); const drawn = performance.now()
@@ -712,11 +713,9 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
   const prepares = () => { if (!missing()) world?.wakePreparation(!document.hidden) }
   document.addEventListener("visibilitychange", () => { if (webgpu?.on && !webgpu.awake) webgpu.wakes().then(prepares, () => {}); else prepares(); if (document.hidden) { report.work("hidden"); report.send(); if (id && shown === id && world?.record) seen.keep(store, world.record.next) } endOpening(); resetMotionClock(); resetRows(); if (world?.pace.rest()) { scale = world.pace.scale; cut = true } since0 = 0; ticks = 0; pictured = false; wake() })
   addEventListener("jam:world-wake", wake)
-  await new Promise(done => setTimeout(done, 60)) // let the notice show
   try { await new Promise((ok, no) => { opened = () => { opening = false; ok() }; barred = no; build().catch(error => world ? fall() : no(error)) }) }
   catch (error) { stop(false); throw error }
-  finally { clearTimeout(soon); notice.style.opacity = "0"; setTimeout(() => notice.remove(), 900) }
-  if (light) {
+  if (light && !sketch) {
     light.addEventListener("transitionend", clearLight, {once: true})
     light.style.opacity = "0"
     setTimeout(clearLight, 750) // a hidden page may never start the dissolve
