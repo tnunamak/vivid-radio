@@ -127,7 +127,7 @@ void sheet(float f,float fw,vec2 n,float u,vec2 r2,float tall,float strong,float
  float calm=min(1.,fw*9.),grain=mix(noise(vec2(u*1.5,y*1.1))*.62+noise(vec2(u*5.,y*2.4+u))*.38,.5,calm);
  vec3 cold=vec3(.050,.088,.128),hot=mix(vec3(.70,.84,.36),vec3(.20,.62,.42),clamp(1.-gGlow*1.3,0.,1.));
  vec3 lit=cold+hot*gGlow*.72;
- c+=lit*strong*(face*(.16+.84*grain*grain)*(.35+.65*y/max(ragged,.1)*min(1.,gGlow*3.)+.35*(1.-min(1.,y/max(ragged,.1))))+line*1.15);
+ c+=lit*strong*(face*(1.7-.7*min(1.,gGlow*3.))*(.16+.84*grain*grain)*(.35+.65*y/max(ragged,.1)*min(1.,gGlow*3.)+.35*(1.-min(1.,y/max(ragged,.1))))+line*1.15);
 }
 float gWide;
 void fracture(vec2 p,float ang,float off,float bend,float phase,float tall,vec2 r2,float dist,inout vec3 c){
@@ -152,7 +152,7 @@ void main(){
  // black water under clear ice; the glow stands in it as in milk
  float cloud=noise(deep*.045+uT*.02)*.6+noise(deep*.13-uT*.03)*.4;
  vec3 c=vec3(.0035,.0085,.0185)+vec3(.006,.014,.024)*cloud;
- c+=mix(vec3(.010,.072,.078),vec3(.070,.120,.045),glow*glow)*glow*(.25+1.0*cloud*cloud);
+ c+=mix(vec3(.010,.072,.078),vec3(.070,.120,.045),glow*glow)*glow*(.10+1.25*cloud*cloud)*(.45+.55*smoothstep(12.,55.,dist));
  // the lamp: a small warm heart, far down
  vec2 l=p+r2*(DEEP+2.)-uLampAt.xz;l.y*=.55;float lr=dot(l,l);
  c+=uLamp*(vec3(2.5,2.1,.95)*exp(-lr/2.6)+vec3(.46,.62,.20)*exp(-lr/26.));
@@ -181,7 +181,7 @@ void main(){
  float lines=noise(vec2(wa*.040-uT*.34,wb*.62))*.55+noise(vec2(wa*.11-uT*.62,wb*1.9+7.))*.45*(1.-smoothstep(30.,110.,dist));
  float where_=smoothstep(.36,.72,noise(vec2(wa*.011-uT*.05,wb*.045+2.)));
  float dust=smoothstep(.44,.80,lines+.06*uKick)*where_*(.35+.65*smoothstep(6.,40.,dist));
- vec3 pale=vec3(.040,.068,.100)+vec3(.13,.21,.12)*gGlow;
+ vec3 pale=vec3(.056,.090,.128)+vec3(.13,.21,.12)*gGlow;
  c=mix(c,pale,dust*.60*(1.-.55*min(1.,gGlow*1.6)));
  gl_FragColor=vec4(c,fres*.86*(1.-.75*dust));}`
 
