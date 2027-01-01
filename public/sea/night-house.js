@@ -33,7 +33,7 @@ export function create({THREE, random, width, height, plan}) {
   const D = {shell: many(shell(THREE), shade(SHELL), 0, N, 1, "iR"), plainShell: many(shell(THREE, false), shade(SHELL), 0, N, 1, "iR"), wings: many(wings(THREE), shade(WINGS), 1, N, 1, "iR"), cloth: many(cloth(THREE), shade(CLOTH, {transparent: true, depthWrite: true}), 6, N, 1, "iR"), panes: many(panes(THREE), shade(PANES, {transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor}), 7, N, 1, "iR")}
   const things = shade(THINGS, {}, {uHang: {value: 0}}), hang = k => shade(THINGS, {}, {uHang: {value: k}}), goods = {}
   for (const k of LIVES) goods[k] = many(props[k](THREE), things, 1, k === "alone" ? 1 : 60, 1, "iR"); D.common = many(props.common(THREE), things, 1, N, 1, "iR"); D.lamp = many(props.lamp(THREE), hang(1), 1, N, 1, "iR"); D.rails = many(rails(THREE), hang(-1), 1, 70, 1, "iR"); D.pipes = many(pipes(THREE), hang(-2), 1, 90, 1, "iR"); D.cats = many(sillcat(THREE), hang(-3), 1, 70, 1, "iR")
-  const folk = shade(FOLK); D.near = many(figure(THREE, true), folk, 2, 48, 4, "iF"); D.far = many(figure(THREE, false), folk, 2, 420, 4, "iF")
+  const folk = shade(FOLK); D.near = many(figure(THREE, true), folk, 2, 160, 4, "iF"); D.far = many(figure(THREE, false), folk, 2, 420, 4, "iF")
   { const g = new THREE.BufferGeometry(), a = []; for (let i = 0; i < 900 * 4; i++) a.push(rnd()); g.setAttribute("aS", new THREE.BufferAttribute(new Float32Array(a), 4)); g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(2700), 3)); put(g, shade(SNOW, ADD), 9, THREE.Points) }
 
   // ---- where the eye hangs, and where each room goes when the house lets go

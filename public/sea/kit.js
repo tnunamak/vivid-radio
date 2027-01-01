@@ -117,6 +117,15 @@ export function create(ctx) {
   const midU = V(), midR = V(), keepMiddle = (c, g, by, k, f) => { const M = g.dish.got.middle, N = M[Math.min(k + 1, M.length - 1)], y = (M[k][0] * (1 - f) + N[0] * f) * c.size, z = (M[k][1] * (1 - f) + N[1] * f) * c.size, a = c.roll - by, b = c.roll; midR.crossVectors(c.dir, midU.set(0, 1, 0)).normalize(); midU.crossVectors(midR, c.dir)
     c.pos.addScaledVector(midU, y * (Math.cos(a) - Math.cos(b)) + z * (Math.sin(b) - Math.sin(a))).addScaledVector(midR, y * (Math.sin(a) - Math.sin(b)) + z * (Math.cos(a) - Math.cos(b))) }
 
+  // Whoever stands where the lens is flying steps aside in time, as from a train. Else for one picture there is nothing but the inside of a flower.
+  // It is the flight that counts, not the look: who only turns round may look at somebody close by. And nobody is ever nearer than a metre to it.
+  const fly = V(), off = V(), line = V()
+  function makeWay(p, r, far, seed) {
+    off.copy(p).sub(camera.position); const v = fly.length(), need = r * 1.05 + 1.2, ahead = 7 + v, l = off.length(); if (l > need + ahead) return
+    if (v > .5) { line.copy(fly).divideScalar(v); const z = off.dot(line), w = smooth(1, 4, v) * (1 - smooth(need * .7, need * .7 + ahead, z)) * smooth(-need - 5, -need, z) * (far ? 1 : smooth(0, .5, need)); off.addScaledVector(line, -z); let e = off.length()
+      if (e < need * w) { if (e < .05) { off.set(-line.z, .3 + seed, line.x).addScaledVector(line, -line.y * (.3 + seed)); e = off.length() * 20; off.multiplyScalar(20) } p.addScaledVector(off, (need * w - e) / e) } }
+    off.copy(p).sub(camera.position); const d = off.length(); if (d < need && d > .01) p.addScaledVector(off, (need - d) / d) }
+
   function walk(g, frame) {
     const {dt, lead} = frame, L = lead.position, {d, got} = g.dish, C = got.company, A = d.answers, gone = g.state === "leaving", R = C.rows, n = C.n; // While something larger holds the picture, a guest that has not been seen yet waits: its time goes slowly
     const busy = g.met === null && g.age > g.stay * .15 && g.waited < 45 && (water.dive?.active || water.stage?.focus && water.stage.focus !== "lead"); if (busy) g.waited += dt; g.age += busy ? dt * .3 : dt
@@ -145,7 +154,7 @@ export function create(ctx) {
         for (const a of ["x", "y", "z"]) to[a] = eye[a] + ((to[a] - eye[a] + cell / 2) % cell + cell) % cell - cell / 2
         const e = Math.max(Math.abs(to.x - eye.x), Math.abs(to.y - eye.y), Math.abs(to.z - eye.z)); show = smooth(cell / 2, cell / 2 - 6, e) * smooth(0, .4, g.show * 1.4 - .4 * (1 - e / 30)); const h = Math.hypot(to.x - L.x, to.z - L.z), keep = 3 + g.size * .28; if (h < keep) { const m = keep / Math.max(.3, h); to.x = L.x + (to.x - L.x) * m; to.z = L.z + (to.z - L.z) * m } }
       else if (g.home === "pass") { old.copy(to).sub(L); const al = clamp(old.dot(sight), 0, len + 4); old.addScaledVector(sight, -al); const e = old.length(), space = al > 0 ? room : room + 1.2; if (e < space) to.addScaledVector(old, (space - e) / Math.max(.2, e)) } // never across the lead, never into the lens
-      c.pos.copy(to); c.size = Math.max(0, size) * g.size * swell; c.roll = roll; c.show = show
+      c.size = Math.max(0, size) * g.size * swell; if (g.home !== "lead") makeWay(to, c.size * show * got.reach, g.home !== "field", c.seed); c.pos.copy(to); c.roll = roll; c.show = show
       const face = d.company.face; if (face === "same") c.dir.copy(dir); else { if (face === "way") { const w = TAU / d.company.seconds; at.copy(dir).multiplyScalar(vx * w + (g.home === "pass" ? tx : 0)).addScaledVector(up, vy * w).addScaledVector(side, vz * w) } else at.copy(to).addScaledVector(up, -high).sub(g.pos).multiplyScalar(face === "in" ? -1 : 1); const m = at.length(); if (m > .02) { at.divideScalar(m); at.y = clamp(at.y, -.9, .9); c.dir.lerp(at, g.age <= dt * 2 ? 1 : Math.min(1, dt * 3)).normalize() } }
       if (rocked) { const x = clamp(g.open) * 2, k = x < 1 ? 0 : 1; keepMiddle(c, g, rocked, k, x - k) }
     }
@@ -160,7 +169,7 @@ export function create(ctx) {
       to.set(0, 0, -1).applyQuaternion(camera.quaternion); up.set(0, 1, 0).applyQuaternion(camera.quaternion); view.wide = clamp(camera.aspect / 1.6, .42, 1)
       if (!view.B) { view.B = to.clone(); view.U.copy(up) } else { to.sub(view.B); const quick = Math.min(1, dt * (1.4 + 20 * to.length())) /* the farther it has turned the sooner we turn too: a phone's picture is half a radian wide */; view.B.addScaledVector(to, quick).normalize(); view.U.addScaledVector(up.sub(view.U), quick) } view.U.addScaledVector(view.B, -view.U.dot(view.B)).normalize(); view.R.crossVectors(view.B, view.U)
       choose(frame); if (!kit.guests.length) return
-      aim.copy(camera.position).sub(was); was.copy(camera.position); if (aim.length() > 6) { view.B.copy(to.set(0, 0, -1).applyQuaternion(camera.quaternion)); view.U.set(0, 1, 0).applyQuaternion(camera.quaternion); view.R.crossVectors(view.B, view.U); for (const s of slots) if (s.guest) s.guest.pos.add(aim) } // the lens has jumped, as into a small world: they stay where they were in the picture
+      aim.copy(camera.position).sub(was); was.copy(camera.position); if (aim.length() < 6 && dt > 0) fly.addScaledVector(off.copy(aim).divideScalar(dt).sub(fly), Math.min(1, dt * 5)); if (aim.length() > 6) { view.B.copy(to.set(0, 0, -1).applyQuaternion(camera.quaternion)); view.U.set(0, 1, 0).applyQuaternion(camera.quaternion); view.R.crossVectors(view.B, view.U); for (const s of slots) if (s.guest) s.guest.pos.add(aim) } // the lens has jumped, as into a small world: they stay where they were in the picture
       for (const g of kit.guests) { if (g.state === "making") { if (g.dish.state === "no" || now - g.since > 30) g.state = "gone"; else if (g.dish.state === "ready" && ctx.built?.whole !== false && readyToDraw?.() !== false /* a page that still opens has better things to do */) { const s = free(); if (s && !begin(g, s, lead.position) && now - g.since > 12) g.state = "gone" } } if (g.slot && g.state !== "gone") walk(g, frame) /* also while the card is still being told: its life hangs on the song, not on the pictures */ }
       if (kit.guests.some(g => g.state === "gone")) kit.guests = kit.guests.filter(g => g.state !== "gone")
     },
