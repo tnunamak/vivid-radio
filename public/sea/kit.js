@@ -15,6 +15,8 @@ import {hash} from "./kit-words.js"
 import {look} from "./life-sight.js"
 
 const TAU = Math.PI * 2, PLACES = 2, clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), smooth = (a, b, x) => { x = clamp((x - a) / (b - a)); return x * x * (3 - 2 * x) }
+// A throw, t seconds after its hit: up in `rise` seconds, back at rest after `fall` more. 0..1
+const thrown = (t, rise, fall) => t <= 0 ? 0 : t < rise ? 1 - (1 - t / rise) ** 2 : 1 - smooth(0, fall, t - rise), NEVER = {at: -99, by: 0}
 
 export function create(ctx) {
   const {THREE, water, camera, seed, quality} = ctx, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), object = new THREE.Group(), fine = quality.detail > .8 ? 1 : .75
@@ -31,7 +33,7 @@ export function create(ctx) {
   object.visible = false; object.matrixAutoUpdate = object.matrixWorldAutoUpdate = false // an empty place is not even walked through
   const choose = frame => { try { kit.choose?.(frame, kit) } catch (error) { kit.choose = null; kit.missed.push("nobody chooses any more: " + error.message) } } // a guest never stops the sea
   const kit = water.kit = {shelf, object, missed: [], guests: [], ready, heard, choose: createHosting(water, seed),
-    call(id, o = {}) { const guest = {id, o, state: "making", n: ++count, since: now, dish: ready(id, o), pos: V(), vel: V(), yaw: 0, show: 0, open: 0, phase: 0, slow: 0, age: 0, met: null, copies: null, leave() { if (this.state === "here") { this.state = "leaving"; this.left = now } else if (this.state === "making") this.state = "gone" }}; kit.guests.push(guest); return guest }}
+    call(id, o = {}) { const guest = {id, o, state: "making", n: ++count, since: now, dish: ready(id, o), pos: V(), vel: V(), yaw: 0, show: 0, open: 0, phase: 0, slow: 0, age: 0, met: null, copies: null, time: 0, kicks: [NEVER, NEVER], snares: [NEVER, NEVER], leap: NEVER, turns: 0, poise: 0, snare: 1, release: 1, leave() { if (this.state === "here") { this.state = "leaving"; this.left = now } else if (this.state === "making") this.state = "gone" }}; kit.guests.push(guest); return guest }}
   const readyToDraw = ctx.prepare?.(object, () => kit.guests.length ? 0 : now <= awake ? 5 : Infinity)
   if (ctx.patient && typeof fetch === "function") shelf.open()
 
@@ -92,6 +94,23 @@ export function create(ctx) {
     for (let d = far; ; d = Math.max(least, d - 2.5)) { place(at, g, L, a, high, d); if (clear(at.x, at.y, at.z) > Math.min(3, g.wide * .4) && seen(at)) return d; if (!(d > least)) return 0 } } // written so that a broken number ends it too
   const seek = (g, L) => { let d = open(g, L, g.high); if (d < best(g) * .6) for (const high of [.05, .2, -.18, .34, -.32]) { const e = open(g, L, high); if (e > d + 2) { d = e; g.wantHigh = high } } g.wantNear = d || Math.min(best(g), g.wide + 2.5) }
 
+  // How a guest dances. It waits for the drum, a little sunk, and never counts ahead: a real kick throws it up, a snare rocks it to one side and then
+  // the other, and only on the song's big moment does it leap twice as high and turn over once. Kept as the last two hits each, for a copy that follows late
+  // may still be in the one before. None of it goes into g.pos, which steers its way.
+  function listen(g, {dt, t, music: m}, L) {
+    if (ctx.reduced) return; g.time += dt
+    const hit = clamp(m.hitKick ?? 0), snare = clamp(m.hitSnare ?? 0), release = m.release ?? 0, r = g.dish.got.reach * g.size
+    // Thrown up, it stops short of the lead that swims above it. Settled at the hit, so that no throw is bent on its way
+    const upTo = by => { if (g.home === "lead" || g.home === "field") return by; aim.copy(L).sub(g.pos); const keep = g.wide * .55 + 1.2, aside = Math.hypot(aim.x, aim.z); return aim.y > 0 && aside < keep ? Math.min(by, Math.max(0, aim.y - Math.sqrt(keep * keep - aside * aside)) / r) : by }
+    if (m.beat && hit > .12 && g.time - g.kicks[1].at >= .43) g.kicks = [g.kicks[1], {at: g.time, by: upTo(.4 * (.5 + .5 * hit))}]
+    if (snare > .35 && snare > g.snare + .1 && g.time - g.snares[1].at >= .3) g.snares = [g.snares[1], {at: g.time, by: (g.snares[1].by > 0 ? -1 : 1) * .2 * (.5 + .5 * snare)}]
+    // music.release also rises a little where nothing great happens; water.cues knows which ones are great
+    const cues = water.cues, big = release > .08 && g.release <= .08 && (cues?.length ? cues.some(c => Math.abs(c.t - t) < 1) : true); if (big && g.time - g.leap.at >= 6) { g.leap = {at: g.time, by: upTo(.8)}; g.turns++ }
+    g.snare = snare; g.release = release; g.poise += ((g.time - g.kicks[1].at < 2.5 ? 1 : 0) - g.poise) * Math.min(1, dt * 2)
+  }
+  const hop = (g, late) => { const t = g.time - late, [a, b] = g.kicks; return Math.max(a.by * thrown(t - a.at, .14, .36), b.by * thrown(t - b.at, .14, .36), g.leap.by * thrown(t - g.leap.at, .22, .9)) - .07 * g.poise } // in its own reach
+  const rock = (g, late) => { const t = g.time - late; let roll = g.side * TAU * (g.turns && g.turns - (1 - clamp((t - g.leap.at) / 2)) ** 3); for (const s of g.snares) roll += s.by * thrown(t - s.at, .09, .36); return roll }
+
   function walk(g, frame) {
     const {dt, lead} = frame, L = lead.position, {d, got} = g.dish, C = got.company, A = d.answers, gone = g.state === "leaving", R = C.rows, n = C.n; // While something larger holds the picture, a guest that has not been seen yet waits: its time goes slowly
     const busy = g.met === null && g.age > g.stay * .15 && g.waited < 45 && (water.dive?.active || water.stage?.focus && water.stage.focus !== "lead"); if (busy) g.waited += dt; g.age += busy ? dt * .3 : dt
@@ -105,6 +124,7 @@ export function create(ctx) {
       const need = g.wide * .8 + 1.6, d = aim.copy(g.pos).sub(L).length(); if (d < need && d > .01) g.pos.addScaledVector(aim, (need - d) / d * (1 - Math.exp(-dt * 4))) /* it makes way for the lead */ } else if (g.home === "lead") g.pos.addScaledVector(to.copy(L).sub(g.pos), 1 - Math.exp(-dt * 6))
     if (dt > 0) g.vel.lerp(old.sub(g.pos).divideScalar(-dt), Math.min(1, dt * 2))
     g.show = clamp(g.show + (gone ? -dt / 5 : dt / (g.home === "field" ? 7 : 4))); if (gone && g.show <= 0) { g.state = "gone"; g.slot.guest = null; g.slot.crowd.begin(); g.slot.crowd.end(); attend(); return }
+    listen(g, frame, L)
     // the company: its circles, added up here
     const x = C.poses > 1 ? g.open * 2 : 0, k = Math.min(C.poses > 1 ? 1 : 0, Math.floor(x)), f = x - k, W = C.ways, cs = sum, swell = (1 + hear(A.swell)) * (g.home === "lead" ? g.grow += (clamp(camera.position.distanceTo(L) / 8, 1, 2) - g.grow) * Math.min(1, dt) : 1), field = g.home === "field", grown = smooth(0, 1, g.show); for (let r = 1; r < R; r += 2) { const a = (r + 1 >> 1) * g.slow * TAU; cs[r >> 1] = Math.cos(a); trig[r >> 1] = Math.sin(a) }
     if (g.home === "stand" && d.company.face === "same") { const off = Math.atan2(Math.sin(front(g) - g.yaw), Math.cos(front(g) - g.yaw)); if (Math.abs(off) > .45) g.yaw += Math.sign(off) * dt * .1 * smooth(.45, .8, Math.abs(off)) } // it turns after the lens, too slowly to be caught at it
@@ -112,13 +132,14 @@ export function create(ctx) {
     side.crossVectors(dir, up.set(0, 1, 0)).normalize(); up.crossVectors(side, dir); sight.copy(camera.position).sub(L); const len = Math.max(.1, sight.length()); sight.divideScalar(len); const cell = 60, eye = camera.position, room = g.home === "lead" ? 0 : 1.8 + got.reach * g.size * .55
     for (const c of g.copies) {
       let px = 0, py = 0, pz = 0, size = 0, roll = 0, vx = 0, vy = 0, vz = 0; for (let q = 0; q < 2; q++) { const share = q ? f : 1 - f; if (share <= 0) continue; const base = (k + q) * R * n + c.i; for (let r = 0; r < R; r++) { const h = r + 1 >> 1, i = r & 1 ? r >> 1 : (r >> 1) - 1, o = (base + r * n) * 6, e = share * (r ? r & 1 ? cs[i] : trig[i] : 1), s = r ? share * h * (r & 1 ? -trig[i] : cs[i]) : 0; px += W[o] * e; py += W[o + 1] * e; pz += W[o + 2] * e; size += W[o + 3] * e; roll += W[o + 4] * e; vx += W[o] * s; vy += W[o + 1] * s; vz += W[o + 2] * s } }
-      to.copy(g.pos).addScaledVector(dir, px).addScaledVector(up, py).addScaledVector(side, pz); let show = grown
+      const late = n > 1 ? .12 * c.i / (n - 1) : 0, high = ctx.reduced ? 0 : hop(g, late) * got.reach * Math.max(0, size) * g.size * swell; if (!ctx.reduced) roll += rock(g, late) // one after the other, like a wave
+      to.copy(g.pos).addScaledVector(dir, px).addScaledVector(up, py + high).addScaledVector(side, pz); let show = grown
       if (field) { // without end: each copy stands again and again, a cell apart, and we see the one next to us. It comes and goes only in the haze
         for (const a of ["x", "y", "z"]) to[a] = eye[a] + ((to[a] - eye[a] + cell / 2) % cell + cell) % cell - cell / 2
         const e = Math.max(Math.abs(to.x - eye.x), Math.abs(to.y - eye.y), Math.abs(to.z - eye.z)); show = smooth(cell / 2, cell / 2 - 6, e) * smooth(0, .4, g.show * 1.4 - .4 * (1 - e / 30)); const h = Math.hypot(to.x - L.x, to.z - L.z), keep = 3 + g.size * .28; if (h < keep) { const m = keep / Math.max(.3, h); to.x = L.x + (to.x - L.x) * m; to.z = L.z + (to.z - L.z) * m } }
       else if (g.home === "pass") { old.copy(to).sub(L); const al = clamp(old.dot(sight), 0, len + 4); old.addScaledVector(sight, -al); const e = old.length(), space = al > 0 ? room : room + 1.2; if (e < space) to.addScaledVector(old, (space - e) / Math.max(.2, e)) } // never across the lead, never into the lens
       c.pos.copy(to); c.size = Math.max(0, size) * g.size * swell; c.roll = roll; c.show = show
-      const face = d.company.face; if (face === "same") c.dir.copy(dir); else { if (face === "way") { const w = TAU / d.company.seconds; at.copy(dir).multiplyScalar(vx * w + (g.home === "pass" ? tx : 0)).addScaledVector(up, vy * w).addScaledVector(side, vz * w) } else at.copy(to).sub(g.pos).multiplyScalar(face === "in" ? -1 : 1); const m = at.length(); if (m > .02) { at.divideScalar(m); at.y = clamp(at.y, -.9, .9); c.dir.lerp(at, g.age <= dt * 2 ? 1 : Math.min(1, dt * 3)).normalize() } }
+      const face = d.company.face; if (face === "same") c.dir.copy(dir); else { if (face === "way") { const w = TAU / d.company.seconds; at.copy(dir).multiplyScalar(vx * w + (g.home === "pass" ? tx : 0)).addScaledVector(up, vy * w).addScaledVector(side, vz * w) } else at.copy(to).addScaledVector(up, -high).sub(g.pos).multiplyScalar(face === "in" ? -1 : 1); const m = at.length(); if (m > .02) { at.divideScalar(m); at.y = clamp(at.y, -.9, .9); c.dir.lerp(at, g.age <= dt * 2 ? 1 : Math.min(1, dt * 3)).normalize() } }
     }
     if (Math.floor(g.age * 4) !== Math.floor((g.age - dt) * 4)) notice(g, L)
     g.slot.own.uGlow.value = clamp(hear(A.glow)); g.slot.own.uBeat.value = A.beat * (ctx.reduced ? .3 : 1) * 1.1
