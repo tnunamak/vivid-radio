@@ -2,15 +2,15 @@
 // Two words are used all through: "soft" is how far an edge is out of focus, in the same measure as the thing itself; "air" is the colour of the morning in a direction.
 const COMMON = `
 precision highp float;
-uniform float uT,uRise,uLow,uGone,uGust,uLean,uFocus,uSeed,uGlow; uniform vec3 uSun,uCam; uniform vec2 uDrift;
+uniform float uT,uRise,uLow,uGone,uGust,uLean,uFocus,uSeed,uGlow,uLens; uniform vec3 uSun,uCam; uniform vec2 uDrift;
 float h1(float n){return fract(sin(n*12.9898+4.1)*43758.5453);}
 float h2(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h2(i),h2(i+vec2(1.,0.)),f.x),mix(h2(i+vec2(0.,1.)),h2(i+vec2(1.,1.)),f.x),f.y);}
 vec3 air(vec3 d){
  float c=max(dot(d,uSun),0.),e=d.y;
- vec3 k=mix(mix(vec3(.345,.208,.050),vec3(.33,.225,.088),uRise),mix(vec3(.040,.088,.066),vec3(.058,.135,.140),uRise),smoothstep(-.02,mix(.56,.48,uRise),e));
+ vec3 k=mix(mix(vec3(.345,.208,.050),vec3(.285,.190,.072),uRise),mix(vec3(.040,.088,.066),vec3(.058,.135,.140),uRise),smoothstep(-.02,mix(.56,.48,uRise),e));
  k+=mix(vec3(.50,.305,.075),vec3(.44,.31,.13),uRise)*pow(c,12.)*.38*uGlow+vec3(.95,.66,.32)*pow(c,150.)*.16*uGlow;
- return mix(k,vec3(.013,.027,.009),smoothstep(.015,-.235,e)*(1.-.25*uRise));
+ return mix(k,vec3(.013,.027,.009),smoothstep(.015*uLens,-.235*uLens,e)*(1.-.25*uRise));
 }
 float haze(float d){float x=d*.0031;return 1.-exp(-x*x);}
 float ahead(vec3 d){return pow(max(dot(d,uSun),0.),9.);}
@@ -41,7 +41,7 @@ void main(){
  // the sun: a soft hot disc with a wide breath of light
  float a=acos(min(dot(d,uSun),1.)); vec3 right=normalize(vec3(-uSun.z,0.,uSun.x)); vec2 q=vec2(dot(d,right),dot(d,cross(uSun,right))*-1.);
  float th=atan(q.y,q.x),ray=.5+.5*sin(th*9.+uT*.05+sin(th*4.-uT*.07)*1.6);
- k+=vec3(5.2,4.1,2.3)*smoothstep(.034,.006,a)*uGlow+vec3(1.,.70,.33)*(exp(-a*mix(30.,19.,uRise))*(.62+.5*uRise)+exp(-a*9.)*.15*ray)*uGlow;
+ k+=vec3(5.2,4.1,2.3)*smoothstep(.034,.006,a)*uGlow+vec3(1.,.70,.33)*(exp(-a*mix(30.,19.,uRise))*(.62+.85*uRise)+exp(-a*9.)*.15*ray)*uGlow;
  gl_FragColor=vec4(k,1.);
 }`
 
@@ -107,7 +107,7 @@ varying vec2 q; varying vec3 vP;
 void main(){vec3 look=vP-uCam; float d=length(look),px=d*.0011; look/=d; float f=ahead(look);
  // the light inside the clock: a glow about the sun and a bright skin
  float r=length(q)/11.2; float skin=exp(-pow((r-.93)/.075,2.)),full=smoothstep(1.02,.86,r);
- vec3 glow=(vec3(.62,.44,.22)*full*(.05+.85*exp(-r*r*12.))+vec3(1.,.80,.48)*skin*.16)*(1.-uGone)*uGlow*(.85+.3*uLow); float veil=full*mix(.80,.25,exp(-r*r*14.))*(1.-uGone);
+ vec3 glow=(vec3(.62,.44,.22)*full*(.05+1.25*exp(-r*r*10.))+vec3(1.,.80,.48)*skin*.30)*(1.-uGone)*uGlow*(.85+.3*uLow); float veil=full*mix(.80,.25,exp(-r*r*14.))*(1.-uGone);
  // the cushion, with its pits, and the small leaves folded back under it
  vec2 p=q+vec2(0.,.15); float dome=length(p*vec2(1.,1.15))-1.42; float a=smoothstep(px,-px,dome);
  vec2 g=p*3.4; g.x+=mod(floor(g.y),2.)*.5; float pit=smoothstep(.34,.18,length(fract(g)-.5));
@@ -141,7 +141,7 @@ void main(){
   if(aPart<1.5){q=vec2(position.x*.36,position.y); p=iA.xyz+side*q.x-ax*L*q.y;}
   else{float w=.16*sin(uT*1.1+iC.w*19.)*iC.y; vec2 o=vec2(position.x*2.1,-position.y*3.9+.25); q=o; o=vec2(o.x*cos(w)-o.y*sin(w),o.x*sin(w)+o.y*cos(w)); p=iA.xyz-ax*L+(side*o.x+ax*o.y)*iC.y*1.02;}
  }
- float facing=dot(ax,-look); vLit=mix(.16,.62,smoothstep(-.9,.15,facing))*(1.+1.9*smoothstep(.55,.0,abs(facing))); vPart=aPart; vD=length(p-uCam); vL=L; vBasket=iC.y; vId=iC.w; vSoft=.30*max(0.,1.-vD/uFocus)+.04*max(0.,min(vD/uFocus-1.,2.)); vSoft/=aPart<.5?R:1.; vP=p;
+ float facing=dot(ax,-look); vLit=mix(.15,.64,smoothstep(-.9,.15,facing))*(1.+2.3*smoothstep(.55,.0,abs(facing))); vPart=aPart; vD=length(p-uCam); vL=L; vBasket=iC.y; vId=iC.w; vSoft=.30*max(0.,1.-vD/uFocus)+.04*max(0.,min(vD/uFocus-1.,2.)); vSoft/=aPart<.5?R:1.; vP=p;
  gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); if(aPart>1.5&&iC.y<.01) gl_Position=vec4(2.,2.,2.,1.);
 }`
 const PEOPLE = `
@@ -169,7 +169,7 @@ float rays(vec2 p,float N,float salt,float soft,out float len){
 void main(){
  float id=floor(vId*210.)*.0137+.003; // one whole number for one seed: a varying wavers in its last digits, and a hash would make crumbs of that
  vec3 look=normalize(vP-uCam); float f=ahead(look),tight=pow(max(dot(look,uSun),0.),700.),px=vD*.0011; vec3 c; float a;
- vec3 silver=mix(vec3(.70,.72,.68),vec3(.86,.80,.66),vBasket);
+ vec3 silver=mix(vec3(.84,.79,.64),vec3(.86,.80,.66),vBasket);
  if(vPart<.5){
   float r=length(q); if(r>1.02) discard; float l1,l2; float n=rays(q,34.,id,vSoft,l1)+.8*rays(q,21.,id+.37,vSoft,l2);
   float graze=1.-abs(dot(look,normalize(vN)));

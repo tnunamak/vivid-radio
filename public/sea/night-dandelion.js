@@ -4,16 +4,17 @@
 import {QUAD_VERT, SKY_FRAG, BLADE_VERT, BLADE_FRAG, STEM_VERT, STEM_FRAG, CARD_VERT, HEAD_FRAG, FAR_VERT, FAR_FRAG, SEED_VERT, SEED_FRAG, WHO_FRAG, BEETLE_FRAG, SPARK_VERT, SPARK_FRAG} from "./night-dandelion-shaders.js"
 export const about = {name: "dandelion", says: "a dandelion clock as high as a tower lets its passengers go into the morning"}
 const sat = x => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0)), mix = (a, b, k) => a + (b - a) * k, ease = x => { x = sat(x); return x * x * x * (x * (x * 6 - 15) + 10) }
-const N = 210, STAY = 4, TAN = Math.tan(25 * Math.PI / 180), HIGH = 62, GLOBE = 10
+const N = 210, STAY = 4, HIGH = 62, GLOBE = 10
 // How the one who waits holds himself: head, shoulder, hip, knee, foot, knee, foot, hand, other hand, bag. x to the right, y up, from the seat, the hand that holds, or the ground
 const SIT = [.10, 1.62, .02, 1.12, 0, .16, .62, .20, .70, -.62, .50, .12, .46, -.72, .50, .42, -.42, .30, -.80, .30]
 const HANG = [-.28, -.92, -.06, -1.16, -.34, -2.10, -.30, -2.86, -.86, -3.42, -.62, -2.72, -1.28, -3.10, .02, -.05, .42, -1.86, .50, -2.20]
-const STAND = [.06, 3.02, 0, 2.50, 0, 1.48, .10, .80, .06, .10, -.10, .80, -.20, .10, .62, 2.62, -.44, 1.56, -.48, 1.16]
+const StanD = [.06, 3.02, 0, 2.50, 0, 1.48, .10, .80, .06, .10, -.10, .80, -.20, .10, .62, 2.62, -.44, 1.56, -.48, 1.16]
 
 export function create({THREE, random, width, height}) {
+  let tan = .466 // half the height of the picture at a distance of one; a wide screen gets a longer lens, or the clock stands small in it
   const scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(50, width / height, .5, 2000), trash = [], v3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), rand = (a = 0, b = 1) => a + (b - a) * random()
-  const u = {uT: {value: 0}, uRise: {value: 0}, uLow: {value: 0}, uGone: {value: 0}, uGust: {value: 0}, uLean: {value: 0}, uFocus: {value: 130}, uSeed: {value: rand(0, 40)}, uGlow: {value: 1}, uSun: {value: v3(0, .3, -1).normalize()}, uCam: {value: v3()}, uDrift: {value: new THREE.Vector2()},
-    uR: {value: v3(1)}, uU: {value: v3(0, 1)}, uF: {value: v3(0, 0, -1)}, uTan: {value: new THREE.Vector2()}, uSpread: {value: new THREE.Vector2()}, uHead: {value: v3(0, HIGH, 0)}, uFoot: {value: v3(3, -2, 3)}, uFly: {value: -10}, uScale: {value: height / (2 * TAN)}, uJ: {value: Array.from({length: 10}, () => new THREE.Vector2())}}
+  const u = {uT: {value: 0}, uRise: {value: 0}, uLow: {value: 0}, uGone: {value: 0}, uGust: {value: 0}, uLean: {value: 0}, uFocus: {value: 130}, uSeed: {value: rand(0, 40)}, uGlow: {value: 1}, uLens: {value: 1}, uSun: {value: v3(0, .3, -1).normalize()}, uCam: {value: v3()}, uDrift: {value: new THREE.Vector2()},
+    uR: {value: v3(1)}, uU: {value: v3(0, 1)}, uF: {value: v3(0, 0, -1)}, uTan: {value: new THREE.Vector2()}, uSpread: {value: new THREE.Vector2()}, uHead: {value: v3(0, HIGH, 0)}, uFoot: {value: v3(3, -2, 3)}, uFly: {value: -10}, uScale: {value: height / (2 * tan)}, uJ: {value: Array.from({length: 10}, () => new THREE.Vector2())}}
   const paint = (vertexShader, fragmentShader, more) => { const m = new THREE.ShaderMaterial({uniforms: more ? {...u, ...more} : u, vertexShader, fragmentShader, depthTest: false, depthWrite: false, transparent: true, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor}); trash.push(m); return m }
   const put = (geometry, material, order) => { const m = new (geometry.isPoints ? THREE.Points : THREE.Mesh)(geometry, material); m.frustumCulled = false; m.renderOrder = order; trash.push(geometry); scene.add(m); return m }
   const plane = new THREE.PlaneGeometry(2, 2), card = (fragment, order, w, h, mx, my) => { const own = {uAt: {value: v3()}, uRight: {value: v3(1)}, uUp: {value: v3(0, 1)}, uSize: {value: new THREE.Vector2(w, h)}, uMid: {value: new THREE.Vector2(mx, my)}}; return Object.assign(put(plane, paint(CARD_VERT, fragment, own), order), {own}) }
@@ -27,7 +28,7 @@ export function create({THREE, random, width, height}) {
   for (const [z, many, low, high] of [[-330, 90, 64, 120], [-210, 80, 46, 88], [-110, 64, 32, 60], [-45, 44, 20, 42]]) for (let i = 0; i < many; i++) { const wide = (170 - z) * .95, x = rand(-1, 1) * wide; back.push({x, z: z + rand(-22, 22), h: rand(low, high) * (.62 + .38 * Math.min(1, Math.abs(x) / wide * 3)), w: rand(.6, 1.4) * (1 - z / 300), lean: rand(-12, 12) * (1 - z / 400), ear: random() < .28}) }
   for (let i = 0; i < 130; i++) { const z = rand(-10, 98), reach = 170 - z, side = random() < .5 ? -1 : 1, x = side * (reach * .075 + 2 + Math.pow(random(), 1.5) * reach * .8); front.push({x, z, h: rand(16, 34) * (.7 + .3 * Math.min(1, Math.abs(x) / 24)) * (1.05 - z / 400), w: rand(.28, .62), lean: side * rand(-2, 9), droop: rand(.2, .7), ear: random() < .22, dew: 1}) }
   const seat = {x: -19, z: 26, h: 62, w: .78, lean: 11.5, droop: .62, n: .31, dew: 1}, land = {x: -11.5, z: 46, h: 47, w: .9, lean: 8.5, droop: .8, n: .67, dew: 1}; front.push(seat, land, {x: 21, z: 30, h: 50, w: .75, lean: -6, droop: .6, dew: 1}, {x: 25, z: 8, h: 56, w: .6, lean: 3, ear: true}, {x: -26, z: 12, h: 52, w: .6, lean: -3, ear: true})
-  for (let i = 0; i < 20; i++) { const side = i % 2 ? 1 : -1, z = 146 - i * 3.4; close.push({x: side * rand(3.3, 5.6), z, h: rand(17, 27), w: rand(.22, .55), lean: side * rand(-1.5, 5), droop: rand(.1, .7), near: 1}) }
+  for (let i = 0; i < 20; i++) { const side = i % 2 ? 1 : -1, z = 146 - i * 3.4; close.push({x: side * rand(3.3, 5.6), z, h: rand(13, 19.5), w: rand(.25, .6), lean: side * rand(-1.5, 5), droop: rand(.1, .7), near: 1}) }
   for (let i = 0; i < 14; i++) { const side = i % 2 ? 1 : -1; close.push({x: side * rand(7, 30), z: rand(70, 150), h: rand(16, 32), w: rand(.35, .8), lean: side * rand(-3, 6), near: 1, ear: i % 6 === 1 ? 1 : 0}) }
   for (let i = 0; i < 10; i++) { const side = i % 2 ? 1 : -1; close.push({x: side * rand(2.2, 4.4), z: 142 - i * 5, h: rand(8, 12), w: rand(.25, .5), lean: side * rand(.5, 4), droop: .6, near: 1}) }
   const meadow = [grass(back, 2), grass(front, 7), grass(close, 11)]
@@ -62,14 +63,14 @@ export function create({THREE, random, width, height}) {
     lean = .10 * breath * -1 + .62 * gust; H.set(-lean * 9 + Math.sin(now * .5) * .25, HIGH - lean * lean * 3, lean * 2)
     // the sun stands behind the clock whenever we can see the clock
     const qx = 0 - (x + 10 * lift * (1 - rest)), qy = HIGH - mix(y0, 33, rest), qz = mix(z0, 96, rest), ql = Math.hypot(qx, qy, qz), free = ease(fly / 4) * (1 - rest); SUN.set(mix(qx / ql, .02, free), mix(qy / ql, .235, free), mix(-qz / ql, -.97, free)).normalize()
-    const yaw = Math.atan2(SUN.x, -SUN.z) + .05 * up * Math.sin(now * .21), pitch = Math.asin(SUN.y) - .183 + .035 * Math.sin(Math.min(Math.PI, Math.max(0, fly - .2) * .55)) * (1 - rest), cp = Math.cos(pitch)
+    const yaw = Math.atan2(SUN.x, -SUN.z) + .05 * up * Math.sin(now * .21), pitch = Math.asin(SUN.y) - Math.atan(.4 * tan) + .035 * Math.sin(Math.min(Math.PI, Math.max(0, fly - .2) * .55)) * (1 - rest), cp = Math.cos(pitch)
     F.set(Math.sin(yaw) * cp, Math.sin(pitch), -Math.cos(yaw) * cp); const roll = .045 * up * Math.sin(now * .27 + .6) + .012 * Math.sin(now * .19); R.set(Math.cos(yaw), 0, Math.sin(yaw)); U.crossVectors(R, F); at.copy(R).multiplyScalar(Math.cos(roll)).addScaledVector(U, Math.sin(roll)); U.crossVectors(at, F); R.copy(at)
     eye.position.copy(P); eye.up.copy(U); eye.lookAt(at.copy(P).add(F)); eye.updateMatrixWorld()
     u.uRise.value = ease((P.y - 30) / 90); u.uFocus.value = mix(118, mix(29, 54, rest), ease((fly - 1) / 4)); u.uGlow.value = glow
     return rest
   }
   function seeds(rest) {
-    const ax = TAN * Math.min(eye.aspect, 1.25), left = sat(fly / 2.2), cl = Math.cos(lean * .30), sl = Math.sin(lean * .30), swell = 1 + .012 * Math.sin(now * .9) + .02 * low - .035 * breath + .012 * kick; 
+    const ax = tan * Math.min(eye.aspect, 1.25), cl = Math.cos(lean * .30), sl = Math.sin(lean * .30), swell = 1 + .012 * Math.sin(now * .9) + .02 * low - .035 * breath + .012 * kick; 
     blade(seat, .80, perch); blade(land, .84, ground)
     for (let i = 0; i < N; i++) { const s = own[i], j = i * 3, t = s.stay ? -1 : fly - s.go, free = ease(t / 1.5), sway_ = Math.sin(now * .8 + s.a) * .012
       const dx = s.d[0] * cl - s.d[1] * sl + sway_, dy = s.d[0] * sl + s.d[1] * cl, dz = s.d[2], tremble = t < 0 ? gust * .25 * Math.sin(now * 17 + s.a * 5) : 0, rim = GLOBE * swell
@@ -77,7 +78,7 @@ export function create({THREE, random, width, height}) {
       if (t > 0) { const out = 11 * (1 - Math.exp(-t * .8)); px += dx * out - t * 2.2 - t * t * 1.15; py += dy * out * .8 + t * 2.4 + Math.sin(t * 1.7 + s.a) * .8; pz += dz * out + t * 1.5 + t * t * .7 + Math.sin(t * 1.3 + s.b) * .8
         let k = ease((t - .55) / s.last); const T = fly - (s.mid ?? 8), sink = s.far < 72 ? 1.5 : -.34
         const sx = s.sx + s.vx * T + .018 * Math.sin(now * .37 + s.a), sy = s.sy + s.vy * T + .022 * Math.sin(now * .46 + s.b) + sink * rest * (s.hand ? 1 : .6 + s.n), sd = s.far * (1 + .35 * rest)
-        const wx = P.x + F.x * sd + (R.x * sx * ax + U.x * sy * TAN) * sd, wy = P.y + F.y * sd + (R.y * sx * ax + U.y * sy * TAN) * sd, wz = P.z + F.z * sd + (R.z * sx * ax + U.z * sy * TAN) * sd
+        const wx = P.x + F.x * sd + (R.x * sx * ax + U.x * sy * tan) * sd, wy = P.y + F.y * sd + (R.y * sx * ax + U.y * sy * tan) * sd, wz = P.z + F.z * sd + (R.z * sx * ax + U.z * sy * tan) * sd
         len = mix(len, 4.5, free); size = mix(size, 2.95 * s.size, free)
         if (s.one) { const c = ease(t / 1.25); px = mix(px, perch.x + .6, c); py = mix(py, perch.y + 2.7 + len, c); pz = mix(pz, perch.z, c); const g = ease((fly - 11.2) / 3.2), off = Math.max(0, fly - 14.3); px = mix(px, wx, k = ease((t - 1.15) / 3.6)); py = mix(py, wy, k); pz = mix(pz, wz, k); px = mix(px, ground.x - off * off * 1.1, g); py = mix(py, ground.y + 3.5 + len + off * off * .9, g); pz = mix(pz, ground.z, g) }
         else { px = mix(px, wx, k); py = mix(py, wy, k); pz = mix(pz, wz, k) } }
@@ -94,13 +95,13 @@ export function create({THREE, random, width, height}) {
     const j = ONE_AT * 3, f = ONE_AT * 4, len = form[f + 1]; grip.set(pos[j] - axis[j] * len, pos[j + 1] - axis[j + 1] * len, pos[j + 2] - axis[j + 2] * len)
     const t = fly - ONE.go, hold = ease((t - .75) / .6), off = ease((fly - 14.1) / .7), A = who.own.uAt.value.copy(perch).lerp(grip, hold); blade(land, .84, at); A.lerp(at, off)
     const J = u.uJ.value, kickLegs = Math.sin(now * 1.9) * .13 * (1 - hold), trail = Math.sin(now * 1.3) * .16 * hold * (1 - off), reach = ease((fly - .2) / .9) * (1 - hold)
-    for (let i = 0; i < 10; i++) { let x = mix(mix(SIT[i * 2], HANG[i * 2], hold), STAND[i * 2], off), y = mix(mix(SIT[i * 2 + 1], HANG[i * 2 + 1], hold), STAND[i * 2 + 1], off); if (i === 4) x += kickLegs; if (i === 6) x -= kickLegs; if (i > 1 && i < 7) x += trail * (i === 2 ? .3 : i % 2 ? .6 : 1); if (i === 7) { x = mix(x, .55, reach); y = mix(y, 2.3, reach) } J[i].set(x, y) }
+    for (let i = 0; i < 10; i++) { let x = mix(mix(SIT[i * 2], HANG[i * 2], hold), StanD[i * 2], off), y = mix(mix(SIT[i * 2 + 1], HANG[i * 2 + 1], hold), StanD[i * 2 + 1], off); if (i === 4) x += kickLegs; if (i === 6) x -= kickLegs; if (i > 1 && i < 7) x += trail * (i === 2 ? .3 : i % 2 ? .6 : 1); if (i === 7) { x = mix(x, .55, reach); y = mix(y, 2.3, reach) } J[i].set(x, y) }
     who.own.uRight.value.copy(R); who.own.uUp.value.copy(U)
     head.own.uAt.value.copy(H); head.own.uRight.value.copy(R); head.own.uUp.value.copy(U)
     // the ladybird goes past, from right to left, between us and the clock
-    const b = (now * .085 + .1) % 1.6, d = 66; at.copy(P).addScaledVector(F, d).addScaledVector(R, (1.25 - 2.5 * b) * d * TAN * Math.min(eye.aspect, 1.1)).addScaledVector(U, (.02 + .10 * Math.sin(b * 7) + .16 * b) * d * TAN); beetle.own.uAt.value.copy(at); beetle.own.uRight.value.copy(R).multiplyScalar(-1); beetle.own.uUp.value.copy(U); beetle.visible = b < 1 && fly < .5
+    const b = (now * .085 + .1) % 1.6, d = 66; at.copy(P).addScaledVector(F, d).addScaledVector(R, (1.25 - 2.5 * b) * d * tan * Math.min(eye.aspect, 1.1)).addScaledVector(U, (.02 + .10 * Math.sin(b * 7) + .16 * b) * d * tan); beetle.own.uAt.value.copy(at); beetle.own.uRight.value.copy(R).multiplyScalar(-1); beetle.own.uUp.value.copy(U); beetle.visible = b < 1 && fly < .5
   }
-  const resize = (w, h) => { eye.aspect = w / h; eye.updateProjectionMatrix(); u.uTan.value.set(TAN * w / h, TAN); u.uSpread.value.set(TAN * w / h, TAN); u.uScale.value = h / (2 * TAN) }
+  const resize = (w, h) => { eye.aspect = w / h; eye.fov = w > h ? 37 : 50; tan = Math.tan(eye.fov * Math.PI / 360); u.uLens.value = w > h ? .5 : 1; eye.updateProjectionMatrix(); u.uTan.value.set(tan * w / h, tan); u.uSpread.value.set(tan * w / h, tan); u.uScale.value = h / (2 * tan) }
   const show = () => { const rest = place(), low_ = u.uRise.value < .96; for (const m of meadow) m.visible = low_; seeds(rest); people(rest) }
   resize(width, height); show()
   return {scene, eye, resize,
