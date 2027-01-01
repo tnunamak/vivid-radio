@@ -13,5 +13,5 @@ export function lightOfArc({water, post}) {
     const k = arc.light, pale = water.medium.pale, own = k < 1 ? mix(k, 1, .2 * pale) * mix(1, k, .7 * clamp(water.medium.gold + .5 * pale)) /* gold is far brighter than a picture can show: it takes more to see it sink */ : mix(1, k, .5 * (1 - .7 * pale))
     for (const r of LIT) { for (let m = 0; m < 4; m++) u.uTable.value[m * COUNT + r].multiplyScalar(own); u.uMedium.value[r].multiplyScalar(own); if (u.uPlaneOn.value > 0) u.uMedium.value[COUNT + r].multiplyScalar(own) }
     for (const name of SINGLE) u[name].value.multiplyScalar(own)
-    const seen = post?.grade; if (seen) { seen.uExposure.value = k < 1 ? mix(1, k, .25) : 1 + (k - 1) * (.5 + .6 * (water.dive?.k ?? 0)) * (1 - .6 * pale); seen.uVignette.value = .35 + .45 * clamp(1 - k) } }
+    const seen = post?.grade; if (seen) { seen.uExposure.value = k < 1 ? mix(1, k, .1) : 1 + (k - 1) * (.5 + .6 * (water.dive?.k ?? 0)) * (1 - .6 * pale); seen.uVignette.value = .35 + .45 * clamp(1 - k) } }
 }
