@@ -48,7 +48,7 @@ test("a world that is forgotten and made anew while it stands aside is the same 
 })
 
 test("a world that is set aside is there at once, for whoever asks in the same step", async () => {
-  let check = null, n = 0; const it = open(7, {doors: {calm, probe: {create: () => ({step() { check?.() }, dispose() {}})}}}); it.run(start(7)); assert.ok(await look(it)); it.match.take(); const g = player(it), {water} = it, known = new Set()
+  let check = null, n = 0; const it = open(8, {doors: {calm, probe: {create: () => ({step() { check?.() }, dispose() {}})}}}); it.run(start(8)); assert.ok(await look(it)); it.match.take(); const g = player(it), {water} = it, known = new Set()
   check = () => { const p = g.base.clone().addScaledVector(g.way, 150); water.clear(p.x, p.y - 15, p.z) /* so a list of what is there is kept, as the crowd keeps one */; for (const w of settled(it)) if (!known.has(w.id)) { known.add(w.id); n++; const [x, y, z] = w.first, middle = water.atlas.distance(w, ...w.at) - w.fur; assert.ok(Math.abs(V(...w.at).distanceTo(V(w.x, w.y, w.z))) < 3, "it is still where it was"); assert.ok(water.clear(...w.at) < middle + .05, "nobody finds it in its new place"); assert.ok(water.clear(x, y, z) > -w.R * .5, "it is still found in its old place") } }
   while (g.gone < 400 && n < 8) { it.step(); g.step() } assert.ok(n > 5, `only ${n} worlds were set aside`); it.sea.dispose()
 })
