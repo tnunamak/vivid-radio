@@ -236,7 +236,7 @@ void main(){ float g=turn,t=floor(g/${HEADS}.),k=mod(g,${HEADS}.),slope; vec3 T;
     // Its shape depends on where one stands. Whoever plans a flight round it says so first: from then on clear() measures the stair that will be seen from there.
     stand(at) { stands(); eye.copy(at) },
     // 0..1: how far it is unfolded (geometry.js). Its lamps are lit one after another.
-    show(k) { share = k; spark.instanceCount = Math.round(LAMPS * k) },
+    show(k) { share = k; spark.instanceCount = Math.round(LAMPS * k); lamps.visible = spark.instanceCount > 0 },
     // camera = where the picture is taken. Near, the eye point stops following and the secret comes out.
     step({camera, dt, beat, life, pulse}) { ticks++
       stands(); const far = v.subVectors(camera, centre).length()
