@@ -42,9 +42,11 @@ export function create({THREE, random, width, height}) {
 
   const p = V3(), aim = V3(), side = V3(), up = V3(); let since = -1, home = 0, was = 0, low = 0, level = 0, walk = 14, stroke = 0, going = 1, flown = 0
   const bone = (i, x, y, z) => u.uBone.value[i].set(x, y, z)
+  // the lens, with the picture moved up in it. Also resize() must set it: the stage calls that between two steps
+  let shift = .30; const lens = () => { eye.aspect = width / Math.max(1, height); eye.fov = FOV; eye.updateProjectionMatrix(); eye.projectionMatrix.elements[9] = -shift; eye.projectionMatrixInverse.copy(eye.projectionMatrix).invert() }
   return {scene, eye,
     step({dt, age, music: m}) {
-      if (m.release > .05 && was <= .05) { since = 0; home = 0; stroke = 0 } was = m.release
+      if (m.release > .05 && was <= .05 && since < 0) { since = 0; home = 0; stroke = 0 } was = m.release
       if (since >= 0) { since += dt; if (since > 4) { const back = 1 - ease(.02, .94, m.after); home += Math.max(0, Math.min(back - home, dt / 7.5)); if (home > .995 && m.after < .01) since = -1 } }
       const stay = since < 0 ? 0 : 1 - mix(home, ease(0, 1, home), .65) /* without haste: it lies down */, open = since < 0 ? 0 : sat(since / WHOLE) * stay, gather = since < 0 ? soft(0, 1, m.gather) : 1 - ease(0, .8, since), build = since < 0 ? sat(m.build) : 0
       low += ((m.low ?? 0) - low) * Math.min(1, dt * 2); level += ((m.level ?? 0) - level) * Math.min(1, dt * .9)
@@ -64,14 +66,14 @@ export function create({THREE, random, width, height}) {
       // the eye: low over the snow, then back and up behind the bird
       const k = home > 0 ? ease(0, 1, stay) : soft(0, 1, open), long = since > 0 ? ease(2, 15, since) * stay : 0
       const pitch = mix(.20, .33, k) + .10 * long, D = mix(7.6 - .5 * build, 20.5 - 3.5 * broad + 2.5 * long, k), turn = mix(.03 * Math.sin(age * .11), .10 * Math.sin(age * .13), k)
-      aim.set(0, mix(.15, 2.2, k), mix(0, -1, k)); p.set(Math.sin(turn) * Math.cos(pitch) * D, Math.sin(pitch) * D, Math.cos(turn) * Math.cos(pitch) * D).add(aim); eye.position.copy(p); eye.aspect = aspect; eye.fov = FOV; eye.lookAt(aim)
-      eye.updateProjectionMatrix(); eye.projectionMatrix.elements[9] = -mix(.30, .10, k); eye.projectionMatrixInverse.copy(eye.projectionMatrix).invert(); eye.updateMatrixWorld()
+      aim.set(0, mix(.15, 2.2, k), mix(0, -1, k)); p.set(Math.sin(turn) * Math.cos(pitch) * D, Math.sin(pitch) * D, Math.cos(turn) * Math.cos(pitch) * D).add(aim); eye.position.copy(p); eye.lookAt(aim)
+      shift = mix(.30, .15, k); lens(); eye.updateMatrixWorld()
       const e = eye.matrixWorld.elements, tan = Math.tan(FOV * Math.PI / 360), off = eye.projectionMatrix.elements[9]; side.set(e[0], e[1], e[2]); up.set(e[4], e[5], e[6]); u.uRight.value.copy(side).multiplyScalar(tan * aspect); u.uUp.value.copy(up).multiplyScalar(tan); u.uRay.value.set(-e[8], -e[9], -e[10]).addScaledVector(up, tan * off)
       { const go = since < 0 ? 0 : since - 4.2; u.uFlock.value = ease(0, 1.4, go) * stay; u.uFlockAt.value.set(mix(-5.5, 3.4, sat(go / 13)), mix(5.3, 6.6, sat(go / 13)), -9 - .7 * go); flock.visible = u.uFlock.value > .001 }
       u.uTall.value = height; u.uPowder.value = since < 0 ? 0 : 1 - .75 * ease(2.6, 8, since)
       aim.set(-.2, 6.3, -22).project(eye); u.uGlowAt.value.set(aim.x, aim.y); u.uManSize.value = mix(.34, .60, k)
       u.uEye.value.copy(p); u.uAspect.value = aspect
     },
-    resize(w, h) { width = w; height = h; eye.aspect = w / Math.max(1, h); eye.updateProjectionMatrix() },
+    resize(w, h) { width = w; height = h; lens() },
     dispose() { for (const o of new Set(owned)) o.dispose(); quad.dispose() }}
 }
