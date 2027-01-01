@@ -104,7 +104,7 @@ export function create(ctx) {
       const drift = finite(water.pulse?.rate, 1) / 46 * spin * (.6 + .8 * life)
       // however it turns, its stone ends 23.4 m from its middle (radius in geometry-rooms.js): who is farther out cannot be touched
       const out = Math.min(1, Math.max(0, (Math.min(rooms.far, rooms.at.distanceTo(frame.lead.position)) - 27) / 6))
-      rooms.part.turnBy(turning ? turning(frame, drift, out * out * (3 - 2 * out)) : dt * drift); rooms.part.own.uWake.value = life; rooms.part.own.uPulse.value = pulse
+      rooms.part.turnBy(turning ? turning(frame, drift, out * out * (3 - 2 * out)) : dt * drift); rooms.part.grow(dt); rooms.part.own.uWake.value = life; rooms.part.own.uPulse.value = pulse
       if (stairs.far > 72 && stairs.far < SEEN) { stairs.turn.rotateTowards(lean(stairs, eye), dt * .05); stairs.part.place(stairs.at.x, stairs.at.y, stairs.at.z, stairs.turn) }
       stairs.part.step({camera: eye, dt, beat: music.beat, life, pulse}); if (climb) stairs.part.own.uClimb.value = climb(frame); beam(stairs, stairs.part.own, dt)
     },

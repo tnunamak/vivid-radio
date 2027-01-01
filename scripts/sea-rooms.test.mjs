@@ -82,3 +82,24 @@ test("turning the room changes how far its stone and petals can reach past the s
     }
   } finally { rooms.dispose() }
 })
+
+test("a room that becomes ready in view unfolds, and never stands there from one picture to the next", () => {
+  const water = {uniforms: {uHeroPos: {value: new THREE.Vector3()}}, glsl: ""}, at = new THREE.Quaternion()
+  const size = rooms => new THREE.Vector3().setFromMatrixScale(rooms.own.uBase.value).x
+  const make = () => createRooms({THREE, quality: {detail: .55}, water, random: () => .5, make() {}})
+  const wait = (rooms, yes) => rooms.object.children.forEach(o => { o.layers.mask = o.children[0].layers.mask = yes ? 0 : 1 })
+  const late = make(), early = make(), away = make()
+  try {
+    for (const rooms of [late, early, away]) { rooms.place(0, 0, -40, at); wait(rooms, true) }
+    const full = size(late); late.draw(false); early.draw(true); away.draw(false)
+    for (const rooms of [late, early]) rooms.far(false, true)
+    away.far(false, true); away.far(false, false); wait(away, false); away.far(false, true); away.grow(1 / 60)
+    assert.equal(size(away), full, "ready before it is seen again: it stands")
+    wait(early, false); early.far(false, true); early.grow(1 / 60); assert.equal(size(early), full, "the first picture of a song shows it whole")
+    late.grow(1); assert.ok(size(late) < full * .02, "it waits small until it may be drawn")
+    wait(late, false); let last = size(late), most = 0, n = 0
+    while (size(late) < full && n++ < 600) { late.far(false, true); late.grow(1 / 60); most = Math.max(most, size(late) - last); last = size(late) }
+    assert.ok(n > 120 && n < 240, "two to four seconds: " + n); assert.ok(most < full * .02, "one picture adds little: " + most / full)
+    late.place(5, 0, -40, at); late.far(false, true); assert.equal(size(late), full, "afterwards it stands wherever it goes")
+  } finally { for (const rooms of [late, early, away]) rooms.dispose() }
+})

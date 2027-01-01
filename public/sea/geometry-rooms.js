@@ -216,8 +216,10 @@ void main(){
     }
     return list
   }
+  let grown = 1, came = false, first = true // came: it has been drawn in view. first: it stands in the song's first picture and arrives with the sunrise
+  const unfold = () => base.compose(centre, spin, p3.copy(one).multiplyScalar(max(.01, grown * grown * (3 - 2 * grown))))
   const trim = camera => {
-    if (quality.name !== "phone") return
+    if (quality.name !== "phone" || grown < 1) return // while it unfolds, what is in the picture changes all the time: all of it is drawn
     for (const [mesh, source] of [[body, shape], [farBody, farShape]]) {
       if (!mesh.visible || !source.index || !source.drawRange.count) continue
       let p = patches.get(mesh); if (!p) patches.set(mesh, p = {list: cutUp(source), view: under(THREE, source), turn: new THREE.Matrix4().multiplyScalar(9), base: new THREE.Matrix4(), eye: new THREE.Vector3(1e9, 0, 0), planes: Array.from({length: 4}, () => new THREE.Vector3()), motion: 0})
@@ -252,7 +254,8 @@ void main(){
   const plane = (m, i, a) => { m.identity(); const e = m.elements, c = cos(a), s = sin(a); e[i * 5] = c; e[15] = c; e[12 + i] = s; e[i * 4 + 3] = -s; return m }
   return {
     object, own, size: SIZE * 1.42,
-    place(x, y, z, q) { centre.set(x, y, z); spin.copy(q); base.compose(centre, spin, one); inverse.copy(base).invert() },
+    place(x, y, z, q) { centre.set(x, y, z); spin.copy(q); base.compose(centre, spin, one); inverse.copy(base).invert(); if (grown < 1) unfold() },
+    grow(dt) { if (grown < 1 && came) { grown = min(1, grown + dt / 2.8); unfold() } },
     turnBy(d) { part += d; while (part >= 1) { part -= 1; plane(step4, axis, along * PI / 2); rest.premultiply(step4); axis = (axis + 1) % 3 }
       const s = part * part * (3 - 2 * part); plane(step4, axis, along * mix(part, s, .7) * PI / 2); turn.multiplyMatrices(step4, rest); back.copy(turn).transpose()
       for (let i = 0; i < 8; i++) { const w = turn.elements[(i >> 1) * 4 + 3] * (i & 1 ? -1 : 1); own.uGlow.value[i] = .22 + .78 * ss(.92, -.1, w) } },
@@ -262,6 +265,8 @@ void main(){
       // The opening may release the two materials on different pictures. Wait
       // for both their colour and depth passes before showing a room in view.
       const joined = !seen || released(yes ? farBody : body) && released(flowers)
+      // In view before it may be drawn: it must not stand there from one picture to the next, so it unfolds from its middle. Out of view it just stands.
+      if (!came) { if (!seen) { if (grown < 1) { grown = 1; unfold() } } else if (joined) came = true; else if (!first && grown) { grown = 0; unfold() } }
       // Visibility also decides which shader warms next. Until both passes
       // join, leave that order alone. Afterwards keep the same wall detail
       // for the light even when the lens can skip both passes.
@@ -276,6 +281,7 @@ void main(){
     },
     trim,
     draw(opening) {
+      first = opening
       if (source) {
         // A room already in the first view should arrive with the sunrise.
         // Three sends just the wall detail that is drawn or warmed first.
