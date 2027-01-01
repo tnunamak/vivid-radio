@@ -5,6 +5,7 @@
 // its own at the distance where it stands 5 to 11 % of the picture high, goes round the lead, turns outside the frame and comes back. In a hush
 // they wait just outside the frame, but for two far small ones, so that half a second is enough to be there.
 import * as THREE from "/vendor/three-160.module.js"
+import {steer} from "./life-reef.js"
 
 const EDGE = 50, FADE = 13, KINDS = ["moth", "silk", "plume", "moth", "moth", "silk", "bone", "plume"]
 export const hostSize = q => Math.round(96 * (.4 + .6 * q.amount))
@@ -85,7 +86,7 @@ export function createHost(ctx, dreams) {
         f.vel.lerp(to, Math.min(1, dt * (f.star ? 7 : 1.3))); f.pos.addScaledVector(f.vel, dt); const v = f.vel.length(); f.drive += (Math.min(1.5, .35 + v * .16) - f.drive) * dt * 2; const advance = dt * f.rate * (.6 + .7 * f.drive); f.phase += advance
         // Keep the little spatial bob and its seeded turns on their old clock; only the shape of the swimmer answers the beat.
         if (f.star) stroke(f, dt, advance)
-        old.copy(f.dir); if (v > .05) { to.copy(f.vel).divideScalar(v); to.y = Math.max(-.8, Math.min(.8, to.y)); f.dir.lerp(to, Math.min(1, dt * 1.6)).normalize() } side.crossVectors(f.dir, up).normalize(); const yaw = old.sub(f.dir).dot(side) / -dt; f.turn += (Math.max(-1, Math.min(1, yaw * .8)) - f.turn) * dt * 2.5; f.bank = f.turn * .5
+        old.copy(f.dir); if (v > .05) steer(f, f.vel, 1.6, dt); side.crossVectors(f.dir, up).normalize(); const yaw = old.sub(f.dir).dot(side) / -dt; f.turn += (Math.max(-1, Math.min(1, yaw * .8)) - f.turn) * dt * 2.5; f.bank = f.turn * .5
         const x = Math.min(1, Math.max(0, (EDGE - f.pos.distanceTo(L)) / FADE)); f.show = x * x * (3 - 2 * x)
       })
     },
