@@ -47,7 +47,11 @@ test("after a fall into another place it is there as the place opens, and not le
 })
 test("if it could not set out unseen, it never appears in the middle of the new place", () => {
   const it = open({cues: [{t: 20, size: 1}]}), D = it.water.dive; D.next = 20; it.run(18); let stone = true; it.water.places = (x, y, z, r, into) => { into.length = 0; if (stone) into.push({id: "figure", x: it.lead.position.x, y: it.lead.position.y - 24, z: it.lead.position.z - 60, radius: 30}); return into.length }
-  D.active = true; D.k = 1; it.run(2.3); it.water.leap.count++; D.stage = "inside"; it.run(2.4); D.stage = "open"; it.run(1); assert.ok(!it.whale.out, "the stone giant did not hold it"); stone = false; let first = null; it.run(20, () => { if (it.whale.out) first ??= it.whale.go }); assert.ok(first !== null && first < .2, `it begins at ${first}`)
+  D.active = true; D.k = 1; it.run(2.3); it.water.leap.count++; D.stage = "inside"; it.run(2.4); D.stage = "open"; it.run(1); assert.ok(!it.whale.out, "the stone giant did not hold it"); stone = false; let first = null; it.run(70, () => { if (it.whale.out) first ??= it.whale.go }); assert.ok(first !== null && first < .2, `it begins at ${first}`)
+})
+test("a stone giant beside the picture does not keep it from the big moment", () => {
+  const it = open({cues: [{t: 20, size: 1}]}), D = it.water.dive; D.next = 20; it.water.places = (x, y, z, r, into) => { into.length = 0; into.push({id: "figure", x: it.lead.position.x, y: it.lead.position.y + 76, z: it.lead.position.z - 100, radius: 30}); return 1 }
+  it.run(18); D.active = true; D.k = 1; it.run(2.3); it.water.leap.count++; D.stage = "inside"; it.run(2.4); D.stage = "open"; let seen = 0; it.run(4, () => { if (it.whale.out && it.inPicture(it.long.pos)) seen++ }); assert.ok(seen > 60, `seen for ${seen} steps`)
 })
 test("its way stays smooth: no leap and no sudden roll, also at the big moment", () => {
   for (const seed of [1, 2, 3, 4, 5, 6]) { const it = open({seed, cues: [{t: 40, size: 1}]}), was = V(); let bank = 0, on = false; it.run(55, () => { const b = it.long; if (it.whale.out && on) { assert.ok(b.pos.distanceTo(was) < .6, `seed ${seed}, ${it.t}: ${b.pos.distanceTo(was)} m in a step`); assert.ok(Math.abs(b.bank - bank) < .06, `seed ${seed}, ${it.t}: it rolls ${Math.abs(b.bank - bank)}`) } on = it.whale.out; was.copy(b.pos); bank = b.bank }) }

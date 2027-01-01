@@ -44,7 +44,8 @@ export function createPass(ctx, {speed, length, turn: most, open, first = 0, arc
     step({dt, lead, camera, life, n, t}, view, hold = false) {
       if (n % 20 === 0) find(lead.position)
       if (!alive) { wait -= dt; if (wait > 0 || hold) return
-        if (shade && known) { los.copy(giant).sub(camera.position).normalize(); if (los.dot(view.B) > .5) return } // one great thing at a time
+        // One great thing at a time. At a big moment only one that the picture really shows (or soon will) may stand in its way.
+        if (shade && known) { los.copy(giant).sub(camera.position); const D = Math.max(1, los.length()), off = Math.acos(Math.max(-1, Math.min(1, los.dot(view.B) / D))); if (off < (pass.meet === null ? Math.PI / 3 : .56 + Math.atan(24 / D))) return }
         duck.set(0, 0, 0); slip.set(0, 0, 0); flee = 0
         alive = true; lure.set(0, 0, 0); pull.set(0, 0, 0); carry.copy(lead.velocity); aside.set(0, 0, 0); arc = ways[order[pick++ % order.length]]; mirror = -mirror; go = n < 3 ? .3 : begin; begin = .12; near = open(life) * (pass.meet === null ? 1 : FAR); long = 0; const a = V3(), b = V3(); point(0, view, lead.position, a); for (let i = 1; i <= 12; i++) { point(i / 12, view, lead.position, b); long += a.distanceTo(b); a.copy(b) }
         point(go, view, lead.position, pos); point(go + .03, view, lead.position, goal); dir.copy(goal).sub(pos).normalize(); turned = 0; pace = speed; thrust = 0; ride = 0; rode = false; hook = 0 }
