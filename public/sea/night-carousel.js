@@ -37,13 +37,21 @@ export function create({THREE, quality, random, seed, width, height}) {
       float blade=noise(vec2(vW.x*7.,vW.z*1.6))*.55+noise(vec2(vW.x*17.,vW.z*3.))*.45,tuft=noise(vW.xz*.45+uSeed); float grass=mix(.5,blade,near)*.6+tuft*.4;
       vec3 c=vec3(.0035,.0085,.020)+vec3(.007,.016,.032)*grass;
       float pool=exp(-max(r-7.,0.)*.17)*1.0+exp(-max(r-7.,0.)*.060)*.16; // its light on the grass, soon swallowed
-      float path=exp(-vW.x*vW.x/(10.+.10*max(vW.z,0.)*max(vW.z,0.)*.12))*smoothstep(4.,12.,vW.z)*exp(-max(vW.z-9.,0.)*.070); // wet, toward us
+      float path=exp(-vW.x*vW.x/(10.+.10*max(vW.z,0.)*max(vW.z,0.)*.12))*smoothstep(4.,12.,vW.z)*exp(-max(vW.z-9.,0.)*.088); // wet, toward us
       c+=vec3(.62,.27,.082)*uBulb*(pool*(.35+.65*grass)+path*.50*(.12+1.25*grass*grass));
       float an=atan(vW.z,vW.x)-uSpin*.6,ring=log(max(r,8.)/8.)*3.4; vec2 g=vec2(an/6.2831853*18.,ring),id=vec2(mod(floor(g.x),18.),floor(g.y)),f=fract(g)-.5; float spot=exp(-dot(f*vec2(1.,1.05),f*vec2(1.,1.05))*16.)*step(.45,hash(id+3.3)); // thrown by the mirrors
       c+=vec3(.60,.33,.14)*spot*uSpots*uBulb*exp(-r*.040)*smoothstep(8.5,11.,r)*(1.-smoothstep(24.,36.,r))*(.35+.65*grass);
       vec2 kid=vW.xz-vec2(-4.9,12.1); c+=vec3(.42,.19,.058)*exp(-dot(kid,kid)*.9);
       float drift=noise(vW.xz*.05+vec2(uT*.03,uSeed))*noise(vW.xz*.12-uT*.02); c+=vec3(.014,.025,.058)*drift*(1.-near);
       gl_FragColor=vec4(mist(c,far*1.25,normalize(vec3(d.x,max(d.y,.004),d.z))),1.); }`), -4)
+
+  { // wet blades of grass between it and us: dark, their tips catch its light
+    const n = Math.round(15000 * detail), p = [], k = [], id = []; for (let i = 0, cx = 0, cz = 0; i < n; i++) { if (i % 24 === 0) { cx = (random() - .5) * 40; cz = 13 + random() * 62 } const x = cx + (random() + random() - 1) * 1.3, z = cz + (random() + random() - 1) * 1.3, h = .16 + .40 * random() * random(), lean = (random() - .5) * .7, w = .006 + .007 * random(), f = i * 5
+      for (const [y, e] of [[0, -1], [0, 1], [.55, -.8], [.55, .8], [1, 0]]) { p.push(x + e * w + lean * h * y * y, h * y, z); k.push(y, lean * 9 + x, h) } id.push(f, f + 1, f + 2, f + 1, f + 3, f + 2, f + 2, f + 3, f + 4) }
+    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(p, 3)); g.setAttribute("aK", new THREE.Float32BufferAttribute(k, 3)); g.setIndex(id)
+    add(g, material("attribute vec3 aK; uniform float uT; varying vec3 vW; varying float vY; void main(){ vY=aK.x; vec3 p=position; p.x+=sin(uT*.9+p.x*.5+p.z*.3+aK.y*.2)*.10*aK.x*aK.x*aK.z*2.; vW=p; gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }", `${AIR} varying vec3 vW; varying float vY; uniform float uSpots;
+      void main(){ vec3 a=vW-cameraPosition; float far=length(a),path=exp(-vW.x*vW.x/(9.+.016*vW.z*vW.z))*exp(-max(vW.z-9.,0.)*.030)+exp(-max(length(vW.xz)-7.,0.)*.10); vec3 c=mix(vec3(.0022,.0050,.013),vec3(.012,.024,.058),vY*vY)+vec3(.62,.28,.085)*uBulb*path*pow(vY,2.5)*.62;
+        float show=smoothstep(40.,24.,far)*smoothstep(8.,15.,far)*smoothstep(0.,.45,vY); gl_FragColor=vec4(mist(c,far*1.25,normalize(vec3(a.x,max(a.y,.004),a.z))),show); }`, {side: THREE.DoubleSide, transparent: true, depthWrite: false}), -3) }
 
   const carousel = buildCarousel(THREE, {u, material, scene, random, AIR})
   // The light that stands out of the open roof in the mist. Who passes before it is a dark shape.
@@ -85,9 +93,9 @@ export function create({THREE, quality, random, seed, width, height}) {
     full += (after - full) * ease(.9); low += (sat(m.low) - low) * ease(1.6); rest += ((since > 9 ? Math.max(hush, sat(1 - after * 1.3)) : 0) - rest) * ease(.5); gate += (gather - gate) * ease(1.8)
     near += ((since >= 0 ? 1 : Math.max(build, gather) * 1.04) - near) * ease(.55); near = Math.min(1, near); lift += ((since >= 0 ? 1 : 0) - lift) * ease(.55)
     pace += ((since < 0 ? .16 + .22 * low - .15 * gate : .26 * (1 - .6 * rest)) - pace) * ease(.9); spin += pace * dt; carousel.group.rotation.y = -spin
-    bulb += ((since < 0 ? .62 + .34 * low - .44 * gate : .95 + .25 * full - .50 * rest) - bulb) * ease(1.5)
+    bulb += ((since < 0 ? .62 + .34 * low - .44 * gate : .95 + .25 * full - .58 * rest) - bulb) * ease(1.5)
     const open = smooth(since / 3.6), D = mix(mix(FAR, NEAR, smooth(near)), AWAY, smooth(lift)) + 6 * rest, sway = Math.sin(now * .09) * 1.6
-    u.uT.value = now; u.uSpin.value = spin; u.uBulb.value = bulb; u.uOpen.value = open; u.uShaft.value = smooth((since - .5) / 4.5) * (1 - .45 * rest); u.uRest.value = rest; u.uGlow.value = bulb * mix(.62, .95, lift); u.uLook.value = smooth((since - 1.2) / 2.2); u.uSpots.value = .55 + .35 * low + .3 * full
+    u.uT.value = now; u.uSpin.value = spin; u.uBulb.value = bulb; u.uOpen.value = open; u.uShaft.value = smooth((since - .5) / 4.5) * (1 - .66 * rest); u.uRest.value = rest; u.uGlow.value = bulb * mix(.62, .95, lift); u.uLook.value = smooth((since - 1.2) / 2.2); u.uSpots.value = .55 + .35 * low + .3 * full
     eye.position.set(sway, 2.0 + .25 * Math.sin(now * .13) + .5 * lift, D); const fov = mix(52, 60, smooth(lift)); if (Math.abs(fov - eye.fov) > .002) { eye.fov = fov; eye.updateProjectionMatrix() }
     eye.lookAt(sway * .6, eye.position.y + mix(.2, 3.2, smooth(lift)), 0); sky.position.copy(eye.position); u.uCar.value.set(0, 5.5, 0).sub(eye.position).normalize()
 
