@@ -23,10 +23,11 @@ void main(){ vec2 w=v+vec2(.05*(fb(v*vec2(4.,8.),vec2(4.,8.))-.5),0.);
   gl_FragColor=vec4(clamp(c*.75+.25*c2*c2,0.,1.),fb(v*vec2(6.,12.),vec2(6.,12.)),ring,bump); }`
 
 export const MOTH_V = COMMON + `
+// aSeat: angle, height, own number, size. aFly: -, 0 fine / 1 plain / 2 spark, place across the ribbon, second number
 attribute vec4 aSeat, aFly; uniform vec3 uMoon;
 varying vec4 vUv; varying vec3 vN, vP; varying vec4 vLife; varying vec2 vBark; varying vec3 vMore;
 void main(){
-  float rnd=aSeat.z, kind=aFly.x, cls=aFly.y, rn2=aFly.w, s=sign(position.x), a=abs(position.x), b=position.y, body=position.z;
+  float rnd=aSeat.z, kind=0., cls=aFly.y, rn2=aFly.w, s=sign(position.x), a=abs(position.x), b=position.y, body=position.z;
   float y=mod(aSeat.y-uSink-Y0,HH)+Y0, th=mod(aSeat.x-K*uSink+PI,2.*PI)-PI;
   float q=uFly-late(th,y)-.22*rnd; if(cls>1.5) q=uFly-.5-1.6*rnd; float home=homeOf(rn2), q0=max(q,0.);
   float o=ease(0.,.85,q)*(1.-ease(.72,1.,home));
@@ -56,18 +57,22 @@ void main(){
   float rate=hero?2.7+1.8*rnd:cls<.5?4.6+1.6*rnd:cls<1.5?6.5+3.*rnd:10.+5.*rnd, beat=sin(uTime*rate+rnd*90.), slow=sin(uTime*rate+rnd*90.-1.0);
   float amp=(hero?.50:.62)+.25*uLow; float ang=mix(lift,.24+amp*beat,o)+(1.-o)*o*4.*.9, bend=mix(-.10,.55*slow*a,o);
   float an=ang+bend, wide=mix(.40+.20*h1(rnd*41.),1.22,o), size=aSeat.w*mix(1.,stray?1.0:hero?1.22:cls<.5?.60:cls<1.5?.17+.20*h1(rnd*3.9):.16+.14*h1(rnd*3.9),E); if(cls>1.5) size*=ease(0.,.5,q)*(1.-ease(.6,.95,home));
+  // who passes between us and the lantern makes itself small, so that the lantern stays to be seen
+  vec2 ed=normalize(uEyeAt.xz); float aside=dot(P.xz,vec2(ed.y,-ed.x)); size*=1.-.55*E*ease(0.,3.,dot(P.xz,ed))*exp(-aside*aside*.22);
   float cx=a*wide*cos(an), cz=a*wide*sin(an)+mix(.03+.22*(.5-.5*b)+.07*(1.-a*a),.02,o), cy=b*mix(.98+.42*h1(rnd*43.),1.,o)-.16*(1.-o)+o*a*.10*slow;
   vec3 L=vec3(s*cx,cy,cz), nl=normalize(vec3(-s*sin(an)+s*a*.16*a*(1.-o),.10*(1.-o),cos(an)));
   if(body>.5){ float fat=b>.9?.05:b>-.1?.115:.03; L=vec3(s*a*fat,(b*.5+.0)*.9,.05+(1.-a)*.13+.12*(1.-o)*(.5-.5*b)); nl=normalize(vec3(s*a,.0,.8)); if(a<.001) L.x=0.; }
   P+=(X*L.x+F*L.y+N*L.z)*size; vN=X*nl.x+F*nl.y+N*nl.z; vP=P;
-  vUv=vec4(a,b,kind,body); vLife=vec4(o,E,rnd,cls); vBark=vec2((aSeat.x+(s*a*.5*(1.-body))*size/3.6)/(2.*PI)*2.,(aSeat.y+b*.8*size)/22.5); float dim=cls<.5?0.:cls<1.5?.25+.75*ease(.0,.75,rnd):.55+.45*rnd; vMore=vec3(dim*E,shiver,ease(2.95,3.75,r0/(1.+.30*(1.-ease(-11.,7.,y)))));
-  gl_Position=projectionMatrix*viewMatrix*vec4(P,1.); }`
+  vUv=vec4(a,b,kind,body); vLife=vec4(o,E,rnd,cls); vBark=vec2((aSeat.x+(s*a*.5*(1.-body))*size/3.6)/(2.*PI)*2.,(aSeat.y+b*.8*size)/22.5); float dim=cls<.5?0.:cls<1.5?.25+.75*ease(.0,.75,rnd):.55+.45*rnd; dim=max(dim,.80*(1.-ease(-7.,5.,Y))); vMore=vec3(dim*E,shiver,ease(2.95,3.75,r0/(1.+.30*(1.-ease(-11.,7.,y)))));
+  gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);
+  // asleep on the far side or above the picture: not drawn
+  if(q<=0.&&(dot(er,see)<-.30||cls>1.5)) gl_Position=vec4(2.,2.,2.,1.); }`
 export const LIGHT = `
 uniform vec3 uMoon, uHaze;
 vec3 barkTone(vec4 t,float rnd){ vec3 c=mix(vec3(.16,.16,.165),vec3(.46,.46,.47),t.g*1.25-.15); c=mix(c,vec3(.30,.19,.12),.55*ease(.45,.75,h1(rnd*2.7)*.5+t.g*.5)); c*=.60+.65*h1(rnd*13.); c=mix(c,vec3(.055,.030,.020),.85*t.b); return c*(1.-.85*t.r)*(1.-.7*t.a); }
 vec3 barkLit(vec3 c,vec3 N,vec3 P,float shade){ float m=max(0.,dot(N,uMoon)*.72+.28); m*=m*.55+.45; float back=max(0.,dot(N,normalize(vec3(-.8,.1,.35))));
   vec3 lampP=vec3(sin(uLampAt.x)*4.9,uLampAt.y+.1,cos(uLampAt.x)*4.9), tl=lampP-P; float d2=dot(tl,tl); float w=max(0.,dot(N,normalize(tl))*.7+.3)*uLampAt.z/(1.+.9*d2+.10*d2*d2);
-  return c*shade*(vec3(.80,.93,1.0)*2.15*m+vec3(.075,.105,.130)*(.7+1.2*back)+vec3(1.,.50,.16)*3.4*w); }
+  return c*shade*(vec3(.80,.93,1.0)*2.6*m+vec3(.115,.150,.180)*(.7+1.3*back)+vec3(1.,.50,.16)*3.4*w); }
 `
 export const MOTH_F = COMMON + LIGHT + `
 uniform sampler2D uWing, uShape; varying vec4 vUv; varying vec3 vN, vP; varying vec4 vLife; varying vec2 vBark; varying vec3 vMore;
@@ -79,7 +84,7 @@ void main(){ float rnd=floor(vLife.z*1024.+.5)/1024., o=vLife.x, a=vUv.x, b=vUv.
   vec3 c=vec3(0.);
   if(o<.999){ float lip=ease(.0,.5,(sh-a)*1.), top=1.-.66*ease(-.25,.95,b), worn=(1.-ease(.03,.22,sh-a))*(1.-ease(-.2,.4,b)); vec3 cb=barkTone(t,rnd); cb*=.80+.20*sin(a*19.+b*3.+rnd*40.+t.g*9.); cb*=mix(1.,.55,1.-ease(.0,.10,a)); float dusty=step(.62,h1(rnd*71.)), in2=sh-a; cb*=1.-.42*dusty*(1.-ease(.03,.09,abs(in2-.26-.05*sin(b*17.+a*6.))))*(1.-ease(.1,.6,b)); cb*=1.-.25*dusty*(1.-ease(.02,.06,abs(in2-.44-.06*sin(b*11.))))*(1.-ease(.1,.6,b));
     cb+=vec3(.10,.10,.10)*worn*(.5+1.6*dusty*(.6+.4*sin(b*46.+a*30.)));
-    c=barkLit(cb,N,vP,top*(.55+.45*lip)*(.30+.70*vMore.z)); c+=vec3(.9,.10,.06)*.35*vMore.y*ease(.4,1.,a); c+=vec3(1.,.40,.10)*(.10*uBuild+.58*uGather)*(ease(.55,1.05,b)*(.15+1.2*t.r)+.5*pow(t.r,3.))*exp(-.018*pow(vP.y-uLampAt.y,2.)); }
+    c=barkLit(cb,N,vP,top*(.55+.45*lip)*(.30+.70*vMore.z)); c+=vec3(.9,.10,.06)*.35*vMore.y*ease(.4,1.,a); c+=vec3(1.,.40,.10)*(.10*uBuild+.46*uGather)*(ease(.55,1.05,b)*(.15+1.2*t.r)+.5*pow(t.r,3.))*exp(-.018*pow(vP.y-uLampAt.y,2.)); }
   if(o>.001){ vec3 w=texture2D(uWing,at).rgb; if(vUv.w>.5) w=mix(vec3(.10,.035,.03),vec3(.55,.30,.16),ease(.2,1.,b)*(1.-a)); float r=length(vP.xz);
     float glow=uBare*1.9*exp(-max(0.,r-3.5)*.16), moon=max(0.,dot(N,uMoon)), toward=max(0.,dot(N,normalize(vec3(-vP.x,0.,-vP.z))));
     vec3 Vw=normalize(uEyeAt-vP); float facing=abs(dot(N,Vw)), sheen=pow(max(0.,dot(reflect(-Vw,N),normalize(vec3(-vP.x,2.,-vP.z)))),6.); w*=(.50+.75*h1(rnd*19.))*(.45+.75*facing); w*=mix(1.15,.55,ease(.55,1.,a))*mix(.62,1.,ease(.0,.22,a)); vec3 lit=w*(.16+.08*uLevel+vec3(1.,.74,.50)*glow*(.30+.95*toward)+vec3(.5,.72,.9)*.34*moon)+w*w*glow*.75*(1.-toward)+vec3(1.,.74,.45)*sheen*glow*.16; lit*=1.+.9*ease(.1,.45,o)*(1.-ease(.5,.98,o));
