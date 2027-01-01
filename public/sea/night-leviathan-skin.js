@@ -1,297 +1,192 @@
-// Shaders for the leviathan: one spine the whole animal is hung on, then skin,
-// eye, wing-fins, pines, ferns and windows. See night-leviathan.js.
-export const SPINE=`
-uniform vec4 uSpine[40]; uniform float uBreath,uOpen,uGather,uT,uApproach,uGaze,uBeat,uKick,uFlight;
-varying vec3 vP,vN; varying vec4 vS;
-vec4 bone(float s){
- float q=clamp(s,0.,1.)*39.; int i=min(38,int(floor(q)));
- int a=max(0,i-1),b=min(39,i+2); float t=q-float(i),t2=t*t,t3=t2*t;
- vec4 p=uSpine[i],n=uSpine[i+1],d=.5*(n-uSpine[a]),e=.5*(uSpine[b]-p);
- return (2.*t3-3.*t2+1.)*p+(t3-2.*t2+t)*d+(-2.*t3+3.*t2)*n+(t3-t2)*e;
-}
-void basis(float s,out vec3 P,out vec3 X,out vec3 Y){
- P=bone(s).xyz;
- vec3 Z=normalize(bone(max(0.,s-.012)).xyz-bone(min(1.,s+.012)).xyz);
- X=normalize(cross(vec3(0.,1.,0.),Z));Y=normalize(cross(Z,X));
-}
-float widthOf(float s){
- float fore=pow(smoothstep(0.,.075,s),.48),rear=pow(max(0.,1.-s),1.32);
- float humps=.90+.13*pow(.5+.5*sin(s*8.6+1.1),2.)+.07*sin(s*21.+.6);
- return .055+7.8*fore*rear*humps*(.88+.14*exp(-pow(abs((s-.15)*6.),2.)));
-}
-float heightOf(float s){return widthOf(s)*(.62+.24*exp(-pow(abs((s-.18)*5.),2.)));}
-float eyeD(float s,float a){return length(vec2((s-.103)*116.,min(abs(a),abs(abs(a)-3.14159265))*10.2));}
-vec3 skin(float s,float a){
- vec3 P,X,Y;basis(s,P,X,Y);
- float breathe=1.+uBreath*.07*sin(3.14159265*s);
- float fold=.04*sin(a*7.+2.*sin(s*8.))*sin(a*2.+.4)+.015*sin(a*13.-s*19.)*sin(s*7.);
- float e=eyeD(s,a);
- float relief=-.40*exp(-pow(e*1.03,2.))+.06*exp(-pow(abs(e-1.18)*3.2,2.));
- float cx=cos(a),sy=sin(a);
- float dorsal=exp(-cx*cx*7.)*max(0.,sy)*1.15*(1.-s*.75);
- float bellyFlat=sy<0.?.74:1.;
- return P+X*cx*(widthOf(s)*breathe*(1.+fold)+relief)+Y*(sy*heightOf(s)*breathe*bellyFlat+relief*.3+dorsal);
-}
+// What the light does on the being: skin, lid and eye, wings, woods, houses, and what hangs from it or falls off it.
+// One low sun behind it (S), one rose sky in front of it (F), and violet air over all that is far.
+import {AIR} from "./night-leviathan-air.js"
+export const BEND = `
+uniform float uT,uBreath,uSwim,uPhase,uFly;
+vec3 bend(vec3 p){
+ float b=1.+uBreath*(.010+.012*exp(-pow((p.x+8.)/34.,2.)));p.yz*=b;
+ float t=smoothstep(-22.,98.,p.x);p.y+=uSwim*sin(p.x*.040-uPhase)*t*9.;p.z+=uSwim*sin(p.x*.026-uPhase*.6+1.)*t*7.;return p;}
 `
-export const BODY_VERT=SPINE+`
+const PUT = `varying vec3 vW;void put(vec3 p){vec4 w=modelMatrix*vec4(p,1.);vW=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}`
+const LIGHT = AIR + `
+const vec3 F=normalize(vec3(-.62,.62,.48));
+vec3 shade(vec3 pig,vec3 N,vec3 V,float wet){
+ float nv=abs(dot(N,V));vec3 c=pig*mix(vec3(.12,.09,.24),vec3(.42,.27,.46),N.y*.5+.5);
+ c+=pig*vec3(1.35,.72,.66)*pow(max(0.,dot(N,F)*.85+.15),1.5);
+ c+=vec3(1.9,.62,.30)*pow(1.-nv,3.)*smoothstep(-.35,.7,dot(N,S))*(.10+pig*3.);
+ c+=vec3(1.15,.62,.55)*pow(max(0.,dot(N,normalize(F+V))),60.)*wet;
+ return c;}
+`
+export const BODY_VERT = BEND + PUT + `varying vec3 vP,vN;varying vec2 vC;void main(){vP=position;vN=normal;put(bend(position));vC=gl_Position.yw;}`
+export const BODY_FRAG = LIGHT + `
+varying vec3 vW,vP,vN;varying vec2 vC;uniform mat3 uTurn;uniform sampler2D uRock,uStones;uniform float uT,uBeat,uMist,uOpen,uPupil,uEyeNear,uStill;uniform vec2 uGaze;uniform vec3 uE,uCam;
+const float A=3.75,R=4.3;
+float lower(float u){float k=u/A;return -1.30*(1.-k*k)+.10*sin(u*1.1+.7);}
+float closed(float u){float k=u/A;return -1.02*(1.-k*k)+.10*sin(u*1.1+.7);}
+float upper(float u){float k=clamp(u/A,-1.,1.),o=2.15*pow(max(0.,1.-k*k),.72)+.16*sin(u*.8+1.6);return mix(closed(u),o,uOpen);}
+float low(float u){return mix(closed(u)-.02,lower(u),uOpen);}
+vec3 mirrored(vec3 r){ // the whole dusk, as it stands in the wet round of the eye, and our companion in it
+ float e=r.y+.10*r.x*r.x;vec4 cl=texture2D(uRock,vec2(r.x*.21+.1,e*.55+.3));
+ vec3 c=mix(vec3(.55,.17,.27),vec3(.10,.045,.20),smoothstep(.10,.75,e));
+ c=mix(c,vec3(.030,.016,.070),1.-smoothstep(-.10,.015,e+.05*(cl.x-.5)));
+ c+=vec3(1.75,.66,.25)*exp(-pow((e-.035)/.085,2.))*(.35+.65*exp(-pow((r.x-.16)*1.5,2.)));
+ c+=vec3(4.2,2.3,1.1)*exp(-dot(vec2(r.x-.16,e-.075),vec2(r.x-.16,e-.075))*420.);
+ c+=vec3(.34,.10,.12)*smoothstep(.52,.75,cl.x)*exp(-pow((e-.22)/.14,2.));
+ vec2 q=(r.xy-vec2(-.10,-.20))*vec2(1.,1.);float bell=smoothstep(.085,.055,length(q*vec2(1.,1.25)))*smoothstep(-.035,-.01,q.y);
+ float arms=exp(-pow((q.x+.012*sin(q.y*50.))/.028,2.))*smoothstep(-.26,-.05,q.y)*step(q.y,0.)*(.5+.5*sin(q.x*260.+q.y*20.));
+ c+=vec3(1.5,.36,1.05)*(bell*(.55+.45*sin(atan(q.x,q.y+.05)*14.))+arms*.7)+vec3(.30,.07,.24)*exp(-dot(q,q)*50.);
+ return c;}
+vec3 eyeball(vec3 o,vec3 d,float u,float v,out float gloss){
+ vec3 C=vec3(0.,.1,-R+.42);vec3 oc=o-C;float b=dot(oc,d),h=b*b-dot(oc,oc)+R*R;gloss=0.;if(h<0.)return vec3(.01,.012,.016);
+ vec3 n=(oc+d*(-b-sqrt(h)))/R,g=normalize(vec3(uGaze,1.));
+ float ca=dot(n,g);vec3 off=n-g*ca;float ra=length(off)*R/1.95;                     // 1 at the edge of the iris
+ vec3 nn=normalize(n+off*1.35*(1.-smoothstep(.75,1.15,ra)));
+ vec3 rr=refract(d,nn,.74);float pl=R*.865;float t=(pl-dot(n*R,g))/min(-.2,dot(rr,g));vec3 q=n*R+rr*t;q-=g*dot(q,g);
+ vec3 gx=normalize(cross(vec3(0.,1.,0.),g)),gy=cross(g,gx);vec2 i=vec2(dot(q,gx),dot(q,gy))/1.95;float r=length(i),an=atan(i.y,i.x)/6.2831853;
+ // the iris: two layers of fibres over a deep ground, a ragged collar, a dark rim
+ vec2 w=vec2(an*3.,r*.16);vec4 f1=texture2D(uRock,w.yx*vec2(1.,1.)+.13),f2=texture2D(uRock,vec2(r*.30+.4,an*7.)),f3=texture2D(uRock,vec2(r*.11+.7,an*13.));
+ float fib=f2.x*.55+f3.x*.45,crypt=smoothstep(.30,.62,f1.x);float ragged=uPupil+.018*(f2.x-.5);
+ float collar=ragged+.17+.05*(f1.x-.5)*2.;
+ vec3 gold=vec3(.62,.235,.030),moss=vec3(.135,.165,.038),deep=vec3(.014,.050,.046);
+ vec3 c=mix(gold,moss,smoothstep(collar-.03,collar+.24,r+.10*(fib-.5)));c=mix(c,deep,smoothstep(.70,.97,r+.10*(f1.x-.5)));
+ c*=.10+2.3*pow(fib,2.6)*(.30+.90*crypt);c+=gold*.55*exp(-pow((r-collar)/.030,2.))*(.3+fib);
+ c*=.62+.75*clamp(.5+.55*dot(i,vec2(.35,-.75)),0.,1.);                             // light gathers opposite to where it enters
+ c*=1.-.90*smoothstep(.84,1.02,r);
+ vec3 white=mix(vec3(.050,.040,.046),vec3(.028,.050,.052),f1.x)*(.6+.6*f2.x);c=mix(c,white,smoothstep(.97,1.06,r));
+ c=mix(c,vec3(.0035,.003,.007),1.-smoothstep(ragged-.022,ragged+.022,r));
+ vec3 rf=reflect(d,nn);float fr=.34+.66*pow(1.-max(0.,-dot(d,nn)),3.);float dark=1.-smoothstep(ragged-.03,ragged+.05,r);
+ c+=mirrored(rf)*mix(.15,.80,dark)*fr*1.45;
+ float sh=upper(u)-v;c*=mix(.10,1.,smoothstep(.0,.85,sh))*mix(.35,1.,smoothstep(-.05,.45,v-low(u)));
+ vec2 hl=vec2(dot(nn,normalize(vec3(-.46,.50,.73))),0.);gloss=pow(max(0.,hl.x),420.)*1.2+pow(max(0.,hl.x),26.)*.055;gloss*=smoothstep(.1,.5,sh);
+ return c*1.15;}
+float folds(float u,float v,float n){ // the heavy skin round the lid
+ float up=v-upper(u),dn=low(u)-v,x=u/A;float side=exp(-x*x*.55);
+ float a=step(0.,up)*(.55*exp(-pow((up-.10)/.13,2.))-.95*exp(-pow((up-.62-.5*(1.-uOpen)+.10*x)/.17,2.))*(.35+.65*uOpen)+.30*sin(up*6.5+n*3.2+x)*exp(-up*.55));
+ float b=step(0.,dn)*(.45*exp(-pow((dn-.10)/.12,2.))-.55*exp(-pow((dn-.50)/.16,2.))+.30*sin(dn*7.5+n*3.6-x)*exp(-dn*.50));
+ return (a+b)*side;}
 void main(){
- float s=position.x,a=position.y*6.2831853-3.14159265;vec3 P=skin(s,a);
- vec3 A=skin(min(1.,s+.001),a)-skin(max(0.,s-.001),a),B=skin(s,a+.003)-skin(s,a-.003);
- vec3 N=normalize(cross(A,B)+vec3(0.,.0001,0.));
- vec4 world=modelMatrix*vec4(P,1.);vP=world.xyz;vN=normalize(mat3(modelMatrix)*N);
- vS=vec4(s,a,max(0.,bone(s).w),0.);gl_Position=projectionMatrix*viewMatrix*world;
-}`
-export const BODY_FRAG=`
-varying vec3 vP,vN;varying vec4 vS;uniform float uOpen,uApproach,uDawn;
-float hash(vec2 p){vec3 q=fract(vec3(p,p.x)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
-float mottled(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+1.),f.x),f.y);}
-void main(){
- float s=vS.x,a=vS.y,beat=vS.z;vec3 V=normalize(cameraPosition-vP),N=normalize(vN);
- if(dot(N,V)<0.)N=-N;
- vec3 L=normalize(vec3(-.95,.13,-.21));
- float dist=distance(vP,cameraPosition),facing=abs(dot(N,V));
- float rim=pow(1.-min(1.,facing),3.),lit=max(0.,dot(N,L));
- float top=smoothstep(.05,.85,sin(a)),under=1.-smoothstep(-.85,-.05,sin(a));
- float nearSkin=1.-smoothstep(16.,42.,dist);
- float warp=mottled(vec2(s*13.,a*2.1));
- float mottles=.62*mottled(vec2(s*26.+warp*3.,a*4.1))+.38*mottled(vec2(s*71.,a*10.5+warp*2.));
- // Long pleats along the throat, running the length of the body.
- float throat=(1.-smoothstep(.30,.58,s))*under;
- float pleat=pow(.5+.5*cos(a*30.+2.4*sin(s*20.)+1.5*warp),3.)*throat;
- float pleat2=pow(.5+.5*cos(a*17.-1.8*sin(s*13.)),2.)*throat;
- // Soft long wrinkles along the flank; fine wrinkles running round the eye.
- float flankWrinkle=.5+.5*sin(a*9.+3.2*sin(s*7.)+2.*warp);
- float aa=min(abs(a),abs(abs(a)-3.14159265));
- float e=length(vec2((s-.103)*116.,aa*10.2));
- float eyeAng=atan(aa*10.2,(s-.103)*116.+.0001);
- float eyeWrinkle=sin(e*24.-2.6*mottled(vec2(eyeAng*2.2,e*1.4)))*exp(-e*1.05);
- // A few old scars, pale and slightly raised.
- float scar=exp(-pow(abs(s-.34-.016*sin(a*6.))*58.,2.))*smoothstep(.05,.75,sin(a*2.+.3));
- scar+=.8*exp(-pow(abs(s-.52+.040*sin(a*2.3))*66.,2.))*smoothstep(.05,.75,sin(a*3.-1.));
- scar+=.6*exp(-pow(abs(s-.21+.010*sin(a*9.))*80.,2.))*smoothstep(.2,.9,sin(a));
- // Patches of pale stone-like growth, clustered, never a grid.
- float stonePatch=mottled(vec2(s*15.+warp*4.,a*2.7));
- float stoneMask=smoothstep(.60,.80,stonePatch)*(1.-under*.7)*nearSkin;
- vec2 cell=vec2(s*150.+warp*14.,a*17.+warp*6.);vec2 cid=floor(cell),cf=fract(cell)-.5;
- float cseed=hash(cid);
- float stone=exp(-dot(cf,cf)*15.)*step(.42,cseed)*stoneMask;
- float stoneShade=stone*(.55+.45*hash(cid+7.));
- // Moss on the back, in soft drifts.
- float moss=smoothstep(.52,.82,mottled(vec2(s*34.+warp*5.,a*5.6)))*top*(1.-smoothstep(.72,.95,s));
- float H=(.05*flankWrinkle+.055*mottles-.075*pleat-.045*pleat2+.030*eyeWrinkle-.05*scar+.055*stone)*nearSkin;
- vec3 dx=dFdx(vP),dy=dFdy(vP),r1=cross(dy,N),r2=cross(N,dx);
- float det=dot(dx,r1);
- if(abs(det)>1e-7)N=normalize(abs(det)*N-sign(det)*(dFdx(H)*r1+dFdy(H)*r2));
- lit=max(0.,dot(N,L));
- // Deep blue-green shade below, blue-violet back; no beige anywhere.
- vec3 pigment=mix(vec3(.020,.052,.058),vec3(.013,.030,.052),top);
- pigment=mix(pigment,vec3(.030,.072,.070),under*.65);
- pigment*=.72+.55*mottles;
- pigment=mix(pigment,vec3(.16,.15,.12),clamp(stoneShade,0.,1.)*.75);
- pigment=mix(pigment,vec3(.020,.075,.034),moss*.62);
- pigment=mix(pigment,vec3(.17,.16,.13),clamp(scar,0.,1.)*.55);
- float skyAmb=clamp(.5+.5*N.y,0.,1.);
- vec3 c=vec3(.004,.009,.020)
-   +pigment*(vec3(.30,.34,.62)*skyAmb*.55+vec3(.10,.22,.22)*under*.35)
-   +pigment*vec3(1.25,.44,.24)*pow(lit,1.6)*(.55+.45*uDawn);
- c*=1.-.38*pleat-.22*pleat2;
- c+=vec3(.10,.16,.15)*pow(max(dot(reflect(-L,N),V),0.),22.)*(.10+.10*mottles)*nearSkin;
- // The burning rose edge along the back, from the one low dusk behind it.
- float backEdge=rim*top*(.35+.65*max(0.,dot(N,L)));
- c+=vec3(1.45,.42,.20)*backEdge*(.30+.55*uDawn+.35*uOpen);
- c+=vec3(.55,.20,.16)*rim*(1.-top)*.16;
- // One line of little lights along the flank, fewer than before, some dim.
- float lane=min(abs(a-.58),abs(a-2.56));
- float cellS=floor(s*24.);float gate=hash(vec2(cellS,3.7));
- float along=fract(s*24.+gate*.35)-.5;
- float d=length(vec2(along*3.9,lane*7.5));
- float litWin=step(.46,gate)*smoothstep(.05,.14,s)*(1.-smoothstep(.82,.96,s));
- float bright=pow(hash(vec2(cellS,9.1)),1.8);
- float core=exp(-d*d*20.)*litWin,halo=exp(-d*d*6.)*.13*litWin;
- float hazeK=exp(-dist*.0022);
- c=mix(vec3(.040,.028,.052),c,hazeK);
- c+=vec3(1.55,.78,.34)*(core*(.30+1.15*bright+.55*beat)+halo*(.5+.5*bright))*mix(.5,1.,hazeK);
- // The recessed orbit round the eye.
- float orbit=1.-smoothstep(.50,1.35,e);
- c=mix(c,vec3(.006,.014,.022),orbit*.55*hazeK);
- gl_FragColor=vec4(c,1.);
-}`
-export const EYE_VERT=SPINE+`
-uniform float uSide;
-varying vec3 vT,vY;
-void main(){
- float r=position.x,az=position.y*6.2831853;
- vec2 uv=vec2(cos(az),sin(az))*r*1.42;
- uv.y*=.84-.12*sin(az);
- uv.y-=.04*(1.-r*r)*smoothstep(0.,.45,uv.y);
- uv.x+=.07*uv.y*uv.y;
- float s=.103+uv.x*.88/96.;
- vec3 P,X,Y;basis(s,P,X,Y);vec3 Z=normalize(cross(X,Y));
- float a=asin(clamp(uv.y*.62/max(.01,heightOf(s)),-.92,.92));
- if(uSide<0.)a=3.14159265-a;
- float dr=r/.79,dome=sqrt(max(0.,1.-dr*dr));
- float ridge=.06*exp(-pow(abs(r-.80+.05*sin(az)+.013*sin(az*3.))*7.,2.));
- ridge+=.085*exp(-pow(abs(uv.y-.40-.05*sin(uv.x*3.))*8.,2.))*(1.-smoothstep(.65,1.08,abs(uv.x)));
- vec3 pt=skin(s,a)+X*uSide*(.024+.60*dome+ridge);
- vec3 N=normalize(X*uSide*(dome+.24)+Y*uv.y*.56-Z*uv.x*.49);
- vec4 world=modelMatrix*vec4(pt,1.);vP=world.xyz;vN=normalize(mat3(modelMatrix)*N);
- vT=normalize(mat3(modelMatrix)*(-Z));vY=normalize(mat3(modelMatrix)*Y);
- vS=vec4(uv,r,az);gl_Position=projectionMatrix*viewMatrix*world;
-}`
-export const EYE_FRAG=`
-varying vec3 vP,vN,vT,vY;varying vec4 vS;uniform float uOpen,uApproach,uGaze,uLid;
-void main(){
- vec3 V=normalize(cameraPosition-vP),N=normalize(vN),L=normalize(vec3(-.95,.13,-.21));
- vec2 p=vS.xy/1.02-.12*uGaze*vec2(dot(V,vT),dot(V,vY))+uGaze*vec2(.05,-.03);
- float r=length(p*vec2(1.04,.94)),ang=atan(p.y,p.x+.00001);
- // Fine iris fibres, warped so they never read as spokes of a wheel.
- float fibre=.78+.13*sin(ang*61.+3.1*sin(ang*13.)+r*17.)+.09*sin(ang*97.-r*23.+1.7*sin(ang*7.));
- fibre*=.88+.12*sin(ang*23.+sin(ang*5.)*2.4);
- float iris=smoothstep(.44,.50,r)*(1.-smoothstep(.74,.84,r)),pupil=1.-smoothstep(.45,.50,r);
- vec3 colour=mix(vec3(.135,.082,.040),vec3(.018,.052,.055),smoothstep(.50,.83,r));
- colour*=.82+.18*sin(r*23.+ang*2.);
- vec3 c=vec3(.004,.010,.017)+colour*iris*fibre;
- c=mix(c,vec3(.0022,.004,.007),pupil);
- // In the dark of the pupil: the horizon, and one tiny bright companion.
- float horizon=smoothstep(-.035,.035,p.y+.10*p.x*p.x);
- vec3 pupilView=mix(vec3(.006,.010,.020),vec3(.16,.055,.045),horizon*pupil);
- pupilView+=vec3(.42,.16,.10)*exp(-pow(abs(p.y)*26.,2.))*pupil;
- vec2 comp=p-vec2(-.13,-.06);
- pupilView+=vec3(1.9,.62,.78)*exp(-dot(comp,comp)*900.)*pupil;
- pupilView+=vec3(.55,.20,.30)*exp(-dot(comp,comp)*90.)*.35*pupil;
- pupilView+=vec3(.30,.12,.18)*exp(-pow(abs(p.x+.13)*60.,2.))*exp(-max(0.,-(p.y+.06))*7.)*step(p.y,-.06)*pupil*.5;
- c+=pupilView*(.35+.65*uGaze);
- float cornea=pow(max(dot(reflect(-L,N),V),0.),26.);
- c+=vec3(.80,.88,.82)*cornea*.30;
- vec3 mirror=reflect(-V,N);float dawn=exp(-pow(abs(mirror.y-.06)*5.,2.))*(.23+.77*max(0.,dot(mirror,L)));
- vec2 d=p-vec2(-.20,.15),d2=p-vec2(.17,.21);
- float crescent=exp(-pow(abs(length(d)-.27)*16.,2.))*smoothstep(.04,.25,p.y)*exp(-pow(abs(p.x+.28)*6.,2.));
- float smallArc=exp(-pow(abs(length(d2)-.15)*22.,2.))*smoothstep(.13,.31,p.y)*exp(-pow(abs(p.x-.17)*9.,2.));
- float gleam=exp(-dot((p-vec2(-.26,.26))*vec2(1.1,1.7),(p-vec2(-.26,.26))*vec2(1.1,1.7))*90.);
- c+=vec3(.52,.28,.13)*dawn*crescent*.34+vec3(.47,.54,.54)*smallArc*.11+vec3(.56,.60,.57)*gleam*.16;
- // The lid: skin folds above, and one slow blink (uLid) that covers from above.
- float key=max(0.,dot(N,L));
- float lidEdge=mix(1.12,-.62,uLid)+.10*sin(vS.x*3.2)-.16*vS.x*vS.x;
- float lid=smoothstep(lidEdge-.07,lidEdge+.07,vS.y);
- lid=max(lid,smoothstep(.70,.98,vS.z));
- float organic=.86+.14*sin(vS.w*6.+vS.z*14.);
- vec3 skinC=vec3(.009,.026,.034)+vec3(.020,.058,.058)*(.25+.75*key)*organic;
- float fold=exp(-pow(abs(vS.z-.80+.05*sin(vS.w)+.013*sin(vS.w*3.))*10.,2.));
- float fold2=exp(-pow(abs(vS.y-.52+.05*sin(vS.x*3.4))*11.,2.))*(1.-smoothstep(.66,1.08,abs(vS.x)));
- float brow=exp(-pow(abs(vS.y-.42+.05*sin(vS.x*4.))*10.,2.))*(1.-smoothstep(.66,1.08,abs(vS.x)));
- skinC*=1.-.24*fold*(.7+.3*sin(vS.w))-.20*fold2-.22*brow;
- skinC+=vec3(.30,.12,.07)*pow(1.-min(1.,abs(dot(N,V))),3.)*smoothstep(.3,.9,vS.y)*.35;
- c=mix(c,skinC,lid);
- float dist=distance(vP,cameraPosition);
- gl_FragColor=vec4(mix(vec3(.040,.028,.052),c,exp(-dist*.0022)),1.);
-}`
-export const FIN_VERT=SPINE+`
-uniform float uSide,uWhich;
+ vec3 V=normalize(cameraPosition-vW),n=normalize(vN);float dist=distance(cameraPosition,vW),top=smoothstep(.42,.80,n.y),near=1.-smoothstep(40.,120.,dist);
+ vec2 e=vP.xy-uE.xy;float around=length(e/vec2(A,2.6));bool face=n.z>.2&&vP.z>0.&&around<2.4;
+ vec2 st=vP.xy;float lidlift=0.;
+ if(face){float up=e.y-closed(e.x);lidlift=uOpen*smoothstep(-.4,.5,up)*exp(-max(0.,up)*.32)*exp(-pow(e.x/A,4.));st.y-=lidlift*2.2;}
+ vec4 a1=texture2D(uRock,st/vec2(23.,19.)),a2=texture2D(uRock,st/6.3+.31),s1=texture2D(uStones,st/11.);
+ vec3 G=vec3((a1.yz-.5)*2.6*.95+(a2.yz-.5)*2.6*.30,0.);float H=a1.x*.65+a2.x*.35;
+ float patchy=smoothstep(.50,.66,texture2D(uRock,st/61.+.17).w)*(1.-top)*smoothstep(1.15,1.7,around);
+ float stone=smoothstep(.02,.20,s1.x)*patchy;G.xy=mix(G.xy,(s1.yz-.5)*5.,stone*.8);
+ if(top>.01){vec4 t1=texture2D(uRock,vP.xz/17.),t2=texture2D(uRock,vP.xz/5.1+.4);vec2 g=((t1.yz-.5)+(t2.yz-.5)*.8)*1.5;G=mix(G,vec3(g.x,0.,g.y),top);H=mix(H,t1.x*.5+t2.x*.5,top);}
+ float crease=0.,mossy=0.;
+ if(face){float w=a1.w,k=.03,f0=folds(e.x,e.y,w);G.xy*=mix(.45,1.,smoothstep(.9,2.,around));G.xy+=vec2(folds(e.x+k,e.y,w)-f0,folds(e.x,e.y+k,w)-f0)/k*.62;crease=f0;
+  float up=e.y-upper(e.x);mossy=smoothstep(.40,.62,a2.w+.35*exp(-pow((up-.30)/.28,2.))-.10)*exp(-pow((up-.28)/.34,2.))*exp(-pow(e.x/A,6.));}
+ vec3 N=normalize(n-(G-n*dot(G,n))*mix(.35,1.,near));
+ // an old pale scar or two
+ float sc=exp(-pow((st.x+st.y*.35+34.+.8*sin(st.y*.9))/.16,2.))*smoothstep(-4.,-2.,st.y)*(1.-smoothstep(4.,6.,st.y))+exp(-pow((st.y+.22*st.x+11.2+.5*sin(st.x*.7))/.15,2.))*smoothstep(-24.,-21.,st.x)*(1.-smoothstep(-13.,-9.,st.x));
+ vec3 pig=mix(vec3(.016,.046,.060),vec3(.050,.125,.118),smoothstep(.25,.75,H));pig=mix(pig,vec3(.15,.17,.19)*(.6+.8*s1.w),stone*.75);pig=mix(pig,vec3(.20,.22,.24),clamp(sc,0.,1.)*.5*(1.-top));
+ vec3 green=mix(vec3(.012,.040,.026),vec3(.058,.090,.034),H);float moss=max(top,smoothstep(.55,.78,a1.w+.30*n.y)*.85*smoothstep(1.,1.9,around));pig=mix(pig,green,moss);pig=mix(pig,green*1.35,mossy);
+ float way=top*step(0.,vP.z)*(1.-smoothstep(.22,.42,abs(vP.z-(4.6+1.5*sin(vP.x*.21+.6)+smoothstep(4.,30.,vP.x)*1.6)+.25*(H-.5))))*smoothstep(-24.,-22.,vP.x)*(1.-smoothstep(38.,46.,vP.x));pig=mix(pig,vec3(.20,.14,.14),way*.8);
+ N=normalize(uTurn*N);float ao=mix(.42,1.,smoothstep(.22,.62,H));ao*=1.-.55*clamp(-crease*1.3,0.,1.);
+ vec3 c=shade(pig,N,V,(1.-moss)*(.02+.20*smoothstep(.5,.75,a2.w))*near)*ao;
+ c*=mix(.42,1.,smoothstep(-13.,0.,vP.y));
+ // rows of small lights, like the windows of a cliff town, or something older
+ {float row=-1.6-2.2*floor((-vP.y-.5)/2.2)*1.,line=vP.y+1.2*sin(vP.x*.09)+3.4;float k=floor(line/2.1);vec2 cell=vec2(vP.x/1.55+k*.37,line/2.1);float id=fract(sin(dot(floor(cell),vec2(12.9,78.2)))*437.5);vec2 f=(fract(cell)-.5)*vec2(1.55,2.1)-vec2((id-.5)*.7,0.);
+  float d=length(f),on=step(.50,id)*step(-3.,k)*step(k,-.5)*step(0.,vP.z)*smoothstep(-15.,-11.,vP.x)*(1.-smoothstep(66.,76.,vP.x))*(1.-top);float fw=max(.11,dist*.0016);
+  c+=vec3(2.6,1.15,.34)*on*(smoothstep(fw*1.5,fw*.4,d)*min(1.,.11*.11/(fw*fw)*2.6)+.055*exp(-d*d*7.))*(.45+.7*fract(id*17.)+.5*uBeat*step(.75,id));}
+ if(face&&uOpen>.001){float hi=upper(e.x),lo=low(e.x),aa=fwidth(e.y)*1.2+.004;float in1=smoothstep(-aa,aa,hi-e.y)*smoothstep(-aa,aa,e.y-lo)*step(abs(e.x),A);
+  float rim=smoothstep(.20,.06,e.y-hi)*step(hi,e.y)+smoothstep(.17,.05,lo-e.y)*step(e.y,lo);rim*=uOpen*step(abs(e.x),A+.1);
+  c=mix(c,vec3(.022,.034,.040)+vec3(.20,.085,.075)*pow(.5+.5*a2.x,5.),rim*.8);
+  if(in1>0.){float gl;vec3 o=uCam;vec3 ep=vec3(e,vP.z-uE.z);vec3 b=eyeball(o,normalize(ep-o),e.x,e.y,gl);b+=vec3(1.25,.92,.86)*gl;
+   b+=vec3(.50,.22,.17)*smoothstep(.06,.015,e.y-lo)*smoothstep(.35,.7,a2.x);c=mix(c,b,in1);}}
+ c=far(c,vW,dist);c=mix(c,vec3(.060,.030,.100),uMist*smoothstep(.1,-1.05,vC.x/vC.y)*.80);
+ gl_FragColor=vec4(c,1.);}
+`
+export const LASH_VERT = BEND + PUT + `
+attribute vec4 aLash;attribute vec4 aTwig;uniform vec3 uE;uniform float uOpen;varying float vA,vL;
+const float A=3.75;
+void main(){ // aLash: u on the lid, length, lean, upper (1) or lower (0). aTwig: where it leaves the stem, its angle, its length, a number
+ float u=aLash.x,k=u/A,c=-1.02*(1.-k*k)+.10*sin(u*1.1+.7),o=2.15*pow(max(0.,1.-k*k),.72)+.16*sin(u*.8+1.6),l=-1.30*(1.-k*k)+.10*sin(u*1.1+.7),up=aLash.w;
+ float y=up>.5?mix(c,o,uOpen):mix(c-.02,l,uOpen);float t=position.x,w=position.y-.5,s=up>.5?-1.:1.,len=aLash.y*mix(.75,1.,uOpen);
+ float wind=.05*sin(uT*.7+u*2.)*t;vec2 dir=normalize(vec2(aLash.z+k*.55*(up>.5?1.:1.),s));
+ float st=aTwig.z>0.?aTwig.x:0.;float q=aTwig.z>0.?st:t;vec2 p=dir*len*q+vec2(k*.35*q*q*len+wind,s*-.0)+vec2(up>.5?-.10*q*q*sin(u*7.):.10*q*sin(q*5.+u*9.),0.)*len;
+ float wd=.030*(1.-.85*t);if(aTwig.z>0.){float an=aTwig.y;vec2 d2=vec2(dir.x*cos(an)-dir.y*sin(an),dir.x*sin(an)+dir.y*cos(an));p+=d2*len*aTwig.z*(t-.0)+vec2(0.,s)*.18*len*aTwig.z*t*t;wd=.017*(1.-.8*t)*(1.2-st);dir=d2;}
+ p+=vec2(-dir.y,dir.x)*w*2.*wd;vL=q;vA=smoothstep(3.7,3.2,abs(u))*(up>.5?1.:smoothstep(.25,.8,uOpen));
+ put(bend(uE+vec3(u+p.x,y+p.y,up>.5?.75+.35*q:.62+.1*q)));}`
+export const LASH_FRAG = `varying vec3 vW;varying float vA,vL;void main(){gl_FragColor=vec4(mix(vec3(.006,.008,.016),vec3(.10,.035,.030),vL*.6),vA);}`
+
+export const WING_VERT = BEND + PUT + `
+uniform float uSide,uPair,uFold,uFlap,uSpread;varying vec3 vN;varying vec3 vS;varying float vC;
 vec3 wing(float a,float v){
- float s=mix(mix(.16,.78,uWhich),mix(.60,.985,uWhich),a);vec3 P,X,Y;basis(s,P,X,Y);
- float broad=pow(max(.0001,sin(a*3.14159265)),.52);
- float reach=mix(34.,13.,uWhich)*(.10+.90*uOpen)*(1.-.18*uGather);
- reach*=1.-.055*sin(a*27.+uWhich*4.)*v*v*v;
- float sweep=v*reach*broad;
- float beat=sin(uBeat-v*2.3+a*1.4)*v*v*(2.6+.9*uKick)*uOpen;
- float droop=mix(3.2,.8,uOpen)*v*v*broad;
- float ripple=(sin(a*8.+uT*.5-v*3.)*.7+sin(a*15.+v*5.+uWhich)*.28)*v*v*(.25+.75*uOpen);
- P+=X*uSide*(widthOf(s)*.80+sweep);
- P+=Y*(heightOf(s)*.10-droop+ripple+beat);
- P.z-=v*v*mix(13.,6.,uWhich)*broad*(.20+.80*uOpen);
- return P;
-}
+ float span=mix(74.,40.,uPair)*mix(.06,1.,uFold),chord=mix(52.,34.,uPair)*pow(max(0.,1.-v),.62)*(1.+.30*sin(3.14159*v));
+ float lead=mix(-17.,33.,uPair)+mix(-7.,-2.,uPair)*sin(v*2.4)+mix(46.,34.,uPair)*v*v*mix(.35,1.,uFold);
+ float edge=smoothstep(.55,1.,a)*(.9*sin(v*31.+uPair)+.6*sin(v*53.))*(.5+.5*uFold)*(1.-v);
+ float x=lead+a*chord+edge;
+ float base=mix(-1.38,mix(.20,.13,uPair)+mix(.34,.27,uPair)*sin(uFlap-uPair*.9),uFold),tip=mix(.05,mix(.42,.34,uPair)*sin(uFlap-1.15-uPair*.9)-.10,uFold);
+ float rx=x-12.;float root=15.*(1.-min(1.,rx*rx/2700.))*.72;
+ float an=base+tip*v;float z=root*(1.-.3*v)+span*v*cos(an),y=-1.6+span*(v*sin(base)+tip*.62*v*v);
+ y+=(sin(v*6.-uT*.8+a*3.)*.9+sin(a*9.-uT*1.1+v*4.)*.7*a)*v*uFold-3.*a*a*v*uFold;
+ y+=mix(1.5*sin(a*25.)*v,0.,uFold);z+=mix(1.1*cos(a*25.)*v,0.,uFold);
+ return vec3(x,y,z*uSide);}
+void main(){float a=position.x,v=position.y;vec3 p=wing(a,v);vec3 n=cross(wing(a+.01,v)-wing(a-.01,v),wing(a,min(.995,v+.01))-wing(a,max(0.,v-.01)));
+ vN=normalize(mat3(modelMatrix)*(n+vec3(0.,1e-4,0.)));vS=vec3(a,v,p.x);vC=uFold;put(bend(p));}`
+export const WING_FRAG = LIGHT + `
+varying vec3 vW,vN,vS;varying float vC;uniform sampler2D uRock;uniform float uBeat,uGlow,uPair;
+float vein(float x,float w){float d=abs(fract(x)-.5);float aa=fwidth(x);return 1.-smoothstep(w,w+aa*1.4+.02,.5-abs(d-0.)*1.+0.);}
+float line(float x,float w){float d=.5-abs(fract(x)-.5);float aa=fwidth(x)*1.1;return (1.-smoothstep(w,w+aa+.03,d))*(1.-smoothstep(.25,.6,aa));}
 void main(){
- float a=position.x,v=position.y;vec3 P=wing(a,v);
- vec3 A=wing(min(1.,a+.002),v)-wing(max(0.,a-.002),v);
- vec3 B=wing(a,min(1.,v+.002))-wing(a,max(0.,v-.002));
- vec3 N=normalize(cross(A,B)+vec3(0.,.0001,0.));vec4 world=modelMatrix*vec4(P,1.);
- vP=world.xyz;vN=normalize(mat3(modelMatrix)*N);
- vS=vec4(a,v,max(0.,bone(.2+.3*uWhich).w),uWhich);
- gl_Position=projectionMatrix*viewMatrix*world;
-}`
-export const FIN_FRAG=`
-varying vec3 vP,vN;varying vec4 vS;uniform float uOpen,uApproach,uDawn;
-void main(){
- vec3 V=normalize(cameraPosition-vP),N=normalize(vN);
- vec3 L=normalize(vec3(-.95,.13,-.21));
- if(dot(N,V)<0.)N=-N;
- float dist=distance(cameraPosition,vP),rim=pow(1.-min(1.,abs(dot(V,N))),2.);
- float v=vS.y,a=vS.x;
- // Bones fan from the root and branch; the membrane between them lets the
- // dusk through, so the veins stand out dark against the light.
- float warp=a+.05*sin(a*11.+v*6.)*v+.02*sin(v*13.+a*7.);
- float boneMain=pow(.5+.5*cos(warp*30.+v*v*4.),6.);
- float boneFork=pow(.5+.5*cos(warp*61.+8.*v+sin(a*13.)*2.),8.)*smoothstep(.35,.7,v);
- float boneFine=pow(.5+.5*cos(warp*113.+14.*v),10.)*smoothstep(.55,.9,v);
- float veins=clamp(boneMain*.85+boneFork*.5+boneFine*.35,0.,1.);
- float leading=1.-smoothstep(.02,.16,a);
- float root=1.-smoothstep(.02,.85,v),edge=smoothstep(.62,1.,v);
- float key=max(0.,dot(N,L));
- float backlit=pow(clamp(dot(-V,L),0.,1.),1.7);
- float thin=smoothstep(.08,.75,v);
- vec3 c=vec3(.006,.020,.030)+vec3(.045,.11,.12)*(key*.7+.4*rim)*(.4+.6*root);
- c+=vec3(1.35,.40,.19)*backlit*thin*(1.-veins*.82)*(.16+.84*uOpen)*(.45+.55*uDawn);
- c+=vec3(.55,.18,.10)*backlit*veins*thin*uOpen*.22;
- c+=vec3(.30,.13,.07)*leading*(.25+.75*backlit)*(.3+.7*uOpen);
- c+=vec3(.42,.20,.09)*edge*(.15+.85*rim)*uOpen*.30;
- c+=vec3(.06,.14,.14)*veins*(.16+.14*vS.z)*(1.-thin*.6);
- float hazeK=exp(-dist*.0022);
- gl_FragColor=vec4(mix(vec3(.040,.028,.052),c,hazeK),1.);
-}`
-export const TREE_VERT=SPINE+`
-attribute vec4 aSeed;
-void main(){
- float s=.05+.88*aSeed.x;vec3 P,X,Y;basis(s,P,X,Y);
- float off=(aSeed.y-.5)*1.15;
- float hgt=(1.7+2.6*aSeed.z)*(1.-.35*s);
- vec3 base=P+X*off*widthOf(s)*.62+Y*(heightOf(s)*.94+1.05*(1.-s*.75)*(1.-off*off)-off*off*2.4);
- vec3 o=position;o.x*=hgt*.30;o.z*=hgt*.30;o.y=(o.y+.5)*hgt;
- o.x+=sin(uT*.6+aSeed.w*6.283)*.05*o.y*o.y/hgt;
- vec4 world=modelMatrix*vec4(base+o,1.);vP=world.xyz;vN=normalize(mat3(modelMatrix)*normal);
- vS=vec4(aSeed.w,s,0.,0.);gl_Position=projectionMatrix*viewMatrix*world;
-}`
-export const FERN_VERT=SPINE+`
-attribute vec4 aSeed;
-void main(){
- float s=.07+.66*aSeed.x;vec3 P,X,Y;basis(s,P,X,Y);
- float a=.75+.75*aSeed.y;
- vec3 base=skin(s,a)+X*cos(a)*.05+Y*sin(a)*.05;
- float sc=.55+.85*aSeed.z;
- vec3 o=position*sc;
- float ca=cos(aSeed.w*6.283),sa=sin(aSeed.w*6.283);
- o=vec3(o.x*ca-o.z*sa,o.y,o.x*sa+o.z*ca);
- o.x+=sin(uT*.8+aSeed.w*9.)*.03*o.y;
- vec4 world=modelMatrix*vec4(base+o,1.);vP=world.xyz;vN=normalize(mat3(modelMatrix)*vec3(0.,1.,0.));
- vS=vec4(aSeed.w,s,1.,0.);gl_Position=projectionMatrix*viewMatrix*world;
-}`
-export const GREEN_FRAG=`
-varying vec3 vP,vN;varying vec4 vS;uniform float uDawn;
-void main(){
- vec3 N=normalize(vN),L=normalize(vec3(-.95,.13,-.21));
- float dist=distance(vP,cameraPosition);
- vec3 base=mix(vec3(.008,.026,.020),vec3(.014,.052,.026),vS.z);
- float key=max(0.,dot(N,L));
- vec3 c=base*(.55+.8*key)+vec3(.85,.30,.16)*pow(key,2.)*(.10+.22*uDawn)*max(0.,N.y);
- c+=vec3(.05,.10,.09)*max(0.,N.y)*.35;
- gl_FragColor=vec4(mix(vec3(.040,.028,.052),c,exp(-dist*.0022)),1.);
-}`
-export const WINDOW_VERT=SPINE+`
-attribute vec4 aSeed;
-void main(){
- float s=aSeed.x;vec3 P,X,Y;basis(s,P,X,Y);
- float a=.58+(aSeed.y-.5)*.16;
- vec3 c=skin(s,a)+(X*cos(a)+Y*sin(a))*.06;
- vec3 o=vec3(0.,position.y*(.62+.3*aSeed.z),position.x*(.48+.26*aSeed.w));
- vec4 world=modelMatrix*vec4(c+o,1.);vP=world.xyz;vN=normalize(mat3(modelMatrix)*X);
- vS=vec4(aSeed.z,aSeed.w,s,0.);gl_Position=projectionMatrix*viewMatrix*world;
-}`
-export const WINDOW_FRAG=`
-varying vec3 vP,vN;varying vec4 vS;uniform float uT;
-void main(){
- float dist=distance(vP,cameraPosition);
- float flick=.92+.08*sin(uT*2.1+vS.z*40.);
- float bright=step(.30,vS.x)*(.25+1.5*vS.y*vS.y)*flick;
- vec3 c=vec3(1.65,.82,.36)*bright;
- gl_FragColor=vec4(mix(vec3(.040,.028,.052),c,exp(-dist*.0016)),1.);
-}`
+ vec3 V=normalize(cameraPosition-vW),N=normalize(vN);if(dot(N,V)<0.)N=-N;float a=vS.x,v=vS.y,dist=distance(cameraPosition,vW);
+ vec4 t=texture2D(uRock,vec2(a*.8,v*1.3)+uPair*.37),t2=texture2D(uRock,vec2(a*2.9,v*4.3));float wob=(t.w-.5)*.35;
+ float m=(a-.20-.05*sin(v*5.))*(1.2-v*.6);float mid=exp(-pow(m/(.020*(1.3-v)),2.));
+ float side=a>.2?v*11.-m*(5.2-2.*v)+wob:v*11.+m*9.+wob;float s1=line(side,.055*(1.1-.7*abs(m)));
+ float s2=smoothstep(.70,.92,t2.x)*.40,s3=smoothstep(.72,.92,texture2D(uRock,vec2(a*6.1,v*9.)).x)*.22;
+ float veins=clamp(mid+s1*.8+s2+s3,0.,1.);
+ float along1=clamp(dot(-V,S),0.,1.);float through=.62+.55*pow(along1,5.);
+ float thin=smoothstep(.0,.35,v)*.65+.35;vec3 warm=mix(vec3(.95,.235,.085),vec3(1.30,.50,.17),smoothstep(.1,.75,v+.3*(t.x-.5)));warm=mix(warm,vec3(.92,.27,.30),smoothstep(.62,1.,v)*.7+.3*smoothstep(.75,1.,a));
+ vec3 c=warm*through*thin*(.55+.60*t.w)*(1.-.72*veins)*uGlow*.72+vec3(.030,.022,.055);
+ c+=warm*.28*exp(-pow((a-.985)/.02,2.))*uGlow+warm*.5*exp(-pow(a/.018,2.))*uGlow;
+ vec3 rock=shade(mix(vec3(.022,.058,.088),vec3(.058,.145,.150),t2.x),normalize(N-vec3((t2.yz-.5)*1.6,0.)),V,.1)*.7;
+ rock*=mix(1.,.55,smoothstep(.2,1.,v));float o=smoothstep(.1,.75,vC)*smoothstep(.03,.24,v+.10*(t.w-.5));c=mix(rock,c,o);
+ float al=mix(1.,mix(.93,.80,thin),o)*smoothstep(0.,.03,v+.03-.03*o);
+ gl_FragColor=vec4(far(c,vW,dist),al);}`
+
+export const TREE_VERT = BEND + PUT + `
+attribute vec3 aAt;attribute vec3 aTree;varying vec2 vU;varying float vK,vH;uniform vec3 uUp;
+void main(){float h=aTree.x;vec3 w=(modelMatrix*vec4(bend(aAt),1.)).xyz;vec3 to=normalize(cameraPosition-w),side=normalize(cross(uUp,to));vec2 q=position.xy;
+ float sway=(sin(uT*.55+aAt.x*.3)*.025-uFly*.05)*q.y*q.y;w+=side*((q.x-.5)*h*.98+sway*h)+uUp*q.y*h;vW=w;
+ vU=vec2((mod(aTree.y,4.)+q.x)/4.,(1.-floor(aTree.y/4.)+q.y)/2.);vK=aTree.z;vH=q.y;gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);}`
+export const TREE_FRAG = LIGHT + `varying vec3 vW;varying vec2 vU;varying float vK,vH;uniform sampler2D uTrees;
+void main(){vec4 t=texture2D(uTrees,vU,-.6);if(t.a<.06)discard;float l=t.r/t.a;vec3 V=normalize(cameraPosition-vW);float dist=distance(cameraPosition,vW);
+ vec3 pig=mix(vec3(.010,.032,.034),vec3(.050,.110,.060),vK*.6+.4*l);vec3 c=pig*(vec3(.34,.24,.52)*(.4+.8*vH)+vec3(1.9,.95,.85)*l*l*1.3);
+ c+=vec3(.50,.14,.07)*pow(clamp(dot(-V,S),0.,1.),3.)*(1.-t.a)*.5+vec3(.20,.06,.05)*l*l*vH*.3;
+ float a=smoothstep(.12,.62,t.a);gl_FragColor=vec4(far(c,vW,dist),a);}`
+
+export const HOUSE_VERT = BEND + PUT + `attribute vec4 aWall;varying vec4 vQ;varying vec3 vN;void main(){vQ=aWall;vN=normalize(mat3(modelMatrix)*normal);put(bend(position));}`
+export const HOUSE_FRAG = LIGHT + `varying vec3 vW,vN;varying vec4 vQ;uniform float uT,uBeat;
+void main(){vec3 V=normalize(cameraPosition-vW),N=normalize(vN);float dist=distance(cameraPosition,vW),id=vQ.w;
+ vec3 pig=vQ.z<.5?vec3(.17,.115,.135):vQ.z<1.5?vec3(.032,.028,.050):vec3(.13,.10,.12);if(vQ.z>.5&&vQ.z<1.5)pig*=.75+.35*step(.5,fract(vQ.y*7.));
+ vec3 c=shade(pig,N,V,0.);if(vQ.z<.5){vec2 p=vec2(vQ.x/.62,(vQ.y-.18)/.95);vec2 f=fract(p);float aa=min(.4,fwidth(p.x)*1.);float win=smoothstep(.24-aa,.24+aa,f.x)*smoothstep(.76+aa,.76-aa,f.x)*smoothstep(.28-aa,.28+aa,f.y)*smoothstep(.86+aa,.86-aa,f.y)*step(0.,p.y)*step(p.y,mod(id,1.)>.4?3.:1.);
+  win*=.55+.55*fract(sin(floor(p.x)*5.1+id*9.7)*41.3);win*=1.-.75*(1.-smoothstep(.02,.05+aa,abs(f.x-.5)))*(1.-smoothstep(.05,.2,aa));
+  c=mix(c,vec3(3.1,1.35,.40)*(.93+.07*sin(uT*2.3+id*5.)),clamp(win,0.,1.));c+=pig*vec3(1.1,.42,.12)*.5*(1.-vQ.y*.4);}
+ gl_FragColor=vec4(far(c,vW,dist),1.);}`
+
+// Warm halos: windows and the lantern that walks. aGlow: size, strength, its own number (9: the lantern).
+export const GLOW_VERT = BEND + PUT + `attribute vec3 aAt;attribute vec3 aGlow;uniform vec3 uLamp;varying vec2 vU;varying float vS,vI;
+void main(){bool lamp=aGlow.z>8.5;vec3 at=bend(lamp?uLamp:aAt);vec4 w=modelMatrix*vec4(at,1.);float d=distance(cameraPosition,w.xyz);w.xyz+=normalize(cameraPosition-w.xyz)*min(1.2,d*.05);vec4 m=viewMatrix*w;float s=max(aGlow.x,d*.0125);vU=position.xy*2.-1.;m.xy+=vU*s;vI=aGlow.z;vS=aGlow.y*min(1.,aGlow.x/s*1.3)*(lamp?1.:1.-.5*smoothstep(60.,12.,d));vW=w.xyz;gl_Position=projectionMatrix*m;}`
+export const GLOW_FRAG = `varying vec3 vW;varying vec2 vU;varying float vS,vI;uniform float uT;void main(){float d=dot(vU,vU);float h=exp(-d*5.)-.0067;if(h<=0.)discard;float lamp=step(8.5,vI);float f=.94+.06*sin(uT*3.1+vI*4.);
+ vec3 c=vec3(1.5,.58,.15)*h*.42+lamp*vec3(4.5,2.5,1.)*exp(-d*85.);gl_FragColor=vec4(c*vS*f,0.);}`
+
+// Everything that hangs or rises as a soft strip. aKind: 0 root, 1 falling water, 2 smoke.
+export const HANG_VERT = BEND + PUT + `attribute vec3 aAt;attribute vec4 aHang;uniform float uWind;varying vec3 vQ;varying float vK;
+void main(){float t=position.x,w=position.y-.5,len=aHang.x,wd=aHang.y,k=aHang.z,id=aHang.w;vec3 p=bend(aAt);float s=k>1.5?1.:-1.;
+ p.y+=s*len*t*(1.-.35*uWind*t);p.x+=uWind*len*t*t*(k>1.5?1.5:.9)+(k<.5?sin(t*5.+id*9.)*.06*len*t:k<1.5?0.:sin(t*4.-uT*.5+id)*.10*len*t);p.x+=k<.5?0.02*len*t*sin(uT*.5+id*7.):0.;
+ float wide=k<.5?wd*(1.-.9*t):k<1.5?wd*(.7+1.6*t*t):wd*(.25+1.5*t);p.x+=w*2.*wide;vQ=vec3(w*2.,t,id);vK=k;put(p);}`
+export const HANG_FRAG = LIGHT + `varying vec3 vW,vQ;varying float vK;uniform sampler2D uRock;uniform float uT;
+void main(){float t=vQ.y,x=vQ.x,dist=distance(cameraPosition,vW);vec3 c;float a;
+ if(vK<.5){c=vec3(.016,.022,.040)+vec3(.20,.060,.045)*pow(abs(x),2.)*.5;a=1.-.5*t;}
+ else if(vK<1.5){float f=texture2D(uRock,vec2(x*.10+vQ.z*.37,t*.8+uT*.11)).w*.6+texture2D(uRock,vec2(x*.24+vQ.z*.7,t*1.7+uT*.19)).x*.6;c=mix(vec3(.42,.20,.27),vec3(.26,.09,.17),t);a=(1.-x*x)*smoothstep(.0,.10,t)*pow(1.-t,1.1)*smoothstep(.25,.75,f+.25*(1.-t))*.6;}
+ else{float f=texture2D(uRock,vec2(x*.13+vQ.z*.31,t*.45-uT*.035)).w;c=vec3(.42,.23,.38);a=pow(1.-x*x,1.5)*smoothstep(0.,.06,t)*(1.-t)*smoothstep(.25,.7,f)*.42;}
+ gl_FragColor=vec4(far(c,vW,dist),a);}`
+
+// What falls when the lid lifts: drops and small stones.
+export const DROP_VERT = BEND + PUT + `attribute vec4 aDrop;uniform vec3 uE;uniform float uFall;varying vec2 vU;varying float vI,vA;
+void main(){float u=aDrop.x,k=u/3.75,own=uFall-aDrop.y,t=max(0.,own);float y=mix(-1.,2.15*pow(max(0.,1.-k*k),.72),smoothstep(0.,1.7,aDrop.y+.3));vI=aDrop.w;
+ vec3 p=uE+vec3(u+(aDrop.z-.5)*t*.9,y-4.6*t*t,1.1+aDrop.z*1.2*min(1.,t*2.));vU=position.xy*2.-1.;float s=aDrop.w<.5?.014+.020*aDrop.z:.03+.09*aDrop.z*aDrop.z;
+ vec4 w=modelMatrix*vec4(bend(p),1.);vec4 m=viewMatrix*w;float st=aDrop.w<.5?1.+min(3.5,t*5.):1.;m.xy+=vU*vec2(s,s*st);vW=w.xyz;vA=step(0.001,own)*(1.-smoothstep(1.3,1.9,t));gl_Position=projectionMatrix*m;}`
+export const DROP_FRAG = `varying vec3 vW;varying vec2 vU;varying float vI,vA;void main(){float d=dot(vU,vU);if(d>1.||vA<=0.)discard;vec3 c=vI<.5?vec3(.08,.04,.07)+vec3(1.3,.7,.55)*exp(-dot(vU-vec2(-.3,.3),vU-vec2(-.3,.3))*9.)+vec3(.5,.2,.2)*smoothstep(.5,1.,d):vec3(.020,.035,.050)*(1.+2.5*max(0.,vU.y-vU.x));gl_FragColor=vec4(c,vA*smoothstep(1.,.7,d));}`
