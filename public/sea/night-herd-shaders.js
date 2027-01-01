@@ -45,8 +45,10 @@ void main(){ vec4 g=texture2D(uDust,vRest.xy*.9+vRest.z*.3); if(uShow*1.25-(.55*
 // One feather, many times: it sits on the arm of the wing at aFeather.x and lies in row aFeather.y.
 export const WING_VERT = SUMS + `attribute vec4 aFeather; uniform float uOpen,uFlap,uSwell; varying vec3 vN,vP,vRest,vV; varying vec2 vQ; varying float vRow;
 void main(){ float s=aFeather.x,rowOf=aFeather.y,k=aFeather.z,side=aFeather.w,u=position.x,v=position.y; vQ=vec2(u,v); vRow=rowOf;
- float a=mix(.95,.16,uOpen)+.46*sin(uFlap)*uOpen+.05,b=mix(-.3,-.10,uOpen)-.62*sin(uFlap-1.05)*uOpen,L=.92*mix(.30,1.,uOpen),ph=a+b*s,bb=abs(b)<.02?.02:b;
- vec3 at=vec3(.10+.17*sin(min(s,.62)/.62*1.75)-.30*sq(max(0.,s-.45)),.055+(cos(a)-cos(a+bb*s))/bb*L,(.05+(sin(a+bb*s)-sin(a))/bb*L)); at.x=mix(.12-.5*s,at.x,uOpen);
+ float a=mix(.95,.16,uOpen)+.46*sin(uFlap)*uOpen+.05,b=mix(-.3,-.10,uOpen)-.62*sin(uFlap-1.05)*uOpen,L=.92*mix(.30,1.,uOpen),ph=a+b*s;
+ // the arc of the wing; nearly straight it is worked out as a series, so that nothing leaps where the bend changes its side
+ vec2 arc=abs(b)<.02?vec2(s*sin(a)+b*s*s*cos(a)*.5,s*cos(a)-b*s*s*sin(a)*.5):vec2((cos(a)-cos(ph))/b,(sin(ph)-sin(a))/b);
+ vec3 at=vec3(.10+.17*sin(min(s,.62)/.62*1.75)-.30*sq(max(0.,s-.45)),.055+arc.x*L,.05+arc.y*L); at.x=mix(.12-.5*s,at.x,uOpen);
  vec3 out1=vec3(0.,sin(ph),cos(ph)),up=vec3(0.,cos(ph),-sin(ph)),x=vec3(1.,0.,0.);
  float fan=(mix(-.02,1.42,ss(.34,1.04,s))+.03*(k-.5))*mix(.1,1.,uOpen),len=mix(mix(.34,.66,ss(.30,.78,s)),.50,ss(.86,1.,s))*mix(.5,1.,ss(0.,.18,s)); float wide=mix(.062,.040,ss(.45,.95,s));
  if(rowOf>.5){len*=.50;wide*=.92;} if(rowOf>1.5){len*=.60;} if(rowOf>2.5){len*=.62;wide*=.9;} len*=.96+.08*k;

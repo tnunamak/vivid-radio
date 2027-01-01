@@ -54,7 +54,7 @@ export function create({THREE, renderer, quality, random, width, height}) {
   const runAge = [9, 9, 9]
   return {scene, eye,
     step({dt, age, music: m}) {
-      if (m.release > .05 && wasRelease <= .05) { since = 0; home = 0; strokeAge = 9; strokeWait = 0 } wasRelease = m.release
+      if (since < 0 && m.release > .05 && wasRelease <= .05) { since = 0; home = 0; strokeAge = 9; strokeWait = 0 } wasRelease = m.release
       if (since >= 0) { since += dt; if (since > 4) { const back = 1 - ease(.02, .8, m.after); home += Math.max(0, Math.min(back - home, dt / 4.5)); if (home > .995 && m.after < .01) since = -1 } }
       const out = since < 0 ? 0 : 1 - soft(0, 1, home), way = since < 0 ? 0 : sat((since + .1) / 2.9) * out, fall = soft(0, 1, way), alive = since < 0 ? 0 : ease(.05, 1.5, since) * (1 - ease(.15, .85, home)), pour = since < 0 ? 0 : soft(.15, 2.9, since) * (1 - soft(0, .9, home))
 
@@ -74,7 +74,7 @@ export function create({THREE, renderer, quality, random, width, height}) {
       slow += ((m.level ?? 0) - slow) * Math.min(1, dt * .8); wave += dt; if (strokeAge < dt * .5) wave = 0
       glow = mix(1, .44 + .26 * slow + .08 * stroke, alive)
       u.uTime.value = age; u.uAlive.value = alive; u.uPour.value = pour; u.uGlow.value = glow; u.uCrown.value = profile.crown; u.uDusk.value = .85 + .5 * slow + .25 * m.gather
-      u.uHeart.value = heartAge * .55; u.uHeartGlow.value = .8 * ease(0, .5, heartAge) * (1 - ease(1.2, 2.3, heartAge)) * (since < 0 ? 1 : 0); u.uRing.value = .05 + strokeAge * .30; u.uRingGlow.value = ease(.1, .6, strokeAge) * (1 - ease(1.8, 3.2, strokeAge))
+      u.uHeart.value = heartAge * .55; u.uHeartGlow.value = .8 * ease(0, .5, heartAge) * (1 - ease(1.2, 2.3, heartAge)) * (1 - alive); u.uRing.value = .05 + strokeAge * .30; u.uRingGlow.value = ease(.1, .6, strokeAge) * (1 - ease(1.8, 3.2, strokeAge))
       u.uCall.value = 6 + wave * 20; u.uCallGlow.value = 1 - ease(3, 5, wave)
 
       // the eye: straight down out of her, until she hangs over us as a whole flower; then in one arc round to her side. The rosette keeps its place in the picture all the while
