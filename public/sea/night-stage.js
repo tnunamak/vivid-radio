@@ -25,6 +25,16 @@ export const WORLDS = [
   {name: "ferro", load: () => import("./night-ferro.js"), tint: [1, .58, .62], heart: [0, -.06], light: music => ({r: 1.12, g: .72, b: .62, power: .75 * (music.after ?? 0)})}, // black water that stands up into a flower of spires
   {name: "frost", load: () => import("./night-frost.js"), tint: [.52, .90, .86], heart: [0, .20], light: music => ({r: .62, g: 1.10, b: .86, power: .75 * (music.after ?? 0)})}, // somebody made of light, under the ice of a lake
   {name: "fire", load: () => import("./night-fire.js"), tint: [.78, .62, 1], heart: [-.10, .36], light: music => ({r: 1.22, g: .62, b: .34, power: .80 * (music.after ?? 0)})}, // a snow mountain over a black lake, that wakes
+  {name: "hourglass", load: () => import("./night-hourglass.js"), tint: [1, .74, .52], heart: [0, .22], light: music => ({r: 1.20, g: .80, b: .46, power: .80 * (music.after ?? 0)})}, // a desert under a thread of gold, and the sky is glass
+  {name: "carousel", load: () => import("./night-carousel.js"), tint: [1, .70, .60], heart: [-.02, .10], light: music => ({r: 1.15, g: .76, b: .52, power: .70 * (music.after ?? 0)})}, // a carousel whose animals gallop up and become stars
+  {name: "train", load: () => import("./night-train.js"), tint: [1, .62, .74], heart: [-.12, .08], light: music => ({r: 1.12, g: .78, b: .54, power: .70 * (music.after ?? 0)})}, // a night train that climbs into a sky full of trains
+  {name: "procession", load: () => import("./night-procession.js"), tint: [.74, .66, 1], heart: [0, .20], light: music => ({r: .86, g: .80, b: 1.15, power: .65 * (music.after ?? 0)})}, // a line of lanterns between the feet of giants, who bow to it
+  {name: "mirage", load: () => import("./night-mirage.js"), tint: [1, .80, .74], heart: [0, .05], light: music => ({r: 1.12, g: .84, b: .66, power: .75 * (music.after ?? 0)})}, // a pale desert, and a city that hangs head down over it
+  {name: "books", load: () => import("./night-books.js"), tint: [1, .70, .46], heart: [0, .10], light: music => ({r: 1.22, g: .78, b: .42, power: .80 * (music.after ?? 0)})}, // a canyon of shelves whose books fly up into a golden sky
+  {name: "orrery", load: () => import("./night-orrery.js"), tint: [1, .78, .46], heart: [-.20, .12], light: music => ({r: 1.20, g: .84, b: .48, power: .80 * (music.after ?? 0)})}, // a small observatory, and the sky is a brass machine
+  {name: "carpet", load: () => import("./night-carpet.js"), tint: [1, .58, .66], heart: [.10, .14], light: music => ({r: 1.15, g: .74, b: .62, power: .75 * (music.after ?? 0)})}, // a carpet that unrolls, and its pattern gets up as a garden
+  {name: "kite", load: () => import("./night-kite.js"), tint: [1, .74, .50], heart: [-.30, .06], light: music => ({r: 1.22, g: .70, b: .40, power: .80 * (music.after ?? 0)})}, // a child, a line into a glowing cloud, and the dragon that comes out of it
+  {name: "moonswing", load: () => import("./night-moonswing.js"), tint: [.80, .84, 1], heart: [-.04, .24], light: music => ({r: .92, g: .96, b: 1.12, power: .70 * (music.after ?? 0)})}, // a swing that hangs from the moon
 ]
 export const ON = true // false: no other world at all, and nothing of this part is made
 export const EVERY = 2 // one song in so many has one
@@ -33,6 +43,7 @@ export const TEST = {at: null, name: null}
 
 export const FAR = 124, WAY = 30, BEFORE = 10.5, REST = 12, MOST = 25, HOME = 84, BACK = 11, PREPARE = 24 // metres to the opening; seconds of the way there, inside before the release, and after it at least and at most; metres and seconds of the way back; seconds to make a world ready
 const LIVE = .7 // of the picture's size, while it is seen through the opening: inside it is whole
+const EARLY = 3 // seconds before its time from when on a free line to it is looked for; where free lines are rare the first one is taken, and the way there is so much longer
 const ASK = 25, LOSE = 17 // seconds before the moment: from when to when this asks to be the picture of it (water.arc)
 const SMALL = 6.5, RADIUS = 10.5, NEAR = 21 // metres: how large it is far off and close by, and from where it fills the picture
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), mix = (a, b, k) => a + (b - a) * k, smooth = (a, b, x) => { const k = clamp((x - a) / (b - a)); return k * k * (3 - 2 * k) }
@@ -50,7 +61,7 @@ export function create(ctx) {
   const phase = Math.floor(random() * EVERY), turn = Math.floor(random() * 997), way = reduced ? WAY + 6 : WAY
   const night = water.night = {state: "away", name: null, at: null, k: 0, guest: null, bare: false /* for a measurement: the plain sea at this moment */, paid: 0, spared: 0 /* and the pixels of this picture drawn for the opening alone, and those of the sea left out behind it */}
   const at = V(), along = V(0, 0, -1), a = V(), b = V(), c = V(), up = V(0, 1, 0), q = new THREE.Quaternion(), q2 = new THREE.Quaternion(), m4 = new THREE.Matrix4()
-  let songs = -1, cues = null, owed = false, cue = null, guest = null, count = 0, age = 0, hold = 0, show = 0, covered = false, all = 0, t = 0, gain = 1, radius = RADIUS, lent = null, scout = null, peak = 0, loud = 0, bend = null, scene = null, lead = null, busy = false, near = 0, parting = -1, told = null, over = 0, speed = 0, apartBy = 0, waking = false, veil = 0, won = false, slow = false, row = null, darkness = 0, room = -1, tries = 0
+  let songs = -1, cues = null, owed = false, cue = null, guest = null, count = 0, age = 0, hold = 0, show = 0, covered = false, all = 0, t = 0, gain = 1, radius = RADIUS, lent = null, scout = null, peak = 0, loud = 0, bend = null, scene = null, lead = null, busy = false, near = 0, parting = -1, told = null, over = 0, speed = 0, apartBy = 0, waking = false, veil = 0, won = false, slow = false, row = null, darkness = 0, room = -1, tries = 0, rare = false
   const stood = V() // where the lens of the last picture was. At the beginning of a step the camera stands where the sea's director wants it
   const u_ = water.uniforms, gaze = V(0, 0, -1), berth = V(), say = state => { if (state !== "approach" && state !== "inside" && water.arc?.winner?.name === night.name) water.arc.claim(night.name, 0) /* it closes before its time: the moment is the sea's again */; night.state = state; age = 0; parting = -1; over = 0 }
   const set0 = water.setMedium; const setMedium = water.setMedium = (...w) => { told = typeof w[0] === "number" ? w : null; return set0.apply(water, w) } // what the song asks for, before this part turns it
@@ -163,12 +174,12 @@ export function create(ctx) {
     const P = lead.position, due = cue ? cue.t - BEFORE - t : TEST.at !== null ? TEST.at + way - t : -1
     if (night.state === "away") {
       hole.sheet.visible = hole.plug.visible = false
-      if (night.at !== null && t > night.at - .6) {
-        if (!scout) camera.getWorldDirection(gaze); scout ??= {it: search(FAR + 14, P.clone(), gaze.clone()), best: null}
+      if (night.at !== null && t > night.at - EARLY) {
+        if (!scout) camera.getWorldDirection(gaze); scout ??= {it: search(FAR + 14, P.clone(), gaze.clone(), rare ? 2.7 : 1.25 /* nothing free ahead: also beside, above and behind */), best: null}
         const r = scout.it.next(); if (r.value) scout.best = r.value
-        const late = t - night.at; if (t >= night.at && r.done && scout.best.clear && guest?.ready && free()) { count++; owed = false; open(frame) }
-        else if (r.done) scout = null // the lead has swum on: look again from where she is
-        if (night.state === "away" && late > 9) { forget(); if (TEST.at !== null) count++ } // something else has this moment: the next song may have one
+        const late = t - night.at; const fits = r.done && scout.best.clear && guest?.ready && free(); if (fits && (t >= night.at || rare && TEST.at === null)) { count++; owed = rare = false; open(frame) }
+        else if (r.done) { rare ||= !scout.best.clear; scout = null } // the lead has swum on: look again from where she is
+        if (night.state === "away" && late > 9) { rare = false; forget(); if (TEST.at !== null) count++ } // something else has this moment: the next song may have one
       }
       lens(dt, lead); stood.copy(camera.position); return
     }
@@ -186,7 +197,7 @@ export function create(ctx) {
     } else if (night.state === "approach") {
       // There in time: the further behind, the quicker, within what she can swim.
       a.subVectors(at, P); const far = a.length(); a.divideScalar(far); along.lerp(a, dt * 2).normalize()
-      const left = Math.max(1, due), togo = Math.max(0, stood.distanceTo(at) - NEAR); if (togo / left > 7.6) over += dt * Math.min(1.5, togo / left / 7.6 - .5) // whatever held her up, it opens wider by itself, and she is there in time
+      const left = Math.max(1, due), togo = Math.max(0, stood.distanceTo(at) - NEAR); if (togo / left > 7.6) over += dt * clamp(Math.log(1 / Math.max(.02, look.full)) / .3 / left, 0, 1.5) // whatever held her up, it opens wider by itself, and she is there in time, not before
       const v = clamp((stood.distanceTo(at) - NEAR) / left, 2, 7.6), real = lead.velocity.dot(along); gain = clamp(gain + (v - real) * dt * .12, .7, 2.2)
       const ask = (clamp(v * gain, .8, 8) + .8) / .9; if (water.match === lent.mine) water.match.aim = {x: P.x + along.x * ask, y: P.y + along.y * ask, z: P.z + along.z * ask, way: {x: along.x, y: along.y, z: along.z}}
     } else if (night.state === "inside") {
