@@ -69,7 +69,7 @@ varying vec3 vAt;
 void main() { vAt = position; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.); }
 `
 export const GROUND_FRAG = AIR + SHADOW + `
-uniform float uPhase, uHaze, uStill;
+uniform float uPhase, uHaze, uStill, uHem, uWave;
 varying vec3 vAt;
 void main() {
   vec3 to = vAt - cameraPosition;
@@ -81,11 +81,12 @@ void main() {
   float q = p.y * 6.3 + p.x * 1.4 + 3.1 * bend, q2 = p.y * 4.1 - p.x * 1.1 + 4. * sin(p.x * .31 + p.y * .07), fine = 1. - smoothstep(.4, 2., fwidth(q));
   float patches = smoothstep(-.5, 1., sin(p.x * .17 + 1.3 * sin(p.y * .11)) + .6 * sin(p.y * .23 + p.x * .09));
   float slope = (cos(q) + .7 * cos(q2) + .3 * cos(q * 2. + q2)) * fine * (.12 + .88 * patches);
-  vec3 n = normalize(vec3(-.003 * slope, 1., -.006 * slope));
+  vec3 n = normalize(vec3(-.002 * slope, 1., -.0042 * slope));
   float face = max(dot(n, -v), .02), sheen = .02 + .62 * pow(1. - face, 5.);
   vec3 back = reflect(v, n); back.y = abs(back.y);
-  float dark = shadow(vAt);
-  vec3 c = vec3(.74, .66, .68) * (vec3(.085, .048, .165) + GOLD * .17 * max(dot(n, LIGHT) + .9 * slope * .05, 0.) * (1. - dark));
+  float dark = shadow(vAt), edge = length(p - AWAY * uHem * .10) / uHem;
+  dark = max(dark, uWave * (1. - smoothstep(.92, 1.42, edge))); // the wave presses its shade on the ground before it
+  vec3 c = mix(vec3(.74, .62, .66), vec3(.86, .70, .62), patches) * (vec3(.088, .050, .150) + GOLD * .17 * max(dot(n, LIGHT) + .032 * slope, 0.) * (1. - dark));
   c = mix(c, haze(normalize(back)) * (1. - .55 * dark), sheen);
   // The sun's own path on the thin wet salt.
   float path = pow(max(dot(normalize(back), SUN), 0.), 420.);
