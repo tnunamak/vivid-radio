@@ -69,8 +69,21 @@ export function create(ctx) {
       stairs.part.build(frame.t < .1 && water.stage?.id === stairs.id); const pulse = water.heart?.pulse ?? music.hitKick ?? 0
       for (const w of things) w.far = w.at.distanceTo(eye)
       // the fourth dimension turns slowly always, and lets go on a release
-      spin += ((.35 + .9 * (music.level ?? 0) + 2.2 * (music.release ?? 0)) - spin) * Math.min(1, dt * .8)
-      rooms.part.turnBy(dt * (water.pulse?.rate ?? 1) / 46 * spin * (.6 + .8 * life)); rooms.part.own.uWake.value = life; rooms.part.own.uPulse.value = pulse
+      const safe = (x, d = 0) => Number.isFinite(x) ? x : d, unit = x => Math.max(0, Math.min(1, safe(x))), h = rooms.rhythm ??= {raw: 0, last: frame.t, raised: false, waiting: false, plan: null, kicked: false}, slice = Math.max(0, safe(dt)), wake = unit(life)
+      spin += ((.35 + .9 * unit(music.level) + 2.2 * unit(music.release)) - spin) * Math.min(1, slice * .8)
+      let d = slice * Math.max(0, safe(water.pulse?.rate, 1)) / 46 * spin * (.6 + .8 * wake)
+      const eased = p => p * (.3 + .7 * p * (3 - 2 * p)), visible = r => Math.floor(r) + eased(r - Math.floor(r)), raw = e => { const q = Math.floor(e), f = e - q; if (f < 1e-12) return q; let a = 0, b = 1; for (let i = 0; i < 24; i++) { const m = (a + b) / 2; if (eased(m) < f) a = m; else b = m } return q + (a + b) / 2 }
+      const at = visible(h.raw), near = !rooms.id || !(frame.lead?.position?.distanceTo(rooms.at) > rooms.part.size + 10) || !(camera.position.distanceTo(rooms.at) > rooms.part.size + 10), sounding = !!music.beat && unit(music.hitKick) > 0, kick = sounding && !h.kicked, rise = Number.isFinite(music.release) ? music.release > (h.raised ? .02 : .05) : h.raised
+      h.kicked = sounding; if (kick) h.last = frame.t; if (rise && !h.raised && !ctx.reduced) h.waiting = true; h.raised = rise
+      // The walls keep their old pace beside the swimmer. Only an outside beat can throw the house over.
+      if (near || ctx.reduced) { if (h.plan?.release && !ctx.reduced) h.waiting = true; if (ctx.reduced) h.waiting = false; h.plan = null }
+      else {
+        if (h.waiting) { h.plan = {from: at, to: Math.floor(at + 1e-9) + 1, age: 0, span: .8, release: true}; h.waiting = false }
+        else if (kick && !h.plan?.release) h.plan = {from: at, to: Math.max(at, h.plan?.to ?? at) + (2 + 2 * unit(music.hitKick)) / 90, age: 0, span: .25}
+        if (h.plan) { const p = h.plan, x = Math.min(1, (p.age += slice) / p.span), target = p.from + (p.to - p.from) * x * x * (3 - 2 * x); d = Math.max(0, raw(target) - h.raw); if (x === 1) h.plan = null }
+        else if (frame.t - h.last < 3) d = 0
+      }
+      rooms.part.turnBy(d); h.raw += d; rooms.part.own.uWake.value = wake; rooms.part.own.uPulse.value = safe(pulse)
       if (stairs.far > 72 && stairs.far < SEEN) { stairs.turn.rotateTowards(lean(stairs, eye), dt * .05); stairs.part.place(stairs.at.x, stairs.at.y, stairs.at.z, stairs.turn) }
       stairs.part.step({camera: eye, dt, beat: music.beat, life, pulse}); if (climb) stairs.part.own.uClimb.value = climb(frame)
     },

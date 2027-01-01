@@ -52,3 +52,10 @@ test("until somebody touches it the sea shows how, and a viewer who wants less m
   const p = phone(); p.run(3); p.hand.invite(); let wide = 0; p.run(4, () => { wide = Math.max(wide, Math.abs(p.light().x)) }); assert.ok(p.glow() > .5 && wide > .3, "a light wanders"); assert.ok(!p.hand.taken); p.run(4); assert.equal(p.hand.inviting, false)
   const q = phone({reduced: true}); q.run(3); const at = q.frame.lead.forward.clone(); q.send("pointerdown", 400, 300); q.run(1 / 60); assert.ok(q.glow() > .9); assert.ok(q.frame.lead.forward.angleTo(at) < .01); assert.ok(!q.answers.object.geometry.attributes.aLook.array.some((v, i) => i > 2 && i % 3 === 2 && v > 0), "no rings, no sparks"); q.send("pointermove", 300, 300); q.run(.1); assert.ok(!q.hand.follows)
 })
+
+test("water that nobody touches costs no drawing, and one that waits for its shader keeps its place in the line", () => {
+  const p = phone(), mesh = p.answers.object; p.run(1); assert.equal(mesh.visible, false, "asleep")
+  p.send("pointerdown", 224, 400); p.run(1 / 60); assert.equal(mesh.visible, true, "in the picture of the touch itself")
+  p.send("pointerup", 224, 400); p.run(1); assert.equal(mesh.visible, true, "the rings run out"); p.run(6); assert.equal(mesh.visible, false, "asleep again")
+  mesh.layers.mask = 0; p.run(1 / 60); assert.equal(mesh.visible, true, "sea.js holds it back and makes first what is in sight")
+})
