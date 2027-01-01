@@ -1,10 +1,14 @@
 // THE SONG BUILDS ITS OWN PLACE. Behind the one we follow, the music leaves a building that did not exist before it.
-//   a beat        lays an arch, or in the quiet only steps in open air
+//   a beat        lays an arch, or in the quiet only steps in open air. It waits folded until we have left it behind
+//   a kick        throws ONE waiting arch open, in stone, as tall and as thick as that kick was hard: the skyline is the song, hit by hit
+//   a snare       fills one bay between two open arches: vault, glass, spires
 //   a phrase      closes a hall with a great arch and raises a pair of towers
 //   low notes     thicken the stone and hang roots under it.   high notes  open windows and hang lamps.   a voice  makes it flower
 //   the character of the song decides the order of architecture: nave, shell, organ or canopy (ORDERS)
 // Young, it is thread and light. As we leave it, it sets into stone, and it goes on breathing with every beat.
-// At a great release the arches unroll. The halls were folded wings: the whole building takes flight as one.
+// As the song gathers, nothing opens; on its release every waiting arch does, one after another.
+// Once in a song the arches unroll before a great release. The halls were folded wings: they are held high, and on the release
+// they strike down and the whole building takes flight as one. It gathers where the lens looks, far enough off to be seen whole. After that each stroke waits for a kick.
 //
 // Everything about an arch is one row of numbers. They are made once when its beat lands, live in a ring of N, and are bent into
 // form on the card (song-form.js). Published: water.song = {x, y, z, radius, ready 0..1, from: a good place for the lens, flying 0..1}.
@@ -13,6 +17,9 @@ import {createForms, N, ROWS} from "./song-form.js"
 import {detailScale, level} from "./life-sight.js"
 const {sin, cos, min, max, abs, PI, floor, exp, sqrt, atan2, pow} = Math, hypot = (a, b, c = 0) => sqrt(a * a + b * b + c * c)
 const clamp = (x, a = 0, b = 1) => min(b, max(a, x)), ss = (a, b, x) => { x = clamp((x - a) / (b - a)); return x * x * (3 - 2 * x) }, mix = (a, b, k) => a + (b - a) * k
+const HARD = 1.32, SOFT = .6, LEAD = 5, UNROLL = 4.2, REST = 2.1 // size of an arch by its hit | seconds the flight is ready before its moment, in which the wings unroll, and between two strokes
+// An arch thrown open: most of the way in a seventh of a second, a little too far, at rest after half a second.
+const thrown = x => x <= 0 ? 0 : 1 - exp(-10 * x) * (cos(11 * x) + .9 * sin(11 * x))
 const rnd = (i, k) => { const x = sin(i * 127.1 + k * 311.7) * 43758.5453; return x - floor(x) }
 
 // lift, land = the angles of the arch at crown and foot. reach = its length. high = where the path runs below the crown (share of the height)
@@ -23,15 +30,32 @@ const ORDERS = {
   canopy: {lift: -.10, land: 1.02, reach: 23, high: .75, roll: 0, bulge: -.12, paint: 3, spires: "out", gap: 2.4},     // airy: broad wings one behind another
 }
 
+// The flight's own great moment: the last one that no fall takes, with time before it for the building to stand again and after it to fly off.
+// falls = seconds of the falls to come, open = before this there is no building, plane = when the sea is crossed. None free: undefined.
+export const AWAY = {before: 24, far: 34, after: 28}
+export function ownMoment(cues, {falls, open, plane = null}) {
+  const free = before => cues.filter(c => c.t >= open && falls.every(d => c.t <= d - before || c.t >= d + AWAY.after) && (plane === null || plane <= c.t - 13 || plane >= c.t + 24)).pop()
+  return free(AWAY.far) ?? free(AWAY.before)
+}
+
 export function create(ctx) {
-  const {water, quality, seed} = ctx, phone = quality.name === "phone", data = new Float32Array(N * ROWS * 4), score = new THREE.DataTexture(data, N, ROWS, THREE.RGBAFormat, THREE.FloatType)
+  const {water, quality, seed, reduced} = ctx, phone = quality.name === "phone", data = new Float32Array(N * ROWS * 4), score = new THREE.DataTexture(data, N, ROWS, THREE.RGBAFormat, THREE.FloatType)
   // A whole arch changes on each step. Write its six texels straight into the score.
   const put = (i, x, y, z, w) => { data[i] = x; data[i + 1] = y; data[i + 2] = z; data[i + 3] = w }
   score.minFilter = score.magFilter = THREE.NearestFilter; score.needsUpdate = true
   const forms = createForms(ctx, score), arches = [], at = new THREE.Vector3(), lens = new THREE.Frustum(), sight = new THREE.Matrix4(), ball = new THREE.Sphere(new THREE.Vector3(), 30)
-  let laid = 0, travel = 0, since = 0, last = null, before = null, phrase = {n: 0, id: 0, scale: 1, beats: 0, tint: 0}, order = null, fixed = false, roll = 0, silent = 0, beats = [], gaps = [], flight = null, lastFlight = -99, began = 0, releasing = false, opened = 0, give = 13, soft = .1, hold = 0, shown = -1, leaps = 0, planned = water.cues
+  let laid = 0, travel = 0, since = 0, last = null, before = null, phrase = {n: 0, id: 0, scale: 1, beats: 0, tint: 0}, order = null, fixed = false, roll = 0, silent = 0, beats = [], gaps = [], flight = null, lastFlight = -99, began = 0, releasing = false, opened = 0, give = 13, soft = .1, hold = 0, shown = -1, leaps = 0, planned = water.cues, sinceKick = 9, sinceSnare = 9, snareWas = 0, tense = false
+  const calmly = reduced ? 2.4 : 1, hits = [], eye = new THREE.Vector3(), turned = new THREE.Quaternion()
   const ear = {level: .4, low: .3, air: .2, pres: .2, kick: .3, hush: 0, intimacy: .4, harmonic: .5, airy: .5, spark: .3}, slow = {...ear}
-  let takeoff
+  let takeoff, flown = false, landed = -99, fallAt = null
+  // What dive.js means to do: its next fall, and a second one on the greatest other moment a minute away. Unknown yet, the largest moment is taken to be a fall.
+  const largest = cues => cues.reduce((a, c) => c.size > a.size ? c : a), falls = cues => { const big = water.dive?.next ?? null; if (big === null) return [largest(cues).t]
+    const other = cues.filter(c => c.size > .8 && abs(c.t - big) > 60).sort((a, b) => b.size - a.size)[0]; return other ? [big, other.t] : [big] }
+  // again = its moment was lost to a room, a temple or a building too small: it takes the next
+  function book(cues, t, again = false) {
+    const open = max(again ? t + LEAD + 1 : began + 40, landed + AWAY.after), plane = water.plane?.at ?? null, rest = max(t + (again ? 15 : 45), landed + AWAY.after)
+    return ownMoment(cues, {falls: falls(cues), open, plane}) ?? {get t() { let x = max(largest(cues).t + 22, rest); if (water.dive?.next != null) for (const d of falls(cues).sort((a, b) => a - b)) if (x > d - AWAY.before && x < d + AWAY.after) x = d + AWAY.after; return x }}
+  }
   const pub = water.song = {get next() { return takeoff?.t }, x: 0, y: 0, z: 0, radius: 30, ready: 0, flying: 0, from: {x: 0, y: 0, z: 0}, seen: false, arches, pose}
 
   const reachOf = (o, x) => { const k = o.land - o.lift; return {h: x * (cos(o.lift) - cos(o.land)) / k, w: x * (sin(o.land) - sin(o.lift)) / k} }
@@ -47,10 +71,10 @@ export function create(ctx) {
     if (!fixed && t - began > 6) { fixed = true; const o = choose(); if (o !== order) { order = o; roll = 0 } } else if (!order) order = choose()
     const O = ORDERS[order], e = clamp(ear.level * 1.15 - ear.hush * .55 - ear.intimacy * .22), strong = beat ? clamp(m.kick * .6 + m.hitKick * .5) : 0, h = rnd(id, seed)
     // a hall opens low behind its great arch and rises. In the organ every arch is as tall as its own beat
-    const first = phrase.n === 0, swell = order === "shell" ? .40 + 1.05 * ss(-1, 11, phrase.n) : first ? 1.12 : mix(.74, 1, ss(0, 5, phrase.n)), size = O.reach * phrase.scale * swell * mix(.62, 1.05, e) * (order === "organ" ? mix(.62, 1.42, clamp(strong * .7 + (id % 2) * .35 * e)) : 1)
+    const first = phrase.n === 0, swell = order === "shell" ? .40 + 1.05 * ss(-1, 11, phrase.n) : first ? 1.12 : mix(.74, 1, ss(0, 5, phrase.n)), size = O.reach * phrase.scale * swell * mix(.62, 1.05, e) * HARD
     let lift = O.lift + (rnd(phrase.id, 3) - .5) * .16, land = O.land + (rnd(phrase.id, 4) - .5) * .18; if (order === "shell") { roll += O.roll * (phrase.id % 2 ? -1 : 1) * mix(.4, 1, e); land -= (1 - e) * .9 }
     const hall = reachOf({lift, land}, size), a = {i, id, x: p.x, y: p.y, z: p.z, px: p.x, py: p.y, pz: p.z, c, s, lift, land, lift1: lift, land1: land, roll0: roll, roll, crown0: hall.h * O.high, crown: 0, R0: size, L0: size, R: 0, L: 0, arc: travel, birth: t, order, paint: O.paint + phrase.tint,
-      low: ear.low, high: clamp(ear.air * 1.2 + ear.spark * .4), voice: ear.pres, e, strong, h, link: 0, set: 0, grow: 0, glow: 0, items: [], wild: O.bulge, gone: 0, away: false}
+      low: ear.low, high: clamp(ear.air * 1.2 + ear.spark * .4), voice: ear.pres, e, strong, h, hit: 0, open: null, soft: false, filled: null, stone: 0, stair: 0, link: 0, set: 0, grow: 0, glow: 0, items: [], wild: O.bulge, gone: 0, away: false}
     // Keep clear of every solid: the arch reaches out only as far as there is room. Where it meets its own past, only the stair goes on.
     const clear = water.clear; a.crown = a.crown0
     let crossing = false; for (const b of arches) if (travel - b.arc > 34 && hypot(b.x - a.x, (b.y - a.y) * .8, b.z - a.z) < 15) crossing = true
@@ -60,16 +84,33 @@ export function create(ctx) {
     const free = min(a.R0, a.L0) / size, span = last ? hypot(a.x - last.x, a.y - last.y, a.z - last.z) : 99
     a.bare = crossing || !!flight && t - flight.t < 15 || max(a.R0, a.L0) < size * .3; if (a.bare) { a.R0 = a.L0 = 4.5; a.crown0 = a.crown = 3 } else a.crown0 = a.crown
     if (last) { last.link = span < 7.5 ? 1 : 0; last.mouth = first && order === "shell"; // a shell ends in an open mouth, and the next begins small inside it
-      dress(last, a) }
+      last.next = a }
     a.R = a.L = 0; a.crown = 0; a.R0 = max(a.R0, .01); a.L0 = max(a.L0, .01); a.free = free; a.great = first && order !== "shell" && e > .3 && !a.bare
     if (first && e > .3 && !a.bare && phrase.id) a.tower = clamp(.35 + .75 * e)
+    if (a.bare) { a.open = t; a.soft = true } // only steps: they wait for nothing
     phrase.n++; if (arches.length >= N - 2) arches.shift(); arches.push(a); before = last; last = a; since = 0
   }
 
-  // What hangs between this arch and the one after it. Decided once, from the moment they were laid.
+  // How hard this hit is beside the last sixteen: a machine's even drums stay in the middle.
+  function weigh(m) {
+    const x = m.kick * .6 + m.hitKick * .5; hits.push(x); if (hits.length > 16) hits.shift(); let mean = 0, wide = 0; for (const h of hits) mean += h / hits.length; for (const h of hits) wide += abs(h - mean) / hits.length
+    return clamp(.5 + (x - mean) / max(.16, wide * 3.2))
+  }
+  // A waiting arch opens: now, at its full size for a hit of this strength. soft = nobody struck it, it unfolds by itself.
+  function throwOpen(a, t, hit, soft = false) {
+    const k = mix(SOFT, HARD, hit) / HARD; a.open = t; a.hit = hit; a.soft = soft || !!reduced; a.strong = hit
+    a.R0 *= k; a.L0 *= k; a.crown0 *= k; if (max(a.R0, a.L0) > 2) for (const side of [1, -1]) if ((side > 0 ? a.R0 : a.L0) > 2) a.items.push(["rib", a.i, side, 0, 1, a.great || a.mouth ? 1.6 : hit * 1.2, 0, 0])
+  }
+  // How much of an arch stands in the picture, 0..6: points of it in the frame of the lens as it stood a step ago, beyond what gives way to the lens.
+  const inSight = (a, camera) => { const k = a.open === null ? 1 / HARD : 1, {px, py, pz, R, L, crown} = a, high = Math.tan(camera.fov * PI / 360); let n = 0
+    a.px = a.x; a.py = a.y; a.pz = a.z; a.R = a.R0 * k; a.L = a.L0 * k; a.crown = a.crown0 * k; turned.copy(camera.quaternion).invert()
+    for (const side of [1, -1]) if ((side > 0 ? a.R : a.L) > 2) for (const v of [.2, .55, .9]) { eye.copy(point(a, side, v, at)).sub(camera.position); const far = eye.length(); if (far < give * 1.2 || far > 110) continue; eye.applyQuaternion(turned); if (eye.z < 0 && abs(eye.y) < -eye.z * high && abs(eye.x) < -eye.z * high * camera.aspect) n++ }
+    Object.assign(a, {px, py, pz, R, L, crown}); return n }
+  const best = (fits, camera) => { let to = null, most = 0; for (const a of arches) if (fits(a)) { const n = inSight(a, camera); if (n > most) { most = n; to = a } } return to } // the oldest of those that show most
+
+  // What hangs between this arch and the one after it. Decided once, when both stand open.
   function dress(a, b) {
     const I = a.items, put = (...x) => I.push(x), O = ORDERS[a.order], closed = a.link && !a.mouth && !a.bare && !b.bare && a.e > .36, id = a.id, turn = abs(a.roll0 - b.roll0) < .4
-    if (!a.bare) for (const side of [1, -1]) { if ((side > 0 ? a.R0 : a.L0) > 2) put("rib", a.i, side, 0, 1, a.great || a.mouth ? 1.6 : a.strong * .4, 0, 0) }
     if (closed && turn) for (const side of [1, -1]) { if ((side > 0 ? min(a.R0, b.R0) : min(a.L0, b.L0)) < 5) continue
       const full = clamp(a.e * 1.25 - .25), r = rnd(id, side + 5)
       if (a.order === "shell" ? id % 5 > 1 || r < .3 : a.low + a.e > .72 || r < full) put("wall", a.i, side, 0, .36, 0, r, O.bulge)                                         // vault
@@ -87,60 +128,92 @@ export function create(ctx) {
   }
 
   // the middle of the flying one, go seconds after it leaves
-  const centre = (f, go, open) => { const run = 1.8 * go + .11 * go * go - f.body * .3, u = min(80, 15 * open + .2 * go * go); return {x: f.x + f.c * run - f.s * f.side * u * .5, y: f.y + u, z: f.z + f.s * run + f.c * f.side * u * .5} }
+  const leap = go => 9 * (1 - exp(-1.8 * go)) // the strike throws it up
+  const centre = (f, go, open) => { const run = 1.8 * go + .11 * go * go - f.body * .3, u = min(80, 15 * open + leap(go) + .2 * go * go); return {x: f.x + f.c * run - f.s * f.side * u * .5, y: f.y + u, z: f.z + f.s * run + f.c * f.side * u * .5} }
+  // Where it gathers: a clear place in the picture, [across, up] in half frames and metres from the lens, that nothing hides. It heads away and to one side.
+  const SPOTS = [[.08, .12, 112], [-.08, .12, 112], [0, .26, 122], [.15, -.24, 116], [-.15, -.24, 116], [0, 0, 100], [.2, .4, 112], [-.2, .4, 112]], spotAt = ([x, y, d], camera) => { const h = Math.tan(camera.fov * PI / 360) * d; return eye.set(x * h * camera.aspect, y * h, -d).applyQuaternion(camera.quaternion).add(camera.position) }
+  function place(f, camera, dt, go = 0) { // go = seconds since the strike
+    if (!go && f.age - f.asked > .5 || !f.spot) { f.asked = f.age; let most = -1e9, to = null; for (const spot of SPOTS) for (const side of [1, -1]) { const q = spotAt(spot, camera), e = camera.position, stage = water.stage; let score = (f.spot === spot && f.side === side ? 30 : 0) - SPOTS.indexOf(spot)
+        score += min(30, water.clear?.(q.x, q.y, q.z) ?? 30) * 2; for (const k of [.25, .45, .65, .85]) { const x = mix(e.x, q.x, k), y = mix(e.y, q.y, k), z = mix(e.z, q.z, k); score += min(6, water.clear?.(x, y, z) ?? 6) * 4; if (stage && stage.id !== "song" && stage.focus !== "lead") score -= 30 * ss(stage.radius * 1.3, stage.radius * .7, hypot(x - stage.x, y - stage.y, z - stage.z)) }
+        const way = heading(camera) + side * .95; score += min(30, water.clear?.(q.x + 30 * cos(way), q.y + 20, q.z + 30 * sin(way)) ?? 30) * .5; if (score > most) { most = score; to = {spot, side} } } Object.assign(f, to) }
+    const k = dt ? 1 - exp(-dt * 3 * (1 - ss(.3, 1.6, go))) : 1, want = heading(camera) + f.side * .95, now = atan2(f.s, f.c), turn = atan2(sin(want - now), cos(want - now)) * k; f.c = cos(now + turn); f.s = sin(now + turn)
+    const q = spotAt(f.spot, camera), o = centre(f, 0, 1); f.x += (q.x - o.x) * k; f.y += (q.y - o.y) * k; f.z += (q.z - o.z) * k
+  }
+  const heading = camera => { at.set(0, 0, -1).applyQuaternion(camera.quaternion); return atan2(at.z, at.x) }
+  // How high the wings are held at a time, 1 = raised, -1 = struck down. A stroke falls in half a second and is drawn up again slowly, then held.
+  const wings = (f, x) => { let k = 0; while (k < f.strokes.length - 1 && f.strokes[k] > x) k++; const d = f.strokes[k]; if (d === undefined || d > x) return 1.45 * ss(f.t + .6, f.ready, x) // drawn up for the moment, higher than ever after
+    const y = (x - d) / calmly, first = k === f.strokes.length - 1 && f.whole, top = first ? 1.45 : 1, low = first ? -1.3 : -.9; return mix(mix(top, low, ss(0, .5, y)), 1, ss(.65, REST - .1, y)) }
   const beatAt = x => { let g = 0; for (const b of beats) { const d = x - b.t; if (d > 0 && d < 1.6) g = max(g, min(1, d / .09) * exp(-d * 3.4) * b.k) } return g }
   // The upper median beat gap is under half a second exactly when a majority are that short.
   const fast = () => { let short = 0; for (const gap of gaps) if (gap < .5) short++; return short * 2 > gaps.length }
   function step(frame) {
     const {t, dt, music: m, lead} = frame, p = lead.position
     for (const k in ear) { ear[k] += (m[k] - ear[k]) * min(1, dt * 3); slow[k] += (m[k] - slow[k]) * min(1, dt / 5) }
-    if ((water.leap?.count ?? 0) !== leaps) { leaps = water.leap.count; arches.length = 0; last = before = flight = null; began = t; phrase = {n: 0, id: phrase.id + 1, scale: 1, beats: 0, tint: 0}; pub.seen = false; pub.x = pub.y = pub.z = 0 } // the dive took us elsewhere: the song builds on from there
+    if ((water.leap?.count ?? 0) !== leaps) { leaps = water.leap.count; landed = t; arches.length = 0; last = before = flight = null; began = t; phrase = {n: 0, id: phrase.id + 1, scale: 1, beats: 0, tint: 0}; pub.seen = false; pub.x = pub.y = pub.z = 0 } // the dive took us elsewhere: the song builds on from there
     travel += lead.velocity.length() * dt; since += dt
     if (m.beat) { if (beats.length && t - beats[0].t < 1.6) { gaps.push(t - beats[0].t); if (gaps.length > 24) gaps.shift() } beats.unshift({t, k: clamp(.45 + m.kick * .6)}); if (beats.length > 14) beats.pop(); phrase.beats++ }
-    silent = m.level < .03 ? silent + dt : 0; if (silent > 1.5 && laid) { fixed = false; order = null; gaps = []; began = t; phrase = {n: 0, id: phrase.id + 1, scale: 1, beats: 0, tint: 0} }
+    const still = silent > 1.5; silent = m.level < .03 ? silent + dt : 0; if (silent > 1.5 && laid) { fixed = false; order = null; gaps = []; began = t; if (!still) phrase = {n: 0, id: phrase.id + 1, scale: 1, beats: 0, tint: 0} }
+    sinceKick += dt; sinceSnare += dt; tense = m.gather > .3 && m.release < .05
     const up = m.release > .5 && !releasing; releasing = m.release > (releasing ? .25 : .5)
     if (phrase.beats >= (gaps.length > 4 && fast() ? 16 : 8) || up && phrase.n > 3) { const id = phrase.id + 1; phrase = {n: 0, id, beats: 0, scale: .74 + .56 * rnd(id, 7) + (up ? .22 : 0), tint: (k => (k < 0 ? -1 : 1) * clamp(.12 + abs(k), 0, .4))((ear.level - slow.level) * 1.6 + (id % 2 ? .2 : -.2) + (rnd(id, 9) - .5) * .3)} }
     pub.phrase = phrase.id // for whoever wants to begin something with a phrase
     if (up) opened = 1; opened *= exp(-dt * .5)
     const gone = last ? hypot(p.x - last.x, p.y - last.y, p.z - last.z) : 9
     const builds = !water.temple?.on && !water.match?.on // then the whole sea is the hall, and nothing is built in it
-    if (builds && (m.beat && gone > ORDERS[order ?? "nave"].gap * .8 || gone > 5.6)) lay(frame, m.beat); else if (m.beat && last) last.strong = max(last.strong, m.kick)
+    if (builds && (m.beat && gone > ORDERS[order ?? "nave"].gap * .8 || gone > 5.6)) lay(frame, m.beat)
+    // THE HITS. What is open is the song so far. Of the arches that wait, the oldest one in the picture takes the kick.
+    const waits = a => a.open === null && !a.away && travel - a.arc > 4, sharp = m.hitSnare > .35 && m.hitSnare > snareWas + .1; snareWas = m.hitSnare
+    if (m.beat) { const hit = weigh(m); if (!tense && sinceKick > .2) { const to = best(waits, frame.camera); if (to) { throwOpen(to, t, hit); sinceKick = 0 } } }
+    if (up) { let n = 0; for (let k = arches.length - 1; k >= 0; k--) if (arches[k].open === null && !arches[k].away) throwOpen(arches[k], t + .07 * n++, 1) } // all that waited, from us outward
+    if (sharp && !tense && sinceSnare > .24) { const to = best(a => a.filled === null && a.dressed && !a.bare && t - a.joined > .2, frame.camera); if (to) { to.filled = t; sinceSnare = 0 } }
+    for (const a of arches) { const behind = travel - a.arc
+      if (a.open === null && !a.away && !tense && behind > 42) throwOpen(a, t, a.e * .7, true) // no hit found it
+      if (!a.dressed && a.open !== null && a.next && a.next.open !== null && t >= a.open && t >= a.next.open) { a.dressed = true; a.joined = t; dress(a, a.next) } }
 
     // the greatest release: known if the plan of the song is known, else the first big one after the building has a body
     const cues = water.cues, bodied = laid > 24 && arches.length > 20
-    if (cues !== planned) { if (planned) { fixed = false; order = null; began = t; pub.seen = false; phrase = {n: 0, id: phrase.id + 1, scale: 1, beats: 0, tint: 0} } planned = cues; takeoff = undefined } // another song: its own order, its own flight
-    if (cues?.length && pub.next === undefined) { let main = cues[0]; for (const c of cues) if (c.size > main.size) main = c; const mine = cues.filter(c => c !== main && c.t > t + 40).pop(); takeoff = mine ?? {get t() { return max(main.t + 22, t + 45) }} } // the largest belongs to the dive
-    if (!flight && builds && bodied && last && t - lastFlight > 60 && (cues?.length ? t >= pub.next && t < pub.next + 6 : up && t - began > 34)) {
-      if (takeoff) takeoff = {t: takeoff.t} // the song can move a future release, never a flight under way
-      arches.pop(); const head = arches[arches.length - 1], tail = arches[0], look = frame.camera.position, C = last.c, S = last.s, side = (look.x - p.x) * -S + (look.z - p.z) * C > 0 ? -1 : 1, long = head.arc - tail.arc
-      flight = {t, to: head.id, side, c: C, s: S, x: head.x, y: head.y, z: head.z, arc: head.arc, long, body: clamp(long * .5, 46, 84), k: rnd(phrase.id, 13)}; lastFlight = t
-      let best = -1e9; const from = {...flight}; for (const way of [side, -side]) for (const turn of [0, .35, -.35, .7, -.7, 1.05, -1.05]) { // it takes the way where most room is
-        const c = C * cos(turn) - S * sin(turn), s = S * cos(turn) + C * sin(turn); let score = (way === side ? 4 : 0) - abs(turn) * 9, tight = 60
-        for (const go of [1, 4, 7, 11, 16, 22]) { const f = {...from, c, s, side: way}, q = centre(f, go, 1), d = min(60, water.clear?.(q.x, q.y, q.z) ?? 60); tight = min(tight, d); score += d * .4 } score += tight * 2; if (score > best) { best = score; flight.c = c; flight.s = s; flight.side = way } } last = before = null; phrase = {n: 0, id: phrase.id + 1, scale: 1, beats: 0, tint: 0} }
-    const F = flight ? t - flight.t : 0, open = flight ? ss(.4, 7.5, F) : 0; pub.flying = open; if (flight && F > 46) { for (let k = arches.length - 1; k >= 0; k--) if (arches[k].id <= flight.to) arches.splice(k, 1); flight = null }
+    if (cues !== planned) { if (planned) { fixed = false; order = null; began = t; pub.seen = false; phrase = {n: 0, id: phrase.id + 1, scale: 1, beats: 0, tint: 0} } planned = cues; takeoff = undefined; flown = false } // another song: its own order, its own flight
+    if (cues?.length && !flown && !flight) { const fall = water.dive?.next ?? null
+      if (pub.next === undefined) takeoff = book(cues, t); else if (fall !== fallAt && cues.includes(takeoff) && ownMoment([takeoff], {falls: falls(cues), open: landed + AWAY.after}) === undefined || fall !== fallAt && !cues.includes(takeoff)) takeoff = book(cues, t) // a fall was put off, or has been
+      else if (t > pub.next - LEAD * .55) takeoff = book(cues, t, true); fallAt = fall }
+    if (!flight && silent < .5 && builds && bodied && last && !water.portal?.lead && t - lastFlight > 60 && (cues?.length ? !flown && t >= pub.next - LEAD : up && t - began > 34)) {
+      const cue = cues?.find(c => c === takeoff && c.t > t + 1) ?? null; if (takeoff) takeoff = {t: takeoff.t} // the song can move a future release, never a flight under way
+      arches.pop(); for (const a of arches) if (a.open === null) throwOpen(a, t, a.e * .7, true); const head = arches[arches.length - 1], tail = arches[0], long = head.arc - tail.arc
+      flight = {t, high: max(t + LEAD * .6, pub.next ?? 0), ready: 0, cue, whole: true, strokes: [], to: head.id, side: 1, c: last.c, s: last.s, spot: null, asked: -9, age: 0, x: head.x, y: head.y, z: head.z, arc: head.arc, long, body: clamp(long * .5, 44, 62), k: rnd(phrase.id, 13)}; lastFlight = t; flown = true; flight.ready = flight.high - .5
+      place(flight, frame.camera, 0); last = before = null; phrase = {n: 0, id: phrase.id + 1, scale: 1, beats: 0, tint: 0} }
+    // The first stroke belongs to the release itself. Without one it waits, wings high, for a kick; so does every later stroke.
+    if (flight) { const f = flight, first = !f.strokes.length; if (first && f.cue) { f.high = f.cue.t; if (silent < .15 && abs(f.high - t) > 8) { f.cue = null; f.high = t } } // a pause moves the release; a seek takes it away
+      const since = t - (first ? f.high : f.strokes[0]), rest = first ? 0 : REST * calmly; if ((!first || silent < .15) && since >= rest && (m.beat || first && f.cue || since > rest + 2.4)) { f.strokes.unshift(t); if (f.strokes.length > 4) { f.strokes.pop(); f.whole = false } } }
+    const F = flight ? t - flight.t : 0, go = flight?.strokes.length ? t - (flight.went ??= t) : 0, unroll = flight ? min(UNROLL, flight.ready - flight.t) : 1, open = flight ? ss(.1, unroll, F) : 0;
+    if (flight && go < 1.6) { flight.age = F; place(flight, frame.camera, dt, go) } // it goes with the picture until the strike has been seen
+    pub.flying = open * (go ? .85 + .15 * ss(1, 4, go) : .85); // whole only when the strike has been seen
+    if (flight && F > 46) { for (let k = arches.length - 1; k >= 0; k--) if (arches[k].id <= flight.to) arches.splice(k, 1); flight = null }
 
     for (const a of arches) {
       const behind = travel - a.arc, age = t - a.birth, wave = beatAt(t - behind / 48) * (1 + .65 * (water.bold ?? 0)), D = a.i * 4
-      a.grow = a.away ? 0 /* out of a game's way: calm.js */ : ss(1, 13, behind) * ss(.05, 2.6, age); a.set = max(ss(13, 30, behind) * ss(3, 9, age), ss(14, 26, age)); a.glow = wave * .8 + (1 - a.set) * .25
+      const own = a.open === null ? -1 : t - a.open, filled = a.filled === null ? 0 : ss(0, .45, t - a.filled), late = a.dressed ? ss(5, 11, t - a.joined) : 0 // no snare: it fills by itself
+      const spread = a.bare ? ss(1, 13, behind) * ss(.05, 2.6, age) : own <= 0 ? 0 : a.soft ? ss(0, 2.6, own) : thrown(own)
+      a.grow = a.away ? 0 /* out of a game's way: calm.js */ : spread; a.stone = a.bare ? ss(14, 26, age) : own <= 0 ? 0 : a.soft ? ss(.3, 4, own) : ss(0, .42, own)
+      a.set = a.bare ? a.stone : max(filled, late) * a.stone; a.stair = a.bare ? a.grow : a.dressed ? ss(0, 1.2, t - a.joined) : 0; a.glow = wave * (.35 + .75 * a.hit) + (own > 0 && !a.soft && !a.bare ? .7 * a.hit * exp(-own * 2.6) : 0)
       const fly = flight && a.id <= flight.to ? open : 0, breath = (.010 + .012 * a.e) * wave + .012 * sin(t * .5 - behind * .03) + .05 * opened * ss(0, 20, behind) * (1 - fly)
       a.px = a.x; a.py = a.y; a.pz = a.z; let lift = a.lift1, land = a.land1, r = a.roll0
       let hc = a.c, hs = a.s, R0 = a.R0, L0 = a.L0; a.wing = 0
       if (fly) { // The ribs unroll from the crown, and the long building draws together into one body: head, two great wings, a tail.
-        const q = clamp((flight.arc - a.arc) / flight.long), k = fly * ss(0, 1, F / 4.5 - q * .8), s = q * 2.6, stroke = sin(F * 1.02 - s), beat1 = -.06 - .46 * stroke * k, go = max(0, F - 3), way = 1.8 * go + .11 * go * go, up1 = min(80, 15 * k + .2 * go * go), run = way - q * flight.body, K = k * k * (3 - 2 * k)
-        lift = mix(lift, beat1, k); land = mix(land, beat1 + .50 + .30 * cos(F * 1.02 - s), k); r = mix(r, 0, k)
-        const span = (5 + 40 * pow(max(0, sin(PI * pow(min(1, q / .60), .62))), 1.15) + 13 * exp(-(((q - .91) / .07) ** 2))) * (1 + .04 * sin(a.id * 2.4)); R0 = mix(R0, span, k); L0 = mix(L0, span, k)
+        const q = clamp((flight.arc - a.arc) / flight.long), k = fly * ss(0, 1, F / unroll * 1.8 - q * .8), s = q * .45, stroke = wings(flight, t - s), tip = wings(flight, t - s - .2), beat1 = -.06 - .46 * stroke * k, way = 1.8 * go + .11 * go * go, up1 = min(80, 15 * k + leap(go) + .2 * go * go), run = way - q * flight.body, K = k * k * (3 - 2 * k)
+        lift = mix(lift, beat1, k); land = mix(land, beat1 + .50 + .30 * clamp(stroke - tip, -1.2, 1), k); r = mix(r, 0, k)
+        const span = (5 + 31 * pow(max(0, sin(PI * pow(min(1, q / .60), .62))), 1.15) + 13 * exp(-(((q - .91) / .07) ** 2))) * (1 + .04 * sin(a.id * 2.4)); R0 = mix(R0, span, k); L0 = mix(L0, span, k)
         a.px = mix(a.px, flight.x + flight.c * run, K) - flight.s * flight.side * up1 * .5; a.pz = mix(a.pz, flight.z + flight.s * run, K) + flight.c * flight.side * up1 * .5; a.py = mix(a.py, flight.y + 2.5 * sin(q * 5 - F * .5), K) + up1 - 2.6 * stroke * k * (1 - q * .5)
-        const turn = atan2(a.c * flight.s - a.s * flight.c, a.c * flight.c + a.s * flight.s) * k, C = cos(turn), S = sin(turn); hc = a.c * C - a.s * S; hs = a.s * C + a.c * S; a.glow += .3 * k; a.gone = ss(34, 45, F); a.wing = k }
+        const turn = atan2(a.c * flight.s - a.s * flight.c, a.c * flight.c + a.s * flight.s) * k, C = cos(turn), S = sin(turn); hc = a.c * C - a.s * S; hs = a.s * C + a.c * S; a.glow += .3 * k; a.stone = max(a.stone, k); a.set = max(a.set, k); a.gone = ss(34, 45, F); a.wing = k }
       a.lift = lift; a.land = max(land + breath * 1.2, lift + .06); a.roll = r; const g = a.grow * (1 - a.gone); a.R = max(.01, R0 * g * (1 + breath)); a.L = max(.01, L0 * g * (1 + breath)); a.crown = a.crown0 * g * (1 - a.wing)
-      put(D, a.px, a.py, a.pz, a.birth); put(D + N * 4, hc, hs, a.roll, a.crown); put(D + N * 8, a.R, a.L, a.lift, a.land); put(D + N * 12, a.low, a.high, a.voice, a.e); put(D + N * 16, a.link, a.wing, a.h, a.paint); put(D + N * 20, a.grow, a.set * (1 - a.gone), a.glow, a.wing)
+      put(D, a.px, a.py, a.pz, a.birth); put(D + N * 4, hc, hs, a.roll, a.crown); put(D + N * 8, a.R, a.L, a.lift, a.land); put(D + N * 12, a.low, a.high, a.voice, a.e); put(D + N * 16, a.link, a.stone * (1 - a.gone), a.h, a.paint); put(D + N * 20, a.stair, a.set * (1 - a.gone), a.glow, a.wing)
     }
     // where to look back: the finished middle of it, and a place for the lens beside our own path
     const back = arches.length ? clamp((travel - arches[0].arc) * .5, 18, 62) : 0; let want = null; for (const a of arches) if (travel - a.arc < back) { want = a; break }
     if (want) { const k = min(1, dt * .8), y = want.py + want.crown * .4; if (!pub.ready && !pub.x) { pub.x = want.px; pub.y = y; pub.z = want.pz } pub.x += (want.px - pub.x) * k; pub.y += (y - pub.y) * k; pub.z += (want.pz - pub.z) * k; pub.from.x = p.x + (last?.s ?? 0) * -7; pub.from.y = p.y + 3; pub.from.z = p.z + (last?.c ?? 1) * 7 }
-    if (flight) { Object.assign(pub, centre(flight, max(0, F - 3), open)); pub.radius = 40 } else pub.radius = 30
+    if (flight) { Object.assign(pub, centre(flight, go, open)); pub.radius = 40 } else pub.radius = 30
     // Give way to the subject of the picture. Ours only when the director says so.
     const stage = water.stage, mine = !stage || stage.id === "song", other = stage && !mine && stage.focus !== "lead", u = forms.own, to = other ? stage.id : -1
-    give += ((mine ? 9 : other ? 34 : 13) - give) * min(1, dt * 1.1); soft += ((mine ? 0 : other ? .30 : .12) - soft) * min(1, dt); if (to !== shown) { hold -= dt * 1.5; if (hold <= 0) { hold = 0; shown = to } } else hold = min(1, hold + dt * 1.5)
+    give += ((mine ? 9 : other ? clamp(frame.camera.position.distanceTo(p), 13, 34) /* what stands beyond the one we follow hides nobody: uStage keeps the line to the subject free */ : 13) - give) * min(1, dt * 1.1); soft += ((mine ? 0 : other ? .30 : .12) - soft) * min(1, dt); if (to !== shown) { hold -= dt * 1.5; if (hold <= 0) { hold = 0; shown = to } } else hold = min(1, hold + dt * 1.5)
     if (other && shown === to) u.uStage.value.set(stage.x, stage.y, stage.z, stage.radius * 1.08); u.uStageOn.value = shown === -1 ? 0 : ss(0, 1, hold); u.uGive.value = give; u.uSoft.value = soft; u.uBack.value += ((mine ? 1.5 : 45) - u.uBack.value) * min(1, dt); u.uTrail.value.copy(p).addScaledVector(lead.forward, -4.5)
     const walls = arches.reduce((n, a) => n + (a.e > .3 && a.set > .6), 0); pub.ready = flight ? 1 - ss(20, 34, F) : ss(8, 20, walls); forms.own.uBeat.value = beatAt(t)
   }
@@ -160,7 +233,7 @@ export function create(ctx) {
         else if (name === "lamp") { if (far > 110) continue; w *= (1 - ss(85, 108, far)) * (1 - a.wing) }
         else if (name === "stair") w *= 1 - a.wing
         else if (name === "bloom") { if (a.set < .5 || far > cap * 2.6) continue; w *= 1 - ss(cap * 2, cap * 2.6, far); name = a.bloomLevel === 0 ? "bloom" : "bloomFar" }
-        if (name === "stair" && w < .02) continue; forms.put(name, x[1], x[2], x[3], x[4], x[5], x[6], x[7], w) }
+        if (w < .02) continue; forms.put(name, x[1], x[2], x[3], x[4], x[5], x[6], x[7], w) }
       if (a.wing > .05 && a.miss && k + 1 < arches.length && arches[k + 1].wing > .05) for (const [side, from, to] of a.miss) forms.put("wall", a.i, side, from, to, 3, a.h, .03, a.wing * fade) }
     forms.end()
   }

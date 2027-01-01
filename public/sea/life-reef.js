@@ -8,6 +8,11 @@ import {dreamMesh, dreams} from "./life-dream.js"
 // How each kind takes the lead: bold ones send one of them to look, mates swim along together, shy ones fold and hide, wary ones keep off
 const temper = {moth: "bold", plume: "mate", silk: "mate", petal: "shy", bone: "wary"}
 const OUT = 30, ways = ["ring", "file", "cloud", "spiral"]
+// THE DRUMS. Whoever has its wings up holds them there, and beats them down with the next beat: a song's drums do not come evenly, so no clock is
+// guessed. A great one is slow to lift them again, and so answers every third or fourth beat. down: where the strong stroke ends, in radians;
+// the bone's fins and the blossom's two rings, which take turns, answer twice in a round.
+const down = {moth: 5.1, silk: 2.5, plume: 1.36, bone: 1.1, petal: 1.05}, TAU = 2 * Math.PI
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x))
 
 // Turn a heading the way a swimmer goes, as a turn to the side and a pitch, never through straight up or down: there the drawn body would whirl
 // round its own length. f keeps how fast it turns (f.veer), so that a way that changes its mind does not reach the body as a knock.
@@ -28,7 +33,7 @@ export function createParties(ctx, glow, spare_ = {}) { // spare_: how many more
   for (let i = 0; i < kinds.length * 3; i++) {
     const kind = kinds[Math.floor(i / 3)], huge = i % 3 === 2 ? between(3.6, 5) * 1.3 / kind.long : 1, tone = (i * 5 + Math.floor(i / 3)) % 6, n = huge > 1 ? 1 : Math.round(between(kind.group[0] - .4, kind.group[1] + .4) * (.6 + .4 * q.amount)) || 1
     const p = {kind, on: false, huge, home: V3(), axis: V3(), away: V3(), world: null, awake: null, visit: 0, rest: 3 + random() * 9, guest: -1, stay: 0, scare: 0, hide: null, temper: temper[kind.name], spin: random() < .5 ? 1 : -1, way: random() * 6.28, style: ways[Math.floor(random() * 4)], slot: random(), fish: []}
-    for (let k = 0; k < n; k++) { const f = {k, pos: V3(), vel: V3(), dir: new THREE.Vector3(1, 0, 0), bank: 0, lean: 0, turn: 0, fold: 0, eye: 0, phase: random() * 60, seed: (tone + .1 + .8 * random()) / 6, size: kind.size * (huge > 1 ? huge : 1.45) * between(.8, 1.15), a: random() * 6.28, b: random() * 6.28, drive: .5}; f.long = f.size * kind.long; p.fish.push(f); kind.fish.push(f) }
+    for (let k = 0; k < n; k++) { const f = {k, pos: V3(), vel: V3(), dir: new THREE.Vector3(1, 0, 0), bank: 0, lean: 0, turn: 0, fold: 0, eye: 0, beats: 0, late: -1, goes: 0, extra: 0, phase: random() * 60, seed: (tone + .1 + .8 * random()) / 6, size: kind.size * (huge > 1 ? huge : 1.45) * between(.8, 1.15), a: random() * 6.28, b: random() * 6.28, drive: .5}; f.long = f.size * kind.long; p.fish.push(f); kind.fish.push(f) }
     parties.push(p)
   }
   for (const kind of kinds) {
@@ -60,16 +65,41 @@ export function createParties(ctx, glow, spare_ = {}) { // spare_: how many more
     else { u = a + f.k * .8; h = (f.k - p.fish.length / 2) * f.long * .8; r = R * (.7 + .06 * f.k) }
     return out.copy(p.home).addScaledVector(e1, Math.cos(u) * r).addScaledVector(e2, Math.sin(u) * r).addScaledVector(p.axis, h)
   }
+  let beats = 0, lastBeat = -99, weight = 0
+  const listen = (t, m) => {
+    if (m.beat && t - lastBeat >= .22) { lastBeat = t; beats++ }
+    weight = clamp(((water.loud ?? 0) - .2) / .3) * (1 - clamp((t - lastBeat - 1.2) / 1.5)) || 0 // what is no number would stay in the stroke for good
+  }
+  // How far the stroke goes on in this step. own: its quiet pace, in radians a second
+  const stroke = (f, p, dt, own) => {
+    const name = p.kind.name, round = name === "bone" || name === "petal" ? Math.PI : TAU, x = (f.phase - down[name]) / round + .5, u = x - Math.floor(x), great = p.huge > 1 // 0 wings up, half: down
+    if (f.beats !== beats) { f.beats = beats; f.late = f.k * .1 } // the mates answer one after the other
+    if (f.late >= 0 && (f.late -= dt) < 0 && (u > .88 || u < .12)) f.goes = (u > .5 ? 1.5 - u : .5 - u) * round / (great ? .4 : .3)
+    if (f.goes && u > .45 && u < .75) f.goes = 0
+    const lift = .45 * round / (great ? 1.1 : .5), free = 1 - .85 * f.fold, want = f.goes ? f.goes * free : u > .12 ? Math.max(.12 * own, lift * free * Math.min(1, (1.01 - u) / .14)) : .12 * own
+    f.extra = f.extra + (weight * (want - own) - f.extra) * Math.min(1, dt * (f.goes ? 22 : 10)) || 0
+    return (own + f.extra) * dt || 0
+  }
+  // The fall sets the lead and the lens down in another place, from one step to the next, and the parties would be left behind. Whoever is along
+  // is there in the same step, at its own place beside the lead as the lens now sees it.
+  const C0 = V3(), eyes = {R: V3(), U: V3(), B: V3()}; let begun = false, cutAt = -99
+  const along = (t, lead, {position: C, quaternion}, view) => {
+    const cut = begun && C.distanceTo(C0) > 20; begun = true; C0.copy(C); if (!cut) return
+    cutAt = t; eyes.wide = view.wide; eyes.R.set(1, 0, 0).applyQuaternion(quaternion); eyes.U.set(0, 1, 0).applyQuaternion(quaternion); eyes.B.set(0, 0, -1).applyQuaternion(quaternion)
+    for (const p of parties) if (p.on && p.awake && p.spot) { p.world = p.hide = null; p.visit = 0; p.guest = -1; p.home.copy(lead.position).addScaledVector(eyes.R, p.spot[0] * eyes.wide).addScaledVector(eyes.U, p.spot[1]).addScaledVector(eyes.B, p.spot[2])
+      for (const f of p.fish) { f.gone = false; seat(p, f, t, false, lead.position, eyes, f.pos); f.vel.copy(lead.velocity).multiplyScalar(.9) } }
+  }
   return {
     object, parties, kinds, more: [],
     step({t, dt, lead, camera, life, music: m, n}, view) {
-      const L = lead.position, C = camera.position; course.lerp(lead.velocity, dt * .5); if (n < 2) course.copy(lead.velocity); const pace = course.length(), heading = pace > .05
+      const L = lead.position, C = camera.position; if (!ctx.reduced) listen(t, m); along(t, lead, camera, view)
+      course.lerp(lead.velocity, dt * .5); if (n < 2) course.copy(lead.velocity); const pace = course.length(), heading = pace > .05
       if (heading) course.divideScalar(pace)
       for (const p of parties) {
         const first = p.awake === null, k = p.kind; let lost = false
         if (first) { settle(p, L, 4 + 20 * ((p.slot * 7.3) % 1)); p.awake = p.on; if (p.on) call(p, L, view) } else if (p.awake !== p.on) { if (p.on) call(p, L, view); p.awake = !p.awake; p.away.copy(p.home).sub(L).normalize() }
         if (p.world) p.home.set(p.world.x, p.world.y, p.world.z)
-        if (p.on && p.spot) { const nigh = 1 - .5 * (p.creep ?? 0) + (p.scare > 0 && !p.hide ? .7 : 0); want.copy(L).addScaledVector(view.R, p.spot[0] * view.wide * nigh).addScaledVector(view.U, p.spot[1]).addScaledVector(view.B, p.spot[2] * nigh); p.home.addScaledVector(lead.velocity, dt * .9).addScaledVector(want.sub(p.home).clampLength(0, 9), dt * .16); if (water.clear) { const c = water.clear(p.home.x, p.home.y, p.home.z), room = 1.6 + p.huge; if (c < room) { const e = .8; side.set(water.clear(p.home.x + e, p.home.y, p.home.z) - c, water.clear(p.home.x, p.home.y + e, p.home.z) - c, water.clear(p.home.x, p.home.y, p.home.z + e) - c); if (side.lengthSq() > 1e-6) p.home.addScaledVector(side.normalize(), (room - c) * dt * 1.5) } } }
+        if (p.on && p.spot) { const nigh = 1 - .5 * (p.creep ?? 0) + (p.scare > 0 && !p.hide ? .7 : 0); want.copy(L).addScaledVector(view.R, p.spot[0] * view.wide * nigh).addScaledVector(view.U, p.spot[1]).addScaledVector(view.B, p.spot[2] * nigh); p.home.addScaledVector(lead.velocity, dt * .9).addScaledVector(want.sub(p.home).clampLength(0, 9), dt * .16 * clamp((t - cutAt - .5) / 2)); if (water.clear) { const c = water.clear(p.home.x, p.home.y, p.home.z), room = 1.6 + p.huge; if (c < room) { const e = .8; side.set(water.clear(p.home.x + e, p.home.y, p.home.z) - c, water.clear(p.home.x, p.home.y + e, p.home.z) - c, water.clear(p.home.x, p.home.y, p.home.z + e) - c); if (side.lengthSq() > 1e-6) p.home.addScaledVector(side.normalize(), (room - c) * dt * 1.5) } } }
         const far = p.home.distanceTo(L) - (p.world ? p.world.r : 0)
         if (far > OUT + 4) { settle(p, L, OUT); lost = true }
         p.rest -= dt; p.visit -= dt
@@ -107,7 +137,7 @@ export function createParties(ctx, glow, spare_ = {}) { // spare_: how many more
           if (al > 0 && al < len + 2) { side.addScaledVector(want, -al); d = side.length(); const tube = keep - .4; if (d < tube) to.addScaledVector(side, (tube - d) / Math.max(d, .1) * 1.6) }
           else if (al < 0 && al > -14 && !guest && !visiting) { side.addScaledVector(want, -al); d = side.length(); const room = 2 + f.long * .7; if (d < room) to.addScaledVector(side, (room - d) / Math.max(d, .1) * 1.2) } // nor stand right behind it: the lead keeps a clear outline
           f.vel.lerp(to, dt * (p.huge > 1 ? .7 : 1.7)); f.pos.addScaledVector(f.vel, dt)
-          const v = f.vel.length(), drive = Math.min(1.6, .3 + v / (k.speed * 1.6)); f.drive += (drive - f.drive) * dt * 2; f.phase += dt * (1 - .85 * f.fold) * k.rate / Math.sqrt(p.huge) * (.55 + .75 * f.drive)
+          const v = f.vel.length(), drive = Math.min(1.6, .3 + v / (k.speed * 1.6)); f.drive += (drive - f.drive) * dt * 2; f.phase += stroke(f, p, dt, (1 - .85 * f.fold) * k.rate / Math.sqrt(p.huge) * (.55 + .75 * f.drive))
           old.copy(f.dir); if (v > .03) { want.copy(f.vel).divideScalar(v); if (k.speed < .4 && !p.world) want.y *= .5; if (f.eye > .01) { e1.copy(L).sub(f.pos).normalize(); want.lerp(e1, f.eye) } steer(f, want, (p.huge > 1 ? .8 : 1.9) * Math.min(1, v / k.speed + .25), dt) }
           side.crossVectors(f.dir, up).normalize(); const yaw = old.sub(f.dir).dot(side) / -dt; f.turn += (Math.max(-1.1, Math.min(1.1, yaw * .85)) - f.turn) * dt * 3
           let roll = 0; if (p.world && !visiting) { want.set(f.pos.x - p.world.x, f.pos.y - p.world.y, f.pos.z - p.world.z); e1.crossVectors(side, f.dir); roll = Math.atan2(want.dot(side), want.dot(e1)) } // its down is the middle of its world
