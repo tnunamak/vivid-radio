@@ -141,8 +141,8 @@ float rough(vec3 q,float d){return d<.25?d+.06*(ns(q*3.1)-.5)+.022*(ns(q*13.)-.5
 float fuzz(vec3 q){return rough(q,map(q));}
 float bare(vec3 q){return (map(q)-.045)*.86;}
 vec3 back(vec3 o,vec3 rd,float R){
-  float n=fbm(rd*3.4+uSeed),m=1.-abs(2.*fbm(rd*7.+9.+uSeed)-1.); vec3 c=mix(uDark,uMid*.55,smoothstep(.35,.75,n))+uMid*.45*pow(m,7.);
-  float ca=length(cross(o,rd)),w=ca/(R*.16+.5); return c+(uLit*.42+uLamp*.10)*min(1.,.22+R*.10)/(1.+w*w)+uLamp*(.22+.18*uBeat)/(1.+w*w*30.);
+  float n=fbm(rd*3.4+uSeed),m=1.-abs(2.*fbm(rd*7.+9.+uSeed)-1.); vec3 c=mix(uDark,uMid*.55,smoothstep(.35,.75,n))+uMid*.20*pow(m,7.);
+  float ca=length(cross(o,rd)),w=ca/(R*.16+.5); c*=.25+.75/(1.+w*w*.12); return c+(uLit*.50+uLamp*.16)*min(1.,.22+R*.10)/(1.+w*w)+uLamp*(.22+.18*uBeat)/(1.+w*w*30.);
 }
 vec3 trace(vec3 o,vec3 rd,out float T){
   float R=length(o),t=max(gFrom,0.),far=min(16.,gFar); bool got=false; for(int i=0;i<STEPS;i++){if(t>far)break; float d=fuzz(o+rd*t); if(d<.0015*t+.002){got=true;break;} t+=d*.86;}
@@ -156,12 +156,12 @@ vec3 trace(vec3 o,vec3 rd,out float T){
       if(j==0)g1=m; else if(j==1)g2=m; else if(j==2)dots=smoothstep(.74,.90,m); else if(j==3)dots+=.7*smoothstep(.76,.9,m); else gleam=m;} // the dots: grains swim at two depths under the wall
     vec3 hue=mix(mix(uLit,uLamp,h*h*.5),uMid*2.6+uLit*.25,step(.62,fract(h*5.3))*.75);
     float inside=nu.x<1e5?max(nu.x,0.):chord,thick=1.-exp(-inside*1.35*(.45+1.2*g2*g2));
-    float near=1./(1.+dot(q,q)*.10),key1=max(dot(N,key)*.6+.4,0.),lampward=max(dot(N,L)*.55+.45,0.);
-    vec3 gel=(mix(uMid*.40,hue*.50,smoothstep(.25,.85,g1)*.6)+hue*dots*(.42+2.4*uSnare*step(fract(h*7.+uPick),.6)))*(key1*.80+.07+lampward*near*1.9); // a snare lights the grains of other cells each time
+    float near=1./(1.+dot(q,q)*.07),key1=max(dot(N,key)*.6+.4,0.),lampward=smoothstep(-.25,1.,dot(N,L)); // one light: the way on. Whoever faces it is lit, the nearer the more, and the side toward us sinks into shade
+    vec3 gel=(mix(uMid*.40,hue*.50,smoothstep(.25,.85,g1)*.6)+hue*dots*(.42+2.4*uSnare*step(fract(h*7.+uPick),.6)))*(key1*.13+.04+lampward*near*3.0); // a snare lights the grains of other cells each time
     c=mix(back(q,rr,R)*mix(vec3(1.),hue,.4),gel,thick);
     if(nu.x<1e5){ vec3 p=q-cc+rr*nu.x,m=normalize(p); float knots=smoothstep(.34,.72,ns(p*13./r+h*20.)*.6+ns(p*31./r)*.4),mm=clamp(dot(m,-rr),0.,1.);
-      vec3 seed=mix(uDark+uMid*.20,mix(uMid*1.1,uLamp,.18),knots*.8)*(.35+.8*max(dot(m,key),0.))+uLit*.35*pow(1.-mm,2.); c=mix(c,seed,exp(-max(nu.x,0.)*.8)*smoothstep(0.,.35,mm)); }
-    c*=mix(.22+.78*ao,1.,f); c+=hue*f*(.22+.75*near)*(.4+.6*ao)+vec3(1.,.9,.8)*pow(max(dot(N,normalize(key-rd)),0.),36.)*.16*(.4+gleam);
+      vec3 seed=mix(uDark+uMid*.20,mix(uMid*1.1,uLamp,.18),knots*.8)*(.07+.20*max(dot(m,key),0.)+1.5*near*smoothstep(-.3,1.,dot(m,L)))+uLit*(.05+.35*near)*pow(1.-mm,2.); c=mix(c,seed,exp(-max(nu.x,0.)*.8)*smoothstep(0.,.35,mm)); }
+    c*=mix(.22+.78*ao,1.,f); c+=hue*f*(.05+1.15*near*lampward)*(.4+.6*ao)+vec3(1.,.9,.8)*pow(max(dot(N,normalize(L-rd)),0.),36.)*.22*near*(.4+gleam);
     c+=(hue*.22+c*.38)*g*smoothstep(1.,6.,t); // and the light of the way on goes with it. A cell close to the eye only swells: it is half the picture, which would flash
     c=mix(bg,c,exp(-max(t-1.,0.)/(R*.75+4.)));
   }
@@ -209,7 +209,7 @@ float map(vec3 q){
 float bare(vec3 q){return map(q)*.80;}
 vec3 back(vec3 o,vec3 rd,float R){
   float n=fbm(rd*vec3(3.,1.6,3.)+uSeed); vec3 c=mix(uMid*.95,uDark,smoothstep(-.55,.35,rd.y+.35*(n-.5)))*(.55+.7*n); // light comes up from below, where more towns are
-  float ca=length(cross(o,rd)),w=ca/(R*.10+.8); return c+uLamp*(.10+.05*uBeat)/(1.+w*w)+uLamp*.35/(1.+w*w*22.);
+  float ca=length(cross(o,rd)),w=ca/(R*.10+.8); return c*.55+uLamp*(.20+.05*uBeat)/(1.+w*w)+uLamp*.35/(1.+w*w*22.);
 }
 vec3 trace(vec3 o,vec3 rd,out float T){
   float R=length(o),t=0.,far=R*1.5+42.; bool got=false; if(o.y>19.&&rd.y<0.)t=(o.y-18.)/-rd.y;
@@ -222,19 +222,19 @@ vec3 trace(vec3 o,vec3 rd,out float T){
   float bark=fbm(vec3(ang*5.*a.z,q.y*.55,h*30.)),hair=ns(vec3(ang*34.*a.z,q.y*1.3,h*9.)),moss=smoothstep(.45,.7,fbm(q*.45+h*3.));
   vec3 skin=mix(uDark*4.+uMid*.35,mix(uMid*1.2,uLit*.42,moss),bark*.9)*(.55+.75*hair);
   float high=smoothstep(-26.,14.,q.y),key=max(dot(N,moon)*.75+.25,0.),town=exp(-pow(abs((q.y-ty)/3.4),2.))*step(uTowns,h);
-  c=skin*(key*(.25+1.0*high)*ao+.06)+uLit*f*.30*high*ao;
-  c+=skin*uLamp*(.55+.45*max(dot(N,L),0.))*max(dot(N,L)+.25,0.)*60./(18.+dl*dl)*ao;                // the lamp lights what stands round it
+  c=skin*(key*(.08+.28*high)*ao+.03)+uLit*f*.10*high*ao; // the night of this place. Its one light is the lamp at the foot
+  c+=skin*uLamp*(.55+.45*max(dot(N,L),0.))*max(dot(N,L)+.25,0.)*320./(60.+dl*dl)*ao;                // the lamp lights what stands round it
   c+=skin*uLamp*town*.55*(.4+.6*max(-N.y,0.))*ao;                                                  // and each town its own trunk
   c+=(skin*uLamp*1.5+uLamp*.04)*swell(q)*(.35+.65*mu)*ao;                                            // the swelling carries the lamp's light with it
   if(kind>1.5){float cy=max(q.y,0.),bead=smoothstep(.30,.0,abs(fract(cy*.62+.35*sin(cy*1.7))-.5)); c=uMid*.35+uLamp*(.05+(1.15+1.2*uSnare)*bead*bead*mu);}
   else{
     float yy=(q.y-ty)/1.05,row=floor(yy+.5),near=smoothstep(.16,.05,px);
     if(kind<.5&&h>uTowns&&abs(row)<2.6){ // windows, some warm, some dark, a few with someone walking past
-      float cols=floor(6.2831853*a.z/.34),u=(ang/6.2831853+.5)*cols,id=floor(u); vec2 w=vec2(fract(u)-.5,fract(yy+.5)-.5); float on=h13(vec3(id,row,h*77.)),lit=step(.32+.4*uTowns,on)*(.45+.9*fract(on*13.));
+      float cols=floor(6.2831853*a.z/.34),u=(ang/6.2831853+.5)*cols,id=floor(u); vec2 w=vec2(fract(u)-.5,fract(yy+.5)-.5); float on=h13(vec3(id,row,h*77.)),lit=step(.62+.3*uTowns,on)*(.45+.9*fract(on*13.));
       lit*=1.-.5*smoothstep(.2,.0,abs(fract(on*7.+uT*.05)-.5)); float pane=smoothstep(.30,.22,abs(w.x))*smoothstep(.26,.19,abs(w.y-.02))*(1.-.55*smoothstep(.05,.02,abs(w.x)));
       c+=mix(uLamp,uLamp.zyx*.8+.2,step(.93,on))*mix(.20,pane*lit*1.25,near);
     }
-    if(kind>.5){ float u=ang*a.z*3.2,on=h13(vec3(floor(u),row,h*33.)),p=length(vec2((fract(u)-.5)*.31*l/a.z,l-a.z*(1.16+.24*on))); c=c*.85+step(.45,on)*uLamp*(smoothstep(.075,.03,p)*2.2+.35*exp(-p*7.))*near+uLamp*.035; }
+    if(kind>.5){ float u=ang*a.z*3.2,on=h13(vec3(floor(u),row,h*33.)),p=length(vec2((fract(u)-.5)*.31*l/a.z,l-a.z*(1.16+.24*on))); c=c*.85+step(.68,on)*uLamp*(smoothstep(.075,.03,p)*1.5+.2*exp(-p*7.))*near+uLamp*.012; }
   }
   return mix(bg,c,exp(-max(t-R*.75,0.)/(R*.55+9.)));
 }
@@ -278,14 +278,14 @@ vec3 trace(vec3 o,vec3 rd,out float T){
     float m=octaves(p,j!=3); if(j<3)fluff+=m*(j==0?.45:j==1?.33:.22); else if(j==3)land=m; else if(j==4)grid=m; else town=m; j++;
   }
    vec3 tops=mix(uLit,vec3(1.35,1.22,1.15),.40)*.60*mix(vec3(1.),vec3(1.08,.62,.55),smoothstep(.55,.0,up)),shade=(uMid*1.2+uLit*.05)*(.7+.7*hollow);
-  vec3 cl=mix(shade*(.22+.5*dusk),tops*.80,wrap*sqrt(wrap)*sh*dusk*(.55+.60*fluff))*(.70+.50*fluff)*(.35+.65*hollow)*(.62+.38*max(smoothstep(.0,1.3,h),hole)); cl+=uLit*.22*pow(1.-max(dot(N,-rd),0.),3.)*dusk;
+  vec3 cl=mix(shade*(.10+.45*dusk),tops*.80,wrap*sqrt(wrap)*sh*dusk*(.55+.60*fluff))*(.70+.50*fluff)*(.35+.65*hollow)*(.62+.38*max(smoothstep(.0,1.3,h),hole)); cl+=uLit*.22*pow(1.-max(dot(N,-rd),0.),3.)*dusk;
   // Under the cloud: a dark sea, shores, and the lamps of towns along them.
   float shore=smoothstep(.09,.0,abs(land-.52)),fade=smoothstep(.0032,.0010,t*.0013),lamps=mix(.10,smoothstep(.70,.90,grid),fade)*smoothstep(.40,.62,town);
   vec3 low=mix(vec3(.004,.030,.075)+uDark*.5,vec3(.05,.10,.09)+uMid*.22+uLit*.04,smoothstep(.50,.56,land))*(.35+.8*dusk*sh)+uLamp*lamps*(shore+.35*step(.52,land))*1.5+uLit*.35*dusk*pow(max(dot(reflect(rd,n),sun),0.),24.)*step(land,.5);
   c=mix(low,cl,max(smoothstep(.02,.30,h),smoothstep(.0,.25,hole)));
-  float dl=length(q); c+=mix(uMid,uLit,.3)*uWin*max(dot(N,-q/dl)*.6+.4,0.)*(.006/(.008+dl*dl))*(.15+.85*hollow)*(1.+1.2*hole);       // the light of the world in the eye climbs its wall
+  float dl=length(q); float by=smoothstep(1.1,.35,R); c*=mix(1.,.20,by); c+=mix(uMid,uLit,.6)*uWin*smoothstep(-.15,.9,dot(N,-q/dl))*(.55+.45*fluff)*(.006+.006*by)/(.008+.014*by+dl*dl)*(.15+.85*hollow)*(1.+1.2*hole);       // the light of the world in the eye climbs its wall
   c+=mix(uLit,uWin,.5)*swell(q*1.9)*(.04+.26*hollow)*max(1.-hole,.3);                                   // each kick goes out from the eye as a ring, with its light
   float rim=hole*(1.-hole)*4.; c+=mix(uWin,uLit,.3)*uSnare*rim*rim*(.38+.35*hollow);                     // a snare lights the rim of the eye
-  return mix(bg,c*.44,mix(1.,exp(-t/2.2),.55))+uMid*.16*day*pow(1.-max(dot(n,-rd),0.),2.); // under the bend of the film curve, or the relief burns flat
+  return mix(bg,c*.44,mix(1.,exp(-t/2.2),.55))+uMid*.16*day*(1.-.8*by)*pow(1.-max(dot(n,-rd),0.),2.); // under the bend of the film curve, or the relief burns flat
 }
 `
