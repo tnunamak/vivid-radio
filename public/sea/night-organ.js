@@ -1,6 +1,6 @@
-// A narrow street at night between tall round towers, and somebody with a lantern who tries one door after the other. On the release we go back and up: the towers are the pipes of an organ as large as a mountain,
-// the doors are their mouths, and row after row, from the middle to both sides, they sound: golden breath that gathers over them into a slow sky. At rest the lights go in again and we come home into the same street.
-// Where the pipes stand is in night-organ-build.js, their light in -shaders.js, air, ground and the person in -air.js. Seven draws.
+// A narrow street at night between tall round towers, and somebody with a lantern who tries one door after the other. On the release we go back through a gate and up: the street lies in the mouth of the greatest pipe
+// of an organ as large as a mountain. Row after row, from the middle to both sides, it sounds: golden breath rises from the pipes and gathers into the sky, and the person stands small in the lit gate. At rest we come home into the same street.
+// Where the pipes stand is in night-organ-build.js, their light in -shaders.js, air, ground and the person in -air.js. Eight draws, six shader programs.
 import * as A from "./night-organ-air.js"
 import {DOORS, GATE, TALL, WIDE, ease, grid, layout, many, mix, sat, soft} from "./night-organ-build.js"
 import {LIP_FRAG, LIP_VERT, PIPE_FRAG, PIPE_VERT} from "./night-organ-shaders.js"

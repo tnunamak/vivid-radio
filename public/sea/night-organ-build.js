@@ -1,4 +1,5 @@
-// Where every pipe of the great organ stands. First the outline: four curves, each the top of one row, and the mouths of the next row follow it. Then the plan: two wings that come towards us, and at the foot, left of the middle, a gate with a narrow street behind it.
+// Where every pipe of the great organ stands. First the outline: three curves, each the top of one row, and the mouths of the next row follow it. Then the plan: two wings that come towards us like open arms,
+// a tower in each, and in the middle the greatest pipe, whose mouth is the gate of a narrow street behind it.
 export const sat = x => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0)), ease = (a, b, x) => { const k = sat((x - a) / (b - a)); return k * k * (3 - 2 * k) }, soft = (a, b, x) => { const k = sat((x - a) / (b - a)); return k * k * k * (k * (k * 6 - 15) + 10) }, mix = (a, b, k) => a + (b - a) * k
 export const GATE = 0, STREET = 2.35, DOORS = 23, PACE = 1.74, FIRST = 1.46, TALL = 51, GREAT = 3.7, WIDE = 24.5
 const KNOTS = [0, 5, 8.6, 13.4, 18, 24.5], DEEP = 6
@@ -12,7 +13,7 @@ export function outline(j, x) {
   const h = KNOTS[i + 1] - KNOTS[i], t = sat((a - KNOTS[i]) / h), e = t * t * (3 - 2 * t); return mix(v[i], v[i + 1], e) + h * (t * (1 - t) * (1 - t) * slope(i) - t * t * (1 - t) * slope(i + 1))
 }
 
-/** All pipes. The street comes first (`near` of them, its end tower last), then row by row from the front. doors[0] is the left wall of the street, doors[1] the right one. */
+/** All pipes. The street comes first (`near` of them, the greatest pipe last), then row by row from the front. doors[0] is the left wall of the street, doors[1] the right one. */
 export function* layout(random) {
   const pipes = [], doors = [[], []]
   const put = p => { p.id = pipes.length; p.own = random(); pipes.push(p); return p }
