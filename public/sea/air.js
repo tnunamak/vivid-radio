@@ -56,8 +56,8 @@ export function createAir({THREE, camera, water}) {
       const P = frame.lead?.position, own = slots[BALLS - 1]; if (P) { own.x = P.x; own.y = P.y; own.z = P.z; own.r = .95; own.k = 1 }
       // A white world and a room have light enough of their own
       const pale = water.medium?.pale ?? 0, room = water.portal?.lead || water.portal?.cam ? 1 : 0; this.out = (this.out ?? room) + Math.max(-dt, Math.min(dt, room - (this.out ?? room)))
-      const k = Math.min(1, Math.max(0, (pale - .15) / .4))
-      this.strength = Math.min(1, S.level ?? 0) * (.62 + .55 * moment) * (1 - k * k * (3 - 2 * k)) * (1 - this.out)
+      const k = Math.min(1, Math.max(0, (pale - .22) / .36))
+      this.strength = Math.min(1, 1.25 * (S.level ?? 0)) * (.66 + .5 * moment) * (1 - k * k * (3 - 2 * k)) * (1 - this.out)
     },
   }
 }

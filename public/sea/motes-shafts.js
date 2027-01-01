@@ -33,12 +33,12 @@ void main(){ // all places are seen from the lens, in metres
   way*=min(1.,.62/max(reach,1e-3))/8.; vec2 wide=vec2(-way.y*uView.y,way.x*uView.x)/max(uView.x,uView.y)*.34; // the light is broad, so the further a form is from what it shades, the softer its edge
   for(int i=0;i<8;i++){ vec2 at=v+way*(float(i)+j)+wide*(float(i)+1.)*(fract(float(i)*.618+j*7.)-.5); mediump float w=1.-float(i)*.09; all+=w; open+=w*(at==clamp(at,0.,1.)?smoothstep(50.,95.,viewZ(at)):1.); }
   float a=atan(-way.y,-way.x*aspect); mediump float beams=sin(a*5.+uSpot.w*.06)+.8*sin(a*11.-uSpot.w*.09+1.7*sin(a*3.))+.26*sin(a*19.+uSpot.w*.05);
-  beams=smoothstep(-1.9,2.1,beams); beams=mix(.85,.22+1.5*beams*beams,smoothstep(.10,.60,reach)); // a few broad ones and some fine, never a wheel round the light itself
+  beams=smoothstep(-1.9,2.1,beams); beams=mix(.85,.14+1.75*beams*beams,smoothstep(.10,.60,reach)); // a few broad ones and some fine, never a wheel round the light itself
   mediump float cut=mix(.15,1.,open/all)*beams,thick=1.-exp(-T*.028); lit*=mix(1.,cut,uSpot.z);
   // The painted distance glows round the light already. More light would not show there, so between two beams that glow sinks
   dark=1.-(1.-dark)*(1.-.60*uSpot.z*thick*min(1.,uStrength*1.5)*smoothstep(.62,.93,c)*max(1.-cut,0.));
   // Nothing bright right behind the lead: the light leaves it a quiet pool of its own
-  vec3 L=uBall[${BALLS - 1}].xyz; float near=distance(rd,L/max(length(L),.1)),pool=atan(2.6,length(L))+.05; lit*=mix(.12,1.,smoothstep(pool*.5,pool*2.1,near));
+  vec3 L=uBall[${BALLS - 1}].xyz; float near=distance(rd,L/max(length(L),.1)),pool=atan(2.6,length(L))+.05; lit*=mix(.12,1.,smoothstep(pool*.5,pool*2.7,near));
   gl_FragColor=vec4(uTint*(phase*lit*thick*uStrength)-dark,z);
 }`, {...depth, ...own})
   // Depth-aware blur, run across then down.
@@ -70,7 +70,7 @@ void main(){
       if (!S || !(far > .004)) { post.layer = null; return } // in a white world and in a room it costs nothing
       const tan = Math.tan(camera.fov * Math.PI / 360), L = own.uLight.value.copy(S).applyMatrix4(camera.matrixWorldInverse), ahead = -L.z / L.length(), t = Math.min(1, Math.max(0, (ahead - .05) / .3))
       own.uView.value.set(tan * camera.aspect, tan); const deep = Math.max(-L.z, 1); own.uSpot.value.set(L.x / deep / own.uView.value.x * .5 + .5, L.y / deep / tan * .5 + .5, t * t * (3 - 2 * t), frame.t)
-      const spot = own.uSpot.value, beyond = Math.max(Math.abs(spot.x - .5), Math.abs(spot.y - .5)) * 2, out = Math.min(1, Math.max(0, (beyond - .7) / .6)); own.uStrength.value = far * (1 - .3 * t * (1 - out)) // a light that is itself in the picture needs less help, and the picture stays calm
+      const spot = own.uSpot.value, beyond = Math.max(Math.abs(spot.x - .5), Math.abs(spot.y - .5)) * 2, out = Math.min(1, Math.max(0, (beyond - .7) / .6)); own.uStrength.value = far * (1 + .35 * out - .38 * t * (1 - out)) // from beyond the edge its beams must tell of it. In the picture it needs less help, and the picture stays calm
       air.slots.forEach((s, i) => { balls[i].set(s.x, s.y, s.z, 1).applyMatrix4(camera.matrixWorldInverse).w = Math.max(.1, s.r); own.uOn.value[i] = s.k })
       const most = Math.max(S.r, S.g, S.b, .01); own.uTint.value.set(S.r, S.g, S.b).multiplyScalar(1.15 / most).lerp(GOLD, .85 * (water.medium?.gold ?? 0)) // in the gold world a pale beam turns to khaki
       post.smooth({out: small, make: fill, blur, then: full && (() => run(lift, full))}); post.layer = (full ?? small).texture

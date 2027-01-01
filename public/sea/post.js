@@ -6,8 +6,9 @@ import {createBench} from "./bench.js"
 const VERT = "varying vec2 v; void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}"
 // The light in the air (motes-shafts.js) laid over a picture. Above nothing it is light: it lifts the colours that are there and adds a little
 // of its own, or it lies over the picture as milk, and it has a ceiling. Below nothing it is a shadow in that air, and a cool one: peach in the shade is plum, not brown.
+// What it lifts keeps its own hue for the same reason: champagne light would turn a purple form brown.
 const SOFT = "vec3 soft(vec3 c){c=max(c,0.); return c/(1.+3.5*max(c.r,max(c.g,c.b)));}"
-export const AIR_OVER = SOFT + "\nvec3 airOver(vec3 c,vec3 air,float pale){vec3 beam=soft(air)*(1.-.85*pale); return c*(1.-clamp(-air.g,0.,.85)*vec3(1.,1.04,.58)+4.8*beam)+.28*beam;}"
+export const AIR_OVER = SOFT + "\nvec3 airOver(vec3 c,vec3 air,float pale){vec3 beam=soft(air)*(1.-.85*pale); return c*(1.-clamp(-air.g,0.,.85)*vec3(1.,1.04,.58)+4.8*mix(beam.ggg,beam,.3))+.14*beam;}"
 
 // On a phone the last pass lifts both small pictures against the same depth it uses to grade the colour.
 const CONTACT = "vec3 contactAt(vec2 v,float z,vec3 c){return texture2D(shade,v).rgb;}"
