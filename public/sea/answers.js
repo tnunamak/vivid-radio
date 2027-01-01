@@ -57,7 +57,9 @@ export function create({camera, water, random, reduced}) {
       for (const list of [rings, sparks]) for (const d of list) if (d.age < d.life) { d.age += dt; d.p.addScaledVector(frame.lead.velocity, dt * .72).addScaledVector(d.v, dt); d.v.multiplyScalar(Math.exp(-dt * 1.8)) } // what lies in the water is passed, but not so fast that nobody sees it
     },
     draw(frame) {
-      const f = water.finger; if (!f || !awake && !f.on) { if (glow) { glow = 0; look.array.fill(0); look.needsUpdate = true } return }
+      const f = water.finger
+      mesh.visible = !mesh.layers.mask /* not ready yet: it waits its turn among what is in sight */ || !!f && (awake || f.on > 0) // untouched water has nothing to draw
+      if (!f || !awake && !f.on) { if (glow) { glow = 0; look.array.fill(0); look.needsUpdate = true } return }
       if (f.on) place(frame) // the newest finger and the newest lens: the light sits under it in every picture
       glow = f.on ? f.down ? 1 : f.ghost ? f.on : f.on * 1.4 : glow * Math.exp(-Math.min(.1, Math.max(0, frame.t - drawn)) * 3.5); drawn = frame.t
       const pale = water.uniforms.uPale.value, unit = far / 9; tint.copy(water.uniforms.uShallow.value); tint.multiplyScalar(1.1 / Math.max(tint.r, tint.g, tint.b, .01)); warm.setRGB(1.35, .92, .55); if (pale > 0) { tint.lerp(PALE, pale * .8); warm.lerp(ROSE, pale * .8) }
