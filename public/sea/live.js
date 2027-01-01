@@ -31,9 +31,12 @@ export function planOf(sheet, {composeArc, reader, blank, direction, present}, c
   return Array.from({length: Math.floor(sheet.durationMs * HZ / 1000)}, (_, n) => {
     const s = n / HZ, h = rhythm.update(read(s * 1000, out), 1 / HZ, true, sheet.recording, bands), a = arc?.(s) ?? {}
     const c = present(direction(sheet, sheet.recording, s * 1000), {manual: false, reduced: false, encounter: null}).cue ?? {}
-    return {kick: bands.kick, low: bands.low * .78, air: bands.air * .42, pres: bands.pres * .62, beat: h.beat, hitKick: h.kick, hitSnare: Math.min(1, h.snare * 2), hitSwell: h.swell * .48,
+    const row = {kick: bands.kick, low: bands.low * .78, air: bands.air * .42, pres: bands.pres * .62, beat: h.beat, hitKick: h.kick, hitSnare: Math.min(1, Number.isFinite(h.snare) ? h.snare * 2 : 0), hitSwell: h.swell * .48,
       build: a.build ?? 0, after: a.after ?? 0, level: a.level ?? 0, intimacy: a.intimacy ?? 0, harmonic: a.harmonic ?? 0, spark: a.spark ?? 0, airy: a.air ?? 0,
       gather: c.gather ?? 0, release: c.release ?? 0, hush: c.hush ?? 0}
+    for (const key of Object.keys(row)) if (key !== "beat" && !Number.isFinite(row[key])) row[key] = 0
+    row.beat = row.beat === true
+    return row
   })
 }
 
@@ -340,6 +343,16 @@ export function listenToHands(page, {over, hand, tap = () => {}, used = () => {}
   page.addEventListener("blur", drop); page.document.addEventListener?.("visibilitychange", drop)
 }
 
+// A paused or seeking player has no scheduled sketch beats. A seek has a new time origin.
+export function linkSketchDrums(audio, clear, renew) {
+  for (const event of ["pause", "seeking"]) audio.addEventListener(event, clear)
+  for (const event of ["seeked", "playing"]) audio.addEventListener(event, renew)
+  return () => {
+    for (const event of ["pause", "seeking"]) audio.removeEventListener(event, clear)
+    for (const event of ["seeked", "playing"]) audio.removeEventListener(event, renew)
+  }
+}
+
 export async function mountSea({audio, resting: driving, setImmersive, $}, host = {}, fallback = () => {}, {files = p => p, failed = () => {}} = {}) {
   // Asked on a canvas of its own: three.js would fall back to the older kind of drawing, in which this sea stays black.
   const can = document.createElement("canvas").getContext("webgl2"); if (!can) { failed(); throw Error("This device does not offer WebGL 2") } can.getExtension("WEBGL_lose_context")?.loseContext()
@@ -366,7 +379,7 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
   function follow() {
     const now = recordingOf(audio)
     if (now === id) return null
-    clearTimeout(timer); id = now; songs++; rows = read = bands = null; full = false; attempt = 0; changed = false
+    clearTimeout(timer); id = now; songs++; rows = read = bands = null; full = false; attempt = 0; changed = true; clearDrums()
     return id ? load(id, scoreOf(audio)) : null
   }
   for (const event of ["playing", "emptied", "loadedmetadata"]) audio.addEventListener(event, follow)
@@ -376,7 +389,7 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
   const clearLight = () => { light?.remove(); light = null }
   let sketch = createSketchLink({dawn: light, sketch: window.__seaSketch, reduced: reduced.matches}) // the drawing on it, which the first picture takes over from
   const drums = () => { if (!sketch || !rows || audio.paused || audio.seeking) return; const at = audio.currentTime, now = performance.now(), list = []; for (let i = Math.max(0, Math.ceil(at * HZ)), end = Math.min(rows.length, i + 30 * HZ); i < end; i++) if (rows[i].beat) list.push({at: now + (i / HZ - at) * 1000, size: .35 + .65 * Math.min(1, rows[i].hitKick || 0)}); sketch.beats(list) }
-  audio.addEventListener("playing", drums)
+  const clearDrums = () => sketch?.beats([]), unlinkDrums = linkSketchDrums(audio, clearDrums, drums)
   const search = new URLSearchParams(location.search).get("gpu"), here = ["localhost", "127.0.0.1"].includes(location.hostname), tries = here && (search === "1" || search === "careful") // ?gpu=
   const adapter = tries ? null : adapterOf(navigator.gpu) // whoever tries WebGPU asks for it himself, and leaves a note before (gpu/note.js). For all others: the question may cost the chip a moment, so it is put while the page still waits for the score and nothing moves
   await Promise.race([follow() ?? 0, new Promise(done => setTimeout(done, 4000))])
@@ -524,7 +537,7 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
       made.draw(); check() // a canvas that joins the page starts empty
       next.addEventListener("webglcontextlost", event => { if (next !== canvas) return; event.preventDefault(); if (asleep()) return; dropped(); stop() })
       report.canvas(made.renderer.getContext().getContextAttributes()?.preserveDrawingBuffer); doors?.built(made, next); river?.built(made, next)
-      world = made; kept = true; offset = at - made.frame.t; changed = !!rows && (key !== id || !planned); building = false; resetMotionClock(); scoreRows.reset(firstRows, firstIndex);
+      world = made; kept = true; offset = at - made.frame.t; changed = key !== id || !!rows && !planned; building = false; resetMotionClock(); scoreRows.reset(firstRows, firstIndex);
       recordCalm(performance.now(), true)
       openingMotion = !last && !gpu && !made.renderer.getContext().getExtension("KHR_parallel_shader_compile") ? createSlowOpening() : null; firstPictureAt = performance.now(); if (!gpu && !calmTrace) calmTrace = {motion: openingMotion, at: firstPictureAt, why: last ? "other" : openingMotion ? "wait" : "parallel"}; realFrame = firstPictureAt; openingSong = id; preparedAgo = Infinity; remember(); opened(); wake()
       const gl = made.renderer.getContext()
@@ -557,6 +570,7 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
     clearTimeout(timer); id = ""
     for (const event of ["playing", "emptied", "loadedmetadata"]) audio.removeEventListener(event, follow)
     for (const event of ["pause", "seeking", "seeked"]) audio.removeEventListener(event, resetRows)
+    unlinkDrums()
     lost = true; arriving = false; building = false; clearPictures(); hint?.remove(); back.remove(); ways.innerHTML = oldWays; delete window.__sea; cancelAnimationFrame(frameId)
     // Whatever goes wrong in a game or in the match, the page gets its own picture back.
     try { doors?.dispose() } finally { doors = null; try { river?.dispose() } finally { if (canvas) showCanvas(old); webgpu?.close?.(); world?.dispose(); world = null; if (recover) fallback() } }
@@ -687,7 +701,7 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
     since0 += elapsed; owed ||= steps > 0 || move.speed < 1
     if (steps) {
       const playing = !audio.paused && !audio.seeking && !!rows, a = place(); river?.hear(id, rows, a, !audio.paused, bands)
-      if (changed && playing) { resetRows(); report.work("song"); world.next(since(a), [seen.today(), ...seen.read(store)]); offset = a - world.frame.t; changed = false; fresh = true } // another song: the world goes on
+      if (changed && (playing || !rows && attempt)) { resetRows(); report.work("song"); world.next(since(a), [seen.today(), ...seen.read(store)]); offset = a - world.frame.t; changed = false; fresh = true } // another song: the world goes on. One whose score did not come gets an empty plan: it must not play the moments of the song before
       else if (playing) offset = alignScore(a, world.frame.t, offset, world.shift) // a pause, a stall or a seek moves the releases, it is not a new song
       if (playing) scoreRows.begin(rows, Math.round(a * HZ)); else resetRows()
       const began = performance.now()

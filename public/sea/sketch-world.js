@@ -9,8 +9,8 @@ export function createSketchLink({dawn, sketch, reduced = false}) {
   if (!dawn || !sketch) return null
   const canvas = dawn.querySelector?.("canvas"); if (!canvas) return null
   const tell = (word, more) => sketch.postMessage({word, more})
-  let world = null, lead = null, flesh = null, opened = -1, closed = false, bare = false
-  const gone = () => { sketch.terminate?.(); removeEventListener("resize", fit); dawn.remove(); link.gone = true; world = null }
+  let world = null, lead = null, flesh = null, opened = -1, closed = false, bare = false, end = 0
+  const gone = () => { if (link.gone) return; clearTimeout(end); sketch.terminate?.(); removeEventListener("resize", fit); dawn.remove(); link.gone = true; world = null }
   const fit = () => { const [w, h] = sizeOf(innerWidth, innerHeight, devicePixelRatio); tell("size", [w, h]) }
   addEventListener("resize", fit); sketch.onerror = () => { link.failed = true }
   const heard = sketch.onmessage; sketch.onmessage = e => { heard?.(e); if (e.data === "bare" || e.data === "busy") { bare = e.data === "bare"; canvas.style.visibility = bare ? "hidden" : "" } }
@@ -33,13 +33,13 @@ export function createSketchLink({dawn, sketch, reduced = false}) {
     stepped(made) { if (link.failed || reduced) return; world = made; lead = made.scene.children.find(o => o.userData.lead); lead?.traverse(o => { if (o.material?.uniforms?.uProfile) flesh = o.material.uniforms }); if (!flesh) { world = null; return }
       made.scene.updateMatrixWorld(); tell("look", {...poseOf(false), look: lookOf()}) },
     /** The real picture lies under the drawing from now on. false: there is no drawing to lay over it. */
-    open(made) { if (link.failed || !link.drawn) { sketch.terminate?.(); removeEventListener("resize", fit); return false } opened = performance.now(); dawn.style.background = "none"; if (made && !world && !reduced) link.stepped(made); if (world) tell("pose", poseOf(true)); tell("open"); if (reduced) setTimeout(gone, 1800); return true },
+    open(made) { if (link.gone || link.failed || !link.drawn) { sketch.terminate?.(); removeEventListener("resize", fit); return false } opened = performance.now(); dawn.style.background = "none"; if (made && !world && !reduced) link.stepped(made); if (world) tell("pose", poseOf(true)); tell("open"); clearTimeout(end); end = setTimeout(gone, reduced ? 1800 : LAST); return true },
     /** With each picture of the sea. */
-    picture() { if (!world || opened < 0) return; const ms = performance.now() - opened; if (ms > LAST || bare && closed && ms > 2000) gone(); else if (ms < 1700) tell("pose", poseOf(true)) },
+    picture() { if (link.gone || opened < 0) return; const ms = performance.now() - opened; if (ms > LAST || bare && closed && ms > 2000) gone(); else if (world && ms < 1700) tell("pose", poseOf(true)) },
     /** The near world stands: the currents may go. */
     close() { if (!closed) { closed = true; tell("close") } },
     /** The next beats: [{at (ms on the page's clock), size}] */
-    beats(list) { tell("beats", list.map(b => ({at: epoch(b.at), size: b.size}))) },
+    beats(list) { if (!link.gone) tell("beats", list.map(b => ({at: epoch(b.at), size: b.size}))) },
     leave: gone,
   }
   link.drawn = !!sketch.drawn; const was = sketch.onmessage; sketch.onmessage = e => { if (e.data === "drawn") link.drawn = true; was(e) }
