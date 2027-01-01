@@ -67,7 +67,7 @@ export function* create({THREE, renderer, quality, random, width, height, kept})
   const site = {gate: GATE, box: ASLEEP.slice(), stay: false,
     see(e, own, open, she) {
       const far = ease(26, 62, e.position.z - GATE[2]), asleep = (1 - own) * (1 - mine.alive), lens = e.projectionMatrix.elements
-      u.uEye.value.copy(e.position).divideScalar(METRE); u.uOpen.value = open; u.uSleep.value = asleep; u.uLift.value = LIFT * asleep * mix(1, .85, far); u.uLamp.value = (.62 + .55 * u.uHeartGlow.value) * mix(.62, 1.1, far)
+      u.uEye.value.copy(e.position).divideScalar(METRE); u.uOpen.value = open; u.uSleep.value = asleep; u.uLift.value = LIFT * asleep * mix(1, .85, far); u.uLamp.value = (.62 + .55 * u.uHeartGlow.value) * mix(.62, 1.5, far)
       u.uPixel.value = 2 / lens[5] / Math.max(1, height); q.set(0, 0, 0).project(e); u.uAt.value.set(q.x * .5 + .5, q.y * .5 + .5); u.uPour.value = Math.max(mine.pour, asleep * far); strings.value = Math.max(mine.pour, asleep); if (u.uPour.value > .002) lead(own, mine.turn)
       const at = u.uHerAt.value; if (she) at.set(mix(she.x, her.at.x, own), mix(she.y, her.at.y, own), mix(she.z, her.at.z, own), mix(1.15, her.radius, own)); else at.set(her.at.x, her.at.y, her.at.z, her.radius * her.here); u.uHerLight.value.w = 1 / (Math.max(at.w, .1) * mix(6, her.reach, own)) ** 2
       air.visible = open > 0; kin.visible = open > 0 && mine.alive > .04; specks.visible = open > 0; front.visible = own < 1 || mine.alive > .04; arms.visible = u.uPour.value > .002 }}

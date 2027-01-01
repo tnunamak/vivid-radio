@@ -44,13 +44,17 @@ uniform highp sampler2D uProfile; uniform float uTime,uAlive,uLift;
 float gate(float a){return ss(.62,.965,sin(a));} // 1 at the place of the rim that is raised like a curtain, towards +z
 vec4 profile(float s){float x=clamp(s,0.,1.)*${(ROWS - 1).toFixed(1)};int i=int(min(floor(x),${(ROWS - 2).toFixed(1)}));return mix(texelFetch(uProfile,ivec2(i,0),0),texelFetch(uProfile,ivec2(i+1,0),0),x-float(i));}
 float window(float a){return fract(a*${(8 / Math.PI).toFixed(7)})*2.-1.;}
-vec3 bell(float s,float a){
+// The rim is scalloped: how far down the cloth goes at a, and back from a place on the cloth to s, which is 1 along the whole scalloped rim
+float scallop(float a){return .915+.085*sqrt(abs(sin(a*16.))+1e-3);}
+float along(float c,float a){float w=scallop(a);return c/mix(1.,w,ss(.7,1.,c/w));}
+vec3 cloth(float c,float s,float a){
   float u=window(a),web=1.-u*u,edge=ss(.7,1.,s);
-  vec4 q=profile(s*mix(1.,.915+.085*sqrt(abs(sin(a*16.))+1e-3),edge));
+  vec4 q=profile(c);
   float out1=web*mix(.06,mix(-.27*ss(1.,.55,s),-.10,uAlive),sat(q.z))*ss(.06,.4,s);                                       // the skins belly out between the ribs, and fold in when it closes
   float flap=uAlive*edge*edge*(.055*sin(a*5.-uTime*1.3)+.030*sin(a*9.+uTime*1.7+1.)+.05*web-.02); // the rim ripples like cloth
   vec3 n=vec3(sin(q.w)*cos(a),cos(q.w),sin(q.w)*sin(a));
   float up=uLift*gate(a),hem=ss(.12,1.,s); // the curtain: up, and a little out. Lifted over its whole length, so that it does not fold over itself
   return vec3(q.x*cos(a),q.y,q.x*sin(a))+n*(out1+flap)+vec3(cos(a)*.16,1.,sin(a)*.16)*up*hem;
 }
+vec3 bell(float s,float a){return cloth(s*mix(1.,scallop(a),ss(.7,1.,s)),s,a);}
 `

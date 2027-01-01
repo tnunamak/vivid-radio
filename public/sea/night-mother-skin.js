@@ -25,14 +25,16 @@ export const FLAT = "varying vec2 v; void main(){v=uv;gl_Position=vec4(position.
 
 export const SKIN_VERT = BELL + /* glsl */`
 varying vec3 vP,vN,vAround; varying vec2 vSA; varying float vQ;
-void main(){ float s=mix(.004,1.,position.x),a=position.y*6.2831853; vec3 p=bell(s,a),ps=bell(min(s+.006,1.),a)-bell(max(s-.006,.002),a),pa=bell(s,a+.008)-bell(s,a-.008);
+// The cloth goes on below the scallops, and the fragments cut them out: so they are round however near one comes
+void main(){ float s=mix(.004,1.,position.x),a=position.y*6.2831853; vec3 p=vec3(0.),ps=p,pa=p;
+  for(int i=0;i<5;i++){ float d=i==0?0.:(i<3?1.:-1.),up=(i==1||i==3)?d:0.,S=clamp(s+.006*up,.002,1.),A=a+.008*(d-up); vec3 o=cloth(S,min(along(S,A),1.),A); if(i==0)p=o; ps+=o*up; pa+=o*(d-up); } // the place and its four neighbours
   vP=p; vN=normalize(cross(pa,ps)); vAround=normalize(pa); vSA=vec2(s,a); vQ=profile(s).z; gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.); }`
 
 export const SKIN_FRAG = SUMS + HER + /* glsl */`uniform float uMetre;
 uniform sampler2D uBake; uniform float uAlive,uTime,uHeart,uHeartGlow,uGlow,uNear,uDusk,uCrown,uSleep,uLamp; uniform vec3 uEye,uRun,uRunGlow,uRunAt;
 varying vec3 vP,vN,vAround; varying vec2 vSA; varying float vQ;
 void main(){
-  float s=vSA.x,a=vSA.y,u=fract(a*2.5464791)*2.-1.,alive=uNear>.5?ss(0.,1.,uAlive*1.7-s*.7):1.;
+  float a=vSA.y,w0=.915+.085*sqrt(abs(sin(a*16.))+1e-3),s=vSA.x/mix(1.,w0,ss(.7,1.,vSA.x/w0)),soft=min(fwidth(s),.02),cut=1.-smoothstep(1.-soft,1.+soft*.2,s); if(cut<.004)discard; float u=fract(a*2.5464791)*2.-1.,alive=uNear>.5?ss(0.,1.,uAlive*1.7-s*.7):1.;
   vec4 t=texture2D(uBake,vec2(a*.63661977,s));
   vec3 V=normalize(uEye-vP),N=normalize(vN);float facing=dot(N,V);if(facing<0.)N=-N;facing=abs(facing);
   float r=max(length(vP.xz),.02),far=(1.-abs(u))*.196*r;                                      // how far to the next rib, in the measure of the body
@@ -55,6 +57,7 @@ void main(){
   vault+=vec3(1.,.46,.20)*beat*(.15*rib+.12*t.r+.012+.10*lip);
   // from outside, asleep: a light burns in her, and shows under the raised rim. Her outer skin is dark, with the sea's light on its shoulders
   vec3 fire=vec3(1.,.46,.17)*uLamp*uSleep; float door=ss(.50,.95,sin(a)),glow1=exp(-dot(vP.xz-vec2(0.,-.9),vP.xz-vec2(0.,-.9))*1.5);vault+=fire*(.03+.20*t.b*t.b+.20*rib+.12*t.r)*ss(.30,.85,s)*(1.-.55*ss(.85,1.,s))*(.22+1.5*glow1);
+  vault+=fire*ss(.10,.60,s)*(.05+.16*t.b)*(.35+.65*glow1); // and the whole of the vault glows with it, softly
 
   // the living one
   float warmth=1./(1.+5.5*dot(vP-vec3(0.,.28,0.),vP-vec3(0.,.28,0.)));
@@ -75,4 +78,4 @@ void main(){
   vec3 shell=mix(vec3(.010,.010,.040),vec3(.060,.085,.215),over*over)*(.55+.75*t.b)*(1.-.35*t.a)+vec3(.10,.17,.42)*thin*.55+vec3(.16,.20,.46)*(rib*.16+t.r*.14)*(.3+over)+fire*(hem*(.07+.62*door)*(.30+1.1*t.b)+.16*door*sill2*(.4+.6*rib)+.02*ss(.7,1.,s));
   body=mix(body,shell,uSleep);
   vec3 c=mix(vault,body,alive)+her(vP*uMetre,Nr)*(mix(vec3(.17,.14,.21),vec3(.16),alive)*(.35+t.b+.5*t.r)+.22*rib);float k=mix(.985,sat(solid),alive)*(uNear>.5?1.:ss(.12,.75,uAlive)*mix(ss(.02,.40,facing),1.,ss(.6,1.,uAlive))); if(uNear<.5)k=mix(k,1.,uSleep);
-  gl_FragColor=vec4(c,k); }`
+  gl_FragColor=vec4(c,k*cut); }`

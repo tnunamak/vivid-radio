@@ -55,7 +55,7 @@ vec3 hang(float v,float i,float h,float g){ float a=(floor(i/3.)+(mod(i,3.)*.27-
 void main(){ float v=1.-pow(sat(1.-position.x),mix(2.6,1.,uPour)),i=position.z,h=hash(vec2(i,3.)),g=hash(vec2(i,8.)); vec3 p=hang(v,i,h,g),T=normalize(hang(v+.02,i,h,g)-p),E=uEye-p; float d=length(E); vec3 S=normalize(cross(T,E));
   float ball=clamp((v-.93)/.07,0.,1.)*2.-1.,lamp=ss(.12,.0,uPour)*sqrt(max(0.,1.-ball*ball))*.0042,w=mix(.0016,.0065*(1.-.7*v),uPour)+lamp,least=uPixel*d*.62; vWide=min(1.,w/least)*mix(1.,ss(.25,1.3,d),uPour); w=max(w,least);
   p+=S*(position.y*2.-1.)*w; vV=v;vU=position.y*2.-1.;vSeed=h; gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.); }`
-export const THREAD_FRAG = SUMS + /* glsl */`uniform float uPour,uGlow,uHeartGlow,uTime; uniform vec3 uRunGlow,uRun; varying float vV,vU,vSeed,vWide;
+export const THREAD_FRAG = SUMS + /* glsl */`uniform float uPour,uGlow,uHeartGlow,uTime,uSleep,uLamp; uniform vec3 uRunGlow,uRun; varying float vV,vU,vSeed,vWide;
 void main(){ float lamp=ss(.93,.95,vV)*(1.-vU*vU)*ss(.12,.0,uPour); vec3 still=vec3(.085,.075,.15)+vec3(3.2,1.5,.5)*lamp*(.55+.9*uHeartGlow+.15*sin(uTime*.7+vSeed*40.));
-  float run=exp(-sq((fract(uTime*.16+vSeed*7.)*1.4-.2-vV)/.05)); vec3 live=mix(vec3(1.,.50,.42),vec3(.35,.45,1.),vV)*(.30+.9*run)*uGlow; float a=vWide*(1.-.6*vU*vU)*mix(1.,ss(1.,.7,vV),uPour);
+  float run=exp(-sq((fract(uTime*.16+vSeed*7.)*1.4-.2-vV)/.05)); vec3 live=mix(vec3(1.,.50,.42),vec3(.35,.45,1.),vV)*(.30+.9*run)*uGlow+vec3(1.,.46,.17)*uLamp*uSleep*.9*sq(1.-vV); /* asleep they hang in the light under her rim */ float a=vWide*(1.-.6*vU*vU)*mix(1.,ss(1.,.7,vV),uPour);
   gl_FragColor=vec4(mix(still,live,uPour)*a,a*.8); }`
