@@ -9,12 +9,14 @@ vec3 night(float y){return mix(mix(vec3(.034,.052,.092),vec3(.007,.011,.028),ss(
 float haze(vec3 P){return 1.-exp(-length(P-uEye)*uHaze*(1.+2.5*exp(-max(P.y,0.)*.35)));}
 vec3 veil(vec3 c,vec3 P){c=mix(c,night(P.y),haze(P));float m=uBloom*.55*exp(-max(P.y,0.)/2.)*exp(-sq((P.z-2.)/16.))*(.35+.8*vn(P.xz*.22+vec2(uTime*.05,0.)));c=mix(c,vec3(.120,.072,.070),sat(m));
   // seen from afar the street is full of golden air
-  float s=uBloom*ss(20.,70.,length(uEye-P))*(1.-ss(2.6,3.6,abs(P.x)))*(1.-exp(min(P.z-1.,0.)*.045))*(1.-ss(-3.,1.,P.z))*(1.-ss(8.,15.,P.y)); return mix(c,vec3(1.,.60,.25)*1.7,.9*s); }
+  float s=uBloom*ss(20.,70.,length(uEye-P))*(1.-ss(2.6,3.6,abs(P.x)))*(1.-exp(min(P.z-1.,0.)*.045))*(1.-ss(-3.,1.,P.z))*(1.-ss(8.,15.,P.y)); return mix(c,vec3(1.,.58,.24)*1.5,.74*s); }
 float calm(vec3 C){vec2 q=(C.xy/max(C.z,.001)-vec2(0.,-.24))/vec2(.56,.36);float r=dot(q,q);return 1.-.74*uBloom*exp(-r*r);}
 vec3 metal(vec3 n,vec3 V){vec3 R=reflect(-V,n);
   vec3 c=vec3(.50,.66,1.)*uCool*(pow(max(dot(R,vec3(-.10,.20,-.975)),0.),3.)+.16*(.6+.4*R.y)+.20*pow(max(dot(R,vec3(-.55,.35,.758)),0.),4.));
   c+=uBloom*(vec3(.62,.70,.95)*.42*pow(max(dot(R,vec3(-.74,.15,.656)),0.),5.)+vec3(1.,.56,.30)*.24*pow(max(dot(R,vec3(.86,-.20,.469)),0.),4.)+vec3(.050,.058,.105));
   return c*vec3(.74,.78,.86);}
+// what passes close to the eye on the way back comes out of the dark
+float close1(vec3 P){return 1.-uBloom*.85*(1.-ss(1.5,9.,length(P-uEye)));}
 vec3 lantern(vec3 P,vec3 n){vec3 l=uLampAt-P;float d=dot(l,l)+.01;return vec3(1.,.56,.22)*uLamp*sat(dot(n,l/sqrt(d))*.75+.25)/(1.+1.3*d);}
 `
 // at: x, z, foot, top.  form: radius, where it faces, a number of its own, which one.  note: height of the mouth, when it sounds, how thin the foot is, row
@@ -45,11 +47,11 @@ void main(){ vec2 l=normalize(vA); float ang=atan(l.x,l.y),r=vM.y,on=vS.x,hit=vS
   float brushed=vn(vec2(ang*11.+own*50.,vP.y*.30+own*9.))*.6+vn(vec2(ang*29.+own*80.,vP.y*.8))*.4; brushed=mix(brushed,.5,ss(.15,.7,fwidth(ang)*11.));
   float crease=mix(.30,1.,ss(-.35,.60,l.y)),down=1.-.34*exp(-max(vP.y-vM.x+2.5*r,0.)*.9)*step(1.,vM.x);
   vec3 c=metal(n,V)*(.72+.56*brushed)*crease*down*mix(mix(1.,.42,ss(3.,24.,vP.y)),1.,uBloom)*(.86+.28*own);
-  c=mix(c,(dot(c,vec3(.4))+.03)*vec3(1.9,1.02,.40),gild*.75);
+  c=mix(c,(dot(c,vec3(.4))+.03)*vec3(1.9,1.02,.40),gild*.75); if(great)c+=vec3(1.,.56,.22)*.34*uBloom*leaf*ss(.02,.10,d)*(1.-ss(1.6,3.3,q.y));
   c+=lantern(vP,n)*vec3(.62,.60,.62)*(.8+.4*brushed);
   // its own breath lights the pipe over the mouth; a loud note lights it far up
-  float up=max(q.y-.7,0.),front=sat(l.y*.9+.1); c+=vec3(1.,.60,.26)*on*front*(.26*exp(-up/2.6)+hit*.55*exp(-up/6.5)); c+=vec3(1.,.60,.26)*on*rim*.30;
-  if(great)c*=1.-.62*uBloom*(1.-ss(1.5,7.,q.y)); // dark round the gate, so that the street stands bright in it
+  float up=max(q.y-.7,0.),front=sat(l.y*.9+.1); c+=vec3(1.,.60,.26)*on*front*(mix(.24,.07,ss(1.2,1.7,r)*uBloom)*exp(-up/2.6)+hit*.55*exp(-up/6.5)); c+=vec3(1.,.60,.26)*on*rim*.30;
+  if(great)c*=1.-.62*(1.-.9*gild)*uBloom*(1.-ss(1.5,7.,q.y)); // dark round the gate, so that the street stands bright in it
   float under=(vS.w-vP.y)/r; c+=vec3(1.,.62,.34)*on*.34*exp(-sq((under-.13)/.12))*(.35+.65*l.y); c*=1.-.45*exp(-sq((under-.40)/.10)); c+=vec3(1.,.55,.40)*uBloom*.16*exp(-max(under,0.)*1.1)*(.4+.6*abs(l.x));
   c=mix(c,vec3(.010,.012,.022)+vec3(1.,.56,.34)*.22*on,vCap.x);
   // the mouth is a real hollow: we look past the thickness of the metal at what lies behind
@@ -60,14 +62,14 @@ void main(){ vec2 l=normalize(vA); float ang=atan(l.x,l.y),r=vM.y,on=vS.x,hit=vS
   vec3 jamb=vec3(.018,.022,.036)+lantern(vP,-g.x*T+.4*N0)*.6+vec3(1.,.60,.26)*(.55*on+.16*seam); vec3 hole=mix(jamb,mix(door,breath,on),back);
   c=mix(c,hole,(1.-ss(-e,e,d))*step(0.,l.y)*(1.-vCap.x)); // far rows stand in the air between them; over the tops of the row before hangs its breath; the wings sink into the night
   float row=vCap.y,feet=row>.5?exp(-max(vP.y-vM.x+1.2*r,0.)/(3.+1.5*row)):0.; c*=mix(1.,mix(1.15,.34,ss(5.,24.,abs(vP.x))),uBloom);
-  c=mix(c,vec3(.075,.062,.135),uBloom*.17*row); c=mix(c,vec3(.25,.110,.135)*mix(1.,.35,ss(6.,25.,abs(vP.x))),uBloom*.55*feet*on);
-  gl_FragColor=vec4(veil(c*soft1,vP),1.); }`
+  c=mix(c,vec3(.075,.062,.135),uBloom*.17*row); c=mix(c,vec3(.25,.110,.135)*mix(1.,.35,ss(6.,25.,abs(vP.x))),uBloom*.42*feet*on);
+  gl_FragColor=vec4(veil(c*soft1,vP)*close1(vP),1.); }`
 
 // The moulding round the doors of the street, a rope of metal. position.x: way round the arch 0..1, .y: round the rope
 export const LIP_VERT = HEAD + /* glsl */`varying vec3 vP,vN,vC; varying vec3 vS;
 vec2 way(float p){p=fract(p);if(p<.1875)return vec2(-.5+p/.1875,-.02);if(p<.40625)return vec2(.5,-.02+1.07*(p-.1875)/.21875);if(p<.78125){float t=(p-.40625)/.375*3.14159265;return vec2(.5*cos(t),1.05+.694*sin(t));}return vec2(-.5,1.05-1.07*(p-.78125)/.21875);}
 void main(){ float p=position.x,th=position.y,r=form.x; vec2 q=way(p),t=normalize(way(p+.006)-way(p-.006)+vec2(1e-5,0.)),g=vec2(t.y,-t.x); float fat=mix(.13,.075,ss(.16,.22,p)*(1.-ss(.97,1.,p))); q+=g*cos(th)*fat; if(r>3.2)q/=vec2(.75,.85); /* the gate is a little wider than the mouths of the others */
-  float a=q.x+form.y; vec3 N=vec3(sin(a),0.,cos(a)),T=vec3(N.z,0.,-N.x); vP=vec3(at.x,note.x+q.y*r,at.y)+N*r*(1.01+sin(th)*fat); vN=normalize(N*sin(th)+(T*g.x+vec3(0.,1.,0.)*g.y)*cos(th)); vS=vec3(lit(),hot(),max(-cos(th),0.));
+  float a=q.x+form.y; vec3 N=vec3(sin(a),0.,cos(a)),T=vec3(N.z,0.,-N.x); vP=vec3(at.x,note.x+q.y*r,at.y)+N*r*(1.01+sin(th)*fat); if(r>3.2&&p<.18)vP.y-=2.; /* a gate has no sill: we go through it */ vN=normalize(N*sin(th)+(T*g.x+vec3(0.,1.,0.)*g.y)*cos(th)); vS=vec3(lit(),hot(),max(-cos(th),0.));
   gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.); vC=gl_Position.xyw; }`
 export const LIP_FRAG = COMMON + /* glsl */`varying vec3 vP,vN,vC; varying vec3 vS;
-void main(){ vec3 n=normalize(vN),V=normalize(uEye-vP); vec3 c=metal(n,V)*1.25+lantern(vP,n)*.8+vec3(1.,.60,.26)*vS.z*(.85*vS.x+.20*uSeam+.7*vS.y); gl_FragColor=vec4(veil(c*calm(vC),vP),1.); }`
+void main(){ vec3 n=normalize(vN),V=normalize(uEye-vP); vec3 c=metal(n,V)*1.25+lantern(vP,n)*.8+vec3(1.,.60,.26)*vS.z*(.85*vS.x+.20*uSeam+.7*vS.y); gl_FragColor=vec4(veil(c*calm(vC),vP)*close1(vP),1.); }`

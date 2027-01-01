@@ -55,7 +55,7 @@ export function* create({THREE, random, width, height}) {
       rise = going ? Math.min(1, rise + (since < 3 ? dt / 5 : dt / 16)) : Math.max(0, rise - dt / 7)
       wave = going ? Math.min(WAVE, wave + dt * 1.18) : Math.max(0, wave - dt * .50) // from the middle to both sides, and the same way in again
       late += ((going && since > 2.4 ? 1 : 0) - late) * Math.min(1, dt * (going ? .13 : .45))
-      const k = soft(0, 1, way), bloom = ease(0, 1, glow)
+      const k = mix(soft(0, 1, way), ease(0, 1, way), .6) /* a gentle start and no haste in the middle */, bloom = ease(0, 1, glow)
       lean += ((going ? 0 : .35 * sat(m.build) + .65 * soft(0, 1, m.gather)) - lean) * Math.min(1, dt * 1.8)
       low += (sat(m.low) - low) * Math.min(1, dt * 2.5); level += (sat(m.level) - level) * Math.min(1, dt * .9)
 
