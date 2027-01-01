@@ -126,7 +126,7 @@ void main(){
       // The drums. Each waits for its hit, held ready.
       const kick = music.hitKick ?? 0, snare = music.hitSnare ?? 0; rest += dt; calm += dt
       if (kick > .3 && rest > .42 && temple.k > .9) { rest = 0; push = .45 + .55 * Math.min(1, kick) }
-      if (snare > .35 && calm > .48 && temple.k > .9) { calm = 0; rings.z = rings.x; rings.w = rings.y; rings.x = 2; rings.y = .8 + .7 * Math.min(1, snare) }
+      if (!ctx.reduced && snare > .35 && calm > .48 && temple.k > .9) { calm = 0; rings.z = rings.x; rings.w = rings.y; rings.x = 2; rings.y = .8 + .7 * Math.min(1, snare) }
       for (const [r, l] of [["x", "y"], ["z", "w"]]) if (rings[l] > 0) { rings[r] += dt * (16 + 1.6 * rings[r]); rings[l] *= Math.exp(-dt / .7); if (rings[l] < .02) rings[l] = 0 }
       push *= Math.exp(-dt / .2); open += (push - open) * (1 - Math.exp(-dt / .045)); swung += (open - swung) * (1 - Math.exp(-dt / .045)); /* twice: it leaves from rest. Else the whole hall stood somewhere else one picture after the drum */ breath += (Math.min(1, music.level ?? 0) - breath) * (1 - Math.exp(-dt / 1.1))
       temple.swing = ctx.reduced ? 0 : SWING * Math.min(1, swung * 1.25 + breath * .22) * clamp(temple.k * 4 - 3) // only when it is whole

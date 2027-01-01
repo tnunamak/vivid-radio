@@ -42,3 +42,9 @@ test("the ring of a snare is still seen far down the hall", () => {
   let hit = -1; const b = bench({hit: t => ({hitSnare: hit < 0 || t - hit > .05 ? 0 : .9})}); b.temple.call(); b.until(() => b.temple.state === "stands"); b.to(b.t + 2); hit = b.t + .1; let light = 0
   for (let k = 0; k < 120; k++) { b.step(); b.temple.draw(new THREE.Scene()); const [far, bright] = b.renderer.seen.uRings.value.toArray(); if (far > 50 && !light) light = bright } assert.ok(light > .2, "its light 50 m down the hall: " + light); b.end()
 })
+
+test("a snare does not send a moving ring through the reduced-motion temple",()=>{
+  let hit=-1;const b=bench({reduced:true,hit:t=>({hitSnare:hit>=0&&t-hit<.05?.9:0})})
+  b.temple.call();b.until(()=>b.temple.state==="stands");b.to(b.t+2);hit=b.t+.1
+  try{for(let n=0;n<120;n++){b.step();b.temple.draw(new THREE.Scene());const [,a,,c]=b.renderer.seen.uRings.value.toArray();assert.equal(a,0);assert.equal(c,0)}}finally{b.end()}
+})
