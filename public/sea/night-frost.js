@@ -56,7 +56,7 @@ export function create({THREE, quality, random, seed, width, height}) {
 
     // we glide after it, low, and rise to see it whole
     travel = Math.min(120, travel + dt * (.55 + .5 * level + 4.2 * ramp(.5, 4, t) * (1 - ramp(9, 15, t)))); rise = ramp(.1, 5.5, t) * (1 - .72 * ramp(10.5, 16, t))
-    pitch = ease(pitch, .150 + .115 * rise, dt, .9); const a = travel, x = out ? path(a + 46) * .42 : 0; turn = ease(turn, x, dt, .5)
+    pitch = ease(pitch, .150 + .115 * rise, dt, .9); const a = travel, x = out ? path(a + 46) * .30 : 0; turn = ease(turn, x, dt, .5)
     eye.position.set(turn + .8 * Math.sin(clock * .08), 2.5 + 16 * rise + .14 * Math.sin(clock * .21), -a); want.set(turn * 1.5 + 1.2 * Math.sin(clock * .05), eye.position.y - 60 * pitch, -a - 60); eye.lookAt(want); sky.position.set(eye.position.x, 0, eye.position.z)
     const mid = u.uHead.value - 24; u.uGoes.value.x = Math.atan2(path(mid) - eye.position.x, Math.max(20, mid - a)); u.uFoot.value.set(path(mid) + 90, 2, -Math.min(430, 250 + mid * .6))
   }, resize(w, h) { eye.aspect = w / Math.max(1, h); eye.fov = eye.aspect < .62 ? 60 : 52; u.uPx.value = h; eye.updateProjectionMatrix() }, dispose() { for (const d of used) d.dispose() }}

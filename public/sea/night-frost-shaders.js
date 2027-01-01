@@ -1,7 +1,7 @@
 // The shaders of night-frost.js. Everything that glows here glows from one being under the ice, so they all share its path and its light.
 // Lengths are metres. "along" is the way over the lake, away from us (minus z); the being's head is at uHead, its tail uHead - LONG.
 export const LONG = 122, DEEP = 6
-export const path = a => -7 + 12 * Math.sin((a - 20) * .0175) + .045 * (a - 20)
+export const path = a => -8 + 17 * Math.sin((a - 24) * .0245) + .05 * (a - 24)
 
 const COMMON = `
 uniform float uT,uSeed,uHead,uLight,uFront,uSink,uLamp,uReveal,uVeil,uKick,uDusk;
@@ -9,16 +9,16 @@ uniform vec3 uLampAt;
 const float LONG=${LONG.toFixed(1)},DEEP=${DEEP.toFixed(1)};
 float hash(vec2 p){p=fract(p*vec2(.1031,.1030)+uSeed*.013);p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x*7.13);}
 float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+vec2(1.,1.)),f.x),f.y);}
-float path(float a){return -7.+12.*sin((a-20.)*.0175)+.045*(a-20.);}
+float path(float a){return -8.+17.*sin((a-24.)*.0245)+.05*(a-24.);}
 // How much of the being shines at a place s metres behind its head: the light runs from the head to the tail.
 float alight(float s){return 1.-smoothstep(uFront-34.,uFront,s);}
 // The glow that reaches the ice round the being and round the lamp, 0..1
 float pool(vec2 p){
  float a=-p.y,s=uHead-a,v=p.x-path(a);
- float along=smoothstep(-34.,10.,s)*(1.-smoothstep(LONG-20.,LONG+34.,s))*alight(s-14.);
+ float along=smoothstep(-34.,10.,s)*(1.-smoothstep(LONG-20.,LONG+34.,s))*alight(s-14.)*mix(1.,1.-smoothstep(4.,64.,s),uSink);
  float wide=.62*exp(-v*v/290.)+.38*exp(-abs(v)/38.);
  vec2 q=p-uLampAt.xz;float l=dot(q,q);
- return along*wide*uLight*(1.-.86*uSink)+uLamp*(.62*exp(-l/70.)+.30*exp(-sqrt(l)/21.));
+ return along*wide*uLight*(1.-.62*uSink)+uLamp*(.62*exp(-l/70.)+.30*exp(-sqrt(l)/21.));
 }`
 
 export const WORLD_VERT = `varying vec3 vP,vN,vL;varying vec2 vUv;
@@ -51,7 +51,7 @@ void main(){vec3 n=normalize(vN);float y=vL.y,below=step(vP.y,0.);
  vec3 warm=mix(vec3(.08,.36,.30),vec3(.52,.66,.22),exp(-y/34.));
  float moon=max(0.,dot(n,vec3(-.66,.50,.56)));
  vec3 lit=snow*(warm*key*reach*1.15+vec3(.062,.118,.198)*(.16+.14*n.y+1.15*moon*moon));
- float h=clamp(y/260.,0.,1.);
+ float h=clamp(y/(length(vL.xz)*.31),0.,1.);
  vec3 haze=mix(vec3(.062,.114,.166),vec3(.018,.041,.088),smoothstep(0.,.80,h))*(.62+.38*uDusk);
  vec3 c=mix(haze*(.80-.10*steep),lit,uReveal*.94);
  float mist=exp(-y/20.)*(.60+.40*noise(vec2(vL.x*.012+uT*.03,y*.05)));
@@ -80,33 +80,35 @@ float soft(float d,float b){return smoothstep(-b,b,d);}
 vec3 being(vec2 q,vec2 q2){
  float a=-q.y,s=uHead-a;if(s<-16.||s>LONG+56.)return vec3(0.);
  float sway=sin(s*.052-uT*.95)*2.4*smoothstep(10.,LONG,s);
- float v=q.x-path(a)-sway,av=abs(v),k=clamp(s/LONG,0.,1.),b=1.+3.*uSink;
+ float lean=.4165*cos((a-24.)*.0245)+.05;lean=inversesqrt(1.+lean*lean);
+ float v=(q.x-path(a)-sway)*lean,av=abs(v),k=clamp(s/LONG,0.,1.),b=1.+3.*uSink;
  float w=8.2*pow(max(0.,1.-k),.86)*(1.+.06*sin(s*.10-uT*.7))+.5;
  float out_=s<24.?7.7-length(vec2((24.-s)*.35,v)):w-av;
  float body=smoothstep(-1.3*b,2.6*b,out_),in_=clamp(out_/w,0.,1.);
  float flow=noise(vec2(s*.11+uT*.55,v*.85))*.6+noise(vec2(s*.30+uT*.8,v*2.3+5.))*.4;
- vec3 c=mix(vec3(.018,.150,.135),vec3(.100,.330,.150),smoothstep(0.,.42,in_));c=mix(c,vec3(.56,.50,.17),smoothstep(.36,1.,in_));
+ vec3 c=mix(vec3(.018,.150,.135),vec3(.100,.330,.150),smoothstep(0.,.42,in_));c=mix(c,vec3(.44,.47,.17),smoothstep(.34,1.,in_));c*=1.+.9*exp(-s*.045);
  c*=body*(.42+1.05*flow)*(.80+.20*sin(s*.085+uT*1.3));
- float spine=smoothstep(7.,34.,s)*(1.-smoothstep(LONG*.8,LONG+16.,s));
- c+=spine*(vec3(.85,.72,.30)*exp(-v*v/(1.5*b))*.55+vec3(2.4,2.1,1.1)*exp(-v*v/(.07*b))*(.25+.95*flow))*(.70+.30*sin(s*.13+uT*2.));
+ float spine=smoothstep(4.,42.,s)*(1.-smoothstep(LONG*.8,LONG+16.,s));
+ c+=spine*(vec3(.85,.72,.30)*exp(-v*v/(1.5*b))*.34+vec3(2.4,2.1,1.1)*exp(-v*v/(.07*b))*(.25+.95*flow))*(.70+.30*sin(s*.13+uT*2.));
  // freckles along the flanks, and the two calm eyes
  vec2 g=vec2(s/3.1,v/2.1),id=floor(g);float h=hash(id+.3);vec2 e=(g-id-vec2(.28+.44*h,.28+.44*fract(h*19.)))*vec2(3.1,2.1);
- c+=vec3(1.1,1.25,.62)*exp(-dot(e,e)/(.03+.13*fract(h*41.)))*step(.45,h)*smoothstep(.06,.30,in_)*(1.-smoothstep(.5,.75,in_))*step(20.,s)*(.35+.65*sin(s*.16-uT*1.6+h*3.+uKick));
- e=vec2(s-12.5,av-4.7);c+=vec3(1.5,1.5,.95)*exp(-dot(e,e)/.30)+vec3(.16,.30,.16)*exp(-dot(e,e)/3.);
+ c+=vec3(1.1,1.25,.62)*exp(-dot(e,e)/(.03+.13*fract(h*41.)))*step(.45,h)*smoothstep(.06,.30,in_)*(1.-smoothstep(.5,.75,in_))*step(20.,s)*(.55+.45*sin(s*.16-uT*1.6+h*3.+uKick));
+ e=vec2(s-12.5,av-4.7);c+=vec3(1.5,1.5,.95)*exp(-dot(e,e)/.16)+vec3(.14,.26,.14)*exp(-dot(e,e)/2.2);
  // the fins hang a little higher than the body, so they slide over it
- a=-q2.y;s=uHead-a;v=q2.x-path(a)-sway;av=abs(v);
+ a=-q2.y;s=uHead-a;v=(q2.x-path(a)-sway)*lean;av=abs(v);
  float beat=sin(uT*.85),x=av/(1.+.14*beat);
  // the two great wings, swept back
- float lead=s-(19.+x*.26+x*x*.016),trail=(45.+x*1.25-4.*sin(x*.25-uT*.9))-s,chord=clamp(lead/max(4.,lead+trail),0.,1.);
+ float lead=s-(19.+x*.26+x*x*.016),trail=(50.+x*.95-5.*sin(x*.30-uT*.9)-2.*sin(x*.71+uT*.6))-s,chord=clamp(lead/max(4.,lead+trail),0.,1.);
  float wing=smoothstep(-1.6*b,3.4,lead)*smoothstep(-2.,15.,trail)*(1.-smoothstep(20.,42.,x))*smoothstep(2.,8.,av);
- float ray=atan(s+2.,x+5.)*34.,veil=noise(vec2(ray+.6*sin(x*.2-uT),x*.05-uT*.25))*.62+noise(vec2(ray*2.7,x*.10-uT*.4+4.))*.38;
+ float ray=atan(s+2.,x+5.)*34.,veil=noise(vec2(ray*.55+1.1*sin(x*.13-uT*.8),x*.05-uT*.25))*.68+noise(vec2(ray*1.7,x*.10-uT*.4+4.))*.32;
  vec3 tint=mix(vec3(.17,.50,.20),vec3(.020,.30,.36),smoothstep(5.,28.,x));
- c+=tint*wing*(.16+2.1*veil*veil*veil+.85*exp(-max(lead,0.)*.34))*(1.-.45*chord);
+ float hem=exp(-trail*trail*.05)*step(-4.,trail),fold=.72+.28*sin(chord*9.-uT*1.7+x*.16);
+ c+=tint*wing*((.34+1.25*veil*veil*veil)*fold*(1.-.5*chord)+.62*exp(-max(lead,0.)*.24)+.30*hem);
  // a second, smaller pair
- x=av/(1.+.16*sin(uT*.85-1.3));lead=s-(74.+x*.50+x*x*.03);trail=(90.+x*1.6)-s;
+ x=av/(1.+.16*sin(uT*.85-1.3));lead=s-(74.+x*.50+x*x*.03);trail=(92.+x*1.2-3.*sin(x*.4-uT*.9+1.))-s;
  wing=smoothstep(-1.5*b,2.6,lead)*smoothstep(-2.,11.,trail)*(1.-smoothstep(9.,23.,x))*smoothstep(1.,5.,av);
- ray=atan(s-62.,x+4.)*30.;veil=noise(vec2(ray,x*.07-uT*.3+9.))*.6+noise(vec2(ray*2.6,x*.1-uT*.4))*.4;
- c+=mix(vec3(.16,.48,.20),vec3(.02,.30,.36),smoothstep(3.,17.,x))*wing*(.14+2.0*veil*veil*veil+.75*exp(-max(lead,0.)*.38));
+ ray=atan(s-62.,x+4.)*17.;veil=noise(vec2(ray,x*.07-uT*.3+9.))*.6+noise(vec2(ray*2.6,x*.1-uT*.4))*.4;
+ c+=mix(vec3(.16,.48,.20),vec3(.02,.30,.36),smoothstep(3.,17.,x))*wing*((.30+1.2*veil*veil*veil)*(.75+.25*sin(lead*.34-uT*1.7))+.55*exp(-max(lead,0.)*.28)+.26*exp(-trail*trail*.06));
  // the tail: two long veils that trail behind
  float t=s-(LONG-20.);if(t>0.){float mid=t*.32+2.4*sin(t*.10-uT*1.1),half_=1.4+t*.125;float d=(av-mid)/half_;
   c+=mix(vec3(.24,.56,.22),vec3(.02,.32,.36),smoothstep(0.,48.,t))*exp(-d*d*1.5)*smoothstep(0.,12.,t)*(1.-smoothstep(28.,74.,t))*(.18+1.5*pow(noise(vec2(d*4.+av*.1,t*.07-uT*.3)),2.));}
@@ -122,7 +124,7 @@ void sheet(float f,float fw,vec2 n,float u,vec2 r2,float tall,float strong,float
  float face=smoothstep(-dw,dw,y)*(1.-smoothstep(ragged*.35,ragged+dw,y))*min(1.,abs(dn)*tall/fw);
  float line=exp(-f*f/(.0005+fw*fw*.7))*min(1.,.045/(.02+fw)+.10)*(1.-.45*min(1.,gGlow));
  if(face+line<.004)return;
- float grain=noise(vec2(u*2.6,y*1.1))*.6+noise(vec2(u*9.,y*3.4+u))*.4;
+ float calm=min(1.,fw*9.),grain=mix(noise(vec2(u*1.5,y*1.1))*.62+noise(vec2(u*5.,y*2.4+u))*.38,.5,calm);
  vec3 cold=vec3(.050,.088,.128),hot=mix(vec3(.70,.84,.36),vec3(.20,.62,.42),clamp(1.-gGlow*1.3,0.,1.));
  vec3 lit=cold+hot*gGlow*.72;
  c+=lit*strong*(face*(.16+.84*grain*grain)*(.35+.65*y/max(ragged,.1)*min(1.,gGlow*3.)+.35*(1.-min(1.,y/max(ragged,.1))))+line*1.15);
@@ -169,16 +171,16 @@ void main(){
     c+=(vec3(.040,.072,.104)+vec3(.13,.21,.11)*gGlow)*coin*some*near*(1.-.2*fi);}}}
  // the long one that runs to the horizon when the being goes down
  {float a=-p.y,x=p.x-(4.+.060*(a-60.)+3.2*sin(a*.014)+.16*sin(a*.19)+.05*sin(a*.9));float fw=fwidth(x)*.8+.05;
-  float head=1.-smoothstep(uRun-26.,uRun,a),on=head*uRunGlow*smoothstep(18.,60.,a);
-  c+=on*(vec3(1.9,1.95,1.05)*exp(-x*x/(fw*fw*.36))*min(1.,.16/fw+.28)+vec3(.06,.17,.10)*exp(-abs(x)/1.1)+vec3(.012,.045,.040)*exp(-abs(x)/10.));}
+  float head=1.-smoothstep(uRun-26.,uRun,a),on=head*uRunGlow*smoothstep(6.,120.,a+cameraPosition.z);
+  c+=on*(vec3(1.35,1.45,.80)*exp(-x*x/(fw*fw*.22))*min(1.,.10/fw+.24)*(.45+.55*noise(vec2(a*.35,3.)))+vec3(.030,.095,.062)*exp(-abs(x)/.9)+vec3(.004,.020,.020)*exp(-abs(x)/9.));}
  // snow dust creeps over it in long lines
  vec2 wd=vec2(.956,.292);float wa=dot(p,wd),wb=dot(p,vec2(-wd.y,wd.x));
  wb+=1.6*noise(vec2(wa*.03-uT*.10,wb*.05));
  float lines=noise(vec2(wa*.040-uT*.34,wb*.62))*.55+noise(vec2(wa*.11-uT*.62,wb*1.9+7.))*.45*(1.-smoothstep(30.,110.,dist));
  float where_=smoothstep(.36,.72,noise(vec2(wa*.011-uT*.05,wb*.045+2.)));
  float dust=smoothstep(.44,.80,lines+.06*uKick)*where_*(.35+.65*smoothstep(6.,40.,dist));
- vec3 pale=vec3(.040,.068,.100)+vec3(.24,.34,.17)*gGlow;
- c=mix(c,pale,dust*.62);
+ vec3 pale=vec3(.040,.068,.100)+vec3(.13,.21,.12)*gGlow;
+ c=mix(c,pale,dust*.60*(1.-.55*min(1.,gGlow*1.6)));
  gl_FragColor=vec4(c,fres*.86*(1.-.75*dust));}`
 
 // ---- the veil: what the glow becomes in the mist: two drapes that stand over the being and go with it ----

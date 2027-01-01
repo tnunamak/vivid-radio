@@ -5,7 +5,7 @@ const noise = (x, y) => { const i = Math.floor(x), j = Math.floor(y), a = x - i,
 const ridged = (x, y) => { let sum = 0, size = .5, last = 1; for (let o = 0; o < 4; o++) { let r = 1 - Math.abs(noise(x, y) * 2 - 1); r *= r; sum += r * size * last; last = Math.min(1, r * 1.6); const t = x * 1.72 - y * 1.18 + 9.2; y = x * 1.18 + y * 1.72 + 3.7; x = t; size *= .42 } return sum }
 // Where the summits stand: to the side (radians from straight ahead), how far, how high, how wide.
 const PEAKS = [[-.185, 830, 262, 300], [.235, 900, 236, 330], [.045, 1060, 176, 300], [-.47, 840, 210, 320], [-.80, 900, 240, 360], [-1.1, 860, 190, 330], [.56, 820, 190, 300], [.86, 900, 250, 360], [1.15, 860, 190, 320]]
-export const CAPE = {x: -37, z: -262}
+export const CAPE = {x: -31, z: -262}
 
 export function createMountains({THREE, seed}) {
   const across = 300, deep = 58, off = (seed % 61) * 1.7, tops = PEAKS.map(([a, r, h, w]) => [Math.sin(a) * r, -Math.cos(a) * r, h, w])
