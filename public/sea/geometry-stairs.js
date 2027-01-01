@@ -34,9 +34,9 @@ vec4 skin(vec3 x,vec3 w,float k,inout vec3 rise){ vec4 a=texture2D(uGrain,x.yz),
 vec3 carry(vec3 c,vec3 q){float d=min(distance(q,cameraPosition),75.); return c*exp((uAbsorb-uAbsorb.z*.6)*d*.86);}
 // One light: the lamp that hangs in the picture (uBeam: the way to it, and how much it rules). Steps and hull that face it are lit, the nearer end more than
 // the far one, and the rest sinks into violet dark. The whole form shades itself, not only each surface.
-// Near, the dark may be deep. From 25 m on it lifts, so that the whole stair stays a shape that one sees from afar and can swim to.
+// Near, the dark may be deep. From 18 m on it lifts, so that the whole stair stays a shape that one sees from afar and can swim to.
 float beamOn(vec3 N,vec3 q){ return smoothstep(-.15,.75,dot(N,uBeam.xyz))*smoothstep(-.90,.45,dot(q,uBeam.xyz)); }
-vec3 vast(vec3 L,vec3 N,vec3 q,vec3 p){ vec3 dark=mix(mix(vec3(.10,.07,.18),vec3(.40,.32,.60),smoothstep(25.,70.,distance(p,cameraPosition))),vec3(.42,.40,.62),uPale); return L*mix(vec3(1.),mix(dark,mix(vec3(2.5,2.1,1.65),vec3(1.5,1.3,1.1),uPale),beamOn(N,q)),uBeam.w); }
+vec3 vast(vec3 L,vec3 N,vec3 q,vec3 p){ vec3 dark=mix(mix(vec3(.10,.07,.18),vec3(.66,.56,.84),smoothstep(18.,55.,distance(p,cameraPosition))),vec3(.42,.40,.62),uPale); return L*mix(vec3(1.),mix(dark,mix(vec3(2.5,2.1,1.65),vec3(1.5,1.3,1.1),uPale),beamOn(N,q)),uBeam.w); }
 // the climbing lights are evenly spaced along the path, so the nearest are found without looking
 vec3 lampLight(vec3 l,vec3 n,float turn){ vec3 s=vec3(0.); float gap=${(L * COUNT / LAMPS).toFixed(4)},at=(turn+.5)*${L.toFixed(3)}+l.x,c=floor((at-uClimb)/gap+.5)*gap+uClimb; for(int i=-1;i<2;i++){ vec3 d=vec3(c+float(i)*gap-at,.75-l.y,-l.z); float r=dot(d,d); s+=vec3(2.7,1.15,.32)*max(dot(n,d)/sqrt(r+.02)*.7+.3,0.)/(.35+r*.6)*max(1.-r/60.,0.); } return s*(.3+.8*uWake+.5*uPulse); }
 `
