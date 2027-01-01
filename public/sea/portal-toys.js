@@ -230,6 +230,17 @@ export function createToys(ctx, gate, own, roomGLSL) {
   const stray = (eye, lens) => { const D = unicorn.at.distanceTo(eye); if (!ride.n || D > 45 && D < 170 || D < 240 && lens.containsPoint(unicorn.at)) return; ride.miss++
     for (let n = 0; n < 4; n++) { const w = (n + ride.miss * 4) * 2.4 + D, u = Math.sin((n + ride.miss) * 1.7) * .4, l = Math.sqrt(1 - u * u); spot.copy(eye).addScaledVector(X, Math.cos(w) * l * 88).addScaledVector(Z, Math.sin(w) * l * 88).addScaledVector(Y, u * 88); ringAt(-1, side1); ball_.center.copy(side1); ball_.radius = 9; if (lens.intersectsSphere(ball_) || white.clear(side1.x, side1.y, side1.z) < 4) continue; if (ride.miss > 60 || glimpse(eye) > 1) return settleRide() } }
   const aside = at => { const d = at.distanceTo(gate.at) - gate.R; return d > 9 ? 1 : 1 - gate.uniforms.uGateOpen.value * Math.min(1, Math.max(0, (9 - d) / 4)) }
+  // The small and middle ones tumble with the drum: they hang still and turn one step on each kick, quick, then hold again. The kicks of a song
+  // come unevenly, so none is guessed; each is read from the room's pulse as it rises. With no drum for a while, or less motion, the small
+  // ones turn slowly on and the middle ones rest, as they always did.
+  const drum = {was: 0, at: -9, last: -9, t: -1, from: 0, to: 0, kicked: 0, slow: 0}
+  function tumble(t, pulse) {
+    const d = drum, dt = d.t < 0 ? 0 : Math.min(.1, Math.max(0, t - d.t)); d.t = t; pulse = Number.isFinite(pulse) ? pulse : d.was
+    if (!ctx.reduced && pulse - d.was > .035 && pulse > .08 && t - d.last > .22) { d.last = d.at = t; d.from = d.kicked; d.to = Math.max(d.to, d.kicked) + 1 }
+    d.was = pulse; const k = Math.min(1, (t - d.at) / .1); d.kicked = d.from + (d.to - d.from) * k * k * (3 - 2 * k)
+    if (ctx.reduced || t - d.last > 2.5) d.slow += dt * .4
+    return d
+  }
   const spread = (t, at) => { let k = 0; for (const b of bursts) { const a = (t - b.t - at.distanceTo(b.at) / 40) / 4.5; if (a > 0 && a < 1) k = Math.max(k, Math.sin(Math.PI * Math.pow(a, .55)) ** 2) } return k }
   return {
     object, S, unicorn: unicorn.mesh, of: as => levels.map(l => l.of[as]),
@@ -259,7 +270,7 @@ export function createToys(ctx, gate, own, roomGLSL) {
       for (let k = -2; k <= 2; k++) for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) { const o = cell(a + i, b + j, d + k); if (!o.parts.length) continue; const D = o.at.distanceTo(p); if (D < reach) list.push([D, o, 4.7e11 + (a + i + 500) * 1e6 + (b + j + 500) * 1e3 + d + k + 500]) } }
       list.sort((u, v) => u[0] - v[0]); const many = Math.min(24, list.length); for (let n = 0; n < many; n++) { const [, o, id] = list[n], t = out[n] ??= {}; t.x = o.at.x; t.y = o.at.y; t.z = o.at.z; t.radius = o === big ? 34 : Math.min(13, o.r * .85); t.id = id; t.kind = "world"; t.seed = 0; t.focus = .6; t.through = t.hold = undefined } return many },
     lay(camera, lens, ball, through, t, pulse) {
-      const eye = camera.position, scale = detailScale(ctx); cellOf(eye, e); const [a, b, d] = [e.x, e.y, e.z]; for (const l of levels) l.n = 0
+      const eye = camera.position, scale = detailScale(ctx), beat = tumble(t, pulse); cellOf(eye, e); const [a, b, d] = [e.x, e.y, e.z]; for (const l of levels) l.n = 0
       const wallDetail = [1 / 45, 1 / 120], toyDetail = [.20, .075]
       const gd = eye.distanceTo(gate.at), gr = gate.R * 1.35, gx = (gate.at.x - eye.x) / gd, gy = (gate.at.y - eye.y) / gd, gz = (gate.at.z - eye.z) / gd, wide = gd > gr ? Math.asin(gr / gd) : 9
       const hidden = (o, r, D) => through && wide < 3 && Math.acos(Math.min(1, Math.max(-1, ((o.x - eye.x) * gx + (o.y - eye.y) * gy + (o.z - eye.z) * gz) / Math.max(D, .1)))) > wide + Math.asin(Math.min(1, r / D))
@@ -269,8 +280,8 @@ export function createToys(ctx, gate, own, roomGLSL) {
           const far = p.distanceTo(eye); if (far > 70 && s.ball / far < .008) continue; ball.center.copy(p); ball.radius = s.ball * 1.3; if (!lens.intersectsSphere(ball) || hidden(p, s.ball * 1.3, far)) continue
           const size = s.wall ? 1 : (link ? 1 : whole * room_(p, s.ball)) * aside(p) * (1 + (s.still ? 0 : .05) * pulse * (s.shape >= STAR ? 1.8 : .4)); if (size < .02) continue
           s.detail = s.wall ? detailLevel(s.detail, scale / Math.max(.1, far - s.ball * .75), wallDetail) : detailLevel(s.detail, scale * size * s.ball / Math.max(.1, far), toyDetail)
-          const l = levels[s.detail]; if (l.n >= MAX) continue; const at = l.n++ * 4, small = s.ball < 1.6
-          q.copy(s.q); if (!s.still && (small || ex > .001)) q.premultiply(q2.setFromAxisAngle(ax.set(s.h - .5, .8, .5 - s.h).normalize(), s.spin * ((small ? t * (.15 + .3 * s.h) : 0) + ex * 1.6)))
+          const l = levels[s.detail]; if (l.n >= MAX) continue; const at = l.n++ * 4, small = s.ball < 1.6, middle = !small && s.ball < 4.5
+          q.copy(s.q); if (!s.still && (small || middle && beat.kicked || ex > .001)) q.premultiply(q2.setFromAxisAngle(ax.set(s.h - .5, .8, .5 - s.h).normalize(), s.spin * ((small ? (beat.kicked + beat.slow) * (.25 + .35 * s.h) : middle ? beat.kicked * (.16 + .2 * s.h) : 0) + ex * 1.6)))
           const B = l.b; let A = B[0].array; A[at] = p.x; A[at + 1] = p.y; A[at + 2] = p.z; A[at + 3] = s.edge * size; A = B[1].array; A[at] = s.s[0] * size; A[at + 1] = s.s[1] * size; A[at + 2] = s.s[2] * size; A[at + 3] = s.shape; A = B[2].array; A[at] = q.x; A[at + 1] = q.y; A[at + 2] = q.z; A[at + 3] = q.w
           A = B[3].array; A[at] = s.paint; A[at + 1] = s.h; A[at + 2] = s.pic; B[4].array.set(s.occ, at); B[5].array.set(s.near, at); if (g > 1) for (let x = 0; x < 3; x++) { B[4].array[at + x] *= g; B[5].array[at + x] *= g }
         }
