@@ -1,7 +1,7 @@
 // The light on the white bird: the blue hour before the sun on snow, and after the release rose light that comes through the feathers.
 import {NOISE} from "./night-wings-shape.js"
 const AIR = /* glsl */`
-uniform vec3 uEye,uSun; uniform float uLit,uGather,uGlowing,uPulse;
+uniform vec3 uEye,uSun; uniform float uLit,uPulse;
 const vec3 WHITE=vec3(.50,.55,.62),SHADE=vec3(.050,.085,.20),MIST=vec3(.20,.27,.43),ROSE=vec3(.95,.36,.34);
 // snow in the blue hour
 vec3 snow(vec3 N,vec3 P,float high){ float side=dot(N,normalize(vec3(-.62,.55,.18))); float k=ss(-.15,.95,side); vec3 c=mix(SHADE,WHITE,k*k*.35+k*.5);
@@ -53,5 +53,5 @@ void main(){ float high=vS.y*.5+.5; vec3 a=mix(MIST*1.02,vec3(.10,.155,.31),ss(.
   if(uLit<.002){ gl_FragColor=vec4(a,1.); return; }
   vec3 d=normalize(uRay+uRight*vS.x+uUp*vS.y),c=vec3(.03,.05,.15);
   float down=max(-d.y,.02); vec2 q=d.xz/down; q.y-=uFlown; float far=exp(-sq(.22/down)); float n=vn(q*1.1)*.55+vn(q*2.3+7.)*.3+vn(q*4.9+3.)*.15; n=mix(.5,n,far); float crest=ss(.50,.72,n);
-  vec2 q2=q+vec2(.05,-.34); float n2=vn(q2*1.1)*.55+vn(q2*2.3+7.)*.3+vn(q2*4.9+3.)*.15,sunny=sat(.5+2.6*(n-mix(.5,n2,far)))*ss(.30,.62,n); c=mix(vec3(.018,.036,.11),vec3(.055,.095,.24),ss(.3,.7,n))+mix(vec3(.10,.13,.26),vec3(.46,.24,.30),exp(-sq(length(vS-uGlowAt)/.95)))*sunny*far*.62; vec2 g=(vS-uGlowAt)*vec2(uAspect,1.); float r=length(g*vec2(.62,1.)),disc=length(g); c+=ROSE*(.30*exp(-sq(r/.20))+.24*exp(-r/.26))*(.55+.8*n)+ROSE*crest*far*.16*exp(-sq(r/.55))+vec3(.55,.33,.19)*exp(-sq(disc/.17))+vec3(.72,.55,.38)*(1.-ss(.085,.105,disc));
+  vec2 q2=q+vec2(.05,-.34); float n2=vn(q2*1.1)*.55+vn(q2*2.3+7.)*.3+vn(q2*4.9+3.)*.15,sunny=sat(.5+2.6*(n-mix(.5,n2,far)))*ss(.30,.62,n); c=mix(vec3(.018,.036,.11),vec3(.055,.095,.24),ss(.3,.7,n))+mix(vec3(.10,.13,.26),vec3(.46,.24,.30),exp(-sq(length(vS-uGlowAt)/.95)))*sunny*far*.62; vec2 g=(vS-uGlowAt)*vec2(uAspect,1.); float r=length(g*vec2(.62,1.)),disc=length(g); c+=ROSE*(.30*exp(-sq(r/.20))+.24*exp(-r/(.24+.05*uPulse)))*(.55+.8*n)*(.92+.20*uPulse)+ROSE*crest*far*.16*exp(-sq(r/.55))+vec3(.55,.33,.19)*exp(-sq(disc/.17))+vec3(.72,.55,.38)*(1.-ss(.085,.105,disc));
   c*=mix(.5,1.,ss(.1,.6,high)); gl_FragColor=vec4(mix(a,c,uLit),1.); }`

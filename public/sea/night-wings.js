@@ -13,7 +13,7 @@ const BACK = [[-.1, 4.2, .05, 15, 0], [0, 3.5, .36, 5.2, 0], [.05, 2.5, .70, 3.9
 export function create({THREE, random, width, height}) {
   const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(FOV, width / Math.max(1, height), .1, 300), owned = []
   const u = Object.fromEntries(Object.entries({uHill: HILL.map(h => new THREE.Vector4(h[0], h[1], h[2], h[3])), uHigh: HILL.map(h => h[4]), uSpine: BACK.map(b => new THREE.Vector4(b[4], b[0], b[1], b[2])), uLandZ: BACK.map(b => b[3]), uBone: [V3(), V3(), V3(), V3()], uChord: V3(0, -.8, .6),
-    uOpen: 0, uTime: 0, uLift: 0, uFlex: 0, uSpread: 1, uWalk: .1, uManSize: .34, uStep: 0, uGoing: 1, uEye: V3(), uSun: V3(0, 3, -8), uLit: 0, uGather: 0, uGlowing: 0, uPulse: 0, uRay: V3(), uRight: V3(), uUp: V3(), uFlown: 0, uGlowAt: new THREE.Vector2(0, .4), uAspect: 1, uTall: height, uWide: 1, uPowder: 0, uFlock: 0, uFlockAt: V3()}).map(([k, value]) => [k, {value}]))
+    uOpen: 0, uTime: 0, uLift: 0, uFlex: 0, uWalk: .1, uManSize: .34, uStep: 0, uGoing: 1, uEye: V3(), uSun: V3(0, 3, -8), uLit: 0, uPulse: 0, uRay: V3(), uRight: V3(), uUp: V3(), uFlown: 0, uGlowAt: new THREE.Vector2(0, .4), uAspect: 1, uTall: height, uWide: 1, uPowder: 0, uFlock: 0, uFlockAt: V3()}).map(([k, value]) => [k, {value}]))
   const add = (geometry, vertexShader, fragmentShader, order, light = false, Kind = THREE.Mesh) => { const material = new THREE.ShaderMaterial({vertexShader, fragmentShader, uniforms: u, side: THREE.DoubleSide, transparent: light, depthWrite: !light, ...(light ? {blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor} : {})}), mesh = new Kind(geometry, material); mesh.frustumCulled = false; mesh.renderOrder = order; scene.add(mesh); owned.push(geometry, material); return mesh }
   const sheet = (nx, ny, fx = x => x, fy = y => y, g = new THREE.BufferGeometry()) => { const at = [], ix = []; for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) at.push(fx(i / nx * 2 - 1), fy(j / ny), 0); for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const p = j * (nx + 1) + i; ix.push(p, p + 1, p + nx + 1, p + 1, p + nx + 2, p + nx + 1) } g.setAttribute("position", new THREE.Float32BufferAttribute(at, 3)); g.setIndex(ix); return g }
 
@@ -50,7 +50,7 @@ export function create({THREE, random, width, height}) {
       if (since >= 0) { since += dt; if (since > 4) { const back = 1 - ease(.02, .94, m.after); home += Math.max(0, Math.min(back - home, dt / 7.5)); if (home > .995 && m.after < .01) since = -1 } }
       const stay = since < 0 ? 0 : 1 - mix(home, ease(0, 1, home), .65) /* without haste: it lies down */, open = since < 0 ? 0 : sat(since / WHOLE) * stay, gather = since < 0 ? soft(0, 1, m.gather) : 1 - ease(0, .8, since), build = since < 0 ? sat(m.build) : 0
       low += ((m.low ?? 0) - low) * Math.min(1, dt * 2); level += ((m.level ?? 0) - level) * Math.min(1, dt * .9)
-      u.uTime.value = age; u.uOpen.value = open * WHOLE; u.uLift.value = .25 * build + .75 * gather; u.uLit.value = soft(.05, .9, open)
+      u.uPulse.value = low; u.uTime.value = age; u.uOpen.value = open * WHOLE; u.uLift.value = .25 * build + .75 * gather; u.uLit.value = soft(.05, .9, open)
       for (let i = 0; i < HILL.length; i++) u.uHigh.value[i] = HILL[i][4] * (1 + .035 * Math.sin(age * .7 - i * .8) * (.6 + low) + .03 * gather)
 
       // a wide picture: wider hills, and arms that reach to the sides
