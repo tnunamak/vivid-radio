@@ -3,11 +3,11 @@ const SUMS = `precision highp float;
 float sq(float x){return x*x;} float ss(float a,float b,float x){x=clamp((x-a)/(b-a),0.,1.);return x*x*(3.-2.*x);} float h1(float x){return fract(sin(x*127.1)*43758.5453);}
 `
 export const SKY = `
-uniform sampler2D uDust; uniform float uT,uWake,uDraw;
+uniform sampler2D uDust; uniform float uT,uWake,uSpan;
 // the night as seen along d: deep blue, a slanting river of dust, and after the release its heart of rose and gold
 vec3 night(vec3 d,float fine){ vec2 q=d.xy/max(.25,-d.z); float a=.62; vec2 r=vec2(q.x*cos(a)+q.y*sin(a),-q.x*sin(a)+q.y*cos(a)); // along the river, across it
  vec4 n=texture2D(uDust,r*vec2(.50,.62)+vec2(uT*.0011,0.)),m=texture2D(uDust,r*vec2(1.25,1.7)+vec2(.37-uT*.002,.11)+(n.xy-.5)*.16);
- float w=r.y-.02+.16*(n.x-.5)+.05*sin(r.x*3.+1.),band=exp(-w*w*mix(20.,11.,uWake)),core=exp(-dot((q-vec2(.03,.20))*vec2(1.,1.2),(q-vec2(.03,.20))*vec2(1.,1.2))*11.),lane=ss(.25,.95,m.a)*exp(-w*w*40.);
+ float w=r.y-.02+.16*(n.x-.5)+.05*sin(r.x*3.+1.),band=exp(-w*w*mix(20.,11.,uWake)),core=exp(-(sq((q.x-.03)/uSpan)+sq((q.y-.20)*1.2))*11.),lane=ss(.25,.95,m.a)*exp(-w*w*40.);
  float up=ss(-.55,.6,q.y); vec3 c=mix(vec3(.0022,.0030,.011),vec3(.0045,.0095,.034),up);
  vec3 cold=vec3(.020,.040,.088)*band*(.25+1.5*n.y*m.x)+vec3(.004,.009,.022)*ss(.35,.8,n.x)*up;
  vec3 warm=(vec3(.030,.034,.135)*(.3+1.2*m.x*n.y)+vec3(.190,.066,.135)*core*(.12+1.7*m.y*(.4+.9*n.y))+vec3(.44,.25,.125)*core*core*(.15+1.6*m.x*(.4+.8*m.y)))*band+vec3(.006,.009,.036)*up+vec3(.030,.014,.050)*core;
