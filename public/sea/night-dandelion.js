@@ -1,306 +1,115 @@
-// A dandelion as high as a tower in a bright honey meadow, the low sun exactly
-// behind its globe. On the release one long breath of wind lifts hundreds of
-// silver parasols toward and past us, and under each hangs a tiny lit basket
-// with somebody in it. We fly among them over rivers of mist; the stem stands
-// bare at rest. Writing only: not seen, checked by hand.
-import {SKY_VERT, SKY_FRAG, GROUND_VERT, GROUND_FRAG, SEED_VERT, SEED_FRAG,
-  GRASS_VERT, GRASS_FRAG, FORM_VERT, FORM_FRAG, CLOCK_VERT, CLOCK_FRAG,
-  MIST_VERT, MIST_FRAG} from "./night-dandelion-shaders.js"
-export const about = {name: "dandelion", says: "a tower dandelion lets go of a hundred lit baskets into the morning"}
-const sat = x => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0))
-const clamp = (x, a, b) => Math.max(a, Math.min(b, x))
-const smooth = x => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x) }
-const GLOBE = [0, 60, -128]
-const SUN = (() => { const v = [4, 54, -162], l = Math.hypot(...v); return v.map(x => x / l) })()
+// A golden morning deep in a meadow, seen by somebody the size of an insect. Far above the grass stands one dandelion clock, high as a tower, the low sun
+// exactly behind it. On a blade beside it somebody with a hat and a small bag waits, as for a train. On the release one long breath of wind comes, the clock
+// leans and opens, and its two hundred seeds sail off, each a silver parasol with a basket and a passenger; the one who waited catches a stalk, and we rise with them.
+import {QUAD_VERT, SKY_FRAG, BLADE_VERT, BLADE_FRAG, STEM_VERT, STEM_FRAG, CARD_VERT, HEAD_FRAG, FAR_VERT, FAR_FRAG, SEED_VERT, SEED_FRAG, WHO_FRAG, BEETLE_FRAG, SPARK_VERT, SPARK_FRAG} from "./night-dandelion-shaders.js"
+export const about = {name: "dandelion", says: "a dandelion clock as high as a tower lets its passengers go into the morning"}
+const sat = x => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0)), mix = (a, b, k) => a + (b - a) * k, ease = x => { x = sat(x); return x * x * x * (x * (x * 6 - 15) + 10) }
+const N = 210, STAY = 4, TAN = Math.tan(25 * Math.PI / 180), HIGH = 62, GLOBE = 10
+// How the one who waits holds himself: head, shoulder, hip, knee, foot, knee, foot, hand, other hand, bag. x to the right, y up, from the seat, the hand that holds, or the ground
+const SIT = [.10, 1.62, .02, 1.12, 0, .16, .62, .20, .70, -.62, .50, .12, .46, -.72, .50, .42, -.42, .30, -.80, .30]
+const HANG = [-.28, -.92, -.06, -1.16, -.34, -2.10, -.30, -2.86, -.86, -3.42, -.62, -2.72, -1.28, -3.10, .02, -.05, .42, -1.86, .50, -2.20]
+const STAND = [.06, 3.02, 0, 2.50, 0, 1.48, .10, .80, .06, .10, -.10, .80, -.20, .10, .62, 2.62, -.44, 1.56, -.48, 1.16]
 
-export function create({THREE, quality, random, seed, width, height}) {
-  const detail = clamp(quality?.detail ?? .7, .35, 1)
-  const rand = typeof random === "function" ? random : (() => { let s = (seed | 0) || 17; return () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296 } })()
-  const scene = new THREE.Scene()
-  const eye = new THREE.PerspectiveCamera(55, width / Math.max(1, height), .1, 2400)
-  const resources = []
-  const u = {
-    uT: {value: 0}, uFly: {value: -10}, uLow: {value: 0}, uKick: {value: 0},
-    uWind: {value: 0}, uSink: {value: 0}, uAfter: {value: 0}, uFocus: {value: 150},
-    uSeed: {value: (seed % 997) * .041},
-    uGlobe: {value: new THREE.Vector3(...GLOBE)},
-    uCam: {value: new THREE.Vector3(0, 6, 34)},
-    uSun: {value: new THREE.Vector3(...SUN)},
-  }
-  const mat = (vs, fs, opts = {}) => {
-    const m = new THREE.ShaderMaterial({uniforms: u, vertexShader: vs, fragmentShader: fs, toneMapped: false, ...opts})
-    resources.push(m); return m
-  }
-  const add = (geo, material, order = 0) => {
-    const mesh = new THREE.Mesh(geo, material)
-    mesh.renderOrder = order; mesh.frustumCulled = false
-    scene.add(mesh); resources.push(geo); return mesh
-  }
+export function create({THREE, random, width, height}) {
+  const scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(50, width / height, .5, 2000), trash = [], v3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), rand = (a = 0, b = 1) => a + (b - a) * random()
+  const u = {uT: {value: 0}, uRise: {value: 0}, uLow: {value: 0}, uGone: {value: 0}, uGust: {value: 0}, uLean: {value: 0}, uFocus: {value: 130}, uSeed: {value: rand(0, 40)}, uGlow: {value: 1}, uSun: {value: v3(0, .3, -1).normalize()}, uCam: {value: v3()}, uDrift: {value: new THREE.Vector2()},
+    uR: {value: v3(1)}, uU: {value: v3(0, 1)}, uF: {value: v3(0, 0, -1)}, uTan: {value: new THREE.Vector2()}, uSpread: {value: new THREE.Vector2()}, uHead: {value: v3(0, HIGH, 0)}, uFoot: {value: v3(3, -2, 3)}, uFly: {value: -10}, uScale: {value: height / (2 * TAN)}, uJ: {value: Array.from({length: 10}, () => new THREE.Vector2())}}
+  const paint = (vertexShader, fragmentShader, more) => { const m = new THREE.ShaderMaterial({uniforms: more ? {...u, ...more} : u, vertexShader, fragmentShader, depthTest: false, depthWrite: false, transparent: true, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor}); trash.push(m); return m }
+  const put = (geometry, material, order) => { const m = new (geometry.isPoints ? THREE.Points : THREE.Mesh)(geometry, material); m.frustumCulled = false; m.renderOrder = order; trash.push(geometry); scene.add(m); return m }
+  const plane = new THREE.PlaneGeometry(2, 2), card = (fragment, order, w, h, mx, my) => { const own = {uAt: {value: v3()}, uRight: {value: v3(1)}, uUp: {value: v3(0, 1)}, uSize: {value: new THREE.Vector2(w, h)}, uMid: {value: new THREE.Vector2(mx, my)}}; return Object.assign(put(plane, paint(CARD_VERT, fragment, own), order), {own}) }
+  put(plane, paint(QUAD_VERT, SKY_FRAG), 0)
 
-  // ---- sky and meadow country -------------------------------------------
-  const sky = add(new THREE.SphereGeometry(1500, 40, 24), mat(SKY_VERT, SKY_FRAG, {side: THREE.BackSide, depthWrite: false}), 0)
-  const ground = add(new THREE.PlaneGeometry(1600, 1600, 1, 1), mat(GROUND_VERT, GROUND_FRAG), 1)
-  ground.rotation.x = -Math.PI / 2; ground.position.set(0, 0, -260)
+  // ---- grass. One ribbon, many places; what stands far is drawn first
+  const ribbon = (n, place) => { const g = new THREE.InstancedBufferGeometry(), p = [], ix = []; for (let i = 0; i <= n; i++) { p.push(-1, i / n, 0, 1, i / n, 0); if (i < n) ix.push(i * 2, i * 2 + 1, i * 2 + 3, i * 2, i * 2 + 3, i * 2 + 2) }
+    g.setAttribute("position", new THREE.Float32BufferAttribute(p, 3)); g.setIndex(ix); for (const [name, size, list] of place) g.setAttribute(name, new THREE.InstancedBufferAttribute(new Float32Array(list), size)); g.instanceCount = place.length ? place[0][2].length / place[0][1] : 1; return g }
+  const grass = (list, order) => { list.sort((a, b) => a.z - b.z); return put(ribbon(16, [["aBase", 3, list.flatMap(b => [b.x, -2, b.z])], ["aForm", 4, list.flatMap(b => [b.h, b.w, b.lean, b.droop ?? .4])], ["aKind", 4, list.flatMap(b => [b.n ?? rand(), b.ear ? 1 : 0, b.near ?? 0, b.dew ?? 0])]]), paint(BLADE_VERT, BLADE_FRAG), order) }
+  const back = [], front = [], close = []
+  for (const [z, many, low, high] of [[-330, 90, 30, 62], [-210, 90, 24, 52], [-120, 80, 20, 42], [-55, 60, 14, 34]]) for (let i = 0; i < many; i++) { const wide = (170 - z) * .95, x = rand(-1, 1) * wide; back.push({x, z: z + rand(-22, 22), h: rand(low, high) * (.62 + .38 * Math.min(1, Math.abs(x) / wide * 3)), w: rand(.5, 1.1) * (1 - z / 500), lean: rand(-9, 9), ear: random() < .28}) }
+  for (let i = 0; i < 130; i++) { const z = rand(-10, 98), reach = 170 - z, side = random() < .5 ? -1 : 1, x = side * (reach * .075 + 2 + Math.pow(random(), 1.5) * reach * .8); front.push({x, z, h: rand(16, 34) * (.7 + .3 * Math.min(1, Math.abs(x) / 24)) * (1.05 - z / 400), w: rand(.28, .62), lean: side * rand(-2, 9), droop: rand(.2, .7), ear: random() < .22, dew: 1}) }
+  const seat = {x: -19, z: 26, h: 62, w: .78, lean: 11.5, droop: .62, n: .31, dew: 1}, land = {x: -11.5, z: 46, h: 47, w: .9, lean: 8.5, droop: .8, n: .67, dew: 1}; front.push(seat, land, {x: 21, z: 30, h: 50, w: .75, lean: -6, droop: .6, dew: 1}, {x: 25, z: 8, h: 56, w: .6, lean: 3, ear: true}, {x: -26, z: 12, h: 52, w: .6, lean: -3, ear: true})
+  for (let i = 0; i < 26; i++) { const side = i % 2 ? 1 : -1, z = 158 - i * 2.9; close.push({x: side * rand(3.3, 5.6), z, h: rand(17, 27), w: rand(.22, .55), lean: side * rand(-1.5, 5), droop: rand(.1, .7), near: 1, ear: i % 5 === 2}) }
+  for (let i = 0; i < 22; i++) { const side = i % 2 ? 1 : -1; close.push({x: side * rand(7, 30), z: rand(70, 150), h: rand(16, 32), w: rand(.35, .8), lean: side * rand(-3, 6), near: 1, ear: i % 6 === 1}) }
+  for (let i = 0; i < 16; i++) { const side = i % 2 ? 1 : -1; close.push({x: side * rand(1.2, 4), z: 158 - i * 4.4, h: rand(7.5, 11), w: rand(.25, .5), lean: -side * rand(1, 5), droop: 1, near: 1}) }
+  grass(back, 2); grass(front, 7); grass(close, 11)
+  const far = ribbon(1, [["aAt", 4, [-62, 50, -250, 9, 78, 62, -330, 11, 34, 38, -400, 8, -118, 60, -420, 12, 150, 48, -280, 9]]]); far.attributes.position.array.set([-1, -1, 0, 1, -1, 0, -1, 1, 0, 1, 1, 0]); put(far, paint(FAR_VERT, FAR_FRAG), 1)
+  put(ribbon(40, []), paint(STEM_VERT, STEM_FRAG), 3); const head = card(HEAD_FRAG, 4, 12.5, 12.5, 0, 0)
 
-  // ---- one seed: parasol rays, stalk, dark seed, threads, basket, rider --
-  function seedGeometry() {
-    const pos = [], part = [], edge = [], along = [], wide = [], idx = []
-    const vert = (x, y, z, p, e, a, w) => { pos.push(x, y, z); part.push(p); edge.push(e); along.push(a); wide.push(...w); return pos.length / 3 - 1 }
-    const quad = (a, b, c, d) => idx.push(a, b, c, a, c, d)
-    const RAYS = 18
-    for (let k = 0; k < RAYS; k++) {
-      const a = k / RAYS * Math.PI * 2, cx = Math.cos(a), sz = Math.sin(a)
-      const tx = -sz, tz = cx                       // tangent: blade width direction
-      const stations = [[.06, .02, .014], [.82, .30, .038], [1.58, .58, .009]]
-      const rows = stations.map(([r, y, w], i) => [
-        vert(cx * r - tx * w, y, sz * r - tz * w, 0, -1, i / 2, [-tx, 0, -tz]),
-        vert(cx * r + tx * w, y, sz * r + tz * w, 0, 1, i / 2, [tx, 0, tz])])
-      quad(rows[0][0], rows[0][1], rows[1][1], rows[1][0])
-      quad(rows[1][0], rows[1][1], rows[2][1], rows[2][0])
-    }
-    // stalk from hub down to the seed
-    quad(vert(-.03, 0, 0, 1, -1, 0, [-1, 0, 0]), vert(.03, 0, 0, 1, 1, 0, [1, 0, 0]),
-         vert(.03, -1.5, 0, 1, 1, 1, [1, 0, 0]), vert(-.03, -1.5, 0, 1, -1, 1, [-1, 0, 0]))
-    // dark seed: a small elongated diamond
-    const seedTop = vert(0, -1.42, 0, 2, 0, 0, [0, 0, 0]), seedBot = vert(0, -2.18, 0, 2, 0, 1, [0, 0, 0])
-    const ring = []
-    for (let k = 0; k < 5; k++) { const a = k / 5 * Math.PI * 2; ring.push(vert(Math.cos(a) * .12, -1.78, Math.sin(a) * .12, 2, 0, .5, [0, 0, 0])) }
-    for (let k = 0; k < 5; k++) { const n = (k + 1) % 5; idx.push(seedTop, ring[n], ring[k], seedBot, ring[k], ring[n]) }
-    // threads to the basket rim
-    for (let k = 0; k < 3; k++) {
-      const a = k / 3 * Math.PI * 2 + .5, rx = Math.cos(a) * .36, rz = Math.sin(a) * .36
-      quad(vert(-.012, -2.1, 0, 5, -1, 0, [-1, 0, 0]), vert(.012, -2.1, 0, 5, 1, 0, [1, 0, 0]),
-           vert(rx + .012, -2.78, rz, 5, 1, 1, [1, 0, 0]), vert(rx - .012, -2.78, rz, 5, -1, 1, [-1, 0, 0]))
-    }
-    // woven basket cup
-    const rim = [], base = []
-    for (let k = 0; k < 8; k++) {
-      const a = k / 8 * Math.PI * 2
-      rim.push(vert(Math.cos(a) * .37, -2.78, Math.sin(a) * .37, 3, 0, 0, [0, 0, 0]))
-      base.push(vert(Math.cos(a) * .23, -3.18, Math.sin(a) * .23, 3, 0, 1, [0, 0, 0]))
-    }
-    const cupC = vert(0, -3.22, 0, 3, 0, 1, [0, 0, 0])
-    for (let k = 0; k < 8; k++) { const n = (k + 1) % 8; quad(rim[k], rim[n], base[n], base[k]); idx.push(base[k], base[n], cupC) }
-    // somebody: torso, head, wide hat
-    const torso = []
-    for (let k = 0; k < 6; k++) { const a = k / 6 * Math.PI * 2; torso.push(vert(Math.cos(a) * .17, -2.8, Math.sin(a) * .17, 4, 0, 1, [0, 0, 0])) }
-    const chest = []
-    for (let k = 0; k < 6; k++) { const a = k / 6 * Math.PI * 2; chest.push(vert(Math.cos(a) * .13, -2.38, Math.sin(a) * .13, 4, 0, .4, [0, 0, 0])) }
-    for (let k = 0; k < 6; k++) { const n = (k + 1) % 6; quad(torso[k], torso[n], chest[n], chest[k]) }
-    const headT = vert(0, -2.06, 0, 4, 0, 0, [0, 0, 0]), headB = vert(0, -2.4, 0, 4, 0, .3, [0, 0, 0]), headRing = []
-    for (let k = 0; k < 6; k++) { const a = k / 6 * Math.PI * 2; headRing.push(vert(Math.cos(a) * .14, -2.23, Math.sin(a) * .14, 4, 0, .15, [0, 0, 0])) }
-    for (let k = 0; k < 6; k++) { const n = (k + 1) % 6; idx.push(headT, headRing[n], headRing[k], headB, headRing[k], headRing[n]) }
-    const hatC = vert(0, -2.13, 0, 4, 0, 0, [0, 0, 0]), hatRing = []
-    for (let k = 0; k < 8; k++) { const a = k / 8 * Math.PI * 2; hatRing.push(vert(Math.cos(a) * .31, -2.16, Math.sin(a) * .31, 4, 0, .1, [0, 0, 0])) }
-    for (let k = 0; k < 8; k++) idx.push(hatC, hatRing[k], hatRing[(k + 1) % 8])
-    return {pos, part, edge, along, wide, idx}
-  }
-  const N = Math.round(780 * detail)
-  const sg = seedGeometry()
-  const seedGeo = new THREE.InstancedBufferGeometry()
-  seedGeo.setAttribute("position", new THREE.Float32BufferAttribute(sg.pos, 3))
-  seedGeo.setAttribute("aPart", new THREE.Float32BufferAttribute(sg.part, 1))
-  seedGeo.setAttribute("aEdge", new THREE.Float32BufferAttribute(sg.edge, 1))
-  seedGeo.setAttribute("aAlong", new THREE.Float32BufferAttribute(sg.along, 1))
-  seedGeo.setAttribute("aWide", new THREE.Float32BufferAttribute(sg.wide, 3))
-  seedGeo.setIndex(sg.idx)
-  const aDir = [], aRand = [], aEnd = [], aCtrl = []
-  for (let i = 0; i < N; i++) {
-    // even globe: golden-angle spiral over the sphere
-    const y = 1 - (i + .5) / N * 2, r = Math.sqrt(Math.max(0, 1 - y * y)), th = i * 2.399963
-    const dir = [Math.cos(th) * r, y, Math.sin(th) * r]
-    aDir.push(...dir)
-    const phase = rand()
-    let order = clamp(.5 + .5 * dir[0] + (rand() - .5) * .34, 0, 1)   // lifts first from one side
-    if (rand() < .035) order = 2                                       // a few stay on the bare stem
-    aRand.push(phase, order, (rand() - .5) * .9, .82 + rand() * .5)
-    const hub = [GLOBE[0] + dir[0] * 11.6, GLOBE[1] + dir[1] * 11.6, GLOBE[2] + dir[2] * 11.6]
-    let end
-    const kind = rand()
-    if (i === 0) end = [21, 3.5, -152]                                 // the one that lands close by
-    else if (kind < .14) end = [4 + rand() * 20, 28 + rand() * 32, -55 - rand() * 95]   // past the camera's flight
-    else if (kind < .38) end = [-55 + rand() * 110, 16 + rand() * 42, 6 + rand() * 55]  // toward and past us
-    else end = [-95 + rand() * 190, 24 + rand() * 72, -150 - rand() * 150]              // over the country ahead
-    aEnd.push(...end)
-    aCtrl.push((hub[0] + end[0]) / 2 + (rand() - .5) * 26,
-               Math.max(hub[1], end[1]) + 9 + rand() * 17,
-               (hub[2] + end[2]) / 2 + (rand() - .5) * 20)
-  }
-  seedGeo.setAttribute("aDir", new THREE.InstancedBufferAttribute(new Float32Array(aDir), 3))
-  seedGeo.setAttribute("aRand", new THREE.InstancedBufferAttribute(new Float32Array(aRand), 4))
-  seedGeo.setAttribute("aEnd", new THREE.InstancedBufferAttribute(new Float32Array(aEnd), 3))
-  seedGeo.setAttribute("aCtrl", new THREE.InstancedBufferAttribute(new Float32Array(aCtrl), 3))
-  seedGeo.instanceCount = N
-  add(seedGeo, mat(SEED_VERT, SEED_FRAG, {transparent: true, depthWrite: false, side: THREE.DoubleSide}), 6)
+  // ---- the seeds: a bowl of rays, a stalk, a basket; where each one is, is worked out below and sent sorted from far to near
+  const bowl = (() => { const p = [], part = [], ix = [], R = 3, S = 26; p.push(0, 0, 0); part.push(0); for (let r = 1; r <= R; r++) for (let s = 0; s < S; s++) { const a = s / S * Math.PI * 2, q = r / R * 1.02; p.push(Math.cos(a) * q, Math.sin(a) * q, 0); part.push(0); const n = (s + 1) % S, at = k => 1 + (r - 1) * S + k; if (r === 1) ix.push(0, at(s), at(n)); else ix.push(at(s) - S, at(s), at(n), at(s) - S, at(n), at(n) - S) }
+    for (const k of [1, 2]) { const at = p.length / 3; p.push(-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0); part.push(k, k, k, k); ix.push(at, at + 1, at + 2, at, at + 2, at + 3) } const g = new THREE.InstancedBufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(p, 3)); g.setAttribute("aPart", new THREE.Float32BufferAttribute(part, 1)); g.setIndex(ix); return g })()
+  const send = ["iA", "iB", "iC"].map(name => { const a = new THREE.InstancedBufferAttribute(new Float32Array(N * 4), 4).setUsage(THREE.DynamicDrawUsage); bowl.setAttribute(name, a); return a }); bowl.instanceCount = N; put(bowl, paint(SEED_VERT, SEED_FRAG), 9)
+  const who = card(WHO_FRAG, 10, 2.5, 4.1, -.1, -.1), beetle = card(BEETLE_FRAG, 8, 1.5, 1.5, 0, 0)
+  const own = Array.from({length: N}, (_, i) => { // sunflower order on a ball
+    const y = 1 - (i + .5) / N * 2, r = Math.sqrt(1 - y * y), a = i * 2.399963, d = [Math.cos(a) * r, y, Math.sin(a) * r], lee = .5 - .5 * (d[0] * .9 + d[1] * .25), spark = i >= 30
+    return {d, go: .12 + 1.75 * sat(lee * .86 + rand(0, .14)), last: rand(3.1, 4.5), sx: rand(-1, 1), sy: rand(-.22, 1.02), far: spark ? 120 + 330 * Math.pow(random(), .8) : rand(74, 135), vx: rand(-.030, .004), vy: rand(-.012, .020), spin: rand(0, 6), turn: rand(-.4, .4), a: rand(0, 6.3), b: rand(0, 6.3), size: rand(.92, 1.1), n: random(), stay: 0, one: 0} })
+  // The few that come close are set by hand: where they hang in the picture (across, up, how far), how they move there, and when they are at that place
+  const near = [[.46, .84, 25, -.018, .030, 7.5], [-.44, .60, 37, .012, .004, 7.5], [-1.20, 1.18, 14, .050, .030, 6.5], [1.02, -.35, 19, -.030, .190, 8.5], [.04, 1.02, 58, -.012, -.014, 8], [.74, .30, 66, -.022, .012, 8], [-.84, .22, 52, .014, .022, 8.5], [-.10, .16, 96, -.01, .006, 8]]
+  const byLee = own.map((s, i) => i).sort((a, b) => own[b].d[2] - own[a].d[2]); near.forEach((m, k) => { const s = own[byLee[k * 3 + 1]]; [s.sx, s.sy, s.far, s.vx, s.vy, s.mid] = m; s.hand = 1; s.last = 3.4 + .15 * k; if (k === 1) { s.one = 1; s.go = .55; s.size = 1.02 } })
+  for (let k = 0, i = N - 3; k < STAY; i -= 23) if (!own[i].hand) { own[i].stay = 1; k++ }
+  const ONE = own.find(s => s.one), order = Int16Array.from({length: N}, (_, i) => i), pos = new Float32Array(N * 3), axis = new Float32Array(N * 3), form = new Float32Array(N * 4), deep = new Float32Array(N)
 
-  // ---- grass forest at the lower edge, and meadow tufts beyond ----------
-  const bladePos = [], bladeEdge = [], bladeAlong = [], bladeIdx = []
-  {
-    const stations = [[0, .09], [.38, .075], [.72, .045], [1, .004]]
-    const rows = stations.map(([y, w], i) => {
-      bladePos.push(-w, y, 0, w, y, 0); bladeEdge.push(-1, 1); bladeAlong.push(y, y)
-      return [i * 2, i * 2 + 1]
-    })
-    for (let i = 0; i < 3; i++) bladeIdx.push(rows[i][0], rows[i][1], rows[i + 1][1], rows[i][0], rows[i + 1][1], rows[i + 1][0])
-  }
-  const GN = Math.round(3000 * detail)
-  const grassGeo = new THREE.InstancedBufferGeometry()
-  grassGeo.setAttribute("position", new THREE.Float32BufferAttribute(bladePos, 3))
-  grassGeo.setAttribute("aEdge", new THREE.Float32BufferAttribute(bladeEdge, 1))
-  grassGeo.setAttribute("aAlong", new THREE.Float32BufferAttribute(bladeAlong, 1))
-  grassGeo.setIndex(bladeIdx)
-  const gPos = [], gRand = []
-  for (let i = 0; i < GN; i++) {
-    const fore = rand() < .62
-    let x, z, h
-    if (fore) {                       // tall dark forest flanking the approach
-      x = (rand() - .5) * 95; if (Math.abs(x) < 4.5) x += Math.sign(x || 1) * 5
-      z = 30 - rand() * 105; h = 4.5 + rand() * 6.5
-    } else {                          // pale tufts across the meadow
-      x = (rand() - .5) * 260; z = -70 - rand() * 190; h = 1.6 + rand() * 2.6
-    }
-    gPos.push(x, 0, z); gRand.push(h, rand(), rand(), 0)
-  }
-  grassGeo.setAttribute("aPos", new THREE.InstancedBufferAttribute(new Float32Array(gPos), 3))
-  grassGeo.setAttribute("aRand", new THREE.InstancedBufferAttribute(new Float32Array(gRand), 4))
-  grassGeo.instanceCount = GN
-  add(grassGeo, mat(GRASS_VERT, GRASS_FRAG, {transparent: true, depthWrite: false, side: THREE.DoubleSide}), 5)
+  // ---- pollen near us, and the seeds of all the other clocks far off
+  const dust = new THREE.BufferGeometry(), slots = [], motes = []; for (let i = 0; i < 420; i++) { slots.push(random(), random(), random(), random()); motes.push(i < 90 ? 1 : 0) } dust.setAttribute("position", new THREE.Float32BufferAttribute(new Float32Array(420 * 3), 3)); dust.setAttribute("aSlot", new THREE.Float32BufferAttribute(slots, 4)); dust.setAttribute("aMote", new THREE.Float32BufferAttribute(motes, 1)); dust.isPoints = true; put(dust, paint(SPARK_VERT, SPARK_FRAG), 6)
 
-  // ---- solid forms: stem, receptacle, basal leaves, child on a blade ----
-  const formPos = [], formCol = [], formNor = [], formIdx = []
-  const fvert = (x, y, z, c, n) => { formPos.push(x, y, z); formCol.push(...c); formNor.push(...n); return formPos.length / 3 - 1 }
-  function tube(points, radii, color, sides = 9) {
-    const rings = points.map((p, i) => {
-      const q = points[Math.min(i + 1, points.length - 1)], o = points[Math.max(i - 1, 0)]
-      let tx = q[0] - o[0], ty = q[1] - o[1], tz = q[2] - o[2]
-      const tl = Math.hypot(tx, ty, tz) || 1; tx /= tl; ty /= tl; tz /= tl
-      let ux = -tz, uz = tx; const ul = Math.hypot(ux, uz)
-      if (ul < .01) { ux = 1; uz = 0 } else { ux /= ul; uz /= ul }
-      const vx = ty * uz - tz * 0, vy = tz * ux - tx * uz, vz = -ty * ux
-      const ring = []
-      for (let k = 0; k < sides; k++) {
-        const a = k / sides * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a)
-        const nx = ux * ca + vx * sa, ny = vy * sa, nz = uz * ca + vz * sa
-        ring.push(fvert(p[0] + nx * radii[i], p[1] + ny * radii[i], p[2] + nz * radii[i], color, [nx, ny, nz]))
-      }
-      return ring
-    })
-    for (let i = 0; i < rings.length - 1; i++)
-      for (let k = 0; k < sides; k++) {
-        const n = (k + 1) % sides
-        formIdx.push(rings[i][k], rings[i][n], rings[i + 1][n], rings[i][k], rings[i + 1][n], rings[i + 1][k])
-      }
-  }
-  const stemPts = [], stemRad = []
-  for (let i = 0; i <= 10; i++) {
-    const t = i / 10
-    stemPts.push([Math.sin(t * 1.9) * 2.2 * t, t * 56, GLOBE[2] + Math.cos(t * 1.4) * 1.2 * t])
-    stemRad.push(.95 - t * .45)
-  }
-  tube(stemPts, stemRad, [.16, .30, .10])
-  // receptacle: the pale cup the globe sits in, left bare at rest
-  tube([[0, 55.4, GLOBE[2]], [0, 57.2, GLOBE[2]], [0, 58.6, GLOBE[2]]], [1.1, 3.4, 4.6], [.30, .36, .16], 14)
-  tube([[0, 58.6, GLOBE[2]], [0, 59.3, GLOBE[2]]], [4.6, 3.2], [.42, .42, .22], 14)
-  // basal leaves: long arched ribbons at the foot of the tower
-  for (let k = 0; k < 7; k++) {
-    const a = k / 7 * Math.PI * 2 + .4, dx = Math.cos(a), dz = Math.sin(a)
-    const pts = [], rads = []
-    for (let i = 0; i <= 5; i++) {
-      const t = i / 5
-      pts.push([dx * t * 17, Math.sin(t * 2.4) * 3.4 * (1 - t * .55), GLOBE[2] + dz * t * 17])
-      rads.push(.55 * (1 - t * .8))
-    }
-    tube(pts, rads, [.07, .18, .05], 6)
-  }
-  // one bent blade in the right foreground, and a tiny child with a hat on it
-  const bladePts = [[9, 0, -26], [11.5, 3.4, -29], [14.2, 6.1, -31.5], [17.5, 7.0, -34], [21, 6.2, -36.5]]
-  tube(bladePts, [.16, .13, .10, .07, .03], [.05, .14, .04], 6)
-  tube([[14.2, 6.15, -31.5], [14.25, 7.0, -31.55]], [.30, .20], [.10, .07, .09], 7)          // body
-  tube([[14.25, 6.95, -31.55], [14.25, 7.42, -31.55]], [.20, .17], [.30, .18, .11], 7)      // head
-  tube([[14.25, 7.34, -31.55], [14.25, 7.52, -31.55]], [.52, .30], [.48, .30, .10], 9)      // hat
-  const formGeo = new THREE.BufferGeometry()
-  formGeo.setAttribute("position", new THREE.Float32BufferAttribute(formPos, 3))
-  formGeo.setAttribute("aCol", new THREE.Float32BufferAttribute(formCol, 3))
-  formGeo.setAttribute("aNor", new THREE.Float32BufferAttribute(formNor, 3))
-  formGeo.setIndex(formIdx)
-  add(formGeo, mat(FORM_VERT, FORM_FRAG, {side: THREE.DoubleSide}), 2)
-
-  // ---- a few far clocks, small in the haze, for the size ----------------
-  const clockMat = mat(CLOCK_VERT, CLOCK_FRAG, {transparent: true, depthWrite: false})
-  const farClocks = [[-72, 17, -235, 6.5], [88, 13, -265, 5], [-38, 10, -205, 4], [46, 21, -300, 7.5], [130, 15, -215, 5.5]]
-  for (const [x, y, z, r] of farClocks) {
-    const g = new THREE.SphereGeometry(r, 20, 14)
-    const m = add(g, clockMat, 3); m.position.set(x, y, z)
-    const stem = new THREE.CylinderGeometry(.22, .34, y, 6)
-    const sm = add(stem, mat(FORM_VERT, FORM_FRAG), 2)
-    // FORM shader needs aCol/aNor: give the cylinder plain ones
-    const cnt = stem.attributes.position.count
-    const cols = new Float32Array(cnt * 3), nors = new Float32Array(cnt * 3)
-    for (let i = 0; i < cnt; i++) { cols.set([.14, .26, .09], i * 3); nors.set([stem.attributes.normal.getX(i), stem.attributes.normal.getY(i), stem.attributes.normal.getZ(i)], i * 3) }
-    stem.setAttribute("aCol", new THREE.BufferAttribute(cols, 3))
-    stem.setAttribute("aNor", new THREE.BufferAttribute(nors, 3))
-    sm.position.set(x, y / 2, z)
-  }
-
-  // ---- low mist sheets over the meadow ----------------------------------
-  for (const [y, z, w, d, s] of [[3.2, -150, 420, 190, .30], [6.5, -215, 560, 240, .24], [11, -300, 760, 320, .18]]) {
-    const m = add(new THREE.PlaneGeometry(w, d), mat(MIST_VERT, MIST_FRAG, {transparent: true, depthWrite: false, side: THREE.DoubleSide}), 4)
-    m.material = m.material.clone(); m.material.uniforms = {...u, uStrength: {value: s}}
-    resources.push(m.material)
-    m.rotation.x = -Math.PI / 2; m.position.set(0, y, z)
-  }
-
-  // ---- the song ----------------------------------------------------------
-  let elapsed = 0, approach = 0, fly = -1, fullSeen = false, rest = 0
-  let lowS = 0, kickS = 0, afterS = 0, windS = 0, sinkS = 0, lastRelease = false
-  const camStart = [-4, 6, 34], camPre = [-2, 17, -36], camFly = [15, 47, -116], camRest = [27, 37, -168]
-  const mix3 = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]
+  let now = 0, fly = -1, near_ = 0, low = 0, gust = 0, lean = 0, breath = 0, kick = 0, glow = 1, was = false
+  const P = u.uCam.value, F = u.uF.value, R = u.uR.value, U = u.uU.value, SUN = u.uSun.value, H = u.uHead.value, at = v3(), perch = v3(), grip = v3(), ground = v3(), look = v3()
+  const blade = (b, s, out) => { const w = (Math.sin(now * .62 + b.x * .06 + b.n * 6) * .020 + Math.sin(now * 1.27 + b.z * .05 + b.n * 17) * .008) * (1 + low) - gust * (.20 + .05 * Math.sin(now * 3.1 + b.x * .11 + b.n * 9)); return out.set(b.x + (b.lean + w * b.h) * s * s, -2 + b.h * (s - .3 * b.droop * s * s * s) - Math.abs(w) * b.h * .25 * s * s, b.z) }
   function place() {
-    const a = smooth(approach), f = fly < 0 ? 0 : smooth(fly / 10.5), r = smooth(rest / 5)
-    let pos = mix3(camStart, camPre, a)
-    pos = mix3(pos, camFly, f)
-    pos = mix3(pos, camRest, r)
-    pos[0] += Math.sin(elapsed * .11) * 1.1
-    pos[1] += Math.sin(elapsed * .17 + 1.3) * .55
-    let gaze = mix3([0, 33, GLOBE[2]], [0, 47, GLOBE[2]], a)          // globe in the upper half
-    gaze = mix3(gaze, [-14, 66, -280], f)                              // up into the gold among seeds
-    gaze = mix3(gaze, [0, 57, GLOBE[2]], r)                            // back to the bare stem
-    eye.position.set(pos[0], pos[1], pos[2])
-    eye.lookAt(gaze[0], gaze[1], gaze[2])
-    u.uCam.value.copy(eye.position)
-    sky.position.copy(eye.position)
-    const globeDist = Math.hypot(GLOBE[0] - pos[0], GLOBE[1] - pos[1], GLOBE[2] - pos[2])
-    u.uFocus.value = fly < 0 ? globeDist : Math.max(16, globeDist * (1 - f * .72))
+    const lift = ease((fly - .9) / 6.4), rest = ease((fly - 10) / 4.6), up = lift * (1 - rest), a = near_
+    const x = mix(-3.5 + 3 * a + Math.sin(now * .11) * .9 - 10 * lift, 1.5 + Math.sin(now * .13) * .5, rest), y0 = 13 + 5 * a + Math.sin(now * .17 + 1) * .4, z0 = 168 - 46 * a
+    P.set(x, mix(y0 + 172 * lift + 1.6 * Math.max(0, fly - 6), 33, rest), mix(z0 - 6 * lift, 96, rest))
+    lean = .10 * breath * -1 + .62 * gust; H.set(-lean * 9 + Math.sin(now * .5) * .25, HIGH - lean * lean * 3, lean * 2)
+    // the sun stands behind the clock whenever we can see the clock
+    const qx = 0 - (x + 10 * lift * (1 - rest)), qy = HIGH - mix(y0, 33, rest), qz = mix(z0, 96, rest), ql = Math.hypot(qx, qy, qz), free = ease(fly / 4) * (1 - rest); SUN.set(mix(qx / ql, .02, free), mix(qy / ql, .235, free), mix(-qz / ql, -.97, free)).normalize()
+    const yaw = Math.atan2(SUN.x, -SUN.z) + .05 * up * Math.sin(now * .21), pitch = Math.asin(SUN.y) - .183 + .035 * Math.sin(Math.min(Math.PI, Math.max(0, fly - .2) * .55)) * (1 - rest), cp = Math.cos(pitch)
+    F.set(Math.sin(yaw) * cp, Math.sin(pitch), -Math.cos(yaw) * cp); const roll = .045 * up * Math.sin(now * .27 + .6) + .012 * Math.sin(now * .19); R.set(Math.cos(yaw), 0, Math.sin(yaw)); U.crossVectors(R, F); at.copy(R).multiplyScalar(Math.cos(roll)).addScaledVector(U, Math.sin(roll)); U.crossVectors(at, F); R.copy(at)
+    eye.position.copy(P); eye.up.copy(U); eye.lookAt(at.copy(P).add(F)); eye.updateMatrixWorld()
+    u.uRise.value = ease((P.y - 30) / 90); u.uFocus.value = mix(128, mix(40, 54, rest), ease((fly - 1) / 4)); u.uGlow.value = glow
+    return rest
   }
-  place()
-  return {
-    scene, eye,
-    step({dt, music}) {
-      dt = clamp(Number.isFinite(dt) ? dt : 0, 0, .05)
-      elapsed += dt
-      const m = music || {}
-      const build = sat(m.build), gather = sat(m.gather), after = sat(m.after)
-      const on = sat(m.release) > .15
-      if ((on && !lastRelease) || (fly < 0 && after > .55)) fly = 0
-      lastRelease = on
-      if (fly >= 0) fly += dt
-      if (after > .85) fullSeen = true
-      if (fullSeen && after < .55) rest += dt
-      const approachGoal = clamp(.62 * build + .38 * gather + after, 0, 1)
-      approach += (approachGoal - approach) * (1 - Math.exp(-dt * .30))
-      lowS += (sat(m.low) - lowS) * (1 - Math.exp(-dt * 2.2))
-      kickS += (sat(m.hitKick) - kickS) * (1 - Math.exp(-dt * 7))
-      afterS += (after - afterS) * (1 - Math.exp(-dt * .8))
-      const windGoal = fly < 0 ? .12 + .3 * build : clamp(fly / 3, 0, 1) * (1 - smooth(rest / 6) * .75)
-      windS += (windGoal - windS) * (1 - Math.exp(-dt * 1.1))
-      sinkS += (smooth(rest / 5.5) - sinkS) * (1 - Math.exp(-dt * .7))
-      u.uT.value = elapsed
-      u.uFly.value = fly < 0 ? -10 : fly
-      u.uLow.value = lowS; u.uKick.value = kickS; u.uAfter.value = afterS
-      u.uWind.value = windS; u.uSink.value = sinkS
-      place()
-    },
-    resize(w, h) { eye.aspect = w / Math.max(1, h); eye.updateProjectionMatrix() },
-    dispose() { for (const r of resources) r.dispose() },
+  function seeds(rest) {
+    const ax = TAN * Math.min(eye.aspect, 1.25), left = sat(fly / 2.2), cl = Math.cos(lean * .30), sl = Math.sin(lean * .30), swell = 1 + .012 * Math.sin(now * .9) + .02 * low - .035 * breath + .012 * kick; 
+    blade(seat, .80, perch); blade(land, .84, ground)
+    for (let i = 0; i < N; i++) { const s = own[i], j = i * 3, t = s.stay ? -1 : fly - s.go, free = ease(t / 1.5), sway_ = Math.sin(now * .8 + s.a) * .012
+      const dx = s.d[0] * cl - s.d[1] * sl + sway_, dy = s.d[0] * sl + s.d[1] * cl, dz = s.d[2], tremble = t < 0 ? gust * .25 * Math.sin(now * 17 + s.a * 5) : 0, rim = GLOBE * swell
+      let px = H.x + dx * rim + tremble, py = H.y + dy * rim, pz = H.z + dz * rim, len = 7.9, size = 2.42 * s.size
+      if (t > 0) { const out = 11 * (1 - Math.exp(-t * .8)); px += dx * out - t * 2.2 - t * t * 1.15; py += dy * out * .8 + t * 2.4 + Math.sin(t * 1.7 + s.a) * .8; pz += dz * out + t * 1.5 + t * t * .7 + Math.sin(t * 1.3 + s.b) * .8
+        let k = ease((t - .55) / s.last); const T = fly - (s.mid ?? 8), sink = s.far < 72 ? 1.5 : -.34
+        const sx = s.sx + s.vx * T + .018 * Math.sin(now * .37 + s.a), sy = s.sy + s.vy * T + .022 * Math.sin(now * .46 + s.b) + sink * rest * (s.hand ? 1 : .6 + s.n), sd = s.far * (1 + .35 * rest)
+        const wx = P.x + F.x * sd + (R.x * sx * ax + U.x * sy * TAN) * sd, wy = P.y + F.y * sd + (R.y * sx * ax + U.y * sy * TAN) * sd, wz = P.z + F.z * sd + (R.z * sx * ax + U.z * sy * TAN) * sd
+        len = mix(len, 4.5, free); size = mix(size, 2.95 * s.size, free)
+        if (s.one) { const c = ease(t / 1.25); px = mix(px, perch.x + .6, c); py = mix(py, perch.y + 2.7 + len, c); pz = mix(pz, perch.z, c); const g = ease((fly - 11.2) / 3.2), off = Math.max(0, fly - 14.3); px = mix(px, wx, k = ease((t - 1.15) / 3.6)); py = mix(py, wy, k); pz = mix(pz, wz, k); px = mix(px, ground.x - off * off * 1.1, g); py = mix(py, ground.y + 3.5 + len + off * off * .9, g); pz = mix(pz, ground.z, g) }
+        else { px = mix(px, wx, k); py = mix(py, wy, k); pz = mix(pz, wz, k) } }
+      const tx = (Math.sin(now * .63 + s.a) * .17 - .12 * (1 - rest)) * (s.one ? .7 : 1), tz = Math.cos(now * .51 + s.b) * .17; const nx = mix(dx, tx, free), ny = mix(dy, 1, free), nz = mix(dz, tz, free), nl = Math.hypot(nx, ny, nz) || 1
+      pos[j] = px; pos[j + 1] = py; pos[j + 2] = pz; axis[j] = nx / nl; axis[j + 1] = ny / nl; axis[j + 2] = nz / nl
+      form[i * 4] = size; form[i * 4 + 1] = len; form[i * 4 + 2] = s.spin + s.turn * now * free; form[i * 4 + 3] = s.one ? 0 : ease((t - .5) / 1.3); deep[i] = (px - P.x) * F.x + (py - P.y) * F.y + (pz - P.z) * F.z }
+    for (let i = 1; i < N; i++) { const o = order[i], d = deep[o]; let k = i - 1; while (k >= 0 && deep[order[k]] < d) { order[k + 1] = order[k]; k-- } order[k + 1] = o }
+    const A = send[0].array, B = send[1].array, C = send[2].array
+    for (let i = 0; i < N; i++) { const o = order[i], k = i * 4, j = o * 3, f = o * 4; A[k] = pos[j]; A[k + 1] = pos[j + 1]; A[k + 2] = pos[j + 2]; A[k + 3] = form[f]; B[k] = axis[j]; B[k + 1] = axis[j + 1]; B[k + 2] = axis[j + 2]; B[k + 3] = form[f + 1]; C[k] = form[f + 2]; C[k + 1] = form[f + 3]; C[k + 2] = 1; C[k + 3] = own[o].n }
+    send[0].needsUpdate = send[1].needsUpdate = send[2].needsUpdate = true
   }
+  const ONE_AT = own.indexOf(ONE)
+  function people(rest) {
+    const j = ONE_AT * 3, f = ONE_AT * 4, len = form[f + 1]; grip.set(pos[j] - axis[j] * len, pos[j + 1] - axis[j + 1] * len, pos[j + 2] - axis[j + 2] * len)
+    const t = fly - ONE.go, hold = ease((t - .75) / .6), off = ease((fly - 14.1) / .7), A = who.own.uAt.value.copy(perch).lerp(grip, hold); blade(land, .84, at); A.lerp(at, off)
+    const J = u.uJ.value, kickLegs = Math.sin(now * 1.9) * .13 * (1 - hold), trail = Math.sin(now * 1.3) * .16 * hold * (1 - off), reach = ease((fly - .2) / .9) * (1 - hold)
+    for (let i = 0; i < 10; i++) { let x = mix(mix(SIT[i * 2], HANG[i * 2], hold), STAND[i * 2], off), y = mix(mix(SIT[i * 2 + 1], HANG[i * 2 + 1], hold), STAND[i * 2 + 1], off); if (i === 4) x += kickLegs; if (i === 6) x -= kickLegs; if (i > 1 && i < 7) x += trail * (i === 2 ? .3 : i % 2 ? .6 : 1); if (i === 7) { x = mix(x, .55, reach); y = mix(y, 2.3, reach) } J[i].set(x, y) }
+    who.own.uRight.value.copy(R); who.own.uUp.value.copy(U)
+    head.own.uAt.value.copy(H); head.own.uRight.value.copy(R); head.own.uUp.value.copy(U)
+    // the ladybird goes past, from right to left, between us and the clock
+    const b = (now * .085 + .1) % 1.6, d = 52; at.copy(P).addScaledVector(F, d).addScaledVector(R, (1.25 - 2.5 * b) * d * TAN * Math.min(eye.aspect, 1.1)).addScaledVector(U, (.02 + .10 * Math.sin(b * 7) + .16 * b) * d * TAN); beetle.own.uAt.value.copy(at); beetle.own.uRight.value.copy(R).multiplyScalar(-1); beetle.own.uUp.value.copy(U); beetle.visible = b < 1 && fly < .5
+  }
+  const resize = (w, h) => { eye.aspect = w / h; eye.updateProjectionMatrix(); u.uTan.value.set(TAN * w / h, TAN); u.uSpread.value.set(TAN * w / h, TAN); u.uScale.value = h / (2 * TAN) }
+  const show = () => { const rest = place(); seeds(rest); people(rest) }
+  resize(width, height); show()
+  return {scene, eye, resize,
+    step({dt, music: m}) {
+      dt = Math.min(.05, Math.max(0, dt || 0)); now += dt; const on = m.release > .15; if (fly < 0 && (on && !was || m.after > .6)) fly = 0; was = on; if (fly >= 0) fly += dt
+      const follow = (v, goal, speed) => v + (goal - v) * (1 - Math.exp(-dt * speed))
+      if (fly < 0) near_ = Math.min(1, near_ + dt * (.014 + .030 * sat(m.build)))
+      low = follow(low, sat(m.low), 2); kick = follow(kick, sat(m.hitKick), 9); breath = follow(breath, fly < 0 ? sat(m.gather) : 0, fly < 0 ? 2.2 : 3.5)
+      gust = follow(gust, fly < 0 ? .035 * sat(m.build) * (1 - sat(m.gather)) : .10 + .90 * ease(fly / .9) * (1 - ease((fly - 2.6) / 4)), 3.2); glow = follow(glow, fly < 0 ? .86 + .10 * low + .12 * breath : 1.06, 1.4)
+      u.uT.value = now; u.uLow.value = low; u.uGust.value = gust; u.uFly.value = fly < 0 ? -10 : fly; u.uGone.value = ease(fly / 2.8); u.uDrift.value.x += dt * 5 * u.uRise.value; u.uDrift.value.y -= dt * 17 * u.uRise.value
+      show() },
+    dispose() { for (const x of trash) x.dispose() }}
 }
