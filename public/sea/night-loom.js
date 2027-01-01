@@ -133,7 +133,9 @@ export function create({THREE, quality, random, seed, width, height}) {
     }
     if (pass >= 0) passT = Math.min(1, passT + dt / passLong)
     const reach = u.uHalf.value * 1.2 + 6, dir = u.uShDir.value, run = passT * passT * (3 - 2 * passT) * .35 + passT * .65
-    u.uFellA.value = from; u.uFellB.value = to
+    // At rest the cloth is taken back row by row while it withdraws.
+    const kept = held ? 1 : ease(open * 1.1)
+    u.uFellA.value = lerp(-9, from, kept); u.uFellB.value = lerp(-9, to, kept)
     u.uShX.value = pass < 0 ? -reach : dir * lerp(-reach, reach * 1.25, run)
     const sx = u.uShX.value, e = sx / u.uHalf.value, mouth = Math.sin(Math.PI * clamp(passT * 1.05))
     const first = age >= 0 ? Math.exp(-Math.max(0, age - .6) * 1.1) : 0

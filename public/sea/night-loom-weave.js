@@ -160,7 +160,7 @@ void main(){
   vec2 wing = vec2(cos(a1) * inner + cos(a2) * outer, sin(a1) * inner + sin(a2) * outer);
   vec3 p = at + (r * wing.x * sign(position.x) + up * wing.y + f * position.y) * (.66 + .16 * aLook.y) * (1. + 1.1 * smoothstep(.05, .45, k));
   vB = position.xy; vTone = aLook.x; vFree = free;
-  vShow = smoothstep(0., .8, fell(aFrom.x) - aFrom.y - .6) * (1. - smoothstep(.86, .97, k)) * uOpen;
+  vShow = smoothstep(0., .8, fell(aFrom.x) - aFrom.y - .6) * (1. - smoothstep(.86, .97, k)) * uOpen * uOpen;
   gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.);
 }
 `
@@ -189,7 +189,7 @@ void main(){
   vec3 side = cross(v2.xyz - v.xyz, v.xyz);
   v.xyz += side / max(length(side), 1e-4) * position.x * max(.030, .85 * -v.z / uPx);
   vSide = position.x; vK = position.y; vTone = aLook.x;
-  vShow = smoothstep(0., .04, when(0.)) * (1. - smoothstep(.90, 1., k)) * uOpen;
+  vShow = smoothstep(0., .04, when(0.)) * (1. - smoothstep(.90, 1., k)) * uOpen * uOpen;
   gl_Position = projectionMatrix * v;
 }
 `

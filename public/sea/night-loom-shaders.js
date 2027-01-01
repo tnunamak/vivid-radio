@@ -175,8 +175,8 @@ float riverX(float y){ float t = 2.1 - y; return 6.4 - .55 * t + 1.7 * sin(t * .
 // The woven land. w is about one thread, the softness of every contour.
 vec3 land(vec2 c, float w){
   float x = c.x, y = c.y;
-  vec2 m = c - vec2(uMoonX, uMoonY);
-  m.y += 2.5 * (x * x - uMoonX * uMoonX) / (uHalf * uHalf); // the cloth sags, the moon stays round
+  vec2 m = mix(c, vC, .65) - vec2(uMoonX, uMoonY);
+  m.y += 2.5 * (vC.x * vC.x - uMoonX * uMoonX) / (uHalf * uHalf); // the cloth sags, the moon stays round
   float r = length(m);
   vec3 col = mix(vec3(.105, .028, .165), vec3(.014, .014, .095), smoothstep(3., 15., y));
   col = mix(col, vec3(.30, .085, .135), .7 * exp(-max(y - 4., 0.) * .34));
@@ -244,11 +244,11 @@ void main(){
   col *= 1. + .34 * vFold;
   vec3 toLamp = uLampPos - vW;
   float ld = dot(toLamp, toLamp);
-  col = col * (1. + 1.1 * uLamp / (1. + ld * .012)) + vec3(.55, .22, .07) * uLamp / (1. + ld * .055) * (.6 + .4 * mix(1., relief, k));
+  col = col * (1. + 1.1 * uLamp / (1. + ld * .012)) + vec3(.34, .12, .04) * uLamp / (1. + ld * .075) * (.6 + .4 * mix(1., relief, k));
   col *= mix(.10, 1., smoothstep(-12., -2.5, vC.y));
   // What was just laid still glows.
   float age = max(top - vC.y, 0.);
   col += vec3(1.9, .85, .42) * uFresh * (exp(-age * 2.6) + .09 * exp(-age * .6)) * mix(1., .5 + .7 * round_, k);
-  gl_FragColor = vec4(col * uDim, a * smoothstep(0., .12, uOpen));
+  gl_FragColor = vec4(col * uDim, a * smoothstep(0., .12, uOpen) * (1. - (1. - uOpen) * smoothstep(.1, .9, abs(vC.x) / uHalf)));
 }
 `
