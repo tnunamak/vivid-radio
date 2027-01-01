@@ -33,13 +33,7 @@ float arch(vec2 q){return max(length(vec2(q.x,max(q.y-1.05,0.)*.72))-.44,-q.y);}
 void main(){ vec2 l=normalize(vA); float ang=atan(l.x,l.y),r=vM.y,on=vS.x,hit=vS.y,own=vS.z;
   vec3 N0=vec3(l.x*vF.y+l.y*vF.x,0.,l.y*vF.y-l.x*vF.x),T=vec3(N0.z,0.,-N0.x),M=vec3(vF.x,0.,vF.y),V=normalize(uEye-vP),Y=vec3(0.,1.,0.);
   vec2 q=vec2(ang,(vP.y-vM.x)/r);
-#ifdef GREAT
-  q*=vec2(.75,.85);
-#endif
-  float d=arch(q);
-#ifdef GREAT
-  if(d<0.)discard;
-#endif
+  bool great=r>3.2; if(great)q*=vec2(.75,.85); float d=arch(q); if(great&&d<0.)discard; // the greatest pipe: the street lies in its mouth
   float e=clamp(fwidth(d),.004,.35),soft1=calm(vC);
   // the lips: a raised rim round the mouth, and over it the pipe is pressed flat in the form of a long leaf
   float leaf=(1.-ss(-.06,.05,abs(q.x)-.50*(1.-ss(1.0,3.6,q.y))))*step(0.,q.y)*(1.-ss(2.6,3.4,q.y)); vec3 n=normalize(mix(N0,M,.70*leaf)+vec3(0.,-.10*leaf,0.));
@@ -55,9 +49,7 @@ void main(){ vec2 l=normalize(vA); float ang=atan(l.x,l.y),r=vM.y,on=vS.x,hit=vS
   c+=lantern(vP,n)*vec3(.62,.60,.62)*(.8+.4*brushed);
   // its own breath lights the pipe over the mouth; a loud note lights it far up
   float up=max(q.y-.7,0.),front=sat(l.y*.9+.1); c+=vec3(1.,.60,.26)*on*front*(.26*exp(-up/2.6)+hit*.55*exp(-up/6.5)); c+=vec3(1.,.60,.26)*on*rim*.30;
-#ifdef GREAT
-  c*=1.-.62*uBloom*(1.-ss(1.5,7.,q.y)); // dark round the gate, so that the street stands bright in it
-#endif
+  if(great)c*=1.-.62*uBloom*(1.-ss(1.5,7.,q.y)); // dark round the gate, so that the street stands bright in it
   float under=(vS.w-vP.y)/r; c+=vec3(1.,.62,.34)*on*.34*exp(-sq((under-.13)/.12))*(.35+.65*l.y); c*=1.-.45*exp(-sq((under-.40)/.10)); c+=vec3(1.,.55,.40)*uBloom*.16*exp(-max(under,0.)*1.1)*(.4+.6*abs(l.x));
   c=mix(c,vec3(.010,.012,.022)+vec3(1.,.56,.34)*.22*on,vCap.x);
   // the mouth is a real hollow: we look past the thickness of the metal at what lies behind

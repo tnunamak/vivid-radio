@@ -7,24 +7,29 @@ import {LIP_FRAG, LIP_VERT, PIPE_FRAG, PIPE_VERT} from "./night-organ-shaders.js
 export const about = {name: "organ", says: "somebody with a lantern tries the doors of a narrow street of towers; then we go back and up, and the towers are the pipes of an organ as large as a mountain, and it sounds in gold"}
 const BEHIND = 9.5, FOV_NEAR = Math.tan(25 * Math.PI / 180), FOV_FAR = .5, TURN = 20, LEG = 6, WAVE = 3.5
 
-export function create({THREE, random, width, height}) {
+export function* create({THREE, random, width, height}) {
   const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(50, width / Math.max(1, height), .05, 460), owned = []
   const u = Object.fromEntries(Object.entries({uTime: 0, uBloom: 0, uHaze: .018, uLamp: 1, uCool: .34, uSeam: .35, uWave: 0, uRise: 0, uLevel: 0, uPixel: .001, uSide: -1, uRun: -1, uRunGlow: 0, uLow: 0, uTry: 0, uWalk: 0, uEye: V3(), uLampAt: V3(), uMan: new THREE.Vector4(0, 0, 0, .44), uNoteId: new Float32Array(4).fill(-1), uNoteGlow: new Float32Array(4)}).map(([k, value]) => [k, {value}]))
   const add = (geometry, vertexShader, fragmentShader, order, light = false, test = true) => {
     const material = new THREE.ShaderMaterial({vertexShader, fragmentShader, uniforms: u, side: THREE.DoubleSide, transparent: light, depthTest: test, depthWrite: !light, toneMapped: false, ...(light ? {blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor} : {})})
     const mesh = new THREE.Mesh(geometry, material); mesh.frustumCulled = false; mesh.renderOrder = order; scene.add(mesh); owned.push(geometry, material); return mesh }
 
-  const {pipes, near, doors, great} = layout(random), TAU = Math.PI * 2
+  const {pipes, near, doors, great} = yield* layout(random), TAU = Math.PI * 2
+  yield "the plan"
   const turned = grid(THREE, 18, 6, (i, j) => [Math.round(j * 6), (i - .5) * TAU]), rope = grid(THREE, 32, 5, (i, j) => [i, j * TAU]), cloth = grid(THREE, 4, 9, (i, j) => [i * 2 - 1, j])
   add(many(THREE, turned, pipes.filter(p => p !== great)), PIPE_VERT, PIPE_FRAG, 1)
-  const round = grid(THREE, 48, 6, (i, j) => [Math.round(j * 6), (i - .5) * Math.PI]); add(many(THREE, round, [great]), PIPE_VERT, "#define GREAT\n" + PIPE_FRAG, 0) // the greatest pipe: the street lies in its mouth
+  yield "towers"
+  const round = grid(THREE, 48, 6, (i, j) => [Math.round(j * 6), (i - .5) * Math.PI]); add(many(THREE, round, [great]), PIPE_VERT, PIPE_FRAG, 0) // the greatest pipe
   add(many(THREE, rope, pipes.slice(0, near)), LIP_VERT, LIP_FRAG, 0)
+  yield "mouths"
   const ground = new THREE.PlaneGeometry(560, 190); ground.rotateX(-Math.PI / 2); ground.translate(0, 0, 45); add(ground, A.SKY_VERT, A.GROUND_FRAG, 2)
   const sky = new THREE.PlaneGeometry(560, 300); sky.translate(0, 110, -49); add(sky, A.SKY_VERT, A.SKY_FRAG, 3)
   const sheets = add(many(THREE, cloth, pipes.slice(near - 1)), A.SHEET_VERT, A.SHEET_FRAG, 4, true); sheets.visible = false
-  const card = new THREE.PlaneGeometry(2, 2); add(card, A.MAN_VERT, A.MAN_FRAG, 5, true); add(card, A.HALO_VERT, A.HALO_FRAG, 6, true, false)
+  yield "ground and air"
+  const card = z => new THREE.PlaneGeometry(2, 2).translate(0, 0, z); add(card(0), A.MAN_VERT, A.MAN_FRAG, 5, true); add(card(1), A.MAN_VERT, A.MAN_FRAG, 6, true, false) // one program for both: the person, and the light round the lantern
 
   // which pipe answers: of the great view the largest third for a low note, the smallest for a high one; of an upright picture only those that it shows
+  yield "somebody"
   const sorts = list => { const s = list.slice().sort((a, b) => a.r - b.r), third = Math.max(1, Math.floor(s.length / 3)); return {small: s.slice(0, third), big: s.slice(-third)} }
   const choir = sorts(pipes.slice(near))
   let count = Math.floor(random() * 1000), slot = 0

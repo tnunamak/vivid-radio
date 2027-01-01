@@ -46,17 +46,16 @@ void main(){ vec3 V=normalize(uEye-vP); vec2 p=vP.xz*vec2(1.25,.80); p.x+=.5*mod
     c=mix(c,(vec3(.013,.020,.046)*(.94+.12*tone)*(1.-.45*line)*(.84+.32*hash(floor(g)+7.))+vec3(.030,.034,.062)*exp(-max(vP.z-4.,0.)/26.))+see*(.42+.26*wet)*exp(-m.y/22.)*(1.-.4*joint)*(1.-.5*line),out1); } gl_FragColor=vec4(veil(c*calm(vC),vP),1.); }`
 
 // The person: a long coat seen from behind, a lantern in the outer hand, the other on the door.  uMan: foot point and size of the card.  uSide: -1 the left wall, 1 the right one
-export const MAN_VERT = /* glsl */`uniform vec4 uMan; varying vec2 v; void main(){ v=vec2(position.x*.7,position.y); vec4 q=viewMatrix*vec4(uMan.xyz,1.); q.xy+=vec2(v.x,v.y+.82)*uMan.w; gl_Position=projectionMatrix*q; }`
-export const MAN_FRAG = COMMON + /* glsl */`uniform vec4 uMan; uniform float uSide,uTry,uWalk; varying vec2 v;
+// A card with position.z = 1 is the soft light round the lantern in the mist.
+export const MAN_VERT = /* glsl */`uniform vec4 uMan; uniform vec3 uLampAt,uEye; uniform float uPixel; varying vec3 v; varying float vA;
+void main(){ float d=length(uLampAt-uEye); vA=mix(.16,.07,smoothstep(20.,95.,d)); vec4 q; if(position.z>.5){v=position;q=viewMatrix*vec4(uLampAt,1.);q.xy+=v.xy*max(1.9,uPixel*d*14.);}else{v=vec3(position.x*.7,position.y,0.);q=viewMatrix*vec4(uMan.xyz,1.);q.xy+=vec2(v.x,v.y+.82)*uMan.w;} gl_Position=projectionMatrix*q; }`
+export const MAN_FRAG = COMMON + /* glsl */`uniform vec4 uMan; uniform float uSide,uTry,uWalk; varying vec3 v; varying float vA;
 float seg(vec2 p,vec2 a,vec2 b,float r,float R){vec2 d=b-a;float h=sat(dot(p-a,d)/max(dot(d,d),1e-5));return length(p-a-d*h)-mix(r,R,h);}
-void main(){ vec2 p=v; float w=sin(uWalk),go=1.-uTry; p.y-=.012*abs(w)*go; p.x-=uSide*.05*uTry*p.y;
+void main(){ if(v.z>.5){float r=length(v.xy);gl_FragColor=vec4(vec3(1.,.58,.25)*uLamp*vA*(exp(-r*r*14.)*.8+exp(-r*3.6)*.45)*(1.-ss(.55,1.,r)),0.);return;}
+  vec2 p=v.xy; float w=sin(uWalk),go=1.-uTry; p.y-=.012*abs(w)*go; p.x-=uSide*.05*uTry*p.y;
   float d=seg(p,vec2(0.,.30),vec2(.015*w*go,-.56),.115,.215); d=min(d,length((p-vec2(0.,.49))*vec2(1.,.88))-.105); d=min(d,seg(p,vec2(-.15,.555),vec2(.15,.555),.022,.022)); d=min(d,seg(p,vec2(-.055,.62),vec2(.055,.62),.055,.055));
   d=min(d,seg(p,vec2(-.075,-.56),vec2(-.085,-.80+.05*max(w,0.)*go),.045,.05)); d=min(d,seg(p,vec2(.075,-.56),vec2(.085,-.80+.05*max(-w,0.)*go),.045,.05));
   d=min(d,seg(p,vec2(-uSide*.09,.25),vec2(-uSide*.34,.10),.05,.035)); d=min(d,seg(p,vec2(uSide*.09,.25),vec2(uSide*mix(.16,.46,uTry),mix(-.12,.22,uTry)),.05,.032));
   float tiny=ss(.025,.09,fwidth(p.y)); /* far away: a clear dark figure before the light, and one bright point */ d-=.05*tiny; float e=clamp(fwidth(p.y),.008,.10),body=1.-ss(-e,e,d); vec2 l=(p-vec2(-uSide*.36,-.03))*vec2(1.,.82); float flame=exp(-dot(l,l)*mix(260.,90.,tiny))*3.2+exp(-dot(l,l)*34.)*.34*(1.-tiny); flame*=1.-ss(.55,.69,abs(v.x));
   float warm=exp(-dot(l,l)*5.)*ss(-.13,.0,d),edge=ss(-.045,0.,d); vec3 c=vec3(.007,.008,.016)+vec3(.95,.44,.15)*warm*.45*(1.-.9*tiny)+vec3(.10,.14,.22)*edge*.25; c=mix(c,night(1.),haze(uMan.xyz)*.7*(1.-uBloom));
   gl_FragColor=vec4(c*body+vec3(1.,.62,.27)*flame*uLamp,body); }`
-
-// The soft light round the lantern in the mist. From far away it stays a few points large, so that it can still be found.
-export const HALO_VERT = /* glsl */`uniform vec3 uLampAt,uEye; uniform float uPixel; varying vec2 v; varying float vA; void main(){ v=position.xy; float d=length(uLampAt-uEye),s=max(1.9,uPixel*d*14.); vA=mix(.16,.07,smoothstep(20.,95.,d)); vec4 q=viewMatrix*vec4(uLampAt,1.); q.xy+=v*s; gl_Position=projectionMatrix*q; }`
-export const HALO_FRAG = COMMON + /* glsl */`varying vec2 v; varying float vA; void main(){ float r=length(v); gl_FragColor=vec4(vec3(1.,.58,.25)*uLamp*vA*(exp(-r*r*14.)*.8+exp(-r*3.6)*.45)*(1.-ss(.55,1.,r)),0.); }`

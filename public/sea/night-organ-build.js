@@ -13,7 +13,7 @@ export function outline(j, x) {
 }
 
 /** All pipes. The street comes first (`near` of them, its end tower last), then row by row from the front. doors[0] is the left wall of the street, doors[1] the right one. */
-export function layout(random) {
+export function* layout(random) {
   const pipes = [], doors = [[], []]
   const put = p => { p.id = pipes.length; p.own = random(); pipes.push(p); return p }
   for (let i = 0; i < DOORS; i++) for (let s = 0; s < 2; s++) { const z = FIRST - PACE * i; doors[s].push(put({x: GATE + (s ? STREET : -STREET), z, foot: 0, top: z > -7 ? 15 : 32, r: .85, face: s ? -Math.PI / 2 : Math.PI / 2, mouth: .1, order: .10 + .018 * i, taper: .97, tier: 0})) }
@@ -22,7 +22,7 @@ export function layout(random) {
   const radius = (j, x) => Math.max(.50, Math.min(1.15, .26 + .042 * (outline(j, x) - (j ? outline(j - 1, x) : 0)))) * (1 + .75 * shoulder(x) + .9 * Math.exp(-(((Math.abs(x) - GREAT) / 2.2) ** 2)))
   const stand = (j, x) => { const r = radius(j, x), mouth = j ? Math.max(outline(j - 1, x - .9), outline(j - 1, x + .9)) + 1.4 : .1; return put({x, z: front(x) - DEEP * j, foot: j ? mouth - 3 * r : 0, top: outline(j, x), r, face: Math.atan2(front(x - .3) - front(x + .3), .6), mouth, order: .45 + 1.5 * (1 - Math.exp(-Math.abs(x) / 14)) + .18 * j, taper: j ? .30 : .97, tier: j}) }
   const row = (j, x, way, last) => { for (; Math.abs(x) <= WIDE; x += way * .05) if (Math.hypot(x - last.x, front(x) - DEEP * j - last.z) >= (radius(j, x) + last.r) * 1.02) last = stand(j, x) }
-  for (let j = 0; j < TOPS.length; j++) for (const way of [1, -1]) { const x = way * (GREAT - 1.1); row(j, x, way, {x, z: front(x) - DEEP * j, r: .2}) }
+  for (let j = 0; j < TOPS.length; j++) for (const way of [1, -1]) { yield "pipes"; const x = way * (GREAT - 1.1); row(j, x, way, {x, z: front(x) - DEEP * j, r: .2}) }
   return {pipes, near, doors, great}
 }
 
