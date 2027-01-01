@@ -9,7 +9,7 @@ const STEM = {x: 10, z: -9}, APEX = 53, KNOT = 15, LINES = 640, FALLS = 20
 
 export function create({THREE, quality, random, width, height}) {
   const scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(60, width / Math.max(1, height), .5, 1200), gone = [], keep = x => (gone.push(x), x)
-  const u = {uT: {value: 0}, uEve: {value: 0}, uLevel: {value: 200}, uNear: {value: 34}, uTip: {value: 0}, uAir: {value: 0}, uGleam: {value: 0}, uHalf: {value: .001}, uApex: {value: new THREE.Vector3(STEM.x, APEX, STEM.z)}}
+  const u = {uT: {value: 0}, uEve: {value: 0}, uLevel: {value: 200}, uNear: {value: 34}, uTip: {value: 0}, uAir: {value: 0}, uGleam: {value: 0}, uHalf: {value: .001}, uHome: {value: new THREE.Vector3()}, uApex: {value: new THREE.Vector3(STEM.x, APEX, STEM.z)}}
   const paint = (vertexShader, fragmentShader, more = {}, own = {}) => keep(new THREE.ShaderMaterial({uniforms: {...u, ...own}, vertexShader, fragmentShader, toneMapped: false, ...more}))
   const show = (g, m, parent = scene) => { const o = new THREE.Mesh(keep(g), m); o.frustumCulled = false; parent.add(o); return o }
   const sky = show(new THREE.SphereGeometry(900, 24, 16), paint(SKY_V, SKY_F, {side: THREE.BackSide, depthWrite: false})); sky.renderOrder = -2
@@ -79,7 +79,7 @@ export function create({THREE, quality, random, width, height}) {
       for (const f of others) { line(top.x, top.y, top.z, f.x, f.y, f.z, .1, 0, 0, .3); hangRod(f.rod, f.x, f.y, f.z) }
       hangRod(homeRod, STEM.x, 32, STEM.z)
       // the garden: three threads from its rim to one knot; the ground tips a little, and only the washing tells
-      const lean = tilt(homeRod), want = lean * .16 + (1 - open) * (.02 * Math.sin(clock * .45) + gatherS * .035 * Math.sin(clock * 1.1)); tipS = near(tipS, want, .4); home.position.set(hx, hy, hz); home.rotation.set(tipS * .5, 0, tipS); u.uTip.value = -tipS
+      const lean = tilt(homeRod), want = lean * .16 + (1 - open) * (.02 * Math.sin(clock * .45) + gatherS * .035 * Math.sin(clock * 1.1)); tipS = near(tipS, want, .4); home.position.set(hx, hy, hz); u.uHome.value.set(hx, hy, hz); home.rotation.set(tipS * .5, 0, tipS); u.uTip.value = -tipS
       for (let i = 0; i < 4; i++) { const a = .6 + i * 1.57; line(hx, hy + KNOT + (i ? 0 : 0), hz, hx + Math.cos(a) * HOME * .96, hy + Math.cos(a) * HOME * tipS, hz + Math.sin(a) * HOME * .96, .07, 0, .3, .2 * i) }
       fall(hx - 7.5, hy - .6, hz + 13.6, 46, 1.9, tipS * 2.2, .37)
       who.rotation.y = Math.PI + .35 * Math.sin(clock * .33); who.position.x = 2.3 + .25 * Math.sin(clock * .21); who.rotation.z = -tipS; arms[0].rotation.set(-.2, 0, .25 + .2 * Math.sin(clock * .9)); arms[1].rotation.set(-.3, 0, -.3 - .25 * Math.sin(clock * .7 + 1)) 
