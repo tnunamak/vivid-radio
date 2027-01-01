@@ -49,3 +49,8 @@ test("less motion: nothing hops, taps or leaps", () => {
 test("the same song gives the same cup", () => { const how = {kick: kicks, snare: snares, cues: [{t: 15, size: 1}]}; assert.deepEqual(run(how), run(how)) })
 test('close kicks never cut a crest off in one picture',()=>{for(const gap of [18,21,24]){const seen=run({kick:played([gap],60,1200),frames:1200}); const worst=Math.max(...seen.slice(1).map((r,i)=>Math.abs(r.crown-seen[i].crown))); assert.ok(worst<=.8,`${gap} ticks: ${worst} m`);}})
 test('the great moment takes the cup down in its normal stroke',()=>{const at=900, seen=run({kick:kicks,snare:snares,cues:[{t:at/60,size:1}]}); const worst=Math.max(...seen.slice(1).map((r,i)=>Math.abs(r.high-seen[i].high))); assert.ok(worst<=.4,`${worst} m`); assert.ok(seen.slice(at,at+7).some(r=>r.crown>RIM));})
+test("the cloud is never wound so tight that its billows are drawn out into streaks", () => {
+  const cup = createCup({THREE, water: {glsl: "", uniforms: {}, cues: []}, quality: {detail: .55}, random: () => .5}, {uAside: {value: 0}}), text = cup.object.children[2].material.fragmentShader, rule = text.match(/if\(anew\)\{ float t=([^;]+);/)[1].replace(/(\d)\.(?!\d)/g, "$1"), wound = Function("h", "uTurn", "const sin = Math.sin; return " + rule)
+  for (let turn = 0; turn < 60; turn += .1) assert.ok(Math.abs(wound(1, turn) - wound(0, turn)) < 2, `after ${turn.toFixed(1)} rad its top is ${(wound(1, turn) - wound(0, turn)).toFixed(1)} rad ahead of its foot`)
+  cup.dispose()
+})
