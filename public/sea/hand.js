@@ -120,7 +120,7 @@ export function create({camera, water, reduced}) {
     if (water.clear && goes && to > 0) for (let r = d; r < d + Math.max(to, more); r++) if (water.clear(P.x + goes.x * 2 + soon.x * r, P.y + goes.y * 2 + soon.y * r, P.z + goes.z * 2 + soon.z * r) < BARE + 1) { to = Math.min(to, Math.max(0, r - .5 - d)); break }
     more ??= to; const room = to < more && water.clear ? water.clear(P.x + dir.x * (d + more), P.y + dir.y * (d + more), P.z + dir.z * (d + more)) : 9 // the less there is about the lens, the quicker it gives way
     const w = to >= more ? 1.2 : near && room > BARE + 1 ? 3 : 1.6 + 2.4 * clamp((BARE + 3.5 - room) / 2.5, 0, 1) + 4 * clamp((BARE + 1 - room) / 2, 0, 1); v += ((to - more) * w * w - v * 2 * w) * dt; more += v * dt; if (more < 0) more = v = 0
-    const reach = Math.min(far, Math.max(d, d + more)), at = reach > wall && reach > was ? Math.min(reach, Math.max(was, wall)) : reach // whatever it does, it goes no further towards a solid, also where the director's own lens draws back
+    const reach = Math.min(far, Math.max(d, d + more)), at = reach > wall && reach > was && !water.lensWay ? Math.min(reach, Math.max(was, wall)) : reach // whatever it does, it goes no further towards a solid, also where the director's own lens draws back. Where lens-way.js has the last word, it is that which brakes, and not in one step
     if (at !== d + more) { more = Math.max(0, at - d); v = Math.min(0, v) } // what is not shown is not kept: it would come out all at once later
     return was = at }} }
   const his = extra(), hers = patient(), theirs = softly() // the director's line, the listener's, and the one between them on the way home
@@ -151,7 +151,11 @@ export function create({camera, water, reduced}) {
       dir.subVectors(camera.position, P); const d = dir.length(); if (d < .5) return
       dir.divideScalar(d); const far = clamp(d * Math.exp(hand.wide * (1 - plunge)), Math.min(d, NEAR), Math.max(d, FAR)), ride = his.at(P, dir, d, far, dt, within > 0, frame.lead.velocity)
       if (!hand.taken && k > 0) k = Math.max(0, k - dt / HOME)
-      if (!hand.taken && k === 0) camera.position.copy(P).addScaledVector(dir, ride)
+      if (!hand.taken && k === 0) {
+        camera.position.copy(P).addScaledVector(dir, ride); const way = water.lensWay
+        if (way) { way.more = ride - d; way.carry(camera.position, dt, plunge > 0) // never through what is solid (lens-way.js). She stays where she was in the picture
+          if (way.held > 1e-4) camera.quaternion.premultiply(turn.setFromUnitVectors(to.copy(dir).negate(), seen.subVectors(P, camera.position).normalize())) }
+      }
       // The swimmer on the welcome is this pose at a 50 degree field of
       // view, before the song takes the lens. Hold through the dissolve.
       // Like a turn by hand, this leaves the director's flight intact.
@@ -197,6 +201,7 @@ export function create({camera, water, reduced}) {
           const l = Math.exp(Math.log(ride) * (1 - s) + Math.log(Math.max(r, .5)) * s); dir.applyQuaternion(turn); camera.position.copy(P).addScaledVector(dir, l > NEAR ? mix(Math.min(l, theirs.at(P, dir, l, dt)), l, smooth((.3 - s) / .3)) : l); camera.quaternion.slerp(own.q, s)
         }
       }
+      if (k > 0 || frame.greeting) water.lensWay?.settle(camera.position) // it was not the ride that led the lens
       camera.updateMatrixWorld(); shown.p.copy(camera.position); shown.q.copy(camera.quaternion); started = true
       if (!reduced) turnTo(frame, dt, plunge)
     },

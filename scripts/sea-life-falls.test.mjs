@@ -4,7 +4,7 @@ import assert from "node:assert/strict"
 import {open} from "./sea-calm-kit.mjs"
 
 test("when the world has fallen to another place, the company is there, each where it was in the picture", () => {
-  const it = open(5, {}), {camera, water} = it, host = it.sea.scene.children.find(o => o.userData.host).userData.host, eye = camera.position.clone()
+  const it = open(11, {}), {camera, water} = it, host = it.sea.scene.children.find(o => o.userData.host).userData.host, eye = camera.position.clone()
   let was = null, falls = 0, open_ = 0, hidden = false
   for (let n = 0; n < 155 * 60 /* the world falls at the song's own peak (arc.js) */ && open_ < 300; n++) {
     it.step(); camera.updateMatrixWorld(); const jump = eye.distanceTo(camera.position), fell = n > 0 && jump > 20; eye.copy(camera.position)
