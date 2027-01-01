@@ -22,11 +22,11 @@ export function create({THREE, renderer, quality, random, seed, width, height}) 
   const village = houses(THREE); add(village.geometry, K.HOUSE_VERT, K.HOUSE_FRAG, 1, both)
   add(many(THREE, unit(), woods(random, Math.round(190 + 130 * detail)), {aAt: 3, aTree: 3}), K.TREE_VERT, K.TREE_FRAG, 10, veil)
   // what hangs: roots, five falls of water, and smoke over the chimneys
-  const hang = []; for (let i = 0; i < 110; i++) { const x = between(-14, 74), z = between(-.8, .8) * widthAt(x), y = -underAt(x) * Math.sqrt(Math.max(.05, 1 - (z / widthAt(x)) ** 2)) * .86; hang.push([x, y, z, between(3, 15) * random() ** .6 * (1 - Math.max(0, x - 30) / 70), between(.07, .28), 0, random()]) }
+  const hang = []; for (let i = 0; i < 150; i++) { const x = between(-38, 72), z = between(-.8, .8) * widthAt(x), y = -underAt(x) * Math.sqrt(Math.max(.05, 1 - (z / widthAt(x)) ** 2)) * .86; hang.push([x, y, z, between(3, 15) * random() ** .6 * (x < -16 ? .45 : 1 - Math.max(0, x - 30) / 70), between(.06, .30), 0, random()]) }
   for (const [x, l] of [[-12.5, 25], [3, 34], [6.2, 22], [27, 29], [45, 20]]) hang.push([x, -2.2, widthAt(x) * 1.02, l, between(.55, 1.15), 1, random()])
   for (const [x, y, z, s, id] of village.smoke) hang.push([x, y, z, 8.5 * s, .62 * s, 2, id * .17])
   add(many(THREE, grid(THREE, 14, 1), hang, {aAt: 3, aHang: 4}), K.HANG_VERT, K.HANG_FRAG, 11, {...veil, ...both})
-  add(many(THREE, plane(), [...village.glow.map(g => [g[0], g[1], g[2], g[3] * 1.5, g[4], g[5]]), [0, 0, 0, 1.5, 1.5, 9]], {aAt: 3, aGlow: 3}), K.GLOW_VERT, K.GLOW_FRAG, 14, {...veil, blending: THREE.AdditiveBlending})
+  add(many(THREE, plane(), [...village.glow.map(g => [g[0], g[1], g[2], g[3] * 1.9, g[4] * 1.25, g[5]]), [0, 0, 0, 1.5, 1.5, 9]], {aAt: 3, aGlow: 3}), K.GLOW_VERT, K.GLOW_FRAG, 14, {...veil, blending: THREE.AdditiveBlending})
   const lashes = []; for (let i = 0; i < 46; i++) { const top = i < 25, n = top ? 25 : 21, at = mix(-3.45, 3.45, (top ? i : i - 25) / (n - 1)) + between(-.07, .07), row = [at, top ? between(.85, 1.55) : between(.45, 1.05), between(-.16, .16), top ? 1 : 0]; lashes.push([...row, 0, 0, 0, 0]); for (let k = 0; k < (top ? 3 : 4); k++) lashes.push([...row, between(.28, .78), (k % 2 ? 1 : -1) * between(.45, .85), between(.20, .42), random()]) }
   const lash = add(many(THREE, grid(THREE, 7, 1), lashes, {aLash: 4, aTwig: 4}), K.LASH_VERT, K.LASH_FRAG, 12, {...veil, ...both})
   const fall = add(many(THREE, plane(), Array.from({length: 84}, (_, i) => [between(-3.3, 3.3), between(0, 1.0) + (i % 5 === 0 ? 1.1 * random() : 0), random(), i % 3 ? 0 : 1]), {aDrop: 4}), K.DROP_VERT, K.DROP_FRAG, 13, veil)
@@ -49,17 +49,17 @@ export function create({THREE, renderer, quality, random, seed, width, height}) 
     tide += dt * mix(1.05, .8, k); breath = Math.sin(tide); u.uBreath.value = breath * mix(.5, 1.25, k)
     const open = age < 0 ? 0 : ease(.05, 2.0, age), back = age < 0 ? 0 : soft(3.7, 9.6, age), wings = age < 0 ? 0 : ease(4.6, 8.4, age), fly = age < 0 ? 0 : ease(5.5, 11, age), gone = Math.max(0, age - 9.5)
     flap += dt * wings * (.62 + .25 * low) * (1 - .25 * calm); swim += dt * (.3 + .6 * fly)
-    u.uT.value = clock; u.uDrift.value += dt * (.0035 + .012 * fly); u.uSwim.value = mix(.06, .62, fly); u.uPhase.value = swim; u.uFly.value = fly; u.uWind.value = fly; u.uBeat.value = beat; u.uFold.value = wings; u.uFlap.value = 1.0 + flap; u.uOpen.value = open; u.uFall.value = age; u.uPour.value = ease(7, 10, age) * (age < 0 ? 0 : 1); u.uMist.value = ease(.72, 1, k) * (1 - ease(.1, .5, back))
+    u.uT.value = clock; u.uDrift.value += dt * (.0035 + .012 * fly); u.uSwim.value = mix(.06, .62, fly); u.uPhase.value = swim; u.uFly.value = fly; u.uWind.value = fly; u.uBeat.value = beat; u.uFold.value = wings; u.uFlap.value = .1 + flap; u.uOpen.value = open; u.uFall.value = age; u.uPour.value = ease(7, 10, age) * (age < 0 ? 0 : 1); u.uMist.value = ease(.72, 1, k) * (1 - ease(.1, .5, back))
     walk += dt * .55 * way; if (walk > 36 || walk < -21) way = -way; const wx = Math.max(-21, Math.min(36, walk)), wz = pathZ(wx); u.uLamp.value.set(wx, ground(wx, wz) + .75, wz)
     // the being itself
-    being.rotation.set(.16 * fly, -.50 * fly - .6 * ease(9, 17, age), .05 * fly + .012 * Math.sin(clock * .31)); being.position.set(-gone * 3.2 - 6 * fly, .9 * Math.sin(tide * .5) * (1 - k) + 6 * fly + 1.0 * gone, -gone * 11)
+    being.rotation.set(.27 * fly, -.50 * fly - .6 * ease(9, 17, age), .05 * fly + .012 * Math.sin(clock * .31)); being.position.set(-gone * 3.2 - 6 * fly, .9 * Math.sin(tide * .5) * (1 - k) + 6 * fly + 1.0 * gone, -gone * 11)
     being.updateMatrixWorld(); M3.setFromMatrix4(being.matrixWorld); u.uUp.value.set(0, 1, 0).applyMatrix3(M3)
     eyeNow.copy(E).applyMatrix4(being.matrixWorld)
     // from far to the village, from the village down the cliff, and out again in one line
-    const d0 = mix(440, 330, drift) * wide, dist = Math.exp(mix(mix(Math.log(d0), Math.log(13.2), k), Math.log(265 * wide), back)), v1 = ease(.02, .5, k), v2 = ease(.48, .94, k)
+    const d0 = mix(440, 330, drift) * wide, dist = Math.exp(mix(mix(Math.log(d0), Math.log(13.2), k), Math.log((330 + 9 * gone) * wide), back)), v1 = ease(.02, .5, k), v2 = ease(.48, .94, k)
     body.set(20, 2, 0).applyMatrix4(being.matrixWorld)
     to.copy(MIDDLE).lerp(HOME, v1).lerp(eyeNow, v2); if (back > 0) { to.lerp(body, ease(.25, 1, back)) }
-    dir.set(mix(mix(-.10, -.34, v1), 0, v2), mix(mix(.05, .17, v1), .02, v2), 1); dir.x = mix(dir.x, .02, back); dir.y = mix(dir.y, .46, back); dir.normalize()
+    dir.set(mix(mix(-.10, -.34, v1), 0, v2), mix(mix(.05, .17, v1), .02, v2), 1); dir.x = mix(dir.x, .02, back); dir.y = mix(dir.y, mix(.44, .10, soft(10.5, 17, age)), back); dir.normalize()
     const high = mix(mix(.36, .30, v1), .37, v2), lift = mix(high, .36, back)
     at.copy(to).addScaledVector(dir, dist); tmp.copy(to); tmp.y -= dist * TAN * lift; at.y -= dist * TAN * lift * .0
     at.x += .10 * Math.sin(clock * .23); at.y += .07 * Math.sin(clock * .31)

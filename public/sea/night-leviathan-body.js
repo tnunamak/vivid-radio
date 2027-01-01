@@ -17,6 +17,7 @@ export function skin(x, a) {
   let z = signed(c, up ? .78 : .9) * wide, y = signed(s, up ? .86 : .95) * (up ? top : under)
   const back = smooth(-18, 4, x), low = smooth(.1, -.8, s), crag = noise(x * .21, a * 2.2, 3.7) - .5, fine = noise(x * .63, a * 5.1, 9.1) - .5, k = 1 + (crag * .22 + fine * .07) * (.35 + .65 * back) * (1 - .5 * smooth(.3, 1, s)) * smooth(98, 60, x) + low * .30 * (noise(x * .34, z * .25, 5.) - .35) * back
   y *= k; z *= k
+  if (s < 0) y -= low * (1.5 + 7.5 * smooth(-20, 2, x) * smooth(74, 44, x)) * Math.max(0, noise(x * .31 + 3, z * .22, 8.) - .42) * 2.2 // rags of rock below
   if (c > 0) { const d = Math.hypot((x - EYE_X) / 5.2, (y - EYE_Y) / 3.9), brow = Math.exp(-(((y - EYE_Y - 4.3 + .05 * (x - EYE_X) ** 2) / 1.3) ** 2) - ((x - EYE_X) / 7) ** 2); z += 1.15 * Math.exp(-d * d * 1.3) + .75 * brow }
   return [x, y, z]
 }
@@ -64,10 +65,10 @@ export function houses(THREE) {
 // Where trees stand: in groups with air between, never on the houses or the path; the far ones first, for they are laid over each other.
 export function woods(random, count) {
   const out = []; for (let t = 0; t < count * 14 && out.length < count; t++) {
-    const x = -38 + 112 * random() ** 1.1, w = widthAt(x), z = (random() * 1.62 - .86) * w, group = noise(x * .19 + 7, z * .17, 1.3), big = random(), k1 = random(), k2 = random()
-    if (group < .47 + .12 * k1) continue
+    const x = t % 7 === 0 ? -42 + 13 * random() : -30 + 104 * random() ** 1.1, w = widthAt(x), z = (random() * 1.62 - .86) * w, group = noise(x * .19 + 7, z * .17, 1.3), big = random(), k1 = random(), k2 = random()
+    if (group < (x < -29 ? .30 : .47) + .12 * k1) continue
     if (x > -28 && x < 1 && z > 1.4 || z > 0 && Math.abs(z - pathZ(x)) < 1.5) { if (!(z < 9 && k2 > .72 && Math.abs(z - pathZ(x)) > 1. && VILLAGE.every(h => Math.hypot(h[0] - x, h[1] - z) > 2.1 && !(z > h[1] && Math.abs(x - h[0]) < 2.2)) && Math.abs(x + 22.2) > 2.6)) continue }
-    const near = clamp((group - .47) * 5), h = (2.5 + 4.0 * big * near + 1.2 * k2) * (x > 30 ? 1 - (x - 30) / 85 : 1); out.push([x, ground(x, z) - .25, z, h, k2 > .8 ? 5 + Math.floor(k1 * 3) : Math.floor(k1 * 5), big])
+    const near = clamp((group - .47) * 5), h = (2.7 + 4.6 * big * near + 1.3 * k2) * (x > 30 ? 1 - (x - 30) / 85 : 1); out.push([x, ground(x, z) - .25, z, h, k2 > .8 ? 5 + Math.floor(k1 * 3) : Math.floor(k1 * 5), big])
   }
   return out.sort((a, b) => a[2] - b[2])
 }

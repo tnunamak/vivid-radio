@@ -6,7 +6,7 @@ vec3 air(vec3 d){
  vec3 c=mix(vec3(.40,.105,.130),vec3(.205,.066,.165),smoothstep(.00,.12,e));c=mix(c,vec3(.070,.030,.130),smoothstep(.09,.26,e));c=mix(c,vec3(.020,.013,.062),smoothstep(.24,.66,e));
  c=mix(c,vec3(.150,.046,.122),smoothstep(-.01,-.11,e));c=mix(c,vec3(.050,.022,.088),smoothstep(-.09,-.25,e));c=mix(c,vec3(.017,.011,.050),smoothstep(-.24,-.60,e));
  c+=vec3(.42,.135,.020)*pow(s,30.)*exp(-pow((e-.0)/.11,2.));c*=.66+.34*pow(s,2.);return c;}
-vec3 far(vec3 c,vec3 w,float dist){vec3 d=(w-cameraPosition)/dist;return mix(c,air(d),1.-exp(-max(0.,dist-60.)*.00085));}
+vec3 far(vec3 c,vec3 w,float dist){vec3 d=(w-cameraPosition)/dist;return mix(c,air(d),1.-exp(-max(0.,dist-60.)*.00060));}
 `
 // Two pictures that repeat, drawn once: height, its two slopes, and something soft in the fourth place.
 const BAKE = `
@@ -27,24 +27,24 @@ export const SKY_VERT = `varying vec3 vD;void main(){vD=position;gl_Position=pro
 export const SKY_FRAG = AIR + `varying vec3 vD;uniform sampler2D uCloud;uniform float uDrift,uT;
 void main(){vec3 d=normalize(vD);float az=atan(d.x,-d.z),e=d.y;vec3 c=air(d);float s=max(0.,dot(d,S));
  // thin veils above
- {vec4 t=texture2D(uCloud,vec2(az*.30+uDrift*.10,e*1.3+.2)),t2=texture2D(uCloud,vec2(az*.55+uDrift*.16+.4,e*3.6));float a=smoothstep(.48,.86,t.w*.66+t2.w*.38)*smoothstep(-.04,.12,e);vec3 lit=mix(vec3(.17,.056,.17),vec3(.60,.175,.150),exp(-abs(e-.04)*9.)*(.35+.65*s));c=mix(c,lit,a*.55);}
+ {vec4 t=texture2D(uCloud,vec2(az*.30+uDrift*.10,e*1.3+.2)),t2=texture2D(uCloud,vec2(az*.55+uDrift*.16+.4,e*3.6));float a=smoothstep(.44,.90,t.w*.66+t2.w*.38)*smoothstep(-.04,.12,e);vec3 lit=mix(vec3(.17,.056,.17),vec3(.60,.175,.150),exp(-abs(e-.04)*9.)*(.35+.65*s));c=mix(c,lit,a*.55);}
  for(int i=0;i<5;i++){float k=float(i),q=1.75-k*.30;float base=-.030-.062*k-.016*k*k;
-  vec4 w=texture2D(uCloud,vec2(az*q*.17+k*.23+uDrift*(.05+.04*k),.13+.21*k)),t=texture2D(uCloud,vec2(az*q*.42+uDrift*(.10+.08*k)+k*.37,(e-base)*q*.9+.37*k));
-  float edge=base+(w.w-.5)*.26+(t.w-.5)*.070+(t.x-.55)*.020,h=edge-e;float a=smoothstep(-.006-.004*k,.016+.012*k,h)*exp(-max(0.,h)*(5.5-.6*k))*.92;
-  float lit=exp(-max(0.,h)*(26.-3.*k))*(.55+.45*clamp(.5+(t.z-.5)*1.2,0.,1.));
+  float x=az*q+uDrift*(.10+.08*k)+k*2.37;vec4 w=texture2D(uCloud,vec2(x*.13,.13+.21*k)),t=texture2D(uCloud,vec2(x*.47,.61+.17*k+e*.25)),in1=texture2D(uCloud,vec2(x*.33,e*.95+.3*k));
+  float edge=base+(w.w-.5)*.20+(t.x-.5)*.045*(.5+w.w),h=edge-e;float a=smoothstep(-.005-.004*k,.012+.012*k,h)*exp(-max(0.,h)*(5.-.5*k))*(.66+.5*in1.w)*.92;
+  float lit=exp(-max(0.,h)*(20.-2.5*k))*(.45+.55*smoothstep(.25,.75,w.w))+.16*(in1.w-.5);
   vec3 dark=mix(vec3(.150,.048,.120),vec3(.016,.010,.046),pow(k/4.,.6)),light=mix(vec3(.72,.215,.150),vec3(.072,.028,.098),pow(k/4.,.55));
-  c=mix(c,mix(dark,light,lit)*(.62+.38*s),a);}
+  c=mix(c,mix(dark,light,clamp(lit,0.,1.))*(.62+.38*s),min(a,.96));}
  gl_FragColor=vec4(c,1.);}`
 // Near clouds that stand in space, so that we pass them. aPuff: width, height, a number, how much of the light it takes.
 export const PUFF_VERT = `attribute vec3 aAt;attribute vec4 aPuff;varying vec2 vU;varying vec4 vI;varying vec3 vW;uniform float uDrift;
 void main(){vU=position.xy*2.-1.;vec3 p=aAt;p.x+=uDrift*60.;vec4 m=viewMatrix*vec4(p,1.);m.xy+=vU*aPuff.xy;vW=p;vI=vec4(aPuff.zw,smoothstep(40.,130.,-m.z),0.);gl_Position=projectionMatrix*m;}`
 export const PUFF_FRAG = AIR + `varying vec2 vU;varying vec4 vI;varying vec3 vW;uniform sampler2D uCloud;
 void main(){float r=dot(vU,vU);if(r>1.||vI.z<=0.)discard;vec4 t=texture2D(uCloud,vU*vec2(.24,.13)+vI.x*vec2(.37,.61)),t2=texture2D(uCloud,vU*vec2(.62,.36)+vI.x*.7);
- float a=smoothstep(.34,.95,(t.w*.7+t.x*.2+t2.w*.2)*1.15-.55*r+.10)*(1.-r)*vI.z;float lit=clamp(.45+(t.z-.5)*1.3+vU.y*.5,0.,1.);vec3 c=mix(vec3(.034,.016,.070),mix(vec3(.095,.036,.115),vec3(.62,.19,.145),vI.y),lit);
+ float a=smoothstep(.34,.95,(t.w*.75+t2.w*.32)*1.10-.55*r+.10)*(1.-r)*vI.z;float lit=clamp(.38+(t2.w-.5)*.9+(t.w-.5)*.5+vU.y*.9,0.,1.);vec3 c=mix(vec3(.034,.016,.070),mix(vec3(.095,.036,.115),vec3(.62,.19,.145),vI.y),lit);
  float dist=distance(cameraPosition,vW);gl_FragColor=vec4(far(c,vW,dist),a*.9);}`
 // Mist that pours from the edges of the wings and lies under the island. aMist: size, which place, a number, 0 under the island or 1 from the wings.
 export const MIST_VERT = `attribute vec3 aAt;attribute vec4 aMist;varying vec2 vU;varying vec3 vI,vW;uniform float uT,uPour,uWind;
 void main(){vU=position.xy*2.-1.;float wing=aMist.w,age=fract(uT*(wing>.5?.16:.035)+aMist.z);vec3 p=aAt;if(wing>.5){p.x+=age*26.;p.y-=age*age*30.;}else{p.y-=age*9.;p.x+=uWind*age*40.;}
- vec4 w=modelMatrix*vec4(p,1.);vW=w.xyz;vec4 m=viewMatrix*w;float s=aMist.x*(.55+1.1*age);m.xy+=vU*s*vec2(1.25,.8);vI=vec3(sin(age*3.14159)*mix(.30,.42*uPour,wing)*smoothstep(25.,70.,-m.z),aMist.z,wing);gl_Position=projectionMatrix*m;}`
+ vec4 w=modelMatrix*vec4(p,1.);vW=w.xyz;vec4 m=viewMatrix*w;float s=aMist.x*(.55+1.1*age);m.xy+=vU*s*mix(vec2(1.25,.8),vec2(1.9,.9),wing);vI=vec3(sin(age*3.14159)*mix(.30,.20*uPour,wing)*smoothstep(25.,70.,-m.z),aMist.z,wing);gl_Position=projectionMatrix*m;}`
 export const MIST_FRAG = AIR + `varying vec2 vU;varying vec3 vI,vW;uniform sampler2D uCloud;
 void main(){float r=dot(vU,vU);if(r>1.||vI.x<.003)discard;float t=texture2D(uCloud,vU*.17+vI.y*vec2(3.7,1.9)).x;float a=(1.-r)*(1.-r)*smoothstep(.2,.85,t)*vI.x;gl_FragColor=vec4(far(mix(vec3(.20,.075,.17),vec3(.55,.20,.17),vI.z*.7),vW,distance(cameraPosition,vW)),a);}`
