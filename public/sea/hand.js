@@ -7,9 +7,9 @@
 // its head and leans over to the place. `finger` says where the finger is, for whoever answers it in the picture (answers.js).
 import * as THREE from "/vendor/three-160.module.js"
 
-export const WIDE = Math.log(1.45), LONG = 90, REST = 2.6, HOME = 3.5 // REST: as LONG, for whoever only led it by the finger. how much further back than the director films, seconds without a touch before the ride goes on, and seconds it takes to get there
+export const WIDE = Math.log(1.45), LONG = 90, REST = 1.5, HOME = 3.5 // REST: as LONG, for whoever only led it by the finger. how much further back than the director films, seconds without a touch before the ride goes on, and seconds it takes to get there
 const PATIENCE = 2.5, NEAR = 2.4, FAR = 42, BARE = 1.2, TURN = 2, TIP = 1.5 // metres from the lead, metres from solids, radians a second for whoever steers
-const EDGE = .8, WEIGHT = 3.4, GLIDE = 1.1, LEAN = 1.7 // how near the edge of the picture the lead follows, how quickly it comes (1/s), how soon it slows when let go (1/s), metres it leans over to a tap
+const EDGE = .8, WEIGHT = 4.2, GLIDE = 1.1, LEAN = 1.7 // how near the edge of the picture the lead follows, how quickly it comes (1/s), how soon it slows when let go (1/s), metres it leans over to a tap
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), smooth = x => (x = clamp(x, 0, 1)) * x * (3 - 2 * x), mix = (a, b, x) => a + (b - a) * x, bend = v => v * (.3 + .7 * Math.abs(v))
 const calm = (v, still) => Math.sign(v) * Math.max(0, Math.abs(v) - still) / (1 - still) // nothing in the middle of the picture, then more towards its edge
 
