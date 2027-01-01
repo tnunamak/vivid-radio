@@ -17,8 +17,8 @@ void main(){
   // the one light, soft and hot
   float low=1.-.22*uHold-.45*uLate; c+=WARM*(1.5*exp(-d*24.)+.50*exp(-d*7.)+.10*exp(-d*2.5))*low;
   // and what of it comes through the great bird: long rays, and a warmth behind its wings
-  float q=atan(s.x,max(s.y,.001)),ray=vn(vec2(q*7.+uTime*.05,1.))*.6+vn(vec2(q*17.-uTime*.07,7.))*.4; c+=WARM*vec3(.9,.8,1.)*.42*ss(.42,.85,ray)*exp(-d*3.)*ss(.02,.10,d)*ss(-.02,.05,s.y)*uBloom;
-  vec2 e=(v-uAt)*vec2(uAspect,1.); c+=vec3(.30,.115,.065)*exp(-dot(e,e)*4.)*uBloom*(1.+.35*uLate);
+  float q=atan(s.x,max(s.y,.001)),ray=vn(vec2(q*7.+uTime*.05,1.))*.6+vn(vec2(q*17.-uTime*.07,7.))*.4; c+=WARM*vec3(.9,.8,1.)*.55*ss(.42,.85,ray)*exp(-d*5.2)*ss(.02,.10,d)*ss(-.02,.05,s.y)*uBloom;
+  vec2 e=(v-uAt)*vec2(uAspect,1.); c*=1.-.30*uBloom*ss(.20,.46,y); c+=vec3(.30,.105,.060)*exp(-dot(e-vec2(.0,-.10),e-vec2(.0,-.10))*5.)*uBloom*(1.+.35*uLate);
   c=mix(c,vec3(4.4,2.5,1.05)*(1.-.45*ss(.0,.028,d)),1.-ss(.0235,.0295+uPixel,d));
   // the valley: five ranges in the mist, the nearer the darker, and far down in it a river that holds the light
   float pw=uPixel*1.2+.0006;

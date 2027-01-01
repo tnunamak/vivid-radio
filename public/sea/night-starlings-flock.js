@@ -59,7 +59,7 @@ void main(){
     alpha=mix(mix(.085+.06*abs(sin(phi)),.26*own.w*(1.-.5*sat(thin)),is),.12,flow); vQ=vec3(position.xy,1.);
   }
   float haze=(1.-exp(-far*.0021))*(1.-.88*is);
-  vec3 col=mix(mix(vec3(.022,.014,.036),vec3(.16,.060,.055),sat(thin*1.6)),vec3(1.35,.58,.19),sat(thin*thin*1.1)); col=mix(col,vec3(.30,.17,.25),haze);
+  vec3 col=mix(mix(vec3(.022,.014,.036),vec3(.16,.060,.055),sat(thin*1.6)),vec3(1.75,.74,.21),sat(thin*thin*1.25)); col=mix(col,vec3(.30,.17,.25),haze);
   vC=vec4(col,alpha);
 }`
 export const FLOCK_FRAG = /* glsl */`
