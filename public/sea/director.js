@@ -258,7 +258,8 @@ function flights(h, cues, move, history, heard = {}) {
 }
 
 export function create(ctx) {
-  const {THREE, water, camera, random, reduced, seed = 1, history = water.history} = ctx, moment = createMoment(ctx)
+  const {THREE, water, camera, random, reduced, seed = 1} = ctx
+  let {history = water.history} = ctx /* a new song brings its own */; const moment = createMoment(ctx)
   const u = water.uniforms, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z)
   // All chance is drawn here, once.
   const dice = Array.from({length: 97}, random); let thrown = 0
