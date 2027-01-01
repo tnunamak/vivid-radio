@@ -8,8 +8,8 @@ import {geometryUpload} from "./gpu-upload.js"
 
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), smooth = (a, b, x) => { x = clamp((x - a) / (b - a)); return x * x * (3 - 2 * x) }
 const part = (a, b) => { const x = Math.sin(a * 12.9898 + b * 78.233 + 1.7) * 43758.5453; return x - Math.floor(x) }
-export const FAR = {ride: 350, swim: 400}, FINE = 290, NEAR = 205, SCALE = 1.4, GONE = {ride: 3, swim: 14}, LOST = 540 // how far off the next one stands; from where it is fine; from where its small things grow; seconds unseen until another takes its place, and the distance from which it does so at once
-const SILK = [[.92, .16, .50], [.10, .62, .66], [.42, .20, 1.0], [.95, .55, .16], [.16, .38, .98], [.45, .70, .20]] // what shines through its sails and husks. Never the red of the lead
+export const FAR = {ride: 335, swim: 410}, FINE = 290, NEAR = 205, SCALE = 1.4, GONE = {ride: 3, swim: 14}, LOST = 620 // how far off the next one stands; from where it is fine; from where its small things grow; seconds unseen until another takes its place, and the distance from which it does so at once
+const SILK = [[.92, .16, .50], [.10, .62, .66], [.42, .20, 1.0], [.95, .55, .16], [.16, .38, .98], [.45, .70, .20]] // what shines through its husks. Never the red of the lead
 const ID = 6e11, CELL = 18, REACH = 20
 
 /** In what order one meets them: every kind once before any comes again, and never the same twice running. */
@@ -39,7 +39,7 @@ export function create(ctx) {
   const blank = empty(), body = new THREE.Mesh(blank, look.body), glow = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), look.light); for (const m of [body, glow]) { m.frustumCulled = false; m.userData.shadow = false; object.add(m) } object.visible = false; glow.renderOrder = 1
   const ready = ctx.prepare?.(object, () => it || next ? 1 : 2, () => {})
   // one stands (it), and the next one is made while it stands
-  let it = null, next = null, count = 0, n = 0, unseen = 0, arrived = 0, burst = 0, was = false, wave = 999, loud = .4, seen = false, room = 1
+  let it = null, next = null, count = 0, n = 0, unseen = 0, arrived = 0, burst = 0, was = false, wave = 999, loud = .4, seen = false, yields = 0
   const at = V(), to = V(), right = V(), up = V(), v = V(), heart = V(), back = new THREE.Quaternion(), lens = new THREE.Frustum(), sight = new THREE.Matrix4(), ball = new THREE.Sphere(), spots = []
   const inLens = () => lens.planes.slice(0, 4).every(p => p.distanceToPoint(ball.center) >= -ball.radius) // right, left, bottom, top: what lies beyond the far plane is drawn in
   const geometryOf = a => { const g = new THREE.BufferGeometry(); for (const [name, size] of [["position", 3], ["normal", 3], ["go", 3], ["tag", 4]]) g.setAttribute(name, new THREE.BufferAttribute(a[name], size)); g.setIndex(new THREE.BufferAttribute(a.index, 1)); g.boundingSphere = new THREE.Sphere(V(), a.facts[0]); return g }
@@ -57,20 +57,21 @@ export function create(ctx) {
   const seek = (g, frame) => { const P = frame.lead.position, C = camera.position, v0 = frame.lead.velocity, fast = v0.length() > 7, i = g.tries.length, tan = Math.tan(camera.fov * Math.PI / 360), one = part(g.seed, i), two = part(g.seed, i + 20), far = (fast ? FAR.swim : FAR.ride) * (.94 + .12 * part(g.seed, i + 40))
     right.setFromMatrixColumn(camera.matrixWorld, 0); up.setFromMatrixColumn(camera.matrixWorld, 1)
     if (fast) { to.copy(v0); to.y *= .5; to.normalize(); right.set(-to.z, 0, to.x).normalize(); up.set(0, 1, 0) } else camera.getWorldDirection(to)
-    v.copy(P).sub(C); const beside = fast ? (i + g.n) % 2 * 2 - 1 : -Math.sign(v.dot(right)) || 1, x = (i > 3 ? -1 : 1) * beside * (phone ? .05 + .40 * one : .22 + .30 * one) * tan * camera.aspect, y = (fast ? .15 + .25 * two : .12 + .34 * two) * tan
+    v.copy(P).sub(C); const beside = fast ? (i + g.n) % 2 * 2 - 1 : -Math.sign(v.dot(right)) || 1, x = (i % 3 === 2 ? -1 : 1) * beside * (phone ? .05 + .40 * one : .30 + .34 * one) * tan * camera.aspect, y = (fast ? .15 + .25 * two : .12 + .34 * two) * tan
     to.addScaledVector(right, x).addScaledVector(up, y); to.y = clamp(to.y, -.35, .45); to.normalize()
     const a = {x: C.x + to.x * far, y: C.y + to.y * far, z: C.z + to.z * far, yaw: Math.atan2(-to.x, -to.z) + (part(g.seed, 60) - .5) * .7, score: 0}
     for (const k of [14, 26, 42, 62, 85]) if (clear) a.score += 9 * Math.max(0, 5 + k * .06 - clear(C.x + to.x * k, C.y + to.y * k, C.z + to.z * k))
+    const near = water.places?.(C.x + to.x * 55, C.y + to.y * 55, C.z + to.z * 55, 55, spots) ?? 0; for (let k = 0; k < near; k++) { const w = spots[k]; v.set(w.x - C.x, w.y - C.y, w.z - C.z); const l = v.length(), off = Math.acos(clamp(v.dot(to) / Math.max(l, 1), -1, 1)) - Math.asin(Math.min(1, w.radius / Math.max(l, 1))); a.score += 40 * smooth(.35, 0, off) } // what stands before it, or close beside it in the picture
+    { const l = v.copy(P).sub(C).length(), off = Math.acos(clamp(v.dot(to) / Math.max(l, .1), -1, 1)); a.score += fast ? 0 : 160 * smooth(.42, .15, off) } // and never behind the lead
     const many = water.places?.(a.x, a.y, a.z, g.size, spots) ?? 0; for (let k = 0; k < many; k++) { const w = spots[k], d = Math.hypot(w.x - a.x, w.y - a.y, w.z - a.z); a.score += (w.kind === "wonder" ? 60 : w.radius) * (1.3 - d / g.size) * .5 } g.tries.push(a) }
   const settle = frame => { const g = next, best = g.tries.reduce((a, b) => a.score <= b.score ? a : b); drop(it); it = g; next = null; it.id = ID + it.n; at.set(best.x, best.y, best.z); object.position.copy(at); object.scale.setScalar(SCALE); object.rotation.set((part(g.seed, 61) - .5) * .12, best.yaw, (part(g.seed, 62) - .5) * .16); object.updateMatrixWorld(true); back.copy(object.quaternion).invert()
     heart.fromArray(g.light).applyMatrix4(object.matrixWorld); g.glow = g.light[3] * SCALE; own.uHeart.value.set(heart.x, heart.y, heart.z, g.glow); own.uOpen.value = own.uRise.value = own.uNear.value = 0; own.uSilk.value.fromArray(SILK[Math.floor(part(g.seed, 63) * SILK.length)]); arrived = unseen = 0; body.geometry = g.far; hue(1); water.goal = {id: it.id, kind: it.kind, x: heart.x, y: heart.y, z: heart.z, radius: it.size, open: 0, arrived: false} }
   // One family of light in one picture: its colour is that of the burning body, its dark that of the medium
-  const wanted = V(), dark = V(), hue = k => { const S = water.sun, M = water.medium, pale = M.pale; wanted.set(S?.r ?? 1, S?.g ?? .9, S?.b ?? 1).multiplyScalar(1 / Math.max(wanted.x, wanted.y, wanted.z, .01)); wanted.lerp(v.set(1, .84, .60), .25 + .6 * smooth(.2, .7, pale)); // never the red of the lead
-    own.uHue.value.lerp(wanted, k); dark.set(.085, .060, .190).lerp(v.set(.16, .05, .12), M.gold).lerp(v.set(.10, .035, .20), M.violet).lerp(v.set(.19, .15, .42), M.white); own.uBody.value.lerp(dark, k) }
+  const wanted = V(), dark = V(), hue = k => { const S = water.sun, M = water.medium, pale = M.pale, own_ = water.uniforms.uShallow.value, top = c => c.multiplyScalar(1 / Math.max(c.x, c.y, c.z, .01)); top(wanted.set(S?.r ?? 1, S?.g ?? .9, S?.b ?? 1)); top(v.set(own_.r, own_.g, own_.b)); wanted.lerp(v, .55); wanted.lerp(v.set(1, .62, .26), .78); /* a low sun in mist: gold, never the red of the lead */ own.uHue.value.lerp(top(wanted), k); dark.set(.085, .060, .190).lerp(v.set(.16, .05, .12), M.gold).lerp(v.set(.10, .035, .20), M.violet).lerp(v.set(.12, .07, .34), M.white); const mid = water.uniforms.uMid.value; v.set(mid.r, mid.g, mid.b).multiplyScalar(.17 / Math.max(mid.r, mid.g, mid.b, .01)); dark.lerp(v, .6 * (1 - pale)); own.uBody.value.lerp(dark, k) }
 
   // How well it stands in the picture, 0 to 1: in the middle and as high as a third of it is best
   const fit = () => { if (!seen) return 0; v.copy(heart).sub(camera.position); const l = v.length(), c = v.dot(to.set(0, 0, -1).applyQuaternion(camera.quaternion)) / l; return smooth(.72, .94, c) * smooth(.06, .22, it.size / l) }
-  const elsewhere = () => !!(water.temple?.on || water.portal?.cam || water.portal?.lead) // a room or a fall is a place of its own
+  const elsewhere = () => !!(water.temple?.on || water.portal?.cam || water.portal?.lead || water.dive?.covered) // a room or a fall is a place of its own
   const clear = water.clear, places = water.places
   water.clear = (x, y, z) => { const d = clear ? clear(x, y, z) : 60; if (!it?.bones || own.uRise.value < .5) return d; const dx = x - at.x, dy = y - at.y, dz = z - at.z, l = Math.hypot(dx, dy, dz) - it.size - 12; if (l >= d) return d; if (l > 6) return Math.min(d, l); v.set(dx, dy, dz).applyQuaternion(back).divideScalar(SCALE); return Math.min(d, it.bones(v.x, v.y, v.z, own.uOpen.value) * SCALE) }
   const through = {x: 0, y: 0, z: 0}
@@ -92,7 +93,7 @@ export function create(ctx) {
       }
       // another one: nobody sees this one any more, or it lies far behind
       const left = !it || quiet && unseen > (arrived && d > 60 ? 1.5 : fast ? GONE.swim : GONE.ride) && d > (arrived ? 60 : 110) || quiet && d > LOST
-      if (left && next?.far && quiet) { if (next.tries.length < 6) seek(next, frame); else settle(frame) } else if (!left && next) next.tries.length = 0
+      if (left && next?.far && quiet) { if (next.tries.length < 10) seek(next, frame); else settle(frame) } else if (!left && next) next.tries.length = 0
       if (!it) return
       hue(1 - Math.exp(-dt / 2)); own.uRise.value = Math.min(1, own.uRise.value + dt / 4)
       // The moment. From 25 s before it asks to be the picture of it, if it stands well in view; whoever is told no only glows along
@@ -101,6 +102,8 @@ export function create(ctx) {
       burst += (on - burst) * Math.min(1, dt * (on > burst ? 2.4 : .5)); loud += ((water.loud ?? music.level ?? .5) - loud) * Math.min(1, dt * .5)
       const open = Math.max(arrived, burst * .8), u = own.uOpen; u.value += clamp(open - u.value, -dt * .06, dt * .22) // as slow as something that high has to be
       own.uGoalSong.value.set(clamp(water.heart?.pulse ?? music.hitKick ?? 0) * .6, Math.max(burst, arrived * smooth(160, 20, wave)), wave, .16 + .22 * loud + .30 * u.value)
+      // It gives way to the lead: while the lead swims before the light, the light is dim
+      v.copy(heart).sub(camera.position).normalize(); to.copy(P).sub(camera.position).normalize(); yields += (smooth(.24, .07, Math.acos(clamp(v.dot(to), -1, 1))) * smooth(40, 120, d) - yields) * Math.min(1, dt / .7); own.uGleam.value = 1 - .72 * yields
       water.goal.open = u.value
     },
     draw(frame) {

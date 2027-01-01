@@ -4,10 +4,10 @@
 //   city   a town that hangs from its own ground, its towers pointing down
 //   seed   a husk as high as a mountain, parted a little, with light in it
 //   ring   a ring that has lost a piece. The pieces drift beside the gap and come home
-//   sails  a winding stair of sails round one mast
+//   nave   seven hoops one behind the other that close towards the light like an iris, to be swum through
 // Each vertex: position, normal, go (what open adds), tag = kind of surface + its own number | metres round | metres along | thickness of what only grows near by
 // bones: what nobody can swim through, as round rods, seven numbers an end: place, go, thickness
-export const KINDS = ["gate", "city", "seed", "ring", "sails"], BONE = 0, SAIL = 1, TOWER = 2, PITH = 3, THREAD = 4
+export const KINDS = ["gate", "city", "seed", "ring", "nave"], BONE = 0, SAIL = 1, TOWER = 2, PITH = 3, THREAD = 4
 const {sin, cos, PI, sqrt, abs, max, min, hypot, exp, pow, floor} = Math, TAU = PI * 2, mix = (a, b, k) => a + (b - a) * k, clamp = x => min(1, max(0, x)), ss = (a, b, x) => { x = clamp((x - a) / (b - a)); return x * x * (3 - 2 * x) }
 const lots = seed => { let s = Math.imul(seed | 0, 0x9E3779B1) ^ 0x5bd1e995; return () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296 } }
 
@@ -110,15 +110,16 @@ const MAKE = {
       for (let i = 0; i < 64; i++) { const a = from + whole * (i + .5) / 64, L = 5 + 16 * F() * F() + 6 * (i % 8 === 0); b.rod((s, o) => { const r = M - w - s * L * (1 + .4 * o); return [cos(a) * r, sin(a) * r, sin(i * 1.7) * 2] }, s => s > .86 ? .55 : .12, 7, 4, THREAD + F() * .9, true) } }
     const light = [0, 0, -16 - 14 * R(), M * (.25 + .06 * R()), 1]; if (fine) cage(b, F, ...light); return light
   },
-  *sails(b, R, F, fine) {
-    const n = 11 + floor(R() * 5), H = 132 + 24 * R(), step = (.50 + .30 * R()) * (R() < .5 ? -1 : 1), reach = 44 + 18 * R(), wide = .30 + .45 * R(), high = H / n * (1.35 + .6 * R()), bag = 7 + 7 * R(), sway = 5 + 6 * R(), a0 = R() * TAU, mast = s => [sin(s * 4.2 + a0) * sway, (s - .5) * H * 1.14, cos(s * 3.7 + a0) * sway]
-    b.rod(mast, s => mix(2.3, .25, s), fine ? 90 : 20, fine ? 9 : 5, BONE + .1); b.bones(mast, s => 2.6, 10); yield
-    for (let i = 0; i < n; i++) { const s = (i + .5) / n, m = mast(.06 + .88 * s), L = reach * (.42 + sin(PI * pow(s, wide + .5)) * .9) * (.88 + .24 * R()), a = a0 + i * step, h = high * (.8 + .4 * sin(PI * s)), cup = 3.5 + 3 * R()
-      const f = (u, v, o) => { const tall = (1 - pow(u, 1.5)) * h, edge = cup * sin(PI * v) * u * (1 - u) * 2.2, r = 1.8 + L * u - edge, belly = bag * (1 + 1.1 * o) * sin(PI * min(1, u * .92 + .04)) * (.35 + .65 * sin(PI * v)), A = a + o * .5 * Math.sign(step) * (i % 2 ? 1 : .6); return [m[0] + cos(A) * r - sin(A) * belly, m[1] + tall * (v - .35) + 9 * u * u - 2.5 * sin(PI * u) + o * 3 * u, m[2] + sin(A) * r + cos(A) * belly] }
-      b.sheet(f, fine ? 26 : 8, fine ? 16 : 5, (u, v) => [SAIL + .05 + .05 * (i % 18), (v - .5) * h, u * L, 0]); for (const v of [.06, .35, .65, .94]) b.bones((u, o) => f(u * .95, v, o), () => 3, 3)
-      b.rod((u, o) => f(u, 0, o), u => mix(.85, .18, u), fine ? 16 : 5, fine ? 6 : 3, BONE + .4)
-      if (fine) { b.rod((u, o) => { const p = f(1, .5, o); return [p[0], p[1] - u * (7 + 9 * s), p[2]] }, u => u > .84 ? .7 : .11, 7, 4, THREAD + F() * .9, true); for (let k = 0; k < 4; k++) { const v = .2 + .2 * k; b.rod((u, o) => { const p = f(.25 + .2 * k, v > .9 ? 1 : 1, o), q = mast(min(1, .06 + .88 * s + .10)); return [mix(p[0], q[0], u), mix(p[1], q[1], u), mix(p[2], q[2], u)] }, () => .09, 5, 3, THREAD + F() * .9, true) } if (i % 3 === 2) yield } }
-    const light = [0, H * (.10 + .18 * R()), -26 - 10 * R(), 16 + 5 * R(), 0]; if (fine) cage(b, F, ...light); return light
+  *nave(b, R, F, fine) {
+    const n = 7, M = 60 + 12 * R(), last = .34 + .12 * R(), long = 120 + 50 * R(), sides = 3 + floor(R() * 5), deep = .07 + .10 * R(), turn = (.16 + .30 * R()) * (R() < .5 ? -1 : 1), a0 = R() * TAU, thick = 2.3 + 1.1 * R(), point = R() < .5 ? 1 : 2
+    // one hoop: a soft star of a few sides. Each next one is smaller, further in and turned a little more, so that from the front they close like an iris. Open, they all stand in line
+    const hoop = k => { const s = k / (n - 1), size = M * mix(1, last, pow(s, .8)), z = long * (.42 - s), off = [sin(s * 2.6 + a0) * 5, cos(s * 2.1 + a0) * 5]; return (u, o, out = 0) => { const a = u * TAU, t = a0 + k * turn * (1 - .85 * o), q = .5 + .5 * cos(a * sides), m = size * (1 + .06 * o) * (1 - deep + 2 * deep * pow(q, point)) + out; return [off[0] + cos(a + t) * m, off[1] + sin(a + t) * m, z] } }
+    for (let k = 0; k < n; k++) { const f = hoop(k), w = thick * mix(1, .55, k / (n - 1)); b.rod((u, o) => f(u, o), u => w * (.62 + .55 * pow(.5 + .5 * cos(u * TAU * sides), 2)), fine ? 132 : 36, fine ? 8 : 4, BONE + .1 * k, false, 1.5); b.bones((u, o) => f(u, o), () => w + .8, 14)
+      for (let i = 0; i < sides; i++) { const u = i / sides, L = size_(k) * (.10 + .10 * R()); b.rod((s, o) => f(u, o, s * L * (1 + .5 * o)), s => w * mix(.9, .03, s), fine ? 10 : 3, fine ? 6 : 3, BONE + .7) }
+      yield }
+    function size_(k) { return M * mix(1, last, pow(k / (n - 1), .8)) }
+    if (fine) for (let i = 0; i < 46; i++) { const u = (i + F() * .5) / 46, k = i % (n - 1), f = hoop(k), g = hoop(k + 1), sag = 2 + 7 * F(); b.rod((s, o) => { const p = f(u, o), q = g(u, o), d = sag * sin(PI * s) * (1 - .6 * o) / hypot(p[0], p[1], 1); return [mix(p[0], q[0], s) * (1 - d), mix(p[1], q[1], s) * (1 - d), mix(p[2], q[2], s)] }, () => .14, 12, 3, THREAD + F() * .9, true); if (i % 15 === 14) yield }
+    const light = [0, 0, -long * .58 - 24, M * (.22 + .05 * R()), 1]; if (fine) cage(b, F, ...light); return light
   },
 }
 /** The same form a piece at a time, for a page that has no helper. */
