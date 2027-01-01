@@ -7,11 +7,11 @@ uniform sampler2D uDust; uniform float uT,uWake,uDraw;
 // the night as seen along d: deep blue, a slanting river of dust, and after the release its heart of rose and gold
 vec3 night(vec3 d,float fine){ vec2 q=d.xy/max(.25,-d.z); float a=.62; vec2 r=vec2(q.x*cos(a)+q.y*sin(a),-q.x*sin(a)+q.y*cos(a)); // along the river, across it
  vec4 n=texture2D(uDust,r*vec2(.50,.62)+vec2(uT*.0011,0.)),m=texture2D(uDust,r*vec2(1.25,1.7)+vec2(.37-uT*.002,.11)+(n.xy-.5)*.16);
- float w=r.y-.02+.16*(n.x-.5)+.05*sin(r.x*3.+1.),band=exp(-w*w*mix(15.,11.,uWake)),core=exp(-dot((q-vec2(.03,.20))*vec2(1.,1.2),(q-vec2(.03,.20))*vec2(1.,1.2))*11.),lane=ss(.25,.95,m.a)*exp(-w*w*40.);
+ float w=r.y-.02+.16*(n.x-.5)+.05*sin(r.x*3.+1.),band=exp(-w*w*mix(20.,11.,uWake)),core=exp(-dot((q-vec2(.03,.20))*vec2(1.,1.2),(q-vec2(.03,.20))*vec2(1.,1.2))*11.),lane=ss(.25,.95,m.a)*exp(-w*w*40.);
  float up=ss(-.55,.6,q.y); vec3 c=mix(vec3(.0022,.0030,.011),vec3(.0045,.0095,.034),up);
  vec3 cold=vec3(.020,.040,.088)*band*(.25+1.5*n.y*m.x)+vec3(.004,.009,.022)*ss(.35,.8,n.x)*up;
  vec3 warm=(vec3(.030,.034,.135)*(.3+1.2*m.x*n.y)+vec3(.200,.070,.135)*core*(.35+1.2*m.y)+vec3(.42,.235,.120)*core*core*(.35+1.1*m.x))*band+vec3(.006,.009,.036)*up+vec3(.030,.014,.050)*core;
- c+=mix(cold,warm,uWake); c*=1.-.55*lane;
+ c+=mix(cold,warm,uWake); c*=1.-.45*lane*ss(-.25,.15,q.y);
  float low=ss(-.10,-.42,q.y); c=mix(c,c*.42+vec3(.002,.003,.010),low);
  if(fine>.5){ float s=texture2D(uDust,q*1.9+.13).b,t=texture2D(uDust,q*3.7+.41).b; c+=(vec3(.75,.86,1.)*s*s*1.5+vec3(.9,.85,1.)*t*t*.55*(.4+band))*(.55+.45*up); }
  return c; }
@@ -25,21 +25,22 @@ export const BEAST_VERT = SUMS + BONES + `uniform float uSwell; varying vec3 vN,
 void main(){ vRest=position; vThick=aThick; vec3 n=bend(vec4(normal,0.)),p=bend(vec4(position-normal*aThick*.96*(1.-uSwell),1.)); vec4 w=modelMatrix*vec4(p,1.); vP=w.xyz; vN=mat3(modelMatrix)*n; vV=(vec4(cameraPosition-w.xyz,0.)*modelMatrix).xyz; gl_Position=projectionMatrix*viewMatrix*w; }`
 const GLASS = `uniform vec3 uLamp,uAir,uTint; uniform float uLampOn,uFar,uShow,uPulse,uStream,uSoft; varying vec3 vP;
 // what is inside dark glass: dust at three depths, which moves against itself when we or the beast move
-vec3 inside(vec3 rest,vec3 v,float body){ vec2 s=v.xy/(abs(v.z)+.55); vec2 f=vec2(-uStream,uStream*.25);
- vec4 a=texture2D(uDust,rest.xy*.55+vec2(rest.z*.4,0.)-s*.05+f),b=texture2D(uDust,rest.xy*1.15+vec2(.3,rest.z*.5)-s*.16+f*1.7),c=texture2D(uDust,rest.xy*2.3-s*.34+f*2.4+.6);
- float glow=ss(.30,.85,a.x*.5+b.y*.5); vec3 col=mix(vec3(.004,.011,.050),vec3(.034,.016,.120),ss(.3,.75,a.y)); col=mix(col,vec3(.150,.045,.140),sq(glow)*.7); col+=vec3(.30,.19,.16)*sq(sq(glow))*sq(b.x); col*=.55+.9*c.x;
- vec3 star=vec3(.8,.9,1.)*(sq(c.b)*1.5+sq(b.b)*1.5); return col*body*1.15+star*(.25+.75*body); }
+vec3 inside(vec3 rest,vec3 v,float body){ vec2 s=v.xy/(abs(v.z)+.55); vec2 f=vec2(-uStream,uStream*.25),e=rest.xy+vec2(rest.z*.5,0.);
+ vec4 a=texture2D(uDust,e*.33-s*.05+f),b=texture2D(uDust,e*.95+vec2(.3,.1)-s*.14+f*1.7+(a.xy-.5)*.22),c=texture2D(uDust,e*2.1-s*.30+f*2.4+.6);
+ // one stream of dust runs the length of the beast, thickest in the breast
+ float stream=exp(-sq((rest.y-.80-.08*sin(rest.x*3.+a.x*4.))*3.6)),fine=texture2D(uDust,e*4.3+(c.xy-.5)*.20-s*.42+f*3.).y,thick=(.20+.80*b.x)*(.30+.70*c.y)*(.25+.75*fine); vec3 col=mix(vec3(.0030,.0085,.036),vec3(.020,.011,.080),a.y); col+=vec3(.030,.050,.190)*thick*(.20+stream)+vec3(.150,.060,.170)*stream*sq(thick)*a.x*1.6+vec3(.30,.22,.20)*stream*sq(sq(thick))*1.5;
+ vec3 star=vec3(.8,.9,1.)*(sq(c.b)*2.6+sq(b.b)*2.0)*(.35+1.1*stream); return (col+star)*(.25+.75*body); }
 vec3 finish(vec3 c){ return mix(c,uAir,uFar); }
 `
-export const BEAST_FRAG = SUMS + SKY + GLASS + `varying vec3 vN,vRest,vV; varying float vThick;
-void main(){ vec4 g=texture2D(uDust,vRest.xy*.9+vRest.z*.3); float born=uShow*1.35-(.55*g.x+.45*g.y)-.15; if(born<0.) discard;
+export const BEAST_FRAG = SUMS + SKY + GLASS + `varying vec3 vN,vRest,vV; varying float vThick; uniform float uSwell;
+void main(){ vec4 g=texture2D(uDust,vRest.xy*.9+vRest.z*.3); if(uShow*1.25-(.55*g.x+.45*g.y)<.12) discard;
  vec3 N=normalize(vN),V=normalize(cameraPosition-vP); float nv=clamp(dot(N,V),0.,1.),edge=1.-nv,f=edge*edge*edge; vec3 back=normalize(vec3(.05,.62,-.62)); float lit=ss(-.35,.75,dot(N,back)),top=ss(.1,1.,N.y);
  vec3 c=vec3(.0016,.0024,.0085)+inside(vRest,vV,.30+.70*nv)*uTint; c*=.55+.45*ss(0.,.55,vRest.y);
  // the rim: pearl where it looks to the light, violet where it does not
  vec3 R=reflect(-V,N); float sky=ss(.15,.95,dot(R,normalize(vec3(.1,.75,-.25)))); c+=vec3(.045,.060,.150)*sky*(.25+.75*edge);
  c+=mix(vec3(.10,.07,.30),vec3(1.30,1.10,1.02),lit)*(f*1.25+ss(.72,.98,edge)*.55*lit)*(.9+.35*uPulse); c+=vec3(.07,.10,.24)*top*edge*.9;
- vec3 L=uLamp-vP; float r2=dot(L,L); L/=sqrt(r2+1e-5); float w=uLampOn/(1.+r2*uSoft); c+=vec3(1.25,.55,.17)*w*(.05+.7*sq(clamp(dot(N,L)*.6+.4,0.,1.))+.7*pow(clamp(dot(reflect(-L,N),V),0.,1.),24.));
- c+=vec3(1.5,1.15,.85)*ss(.10,.0,born)*step(uShow,.995);
+ vec3 L=uLamp-vP; float r2=dot(L,L); L/=sqrt(r2+1e-5); float w=uLampOn/(1.+r2*uSoft); c+=vec3(1.05,.46,.15)*w*(.02+.55*sq(clamp(dot(N,L)*.6+.4,0.,1.))+.7*pow(clamp(dot(reflect(-L,N),V),0.,1.),24.));
+ float raw=sq(1.-uSwell); c=mix(c,vec3(.16,.24,.62)*(.25+.5*g.x)+vec3(.9,1.,1.35)*f,raw);
  gl_FragColor=vec4(finish(c),1.); }`
 // One feather, many times: it sits on the arm of the wing at aFeather.x and lies in row aFeather.y.
 export const WING_VERT = SUMS + `attribute vec4 aFeather; uniform float uOpen,uFlap,uSwell; varying vec3 vN,vP,vRest,vV; varying vec2 vQ; varying float vRow;
@@ -93,7 +94,7 @@ void main(){ float x=abs(vQ.x),w=fwidth(vQ.x)*.75+.045; float rail=ss(w*1.3,w*.3
 export const KEEPER_VERT = SUMS + BONES + `varying vec3 vN,vP,vRest; void main(){ vRest=position; vec3 n=bend(vec4(normal,0.)),p=bend(vec4(position,1.)); vec4 w=modelMatrix*vec4(p,1.); vP=w.xyz; vN=mat3(modelMatrix)*n; gl_Position=projectionMatrix*viewMatrix*w; }`
 export const KEEPER_FRAG = SUMS + `varying vec3 vN,vP,vRest; uniform vec3 uLamp; uniform float uLampOn,uThin,uShow; 
 void main(){ vec3 N=normalize(vN),V=normalize(cameraPosition-vP),L=uLamp-vP; float r2=dot(L,L); L=normalize(L); float e=1.-clamp(dot(N,V),0.,1.); vec3 cloth=vRest.y>.815&&vRest.y<.915&&vRest.x>.012?vec3(.9,.62,.45):vRest.y>.80||(vRest.x<-.075&&vRest.y>.55)?(vRest.y>.9?vec3(.12,.10,.16):vec3(.62,.10,.07)):abs(vRest.z)>.06&&vRest.y<.452&&vRest.y>.38?vec3(.9,.62,.45):vec3(.16,.19,.34);
- vec3 c=cloth*(vec3(.05,.085,.19)*(.45+.55*N.y)+vec3(.10,.16,.32)*ss(.5,1.,e)*.9); c+=cloth*vec3(5.2,2.4,.75)*uLampOn*clamp(dot(N,L)*.75+.25,0.,1.)/(1.+r2*uThin); gl_FragColor=vec4(c,1.); }`
+ vec3 c=cloth*(vec3(.05,.085,.19)*(.45+.55*N.y)+vec3(.10,.16,.32)*ss(.5,1.,e)*.9); c+=cloth*vec3(3.4,1.6,.52)*uLampOn*clamp(dot(N,L)*.75+.25,0.,1.)/(1.+r2*uThin); gl_FragColor=vec4(c,1.); }`
 // The dust: r and g two soft clouds, b small stars, a dark threads. It repeats without a seam.
 export const DUST_FRAG = SUMS + `varying vec2 vUv; uniform float uSeed;
 vec2 h2(vec2 p,float n){ p=mod(p,n)+uSeed; return fract(sin(vec2(dot(p,vec2(127.1,311.7)),dot(p,vec2(269.5,183.3))))*43758.5453); }

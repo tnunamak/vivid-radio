@@ -127,8 +127,8 @@ export function* flesh(kind, coarse = 1) {
   for (let v = 0; v < half; v++) { if (v % 90 === 0) yield; let x = P[v * 3], y = P[v * 3 + 1], z = P[v * 3 + 2], gx, gy, gz; const some = near[v]
     for (let t = 0; t < 3; t++) { const f = field(some, x, y, z); gx = (field(some, x + e, y, z) - field(some, x - e, y, z)) / 2 / e; gy = (field(some, x, y + e, z) - field(some, x, y - e, z)) / 2 / e; gz = (field(some, x, y, z + e) - field(some, x, y, z - e)) / 2 / e; if (t === 2) break; const g = gx * gx + gy * gy + gz * gz || 1, m = Math.max(-h * .6, Math.min(h * .6, f)) / g; x -= gx * m; y -= gy * m; z -= gz * m }
     P[v * 3] = x; P[v * 3 + 1] = y; P[v * 3 + 2] = z; const l = Math.hypot(gx, gy, gz) || 1; N.push(gx / l, gy / l, gz / l)
-    let thick = .01, best = 9
-    const w = new Float32Array(16), side = Math.min(1, Math.max(0, z / .05)); for (const p of some) { const o = cone(p, x, y, z), d = Math.max(0, o) + .014; if (o < best) { best = o; thick = (p[4] + p[8]) / 2 * Math.min(1, p[9] + .1) } w[p[0]] += (isLeg(p[0]) ? side : 1) / (d * d * d) }
+    let thick = 0, all = 0
+    const w = new Float32Array(16), side = Math.min(1, Math.max(0, z / .05)); for (const p of some) { const o = cone(p, x, y, z), d = Math.max(0, o) + .014; const near = 1 / (d * d * d); w[p[0]] += (isLeg(p[0]) ? side : 1) * near; thick += near * (p[4] + p[8]) / 2 * Math.min(1, p[9] + .1); all += near } thick /= all
     const top = [...w.keys()].sort((a, b) => w[b] - w[a]).slice(0, 4), sum = top.reduce((s, b) => s + w[b], 0); for (const b of top) { J.push(b); W.push(w[b] / sum) } R0.push(thick) }
   yield
   for (let v = 0; v < half; v++) { R0.push(R0[v]); P.push(P[v * 3], P[v * 3 + 1], -P[v * 3 + 2]); N.push(N[v * 3], N[v * 3 + 1], -N[v * 3 + 2]); for (let k = 0; k < 4; k++) { J.push(numbered(J[v * 4 + k], true)); W.push(W[v * 4 + k]) } }

@@ -40,7 +40,7 @@ export function createWalk(kind) {
 }
 /** The swan: only its long neck lives, the wings are made by the shader. */
 export function createGlide() { const q = KINDS.swan.joints, out = new Float32Array(COUNT * 12), joint = chain(out)
-  return {bones: out, pose(t, flap, look) { joint(1, -1, q.mid, 0, 0, 0); joint(0, 1, q.rear, 0, 0, 0); joint(2, 1, q.front, 0, 0, 0); const w = Math.sin(t * .7) * .05 + .05 * Math.sin(flap + .6); joint(3, 2, q.neck, .16 + w, look * .3, 0); joint(4, 3, q.nape, -.10 - w, look * .35, 0); joint(5, 4, q.head, -.16 - w * .8, look * .35, 0); joint(6, 0, q.tail, .05 + .05 * Math.sin(flap), 0, 0); joint(7, 6, q.tuft, .03, 0, 0); return out }} }
+  return {bones: out, pose(t, flap, look) { joint(1, -1, q.mid, 0, 0, 0); joint(0, 1, q.rear, 0, 0, 0); joint(2, 1, q.front, 0, 0, 0); const w = Math.sin(t * .7) * .05 + .05 * Math.sin(flap + .6); joint(3, 2, q.neck, .30 + w, look * .3, 0); joint(4, 3, q.nape, -.70 - w, look * .35, 0); joint(5, 4, q.head, -.95 - w * .8, look * .35, 0); joint(6, 0, q.tail, .05 + .05 * Math.sin(flap), 0, 0); joint(7, 6, q.tuft, .03, 0, 0); return out }} }
 /** The lamplighter. reach: 0 both hands on the ladder .. 1 one arm high at the star; rub: where the cloth is; look: head up; wind; */
 export function createKeeper() { const q = KINDS.keeper.joints, out = new Float32Array(COUNT * 12), joint = chain(out), L = [0, .775, .075], R = [0, .775, -.075], LE = [0, .61, .092], RE = [0, .61, -.092], LH = [0, .44, .092], RH = [0, .44, -.092]
   return {bones: out, pose({reach, rub, look, wind, climb, hold}) { const s = Math.sin(climb), up = (1 - hold) * Math.max(0, s), dn = (1 - hold) * Math.max(0, -s)
