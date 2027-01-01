@@ -7,12 +7,14 @@ import {MIST_FRAG, MIST_VERT, PUFF_FRAG, PUFF_VERT, SKY_FRAG, SKY_VERT, bakeMate
 export const about = {name: "leviathan", says: "the wooded island in the dusk is alive: it opens an old kind eye, then spreads its wings and carries its lit windows away"}
 const sat = x => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0)), ease = (a, b, x) => { const k = sat((x - a) / (b - a)); return k * k * (3 - 2 * k) }, soft = (a, b, x) => { const k = sat((x - a) / (b - a)); return k * k * k * (k * (k * 6 - 15) + 10) }, mix = (a, b, k) => a + (b - a) * k
 const TAN = Math.tan(24 * Math.PI / 180)
+// Plain arithmetic for all shaders: a power of a negative number, or a step from high to low, is left open by the language, and real chips answer with nothing at all.
+const SUMS = "float sq(float x){return x*x;}float six(float x){x*=x;return x*x*x;}float ss(float a,float b,float x){x=clamp((x-a)/(b-a),0.,1.);return x*x*(3.-2.*x);}\n"
 export function create({THREE, renderer, quality, random, seed, width, height}) {
   const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(48, width / Math.max(1, height), .5, 4000), being = new THREE.Group(), detail = sat(quality?.detail ?? .7)
   being.rotation.order = "YXZ"; scene.add(being)
   const plane = () => new THREE.PlaneGeometry(2, 2), pictures = [0, 1, 2].map(k => bake(THREE, renderer, plane(), bakeMaterial(THREE, k, seed), 512, 512, true)), trees = treePicture(THREE, renderer, random), E = V3(EYE_X, EYE_Y, skin(EYE_X, Math.asin(EYE_Y / 8.2))[2])
   const v = value => ({value}), u = {uT: v(0), uBreath: v(0), uSwim: v(0), uPhase: v(0), uFly: v(0), uWind: v(0), uDrift: v(seed % 83 * .037), uTurn: v(new THREE.Matrix3()), uRock: v(pictures[0].texture), uStones: v(pictures[1].texture), uCloud: v(pictures[2].texture), uTrees: v(trees.texture), uBeat: v(0), uMist: v(0), uOpen: v(0), uPupil: v(.5), uGaze: v(new THREE.Vector2()), uE: v(E), uCam: v(V3()), uFold: v(0), uFlap: v(0), uGlow: v(1), uLamp: v(V3()), uUp: v(V3(0, 1, 0)), uFall: v(-1), uPour: v(0)}
-  const made = [], add = (geometry, vertexShader, fragmentShader, order, {more = {}, parent = being, ...extra} = {}) => { const m = new THREE.Mesh(geometry, new THREE.ShaderMaterial({uniforms: {...u, ...more}, vertexShader, fragmentShader, toneMapped: false, ...extra})); m.frustumCulled = false; m.renderOrder = order; parent.add(m); made.push(m); return m }
+  const made = [], add = (geometry, vertexShader, fragmentShader, order, {more = {}, parent = being, ...extra} = {}) => { const m = new THREE.Mesh(geometry, new THREE.ShaderMaterial({uniforms: {...u, ...more}, vertexShader: SUMS + vertexShader, fragmentShader: SUMS + fragmentShader, toneMapped: false, ...extra})); m.frustumCulled = false; m.renderOrder = order; parent.add(m); made.push(m); return m }
   const veil = {transparent: true, depthWrite: false}, both = {side: THREE.DoubleSide}, unit = () => { const g = new THREE.PlaneGeometry(1, 1); g.translate(.5, .5, 0); return g }, free = {parent: scene}
   const between = (a, b) => a + (b - a) * random()
   add(new THREE.SphereGeometry(1, 24, 16), SKY_VERT, SKY_FRAG, 5, {...free, side: THREE.BackSide, depthWrite: false})
@@ -45,19 +47,19 @@ export function create({THREE, renderer, quality, random, seed, width, height}) 
     const go = (m.release || 0) > .15; if (go && !was && (age < 0 || age > 60)) age = 0; was = go; if (age >= 0) age += dt
     // near, by what the music draws together; a release that comes unannounced still finds the eye
     const want = age >= 0 ? 1 : sat(.60 * sat(m.build) + .46 * sat(m.gather)); k += (want - k) * (1 - Math.exp(-dt * (age >= 0 ? 4 : 2.6)))
-    drift = Math.min(1, drift + dt * (.018 + .03 * sat(m.level))); low += (sat(m.low) - low) * (1 - Math.exp(-dt * 2)); beat = Math.max(sat(m.hitKick), beat * Math.exp(-dt * 3.5)); calm += ((age > 9 ? sat(1 - (m.after || 0)) : 0) - calm) * (1 - Math.exp(-dt * .5))
+    drift = Math.min(1, drift + dt * (.026 + .035 * sat(m.level))); low += (sat(m.low) - low) * (1 - Math.exp(-dt * 2)); beat = Math.max(sat(m.hitKick), beat * Math.exp(-dt * 3.5)); calm += ((age > 9 ? sat(1 - (m.after || 0)) : 0) - calm) * (1 - Math.exp(-dt * .5))
     tide += dt * mix(1.05, .8, k); breath = Math.sin(tide); u.uBreath.value = breath * mix(.5, 1.25, k)
     const open = age < 0 ? 0 : ease(.05, 2.0, age), back = age < 0 ? 0 : soft(3.7, 9.6, age), wings = age < 0 ? 0 : ease(4.6, 8.4, age), fly = age < 0 ? 0 : ease(5.5, 11, age), gone = Math.max(0, age - 9.5)
     flap += dt * wings * (.62 + .25 * low) * (1 - .25 * calm); swim += dt * (.3 + .6 * fly)
-    u.uT.value = clock; u.uDrift.value += dt * (.0035 + .012 * fly); u.uSwim.value = mix(.06, .62, fly); u.uPhase.value = swim; u.uFly.value = fly; u.uWind.value = fly; u.uBeat.value = beat; u.uFold.value = wings; u.uFlap.value = .1 + flap; u.uOpen.value = open; u.uFall.value = age; u.uPour.value = ease(7, 10, age) * (age < 0 ? 0 : 1); u.uMist.value = ease(.72, 1, k) * (1 - ease(.1, .5, back))
+    u.uT.value = clock; u.uDrift.value += dt * (.0035 + .012 * fly); u.uSwim.value = mix(.06, .62, fly); u.uPhase.value = swim; u.uFly.value = fly; u.uWind.value = fly; u.uBeat.value = beat; u.uFold.value = wings; u.uFlap.value = .55 + flap; u.uOpen.value = open; u.uFall.value = age; u.uPour.value = ease(7, 10, age) * (age < 0 ? 0 : 1); u.uMist.value = ease(.72, 1, k) * (1 - ease(.1, .5, back))
     walk += dt * .55 * way; if (walk > 36 || walk < -21) way = -way; const wx = Math.max(-21, Math.min(36, walk)), wz = pathZ(wx); u.uLamp.value.set(wx, ground(wx, wz) + .75, wz)
     // the being itself
     being.rotation.set(.27 * fly, -.50 * fly - .6 * ease(9, 17, age), .05 * fly + .012 * Math.sin(clock * .31)); being.position.set(-gone * 3.2 - 6 * fly, .9 * Math.sin(tide * .5) * (1 - k) + 6 * fly + 1.0 * gone, -gone * 11)
     being.updateMatrixWorld(); M3.setFromMatrix4(being.matrixWorld); u.uUp.value.set(0, 1, 0).applyMatrix3(M3)
     eyeNow.copy(E).applyMatrix4(being.matrixWorld)
     // from far to the village, from the village down the cliff, and out again in one line
-    const d0 = mix(440, 330, drift) * wide, dist = Math.exp(mix(mix(Math.log(d0), Math.log(13.2), k), Math.log((330 + 9 * gone) * wide), back)), v1 = ease(.02, .5, k), v2 = ease(.48, .94, k)
-    body.set(20, 2, 0).applyMatrix4(being.matrixWorld)
+    const d0 = mix(470, 290, drift) * wide, dist = Math.exp(mix(mix(Math.log(d0), Math.log(13.2), k), Math.log((345 + 7 * gone) * wide), back)), v1 = ease(.02, .5, k), v2 = ease(.48, .94, k)
+    body.set(27, 3, 0).applyMatrix4(being.matrixWorld)
     to.copy(MIDDLE).lerp(HOME, v1).lerp(eyeNow, v2); if (back > 0) { to.lerp(body, ease(.25, 1, back)) }
     dir.set(mix(mix(-.10, -.34, v1), 0, v2), mix(mix(.05, .17, v1), .02, v2), 1); dir.x = mix(dir.x, .02, back); dir.y = mix(dir.y, mix(.44, .10, soft(10.5, 17, age)), back); dir.normalize()
     const high = mix(mix(.36, .30, v1), .37, v2), lift = mix(high, .36, back)
