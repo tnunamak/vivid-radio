@@ -211,7 +211,7 @@ export function createSketch({canvas, sheet, seed, reduced = false}) {
       if (pose) { spin -= spin * Math.min(1, dt * (handed < 0 ? .5 : 6)); near = handed >= 0 ? near + (1 - near) * Math.min(1, dt * 9) : ss(0, .8, t - pose.at) * .75; if (handed >= 0 && t - handed > .5) { near = 1; spin = 0 } pose.hub?.forEach((x, i) => { hub[i] = mix([0, 0, -FAR][i], x, near) }) }
       for (const until = performance.now() + 5; wanted.length && performance.now() < until;) if (wanted[0].next().done) wanted.shift()
       settle(); blend(near)
-      const since = handed < 0 ? -1 : t - handed, air = since < 0 ? 1 : 1 - ss(.05, .75, since), body = since < 0 ? 1 : 1 - ss(.25, 1.5, since)
+      const since = handed < 0 ? -1 : t - handed, air = (reduced ? 1 : ss(0, .5, t)) * (since < 0 ? 1 : 1 - ss(.05, .75, since)), body = since < 0 ? 1 : 1 - ss(.25, 1.5, since)
       light(air); g.lineCap = g.lineJoin = "round"; g.globalCompositeOperation = "lighter"
       currents(1); if (camera) outlines(1); if (body > .005) jelly(body); g.globalCompositeOperation = "source-over"; return marks > 0 || air > 0
     },
