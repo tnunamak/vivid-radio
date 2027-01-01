@@ -150,16 +150,16 @@ void main(){
   const choose = (lens, frustum) => { if (fine && ticks - drawn > 30) refine(); drawn = ticks; order.length = 0
     for (let t = 0; t < COUNT; t++) { seat(t); const seen = throwing[t] = frustum.intersectsSphere(ball); if (!seen) throwing[t] = !!water.throwsInto?.(ball.center, ball.radius); else { away[t] = ball.center.distanceTo(lens.position); order.push(t) } }
     order.sort(nearer); look(lens)
+    const put = (m, i, t) => { const {turn} = m.geometry.attributes; if (turn.array[i] !== t) { turn.array[i] = t; turn.needsUpdate = true } } // sent only when it is another turn
     for (const [m, f, close] of [[body, flowers, true], [farBody, farFlowers, false]]) {
       let stone = 0, buds = 0; const split = close && parts.length > 0 && parts.every(p => p.layers.mask)
-      if (close) for (const p of parts) { let n = 0; if (split) for (const t of order) if (away[t] < FINE && inside(p.geometry, t)) p.geometry.attributes.turn.array[n++] = t; p.visible = n > 0 || !split /* it stands by, so that its turn to be made ready comes */; p.geometry.instanceCount = n; p.geometry.attributes.turn.needsUpdate = n > 0 }
+      if (close) for (const p of parts) { let n = 0; if (split) for (const t of order) if (away[t] < FINE && inside(p.geometry, t)) put(p, n++, t); p.visible = n > 0 || !split /* it stands by, so that its turn to be made ready comes */; p.geometry.instanceCount = n }
       for (const t of order) if ((away[t] < FINE) === close) {
-        if (!split && inside(m.geometry, t)) m.geometry.attributes.turn.array[stone++] = t
-        for (let k = 0; k < HEADS; k++) f.geometry.attributes.turn.array[buds++] = t * HEADS + k
+        if (!split && inside(m.geometry, t)) put(m, stone++, t)
+        for (let k = 0; k < HEADS; k++) put(f, buds++, t * HEADS + k)
       }
       m.visible = stone > 0; f.visible = buds > 0
       m.geometry.instanceCount = stone; f.geometry.instanceCount = buds
-      m.geometry.attributes.turn.needsUpdate = f.geometry.attributes.turn.needsUpdate = true
     }
     if (fine && !flowers.visible) refine()
   }

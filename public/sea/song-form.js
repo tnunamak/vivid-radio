@@ -2,6 +2,7 @@
 // between. An arch is one circular arc on each side, given by its length and by the angles at which it leaves the crown and meets
 // the foot. So one rule gives a pointed nave, a round shell, a broad canopy and, unrolled, a wing.
 import * as THREE from "/vendor/three-160.module.js"
+import {lay, send} from "./gpu-upload.js"
 export const N = 256, ROWS = 6
 const {sin, cos, PI, abs, hypot, floor} = Math
 
@@ -161,7 +162,7 @@ void main(){ yield1(p); vec3 V=normalize(cameraPosition-p),N=normalize(n); if(do
 
   return {group, own, sets,
     begin() { for (const k in sets) sets[k].n = 0 },
-    put(name, a0, a1, a2, a3, b0, b1, b2, b3) { const s = sets[name], e = s.n * 4; if (s.n >= s.most) return; s.n++; const A = s.A.array, B = s.B.array; A[e] = a0; A[e + 1] = a1; A[e + 2] = a2; A[e + 3] = a3; B[e] = b0; B[e + 1] = b1; B[e + 2] = b2; B[e + 3] = b3 },
-    end() { for (const k in sets) { const s = sets[k]; s.mesh.visible = s.n > 0; s.mesh.geometry.instanceCount = s.n; if (!s.n) continue; for (const x of [s.A, s.B]) { x.clearUpdateRanges(); x.addUpdateRange(0, s.n * 4); x.needsUpdate = true } } },
+    put(name, a0, a1, a2, a3, b0, b1, b2, b3) { const s = sets[name], e = s.n * 4; if (s.n >= s.most) return; s.n++; lay(s.A, e, a0, a1, a2, a3); lay(s.B, e, b0, b1, b2, b3) },
+    end() { for (const k in sets) { const s = sets[k]; s.mesh.visible = s.n > 0; s.mesh.geometry.instanceCount = s.n; if (s.n) { send(s.A, s.n); send(s.B, s.n) } } },
     dispose() { for (const k in sets) { sets[k].mesh.geometry.dispose(); sets[k].mesh.material.dispose() } own.uGrain.value.dispose() }}
 }
