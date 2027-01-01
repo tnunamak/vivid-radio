@@ -7,7 +7,7 @@ import {built} from "./night-pieces.js"
 export const about = {name: "marionette", says: "a dancer on a small stage hangs on fine threads; far above two hands of evening cloud hold them, and let go, and the stage is the full moon"}
 const sat = x => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0)), ease = (a, b, x) => { const k = sat((x - a) / (b - a)); return k * k * (3 - 2 * k) }, soft = (a, b, x) => { const k = sat((x - a) / (b - a)); return k * k * k * (k * (k * 6 - 15) + 10) }, mix = (a, b, k) => a + (b - a) * k
 const FOV = 40, TAN = Math.tan(FOV * Math.PI / 360), TAU = Math.PI * 2, UP = 62 * Math.PI / 180, SIN = Math.sin(UP), COS = Math.cos(UP)
-const LOW = .30, HIGH = .13 // where the dancer, and later the moon, stands in the picture: -1 the lower edge, 1 the upper
+const LOW = .30, HIGH = .09 // where the dancer, and later the moon, stands in the picture: -1 the lower edge, 1 the upper
 const LETGO = 5.3 // so long after the release the hands open
 
 // An arm in the dancer's own room, as out to the side, up, and forward: two points that draw it, and the hand
@@ -51,8 +51,8 @@ export function* create({THREE, renderer, random, width, height, kept = []}) {
   const place = (out, x, y, d) => world(out, x * TAN * d, (y - HIGH) * TAN * d, FAR - d)
   const lay = () => {
     aspect = width / Math.max(1, height); const broad = ease(.7, 1.6, aspect), narrow = Math.min(1, aspect / .46)
-    FAR = S.RADIUS / (TAN * mix(.18, .20, broad) * narrow); const d = FAR * .84, unit = mix(.208, .25, broad) * narrow
-    for (const h of hands) { const x = h.side * mix(.245, .46, broad) * narrow, y = (h.side < 0 ? .88 : .93); place(h.base, x, y, d); h.own.uFrom.value.set(-x / unit, (HIGH - y) / unit, 1.0); h.own.uArm.value.set(h.pose.hold.arm[0], h.pose.hold.arm[1]).normalize() }
+    FAR = S.RADIUS / (TAN * mix(.18, .20, broad) * narrow); const d = FAR * .84, unit = mix(.214, .25, broad) * narrow
+    for (const h of hands) { const x = h.side * mix(.245, .46, broad) * narrow, y = (h.side < 0 ? .80 : .85); place(h.base, x, y, d); h.own.uFrom.value.set(-x / unit, (HIGH - y) / unit, 1.0); h.own.uArm.value.set(h.pose.hold.arm[0], h.pose.hold.arm[1]).normalize() }
     u.uSize.value = unit * TAN * d; place(u.uRoseAt.value, 0, 1.0, 1).sub(world(p, 0, 0, FAR)).normalize(); u.uPixel.value = 2 * TAN / Math.max(1, height)
   }
   lay()
@@ -87,7 +87,7 @@ export function* create({THREE, renderer, random, width, height, kept = []}) {
     turn += spin * dt; tw1 += (turn - tw1) * near(5.5); tw2 += (tw1 - tw2) * near(4.2); u.uTwist.value.set(turn, tw1, tw2)
     round += dt * .50 * free; const stretch = mix(1, 1 / SIN, k), ring = .84 * free, px = at.x, pz = at.z
     at.set(Math.sin(round) * ring + .11 * Math.sin(phase * .61) * (1 - free), 0, Math.cos(round) * ring * stretch + .07 * Math.sin(phase * .47 + 1) * (1 - free)); u.uAt.value.copy(at); u.uStretch.value = stretch
-    fly += (sat(.06 + .16 * level + .22 * build + .30 * gather + .72 * free + .12 * sat(m.hitSwell) - .10 * hush) - fly) * near(1.5); u.uFly.value = fly; u.uFlare.value = mix(.45, .82, fly); u.uLift.value = lift
+    fly += (sat(.06 + .16 * level + .22 * build + .30 * gather + .72 * free + .12 * sat(m.hitSwell) - .10 * hush) - fly) * near(1.5); u.uFly.value = fly; u.uFlare.value = mix(.45, .92, fly); u.uLift.value = lift
     // the hem is a weight on a spring: it stays behind, and swings on
     if (dt > 1e-4) { pull.set((px - at.x) / dt * .30 + .045 * Math.sin(phase * 1.24), 0, (pz - at.z) / dt * .30 + .03 * Math.cos(phase * .9)).clampLength(0, .25); speed.addScaledVector(pull.sub(swing), 11 * dt).multiplyScalar(Math.exp(-dt * 2.4)); swing.addScaledVector(speed, dt) } u.uSwing.value.copy(swing)
 

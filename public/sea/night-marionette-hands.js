@@ -51,7 +51,7 @@ float cap(vec3 p,vec4 a,vec4 b){ vec3 d=b.xyz-a.xyz,e=p-a.xyz; float h=sat(dot(e
 float melt(float a,float b,float k){ float h=max(k-abs(a-b),0.)/k; return min(a,b)-h*h*k*.25; }
 float field(vec3 p){ float arm=9.,palm=cap(p,uPalm[4],uPalm[5]),d; for(int i=0;i<4;i++) palm=melt(palm,cap(p,uPalm[i],uJoint[4+i*4]),.13);
   d=palm; for(int f=0;f<5;f++){ float g=9.; for(int s=0;s<3;s++) g=melt(g,cap(p,uJoint[f*4+s],uJoint[f*4+s+1]),.05); arm=min(arm,g); d=melt(d,melt(palm,g,.14),.016); }
-  vec4 t=texture2D(uPuff,p.xy*.30+p.z*vec2(.13,.19)+vec2(uSide*.31,uTime*.0045)); float w=ss(-.10,.16,arm-palm); return d-mix(.034,.085,w)*(t.r-.42)-mix(.012,.022,w)*(t.g-.45); }
+  vec4 t=texture2D(uPuff,p.xy*.30+p.z*vec2(.13,.19)+vec2(uSide*.31,uTime*.0045)); float w=ss(-.10,.16,arm-palm); return d-mix(.050,.150,w)*(t.r-.45)-mix(.012,.024,w)*(t.g-.45); }
 void main(){ float z=.95,near=9.,d=9.; vec3 p; for(int i=0;i<26;i++){ p=vec3(q,z); d=field(p); near=min(near,d); if(d<.006||z<-1.4)break; z-=d*.86; }
   if(d<.02){ vec2 e=vec2(.022,0.); vec3 n; for(int i=0;i<3;i++){ vec3 o=i==0?e.xyy:i==1?e.yxy:e.yyx; n[i]=field(p+o)-d; } n/=max(length(n),1e-5);
     vec3 L=normalize(vec3(-uSide*.25,-.86,.42)); float s=1.; for(int i=1;i<5;i++){ float r=.10*float(i)*(1.+.35*float(i)); s=min(s,sat(.42+field(p+n*.05+L*r)/r*1.5)); }
@@ -62,14 +62,14 @@ void main(){ float z=.95,near=9.,d=9.; vec3 p; for(int i=0;i<26;i++){ p=vec3(q,z
 export const LAY_VERT = `uniform vec4 uBox; uniform vec3 uBase; uniform float uSize; varying vec2 q,v; void main(){ v=position.xy*.5+.5; q=uBox.xy+position.xy*uBox.zw; vec4 w=viewMatrix*vec4(uBase,1.); w.xy+=q*uSize; gl_Position=projectionMatrix*w; }`
 export const LAY_FRAG = SUMS + /* glsl */`uniform sampler2D uField,uPuff; uniform vec3 uFrom; uniform vec2 uArm; uniform float uHalf,uTime,uSide,uShow,uGlow,uReach,uPlay; varying vec2 q,v;
 vec3 puffs(vec2 p){ vec2 e=vec2(.03,0.); vec4 m=texture2D(uPuff,p); return vec3(texture2D(uPuff,p+e).g-m.g,texture2D(uPuff,p+e.yx).g-m.g,m.g); }
-void main(){ vec2 drift=vec2(uSide*.31,uTime*.0045); vec4 a=texture2D(uPuff,q*.20+drift); vec3 b=puffs(q*.34+drift*1.5),e=puffs(q*.86-drift*2.3+.4);
+void main(){ vec2 drift=vec2(uSide*.31,uTime*.0045); vec4 a=texture2D(uPuff,q*.20+drift); vec3 b=puffs(q*.27+drift*1.5),e=puffs(q*.74-drift*2.3+.4);
   vec2 torn=vec2(b.z-.5,e.z-.5)*.050+vec2(e.z-.4,b.z-.4)*.022; vec2 at=clamp(v+torn*vec2(.5/uBoxHalf.x,.5/uBoxHalf.y),.004,.996); vec4 f=texture2D(uField,vec2((at.x+uHalf)*.5,at.y));
-  float face=max(f.z,0.),up=dot(q,uArm); vec3 M=normalize(vec3(f.xy,face+.10)),N=normalize(vec3(f.xy-b.xy*.95-e.xy*.62,face+.22)),to=vec3(uFrom.xy-q,uFrom.z); float far=length(to); to/=max(far,1e-3);
+  float face=max(f.z,0.),up=dot(q,uArm); vec3 M=normalize(vec3(f.xy,face+.10)),N=normalize(vec3(f.xy-b.xy*1.15-e.xy*.42,face+.26)),to=vec3(uFrom.xy-q,uFrom.z); float far=length(to); to/=max(far,1e-3);
   float soft=sat(dot(M,to)*.60+.40),key=sat(dot(N,to)*.66+.34),cool=sat(dot(N,normalize(vec3(uSide*.5,.72,.35)))),open=.30+.70*f.w,thin=sq(1.-face);
   float near=exp(-max(far-1.2,0.)*.95),mid=exp(-max(far-1.2,0.)*.42);
-  vec3 c=vec3(.030,.030,.085)*(.5+.5*open)+vec3(.060,.080,.190)*cool*cool*(.5+.5*a.r);
-  c+=vec3(.86,.26,.27)*mid*soft*key*open*.95+vec3(1.25,.70,.32)*near*key*key*soft*open*1.15;
-  c+=vec3(1.1,.46,.34)*thin*mid*(.10+.22*soft)*open; c*=.78+.44*b.z*e.z+.20*(a.r-.4);
-  float body=f.z+.16*(b.z-.45)+.14*(e.z-.45),edge=ss(-.16,.40,body),vapour=.20*exp(min(f.z,0.)*3.2)*ss(.25,.9,b.z+.3*a.a),haze=1.-ss(.10,1.25,up+.60*(a.a-.5)+.45*(a.r-.5)),light=ss(-.35,.35,uReach-up);
+  vec3 c=vec3(.020,.024,.062)*(.4+.6*open)+vec3(.050,.066,.135)*cool*cool*(.4+.6*a.r);
+  float lump=sat(key*1.12-.12); c+=vec3(.50,.165,.210)*mid*soft*lump*open+vec3(1.15,.66,.34)*(near*.85+mid*.20)*lump*lump*soft*open*1.25;
+  c+=vec3(1.1,.58,.36)*thin*mid*(.06+.26*soft)*open; c*=.56+.50*b.z+.26*e.z;
+  float body=f.z+.34*(b.z-.45)+.24*(e.z-.45),edge=ss(-.20,.50,body),vapour=.30*exp(min(f.z,0.)*3.2)*ss(.25,.9,b.z+.3*a.a),haze=1.-ss(-.10,.72,up+.70*(a.a-.5)+.50*(a.r-.5)),light=ss(-.35,.35,uReach-up);
   c=mix(vec3(.045,.030,.085)+vec3(.30,.10,.12)*mid*near,c,edge); float al=max(edge,vapour)*haze*uShow; vec2 rim=abs(v*2.-1.); al*=(1.-ss(.82,1.,rim.x))*(1.-ss(.82,1.,rim.y));
   gl_FragColor=vec4(c*mix(.10,1.,light)*uGlow*al,al); }`.replaceAll("uBoxHalf", `vec2(${BOX[2].toFixed(3)},${BOX[3].toFixed(3)})`)
