@@ -6,7 +6,7 @@ import * as H from "./night-silk-heart.js"
 import {createHer} from "./night-her.js"
 export const about = {name: "silk", says: "a dark closed flower as large as a cathedral, with a seam of light: inside is a hall of silk in coloured twilight; then its walls bend back one after the other, and it blooms for one night"}
 const sat = x => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0)), ease = (a, b, x) => { const k = sat((x - a) / (b - a)); return k * k * (3 - 2 * k) }, soft = (a, b, x) => { const k = sat((x - a) / (b - a)); return k * k * k * (k * (k * 6 - 15) + 10) }, mix = (a, b, k) => a + (b - a) * k
-const GOLDEN = Math.PI * (3 - Math.sqrt(5)), WHITE = 58, BLADES = 36, THREADS = 640, DUST = 220, NEAR_FOV = 72, FAR_FOV = 46
+const GOLDEN = Math.PI * (3 - Math.sqrt(5)), WHITE = 58, BLADES = 36, THREADS = 640, DUST = 220, GAP = .055, NEAR_FOV = 72, FAR_FOV = 46
 const SHUT = [-17, -30, -17, 17, 46, 17], WIDE = [-54, -30, -54, 54, 34, 54] // what of it is seen from outside, in metres: shut, and open
 
 export function* create({THREE, random, width, height}) {
@@ -21,6 +21,9 @@ export function* create({THREE, random, width, height}) {
   // The petals, from the heart outwards. The white ones are the inner wall of the hall, short before long, so that the tips of each row stand against the next; the blades are the outer wall, and close it at the top
   const list = [], beforeUs = a => { const c = Math.atan2(Math.sin(a), Math.cos(a)); return Math.exp(-c * c / .85) }
   for (let i = 0; i < WHITE; i++) { const k = i / (WHITE - 1), a = i * GOLDEN + .25 * (random() - .5), near = beforeUs(a); list.push({a, L: mix(5.6, 9.4, k) * (.93 + .14 * random()) * (1 - .30 * near * k), W: mix(.86, 1.12, k) * (.85 + .3 * random()), kind: 0, from: mix(mix(.16, .62, k), mix(1.02, 1.24, k), near), to: mix(mix(.42, 1.16, k) + .10 * (random() - .5), mix(1.26, 1.52, k), near), turn: mix(mix(0, .85, k), mix(.5, .1, k), near) /* each rises inside the next, so none goes through another */, own: random(), r: mix(.42, .72, k), y: mix(.5, .1, k), R: mix(mix(2.25, 2.98, k), 2.9 + .1 * k, ease(.3, .8, near))}) }
+  // Where two of them lie over each other there is always a gap between them, or one would stick through the other; and those beside the way in stay back in the wall, out of the lens's way
+  for (let pass = 0; pass < 24; pass++) { for (let i = 0; i < WHITE; i++) for (let j = i + 1; j < WHITE; j++) { const A = list[i], B = list[j], d = Math.abs(A.a - B.a) % (Math.PI * 2); if (Math.min(d, Math.PI * 2 - d) > .74) continue
+    const side = B.R >= A.R ? 1 : -1, push = (GAP - Math.abs(B.R - A.R)) / 2; if (push > 0) { A.R = Math.max(beforeUs(A.a) > .55 ? 2.72 : 2.2, Math.min(3.12, A.R - side * push)); B.R = Math.max(beforeUs(B.a) > .55 ? 2.72 : 2.2, Math.min(3.12, B.R + side * push)) } } if (pass % 6 === 5) yield "the gaps" }
   for (let i = 0; i < BLADES; i++) { const k = (i * 11 % BLADES) / BLADES, a = (i + .5) / BLADES * Math.PI * 2, far = i % 2; list.push({a: a + .05 * (random() - .5), L: mix(12.1, 12.7, far) + .5 * random(), W: mix(.72, .92, far) + .12 * random(), kind: 1, from: mix(1.16, 1.30, far), to: mix(1.62, 1.90, far) + .2 * (random() - .5), turn: .20 * k * (1 - beforeUs(a)), own: random(), r: mix(.25, .32, far), y: mix(-.06, -.14, far), R: mix(3.2, 3.42, far)}) }
   yield "the folds"
   const white = add(petals(THREE, list, 0, WHITE, 34), PETAL_VERT, PETAL_FRAG, 1); yield "white petals"
