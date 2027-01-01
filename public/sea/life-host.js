@@ -12,7 +12,7 @@ export const hostSize = q => Math.round(96 * (.4 + .6 * q.amount))
 export const spare = q => { const n = {}; for (let i = 0; i < hostSize(q); i++) { const k = KINDS[Math.floor(i / 4) % KINDS.length]; n[k] = (n[k] ?? 0) + 1 } return n }
 // Where the strong stroke ends, in radians. The bone's little fins answer twice as often as its spine.
 const down = {moth: 5.1, silk: 2.5, plume: 1.36, bone: 1.1}, TAU = 2 * Math.PI
-const WAITS = .15, LIVELY = 1.6, QUICK = 3 // how fast a stroke runs, against its quiet pace: at the top until a beat comes, on the way up, and down with the beat
+const WAITS = .15, LIVELY = 1.6, QUICK = 4 // how fast a stroke runs, against its quiet pace: at the top until a beat comes, on the way up, and down with the beat
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x))
 export function createHost(ctx, dreams) {
   const {random, water, quality: q} = ctx, V3 = () => new THREE.Vector3(), between = (a, b) => a + (b - a) * random(), N = hostSize(q), list = [], flocks = []
@@ -39,7 +39,7 @@ export function createHost(ctx, dreams) {
     if (s.late >= 0 && (s.late -= dt) < 0 && (u > .75 || u < .1)) s.goes = true
     if (s.goes && u > .45 && u < .75) s.goes = false
     const want = 1 + weight * ((s.goes ? QUICK : u > .85 ? Math.max(WAITS, LIVELY * (1 - (u - .85) / .1)) : u < .1 ? WAITS : LIVELY) - 1)
-    s.rate += (want - s.rate) * Math.min(1, dt * (s.goes ? 18 : 9)); f.stroke += advance * s.rate
+    s.rate += (want - s.rate) * Math.min(1, dt * (s.goes ? 40 : 9)); f.stroke += advance * s.rate
   }
   // where a member of the company should be now
   function seat(f, dt, n, loud) {

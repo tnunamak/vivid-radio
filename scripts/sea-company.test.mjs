@@ -13,7 +13,7 @@ function run({seed = 3, reduced = false, quiet = false, beats = () => true, seco
   for (let n = 0; n < seconds * 60; n++) { const beat = drums.has(n) && beats(n), loud = quiet ? .05 : .9
     it.plan[n] = loudRow(it.plan[n], loud, beat); it.step()
     host.company.forEach((f, i) => { const p = shown(f), k = Math.floor((p - down[f.kind]) / cycle(f) + .25) // half way down
-      if (n && f.phase > own[i]) { const rate = (p - was[i].p) / (f.phase - own[i]); rates.push([n, rate]); assert.ok(rate > .1 && rate < 3.05, `${f.kind} at ${rate} of its pace`); if (k > was[i].k && n > 480) strokes.push(n) }
+      if (n && f.phase > own[i]) { const rate = (p - was[i].p) / (f.phase - own[i]); rates.push([n, rate]); assert.ok(rate > .1 && rate < 4.05, `${f.kind} at ${rate} of its pace`); if (k > was[i].k && n > 480) strokes.push(n) }
       was[i] = {p, k}; own[i] = f.phase }) }
   it.sea.dispose?.(); return {strokes, rates}
 }
@@ -21,7 +21,7 @@ const soon = (strokes, late = 0) => strokes.filter(n => { for (let k = 1; k <= 1
 
 test("in a loud song the company's wings come down with the drums, however uneven those are", () => {
   const {strokes} = run(), chance = [7, 13, 90, 170, 251, 333].map(late => soon(strokes, late)).sort((a, b) => b - a)[1]
-  assert.ok(strokes.length > 100 && soon(strokes) > .62 && soon(strokes) > chance + .1, `${soon(strokes)} of ${strokes.length} within .3 s of a beat, by chance ${chance}`)
+  assert.ok(strokes.length > 100 && soon(strokes) > .76 && soon(strokes) > chance + .15, `${soon(strokes)} of ${strokes.length} within .3 s of a beat, by chance ${chance}`)
 })
 test("no beats, a quiet song or less motion: each swims at its own pace, and it finds back to it when the drums stop", () => {
   for (const how of [{quiet: true}, {reduced: true}, {beats: () => false}]) assert.ok(run({...how, seconds: 12}).rates.every(([, x]) => Math.abs(x - 1) < 1e-6), JSON.stringify(how))

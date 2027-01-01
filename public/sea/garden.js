@@ -7,6 +7,7 @@
 import {FORMS as FIRST, buildForm, growPlants, hash} from "./garden-forms.js"
 import {crystal, mushroom, house, sapling} from "./garden-growth.js"
 import {book, candle, door, lamp} from "./garden-library.js"
+import {createDistanceStroke} from "./far-beat.js"
 import {createCrossing, createFlights} from "./garden-between.js"
 import {createSkin, ROCK, POLYPS, VALLEYS, PORES} from "./garden-skin.js"
 import {createSower} from "./garden-sow.js"
@@ -379,7 +380,7 @@ void main(){
   }
 
 
-  const crossing = createCrossing(THREE, {shared, glsl: water.glsl, skin: SKIN}), flights = createFlights(THREE, {shared, glsl: water.glsl, skin: SKIN}); object.add(crossing.object, flights.mesh)
+  const betweenStroke=createDistanceStroke(ctx.reduced), crossing = createCrossing(THREE, {shared, glsl: water.glsl, skin: SKIN}), flights = createFlights(THREE, {shared, glsl: water.glsl, skin: SKIN}); object.add(crossing.object, flights.mesh)
   const glow = createGlow({THREE, water, camera, quality, seed}); object.add(glow.object); object.userData.glow = glow
   // ---- raising a world: a first rough form and its plants, then a fine form once it is near. A little of the work every step.
   reserve(2.6e6)
@@ -628,7 +629,7 @@ void main(){ if(fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583
   const word = {}, drums = ctx.reduced ? 0 : 1
   const settle = (frame, dt) => { // place every world for this moment
     const wave = water.uniforms.uWave.value, fade = water.uniforms.uWaveFade.value
-    if (frame.music) listen(frame, dt)
+    if (frame.music) { listen(frame, dt); crossing.step(betweenStroke.step(frame.t,frame.dt,frame.music,water.cues ?? [])) }
     for (const w of known) atlas.pose(w, frame.t)
     meeting()
     for (const w of slots) if (w) { atlas.pose(w, frame.t)
@@ -641,7 +642,7 @@ void main(){ if(fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583
       put(0, w.slot, w.at[0], w.at[1], w.at[2], shown); put(1, w.slot, ...w.turn); put(2, w.slot, w.R, w.form.fold ? (1 - w.open * mix(.35, 1, Math.min(1, w.front))) * .95 : 0, w.side ?? 0, w.catches ?? 0); put(3, w.slot, ...(w.pole ?? [0, 1, 0]), w.front); put(4, w.slot, w.sprout, w.keep, w.shy, w.haze); tint(w); if (w.mesh) w.mesh.visible = shown > 0 }
     slotSheet.needsUpdate = true }
 
-  const vast = [], soar = dt => { vast.length = 0; for (const w of slots) if (w?.vast && w.shown > .5) vast.push(w); vast.sort((a, b) => away(a, camera.position) - away(b, camera.position)); flights.step(vast, dt, w => FAMILIES[w.families[2]].tip) }
+  const vast = [], soar = dt => { vast.length = 0; for (const w of slots) if (w?.vast && w.shown > .5) vast.push(w); vast.sort((a, b) => away(a, camera.position) - away(b, camera.position)); flights.step(vast, dt, w => FAMILIES[w.families[2]].tip, betweenStroke.value) }
   const cull = () => { // nothing behind the lens, and the fine form only close by. What is near the lens stays, for the shadow it throws into the picture
     const p = camera.position; camera.getWorldDirection(eye); const half = Math.atan(Math.tan(camera.fov * Math.PI / 360) * Math.hypot(1, camera.aspect)) + .05, scale = detailScale(ctx); let storeys = null, close = 1e9, veiled = 0
     if (quality.name === "phone") lens.setFromProjectionMatrix(sight.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
