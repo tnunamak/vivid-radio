@@ -91,7 +91,7 @@ void main(){ vec3 V=normalize(cameraPosition-p),N=normalize(n); if(dot(N,V)<0.)N
     near.sort((a, b) => a[1] - b[1]); shown = near.filter(([, far], n) => n < 3 || far < .86).map(([i]) => i).sort((a, b) => a - b) }
   const among = (share, more = 0) => shown[clamp(Math.round(share * (shown.length - 1)) + more, shown.length < 5 ? 0 : 1, shown.length - 1)]
   const middle = more => shown.find(i => i >= max(among(.36, more), bass + 4)) ?? shown.at(-1) // never so near the foot that two drums look like one
-  const strike = (i, v, row = 0) => { if (i < 1 || i > WHITE - 2 || row && !BLACK[i % 7]) return; const e = i + row * WHITE; want[e] = max(want[e], v); speed[e] += 9 * v; energy[e] = max(energy[e], v); if (!row && bead[i] > .5) bead[i] = 1e-3 }
+  const strike = (i, v, row = 0) => { if (!Number.isFinite(i) || !Number.isFinite(v) || i < 1 || i > WHITE - 2 || row && !BLACK[i % 7]) return; const e = i + row * WHITE; want[e] = max(want[e], v); if (!reduced) speed[e] += 9 * v; energy[e] = max(energy[e], v); if (!row && bead[i] > .5) bead[i] = 1e-3 }
   const play = ({music: M, dt, camera}) => {
     for (const k in rest) rest[k] -= dt; since += dt; steps++
     const start = (band, gate, wait) => { const d = M[band] - slow[band]; slow[band] += d * (d > 0 ? .10 : .20); if (d < gate || rest[band] > 0) return 0; rest[band] = wait; return clamp(.45 + d * 1.6) }
@@ -119,7 +119,7 @@ void main(){ vec3 V=normalize(cameraPosition-p),N=normalize(n); if(dot(N,V)<0.)N
     step(frame) {
       const {music: M, dt, life} = frame; tick += dt; play(frame); flower(frame)
       const aim = clamp(.12 + .55 * M.level + .5 * (M.release ?? 0) + .25 * life - .3 * (M.hush ?? 0)); rise += (aim - rise) * dt * .35; wave += ((.05 + .10 * M.hitSwell) * (1 - .5 * (M.hush ?? 0)) - wave) * dt * .6
-      for (let e = 0; e < 104; e++) { want[e] *= want[e] > .02 ? 1 - dt * 4.5 : 0; const f = (max(held[e], min(1.1, held[e] + 1.6 * want[e])) - press[e]) * 520 - speed[e] * 34; speed[e] += f * dt; press[e] += speed[e] * dt; energy[e] *= 1 - dt * 2.2
+      for (let e = 0; e < 104; e++) { want[e] *= want[e] > .02 ? 1 - dt * 4.5 : 0; const f = (max(held[e], min(1.1, held[e] + (reduced ? 1 : 1.6) * want[e])) - press[e]) * 520 - speed[e] * 34; speed[e] += f * dt; press[e] += speed[e] * dt; energy[e] *= 1 - dt * 2.2
         if (e < WHITE && bead[e] < 1.5) { const was = bead[e]; bead[e] += dt * .75; if (was < 1 && bead[e] >= 1 && e + TURN < WHITE - 6) { want[e + TURN] = max(want[e + TURN], .12); energy[e + TURN] = max(energy[e + TURN], .4) } }
         const o = (e < WHITE ? e : e - WHITE + 64) * 4; store[o] = press[e]; store[o + 1] = energy[e]; store[o + 2] = e < WHITE && bead[e] < 1 ? bead[e] : 0 }
     },
