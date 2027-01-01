@@ -19,7 +19,7 @@ export function* create({THREE, renderer, random, width, height, kept}) {
     const was = renderer.getRenderTarget(); renderer.setRenderTarget(bark); renderer.render(s, lens); renderer.setRenderTarget(was); m.dispose(); yield "the bark" }
   const by = new THREE.Vector3(0, FLOOR * S + 2, 12), her = createHer(THREE, {by}) // her place: between us and the foot of the tower
   const u = {uTime: v(0), uOwn: v(1), uOpen: v(1), uEmber: v(.5), uFly: v(-1), uBuild: v(0), uGather: v(0), uLevel: v(0), uLow: v(0), uKick: v(0), uBare: v(0), uLampAt: v(new THREE.Vector3(LAMP_TH, LAMP_Y, 1)), uLampP: v(new THREE.Vector3()), uEyeAt: v(new THREE.Vector3()), uBark: v(bark.texture), uWing: v(wings.colour), uShape: v(wings.shape),
-    uMoon: v(new THREE.Vector3(.86, .34, .38).normalize()), uHaze: v(new THREE.Vector3(.010, .020, .030)), uStair: v(0), uSteps: v(STEPS), uTurn: v(LAMP_TH - K * LAMP_Y), uWalk: v(0), uRaise: v(0), uStroke: v(0), ...her.u}
+    uMoon: v(new THREE.Vector3(.86, .34, .38).normalize()), uHaze: v(new THREE.Vector3(.010, .020, .030)), uStair: v(0), uSteps: v(STEPS), uTurn: v(LAMP_TH - K * LAMP_Y), uWalk: v(0), uRaise: v(0), uStroke: v(0), uRest: v(0), uLost: v(0), ...her.u}
   const add = (g, vs, fs, order, more = {}, own = {}) => { const m = new THREE.ShaderMaterial({uniforms: {...u, ...own}, vertexShader: vs, fragmentShader: fs, toneMapped: false, ...more}), mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; mesh.renderOrder = order; scene.add(mesh); things.push(g, m); return mesh }
   const light = {transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor}, leaf = {side: THREE.DoubleSide, alphaToCoverage: true}
 
@@ -43,14 +43,14 @@ export function* create({THREE, renderer, random, width, height, kept}) {
   const aura = add(square, GLOW_V, GLOW_F, 10, {...light, depthWrite: false}, {uAt: v(halo), uBig: v(tall), uTint: v(haloTint)})
   add(square, WHO_V, WHO_F, 12.5, {alphaToCoverage: true}, {uAt: v(at), uSize: v(1.15)}); add(square, GLOW_V, GLOW_F, 12, light, {uAt: v(lampAt), uBig: v(big), uTint: v(lampTint)}); add(square, GLOW_V, GLOW_F, 13, light, {uAt: v(lampAt), uBig: v(core), uTint: v(coreTint)})
 
-  let T = 0, fly = -1, low = 0, gather = 0, build = 0, level = 0, kick = 0, climbed = 0, walk = 0, waits = false, out1 = false, tip = 0, held = null
+  let T = 0, fly = -1, low = 0, gather = 0, build = 0, level = 0, kick = 0, climbed = 0, walk = 0, waits = false, out1 = false, left = 0, tip = 0, held = null
   const clock = createClock()
   const p = new THREE.Vector3(), stairR = y => 4.62 * (1 + .26 * (1 - ease(-11, 7, y)))
   const place = () => { const k = Math.max(0, fly), out = ease(0, 3, k), round = ease(.7, 3.5, k)
     // The eye: in the court, just behind the gate. Then back out through it, and as long as it sounds round the tower in one slow turn that winds up along its storeys, as the stair does and the flock
     const t = Math.max(0, k - 2.2), on = t * t / (t + 3) /* sets off softly */, rise = .5 - .5 * Math.cos(Math.PI * Math.min(1, on / 23)), h = mix(-8.6, -5, round) + 13 * rise
     const dist = mix(18 - .9 * ease(0, 1, build) - .4 * gather, 40 + 4 * rise, out), turn = .03 * Math.sin(T * .07) - .9 * round - .045 * Math.min(on, 40), whole = (Math.atan((33 - h) / dist) - Math.atan((11 + h) / dist)) / 2
-    const pitch = mix(.28 + .25 * tip, whole, out) // on the way in the lens looks down a little; its own look goes up the more, so that the tower is seen at once
+    const pitch = mix(.28 + .50 * tip, whole, out) // on the way in the lens looks down a little; its own look goes up the more, so that the tower is seen at once
     p.set(Math.sin(turn) * dist, h, Math.cos(turn) * dist); u.uEyeAt.value.copy(p); eye.position.copy(p).multiplyScalar(S); const aim = turn + Math.PI; eye.up.set(0, 1, 0); eye.lookAt(eye.position.x + Math.sin(aim) * Math.cos(pitch), eye.position.y + Math.sin(pitch), eye.position.z + Math.cos(aim) * Math.cos(pitch)); eye.updateMatrixWorld()
     const before = mix(dist * S - 15, 13, out); by.set(Math.sin(turn) * before, FLOOR * S + mix(3, 14 + 8 * rise, out), Math.cos(turn) * before) // in the court low over the floor; later close before the lantern, where her light meets storeys and wings
     // the one with the lamp climbs, slower and slower, listens at the bark, and stands at the end on the gallery of the lantern
@@ -68,10 +68,11 @@ export function* create({THREE, renderer, random, width, height, kept}) {
   return {scene, eye, place: site,
     step({dt, music: m, her: h}) { dt = Math.min(.05, Math.max(0, dt || 0)); T += dt; const full = sat(m.after), to = r => Math.min(1, dt * r); low += (sat(m.low) - low) * to(3); level += (sat(m.level) - level) * to(2); gather += (sat(m.gather) - gather) * to(3); build += (sat(m.build) - build) * to(1.5); kick = Math.max(sat(m.hitKick), kick - dt * 3)
       if (fly < 0 && (m.release > .15 || full > .5)) { fly = 0; fill(46, 60) }
-      if (fly >= 0) { fly = clock.step(fly, dt, out1 ? LEFT : m); if (fly === 0 && clock.back) { fly = -1; fill(25, 35) } } // the song was taken back: so is the flock. Once she has left, it stays
+      if (fly >= 0) { fly = clock.step(fly, dt, out1 ? LEFT : m); if (fly === 0 && clock.back) { fly = -1; fill(25, 35) }
+        if (out1) { left += dt; const rest = sat((left - 2.5) / 7.5), now = ease(.4, 1, rest); u.uRest.value = rest; u.uLost.value += dt * .8 * ease(0, .8, rest); fill(mix(46, 8.6, now), mix(60, 39, now)) } } // the song was taken back: so is the flock. Once she has left, it stays, and draws in close round the lantern, and the court to a small island under it; so the stage can let go of the place as soon as she has swum on
       else if (!waits) { const pace = (1 - .8 * gather) * (.5 + .9 * level); climbed += dt * pace; walk += dt * pace * 3.7 * (.25 + .75 * Math.exp(-climbed / 11)) } // it waits until she is in
       waits = false; const ember = (.42 + .25 * low + .5 * gather) * (1 - ease(.1, 1.2, fly)); held = {ember}
-      u.uTime.value = T; u.uFly.value = fly; u.uBuild.value = build; u.uGather.value = gather; u.uLevel.value = level; u.uLow.value = low; u.uKick.value = kick; u.uWalk.value = walk; u.uBare.value = ease(.25, 1.9, fly); u.uOwn.value = u.uOpen.value = 1; u.uEmber.value = ember
+      u.uTime.value = T; u.uFly.value = fly; const awake = 1 - ease(.5, 3, fly); u.uBuild.value = build * awake; u.uGather.value = gather * awake; /* the next breath of the song is no longer its own */ u.uLevel.value = level; u.uLow.value = low; u.uKick.value = kick; u.uWalk.value = walk; u.uBare.value = ease(.25, 1.9, fly); u.uOwn.value = u.uOpen.value = 1; u.uEmber.value = ember
       tower.visible = aura.visible = fly > 0; things.far.visible = fly > .4; place(); tip = 0; her.step(h, eye, dt); u.uStroke.value = her.pulse * her.here },
     resize(w, h) { eye.aspect = w / Math.max(1, h); eye.updateProjectionMatrix() },
     dispose() { for (const t of things) t.dispose() }}

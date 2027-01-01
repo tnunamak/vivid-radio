@@ -4,9 +4,10 @@
 import {HER} from "./night-her.js"
 export const S = 1.5, FLOOR = -11, RING = 20, GAP = [1.95, 5.7]
 export const COMMON = `
-const float S=${S.toFixed(3)}, K=.41887902, HH=45., Y0=-11., PI=3.14159265; uniform float uOwn, uOpen, uEmber, uTime, uFly, uBuild, uGather, uLevel, uLow, uKick, uBare; uniform vec3 uLampAt, uLampP, uEyeAt; uniform sampler2D uBark;
+const float S=${S.toFixed(3)}, K=.41887902, HH=45., Y0=-11., PI=3.14159265; uniform float uOwn, uOpen, uEmber, uTime, uFly, uBuild, uGather, uLevel, uLow, uKick, uBare, uRest; uniform vec3 uLampAt, uLampP, uEyeAt; uniform sampler2D uBark;
 float h1(float n){ return fract(sin(n*91.345)*47453.5); }
 #define ease smoothstep
+#define LAND (1.-.63*ease(.1,1.,uRest))
 `
 export const BAKE_V = `varying vec2 v; void main(){ v=uv; gl_Position=vec4(position.xy,0.,1.); }`
 // r deep cracks, g slow tone, b rings of knots, a grain; repeats in both directions
@@ -34,14 +35,15 @@ export const MOTH_V = COMMON + LIGHT + HER + `
 // aSeat: angle, height, own number, size. aFly: how open to the light it sits (2 more: on the ring), 0 fine / 1 plain / 2 spark, how fast it beats its wings, second number.
 // aHome: how far from the middle, the slant of the bark there, when it wakes, how much of the embers of the gate it has (-1: it looks into the court)
 // aGoal: where it flies: how far out, how high, how fast round, how large. aLook: kind of wing, how much in the dark, how much it turns to us
-attribute vec4 aSeat, aFly, aHome, aGoal; attribute vec3 aLook; uniform float uStroke; // the light is reckoned at the corners; only what is drawn on a wing is done for each point
+attribute vec4 aSeat, aFly, aHome, aGoal; attribute vec3 aLook; uniform float uStroke, uLost; // uRest: she has left, the flock draws in close round the lantern and the court becomes a small island; uLost: the seconds its wheeling has lost by that. The light is reckoned at the corners; only what is drawn on a wing is done for each point
 varying vec4 vUv, vOwn; varying vec2 vLife, vBark, vGlow; varying vec3 vLit, vHer, vA, vB, vC;
 void main(){
   float rnd=aSeat.z, rn2=aFly.w, spark=step(1.5,aFly.y), s=sign(position.x), a=abs(position.x), b=position.y, body=position.z, ring=step(1.5,aFly.x), th=aSeat.x, y=aSeat.y; vec4 A=fract(sin(rnd*vec4(2101.,5207.,6989.,639.5))*47453.5);
   float q=uFly-aHome.z, q0=max(q,0.);
   float o=ease(0.,.85,q), x1=clamp((q-.12)/2.5,0.,1.); x1=x1*(2.-x1); float E=x1*x1*(3.-2.*x1);
   float yT=aGoal.y+3.6*(1.-exp(-q0/12.))+.5*sin(th*3.+uTime*.3), rT=aGoal.x+.9*(1.-exp(-q0/12.))+.3*sin(uTime*.5+rnd*40.);
-  float phi=th+aGoal.z*q0, R=mix(aHome.x,rT,E)+1.3*sin(PI*E)*(1.-E), Y=max(mix(y,yT,E),-10.7+.4*rn2);
+  float calm=ease(0.,.6,uRest-.4*rn2); yT=mix(yT,y,calm); rT=mix(rT,(2.75-.034*(y+11.))*(1.+1.1*A.x*A.x),calm);
+  float phi=th+aGoal.z*(q0-uLost), R=mix(aHome.x,rT,E)+1.3*sin(PI*E)*(1.-E), Y=max(mix(y,yT,E),-10.7+.4*rn2);
   vec3 er=vec3(sin(phi),0.,cos(phi)), et=vec3(cos(phi),0.,-sin(phi)), up=vec3(0.,1.,0.), P=vec3(er.x*R,Y,er.z*R);
   float bank=sin(uTime*.7+rnd*50.);
   vec3 n0=(aHome.w<-.5?-1.:1.)*normalize(er-et*aHome.y), f0=normalize(up+et*(A.x-.5)*.57-n0*.02); vec3 see=normalize(uEyeAt-P);
@@ -89,7 +91,7 @@ void main(){ float rnd=vLife.y, o=vLife.x, a=vUv.x, b=vUv.y, k=floor(vUv.z+.5); 
 
 // aSkin: angle, height, slant of the bark, 0 for the tower under its moths, 1 for the ring round the court, 2 for the root under the floor that closes it
 export const SKIN_V = COMMON + `attribute vec4 aSkin; varying vec3 vP, vN; varying vec2 vB; varying vec4 vS;
-void main(){ float th=aSkin.x; vec3 er=vec3(sin(th),0.,cos(th)), et=vec3(cos(th),0.,-sin(th)); vP=position; vN=normalize(er-et*aSkin.z-vec3(0.,step(1.5,aSkin.w)*.8,0.)); vS=aSkin; vB=vec2(th*mix(1.,5.5,step(.5,aSkin.w))/PI,vP.y/22.5); gl_Position=projectionMatrix*viewMatrix*vec4(vP*S,1.); }`
+void main(){ float th=aSkin.x; vec3 er=vec3(sin(th),0.,cos(th)), et=vec3(cos(th),0.,-sin(th)); vP=position; if(aSkin.w>1.5) vP.xz*=LAND; vN=normalize(er-et*aSkin.z-vec3(0.,step(1.5,aSkin.w)*.8,0.)); vS=aSkin; vB=vec2(th*mix(1.,5.5,step(.5,aSkin.w))/PI,vP.y/22.5); gl_Position=projectionMatrix*viewMatrix*vec4(vP*S,1.); }`
 export const SKIN_F = COMMON + LIGHT + HER + `varying vec3 vP, vN; varying vec2 vB; varying vec4 vS;
 void main(){ vec4 t=texture2D(uBark,vB); float ring=step(.5,vS.w), root=step(1.5,vS.w), wall=ring-root; t.ba*=1.-root; vec2 g=vec2(vS.x*10.26,max(vS.y+11.,0.)/5.7), d=vec2((vS.x-.16)*3.4,vS.y+2.2); g*=g; g.y*=g.y; float way=sqrt(g.x+g.y); // below 1 is the gate
   float gone=ease(.15,.75,uFly-mix(1.95*(1.-exp(-length(d)*.115)),.20+.40*abs(vS.x),ring))*(1.-root); if(t.g*.7+t.a*.1+.15<gone||wall>.5&&way+.16*(t.g-.5)<1.) discard;
@@ -99,7 +101,7 @@ void main(){ vec4 t=texture2D(uBark,vB); float ring=step(.5,vS.w), root=step(1.5
 // The floor of the court: old earth and roots, in which the lamp and the lantern lie. It ends at the ring, and grows out to all sides as the sea gives way
 export const GROUND_V = COMMON + `varying vec3 vP; void main(){ vP=vec3(position.x,-11.,position.y); gl_Position=projectionMatrix*viewMatrix*vec4(vP*S,1.); }`
 export const GROUND_F = COMMON + LIGHT + HER + `varying vec3 vP;
-void main(){ float l=length(vP.xz), far=length(vP-uEyeAt); float edge=20.2+230.*uOpen*uOpen*uOpen, a=l<20.2?1.:uOpen*(1.-smoothstep(edge*.4,edge,l)); if(a<.01||uEyeAt.y<-11.) discard;
+void main(){ float l=length(vP.xz), far=length(vP-uEyeAt); float edge=20.2+230.*uOpen*uOpen*uOpen, a=l<20.2*LAND?1.:uOpen*(1.-smoothstep(edge*.4,edge,l)); if(a<.01||uEyeAt.y<-11.) discard;
   vec4 t=texture2D(uBark,vP.xz*.045), w=texture2D(uBark,vP.zx*.013+.3); vec3 V=(uEyeAt-vP)/far, N=normalize(vec3((t.r-.35)*.5,1.,(t.g-.5)*.6)); float wet=w.g*w.g*1.6;
   vec3 c=mix(vec3(.030,.032,.036),vec3(.085,.080,.078),t.g)*(1.-.75*t.r); vec3 o=barkLit(c*1.6,N,vP,.55)+(c*3.+.05*wet)*her(vP*S,N)*mix(1.,.5,uBare);
   vec2 g=vec2(vP.x,vP.z-13.)*vec2(.16,.11); o+=c*vec3(1.,.44,.13)*uEmber*3.2*exp(-dot(g,g))*(.5+.9*t.g); // the embers of the gate shine in on the floor
