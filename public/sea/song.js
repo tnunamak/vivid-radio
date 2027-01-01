@@ -131,11 +131,16 @@ export function create(ctx) {
   const leap = go => 9 * (1 - exp(-1.8 * go)) // the strike throws it up
   const centre = (f, go, open) => { const run = 1.8 * go + .11 * go * go - f.body * .3, u = min(80, 15 * open + leap(go) + .2 * go * go); return {x: f.x + f.c * run - f.s * f.side * u * .5, y: f.y + u, z: f.z + f.s * run + f.c * f.side * u * .5} }
   // Where it gathers: a clear place in the picture, [across, up] in half frames and metres from the lens, that nothing hides. It heads away and to one side.
-  const SPOTS = [[.08, .12, 112], [-.08, .12, 112], [0, .26, 122], [.15, -.24, 116], [-.15, -.24, 116], [0, 0, 100], [.2, .4, 112], [-.2, .4, 112]], spotAt = ([x, y, d], camera) => { const h = Math.tan(camera.fov * PI / 360) * d; return eye.set(x * h * camera.aspect, y * h, -d).applyQuaternion(camera.quaternion).add(camera.position) }
+  const SPOTS = [[.08, .12, 112], [-.08, .12, 112], [0, .26, 122], [.15, -.24, 116], [-.15, -.24, 116], [0, 0, 100], [.2, .4, 112], [-.2, .4, 112], [0, .62, 120], [0, -.5, 120]], spotAt = ([x, y, d], camera) => { const h = Math.tan(camera.fov * PI / 360) * d; return eye.set(x * h * camera.aspect, y * h, -d).applyQuaternion(camera.quaternion).add(camera.position) }
+  // How much of what stands at q is hidden from e by the large things between, 0 = nothing. A gate counts as full: another place shows in it.
+  const solids = [], hides = (n, e, x, y, z) => { const dx = x - e.x, dy = y - e.y, dz = z - e.z, far = hypot(dx, dy, dz); let sum = 0
+    for (let i = 0; i < n; i++) { const o = solids[i], r = o.radius, ox = o.x - e.x, oy = o.y - e.y, oz = o.z - e.z, along = (ox * dx + oy * dy + oz * dz) / far; if (along > 3 && along < far - r * .5) sum += ss(r * 1.2, r * .6, sqrt(max(0, ox * ox + oy * oy + oz * oz - along * along))) * min(1, 3 * r / along) }
+    return sum }
   function place(f, camera, dt, go = 0) { // go = seconds since the strike
-    if (!go && f.age - f.asked > .5 || !f.spot) { f.asked = f.age; let most = -1e9, to = null; for (const spot of SPOTS) for (const side of [1, -1]) { const q = spotAt(spot, camera), e = camera.position, stage = water.stage; let score = (f.spot === spot && f.side === side ? 30 : 0) - SPOTS.indexOf(spot)
-        score += min(30, water.clear?.(q.x, q.y, q.z) ?? 30) * 2; for (const k of [.25, .45, .65, .85]) { const x = mix(e.x, q.x, k), y = mix(e.y, q.y, k), z = mix(e.z, q.z, k); const room = min(6, water.clear?.(x, y, z) ?? 6); score += room * 4 - (room < 2 ? 50 : 0) /* something stands before it */; if (stage && stage.id !== "song" && stage.focus !== "lead") score -= 30 * ss(stage.radius * 1.3, stage.radius * .7, hypot(x - stage.x, y - stage.y, z - stage.z)) }
-        const way = heading(camera) + side * .95; score += min(30, water.clear?.(q.x + 30 * cos(way), q.y + 20, q.z + 30 * sin(way)) ?? 30) * .5; if (score > most) { most = score; to = {spot, side} } } Object.assign(f, to) }
+    if (!go && f.age - f.asked > .5 || !f.spot) { f.asked = f.age; const e = camera.position, n = water.places?.(e.x, e.y, e.z, 105, solids) ?? 0; let most = -1e9, to = null
+      for (const spot of SPOTS) for (const side of [1, -1]) { const q = spotAt(spot, camera), way = heading(camera) + side * .95, x = cos(way) * f.body * .4, z = sin(way) * f.body * .4; let score = (f.spot === spot && f.side === side ? 30 : 0) - 2 * SPOTS.indexOf(spot)
+        score += min(20, water.clear?.(q.x, q.y, q.z) ?? 20) * 2 - 50 * hides(n, e, q.x, q.y, q.z) - 30 * hides(n, e, q.x + x, q.y, q.z + z) - 30 * hides(n, e, q.x - x, q.y, q.z - z)
+        score += min(30, water.clear?.(q.x + 30 * cos(way), q.y + 20, q.z + 30 * sin(way)) ?? 30) * .5; if (score > most) { most = score; to = {spot, side} } } Object.assign(f, to) }
     const k = dt ? 1 - exp(-dt * 3 * (1 - ss(.3, 1.6, go))) : 1, want = heading(camera) + f.side * .95, now = atan2(f.s, f.c), turn = atan2(sin(want - now), cos(want - now)) * k; f.c = cos(now + turn); f.s = sin(now + turn)
     const q = spotAt(f.spot, camera), o = centre(f, 0, 1); f.x += (q.x - o.x) * k; f.y += (q.y - o.y) * k; f.z += (q.z - o.z) * k
   }

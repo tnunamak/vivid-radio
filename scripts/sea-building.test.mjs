@@ -52,9 +52,9 @@ test("the flight draws its wings up before the great moment, strikes down on it,
 })
 test("the flight gathers where nothing stands between it and the lens", () => {
   // A ball in the middle of the view, six metres wide, thirty from the lens: the places first in the list lie behind it.
-  const wall = new THREE.Vector3(), line = new THREE.Vector3(); let eye = null, checked = 0
-  run({seconds: 48, cues: [{t: CUE, size: .9}, {t: 300, size: 1}], release: CUE, water: {clear: (x, y, z) => eye ? line.set(x, y, z).distanceTo(wall) - 3 : 99}, look: (song, n, camera) => {
-    eye = camera; camera.getWorldDirection(wall).multiplyScalar(30).add(camera.position); if (n / 60 < CUE - .6 || n / 60 > CUE) return
+  const wall = new THREE.Vector3(), line = new THREE.Vector3(); let checked = 0
+  run({seconds: 48, cues: [{t: CUE, size: .9}, {t: 300, size: 1}], release: CUE, water: {places: (x, y, z, reach, out) => { out[0] = {x: wall.x, y: wall.y, z: wall.z, radius: 3}; return 1 }}, look: (song, n, camera) => {
+    camera.getWorldDirection(wall).multiplyScalar(30).add(camera.position); if (n / 60 < CUE - .6 || n / 60 > CUE) return
     const way = line.set(song.x, song.y, song.z).sub(camera.position).normalize().clone(), to = wall.clone().sub(camera.position), off = to.sub(way.multiplyScalar(to.dot(way))).length(); assert.ok(off > 3, `the line to it passes ${off} m from the middle of a ball of 3 m`); checked++ }})
   assert.ok(checked > 20)
 })
