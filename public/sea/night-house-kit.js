@@ -8,9 +8,9 @@ function bag(THREE) { const pos = [], nor = [], more = [], ix = []
     done(name, size) { const g = new THREE.InstancedBufferGeometry(), f = (n, l, s) => g.setAttribute(n, new THREE.BufferAttribute(new Float32Array(l), s)); f("position", pos, 3); f("normal", nor, 3); f(name, more, size); g.setIndex(ix); return g }} }
 const FACES = {front: [[0, 0, 1], [0, 1, 1], [1, 1, 1], [1, 0, 1]], back: [[0, 0, 0], [0, 1, 0], [1, 1, 0], [1, 0, 0]], left: [[0, 0, 0], [0, 1, 0], [0, 1, 1], [0, 0, 1]], right: [[1, 0, 0], [1, 1, 0], [1, 1, 1], [1, 0, 1]], top: [[0, 1, 0], [1, 1, 0], [1, 1, 1], [0, 1, 1]], low: [[0, 0, 0], [1, 0, 0], [1, 0, 1], [0, 0, 1]]}
 const NORMAL = {front: [0, 0, 1], back: [0, 0, -1], left: [-1, 0, 0], right: [1, 0, 0], top: [0, 1, 0], low: [0, -1, 0]}
-export function shell(THREE, fine = true) { const b = bag(THREE), K = KIND
+export function shell(THREE, fine = true, part) { const b = bag(THREE), K = KIND, q = (p, n, m) => { const kind = Array.isArray(m[0]) ? m[0][2] : m[2]; if (!part || (part === 'in' ? kind > 2.5 && kind < 5.5 : !(kind > 2.5 && kind < 5.5))) b.quad(p, n, m) }
   // x and y as [edge, metres off it]; flip: seen from inside
-  const box = (x, y, z, kind, faces, flip) => { for (const f of faces.split(" ")) b.quad(FACES[f].map(c => [x[c[0]][1], y[c[1]][1], z[c[2]]]), NORMAL[f].map(v => flip ? -v : v), FACES[f].map(c => [x[c[0]][0], y[c[1]][0], kind])) }
+  const box = (x, y, z, kind, faces, flip) => { for (const f of faces.split(" ")) q(FACES[f].map(c => [x[c[0]][1], y[c[1]][1], z[c[2]]]), NORMAL[f].map(v => flip ? -v : v), FACES[f].map(c => [x[c[0]][0], y[c[1]][0], kind])) }
   const H = .02 // a hair of night between two rooms is hidden by the next wall
   for (const [x, y] of [[[[-2, 0], [-1, 0]], [[0, 0], [3, 0]]], [[[1, 0], [2, 0]], [[0, 0], [3, 0]]], [[[-1, 0], [1, 0]], [[0, 0], [1, 0]]], [[[-1, 0], [1, 0]], [[2, 0], [3, 0]]]]) box(x, y, [-.28, 0], K.front, "front")
   box([[-1, 0], [1, 0]], [[1, 0], [2, 0]], [-.28, 0], K.reveal, "left right top low", true)
@@ -25,9 +25,9 @@ export function shell(THREE, fine = true) { const b = bag(THREE), K = KIND
     for (let i = 0; i < n; i++) { const at = k => { const q = k / n, e = q < .5 ? x[0][0] : x[1][0], from = q < .5 ? x[0][1] : x[1][1]; return [k === n / 2 ? 0 : e, k === n / 2 ? 0 : from, q] }, A = at(i), B = at(i + 1), hook = (a, k) => [k === n / 2 ? 0 : a[0], y, KIND.snow + (k === 0 || k === n ? 0 : 0)]
       const px = k => { const q = k / n; return q < .5 ? [x[0][0], x[0][1], q * 2] : [x[1][0], x[1][1], (1 - q) * 2] }, P = (k, hh, zz) => { const [e, off, f] = px(k); return [[off, o + hh, zz], [e * (1 - f), y, KIND.snow], f] }
       const hh = k => h * (.35 + .65 * Math.sin(Math.PI * (k + .5) / (n + 1))) * (1 + .25 * Math.sin(k * 2.3 + y)), rows = [[0, z + .015, [0, -.2, 1]], [.62, z + .03, [0, .35, .95]], [1, z * .62, [0, .9, .45]], [1.05, -.02, [0, 1, 0]]]
-      for (let r = 1; r < rows.length; r++) { const [h0, z0, n0] = rows[r - 1], [h1, z1, n1] = rows[r], a = P(i, hh(i) * h0, z0), d = P(i + 1, hh(i + 1) * h0, z0), e = P(i, hh(i) * h1, z1), c = P(i + 1, hh(i + 1) * h1, z1); b.quad([a[0], e[0], c[0], d[0]], [n0, n1, n1, n0], [a[1], e[1], c[1], d[1]]) } } }
+      for (let r = 1; r < rows.length; r++) { const [h0, z0, n0] = rows[r - 1], [h1, z1, n1] = rows[r], a = P(i, hh(i) * h0, z0), d = P(i + 1, hh(i + 1) * h0, z0), e = P(i, hh(i) * h1, z1), c = P(i + 1, hh(i + 1) * h1, z1); q([a[0], e[0], c[0], d[0]], [n0, n1, n1, n0], [a[1], e[1], c[1], d[1]]) } } }
   // the round top: two corners that fill the upper edge of the window (aKind 9: metres are parts of half its width)
-  for (const s of [-1, 1]) for (let i = 0; i < 5; i++) { const q = k => { const a = k / 5 * Math.PI / 2; return [s * (1 - Math.cos(a)), 0, Math.sin(a) - 1] }, p = q(i), r = q(i + 1); b.quad([[-p[0], p[2], 9], [-r[0], r[2], 9], [0, 0, 9], [0, 0, 9]], [0, 0, 1], [s, 2, 9]) }
+  for (const s of [-1, 1]) for (let i = 0; i < 5; i++) { const q = k => { const a = k / 5 * Math.PI / 2; return [s * (1 - Math.cos(a)), 0, Math.sin(a) - 1] }, p = q(i), r = q(i + 1); q([[-p[0], p[2], 9], [-r[0], r[2], 9], [0, 0, 9], [0, 0, 9]], [0, 0, 1], [s, 2, 9]) }
   return b.done("aHook", 3) }
 // Two wings of a window on their hinges: x is the way across one wing (0..1 and metres), which the shader turns
 export function wings(THREE) { const b = bag(THREE), bar = (s, x0, o0, x1, o1, y0, p0, y1, p1, glass = 0) => b.quad([[o0, p0, x0], [o0, p1, x0], [o1, p1, x1], [o1, p0, x1]], [0, 0, 1], [[s, y0, glass], [s, y1, glass], [s, y1, glass], [s, y0, glass]])
@@ -81,3 +81,38 @@ export function sillcat(THREE) { const m = joiner(THREE), c = [.05, .042, .05]; 
 export function pipes(THREE) { const m = joiner(THREE); m.lathe(0, 0, .10, [[.055, 0], [.055, 3.02], [.075, 3.03], [.075, 3.15], [.055, 3.16], [.055, 3.2]], [.10, .11, .15], {sides: 7}); return m.box(0, 1.5, .05, .2, .05, .1, IRON).done() }
 // the rail of a balcony: bars as thin boards, its floor, and snow along the top
 export function rails(THREE) { const m = joiner(THREE), D = .62, W = 1.06, y = FLOOR; m.box(0, y - .12, D / 2, W * 2 + .1, .12, D + .06, [.22, .23, .30]).box(0, y, D / 2 + .1, W * 2, .05, D - .24, [.62, .68, .86], 0); for (let i = 0; i <= 12; i++) m.stick([-W + i * W / 6, y, D], [-W + i * W / 6, y + .95, D], .026, IRON); for (const s of [-1, 1]) for (let i = 1; i < 4; i++) m.stick([s * W, y, D * i / 4], [s * W, y + .95, D * i / 4], .026, IRON); m.box(0, y + .95, D, W * 2 + .06, .05, .06, IRON).box(0, y + 1.0, D, W * 2, .045, .065, [.62, .68, .86]); for (const s of [-1, 1]) m.box(s * W, y + .95, D / 2, .05, .05, D, IRON); return m.done() }
+
+// The house as a place: a deep stone body behind the front of rooms, and a forecourt before it with a gate arch in a low wall.
+// One instanced shell row (see night-house.js): aHook.x is 3 for its stone and snow, 4 for a lit window, 5 for the ground; the shell shader fades it out as the rooms fly apart.
+export function court(THREE) { const b = bag(THREE)
+  const quad = (p, n, code = 3, kind = 7) => b.quad(p, n, [code, 0, kind])
+  const wall = (x0, x1, y0, y1, z, nz = 1, code = 3, kind = 7) => quad([[x0, y0, z], [x0, y1, z], [x1, y1, z], [x1, y0, z]], [0, 0, nz], code, kind)
+  const side = (z0, z1, y0, y1, x, nx = 1, code = 3, kind = 7) => quad([[x, y0, z0], [x, y1, z0], [x, y1, z1], [x, y0, z1]], [nx, 0, 0], code, kind)
+  const flat = (x0, x1, z0, z1, y, ny = 1, code = 3, kind = 2) => quad([[x0, y, z0], [x0, y, z1], [x1, y, z1], [x1, y, z0]], [0, ny, 0], code, kind)
+  const winW = (cx, cy, z, nz = 1, w = 1.7, h = 2.3) => wall(cx - w / 2, cx + w / 2, cy - h / 2, cy + h / 2, z, nz, 4, 8)
+  const winS = (cz, cy, x, nx, w = 1.7, h = 2.3) => side(cz - w / 2, cz + w / 2, cy - h / 2, cy + h / 2, x, nx, 4, 8)
+  const rows = [-18, -11, -4, 3, 10, 17]
+  // the body: sides, back and roof of plain stone, with lit windows, so it is a house from the side and from behind too
+  side(-14, 0, -22.4, 22.4, -30, -1); side(-14, 0, -22.4, 22.4, 36, 1); wall(-30, 36, -22.4, 22.4, -14, -1)
+  flat(-30, 36, -14, .35, 22.4); flat(-30, 36, -14, 0, -22.4, -1, 3, 6)
+  rows.forEach((cy, j) => { [-3.5, -7, -10.5].forEach((cz, i) => { if ((i + j) % 3) { winS(cz, cy, -30.06, -1); winS(cz, cy, 36.06, 1) } })
+    for (let cx = -24, i = 0; cx <= 30; cx += 6, i++) if ((i + j) % 3) winW(cx, cy, -14.06, -1) })
+  winW(3, 3, -14.06, -1, 3, 4.5)
+  // the forecourt: a low wall with the gate in it, return walls with a colonnade, and snow on every top
+  for (const [x0, x1] of [[-30, -2.4], [8.4, 36]]) { wall(x0, x1, -22.6, 1, 17); wall(x0, x1, -22.6, 1, 16.7, -1); flat(x0, x1, 16.55, 17.35, 1) }
+  for (const cy of [-13, -5]) for (let cx = -26, i = 0; cx <= 32; cx += 6, i++) if (cx < -4 || cx > 11) if ((i + (cy > -9 ? 1 : 0)) % 3) winW(cx, cy, 17.06)
+  for (const px of [-30, 36]) { const s = px < 0 ? -1 : 1; side(0, 17, -22.6, 1, px, s); side(0, 17, -22.6, 1, px - s * .3, -s); flat(Math.min(px, px - s * .3) - .15, Math.max(px, px - s * .3) + .15, 0, 17, 1)
+    for (const pz of [2, 6, 10, 14]) { wall(px - .45, px + .45, 1, 8, pz + .45); wall(px - .45, px + .45, 1, 8, pz - .45, -1); side(pz - .45, pz + .45, 1, 8, px - .45, -1); side(pz - .45, pz + .45, 1, 8, px + .45, 1) }
+    side(0, 17, 8, 9, px - .5, -1); side(0, 17, 8, 9, px + .5, 1); flat(px - .65, px + .65, 0, 17, 9); flat(px - .5, px + .5, 0, 17, 8, -1, 3, 7) }
+  // the gate: piers and a lintel round an opening 6.25 wide and 8.75 high, a snow threshold, light in the piers
+  for (const [x0, x1] of [[-2.4, -.125], [6.125, 8.4]]) { wall(x0, x1, -22.6, 6.875, 17); wall(x0, x1, -22.6, 9.2, 13.8, -1) }
+  wall(-2.4, 8.4, 6.875, 9.2, 17); flat(-2.7, 8.7, 13.5, 17.35, 9.2); flat(-.125, 6.125, 13.8, 17, 6.875, -1, 3, 7)
+  side(13.8, 17, -22.6, 9.2, -2.4, -1); side(13.8, 17, -22.6, 9.2, 8.4, 1)
+  side(13.8, 17, -1.875, 6.875, -.125, 1); side(13.8, 17, -1.875, 6.875, 6.125, -1)
+  flat(-.125, 6.125, 13.8, 17, -1.875); wall(-.125, 6.125, -22.6, -1.875, 17); wall(-.125, 6.125, -22.6, -1.875, 13.8, -1)
+  wall(-.45, -.125, -1.875, 6.875, 17.05, 1, 3, 1); wall(6.125, 6.45, -1.875, 6.875, 17.05, 1, 3, 1); wall(-.45, 6.45, 6.875, 7.2, 17.05, 1, 3, 1)
+  winW(-1.25, 3.2, 17.06, 1, 1.1, 2.6); winW(7.25, 3.2, 17.06, 1, 1.1, 2.6); winW(3, 8.05, 17.06, 1, 2.2, 1.4)
+  // the ground: a snow yard under house and court, with a dark underside and a stone skirt, fading at its edge in the shader
+  flat(-38, 44, -20, 24, -22.6, 1, 5, 2); flat(-38, 44, -20, 24, -23.1, -1, 5, 6)
+  wall(-38, 44, -23.1, -22.6, 24, 1, 5, 7); wall(-38, 44, -23.1, -22.6, -20, -1, 5, 7); side(-20, 24, -23.1, -22.6, -38, -1, 5, 7); side(-20, 24, -23.1, -22.6, 44, 1, 5, 7)
+  return b.done("aHook", 3) }

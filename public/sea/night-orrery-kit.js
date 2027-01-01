@@ -1,7 +1,7 @@
 // Orrery kit: the night air, the brass and the small worlds, as shaders; and the swept ring with its bevels and teeth.
 export const AIR = `
-uniform vec3 uLamp; uniform float uT,uFront,uOpen,uFire,uSeed;
-float sq(float x){return x*x;}
+uniform vec3 uLamp; uniform float uT,uFront,uOpen,uFire,uSeed,uOwn,uPlace;
+float sq(float x){return x*x;} vec3 nat(vec3 p){return p*2.8571;} // the scene stands at .35 of its own measure in the sea; nat is back to its own metres
 float hash(vec2 p){p=fract(p*vec2(123.34,456.21)+uSeed*.017);p+=dot(p,p+45.32);return fract(p.x*p.y);}
 float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+vec2(1.,1.)),f.x),f.y);}
 // The air of the night without its stars: every far thing fades into exactly this.
@@ -46,7 +46,7 @@ varying vec3 vP,vN,vTan; varying vec4 vFace; // across -1..1, half width, kind (
 uniform float uCount,uArc,uLate,uHaze,uNear; // divisions, length of one of them, how late it takes fire, haze, richness
 float seg(vec2 p,vec2 a,vec2 b){vec2 q=p-a,e=b-a;return length(q-e*clamp(dot(q,e)/(dot(e,e)+1e-4),0.,1.));}
 vec2 nine(float i){return vec2(mod(i,3.)-1.,floor(i/3.)-1.)*vec2(.58,.80);}
-// A sign nobody can read: two strokes between nine points, and a ring or a dot.
+// a sign nobody can read
 float sign_(vec2 p,float k){
  float h=hash(vec2(k,3.7)),g=hash(vec2(k,9.1)),i=floor(h*9.),j=mod(i+2.+floor(g*6.),9.),m=mod(j+2.+floor(fract(h*17.)*6.),9.);
  vec2 a=nine(i),b=nine(j),c=nine(m);float d=min(seg(p,a,b),seg(p,b,c));
@@ -54,13 +54,13 @@ float sign_(vec2 p,float k){
 }
 void main(){
  vec3 V=normalize(cameraPosition-vP),N=normalize(vN),T=normalize(vTan),B=cross(N,T);
- float e=-V.y+uLate,on=reached(e,.17),far=length(cameraPosition-vP);
+ float e=-V.y+uLate,on=reached(e,.17),far=length(cameraPosition-vP)*2.8571;
  vec3 mist=air(-V);
  if(on<.004)discard;
  float s=vFace.w*uCount/6.2831853,across=vFace.x*vFace.y; // in divisions, in lengths
  float px=fwidth(s)*uArc+fwidth(across); // one picture point, in lengths
  float grime=noise(vec2(s*.33,across*.11+uLate*40.)),polish=.86+.14*noise(vec2(s*.05,vFace.y+across*.9)),dirt=.06+.30*smoothstep(.5,.95,grime);
- // Each plate was set by hand and leans a hair its own way, so a highlight glides and then leaps to the next.
+ // plates lean a hair each, so a highlight leaps from one to the next
  float plate=floor(s/10.);vec2 lean=vec2(hash(vec2(plate,1.3)),hash(vec2(plate,7.7)))-.5;
  N=normalize(N+T*lean.x*.085+B*lean.y*.05);
  if(vFace.z>.5&&vFace.z<1.5){
@@ -70,11 +70,11 @@ void main(){
   float rim=smoothstep(.80,.84,q),g1=exp(-sq((q-.80)*w/(px*.6+w*.014))),g2=exp(-sq((q-.30)*w/(px*.6+w*.010)));
   N=normalize(N+B*sign(vFace.x)*(exp(-sq((q-.835)/.02))*-.55));
   float cut=max(g1,g2*.8);
-  // the scale: a short line each division, a longer one each fifth, the longest each tenth
+  // the scale: short, longer, longest
   float side=vFace.x,near1=abs(fract(s+.5)-.5)*uArc,near5=abs(fract(s/5.+.5)-.5)*uArc*5.,near10=abs(fract(s/10.+.5)-.5)*uArc*10.;
   float lw=uArc*.055,t1=(1.-smoothstep(lw,lw+px,near1))*step(.60,side)*step(side,.78)*fine,t5=(1.-smoothstep(lw*1.5,lw*1.5+px,near5))*step(.46,side)*step(side,.78),t10=(1.-smoothstep(lw*2.2,lw*2.2+px,near10))*step(.32,side)*step(side,.78)+(1.-smoothstep(lw*2.,lw*2.+px,abs(fract(s/50.+.5)-.5)*uArc*50.))*step(q,.80);
   cut=max(cut,max(t1,max(t5,t10)));
-  // a sign in the middle of each tenth, in the centre field
+  // a sign in each tenth
   float size=min(w*.235,uArc*1.6);vec2 p=vec2((fract(s/5.)-.5)*uArc*5.,across)/size;
   float stroke=1.-smoothstep(.13,.13+px/size*1.1,sign_(p.yx*vec2(-1.,1.),floor(s/5.)));
   cut=max(cut,stroke*step(max(abs(p.x),abs(p.y)),1.3)*(1.-smoothstep(.25,.8,px/size)));
@@ -90,13 +90,13 @@ void main(){
   dirt=mix(dirt,dirt*.5+.28,(1.-smoothstep(.27,.30,q))*.7);
  }else if(vFace.z>1.5&&vFace.z<2.5){polish=1.;dirt*=.15;}
  else if(vFace.z>2.5){polish=.9;dirt=mix(dirt,.75,(1.-smoothstep(-.9,.55,vFace.x)));}
- vec3 c=metal(vP,N,V,polish,dirt);
+ vec3 c=metal(nat(vP),N,V,polish,dirt);
  // the long streak of the lamp on turned metal; it breaks from plate to plate and glides as they pass
- vec3 h=normalize(normalize(uLamp-vP)+V);float sb=dot(h,cross(N,T))/(vFace.z>.5&&vFace.z<1.5?.105:.22),gl=exp(-sb*sb)*max(dot(N,h),0.);
- c+=vec3(1.,.74,.38)*gl*lampPower(vP,V)*(.30+.20*polish)*(1.-dirt*.93)*(vFace.z<.5?.4:vFace.z>2.5?.5:1.);
+ vec3 h=normalize(normalize(uLamp-nat(vP))+V);float sb=dot(h,cross(N,T))/(vFace.z>.5&&vFace.z<1.5?.105:.22),gl=exp(-sb*sb)*max(dot(N,h),0.);
+ c+=vec3(1.,.74,.38)*gl*lampPower(nat(vP),V)*(.30+.20*polish)*(1.-dirt*.93)*(vFace.z<.5?.4:vFace.z>2.5?.5:1.);
  c+=vec3(1.9,.86,.24)*burning(e)*(vFace.z>1.5?1.6:.34)*(1.-dirt*.7);
  float haze=1.-exp(-far*uHaze);haze=max(haze,1.-smoothstep(-.01,.085,-V.y));
- gl_FragColor=vec4(mix(mist,mix(c,mist+vec3(.030,.016,.006)*uOpen,haze),on),1.);
+ gl_FragColor=vec4(mix(mist,mix(c,mist+vec3(.030,.016,.006)*uOpen,haze),on)*uPlace,uPlace);
 }`
 // Arms, little wheels, counterweights and moons: one mesh of copies each.
 export const PART_VERT = `
@@ -105,10 +105,10 @@ void main(){vO=position;vMoon=aMoon;mat4 m=modelMatrix*instanceMatrix;vec4 w=m*v
 export const PART_FRAG = AIR + METAL + `
 varying vec3 vP,vN,vO; varying float vMoon;
 void main(){vec3 V=normalize(cameraPosition-vP),N=normalize(vN);float e=-V.y,on=reached(e,.17);if(on<.004)discard;float thin=smoothstep(.06,.42,length(fwidth(N)));N=normalize(mix(N,normalize(V+vec3(0.,-.35,0.)),thin));vec3 mist=air(-V);
- vec3 c=metal(vP,N,V,.95,.14+.3*smoothstep(.5,.9,noise(vO.yz*6.+3.)));c*=1.-.62*thin;
- if(vMoon>.5){vec3 l=normalize(uLamp-vP+vec3(0.,-60.,0.));float k=smoothstep(-.08,.75,dot(N,l)),g=noise(vO.xy*4.+vO.z*3.)*.6+noise(vO.yz*9.)*.4;c=vec3(.52,.47,.42)*(.55+.7*g)*(k*vec3(1.15,.80,.50)+vec3(.010,.018,.045));}
+ vec3 c=metal(nat(vP),N,V,.95,.14+.3*smoothstep(.5,.9,noise(vO.yz*6.+3.)));c*=1.-.62*thin;
+ if(vMoon>.5){vec3 l=normalize(uLamp-nat(vP)+vec3(0.,-60.,0.));float k=smoothstep(-.08,.75,dot(N,l)),g=noise(vO.xy*4.+vO.z*3.)*.6+noise(vO.yz*9.)*.4;c=vec3(.52,.47,.42)*(.55+.7*g)*(k*vec3(1.15,.80,.50)+vec3(.010,.018,.045));}
  c+=vec3(1.6,.74,.22)*burning(e)*.5;
- gl_FragColor=vec4(mix(mist,mix(c,mist,1.-exp(-length(cameraPosition-vP)*.00052)),on),1.);}`
+ gl_FragColor=vec4(mix(mist,mix(c,mist,1.-exp(-length(cameraPosition-vP)*.00149)),on)*uPlace,uPlace);}`
 // Small worlds, each lit by the one lamp from below.
 export const WORLD_VERT = `
 varying vec3 vP,vN,vO; void main(){vO=position;vec4 w=modelMatrix*vec4(position,1.);vP=w.xyz;vN=mat3(modelMatrix)*normal;gl_Position=projectionMatrix*viewMatrix*w;}`
@@ -148,7 +148,7 @@ void main(){
  vec3 c=a*(day*sun+dusk*vec3(.15,.045,.014)+vec3(.007,.014,.038)*(1.+max(N.y,0.)));
  c+=sun*gloss*pow(max(dot(reflect(-V,N),L),0.),26.)*.8;
  c+=rim*(vec3(.020,.040,.105)+(uKind>.5&&uKind<1.5?vec3(.10,.26,.55):vec3(.55,.32,.15))*day*.55);
- gl_FragColor=vec4(mix(mist,mix(c,mist,1.-exp(-length(cameraPosition-vP)*uHaze)),on),1.);
+ gl_FragColor=vec4(mix(mist,mix(c,mist,1.-exp(-length(cameraPosition-vP)*2.8571*uHaze)),on)*uPlace,uPlace);
 }`
 export const DUST_FRAG = AIR + `
 varying vec3 vP,vN,vO; uniform vec3 uCentre,uLight; uniform float uBall,uLit;
@@ -156,10 +156,10 @@ void main(){vec3 V=normalize(cameraPosition-vP);float r=length(vO.xy),on=smooths
  float a=smoothstep(1.28,1.34,r)*(1.-smoothstep(2.28,2.36,r));
  a*=.34+.66*noise(vec2(r*17.,1.))*(.72+.5*noise(vec2(r*61.,4.))*(1.-smoothstep(.01,.05,w))*1.);a=mix(a,.62*smoothstep(1.28-w,1.34+w,r)*(1.-smoothstep(2.28-w,2.36+w,r)),smoothstep(.02,.12,w));
  float gw=.028+w*.9;a*=1.-.90*.028/gw*exp(-sq((r-1.93)/gw))-.45*.02/gw*exp(-sq((r-1.52)/gw));
- vec3 q=vP-uCentre;float along=dot(q,uLight);float off=length(q-uLight*along)/uBall;
+ vec3 q=nat(vP)-uCentre;float along=dot(q,uLight);float off=length(q-uLight*along)/uBall;
  float shade=along<0.?smoothstep(.90,1.06,off):1.; // the shadow of the ball lies across it
  vec3 c=mix(vec3(.80,.56,.32),vec3(.95,.82,.62),noise(vec2(r*9.,8.)))*vec3(1.1,.80,.52)*(.03+.80*shade);
- gl_FragColor=vec4(c,a*on*.90*exp(-length(cameraPosition-vP)*.0003));}`
+ gl_FragColor=vec4(c,a*on*.90*exp(-length(cameraPosition-vP)*.00086)*uPlace);}`
 // A ring swept from a bevelled bar, its axis along z. tall = along the axis, deep = along the radius. The broad faces carry the engraving.
 export function* ringGeometry(THREE, {radius, tall, deep, segments, teeth = 0, tooth = 0, onRim = false}) {
   const b = Math.min(tall, deep) * .22, w = tall / 2, h = deep / 2, broad = tall > deep

@@ -96,6 +96,13 @@ export function* garden(THREE, random) {
   for (const [x, y, z] of ends) for (let i = 0; i < 6; i++) { const c = [tx + x * (.55 + .1 * i) + (hash(i + x) - .5) * 1.4, y - .5 + (hash(i * 3 + y) - .35) * 1.5, tz + z + (hash(i * 7 + x) - .5) * 2.4]; k.strew(c, [1.6, .8, 1.4], 330, .062, [.10, .075, .10], [.50, .27, .30], .35); yield "leaves" }
   // at the far rim tall thin trees stand in the mist
   for (const [x, z, h] of [[-9.6, -9.5, 9], [-7.6, -11.5, 11.5], [1.9, -14, 8.2], [3.1, -13.6, 11], [4.0, -13.4, 9], [7.9, -10.6, 10], [9.4, -9.2, 8]]) { k.post([x, 1, z], .16, 2.4, WOOD); k.blob([x, h * .55, z], [.55, h * .46, .55], [.07, .10, .09], {fine: 2, rough: .3, round: true, sway: .12}); yield "far trees" }
+  // a fence round the rim, and in it at the front (+z) a gate: two tall posts, a beam over them, and a lantern hanging each side of the way in
+  for (let i = 0; i < 36; i++) { const a = i / 36 * 6.2832, b = (i + 1) / 36 * 6.2832, gap = q => Math.min(q, 6.2832 - q) < .21, at = q => [Math.sin(q) * 15, Math.cos(q) * 15]
+    if (!gap(a)) { const [x, z] = at(a); k.box([x, 1.1, z], [.22, 2.4, .22], WOOD) }
+    if (!gap(a) && !gap(b)) { const [x, z] = at((a + b) / 2); for (const y of [.8, 1.7]) k.box([x, y, z], [2.65, .14, .12], WOOD, {turn: [0, (a + b) / 2, 0]}) }
+    if (i % 6 === 5) yield "fence" }
+  for (const q of [-1, 1]) { k.box([q * 3.1, 4.1, 14.68], [.55, 8.2, .55], WOOD); k.box([q * 2.55, 7.15, 14.68], [1.7, .18, .3], WOOD, {turn: [0, 0, q * .62]}); k.box([q * 2.2, 6.85, 14.68], [.5, .7, .5], LAMP, {glow: 2.8}) }
+  k.box([0, 7.9, 14.68], [7.4, .5, .6], WOOD); for (const q of [-1, 1]) for (const y of [.8, 1.7]) k.box([q * 4.12, y, 14.39], [2.2, .14, .12], WOOD, {turn: [0, q * .28, 0]}); yield "gate"
   // grass: a blade is one bent leaf; the dew on it is a grain of light
   const blade = (x, z, h, c, tip) => { const y = top(x, z) - .03, q = random() * 6.283, w = (.026 + .02 * random()) * (z > 6 ? .6 : 1), bx = Math.cos(q), bz = Math.sin(q), lean = h * (.25 + .5 * random()), A = [x - bz * w, y, z + bx * w], B = [x + bz * w, y, z - bx * w], C = [x + bx * lean * .35 + bz * w * .7, y + h * .62, z + bz * lean * .35 - bx * w * .7], T = [x + bx * lean, y + h, z + bz * lean], at = k.more.length
     for (const [p, c0, s] of [[A, c, 0], [B, c, 0], [C, tip, h * .2], [A, c, 0], [C, tip, h * .2], [T, tip, h * .55]]) { k.pos.push(...p); k.nor.push(0, .8, -.6); k.col.push(...c0); k.more.push(0, s) } return T }

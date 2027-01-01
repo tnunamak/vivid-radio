@@ -1,6 +1,7 @@
 // The long dark hill of the orrery: path, three lamps, somebody small with a lantern, and the observatory whose copper dome slides apart.
 import {share} from "./night-join.js"
 import {AIR} from "./night-orrery-kit.js"
+import {HER} from "./night-her.js"
 import {Numbers, normals} from "./night-pieces.js"
 export const DOOR = {x: -19, z: -122}
 export const pathX = z => { const k = Math.max(0, (z - DOOR.z) / 122); return DOOR.x + 1.2 + 27 * (1 - Math.exp(-k * 3.1)) + 1.7 * Math.sin(k * 11) * Math.min(1, k * 4) }
@@ -17,26 +18,27 @@ function* join(THREE, parts) {
   const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(yield* p.array(), 3)); g.setAttribute("normal", new THREE.BufferAttribute(yield* n.array(), 3)); g.setAttribute("aKind", new THREE.BufferAttribute(yield* k.array(), 1)); yield "parts"; return g
 }
 export function* createHill({THREE, scene, u, detail}) {
-  const made = [], lights = Array.from({length: 5}, () => new THREE.Vector4()), hu = {...u, uLights: {value: lights}, uGap: {value: 0}, uBlink: {value: 1}}
-  const mesh = (g, vertexShader, fragmentShader, parent = scene, more = {}) => { const m = new THREE.ShaderMaterial({uniforms: hu, vertexShader, fragmentShader, ...more}), x = new THREE.Mesh(g, m); x.frustumCulled = false; x.renderOrder = -3; parent.add(x); made.push(g, m); return x }
+  const made = [], lights = Array.from({length: 5}, () => new THREE.Vector4()), hu = {...u, uLights: {value: lights}, uGap: {value: 0}, uShellGap: {value: .65}, uBlink: {value: 1}}
+  const mesh = (g, vertexShader, fragmentShader, parent = scene, more = {}) => { const m = new THREE.ShaderMaterial({uniforms: hu, vertexShader, fragmentShader, transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, ...more}), x = new THREE.Mesh(g, m); x.frustumCulled = false; x.renderOrder = -3; parent.add(x); made.push(g, m); return x }
   // --- the ground ---
   const ground = new THREE.PlaneGeometry(700, 330, Math.round(90 * detail), Math.round(100 * detail)); ground.rotateX(-Math.PI / 2); ground.translate(0, 0, -150)
   { const p = ground.attributes.position; yield "hill"; for (let i = 0; i < p.count; i++) { p.setY(i, hillY(p.getX(i), p.getZ(i))); if (i % 2500 === 2499) yield "hill" } yield* normals(THREE, ground) }
-  mesh(ground, PLAIN, AIR + `
+  mesh(ground, PLAIN, AIR + HER + `
 varying vec3 vP,vN,vO; uniform vec4 uLights[5]; uniform float uLow;
 float pathX(float z){float k=max(0.,(z-(${DOOR.z.toFixed(1)}))/122.);return ${(DOOR.x + 1.2).toFixed(1)}+27.*(1.-exp(-k*3.1))+1.7*sin(k*11.)*min(1.,k*4.);}
-void main(){vec3 V=normalize(cameraPosition-vP),N=normalize(vN);float far=length(cameraPosition-vP),px=fwidth(vP.x)+fwidth(vP.z)*.3;
+void main(){vec3 P=nat(vP),V=normalize(nat(cameraPosition)-P),N=normalize(vN);float far=length(nat(cameraPosition)-P),px=fwidth(P.x)+fwidth(P.z)*.3;
  // grass that the night wind lays over in long slow waves
- float wind=noise(vec2(vP.x*.050+uT*.10,vP.z*.085-uT*.17)),blades=noise(vec2(vP.x*1.7,vP.z*.55))*(1.-smoothstep(.4,1.5,px)),graze=pow(max(1.-max(dot(N,V),0.),0.),2.5);
+ float wind=noise(vec2(P.x*.050+uT*.10,P.z*.085-uT*.17)),blades=noise(vec2(P.x*1.7,P.z*.55))*(1.-smoothstep(.4,1.5,px)),graze=pow(max(1.-max(dot(N,V),0.),0.),2.5);
  vec3 c=vec3(.0042,.0090,.0270)*(.62+.45*wind+.40*(blades-.3))+vec3(.012,.026,.066)*graze*(.45+.75*wind);
- float off=abs(vP.x-pathX(vP.z)),wide=.75+.35*noise(vP.xz*.7),path=(1.-smoothstep(wide*.6,wide+px,off))*smoothstep(-122.,-119.,vP.z);
- c=mix(c,vec3(.020,.030,.060)*(.8+.4*noise(vP.xz*2.3)),path*.8);
+ float off=abs(P.x-pathX(P.z)),wide=.75+.35*noise(P.xz*.7),path=(1.-smoothstep(wide*.6,wide+px,off))*smoothstep(-122.,-119.,P.z);
+ c=mix(c,vec3(.020,.030,.060)*(.8+.4*noise(P.xz*2.3)),path*.8);
  vec3 tint=mix(vec3(.34,.33,.27),vec3(.52,.44,.36),path)*(.55+.75*blades);
- for(int i=0;i<5;i++){vec3 l=uLights[i].xyz-vP;float d=dot(l,l);c+=tint*vec3(1.,.50,.165)*uLights[i].w*(.25+.75*max(dot(N,l)/sqrt(d),0.))/(1.6+d)*(1.-smoothstep(200.,900.,d));}
+ for(int i=0;i<5;i++){vec3 l=uLights[i].xyz-P;float d=dot(l,l);c+=tint*vec3(1.,.50,.165)*uLights[i].w*(.25+.75*max(dot(N,l)/sqrt(d),0.))/(1.6+d)*(1.-smoothstep(200.,900.,d));}
  // the open dome warms the brow of the hill about it
- vec3 l=uLamp-vP;float d=dot(l,l);c+=vec3(.95,.46,.15)*uOpen*(.045+.05*wind)*exp(-d/900.)*1.6;c+=vec3(.50,.24,.09)*uOpen*graze*.07*exp(-d/5200.);
+ vec3 l=uLamp-P;float d=dot(l,l);c+=vec3(.95,.46,.15)*uOpen*(.045+.05*wind)*exp(-d/900.)*1.6;c+=vec3(.50,.24,.09)*uOpen*graze*.07*exp(-d/5200.);
  c=mix(c,air(vec3(-V.x,.02,-V.z)),smoothstep(70.,420.,far)*.62);
- gl_FragColor=vec4(c,1.);}`)
+ c+=her(vP,N)*vec3(.55,.48,.42);
+ float disc=1.-smoothstep(23.,24.5,length(vP.xz-vec2(0.,-18.))),a=uPlace*mix(disc,1.,uPlace*uPlace)*mix(smoothstep(-.4,1.2,cameraPosition.y-vP.y),1.,uPlace); if(a<.004)discard; gl_FragColor=vec4(c*a,a);}`)
   yield "hill" // --- the observatory ---
   const at = new THREE.Group(); at.position.set(DOOR.x - 1.5, hillY(DOOR.x, -130) + .5, -130); at.rotation.y = .30; scene.add(at)
   const cyl = (a, b, h, y, s = 48) => new THREE.CylinderGeometry(a, b, h, s, 1).translate(0, y, 0), box = (x, y, z, w, h, d) => new THREE.BoxGeometry(w, h, d).translate(x, y, z), parts = [[cyl(5.3, 5.5, 5.4, 2.7), 0], [cyl(6.1, 6.3, .7, .35), 0], [cyl(5.75, 5.45, .35, 5.2), 2], [cyl(5.9, 5.9, .30, 5.55), 1]]
@@ -45,54 +47,59 @@ void main(){vec3 V=normalize(cameraPosition-vP),N=normalize(vN);float far=length
   for (let i = 0; i < 5; i++) parts.push([box(0, 1.15 - i * .28, 6.0 + i * .55, 2.5 + i * .30, .28, .75), 0])
   parts.push([box(-.95, 2.6, 5.62, .28, 3, .5), 0], [box(.95, 2.6, 5.62, .28, 3, .5), 0], [new THREE.TorusGeometry(.95, .17, 6, 16, Math.PI).translate(0, 4.1, 5.66), 0])
   const doorShape = new THREE.Shape(); doorShape.moveTo(-.82, 1.25); doorShape.lineTo(.82, 1.25); doorShape.lineTo(.82, 4.1); doorShape.absarc(0, 4.1, .82, 0, Math.PI, false); parts.push([new THREE.ShapeGeometry(doorShape, 10).translate(0, 0, 5.72), 3])
-  const WALL = AIR + `varying vec3 vP,vN,vO; varying float vKind; uniform vec4 uLights[5]; uniform float uGap,uBlink;
-void main(){vec3 N=normalize(vN),V=normalize(cameraPosition-vP);float up=N.y*.5+.5;
- if(vKind>2.5){float y=(vO.y-1.25)/3.6;gl_FragColor=vec4(vec3(3.1,1.50,.46)*(.55+.75*exp(-sq((y-.62)/.32))+.10*sin(vO.x*3.+1.))*uBlink,1.);return;}
+  const WALL = AIR + HER + `varying vec3 vP,vN,vO; varying float vKind; uniform vec4 uLights[5]; uniform float uGap,uBlink;
+void main(){vec3 P=nat(vP),N=normalize(vN),V=normalize(nat(cameraPosition)-P);float up=N.y*.5+.5;
+ if(vKind>2.5){float y=(vO.y-1.25)/3.6,a=mix(.8,1.,uPlace);gl_FragColor=vec4(vec3(3.1,1.50,.46)*(.55+.75*exp(-sq((y-.62)/.32))+.10*sin(vO.x*3.+1.))*uBlink*a,a);return;}
  float a=atan(vO.x,vO.z)*5.4,row=floor(vO.y/.52),course=abs(fract(vO.y/.52)-.5),joint=abs(fract(a/1.3+mod(row,2.)*.5)-.5);
  float stone=.72+.5*hash(vec2(row,floor(a/1.3+mod(row,2.)*.5)));stone*=1.-.35*smoothstep(.43,.49,max(course,joint));
  vec3 base=vKind<.5?vec3(.40,.40,.42)*stone:vKind<1.5?vec3(.22,.20,.19):vec3(.34,.32,.33);
  vec3 c=base*(vec3(.018,.036,.092)*(.35+.9*up)+vec3(.012,.028,.075)*sq(1.-max(dot(N,V),0.))*2.);
- for(int i=0;i<5;i++){vec3 l=uLights[i].xyz-vP;float d=dot(l,l);c+=base*vec3(1.,.50,.165)*uLights[i].w*max(dot(N,l)/sqrt(d)+.15,0.)/(1.6+d)*.8;}
- vec3 l=uLamp-vP;float d=dot(l,l);c+=base*vec3(1.,.50,.17)*uOpen*(max(dot(N,l)/sqrt(d),0.)+.12)*9./(6.+d)*step(5.3,vO.y);
- gl_FragColor=vec4(c,1.);}`
+ for(int i=0;i<5;i++){vec3 l=uLights[i].xyz-P;float d=dot(l,l);c+=base*vec3(1.,.50,.165)*uLights[i].w*max(dot(N,l)/sqrt(d)+.15,0.)/(1.6+d)*.8;}
+ vec3 l=uLamp-P;float d=dot(l,l);c+=base*vec3(1.,.50,.17)*uOpen*(max(dot(N,l)/sqrt(d),0.)+.12)*9./(6.+d)*step(5.3,vO.y);c+=her(vP,N)*base;
+ if(uPlace<.004)discard; gl_FragColor=vec4(c*uPlace,uPlace);}`
   const house = mesh(yield* join(THREE, parts), KINDS, WALL, at)
   // --- the dome: two halves with a deep cut edge, one mesh; the shader slides them apart ---
   yield "observatory"; const halves = []
   for (const s of [-1, 1]) { const g = new THREE.SphereGeometry(5.55, 40, 22, 0, Math.PI, 0, Math.PI / 2).rotateY(s > 0 ? Math.PI / 2 : -Math.PI / 2); halves.push([g, s]); halves.push([new THREE.TorusGeometry(5.5, .24, 8, 40, Math.PI).rotateY(Math.PI / 2).translate(s * .2, 0, 0), s * 2]) }
-  const dome = mesh(yield* join(THREE, halves), `attribute float aKind; uniform float uGap; varying vec3 vP,vN,vO; varying float vKind;
-void main(){vO=position;vKind=aKind;vec3 p=position;p.x+=sign(aKind)*uGap;vec4 w=modelMatrix*vec4(p,1.);vP=w.xyz;vN=mat3(modelMatrix)*normal;gl_Position=projectionMatrix*viewMatrix*w;}`, AIR + `varying vec3 vP,vN,vO; varying float vKind; uniform float uGap,uBlink;
-void main(){vec3 N=normalize(vN),V=normalize(cameraPosition-vP);bool in_=dot(N,V)<0.;if(in_)N=-N;float a=atan(vO.z,abs(vO.x)),rib=abs(fract(a*24./6.2831853+.25)-.5)*2.,seam=smoothstep(.80,.97,rib),h=vO.y/5.55;
+  const dome = mesh(yield* join(THREE, halves), `attribute float aKind; uniform float uGap,uShellGap; varying vec3 vP,vN,vO; varying float vKind;
+void main(){vO=position;vKind=aKind;vec3 p=position;p.x+=sign(aKind)*(abs(aKind)>2.5?uShellGap:uGap);vec4 w=modelMatrix*vec4(p,1.);vP=w.xyz;vN=mat3(modelMatrix)*normal;gl_Position=projectionMatrix*viewMatrix*w;}`, AIR + HER + `varying vec3 vP,vN,vO; varying float vKind; uniform float uGap,uBlink;
+void main(){vec3 P=nat(vP),N=normalize(vN),V=normalize(nat(cameraPosition)-P);bool in_=dot(N,V)<0.;if(in_)N=-N;float a=atan(vO.z,abs(vO.x)),rib=abs(fract(a*24./6.2831853+.25)-.5)*2.,seam=smoothstep(.80,.97,rib),h=vO.y/5.55;
  float old=noise(vec2(a*9.,vO.y*.7))*.6+noise(vec2(a*31.,vO.y*.35))*.4;vec3 copper=mix(vec3(.46,.22,.12),vec3(.20,.34,.34),smoothstep(.35,.7,old));
  N=normalize(N+vec3(-sin(a)*sign(vO.x),0.,cos(a))*seam*(fract(a*3.8197+.25)>.5?.5:-.5));
- vec3 r=reflect(-V,N),l=uLamp-vP;float d2=dot(l,l),q=dot(N,l)/sqrt(d2);
+ vec3 r=reflect(-V,N),l=uLamp-P;float d2=dot(l,l),q=dot(N,l)/sqrt(d2);
  vec3 c=copper*(vec3(.030,.055,.135)*(.25+.75*max(N.y,0.))+vec3(.05,.095,.22)*pow(max(1.-max(dot(N,V),0.),0.),3.)*1.4+vec3(.03,.055,.13)*smoothstep(.2,.9,r.y));
  c*=1.-.45*seam*(1.-smoothstep(.0,.3,fwidth(a*3.8)));
- float warm=min(1.,uOpen+uGap*.12);
+ float warm=min(1.,max(uOpen+uGap*.12,abs(vKind)>2.5||vKind<.5?1.-uOwn:0.));
  if(in_)c=vec3(.95,.44,.14)*(.30+.9*max(q,0.))*warm*1.15*(.7+.3*rib)*mix(1.,.45,h);
  else c+=copper*vec3(1.,.5,.2)*uOpen*.10*sq(1.-max(dot(N,V),0.));
  if(abs(vKind)>1.5){c=vec3(.10,.07,.05)*(vec3(.05,.09,.2)+.02)+vec3(1.,.56,.20)*warm*(.16+1.5*max(-sign(vO.x)*normalize(vN).x,0.))*uBlink;}
- gl_FragColor=vec4(c,1.);}`, at, {side: THREE.DoubleSide}); dome.position.y = 5.7
+ c+=her(vP,N)*copper; float a=abs(vKind)>2.5||vKind<.5?1.-uOwn:abs(vKind)>1.5?mix(.8,1.,uPlace):uPlace; if(a<.004)discard; gl_FragColor=vec4(c*a,a);}`, at, {side: THREE.DoubleSide}); dome.position.y = 5.7
+  // the same dome as large as a hill, round the whole place: its slit is the gate, and it slides apart and is gone as she comes in. Kinds 3 and 4, and 0 for the disc that closes it below
+  const shellParts = []
+  for (const s of [-1, 1]) { shellParts.push([new THREE.SphereGeometry(5.55, 56, 28, 0, Math.PI, 0, Math.PI / 2).rotateY(s > 0 ? Math.PI / 2 : -Math.PI / 2), s * 3]); shellParts.push([new THREE.TorusGeometry(5.5, .24, 8, 48, Math.PI).rotateY(Math.PI / 2).translate(s * .2, 0, 0), s * 4]) }
+  shellParts.push([new THREE.CircleGeometry(5.55, 56).rotateX(Math.PI / 2), 0])
+  yield "shell"; const shell = new THREE.Mesh(yield* join(THREE, shellParts), dome.material); shell.frustumCulled = false; shell.renderOrder = 4; shell.position.set(0, -2.857, -51.429); shell.scale.setScalar(12.355); scene.add(shell); made.push(shell.geometry)
   // --- the telescope in the gap, and the lamp behind it ---
   const scope = mesh(yield* join(THREE, [[new THREE.CylinderGeometry(.62, .62, 5.2, 20).translate(0, 1.5, 0), 0], [new THREE.CylinderGeometry(.80, .80, .6, 20).translate(0, 4.2, 0), 1], [new THREE.CylinderGeometry(.74, .74, .22, 20).translate(0, 1.2, 0), 1], [new THREE.CylinderGeometry(.36, .40, 1.3, 14).translate(0, -1.6, 0), 1]]), KINDS, AIR + `varying vec3 vP,vN,vO; varying float vKind;
-void main(){vec3 N=normalize(vN),V=normalize(cameraPosition-vP),r=reflect(-V,N);float rim=sq(1.-max(dot(N,V),0.));vec3 c=vec3(.05,.03,.015)*(vKind>.5?2.:1.)*(.15+uOpen)+vec3(1.,.55,.2)*uOpen*(rim*1.5+.25*(1.-smoothstep(-.8,.1,N.y))+.5*pow(max(-r.y,0.),6.));gl_FragColor=vec4(c,1.);}`, at); scope.position.y = 6.0
+void main(){vec3 N=normalize(vN),V=normalize(cameraPosition-vP),r=reflect(-V,N);float rim=sq(1.-max(dot(N,V),0.));vec3 c=vec3(.05,.03,.015)*(vKind>.5?2.:1.)*(.15+uOpen)+vec3(1.,.55,.2)*uOpen*(rim*1.5+.25*(1.-smoothstep(-.8,.1,N.y))+.5*pow(max(-r.y,0.),6.));if(uPlace<.004)discard; gl_FragColor=vec4(c*uPlace,uPlace);}`, at); scope.position.y = 6.0
   const lampAt = new THREE.Vector3(0, 7.2, -.6).applyAxisAngle(new THREE.Vector3(0, 1, 0), at.rotation.y).add(at.position)
   // --- three lamps on posts, and the walker; the glows of all small lights are one set of points ---
   const posts = [], zs = [-98, -68, -39], glow = new Float32Array(15)
   zs.forEach((z, i) => { const x = pathX(z) + 1.7, y = hillY(x, z); lights[i].set(x, y + 2.75, z, 2.9); posts.push([new THREE.CylinderGeometry(.055, .10, 2.6, 7).translate(x, y + 1.3, z), 0], [new THREE.ConeGeometry(.34, .26, 8).translate(x, y + 3.12, z), 0], [new THREE.SphereGeometry(.19, 10, 8).translate(x, y + 2.8, z), 1]) })
   lights[3].set(DOOR.x - .6 + Math.sin(.3) * 1.5, at.position.y + 2.6, -122.6, 7)
-  yield "lamps"; const LIT = AIR + `varying vec3 vP,vN,vO; varying float vKind; uniform float uBlink; uniform vec4 uLights[5];
-void main(){if(vKind>.5){gl_FragColor=vec4(vec3(4.4,2.3,.72)*uBlink,1.);return;}vec3 N=normalize(vN),V=normalize(cameraPosition-vP);vec3 c=vec3(.004,.007,.018)+vec3(.012,.022,.05)*sq(1.-max(dot(N,V),0.));
- for(int i=0;i<5;i++){vec3 l=uLights[i].xyz-vP;float d=dot(l,l);c+=vec3(.16,.07,.025)*uLights[i].w*max(dot(N,l)/sqrt(d),0.)/(.5+d);}gl_FragColor=vec4(c,1.);}`
+  yield "lamps"; const LIT = AIR + HER + `varying vec3 vP,vN,vO; varying float vKind; uniform float uBlink; uniform vec4 uLights[5];
+void main(){if(vKind>.5){float a=mix(.8,1.,uPlace);gl_FragColor=vec4(vec3(4.4,2.3,.72)*uBlink*a,a);return;}vec3 P=nat(vP),N=normalize(vN),V=normalize(nat(cameraPosition)-P);vec3 c=vec3(.004,.007,.018)+vec3(.012,.022,.05)*sq(1.-max(dot(N,V),0.));
+ for(int i=0;i<5;i++){vec3 l=uLights[i].xyz-P;float d=dot(l,l);c+=vec3(.16,.07,.025)*uLights[i].w*max(dot(N,l)/sqrt(d),0.)/(.5+d);}c+=her(vP,N)*vec3(.3,.28,.26);if(uPlace<.004)discard;gl_FragColor=vec4(c*uPlace,uPlace);}`
   const poles = mesh(yield* join(THREE, posts), KINDS, LIT)
   const cloak = new THREE.LatheGeometry([[.01, 1.34], [.13, 1.32], [.20, 1.18], [.27, .8], [.40, .12], [.36, .08]].reverse().map(([x, y]) => new THREE.Vector2(x, y)), 14)
   const walker = mesh(yield* join(THREE, [[cloak, 0], [new THREE.SphereGeometry(.155, 12, 10).translate(0, 1.50, .03), 0], [new THREE.ConeGeometry(.19, .30, 12).translate(0, 1.68, 0), 0], [new THREE.CylinderGeometry(.03, .03, .5, 6).rotateX(1.3).translate(.24, 1.08, .24), 0], [new THREE.SphereGeometry(.085, 8, 8).translate(.24, .82, .48), 1]]), KINDS, LIT); walker.scale.setScalar(1.18)
   yield "small things"; share([house, scope, poles, walker].map(x => x.material)); yield "small things" // one shader for these, for most phones stop for every one
   const points = new THREE.BufferGeometry(); points.setAttribute("position", new THREE.BufferAttribute(glow, 3)); points.setAttribute("aSize", new THREE.Float32BufferAttribute([5.0, 5.0, 5.0, 6.5, 2.2], 1))
-  const halo = new THREE.Points(points, new THREE.ShaderMaterial({uniforms: hu, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexShader: `attribute float aSize; uniform float uTall; void main(){vec4 v=modelViewMatrix*vec4(position,1.);gl_PointSize=clamp(aSize*uTall*projectionMatrix[1][1]/-v.z*.5,4.,uTall*.3);v.z+=.8;gl_Position=projectionMatrix*v;}`,
-    fragmentShader: `uniform float uBlink; void main(){float r=length(gl_PointCoord-.5)*2.;float a=max(0.,1.-r);gl_FragColor=vec4(vec3(1.,.47,.14)*(a*a*a*.34+a*a*.05)*uBlink,1.);}`})); halo.frustumCulled = false; halo.renderOrder = 7; scene.add(halo); made.push(points, halo.material)
+  const halo = new THREE.Points(points, new THREE.ShaderMaterial({uniforms: hu, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexShader: `attribute float aSize; uniform float uTall; void main(){vec4 v=modelViewMatrix*vec4(position,1.);gl_PointSize=clamp(aSize*.35*uTall*projectionMatrix[1][1]/-v.z*.5,4.,uTall*.3);v.z+=.28;gl_Position=projectionMatrix*v;}`,
+    fragmentShader: `uniform float uBlink,uPlace; void main(){float r=length(gl_PointCoord-.5)*2.;float a=max(0.,1.-r);gl_FragColor=vec4(vec3(1.,.47,.14)*(a*a*a*.34+a*a*.05)*uBlink*mix(.45,1.,uPlace),1.);}`})); halo.frustumCulled = false; halo.renderOrder = 7; scene.add(halo); made.push(points, halo.material)
   for (let i = 0; i < 4; i++) { glow[i * 3] = lights[i].x; glow[i * 3 + 1] = lights[i].y; glow[i * 3 + 2] = lights[i].z }
   let stepping = 0
-  return {lampAt,
+  return {lampAt, shell, hu, halo,
     step({t, dt, gap, tip, turn, way, pace}) { // way 0..1 up the path to the door
       hu.uGap.value = gap; hu.uBlink.value = .96 + .025 * Math.sin(t * 5.3) * Math.sin(t * 2.1) + .015 * Math.sin(t * 9.7)
       scope.rotation.set(-.25, 0, -.50 + tip); dome.rotation.y = turn

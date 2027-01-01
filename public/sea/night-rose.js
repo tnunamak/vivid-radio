@@ -1,5 +1,7 @@
 // Somebody in a long apron sweeps the worn floor of a dark nave, and pale petals of colour lie on the stone. Then the sun rises: they are the light of a rose window
 // as large as the sky, and the window is no wall: its petals of thick glass come loose and open towards us.
+// As a place in the sea it stands as a nave seen from outside: a stone front with a black rose window over its door, lancets along its sides and a slate roof, drawn in the pillars' program.
+// She comes in by the door under the black window, the eye goes up the nave and looks at the lit window as it always has, and while it stays the eye backs out of the door to the whole front.
 import {BEAD, BUD, DISC, DROP, TEAR, panes, rim, shape, slabs, uneven, wheel} from "./night-rose-glass.js"
 import * as G from "./night-rose-shaders.js"
 import {createHer} from "./night-her.js"
@@ -9,7 +11,7 @@ const R = 17, MID = [0, 26, 0], FALL = [.14, -1, 1.4] /* to the right: in the fi
 
 export function* create({THREE, renderer, random, width, height, kept = []}) {
   const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(46, width / Math.max(1, height), .5, 400), owned = []
-  const u = Object.fromEntries(Object.entries({uPanes: null, uWheel: null, uSlabs: null, uHaze: 0, uLean: new THREE.Vector2(), uUneven: null, uTime: 0, uLit: 0, uMoon: 1, uEye: V3(), uSun: V3(0, 20, -60), uOpens: new THREE.Vector4(), uTurn: 0, uR: R, uMid: V3(...MID), uFall: V3(...FALL), uWho: V3(), uPatch: 1, uRun: 0, uWide: .22, uBeam: 0, uTall: height, uDust: 0, uGlare: 0, uSweep: 0, uUp: 0, uStride: 0, uTint: V3()}).map(([k, value]) => [k, {value}]))
+  const u = Object.fromEntries(Object.entries({uPanes: null, uWheel: null, uSlabs: null, uHaze: 0, uLean: new THREE.Vector2(), uUneven: null, uTime: 0, uLit: 0, uMoon: 1, uEye: V3(), uSun: V3(0, 20, -60), uOpens: new THREE.Vector4(), uTurn: 0, uR: R, uMid: V3(...MID), uFall: V3(...FALL), uWho: V3(), uPatch: 1, uRun: 0, uWide: .22, uBeam: 0, uTall: height, uDust: 0, uGlare: 0, uSweep: 0, uUp: 0, uStride: 0, uTint: V3(), uIn: 1, uOpen: 1}).map(([k, value]) => [k, {value}]))
   // She swims low over the stone beside the sweeper, and after the great moment in the light of the heart, where her shadow lies in the gold
   const her = createHer(THREE, {by: V3(2, 1.1, 46)}); Object.assign(u, her.u)
   const keep = x => { owned.push(x); kept.push(x); return x }
@@ -28,7 +30,16 @@ export function* create({THREE, renderer, random, width, height, kept = []}) {
   for (const odd of [0, 1]) for (let i = odd; i < 12; i += 2) rows.drop.push([i * SIXTH, 1, chance(i), 1 + .06 * odd, DROP.foot, .9, .17 + .05 * odd, .0])
   const all = [[3, rows.small, 2.9], [3, rows.disc], [2, rows.tear], [1, rows.drop], [0, rows.heart]]
   const pane = kind => { const at = [], ix = [], n = 40, edge = rim(kind, n); edge.forEach(([x, y]) => at.push(x, y, 2, x, y, 3)); for (let i = 0; i < n; i++) { const p = i * 2, q = (i + 1) % n * 2; ix.push(p, q, p + 1, q, q + 1, p + 1) } const o = at.length / 3; for (let y = 0; y <= 8; y++) for (let x = 0; x <= 2; x++) at.push(x - 1, y / 4 - 1, 0); for (let y = 0; y < 8; y++) for (let x = 0; x < 2; x++) { const p = o + y * 3 + x; ix.push(p, p + 1, p + 3, p + 1, p + 4, p + 3) } const g = keep(new THREE.BufferGeometry()); g.setAttribute("position", new THREE.Float32BufferAttribute(at, 3)); g.setIndex(ix); return g }
-  add(quad, G.FLOOR_VERT, G.FLOOR_FRAG, 0); add(many(quad, all.flatMap(k => k[1]), ["a", "b"]), G.PATCH_VERT, G.PATCH_FRAG, 1, "stone"); add(quad, G.WALL_VERT, G.WALL_FRAG, 2); const tube = keep(new THREE.CylinderGeometry(1, 1, 1, 24, 6, true)); tube.translate(0, .5, 0); add(many(tube, Array.from({length: 10}, (_, i) => [i % 2 ? 25 : -25, 5 + 11 * (i >> 1), 0, 0]), ["a"]), G.PILLAR_VERT, G.PILLAR_FRAG, 2.5); yield "rooms"
+  add(quad, G.FLOOR_VERT, G.FLOOR_FRAG, 0); add(many(quad, all.flatMap(k => k[1]), ["a", "b"]), G.PATCH_VERT, G.PATCH_FRAG, 1, "stone"); add(quad, G.WALL_VERT, G.WALL_FRAG, 2); const tube = keep(new THREE.CylinderGeometry(1, 1, 1, 24, 6, true)); tube.translate(0, .5, 0)
+  const pillars = add(many(tube, [...Array.from({length: 10}, (_, i) => [i % 2 ? 25 : -25, 5 + 11 * (i >> 1), 0, 0]), [-24, 74, 46, 0], [24, 74, 46, 0], ...[5, 16, 27, 38, 49, 60, 71].flatMap(z => [[-28, z, 34, 0], [28, z, 34, 0]])], ["a"]), G.PILLAR_VERT, G.PILLAR_FRAG, 2.5); yield "rooms"
+  // the outside: front and back, sides, roof and a floor under it all, one mesh in the pillars' program (a.w 1: its places are already metres)
+  const shellAt = [], panel = (a, b, c, d) => shellAt.push(...a, ...b, ...c, ...a, ...c, ...d)
+  panel([-28, -2, 74], [28, -2, 74], [28, 46, 74], [-28, 46, 74]); panel([28, -2, -6], [-28, -2, -6], [-28, 46, -6], [28, 46, -6])
+  panel([-28, -2, -6], [-28, -2, 74], [-28, 34, 74], [-28, 34, -6]); panel([28, -2, 74], [28, -2, -6], [28, 34, -6], [28, 34, 74])
+  panel([-28, 34, -6], [-28, 34, 74], [0, 46, 74], [0, 46, -6]); panel([28, 34, 74], [28, 34, -6], [0, 46, -6], [0, 46, 74])
+  panel([-28, -2, 74], [28, -2, 74], [28, -2, -6], [-28, -2, -6])
+  const shellGeo = keep(new THREE.BufferGeometry()); shellGeo.setAttribute("position", new THREE.Float32BufferAttribute(shellAt, 3))
+  const shell = add(many(shellGeo, [[0, 0, 0, 1]], ["a"]), G.PILLAR_VERT, G.PILLAR_FRAG, 2.6); shell.material.dispose(); shell.material = pillars.material; yield "front"
   const glass = []; for (const [kind, list, order = 3 + kind] of all) { const m = add(many(pane(kind), list, ["a", "b"]), G.PANE_VERT, G.PANE_FRAG, order, "over"); if (glass[0]) { m.material.dispose(); m.material = glass[0].material } glass.push(m); yield "panes" }
   const shafts = [...rows.tear.map((r, i) => [...r.slice(0, 3), 1, ...r.slice(4)]), [0, 0, rows.heart[0][2], 1.9, ...rows.heart[0].slice(4)]]
   add(quad, G.WHO_VERT, G.WHO_FRAG, 8, "over"); const beams = add(many(quad, shafts, ["a", "b"]), G.BEAM_VERT, G.BEAM_FRAG, 7, "light")
@@ -38,12 +49,18 @@ export function* create({THREE, renderer, random, width, height, kept = []}) {
   const BLUE = [.02, .12, .62], RUBY = [.75, .03, .04], GOLD = [.9, .5, .16], tint = [0, 0, 0]
   const lightAt = (x, z) => { const y = z / FALL[2], px = (x - FALL[0] * y - MID[0]) / R, py = (y - MID[1]) / R, r = Math.hypot(px, py), g = Math.atan2(px, py) - u.uTurn.value, n = Math.round(g / SIXTH), f = g - n * SIXTH, X = Math.sin(f) * r, Y = Math.cos(f) * r; tint[0] = tint[1] = tint[2] = 0
     for (const [k, c] of [[0, GOLD], [1, RUBY], [2, BLUE]]) { const s = 1 - ease(-.02, .03, shape[k](X, Y)); for (let j = 0; j < 3; j++) tint[j] += c[j] * s } return tint }
-  let since = -1, home = 0, was = 0, low = 0, level = 0, swell = 0, sweep = 0, walk = 0, turn = 0, run = 0, build = 0, pitch = 0, yaw = 0, fov = 46
+  let since = -1, home = 0, was = 0, low = 0, level = 0, swell = 0, sweep = 0, walk = 0, turn = 0, run = 0, build = 0, pitch = 0, yaw = 0, fov = 46, placeMode = false, enteredAt = null, retreat = 0, lastAge = 0
   const p = V3(), lens = () => { eye.fov = fov; eye.updateProjectionMatrix(); eye.updateMatrixWorld() }
-  return {scene, eye,
-    step({dt, age, music: m, her: h}) {
+  // As a place in the sea: scale 1, no turn. The door is 6 m wide and 7 m high in the front at z 74, under the black window; the lit window is at the far end, as it always was
+  const site = {gate: [0, 3.5, 74], box: [-30, -2, -6, 30, 47, 76], stay: false,
+    see(e, own, open, she) {
+      if (she !== undefined) { placeMode = true; if (enteredAt === null && own > 0 && own < 1 && open > .99) enteredAt = lastAge }
+      u.uIn.value = own; u.uOpen.value = open; u.uEye.value.copy(e.position)
+      if (she) { const c = u.uHerAt.value; c.set(mix(she.x, her.at.x, own), mix(she.y, her.at.y, own), mix(she.z, her.at.z, own), mix(1.15, her.radius, own)); u.uHerLight.value.w = 1 / (c.w * her.reach) ** 2 } }}
+  return {scene, eye, place: site,
+    step({dt, age, music: m, her: h}) { lastAge = age
       if (m.release > .05 && was <= .05 && since < 0) { since = 0; home = 0 } was = m.release
-      if (since >= 0) { since += dt; if (since > 4) { const back = 1 - ease(.02, .94, m.after); home += Math.max(0, Math.min(back - home, dt / 7.5)); if (home > .995 && m.after < .01) since = -1 } }
+      if (since >= 0) { since += dt; const after = site.stay ? 1 : m.after; if (since > 4) { const back = 1 - ease(.02, .94, after); home += Math.max(0, Math.min(back - home, dt / 7.5)); if (home > .995 && after < .01) since = -1 } }
       const on = since >= 0, stay = on ? 1 - soft(0, 1, home) : 0, aspect = width / Math.max(1, height), gather = on ? 1 - ease(0, 1, since) : soft(0, 1, m.gather)
       const k = on ? soft(-.1, 2.9, since) * stay : 0, tilt = on ? soft(.55, 3.0, since) * stay : 0, lit = on ? ease(.5, 2.5, since) * stay : 0, late = on ? ease(3, 16, since) * stay : 0
       build += ((on ? 0 : sat(m.build)) - build) * Math.min(1, dt * 1.5)
@@ -59,7 +76,15 @@ export function* create({THREE, renderer, random, width, height, kept = []}) {
       u.uTime.value = age; u.uLit.value = lit * (1 + .08 * swell); u.uMoon.value = mix(1, .5, lit); u.uPatch.value = mix(5 + 5 * warm, 17, lit); u.uBeam.value = mix(.085 + .085 * warm, .36 + .10 * swell, lit); u.uDust.value = mix(.10 + .2 * warm, .8, lit); u.uSun.value.set(mix(-5, 0, lit), mix(4, 27, on ? soft(.4, 3.4, since) * stay : 0), 0)
       const a = mix(0, -.5, k) - mix(1.6, 21, broad) * swing + .8 * late * Math.sin(age * .13), camera = [HEARTS[0] + .55 * (wx - HEARTS[0]) - .9, HEARTS[1] + 5.4 + 14 - 1.2 * build]
       fov = mix(40, 57.5, k); p.set(mix(camera[0], a, k), mix(8.1 - .5 * build, 12 - 3.2 * swing, k) + 7 * 4 * k * (1 - k) * (home > 0 ? .3 : 1), mix(camera[1], 66 - 2 * late - 4 * broad * swing, k)); pitch = mix(-.525, -.035 + .03 * swing, tilt); yaw = mix(0, Math.atan2(a, p.z) * mix(1.25, 1.1, broad), k)
-      eye.position.copy(p); eye.aspect = aspect; eye.rotation.order = "YXZ"; eye.rotation.set(pitch, yaw, 0); lens(); her.by.set(2, mix(1.1, 4, k), mix(46, 30, k)); her.reach = mix(3.2, 5, k); her.step(h, eye, dt); u.uEye.value.copy(p); u.uTall.value = height; u.uGlare.value = (on ? ease(1.5, 3, since) * stay * lit : 0) * (.8 + .35 * swell + .2 * low); sun.visible = lit > .003
+      // in by the door: the eye begins just behind the gate looking along the nave, and goes up it to where it always stood; while it stays, it backs out of the door to the whole front
+      const drift = enteredAt !== null ? soft(0, 9, age - enteredAt) : placeMode ? 0 : 1, ek = Math.max(drift, k)
+      p.set(mix(0, p.x, ek), mix(3.5, p.y, ek), mix(70, p.z, ek)); pitch = mix(0, pitch, ek); yaw = mix(0, yaw, ek); fov = mix(40, fov, ek)
+      if (site.stay && since > 16) retreat = sat(retreat + dt / 14)
+      if (retreat > 0) { const r = soft(0, 1, retreat), seg = (a, b, t) => mix(a, b, soft(0, 1, t))
+        if (retreat < .5) { const t = retreat * 2; p.set(seg(p.x, 0, t), seg(p.y, 3.5, t), seg(p.z, 70, t)) } else { const t = retreat * 2 - 1; p.set(seg(0, 0, t), seg(3.5, 13, t), seg(70, 118, t)) }
+        pitch = mix(pitch, .10, r); yaw = mix(yaw, 0, r); fov = mix(fov, 50, r) }
+      eye.position.copy(p); eye.aspect = aspect; eye.rotation.order = "YXZ"; eye.rotation.set(pitch, yaw, 0); lens(); her.by.set(2, mix(1.1, 4, k), mix(46, 30, k)); if (retreat > 0) { const r = soft(0, 1, retreat); her.by.set(mix(her.by.x, 0, r), mix(her.by.y, 6, r), mix(her.by.z, 92, r)) } her.reach = mix(3.2, 5, k); her.step(h, eye, dt)
+      const quarter = mix(1, .25, k); u.uHerLight.value.x *= quarter; u.uHerLight.value.y *= quarter; u.uHerLight.value.z *= quarter; u.uIn.value = 1; u.uOpen.value = 1; u.uEye.value.copy(p); u.uTall.value = height; u.uGlare.value = (on ? ease(1.5, 3, since) * stay * lit : 0) * (.8 + .35 * swell + .2 * low); sun.visible = lit > .003
     },
     resize(w, h) { width = w; height = h; eye.aspect = w / Math.max(1, h); lens() },
     dispose() { for (const o of new Set(owned)) o.dispose() }}

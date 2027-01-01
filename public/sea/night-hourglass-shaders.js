@@ -1,15 +1,19 @@
 // Shaders for night-hourglass.js: gold and violet only, linear light.
 // The sand falls down the line x = 0, z = 0 from TOP, the neck of the glass (night-hourglass-room.js).
-export const TOP = 352
+// As a place in the sea the whole glass stands at SCALE of its own measure, lifted so its gate is 3.5 m up: shaders still reckon in its own metres (uEye is the lens there), and only gl_Position is scaled.
+import {HER} from "./night-her.js"
+export const TOP = 352, SCALE = .04, LIFT = 57.5
+export const PLACE = `vec3 place(vec3 p){return vec3(p.x,p.y+${LIFT},p.z)*${SCALE};}`
 export const HEAD = `
 #define TOP ${TOP}.
-uniform float uTime,uFlow,uRiver,uFront,uLow,uKick,uPhase,uSlide,uSeed,uHill,uWave,uSwell,uBurst,uHush;
+uniform float uTime,uFlow,uRiver,uFront,uLow,uKick,uPhase,uSlide,uSeed,uHill,uWave,uSwell,uBurst,uHush,uOwn,uOpen;uniform vec3 uEye;
+
 const vec3 GOLD=vec3(1.,.50,.15);
 float hash(vec2 p){p=fract(p*vec2(.1031,.1030)+uSeed*.013);p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x*7.31+p.y*3.17);}
 float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+vec2(1.,1.)),f.x),f.y);}
 float fbm(vec2 p){return noise(p)*.55+noise(p*2.13+7.7)*.29+noise(p*4.5+3.1)*.16;}
 // How near a look passes the falling sand, and whether it lies before us.
-float besideFall(vec3 d){vec2 h=normalize(d.xz+vec2(1e-6));vec2 e=-cameraPosition.xz;float on=dot(e,h);return on>0.?abs(e.x*h.y-e.y*h.x):length(e);}
+float besideFall(vec3 d){vec2 h=normalize(d.xz+vec2(1e-6));vec2 e=-uEye.xz;float on=dot(e,h);return on>0.?abs(e.x*h.y-e.y*h.x):length(e);}
 vec3 evening(vec3 d){
   float h=max(d.y,0.);
   vec3 c=mix(vec3(.064,.031,.094),vec3(.0080,.0062,.027),1.-exp(-h*4.0));
@@ -18,7 +22,7 @@ vec3 evening(vec3 d){
   c+=GOLD*(.16*exp(-s*.10)+.085*exp(-s*.028))*(.10+.55*uFlow+.35*uRiver)*(.35+.65*exp(-h*2.2));
   return c;
 }
-`
+` + HER
 // The land: long dunes with a soft and a steep side, the cone of fallen sand, and the rise where the tent stands.
 const LAND = `
 const vec2 CAMP=vec2(25.,33.);
@@ -34,12 +38,12 @@ float land(vec2 p){
   return h;
 }
 `
-export const VERT = `varying vec3 vW,vN;varying vec2 vUv;void main(){vUv=uv;vec4 w=modelMatrix*vec4(position,1.);vW=w.xyz;vN=mat3(modelMatrix)*normal;gl_Position=projectionMatrix*viewMatrix*w;}`
-export const SKY_FRAG = HEAD + `varying vec3 vW;void main(){gl_FragColor=vec4(evening(normalize(vW-cameraPosition)),1.);}`
-export const GROUND_VERT = HEAD + LAND + `varying vec3 vW;void main(){vec3 p=position;p.y=land(p.xz);vW=p;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`
+export const VERT = PLACE + `varying vec3 vW,vN;varying vec2 vUv;void main(){vUv=uv;vec4 w=modelMatrix*vec4(position,1.);vW=w.xyz;vN=mat3(modelMatrix)*normal;gl_Position=projectionMatrix*viewMatrix*vec4(place(w.xyz),1.);}`
+export const SKY_FRAG = HEAD + `varying vec3 vW;void main(){gl_FragColor=vec4(evening(normalize(vW-uEye)),1.)*uOwn;}`
+export const GROUND_VERT = HEAD + PLACE + LAND + `varying vec3 vW;void main(){vec3 p=position;p.y=land(p.xz);vW=p;gl_Position=projectionMatrix*viewMatrix*vec4(place(p),1.);}`
 export const GROUND_FRAG = HEAD + LAND + `varying vec3 vW;
 void main(){
-  vec2 p=vW.xz;float r=length(p),far=length(vW-cameraPosition),e=.22+far*.0016;
+  vec2 p=vW.xz;float r=length(p),far=length(vW-uEye),e=.22+far*.0016;
   float h0=land(p);vec3 n=normalize(vec3(h0-land(p+vec2(e,0.)),e,h0-land(p+vec2(0.,e))));
   float onCone=smoothstep(-1.5,1.5,cone(p)-.8);
   // Fine ripples of wind, gone before they could shimmer.
@@ -50,7 +54,7 @@ void main(){
   float shade=1.;vec2 to=-p/max(r,.01);
   if(r<125.&&onCone<1.)for(int i=1;i<4;i++){float s=float(i*i)*3.2;if(s<r-8.)shade=min(shade,smoothstep(-.9,.5,h0+lamp.y/max(length(lamp.xz),.05)*s-land(p+to*s)+.1));}
   shade=mix(mix(shade,.6,smoothstep(95.,125.,r)),1.,onCone);float lit=max(dot(n,lamp),0.)*shade;
-  vec3 v=normalize(cameraPosition-vW);
+  vec3 v=normalize(uEye-vW);
   float reach=(1./(1.+r*r*.0008))*(.75+.25*uLow)+.10*uRiver*exp(-r*.022);reach*=.25+.75*(1.-smoothstep(70.,185.,r));
   float grain=.86+.28*noise(p*3.1)*near;
   vec3 c=vec3(.0165,.0105,.033)*(.45+.75*max(n.y-.55,0.)*2.)*grain;
@@ -65,12 +69,13 @@ void main(){
   // Waves of sand carry the light outward, each only on its crest.
   float w=pow(max(.5+.5*sin(r*.17-uWave+.5),0.),9.)*uSwell*smoothstep(8.,24.,r)*exp(-r*.020);
   c+=GOLD*w*.26;
+  c+=her(vW,n)*vec3(1.,.84,.68)*grain*.8;
   float haze=1.-exp(-max(0.,far-60.)*.0042);vec3 d=-v;d.y=.012;
   c=mix(c,evening(normalize(d))*.62,haze*.80);
-  gl_FragColor=vec4(c,1.);
+  if(uOwn<.004)discard;gl_FragColor=vec4(c,1.)*uOwn;
 }`
 // The sand itself, on one strip that always faces us. x is measured in the units of the land.
-export const FALL_VERT = `uniform float uRiver;varying vec2 vP;void main(){vec2 e=normalize(cameraPosition.xz);float low=1.-position.y/${TOP}.,w=position.x*(3.+uRiver*(3.5+13.*low*low));vP=vec2(w,position.y);gl_Position=projectionMatrix*viewMatrix*vec4(e.y*w,position.y,-e.x*w,1.);}`
+export const FALL_VERT = PLACE + `uniform float uRiver;uniform vec3 uEye;varying vec2 vP;void main(){vec2 e=normalize(uEye.xz);float low=1.-position.y/${TOP}.,w=position.x*(3.+uRiver*(3.5+13.*low*low));vP=vec2(w,position.y);gl_Position=projectionMatrix*viewMatrix*vec4(place(vec3(e.y*w,position.y,-e.x*w)),1.);}`
 export const FALL_FRAG = HEAD + `varying vec2 vP;
 void main(){
   float x=vP.x,y=vP.y,px=fwidth(x),t=sqrt(max(TOP+6.-y,0.))*.9,down=clamp((TOP-y)/TOP,0.,1.); // t: how long a grain has been falling
@@ -91,15 +96,15 @@ void main(){
   // The head of the river.
   c+=vec3(1.,.62,.26)*uRiver*smoothstep(uFront-3.,uFront+3.,y)*exp(-max(0.,y-uFront)/22.)*exp(-vP.x*vP.x*.35)*1.3*smoothstep(0.,30.,uFront);
   c*=smoothstep(uHill-3.,uHill-.5,y)*(1.-smoothstep(TOP-20.,TOP,y))*(1.-uHush);
-  gl_FragColor=vec4(c,clamp(dot(c,vec3(.5)),0.,.85));
+  gl_FragColor=vec4(c,clamp(dot(c,vec3(.5)),0.,.85))*uOwn;
 }`
-export const CLOUD_VERT = `varying vec2 vP;uniform float uHill,uBurst;void main(){vec2 e=normalize(cameraPosition.xz);float s=1.+.6*uBurst;vec2 p=position.xy*s;vP=position.xy;gl_Position=projectionMatrix*viewMatrix*vec4(e.y*p.x+e.x*2.,uHill-3.+p.y,-e.x*p.x+e.y*2.,1.);}`
+export const CLOUD_VERT = PLACE + `varying vec2 vP;uniform float uHill,uBurst;uniform vec3 uEye;void main(){vec2 e=normalize(uEye.xz);float s=1.+.6*uBurst;vec2 p=position.xy*s;vP=position.xy;gl_Position=projectionMatrix*viewMatrix*vec4(place(vec3(e.y*p.x+e.x*2.,uHill-3.+p.y,-e.x*p.x+e.y*2.)),1.);}`
 export const CLOUD_FRAG = HEAD + `varying vec2 vP;
 void main(){
   vec2 p=vP/vec2(24.,13.);p.y+=.22;float r=length(p*vec2(1.,1.25+.4*p.y));
   float n=fbm(vec2(abs(vP.x)*.16-uPhase*.10,vP.y*.20-uPhase*.06+step(0.,vP.x)*9.));
   float a=exp(-r*r*4.2)*smoothstep(.20,.80,n+.35*exp(-r*4.))*(1.-smoothstep(.75,1.,r))*smoothstep(-.20,.10,p.y+abs(p.x)*.55);
-  gl_FragColor=vec4(vec3(1.,.52,.17)*a*(.02+.16*uFlow+.62*uRiver)*(1.-uHush),a*.25*uRiver);
+  gl_FragColor=vec4(vec3(1.,.52,.17)*a*(.02+.16*uFlow+.62*uRiver)*(1.-uHush),a*.25*uRiver)*uOwn;
 }`
 // A tent with a lamp in it and one walker with another, drawn flat: they are never more than some points high.
 export const CAMP_FRAG = HEAD + `varying vec2 vUv;uniform float uOn,uWalk;uniform vec3 uBack;
@@ -116,14 +121,14 @@ void main(){
   vec2 l=m-vec2(.95,1.45);float lamp=exp(-dot(l,l)/max(.10,px*px*.8));c+=vec3(2.6,1.4,.5)*lamp;
   c+=vec3(1.,.45,.12)*(.10*exp(-dot(l,l)*.35)+.10*exp(-dot(q,q)*.05)*(1.-tent));
   float rim=(1.-smoothstep(.0,1.,length((vUv-.5)*2.)));
-  gl_FragColor=vec4(c,a)*uOn*smoothstep(0.,.3,rim);
+  gl_FragColor=vec4(c,a)*uOn*smoothstep(0.,.3,rim)*uOwn;
 }`
-export const GRAIN_VERT = `uniform float uSize;varying float vFade;void main(){vec4 m=modelViewMatrix*vec4(position,1.);gl_PointSize=clamp(uSize*240./max(-m.z,1.),1.,40.);vFade=1.;gl_Position=projectionMatrix*m;}`
+export const GRAIN_VERT = PLACE + `uniform float uSize;varying float vFade;void main(){vec4 m=viewMatrix*vec4(place((modelMatrix*vec4(position,1.)).xyz),1.);gl_PointSize=clamp(uSize*9.6/max(-m.z,.04),1.,40.);vFade=1.;gl_Position=projectionMatrix*m;}`
 // Loose grains: born in the fall, they drift off it slowly and catch its light.
-export const DUST_VERT = `uniform float uPhase,uTime,uSize,uRiver;attribute float aSeed;varying float vFade;
+export const DUST_VERT = PLACE + `uniform float uPhase,uTime,uSize,uRiver;attribute float aSeed;varying float vFade;
 void main(){
   float f=fract(aSeed*7.13+uPhase*.016*(.5+aSeed)),a=aSeed*251.+uTime*.05*(aSeed-.5);vec3 p=position;
   float r=p.x*(.35+1.1*f)*(.30+.70*uRiver);p=vec3(cos(a)*r,mix(128.,10.,f*f*.6+f*.4),sin(a)*r);
-  vFade=sin(f*3.14159)*(.35+.65*fract(aSeed*91.7));vec4 m=modelViewMatrix*vec4(p,1.);gl_PointSize=clamp(uSize*(.6+aSeed)*240./max(-m.z,1.),1.,5.);gl_Position=projectionMatrix*m;
+  vFade=sin(f*3.14159)*(.35+.65*fract(aSeed*91.7));vec4 m=viewMatrix*vec4(place(p),1.);gl_PointSize=clamp(uSize*(.6+aSeed)*9.6/max(-m.z,.04),1.,5.);gl_Position=projectionMatrix*m;
 }`
-export const POINT_FRAG = `uniform float uAlpha;uniform vec3 uTint;varying float vFade;void main(){vec2 q=gl_PointCoord-.5;float a=exp(-dot(q,q)*14.)*uAlpha*vFade;gl_FragColor=vec4(uTint*a,0.);}`
+export const POINT_FRAG = `uniform float uAlpha,uOwn;uniform vec3 uTint;varying float vFade;void main(){vec2 q=gl_PointCoord-.5;float a=exp(-dot(q,q)*14.)*uAlpha*vFade*uOwn;gl_FragColor=vec4(uTint*a,0.);}`

@@ -2,6 +2,8 @@
 // run through the vault, and the dusk outside with other fruits hanging like moons.
 import {COMMON, SEGMENTS} from "./night-pomegranate-seeds.js"
 
+const UNTURN = `vec3 unturn(vec3 p) { return vec3(p.x, .943 * p.y - .334 * p.z, .334 * p.y + .943 * p.z); }
+`
 export function* addRind(THREE, {mat, add, at, edge, R}) {
   const pos = [], nor = [], info = [], idx = [], ROWS = 26, COLS = 9, T0 = .012, T1 = 2.02
   const p = new THREE.Vector3(), q = new THREE.Vector3()
@@ -33,17 +35,18 @@ export function* addRind(THREE, {mat, add, at, edge, R}) {
   add(g, mat(COMMON + `
     attribute vec4 aInfo; varying vec4 vInfo; varying vec3 vWorld, vNorm, vRest;
     void main() { vInfo = aInfo; vRest = position; vWorld = carry(position, aInfo.x); vNorm = carryDir(normal, aInfo.x);
-      gl_Position = projectionMatrix * viewMatrix * vec4(vWorld, 1.); }`, COMMON + `
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(vWorld, 1.); }`, COMMON + `
+    uniform float uOwn; uniform vec3 uEye;
     varying vec4 vInfo; varying vec3 vWorld, vNorm, vRest;
     void main() {
-      vec3 n = normalize(vNorm), v = normalize(cameraPosition - vWorld); if (dot(n, v) < 0.) n = -n;
+      vec3 n = normalize(vNorm), v = normalize(uEye - vWorld); if (dot(n, v) < 0.) n = -n;
       vec3 lg = uHeart - vWorld; float gd = length(lg); lg /= max(gd, .001);
       float reach = exp(-max(gd - 30., 0.) * .032) * smoothstep(0., .12, uOpen), wrap = .5 + .5 * dot(n, lg);
       float grain = .86 + .14 * sin(vRest.x * 1.9 + 2. * sin(vRest.y * 1.3)) * sin(vRest.z * 1.7 + vRest.y);
       vec3 col;
       if (vInfo.y < .5) {
         // behind the honeycomb: closed it is the gold that comes through the gaps, opened it is pale flesh
-        float crown = pow(max(dot(normalize(vRest - cameraPosition), uAxis), 0.), 7.);
+        float crown = pow(max(dot(normalize(vRest - uEye), uAxis), 0.), 7.);
         vec3 shut = vec3(.030, .006, .009) + vec3(.34, .125, .026) * crown * uCrownAmt * (1. - .3 * uGather);
         vec3 wide = vec3(.34, .135, .085) * grain * (.04 + .6 * reach * wrap);
         col = mix(shut, wide, smoothstep(.0, .5, uOpen));
@@ -56,6 +59,7 @@ export function* addRind(THREE, {mat, add, at, edge, R}) {
         col = mix(vec3(.74, .44, .25), vec3(.36, .06, .05), skin * .7) * grain * (.05 + 1.15 * reach * (.35 + .65 * wrap));
         col += vec3(.55, .20, .06) * reach * pow(abs(1. - abs(dot(n, v))), 2.);
       }
+      col = mix(col * 2.3 + vec3(.035, .005, .007), col, uOwn);   // from outside: dark red skin, not lost in a dark sea
       gl_FragColor = vec4(col, 1.);
     }`, {side: THREE.DoubleSide}), 1)
 }
@@ -77,16 +81,16 @@ export function* addCracks(THREE, {mat, add, lines, O}) {
   g.setAttribute("aAlong", new THREE.Float32BufferAttribute(along, 1)); g.setIndex(idx)
   add(g, mat(COMMON + `attribute float aSide, aAlong; varying float vSide, vLit;
     void main() { vSide = aSide; vLit = smoothstep(aAlong, aAlong + .1, uReveal * 1.12) * (1. - smoothstep(.02, .14, uOpen));
-      gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.); }`, `varying float vSide, vLit;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`, `varying float vSide, vLit;
     void main() { float a = vLit * (1. - smoothstep(.2, 1., abs(vSide)));
       gl_FragColor = vec4((vec3(2.6, 1.15, .28) * a + vec3(1.4, 1.1, .6) * a * a * a) * a, a); }`,
   {side: THREE.DoubleSide, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending}), 3)
 }
 
 export function* addEvening(THREE, {mat, add, scene, resources, fruits, drop}) {
-  add(new THREE.SphereGeometry(1400, 32, 20), mat(`varying vec3 vDir; void main() { vDir = position;
-      gl_Position = projectionMatrix * viewMatrix * vec4(position + cameraPosition, 1.); }`, COMMON + `
-    varying vec3 vDir;
+  const sky = add(new THREE.SphereGeometry(1400, 32, 20), mat(`uniform vec3 uEye; varying vec3 vDir; void main() { vDir = position;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position + uEye, 1.); }`, COMMON + `
+    uniform float uRoom; varying vec3 vDir;
     void main() {
       vec3 d = normalize(vDir), col = dusk(d);
       float g = max(dot(d, uAxis), 0.);
@@ -94,8 +98,8 @@ export function* addEvening(THREE, {mat, add, scene, resources, fruits, drop}) {
       vec3 c = floor(d * 130.), f = fract(d * 130.) - .5;
       float star = step(.9965, hash1(c.x * 1.7 + c.y * 57.3 + c.z * 113.1)) * (1. - smoothstep(.05, .22, length(f)));
       col += vec3(.40, .46, .48) * star * smoothstep(.05, .35, dot(d, uUp)) * uOpen;
-      gl_FragColor = vec4(col, 1.);
-    }`, {side: THREE.BackSide, depthWrite: false}), 0)
+      gl_FragColor = vec4(col * uRoom, uRoom);   // its sky: only as the place opens round her, premultiplied
+    }`, {side: THREE.BackSide, depthWrite: false, transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor}), 0)
 
   // another fruit: five lobes of rind with a crown of points, a ball of seeds inside
   const pos = [], nor = [], seg = [], idx = [], ROWS = 22, COLS = 8
@@ -125,32 +129,32 @@ export function* addEvening(THREE, {mat, add, scene, resources, fruits, drop}) {
     const rind = new THREE.Mesh(shell, mat(COMMON + `attribute float aSeg; uniform float uWide; varying vec3 vNorm, vWorld, vRest;
       void main() { vec3 p = position, n = normal, ax = vec3(-sin(aSeg), 0., cos(aSeg));
         p = rotAxis(p + vec3(0., .94, 0.), -ax, uWide * .62) - vec3(0., .94, 0.); n = rotAxis(n, -ax, uWide * .62);
-        vRest = position; vec4 w = modelMatrix * vec4(p, 1.); vWorld = w.xyz; vNorm = mat3(modelMatrix) * n; gl_Position = projectionMatrix * viewMatrix * w; }`, COMMON + `
-      uniform float uWide, uHaze; varying vec3 vNorm, vWorld, vRest;
+        vRest = position; vec4 w = modelMatrix * vec4(p, 1.); vWorld = w.xyz; vNorm = mat3(modelMatrix) * n; gl_Position = projectionMatrix * viewMatrix * w; }`, COMMON + UNTURN + `
+      uniform float uWide, uHaze, uRoom; varying vec3 vNorm, vWorld, vRest;
       void main() {
-        vec3 n = normalize(vNorm), v = normalize(cameraPosition - vWorld); bool inside = dot(n, v) < 0.;
+        vec3 n = unturn(normalize(vNorm)), v = unturn(normalize(cameraPosition - vWorld)); bool inside = dot(n, v) < 0.;
         vec3 air = dusk(-v), side = normalize(uGlow * -.25 - uUp * .55 + cross(uGlow, uUp) * .8);
         float lit = pow(max(.5 + .5 * dot(n, side),0.), 2.2), rim = pow(abs(1. - abs(dot(n, v))), 3.);
         vec3 col = vec3(.018, .016, .028) + vec3(.62, .185, .135) * lit + vec3(.30, .16, .12) * rim;
         col *= .94 + .06 * sin(vRest.x * 7. + 2. * sin(vRest.y * 5.)) * sin(vRest.z * 6. + vRest.y * 4.);
         if (inside) col = vec3(.72, .27, .14) * (.3 + .5 * uWide);
-        gl_FragColor = vec4(mix(col, air, uHaze), 1.);
-      }`, {side: THREE.DoubleSide}, extra))
-    const core = new THREE.Mesh(ball, mat(`varying vec3 vWorld; void main() { vec4 w = modelMatrix * vec4(position, 1.); vWorld = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`, COMMON + `
-      uniform float uWide, uHaze; varying vec3 vWorld; void main() { gl_FragColor = vec4(mix(vec3(.30, .05, .03) * (.3 + uWide), dusk(normalize(vWorld - cameraPosition)), uHaze), 1.); }`, null, extra))
+        gl_FragColor = vec4(mix(col, air, uHaze) * uRoom, uRoom);
+      }`, {side: THREE.DoubleSide, transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor}, extra))
+    const core = new THREE.Mesh(ball, mat(`varying vec3 vWorld; void main() { vec4 w = modelMatrix * vec4(position, 1.); vWorld = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`, COMMON + UNTURN + `
+      uniform float uWide, uHaze, uRoom; varying vec3 vWorld; void main() { gl_FragColor = vec4(mix(vec3(.30, .05, .03) * (.3 + uWide), dusk(unturn(normalize(vWorld - cameraPosition))), uHaze) * uRoom, uRoom); }`, {transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor}, extra))
     const many = new THREE.Mesh(grains, mat(COMMON + `attribute vec4 aSpot; uniform float uWide; varying vec3 vNorm, vWorld; varying float vHash;
       void main() {                                                // its own seeds: some of them come loose too
         vec3 d = aSpot.xyz, a = normalize(cross(d, vec3(.3, .2, .9))), b = cross(d, a); float loose = step(.84, aSpot.w) * step(-.25, d.y);
         vec3 p = (a * position.x + b * position.z - d * position.y) * .088, out1 = normalize(d + vec3(0., .55, 0.));
         float far = loose * uWide * (.15 + .9 * fract(aSpot.w * 37.)) * (1. + uDrift * 2.);
         vHash = aSpot.w; vec4 w = modelMatrix * vec4(d * .82 + out1 * far + p * (1. + .5 * loose * uWide), 1.); vWorld = w.xyz;
-        vNorm = mat3(modelMatrix) * (a * normal.x + b * normal.z - d * normal.y); gl_Position = projectionMatrix * viewMatrix * w; }`, COMMON + `
-      uniform float uWide, uHaze; varying vec3 vNorm, vWorld; varying float vHash;
-      void main() { vec3 n = normalize(vNorm), v = normalize(cameraPosition - vWorld); float f = clamp(dot(n, v), 0., 1.);
+        vNorm = mat3(modelMatrix) * (a * normal.x + b * normal.z - d * normal.y); gl_Position = projectionMatrix * viewMatrix * w; }`, COMMON + UNTURN + `
+      uniform float uWide, uHaze, uRoom; varying vec3 vNorm, vWorld; varying float vHash;
+      void main() { vec3 n = unturn(normalize(vNorm)), v = unturn(normalize(cameraPosition - vWorld)); float f = clamp(dot(n, v), 0., 1.);
         vec3 col = mix(vec3(.10, .004, .010), vec3(.95, .12, .07), f * f) * (.25 + .75 * vHash) + vec3(.9, .30, .14) * pow(max(f,0.), 18.) * (.35 + .6 * uLow);
-        gl_FragColor = vec4(mix(col * (.25 + .85 * uWide), dusk(-v), uHaze * .7), 1.); }`, null, extra)); many.visible = !!f.wide
+        gl_FragColor = vec4(mix(col * (.25 + .85 * uWide), dusk(-v), uHaze * .7) * uRoom, uRoom); }`, {transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor}, extra)); many.visible = !!f.wide
     for (const m of [rind, core, many]) { m.position.copy(f.at); m.scale.setScalar(f.size); m.quaternion.copy(f.turn); m.frustumCulled = false; m.renderOrder = 1; scene.add(m) }
     made.push({...f, extra, parts: [rind, core, many], rest: f.turn.clone()})
   }
-  return made
+  made.sky = sky; return made
 }

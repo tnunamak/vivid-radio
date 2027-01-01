@@ -1,6 +1,7 @@
 // A quiet garden in the mist, somebody hanging out the washing. Then the mist sinks: the garden is one of fifty islands on a mobile as large as a sky.
 import {HOME, TREE, garden, seasons, sheets, somebody} from "./night-mobile-land.js"
 import {BANK_F, BANK_V, FALL_F, FALL_V, LAMP_F, LAMP_V, LAND_F, LAND_V, LINEN_F, LINEN_V, LINE_F, LINE_V, MOTE_F, MOTE_V, SKY_F, SKY_V} from "./night-mobile-shaders.js"
+import {createHer} from "./night-her.js"
 
 export const about = {name: "mobile", says: "a garden in the mist is one of fifty islands that hang in balance on one mobile"}
 const sat = x => x > 0 ? x < 1 ? x : 1 : 0, ease = x => { x = sat(x); return x * x * x * (x * (x * 6 - 15) + 10) }, mix = (a, b, k) => a + (b - a) * k
@@ -10,7 +11,7 @@ const STEM = {x: 10, z: -9}, APEX = 53, KNOT = 15, LINES = 640, FALLS = 106 /* e
 
 export function* create({THREE, quality, random, width, height}) {
   const scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(60, width / Math.max(1, height), .5, 1200), gone = [], keep = x => (gone.push(x), x)
-  const u = {uT: {value: 0}, uEve: {value: 0}, uLevel: {value: 200}, uNear: {value: 34}, uTip: {value: 0}, uAir: {value: 0}, uGleam: {value: 0}, uHalf: {value: .001}, uHome: {value: new THREE.Vector3()}, uApex: {value: new THREE.Vector3(STEM.x, APEX, STEM.z)}}
+  const u = {uT: {value: 0}, uEve: {value: 0}, uLevel: {value: 200}, uNear: {value: 34}, uTip: {value: 0}, uAir: {value: 0}, uGleam: {value: 0}, uHalf: {value: .001}, uOpen: {value: 1}, uHome: {value: new THREE.Vector3()}, uApex: {value: new THREE.Vector3(STEM.x, APEX, STEM.z)}}, by = new THREE.Vector3(), her = createHer(THREE, {by, reach: 4.5}); Object.assign(u, her.u)
   const paint = (vertexShader, fragmentShader, more = {}, own = {}) => keep(new THREE.ShaderMaterial({uniforms: {...u, ...own}, vertexShader, fragmentShader, toneMapped: false, ...more}))
   const show = (g, m, parent = scene) => { const o = new THREE.Mesh(keep(g), m); o.frustumCulled = false; parent.add(o); return o }
   const sky = show(new THREE.SphereGeometry(900, 24, 16), paint(SKY_V, SKY_F, {side: THREE.BackSide, depthWrite: false})); sky.renderOrder = -2
@@ -37,7 +38,7 @@ export function* create({THREE, quality, random, width, height}) {
   yield // lines and falls: two instanced strips
   const strip = (rows, count, names) => { const g = new THREE.InstancedBufferGeometry(), p = [], ix = []; for (let i = 0; i <= rows; i++) p.push(-1, i / rows, 0, 1, i / rows, 0); for (let i = 0; i < rows; i++) ix.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2); g.setAttribute("position", new THREE.Float32BufferAttribute(p, 3)); g.setIndex(ix); const out = {g}; for (const [n, k] of names) { out[n] = new THREE.InstancedBufferAttribute(new Float32Array(count * k), k).setUsage(THREE.DynamicDrawUsage); g.setAttribute(n, out[n]) } g.instanceCount = 0; return out }
   const lines = strip(8, LINES, [["aA", 3], ["aB", 3], ["aS", 4]]), falls = strip(14, FALLS, [["aA", 3], ["aS", 4]])
-  show(lines.g, paint(LINE_V, LINE_F, {side: THREE.DoubleSide})); show(falls.g, paint(FALL_V, FALL_F, {side: THREE.DoubleSide, transparent: true, depthWrite: false})).renderOrder = 2
+  show(lines.g, paint(LINE_V, LINE_F, {side: THREE.DoubleSide})); show(falls.g, paint(FALL_V, FALL_F, {side: THREE.DoubleSide, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor})).renderOrder = 2
   const moved = [lines.aA, lines.aB, lines.aS, falls.aA, falls.aS]; let nLine = 0, nFall = 0
   const line = (ax, ay, az, bx, by, bz, r, bow, gold, seed) => { if (nLine >= LINES) return; const i = nLine++, A = lines.aA.array, B = lines.aB.array, S = lines.aS.array; A[i * 3] = ax; A[i * 3 + 1] = ay; A[i * 3 + 2] = az; B[i * 3] = bx; B[i * 3 + 1] = by; B[i * 3 + 2] = bz; S[i * 4] = r; S[i * 4 + 1] = bow; S[i * 4 + 2] = gold; S[i * 4 + 3] = seed }
   const fall = (x, y, z, long, wide, lean, seed) => { if (nFall >= FALLS) return; const i = nFall++, A = falls.aA.array, S = falls.aS.array; A[i * 3] = x; A[i * 3 + 1] = y; A[i * 3 + 2] = z; S[i * 4] = long; S[i * 4 + 1] = wide; S[i * 4 + 2] = lean; S[i * 4 + 3] = seed }
@@ -46,7 +47,7 @@ export function* create({THREE, quality, random, width, height}) {
   mg.setAttribute("position", new THREE.BufferAttribute(mp, 3)); mg.setAttribute("aM", new THREE.BufferAttribute(mm, 4)); const px = {value: height * .5}, motes = new THREE.Points(keep(mg), paint(MOTE_V, MOTE_F, {transparent: true, depthWrite: false, blending: THREE.AdditiveBlending}, {uPx: px})); motes.frustumCulled = false; motes.renderOrder = 3; scene.add(motes)
 
   const banks = new THREE.InstancedBufferGeometry(); { const q = new THREE.PlaneGeometry(2, 2); banks.index = q.index; banks.setAttribute("position", q.attributes.position); const b = [[-11.9, 4.4, 4.6, .95], [-5.9, 4.5, 4.0, .98], [-1.9, 2.5, 1.5, .55], [2.6, 2.1, 1.3, .36], [7.5, 1.6, .9, .22]]; banks.setAttribute("aB", new THREE.InstancedBufferAttribute(new Float32Array(b.flat()), 4)); banks.instanceCount = b.length }
-  const bank = show(banks, paint(BANK_V, BANK_F, {transparent: true, depthWrite: false})); bank.renderOrder = .5
+  const bank = show(banks, paint(BANK_V, BANK_F, {transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor})); bank.renderOrder = .5
 
   yield // one step of the balance
   const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), P = new THREE.Vector3(), S = new THREE.Vector3(), look = new THREE.Vector3(), from = new THREE.Vector3()
@@ -69,14 +70,23 @@ export function* create({THREE, quality, random, width, height}) {
 
   const resize = (w, h) => { eye.aspect = w / Math.max(1, h); eye.updateProjectionMatrix(); px.value = h * .55; u.uHalf.value = .95 / Math.max(400, h) }
   resize(width, height)
-  return {scene, eye, islands,
-    step({dt, music: m}) {
+  // As a place in the sea: the garden island hangs there with light in its gate; the rest of the mobile is seen only from inside (uOpen in the shaders).
+  // The garden hangs at about (-3.2, 14.7, -11.9) and sways a little round it; the gate is in its fence at the front rim. Scale 1, no turn.
+  let lastShe = 0
+  const entryFrom = new THREE.Vector3(-3.18, 18.93, -1.27), entryLook = new THREE.Vector3(-3.18, 17.03, -21.27)
+  const site = {gate: [-3.18, 18.23, 2.73], box: [-20.18, -3.28, -28.95, 13.82, 30.73, 5.05], stay: false,
+    see(e, own, open, she) {
+      u.uOpen.value = open; sky.visible = open > 0
+      if (she) { lastShe = clock; const c = u.uHerAt.value; c.set(mix(she.x, her.at.x, own), mix(she.y, her.at.y, own), mix(she.z, her.at.z, own), mix(1.15, her.radius, own)); u.uHerLight.value.w = 1 / (c.w * her.reach) ** 2 }
+      else { u.uHerAt.value.set(her.at.x, her.at.y, her.at.z, her.radius * her.here); u.uHerLight.value.w = 1 / (her.radius * her.reach) ** 2 } }}
+  return {scene, eye, islands, place: site,
+    step({dt, music: m, her: h}) {
       dt = Math.min(.05, Math.max(0, dt || 0)); clock += dt; const near = (a, b, s) => a + (b - a) * (1 - Math.exp(-dt / s))
       airS = near(airS, sat(m.air), 1); gatherS = near(gatherS, sat(m.gather), .5); kickS = near(kickS, sat(m.hitKick), .12); beatS = near(beatS, sat(m.hitSwell) + .4 * sat(m.hitKick), .25); levelS = near(levelS, sat(m.level), 1.2)
       turn += dt * (.55 + .9 * levelS) * (1 - .5 * gatherS) * (1 + .5 * open)
       if (m.release > .02 && (!fired || rest)) { fired = true; rest = full = false; begun = since } // also after a seek back
-      if (fired) since += dt; if (since - begun > 3 && m.after > .7) full = true; if (full && m.after < .45 || since - begun > 40) rest = true
-      going = sat(going + dt * (rest ? -1 / 7 : fired ? 1 / 2.7 : 0)); open = ease(going); if (open > .999) slow += dt
+      if (fired) since += dt; if (since - begun > 3 && m.after > .7) full = true; if (!site.stay && (full && m.after < .45 || since - begun > 40)) rest = true // while stay holds, the great picture is not given back
+      going = sat(going + dt * (rest ? -1 / 7 : fired ? 1 / 2.7 : 0)); open = ease(going); if (open > .999) slow = site.stay ? Math.min(slow + dt, 15) : slow + dt // held: the eye stays before the whole mobile, and does not go round it
       veil = sat(rest ? Math.min(veil, going * 1.15) : fired ? veil + dt / 2.1 : 0); const mistGone = ease(veil)
       u.uT.value = clock; u.uAir.value = airS + .5 * beatS; u.uEve.value = mistGone; u.uLevel.value = mix(190, -230, mistGone); u.uNear.value = 29 + 5 * airS - 4 * gatherS + 260 * open; u.uGleam.value = .16 + 1.2 * gatherS + .45 * kickS * (1 - open) + .25 * beatS
       nLine = nFall = 0; const top = u.uApex.value
@@ -96,6 +106,10 @@ export function* create({THREE, quality, random, width, height}) {
       const wide = eye.aspect > 1 ? .96 : 1, far = Math.exp(mix(Math.log(20.5), Math.log((128 + Math.min(22, slow * 1.5)) * wide), open)), round = .05 * Math.sin(clock * .12) * (1 - open) - open * (.10 + slow * .012), high = mix(4.2, 13, open)
       const keepX = mix(hx, hx * .45, open), keepY = mix(hy, hy * .35, open), aimX = mix(.5, 3, open)
       from.set(keepX + aimX + Math.sin(round) * far, keepY + 1.6 + high, hz * (1 - open) + Math.cos(round) * far - 5); look.set(keepX + aimX, keepY + mix(1.3, eye.aspect > 1 ? 2 : -5, open), hz * (1 - open) - 5)
+      const entry = sat(1 - (clock - lastShe) / 6) * (1 - open) // while she is outside or coming in, the eye waits just behind the gate looking in; then it drifts to its quiet stand
+      if (entry > 0) { from.lerp(entryFrom, entry); look.lerp(entryLook, entry) }
       eye.position.copy(from); eye.fov = mix(60, 50, open); eye.updateProjectionMatrix(); eye.lookAt(look); eye.rotateZ(.006 * Math.sin(clock * .23)); sky.position.copy(from)
+      by.set(mix(hx + 1, 2, open), mix(hy + 2.8, 10, open), mix(hz + 8, 30, open)); her.step(h, eye, dt) // low over the garden in the quiet picture; before the whole mobile, at a quarter of her strength, in the great one
+      const hs = mix(1, .25, open); u.uHerLight.value.x *= hs; u.uHerLight.value.y *= hs; u.uHerLight.value.z *= hs
     }, resize, dispose() { for (const g of gone) g.dispose(); for (const k of kinds) k.dispose() }}
 }

@@ -3,15 +3,19 @@
 // held, and falls. At the stroke rings of light run round the wall, and the figures they pass fly out of the bronze, leaving their dark empty shapes behind,
 // and walk through the open air: one long procession that winds from close beside us up into the crown, which opens like a flower of light. At rest they
 // step back into the wall, in another order, and the lamp goes on alone.
+// As a place in the sea it hangs low over the water, rim just under her way, with an arch cut in the rim on the side she comes from and lamplight in it:
+// from outside a huge dark bronze bell. She swims in by the arch, the eye rises from behind it to where it always stood, and after the stroke it stays standing, lit.
 import {ROOM, FIT, REACH, figure} from "./night-bell-relief.js"
 import {Numbers} from "./night-pieces.js"
 import {LEDGE, PROFILE, LIP, radiusAt, WALL_VERT, WALL_FRAG, POINTS, FIG_VERT, FREE_VERT, FIG_FRAG, WAY_VERT, WAY_FRAG, SHADE_VERT, SHADE_FRAG, CLAP_VERT, CLAP_FRAG, DUST_VERT, DUST_FRAG, GLOW_VERT, GLOW_FRAG} from "./night-bell-shaders.js"
+import {createHer} from "./night-her.js"
 
 export const about = {name: "bell", says: "inside a bell as large as a cathedral, whose figures fly out of the wall and walk up into the crown when it is struck"}
 
 const sat = x => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0)), mix = (a, b, k) => a + (b - a) * k, TAU = Math.PI * 2
 const ease01 = x => { x = sat(x); return x * x * x * (x * (x * 6 - 15) + 10) }
 const TOP = 62.5, LONG = 25.5, HELD = .53, STRUCK = -.63, FALL = 1.25, PATH = 3 // the clapper's hinge, its length, how far out it is held, where it strikes, how long it falls; the ledge of the lamp
+const SCALE = .45, LIFT = 20.2 // one turn round the whole of it and one scale: 49 m tall and 42 m across in the sea, rim at y=-.5, arch in the rim facing +z, its middle at y=3
 
 // four soft noises in one small tile, each of four octaves
 function* clouds(rand) {
@@ -24,14 +28,15 @@ function* clouds(rand) {
 }
 
 export function* create({THREE, random, width, height, plan}) {
-  const scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(80, width / Math.max(1, height), .5, 300), bell = new THREE.Group(), made = []
-  scene.background = new THREE.Color(.004, .010, .020); scene.add(bell)
+  const scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(80, width / Math.max(1, height), .25, 300), bell = new THREE.Group(), made = []
+  const bg = new THREE.Color(.004, .010, .020); scene.background = bg; scene.add(bell)
   const keep = x => { made.push(x); return x }, value = v => ({value: v}), rand = random
   const grain = yield* clouds(rand); yield "clouds"
   const noise = keep(new THREE.DataTexture(grain, 128, 128)); noise.wrapS = noise.wrapT = THREE.RepeatWrapping; noise.magFilter = THREE.LinearFilter; noise.minFilter = THREE.LinearMipmapLinearFilter; noise.generateMipmaps = true; noise.needsUpdate = true
   const rings = [0, 1, 2].map(() => new THREE.Vector4(0, 36, 0, 0)), clap = new THREE.Matrix4()
   const u = {uT: value(0), uLow: value(.3), uGold: value(0), uLampI: value(1), uWarm: value(0), uAir: value(0), uEye: value(new THREE.Vector3()), uLamp: value(new THREE.Vector3()), uRing: value(rings), uNoise: value(noise),
-    uWay: value(0), uAge: value(0), uStand: value(0), uTurn: value(0), uBloom: value(0), uClap: value(clap), uPath: value(Array.from({length: POINTS}, (_, i) => new THREE.Vector3(i, 0, 0))), uStep1: value(1), uLong1: value(1), uUp: value(new THREE.Vector3(0, 1, 0)), uFree: value(new THREE.Matrix4()), uOpen: value(0), uLong: value(LONG), uRings: value(0), uPx: value(1), uSize: value(10)}
+    uWay: value(0), uAge: value(0), uOwn: value(1), uOpenP: value(1), uStand: value(0), uTurn: value(0), uBloom: value(0), uClap: value(clap), uPath: value(Array.from({length: POINTS}, (_, i) => new THREE.Vector3(i, 0, 0))), uStep1: value(1), uLong1: value(1), uUp: value(new THREE.Vector3(0, 1, 0)), uFree: value(new THREE.Matrix4()), uOpen: value(0), uLong: value(LONG), uRings: value(0), uPx: value(1), uSize: value(4.5)}
+  const herBy = new THREE.Vector3(0, 16, 10), her = createHer(THREE, {by: herBy}); Object.assign(u, her.u) // she stands on her line of sight, 45 bell-metres off, where her light falls on the wall and the figures
   const add = (geometry, vertexShader, fragmentShader, order, more = {}) => { const m = new THREE.Mesh(keep(geometry), keep(new THREE.ShaderMaterial({uniforms: u, vertexShader, fragmentShader, toneMapped: false, side: THREE.DoubleSide, ...more}))); m.frustumCulled = false; m.renderOrder = order; bell.add(m); return m }
 
   // the wall: one turned surface with its five ledges
@@ -80,7 +85,7 @@ export function* create({THREE, random, width, height, plan}) {
   yield "figures"; const walker = figure(THREE, "lamp", 1.35).body, TALL = 5.4, lampU = {...u}
   const one = {aAt: fixed([0, PATH, TALL, .31], 4), aGait: fixed([REACH.lamp, way(PATH), 0], 3), aSlot: fixed([0, LOFT], 2)}
   Object.assign(lampU, {uFeet: value(0), uPace: value(0), uGo: value(0)})
-  add(many(walker, one, 1), FREE_VERT.replace("void main(){", "uniform float uFeet,uPace,uGo; void main(){").replace("g=g*g*(3.-2.*g)*back();", "g=uGo;").replace("float ang=aAt.x,wear=.03*fract(aAt.w*13.7)-.035;", "float ang=uFeet,wear=-.24;").replace("aAt.w*40.+uWay/(aGait.x*aSlot.y)*1.5708,g,", "uPace,1.,").replace("+U0*.9;", ";").replace("if(g<=0.)", "if(false)").replaceAll("p.z*.55-wear,p.z,", "p.z*.95-wear,p.z,"),
+  add(many(walker, one, 1), FREE_VERT.replace("void main(){", "uniform float uFeet,uPace,uGo; void main(){").replace("g=g*g*(3.-2.*g)*back();", "g=uGo;").replace("float ang=aAt.x,wear=.03*fract(aAt.w*13.7)-.035;", "float ang=uFeet,wear=-.24;").replace("aAt.w*40.+uWay/(aGait.x*aSlot.y*.45)*1.5708,g,", "uPace,1.,").replace("+U0*.9;", ";").replace("if(g<=0.)", "if(false)").replaceAll("p.z*.55-wear,p.z,", "p.z*.95-wear,p.z,"),
     FIG_FRAG.replace("if(vWake>0.){", "col=vec3(.006,.007,.012)+vec3(1.1,.48,.14)*uLampI*pow(max(dot(N,normalize(uLamp-vP)),0.),2.)*.34; if(vWake>0.){"), 1, {uniforms: lampU})
   // the way of light
   { const pos = [], idx = []; for (let i = 0; i < POINTS; i++) { pos.push(i, 0, 0, i, 1, 0); if (i) { const n = i * 2; idx.push(n - 2, n - 1, n, n, n - 1, n + 1) } } const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(pos), 3)); g.setIndex(idx)
@@ -105,15 +110,17 @@ export function* create({THREE, random, width, height, plan}) {
 
   // the plan of the song says when the stroke will be, so that the clapper falls in time; the music itself lets the figures go
   let due = plan ? plan.findIndex(r => r.release > .15) : -1
-  let time = 0, struck = -1, low = .3, gold = 0, stand = 0, gather = 0, warm = 0, lamp = 1, way0 = 0, walk = rand() * TAU, step = 0, az = walk + .46, plane = 0, angle = 0, fallFrom = null, next = 0, lean = 0, leanPhase = 0, bar = 0, nextRing = 1, calm = 0
-  const look = new THREE.Vector3(), turn = new THREE.Matrix4(), back4 = new THREE.Matrix4()
+  let time = 0, struck = -1, low = .3, gold = 0, stand = 0, gather = 0, warm = 0, lamp = 1, way0 = 0, walk = rand() * TAU, step = 0, az = -Math.PI / 2, plane = 0, angle = 0, fallFrom = null, next = 0, lean = 0, leanPhase = 0, bar = 0, nextRing = 1, calm = 0, entry = 0, retreat = 0, sounded = false
+  walk = az - .46 // the draw above is kept, so nothing after it shifts; the arch fixes where we stand: behind it, looking in along -z, the lamp .46 round from us as before
+  const look = new THREE.Vector3(), turn = new THREE.Matrix4(), back4 = new THREE.Matrix4(), full = new THREE.Matrix4(), scaled = new THREE.Matrix4().makeScale(SCALE, SCALE, SCALE), tmp = new THREE.Vector3(), gateEye = new THREE.Vector3(0, 3.2, 17.5), outEye = new THREE.Vector3(0, 9, 58)
+  full.makeTranslation(0, LIFT, 0).multiply(scaled); back4.copy(full).invert()
   const strike = force => { const r = rings[nextRing]; r.set(plane + Math.PI, TOP - LONG * Math.cos(STRUCK), 0, force); nextRing = nextRing === 1 ? 2 : 1 }
   // at the stroke the way is laid through the air before us: [across and up in the picture, how far off], from behind our right shoulder to the crown
   const KEYS = [[7.2, -.40, 13], [1.9, -.14, 13.8], [.42, -.03, 15], [-.52, .01, 17.5], [-1.02, .17, 22], [-.42, .345, 27], [.48, .385, 31], [.92, .51, 37], [.34, .635, 43], [-.34, .67, 49], [0, .73, 55]], NEAR = 2, FINE = 20
   const P = u.uPath.value, raw = Array.from({length: (KEYS.length - 1) * FINE + 1}, () => new THREE.Vector3()), sum = new Float32Array(raw.length), F = new THREE.Vector3(), Rt = new THREE.Vector3(), Up = new THREE.Vector3(), key = KEYS.map(() => new THREE.Vector3()), at = new THREE.Vector3(), along = new THREE.Vector3()
   const lay = () => {
     eye.updateMatrixWorld(); eye.matrixWorld.extractBasis(Rt, Up, F); F.negate(); const t = Math.tan(eye.fov * Math.PI / 360), w = t * Math.min(.95, Math.max(.46, eye.aspect * .8))
-    KEYS.forEach(([x, y, d], i) => key[i].copy(eye.position).addScaledVector(F, d).addScaledVector(Rt, x * d * w).addScaledVector(Up, y * d * t))
+    KEYS.forEach(([x, y, d], i) => key[i].copy(eye.position).addScaledVector(F, d * SCALE).addScaledVector(Rt, x * d * w * SCALE).addScaledVector(Up, y * d * t * SCALE)) // the way is laid in the sea's metres, at the bell's scale
     for (let i = 0; i < raw.length; i++) { const n = Math.min(KEYS.length - 2, Math.floor(i / FINE)), f = i / FINE - n, a = key[Math.max(0, n - 1)], b = key[n], c = key[n + 1], d = key[Math.min(KEYS.length - 1, n + 2)]
       for (const q of ["x", "y", "z"]) raw[i][q] = .5 * (2 * b[q] + (c[q] - a[q]) * f + (2 * a[q] - 5 * b[q] + 4 * c[q] - d[q]) * f * f + (3 * b[q] - a[q] - 3 * c[q] + d[q]) * f * f * f); sum[i] = i ? sum[i - 1] + raw[i].distanceTo(raw[i - 1]) : 0 }
     const long = sum[raw.length - 1]; for (let i = 0, n = 0; i < POINTS; i++) { const want = long * i / (POINTS - 1); while (n < raw.length - 2 && sum[n + 1] < want) n++; P[i].lerpVectors(raw[n], raw[n + 1], sat((want - sum[n]) / Math.max(1e-5, sum[n + 1] - sum[n]))) }
@@ -123,18 +130,25 @@ export function* create({THREE, random, width, height, plan}) {
   const stand1 = o => { const l = loose[o.kind], b = o.from[1]; l.at.setXYZW(o.at, o.from[0], b, size[b] * (FIT[o.kind] ?? 1), o.from[3]); l.gait.setXYZ(o.at, REACH[o.kind], way(b), 0); l.at.needsUpdate = l.gait.needsUpdate = true }
   let lampAt = 0
   const leave = () => { // each place on the way is taken by the nearest of its kind that we see
-    const near = lay(); for (const o of slots) { if (o.kind === "lamp") { lampAt = near + o.s; one.aSlot.setX(0, lampAt); one.aSlot.needsUpdate = true; continue }
+    const near = lay(); for (const o of slots) { if (o.kind === "lamp") { lampAt = near + o.s * SCALE; one.aSlot.setX(0, lampAt); one.aSlot.needsUpdate = true; continue }
       const list = going[o.kind], gait = wallOf[o.kind].aGait; let best = -1, least = 1e9
       for (let i = 0; i * 4 < list.length; i++) { if (gait.getZ(i) > .5) continue; const d = Math.abs(Math.atan2(Math.sin(list[i * 4] - az), Math.cos(list[i * 4] - az))) + Math.abs(list[i * 4 + 1] - 2) * .06; if (d < least) { least = d; best = i } }
       const l = loose[o.kind]; if (best < 0) { o.from = [az + Math.PI, 0, 1, .5] } else { o.from = list.slice(best * 4, best * 4 + 4); gait.setZ(best, 1); gait.needsUpdate = true }
-      stand1(o); l.slot.setXY(o.at, near + o.s, o.size); l.slot.needsUpdate = true; l.mesh.visible = true }
+      stand1(o); l.slot.setXY(o.at, near + o.s * SCALE, o.size); l.slot.needsUpdate = true; l.mesh.visible = true }
     road.visible = true }
   let moved = false
   // while they are all in the air their places in the wall change hands, so that they step back in another order
   const shuffle = () => { moved = true; const l = slots.filter(o => o.kind !== "lamp"), from = l.map(o => o.from); l.forEach((o, i) => { o.from = from[(i + 5) % l.length]; stand1(o) }) }
 
-  return {scene, eye,
-    step({dt, n, music}) {
+  // As a place in the sea. From outside only the bell: no sky of its own, no dust, no glow, no shadows, and its haze almost nothing. Her light is reckoned in bell-metres, as all its shaders are
+  const site = {gate: [0, 3, 21.2], box: [-21.2, -.5, -21.2, 21.2, 48.7, 21.2], stay: false,
+    see(e, own, open, she) {
+      u.uOwn.value = own; u.uOpenP.value = open; scene.background = open > .99 ? bg : null; u.uEye.value.copy(e.position).applyMatrix4(back4)
+      const c = u.uHerAt.value
+      if (she) { tmp.set(mix(she.x, her.at.x, own), mix(she.y, her.at.y, own), mix(she.z, her.at.z, own)).applyMatrix4(back4); const r = mix(1.15, her.radius, own) / SCALE; c.set(tmp.x, tmp.y, tmp.z, r); u.uHerLight.value.w = 1 / (r * her.reach) ** 2 }
+      else { tmp.copy(her.at).applyMatrix4(back4); const r = her.radius / SCALE; c.set(tmp.x, tmp.y, tmp.z, r * her.here); u.uHerLight.value.w = 1 / (r * her.reach) ** 2 } } }
+  return {scene, eye, place: site,
+    step({dt, n, music, her: h}) {
       dt = Math.min(.05, Math.max(0, Number.isFinite(dt) ? dt : 0)); time += dt; const m = music || {}, ease = k => 1 - Math.exp(-dt * k)
       low += (sat(m.low) - low) * ease(1.6); gather += (sat(m.gather) - gather) * ease(3)
       const left = due >= 0 && struck < 0 ? (due - n) / 60 : 99
@@ -148,12 +162,13 @@ export function* create({THREE, random, width, height, plan}) {
         if (left <= FALL && left > -1) { fallFrom ??= angle; const q = sat(1 - left / FALL); angle = STRUCK + (fallFrom - STRUCK) * Math.cos(q * q * (1.5 - .5 * q) * Math.PI / 2) }
         else angle = mix(idle, HELD + .012 * Math.sin(time * 2.1), ease01(gather * 1.08))
       } else { // rebound, and a slow swing with the bell that dies away at rest
-        const a = STRUCK * (.40 + .60 * Math.exp(-struck * .55)) * Math.cos(struck * TAU / 7.6); angle += ((mix(idle, a, sat(m.after * 1.5))) - angle) * ease(struck < .05 ? 60 : 9)
+        const a = STRUCK * (.40 + .60 * Math.exp(-struck * .55)) * Math.cos(struck * TAU / 7.6); angle += ((mix(idle, a, site.stay && sounded ? 1 : sat(m.after * 1.5))) - angle) * ease(struck < .05 ? 60 : 9)
         if (struck > next && m.after > .5) { next += 7.6; strike(.55) }
       }
 
-      const awake = struck < 0 ? 0 : sat(m.after); stand += (awake - stand) * ease(awake > stand ? 6 : .8); gold += ((struck < 0 ? 0 : sat(m.after * 1.3)) - gold) * ease(struck >= 0 && m.after > .5 ? 7 : .7)
-      warm += (gold - warm) * ease(1.2); way0 += dt * 2.3 * stand * (.88 + .24 * low); calm = struck > 2 ? 1 - stand : 0
+      if (m.after > .5) sounded = true
+      const awake = struck < 0 ? 0 : site.stay && sounded ? 1 : sat(m.after); stand += (awake - stand) * ease(awake > stand ? 6 : .8); gold += ((struck < 0 ? 0 : site.stay && sounded ? 1 : sat(m.after * 1.3)) - gold) * ease(struck >= 0 && m.after > .5 ? 7 : .7) // while it stays, the great picture is held: nothing goes back to the first
+      warm += (gold - warm) * ease(1.2); way0 += dt * 2.3 * SCALE * stand * (.88 + .24 * low); calm = site.stay ? 0 : struck > 2 ? 1 - stand : 0
       // the walker with the lamp keeps one pace; with the others round them they fall into theirs
       const pace = mix(.95, 2.1, ease01(stand)); const q = sat((struck - .6) / 1.45), go = struck < 0 ? 0 : q * q * (3 - 2 * q) * ease01(stand * 1.5); if (go > .995) walk = az - .12; else walk += dt * .95 / LEDGE[PATH][1] * (1 - go); step += dt * pace / (REACH.lamp * TALL) * 1.5708
       const away = struck > 3.6 && stand > .99; if (away === sunk[0].visible) for (const x of sunk) x.visible = !away // all sunk into the bronze: nothing to draw
@@ -164,17 +179,25 @@ export function* create({THREE, random, width, height, plan}) {
 
       // the bell leans: hardly in the quiet, and after the stroke like a ship
       leanPhase += dt * TAU / 9.5; const big = struck < 0 ? 0 : ease01(struck / 2.5) * mix(.25, 1, stand); lean = (.010 + .068 * big) * Math.sin(struck < 0 ? time * .31 : leanPhase); if (struck < 0) leanPhase = time * .31
-      const fwd = plane + .55; turn.makeTranslation(0, TOP + 6, 0); back4.makeRotationAxis(look.set(Math.cos(fwd), 0, Math.sin(fwd)), lean); turn.multiply(back4); back4.makeTranslation(0, -TOP - 6, 0); turn.multiply(back4); bell.matrixAutoUpdate = false; bell.matrix.copy(turn)
+      const fwd = plane + .55; turn.makeTranslation(0, TOP + 6, 0); back4.makeRotationAxis(look.set(Math.cos(fwd), 0, Math.sin(fwd)), lean); turn.multiply(back4); back4.makeTranslation(0, -TOP - 6, 0); turn.multiply(back4)
+      full.makeTranslation(0, LIFT, 0).multiply(scaled).multiply(turn); bell.matrixAutoUpdate = false; bell.matrix.copy(full)
       // we turn slowly after the lamp, and at rest we look for it again
       const miss = Math.atan2(Math.sin(walk - az), Math.cos(walk - az)); az += dt * (struck < 0 ? .020 : mix(.006, sat(calm) * .30 * (miss - .1), calm))
       if (struck < 0 && left > FALL) plane = az + Math.PI / 2 + .72
       clap.makeTranslation(0, TOP, 0); back4.makeRotationY(-plane); clap.multiply(back4); back4.makeRotationZ(angle - lean * .7 * (struck < 0 ? 0 : 1)); clap.multiply(back4)
 
       const up = (tilt + .5 * Math.sin(time * .19) + 2.2 * ease01(gather) * (struck < 0 ? 1 : 0)) * Math.PI / 180, b = back - 1.2 * Math.sin(time * .07) - 1. * ease01(struck / 9)
-      eye.position.set(-Math.cos(az) * b, .6 * Math.sin(time * .13), -Math.sin(az) * b); eye.up.set(0, 1, 0); eye.lookAt(look.set(Math.cos(az) * Math.cos(up), Math.sin(up), Math.sin(az) * Math.cos(up)).add(eye.position)); eye.rotateZ(lean * .35)
-      back4.copy(turn).invert(); u.uFree.value.copy(back4); u.uOpen.value = struck < 0 ? 0 : sat((struck - .5) / 1.9) * Math.min(1, stand * 1.15)
-      if (go > 0) { const s = lampAt + way0; walkOn(s + 1.4, F); walkOn(s, at); F.sub(at).normalize(); Up.copy(u.uUp.value).addScaledVector(F, -F.dot(u.uUp.value)).normalize(); at.addScaledVector(F, .44 * LOFT).addScaledVector(Up, .98 * LOFT).applyMatrix4(back4); u.uLamp.value.lerp(at, go) } u.uEye.value.copy(eye.position).applyMatrix4(back4)
-      bar += ((.15 + .85 * sat((low - .25) / .5)) - bar) * ease(.9); u.uRings.value = bar
+      // the eye begins just behind the arch, looking in along -z, and rises in its first seconds to where it always stood; at the end, while it stays, it goes back out before the whole bell
+      entry = Math.min(1, entry + dt / 6); retreat = sat(retreat + (site.stay && sounded && m.after < .5 ? dt / 7 : -dt / 7))
+      const inK = ease01(entry), outK = ease01(retreat)
+      eye.position.set(-Math.cos(az) * b * SCALE, LIFT + .6 * Math.sin(time * .13) * SCALE, -Math.sin(az) * b * SCALE).lerpVectors(gateEye, eye.position, inK).lerp(outEye, outK)
+      look.set(Math.cos(az) * Math.cos(up), Math.sin(up), Math.sin(az) * Math.cos(up)).add(tmp.set(-Math.cos(az) * b * SCALE, LIFT + .6 * Math.sin(time * .13) * SCALE, -Math.sin(az) * b * SCALE)).lerpVectors(tmp.set(0, 4.5, 0), look, inK).lerp(tmp.set(0, 22, 0), outK)
+      eye.up.set(0, 1, 0); eye.lookAt(look); eye.rotateZ(lean * .35 * inK * (1 - outK)); eye.updateMatrixWorld()
+      back4.copy(full).invert(); u.uFree.value.copy(back4); u.uOpen.value = struck < 0 ? 0 : sat((struck - .5) / 1.9) * Math.min(1, stand * 1.15)
+      const e = eye.matrixWorld.elements; herBy.set(eye.position.x + 45 * SCALE * (e[0] * .06201 - e[4] * .31886 - e[8]), eye.position.y + 45 * SCALE * (e[1] * .06201 - e[5] * .31886 - e[9]), eye.position.z + 45 * SCALE * (e[2] * .06201 - e[6] * .31886 - e[10])); her.step(h, eye, dt)
+      if (go > 0) { const s = lampAt + way0; walkOn(s + 1.4 * SCALE, F); walkOn(s, at); F.sub(at).normalize(); Up.copy(u.uUp.value).addScaledVector(F, -F.dot(u.uUp.value)).normalize(); at.addScaledVector(F, .44 * LOFT * SCALE).addScaledVector(Up, .98 * LOFT * SCALE).applyMatrix4(back4); u.uLamp.value.lerp(at, go) } u.uEye.value.copy(eye.position).applyMatrix4(back4)
+      bar += ((.15 + .85 * sat((low - .25) / .5)) - bar) * ease(.9); u.uRings.value = bar + .12 * her.pulse // her stroke draws the dust tighter into its rings
+      tmp.copy(her.at).applyMatrix4(back4); u.uHerAt.value.set(tmp.x, tmp.y, tmp.z, her.radius / SCALE * her.here); u.uHerLight.value.w = 1 / (her.radius / SCALE * her.reach) ** 2; u.uOwn.value = u.uOpenP.value = 1
       u.uT.value = time; u.uBloom.value = ease01((struck - .5) / 2.6) * (.72 + .28 * sat(struck / 11)); u.uTurn.value = az + 1.05 * Math.sin(Math.max(0, struck) * TAU / 9.5 - .6); u.uLow.value = low; u.uGold.value = gold; u.uWarm.value = warm; u.uAir.value = gold; u.uLampI.value = lamp; u.uWay.value = way0; u.uAge.value = Math.max(0, struck); u.uStand.value = stand
     },
     resize: frame,

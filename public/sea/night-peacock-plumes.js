@@ -4,13 +4,14 @@
 // (barbs leave the shaft obliquely and stand up at its end), and each barb has its own length, so the edge is hair.
 // Drawn twice: first the closed hearts, near before far, which hide what is behind them; then the loose hair, mixed softly. The hair
 // must lie strictly nearer than what is there, so no heart is reckoned twice.
+import {HER} from "./night-her.js"
 export const ROWS = 8, FIRST = .52, GROW = 1.29, EYE = .113, CENTRE = -.84
 
 const VERT = /* glsl */ `
 attribute vec4 aOpen, aFold, aMore;
 uniform float uT, uOpen, uGather, uAfter, uSpread, uWide, uTurn;
 uniform vec4 uBough; uniform vec3 uBoughMore; uniform vec3 uRing, uRingPow;
-varying float vRoot; varying vec2 vAt, vPlane, vUp; varying vec4 vSelf; varying vec3 vState;
+varying float vRoot; varying vec2 vAt, vPlane, vUp; varying vec4 vSelf; varying vec3 vState, vPlace;
 float ease(float x) { x = clamp(x, 0., 1.); return x * x * (3. - 2. * x); }
 float glow(float r) { vec3 q = (vec3(r) - uRing) / .17; return dot(exp(-q * q), uRingPow); }
 void main() {
@@ -32,83 +33,78 @@ void main() {
   vec2 up = vec2(sin(a), cos(a)), out2 = vec2(up.y, -up.x);
   vec2 p = root + len / bend * vec2(cos(dir) - cos(a), sin(a) - sin(dir)) + out2 * position.x * 1.27 * w * roll;
   vRoot = along + len / w; vAt = vec2(position.x * 1.27, along); vPlane = p; vUp = up; vSelf = vec4(row, rnd, rank, w); vState = vec3(e, lit, wave);
-  gl_Position = projectionMatrix * viewMatrix * vec4(vec3(p, -1.921) * far, 1.);
-  gl_Position.z = (rank * 1.8 - .9) * gl_Position.w;
+  vPlace = vec3(p.x * far, p.y * far, -1.921 * far - .62) * 7. + vec3(0., 3.5, 0.); // one unit of the picture is 7 m of the sea; the quiet eye stands at the origin, 4 m behind the gate
+  gl_Position = projectionMatrix * viewMatrix * vec4(vPlace, 1.);
 }`
 
-const FRAG = /* glsl */ `
-uniform float uT, uOpen, uGather, uAfter, uLampPow, uHair; uniform vec2 uLamp, uLook;
-varying float vRoot; varying vec2 vAt, vPlane, vUp; varying vec4 vSelf; varying vec3 vState;
+const FRAG = HER + /* glsl */ `
+uniform float uT, uOpen, uGather, uAfter, uLampPow, uHair, uOwn; uniform vec2 uLamp, uLook;
+varying float vRoot; varying vec2 vAt, vPlane, vUp; varying vec4 vSelf; varying vec3 vState, vPlace;
 float hash(float n) { return fract(sin(n * 12.9898 + vSelf.y * 78.233) * 43758.5453); }
 float band(float a, float b, float soft, float r) { return smoothstep(a - soft, a + soft, r) * (1. - smoothstep(b - soft, b + soft, r)); }
 void main() {
   float x = vAt.x, ax = abs(x), y = vAt.y, side = x < 0. ? -1. : 1., row = vSelf.x, e = vState.x * smoothstep(.50, .88, uOpen);
-  // Which barb: it leaves the shaft a way d below the shaft's end and climbs the steeper the nearer it is to that end
   float below = .02 - y, lean = below + .75 * ax * smoothstep(.2, 2.5, below), root = sqrt(lean * lean + 2.2 * ax), d = lean > 0. ? .5 * (lean + root) : 1.1 * ax / max(root - lean, 1e-4);
   float rise = max(d - below, 0.), way = length(vec2(ax, rise));
   float count = d * 15. + side * 3.7, id = floor(count), fine = fwidth(d) * 15.; fine = min(fine, 2.);
-  float own = hash(id + side * 91.), tuft = hash(floor(count / 5.) + side * 17.), strand = mix(1. - abs(fract(count) * 2. - 1.), .5, smoothstep(.35, .95, fine));
-  // How far the feather reaches here, and how far this one barb does
+  float own = hash(id + side * 91.), tuft = hash(floor(count / 5.) + side * 17.), st = mix(1. - abs(fract(count) * 2. - 1.), .5, smoothstep(.35, .95, fine));
   float oval = length(vec2(x * 1.02, y * .76)) - 1.24, vane = max(ax - mix(1.0, .55, (1.-smoothstep(-14.,-2., y))) * smoothstep(-1., 6., vRoot), y);
-  float reach = min(oval, vane) + .30 * own * own + .24 * tuft, px = max(fwidth(way), .02);
-  float body = 1. - smoothstep(-.30, -.16, reach), hair = (1. - smoothstep(-px, px, reach)) * smoothstep(.30, .62, strand + .25 * (1. - smoothstep(-.3, 0., reach)));
-  float cover = max(body, hair);
-  float shaftW = mix(.016, .055, (1.-smoothstep(-12.,0., y))), shaft = (1. - smoothstep(shaftW, shaftW + max(fwidth(x), .015), ax)) * (1.-smoothstep(-1.1,-.35, y)) * smoothstep(.1, 2.5, vRoot);
-  cover = max(cover, shaft);
-  if (uHair < .5) { if (cover < .985) discard; } else if (cover >= .985 || cover < .02) discard;
-  // The barb's direction on the picture, and how it shines: hair is bright where it stands across the light
-  vec2 acrossV = vec2(vUp.y, -vUp.x), t = normalize(acrossV * side * ax + vUp * rise + vec2(1e-5));
+  float re = min(oval, vane) + .30 * own * own + .24 * tuft, px = max(fwidth(way), .02);
+  float body = 1. - smoothstep(-.30, -.16, re), hair = (1. - smoothstep(-px, px, re)) * smoothstep(.30, .62, st + .25 * (1. - smoothstep(-.3, 0., re)));
+  float cv = max(body, hair);
+  float shaftW = mix(.016, .055, (1.-smoothstep(-12.,0., y))), sh = (1. - smoothstep(shaftW, shaftW + max(fwidth(x), .015), ax)) * (1.-smoothstep(-1.1,-.35, y)) * smoothstep(.1, 2.5, vRoot);
+  cv = max(cv, sh);
+  if (uHair < .5) { if (cv < .985) discard; } else if (cv >= .985 || cv < .02) discard;
+  vec2 ac = vec2(vUp.y, -vUp.x), t = normalize(ac * side * ax + vUp * rise + vec2(1e-5));
   vec2 from = vPlane - vec2(0., -.20); float far = length(from);
-  float tremble = .25 * sin(uT * .8 + vSelf.y * 30. + y * .7) + .5 * vState.z;
-  float skew = dot(t, normalize(from)) + .22 * tremble, sheen = pow(max(1. - skew * skew, 0.), 3.);
-  float gloss = .35 + .65 * strand;
-  // --- the quiet: nearly black, a grazing light from above on the left
+  float tr = .25 * sin(uT * .8 + vSelf.y * 30. + y * .7) + .5 * vState.z;
+  float skew = dot(t, normalize(from)) + .22 * tr, sheen = pow(max(1. - skew * skew, 0.), 3.);
+  float gloss = .35 + .65 * st;
   float graze = pow(max(0., 1. - pow(abs(dot(t, normalize(vec2(.72, .69))) + .18 * sin(uT * .4 + vSelf.y * 50. + vPlane.y * 3.)), 2.)), 5.);
-  float deepIn = vSelf.z * vSelf.z, sky = exp(-dot(vPlane - vec2(.10, .55), (vPlane - vec2(.10, .55)) * vec2(1.6, .9)) * 1.3), halfLit = side * sign(vSelf.y - .5) > 0. ? 1. : .28;
-  vec3 quiet = mix(vec3(.0015, .006, .010), vec3(.010, .085, .105), deepIn) * (.12 + sky) * (.55 + .45 * strand);
-  quiet += mix(vec3(.008, .085, .095), vec3(.020, .045, .13), fract(vSelf.y * 7.)) * graze * gloss * halfLit * (.25 + .9 * sky) * (1. - .5 * vSelf.z);
-  quiet += vec3(.17, .075, .022) * graze * strand * smoothstep(.55, 1.05, ax + .25 * own) * (.2 + sky);
-  // --- the lamp: what it touches burns, the colour by angle and way
+  float deepIn = vSelf.z * vSelf.z, sky = exp(-dot(vPlane - vec2(.10, .55), (vPlane - vec2(.10, .55)) * vec2(1.6, .9)) * 1.3), hl = side * sign(vSelf.y - .5) > 0. ? 1. : .28;
+  vec3 qu = mix(vec3(.0015, .006, .010), vec3(.010, .085, .105), deepIn) * (.12 + sky) * (.55 + .45 * st);
+  qu += mix(vec3(.008, .085, .095), vec3(.020, .045, .13), fract(vSelf.y * 7.)) * graze * gloss * hl * (.25 + .9 * sky) * (1. - .5 * vSelf.z);
+  qu += vec3(.17, .075, .022) * graze * st * smoothstep(.55, 1.05, ax + .25 * own) * (.2 + sky);
   vec2 to = uLamp - vPlane; float gap = length(to), fall = uLampPow * exp(-gap * gap * 26.) + .10 * uLampPow * exp(-gap * 5.5);
   float turn = dot(t, to / max(gap, .01)), hue = clamp(gap * 3.1 + .30 * turn + .12 * own, 0., 1.);
   vec3 burn = mix(mix(vec3(.03, .75, .80), vec3(.05, .62, .22), smoothstep(.12, .45, hue)), vec3(.80, .26, .05), smoothstep(.48, .85, hue));
-  vec3 col = quiet + burn * fall * (.12 + .88 * pow(abs(1. - turn * turn), 2.)) * gloss * 1.1 * mix(1., .4, vSelf.z);
-  // --- the wheel: one light behind its foot, green and bronze hair
+  vec3 col = qu + burn * fall * (.12 + .88 * pow(abs(1. - turn * turn), 2.)) * gloss * 1.1 * mix(1., .4, vSelf.z);
   float near = exp(-far * far * 1.35);
   vec3 air = mix(vec3(.003, .026, .040), vec3(.42, .17, .035), near);
-  vec3 green = mix(vec3(.0015, .012, .014), mix(vec3(.010, .085, .070), vec3(.19, .095, .022), near), sheen * gloss) * (.45 + .9 * near);
-  green += mix(vec3(.05, .07, .025), vec3(.34, .135, .034), near) * sheen * strand * smoothstep(-.50, .0, reach) * .8;
-  green *= mix(.16, 1., smoothstep(-4.2, -.9, y));
-  col = mix(col, green, e * step(-.5, row));
-  // --- the eye, which grows out of its middle as the feather comes to stand
+  vec3 gr = mix(vec3(.0015, .012, .014), mix(vec3(.010, .085, .070), vec3(.19, .095, .022), near), sheen * gloss) * (.45 + .9 * near);
+  gr += mix(vec3(.05, .07, .025), vec3(.34, .135, .034), near) * sheen * st * smoothstep(-.50, .0, re) * .8;
+  gr *= mix(.16, 1., smoothstep(-4.2, -.9, y));
+  col = mix(col, gr, e * step(-.5, row));
   float grow = vState.y * vState.y * (3. - 2. * vState.y), rag = (own - .5) * .085;
   if (row > -.5 && grow > .01) {
     vec2 look = vec2(dot(uLook, vec2(vUp.y, -vUp.x)), dot(uLook, vUp));
     float r = (length(vec2(x * 1.10, y * .80)) + rag) / (.25 + .75 * grow), heart = (length(vec2(x * 1.10, (y - .05) * .90) - look) + .13 * exp(-ax * ax * 40.) * (1.-smoothstep(-.3,.1, y)) + rag * .5) / (.1 + .9 * grow);
-    float soft = .038 + fwidth(r), shine = (.20 + 1.15 * sheen) * (.55 + .6 * strand), lift = 1. + 1.9 * vState.z;
-    vec3 eyeC = vec3(.24, .125, .020) * shine * band(.90, .99, soft, r);
-    eyeC += vec3(.018, .115, .060) * shine * band(.80, .90, soft, r);
-    eyeC += mix(vec3(.30, .065, .016), vec3(.62, .26, .045), smoothstep(.55, .80, r)) * shine * band(.55, .80, soft, r);
-    eyeC += mix(vec3(.008, .10, .42), vec3(.02, .52, .46), smoothstep(.34, .55, r)) * (.35 + .95 * shine) * (1. - smoothstep(.55 - soft, .55 + soft, r)) * smoothstep(.32 - soft, .32 + soft * 2., heart);
-    eyeC += mix(vec3(.003, .004, .035), vec3(.010, .014, .15), smoothstep(.05, .32, heart)) * (1. - smoothstep(.32 - soft, .32 + soft, heart));
+    float soft = .038 + fwidth(r), shine = (.20 + 1.15 * sheen) * (.55 + .6 * st), lift = 1. + 1.9 * vState.z;
+    vec3 ec = vec3(.24, .125, .020) * shine * band(.90, .99, soft, r);
+    ec += vec3(.018, .115, .060) * shine * band(.80, .90, soft, r);
+    ec += mix(vec3(.30, .065, .016), vec3(.62, .26, .045), smoothstep(.55, .80, r)) * shine * band(.55, .80, soft, r);
+    ec += mix(vec3(.008, .10, .42), vec3(.02, .52, .46), smoothstep(.34, .55, r)) * (.35 + .95 * shine) * (1. - smoothstep(.55 - soft, .55 + soft, r)) * smoothstep(.32 - soft, .32 + soft * 2., heart);
+    ec += mix(vec3(.003, .004, .035), vec3(.010, .014, .15), smoothstep(.05, .32, heart)) * (1. - smoothstep(.32 - soft, .32 + soft, heart));
     vec2 in2 = vec2(x, y) - look * .5; float inside = (1. - smoothstep(.20, .32, heart)) * smoothstep(.05, .09, vSelf.w);
-    eyeC += vec3(.03, .07, .24) * (1.-smoothstep(-.25,.15, in2.y)) * inside * .6;
+    ec += vec3(.03, .07, .24) * (1.-smoothstep(-.25,.15, in2.y)) * inside * .6;
     vec2 cell = in2 * mat2(.8, .6, -.6, .8) * 17. + vSelf.y * 40., home = floor(cell); float star = fract(sin(dot(home, vec2(12.99, 78.23))) * 43758.55);
     vec2 spot = fract(cell) - .25 - .5 * vec2(fract(star * 91.7), fract(star * 37.3));
-    eyeC += vec3(.65, .80, 1.) * smoothstep(.70, 1., star) * exp(-dot(spot, spot) * 90.) * inside * (.8 + .3 * sin(uT * 1.7 + star * 60.));
-    col = mix(col, eyeC * lift * (.26 + 1.45 * near), (1. - smoothstep(.99 - soft, .99 + soft, r)) * grow);
+    ec += vec3(.65, .80, 1.) * smoothstep(.70, 1., star) * exp(-dot(spot, spot) * 90.) * inside * (.8 + .3 * sin(uT * 1.7 + star * 60.));
+    col = mix(col, ec * lift * (.26 + 1.45 * near), (1. - smoothstep(.99 - soft, .99 + soft, r)) * grow);
   }
   col += mix(vec3(.02, .16, .15), vec3(.50, .24, .06), near) * vState.z * .55 * (.25 + sheen) * gloss * e;
   float glint = pow(max(.5 + .5 * sin(vPlane.y * 4. + vSelf.y * 60. + uT * .35),0.), 6.);
   vec3 quill = mix(vec3(.045, .022, .009) * (.15 + 1.6 * glint) * (1.1 - vSelf.z) * (.2 + sky), vec3(.34, .17, .05) * (.05 + near) * (row < -.5 ? .12 : 1.) * smoothstep(-7., -1., y), e) + vec3(.9, .5, .18) * fall * .6;
-  col = mix(col, quill, shaft * .8);
-  // Far rows stand in golden air; the foot goes down into the dark
+  col = mix(col, quill, sh * .8);
   float deep = (1. - smoothstep(-.5, 3.5, row)) * e;
   col = mix(col, air * .55, deep * .45);
   col *= mix(1., smoothstep(-.52, .16, vPlane.y + .10 * abs(vPlane.x)), e * .97);
   vec2 haze = (vPlane - vec2(0., .10)) * vec2(.9, 1.5); if (row > -.5) col += vec3(.42, .17, .045) * exp(-dot(haze, haze) * 9.) * e * .24;
-  else col = mix(col, vec3(.0015, .002, .003) + vec3(.07, .032, .010) * shaft * smoothstep(-.01, .03, x * -1.), e);
-  gl_FragColor = vec4(col, uHair < .5 ? 1. : cover);
+  else col = mix(col, vec3(.0015, .002, .003) + vec3(.07, .032, .010) * sh * smoothstep(-.01, .03, x * -1.), e);
+  float k = mix(1., .16, smoothstep(7., 20., vPlace.y)) * mix(1., 4., uOwn); // shut, no feather stands through the tent walls
+  if (length(vec2(vPlace.x / (24. * k), (vPlace.z + 14.) / (18. * k))) > 1. || vPlace.y > mix(20., 90., uOwn) || vPlace.y < mix(-11., -50., uOwn)) discard;
+  col += her(vPlace, vec3(0., 0., 1.)) * vec3(.5, .72, .62) * cv;
+  float a = uHair < .5 ? 1. : cv; gl_FragColor = vec4(col * a, a);
 }`
 
 export function createPlumes({THREE, uniforms, random}) {
@@ -126,7 +122,7 @@ export function createPlumes({THREE, uniforms, random}) {
   const geo = new THREE.InstancedBufferGeometry()
   geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(pos), 3)); geo.setIndex(index); geo.instanceCount = total
   for (const [name, a] of [["aOpen", open], ["aFold", fold], ["aMore", more]]) geo.setAttribute(name, new THREE.InstancedBufferAttribute(a, 4))
-  const made = hair => new THREE.ShaderMaterial({uniforms: {...uniforms, uHair: {value: hair}}, vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide, transparent: !!hair, depthWrite: !hair, depthFunc: hair ? THREE.LessDepth : THREE.LessEqualDepth, extensions: {derivatives: true}})
+  const made = hair => new THREE.ShaderMaterial({uniforms: {...uniforms, uHair: {value: hair}}, vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide, transparent: !!hair, depthWrite: !hair, depthFunc: hair ? THREE.LessDepth : THREE.LessEqualDepth, ...(hair ? {blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor} : {}), extensions: {derivatives: true}})
   const mats = [made(0), made(1)], meshes = mats.map((mat, i) => { const mesh = new THREE.Mesh(geo, mat); mesh.frustumCulled = false; mesh.renderOrder = 1 + i; return mesh })
   return {meshes, dispose() { geo.dispose(); for (const m of mats) m.dispose() }}
 }

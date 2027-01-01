@@ -1,7 +1,14 @@
 // Octa: far over a pale desert at blue hour hangs one dark flawless body of eight faces, and below it somebody stands with a lamp beside a tent.
 // On the release it opens: panel behind panel comes out of it, each a dark mirror with a thin edge of gold, larger and larger, until the petals go round us
 // and we float in a hall of them. Each shows the evening once more, with the one small person and the lamp. Then it folds itself together again, slowly.
+// As a place in the sea the whole desert is drawn at S of its old measure, so its metres are the sea's: a raised petal of dark stone stands over the
+// way in, just before the quiet eye, with warm light in it; outside, only that gate, a strip of desert, the tents and the closed stone stand in the
+// sea, and its sky and the rest of the desert grow round her as she comes in. While stay holds, the hall does not fold: the eye backs out through
+// the gate until the open stone stands before it, and the hall gives way to the desert again. Her light falls on stone, sand, tents and gate, and
+// in the hall her stroke wakes the gold edges and the petals toward her.
 import {PETALS_VERT, PETALS_FRAG, HEART_VERT, HEART_FRAG, petals} from "./night-octa-hall.js"
+import {HER, createHer} from "./night-her.js"
+const S = .35 // one scale round the whole scene: the stone is 11 m across, its middle 25 m up and 88 m beyond the gate
 
 export const about = {name: "octa", says: "a dark eight-faced body over a desert at blue hour; it opens, panel behind panel, into a hall of mirror petals with edges of gold, and each shows the evening and one small lamp"}
 
@@ -11,38 +18,36 @@ const ease = x => { const k = clamp01(x); return k * k * (3 - 2 * k) }
 const mix = (a, b, k) => a + (b - a) * k
 
 // The analytic sky, shared by the dome and by every mirror face that reflects it.
-const SKY = /* glsl */`
-uniform float uT;
+const SKY = /* glsl */`uniform float uT;
 uniform float uOpen;
 uniform float uGather;
 uniform float uSeed;
 uniform float uLevel;
 vec3 sky(vec3 d){
-  d = normalize(d);
-  float h = d.y;
-  vec3 col = mix(vec3(.105, .085, .115), vec3(.018, .038, .095), smoothstep(0., .18, h));
-  col = mix(col, vec3(.004, .010, .034), smoothstep(.14, .65, h));
-  vec2 az = d.xz / max(length(d.xz), 1e-5);
-  float toward = pow(max(dot(az, normalize(vec2(-.18, -1.))), 0.), 3.);
-  float band = exp(-abs(h - .015) * 9.);
-  col += (vec3(.30, .11, .09) + vec3(.30, .15, .06)) * band
-    * (.25 + .75 * toward) * (1. - .35 * uGather) * (.85 + .30 * uLevel);
-  col += vec3(.45, .16, .28) * exp(-abs(h - .09) * 7.) * toward * .16;
-  if(h < 0.){
-    vec3 desert = mix(vec3(.13, .10, .10), vec3(.035, .035, .06), smoothstep(0., .25, -h));
-    desert += vec3(.30, .12, .08) * band * toward;
-    col = mix(col, desert, 1. - smoothstep(-.02, .01, h));
-  }
-  col = mix(col, vec3(.11, .095, .13), exp(-abs(h) * 14.) * .35);
-  col += vec3(.22, .05, .10) * uOpen
-    * pow(max(dot(d, normalize(vec3(0., .25, -1.))), 0.), 18.);
-  return col;
+d = normalize(d);
+float h = d.y;
+vec3 col = mix(vec3(.105, .085, .115), vec3(.018, .038, .095), smoothstep(0., .18, h));
+col = mix(col, vec3(.004, .010, .034), smoothstep(.14, .65, h));
+vec2 az = d.xz / max(length(d.xz), 1e-5);
+float toward = pow(max(dot(az, normalize(vec2(-.18, -1.))), 0.), 3.);
+float band = exp(-abs(h - .015) * 9.);
+col += (vec3(.30, .11, .09) + vec3(.30, .15, .06)) * band
+  * (.25 + .75 * toward) * (1. - .35 * uGather) * (.85 + .30 * uLevel);
+col += vec3(.45, .16, .28) * exp(-abs(h - .09) * 7.) * toward * .16;
+if(h < 0.){
+  vec3 desert = mix(vec3(.13, .10, .10), vec3(.035, .035, .06), smoothstep(0., .25, -h));
+  desert += vec3(.30, .12, .08) * band * toward;
+  col = mix(col, desert, 1. - smoothstep(-.02, .01, h));
 }
-`
+col = mix(col, vec3(.11, .095, .13), exp(-abs(h) * 14.) * .35);
+col += vec3(.22, .05, .10) * uOpen
+  * pow(max(dot(d, normalize(vec3(0., .25, -1.))), 0.), 18.);
+return col;
+}`
 
 const PETAL_VERT = `
 attribute vec4 aMeta;attribute vec3 aN;attribute vec3 aBary;attribute float aHalf;attribute float aTip;
-uniform vec4 uStages,uRings;
+uniform vec4 uStages,uRings;uniform float uScale;
 varying vec3 vWorld,vN,vBary,vLocal;varying vec4 vMeta;varying float vHalf;
 float pick(vec4 a,float i){return i<.5?a.x:i<1.5?a.y:i<2.5?a.z:a.w;}
 void main(){
@@ -51,24 +56,21 @@ void main(){
  float theta=side*(-pitch)*k;vec3 p=position,n=aN;
  float root=ring<.5?.7071:ring<1.5?.57:ring<2.5?.42:.30;
  float tip=ring<.5?1.:ring<1.5?.79:ring<2.5?.55:.32;
- // Outer triangular end is a second real hinge, folded back so the opened leaf has a broad shoulder.
  if(aTip>.5){vec3 h=vec3(0.,-root*.64,tip*.64*side);float fold=-side*.65*k;float cc=cos(fold),ss=sin(fold);p-=h;p.yz=mat2(cc,ss,-ss,cc)*p.yz;n.yz=mat2(cc,ss,-ss,cc)*n.yz;p+=h;}
- // A real crease: the two rigid halves turn round their common hinge from base midpoint to tip.
  vec3 axis=normalize(vec3(0.,-root,tip*side));float f=aHalf*k*(ring<.5?.075:.10+.028*ring);
  float fc=cos(f),fs=sin(f);p=p*fc+cross(axis,p)*fs+axis*dot(axis,p)*(1.-fc);n=n*fc+cross(axis,n)*fs+axis*dot(axis,n)*(1.-fc);
  float c=cos(theta),s=sin(theta);p.yz=mat2(c,s,-s,c)*p.yz;n.yz=mat2(c,s,-s,c)*n.yz;
  p.y+=root;
- // Each ring claims a different depth and slope, so it shades and reveals its neighbours.
  p.z+=k*(ring<.5?-.045*side:ring<1.5?.085:ring<2.5?.25:.43);
  float phi=aMeta.y+turn*k+(ring<.5&&side<0. ? .785398*k : 0.);
  c=cos(phi);s=sin(phi);
  p.xy=mat2(c,s,-s,c)*p.xy;n.xy=mat2(c,s,-s,c)*n.xy;
- vec4 w=modelMatrix*vec4(p,1.);vWorld=w.xyz;vN=normalize(mat3(modelMatrix)*n);vMeta=aMeta;vBary=aBary;vHalf=aHalf;vLocal=p;gl_Position=projectionMatrix*viewMatrix*w;
+ vec4 w=modelMatrix*vec4(p,1.);vWorld=w.xyz/uScale;vN=normalize(mat3(modelMatrix)*n);vMeta=aMeta;vBary=aBary;vHalf=aHalf;vLocal=p;gl_Position=projectionMatrix*viewMatrix*w;
 }`
-const PETAL_FRAG = SKY+`
-uniform float uHair,uHaze,uHeart;uniform vec3 uCenter;
+const PETAL_FRAG = HER+SKY+`
+uniform float uHair,uHaze,uHeart;uniform vec3 uCenter,uCam;
 varying vec3 vWorld,vN,vBary,vLocal;varying vec4 vMeta;varying float vHalf;
-void main(){vec3 N=normalize(vN);if(!gl_FrontFacing)N=-N;vec3 V=normalize(cameraPosition-vWorld),R=reflect(-V,N);
+void main(){vec3 N=normalize(vN);if(!gl_FrontFacing)N=-N;vec3 V=normalize(uCam-vWorld),R=reflect(-V,N);
  float nv=clamp(dot(N,V),0.,1.),f=pow(abs(1.-nv),2.7);vec3 reflected=sky(R);
  vec3 col=vec3(.003,.006,.014)+reflected*vec3(.28,.43,.81)*(.46+1.04*f+.58*uOpen);
  float radial=length(vLocal.xy);float broad=smoothstep(.55,1.8,radial);
@@ -82,12 +84,9 @@ void main(){vec3 N=normalize(vN);if(!gl_FrontFacing)N=-N;vec3 V=normalize(camera
  vec3 warm=mix(vec3(.62,.16,.18),vec3(1.0,.48,.23),clamp(ring/3.,0.,1.));
  col+=warm*(inner+transmission)*shade*uOpen*uHeart*(.42+.23*ring)/(1.+d*d*.00059);
  col+=vec3(.12,.020,.052)*inner*uOpen*.26;
- float e=vHalf<0.?min(vBary.y,vBary.z):min(vBary.x,vBary.z),edge=1.-smoothstep(0.,.0015+1.2*fwidth(e),e);
- // Just two quiet cold hinge edges and a tiny warm seam, never a glowing outline.
- float selected=1.-step(vBary.z,min(vBary.x,vBary.y));
- // The physical thickness catches light; no artificial line on the subdivided broad faces.
  if(vMeta.w>1.5){col+=vec3(.013,.025,.047)+vec3(.16,.075,.045)*inner*uOpen;col+=vec3(.09,.035,.018)*uHair*(1.-uOpen)*(1.-step(.5,ring));}
- col=mix(col,vec3(.075,.075,.105),(1.-exp(-length(cameraPosition-vWorld)*uHaze))*.33);
+ col+=her(vWorld,N)*vec3(.55,.50,.55);
+ col=mix(col,vec3(.075,.075,.105),(1.-exp(-length(uCam-vWorld)*uHaze))*.33);
  gl_FragColor=vec4(col,1.);
 }`
 function* createOcta({THREE,u}){
@@ -118,6 +117,7 @@ void main(){
 }`
 
 const DOME_FRAG = /* glsl */`
+uniform float uRoom;
 varying vec3 vDir;
 float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7)) + uSeed) * 43758.5453); }
 void main(){
@@ -129,7 +129,7 @@ void main(){
   float star = 1. - smoothstep(.02, .08, length(f - mix(vec2(.2), vec2(.8), k)));
   col += vec3(.22, .30, .42) * star * step(.97, k.x)
     * smoothstep(.18, .45, d.y) * (.35 + .45 * uGather);
-  gl_FragColor = vec4(col, 1.);
+  gl_FragColor = vec4(col, 1.) * uRoom;
 }`
 
 const GROUND_VERT = /* glsl */`
@@ -154,23 +154,23 @@ void main(){
   float hz = duneH(position.xz + vec2(0., 3.)) - duneH(position.xz - vec2(0., 3.));
   vNormal = normalize(vec3(-hx, 6., -hz));
   vWorld = wp;
-  gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.);
+  gl_Position = projectionMatrix * viewMatrix * modelMatrix * vec4(wp, 1.);
 }`
 
-const GROUND_FRAG = /* glsl */`
+const GROUND_FRAG = HER + /* glsl */`
 uniform float uOpen;
 uniform float uGather;
 uniform float uLevel;
 uniform float uTurn;
 uniform float uKick;
 uniform float uCalm;
-uniform vec3 uLamp,uCenter;
+uniform vec3 uLamp,uCenter,uCam;uniform float uRoom;
 uniform float uHeart;uniform vec4 uStages;
 varying vec3 vWorld;
 varying vec3 vNormal;
 void main(){
   vec3 N = normalize(vNormal);
-  vec3 V = normalize(cameraPosition - vWorld);
+  vec3 V = normalize(uCam - vWorld);
   vec3 sand = mix(vec3(.070, .058, .072), vec3(.165, .128, .115),
     clamp(vWorld.y / 7. + .38, 0., 1.));
   sand = mix(sand, vec3(.045, .042, .075), clamp((1. - N.y) * 2.2, 0., 1.));
@@ -197,9 +197,16 @@ void main(){
   float ld = length(vWorld.xz - uLamp.xz);
   col += vec3(.85, .42, .15) * exp(-ld * ld / 90.)
     * (.22 + .20 * uCalm + .14 * uKick);
-  float dist = length(cameraPosition - vWorld);
+  col += her(vWorld, N) * vec3(.90, .80, .70);
+  vec2 gp = vWorld.xz - vec2(0., 8.6);
+  col += vec3(.90, .45, .18) * exp(-dot(gp, gp) / 240.) * mix(.55, .16, uRoom);
+  float dist = length(uCam - vWorld);
   col = mix(col, vec3(.105, .090, .125), 1. - exp(-dist * .0022));
-  gl_FragColor = vec4(col, 1.);
+  float dz = max(max(vWorld.z - 14., -270. - vWorld.z), 0.);
+  float shore = 1. - smoothstep(30., 58., length(vec2(vWorld.x * .82, dz)));
+  float a = max(uRoom * uRoom, shore) * mix(smoothstep(-4., 2., uCam.y), 1., uRoom);
+  if(a < .004) discard;
+  gl_FragColor = vec4(col, 1.) * a;
 }`
 
 const TENT_VERT = /* glsl */`
@@ -209,33 +216,37 @@ varying float vShade;
 void main(){
   vShade = aShade;
   vec4 world = modelMatrix * vec4(position, 1.);
-  vWorld = world.xyz;
+  vWorld = position;
   gl_Position = projectionMatrix * viewMatrix * world;
 }`
 
-const TENT_FRAG = /* glsl */`
+const TENT_FRAG = HER + /* glsl */`
 uniform vec3 uLamp;
-uniform float uCalm;
+uniform float uCalm, uRoom;
 varying vec3 vWorld;
 varying float vShade;
 void main(){
   vec3 col = vec3(.030, .036, .058) * vShade;
   float ld = length(vWorld - uLamp);
   col += vec3(.80, .38, .14) * exp(-ld * ld / 55.) * (.30 + .25 * uCalm);
+  vec3 gd = vWorld - vec3(0., 10., 8.6);
+  col += vec3(.95, .48, .18) * exp(-dot(gd, gd) / 170.) * mix(.85, .25, uRoom);
+  col += her(vWorld, normalize(vec3(0., .35, 1.))) * .7;
   gl_FragColor = vec4(col, 1.);
 }`
 
 const LAMP_VERT = /* glsl */`
+uniform float uScale;
 varying vec2 vP;
 void main(){
   vP = position.xy * 11.;
   vec4 mv = modelViewMatrix * vec4(0., 0., 0., 1.);
-  mv.xy += vP;
+  mv.xy += vP * uScale;
   gl_Position = projectionMatrix * mv;
 }`
 
 const LAMP_FRAG = /* glsl */`
-uniform float uCalm, uKick, uT;
+uniform float uCalm, uKick, uT, uHerPulse;
 varying vec2 vP;
 float seg(vec2 p, vec2 a, vec2 b, float ra, float rb){ vec2 d = b - a; float h = clamp(dot(p - a, d) / dot(d, d), 0., 1.); return length(p - a - d * h) - mix(ra, rb, h); }
 void main(){
@@ -243,7 +254,7 @@ void main(){
   float man = min(min(seg(p, vec2(0., -1.9), vec2(0., .1), .52, .24), length(p - vec2(.02, .62)) - .30), seg(p, vec2(.1, -.1), vec2(1.1, .28), .11, .08));
   float a = 1. - smoothstep(-w, w, man), r = length(vP);
   vec3 col = (vec3(.012, .012, .026) + vec3(.55, .24, .08) * smoothstep(-.25, 0., man) * smoothstep(-.3, .6, p.x)) * a;
-  col += (vec3(.95, .48, .18) * exp(-r * r * .33) * (.40 + .25 * uCalm + .15 * uKick) + vec3(3.2, 1.9, .85) * exp(-r * r * 9.)) * (1. - smoothstep(4., 5.5, r));
+  col += (vec3(.95, .48, .18) * (1. + .35 * uHerPulse) * exp(-r * r * .33) * (.40 + .25 * uCalm + .15 * uKick) + vec3(3.2, 1.9, .85) * exp(-r * r * 9.)) * (1. - smoothstep(4., 5.5, r));
   gl_FragColor = vec4(col, a);
 }`
 
@@ -256,11 +267,11 @@ void main(){
 
 const HAZE_FRAG = /* glsl */`
 uniform float uApproach;
-uniform float uOpen;
+uniform float uOpen, uRoom;
 varying vec2 vUv;
 void main(){
-  float a = pow(abs(1. - vUv.y), 2.) * (.17 - .09 * uApproach) * (1. - .45 * uOpen);
-  gl_FragColor = vec4(vec3(.115, .098, .132), a);
+  float a = pow(abs(1. - vUv.y), 2.) * (.17 - .09 * uApproach) * (1. - .45 * uOpen) * uRoom;
+  gl_FragColor = vec4(vec3(.115, .098, .132) * a, a);
 }`
 
 function tentGeometry(THREE, cx, cz, s, rot) {
@@ -279,8 +290,27 @@ function tentGeometry(THREE, cx, cz, s, rot) {
   return {pos, shade}
 }
 
+function gateGeometry() {
+  // The way in: two dark petals of stone and a third raised over them, in the old measure. The opening between them is 7 m wide and 8 m high
+  // in the sea's metres, its middle at [0, 3.5, 3]; each petal has thickness, so from the side and from behind it is stone, not a cut edge.
+  const quads = [
+    [[-10, -3, 12.9], [-20, -3, 10], [-16, 24, 7], [-10, 21.4, 8.6], 1.35], // left
+    [[20, -3, 10], [10, -3, 12.9], [10, 21.4, 8.6], [16, 24, 7], 1.35], // right
+    [[-10, 21.4, 8.6], [10, 21.4, 8.6], [7, 29, 17], [-7, 29, 17], 1.15], // raised over the opening, leaning toward her
+  ]
+  const pos = [], shade = []
+  const tri = (a, b, c, sh) => { pos.push(...a, ...b, ...c); shade.push(sh, sh, sh) }
+  for (const [a, b, c, d, sh] of quads) {
+    const back = q => [q[0], q[1], q[2] - 4]
+    tri(a, b, c, sh); tri(a, c, d, sh)
+    tri(back(b), back(a), back(c), sh * .55); tri(back(a), back(d), back(c), sh * .55)
+    for (const [p, q] of [[a, b], [b, c], [c, d], [d, a]]) { tri(p, back(p), q, sh * 1.5); tri(back(p), back(q), q, sh * 1.5) }
+  }
+  return {pos, shade}
+}
+
 export function* create({THREE, quality, random, seed, width, height}) {
-  const scene = new THREE.Scene()
+  const scene = new THREE.Scene(), root = new THREE.Group(); root.scale.setScalar(S); scene.add(root)
   const eye = new THREE.PerspectiveCamera(52, width / Math.max(1, height), .1, 3200)
   const detail = Math.max(.45, Math.min(1, quality?.detail ?? .7))
   const lampPos = new THREE.Vector3(-17.5, 2.2, -160)
@@ -293,19 +323,23 @@ export function* create({THREE, quality, random, seed, width, height}) {
     uTurn: {value: 0}, uKick: {value: 0}, uCalm: {value: 0},
     uApproach: {value: 0}, uLamp: {value: lampPos},
     uBloom: {value: 0}, uFlow: {value: 0}, uSpin: {value: 0}, uWave: {value: 9}, uWaveOn: {value: 0}, uAxis: {value: new THREE.Vector3(0, 0, -1)},
+    uRoom: {value: 1}, uOwn: {value: 1}, uScale: {value: S}, uCam: {value: new THREE.Vector3(0, 7, 0)},
+    uHerPulse: {value: 0}, uHerDir: {value: new THREE.Vector3(0, 0, -1)},
   }
+  const by = new THREE.Vector3(-2, 1.5, -28), her = createHer(THREE, {by, reach: 3}); Object.assign(u, her.u)
+  const quietBy = new THREE.Vector3(-2, 1.5, -28), greatBy = new THREE.Vector3(0, 5, -45) // in the sea's metres; in the great picture she is still well over the desert
   const resources = []
   const add = (geo, vs, fs, opts = {}) => {
     const mat = new THREE.ShaderMaterial({uniforms: u, vertexShader: vs,
       fragmentShader: fs, toneMapped: false, ...opts})
     const mesh = new THREE.Mesh(geo, mat)
     mesh.frustumCulled = false
-    scene.add(mesh); resources.push(geo, mat)
+    root.add(mesh); resources.push(geo, mat)
     return mesh
   }
 
   const dome = add(new THREE.SphereGeometry(1500, 40, 24), DOME_VERT, SKY + DOME_FRAG,
-    {side: THREE.BackSide, depthWrite: false})
+    {side: THREE.BackSide, depthWrite: false, transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor})
   dome.renderOrder = -1
   yield "sky"
 
@@ -320,7 +354,8 @@ export function* create({THREE, quality, random, seed, width, height}) {
   const groundGeo = new THREE.BufferGeometry()
   groundGeo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(gPos), 3))
   groundGeo.setIndex(new THREE.BufferAttribute(new Uint32Array(gIx), 1))
-  add(groundGeo, GROUND_VERT, GROUND_FRAG)
+  add(groundGeo, GROUND_VERT, GROUND_FRAG,
+    {transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor})
 
   const tents = [tentGeometry(THREE, -27, -168, 2.8, .5),
     tentGeometry(THREE, 31, -196, 2.3, -.4), tentGeometry(THREE, -38, -215, 1.9, .9)]
@@ -335,15 +370,21 @@ export function* create({THREE, quality, random, seed, width, height}) {
     {transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor})
   lamp.position.copy(lampPos); lamp.renderOrder = 5
 
+  const gate = gateGeometry(), gateGeo = new THREE.BufferGeometry()
+  gateGeo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(gate.pos), 3))
+  gateGeo.setAttribute("aShade", new THREE.BufferAttribute(new Float32Array(gate.shade), 1))
+  add(gateGeo, TENT_VERT, TENT_FRAG, {side: THREE.DoubleSide})
+
   yield "ground"
   const octa = yield* createOcta({THREE, u, sky: SKY, detail, random})
   octa.group.rotation.order = "YXZ"
-  scene.add(octa.group)
+  root.add(octa.group)
 
+  const hazes = []
   for (const [y, z, h] of [[26, -150, 90], [34, -205, 110]]) {
     const haze = add(new THREE.PlaneGeometry(560, h), HAZE_VERT, HAZE_FRAG,
-      {transparent: true, depthWrite: false})
-    haze.position.set(0, y, z); haze.renderOrder = 6
+      {transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor})
+    haze.position.set(0, y, z); haze.renderOrder = 6; hazes.push(haze)
   }
 
   const hall = add(yield* petals(THREE), PETALS_VERT, PETALS_FRAG, {side: THREE.DoubleSide}); hall.renderOrder = 2; yield "the hall"
@@ -351,23 +392,49 @@ export function* create({THREE, quality, random, seed, width, height}) {
 
   const EMPTY = {}; let elapsed = 0, approach = 0, since = -1, home = 0, was = false, turn = .65 + (random() - .5) * .4, level = 0, low = 0, gather = 0, calm = 0, flow = 0, spin = 0, wave = 99, swell = 0
   const target = new THREE.Vector3(), soft = (a, b, x) => { const k = sat((x - a) / (b - a)); return k * k * k * (k * (k * 6 - 15) + 10) }
-  return {scene, eye,
-    step({dt, music}) {
+  const atM = new THREE.Vector3(), tmpQ = new THREE.Quaternion(), retreatEye = new THREE.Vector3(0, 13, 65), baseEye = new THREE.Vector3()
+  let mine = null
+  // As a place in the sea. Outside, only the gate, the desert strip, the tents and the closed stone stand there, lit in the gate; its own haze is
+  // almost nothing there, for the sea's lies before it. The hall is round the eye, so it is never drawn by the sea's lens.
+  const site = {gate: [0, 3.5, 3], box: [-16, -1, -94, 16, 31, 6], stay: false,
+    see(e, own, open, she) {
+      if (!mine) return
+      u.uOwn.value = own; u.uRoom.value = open; u.uCam.value.copy(e.position).divideScalar(S)
+      dome.visible = open > 0; for (const h of hazes) h.visible = open > 0
+      hall.visible = heart.visible = u.uBloom.value > .002 && own > .45
+      u.uHaze.value = mix(.00025, mine.haze / S, own * open)
+      if (she) atM.lerpVectors(she, mine.at, own); else atM.copy(mine.at)
+      const radius = she ? mix(1.15, mine.radius, own) : mine.radius * mine.here
+      u.uHerAt.value.set(atM.x / S, atM.y / S, atM.z / S, radius / S)
+      u.uHerLight.value.set(mine.light[0] * mine.quarter, mine.light[1] * mine.quarter, mine.light[2] * mine.quarter, 1 / (radius / S * her.reach) ** 2)
+      u.uHerPulse.value = mine.pulse * mine.quarter
+      if (atM.distanceToSquared(e.position) > 1e-6) u.uHerDir.value.copy(atM).sub(e.position).normalize().applyQuaternion(tmpQ.copy(e.quaternion).invert())
+      else u.uHerDir.value.set(0, 0, -1)
+    }}
+  return {scene, eye, place: site,
+    step({dt, music, her: h}) {
       dt = Math.min(.05, Math.max(0, Number.isFinite(dt) ? dt : 0)); elapsed += dt
       const m = music || EMPTY, after = sat(m.after), rel = sat(m.release) > .05
       if (rel && !was && since < 0) { since = 0; home = 0; wave = 0 } was = rel
-      if (since >= 0) { since += dt; if (since > 4) { const back = 1 - ease((after - .02) / .94); home += Math.max(0, Math.min(back - home, dt / 7.5)); if (home > .995 && after < .01) { since = -1; home = 0 } } }
+      if (since >= 0) { since += dt; if (since > 4 && !site.stay) { const back = 1 - ease((after - .02) / .94); home += Math.max(0, Math.min(back - home, dt / 7.5)); if (home > .995 && after < .01) { since = -1; home = 0 } } } // while stay holds, nothing folds back
       const out = since >= 0, build = out ? 0 : sat(m.build), near = (a, b, k) => a + (b - a) * (1 - Math.exp(-dt * k))
       level = near(level, sat(m.level), 2.2); low = near(low, sat(m.low), 1.6); gather = near(gather, out ? 0 : sat(m.gather), 1.8); calm = near(calm, Math.max(sat(m.hush), sat(m.intimacy) * .7), 1.2); approach = near(approach, clamp01(build * .8 + gather * .35 + (out ? .9 : 0)), .25); swell = near(swell, Math.max(sat(m.hitSwell), .5 * sat(m.hitKick)), 3)
       // The stone parts along its hairlines; then the hall comes out of it, and at the end goes back into it.
-      const back = 1 - soft(0, 1, home), bloom = out ? soft(.25, 2.9, since) * back : 0, part = out ? ease((since - .05) / 1.1) * (1 - ease((home - .55) / .42)) : 0
+      const back = 1 - soft(0, 1, home), bloomRaw = out ? soft(.25, 2.9, since) * back : 0, part = out ? ease((since - .05) / 1.1) * (1 - ease((home - .55) / .42)) : 0
+      // While stay holds the great picture, the eye backs out through the gate and the hall gives way to the open stone standing in the desert
+      const retreat = site.stay && out ? ease((since - 7) / 9) : 0, bloom = bloomRaw * (1 - ease(retreat * 1.35))
       turn += dt * (.013 + .012 * build); flow += dt * (.010 + .016 * level + .05 * swell) * bloom; spin += dt * (.014 + .02 * low) * bloom; wave += dt; if (wave > 4.2 && since > 3) wave = 0
       u.uStages.value.set(part, 0, 0, 0); u.uRings.value.set(.09 * Math.sin(elapsed * .1), 0, 0, 0); u.uOpen.value = part; u.uGather.value = gather; u.uLevel.value = level; u.uT.value = elapsed; u.uTurn.value = turn; u.uKick.value = sat(m.hitKick); u.uCalm.value = calm; u.uApproach.value = approach
-      u.uHair.value = clamp01(build * .75 + gather * .42) * (1 - part); u.uHeart.value = .21 + .7 * part; u.uHaze.value = mix(.0016, .00065, approach)
+      u.uHair.value = clamp01(build * .75 + gather * .42) * (1 - part); u.uHeart.value = .21 + .7 * part; const haze = mix(.0016, .00065, approach)
       const size = 16 * (1 - .015 * gather) * (1 + .25 * part); octa.group.scale.setScalar(size); octa.group.position.set(0, 72 - 3 * approach, -252 + 39 * approach); octa.group.rotation.set(.24 + .08 * Math.sin(elapsed * .11), .16 * Math.sin(turn), .10 * Math.sin(turn + 1.7)); octa.group.visible = bloom < .9; u.uCenter.value.copy(octa.group.position)
-      eye.position.set(3.2 * Math.sin(elapsed * .05) * (.4 + approach), 7 + 4 * approach, -30 * approach); eye.lookAt(target.set(0, 32, -240)); eye.updateMatrixWorld(); dome.position.copy(eye.position)
+      baseEye.set(3.2 * Math.sin(elapsed * .05) * (.4 + approach) * S, (7 + 4 * approach) * S, -30 * approach * S)
+      eye.position.lerpVectors(baseEye, retreatEye, retreat); eye.lookAt(target.set(0, 32 * S, -240 * S)); eye.updateMatrixWorld(); dome.position.copy(eye.position).divideScalar(S)
       hall.visible = heart.visible = bloom > .002; u.uBloom.value = bloom; u.uFlow.value = flow; u.uSpin.value = spin; u.uWave.value = -3.4 + 1.15 * wave; u.uWaveOn.value = (.45 + .55 * low) * ease(wave / .6) * (1 - ease((wave - 3) / 1.2)) * bloom
-      u.uAxis.value.copy(octa.group.position).applyMatrix4(eye.matrixWorldInverse).normalize()
+      u.uAxis.value.copy(octa.group.position).multiplyScalar(S).applyMatrix4(eye.matrixWorldInverse).normalize()
+      by.lerpVectors(quietBy, greatBy, bloomRaw); her.step(h, eye, dt)
+      mine = {haze, at: her.at.clone(), radius: her.radius, here: her.here, pulse: her.pulse, quarter: mix(1, .25, bloomRaw),
+        light: [u.uHerLight.value.x, u.uHerLight.value.y, u.uHerLight.value.z]}
+      site.see(eye, 1, 1)
     },
     resize(w, h) { eye.aspect = w / Math.max(1, h); eye.updateProjectionMatrix() },
     dispose() { octa.dispose(); for (const r of resources) r.dispose() }}

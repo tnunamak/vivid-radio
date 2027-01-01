@@ -5,7 +5,11 @@
 // between the seeds; on the release the whole fruit opens in five segments, each
 // a hillside of seeds, and stops in the air like a flower. Hundreds of seeds come
 // loose and hang in a blue-green and rose dusk where other fruits are the moons.
+// As a place in the sea it stands whole, dark red with its crown up and back, split toward her: the seeds glow in the mouth and she swims in by it, her light on the skins and
+// the seeds, the walker's lamp answering her stroke. Afterwards it stays open behind her, lit. It is drawn at .55 of its own measure (the walker is then 1.79 m) and turned
+// -.34 rad about x, so the quiet eye looks level along -z and the mouth faces +z and a little down; the shaders still speak in the scene's own measure.
 import {share} from "./night-join.js"
+import {createHer, HER} from "./night-her.js"
 import {COMMON, SEGMENTS, addSeeds} from "./night-pomegranate-seeds.js"
 import {addRind, addCracks, addEvening} from "./night-pomegranate-fruit.js"
 import {normals} from "./night-pieces.js"
@@ -16,7 +20,7 @@ const sstep = (a, b, x) => { const k = clamp((x - a) / (b - a), 0, 1); return k 
 
 export function* create({THREE, quality, random, seed, width, height}) {
   const V3 = (x, y, z) => new THREE.Vector3(x, y, z)
-  const scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(57, width / Math.max(1, height), .3, 3000)
+  const scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(57, width / Math.max(1, height), .16, 1650)
   const detail = clamp(quality && Number.isFinite(quality.detail) ? quality.detail : .7, .45, 1)
   let s0 = (seed | 0) || 17
   const rnd = typeof random === "function" ? random : () => {
@@ -37,14 +41,21 @@ export function* create({THREE, quality, random, seed, width, height}) {
   const GLOW = seen(.02, .10, 900).sub(EYE1).normalize(), HEART = C.clone().addScaledVector(AXIS, 46)
 
   const list = make => Array.from({length: SEGMENTS}, make)
-  const resources = [], u = {uCrownPos: {value: C.clone().addScaledVector(AXIS, 52)}, uLampPos: {value: V3(8, 23, -46)}, uAxis: {value: AXIS}, uUp: {value: UP1},
+  // one scale and one turn round the whole of it, eye and lights included: metres = S * pivot + turn * S * (scene - pivot), the pivot being the quiet eye
+  const S = .55, PIVOT = V3(0, -1, 6), root = new THREE.Group()
+  root.scale.setScalar(S); root.rotation.x = -.34; root.position.copy(PIVOT).multiplyScalar(S).sub(PIVOT.clone().applyAxisAngle(V3(1, 0, 0), -.34).multiplyScalar(S)); scene.add(root); root.updateMatrixWorld(true)
+  const rootQ = new THREE.Quaternion().setFromAxisAngle(V3(1, 0, 0), -.34), unrootQ = rootQ.clone().invert()
+  const toM = (p, out) => out.copy(p).sub(PIVOT).applyQuaternion(rootQ).multiplyScalar(S).addScaledVector(PIVOT, S)
+  const toScene = (p, out) => out.copy(p).addScaledVector(PIVOT, -S).divideScalar(S).applyQuaternion(unrootQ).add(PIVOT)
+  const resources = [], u = {uOwn: {value: 1}, uRoom: {value: 1}, uEye: {value: V3(0, -1, 6)}, uLampM: {value: V3()}, uCrownPos: {value: C.clone().addScaledVector(AXIS, 52)}, uLampPos: {value: V3(8, 23, -46)}, uAxis: {value: AXIS}, uUp: {value: UP1},
     uGlow: {value: GLOW}, uHeart: {value: HEART}, uTurn: {value: list(() => new THREE.Vector4(0, 0, 0, 1))}, uTo: {value: list(() => V3())}, uFrom: {value: list(() => V3())}}
   for (const k of ["uT", "uOpen", "uGather", "uBuild", "uKick", "uLow", "uLevel", "uCrownAmt", "uLampAmt", "uSeam", "uReveal", "uFly", "uDrift"]) u[k] = {value: 0}
+  const by = V3(), her = createHer(THREE, {by, reach: 4.5}); Object.assign(u, her.u)
   const mat = (vertexShader, fragmentShader, opts, extra) => {
     const m = new THREE.ShaderMaterial(Object.assign({uniforms: extra ? Object.assign({}, u, extra) : u, vertexShader, fragmentShader, toneMapped: false}, opts || {}))
     resources.push(m); return m
   }
-  const add = (geo, material, order) => { const m = new THREE.Mesh(geo, material); m.frustumCulled = false; m.renderOrder = order || 0; scene.add(m); resources.push(geo); return m }
+  const add = (geo, material, order) => { const m = new THREE.Mesh(geo, material); m.frustumCulled = false; m.renderOrder = order || 0; root.add(m); resources.push(geo); return m }
 
   // ---- five segments; their torn borders are the cracks ----
   const BORDER = [18, -54, -126, -198, -270].map((d, i) => d * Math.PI / 180 + [.10, -.07, .09, -.12, .05][i]).reverse()   // rising
@@ -143,10 +154,11 @@ export function* create({THREE, quality, random, seed, width, height}) {
       attribute vec2 aMore; varying vec2 vUv; varying vec3 vWorld, vNorm; varying float vTone;
       void main() {
         vUv = uv; vTone = aMore.y; vWorld = carry(position, aMore.x); vNorm = carryDir(normal, aMore.x);
-        gl_Position = projectionMatrix * viewMatrix * vec4(vWorld, 1.); }`, COMMON + `
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(vWorld, 1.); }`, HER + COMMON + `
+      uniform float uOwn; uniform vec3 uEye;
       varying vec2 vUv; varying vec3 vWorld, vNorm; varying float vTone;
       void main() {
-        vec3 n = normalize(vNorm), v = normalize(cameraPosition - vWorld);
+        vec3 n = normalize(vNorm), v = normalize(uEye - vWorld); if (dot(n, v) < 0.) n = -n;
         float crownAtt = exp(-length(vWorld - uCrownPos) * .040) * uCrownAmt, lampAtt = exp(-length(vWorld - uLampPos) * .125) * uLampAmt;
         float flood = uOpen * exp(-max(length(vWorld - uHeart) - 30., 0.) * .03);
         float through = .055 + .62 * crownAtt + .95 * lampAtt + .55 * flood + .10 * uKick * lampAtt + .05 * uLevel;
@@ -158,14 +170,15 @@ export function* create({THREE, quality, random, seed, width, height}) {
         cream *= vTone * mix(.42, 1., smoothstep(-9., 17., vWorld.y)) * (1. - .26 * uGather);
         float rim = 1. - smoothstep(.70, .99, abs(vUv.y) + .07 * sin(vUv.x * 41. + vUv.y * 5.));
         float ends = smoothstep(0., .10, vUv.x) * (1. - smoothstep(.90, 1., vUv.x));
-        gl_FragColor = vec4(cream, .94 * rim * ends * (1. - smoothstep(.1, .55, uOpen)));
+        cream = cream * herShade(vWorld, normalize(uCrownPos - vWorld)) + vec3(.60, .47, .30) * her(vWorld, n) * vTone;
+        gl_FragColor = vec4(mix(cream * 1.7, cream, uOwn), .94 * rim * ends * (1. - smoothstep(.1, .55, uOpen)));
       }`, {side: THREE.DoubleSide, transparent: true, depthWrite: false}), 4)
   }
 
   if (hero) { const p = skinPoint(SKINS[1], .69, .5, V3()), d = p.clone().sub(C).normalize(); p.addScaledVector(d, 2.6).addScaledVector(UP, -1.6); hero.aHome = [p.x, p.y, p.z, 1.5]; hero.aSeg = [SKINS[1].seg] }
   const sown = {mat, add, resources, seeds}; yield* addSeeds(THREE, sown); yield "seeds"
   const tilt = (x, y, z) => new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(RIGHT, UP1, V3().crossVectors(RIGHT, UP1))).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z)))
-  const fruits = yield* addEvening(THREE, {mat, add, scene, resources, drop: sown.drop, fruits: [
+  const fruits = yield* addEvening(THREE, {mat, add, scene: root, resources, drop: sown.drop, fruits: [
     {at: seen(-.065, .245, 900), size: 62, haze: .40, turn: tilt(.45, .3, .32), wide: 1, late: 1.6},
     {at: seen(.105, .33, 1250), size: 42, haze: .50, turn: tilt(.3, 1.1, -.45), wide: 0, late: 0},
     {at: seen(.135, .075, 1300), size: 30, haze: .58, turn: tilt(.5, 2., -.2), wide: 1, late: 4.5},
@@ -181,11 +194,11 @@ export function* create({THREE, quality, random, seed, width, height}) {
     const dots = new THREE.Points(g, mat(COMMON + `attribute float aHash; uniform float uTall; varying float vA;
       void main() { float k = smoothstep(.15 + aHash * .4, .6 + aHash * .4, uFly); vec3 w = mix(uHeart, position + (position - uHeart) * uDrift * .5, k);
         w += vec3(sin(uT * .3 + aHash * 50.), sin(uT * .4 + aHash * 90.), cos(uT * .26 + aHash * 70.)) * .8;
-        vec4 e = viewMatrix * vec4(w, 1.); gl_Position = projectionMatrix * e; gl_PointSize = clamp(uTall * .28 / -e.z, 1.6, 9.) * (.6 + .8 * aHash);
+        vec4 e = modelViewMatrix * vec4(w, 1.); gl_Position = projectionMatrix * e; gl_PointSize = clamp(uTall * .15 / -e.z, 1.6, 9.) * (.6 + .8 * aHash);
         vA = k * (.35 + .65 * pow(abs(.5 + .5 * sin(uT * (.8 + aHash) + aHash * 30.)), 2.)); }`,
-    `varying float vA; void main() { float d = length(gl_PointCoord - .5) * 2.; gl_FragColor = vec4(vec3(1.7, .95, .5) * pow(max(1. - d, 0.), 2.) * vA, 1.); }`,
+    `uniform float uRoom; varying float vA; void main() { float d = length(gl_PointCoord - .5) * 2.; gl_FragColor = vec4(vec3(1.7, .95, .5) * pow(max(1. - d, 0.), 2.) * vA * mix(.3, 1., uRoom), 1.); }`,
     {transparent: true, depthWrite: false, blending: THREE.AdditiveBlending}, {uTall: {value: height}}))
-    dots.frustumCulled = false; dots.renderOrder = 6; scene.add(dots); resources.push(g); u.uTall = dots.material.uniforms.uTall
+    dots.frustumCulled = false; dots.renderOrder = 6; root.add(dots); resources.push(g); u.uTall = dots.material.uniforms.uTall
   }
 
   // ---- soft glows: the crown light through the seeds, the walker's lamp ----
@@ -197,11 +210,11 @@ export function* create({THREE, quality, random, seed, width, height}) {
   const haloMat = glowMat([1.5, .80, .30], .5), halo = add(new THREE.PlaneGeometry(9, 9), haloMat, 4)
 
   // ---- somebody tiny, with a lamp on a staff ----
-  const walker = new THREE.Group(); scene.add(walker)
+  const walker = new THREE.Group(); root.add(walker)
   const cloth = mat(`varying vec3 vWorld, vNorm; void main() { vec4 w = modelMatrix * vec4(position, 1.); vWorld = w.xyz; vNorm = normalize(mat3(modelMatrix) * normal); gl_Position = projectionMatrix * viewMatrix * w; }`, COMMON + `
-    varying vec3 vWorld, vNorm;
+    uniform vec3 uLampM; varying vec3 vWorld, vNorm;
     void main() {
-      vec3 n = normalize(vNorm), v = normalize(cameraPosition - vWorld), l = normalize(uLampPos - vWorld);
+      vec3 n = normalize(vNorm), v = normalize(cameraPosition - vWorld), l = normalize(uLampM - vWorld);
       vec3 col = vec3(.010, .007, .012) + vec3(.80, .46, .22) * pow(max(.25 + .75 * dot(n, l), 0.), 1.5) * .55 * uLampAmt;
       col += vec3(.5, .22, .13) * pow(abs(1. - abs(dot(n, v))), 2.5) * (.25 + .6 * uOpen);
       gl_FragColor = vec4(col, 1.); }`)
@@ -223,16 +236,31 @@ export function* create({THREE, quality, random, seed, width, height}) {
     const tall = Math.abs(d.dot(V))                                       // above and below there is more room than beside
     WIDE.push({shift: 17 + 9 * tall, turn: .50 + .1 * Math.sin(k * 2.4), twist: .16 * Math.sin(k * 1.9 + .6), back: 6 * Math.sin(k * 2.7), late: [.0, .10, .04, .13, .07][k]})
   }
-  let wide = 0, elapsed = 0, open = 0, openVel = 0, fly = 0, flyVel = 0, drift = 0, since = 0, gather = 0, build = 0, level = 0, low = 0, kick = 0, snare = 0, reveal = 0, seam = 0
-  const tmp = V3(), look = V3(), seat = V3(), from = V3(), lookFrom = V3(), q0 = new THREE.Quaternion(), q1 = new THREE.Quaternion(), m4 = new THREE.Matrix4()
+  let wide = 0, elapsed = 0, open = 0, openVel = 0, fly = 0, flyVel = 0, drift = 0, since = 0, gather = 0, build = 0, level = 0, low = 0, kick = 0, snare = 0, reveal = 0, seam = 0, held = false, back = 0, mine = null
+  const tmp = V3(), look = V3(), seat = V3(), from = V3(), lookFrom = V3(), q0 = new THREE.Quaternion(), q1 = new THREE.Quaternion(), m4 = new THREE.Matrix4(), qEye = new THREE.Quaternion(), eyeScene = V3(), sheScene = V3(), herScene = V3()
   const ease = (cur, goal, rate, dt) => cur + (goal - cur) * (1 - Math.exp(-dt * rate))
 
+  // As a place in the sea. The gate is in the mouth's throat, in front of the quiet eye; from outside the whole fruit stands dark red, seeds glowing in the split, the lamp
+  // deep in it. Its sky (the evening, the other fruits) grows with `open` and gives way again; the fruit itself is always there. Her light is where she is, in scene measure.
+  const site = {gate: [0, 2.1, 5.9], box: [-48, -42, -53, 46, 38, 24], stay: false,
+    see(e, own, open, she) {
+      u.uOwn.value = own; u.uRoom.value = open; toScene(e.position, u.uEye.value)
+      if (she) { toScene(she, sheScene); toScene(her.at, herScene); const c = u.uHerAt.value
+        c.set(lerp(sheScene.x, herScene.x, own), lerp(sheScene.y, herScene.y, own), lerp(sheScene.z, herScene.z, own), lerp(1.15 / S, her.radius / S, own)); u.uHerLight.value.w = 1 / (c.w * her.reach) ** 2 }
+      else { toScene(her.at, herScene); u.uHerAt.value.set(herScene.x, herScene.y, herScene.z, her.radius * her.here / S); u.uHerLight.value.w = 1 / (u.uHerAt.value.w * her.reach) ** 2 }
+      if (fruits.sky) fruits.sky.visible = open > .001
+      for (const f of fruits) { f.parts[0].visible = f.parts[1].visible = open > .001; f.parts[2].visible = open > .001 && !!f.wide }
+      crownGlow.quaternion.copy(unrootQ).multiply(e.quaternion); halo.quaternion.copy(crownGlow.quaternion)
+      if (mine) { crownGlowMat.uniforms.uAmt.value = mine.crown * lerp(2.4, 1, own); haloMat.uniforms.uAmt.value = mine.halo * lerp(2.6, 1, own) } } }
   return {
-    scene, eye,
+    scene, eye, place: site,
     step(frame) {
       const dt = clamp(Number.isFinite(frame.dt) ? frame.dt : 0, 0, .05), m = frame.music || {}
       elapsed += dt
-      const after = sat(m.after), asked = sstep(.02, .45, after); wide = ease(wide, asked, asked > wide ? 1.75 : .9, dt)
+      const after = sat(m.after), asked = sstep(.02, .45, after)
+      if (site.stay && asked > .5) held = true   // while it stays, the great picture is held and nothing goes back to the first
+      if (held && after < .85) back = Math.min(1, back + dt / 10)   // and the eye goes back and out slowly, so the whole opened fruit is seen from the front
+      wide = ease(wide, held ? 1 : asked, (held ? 1 : asked) > wide ? 1.75 : .9, dt)
       // Heavy: slow to start, quick in the middle, at rest within three seconds; it closes more slowly than it opened.
       const pull = asked > .5 ? 11 : 2, hold = asked > .5 ? 6.4 : 2.8
       openVel += ((wide - open) * pull - openVel * hold) * dt; open = clamp(open + openVel * dt, 0, 1.06)
@@ -259,8 +287,9 @@ export function* create({THREE, quality, random, seed, width, height}) {
       }
       const crownAmt = clamp(.62 + .45 * build + .30 * level + .35 * low - .30 * gather - .5 * o, .18, 1.7)
       const lampAmt = clamp(.90 + .30 * kick + .18 * snare + .10 * Math.sin(elapsed * 7.3) - .25 * gather + .30 * o, .25, 1.6)
-      u.uCrownAmt.value = crownAmt; u.uLampAmt.value = lampAmt
+      u.uCrownAmt.value = crownAmt; u.uLampAmt.value = lampAmt * (1 + .15 * her.pulse * (1 - u.uOpen.value))   // the walker's lamp breathes with her stroke
       crownGlowMat.uniforms.uAmt.value = .20 * crownAmt * (1 - sstep(.05, .5, o)); haloMat.uniforms.uAmt.value = .42 * lampAmt
+      mine = {crown: crownGlowMat.uniforms.uAmt.value, halo: haloMat.uniforms.uAmt.value}
 
       // the walker climbs the skin; on the release a seed lifts them into the open
       const walkS = clamp(.50 + .07 * Math.min(elapsed / 12, 1) + .17 * build - .05 * gather + Math.sin(elapsed * .07) * .028 * (1 - gather), .45, .9), rate = 1.6 + 1.8 * level
@@ -273,7 +302,7 @@ export function* create({THREE, quality, random, seed, width, height}) {
       const stride = Math.sin(elapsed * rate) * .35 * (1 - gather) * (1 - ride); legA.rotation.x = stride; legB.rotation.x = -stride
       walker.scale.setScalar(lerp(1.35, 1.9, ride))
       walker.rotation.set(0, lerp(-.38, -.2, ride), Math.sin(elapsed * rate) * .035 * (1 - gather) * (1 - ride))
-      lamp.position.x = .98 + Math.sin(elapsed * 1.7) * .05; walker.updateMatrixWorld(true); lamp.getWorldPosition(u.uLampPos.value); halo.position.copy(u.uLampPos.value)
+      lamp.position.x = .98 + Math.sin(elapsed * 1.7) * .05; walker.updateMatrixWorld(true); lamp.getWorldPosition(u.uLampM.value); toScene(u.uLampM.value, u.uLampPos.value); halo.position.copy(u.uLampPos.value)
 
       // the eye: slowly in while the song builds, still in the breath, then carried far back as the fruit opens
       const sway = Math.sin(elapsed * .05) * 1.1 * (1 - .7 * gather), far = o * o * (3 - 2 * Math.min(o, 1)) * (1 + drift * .18)
@@ -281,9 +310,15 @@ export function* create({THREE, quality, random, seed, width, height}) {
       lookFrom.set(sway * .35, 16 + 3.5 * build, -42)
       m4.lookAt(from, lookFrom, UP); q0.setFromRotationMatrix(m4)
       look.copy(EYE1).add(LOOK1); m4.lookAt(EYE1, look, UP1); q1.setFromRotationMatrix(m4)
-      eye.position.lerpVectors(from, EYE1, far).addScaledVector(RIGHT, Math.sin(elapsed * .11) * 2.2 * o)
-      eye.quaternion.slerpQuaternions(q0, q1, clamp(far, 0, 1))
-      crownGlow.quaternion.copy(eye.quaternion); halo.quaternion.copy(eye.quaternion)
+      eyeScene.lerpVectors(from, EYE1, far).addScaledVector(RIGHT, Math.sin(elapsed * .11) * 2.2 * o).addScaledVector(LOOK1, -55 * back)
+      toM(eyeScene, eye.position); qEye.slerpQuaternions(q0, q1, clamp(far, 0, 1)); eye.quaternion.copy(rootQ).multiply(qEye)
+      crownGlow.quaternion.copy(qEye); halo.quaternion.copy(qEye); u.uEye.value.copy(eyeScene)
+      // she stays on her line of sight, deepening from the skins to the opened bowl as the eye goes back
+      const tanH = Math.tan(eye.fov * Math.PI / 360)
+      by.copy(eye.position).addScaledVector(tmp.set(.16 * tanH * eye.aspect, -.38 * tanH, -1).applyQuaternion(eye.quaternion), lerp(44, 128, clamp(far, 0, 1)) * S)
+      her.step(frame.her, eye, dt); toScene(her.at, herScene)
+      u.uHerAt.value.set(herScene.x, herScene.y, herScene.z, her.radius * her.here / S); u.uHerLight.value.w = 1 / (u.uHerAt.value.w * her.reach) ** 2
+      u.uOwn.value = u.uRoom.value = 1
     },
     resize(w, h) {
       eye.aspect = w / Math.max(1, h); eye.fov = eye.aspect < .75 ? 57 : (eye.aspect > 1.4 ? 46 : 52)
