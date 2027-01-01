@@ -5,14 +5,14 @@ export const FOLDS = 9
 // The air, asked for by a direction. Sky, ground and cloth all end in it, so that there is no horizon.
 export const AIR = `
 const float TAU = 6.28318530718;
-const vec3 SUN = vec3(-.1302, .1052, -.9859);      // where the sun is seen
+const vec3 SUN = vec3(-.0262, .0375, -.9990);      // where the sun is seen
 const vec3 LIGHT = vec3(-.5250, .3000, -.7965);    // from where it models the folds
-const vec3 GOLD = vec3(1.42, .72, .30);
+const vec3 GOLD = vec3(1.55, .80, .27);
 vec3 air(vec3 d) {
   float s = max(dot(d, SUN), 0.);
-  vec3 c = mix(vec3(.215, .090, .165), vec3(.036, .022, .118), smoothstep(.02, .46, d.y));
+  vec3 c = mix(vec3(.190, .078, .120), vec3(.026, .016, .098), smoothstep(-.02, .30, d.y));
   c = mix(vec3(.050, .026, .115), c, smoothstep(-.46, -.03, d.y));
-  return c + vec3(.40, .175, .065) * pow(s, 16.) + vec3(.50, .27, .11) * pow(s, 110.);
+  return c + vec3(.17, .070, .022) * pow(s, 22.) + vec3(.42, .20, .065) * pow(s, 170.);
 }
 `
 
@@ -31,7 +31,8 @@ void main() {
   float veil = pow(.5 + .5 * sin(q), 2.5) * smoothstep(.05, .30, e);
   c *= 1. + .42 * veil;
   float s = dot(d, SUN);
-  c += vec3(1.25, .70, .31) * smoothstep(.99868, .99925, s);
+  // A great soft sun, melting into the haze below.
+  c += vec3(1.55, .86, .34) * smoothstep(.99785, .99850, s) * smoothstep(-.002, .055, e);
   gl_FragColor = vec4(c, 1.);
 }
 `
@@ -42,17 +43,17 @@ uniform vec3 uBody[4];
 uniform vec3 uArmA[4];
 uniform vec3 uArmB[4];
 uniform float uSkirt, uHemY;
-const vec2 AWAY = vec2(.1309, .9914);
-const float TILT = .1058;
+const vec2 AWAY = vec2(.1750, .9846);
+const float TILT = .1500;
 float seg(vec2 p, vec2 a, vec2 b) { vec2 k = b - a; return length(p - a - k * clamp(dot(p - a, k) / max(dot(k, k), 1e-4), 0., 1.)); }
 vec2 flat2(vec3 p) { return vec2(dot(p.xz, vec2(AWAY.y, -AWAY.x)), p.y); }
 float shadow(vec3 p) {
-  float along = dot(p.xz, AWAY), side = dot(p.xz, vec2(AWAY.y, -AWAY.x)), blur = .05 + .018 * max(along, 0.), got = 0.;
+  float along = dot(p.xz, AWAY), side = dot(p.xz, vec2(AWAY.y, -AWAY.x)), blur = .07 + .030 * max(along, 0.), got = 0.;
   vec2 q = vec2(side, p.y + along * TILT);
   for (int i = 0; i < 5; i++) {
     float k = float(i) / 4., r = mix(uSkirt, .16, pow(k, .7)), y = mix(uHemY, uBody[0].y, k * k);
     vec2 at = vec2(side, along - (y - p.y) / TILT);
-    got = max(got, 1. - smoothstep(r - blur, r + blur, length(at * vec2(1., .55))));
+    got = max(got, 1. - smoothstep(r - .25 - blur, r + .45 + blur, length(at * vec2(1., .6))));
   }
   float b = min(seg(q, flat2(uBody[0]), flat2(uBody[2])) - .13, min(seg(q, flat2(uBody[2]), flat2(uBody[3])) - .05, length(q - flat2(uBody[3]) - vec2(0., .08)) - .09));
   b = min(b, min(min(seg(q, flat2(uArmA[0]), flat2(uArmA[1])), seg(q, flat2(uArmA[1]), flat2(uArmA[2]))), seg(q, flat2(uArmA[2]), flat2(uArmA[3]))) - .035);
@@ -76,10 +77,10 @@ void main() {
   // Wind ripples: long low lines across the light, bent, and gone before they are finer than a point of the picture.
   vec2 p = vAt.xz;
   float bend = 1.1 * sin(p.x * .21 + .6 * sin(p.y * .13)) + .7 * sin(p.x * .47 - p.y * .19 + 2.);
-  float q = p.y * 3.1 + p.x * .55 + bend, fine = 1. - smoothstep(.5, 2.2, fwidth(q));
+  float q = p.y * 6.3 + p.x * 1.4 + 3.1 * bend, q2 = p.y * 4.1 - p.x * 1.1 + 4. * sin(p.x * .31 + p.y * .07), fine = 1. - smoothstep(.4, 2., fwidth(q));
   float patches = smoothstep(-.5, 1., sin(p.x * .17 + 1.3 * sin(p.y * .11)) + .6 * sin(p.y * .23 + p.x * .09));
-  float slope = (cos(q) + .4 * cos(q * 2. + 1.)) * fine * (.3 + .7 * patches);
-  vec3 n = normalize(vec3(-.010 * slope, 1., -.050 * slope));
+  float slope = (cos(q) + .7 * cos(q2) + .3 * cos(q * 2. + q2)) * fine * (.12 + .88 * patches);
+  vec3 n = normalize(vec3(-.004 * slope, 1., -.009 * slope));
   float face = max(dot(n, -v), .02), sheen = .03 + .80 * pow(1. - face, 5.);
   vec3 back = reflect(v, n); back.y = abs(back.y);
   float dark = shadow(vAt);
@@ -140,23 +141,24 @@ uniform float uHem, uWave;
 varying vec3 vAt, vN;
 varying vec4 vWhere;
 varying vec2 vNet;
+varying float vDown;
 void main() {
   float s = position.x, j = position.y;
   vec4 w1;
 #ifdef FAR
-  float grown = clamp(uFar - aLate, 0., 3.1), hem = uSkirtR * exp(grown), wave = smoothstep(0., .4, grown) * (1. - smoothstep(2.3, 3.1, grown));
+  float grown = clamp(uFar - aLate, 0., 2.8), hem = uSkirtR * exp(grown), wave = smoothstep(0., .4, grown) * (1. - smoothstep(2., 2.8, grown));
 #else
   float hem = uHem, wave = uWave;
 #endif
   vec3 p = cloth(s, j, hem, wave, vWhere), a = cloth(s + .003, j, hem, wave, w1) - p, b = cloth(s, j + .0009, hem, wave, w1) - p;
-  vN = normalize(cross(b, a)); vN *= sign(vN.y + 1e-5) ;
+  vN = normalize(cross(b, a));
 #ifdef FAR
   float c = cos(aPlace.w), k = sin(aPlace.w);
   p.xz = mat2(c, k, -k, c) * p.xz; vN.xz = mat2(c, k, -k, c) * vN.xz;
   p = p * aPlace.z + vec3(aPlace.x, 0., aPlace.y);
 #endif
   vAt = p; vNet = vec2(j, log(vWhere.w));
-  gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.);
+  gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.); vDown = length(p.xz - cameraPosition.xz);
 }
 `
 export const CLOTH_FRAG = AIR + SHADOW + `
@@ -164,6 +166,7 @@ uniform float uHaze, uAfter, uGlow;
 varying vec3 vAt, vN;
 varying vec4 vWhere;
 varying vec2 vNet;
+varying float vDown;
 void main() {
   vec3 to = vAt - cameraPosition;
   float dist = length(to), fold = vWhere.x, land = vWhere.y, d = vWhere.z;
@@ -173,16 +176,19 @@ void main() {
   n = normalize(n + .10 * land * fine * cos(q) * normalize(vec3(-vAt.z, 0., vAt.x) + 1e-4));
   float under = step(0., dot(n, v)); n *= 1. - 2. * under;
   float l = dot(n, LIGHT), thin = mix(.55 + .45 * smoothstep(.2, .9, fold), .35 + .65 * smoothstep(.45, 1., fold), land);
-  thin = max(thin, exp(-d * 3.));
-  float deep = mix(.62 + .38 * smoothstep(0., .8, fold), .22 + .78 * smoothstep(0., .65, fold), land);
+  // The running wave is lit from behind: brightest along its crest, darker down its face, with the folds showing through.
+  float face = exp(-d * 2.2) * land, high = smoothstep(.2, 3.6, vAt.y);
+  thin = mix(thin, (.10 + .80 * high * high) * (.55 + .45 * smoothstep(.1, .9, fold)) * (.82 + .18 * sin(vNet.x * TAU * 27. + 2. * sin(vNet.x * TAU * 9.))), face);
+  float deep = mix(.55 + .45 * smoothstep(0., .8, fold), .16 + .84 * smoothstep(.05, .9, fold), land);
   float dark = land > .001 ? shadow(vAt) * .8 * smoothstep(0., .3, land) : 0.;
-  vec3 shade = mix(vec3(.050, .022, .135), vec3(.185, .110, .335), .5 + .5 * n.y) * deep;
-  vec3 c = vec3(.86, .80, .80) * (shade + GOLD * max(l, 0.) * mix(1., smoothstep(.02, .55, fold), land) * (1. - dark));
-  c += vec3(1.10, .50, .20) * max(-l, 0.) * thin * (.55 + .25 * uGlow) * (1. - dark);
+  vec3 shade = mix(vec3(.050, .022, .135), vec3(.165, .100, .320), .5 + .5 * n.y) * deep * (1. - .6 * max(l, 0.));
+  vec3 c = vec3(.86, .80, .80) * (shade + GOLD * max(l, 0.) * mix(1., smoothstep(.16, .85, fold), land) * (1. - dark));
+  c += vec3(1.45, .74, .28) * max(-l, 0.) * thin * (.75 + .25 * uGlow) * (1. - dark);
   // Against the light the crest lines burn, and the hem is one fine bright thread.
   float against = pow(max(dot(v, SUN), 0.), 3.);
-  c += GOLD * (pow(clamp(fold, 0., 1.), 9.) * land * .30 * (.35 + against) + exp(-d * mix(60., 90., land)) * .55) * (1. - dark);
+  c += GOLD * (pow(clamp(fold, 0., 1.), 9.) * land * .30 * (.35 + against) + exp(-d * mix(45., 70., land)) * mix(.22, .5, land)) * (1. - dark);
   c *= mix(vec3(1.), vec3(.55, .48, .80), dark);
+  c *= mix(vec3(1.), mix(vec3(.30, .24, .42), vec3(1.), smoothstep(2., 27., vDown)), land * uAfter); // it grows dark toward us
   c = mix(c, air(v), 1. - exp(-pow(dist / uHaze, 1.6)));
   gl_FragColor = vec4(c, 1.);
 }
