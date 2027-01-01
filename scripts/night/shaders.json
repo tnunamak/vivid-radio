@@ -4,7 +4,7 @@
   "blossom": {"stops":10,"longest":40,"sum":186,"print":"ee0e7438"},
   "books": {"stops":12,"longest":45,"sum":209,"print":"a016f63d"},
   "carousel": {"stops":10,"longest":47,"sum":172,"print":"36abde14"},
-  "carpet": {"stops":11,"longest":110,"sum":279,"print":"01d2c1ad"},
+  "carpet": {"stops":6,"longest":92,"sum":230,"print":"004c2b2f"},
   "cello": {"stops":10,"longest":51,"sum":240,"print":"31d76c76"},
   "dancer": {"stops":8,"longest":57,"sum":202,"print":"b5b571c0"},
   "dandelion": {"stops":10,"longest":60,"sum":213,"print":"22158c4f"},
