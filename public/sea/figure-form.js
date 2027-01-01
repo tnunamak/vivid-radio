@@ -99,7 +99,7 @@ export function hand(x, y, z) {
 
 // Surface nets over a sparse grid: blocks far from the skin are never looked at.
 // It stops to breathe after every small piece of work, so the caller can spread it over many steps.
-export function* sculpt(field, lo, hi, cell, info, outlineReady) {
+export function* sculpt(field, lo, hi, cell, info, outlineReady, bend) {
   const n = [0, 1, 2].map(i => Math.ceil((hi[i] - lo[i]) / cell / 8) * 8 + 1), [nx, ny, nz] = n, grid = new Float32Array(nx * ny * nz).fill(9), at = (i, j, k) => i + nx * (j + ny * k)
   const reach = cell * 4 * 1.7321 * 1.55, blocks = []
   for (let k = 0; k < nz - 1; k += 8) for (let j = 0; j < ny - 1; j += 8) for (let i = 0; i < nx - 1; i += 8) {
@@ -122,7 +122,9 @@ export function* sculpt(field, lo, hi, cell, info, outlineReady) {
       const A = own[q], B = own[q - u], C = own[q - u - v], D = own[q - v]; if (B === undefined || C === undefined || D === undefined || B < 0 || C < 0 || D < 0) continue
       s0 ? I.push(A, B, C, A, C, D) : I.push(A, C, B, A, D, C) } }
   const N = new Float32Array(P.length), S = new Float32Array(P.length / 3 * 4), e = cell * .6
-  const arrays = {position: new Float32Array(P), normal: N, info: S, index: new Uint32Array(I)}
+  const {index, starts} = patches(P, I, lo, cell * 12)
+  yield
+  const arrays = {position: new Float32Array(P), normal: N, info: S, index}
   outlineReady?.(arrays) // the outline is whole here; the two arrays for shading are still being filled
   for (let q = 0; q < P.length; q += 3) {
     if (q % 480 === 0) yield
@@ -132,13 +134,61 @@ export function* sculpt(field, lo, hi, cell, info, outlineReady) {
     let thin = 0; for (const r of [.06, .13]) thin += .5 * min(1, max(0, 1 + field(x - a * r, y - b * r, z - c * r) / r))                       // and how little flesh is under it
     S[q / 3 * 4] = ao; S[q / 3 * 4 + 1] = thin; if (info) info(x, y, z, S, q / 3 * 4 + 2)
   }
+  arrays.parts = yield* measured(arrays, starts, bend)
   return arrays
 }
+// The skin in patches of some hundred triangles that lie close together and face about one way, one after the other in the index:
+// then the lens takes only those it can see (figure-parts.js).
+function patches(P, I, lo, size) {
+  const n = I.length / 3, key = new Int32Array(n), many = new Map(), W = 64
+  for (let t = 0; t < n; t++) {
+    const a = I[t * 3] * 3, b = I[t * 3 + 1] * 3, c = I[t * 3 + 2] * 3, ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], vx = P[c] - P[a], vy = P[c + 1] - P[a + 1], vz = P[c + 2] - P[a + 2]
+    const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx, X = abs(x), Y = abs(y), Z = abs(z), way = X > Y && X > Z ? +(x > 0) : Y > Z ? 2 + (y > 0) : 4 + (z > 0)
+    const [i, j, k] = [0, 1, 2].map(d => Math.floor((P[a + d] - lo[d]) / size)); key[t] = ((k * W + j) * W + i) * 6 + way; many.set(key[t], (many.get(key[t]) ?? 0) + 1)
+  }
+  const at = new Map(), starts = []; let sum = 0; for (const k of [...many.keys()].sort((a, b) => a - b)) { at.set(k, sum); starts.push(sum * 3); sum += many.get(k) } starts.push(sum * 3)
+  const index = new Uint32Array(I.length); for (let t = 0; t < n; t++) { const to = at.get(key[t]); at.set(key[t], to + 1); for (let c = 0; c < 3; c++) index[to * 3 + c] = I[t * 3 + c] }
+  return {index, starts}
+}
+/** What each patch is: where it starts in the index and how long it is; the ball it stays in and the cone its triangles face into, in every
+ *  pose; and the lowest and highest corner on two axes of its own space, y and the one along which the shape ends in weather. */
+export const PART = 13
+function* measured({position: P, info: S, index: I}, starts, bend) {
+  const poses = bend ?? [null], many = starts.length - 1, out = new Float32Array(many * PART), at = [0, 0, 0], Q = new Float32Array(P.length * poses.length)
+  for (let k = 0; k < poses.length; k++) { yield; for (let v = 0; v < P.length; v += 3) { at[0] = P[v]; at[1] = P[v + 1]; at[2] = P[v + 2]; poses[k]?.(at, S[v / 3 * 4 + 2], S[v / 3 * 4 + 3]); Q.set(at, k * P.length + v) } }
+  for (let p = 0; p < many; p++) { if (p % 100 === 0) yield
+    const from = starts[p], to = starts[p + 1], lo = [9, 9, 9], hi = [-9, -9, -9], ways = []; let x = 0, y = 0, z = 0, yLow = 9, yHigh = -9, eLow = 9, eHigh = -9
+    for (let i = from; i < to; i++) { const v = I[i] * 3, e = ends(P[v + 1], P[v + 2]); yLow = min(yLow, P[v + 1]); yHigh = max(yHigh, P[v + 1]); eLow = min(eLow, e); eHigh = max(eHigh, e) }
+    for (let k = 0; k < poses.length; k++) for (let i = from; i < to; i += 3) { const [a, b, c] = [0, 1, 2].map(j => k * P.length + I[i + j] * 3)
+      for (const v of [a, b, c]) for (let d = 0; d < 3; d++) { lo[d] = min(lo[d], Q[v + d]); hi[d] = max(hi[d], Q[v + d]) }
+      const ux = Q[b] - Q[a], uy = Q[b + 1] - Q[a + 1], uz = Q[b + 2] - Q[a + 2], vx = Q[c] - Q[a], vy = Q[c + 1] - Q[a + 1], vz = Q[c + 2] - Q[a + 2], n = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx], l = hypot(...n); if (l < 1e-12) continue
+      x += n[0] / l; y += n[1] / l; z += n[2] / l; ways.push(n[0] / l, n[1] / l, n[2] / l) }
+    const l = hypot(x, y, z) || 1; x /= l; y /= l; z /= l; let least = 1; for (let i = 0; i < ways.length; i += 3) least = min(least, ways[i] * x + ways[i + 1] * y + ways[i + 2] * z)
+    const mid = [0, 1, 2].map(d => (lo[d] + hi[d]) / 2); let r = 0; for (let k = 0; k < poses.length; k++) for (let i = from; i < to; i++) { const v = k * P.length + I[i] * 3; r = max(r, hypot(Q[v] - mid[0], Q[v + 1] - mid[1], Q[v + 2] - mid[2])) }
+    if (bend) { r += .05; least = cos(min(3.1, Math.acos(least) + .15)) } // what lies between two of the poses, and the fingers' own small stirring
+    out.set([from, to - from, ...mid, r + 1e-4, x, y, z, least > .02 ? sqrt(1 - least * least) : 2 /* it faces every way */, bend ? yLow : eLow, bend ? yHigh : eHigh, 0], p * PART)
+  }
+  return out
+}
+const ends = (y, z) => z + .35 * soft(-.2, -.6, y) // figure-cloth.js there(), for the head
 // Which finger a point of the hand moves with, and how far along it lies.
 export function grip(x, y, z, out, o) {
   let best = 1e9, who = -1, along = 0
   for (let f = 0; f < 5; f++) { const d = finger(f, x, y, z); if (d < best) { best = d; const {p, d: v, l} = FINGERS[f]; who = f; along = ((x - p[0]) * v[0] + (y - p[1]) * v[1] + (z - p[2]) * v[2]) / l } }
   out[o] = who; out[o + 1] = along
+}
+// How far each finger curls when the hand is a fist and when it springs wide open (figure-place.js poses it, and may swing past the second by a little).
+export const FIST = [1.16, 1.22, 1.24, 1.26, .74], WIDE_OPEN = [.03, .02, .04, .07, -.08], PAST = .15
+const CURLS = Array.from({length: 15}, (_, i) => i / 14), BENDS = [.77, .46, 0]
+const curl = (f, k) => WIDE_OPEN[f] - PAST + (FIST[f] + .04 - WIDE_OPEN[f] + PAST) * k
+// The same turn of the joints as in the hand's own shader.
+function curled(p, who, along, open) {
+  const {p: root, d, l} = FINGERS[who]; let ax = who === 4 ? [.35, .45, -1] : [1, 0, 0]; { const n = hypot(...ax); ax = ax.map(v => v / n); const k = ax[0] * d[0] + ax[1] * d[1] + ax[2] * d[2]; ax = ax.map((v, i) => v - d[i] * k); const m = hypot(...ax); ax = ax.map(v => v / m) }
+  for (const at of BENDS) {
+    const a = curl(who, open) * (at ? 1 : .8) * soft(at - .10, at + .10, along); if (!a) continue
+    const o = root.map((v, i) => v + d[i] * l * at), c = cos(a), s = Math.sin(a), [x, y, z] = p.map((v, i) => v - o[i]), k = (ax[0] * x + ax[1] * y + ax[2] * z) * (1 - c)
+    p[0] = x * c + (ax[1] * z - ax[2] * y) * s + ax[0] * k + o[0]; p[1] = y * c + (ax[2] * x - ax[0] * z) * s + ax[1] * k + o[1]; p[2] = z * c + (ax[0] * y - ax[1] * x) * s + ax[2] * k + o[2]
+  }
 }
 // What is carved of the giant: field, the box it lies in, the grid's step at full detail, and what each point also carries.
 export const CARVED = {
@@ -146,6 +196,6 @@ export const CARVED = {
   headWork: [face, [-.8, -1.85, -.45], [.8, .95, 1.0], .0155], handWork: [hand, [-1, -1.2, -.35], [.6, 1.85, .5], .0158, grip],
 }
 /** The sculptor at work on one of them, k times coarser than full detail. It returns the arrays. */
-export const carving = (name, k, outlineReady) => { const [field, lo, hi, cell, info] = CARVED[name]; return sculpt(field, lo, hi, cell * k, info, outlineReady) }
+export const carving = (name, k, outlineReady) => { const [field, lo, hi, cell, info] = CARVED[name]; return sculpt(field, lo, hi, cell * k, info, outlineReady, info && CURLS.map(c => (at, who, along) => curled(at, who, along, c))) }
 /** The same in one go, for a worker. */
 export function carved(name, k) { const work = carving(name, k); let r; while (!(r = work.next()).done); return r.value }

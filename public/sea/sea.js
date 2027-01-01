@@ -82,7 +82,7 @@ function* making({canvas, width, height, scale, steady, comparedMs, work, warmTi
   const random = () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296 }
   const heardIn = plan => { const o = {}; for (const k of ["level", "airy", "harmonic", "low", "intimacy"]) { let sum = 0; for (const m of plan) sum += m[k] ?? 0; o[k] = sum / Math.max(1, plan.length) } return o } // the character of a song, over the whole of it: its first moment is often silence
   water.heard = plan?.length ? heardIn(plan) : undefined
-  water.ends = plan ? plan.length / 60 : undefined // seconds of frame.t when the song is over
+  water.ends = plan?.length ? plan.length / 60 : undefined // seconds of frame.t when the song is over
   water.cues = plan ? cuesFrom(plan) : [] // [{t, size}] the song's releases, known from the start
   water.beats = doors && plan ? beatsFrom(plan) : []
   yield
@@ -336,7 +336,7 @@ function* making({canvas, width, height, scale, steady, comparedMs, work, warmTi
     /** Has nobody but what joined later a use for this program? Two materials with the same text share one. The page leaves it to the sea if it does not link. */
     guest(p) { let n = 0; for (const m of guests) if (renderer.properties.get(m).programs?.get(p.cacheKey) === p) n++; return n > 0 && n === p.usedTimes },
     get record() { return water.record }, // {seed, history, opening, next}: keep next for this listener, there from the first step
-    next(plan, history) { songStart = frame.t; frame.songAge = 0; songAt = frame.t + .5; if (history) water.history = [...history]; water.heard = heardIn(plan); water.ends = frame.t + plan.length / 60; water.cues = cuesFrom(plan).map(c => ({...c, t: c.t + frame.t})); if (doors) water.beats = beatsFrom(plan).map(t => t + frame.t) }, // call before the first step of the next song: the world goes on, only the releases are new
+    next(plan, history) { songStart = frame.t; frame.songAge = 0; songAt = frame.t + .5; if (history) water.history = [...history]; water.heard = plan.length ? heardIn(plan) : undefined; water.ends = plan.length ? frame.t + plan.length / 60 : undefined; water.cues = cuesFrom(plan).map(c => ({...c, t: c.t + frame.t})); if (doors) water.beats = beatsFrom(plan).map(t => t + frame.t) }, // call before the first step of the next song: the world goes on, only the releases are new
     step(music = SILENCE) { tries++; try { for (const _ of stepping(music)); } catch (error) { suspect(error); failed(error) } },
     /** The first step and all that the first picture needs, in small pieces. For openSea only. */
     async begin(music, breathe, show, say) { frame.greeting = !!show; for (const small of stepping(music)) await breathe(small); if (show) say?.("stepped"); await this.ready(breathe, show, say) },
@@ -389,7 +389,7 @@ function* making({canvas, width, height, scale, steady, comparedMs, work, warmTi
       try {
         pace.beginUploads(pictures > 1) // the first two draws put the lead on the page
         renderer.info.reset(); sky.position.copy(camera.position); camera.updateMatrixWorld()
-        medium.draw(); caustics.draw(); air.draw(); far.draw(frame.t, camera)
+        medium.draw(); caustics.draw(frame.n, lit?.parts?.shadow ? frame.n - lit.parts.shadow.maps[0].drawn >= 2 : false); air.draw(); far.draw(frame.t, camera)
         for (const part of parts) run(part, "draw")
         // The lights, the portal and the main lens change what is visible,
         // never where it stands. Walk the finished scene once for them all.

@@ -7,11 +7,11 @@ const THREE = await import("three"), {create, keptBox, GATHER, HOLD, TURN, SWING
 const V = THREE.Vector3
 // Beats two a second, phrases of eight beats, a kick or a snare where the test wants one.
 const bench = ({cues = [], reduced = false, hit = () => ({}), pitch = 0} = {}) => {
-  const boxes = [], renderer = {target: null, getRenderTarget() { return this.target }, setRenderTarget(t) { this.target = t }, clear() { boxes.push(["clear", this.target.scissorTest]) }, render() { boxes.push(["draw", this.target?.scissorTest ? this.target.scissor.toArray() : null]) }}
+  const boxes = [], renderer = {target: null, getRenderTarget() { return this.target }, setRenderTarget(t) { this.target = t }, clear() { boxes.push(["clear", this.target.scissorTest]) }, render(scene) { this.seen = scene.children[0]?.material?.uniforms ?? this.seen; boxes.push(["draw", this.target?.scissorTest ? this.target.scissor.toArray() : null]) }}
   const water = createWater(), post = createPost(renderer, 372, 678, {name: "phone", samples: 0, glowMips: 5}), camera = new THREE.PerspectiveCamera(50, .55, .05, 220); camera.rotation.x = pitch; water.song = {phrase: 0}; water.cues = cues
   const it = create({THREE, water, renderer, post, camera, reduced}), temple = water.temple; let n = 0
   const step = () => { const beat = n % 30 === 0 && n > 0; if (n % 240 === 0) water.song.phrase++; it.step({t: n / 60, dt: 1 / 60, music: {beat, level: .6, ...hit(n / 60)}, lead: {position: new V(0, 0, -7)}}); n++ }
-  return {it, water, temple, post, camera, boxes, step, get t() { return (n - 1) / 60 }, to(t) { while (n / 60 <= t) step() }, until(test) { for (let k = 0; k < 6000 && !test(); k++) step(); assert.ok(test(), "it comes to that") }, end() { it.dispose(); post.dispose() }}
+  return {it, water, temple, renderer, post, camera, boxes, step, get t() { return (n - 1) / 60 }, to(t) { while (n / 60 <= t) step() }, until(test) { for (let k = 0; k < 6000 && !test(); k++) step(); assert.ok(test(), "it comes to that") }, end() { it.dispose(); post.dispose() }}
 }
 test("it gathers before a great moment, waits for it, and is whole with it", () => {
   for (const at of [21.3, 23.77]) { const b = bench({cues: [{t: at, size: 1}]}); b.temple.call(); b.until(() => b.temple.on); assert.ok(at - b.t <= GATHER && at - b.t > 1.5, "it starts for the moment, not for a phrase: " + (at - b.t))
@@ -29,7 +29,7 @@ test("a kick swings the halves open and they close again; without hits they only
   const swings = (hit, reduced) => { const b = bench({hit, reduced}), all = []; b.temple.call(); b.until(() => b.temple.state === "stands"); const t0 = b.t; while (b.t < t0 + 5) { b.step(); all.push(b.temple.swing) } b.end(); return all.slice(60) }
   const kicked = swings(t => ({hitKick: t % 1 < .05 ? .9 : 0})), quiet = swings(() => ({})), still = swings(t => ({hitKick: t % 1 < .05 ? .9 : 0}), true), range = a => Math.max(...a) - Math.min(...a)
   assert.ok(range(kicked) > SWING * .4, "a kick is seen: " + range(kicked)); assert.ok(Math.max(...kicked) <= SWING); assert.ok(range(quiet) < SWING * .05, "calm: " + range(quiet)); assert.equal(Math.max(...still), 0)
-  let peaks = 0; for (let k = 1; k < kicked.length - 1; k++) peaks += kicked[k] > kicked[k - 1] && kicked[k] >= kicked[k + 1]; assert.ok(peaks >= 3 && peaks <= 5, "one swing for one kick: " + peaks); assert.ok(Math.max(...kicked.slice(1).map((x, k) => Math.abs(x - kicked[k]))) < SWING * .35, "no cut")
+  let peaks = 0; for (let k = 1; k < kicked.length - 1; k++) peaks += kicked[k] > kicked[k - 1] && kicked[k] >= kicked[k + 1]; assert.ok(peaks >= 3 && peaks <= 5, "one swing for one kick: " + peaks); assert.ok(Math.max(...kicked.slice(1).map((x, k) => Math.abs(x - kicked[k]))) < SWING * .2, "the hall is never somewhere else one picture after the drum")
 })
 test("while it stands only the kept half is painted, and no dot looks outside it", () => {
   for (const pitch of [0, -.35, .3]) { const b = bench({pitch}); b.temple.call(); b.until(() => b.temple.on); b.temple.draw(new THREE.Scene()); assert.equal(b.boxes.at(-2)[1], null, "the whole sea while the front runs"); b.until(() => b.temple.state === "stands"); b.step(); b.temple.draw(new THREE.Scene())
@@ -37,4 +37,8 @@ test("while it stands only the kept half is painted, and no dot looks outside it
   const w = 372, h = 678, view = {x: Math.tan(25 * Math.PI / 180) * w / h, y: Math.tan(25 * Math.PI / 180)}, third = Math.atan(view.x) / 3, q = new V(), fold = x => 1 - Math.abs(1 - ((x % 2) + 2) % 2)
   for (const side of [1, -1]) for (const off of [-third, 0, third]) for (const pitch of [-.5, 0, .5]) for (const swing of [0, SWING]) { const n = new V(side * Math.cos(off), 0, Math.sin(off)).applyEuler(new THREE.Euler(pitch, 0, 0)), [x0, , wide] = keptBox(n, view, w, h, SWING)
     for (let x = 0; x <= 30; x++) for (let y = 0; y <= 30; y++) { const r = new V((x / 15 - 1) * view.x, (y / 15 - 1) * view.y, -1), s = r.dot(n); q.copy(r).addScaledVector(n, -2 * Math.min(0, s) - swing); const at = fold(q.x / (Math.max(.05, -q.z) * view.x) * .5 + .5) * w; assert.ok(at >= x0 - .01 && at <= x0 + wide + .01, `dot ${x},${y} looks at ${at}, painted ${x0} to ${x0 + wide} (side ${side}, off ${off}, pitch ${pitch}, swing ${swing})`) } }
+})
+test("the ring of a snare is still seen far down the hall", () => {
+  let hit = -1; const b = bench({hit: t => ({hitSnare: hit < 0 || t - hit > .05 ? 0 : .9})}); b.temple.call(); b.until(() => b.temple.state === "stands"); b.to(b.t + 2); hit = b.t + .1; let light = 0
+  for (let k = 0; k < 120; k++) { b.step(); b.temple.draw(new THREE.Scene()); const [far, bright] = b.renderer.seen.uRings.value.toArray(); if (far > 50 && !light) light = bright } assert.ok(light > .2, "its light 50 m down the hall: " + light); b.end()
 })

@@ -16,10 +16,13 @@ import {createPetals} from "./moment-petals.js"
 export const FORMS = ["bloom", "leap", "away", "ring", "wheel"]
 //             how far the lens stands, metres; round (radians); over it; wider (degrees); how far the lead goes; how much of that the lens goes along, and looks after it
 const SHOTS = {bloom: {far: 25, round: .2, over: .1, wide: 15, goes: 0, along: 0, looks: 0}, leap: {far: 15, round: .25, over: -.42, wide: 14, goes: 15, along: .1, looks: .8}, away: {far: 15, round: .1, over: .12, wide: 20, goes: 20, along: .15, looks: .85}, ring: {far: 21, round: .8, over: .05, wide: 12, goes: 0, along: 0, looks: 0}, wheel: {far: 25, round: .45, over: .72, wide: 12, goes: 0, along: 0, looks: 0}}
-const NEAR = 9, LAST = 7, SOON = 2.1 // metres to the lead while all wait; seconds until nothing of it is left; how long a song draws its breath
+const NEAR = 9, LAST = 7, SOON = 2.1, DASH = 4.8 // metres to the lead while all wait; seconds until nothing of it is left; how long a song draws its breath; how quickly the lead darts off
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), smooth = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t) }
 const hash = (a, b, c) => { let h = Math.imul(a ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul(b + 1, 0xc2b2ae35) ^ Math.imul(c + 1, 0x27d4eb2f); h = Math.imul(h ^ h >>> 15, 0x2c1b3c6d); h = Math.imul(h ^ h >>> 12, 0x297a2d39); return ((h ^ h >>> 15) >>> 0) / 2 ** 32 }
 const loose = (u, w = 7) => u <= 0 ? 0 : 1 - (1 + w * u) * Math.exp(-w * u) // from rest, at once, and gently home: 0..1
+// The lens: it leaves on the beat as quickly as all else, but takes its way more slowly, and turns more slowly still, or the next third of a second would look like a cut to another place.
+const opens = u => u <= 0 ? 0 : 1 - (14 * Math.exp(-2.6 * u) - 2.6 * Math.exp(-14 * u)) / 11.4
+const turns = u => u <= 0 ? 0 : 1 - (10 * Math.exp(-2 * u) - 2 * Math.exp(-10 * u)) / 8
 
 export function createMoment({THREE, camera, water, quality, seed, reduced, prepare}) {
   const V = () => new THREE.Vector3(), Q = () => new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), petals = createPetals({THREE, water, quality, seed})
@@ -69,20 +72,20 @@ export function createMoment({THREE, camera, water, quality, seed, reduced, prep
     /** After the director has made its picture. */
     show(lead, dt) {
       if (!pub.hold && pub.age < 0) { petals.hide(); return }
-      const P = at.copy(lead.position), u = pub.age, L = u < 0 ? 0 : loose(u), stays = L * (1 - smooth(1.8, LAST, u))
-      for (let i = 0; i < 4; i++) shot[i] = u < 0 ? wait[i] * pub.hold : from[i] * (1 - L) + goal[i] * stays + (since !== -1 ? wait[i] * pub.hold : 0)
+      const P = at.copy(lead.position), u = pub.age, L = u < 0 ? 0 : loose(u), still = 1 - smooth(1.8, LAST, u)
+      for (let i = 0; i < 4; i++) { const k = i === 1 || i === 2 ? turns(u) : opens(u); shot[i] = u < 0 ? wait[i] * pub.hold : from[i] * (1 - k) + goal[i] * k * still + (since !== -1 ? wait[i] * pub.hold : 0) }
       const own = hand * hand * (3 - 2 * hand), s = SHOTS[pub.form] ?? SHOTS.bloom
-      tmp.copy(gone); if (u >= 0) gone.copy(left).multiplyScalar(1 - L).addScaledVector(goes, loose(u, 5.5) * (1 - smooth(1.6, LAST, u))); else gone.set(0, 0, 0)
+      tmp.copy(gone); if (u >= 0) gone.copy(left).multiplyScalar(1 - L).addScaledVector(goes, loose(u, DASH) * (1 - smooth(1.6, LAST, u))); else gone.set(0, 0, 0)
       let k = 1; if (gone.lengthSq() > .01) for (; k > 0; k -= .125) if (water.clear(P.x + gone.x * k, P.y + gone.y * k, P.z + gone.z * k) > 1.9) break
       reach += (Math.max(0, k) - reach) * Math.min(1, dt * (k < reach ? 10 : 1.5))
       lead.position.addScaledVector(gone, reach * own); lead.velocity.addScaledVector(tmp.subVectors(gone, tmp).divideScalar(dt), reach * own)
       if (goes.lengthSq() && u >= 0) lead.forward.lerp(tmp.copy(goes).normalize(), .85 * own * loose(u, 9) * (1 - smooth(1.2, 3.5, u))).normalize()
       // The lens: as much of its wish as open water allows.
-      pivot.copy(P).addScaledVector(gone, s.along * reach); const base = Math.min(1.7, water.clear(camera.position.x, camera.position.y, camera.position.z)); let free = 0
+      pivot.copy(P).addScaledVector(gone, s.along * reach * own); const base = Math.min(1.7, water.clear(camera.position.x, camera.position.y, camera.position.z)); let free = 0
       for (let f = 1; f > 0; f -= .125) { place(P, f * own); if (water.clear(lens.x, lens.y, lens.z) >= base && water.clear((lens.x + pivot.x) / 2, (lens.y + pivot.y) / 2, (lens.z + pivot.z) / 2) > .3) { free = f; break } }
       room += (free - room) * Math.min(1, dt * (free < room ? 9 : 2.5)); place(P, room * own)
       camera.position.copy(lens); camera.quaternion.premultiply(turn)
-      if (s.looks && u >= 0) { dir.subVectors(pivot, lens).normalize(); tmp.copy(pivot).lerp(lead.position, s.looks).sub(lens).normalize(); camera.quaternion.premultiply(look.setFromUnitVectors(dir, tmp)) }
+      if (s.looks && u >= 0) { dir.subVectors(pivot, lens).normalize(); tmp.copy(pivot).lerp(lead.position, s.looks * (u > 0 ? Math.min(1, turns(u) / loose(u, DASH)) : 1)).sub(lens).normalize(); camera.quaternion.premultiply(look.setFromUnitVectors(dir, tmp)) }
       fov = shot[3] * own; if (Math.abs(fov) > .001) { camera.fov += fov; camera.updateProjectionMatrix() }
       petals.step(lead.position, pub.hold, since === -1 ? u : -1, own)
     },

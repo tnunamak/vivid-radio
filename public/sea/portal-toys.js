@@ -241,6 +241,13 @@ export function createToys(ctx, gate, own, roomGLSL) {
     if (ctx.reduced || t - d.last > 2.5) d.slow += dt * .4
     return d
   }
+  // A snare blows up the plump ones, stars, hearts and moons, like balloons: within .06 s, and they sink back. Never with less motion.
+  const puff = {was: 0, last: -9, t: -1, aim: 0, k: 0}
+  function swell(t, snare) {
+    const d = puff, dt = d.t < 0 ? 0 : Math.min(.1, Math.max(0, t - d.t)); d.t = t; snare = Number.isFinite(snare) ? snare : 0; d.aim *= Math.exp(-dt / .12)
+    if (!ctx.reduced && snare > .35 && snare > d.was + .1 && t - d.last > .25) { d.last = t; d.aim = .6 + .6 * Math.min(1, snare) } d.was = snare
+    return d.k += (d.aim - d.k) * (1 - Math.exp(-dt / .03))
+  }
   const spread = (t, at) => { let k = 0; for (const b of bursts) { const a = (t - b.t - at.distanceTo(b.at) / 40) / 4.5; if (a > 0 && a < 1) k = Math.max(k, Math.sin(Math.PI * Math.pow(a, .55)) ** 2) } return k }
   // How far apart a heap will stand at that time, as lay() draws it: the great moment that is due runs out from the lead
   const opened = (o, when, due, lead) => { const a = (when - due - o.at.distanceTo(lead) / 40) / 4.5, next = a > 0 && a < 1 ? Math.sin(Math.PI * Math.pow(a, .55)) ** 2 : 0, blown = when > due ? Math.max(.85 * Math.exp(-(when - due) * .5), own.uRoomBurst.value) : own.uRoomBurst.value
@@ -273,8 +280,8 @@ export function createToys(ctx, gate, own, roomGLSL) {
       c.subVectors(p, O); big = cell(4000 + Math.floor(c.dot(X) / FAR), Math.floor(c.dot(Y) / FAR), Math.floor(c.dot(Z) / FAR)); const bigD = big.at.distanceTo(p); if (bigD < reach) list.push([bigD - 40, big, 4.8e11 + Math.abs(Math.round(big.at.x * 7 + big.at.y * 1e4 + big.at.z * 1e7))])
       for (let k = -2; k <= 2; k++) for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) { const o = cell(a + i, b + j, d + k); if (!o.parts.length) continue; const D = o.at.distanceTo(p); if (D < reach) list.push([D, o, 4.7e11 + (a + i + 500) * 1e6 + (b + j + 500) * 1e3 + d + k + 500]) } }
       list.sort((u, v) => u[0] - v[0]); const many = Math.min(24, list.length); for (let n = 0; n < many; n++) { const [, o, id] = list[n], t = out[n] ??= {}; t.x = o.at.x; t.y = o.at.y; t.z = o.at.z; t.radius = o === big ? 34 : Math.min(13, o.r * .85); t.id = id; t.kind = "world"; t.seed = 0; t.focus = .6; t.through = t.hold = undefined } return many },
-    lay(camera, lens, ball, through, t, pulse) {
-      const eye = camera.position, scale = detailScale(ctx), beat = tumble(t, pulse); cellOf(eye, e); const [a, b, d] = [e.x, e.y, e.z]; for (const l of levels) l.n = 0
+    lay(camera, lens, ball, through, t, pulse, snare) {
+      const eye = camera.position, scale = detailScale(ctx), beat = tumble(t, pulse), blown = swell(t, snare); cellOf(eye, e); const [a, b, d] = [e.x, e.y, e.z]; for (const l of levels) l.n = 0
       const wallDetail = [1 / 45, 1 / 120], toyDetail = [.20, .075]
       const gd = eye.distanceTo(gate.at), gr = gate.R * 1.35, gx = (gate.at.x - eye.x) / gd, gy = (gate.at.y - eye.y) / gd, gz = (gate.at.z - eye.z) / gd, wide = gd > gr ? Math.asin(gr / gd) : 9
       const hidden = (o, r, D) => through && wide < 3 && Math.acos(Math.min(1, Math.max(-1, ((o.x - eye.x) * gx + (o.y - eye.y) * gy + (o.z - eye.z) * gz) / Math.max(D, .1)))) > wide + Math.asin(Math.min(1, r / D))
@@ -282,7 +289,7 @@ export function createToys(ctx, gate, own, roomGLSL) {
         for (const s of o.parts) {
           const g = s.still ? 1 : 1 + .75 * ex; p.copy(s.p).multiplyScalar(g).add(o.at); const bob = .12 * Math.min(2, s.ball) * Math.sin(t * (.5 + .4 * s.h) + s.h * 40); if (!s.still) p.addScaledVector(Y, bob)
           const far = p.distanceTo(eye); if (far > 70 && s.ball / far < .008) continue; ball.center.copy(p); ball.radius = s.ball * 1.3; if (!lens.intersectsSphere(ball) || hidden(p, s.ball * 1.3, far)) continue
-          const size = s.wall ? 1 : (link ? 1 : whole * room_(p, s.ball)) * aside(p) * (1 + (s.still ? 0 : .05) * pulse * (s.shape >= STAR ? 1.8 : .4)); if (size < .02) continue
+          const size = s.wall ? 1 : (link ? 1 : whole * room_(p, s.ball)) * aside(p) * (1 + (s.still ? 0 : .05) * pulse * (s.shape >= STAR ? 1.8 : .4) + (s.still || s.shape < STAR || s.shape > MOON ? 0 : blown * (s.ball < 4.5 ? .42 : .16))); if (size < .02) continue
           s.detail = s.wall ? detailLevel(s.detail, scale / Math.max(.1, far - s.ball * .75), wallDetail) : detailLevel(s.detail, scale * size * s.ball / Math.max(.1, far), toyDetail)
           const l = levels[s.detail]; if (l.n >= MAX) continue; const at = l.n++ * 4, small = s.ball < 1.6, middle = !small && s.ball < 4.5
           q.copy(s.q); if (!s.still && (small || middle && beat.kicked || ex > .001)) q.premultiply(q2.setFromAxisAngle(ax.set(s.h - .5, .8, .5 - s.h).normalize(), s.spin * ((small ? (beat.kicked + beat.slow) * (.25 + .35 * s.h) : middle ? beat.kicked * (.16 + .2 * s.h) : 0) + ex * 1.6)))
@@ -308,7 +315,7 @@ export function createToys(ctx, gate, own, roomGLSL) {
       }
       }
       for (const l of levels) { l.g.instanceCount = l.n; l.mesh.visible = l.n > 0; for (const x of l.b) { x.clearUpdateRanges?.(); x.addUpdateRange?.(0, l.n * 4); x.needsUpdate = true } }
-      wings.lay(through)
+      wings.lay(eye, lens, ball)
     },
     dispose() { table.dispose(); white.dispose(); for (const m of Object.values(materials)) m.dispose(); levels.forEach(l => l.g.dispose()); wings.dispose(); unicorn.dispose() },
   }

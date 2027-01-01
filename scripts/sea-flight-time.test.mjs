@@ -24,11 +24,12 @@ function run(water, seconds, each = () => {}, paused = () => false) {
 }
 test("a moment that the second fall takes is left to it, and the flight happens on another", () => {
   const cues = [{t: 40, size: 1}, {t: 75, size: .7}, {t: 130, size: .9}]
-  assert.deepEqual(run({cues, dive: {next: 40}}, 90), [75], "the last moment is the second fall's")
+  assert.deepEqual(run({cues, dive: {next: 40, plan: [40, 130]}}, 90), [75], "the last moment is the second fall's")
+  assert.deepEqual(run({cues, dive: {next: 40, plan: [40]}}, 140), [130], "no second fall is meant, so the great last moment is free")
 })
 test("when a fall is put off onto the flight's moment, the flight takes another", () => {
-  const water = {cues: [{t: 50, size: 1}, {t: 84, size: .6}, {t: 120, size: .7}], dive: {next: 50}}; let first
-  assert.deepEqual(run(water, 90, t => { if (t > 4 && t < 4.02) first = water.song.next; if (t > 5) water.dive.next = 120 }), [84]); assert.equal(first, 120)
+  const water = {cues: [{t: 50, size: 1}, {t: 84, size: .6}, {t: 120, size: .7}], dive: {next: 50, plan: [50]}}; let first
+  assert.deepEqual(run(water, 90, t => { if (t > 4 && t < 4.02) first = water.song.next; if (t > 5) Object.assign(water.dive, {next: 120, plan: [120]}) }), [84]); assert.equal(first, 120)
 })
 test("a flight that a room hides waits for the next moment, and one song has one flight", () => {
   const water = {cues: [{t: 20, size: 1}, {t: 60, size: .6}], portal: {lead: true}}

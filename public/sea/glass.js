@@ -16,7 +16,7 @@ export const GLASSES = [
 ]
 
 export const glassGLSL = /* glsl */`
-${rareHead("Glass", "glass", "uniform vec3 uLeadCol; uniform vec3 uGlassKind;")}
+${rareHead("Glass", "glass", "uniform vec3 uLeadCol; uniform vec3 uGlassKind; uniform float uGlassSnare;")}
 // Panes are the cells round points strewn through the world: a form cuts them into many-sided pieces that lie on it and stay there when
 // the camera moves. site = the middle of the piece, id = its own number, seam = how far the nearest lead is, in pieces.
 struct Pane{vec3 site,lean; float id,seam;};
@@ -44,8 +44,9 @@ vec3 leaded(vec2 v,vec3 c,vec3 halo,float d,vec3 W,float mine){
   vec3 dye=hue/max(top,.04); dye=mix(vec3(dot(dye,vec3(.33))),dye,1.+uGlassKind.y*(.5+.5*uGlassLoud)); dye=clamp(mix(dye,dye.gbr,.16*smoothstep(.72,1.,own)),0.,1.); dye=mix(dye,dye*dye,.55); dye=mix(dye,vec3(1.),uGlassKind.z*(.45+.4*own));
   // Light behind it: every piece a little different, brighter to its middle, with the streaks of blown glass. On the beat some pieces, others each time, flare up.
   float streak=gn3(Q/size*vec3(2.1,.7,2.1)*3.+p.id*40.),lamp=uGlassKind.x*(1.+.45*mine)*(.16+1.18*pow(l,.55))*mix(.72,1.22,own)*(1.04-.30*uGlassLoud+(.50*uGlassLoud-.06)*smoothstep(0.,.42,p.seam))*(.86+.28*streak),flare=smoothstep(.66,.72,turn)*uGlassBeat;
-  float bevel=(1.-smoothstep(wide,wide+.03+.20*uGlassLoud,p.seam))*dot(p.lean*uEyeM,normalize(vec3(-.5,.75,.4)));
-  vec3 lit=dye*lamp*(1.+.9*flare)+mix(dye,vec3(1.),.5)*(max(bevel,0.)*(.18+.20*uGlassLoud)*(.25+l)+.16*flare)+dye*min(dot(halo,vec3(.4)),1.)*.4; lit*=1.+min(bevel,0.)*.45;
+  float puff=uGlassSnare; // on a snare every pane stands out of its lead like a cushion, lit from above and dark below
+  float bevel=(1.-smoothstep(wide,wide+.03+.20*uGlassLoud+.22*puff,p.seam))*dot(p.lean*uEyeM,normalize(vec3(-.5,.75,.4)));
+  vec3 lit=dye*lamp*(1.+.9*flare)+mix(dye,vec3(1.),.5)*(max(bevel,0.)*(.18+.20*uGlassLoud+.55*puff)*(.25+l)+.16*flare)+dye*min(dot(halo,vec3(.4)),1.)*.4; lit*=1.+min(bevel,0.)*(.45+.45*puff);
   float shut=clamp(max(seam,line),0.,1.)*(fall?smoothstep(.30,.42,uBall.z):1.); vec3 lead=uLeadCol*(.7+.9*max(bevel,0.)+.5*streak)+dye*.10*l+vec3(1.,.72,.36)*hot*.9;
   // Behind the brightest pieces there is more light than a screen has: it bends to the full, and keeps its colour, instead of being cut off as white.
   vec3 out_=mix(lit,lead,shut)+dye*hot*.25; return out_/(1.+max(max(out_.r,max(out_.g,out_.b))-1.,0.)*.5); }
@@ -55,8 +56,8 @@ vec3 glassed(vec2 v,vec3 c,vec3 halo,float d,float mine){
 `
 
 export function createGlass(ctx, gate) {
-  return createRare(ctx, gate, {p: "Glass", drums: true, glsl: glassGLSL, call: "c=glassed(v,c,near,d,own);", rows: GLASSES, salt: "glass",
+  return createRare(ctx, gate, {p: "Glass", drums: true, swell: [.75, .15, .12], /* the leads cover the whole picture: thick and thin again at once, it only blinked dark */ glsl: glassGLSL, call: "c=glassed(v,c,near,d,own);", rows: GLASSES, salt: "glass",
     notes: ctrl => ["glass", ctrl.pane.name],
-    extra: THREE => ({uLeadCol: {value: new THREE.Vector3(.03, .028, .045)}, uGlassKind: {value: new THREE.Vector3(1, .55, 0)}}),
+    extra: THREE => ({uLeadCol: {value: new THREE.Vector3(.03, .028, .045)}, uGlassKind: {value: new THREE.Vector3(1, .55, 0)}, uGlassSnare: {value: 0}}),
     choose: (u, row) => { u.uLeadCol.value.set(...row.lead); u.uGlassKind.value.set(row.glow, row.deep, row.milk ?? 0) }})
 }

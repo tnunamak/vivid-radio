@@ -41,8 +41,7 @@ export function createPlane(ctx) {
   const strike = (o, hit, dt) => { const now = hit > .35 && hit > o.was + .2; if (now) o.to = ctx.reduced ? 0 : hit; o.was = hit; o.to = (o.to ?? 0) * Math.exp(-dt * 6.5); o.y += (o.to - o.y) * Math.min(1, dt * (o.to > o.y ? 20 : 12)); return now }
   // Where in the song: on a release that no other wonder has taken, or else shortly before one, or else in the first room there is.
   const choose = now => {
-    const cues = (water.cues ?? []).filter(c => c.t > now), big = water.dive?.next ?? null, fly = water.song?.next ?? null, last = Math.max(0, ...cues.map(c => c.t)); if (!cues.length) return null
-    const falls = big === null ? [] : [big, ...cues.filter(c => c.size > .8 && Math.abs(c.t - big) > 60).map(c => c.t)]
+    const cues = (water.cues ?? []).filter(c => c.t > now), falls = water.dive?.plan ?? [], fly = water.song?.next ?? null, last = Math.max(0, ...cues.map(c => c.t)); if (!cues.length) return null
     const free = x => x >= Math.max(since + 18, now + BEFORE + .1) && falls.every(d => x <= d - 18 || x >= d + 26) && (fly === null || x <= fly - 13 || x >= fly + 24)
     let best = null, most = 0; const offer = (x, worth, when) => { if (free(x) && worth > most) { best = when ?? {t: x, free: true}; most = worth } }
     for (const c of cues) { offer(c.t, 2 + c.size, c); offer(c.t - 18, 1 + c.size, {get t() { return c.t - 18 }, free: true}) }
@@ -92,7 +91,8 @@ export function createPlane(ctx) {
       // At one blow it is torn so wide that its rim stands round the lead in the picture. Then it swallows us.
       const torn = open ? .62 * (1 - Math.exp(-14 * u) * (1 + 14 * u)) + .38 * ss(.55, 1.5, u) : 0, lens = ss(6, 2.4, Math.abs(he)); if (he < -2.6) healed += dt / 3.2
       wound = Math.max(3.5 * torn * (1 - ss(0, 1, healed)) * (1 + .09 * drum.y), 4.2 * lens * torn) // it opens, it never appears
-      const slide = ss(.45, 1.4, u) * ss(7, 2.8, he); own.uHole.value.set(ex * slide, ey * slide, wound, u < 0 ? 0 : 1)
+      // It leans less than a metre toward the lens from the start, so that one sees past the lead, and goes over to the lens as that comes through.
+      const lean = Math.min(.2, .8 / (Math.hypot(ex, ey) + .01)), slide = (lean * ss(0, .2, u) + (1 - lean) * ss(.45, 1.4, u)) * ss(7, 2.8, he); own.uHole.value.set(ex * slide, ey * slide, wound, u < 0 ? 0 : 1)
       own.uPress.value.set(spring.y + .55 * drum.y * (1 - torn), 1.9 + .28 * Math.max(0, spring.y) + .5 * drum.y, 0, 0); own.uRing.value.set(Math.max(0, u) * 2.2, open ? RING : 0, 0, 0)
       own.uTail.value.copy(lead.forward).normalize(); own.uAxisN.value.copy(N); own.uAxisX.value.copy(X); own.uAxisY.value.copy(Y); own.uFoot.value.copy(foot); own.uEyeFoot.value.set(ex, ey, he, 0)
       // It spreads from its horizon to our feet, and goes the same way.

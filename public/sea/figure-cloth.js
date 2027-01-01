@@ -1,3 +1,4 @@
+import {follow, publish, under} from "./figure-parts.js"
 // The ground that lies over the sleeper, and what all of the being is made of.
 const HASH = "float hash3(vec3 p){p=fract(p*vec3(.1031,.1030,.0973)); p+=dot(p,p.yxz+33.33); return fract((p.x+p.y)*p.z);}\n"
 // In the corners' own order: r here, g one along x, b one along y, a both.
@@ -110,7 +111,7 @@ void main(){
   return {
     use(mesh, part, n) {
       if (!mesh.visible) return
-      const geo = mesh.geometry, {widthSegments: w, heightSegments: h} = geo.parameters
+      const geo = mesh.geometry.userData.source ?? mesh.geometry, {widthSegments: w, heightSegments: h} = geo.parameters
       let pair = targets.get(geo)
       if (!pair) {
         pair = Array.from({length: part === 1 ? 1 : 2}, () => ({target: make(w + 1, h + 1), tick: -Infinity}))
@@ -344,22 +345,45 @@ function patchBounds(fromX, toX, fromY, toY, bowl) {
   return [left, right, bottom, top, Math.min(-.75, Math.min(hoodMin, hillMin) - .81), Math.max(-.75, Math.max(hoodMax, hillMax) + .535)]
 }
 
+// What a square of a sheet can ever show, by there() and by the rent: 1 whole cloth, 2 soft edge, 0 nothing at all, for beyond its edge the
+// cloth goes over into weather, and in the rent there is none. The noise of the edge moves, and is taken at its widest.
+export const WHOLE = 1, SOFT = 2
+export function squareShows(u0, u1, v0, v1, bowl) {
+  let near = 9, far = 0, inner = 9, outer = 0
+  for (const u of [u0, u1]) for (const v of [v0, v1]) {
+    let x = u * 2 - 1, y = v * 2 - 1; const k = .8 + .3 * (x * x + y * y), along = Math.hypot(x, y) * k; near = Math.min(near, along); far = Math.max(far, along)
+    x = x * k * 3.45 + .1; y = y * k * 3.45 - 1.2; let d
+    if (bowl) { const s = .97 - .1 * along; d = Math.hypot(x * s + 1.55, y * s + 1.95) } else { x += 1.55; y += 2; d = Math.hypot((x * .88 + y * .47) / .4, (y * .88 - x * .47) / .84) }
+    inner = Math.min(inner, d); outer = Math.max(outer, d)
+  }
+  if (bowl) {
+    if (near > .925 || near > .42 && inner > 2.16) return 0
+    return (near < .725 && inner < 1.73 || near < .42 ? WHOLE : 0) | (far > .42 && (far > .475 || outer > 1.41) ? SOFT : 0)
+  }
+  if (near > 1.042 || outer < .72) return 0
+  return (near < .976 ? WHOLE : 0) | (far > .52 || inner < 1.96 ? SOFT : 0)
+}
+
 export function clothVisibility(THREE) {
   const view = new THREE.Frustum(), transform = new THREE.Matrix4(), grids = new WeakMap()
   return {
     begin(camera, root) { view.setFromProjectionMatrix(transform.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(root.matrixWorld)) },
-    use(geometry, part) {
+    /** The two forms of one sheet as the lens sees it: {whole, soft}. split: false while one drawing does it all. */
+    use(geometry, part, split = false) {
       let grid = grids.get(geometry)
       const {widthSegments, heightSegments} = geometry.parameters
       if (!grid) {
         const by = Array.from({length: PATCHES + 1}, (_, i) => Math.floor(heightSegments * i / PATCHES))
-        const bx = Array.from({length: PATCHES + 1}, (_, i) => Math.floor(widthSegments * i / PATCHES)), boxes = []
+        const bx = Array.from({length: PATCHES + 1}, (_, i) => Math.floor(widthSegments * i / PATCHES)), boxes = [], shows = new Uint8Array(widthSegments * heightSegments)
         for (let j = 0; j < PATCHES; j++) for (let i = 0; i < PATCHES; i++) boxes.push(patchBounds(bx[i] / widthSegments, bx[i + 1] / widthSegments, 1 - by[j + 1] / heightSegments, 1 - by[j] / heightSegments, part === 1))
-        grid = {bx, by, boxes, shown: new Uint8Array(boxes.length).fill(1), original: null}
+        for (let y = 0; y < heightSegments; y++) for (let x = 0; x < widthSegments; x++) shows[y * widthSegments + x] = squareShows(x / widthSegments, (x + 1) / widthSegments, 1 - (y + 1) / heightSegments, 1 - y / heightSegments, part === 1)
+        // The far robe is also the far lining, which is drawn once: each way has its own.
+        const view = () => ({whole: under(THREE, geometry), soft: under(THREE, geometry), shown: new Uint8Array(boxes.length).fill(2)})
+        grid = {bx, by, boxes, shows, views: [view(), view()]}
         grids.set(geometry, grid)
       }
-      const {bx, by, boxes, shown} = grid
-      let changed = false, kept = 0
+      const {bx, by, boxes, shows} = grid, v = grid.views[+split], {shown, whole, soft} = v
+      let changed = false; follow(whole); follow(soft)
       for (let i = 0; i < boxes.length; i++) {
         const [x0, x1, y0, y1, z0, z1] = boxes[i]; let show = 1
         // The portal may change the near plane. The camera's side planes still bound both pictures.
@@ -367,20 +391,19 @@ export function clothVisibility(THREE) {
           const {normal: n, constant} = view.planes[k]
           if (constant + n.x * (n.x >= 0 ? x1 : x0) + n.y * (n.y >= 0 ? y1 : y0) + n.z * (n.z >= 0 ? z1 : z0) < -.005) { show = 0; break }
         }
-        changed ||= shown[i] !== show; shown[i] = show; kept += show
+        changed ||= shown[i] !== show; shown[i] = show
       }
-      if (!changed) return kept > 0
-      const index = geometry.index, all = grid.original ??= index.array.slice(); let end = 0
+      if (!changed) return v
+      const all = geometry.index.array, a = whole.index.array, b = soft.index.array; let end = 0, edge = 0
       // Keep the grid's vertex IDs, and keep triangle order for the translucent layers.
-      for (let j = 0; j < PATCHES; j++) for (let row = by[j]; row < by[j + 1]; row++) {
-        for (let i = 0; i < PATCHES; i++) if (shown[j * PATCHES + i]) {
-          const first = (row * widthSegments + bx[i]) * 6, after = (row * widthSegments + bx[i + 1]) * 6
-          index.array.set(all.subarray(first, after), end); end += after - first
+      for (let j = 0; j < PATCHES; j++) for (let row = by[j]; row < by[j + 1]; row++) for (let i = 0; i < PATCHES; i++) if (shown[j * PATCHES + i]) {
+        for (let x = bx[i], q = row * widthSegments + x; x < bx[i + 1]; x++, q++) {
+          const k = shows[q]; if (!k) continue
+          if (!split || k & WHOLE) for (let c = 0; c < 6; c++) a[end++] = all[q * 6 + c]
+          if (split && k & SOFT) for (let c = 0; c < 6; c++) b[edge++] = all[q * 6 + c]
         }
       }
-      if (end) { index.clearUpdateRanges(); index.addUpdateRange(0, end); index.needsUpdate = true }
-      geometry.setDrawRange(0, end)
-      return end > 0
+      publish(whole, end); publish(soft, edge); return v
     },
   }
 }

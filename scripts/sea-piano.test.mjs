@@ -4,7 +4,7 @@ import assert from "node:assert/strict"
 import {open, THREE} from "./sea-calm-kit.mjs"
 
 const WHITE = 52, MID = 24.5, DA = Math.PI * 2 / 26, mix = (a, b, x) => a + (b - a) * x, V = () => new THREE.Vector3(), mean = a => a.reduce((s, x) => s + x, 0) / a.length
-const met = ["lamp", "cup", "slabs", "fold", "pendulums", "loom"] // whoever has seen all the others meets the piano next
+const met = ["lamp", "cup", "slabs", "fold", "pendulums", "loom", "zip"] // whoever has seen all the others meets the piano next
 // Drums as people play them: no two gaps in a row are alike, and the snare falls between the kicks.
 const GAPS = [31, 21, 52, 31, 39, 28, 47, 26], kicks = [], snares = []; for (let n = 90, i = 0; n < 3000; n += GAPS[i++ % 8]) (i % 2 ? snares : kicks).push(n)
 function piano({seed = 2, reduced = false, seconds = 15, row = () => ({})} = {}) {
@@ -18,7 +18,7 @@ function piano({seed = 2, reduced = false, seconds = 15, row = () => ({})} = {})
   const seen = i => { const c = it.camera, rise = mesh.material.uniforms.uRise.value, a = Math.max(i - 43, 0) / 8, b = Math.max(4 - i, 0) / 4, w = (i - MID) * DA * mix(1.06, .98, rise) + a * a * .75 - b * b * .16, y = (i - MID) * mix(.27, .5, rise) + a * a * 4.6 - b * b * 1.1
     c.updateMatrixWorld(); const p = V().set(Math.cos(w) * 8.5, y, Math.sin(w) * 8.5).applyMatrix4(root.matrixWorld), out = V().set(Math.cos(w), 0, Math.sin(w)).transformDirection(root.matrixWorld), near = out.dot(c.position.clone().sub(p).normalize()) > 0; p.project(c)
     return near && Math.abs(p.x) < .97 && Math.abs(p.y) < .97 && p.z < 1 }
-  for (let n = 1; n < seconds * 60; n++) { it.step(); if (n % 30 === 1) sea.draw(); rows.push({n, white: Float32Array.from({length: WHITE}, (_, i) => keys[i * 4]), glow: Float32Array.from({length: WHITE}, (_, i) => keys[i * 4 + 1]), seen: n % 2 || n < 80 ? null : Array.from({length: WHITE}, (_, i) => seen(i))}) }
+  for (let n = 1; n < seconds * 60; n++) { it.step(); if (n % 30 === 1) sea.draw(); rows.push({n, white: Float32Array.from({length: WHITE}, (_, i) => keys[i * 4]), black: Float32Array.from({length:WHITE},(_,i)=>keys[(64+i)*4]), glow: Float32Array.from({length: WHITE}, (_, i) => keys[i * 4 + 1]), seen: n % 2 || n < 80 ? null : Array.from({length: WHITE}, (_, i) => seen(i))}) }
   sea.dispose?.(); return rows
 }
 // The white keys that went down by at least .6 (of 1.35 m) in the sixth of a second after a hit
@@ -48,3 +48,4 @@ test("no key jumps, and in a quiet song without drums the stair only breathes", 
   const rows = piano({row: big}); let jump = 0, j = 0; rows.forEach((r, n) => { if (n) r.white.forEach((x, i) => { const d = Math.abs(x - rows[n - 1].white[i]); assert.ok(Number.isFinite(d)); if (d > jump) { jump = d; j = n } }) }); assert.ok(jump < .6, `${jump} in a sixtieth at ${j}`)
   const quiet = piano({row: () => ({hitKick: 0, hitSnare: 0, level: .1, low: .05, air: .05, pres: .05})}).slice(300), all = quiet.flatMap(r => [...r.white]); assert.ok(Math.max(...all) < .2 && Math.min(...all) > -.2); assert.ok(Math.max(...all) > .04, "it is not dead")
 })
+test('less motion presses every key by at most .17 of a stroke per tick',()=>{const rows=piano({row:big,reduced:true});let worst=0;for(let n=1;n<rows.length;n++)for(const side of ['white','black'])rows[n][side].forEach((x,i)=>{assert.ok(Number.isFinite(x));worst=Math.max(worst,Math.abs(x-rows[n-1][side][i]))});assert.ok(worst<=.17,`${worst} of a stroke`);})

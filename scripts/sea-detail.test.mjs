@@ -6,7 +6,7 @@ import {clothVisibility} from "../public/sea/figure-cloth.js"
 
 const hooks = registerHooks({resolve: (name, context, next) => next(name === "/vendor/three-160.module.js" ? "three" : name, context)})
 const {toyGrid} = await import("../public/sea/portal-toys.js")
-const {detailScale, level} = await import("../public/sea/life-sight.js")
+const {detailScale, forms, level, look} = await import("../public/sea/life-sight.js")
 hooks.deregister()
 
 test("the portal grid submits each triangle around its closed rim once", () => {
@@ -37,10 +37,12 @@ test("a more distant or smaller picture asks for less detail, with slack between
 
 test("the cloth keeps its vertex IDs and triangle order as the view changes", () => {
   const camera = new THREE.PerspectiveCamera(50, .55), root = new THREE.Group(), cut = clothVisibility(THREE)
-  const geometry = new THREE.PlaneGeometry(1, 1, 24, 24).translate(.5, .5, 0), index = geometry.index.array, all = index.slice()
-  const look = z => { camera.position.set(.1, -1.2, z); camera.lookAt(.1, -1.2, 0); camera.updateMatrixWorld(); cut.begin(camera, root); return cut.use(geometry, 1) }
-  assert.ok(look(3))
-  const submitted = index.slice(0, geometry.drawRange.count), used = new Set(submitted)
+  const geometry = new THREE.PlaneGeometry(1, 1, 24, 24).translate(.5, .5, 0), all = geometry.index.array, {whole, soft} = cut.use(geometry, 1), index = whole.index.array
+  const shown = (x, y) => { const s = .8 + .3 * (x * x + y * y), r = s * Math.hypot(x, y), k = 3.45 * s * (.97 - .1 * r); return r < .92 && (r < .42 || Math.hypot(k * x + .1 * (.97 - .1 * r) + 1.55, k * y - 1.2 * (.97 - .1 * r) + 1.95) < 2.1) } // beyond that the bowl is all weather
+  const look = z => { camera.position.set(.1, -1.2, z); camera.lookAt(.1, -1.2, 0); camera.updateMatrixWorld(); cut.begin(camera, root); return cut.use(geometry, 1).whole.drawRange.count }
+  const near = look(3)
+  assert.ok(near && soft.drawRange.count === 0, "one drawing does it all")
+  const submitted = index.slice(0, near), used = new Set(submitted)
   assert.ok(submitted.length < all.length)
   let next = 0
   for (let i = 0; i < all.length && next < submitted.length; i += 3) if (all[i] === submitted[next] && all[i + 1] === submitted[next + 1] && all[i + 2] === submitted[next + 2]) next += 3
@@ -51,10 +53,20 @@ test("the cloth keeps its vertex IDs and triangle order as the view changes", ()
     const px = 3.45 * s * x + .1, py = 3.45 * s * y - 1.2, positionZ = -1.95 + 1.55 * radius ** 3
     for (const relief of [-.235, .235]) {
       screen.set(px * (.97 - .10 * radius), py * (.97 - .10 * radius), positionZ + relief).project(camera)
-      if (Math.abs(screen.x) < 1 && Math.abs(screen.y) < 1 && Math.abs(screen.z) < 1) assert.ok(used.has(i), "a visible vertex remains in the picture at either limit of its height")
+      if (Math.abs(screen.x) < 1 && Math.abs(screen.y) < 1 && Math.abs(screen.z) < 1 && shown(x, y)) assert.ok(used.has(i), "a visible vertex remains in the picture at either limit of its height")
     }
   }
-  assert.ok(look(32))
-  assert.equal(geometry.drawRange.count, all.length)
-  assert.deepEqual(index, all)
+  const far = look(32); assert.ok(far > near && far < all.length * .8, "what is always weather is never sent: " + far + " of " + all.length)
+})
+
+test("the light draws an animal as coarse as its shadow is, and only where it stands", () => {
+  const form = n => { const g = new THREE.InstancedBufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(new Float32Array(n * 9), 3)); g.setIndex(Array.from({length: n * 3}, (_, i) => i)); return g }, geos = [form(30), form(20), form(10)]
+  const camera = new THREE.PerspectiveCamera(50, .55), all = forms(geos, new THREE.ShaderMaterial(), 8, [260, 90]); look({renderer: {domElement: {height: 819}}}, camera)
+  const put = (z, long) => { all.begin(); all.put({}, 0, 0, z, 1, long, long * 1.3 + 1, 1, 0, 0, 0, 0, 0, 0, 0); all.put({}, 1, 0, z, 1, long, long * 1.3 + 1, 1, 0, 0, 0, 0, 0, 0, 0); all.end(); return all.object.children.find(m => m.visible) }
+  const near = .0625, wide = .25, great = put(-20, 12); assert.equal(great.geometry, geos[0], "large in the view")
+  for (const [texel, k] of [[near, 1], [wide, 2]]) { const g = great.userData.shadowForm(geos[0], texel)
+    assert.equal(g.index, geos[k].index); assert.equal(g.instanceCount, 2); assert.equal(g.attributes.iPos, geos[0].attributes.iPos, "the same animals in the same places"); assert.equal(great.geometry, geos[0], "the view keeps its own") }
+  const asked = []; assert.equal(great.userData.sift((at, r) => { asked.push([at.x, r]); return false }), false, "none of them stands in the light's picture"); assert.deepEqual(asked.map(a => a[0]), [0, 1]); assert.ok(asked.every(a => Math.abs(a[1] - 16.6) < 1e-6))
+  assert.equal(great.userData.sift(at => at.x === 1), true, "one is enough")
+  const small = put(-30, 1); assert.equal(small.geometry, geos[2]); assert.equal(small.userData.shadowForm(geos[2], near), geos[2], "never finer than in the view")
 })

@@ -48,3 +48,32 @@ test("its petals ask to be made before the first moment of a visit can come", as
   createMoment({THREE, camera: new THREE.PerspectiveCamera(), water: {glsl: "", uniforms: {}}, seed: 5, prepare: (_, due) => { soon = due(0); return () => true }}).dispose()
   assert.ok(soon < 1, `in ${soon} s: some forty things of the first minute go before them, one a second`)
 })
+
+test("when someone else takes the picture in the middle of it, the lens glides back and never jumps", async () => {
+  const THREE = await import("three"), {createMoment} = await import("../public/sea/moment.js"), from = new THREE.Vector3(0, 2, 18), dt = 1 / 60; let went = 0
+  for (let seed = 1; seed <= 24; seed++) {
+    const camera = new THREE.PerspectiveCamera(50, .55), moment = createMoment({THREE, camera, seed, water: {glsl: "", uniforms: {}, clear: () => 50}}), lead = {position: new THREE.Vector3(), velocity: new THREE.Vector3(), forward: new THREE.Vector3(0, 0, -1)}
+    let last = null, off = 0
+    for (let n = 0; n < 240; n++) { const t = n * dt, let_go = t >= 2.1
+      camera.position.copy(from); camera.quaternion.identity(); lead.position.set(0, 0, 0); lead.velocity.set(0, 0, 0); lead.forward.set(0, 0, -1)
+      moment.hear({gather: let_go ? 0 : Math.min(1, t / 2.1 + .05), release: let_go && t < 2.5 ? .7 : 0}, dt, t < 2.7, lead); moment.show(lead, dt)
+      if (t > 2.7) off = Math.max(off, camera.position.distanceTo(last)); if (t > 2.6 && t < 2.7) went = Math.max(went, lead.position.length())
+      last = camera.position.clone() }
+    assert.ok(off < 1, `sea ${seed}: the lens jumped ${off.toFixed(2)} m in one step`); assert.ok(last.distanceTo(from) < .01); moment.dispose()
+  }
+  assert.ok(went > 3, "in none of these seas did the lead go anywhere")
+})
+
+test("the view opens on the beat, but never so fast that it looks like a cut", async () => {
+  const THREE = await import("three"), {createMoment} = await import("../public/sea/moment.js"), dt = 1 / 60, forms = new Set()
+  for (let seed = 1; seed <= 24; seed++) {
+    const camera = new THREE.PerspectiveCamera(50, .55), water = {glsl: "", uniforms: {}, clear: () => 50}, moment = createMoment({THREE, camera, seed, water}), lead = {position: new THREE.Vector3(), velocity: new THREE.Vector3(), forward: new THREE.Vector3(0, 0, -1)}; let was = null, held = 0, soon = 0, turn = 0
+    for (let n = 0; n < 220; n++) { const t = n * dt, go = t >= 2.1
+      camera.position.set(0, 2, 18); camera.quaternion.identity(); camera.fov = 50; lead.position.set(0, 0, 0); lead.velocity.set(0, 0, 0); lead.forward.set(0, 0, -1)
+      moment.hear({gather: go ? 0 : Math.min(1, t / 2.1 + .05), release: go && t < 2.5 ? .7 : 0}, dt, true, lead); moment.show(lead, dt)
+      const age = water.moment.age, wide = camera.position.distanceTo(lead.position) * Math.tan(camera.fov * Math.PI / 360); assert.ok(Number.isFinite(wide) && Number.isFinite(camera.quaternion.w), "a picture at every step")
+      if (age === 0) held = wide; if (Math.abs(age - .1) < dt / 2) soon = wide; if (was && age >= 0) turn = Math.max(turn, camera.quaternion.angleTo(was) * 180 / Math.PI / dt); was = camera.quaternion.clone() }
+    const form = water.moment.form; forms.add(form); assert.ok(soon > held * 1.08, `${form}: only ${(soon / held).toFixed(2)} times as wide a tenth of a second after the beat`); assert.ok(turn < 115, `${form}: the view turns ${turn.toFixed(0)} degrees a second`); moment.dispose()
+  }
+  assert.equal(forms.size, 5)
+})

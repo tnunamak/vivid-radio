@@ -310,9 +310,16 @@ void main(){
 void main(){vec2 a=dFdx(from),b=dFdy(from); float gain=abs(a.x*b.y-a.y*b.x)*${(size * size).toFixed(1)};
   gl_FragColor=vec4(vec3(min(gain,9.)),1.);}`})
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(1, 1, cells, cells), mat), cam = new THREE.Camera()
-  quad.frustumCulled = false
+  quad.frustumCulled = false; let last = Infinity
+  const again = () => { last = Infinity } // a card that was lost and came back holds an empty picture
+  renderer.domElement?.addEventListener("webglcontextrestored", again)
   return {
-    draw() { const old = renderer.getRenderTarget(); renderer.setRenderTarget(target); renderer.clear(); renderer.render(quad, cam); renderer.setRenderTarget(old) },
-    dispose() { target.dispose(); mat.dispose(); quad.geometry.dispose() },
+    // Of one picture to the next the net moves by less than a tenth of its own dots, so every second one is enough: the one in which the
+    // light's near picture rests (`busy`: it is drawn now), so that both do not come together. n: the step of the world.
+    draw(n, busy = false) {
+      if (n >= last && n - last < (busy ? 3 : 2)) return
+      const old = renderer.getRenderTarget(); last = Infinity; renderer.setRenderTarget(target); renderer.clear(); renderer.render(quad, cam); renderer.setRenderTarget(old); last = n // only now: it may have been interrupted
+    },
+    dispose() { renderer.domElement?.removeEventListener("webglcontextrestored", again); target.dispose(); mat.dispose(); quad.geometry.dispose() },
   }
 }
