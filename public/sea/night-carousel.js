@@ -28,7 +28,7 @@ export function* create({THREE, quality, random, seed, width, height}) {
   const material = (vertexShader, fragmentShader, more) => { const glow = more?.blending === THREE.AdditiveBlending, m = new THREE.ShaderMaterial({uniforms: u, vertexShader, fragmentShader, toneMapped: false, ...more, ...(glow ? light : {})}); m.userData.glow = glow; own.push(m); return m }
   const add = (g, m, order = 0) => { const x = new THREE.Mesh(g, m); x.frustumCulled = false; x.renderOrder = order; own.push(g); scene.add(x); return x }
 
-  const sky = add(new THREE.SphereGeometry(520, 32, 20), material(`varying vec3 vD; void main(){ vD=position; gl_Position=projectionMatrix*viewMatrix*vec4(cameraPosition+position,1.); }`, `${AIR}${NOISE} varying vec3 vD; uniform float uT,uSeed,uOpen;
+  yield "air"; const sky = add(new THREE.SphereGeometry(520, 32, 20), material(`varying vec3 vD; void main(){ vD=position; gl_Position=projectionMatrix*viewMatrix*vec4(cameraPosition+position,1.); }`, `${AIR}${NOISE} varying vec3 vD; uniform float uT,uSeed,uOpen;
     void main(){ vec3 d=normalize(vD); float az=atan(d.x,-d.z); vec3 c=air(d);
       float bank=noise(vec2(az*5.+uSeed+uT*.006,d.y*22.))*.6+noise(vec2(az*13.-uT*.010,d.y*50.+3.))*.4; c+=vec3(.020,.032,.070)*(bank-.35)*exp(-abs(d.y-.05)*13.);
       float hill=.016+.010*sin(az*4.+uSeed)+.006*noise(vec2(az*40.,1.)); c=mix(c,c*.50,(1.-smoothstep(-.002,.006,d.y-hill))*.8); // low far woods
@@ -36,7 +36,7 @@ export function* create({THREE, quality, random, seed, width, height}) {
       gl_FragColor=vec4(c,1.)*uOpen; }`, {side: THREE.BackSide, depthWrite: false, transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor}), -5)
 
   // Still dark water round its foot. The house stands in it once more, upside down. From outside there is none of it: it gives way to the sea from its edge inwards, and who is under it does not see it
-  add(new THREE.PlaneGeometry(900, 900).rotateX(-Math.PI / 2), material(`varying vec3 vW; void main(){ vW=position; gl_Position=projectionMatrix*${SEEN("position")}; }`, `${AIR}${NOISE}${HER} varying vec3 vW; uniform float uT,uSeed,uOpen,uShaft;
+  yield "sky"; add(new THREE.PlaneGeometry(900, 900).rotateX(-Math.PI / 2), material(`varying vec3 vW; void main(){ vW=position; gl_Position=projectionMatrix*${SEEN("position")}; }`, `${AIR}${NOISE}${HER} varying vec3 vW; uniform float uT,uSeed,uOpen,uShaft;
     void main(){ vec3 away=vW-uEye; float far=length(away),r=length(vW.xz),shore=12.+420.*uOpen*uOpen*uOpen,a=max(uOpen*uOpen*uOpen,(1.-smoothstep(shore*.15,shore,r))*uOpen)*mix(smoothstep(.1,1.2,uEye.y),1.,step(1.,uOpen)); if(a<.004) discard;
       vec3 d=away/far,R=vec3(d.x,max(abs(d.y),.002),d.z); float calm=exp(-far*.02),n=noise(vec2(vW.x*1.1+uT*.10,vW.z*.42-uT*.16)+uSeed)*.6+noise(vec2(vW.x*3.1-uT*.15,vW.z*1.1+uT*.2))*.4-.5; R=normalize(R+vec3(n*.10*calm,0.,0.));
       vec3 c=air(R)*mix(.62,.30,exp(-far*.03))+vec3(.0015,.004,.011);
@@ -46,7 +46,7 @@ export function* create({THREE, quality, random, seed, width, height}) {
       c+=her(vW*${BIG.toFixed(2)},vec3(0.,1.,0.))*vec3(.042,.038,.050)*(.8+.9*n);
       gl_FragColor=vec4(mist(c,far*1.2,normalize(vec3(d.x,max(d.y,.004),d.z))),1.)*a; }`, {transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, side: THREE.DoubleSide}), -4)
 
-  const carousel = yield* buildCarousel(THREE, {material, scene, AIR})
+  yield "water"; const carousel = yield* buildCarousel(THREE, {material, scene, AIR})
   // The light that stands out of the open roof. Who passes before it is a dark shape.
   add(new THREE.PlaneGeometry(70, 50).translate(0, 31, 0), material(`varying vec2 vP; uniform vec3 uEye; void main(){ vP=position.xy; vec3 side=normalize(vec3(uEye.z,0.,-uEye.x)+1e-4); gl_Position=projectionMatrix*${SEEN("side*position.x+vec3(0.,position.y,0.)")}; }`, `${NOISE} varying vec2 vP; uniform float uT,uShaft,uSpin,uBulb;
     void main(){ float y=vP.y-6.,w=4.2+y*.20,x=vP.x/w,front=uShaft*70.; float q=.72+.56*noise(vec2(x*2.6+uSpin*1.5,y*.022-uT*.10))*(.6+.8*noise(vec2(vP.x*.10-uT*.05,y*.09-uT*.22)));

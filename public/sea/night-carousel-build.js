@@ -26,7 +26,9 @@ export function* buildCarousel(THREE, {material, scene, AIR}) {
   const at = (x, y, z, ry = 0) => new THREE.Matrix4().makeRotationY(ry).setPosition(x, y, z)
   const wood = [.10, .045, .030, .2], gold = [.42, .24, .085, 1], red = [.20, .035, .030, .25]
   const lathe = (pts, c, n = 72) => add(new THREE.LatheGeometry(pts.map(p => new THREE.Vector2(p[0], p[1])), n), c)
-  lathe([[0, -5.6], [.30, -5.5], [.42, -5.1], [.9, -4.5], [2.1, -3.6], [3.9, -2.6], [5.7, -1.7], [7.1, -.95], [7.9, -.35], [8.05, 0], [8.0, .10], [7.86, .16], [7.86, .40], [7.96, .46], [7.96, .56], [7.72, .62], [0, .62]], (x, y) => y > .60 ? [.064, .038, .036, .6] : y > .44 ? gold : y > .15 ? red : y > -.1 ? gold : y > -5 ? [.13, .026, .030, .35] : gold)
+  const paint = (x, y) => y > .60 ? [.064, .038, .036, .6] : y > .44 ? gold : y > .15 ? red : y > -.1 ? gold : y > -5 ? [.13, .026, .030, .35] : gold
+  lathe([[0, -5.6], [.30, -5.5], [.42, -5.1], [.9, -4.5], [2.1, -3.6], [3.9, -2.6], [5.7, -1.7], [7.1, -.95], [7.9, -.35]], paint)
+  yield "hull"; lathe([[7.9, -.35], [8.05, 0], [8.0, .10], [7.86, .16], [7.86, .40], [7.96, .46], [7.96, .56], [7.72, .62], [0, .62]], paint)
   yield "platform"; lathe([[0, 5.35], [.16, 5.42], [.22, 5.6], [.9, 5.78], [1.9, 5.95], [2.35, 6.25], [2.0, 6.35], [.12, 6.45], [.08, 10.2]], gold, 32) // a crown of lamps that hangs from the top
   for (let i = 0; i < 12; i++) { if (i % 3 === 0) yield "posts"; const a = i / 12 * TAU, b = a + TAU / 24; add(new THREE.CylinderGeometry(.065, .075, 5.5, 8), gold, at(Math.cos(b) * 7.3, 3.35, Math.sin(b) * 7.3)); add(new THREE.SphereGeometry(.15, 10, 8), gold, at(Math.cos(b) * 7.3, 5.2, Math.sin(b) * 7.3)) }
   yield "posts"; { // the edge: a band with two scallops to each petal
