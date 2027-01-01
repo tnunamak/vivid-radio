@@ -37,7 +37,7 @@ export function* create({THREE, random, width, height}) {
   // As a place in the sea, at half measure: a hill of moss and roots that hangs in the dark, and the forest on it. Two ferns bend over the gate and part before her, warm light lies between the stems.
   // When the sea comes back round her the whole forest, open now, draws back from her (uAt) and sinks away behind her
   let mine = null, left = false, outT = 0, part = 1
-  const CLOSED = [-34, -50, -100, 34, 48, 0], site = {gate: [0, 3, -6], box: [...CLOSED], stay: false,
+  const CLOSED = [-34, -50, -100, 34, 48, 0], site = {gate: [0, 3, -6], box: [...CLOSED], glow: 0 /* its light lies between the stems */, stay: false,
     see(e, own, open, she) { if (!mine) return; if (she && own < 1 && since > 2) left = true; part = she && since < 0 && own < 1 ? Math.max(own, soft((30 - Math.hypot(she.x, she.y - 3, she.z + 6)) / 24)) : 1; u.uOwn.value = own; u.uRoom.value = open; stemF.uniforms.uFade.value = leafF.uniforms.uFade.value = open; for (const x of veiled) x.visible = open > .004; hillMesh.visible = own < .96; hanging.visible = ground.depthWrite = own < .5; skyMesh.visible = open > 0; shafts.visible = open > 0; dust.visible = open > .01 && mine.open > .01; u.uHaze.value = mix(.0009, mine.haze, own * open)
       if (she) { const c = u.uHerAt.value; c.set(mix(she.x, her.at.x, own), mix(she.y, her.at.y, own), mix(she.z, her.at.z, own), mix(1.15, her.radius, own)); u.uHerLight.value.w = 1 / (c.w * her.reach) ** 2 }
       else { u.uHerAt.value.set(her.at.x, her.at.y, her.at.z, her.radius * her.here); u.uHerLight.value.w = 1 / (her.radius * her.reach) ** 2 } }}
