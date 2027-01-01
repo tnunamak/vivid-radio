@@ -20,7 +20,7 @@ export function create({THREE, random, seed, width, height}) {
   const giants = GIANTS.map(g => [...g, random()]), rough = giantGeometry(THREE, random, false), fine = giantGeometry(THREE, random, true)
   const all = new THREE.InstancedBufferGeometry(); all.index = rough.index; for (const k of ["position", "normal", "way"]) all.setAttribute(k, rough.attributes[k])
   // Who walks: mostly cloaked figures, now and then a heron, now and then a house.
-  const walkers = []; for (let i = 0, s = 12; s < line.long - 30; i++) { const kind = i % 9 === 4 ? 2 : i % 7 === 2 ? 3 : random() < .3 ? 1 : 0; walkers.push({kind, s, side: (random() - .5) * 1.6, size: kind === 2 ? 1.05 : .88 + random() * .34, seed: random()}); s += EVERY * (.85 + random() * .3) }
+  const walkers = []; for (let i = 0, s = 12; s < line.long - 30; i++) { const kind = i % 9 === 4 ? 2 : i % 5 === 2 ? 3 : random() < .3 ? 1 : 0; walkers.push({kind, s, side: (random() - .5) * 1.6, size: kind === 2 ? 1.05 : .88 + random() * .34, seed: random()}); s += EVERY * (.85 + random() * .3) }
   const who = list => ["iWho", 4, list.flatMap(w => [w.s, w.side, w.size, w.seed])], lights = [who(walkers), ["iLamp", 3, walkers.flatMap(w => lampOf(KINDS[w.kind]))]]
   const card = () => { const g = new THREE.InstancedBufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); return g }
   const shine = {blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide}
