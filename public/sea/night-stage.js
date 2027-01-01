@@ -47,7 +47,6 @@ export const WORLDS = [
   {name: "loom", load: () => import("./night-loom.js"), tint: [1, .72, .50], heart: [-.06, .20], light: music => ({r: .96, g: .88, b: 1.06, power: .65 * (music.after ?? 0)})}, // a warp as wide as the night, and the land that is woven into it
   {name: "balloon", load: () => import("./night-balloon.js"), tint: [1, .52, .50], heart: [0, .18], light: music => ({r: 1.18, g: .74, b: .62, power: .65 * (music.after ?? 0)})}, // slack silk round one lamp, that fills to a dome with the moon in its crown
   {name: "cello", load: () => import("./night-cello.js"), tint: [1, .62, .42], heart: [0, .22], light: music => ({r: 1.10, g: .80, b: .84, power: .65 * (music.after ?? 0)})}, // the hall inside a cello, whose lid opens on a sky of instruments
-  {name: "upside", load: () => import("./night-upside.js"), tint: [1, .78, .46], heart: [0, .26], light: music => ({r: 1.16, g: .88, b: .62, power: .65 * (music.after ?? 0)})}, // a ballroom that turns over, and somebody in white who walks on its ceiling
 ]
 export const ON = true // false: no other world at all, and nothing of this part is made
 export const EVERY = 2 // one song in so many has one
