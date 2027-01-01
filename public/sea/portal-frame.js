@@ -5,6 +5,7 @@
 // It grows from a single thread that parts like an eye. Everything is in the opening's own space: x across, y up, z to the outside.
 import {gateGLSL, rimAt} from "./portal-gate.js"
 import {roomGLSL} from "./portal-room.js"
+import {publish} from "./figure-parts.js"
 
 const NOISE = /* glsl */`
 float hh(vec3 p){uvec3 q=uvec3(ivec3(floor(p)))*uvec3(1597334673U,3812015801U,2798796415U); uint n=(q.x^q.y^q.z)*1597334673U; return float(n^(n>>16))*2.3283064e-10;}
@@ -131,13 +132,14 @@ export function createFrame(ctx, gate, own) {
   const LIMBS = 900, LEAVES = quality.name === "phone" ? 700 : 2600, names = ["iFrom", "iWay", "iBend"], stem = copies(...sheet(quality.name === "phone" ? 6 : 10, quality.name === "phone" ? 4 : 6), names, LIMBS), blade = (() => { const p = [], ix = []; for (let i = 0; i <= 7; i++) for (let j = 0; j <= 2; j++) p.push(1 - (1 - i / 7) ** 1.6, j - 1, 0); for (let i = 0; i < 7; i++) for (let j = 0; j < 2; j++) { const a = i * 3 + j, b = a + 3; ix.push(a, b, a + 1, b, b + 1, a + 1) } return copies(p, ix, names, LEAVES) })()
   const limbs = [0, 1].map(k => mesh(stem, k, LIMB, LIMB_FRAG, {TIP: ["0.22", "0.16"][k], FLAT: ["0.72", "1.0"][k]})), leaves = mesh(blade, 0, LEAF, LEAF_FRAG)
 
-  // The lens can pass through the hole without seeing any of the rim. The
-  // index runs round it in order, so trim both ends without another draw.
-  // Keep every row between the first and last visible arcs, including gaps.
-  const arcs = [], point = new THREE.Vector3()
-  let skin
+  // The lens can pass through the hole without seeing any of the rim, and close by it sees the top and the foot of it and neither side.
+  // The index runs round it in order: the arcs in the picture are put one behind the other in it, so it stays one draw.
+  const arcs = [], point = new THREE.Vector3(), rounds = new Map() // the whole round of each kind, kept to copy from
+  let skin, round, shown = null
   function measure(kind) {
-    skin = skins[kind].geometry
+    skin = skins[kind].geometry; shown = null
+    if (!rounds.has(kind)) { rounds.set(kind, skin.index.array.slice()); skin.index.setUsage(THREE.DynamicDrawUsage) }
+    round = rounds.get(kind)
     const [rows, sides] = KINDS[kind], rim = gate.uniforms.uRim.value
     // SKIN above, in metres from the rim. Bone reaches .52 ± 1.68,
     // wood .80 ± (.86 + 1.36). The shell runs outwards by at most
@@ -158,7 +160,7 @@ export function createFrame(ctx, gate, own) {
   function fit(lens) {
     if (!skin) return
     const beat = 1 + .006 * own.uRoomPulse.value
-    let start = skin.index.count, end = 0
+    const seen = []
     arc: for (const {box: {min, max}, start: a, end: b} of arcs) {
       for (const plane of lens.planes) {
         // Project the local box onto the plane, including the actual beat
@@ -167,9 +169,12 @@ export function createFrame(ctx, gate, own) {
         const far = x * (x < 0 ? min.x : max.x) + y * (y < 0 ? min.y : max.y) + z * (z < 0 ? min.z : max.z)
         if (plane.distanceToPoint(gate.at) + beat * far < 0) continue arc
       }
-      start = Math.min(start, a); end = b
+      seen.push([a, b])
     }
-    skin.setDrawRange(end ? start : 0, end ? end - start : 0)
+    const now = seen.join(); if (now === shown) return
+    shown = now; let end = 0
+    for (const [a, b] of seen) { skin.index.array.set(round.subarray(a, b), end); end += b - a }
+    publish(skin, end)
   }
 
   // Where the limbs and petals stand on this one. Drawn once, when the opening is made.

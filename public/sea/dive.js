@@ -11,6 +11,7 @@
 //
 // water.dive = {k 0..1, active, covered, stage: null|"fall"|"inside"|"open", x, y, z, age}
 // The skin of the speck is pierced exactly at the largest of water.cues. It hangs for a breath before each skin, then drops.
+// Before the two skins inside, which a drum tears (dive-places.js), it hangs on until that drum has come, WAIT seconds at most.
 // water.dive.next = seconds of frame.t when that will be, or null.
 // water.dive.plan = [that, and the second chosen fall] in time order, [] when none: the same list until the plan changes. Read it, do not change it.
 // water.leap = {count, x, y, z}: the director moves the lead there when count changes. Pure from the seed, so the place can be found again.
@@ -20,7 +21,7 @@ import {createDiveDepth, createLens, FULL_VIEW, VISIBLE_WINDOW} from "./dive-eye
 
 export const TEST = {at: null} // seconds of frame.t: dive then, whatever the music does
 export const END = 8.4, SPECK = .03, STAND = 2.1445 // STAND = 1 / tan(half of 50 degrees): the inside eye's distance
-const TOP = 2.35, SKINS = [-.55, 2.45, 5.22, 7.75], PIERCE = -.30, clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), mix = (a, b, k) => a + (b - a) * k
+const WAIT = .4, TOP = 2.35, SKINS = [-.55, 2.45, 5.22, 7.75], PIERCE = -.30, clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), mix = (a, b, k) => a + (b - a) * k
 const smooth = (a, b, x) => { const k = clamp((x - a) / (b - a)); return k * k * (3 - 2 * k) }
 const outline = r => r < STAND * .999 ? r / Math.sqrt(STAND * STAND - r * r) * STAND : 99 // half-heights of the picture that a ball covers
 const hash = (a, b, c) => { const x = Math.sin(a * 127.1 + b * 311.7 + c * 74.7) * 43758.5453; return x - Math.floor(x) }
@@ -54,7 +55,7 @@ export function create(ctx) {
     get slow() { return dive.covered && speed < .6 * TOP * tempo }}
   water.leap = {count: 0, x: 0, y: 0, z: 0}
   const leadAt = V(), speck = V(), hold = V(), axis = V(), dir = V(), from = V(), pos = V(), tmp = V(), side = V(), lead_ = V(), up = new THREE.Vector3(0, 1, 0), look = Q(), turn = Q(), set = Q(), turned = Q(), m4 = new THREE.Matrix4()
-  let Z = -9, speed = 0, last = -99, promised = 0, was = 0, now = 0, wantPull = 24, pull = 24, colour = null, colourAge = 99, landed = 0, chosen = null, told = [], cues = null, songAt = 0, tempo = 1, words = null, given = false
+  let Z = -9, speed = 0, last = -99, promised = 0, was = 0, now = 0, wantPull = 24, pull = 24, colour = null, colourAge = 99, landed = 0, chosen = null, told = [], cues = null, songAt = 0, tempo = 1, words = null, given = false, skin = 0, torn = false, waited = 0, drums = 0
 
   // The score can name a release before the first picture. The lens, cells
   // and dust can show at once. Forest and storm first appear during the fall.
@@ -81,8 +82,17 @@ export function create(ctx) {
     if (side.lengthSq() < .05) side.set(-axis.z, .2, axis.x); side.normalize()
     hold.copy(side).multiplyScalar(1.70).addScaledVector(axis, -.20)
     speck.copy(lead.position).add(hold); from.subVectors(camera.position, speck)
-    Z = Math.log(SPECK * STAND / from.length()); from.normalize(); speed = 0; given = false
+    Z = Math.log(SPECK * STAND / from.length()); from.normalize(); speed = 0; given = torn = false; skin = waited = 0
     inside.begin(seed, dive.count); inside.dial(frame.dial ?? .5)
+  }
+
+  // Does the next skin inside still wait for its drum? It counts the same kicks and snares as the skin itself does.
+  function hangs(dt) {
+    const count = (water.heart?.count ?? 0) + (water.pulse?.count ?? 0), hit = count !== drums, next = inside.skins[skin]; drums = count
+    if (ctx.reduced || !water.heart || !next || Z < next.listens) return false // for less motion the way itself opens them
+    torn ||= hit; if (torn || waited > WAIT - dt / 2) { skin++; torn = false; waited = 0; return false }
+    if (Z < next.holds) return false
+    waited += dt; return true
   }
 
   function step(frame) {
@@ -118,7 +128,7 @@ export function create(ctx) {
     // If the listener takes the camera before the skin is pierced, it lets go and the speck sinks back to a light.
     if (Z < PIERCE && ((water.free ?? 0) > .02 || water.looks)) given = true
     const past = Z > END + .9, goal = given ? -TOP : past ? 0 : pace(Z, dive.age) * tempo * (Z < PIERCE ? hurry : 1)
-    speed += (goal - speed) * Math.min(1, dt * (past ? 1.5 : 4.5)); Z += speed * dt
+    speed += (goal * (hangs(dt) ? .1 : 1) - speed) * Math.min(1, dt * (past ? 1.5 : 4.5)); Z += speed * dt
     // On a surprise release, never let the first ray into the forest link a shader.
     if (ready?.() === false) Z = Math.min(Z, inside.beforeForest)
     if (given && Z < -4.6) { dive.active = false; dive.stage = null; dive.k = 0; last = t; return }
