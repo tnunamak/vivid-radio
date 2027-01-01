@@ -1,4 +1,5 @@
 // The skin of the great one. uAlive 0: old alabaster between stone ribs, with lead lines. uAlive 1: the same lines carry light, and the windows are the stripes of our companion.
+import {HER} from "./night-her.js"
 import {BELL, SUMS} from "./night-mother-shape.js"
 
 // Drawn once: a quarter of the way round (four windows), crown to rim. r: lines that fork on their way to the rim, g: a fine net, b: clouds, a: the pointed window.
@@ -27,7 +28,7 @@ varying vec3 vP,vN,vAround; varying vec2 vSA; varying float vQ;
 void main(){ float s=mix(.004,1.,position.x),a=position.y*6.2831853; vec3 p=bell(s,a),ps=bell(min(s+.006,1.),a)-bell(max(s-.006,.002),a),pa=bell(s,a+.008)-bell(s,a-.008);
   vP=p; vN=normalize(cross(pa,ps)); vAround=normalize(pa); vSA=vec2(s,a); vQ=profile(s).z; gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.); }`
 
-export const SKIN_FRAG = SUMS + /* glsl */`
+export const SKIN_FRAG = SUMS + HER + /* glsl */`uniform float uMetre;
 uniform sampler2D uBake; uniform float uAlive,uTime,uHeart,uHeartGlow,uGlow,uNear,uDusk,uCrown,uSleep,uLamp; uniform vec3 uEye,uRun,uRunGlow,uRunAt;
 varying vec3 vP,vN,vAround; varying vec2 vSA; varying float vQ;
 void main(){
@@ -73,5 +74,5 @@ void main(){
   vec3 X=normalize(vec3(vN.x,vN.y,vN.z));float over=.5+.5*X.y,sill2=exp(-sq(length(vP-vec3(0.,uCrown*-.80,1.15))/.42));
   vec3 shell=mix(vec3(.010,.010,.040),vec3(.060,.085,.215),over*over)*(.55+.75*t.b)*(1.-.35*t.a)+vec3(.10,.17,.42)*thin*.55+vec3(.16,.20,.46)*(rib*.16+t.r*.14)*(.3+over)+fire*(.9*hem+.50*sill2*(.5+.5*rib)+.05*ss(.6,1.,s));
   body=mix(body,shell,uSleep);
-  vec3 c=mix(vault,body,alive);float k=mix(.985,sat(solid),alive)*(uNear>.5?1.:ss(.12,.75,uAlive)*mix(ss(.02,.40,facing),1.,ss(.6,1.,uAlive))); if(uNear<.5)k=mix(k,1.,uSleep);
+  vec3 c=mix(vault,body,alive)+her(vP*uMetre,Nr)*(mix(vec3(.17,.14,.21),vec3(.16),alive)*(.35+t.b+.5*t.r)+.22*rib);float k=mix(.985,sat(solid),alive)*(uNear>.5?1.:ss(.12,.75,uAlive)*mix(ss(.02,.40,facing),1.,ss(.6,1.,uAlive))); if(uNear<.5)k=mix(k,1.,uSleep);
   gl_FragColor=vec4(c,k); }`

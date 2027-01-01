@@ -1,4 +1,5 @@
 // What hangs from the great one: four pale horseshoes under the crown (our companion wears the same), arms like falling lace, and threads from the rim.
+import {HER} from "./night-her.js"
 import {BELL, SUMS} from "./night-mother-shape.js"
 export const ARMS = 8, THREADS = 48
 
@@ -32,7 +33,7 @@ void main(){ int i=int(position.z+.5); vec4 arm=uArm[i]; float w=position.x*uPou
   p+=S*u*W*(1.+.12*ed*fine)+F*W*ed*(.60*fold+.12*fine)+T*W*ed*.10*cos(ph+side);
   vP=p;vU=vec2(u,position.x);vFold=mix(.5,.5+.5*fold,ed);vLong=w*L/max(arm.x,.05);vSeed=sd;vFar=arm.w;
   gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.); }`
-export const ARM_FRAG = SUMS + /* glsl */`uniform sampler2D uBake; uniform float uGlow,uRing,uRingGlow,uPour,uTime,uSleep,uLamp; uniform vec3 uRunGlow; varying vec3 vP; varying vec2 vU; varying float vFold,vLong,vSeed,vFar;
+export const ARM_FRAG = SUMS + HER + /* glsl */`uniform float uMetre;uniform sampler2D uBake; uniform float uGlow,uRing,uRingGlow,uPour,uTime,uSleep,uLamp; uniform vec3 uRunGlow; varying vec3 vP; varying vec2 vU; varying float vFold,vLong,vSeed,vFar;
 void main(){ float e=abs(vU.x),w=vU.y*uPour; vec2 q=vec2(vU.x*.42+vSeed,vLong*.16); vec4 t=texture2D(uBake,vec2(q.x,.72+.22*sin(q.y*2.)));
   vec4 m=texture2D(uBake,vec2(q.x*1.7+.3,.5+.3*cos(q.y*1.3+1.)));
   float lace=max(ss(.1,.9,t.g),.8*m.g),hem=ss(.74,1.,e),spine=exp(-sq(vU.x/.16)),hole=ss(.35,.62,m.b+.25*e);
@@ -40,6 +41,7 @@ void main(){ float e=abs(vU.x),w=vU.y*uPour; vec2 q=vec2(vU.x*.42+vSeed,vLong*.1
   float flow=pow(sat(.5+.5*sin(w*26.-uTime*2.1+vSeed*9.)),6.),ring=uRingGlow*exp(-sq((w-uRing)/.07));
   vec3 c=hue*(.07+.30*vFold*vFold+.62*lace*(.35+.65*vFold)+.20*spine+.30*spine*flow)+mix(vec3(1.,.72,.62),vec3(.62,.70,1.),w)*hem*(.07+.36*vFold*vFold);
   c*=1.+1.3*ring+.5*uRunGlow.y; c+=vec3(1.,.66,.36)*.5*exp(-w*14.);
+  c+=her(vP*uMetre,normalize(uHerAt.xyz-vP*uMetre))*(.10+.5*lace*vFold+.25*hem);
   float a=(.20+.42*vFold*(1.-.6*hole)+.45*lace+.5*hem+.35*spine),out1=ss(1.,.80,vU.y)*ss(.02,.30,uPour);
   a=sat(a)*out1;c*=out1*uGlow*mix(1.,.30,vFar);c=mix(c,c*vec3(.5,.7,1.25),vFar);
   c=mix(c,vec3(.020,.022,.075)*(.5+vFold+lace)+vec3(1.,.46,.17)*uLamp*.10*exp(-w*1.6)+vec3(.05,.07,.18)*hem,uSleep);

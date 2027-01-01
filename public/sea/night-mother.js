@@ -6,6 +6,7 @@ import {BAKE, FLAT, SKIN_FRAG, SKIN_VERT} from "./night-mother-skin.js"
 import * as L from "./night-mother-limbs.js"
 import * as D from "./night-mother-deep.js"
 import {built} from "./night-pieces.js"
+import {createHer} from "./night-her.js"
 export const about = {name: "mother", says: "a silent vault draws in, beats, and lifts off us: it was the bell of a jellyfish as large as a mountain, and behind her hundreds of her kind go up through the dark"}
 const sat = x => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0)), ease = (a, b, x) => { const k = sat((x - a) / (b - a)); return k * k * (3 - 2 * k) }, soft = (a, b, x) => { const k = sat((x - a) / (b - a)); return k * k * k * (k * (k * 6 - 15) + 10) }, mix = (a, b, k) => a + (b - a) * k
 const PHONE = 412 / 892, KIN = 280, MOTES = 70, NEAR_FOV = 88, FAR_FOV = 50, ELEVATION = 16 * Math.PI / 180
@@ -14,7 +15,7 @@ const METRE = 22, LIFT = .46, GATE = [0, -18.4, 24.5] // one of her own measures
 export function* create({THREE, renderer, quality, random, width, height, kept}) {
   const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), scene = new THREE.Scene(), all = new THREE.Group(), eye = new THREE.PerspectiveCamera(NEAR_FOV, width / Math.max(1, height), .01 * METRE, 400 * METRE), owned = []
   all.scale.setScalar(METRE); scene.add(all); const profile = yield* createProfile(THREE)
-  const u = Object.fromEntries(Object.entries({uTime: 0, uMetre: METRE, uOpen: 1, uSleep: 0, uLamp: 0, uLift: 0, uAlive: 0, uPour: 0, uHeart: 0, uHeartGlow: 0, uGlow: 1, uDusk: 1, uCrown: 1, uRing: 2, uRingGlow: 0, uCall: 0, uCallGlow: 0, uPixel: .002, uTall: height, uAspect: 1, uEye: V3(), uRun: V3(2, 2, 2), uRunGlow: V3(), uRunAt: V3(), uAt: new THREE.Vector2(.5, .7), uSee: new THREE.Vector2(.2, .47), uFrame: new THREE.Matrix4(), uProfile: profile.texture}).map(([k, value]) => [k, {value}]))
+  const u = Object.fromEntries(Object.entries({uTime: 0, uMetre: METRE, uOpen: 1, uSleep: 0, uLamp: 0, uLift: 0, uAlive: 0, uPour: 0, uHeart: 0, uHeartGlow: 0, uGlow: 1, uDusk: 1, uCrown: 1, uRing: 2, uRingGlow: 0, uCall: 0, uCallGlow: 0, uPixel: .002, uTall: height, uAspect: 1, uEye: V3(), uRun: V3(2, 2, 2), uRunGlow: V3(), uRunAt: V3(), uAt: new THREE.Vector2(.5, .7), uSee: new THREE.Vector2(.2, .47), uFrame: new THREE.Matrix4(), uProfile: profile.texture}).map(([k, value]) => [k, {value}])), she = V3(), her = createHer(THREE, {by: she, reach: 3.4}); Object.assign(u, her.u)
 
   // the lines of the skin, drawn once
   const bake = new THREE.WebGLRenderTarget(2048, 1024, {depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.ClampToEdgeWrapping, anisotropy: 4}); owned.push(bake)
@@ -59,24 +60,27 @@ export function* create({THREE, renderer, quality, random, width, height, kept})
   }
   lay()
 
-  let since = -1, home = 0, strokeAge = 9, strokeWait = 0, heartAge = 9, wave = 0, slow = 0, run = 0, wasKick = 0, wasSnare = 0, wasRelease = 0, squeeze = 0, glow = 1, drawn = 0
-  const runAge = [9, 9, 9], ASLEEP = [-27, -56, -27, 27, 27, 30], AWAKE = [-36, -62, -36, 36, 22, 36]; let mine = null
+  let since = -1, home = 0, strokeAge = 9, strokeWait = 0, heartAge = 9, wave = 0, slow = 0, run = 0, wasSnare = 0, wasRelease = 0, squeeze = 0, glow = 1, drawn = 0
+  const runAge = [9, 9, 9], ASLEEP = [-27, -56, -27, 27, 27, 30], AWAKE = [-38, -104, -38, 38, 24, 38]; let mine = null, beat = 0, called = 9
   const site = {gate: GATE, box: ASLEEP.slice(), stay: false,
-    see(e, own, open) {
+    see(e, own, open, she) {
       if (!mine) return; const far = ease(26, 62, e.position.z - GATE[2]), asleep = (1 - own) * (1 - mine.alive), lens = e.projectionMatrix.elements
       u.uEye.value.copy(e.position).divideScalar(METRE); u.uOpen.value = open; u.uSleep.value = asleep; u.uLift.value = LIFT * asleep * mix(1, .72, far); u.uLamp.value = .62 + .55 * u.uHeartGlow.value
       u.uPixel.value = 2 / lens[5] / Math.max(1, height); q.set(0, 0, 0).project(e); u.uAt.value.set(q.x * .5 + .5, q.y * .5 + .5); u.uPour.value = Math.max(mine.pour, asleep * far); lead(own)
+      const at = u.uHerAt.value; if (she) at.set(mix(she.x, her.at.x, own), mix(she.y, her.at.y, own), mix(she.z, her.at.z, own), mix(1.15, her.radius, own)); else at.set(her.at.x, her.at.y, her.at.z, her.radius * her.here); u.uHerLight.value.w = 1 / (Math.max(at.w, .1) * mix(6, her.reach, own)) ** 2
       air.visible = open > 0; kin.visible = open > 0 && mine.alive > .04; specks.visible = open > 0; front.visible = own < 1 || mine.alive > .04; arms.visible = u.uPour.value > .002 }}
   return {scene, eye, place: site,
-    step({dt, age, music: m}) {
+    step({dt, age, music: m, her: h}) {
       if (since < 0 && m.release > .05 && wasRelease <= .05) { since = 0; home = 0; strokeAge = 9; strokeWait = 0 } wasRelease = m.release
       if (since >= 0) { since += dt; if (since > 4 && !site.stay) { const back = 1 - ease(.02, .8, m.after); home += Math.max(0, Math.min(back - home, dt / 4.5)); if (home > .995 && m.after < .01) since = -1 } }
       const out = since < 0 ? 0 : 1 - soft(0, 1, home), way = since < 0 ? 0 : sat((since + .1) / 2.9) * out, fall = soft(0, 1, way), alive = since < 0 ? 0 : ease(.05, 1.5, since) * (1 - ease(.15, .85, home)), pour = since < 0 ? 0 : soft(.15, 2.9, since) * (1 - soft(0, .9, home))
 
       // her beat: the stroke is quick, the glide long
-      strokeAge += dt; strokeWait += dt; heartAge += dt; const kick = m.hitKick > .5 && wasKick <= .5; wasKick = m.hitKick
-      if (since > 3.1 && (kick && strokeWait > 3 || strokeWait > 4.6)) strokeAge = strokeWait = 0
-      if (since < 0 && (kick && heartAge > 4.2 || heartAge > 5.2)) heartAge = 0
+      strokeAge += dt; strokeWait += dt; heartAge += dt;
+      // The two speak to each other: our companion strokes, and a moment later the great one answers, asleep with a light that runs down her ribs, awake with a stroke of her own
+      called += dt; if (her.pulse > .6 && beat <= .6) called = 0; beat = her.pulse; const answer = called > .4 && called - dt <= .4
+      if (since > 3.1 && (answer && strokeWait > 3 || strokeWait > 6)) strokeAge = strokeWait = 0
+      if (since < 0 && (answer && heartAge > 3.4 || heartAge > 6)) heartAge = 0
       const stroke = .78 * ease(0, .62, strokeAge) * (1 - ease(.85, 2.9, strokeAge)), first = since < 0 ? 0 : (1.0 * (1 - soft(.25, 1.5, since)) - .26 * ease(.7, 1.7, since) * (1 - ease(1.9, 3.3, since))) 
       const breath = .05 + .05 * Math.sin(age * .7) + .24 * sat(m.build) + .62 * soft(0, 1, m.gather) + .05 * ease(0, .5, heartAge) * (1 - ease(.5, 2, heartAge))
       squeeze += ((since < 0 ? breath : mix(.06, first + stroke, out)) - squeeze) * Math.min(1, dt * 9); const draw = since < 0 ? .30 * sat(m.build) + .70 * soft(0, 1, m.gather) : 1 - ease(0, .8, since); drawn += (draw - drawn) * Math.min(1, dt * 6); profile.step(squeeze, 1 - fall, drawn)
@@ -96,7 +100,7 @@ export function* create({THREE, renderer, quality, random, width, height, kept})
       const k = fall, sway = alive * .22 * Math.sin(age * .11), n = 1 - k; C0.y = profile.rim + .09 + .20 * drawn; C0.z = .28 * Math.min(1, profile.rimRadius); const from = Math.hypot(C0.y, C0.z), to = C2.length(), D = from * (to / from) ** soft(0, .82, way), under = mix(mix(Math.atan2(-C0.y, C0.z), 1.50, soft(0, .22, way)), ELEVATION, soft(.24, 1, way)); p.set(0, -D * Math.sin(under), D * Math.cos(under))
       const late = since > 0 ? ease(2, 14, since) * out : 0; p.z -= .22 * late; p.x += sway * k; p.y -= .10 * stroke * k + .05 * late; p.x += .03 * Math.sin(age * .09) * n; eye.position.copy(p)
       eye.fov = mix(NEAR_FOV, FAR_FOV, ease(.25, 1, way)); eye.aspect = width / Math.max(1, height); eye.updateProjectionMatrix(); q.set(0, mix(profile.crown, 0, k), 0); aim(eye, q, mix(.30 + .14 * soft(0, 1, drawn), .46, k)); eye.rotation.y = Math.atan2(p.x, p.z + 1e-3) * k * .9; eye.rotation.z = .10 * Math.sin(age * .05) * n - .06 * k * Math.sin(age * .13 + 1)
-      eye.position.multiplyScalar(METRE); eye.updateMatrixWorld(); mine = {alive, pour}; for (let i = 0; i < 6; i++) site.box[i] = mix(ASLEEP[i], AWAKE[i], alive); site.see(eye, 1, 1)
+      eye.position.multiplyScalar(METRE); eye.updateMatrixWorld(); she.set(0, mix(-7.3, -26, k), mix(-7.2, 62, k)); her.step(h, eye, dt); mine = {alive, pour}; for (let i = 0; i < 6; i++) site.box[i] = mix(ASLEEP[i], AWAKE[i], alive); site.see(eye, 1, 1)
     },
     resize(w, h) { width = w; height = h; eye.aspect = w / Math.max(1, h); eye.updateProjectionMatrix(); lay() },
     dispose() { for (const o of new Set(owned)) o.dispose(); profile.dispose(); quad.dispose() }}
