@@ -5,26 +5,30 @@ const egg = (x, y, z, a, b, c, rx, ry, rz) => { x = (x - a) / rx; y = (y - b) / 
 const limb = (x, y, z, ax, ay, az, bx, by, bz, r0, r1) => { const vx = bx - ax, vy = by - ay, vz = bz - az, t = cl(((x - ax) * vx + (y - ay) * vy + (z - az) * vz) / (vx * vx + vy * vy + vz * vz)); return len(x - ax - vx * t, y - ay - vy * t, z - az - vz * t) - mix(r0, r1, t) }
 function solid(x, y, z) {
   x = Math.abs(x)
-  let d = egg(x, y, z, 0, .20, -.10, .92, .78, .95)                                         // the skull
-  d = join(d, egg(x, y, z, .58, -.14, .30, .40, .36, .44), .22)                             // round cheeks
-  d = join(d, limb(x, y, z, 0, -.02, .45, 0, -.06, 1.30, .56, .43), .30)                    // the long muzzle
-  d = join(d, egg(x, y, z, .24, .24, 1.56, .24, .20, .25), .16)                             // nose
-  d = join(d, limb(x, y, z, .16, -.24, 1.60, .56, -.20, .86, .13, .10), .10)                // upper lip, curling up at the corner
-  d = join(d, limb(x, y, z, .56, -.20, .86, .80, -.02, .55, .10, .05), .10)
-  d = join(d, limb(x, y, z, 0, -.58, .20, 0, -.80, 1.12, .40, .27), .18)                    // the lower jaw
-  d = join(d, limb(x, y, z, 0, .52, .55, 0, .34, 1.25, .12, .10), .16)                      // ridge of the nose
-  d = cut(d, egg(x, y, z, 0, -.47, 1.28, .46, .185, .86), .06)                              // the open mouth
-  d = cut(d, egg(x, y, z, .26, .20, 1.82, .10, .07, .12), .05)                              // nostrils
-  d = join(d, limb(x, y, z, .17, .80, .76, .60, .84, .62, .11, .13), .09)                   // brows, high and round
-  d = join(d, limb(x, y, z, .60, .84, .62, .98, .52, .22, .13, .06), .09)
-  d = cut(d, egg(x, y, z, .48, .44, .98, .32, .28, .26), .07)                               // the bed of the eye
-  d = Math.min(d, len(x - .47, y - .43, z - .72) - .275)                                    // the eye
-  d = join(d, egg(x, y, z, 0, 1.00, .22, .17, .26, .30), .14)                               // a jewel on the brow
+  let d = egg(x, y, z, 0, .22, -.14, .94, .74, .95)                                         // the skull
+  d = join(d, egg(x, y, z, .60, -.16, .22, .36, .36, .46), .24)                             // cheeks
+  d = join(d, egg(x, y, z, 0, -.02, .92, .56, .34, .82), .26)                               // the long broad muzzle
+  d = join(d, egg(x, y, z, 0, .13, 1.58, .40, .17, .22), .14)                               // the tip of the nose, one broad carved form
+  d = join(d, limb(x, y, z, .24, .24, 1.50, .40, .20, 1.34, .10, .07), .10)                 // its wings
+  d = join(d, limb(x, y, z, 0, -.16, 1.70, .50, -.24, 1.12, .085, .09), .07)                // upper lip, curling up at the corner
+  d = join(d, limb(x, y, z, .50, -.24, 1.12, .88, .02, .48, .09, .05), .08)
+  d = join(d, egg(x, y, z, 0, -.74, .74, .48, .20, .74), .16)                               // the lower jaw, broad
+  d = join(d, limb(x, y, z, 0, -.66, 1.42, .42, -.60, .98, .075, .07), .07)                 // lower lip
+  d = join(d, limb(x, y, z, 0, .62, .50, 0, .24, 1.36, .13, .07), .12)                      // ridge of the nose
+  d = cut(d, egg(x, y, z, 0, -.43, 1.16, .50, .20, .96), .05)                               // the open mouth
+  d = cut(d, egg(x, y, z, .21, .13, 1.80, .075, .05, .10), .04)                             // nostrils
+  d = join(d, limb(x, y, z, .13, .66, .86, .50, .90, .68, .08, .11), .07)                   // brows, rising from the nose in one wide arch
+  d = join(d, limb(x, y, z, .50, .90, .68, .92, .66, .26, .11, .07), .07)
+  d = join(d, limb(x, y, z, .92, .66, .26, 1.20, .84, -.10, .07, .02), .07)                 // and ending in a flame
+  d = cut(d, egg(x, y, z, .47, .46, .98, .33, .30, .26), .06)                               // the bed of the eye
+  d = Math.min(d, len(x - .46, y - .46, z - .70) - .295)                                    // the eye
+  d = join(d, egg(x, y, z, 0, 1.00, .20, .15, .28, .28), .12)                               // a jewel on the brow
+  for (let k = 0; k < 3; k++) d = join(d, limb(x, y, z, .80, -.22 - .17 * k, .24 - .14 * k, 1.18 - .08 * k, -.14 - .25 * k, -.30 - .12 * k, .10, .02), .08) // flames at the jaw
   return d
 }
 // A skin over the solid: one point in every cell that the surface crosses.
 function skin() {
-  const h = .058, X = 22, Y = 42, Z = 56, x0 = -.029, y0 = -1.24, z0 = -1.12, f = new Float32Array((X + 1) * (Y + 1) * (Z + 1)), id = (i, j, k) => (i * (Y + 1) + j) * (Z + 1) + k
+  const h = .058, X = 23, Y = 42, Z = 56, x0 = -.029, y0 = -1.24, z0 = -1.12, f = new Float32Array((X + 1) * (Y + 1) * (Z + 1)), id = (i, j, k) => (i * (Y + 1) + j) * (Z + 1) + k
   for (let i = 0; i <= X; i++) for (let j = 0; j <= Y; j++) for (let k = 0; k <= Z; k++) f[id(i, j, k)] = solid(x0 + i * h, y0 + j * h, z0 + k * h)
   const P = [], N = [], A = [], I = [], cell = new Int32Array((X + 1) * (Y + 1) * (Z + 1)).fill(-1), E = [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]], v = new Float32Array(8)
   for (let i = 0; i < X; i++) for (let j = 0; j < Y; j++) for (let k = 0; k < Z; k++) {
@@ -48,12 +52,12 @@ export function carve({THREE, u, random, keep, scene}) {
   const {P, N, A, I} = skin(), K = P.length / 3, part = new Array(K).fill(0)
   // horns with one fork, and ears like leaves: tubes, painted as part 1 and 2
   const tube = (pts, r0, r1, flat, kind) => { const c = new THREE.CatmullRomCurve3(pts.map(q => new THREE.Vector3(...q))), M = 18, S = 9, fr = c.computeFrenetFrames(M), base = P.length / 3, p = new THREE.Vector3()
-    for (let i = 0; i <= M; i++) { const t = i / M; c.getPointAt(t, p); const r = kind === 2 ? r0 * Math.sin(Math.PI * Math.min(1, .10 + t * .9)) + .01 : mix(r0, r1, Math.pow(t, .8)) * (1 + .09 * Math.sin(t * 46) * (1 - t)); for (let j = 0; j <= S; j++) { const w = j / S * 6.28318, cs = Math.cos(w), sn = Math.sin(w) * flat, a = fr.normals[i], b = fr.binormals[i], nx = a.x * cs + b.x * sn, ny = a.y * cs + b.y * sn, nz = a.z * cs + b.z * sn, q = len(nx, ny, nz) || 1; P.push(p.x + nx * r, p.y + ny * r, p.z + nz * r); N.push(nx / q, ny / q, nz / q); A.push(.75 + .25 * t); part.push(kind + t * .99) } }
+    for (let i = 0; i <= M; i++) { const t = i / M; c.getPointAt(t, p); const r = kind === 2 ? r0 * Math.sin(Math.PI * Math.min(1, .10 + t * .9)) + .01 : mix(r0, r1, Math.pow(t, .8)) * (1 + .045 * Math.sin(t * 52) * (1 - t)); for (let j = 0; j <= S; j++) { const w = j / S * 6.28318, cs = Math.cos(w), sn = Math.sin(w) * flat, a = fr.normals[i], b = fr.binormals[i], nx = a.x * cs + b.x * sn, ny = a.y * cs + b.y * sn, nz = a.z * cs + b.z * sn, q = len(nx, ny, nz) || 1; P.push(p.x + nx * r, p.y + ny * r, p.z + nz * r); N.push(nx / q, ny / q, nz / q); A.push(.75 + .25 * t); part.push(kind + t * .99) } }
     for (let i = 0; i < M; i++) for (let j = 0; j < S; j++) { const a = base + i * (S + 1) + j, b = a + S + 1; I.push(a, b, a + 1, b, b + 1, a + 1) } }
   for (const s of [-1, 1]) {
-    tube([[s * .36, .82, .02], [s * .52, 1.30, -.22], [s * .78, 1.72, -.62], [s * .86, 2.18, -.84], [s * .72, 2.56, -.86]], .145, .025, 1, 1)
-    tube([[s * .66, 1.52, -.42], [s * 1.02, 1.72, -.44], [s * 1.26, 2.04, -.48]], .085, .02, 1, 1)
-    tube([[s * .84, .34, -.20], [s * 1.28, .50, -.42], [s * 1.72, .44, -.74]], .25, .02, .35, 2)
+    tube([[s * .36, .82, .02], [s * .52, 1.30, -.22], [s * .78, 1.72, -.62], [s * .92, 2.30, -.86], [s * .74, 2.86, -.84]], .150, .025, 1, 1)
+    tube([[s * .66, 1.52, -.42], [s * 1.02, 1.72, -.44], [s * 1.34, 2.20, -.46]], .085, .02, 1, 1)
+    tube([[s * .84, .34, -.20], [s * 1.28, .50, -.42], [s * 1.72, .44, -.74]], .27, .02, .16, 2)
   }
   const g = keep(new THREE.BufferGeometry()); g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(N, 3)); g.setAttribute("aHide", new THREE.Float32BufferAttribute(A, 1)); g.setAttribute("aPart", new THREE.Float32BufferAttribute(part, 1)); g.setIndex(I)
   const face = new THREE.Mesh(g, keep(new THREE.ShaderMaterial({uniforms: u, transparent: true, side: THREE.DoubleSide, toneMapped: false,
@@ -62,50 +66,50 @@ export function carve({THREE, u, random, keep, scene}) {
 float ln(float d,float w){ float p=max(w,fwidth(d)*.7); return (1.-smoothstep(p*.5,p*1.3,abs(d)))*min(1.,w/p*1.2); }
 void main(){
  vec3 N=normalize(vN); float f=abs(dot(N,normalize(vV))), up=.5+.5*N.y; vec3 p=vec3(abs(vP.x),vP.yz);
- vec3 ver=vec3(.86,.055,.022), saf=vec3(1.,.40,.060), cream=vec3(1.,.66,.30), jade=vec3(.06,.38,.22), gold=vec3(1.,.56,.14); vec3 c; float glow=1.;
- if(vPart>=2.){ float t=vPart-2.; c=mix(ver,saf,smoothstep(.1,.9,t)); c*=.75+.25*sin(t*40.); }
- else if(vPart>=1.){ float t=vPart-1.; c=mix(vec3(.55,.26,.09),cream,t)*(.72+.28*sin(t*46.)); glow=.72; }
+ vec3 ver=vec3(.80,.036,.014), wine=vec3(.30,.010,.010), saf=vec3(1.,.27,.030), gold=vec3(1.,.50,.11), jade=vec3(.030,.20,.125), ink=vec3(.030,.006,.005); vec3 c; float glow=1.;
+ if(vPart>=2.){ float t=vPart-2.; c=mix(ver,saf,smoothstep(.15,1.,t)); }
+ else if(vPart>=1.){ float t=vPart-1.; c=mix(vec3(.50,.17,.045),vec3(1.,.62,.26),t)*(.80+.20*sin(t*52.)*(1.-t)); glow=.80; }
  else {
-  float eye=length(p-vec3(.47,.43,.72)), muzzle=smoothstep(.55,1.15,p.z);
-  c=mix(saf,cream,muzzle*.75+.25*smoothstep(-.2,-.9,p.y));
-  c=mix(c,ver,smoothstep(.10,-.45,p.z)*.85);                                                        // the back of the head, toward the body
-  float brow=smoothstep(.62,.72,p.y-.10*p.z+.12*p.x)*smoothstep(.05,.30,p.z); c=mix(c,ver,brow);
-  c=mix(c,gold*1.15,ln(p.y-.10*p.z+.12*p.x-.66,.022)*smoothstep(.1,.3,p.z));
-  c=mix(c,ver,(1.-smoothstep(.36,.43,eye))*.85); c=mix(c,jade,ln(eye-.425,.030));                    // a red bed and a jade line about the eye
-  vec2 k=vec2(p.z-.28,p.y+.14); float kr=length(k), ka=atan(k.y,k.x); float side=smoothstep(.55,.75,p.x);
-  c=mix(c,ver,side*(1.-smoothstep(.02,.05,abs(kr-.05-.045*(ka+3.1416))-.018))*(1.-smoothstep(.33,.36,kr)));  // the scroll on the cheek
-  float nose=1.-smoothstep(.25,.31,length((p-vec3(.24,.24,1.56))*vec3(1.,1.1,1.))); c=mix(c,ver,nose*.9); c=mix(c,jade,ln(length((p-vec3(.24,.24,1.56))*vec3(1.,1.1,1.))-.30,.022)*step(.05,p.y));
-  float lip=1.-smoothstep(.05,.11,abs(p.y+.245-.14*smoothstep(1.,.5,p.z))); c=mix(c,ver,lip*step(.45,p.z)*.9);
-  c=mix(c,ver*.8,ln(p.x*.9-.10-.16*fract(p.z*3.2),.018)*step(.32,p.y)*smoothstep(.75,.9,p.z)*(1.-nose));    // strokes across the ridge
-  c=mix(c,gold*1.3,(1.-smoothstep(.22,.27,length(p-vec3(0.,1.02,.24))))); c=mix(c,jade,ln(p.y-.86,.03)*(1.-smoothstep(.15,.25,p.x))*step(0.,p.z));
-  c=mix(c,ver,smoothstep(.0,.03,-.86-p.y+.10*sin(p.z*14.)*.5)*.8);
-  // the soft light in the open mouth
-  float in_=(1.-smoothstep(.75,1.02,length((p-vec3(0.,-.47,1.22))/vec3(.50,.215,.90))));
-  c=mix(c,vec3(1.,.42,.10),in_); glow=mix(glow,2.1+.6*uBreath,in_);
-  // the eye: warm, wide, half covered by a calm lid
-  if(eye<.285){ vec3 e=(p-vec3(.47,.43,.72))/.275; vec3 g=normalize(vec3(-.10,-.16,.97)); float q=acos(clamp(dot(normalize(e),g),-1.,1.));
-   float lid=smoothstep(.40,.46,e.y+.10*e.x); float iris=1.-smoothstep(.60,.66,q), pupil=1.-smoothstep(.30,.36,q);
-   c=mix(vec3(1.,.80,.52),vec3(1.,.36,.05),iris); c=mix(c,vec3(.012,.006,.008),max(pupil,ln(q-.63,.035)*.8)); glow=1.45;
-   float spark=1.-smoothstep(.10,.16,length(e.xy-vec2(.10,.17))); c=mix(c,vec3(1.,.9,.7),spark); glow+=spark*.8;
-   c=mix(c,ver,lid); glow=mix(glow,.9,lid); c=mix(c,vec3(.05,.01,.008),ln(e.y+.10*e.x-.42,.05)); }
+  float eye=length(p-vec3(.46,.46,.70)), muzzle=smoothstep(.70,1.20,p.z)*smoothstep(-.35,-.05,p.y);
+  c=mix(ver,wine,smoothstep(.15,-.60,p.z)*.8); c=mix(c,saf,muzzle*.80);
+  // gilded flames sweep back from the nose over the cheek, in even brush strokes
+  float sweep=p.y*1.55-.62*p.z+.34*sin(p.z*2.6+p.x*1.5), st=abs(fract(sweep*2.3)-.5), on=smoothstep(.62,.74,eye+.25*step(.5,p.y))*smoothstep(1.35,1.05,p.z)*step(-.5,p.y);
+  c=mix(c,gold,ln(st-.5+.02,.045)*on*.0+(1.-smoothstep(.035,.060+fwidth(st),st))*on*.85);
+  float ridge=(1.-smoothstep(.10,.15,p.x))*smoothstep(.55,.75,p.z)*smoothstep(.17,.30,p.y); c=mix(c,gold,ridge*.8);
+  c=mix(c,wine,ridge*(1.-smoothstep(.05,.09,abs(fract(p.z*5.+p.x*1.6)-.5)))*.7);
+  float browAt=p.y-.66-.55*sin(clamp((p.x-.13)/.80,0.,1.)*3.1416)*.44+.02; float brow=(1.-smoothstep(.10,.15,abs(browAt-.02)))*smoothstep(.10,.30,p.z+.25*p.x)*step(.60,p.y)*(1.-smoothstep(1.2,1.4,p.x));
+  c=mix(c,gold*1.1,brow); c=mix(c,wine,brow*(1.-smoothstep(.04,.09,abs(fract(p.x*7.-p.y*3.)-.5)))*.75);
+  c=mix(c,wine,(1.-smoothstep(.37,.44,eye))*.85); c=mix(c,gold,ln(eye-.335,.022)); c=mix(c,jade,ln(eye-.445,.020)*.9);
+  float nose=(1.-smoothstep(.95,1.12,length((p-vec3(0.,.13,1.58))/vec3(.44,.20,.26)))); c=mix(c,ver*1.1,nose*.85); c=mix(c,ink,(1.-smoothstep(.8,1.2,length((p-vec3(.21,.13,1.76))/vec3(.085,.055,.10))))*.9);
+  float lipU=abs(p.y+.20-.22*smoothstep(1.15,.45,p.z)+.0*p.x), lip=(1.-smoothstep(.045,.085,lipU))*step(.45,p.z); c=mix(c,gold,lip*.9);
+  float lipL=(1.-smoothstep(.06,.10,abs(p.y+.63)))*step(.75,p.z); c=mix(c,gold,lipL*.85);
+  float jewel=1.-smoothstep(.85,1.05,length((p-vec3(0.,1.02,.22))/vec3(.17,.28,.28))); c=mix(c,vec3(1.,.66,.28),jewel); glow+=jewel*.6; c=mix(c,jade,(1.-jewel)*(1.-smoothstep(1.10,1.22,length((p-vec3(0.,1.02,.22))/vec3(.17,.28,.28))))*.9);
+  // the soft light in the open mouth: deep red at the lips, gold far inside
+  float in_=1.-smoothstep(.86,1.03,length((p-vec3(0.,-.43,1.10))/vec3(.53,.215,.98))); c=mix(c,mix(vec3(1.,.33,.05),vec3(.75,.05,.012),smoothstep(.55,1.45,p.z)),in_); glow=mix(glow,1.75+.7*uBreath,in_);
+  // the eye: round and wide, amber with a dark gold-rimmed pupil; the lid rests lightly on it
+  if(eye<.302){ vec3 e=(p-vec3(.46,.46,.70))/.295, g=normalize(vec3(-.16,-.13,.97)); float q=acos(clamp(dot(normalize(e),g),-1.,1.));
+   float arch=e.y-.74+.55*e.x*e.x, lid=smoothstep(0.,.05,arch), iris=1.-smoothstep(.84,.90,q), pupil=1.-smoothstep(.40,.46,q);
+   c=mix(vec3(1.,.66,.36),mix(vec3(1.,.50,.09),vec3(.75,.13,.015),smoothstep(.40,.90,q)),iris); c=mix(c,vec3(.010,.004,.005),max(pupil,ln(q-.87,.035)*.9)); glow=1.5;
+   float spark=1.-smoothstep(.09,.15,length(e.xy-vec2(.06,.20))); c=mix(c,vec3(1.,.85,.62),spark); glow+=spark;
+   c=mix(c,ver,lid); glow=mix(glow,.9,lid); c=mix(c,gold,ln(arch-.03,.045)); }
  }
  // a lamp inside carved, oiled paper: full where the wall faces us, deep in the folds, with a breath of evening on top
- float h=mix(.30,1.,vHide); vec3 L=c*(.20+.85*pow(f,1.25))*h*h*glow; L+=c*c*.25*(1.-h); L+=vec3(.05,.07,.12)*pow(1.-f,3.)*up;
- gl_FragColor=vec4(L*1.25*(.9+.2*uBreath),uSeen);
+ float h=mix(.30,1.,vHide); vec3 L=c*(.10+.80*pow(f,1.6)+.16*up)*h*h*h*glow; L+=c*c*.10*(1.-h); L+=vec3(.05,.07,.12)*pow(1.-f,3.)*up;
+ gl_FragColor=vec4(L*1.12*(.9+.2*uBreath),uSeen);
 }`}))); face.renderOrder = 8; face.frustumCulled = false; group.add(face)
   // mane, beard and the two long whiskers: silk ribbons that stream back
   const RP = [], RA = [], RB = [], RI = [], ribbon = (x, y, z, dx, dy, dz, long, wide, hue) => { const b = RP.length / 3, M = 14, k = random(); for (let i = 0; i <= M; i++) for (const s of [-1, 1]) { RP.push(x, y, z); RA.push(dx, dy, dz, long); RB.push(i / M, s, wide, hue + Math.floor(k * 999)) } for (let i = 0; i < M; i++) { const a = b + i * 2; RI.push(a, a + 1, a + 2, a + 1, a + 3, a + 2) } }
-  for (let i = 0; i < 40; i++) { const w = -.55 + 4.25 * (i + .5) / 40, x = Math.cos(w), y = Math.sin(w), j = random(); ribbon(x * .78, .14 + y * .72, -.42 - .2 * j, x * .95, y * .8 + .12, -.85 - .5 * j, 1.5 + 1.1 * random(), .085 + .05 * random(), i % 5 === 2 ? .9 : .15 + .5 * random()) }
-  for (let i = 0; i < 9; i++) { const x = (i / 8 - .5); ribbon(x * .42, -1.02, .95 - .3 * Math.abs(x), x * .5, -1., .05, .95 + .5 * random() - .5 * Math.abs(x), .05, .6) }
-  for (const s of [-1, 1]) ribbon(s * .40, .06, 1.50, s * 1.25, .10, -.15, 3.3, .040, .75)
+  for (let i = 0; i < 64; i++) { const w = -.60 + 4.35 * (i + .5) / 64, x = Math.cos(w), y = Math.sin(w), j = random(); ribbon(x * .78, .14 + y * .72, -.42 - .2 * j, x * .95, y * .8 + .12, -.85 - .5 * j, 1.5 + 1.5 * random(), .050 + .040 * random(), i % 13 === 6 ? .9 : .10 + .58 * random()) }
+  for (let i = 0; i < 15; i++) { const x = (i / 14 - .5); ribbon(x * .62, -.90, 1.05 - .3 * Math.abs(x), x * .5, -1., .05, .9 + .6 * random() - .6 * Math.abs(x), .032, .35 + .4 * random()) }
+  for (const s of [-1, 1]) ribbon(s * .42, .10, 1.44, s * 1.15, .30, -.30, 3.5, .034, .75)
   const rg = keep(new THREE.BufferGeometry()); rg.setAttribute("position", new THREE.Float32BufferAttribute(RP, 3)); rg.setAttribute("aGo", new THREE.Float32BufferAttribute(RA, 4)); rg.setAttribute("aBe", new THREE.Float32BufferAttribute(RB, 4)); rg.setIndex(RI)
   const mane = new THREE.Mesh(rg, keep(new THREE.ShaderMaterial({uniforms: u, transparent: true, side: THREE.DoubleSide, toneMapped: false,
     vertexShader: `attribute vec4 aGo,aBe; uniform float uT,uPix; varying float vS,vE,vHue,vSh; void main(){ float s=aBe.x,k=floor(aBe.w),hue=fract(aBe.w); vec3 d=normalize(aGo.xyz); float ph=k*.37+uT*2.3;
  vec3 q=position+d*aGo.w*s+vec3(0.,-.42*s*s*step(-.5,d.y),-1.05*s*s*aGo.w*.45); q+=vec3(sin(ph-s*5.2),cos(ph*.83-s*4.4),.4*sin(ph*.7-s*4.))*.20*s*aGo.w*.55;
  vec4 w=modelMatrix*vec4(q,1.); vec3 along=normalize(mat3(modelMatrix)*(d+vec3(0.,0.,-.9*s))), view=normalize(cameraPosition-w.xyz); float big=length(modelMatrix[0].xyz), px=length(cameraPosition-w.xyz)*uPix*.8;
  w.xyz+=normalize(cross(along,view))*aBe.y*max(px,aBe.z*big*(1.-.75*s*s)); vS=s; vE=aBe.y; vHue=hue; vSh=.5+.5*sin(ph-s*5.2); gl_Position=projectionMatrix*viewMatrix*w; }`,
-    fragmentShader: `varying float vS,vE,vHue,vSh; uniform float uSeen; void main(){ vec3 c=mix(vec3(.90,.055,.022),vec3(1.,.42,.065),smoothstep(.25,.75,vHue)); c=mix(c,vec3(.07,.36,.21),step(.85,vHue)*.8); c=mix(c,vec3(1.,.55,.20),step(.7,vHue)*step(vHue,.8)); float e=abs(vE); gl_FragColor=vec4(c*(.42+.55*vSh)*(1.05-.45*vS)*(.75+.35*smoothstep(.5,.9,e)),uSeen*(1.-smoothstep(.72,1.,e))*(1.-smoothstep(.72,1.,vS))); }`}))); mane.renderOrder = 7; mane.frustumCulled = false; group.add(mane)
+    fragmentShader: `varying float vS,vE,vHue,vSh; uniform float uSeen; void main(){ vec3 c=mix(vec3(.72,.030,.014),vec3(1.,.30,.035),smoothstep(.25,.75,vHue)); c=mix(c,vec3(.040,.20,.125),step(.85,vHue)*.9); c=mix(c,vec3(1.,.55,.20),step(.7,vHue)*step(vHue,.8)); float e=abs(vE); gl_FragColor=vec4(c*(.42+.55*vSh)*(.95-.30*vS)*(.75+.35*smoothstep(.5,.9,e)),uSeen*(1.-smoothstep(.72,1.,e))*(1.-smoothstep(.72,1.,vS))); }`}))); mane.renderOrder = 7; mane.frustumCulled = false; group.add(mane)
   const M = new THREE.Matrix4(), side = new THREE.Vector3(), up = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0); let breath = 0
   return {step(dt, {at, front, roll, low, level, vis}) { group.visible = vis > .003; u.uSeen.value = vis; breath += (low - breath) * Math.min(1, dt * 1.5); u.uBreath.value = breath
-    side.crossVectors(UP, front).normalize(); up.crossVectors(front, side); M.makeBasis(side, up, front); group.quaternion.setFromRotationMatrix(M); group.rotateZ(roll); group.position.copy(at); group.scale.setScalar(1.55) }}
+    side.crossVectors(UP, front).normalize(); up.crossVectors(front, side); M.makeBasis(side, up, front); group.quaternion.setFromRotationMatrix(M); group.rotateZ(roll); group.position.copy(at); group.scale.setScalar(1.72) }}
 }

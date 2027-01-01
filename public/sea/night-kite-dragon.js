@@ -3,7 +3,7 @@
 import {carve} from "./night-kite-head.js"
 const COUNT = 100, STEPS = 720, SIDE = .5206 * .4619 // half the width of an upright phone, one metre ahead
 // across (-1 to 1 on the phone), height above the horizon and distance, as seen from the place of the eye
-const WAY = [[.25, .350, 158], [.20, .345, 146], [.02, .300, 133], [.30, .262, 124], [.66, .330, 116], [.50, .440, 107], [-.05, .487, 97], [-.56, .455, 86], [-.74, .365, 75], [-.42, .290, 65], [.14, .292, 57], [.62, .268, 50], [.66, .190, 43],
+const WAY = [[.25, .350, 158], [.20, .345, 146], [.02, .300, 133], [.30, .262, 124], [.66, .330, 116], [.50, .440, 107], [-.05, .487, 97], [-.50, .455, 86], [-.64, .365, 75], [-.42, .290, 65], [.14, .292, 57], [.62, .268, 50], [.66, .190, 43],
   [.28, .158, 37], [-.10, .190, 33], [-.44, .262, 33], [-.66, .368, 39], [-.46, .480, 52], [.06, .520, 74], [.42, .470, 102], [.40, .385, 130], [.27, .350, 152]]
 const NEAR = 14 // here the head is nearest
 export function createDragon({THREE, scene, u, random, eye0, pix}) {
@@ -29,7 +29,7 @@ export function createDragon({THREE, scene, u, random, eye0, pix}) {
   const ids = new Float32Array(COUNT).map((_, i) => COUNT - 1 - i), aId = new THREE.InstancedBufferAttribute(ids, 1).setUsage(THREE.DynamicDrawUsage); geo.setAttribute("aId", aId); geo.instanceCount = COUNT
   const mat = (vs, fs, more) => keep(new THREE.ShaderMaterial({uniforms: u, vertexShader: vs, fragmentShader: fs, toneMapped: false, transparent: true, side: THREE.DoubleSide, ...more}))
   const mesh = (g, m, order) => { const x = new THREE.Mesh(g, m); x.frustumCulled = false; x.renderOrder = order; scene.add(x); return x }
-  const AIR = `vec3 air(vec3 c,float far){ return mix(c,vec3(.060,.060,.095),far*.55); }`
+  const AIR = `vec3 air(vec3 c,float far){ return mix(c,vec3(.050,.052,.085),far*.62); }`
   const discs = mesh(geo, mat(FETCH + `attribute float aKind,aId; uniform float uT,uWind; varying vec2 vP; varying float vKind,vId,vLit,vFar,vSeen,vPix,vTurn;
 void main(){ vec4 a=at(aId,0.),b=at(aId,1.),c=at(aId,2.); float R=length(b.xyz), dist=length(a.xyz-cameraPosition), px=dist*uPix/R;
  vec2 p=position.xy; if(aKind>.5&&aKind<1.5) p.y*=max(.012,px*.62); 
@@ -47,7 +47,7 @@ void main(){
  float fine=1.-smoothstep(.035,.11,vPix);
  // dye: long waves of vermilion and saffron along the body
  float tone=.5+.5*sin(vId*.46+.8), deep=.5+.5*sin(vId*.17+2.);
- vec3 ver=mix(vec3(1.,.105,.030),vec3(.80,.045,.022),deep), saf=vec3(1.,.40,.055), dye=mix(ver,saf,smoothstep(.45,.92,tone));
+ vec3 ver=mix(vec3(.95,.060,.018),vec3(.62,.022,.014),deep), saf=vec3(1.,.30,.030), dye=mix(ver,saf,smoothstep(.45,.92,tone));
  vec3 other=mix(saf,ver,smoothstep(.45,.92,tone));
  vec3 c=mix(dye,other,smoothstep(.60,.63,r)*(1.-smoothstep(.80,.83,r))*.75);
  // brush work: a wheel of scales, a cloud scroll in the middle, a jade edge
@@ -57,7 +57,7 @@ void main(){
  float ink=clamp(scale*in_+spiral+petal+rings,0.,1.)*fine;
  c=mix(c,vec3(.05,.34,.20),(smoothstep(.845,.865,r)*(1.-smoothstep(.91,.925,r)))*.80*mix(.6,1.,fine));
  // the lamp behind the silk, and what stands before it
- float lamp=1.35*exp(-r*r*2.6)+.34; vec3 glow=c*lamp+vec3(1.,.50,.13)*exp(-r*r*9.)*.85;
+ float lamp=1.05*exp(-r*r*3.4)+.20; vec3 glow=c*lamp+vec3(1.,.50,.13)*exp(-r*r*11.)*.95;
  glow*=1.-.72*ink;
  float rib=max(ln(vP.x,.020),max(ln(vP.y,.020),ln(abs(vP.x)-.52-.10*vP.y*vP.y,.012)*.7)); glow*=1.-.50*rib*(.35+.65*fine);
  float hoop=smoothstep(.935-vPix*.5,.945+vPix*.3,r); glow=mix(glow,vec3(.80,.42,.15)*(.50+.45*vP.y),hoop*.9);
