@@ -1,6 +1,6 @@
 // The drawing that the meadow is planted from: two faces in profile, eyes closed, forehead to forehead. Flat tones, drawn once in numbers, without a canvas.
 // Its place: one unit is the width of an upright phone; (0, 0) is where the foreheads meet, y goes up.
-export const SIDE = 448, SPAN = 1.72, MID = -.06 // texels, units across, and the height of the middle
+export const SIDE = [640, 420], PX = 1 / 262, SPAN = SIDE.map(n => n * PX), MID = -.06 // texels, one texel, units across and up, and the height of the middle
 const hex = h => [h >> 16 & 255, h >> 8 & 255, h & 255].map(v => v / 255), sat = x => Math.max(0, Math.min(1, x)), smooth = (a, b, x) => { const k = sat((x - a) / (b - a)); return k * k * (3 - 2 * k) }, mix = (a, b, k) => a + (b - a) * k
 
 /** A smooth line through points (Catmull-Rom, centripetal enough for us). */
@@ -22,12 +22,12 @@ const HEAD = [
 HEAD.push({profile: HEAD[0].profile})
 
 export function* drawing() {
-  const N = SIDE, rgba = new Float32Array(N * N * 4), px = SPAN / N, X0 = -SPAN / 2, Y0 = MID - SPAN / 2
-  yield "grass"; for (let i = 0; i < N * N; i++) { rgba[i * 4] = .012; rgba[i * 4 + 1] = .05; rgba[i * 4 + 2] = .075; if (i % 50000 === 49999) yield "grass" }
+  const [N, M] = SIDE, rgba = new Float32Array(N * M * 4), px = PX, X0 = -SPAN[0] / 2, Y0 = MID - SPAN[1] / 2
+  yield "grass"; for (let i = 0; i < N * M; i++) { rgba[i * 4] = .012; rgba[i * 4 + 1] = .05; rgba[i * 4 + 2] = .075; if (i % 50000 === 49999) yield "grass" }
   const row = new Float32Array(N), SUB = 4
   /** Fills an outline; paint(x, y) gives [r, g, b, how much]. */
   function* fill(poly, paint, dear = 1) { // dear: what one texel of this paint costs
-    let lo = 1e9, hi = -1e9; for (const p of poly) { lo = Math.min(lo, p[1]); hi = Math.max(hi, p[1]) } const from = Math.max(0, Math.floor((lo - Y0) / px)), to = Math.min(N - 1, Math.floor((hi - Y0) / px)), cuts = []; let work = 0
+    let lo = 1e9, hi = -1e9; for (const p of poly) { lo = Math.min(lo, p[1]); hi = Math.max(hi, p[1]) } const from = Math.max(0, Math.floor((lo - Y0) / px)), to = Math.min(M - 1, Math.floor((hi - Y0) / px)), cuts = []; let work = 0
     for (let j = from; j <= to; j++) { row.fill(0); let any = false
       for (let s = 0; s < SUB; s++) { const y = Y0 + (j + (s + .5) / SUB) * px; cuts.length = 0
         for (let i = 0, k = poly.length - 1; i < poly.length; k = i++) { const a = poly[k], b = poly[i]; if (a[1] <= y !== b[1] <= y) cuts.push([a[0] + (y - a[1]) / (b[1] - a[1]) * (b[0] - a[0]), a[1] < b[1] ? 1 : -1]) }
@@ -55,7 +55,7 @@ function* head(who, fill) {
     to(C.rose, .85 * spot(-.20, .33, .13, .10)); to(C.rose, .6 * smooth(-.27, -.42, a)); to(C.rose, .5 * spot(-.10, .655, .09, .035)); to(C.shade, .55 * smooth(.10, .0, b) * smooth(-.05, -.25, a))
     return [...c, 1] }
   const neck = [[-.05, .03], [-.17, .02], [-.25, -.03], [-.275, -.13], [-.29, -.27], [-.25, -.42], [-.12, -.56], [-.2, -.9], [-1.1, -.9], [-.95, -.3], [-.62, .2], [-.3, .3]]
-  yield* fill(line(neck, 8, true).map(put), (x, y) => { const [a, b] = back(x, y), k = smooth(.02, -.16, b), c = [0, 1, 2].map(i => mix(C.shade[i], C.rose[i], .15 + .55 * k * smooth(-.62, -.3, a))); return [...c, (1 - smooth(-.12, -.60, b)) * .95, 1] })
+  yield* fill(line(neck, 8, true).map(put), (x, y) => { const [a, b] = back(x, y), k = smooth(.02, -.16, b), c = [0, 1, 2].map(i => mix(mix(C.dark[i], C.shade[i], .62), C.rose[i], .62 * k * smooth(-.62, -.3, a))); return [...c, smooth(-.60, -.12, b) * smooth(-1.15, -.6, a) * .95, 1] })
   const face = edge.concat(line([[-.095, .004], [-.2, .035], [-.32, .10], [-.415, .21], [-.46, .36], [-.48, .6], [-.42, .9], [-.20, 1.06]], 8)); yield* fill(face.map(put), skin, 9)
   // what is drawn in it: brow, the closed lid with its lashes, nostril, lips
   const ink = (c, k = 1) => () => [...c, k]
@@ -70,8 +70,8 @@ function* head(who, fill) {
   const inner = line([[-.335, .60], [-.365, .49], [-.44, .37], [-.53, .23], [-.60, .05], [-.70, -.12], [-.88, -.24], [-1.12, -.26], [-1.4, -.20], [-1.75, -.22], [-2.1, -.34]], 7), outer = line([[-.165, 1.055], [-.20, 1.17], [-.33, 1.27], [-.55, 1.315], [-.80, 1.27], [-1.02, 1.16], [-1.24, 1.08], [-1.5, 1.10], [-1.78, 1.18], [-2.05, 1.16], [-2.35, 1.0]], 7), line0 = line([[-.335, .60], [-.305, .76], [-.25, .92], [-.165, 1.055]], 8)
   const at = (t, s) => { const n = (inner.length - 1) * t, i = Math.min(inner.length - 2, Math.floor(n)), f = n - i, h = line0[Math.round(s * (line0.length - 1))], k = smooth(0, .16, t), far = smooth(.08, .6, t); return [0, 1].map(j => { const p = mix(mix(inner[i][j], inner[i + 1][j], f), mix(outer[i][j], outer[i + 1][j], f), s); return mix(h[j] + (p - mix(inner[0][j], outer[0][j], s)), p, k) + far * (j ? .050 * Math.sin(t * 19 - s * 5 + who * 1.3) + .022 * Math.sin(t * 31 + s * 23) : .02 * Math.sin(t * 17 + s * 11)) }) }
   const T = 48, mass = []; for (let i = 0; i <= T; i++) mass.push(at(i / T, 0)); for (let i = T; i >= 0; i--) mass.push(at(i / T, 1)); for (let i = 7; i > 0; i--) mass.push(at(0, i / 8))
-  yield* fill(mass.map(put), (x, y) => { const [a] = back(x, y); return [...C.hair[0], 1 - smooth(.9, 1.9, -a), .7] })
+  yield* fill(mass.map(put), (x, y) => { const [a] = back(x, y); return [...C.hair[0], 1 - smooth(1.0, 1.75, -a), .7] })
   for (let i = 0; i < 34; i++) { const s = ((i * 13 % 34) + .5) / 34, tone = [1, 3, 2, 0, 1, 4, 3, 2, 1, 3, 4][i * 7 % 11], from = .24 * (i * 5 % 7) / 7 * (i % 3 ? 1 : 0), to = .62 + .38 * (i * 11 % 13) / 13, w = (.007 + .017 * (i * 3 % 5) / 5) * (tone === 4 ? .55 : 1), pts = [], drift = .10 * ((i * 9 % 7) / 6 - .5)
     for (let k = 0; k <= 16; k++) { const t = mix(from, to, k / 16); pts.push([...at(t, sat(s + drift * k / 16)), w * Math.pow(Math.sin(Math.PI * mix(.03, 1, Math.pow(k / 16, .8))), .8) * (1 + .9 * t)]) }
-    if (i % 2) yield "a tone"; yield* fill(stroke(pts, 4).map(put), (x, y) => { const [a] = back(x, y); return [...C.hair[tone], .95 * (1 - smooth(-1.1, -2.1, a)), .8] }) }
+    if (i % 2) yield "a tone"; yield* fill(stroke(pts, 4).map(put), (x, y) => { const [a] = back(x, y); return [...C.hair[tone], .95 * (1 - smooth(1.15, 1.95, -a)), .8] }) }
 }
