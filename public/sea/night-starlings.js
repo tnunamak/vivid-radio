@@ -22,7 +22,7 @@ export function* create({THREE, quality, random, width, height}) {
   add(yield* L.ground(THREE), L.HILL_VERT, L.HILL_FRAG, 1)
   add(yield* L.tree(THREE, [-2.5, L.hill(-2.5, -.6) - .08, -.6]), L.TREE_VERT, L.TREE_FRAG, 2)
   add(yield* L.grass(THREE, random), L.GRASS_VERT, L.GRASS_FRAG, 3)
-  const smoke = add(yield* flock(THREE, 1500, random, true), FLOCK_VERT, FLOCK_FRAG, 4, true)
+  const smoke = add(yield* flock(THREE, 2400, random, true), FLOCK_VERT, FLOCK_FRAG, 4, true)
   add(yield* flock(THREE, count, random), smoke.material, null, 4.1, true)
   add(quad, L.MAN_VERT, L.MAN_FRAG, 5, true)
   const first = add(quad, L.BIRD_VERT, L.BIRD_FRAG, 6, true)
