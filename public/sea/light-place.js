@@ -38,12 +38,9 @@ export function createPlace({THREE, water, camera, seed}) {
     to.set(sun.x, sun.y, sun.z).sub(camera.position).normalize(); let most = 0, top = -1; HOME.forEach((h, m) => { const k = share.getComponent(m), w = smooth(0, .08, k) * Math.exp(9 * (k - 1) + 5 * (to.x * h[0] + to.y * h[1] + to.z * h[2])); if (w > top) { top = w; most = m } })
     const name = forced ?? pick(MEDIA[most], darks.indexOf(Math.max(...darks)), water.opening ?? seed, state.count - 1); state.palette = name; state.medium = MEDIA[most]
     for (const f in fire) fire[f].fromArray(FIRES[name][f]); flame.copy(fire.flame); paler.copy(fire.core).multiplyScalar(.62) }
-  // Three sizes, so it is never the same lamp in the same place: huge and cut by the edge, whole, small and far
-  const SIZES = [
-    {far: 70, r: 25, spots: [[-1.0, .80], [1.0, .80], [-1.1, -.55], [1.1, -.55], [-.45, 1.25], [.45, 1.25], [-.4, -1.3], [.4, -1.3], [1.25, .1], [-1.25, .1]]},
-    {far: 68, r: 12.5, spots: [[-.18, .42], [.18, .42], [-.34, .5], [.34, .5], [-.55, .36], [.55, .36], [-.7, .5], [.7, .5], [-.45, -.4], [.45, -.4], [-.2, -.5], [.2, -.5], [.08, .64], [.62, -.1], [-.62, -.1]]},
-    {far: 104, r: 9.5, spots: [[-.5, .5], [.5, .5], [-.25, .3], [.25, .3], [0, .5], [.65, .15], [-.65, .15], [.5, -.35], [-.5, -.35], [0, -.45]]},
-  ]
+  // Three sizes, all far off: it is the light of the picture. The jellyfish is what one looks at, so it keeps well away from it
+  const SPOTS = [[-.62, 1.24], [.62, 1.24], [-.3, 1.28], [.3, 1.28], [0, 1.3], [-1.2, .72], [1.2, .72], [-1.22, .2], [1.22, .2]] // just beyond the edge: one sees where the light comes from, and nothing there asks to be looked at
+  const SIZES = [{far: 112, r: 12, spots: SPOTS}, {far: 96, r: 8, spots: SPOTS}, {far: 104, r: 9.5, spots: SPOTS}]
   const lens = () => { camera.updateMatrixWorld(); side.setFromMatrixColumn(camera.matrixWorld, 0); up.setFromMatrixColumn(camera.matrixWorld, 1); ray.setFromMatrixColumn(camera.matrixWorld, 2).negate(); return Math.tan(camera.fov * Math.PI / 360) }
   // The way out of the picture that is nearest to a point: across the screen, at the same depth
   const edge = (to, x, y) => { const across = camera.aspect - Math.abs(x) < 1 - Math.abs(y); return across ? to.copy(side).multiplyScalar(Math.sign(x) || 1) : to.copy(up).multiplyScalar(Math.sign(y) || 1) } // x, y in half heights
@@ -53,7 +50,7 @@ export function createPlace({THREE, water, camera, seed}) {
     for (let turn = 0; turn < 3 && top < -1; turn++) { const now = SIZES[(start + turn) % 3], {far, r} = now, rad = r / (far * tall)
       now.spots.forEach(([sx, y], i) => { const x = sx * aspect; to.copy(ray).addScaledVector(side, x * tall).addScaledVector(up, y * tall).normalize(); let open = 9
         if (clear) for (let k = 8; k <= far + 8; k += 7) open = Math.min(open, clear(camera.position.x + to.x * k, camera.position.y + to.y * k, camera.position.z + to.z * k) - (k > far - r ? r * .7 : 2 + k * .1))
-        const score = Math.min(open, 4) - Math.max(0, rad + .32 - Math.hypot(lx - x, ly - y)) * 30 + hash(i * 3 + turn * 41 + state.count * 11) * 5; if (score > top) { top = score; size = now; bx = x; by = y } }) }
+        const score = Math.min(open, 4) - Math.max(0, rad + .6 - Math.hypot(lx - x, ly - y)) * 30 + hash(i * 3 + turn * 41 + state.count * 11) * 5; if (score > top) { top = score; size = now; bx = x; by = y } }) }
     const {far, r} = size; best.copy(camera.position).addScaledVector(ray, far * .9).addScaledVector(side, bx * tall * far * .9).addScaledVector(up, by * tall * far * .9)
     sun.radius = r * (1 + .2 * hash(40 + state.count)); edge(way, bx, by)
     // How far to go along the way until corona and all are outside
@@ -62,7 +59,9 @@ export function createPlace({THREE, water, camera, seed}) {
     const opening = water.opening ?? Math.floor(hash(3) * 4); sun.kind = (((opening + state.count) % 4) + 4) % 4; sun.born = first ? frame.t - 9 : frame.t; state.placed = true; state.count++; state.fade = 1; state.unseen = 0; state.push = 0; state.hidden = 0; state.shut = false; state.inside = inside; paint()
   }
   // The director casts the picture. Not cast: the body stands outside the frame and only its light falls in.
-  const cast = () => { const want = water.cast?.sun ?? 1; state.wanted = want > (state.wanted ? .15 : .35); return state.wanted }
+  // It is the light of the picture, small and far, not one more thing on the stage, so it stays whatever else the director shows.
+  // A white world is full of light already and has it set.
+  const cast = () => state.wanted = water.medium.pale < (state.wanted ? .6 : .4)
   return {
     sun, fire, state, paint,
     step(frame, dt) { // after the parts have moved, so the lens and the lead are where the picture will have them
@@ -70,7 +69,7 @@ export function createPlace({THREE, water, camera, seed}) {
       if (!state.wrapped) { // whoever steers clear of worlds steers clear of this too
         const under = state.under = water.clear; if (under) water.clear = state.wrapped = (x, y, z) => { const d = Math.hypot(x - sun.x, y - sun.y, z - sun.z) - sun.radius * 1.35; return state.placed && d < 60 ? Math.min(under(x, y, z), d) : under(x, y, z) } }
       const still = !!water.match?.on, wanted = still && state.placed ? !!state.wanted : cast(); /* it is passed by like a rock: as long as a game has the sea it stays where it stands */ if (!state.placed) choose(frame, wanted)
-      const tan = lens(); at.set(sun.x, sun.y, sun.z).sub(camera.position); const d = at.length(), depth = at.dot(ray), tall = tan * Math.max(depth, .1), px = at.dot(side), py = at.dot(up), beyond = Math.max(Math.abs(py) - tall, Math.abs(px) - tall * camera.aspect), out = depth < 0 || beyond > sun.radius * 1.1 // its solid part has left the picture
+      const tan = lens(); at.set(sun.x, sun.y, sun.z).sub(camera.position); const d = at.length(), depth = at.dot(ray), tall = tan * Math.max(depth, .1), px = at.dot(side), py = at.dot(up), beyond = Math.max(Math.abs(py) - tall, Math.abs(px) - tall * camera.aspect), out = depth < 0 || beyond > sun.radius * 3.4 // its solid part has left the picture
       if (state.enter >= 0 && state.enter < 1 && wanted) { // it rises into its place from outside
         state.enter = Math.min(1, state.enter + dt / 5); const left = state.off * (1 - smooth(0, 1, state.enter)); sun.x = home.x + way.x * left; sun.y = home.y + way.y * left; sun.z = home.z + way.z * left }
       const leave = !still && !wanted && depth > 0 && beyond < sun.radius * 1.9 // and sets by the nearest edge, as fast as the picture is high in three seconds
@@ -80,7 +79,7 @@ export function createPlace({THREE, water, camera, seed}) {
       if (state.under && frame.n % 12 === 0) { let open = 9; for (let k = 1; k < 12; k++) { const s = k / 12; if (d * s < d - sun.radius * 1.2) open = Math.min(open, state.under(camera.position.x + at.x * s, camera.position.y + at.y * s, camera.position.z + at.z * s)) } state.shut = open < -.5 } // something solid stands before it
       state.hidden = state.shut && !out ? (state.hidden ?? 0) + dt : 0
       if (wanted && depth > 0) { // it gives way to the lead: a slow drift across the picture, at most an eighth of its height a second
-        best.copy(frame.lead.position).sub(camera.position); const z = Math.max(best.dot(ray), .1) * tan, dx = px / tall - best.dot(side) / z, dy = py / tall - best.dot(up) / z, far = Math.hypot(dx, dy), behind = smooth(.45, .05, far - sun.radius / tall), need = sun.radius / tall + .30, over = smooth(0, .5, need - far)
+        best.copy(frame.lead.position).sub(camera.position); const z = Math.max(best.dot(ray), .1) * tan, dx = px / tall - best.dot(side) / z, dy = py / tall - best.dot(up) / z, far = Math.hypot(dx, dy), behind = smooth(.45, .05, far - sun.radius / tall), need = sun.radius / tall + .48, over = smooth(0, .5, need - far)
         state.yield = (state.yield ?? 0) + ((still ? 0 : over) - (state.yield ?? 0)) * Math.min(1, dt / .8); const v = state.yield * .25 * tall * dt / Math.max(far, .05)
         state.behind = (state.behind ?? behind) + (behind - (state.behind ?? behind)) * Math.min(1, dt / 1.2); fire.flame.copy(flame).lerp(paler, .7 * state.behind) // behind the lead it burns paler, so the lead stands out by brightness too
         best.copy(side).multiplyScalar(dx * v).addScaledVector(up, dy * v); home.add(best); sun.x += best.x; sun.y += best.y; sun.z += best.z }
@@ -92,6 +91,9 @@ export function createPlace({THREE, water, camera, seed}) {
       sun.grown = smooth(0, 2.5, frame.t - sun.born) * state.swell
       sun.level = sun.grown * state.fade * (.6 + .4 * dial) // without the song
       sun.power = sun.level * (.16 + .28 * (water.loud ?? 1) + .80 * (water.burst ?? 0)); state.out = out && beyond > sun.radius * 3.2; sun.seen = !out && !(state.hidden > .5)
+      // The light is always there. The burning body grows out of it only when it is called on stage in a loud part
+      const called = Math.max(smooth(.15, .6, water.cast?.sun ?? 1) * smooth(.45, .75, water.loud ?? 1), smooth(.1, .5, water.burst ?? 0)); sun.body = (sun.body ?? 0) + Math.max(-dt / 2, Math.min(dt / 1.2, called - (sun.body ?? 0)))
+      sun.shown = (sun.shown ?? 0) + ((sun.seen ? Math.min(1, sun.level * 1.4) : 0) - (sun.shown ?? 0)) * Math.min(1, dt / 1.2)
       sun.r = fire.cast.x; sun.g = fire.cast.y; sun.b = fire.cast.z
     },
   }

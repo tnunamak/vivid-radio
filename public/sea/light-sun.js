@@ -57,6 +57,7 @@ void main(){
   float live=.35+.65*uPower;
   vec3 col=iron*(.6+.6*uPower)+melt*lakes*live+uFlame*shore*(1.-lakes)*.55*live+mix(uFlame,uCore,vein*.5)*vein*(.55+.9*uOpen)*live;
   float lick=n4(q*5.+vec3(0.,-t*.22,t*.1)).x; col+=mix(uFlame,uCore,edge*.4)*edge*(.55+1.1*lick)*(1.+.7*uOpen)*live*1.35;
+  col=mix(col,mix(uFlame*1.05,uCore*.62,smoothstep(.1,.95,nv))*live,smoothstep(38.,72.,L)); // far off it is one even glow, a lamp and no thing to look at. Its crust is for whoever comes close
   gl_FragColor=vec4(mix(col,seaFog(col,vP),.30),1.);
 }`}))
   skin.renderOrder = 1
@@ -77,7 +78,7 @@ void main(){
   float skin_=exp(-near/.055),flame=exp(-near/reach)*(.35+.85*ray*ray+.35*hair*ray),halo=exp(-near*1.35)*.13+exp(-near*.7)*.035;
   float fade=smoothstep(3.6,2.2,r);
   vec3 col=(mix(uFlame,uCore,.35)*skin_*.8+mix(uFlame,uCore,exp(-near/.10)*.35)*flame*.75+uFlame*halo*1.3*(1.+uOpen))*uPower*fade*mix(.10,1.,over);
-  float haze=exp(-uHaze*distance(uAt,cameraPosition)*.35); gl_FragColor=seaGlow(col*haze);
+  float haze=exp(-uHaze*distance(uAt,cameraPosition)*.35); gl_FragColor=seaGlow(.7*col*haze);
 }`}))
   corona.renderOrder = 2
   // Threads: some arch back to the crust, some let go and stream away
@@ -99,7 +100,7 @@ void main(){ float s=position.y; vec3 a=path(s),b=path(s+.02),w=uAt+uTurn*a*uR,d
     fragmentShader: water.glsl + FIRE + /* glsl */`varying vec3 vP; varying vec4 vF;
 void main(){ float arch=step(vF.z,.45),run=fract(vF.y*1.6-uClock*(.10+.12*vF.w)+vF.w*7.),bead=smoothstep(.75,1.,run)*smoothstep(1.,.97,run); float along=arch>.5?1.:pow(max(1.-vF.y,0.),1.3)*smoothstep(0.,.04,vF.y);
   float body_=max(1.-vF.x*vF.x,0.),life=smoothstep(.15,.6,n4(vec3(vF.w*31.,vF.z*17.,uClock*.11)).x+.25*uOpen);
-  vec3 col=mix(uFlame,uCore,.10+.40*body_*body_+.7*bead)*body_*along*life*(.9+2.2*bead+.7*arch)*uPower; gl_FragColor=seaGlow(col*exp(-uHaze*distance(uAt,cameraPosition)*.35)); }`}))
+  vec3 col=mix(uFlame,uCore,.10+.40*body_*body_+.7*bead)*body_*along*life*(.9+2.2*bead+.7*arch)*uPower; gl_FragColor=seaGlow(.15*col*exp(-uHaze*distance(uAt,cameraPosition)*.35)); }`}))
   threads.renderOrder = 3
   // The shader puts the solid body at uAt in world space. All four
   // builds fit in 1.25 radii including the .025 of moving crust. The fire
@@ -119,7 +120,7 @@ void main(){ float arch=step(vF.z,.45),run=fract(vF.y*1.6-uClock*(.10+.12*vF.w)+
     hit(hits.kick, go && m.beat && num(m.hitKick) > .45, t, 2.2); hit(hits.snare, go && num(m.hitSnare) > .45, t, 1.6)
     own.uThreads.value = hits.base + hits.kick.add; own.uRays.value = hits.base + hits.snare.add }
   const step = frame => { keep(frame); fires.forEach(([name, u], i) => { u.value = water.deep ? (dimmed[i] ??= place.fire[name].clone()).copy(place.fire[name]).multiplyScalar(1 - .58 * water.deep) : place.fire[name] }) // deeper in the water while a game plays before it (calm.js)
-    own.uClock.value = frame.t; own.uOpen.value = water.burst ?? 0; own.uPower.value = sun.power; own.uR.value = sun.radius * (.10 + .90 * sun.grown); own.uAt.value.set(sun.x, sun.y, sun.z)
+    own.uClock.value = frame.t; own.uOpen.value = water.burst ?? 0; own.uPower.value = sun.power; own.uR.value = sun.radius * (.10 + .90 * sun.grown) * Math.max(.001, sun.body ?? 1); own.uAt.value.set(sun.x, sun.y, sun.z)
     skin.boundingSphere.radius = own.uR.value * 1.25 + .02
     // The corona is drawn out to 3.6 radii. A thread: where it stands, how long it is, and what the two noises and the turn add at most (path).
     const long = 2.6 * (.6 + .75 * own.uOpen.value); corona.boundingSphere.radius = own.uR.value * 3.6 + .02; threads.boundingSphere.radius = own.uR.value * (1.5 + 2.45 * long) + .5

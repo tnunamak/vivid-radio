@@ -29,7 +29,7 @@ export function createFar(water, seed, quality, renderer, patient = false, pace 
   const guides = [0, 1, 2, 3].map(kind => new THREE.WebGLCubeRenderTarget(phone ? 64 : 128, {type: THREE.HalfFloatType, depthBuffer: false, generateMipmaps: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter}))
   const farSeed = new THREE.Vector3(hash(seed, 1, 1), hash(seed, 1, 2), hash(seed, 1, 3)).multiplyScalar(40)
   const far = createFarBeat(), drive = createDistanceStroke(reduced), own = {uFarStroke:{value:drive.value},uGrain: {value: noise}, uFarSeed: {value: farSeed}, uFar0: {value: cubes[0].texture}, uFar1: {value: cubes[1].texture}, uFar2: {value: cubes[2].texture}, uFar3: {value: cubes[3].texture}, uFarReady: {value: new THREE.Vector4()},
-    uGuide0: {value: guides[0].texture}, uGuide1: {value: guides[1].texture}, uGuide2: {value: guides[2].texture}, uGuide3: {value: guides[3].texture}, uGuideLight: {value: new THREE.Vector4()}, uFarMipOffset: {value: new THREE.Vector4()}, uFarSong: {value: new THREE.Vector4()}, uFarBurst: {value: 0}, uFarLow: {value: new Float32Array(LAGS)}, uFarBeat: {value: far.list}}
+    uGuide0: {value: guides[0].texture}, uGuide1: {value: guides[1].texture}, uGuide2: {value: guides[2].texture}, uGuide3: {value: guides[3].texture}, uGuideLight: {value: new THREE.Vector4()}, uFarMipOffset: {value: new THREE.Vector4()}, uFarLamp: {value: new THREE.Vector4(0, 1, 0, 0)}, uFarSong: {value: new THREE.Vector4()}, uFarBurst: {value: 0}, uFarLow: {value: new Float32Array(LAGS)}, uFarBeat: {value: far.list}}
   // A song may open where two media meet, and a half without its forms reads as a hole with a hard edge.
   // A film carves finely at once. A page carves what is in view coarsely first, one ray a
   // point, and refines (tend). The rest follows in small tiles, so many for each sixtieth of a second of the scene's own time, outward
@@ -363,7 +363,7 @@ export function createFar(water, seed, quality, renderer, patient = false, pace 
   const listen = t => {
     hush += ((water.stage?.focus === "wonder" ? 1 : 0) - hush) * (1 - Math.exp(-Math.max(0, t - last) / 1.2)); last = t // a wonder on stage: the distance stands a step darker
     let climb = 0; for (const c of water.cues ?? []) if (Number.isFinite(c.t) && Number.isFinite(c.size)) climb = Math.max(climb, c.size * (t < c.t ? THREE.MathUtils.smootherstep(t, c.t - 13, c.t) : 1 - THREE.MathUtils.smootherstep(t, c.t + .5, c.t + 11)))
-    own.uFarBurst.value = Number.isFinite(water.burst) ? water.burst : 0; const s = own.uFarSong.value, low = own.uFarLow.value
+    own.uFarBurst.value = Number.isFinite(water.burst) ? water.burst : 0; const S = water.sun; if (S) own.uFarLamp.value.set(S.x, S.y, S.z, S.shown ?? 0); const s = own.uFarSong.value, low = own.uFarLow.value
     if (!water.pulse?.at) { s.set(climb, .35, .35, hush); low.fill(.35); return }
     s.set(climb, over("sing", 0, 3.2), over("mass", 0, 2.4), hush); s.x = Math.max(s.x, .45 * s.y)
     far.listen(water.pulse.at)
@@ -575,7 +575,7 @@ void main(){ // several rays for each point of the picture, so that every edge i
 }`
 
 const farGLSL = /* glsl */`
-uniform mediump vec3 uFarStroke; uniform samplerCube uFar0,uFar1,uFar2,uFar3; uniform highp samplerCube uGuide0,uGuide1,uGuide2,uGuide3; uniform mediump vec4 uFarReady,uFarSong,uGuideLight,uFarMipOffset; uniform mediump float uFarBurst,uFarLow[LAGS],uFarBeat[BEATS];
+uniform mediump vec3 uFarStroke; uniform highp vec4 uFarLamp; uniform samplerCube uFar0,uFar1,uFar2,uFar3; uniform highp samplerCube uGuide0,uGuide1,uGuide2,uGuide3; uniform mediump vec4 uFarReady,uFarSong,uGuideLight,uFarMipOffset; uniform mediump float uFarBurst,uFarLow[LAGS],uFarBeat[BEATS];
 mediump float beatPast(float late){late=clamp(late/.1+2.5,0.,float(BEATS)-1.01); int i=int(late); return mix(uFarBeat[i],uFarBeat[i+1],fract(late));}
 mediump float lowPast(float late){late=clamp(late/.4,0.,float(LAGS)-1.01); int i=int(late); return mix(uFarLow[i],uFarLow[i+1],smoothstep(0.,1.,fract(late)));}
 // Read softly, between its points, or its small squares show at every edge.
@@ -706,6 +706,8 @@ mediump vec3 seaFar(vec3 rd){
   c*=1.-.34*uFarSong.w*mix(1.,.35,pale);
   // A white world has no dark to rest in, so its far dissolves into its own light, and what is near and alive stands clear of it.
   if(pale>.002){mediump vec3 mist=seaScatter(rd),eye=vec3(.3,.5,.2),shade=mix(vec3(.15,.21,.56),vec3(.34,.13,.47),.5+.5*sin(uFarSeed.x*2.3+1.4*v.y)); c=mix(c,mist*shade*(.45+.75*min(dot(c,eye)/(dot(mist,eye)+.01),1.6)),.85*(1.-smoothstep(.05,.90,toward))*(1.-.8*smoothstep(.05,.9,c.r-c.b))*pale);} // what glows warm goes on glowing
+  // The burning body is the one light of the picture. While it is in sight, what lies away from it goes dark, and its own side glows wide.
+  mediump float facing=dot(rd,normalize(uFarLamp.xyz-cameraPosition)),lamp_=uFarLamp.w*(1.-pale); c*=1.-.80*lamp_*(1.-smoothstep(.10,.90,facing)); c+=far_(M_bright)*lamp_*(.20*pow(max(facing,0.),22.)+.04*pow(max(facing,0.),5.));
   return c+farLight(rd,day)*mix(1.,.16,pale);
 }
 `
