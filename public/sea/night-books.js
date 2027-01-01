@@ -21,7 +21,7 @@ export function create({THREE, quality, random, seed, width, height}) {
     lamp += (.92 + .22 * low - .34 * gather * (flown ? 0 : 1) + (flown ? .12 : 0) - lamp) * Math.min(1, dt * 1.8)
     first = flown ? Math.min(1, first + dt * 2) : Math.max(first, ease((gather - .35) / .65) * .85)
     open += ((flown ? ease((F - .8) / 6) : 0) - open) * Math.min(1, dt * 3)
-    u.uT.value = time; u.uF.value = F; u.uOpen.value = open; u.uRest.value = ease(rest); u.uLamp.value = lamp; u.uReach.value = .25 + .55 * low + .5 * build * (1 - gather * .7); u.uStir.value = .25 + .5 * low + 1.3 * build * (flown ? 0 : 1); u.uKick.value = kick * (flown ? .4 : 1); u.uFront.value = (F - 1.5) / .056
+    u.uT.value = time; u.uF.value = F; u.uOpen.value = open; u.uRest.value = ease(rest); u.uLamp.value = lamp; u.uReach.value = .25 + .55 * low + .5 * build * (1 - gather * .7); u.uStir.value = .25 + .5 * low + 1.3 * build * (flown ? 0 : 1); u.uKick.value = kick * (flown ? .4 : 1); u.uFront.value = (F - 1.2) / .058
     // The eye: low and still; then it rises with them and looks up between the walls; at last it comes half way down again.
     const want = (flown && F > .5 ? 1 : 0) * (1 - .93 * ease(rest * 1.15)), pull = .95; speed += ((want - rise) * pull * pull - 2 * pull * speed) * dt; rise += speed * dt
     walk = Math.min(9.5, walk + dt * (.30 + .22 * build) * (flown ? .35 : 1)); const down = ease(rest)

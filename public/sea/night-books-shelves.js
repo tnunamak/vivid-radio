@@ -7,12 +7,12 @@ const float W=4.4,H=64.,ROW=1.05,BAY=5.25,GAL=6.3; const vec3 LAMP=vec3(.95,3.55
 float hash(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
 float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
 // When a book leaves: the far end first, then a wave toward us that climbs a little.
-float leaves(float z,float h,float r){return .7+.056*(z+54.)+.022*h+1.3*r;}
+float leaves(float z,float h,float r){return .45+.058*(z+54.)+.022*h+1.3*r;}
 vec3 lampOn(vec3 p){float d=distance(p,LAMP);return vec3(1.,.50,.16)*uLamp*2.6/(1.+pow(d/(5.+7.*uReach),1.75))*(.12+.88*exp(-max(0.,p.y-7.)/13.));}
 // The light of the flock runs along the shelves with it, and stays as pale gold from the open roof.
 vec3 waveOn(vec3 p){float e=(p.z+54.-uFront)/10.;return vec3(1.,.56,.22)*.55*exp(-e*e)*smoothstep(.6,2.2,uF)*(1.-smoothstep(6.,10.,uF))*(.35+.65*exp(-abs(p.y-9.)/14.));}
-vec3 goldOn(vec3 p){return vec3(1.,.60,.25)*uOpen*.40*smoothstep(6.,58.,p.y)*(.45+.55*smoothstep(12.,-30.,p.z));}
-vec3 air(vec3 col,vec3 p,float d){float f=1.-exp(-d/95.);vec3 a=vec3(.010,.021,.064)*(1.+.5*p.y/H)+vec3(.11,.045,.012)*uLamp*exp(-distance(p,LAMP)/9.)+vec3(.10,.055,.018)*uOpen*smoothstep(14.,64.,p.y);return mix(col,a,f);}
+vec3 goldOn(vec3 p){return vec3(1.,.56,.20)*uOpen*.58*smoothstep(6.,58.,p.y)*(.45+.55*smoothstep(12.,-30.,p.z));}
+vec3 air(vec3 col,vec3 p,float d){float f=1.-exp(-d/95.);float hi=uOpen*smoothstep(16.,60.,p.y);vec3 a=vec3(.010,.021,.064)*(1.+.5*p.y/H)*(1.-.75*hi)+vec3(.11,.045,.012)*uLamp*exp(-distance(p,LAMP)/9.)+vec3(.150,.066,.014)*hi;return mix(col,a,f);}
 `
 const WORLD = `varying vec3 vP;varying vec2 vUv;varying float vD;void main(){vUv=uv;vec4 p=modelMatrix*vec4(position,1.);
 #ifdef USE_INSTANCING
@@ -45,19 +45,19 @@ void main(){
  float under=smoothstep(0.,1.5,GAL-g);
  vec3 warm=lamp*(.18+.82*post)*(.22+.78*led),sky=vec3(.070,.130,.350)*(.65+.8*h/H)*(.35+.65*under);
  float deep=smoothstep(top-.02,ROW,y);
- vec3 light=warm+wave*(.4+.6*post)+gold*(.25+.75*under)*(.5+.5*post)+sky;
+ vec3 light=warm+wave*(.4+.6*post)+gold*(.35+1.25*under)*(.6+.4*post)+sky;
  vec3 col=ink*round*light*1.9*book+ink*.10*light*(1.-book)*(1.-deep*.6);
  col+=vec3(1.,.62,.24)*gilt*book*(warm*1.3+wave*1.2+gold*.9+sky*.16)*(.55+.9*uKick*smoothstep(-8.,-40.,z));
  // Now and then a book breathes: its covers part a little, and there is light between them.
  float stir=step(.968,hb)*book*(1.-far)*exp(-pow((f-.5)*mix(9.,5.,far),2.))*smoothstep(.10,.18,y)*smoothstep(top,top-.1,y)*(.5+.5*sin(uT*.9+hash(vec2(c,rs))*60.));col+=vec3(1.,.50,.15)*stir*uStir;
  // The board: a long calm line, its edge takes the light.
  float board=smoothstep(.085+dv,.085-dv,y),edge=band(y,.075,.012,dv);
- col=mix(col,vec3(.115,.068,.040)*light*1.25,board);col+=vec3(.34,.20,.11)*edge*light*.9;
+ col=mix(col,vec3(.115,.068,.040)*light*1.25,board);col+=vec3(.34,.20,.11)*edge*(light*.9+gold*1.3);
  gl_FragColor=vec4(air(col,p,vD),1.);}`
 const WOOD = `varying vec3 vP;varying vec2 vUv;varying float vD;uniform float uKind;
 void main(){vec3 p=vP,n=normalize(cross(dFdx(vP),dFdy(vP)));if(dot(n,cameraPosition-vP)<0.)n=-n;
  vec3 l=normalize(LAMP-p);float face=max(0.,dot(n,l)),g=max(0.,n.y);
- vec3 lamp=lampOn(p)*(face*1.5+.05),wave=waveOn(p)*(.30+.5*max(0.,-n.y)),gold=goldOn(p)*(.06+1.5*g+.5*max(0.,-n.z));
+ vec3 lamp=lampOn(p)*(face*1.5+.05),wave=waveOn(p)*(.30+.5*max(0.,-n.y)),gold=goldOn(p)*(.10+2.2*g+.5*max(0.,-n.z));
  vec3 wood=vec3(.100,.066,.046)*(.85+.3*noise(vec2(p.z*.7+p.x*3.,p.y*.35)));
  vec3 col=wood*(lamp*1.5+wave+gold+vec3(.050,.105,.300)*(.55+.6*p.y/H)*(.45+.55*abs(n.z)))*1.5;
  gl_FragColor=vec4(air(col,p,vD),1.);}`
@@ -67,7 +67,7 @@ float line(float x,float w){float a=fwidth(x)+1e-5;return clamp((w-abs(x))/a+.5,
 void main(){vec3 p=vP;float a;
  if(vUv.y<2.){float y=vUv.y*1.05,z=p.z;float pale=fwidth(z/.42);a=max(line(y-1.,.035),line(y-.12,.018));float q=abs(fract(z/.42)-.5)*.42;a=max(a,mix(line(q,.014)*step(y,1.),.07*step(y,1.),smoothstep(.3,.9,pale)));a=max(a,line(mod(z+54.+BAY*.5,BAY)-BAY*.5,.05)*step(y,1.06));}
  else{vec2 q=vec2(vUv.x,vUv.y-10.);a=max(line(abs(q.x)-.40,.040),line(abs(fract(q.y/.42)-.5)*.42,.026)*step(abs(q.x),.40));}
- if(a<.02)discard;vec3 light=lampOn(p)*.9+waveOn(p)+goldOn(p)+vec3(.05,.095,.25)*.7;
+ if(a<.02)discard;vec3 light=lampOn(p)*.9+waveOn(p)+goldOn(p)*2.2+vec3(.05,.095,.25)*.7;
  gl_FragColor=vec4(air(vec3(.24,.145,.075)*light,p,vD),a);}`
 const SKYLIGHT = `
 vec3 heaven(vec3 d){
@@ -77,7 +77,7 @@ vec3 heaven(vec3 d){
  vec2 q=vec2(d.x*1.25,up-.90);float r=length(q);
  float veil=noise(vec2(d.x*9.+uT*.05,up*7.-uT*.16))*.6+noise(vec2(d.x*21.-uT*.04,up*15.-uT*.27))*.4;
  float gate=uOpen*exp(-r*r*mix(16.,5.2,uOpen));
- float g=clamp(gate*(.80+.45*veil),0.,1.);col=mix(col*(1.-.3*uOpen),mix(vec3(.30,.120,.022),vec3(1.05,.60,.19),smoothstep(.15,.95,g)),smoothstep(.03,.85,g));col+=vec3(.60,.45,.22)*uOpen*exp(-r*r*30.)*.8;
+ float g=clamp(gate*(.80+.45*veil),0.,1.);col*=1.-.25*uOpen;col=mix(col*(1.-.8*smoothstep(0.,.30,g)),mix(vec3(.34,.110,.014),vec3(1.05,.60,.19),smoothstep(.15,.95,g)),smoothstep(.03,.85,g));col+=vec3(.60,.45,.22)*uOpen*exp(-r*r*30.)*.8;
  return col;}
 vec3 stars(vec3 d){vec2 g=vec2(atan(d.x,-d.z),asin(clamp(d.y,-1.,1.)))*64.,i=floor(g),f=fract(g);float k=hash(i+uSeed),s=length(f-.25-.5*vec2(hash(i+3.1),hash(i+7.7)));return vec3(.55,.68,1.)*smoothstep(.13,.0,s)*step(.84,k)*(.35+.65*hash(i+1.7))*(.8+.2*sin(uT*(.5+k)+k*40.))*(1.-.8*uOpen*smoothstep(.2,.8,d.y));}
 `
@@ -98,7 +98,7 @@ void main(){vec3 p=vP,v=normalize(p-cameraPosition),r=vec3(v.x,-v.y,v.z);float w
  float dist=distance(p.xz,LAMP.xz);col+=vec3(1.,.47,.14)*uLamp*near*(.30*exp(-dist/42.)+.9*exp(-dist/9.))*smoothstep(-54.,-50.,p.z);
  col+=vec3(.50,.20,.055)*uLamp*exp(-dist*dist/46.)*.55;
  // The open book that stays below.
- float bd=length((p.xz-vec2(-1.9,-11.))*vec2(.62,.34));col+=vec3(1.,.58,.22)*.34*uRest*uRest*exp(-bd*bd*1.5);
+ float bd=length((p.xz-vec2(-1.9,-11.))*vec2(.62,.34));col+=vec3(1.,.47,.13)*.26*uRest*uRest*exp(-bd*bd*1.5);
  col+=waveOn(vec3(0.,6.,p.z))*.035+vec3(.10,.06,.028)*uOpen*.16;
  gl_FragColor=vec4(air(col,p,vD*.6),1.);}`
 export function createShelves({THREE, scene, u, random}) {

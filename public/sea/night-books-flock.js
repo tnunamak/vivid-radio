@@ -78,8 +78,8 @@ function book(THREE, leaves, steps) {
 // The ways of the great ones: seconds after the release, then a place. Each passes once, slowly, through the upper half.
 const WAYS = [
   {ink: .1, size: 1.25, way: [[-3, 3.9, 4.6, -47], [-.6, 2.3, 4.9, -47], [.6, .6, 6.6, -46], [1.8, -1.6, 9.5, -38], [3, .5, 12, -27], [4.3, 2.3, 13, -14], [5.6, 1.2, 13, -3.5], [7, -.5, 13.9, -1.2], [8.6, -2.0, 17, -2.5], [10.5, -1.6, 24, -7], [13, 1.5, 36, -13], [17, 1, 56, -22]]},
-  {ink: .7, size: 1.2, way: [[2.2, -3.8, 9, -20], [3.4, -2.2, 11, -16], [5, -.6, 15, -9], [6.6, 1.6, 18.5, -6], [8.2, 2.2, 21, -6], [10, .8, 25, -8], [12, -1.8, 31, -11], [15, 0, 34, -18], [18, 1, 60, -24]]},
-  {rest: true, ink: .9, size: 1.3, way: [[0, 2.2, 15, -17], [1.5, 1.2, 10.5, -16], [3, -1, 6, -13.5], [4.4, -2.3, 2.4, -11.6], [5.6, -2.0, .55, -11], [6.5, -1.9, .16, -11], [8, -1.9, .15, -11.02]]},
+  {ink: .7, size: 1.2, way: [[2.6, 3.8, 9, -20], [3.9, 2.2, 11, -16], [5.6, .4, 15, -10], [7.3, -1.8, 18.5, -7], [9, -2.2, 21, -7], [11, -.6, 25, -9], [13, 1.8, 31, -12], [15, 0, 34, -18], [18, 1, 60, -24]]},
+  {rest: true, ink: .9, size: 1.3, way: [[0, 2.2, 15, -17], [1.5, 1.2, 10.5, -16], [3, -1, 6, -13.5], [4.4, -2.3, 2.4, -11.6], [5.6, -2.0, .55, -11], [6.5, -1.9, .22, -11], [8, -1.9, .22, -11.1]]},
   {ink: .5, size: 1.15, way: [[3.4, 3.8, 6, -9], [4.8, 2.9, 8, -7.5], [6.6, 2.4, 10.4, -6], [8.4, 1.3, 12.6, -3.6], [10, -.4, 13.2, -2.6], [11.6, -1.7, 13.6, -4], [13.4, -1.4, 15, -9], [16, .8, 20, -16], [20, 0, 34, -22]]}]
 export function createFlock({THREE, scene, u, quality, random}) {
   const owned = [], count = Math.floor(480 + 620 * Math.max(.3, Math.min(1, quality?.detail ?? .6))), make = (geo, vs, fs) => { const mat = new THREE.ShaderMaterial({uniforms: u, vertexShader: COMMON + vs, fragmentShader: COMMON + fs, side: THREE.DoubleSide, toneMapped: false}), mesh = new THREE.Mesh(geo, mat); mesh.frustumCulled = false; scene.add(mesh); owned.push(geo, mat); return mesh }
@@ -103,7 +103,7 @@ export function createFlock({THREE, scene, u, quality, random}) {
         at[i * 3] = a[0]; at[i * 3 + 1] = a[1]; at[i * 3 + 2] = a[2]
         dir[i * 3] = vx + (i === 0 ? -.05 : 0); dir[i * 3 + 1] = vy * .7 + .02; dir[i * 3 + 2] = vz + (still < .02 ? .05 : 0)
         const open = i === 0 ? Math.max(0, Math.min(1, first * 1.1 - .1)) : Math.max(0, Math.min(1, begun / .8))
-        how[i * 4] = open > 0 ? w.size * (.35 + .65 * open) : 0; how[i * 4 + 1] = phase[i]; how[i * 4 + 2] = glide[i]; how[i * 4 + 3] = -bank[i]; look[i * 2] = w.ink; look[i * 2 + 1] = .05 + .95 * open + (w.rest ? 1.3 * rest * rest * open : 0) }
+        how[i * 4] = open > 0 ? w.size * (.35 + .65 * open) : 0; how[i * 4 + 1] = phase[i]; how[i * 4 + 2] = glide[i]; how[i * 4 + 3] = -bank[i]; look[i * 2] = w.ink; look[i * 2 + 1] = .05 + .95 * open + (i === 0 ? 1.5 * first * Math.max(0, 1 - Math.max(0, F) / 4) : 0) + (w.rest ? 1.3 * rest * rest * open : 0) }
       for (const x of attrs) x.needsUpdate = true
     }, dispose() { sheet.dispose(); for (const x of owned) x.dispose() }}
 }
