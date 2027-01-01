@@ -3,7 +3,7 @@
   "bell": {"stops":10,"longest":49,"sum":226,"print":"094d02e4"},
   "blossom": {"stops":10,"longest":40,"sum":186,"print":"ee0e7438"},
   "books": {"stops":12,"longest":45,"sum":209,"print":"a016f63d"},
-  "carousel": {"stops":10,"longest":47,"sum":172,"print":"36abde14"},
+  "carousel": {"stops":7,"longest":43,"sum":137,"print":"6b77c522"},
   "carpet": {"stops":11,"longest":110,"sum":279,"print":"01d2c1ad"},
   "cello": {"stops":10,"longest":51,"sum":240,"print":"31d76c76"},
   "dancer": {"stops":8,"longest":57,"sum":202,"print":"b5b571c0"},
