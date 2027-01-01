@@ -2,6 +2,7 @@
 import assert from "node:assert/strict"
 import {readFileSync} from "node:fs"
 import test from "node:test"
+import * as THREE from "three"
 import {SILENCE, card} from "./sea-calm-kit.mjs"
 const {createSea} = await import("../public/sea/sea.js"), stage = await import("../public/sea/night-stage.js"), {TEST, WORLDS, chooseCue, EVERY} = stage
 const pause = () => new Promise(setImmediate), RELEASE = 60, LONG = 118
@@ -82,4 +83,10 @@ test("by itself, as a listener has it: there in time, and home again", async () 
 
 test("when an opening is due, no other scene takes the picture first", () => {
   for (const [file, line] of [["portal.js", /const busy = t => .*water\.night\?\.soon/], ["geometry-plane.js", /if \(taken .*water\.night\?\.soon.*\) return/]]) assert.match(readFileSync(new URL(`../public/sea/${file}`, import.meta.url), "utf8"), line)
+})
+test("the light that leads home is there while the sea is dark, and is gone after it", async () => {
+  const {createRiver} = await import("../public/sea/night-stage-river.js"), river = createRiver({THREE, quality: {detail: .7}}), camera = new THREE.PerspectiveCamera(50, .5, .1, 200), lead = {position: new THREE.Vector3(1, 2, 3), velocity: new THREE.Vector3(0, 0, -2)}, gain = river.object.material.uniforms.uGain
+  const run = s => { for (let i = 0; i < s * 60; i++) river.step(1 / 60, lead, 892, camera) }
+  run(1); assert.equal(river.on, false); river.through(); run(1); assert.equal(river.on, false, "nobody has come out of a world"); river.begin([1, .7, .4], new THREE.Vector3(0, 0, -1)); run(4); assert.equal(gain.value, 1)
+  river.through(); run(4); assert.equal(gain.value, 1, "still there while the forms wake"); run(6); assert.ok(gain.value < .5); run(4); assert.equal(river.on, false); assert.equal(river.object.visible, false); river.dispose()
 })
