@@ -33,9 +33,9 @@ void main(){
 
 /** The height of the hill; its crest is the place of the person, 0. */
 export function hill(x, z) { const r = x * x * .64 + z * z, far = r / (r + 30); return -9 * r / (r + 484) + .16 * Math.sin(x * .35 + 1) * Math.sin(z * .30 + .4) * far }
-export function ground(THREE, nx = 72, nz = 64) {
+export function* ground(THREE, nx = 72, nz = 64) {
   const at = [], normal = [], index = [], way = (i, n, size) => { const k = i / n * 2 - 1; return size * (.11 * k + .89 * k * k * k) }
-  for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) { const x = way(i, nx, 130), z = way(j, nz, 90), e = .05, a = hill(x - e, z) - hill(x + e, z), b = hill(x, z - e) - hill(x, z + e), l = Math.hypot(a, 2 * e, b); at.push(x, hill(x, z), z); normal.push(a / l, 2 * e / l, b / l) }
+  for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) { const x = way(i, nx, 130), z = way(j, nz, 90), e = .05, a = hill(x - e, z) - hill(x + e, z), b = hill(x, z - e) - hill(x, z + e), l = Math.hypot(a, 2 * e, b); at.push(x, hill(x, z), z); normal.push(a / l, 2 * e / l, b / l); if (i === nx && j % 8 === 7) yield "the hill" }
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const p = j * (nx + 1) + i, q = p + nx + 1; index.push(p, q, p + 1, p + 1, q, q + 1) }
   const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(at, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(normal, 3)); g.setIndex(index); return g
 }
@@ -53,7 +53,7 @@ void main(){
 }`
 
 /** The grass on the crest. root: its foot and a number of its own; position: side, height, 0. */
-export function grass(THREE, count, random) {
+export function* grass(THREE, random, count = 1100) {
   const g = new THREE.InstancedBufferGeometry(), root = new Float32Array(count * 4)
   g.setAttribute("position", new THREE.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, -.55, .55, 0, .55, .55, 0, 0, 1, 0], 3)); g.setIndex([0, 1, 2, 1, 3, 2, 2, 3, 4])
   for (let i = 0; i < count; i++) { const k = random() * 2 - 1, x = (k * .35 + k * k * k * .65) * 26, z = -1.6 + 4.4 * random(); root.set([x, hill(x, z) - .02, z, random()], i * 4) }
@@ -66,7 +66,7 @@ void main(){ float s=root.w,h=.07+.26*s*s+.10*fract(s*17.),y=position.y,far=leng
 export const GRASS_FRAG = LIGHT + /* glsl */`varying float vUp,vSun; void main(){ gl_FragColor=vec4(vec3(.020,.015,.032)+WARM*.17*vUp*vUp*vSun,1.); }`
 
 /** The bare tree: one trunk that divides five times. position is the middle of the branch there, thick its radius. */
-export function tree(THREE, random, foot) {
+export function* tree(THREE, random, foot) {
   const at = [], normal = [], thick = [], index = [], unit = v => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l] }, cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
   const tube = (line, radii, sides) => {
     const first = at.length / 3
@@ -75,15 +75,15 @@ export function tree(THREE, random, foot) {
     for (let i = 0; i < line.length - 1; i++) for (let j = 0; j < sides; j++) { const a = first + i * sides + j, b = first + i * sides + (j + 1) % sides; index.push(a, b, a + sides, b, b + sides, a + sides) }
   }
   const STEPS = [9, 7, 5, 4, 3, 2], SIDES = [9, 7, 5, 4, 3, 3], MANY = [5, 4, 3, 4, 2, 0], LONG = [2.0, 2.25, 1.35, .82, .50, .32]
-  const limb = (p, d, r, level) => {
+  const limb = function* (p, d, r, level) {
     const n = STEPS[level], long = LONG[level] * (.82 + .36 * random()), line = [p], radii = [r * (level ? 1 : 1.35)], ways = [d], w = level ? .42 : .22; let q = p, e = d
     for (let i = 0; i < n; i++) { e = unit([e[0] + (random() - .5) * w, e[1] + (random() - .5) * w + .05, e[2] + (random() - .5) * w * .7]); q = [q[0] + e[0] * long / n, q[1] + e[1] * long / n, q[2] + e[2] * long / n]; line.push(q); ways.push(e); radii.push(r * (1 - .52 * (i + 1) / n)) }
     tube(line, radii, SIDES[level])
     for (let c = 0; c < MANY[level]; c++) {
       const k = level ? .30 + .70 * (c + .8) / MANY[level] : .66 + .34 * (c + .6) / MANY[level], i = Math.min(n, Math.round(k * n)), turn = c * 2.4 + random() * 1.1 + level * .7, o = ways[i]
-      const to = !level && !c ? unit([.95, .42, .12]) /* the long bough over the person */ : unit([o[0] + Math.cos(turn) * .95, o[1] * .75 + .18 + .28 * random(), o[2] + Math.sin(turn) * .60]); limb(line[i], to, radii[i] * .68, level + 1) }
+      const to = !level && !c ? unit([.95, .42, .12]) /* the long bough over the person */ : unit([o[0] + Math.cos(turn) * .95, o[1] * .75 + .18 + .28 * random(), o[2] + Math.sin(turn) * .60]); yield* limb(line[i], to, radii[i] * .68, level + 1) }; if (level === 2) yield "the tree"
   }
-  limb(foot, unit([.10, 1, 0]), .27, 0)
+  yield* limb(foot, unit([.10, 1, 0]), .27, 0)
   const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(at, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(normal, 3)); g.setAttribute("thick", new THREE.Float32BufferAttribute(thick, 1)); g.setIndex(index); return g
 }
 export const TREE_VERT = KIT + /* glsl */`attribute float thick; uniform vec3 uEye; uniform float uTime,uPixel,uWind; varying vec3 vP,vN;
