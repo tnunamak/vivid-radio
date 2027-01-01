@@ -1,0 +1,141 @@
+// Shaders of the great bell. Everything is reckoned in the bell's own space, so that the light keeps its place while the whole bell leans.
+// Linear light: the bronze in the hundredths, gold in the tenths, the lamp above one. The host adds glow and the colour curve.
+const f = x => { const s = String(+x.toFixed(4)); return /[.e]/.test(s) ? s : s + "." }
+// the wall without its ledges: [height, radius]. The five ledges stand at the heights of LEDGE
+export const LEDGE = [[3, 31], [15, 28.6], [26.5, 25.2], [37.5, 20.2], [47.3, 14.2], [55.8, 8.4]]
+export const PROFILE = [[-46, 47], [-30, 38.5], [-14, 33.4], ...LEDGE, [60.5, 4.6], [63.2, 1.4]]
+export const LIP = 1.5, SPEED = 36
+export function radiusAt(y) {
+  for (let i = 1; i < PROFILE.length; i++) if (y <= PROFILE[i][0] || i === PROFILE.length - 1) { const a = PROFILE[i - 1], b = PROFILE[i]; return a[1] + (b[1] - a[1]) * (y - a[0]) / (b[0] - a[0]) }
+}
+export const COMMON = `
+precision highp float;
+uniform float uT,uLow,uGold,uLampI,uWarm,uAir; uniform vec3 uEye,uLamp; uniform vec4 uRing[3]; uniform sampler2D uNoise;
+const float TAU=6.2831853;
+float turnTo(float a){ return atan(sin(a),cos(a)); }
+// the way along the wall from the place where ring r was struck
+float away(vec3 p,vec4 r){ float a=turnTo(atan(p.z,p.x)-r.x),R=length(p.xz); vec2 d=vec2(a*(R*.72+6.),p.y-r.y); return length(d); }
+float ring(vec3 p){ float s=0.; for(int i=0;i<3;i++){ vec4 r=uRing[i]; if(r.w>.002){ float q=(away(p,r)-r.z*${f(SPEED)})/5.2; float e=(away(p,r)-r.z*36.-1.5)/.8; s+=r.w*(exp(-q*q)*.55+exp(-e*e)*.55)*exp(-r.z*.30); } } return s; }
+float passed(vec3 p){ return smoothstep(-2.,16.,uRing[0].z*${f(SPEED)}-away(p,uRing[0]))*step(.0001,uRing[0].w); }
+vec3 bronze(vec3 p,vec3 N,float worn,out float pat){
+  float a=atan(p.z,p.x)/TAU; vec2 q=vec2(a*3.,p.y*.019); vec4 n=texture2D(uNoise,q),m=texture2D(uNoise,q*3.1+n.xy*.12),o=texture2D(uNoise,vec2(a*14.,p.y*.05)+m.xy*.05);
+  float run=texture2D(uNoise,vec2(a*9.,p.y*.0035)).z; // the green runs down the wall in streaks
+  pat=.86*smoothstep(.36,.72,n.x*.38+m.y*.26+run*.36)*(1.-worn*.85);
+  vec3 b=mix(vec3(.20,.092,.046),vec3(.36,.18,.085),o.x*.5+m.z*.5)*(.75+.4*o.y),g=mix(vec3(.030,.185,.19),vec3(.035,.115,.21),smoothstep(.3,.7,m.x))*(.65+.5*o.w);
+  return mix(b,g,pat);
+}
+// the one lamp of the quiet, and the cold light that comes up from the open mouth far below
+vec3 lampOn(vec3 p,vec3 N){ vec3 l=uLamp-p; float d=dot(l,l),q=sqrt(d); return vec3(2.5,1.22,.42)*uLampI*(.25+.75*max(dot(N,l/q),0.))/(1.+d*.055)*smoothstep(34.,8.,q); }
+vec3 below(vec3 p,vec3 N){ vec3 l=normalize(vec3(0.,-34.,0.)-p); float k=max(dot(N,l),0.); return mix(vec3(.34,.46,.62),vec3(.44,.25,.20),uWarm)*(k*.82+.08)*mix(1.,.46,smoothstep(20.,64.,p.y)); }
+vec3 air(vec3 c,vec3 p){ float d=distance(uEye,p); return mix(c,vec3(.010,.026,.050)*(1.+uAir*.9),(1.-exp(-d*.0068))*.62); }
+`
+export const WALL_VERT = COMMON + `
+attribute float aPart; varying vec3 vP,vN; varying float vPart;
+void main(){ vP=position; vN=normal; vPart=aPart; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`
+// aPart: 0 wall between the ledges, 1 the lip, 2 the hollow under it, 3 its top, 4 the crown, 5 below the lowest ledge
+export const WALL_FRAG = COMMON + `
+varying vec3 vP,vN; varying float vPart;
+const float H[6]=float[6](${LEDGE.map(l => f(l[0])).join(",")});
+void main(){
+  vec3 N=normalize(vN),p=vP; float pat,y0=0.,y1=1.; for(int i=0;i<5;i++) if(p.y>=H[i]-.01){ y0=H[i]; y1=H[i+1]; } float v=clamp((p.y-y0)/(y1-y0),0.,1.),ang=atan(p.z,p.x),lip=step(.5,vPart)*step(vPart,1.5),under=step(1.5,vPart)*step(vPart,2.5);
+  // the founder's ornament: a row of beads in the hollow, two fine cords above the figures, petals in the crown
+  float beads=0.; vec3 T=vec3(-sin(ang),0.,cos(ang));
+  if(vPart>1.5&&vPart<2.5){ float c=sin(ang*96.); beads=c; N=normalize(N+T*cos(ang*96.)*.55); }
+  if(vPart>3.5&&vPart<4.5){ float c=abs(sin(ang*12.)); N=normalize(N+T*cos(ang*12.)*sign(sin(ang*12.))*.45); beads=-smoothstep(.16,.0,c)*1.4; }
+  float cord=0.; if(vPart<.5){ float q=(v-.865)*62.; cord=exp(-q*q)+exp(-(q-2.4)*(q-2.4)); N=normalize(N+vec3(0.,1.,0.)*(exp(-(q-.7)*(q-.7))-exp(-(q+.7)*(q+.7))+exp(-(q-3.1)*(q-3.1))-exp(-(q-1.7)*(q-1.7)))*.5); }
+  vec3 b=bronze(p,N,lip*.8+cord*.4,pat); float far=uGold*passed(p);
+  vec3 col=b*(below(p,N)+lampOn(p,N)*(vPart>2.5&&vPart<3.5?.5:1.));
+  col*=1.+beads*.28; 
+  if(vPart<.5) col*=.30+.45*smoothstep(0.,.20,v)*(1.-.75*smoothstep(.72,1.,v)); // dark above and below: every band is a niche
+  if(vPart>4.5) col*=.35+.65*smoothstep(-30.,3.,p.y);
+  // after the stroke the ledges keep a thin gold, and the bronze over them takes a little of it
+  float o1=texture2D(uNoise,vec2(ang*1.6,p.y*.05)).y; float shim=.8+.2*texture2D(uNoise,vec2(ang*2.-uT*.01,p.y*.01)).x; col+=vec3(.92,.44,.115)*far*shim*(lip*(.50+.20*uLow)*mix(.45,1.,smoothstep(3.,27.,p.y))+(vPart<.5?.19*exp(-v*1.9)*(.5+.8*o1)*mix(.5,1.,smoothstep(3.,27.,p.y)):0.)+under*.05);
+  col*=1.-.30*far*(1.-lip);
+  float r=ring(p); col+=(vec3(.95,.50,.155)*.12+mix(b,vec3(.24,.12,.055),pat)*vec3(2.2,1.45,.8)*(.35+.65*max(dot(N,normalize(vec3(0.,-20.,0.)-p)),0.)))*r*(vPart>2.5&&vPart<3.5?.4:1.);
+  gl_FragColor=vec4(air(col,p),1.); }`
+
+// --- the figures ---
+const LAND = `
+attribute vec4 aMove; attribute vec4 aAt; attribute vec2 aGait; // aAt: place round the bell, band, size, a number of its own; aGait: reach of a step, which way
+uniform float uWay,uAge,uStand,uSwing;
+const vec2 B[6]=vec2[6](${LEDGE.map(l => `vec2(${f(l[0])},${f(l[1])})`).join(",")});
+struct Foot{ vec2 b,c; float R,wake,ang,step,dir; };
+Foot foot(){ Foot o; int i=int(aAt.y+.5); o.b=B[i]; o.c=B[i+1]; o.dir=aGait.y;
+  // a figure wakes when the first ring has come to it, and then has its own weight to overcome
+  vec3 p=vec3(cos(aAt.x)*o.b.y,o.b.x+3.,sin(aAt.x)*o.b.y); float late=away(p,uRing[0])/${f(SPEED)},a=max(uAge-late-.1,0.);
+  o.wake=smoothstep(0.,1.05,a)*smoothstep(.0,.42,uStand*1.45-fract(aAt.w*7.3)*.45);
+  float x=max(uWay-late*2.3,0.),w=x*x/(x+1.1); o.step=aAt.w*40.+w/(aGait.x*aAt.z)*1.5708; o.ang=aAt.x+o.dir*w/o.b.y; return o; }
+vec3 pose(vec3 p,float ph,float live){ float s=aMove.x,a=aMove.y,q=ph+aMove.z,k=aMove.w; float slow=uT*1.15+aAt.w*50.+aMove.z;
+  if(k>.5&&k<1.5){ float u=max(cos(q),0.); p.x+=a*(s*sin(q)+.42*u*sin(s*3.1416)); p.y+=a*.42*u*s; }
+  else if(k>1.5&&k<2.5){ p.x+=a*s*s*(sin(ph+aMove.z-s*1.8)*.55+sin(slow-s*2.)*.5*live); }
+  else if(k>2.5&&k<3.5){ p.y+=a*s*(sin(slow*2.2-s*5.5)*live+(1.-live)*sin(aAt.w*30.-s*5.)); }
+  else if(k>3.5&&k<4.5){ p.y+=a*max(sin(ph*2.+aMove.z),-.2)*(k<4.5?s:0.); }
+  else if(k>4.5){ p.x+=a*(p.y-.8)*sin(ph+aMove.z)*.7; }
+  if(k<.5||k>1.5) p.y+=.022*abs(cos(ph)); return p; }
+`
+export const FIG_VERT = COMMON + LAND + `
+varying vec3 vP,vN; varying float vWake,vH,vOwn;
+void main(){ Foot o=foot(); float S=aAt.z,w=o.wake; vec3 p=pose(position,o.step,w);
+  float wear=.03*fract(aAt.w*13.7)-.035,z=mix(p.z*.55-wear,p.z*.95+.17,w)*S,h=p.y*S+(1.-w)*.9+.25*sin(3.1416*w);
+  float k=clamp(h/(o.c.x-o.b.x),0.,1.),R=mix(o.b.y,o.c.y,k),ang=o.ang+o.dir*p.x*S/R; vec2 e=normalize(vec2(o.c.y-o.b.y,o.c.x-o.b.x));
+  vec3 rad=vec3(cos(ang),0.,sin(ang)),T=vec3(-rad.z,0.,rad.x)*o.dir,U=rad*e.x+vec3(0.,e.y,0.),I=-rad*e.y+vec3(0.,e.x,0.);
+  vec3 q=rad*o.b.y+vec3(0.,o.b.x,0.)+U*(h/e.y)+I*z; vN=normalize(T*normal.x+U*normal.y+I*normal.z/mix(.55,1.,w)); vP=q; vWake=w; vH=p.y; vOwn=aAt.w;
+  gl_Position=projectionMatrix*modelViewMatrix*vec4(q,1.); }`
+export const FIG_FRAG = COMMON + `
+varying vec3 vP,vN; varying float vWake,vH,vOwn; uniform float uSwing;
+void main(){ vec3 N=normalize(vN),V=normalize(uEye-vP); if(dot(N,V)<0.) N=-N; float pat; vec3 b=bronze(vP,N,.72,pat);
+  vec3 cold=b*(below(vP,N)*1.75+lampOn(vP,N)*1.3)*(.45+.55*smoothstep(0.,.6,vH));
+  // awake they are gold, lit from below the middle of the bell; the light goes from one to the next as the bell leans
+  vec3 L=normalize(vec3(uSwing*16.,-20.,0.)-vP); float d=max(dot(N,L),0.),rim=pow(1.-max(dot(N,V),0.),2.5),s=pow(max(dot(reflect(-L,N),V),0.),14.);
+  vec3 gold=vec3(.90,.38,.080)*(.035+.98*d*d*d*d)+vec3(1.4,.98,.50)*s*1.05+vec3(.9,.36,.10)*rim*.22; gold*=mix(.42,1.,smoothstep(3.,27.,vP.y)); gold*=.72+.28*uLow+.25*(vOwn-.5);
+  vec3 col=mix(cold,gold,vWake*uGold)+vec3(1.,.62,.24)*ring(vP)*.35*(.3+d);
+  gl_FragColor=vec4(air(col,vP),1.); }`
+export const SHADE_VERT = COMMON + LAND + `
+varying float vK,vV;
+void main(){ Foot o=foot(); float S=aAt.z,w=o.wake; vec3 p=pose(position,o.step,w); float band=o.c.x-o.b.x;
+  // in the quiet the lamp throws them along the wall; awake the light from below throws them up and out, and the lean of the bell swings them
+  float h=p.y*S+(1.-w)*.9,x=p.x*S*o.dir; vec2 l=vec2(turnTo(o.ang-atan(uLamp.z,uLamp.x))*o.b.y+x,o.b.x+h-uLamp.y); float d=length(l);
+  vec2 night=l/max(d,.01)*min(d*.42,5.5)*(.12+p.y*.8); vec2 day=vec2(p.y*S*(.34+uSwing*.55)+1.3,p.y*S*.40+1.3);
+  vec2 t=mix(night,day,w); h+=t.y; x+=t.x;
+  float k=clamp(h/band,0.,1.),R=mix(o.b.y,o.c.y,k),ang=o.ang+x/R; vec2 e=normalize(vec2(o.c.y-o.b.y,band)); vec3 rad=vec3(cos(ang),0.,sin(ang)),U=rad*e.x+vec3(0.,e.y,0.),I=-rad*e.y+vec3(0.,e.x,0.);
+  vec3 q=rad*o.b.y+vec3(0.,o.b.x,0.)+U*(h/e.y)+I*.035; vV=h/band; vK=mix(exp(-d*d/190.)*.80,.90*uGold*(1.-.35*vV),w);
+  gl_Position=projectionMatrix*modelViewMatrix*vec4(q,1.); }`
+export const SHADE_FRAG = `
+precision highp float; varying float vK,vV;
+void main(){ if(vV>.985||vV<0.) discard; float o=1.-vK; gl_FragColor=vec4(vec3(.0045,.006,.012)+o*o*vec3(.5)+o*o*o*2.,1.); }`
+
+// --- the clapper: dark polished metal, in which the bell below and around it is mirrored ---
+export const CLAP_VERT = COMMON + `
+uniform mat4 uClap; varying vec3 vP,vN,vQ;
+void main(){ vec4 q=uClap*vec4(position,1.); vP=q.xyz; vN=mat3(uClap)*normal; vQ=position; gl_Position=projectionMatrix*modelViewMatrix*q; }`
+export const CLAP_FRAG = COMMON + `
+varying vec3 vP,vN,vQ; uniform float uLong;
+void main(){ vec3 N=normalize(vN),V=normalize(uEye-vP); vec4 n=texture2D(uNoise,vec2(atan(vQ.z,vQ.x)/TAU*2.,vQ.y*.05)),m=texture2D(uNoise,vec2(atan(vQ.z,vQ.x)/TAU*5.,vQ.y*.21));
+  N=normalize(N+(vec3(n.x,n.y,n.z)-.5)*.10+(vec3(m.x,m.y,m.z)-.5)*.05); vec3 R=reflect(-V,N); float e=asin(clamp(R.y,-1.,1.)),f=.35+.65*pow(1.-max(dot(N,V),0.),3.);
+  // what the metal sees: the pale mouth below, the ledges as bright lines round it, the dark crown above
+  vec3 cold=vec3(.10,.26,.40),warm=vec3(.95,.46,.13); float go=uGold*step(.0001,uRing[0].w)*smoothstep(.1,1.2,uRing[0].z),line=0.; float ra=atan(R.z,R.x); for(int i=0;i<3;i++){ float q=(e-(-.08+float(i)*.36)+(n.y-.5)*.08)/.036; line+=exp(-q*q)*(.9-.25*float(i))*(.45+.55*sin(ra*2.+float(i)*2.+uT*.05)*sin(ra*2.+float(i)*2.+uT*.05)); }
+  vec3 env=mix(cold,vec3(.34,.24,.22),uWarm*.6)*smoothstep(-.35,-1.5,e)*.50+cold*.07*smoothstep(.9,-.6,e)+warm*go*.10*smoothstep(-1.1,-.1,e)*smoothstep(.8,.0,e)+mix(cold*.55,warm*.85,go)*line;
+  vec3 ll=uLamp-vP; float ld=length(ll); env+=vec3(3.,1.5,.55)*uLampI*(pow(max(dot(R,ll/ld),0.),26.)*.9+pow(max(dot(R,ll/ld),0.),5.)*.10)/(1.+ld*ld*.004);
+  vec3 tint=mix(vec3(.62,.50,.42),vec3(1.),f); vec3 col=env*tint*(.55+.6*f)+vec3(.010,.011,.014);
+  // the worn place, bare and bright from ten thousand strokes
+  float w=smoothstep(2.9,.5,length((vQ-vec3(-3.1,-uLong,0.))*vec3(.6,1.,1.))+(m.x-.5)*.9); vec3 L=normalize(vec3(0.,-34.,0.)-vP); col=mix(col,vec3(.62,.34,.16)*(below(vP,N)*2.2+lampOn(vP,N)*1.2+warm*go*.3*max(dot(N,L),0.)),w*.8);
+  col+=vec3(1.,.6,.25)*ring(vP)*.12*f; gl_FragColor=vec4(air(col,vP),1.); }`
+
+// --- dust: what falls off as patina, and what the low notes lay out in rings ---
+export const DUST_VERT = COMMON + `
+attribute vec4 aSeed; uniform float uAge,uRings,uPx; varying vec3 vC;
+void main(){ float a=position.x,y=position.y,own=aSeed.x; vec3 p;
+  if(aSeed.w<.5){ // patina: it leaves the wall behind the first ring, drifts inward, sinks slower and slower, and hangs
+    float R=position.z; vec3 q=vec3(cos(a)*R,y,sin(a)*R); float s=max(uAge-away(q,uRing[0])/${f(SPEED)}-own*.7,0.),go=1.-exp(-s*.55); R-=go*(2.5+11.*aSeed.y*aSeed.y)+.3; y-=go*(2.+9.*own)+s*.10; a+=sin(own*40.+s*.22)*.10*go; p=vec3(cos(a)*R,y+.4*sin(s*.5+own*30.),sin(a)*R);
+    vC=mix(vec3(.10,.34,.62),vec3(.10,.55,.52),aSeed.z)*smoothstep(0.,.35,s)*(.55+1.2*exp(-s*.30))*1.25;
+  } else { // standing waves: loose in the quiet, drawn into thin rings when the deep notes sound
+    float R=position.z,k=uRings,node=aSeed.y; a+=uT*.018*(node>.5?1.:-1.); y+=mix(aSeed.z*6.5,sin(a*6.+uT*.5)*.22*k+aSeed.z*.35,k)+.5*sin(uT*.2+own*40.)*(1.-k); R+=mix((own-.5)*9.,(own-.5)*.7,k); p=vec3(cos(a)*R,y,sin(a)*R);
+    vC=mix(vec3(.10,.26,.42)*.35,mix(vec3(.16,.42,.72),vec3(.85,.52,.24),uWarm*.25)*.95,k);
+  }
+  vC+=vec3(1.2,.6,.2)*uLampI*.5/(1.+dot(uLamp-p,uLamp-p)*.25);
+  vec4 m=modelViewMatrix*vec4(p,1.); float d=max(-m.z,.1); float s=uPx*(.06+.12*aSeed.x*aSeed.x)*(aSeed.w<.5?1.5:1.)/d*700.; gl_PointSize=clamp(s,1.6,9.); vC*=min(1.,s/1.6)*smoothstep(4.,12.,d); gl_Position=projectionMatrix*m; }`
+export const DUST_FRAG = `precision highp float; varying vec3 vC; void main(){ vec2 q=gl_PointCoord*2.-1.; float k=max(1.-dot(q,q),0.); gl_FragColor=vec4(vC*k*k,1.); }`
+export const GLOW_VERT = COMMON + `
+uniform float uSize; varying vec2 vQ; void main(){ vec4 m=modelViewMatrix*vec4(uLamp,1.); m.xy+=position.xy*uSize; m.z+=1.2; vQ=position.xy; gl_Position=projectionMatrix*m; }`
+export const GLOW_FRAG = COMMON + `
+varying vec2 vQ; void main(){ float r=length(vQ),e=max(1.-r,0.); e*=e; gl_FragColor=vec4((vec3(3.4,2.1,.95)*exp(-r*r*900.)+vec3(1.1,.50,.15)*exp(-r*r*60.)*.55+vec3(.5,.20,.06)*exp(-r*5.)*.30)*e*uLampI,1.); }`
