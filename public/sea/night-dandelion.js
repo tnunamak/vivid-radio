@@ -24,24 +24,24 @@ export function create({THREE, random, width, height}) {
     g.setAttribute("position", new THREE.Float32BufferAttribute(p, 3)); g.setIndex(ix); for (const [name, size, list] of place) g.setAttribute(name, new THREE.InstancedBufferAttribute(new Float32Array(list), size)); g.instanceCount = place.length ? place[0][2].length / place[0][1] : 1; return g }
   const grass = (list, order) => { list.sort((a, b) => a.z - b.z); return put(ribbon(16, [["aBase", 3, list.flatMap(b => [b.x, -2, b.z])], ["aForm", 4, list.flatMap(b => [b.h, b.w, b.lean, b.droop ?? .4])], ["aKind", 4, list.flatMap(b => [b.n ?? rand(), b.ear ? 1 : 0, b.near ?? 0, b.dew ?? 0])]]), paint(BLADE_VERT, BLADE_FRAG), order) }
   const back = [], front = [], close = []
-  for (const [z, many, low, high] of [[-330, 90, 30, 62], [-210, 90, 24, 52], [-120, 80, 20, 42], [-55, 60, 14, 34]]) for (let i = 0; i < many; i++) { const wide = (170 - z) * .95, x = rand(-1, 1) * wide; back.push({x, z: z + rand(-22, 22), h: rand(low, high) * (.62 + .38 * Math.min(1, Math.abs(x) / wide * 3)), w: rand(.5, 1.1) * (1 - z / 500), lean: rand(-9, 9), ear: random() < .28}) }
+  for (const [z, many, low, high] of [[-330, 90, 64, 120], [-210, 80, 46, 88], [-110, 64, 32, 60], [-45, 44, 20, 42]]) for (let i = 0; i < many; i++) { const wide = (170 - z) * .95, x = rand(-1, 1) * wide; back.push({x, z: z + rand(-22, 22), h: rand(low, high) * (.62 + .38 * Math.min(1, Math.abs(x) / wide * 3)), w: rand(.6, 1.4) * (1 - z / 300), lean: rand(-12, 12) * (1 - z / 400), ear: random() < .28}) }
   for (let i = 0; i < 130; i++) { const z = rand(-10, 98), reach = 170 - z, side = random() < .5 ? -1 : 1, x = side * (reach * .075 + 2 + Math.pow(random(), 1.5) * reach * .8); front.push({x, z, h: rand(16, 34) * (.7 + .3 * Math.min(1, Math.abs(x) / 24)) * (1.05 - z / 400), w: rand(.28, .62), lean: side * rand(-2, 9), droop: rand(.2, .7), ear: random() < .22, dew: 1}) }
   const seat = {x: -19, z: 26, h: 62, w: .78, lean: 11.5, droop: .62, n: .31, dew: 1}, land = {x: -11.5, z: 46, h: 47, w: .9, lean: 8.5, droop: .8, n: .67, dew: 1}; front.push(seat, land, {x: 21, z: 30, h: 50, w: .75, lean: -6, droop: .6, dew: 1}, {x: 25, z: 8, h: 56, w: .6, lean: 3, ear: true}, {x: -26, z: 12, h: 52, w: .6, lean: -3, ear: true})
-  for (let i = 0; i < 26; i++) { const side = i % 2 ? 1 : -1, z = 158 - i * 2.9; close.push({x: side * rand(3.3, 5.6), z, h: rand(17, 27), w: rand(.22, .55), lean: side * rand(-1.5, 5), droop: rand(.1, .7), near: 1, ear: i % 5 === 2}) }
-  for (let i = 0; i < 22; i++) { const side = i % 2 ? 1 : -1; close.push({x: side * rand(7, 30), z: rand(70, 150), h: rand(16, 32), w: rand(.35, .8), lean: side * rand(-3, 6), near: 1, ear: i % 6 === 1}) }
-  for (let i = 0; i < 16; i++) { const side = i % 2 ? 1 : -1; close.push({x: side * rand(1.2, 4), z: 158 - i * 4.4, h: rand(7.5, 11), w: rand(.25, .5), lean: -side * rand(1, 5), droop: 1, near: 1}) }
-  grass(back, 2); grass(front, 7); grass(close, 11)
+  for (let i = 0; i < 20; i++) { const side = i % 2 ? 1 : -1, z = 146 - i * 3.4; close.push({x: side * rand(3.3, 5.6), z, h: rand(17, 27), w: rand(.22, .55), lean: side * rand(-1.5, 5), droop: rand(.1, .7), near: 1}) }
+  for (let i = 0; i < 14; i++) { const side = i % 2 ? 1 : -1; close.push({x: side * rand(7, 30), z: rand(70, 150), h: rand(16, 32), w: rand(.35, .8), lean: side * rand(-3, 6), near: 1, ear: i % 6 === 1 ? 1 : 0}) }
+  for (let i = 0; i < 10; i++) { const side = i % 2 ? 1 : -1; close.push({x: side * rand(2.2, 4.4), z: 142 - i * 5, h: rand(8, 12), w: rand(.25, .5), lean: side * rand(.5, 4), droop: .6, near: 1}) }
+  const meadow = [grass(back, 2), grass(front, 7), grass(close, 11)]
   const far = ribbon(1, [["aAt", 4, [-62, 50, -250, 9, 78, 62, -330, 11, 34, 38, -400, 8, -118, 60, -420, 12, 150, 48, -280, 9]]]); far.attributes.position.array.set([-1, -1, 0, 1, -1, 0, -1, 1, 0, 1, 1, 0]); put(far, paint(FAR_VERT, FAR_FRAG), 1)
   put(ribbon(40, []), paint(STEM_VERT, STEM_FRAG), 3); const head = card(HEAD_FRAG, 4, 12.5, 12.5, 0, 0)
 
   // ---- the seeds: a bowl of rays, a stalk, a basket; where each one is, is worked out below and sent sorted from far to near
-  const bowl = (() => { const p = [], part = [], ix = [], R = 3, S = 26; p.push(0, 0, 0); part.push(0); for (let r = 1; r <= R; r++) for (let s = 0; s < S; s++) { const a = s / S * Math.PI * 2, q = r / R * 1.02; p.push(Math.cos(a) * q, Math.sin(a) * q, 0); part.push(0); const n = (s + 1) % S, at = k => 1 + (r - 1) * S + k; if (r === 1) ix.push(0, at(s), at(n)); else ix.push(at(s) - S, at(s), at(n), at(s) - S, at(n), at(n) - S) }
+  const bowl = (() => { const p = [], part = [], ix = [], R = 3, S = 22; p.push(0, 0, 0); part.push(0); for (let r = 1; r <= R; r++) for (let s = 0; s < S; s++) { const a = s / S * Math.PI * 2, q = r / R * 1.02; p.push(Math.cos(a) * q, Math.sin(a) * q, 0); part.push(0); const n = (s + 1) % S, at = k => 1 + (r - 1) * S + k; if (r === 1) ix.push(0, at(s), at(n)); else ix.push(at(s) - S, at(s), at(n), at(s) - S, at(n), at(n) - S) }
     for (const k of [1, 2]) { const at = p.length / 3; p.push(-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0); part.push(k, k, k, k); ix.push(at, at + 1, at + 2, at, at + 2, at + 3) } const g = new THREE.InstancedBufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(p, 3)); g.setAttribute("aPart", new THREE.Float32BufferAttribute(part, 1)); g.setIndex(ix); return g })()
   const send = ["iA", "iB", "iC"].map(name => { const a = new THREE.InstancedBufferAttribute(new Float32Array(N * 4), 4).setUsage(THREE.DynamicDrawUsage); bowl.setAttribute(name, a); return a }); bowl.instanceCount = N; put(bowl, paint(SEED_VERT, SEED_FRAG), 9)
   const who = card(WHO_FRAG, 10, 2.5, 4.1, -.1, -.1), beetle = card(BEETLE_FRAG, 8, 1.3, 1.3, 0, 0)
   const own = Array.from({length: N}, (_, i) => { // sunflower order on a ball
     const y = 1 - (i + .5) / N * 2, r = Math.sqrt(1 - y * y), a = i * 2.399963, d = [Math.cos(a) * r, y, Math.sin(a) * r], lee = .5 + .5 * (d[0] * .9 - d[1] * .25), spark = i % 13 > 0
-    return {d, go: .12 + 1.75 * sat(lee * .86 + rand(0, .14)), last: rand(3.1, 4.5), sx: rand(-1, 1), sy: rand(-.22, 1.02), far: spark ? 190 + 360 * random() : rand(84, 150), vx: rand(-.030, .004), vy: rand(-.012, .020), spin: rand(0, 6), turn: rand(-.4, .4), a: rand(0, 6.3), b: rand(0, 6.3), size: rand(.92, 1.1), n: random(), stay: 0, one: 0} })
+    return {d, go: .12 + 1.75 * sat(lee * .86 + rand(0, .14)), last: rand(3.1, 4.5), sx: rand(-1, 1), sy: rand(-.22, 1.02), far: spark ? 190 + 360 * random() : rand(84, 150), vx: rand(-.030, .004), vy: rand(-.012, .020), spin: rand(0, 6), turn: rand(-.4, .4), a: rand(0, 6.3), b: rand(0, 6.3), size: rand(.92, 1.1), n: (i * 89 % N + .5) / N, stay: 0, one: 0} })
   // The few that come close are set by hand: where they hang in the picture (across, up, how far), how they move there, and when they are at that place
   const near = [[.46, .84, 25, -.018, .030, 7.5], [-.44, .60, 37, .012, .004, 7.5], [-1.62, 1.10, 13, .045, .030, 6.5], [1.02, -.35, 19, -.030, .190, 8.5], [.04, 1.02, 58, -.012, -.014, 8], [.74, .30, 66, -.022, .012, 8], [-.84, .22, 52, .014, .022, 8.5], [-.10, .16, 96, -.01, .006, 8]]
   const byLee = own.map((s, i) => i).sort((a, b) => own[b].d[2] - own[a].d[2]); near.forEach((m, k) => { const s = own[byLee[k * 3 + 1]]; [s.sx, s.sy, s.far, s.vx, s.vy, s.mid] = m; s.hand = 1; s.last = 3.4 + .15 * k; s.bare = k === 2; if (k === 1) { s.one = 1; s.go = .55; s.size = 1.02 } })
@@ -65,7 +65,7 @@ export function create({THREE, random, width, height}) {
     const yaw = Math.atan2(SUN.x, -SUN.z) + .05 * up * Math.sin(now * .21), pitch = Math.asin(SUN.y) - .183 + .035 * Math.sin(Math.min(Math.PI, Math.max(0, fly - .2) * .55)) * (1 - rest), cp = Math.cos(pitch)
     F.set(Math.sin(yaw) * cp, Math.sin(pitch), -Math.cos(yaw) * cp); const roll = .045 * up * Math.sin(now * .27 + .6) + .012 * Math.sin(now * .19); R.set(Math.cos(yaw), 0, Math.sin(yaw)); U.crossVectors(R, F); at.copy(R).multiplyScalar(Math.cos(roll)).addScaledVector(U, Math.sin(roll)); U.crossVectors(at, F); R.copy(at)
     eye.position.copy(P); eye.up.copy(U); eye.lookAt(at.copy(P).add(F)); eye.updateMatrixWorld()
-    u.uRise.value = ease((P.y - 30) / 90); u.uFocus.value = mix(128, mix(40, 54, rest), ease((fly - 1) / 4)); u.uGlow.value = glow
+    u.uRise.value = ease((P.y - 30) / 90); u.uFocus.value = mix(118, mix(29, 54, rest), ease((fly - 1) / 4)); u.uGlow.value = glow
     return rest
   }
   function seeds(rest) {
@@ -101,7 +101,7 @@ export function create({THREE, random, width, height}) {
     const b = (now * .085 + .1) % 1.6, d = 66; at.copy(P).addScaledVector(F, d).addScaledVector(R, (1.25 - 2.5 * b) * d * TAN * Math.min(eye.aspect, 1.1)).addScaledVector(U, (.02 + .10 * Math.sin(b * 7) + .16 * b) * d * TAN); beetle.own.uAt.value.copy(at); beetle.own.uRight.value.copy(R).multiplyScalar(-1); beetle.own.uUp.value.copy(U); beetle.visible = b < 1 && fly < .5
   }
   const resize = (w, h) => { eye.aspect = w / h; eye.updateProjectionMatrix(); u.uTan.value.set(TAN * w / h, TAN); u.uSpread.value.set(TAN * w / h, TAN); u.uScale.value = h / (2 * TAN) }
-  const show = () => { const rest = place(); seeds(rest); people(rest) }
+  const show = () => { const rest = place(), low_ = u.uRise.value < .96; for (const m of meadow) m.visible = low_; seeds(rest); people(rest) }
   resize(width, height); show()
   return {scene, eye, resize,
     step({dt, music: m}) {

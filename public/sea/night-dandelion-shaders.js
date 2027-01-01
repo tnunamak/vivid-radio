@@ -8,9 +8,9 @@ float h2(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h2(i),h2(i+vec2(1.,0.)),f.x),mix(h2(i+vec2(0.,1.)),h2(i+vec2(1.,1.)),f.x),f.y);}
 vec3 air(vec3 d){
  float c=max(dot(d,uSun),0.),e=d.y;
- vec3 k=mix(vec3(.300,.190,.070),mix(vec3(.036,.074,.070),vec3(.058,.135,.140),uRise),smoothstep(-.02,mix(.56,.48,uRise),e));
- k+=vec3(.40,.255,.10)*pow(c,12.)*.34*uGlow+vec3(.95,.66,.32)*pow(c,150.)*.16*uGlow;
- return mix(k,vec3(.016,.024,.010),smoothstep(.015,-.235,e)*(1.-.25*uRise));
+ vec3 k=mix(mix(vec3(.345,.208,.050),vec3(.33,.225,.088),uRise),mix(vec3(.040,.088,.066),vec3(.058,.135,.140),uRise),smoothstep(-.02,mix(.56,.48,uRise),e));
+ k+=mix(vec3(.50,.305,.075),vec3(.44,.31,.13),uRise)*pow(c,12.)*.38*uGlow+vec3(.95,.66,.32)*pow(c,150.)*.16*uGlow;
+ return mix(k,vec3(.013,.027,.009),smoothstep(.015,-.235,e)*(1.-.25*uRise));
 }
 float haze(float d){float x=d*.0031;return 1.-exp(-x*x);}
 float ahead(vec3 d){return pow(max(dot(d,uSun),0.),9.);}
@@ -76,9 +76,9 @@ void main(){
  vec3 near=vec3(.0105,.0125,.0045)+vec3(.26,.15,.04)*smoothstep(.5,1.,e)*(.05+.5*f)+vec3(.030,.030,.007)*f*vS;
  c=mix(c,near,vK.z);
  vec3 far=air(normalize(vec3(look.x,max(look.y,-.02),look.z)));
- c=mix(c,far,haze(d)*(1.-vK.z)*(vK.y>1.5?.0:1.));
- c=mix(air(look),c,smoothstep(-2.,mix(17.,4.,vK.z),vP.y));
- a*=mix(1.,smoothstep(0.,26.,d),1.-vK.z)*(1.-smoothstep(.55,.95,uRise));
+ c=mix(c,far*vec3(.60,.66,.50),smoothstep(110.,210.,d)*(1.-vK.z)); c=mix(c,far,haze(d)*.86*(1.-vK.z));
+ c=mix(air(look),c,smoothstep(-2.,mix(mix(15.,24.,smoothstep(60.,260.,d)),4.,vK.z),vP.y));
+ a*=mix(smoothstep(5.,13.,d),smoothstep(0.,26.,d),1.-vK.z)*(1.-smoothstep(.55,.95,uRise));
  gl_FragColor=vec4(c*a,a);
 }`
 
@@ -167,10 +167,11 @@ float rays(vec2 p,float N,float salt,float soft,out float len){
  len=.84+.16*h1(g*77.+salt); return line*smoothstep(len+.01+soft,len-.10-soft,r);
 }
 void main(){
+ float id=floor(vId*210.)*.0137+.003; // one whole number for one seed: a varying wavers in its last digits, and a hash would make crumbs of that
  vec3 look=normalize(vP-uCam); float f=ahead(look),tight=pow(max(dot(look,uSun),0.),700.),px=vD*.0011; vec3 c; float a;
  vec3 silver=mix(vec3(.70,.72,.68),vec3(.86,.80,.66),vBasket);
  if(vPart<.5){
-  float r=length(q); if(r>1.02) discard; float l1,l2; float n=rays(q,34.,vId,vSoft,l1)+.8*rays(q,21.,vId+.37,vSoft,l2);
+  float r=length(q); if(r>1.02) discard; float l1,l2; float n=rays(q,34.,id,vSoft,l1)+.8*rays(q,21.,id+.37,vSoft,l2);
   float graze=1.-abs(dot(look,normalize(vN)));
   a=min(n,1.)*mix(.72,.92,vBasket); float film=(.012+.02*vBasket)*smoothstep(1.,.55,r)+(.03+.04*vBasket)*exp(-pow((r-.86)/.09,2.)); a=a+film*(1.-a);
   a+=(1.-a)*smoothstep(.085+vSoft,.02,r)*.9;
@@ -186,19 +187,19 @@ void main(){
   float w=.022,W=sqrt(w*w+e*e*.5);
   for(int i=0;i<3;i++){float d=cap(p,vec2(0.,.05),vec2((float(i)-1.)*.82,-2.05),0.,0.); float k=w/W*exp(-d*d/(W*W)); c=mix(c,vec3(.80,.62,.34)*(.3+f),k); a=max(a,k);}
   // somebody: a coat, a head, a hat, a hand on the thread, a scarf in the wind
-  float bob=.04*sin(uT*1.7+vId*30.),turn=h1(vId*91.)>.5?1.:-1.; vec2 m=vec2(p.x*turn,p.y-bob);
-  float who=cap(m,vec2(0.,-2.3),vec2(.02,-1.62),.40,.25); who=min(who,length(m-vec2(.05,-1.22))-.25); who=min(who,hat(m-vec2(.04,-1.05),h1(vId*53.)));
+  float bob=.04*sin(uT*1.7+id*30.),turn=h1(id*91.)>.5?1.:-1.; vec2 m=vec2(p.x*turn,p.y-bob);
+  float who=cap(m,vec2(0.,-2.3),vec2(.02,-1.62),.40,.25); who=min(who,length(m-vec2(.05,-1.22))-.25); who=min(who,hat(m-vec2(.04,-1.05),h1(id*53.)));
   who=min(who,cap(m,vec2(.20,-1.66),vec2(.44,-1.18),.09,.07));
   float k=smoothstep(e,-e,who); c=mix(c,lit(vec3(.040,.020,.012),who,f,e,look,p-vec2(0.,clamp(p.y-.1,-2.3,-1.2))),k); a=max(a,k);
-  float sc=cap(m+vec2(0.,.05*sin(m.x*7.+uT*4.)*smoothstep(0.,-.6,m.x)),vec2(.12,-1.50),vec2(-.88,-1.38),.085,.05); k=smoothstep(e,-e,sc); c=mix(c,mix(vec3(.55,.13,.035),vec3(.62,.46,.20),step(.5,h1(vId*17.)))*(.45+.8*f),k); a=max(a,k);
+  float sc=cap(m+vec2(0.,.05*sin(m.x*7.+uT*4.)*smoothstep(0.,-.6,m.x)),vec2(.12,-1.50),vec2(-.88,-1.38),.085,.05); k=smoothstep(e,-e,sc); c=mix(c,mix(vec3(.55,.13,.035),vec3(.62,.46,.20),step(.5,h1(id*17.)))*(.45+.8*f),k); a=max(a,k);
   // the basket, woven
   float y=p.y+2.55,half_=.80-.30*smoothstep(.45,-.62,y); float b=max(abs(p.x)-half_,abs(y+.06)-.50); b=max(b,length(vec2(p.x,(y-.5)*.92))-1.12);
-  k=smoothstep(e,-e,b); float weave=sin(p.x*17.+(mod(floor(y*9.),2.)*3.14159))*.5+.5,row=abs(fract(y*9.)-.5)*2.; float fine=smoothstep(.06,.02,e);
+  k=smoothstep(e,-e,b); float weave=sin(p.x*17.+(mod(floor(y*9.),2.)*3.14159))*.5+.5,row=abs(fract(y*9.)-.5)*2.; float fine=smoothstep(.10,.03,e);
   vec3 wick=mix(vec3(.085,.043,.014),mix(vec3(.030,.014,.005),vec3(.19,.10,.030),weave*(1.-row*row*.8)),fine); wick+=vec3(.55,.24,.05)*exp(-length(p-vec2(1.02,-2.55))*2.6);
   c=mix(c,lit(wick,b,f*.8,e,look,vec2(p.x,y*1.5)),k); a=max(a,k);
   float rim=cap(p,vec2(-.84,-2.06),vec2(.84,-2.06),.07,.07); k=smoothstep(e,-e,rim); c=mix(c,vec3(.24,.13,.04)+vec3(.9,.55,.2)*smoothstep(-.03,.07,p.y+2.06)*(.15+.6*f),k); a=max(a,k);
   // its lantern
-  vec2 l=p-vec2(1.02+.03*sin(uT*2.+vId*9.),-2.52); float pole=cap(p,vec2(.80,-2.05),vec2(1.02,-2.2),.025,.025); k=smoothstep(e,-e,pole); c=mix(c,vec3(.05,.025,.01),k); a=max(a,k);
+  vec2 l=p-vec2(1.02+.03*sin(uT*2.+id*9.),-2.52); float pole=cap(p,vec2(.80,-2.05),vec2(1.02,-2.2),.025,.025); k=smoothstep(e,-e,pole); c=mix(c,vec3(.05,.025,.01),k); a=max(a,k);
   float lamp=length(l*vec2(1.,.82))-.17; k=smoothstep(e,-e,lamp); c=mix(c,vec3(3.4,1.75,.48),k); a=max(a,k);
   a*=smoothstep(0.,.35,vBasket); c*=a; float halo=exp(-dot(l,l)*5.5)*.55*vBasket; c+=vec3(1.,.48,.11)*halo*(1.-k); c=mix(c,air(look)*a,haze(vD)); gl_FragColor=vec4(c,a); return;
  }
