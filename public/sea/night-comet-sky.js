@@ -42,7 +42,7 @@ vec3 sky(vec2 q,float px,float soft){
  float fall=exp(-r/(.20+.34*uLength))/(.10+3.6*r);
  float veilWide=smoothstep(-.35,.3,k)*exp(-pow(max(k-.1,0.)/1.25,1.6))*reach*fall*smoothstep(-.01,.06,s)*.16;
  float dust=veil*bands*grain*(.55+.9*cloud)*reach*fall*smoothstep(-.006,.022,s);
- vec3 dustCol=mix(vec3(1.,.88,.70),mix(vec3(1.,.68,.38),vec3(1.,.53,.20),uRest),smoothstep(0.,.34,r+.05*k));
+ vec3 dustCol=mix(vec3(1.,.88,.70),mix(vec3(1.,.68,.38),vec3(1.,.58,.26),uRest),smoothstep(0.,.34,r+.05*k));
  dustCol=mix(dustCol,vec3(.86,.50,.52),.55*smoothstep(.55,1.5,k)*(1.-.6*uRest));
  float glowTail=(dust+veilWide)*uShine*(1.-.38*soft);
  // Ion tail: straight and thin, a few strands, knots of light going out along it.
@@ -78,6 +78,8 @@ vec3 sky(vec2 q,float px,float soft){
  col+=vec3(1.,.90,.74)*drop*(1.5+3.6*uOpen+.5*uGather+.25*uKick)*(1.-.62*soft);
  col+=mix(vec3(.62,.74,.80),vec3(1.,.80,.54),.35+.5*uOpen)*coma*(.11+.10*uShort+.30*uOpen+.10*uGather+.05*uKick)*(1.-.45*soft);
  col+=mix(vec3(.10,.17,.27),vec3(.30,.19,.10),.4+.5*uRest)*exp(-r*6.5)*(.05+.05*uShort+.20*uOpen);
+ // A thin mist wanders along the edge of the water.
+ if(h<.06){float m=texture2D(tCloud,vec2(q.x*.8-uPhase*.009,h*2.2+.21)).r;m=smoothstep(.34,.80,m)*gauss((h-.011)/.013);col+=mix(vec3(.011,.025,.035),vec3(.14,.080,.052),uRest*.8)*m;}
  // Far low mountains that only the comet's light gives back.
  if(h<.085&&uPeaks>.001){
   float light=uPeaks*smoothstep(0.,.35,uPeaks*1.5-abs(q.x-uHead.x)*.9);
@@ -107,7 +109,7 @@ void main(){
  col=col*keep*vec3(.96,.96,1.02)+vec3(.0025,.0085,.024)*(1.-keep);
  col+=vec3(.05,.07,.11)*band*keep*.25;
  // The lamp in the hut reaches over the water as one thin thread.
- float lamp=gauss((q.x-uHut.x+bend*.5)/(.0022+.016*(deep-uHut.y)))*exp(-max(deep-uHut.y,0.)*22.)*smoothstep(uHut.y-.004,uHut.y+.012,deep);
+ float lamp=gauss((q.x-uHut.x+bend*.5)/(.0022+.016*(deep-uHut.y)))*exp(-max(deep-uHut.y,0.)*22.)*smoothstep(uHut.y+.026,uHut.y+.046,deep);
  col+=vec3(1.,.62,.10)*lamp*.34*smoothstep(-.12,.16,small+.05);
  gl_FragColor=vec4(col,1.);
 }`
