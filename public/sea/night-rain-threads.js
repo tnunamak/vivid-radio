@@ -29,10 +29,13 @@ vec3 way(float u,out float d,out float k,out vec3 n){ float e; vec3 m,c=built(u,
   // the dry bell round the lifted hand; at the great moment it grows, and what it pushes away becomes the hall
   vec2 o=a.xz-uWho.xz; float r=max(length(o),.02),b=uBell*sqrt(max(1.-sq(min(a.y/uBellTall,1.)),0.)); float r2=pow(pow(r,5.)+pow(b,5.)+1e-9,.2); a.xz=uWho.xz+o/r*r2;
   n=vec3(o/r,0.).xzy*sat((r2-r)/max(uBell,.1)*2.5); d=39.-a.y; d=mix(d,e,k); n=mix(n,m,k); c.y*=uHigh; return mix(a,c,k); }
-void main(){ float u=position.y,d,d2,k,k2; vec3 n,n2,p=way(u,d,k,n),q=way(u<.5?u+.012:u-.012,d2,k2,n2); vec3 T=u<.5?q-p:p-q; if(dot(T,T)<1e-9)T=vec3(0.,-1.,0.);
-  vec3 v=uEye-p; float far=length(v); v/=max(far,.01); vec3 side=cross(normalize(T),v); side/=max(length(side),.05);
+void main(){ float u=position.y,d,d2,k,k2; vec3 n,n2,p=way(u,d,k,n),q; vec3 v=uEye-p; float far=length(v);
+  // rain too far off to be seen in the quiet, or wholly behind us, is not drawn
+  float seen=mix(1.-ss(38.,56.,far),1.,k); if(seen<=0.||(fall.w>0.&&fall.y>uEye.z+1.&&stand.y>uEye.z+12.)){gl_Position=vec4(2.,2.,2.,1.);return;}
+  if(k<=0.&&distance(p.xz,uWho.xz)>2.5*uBell+.5)q=p+vec3(0.,u<.5?-1.:1.,0.);else q=way(u<.5?u+.012:u-.012,d2,k2,n2); vec3 T=u<.5?q-p:p-q; if(dot(T,T)<1e-9)T=vec3(0.,-1.,0.);
+  v/=max(far,.01); vec3 side=cross(normalize(T),v); side/=max(length(side),.05);
   float web=step(.5,more.x)*(1.-step(2.5,more.x)),wide=mix(abs(fall.w),mix(.10,.30,more.w)*mix(.50,1.05,k),web);
-  float blur=uFocus*abs(1./max(far,.6)-1./13.)*far*.055*(1.-step(13.,far)),w=max(wide+blur,uPixel*far*mix(.62,1.2,web)); vPower=more.w*wide/w*mix(1.,ss(0.,.42,u),step(.72,abs(cos(stand.w)))*step(stand.y,uEye.z)*k)*(fall.w<0.?mix(1.-ss(.6*ROOM,ROOM,abs(beside())),1.,k):1.); vWide=w/(uPixel*far);
+  float blur=uFocus*abs(1./max(far,.6)-1./13.)*far*.055*(1.-step(13.,far)),w=max(wide+blur,uPixel*far*mix(.62,1.2,web)); vPower=more.w*wide/w*seen*mix(1.,ss(0.,.42,u),step(.72,abs(cos(stand.w)))*step(stand.y,uEye.z)*k)*(fall.w<0.?mix(1.-ss(.6*ROOM,ROOM,abs(beside())),1.,k):1.); vWide=w/(uPixel*far);
   vX=position.x; vD=d; vK=k; vOwn=fall.z; vKind=web; vShaft=ss(.50,.64,u)*(1.-step(1.5,more.x)); vFar=far; vN=n; vP=p; vY=u; gl_Position=projectionMatrix*viewMatrix*vec4(p+side*position.x*w,1.); }`
 
 export const RAIN_FRAG = NOISE + /* glsl */`
@@ -40,8 +43,8 @@ uniform float uDeep,uFall,uLit,uWave,uWaveGlow,uChoir,uTime,uMoon,uGoldK; unifor
 varying float vShaft,vX,vD,vK,vOwn,vKind,vPower,vFar,vY,vWide; varying vec3 vN,vP;
 void main(){ float x=vX; float one=exp(-x*x*3.5)-.03;
   // a web carries several fine threads side by side
-  float c=(x+vOwn*7.)*3.,show=1.-ss(.3,.9,fwidth(c)),cell=floor(c),f=fract(c)-.5,fine=mix(.42,exp(-f*f*40.)*(.5+hash(vec2(cell,vOwn*91.))),show)*(1.-ss(.75,1.,abs(x)));
-  float line=mix(one,fine,vKind),own=mix(vOwn,hash(vec2(cell,vOwn*57.)),vKind*show);
+  float c=(x+vOwn*7.)*3.,show=1.-ss(.3,.9,fwidth(c)),cell=floor(c),h=fract(cell*.381966+vOwn*53.7),f=fract(c)-.5,fine=mix(.42,exp(-f*f*40.)*(.5+h),show)*(1.-ss(.75,1.,abs(x)));
+  float line=mix(one,fine,vKind),own=mix(vOwn,fract(h*7.31),vKind*show);
   // drops: long soft streaks that run down it
   float run=vD*mix(.085,.095,vK)-uFall*(.75+.5*own)+own*37.,a=fract(run),drop=ss(0.,.75,a)*(1.-ss(.88,1.,a)),b=fract(run*2.7+own*11.); drop=mix(.45,drop*1.1+.16*ss(.2,.8,b)*(1.-ss(.85,1.,b)),1.-ss(40.,110.,vFar));
   vec3 L=normalize(vec3(-.55,.35,.62)); float lam=dot(vN,L)*.5+.5; lam=mix(.55,lam*lam*lam*1.9+.04+.20*sat(-vN.y),sat(dot(vN,vN)));
