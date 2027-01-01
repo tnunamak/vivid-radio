@@ -11,13 +11,15 @@ const sat = x => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0)), ease = (a
 
 export function* create({THREE, random, width, height, kept = []}) {
   const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(46, width / Math.max(1, height), .1, 300), owned = []
-  const u = Object.fromEntries(Object.entries({uOpen: 0, uOwn: 1, uRoom: 1, uTime: 0, uPixel: .002, uBell: 1.25, uHigh: 1, uBroad: 1, uDeep: 50, uBellTall: 2.1, uSway: 1, uFocus: 1, uFall: 0, uLit: 1, uWave: 0, uWaveGlow: 0, uChoir: 0, uMoon: 1, uGoldK: .5, uAspect: 1, uHorizon: 0, uZoom: 1, uLampWide: 7, uBack: new THREE.Matrix4(), uTall: 1, uArms: 0, uStride: 0, uWalk: 1, uEye: V3(), uWho: V3(), uLampAt: V3(0, 4.5, HALL.NEAR - HALL.BAYS * HALL.B - 3)}).map(([k, value]) => [k, {value}]))
+  const u = Object.fromEntries(Object.entries({uOpen: 0, uOwn: 1, uRoom: 1, uTime: 0, uPixel: .002, uSoft: 0, uBell: 1.25, uHigh: 1, uBroad: 1, uDeep: 50, uBellTall: 2.1, uSway: 1, uFocus: 1, uFall: 0, uLit: 1, uWave: 0, uWaveGlow: 0, uChoir: 0, uMoon: 1, uGoldK: .5, uAspect: 1, uHorizon: 0, uZoom: 1, uLampWide: 7, uBack: new THREE.Matrix4(), uTall: 1, uArms: 0, uStride: 0, uWalk: 1, uEye: V3(), uWho: V3(), uLampAt: V3(0, 4.5, HALL.NEAR - HALL.BAYS * HALL.B - 3)}).map(([k, value]) => [k, {value}]))
   const add = (geometry, vertexShader, fragmentShader, order, light = true, more = {}) => {
     const material = new THREE.ShaderMaterial({vertexShader, fragmentShader, uniforms: {...u, ...more}, side: THREE.DoubleSide, transparent: light, depthTest: false, depthWrite: false, ...(light ? {blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor} : {}), extensions: {derivatives: true}})
     const mesh = new THREE.Mesh(geometry, material); mesh.frustumCulled = false; mesh.renderOrder = order; scene.add(mesh); owned.push(geometry, material); kept.push(geometry, material); return mesh }
   const quad = new THREE.PlaneGeometry(2, 2)
   const by = V3(.13, .3, 18), her = createHer(THREE, {by, reach: 9}); Object.assign(u, her.u)
-  const room = add(quad, R.ROOM_VERT, R.ROOM_FRAG, 0); add(quad, R.WHO_VERT, R.WHO_FRAG, .5, true, {uPart: {value: 2}}); yield "room"
+  const room = add(quad, R.ROOM_VERT, R.ROOM_FRAG, 0); add(quad, R.WHO_VERT, R.WHO_FRAG, .5, true, {uPart: {value: 2}}); const floor = add(quad, R.WHO_VERT, R.WHO_FRAG, -1, true, {uPart: {value: 4}}); yield "room"
+  // Until she is in, the place is drawn into a smaller picture, which is a little blurred when it is laid over the sea. The first whole pictures begin as soft as that, and grow sharp within a second or so
+  let outside = false, grown = 1
   const list = yield* plot(random), rain = function* (some, n, order) { const g = yield* threads(THREE, list.filter(some), n); add(g, RAIN_VERT, RAIN_FRAG, order); yield "rain" }
   yield* rain(t => t.fall[3] > 0, 24, 1); const bell = add(quad, R.WHO_VERT, R.WHO_FRAG, 2, true, {uPart: {value: 0}}); yield* rain(t => t.fall[3] < 0, 30, 3); add(quad, R.WHO_VERT, R.WHO_FRAG, 4, true, {uPart: {value: 1}}); const rose = add(quad, R.WHO_VERT, R.WHO_FRAG, 2.5, true, {uPart: {value: 3}})
 
@@ -28,11 +30,11 @@ export function* create({THREE, random, width, height, kept = []}) {
   // The gate is the mouth of the nave, between the first pillars. From outside only the threads and the lamp are there; the room, its sky and floor, grows with `open`, and the walker is only seen from inside.
   const wide = () => 1 + .8 * ease(.7, 1.6, width / Math.max(1, height)), site = {gate: [0, 3.5, HALL.NEAR], box: [-15, -1, -48, 15, 46, 18], stay: false,
     see(e, own, open, she) {
-      const m = e.projectionMatrix.elements, f = m[5]; e.updateMatrixWorld(); u.uOwn.value = own; u.uRoom.value = open; room.visible = open > 0; rose.visible = own < 1 && u.uOpen.value < .25; u.uEye.value.copy(e.position)
+      const m = e.projectionMatrix.elements, f = m[5]; e.updateMatrixWorld(); const sharp = 1 - ease(0, .12, own) /* 1 at the gate, 0 a second later */; u.uOwn.value = own; u.uRoom.value = open; room.visible = open > 0; floor.visible = own < 1 && open < 1 && u.uOpen.value < .5; rose.visible = own < 1 && u.uOpen.value < .25; u.uEye.value.copy(e.position)
       if (she) { const c = u.uHerAt.value; c.set(mix(she.x, her.at.x, own), mix(she.y, her.at.y, own), mix(she.z, her.at.z, own), mix(1.15, her.radius, own)); u.uHerLight.value.w = 1 / (c.w * mix(5, her.reach, own)) ** 2 }
       else { u.uHerAt.value.set(her.at.x, her.at.y, her.at.z, her.radius * her.here); u.uHerLight.value.w = 1 / (her.radius * her.reach) ** 2 }
-      u.uBack.value.multiplyMatrices(e.matrixWorld, e.projectionMatrixInverse); u.uLampWide.value = mix(Math.max(lampSize, 22), lampSize, own); u.uGoldK.value = mix(Math.max(gold, .8), gold, own)
-      e.getWorldDirection(way); u.uPixel.value = 2 / f / Math.max(1, height); u.uAspect.value = e.aspect; u.uHorizon.value = -m[9] - Math.tan(Math.asin(Math.max(-1, Math.min(1, way.y)))) * f; u.uZoom.value = 2.36 / f } }
+      u.uBack.value.multiplyMatrices(e.matrixWorld, e.projectionMatrixInverse); u.uLampWide.value = mix(Math.max(lampSize, 22), lampSize, own); u.uGoldK.value = mix(Math.max(gold, .8) + (u.uOpen.value > 0 ? 0 : 1.5 * ease(24, 95, e.position.z - HALL.NEAR)) /* seen through the whole haze the lamp has to carry */, gold, own)
+      e.getWorldDirection(way); u.uPixel.value = 2 / f / Math.max(1, height) * mix(1.43, 1, own) * (1 + (grown - 1) * sharp); u.uSoft.value = grown > 1 ? sharp : 0; if (she) outside = own === 0; u.uAspect.value = e.aspect; u.uHorizon.value = -m[9] - Math.tan(Math.asin(Math.max(-1, Math.min(1, way.y)))) * f; u.uZoom.value = 2.36 / f } }
   return {scene, eye, place: site,
     step({dt, age, music: m, her: h}) {
       if (m.release > .05 && was <= .05 && since < 0) { since = 0; home = 0; song.tempo = 1 } was = m.release
@@ -58,10 +60,10 @@ export function* create({THREE, random, width, height, kept = []}) {
       eye.position.copy(p); eye.aspect = aspect; eye.rotation.set(mix(mix(0, .24, k), .03, out), turn, .012 * Math.sin(age * .07), "YXZ"); lens()
       // she keeps over the wet stone: as far before us as her line of sight is still high enough over it
       { const f = eye.projectionMatrix.elements[5], slope = Math.max(.05, (u.uHorizon.value + .38) / f), d = Math.min(9, (high - mix(.42, 2.6, out)) / slope); by.set(p.x - Math.sin(turn) * d, high - slope * d, p.z - Math.cos(turn) * d) }
-      u.uEye.value.copy(p); her.step(h, eye, dt); room.visible = true; rose.visible = false
+      u.uEye.value.copy(p); her.step(h, eye, dt); room.visible = true; rose.visible = floor.visible = false
       { const b = wide(), up = since < 0 ? 46 : 47; site.box[0] = -15 * b; site.box[3] = 15 * b; site.box[4] = up }
       u.uOwn.value = u.uRoom.value = 1
     },
-    resize(w, h) { width = w; height = h; eye.aspect = w / Math.max(1, h); lens() },
+    resize(w, h) { grown = outside && h > height * 1.05 ? h / height : 1; width = w; height = h; eye.aspect = w / Math.max(1, h); lens() },
     dispose() { for (const o of new Set(owned)) o.dispose() }}
 }
