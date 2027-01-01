@@ -1,0 +1,11 @@
+// node scripts/sea-far-count.mjs FOLDER TAPE SEED : one whole song in the real sea, nothing drawn. When does a far shape come, why not, and what of the garden stands before it?
+import {readFileSync} from "node:fs"
+import * as THREE from "three"
+import {card} from "./sea-calm-kit.mjs"
+const {createSea} = await import("../public/sea/sea.js"), stage = await import("../public/sea/night-stage.js"); stage.TEST.name = undefined; stage.TEST.at = null
+const [root, name, seed] = process.argv.slice(2), rows = JSON.parse(readFileSync(`${root}/${name}.json`, "utf8")).rows, sea = createSea({canvas: card(), width: 412, height: 894, quality: "phone", seed: +seed, plan: rows}), w = sea.water, v = new THREE.Vector3(), r = new THREE.Vector3(), why = {}; let it = null; const all = [], t0 = Date.now()
+for (let n = 1; n < rows.length; n++) { sea.step(rows[n]); const f = w.far; if (!f) continue; if (n % 60 === 0) why[f.why] = (why[f.why] ?? 0) + 1
+  if (f.id > 0 && f.seen > 0) { if (it?.id !== f.id) all.push(it = {id: f.id, kind: f.kind, from: n / 60, steps: 0, shut: 0, turned: 0, late: 0, lateShut: 0, out: 0}); it.to = n / 60; it.turned = Math.max(it.turned, f.turned)
+    if (n % 12 === 0 && f.seen > .6) { const C = sea.camera.position, late = f.turned > .3; it.steps += 5; if (late) it.late += 5; r.setFromMatrixColumn(sea.camera.matrixWorld, 0); v.set(f.x, f.y, f.z).project(sea.camera); if (Math.abs(v.x) > .6 || Math.abs(v.y) > .7) it.out++
+      for (const [x, y] of [[0, 0], [-9, 0], [9, 0], [0, 9], [0, -5]]) { v.set(f.x + r.x * x, f.y + y, f.z + r.z * x); let s = 0; for (let k = 3; k < 38 && !s; k++) { const a = k / 40; if (C.distanceTo(v) * (1 - a) < 24) break; if (w.clear(C.x + (v.x - C.x) * a, C.y + (v.y - C.y) * a, C.z + (v.z - C.z) * a) < .5) s = 1 } it.shut += s; if (late) it.lateShut += s } } } }
+console.log(name, seed, "song", (rows.length / 60).toFixed(0) + "s", "night", w.night?.name ?? "-", JSON.stringify(why)); for (const a of all) console.log("   ", a.kind, a.from.toFixed(0) + "-" + a.to.toFixed(0), "turned", a.turned.toFixed(2), "shut on the way", (100 * a.shut / a.steps).toFixed(0) + "%", "at the change", a.late ? (100 * a.lateShut / a.late).toFixed(0) + "%" : "-", "out of the middle", (a.out * .2).toFixed(1) + "s"); if (!all.length) console.log("    none"); process.exit(0)
