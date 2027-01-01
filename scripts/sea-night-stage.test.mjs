@@ -5,6 +5,7 @@ import test from "node:test"
 import * as THREE from "three"
 import {SILENCE, card} from "./sea-calm-kit.mjs"
 const {createSea} = await import("../public/sea/sea.js"), stage = await import("../public/sea/night-stage.js"), {TEST, WORLDS, chooseCue, EVERY} = stage
+TEST.name = null // the worlds as the list deals them (sea-calm-kit.mjs holds the other tests to one)
 const pause = () => new Promise(setImmediate), RELEASE = 60, LONG = 118
 const ramp = (a, b, x) => { const k = Math.min(1, Math.max(0, (x - a) / (b - a))); return k * k * (3 - 2 * k) }
 const row = n => { const t = n / 60, on = n % 36, full = ramp(RELEASE, RELEASE + .1, t) * (1 - ramp(RELEASE + 14, RELEASE + 20, t)), one = t >= 20 && t < 21 ? .5 * (21 - t) : t >= 45 && t < 46 ? .95 * (46 - t) : 0 /* and one on the way, which no world may take for its own */

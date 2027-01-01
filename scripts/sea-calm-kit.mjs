@@ -9,6 +9,8 @@ import * as THREE from "three"
 registerHooks({resolve: (name, from, next) => next(name === "/vendor/three-160.module.js" ? "three" : name, from)})
 globalThis.WebGL2RenderingContext = class WebGL2RenderingContext {}; globalThis.self = {cancelAnimationFrame() {}}; globalThis.fetch = async () => Response.json({items: []})
 const {createSea, SILENCE} = await import("../public/sea/sea.js"), calm = await import("../public/sea/calm.js"), {BUDGET} = calm, {createAtlas} = await import("../public/sea/garden-worlds.js")
+// Always the same other world, whatever the list holds: a test of something else must not change when a world joins the list. sea-night-stage.test.mjs tests the list itself.
+;(await import("../public/sea/night-stage.js")).TEST.name = "eclipse"
 const ALL = process.env.SEA_CALM === "all", LEVEL = .95, DEEP = 21, FOV = 62, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z)
 
 function card() {
