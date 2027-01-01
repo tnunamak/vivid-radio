@@ -29,24 +29,24 @@ export function grasp(p, right, x, y, z, el = .25) { const at = right ? RHX : LH
 export const between = (out, a, b, k) => { for (let i = 0; i < NP; i++) out[i] = mix(a[i], b[i], k); return out }
 
 // ---- from a pose to joints
-const A = [0, 0, 0], B = [0, 0, 0], pole = [0, 0, 0]
+const A = [0, 0, 0], B = [0, 0, 0], pole = [0, 0, 0], fx = [0, 0, 0], ux = [0, 0, 0]
 function bend(o, at, a, b, l1, l2, pole) { // two bones from a to b; the joint goes towards pole. writes joint at `at`, end at `at + 4`
   let dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], d = hypot(dx, dy, dz) || 1e-4; const r = min(d, (l1 + l2) * .997), q = max(r, Math.abs(l1 - l2) * 1.02 + .01); dx /= d; dy /= d; dz /= d
   const e = (l1 * l1 - l2 * l2 + q * q) / (2 * q), h = Math.sqrt(max(0, l1 * l1 - e * e)); let k = pole[0] * dx + pole[1] * dy + pole[2] * dz, x = pole[0] - dx * k, y = pole[1] - dy * k, z = pole[2] - dz * k; const n = hypot(x, y, z) || 1
   o[at] = a[0] + dx * e + x / n * h; o[at + 1] = a[1] + dy * e + y / n * h; o[at + 2] = a[2] + dz * e + z / n * h; o[at + 4] = a[0] + dx * q; o[at + 5] = a[1] + dy * q; o[at + 6] = a[2] + dz * q }
 export function solve(p, o, row) { const s = p[SIZE], t = torso(p), at = row * JOINTS * 4, put = (j, x, y, z) => { o[at + j * 4] = x; o[at + j * 4 + 1] = y; o[at + j * 4 + 2] = z }
-  put(0, p[PX], p[PY], p[PZ]); o[at + 3] = s; put(1, ...t.w); put(2, ...t.c); const {cu, cl, cf, c} = t; put(3, c[0] + cu[0] * .075 * s, c[1] + cu[1] * .075 * s, c[2] + cu[2] * .075 * s)
+  put(0, p[PX], p[PY], p[PZ]); o[at + 3] = s; put(1, t.w[0], t.w[1], t.w[2]); put(2, t.c[0], t.c[1], t.c[2]); const {cu, cl, cf, c} = t; put(3, c[0] + cu[0] * .075 * s, c[1] + cu[1] * .075 * s, c[2] + cu[2] * .075 * s)
   // head: its own turn, nod and tilt on top of the chest
-  const hy = p[HYAW], hp = p[HPIT], hr = p[HROL], kid = s < .8 ? 1.30 : 1.09; let fx = [0, 0, 0], ux = [0, 0, 0]
+  const hy = p[HYAW], hp = p[HPIT], hr = p[HROL], kid = s < .8 ? 1.30 : 1.09
   for (let i = 0; i < 3; i++) { const f = cf[i] * cos(hy) + cl[i] * sin(hy), l = cl[i] * cos(hy) - cf[i] * sin(hy); ux[i] = cu[i] * cos(hp) * cos(hr) + f * sin(hp) + l * sin(hr); fx[i] = f * cos(hp) - cu[i] * sin(hp) }
   norm(ux); norm(fx); for (let i = 0; i < 3; i++) o[at + 16 + i] = o[at + 12 + i] + ux[i] * .135 * s * kid; o[at + 19] = kid
-  put(20, ...fx); put(23, ...ux); put(18, ...t.l); put(19, ...cl)
+  put(20, fx[0], fx[1], fx[2]); put(23, ux[0], ux[1], ux[2]); put(18, t.l[0], t.l[1], t.l[2]); put(19, cl[0], cl[1], cl[2])
   for (const right of [0, 1]) { const q = right ? -1 : 1, sh = right ? 8 : 5, hi = right ? 14 : 11, H = right ? RHX : LHX, T = right ? RFX : LFX, e = p[right ? REL : LEL], raise = sat((p[H + 1] - c[1]) / (.45 * s))
     for (let i = 0; i < 3; i++) { A[i] = c[i] + cl[i] * q * .172 * s + cu[i] * (-.015 + .05 * raise) * s; B[i] = p[H + i]; pole[i] = (i === 1 ? -1 + 1.3 * e : 0) + cl[i] * q * (.3 + .9 * e) - cf[i] * (.55 - .5 * e) }
-    put(sh, ...A); bend(o, at + (sh + 1) * 4, A, B, .275 * s, .255 * s, pole)
+    put(sh, A[0], A[1], A[2]); bend(o, at + (sh + 1) * 4, A, B, .275 * s, .255 * s, pole)
     for (let i = 0; i < 3; i++) { A[i] = p[PX + i] + t.l[i] * q * .09 * s - (i === 1 ? .03 * s - q * p[HIP] * s : 0); B[i] = p[T + i] }
     const fy = p[YAW] + p[right ? RYAW : LYAW] + q * .22; pole[0] = sin(fy); pole[1] = .05; pole[2] = cos(fy)
-    put(hi, ...A); bend(o, at + (hi + 1) * 4, A, B, .435 * s, .425 * s, pole); const to = p[right ? RTOE : LTOE]; put(right ? 22 : 21, sin(fy) * cos(to), -sin(to), cos(fy) * cos(to)) }
+    put(hi, A[0], A[1], A[2]); bend(o, at + (hi + 1) * 4, A, B, .435 * s, .425 * s, pole); const to = p[right ? RTOE : LTOE]; put(right ? 22 : 21, sin(fy) * cos(to), -sin(to), cos(fy) * cos(to)) }
   // the hem hangs from the hips, over the knees, and trails behind a turn
   const k = at + 12 * 4, r = at + 15 * 4; const mx = (o[k] + o[r]) / 2, my = min(o[k + 1], o[r + 1]) - .13 * s, mz = (o[k + 2] + o[r + 2]) / 2, seat = sat((p[PY] - my) / (.5 * s)), wide = hypot(o[k] - o[r], o[k + 2] - o[r + 2])
   put(17, mix(mx, p[PX], .35) + p[HEMX], mix(my, p[PY] - .55 * s, .25), mix(mz, p[PZ], .35) + p[HEMZ]); o[at + 71] = p[FLARE] * (.205 + wide * .36) * (.85 + .15 * seat)

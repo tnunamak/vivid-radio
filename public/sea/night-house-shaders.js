@@ -4,7 +4,7 @@ import {JOINTS} from "./night-house-people.js"
 const f = x => x.toFixed(4)
 export const WIDE = 7
 const BASE = `
-uniform highp sampler2D tRoom; uniform float uT,uWide,uAspect; 
+uniform highp sampler2D tRoom; uniform float uT,uWide;
 vec4 room(float i,int k){ return texelFetch(tRoom,ivec2(k,int(i+.5)),0); }
 vec3 turn(vec4 q,vec3 v){ return v+2.*cross(q.xyz,cross(q.xyz,v)+q.w*v); }
 vec3 stand(float i,vec3 p){ vec4 a=room(i,0); return a.xyz+turn(room(i,1),p*a.w); }`
