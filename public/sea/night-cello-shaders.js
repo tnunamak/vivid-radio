@@ -112,10 +112,10 @@ export const SKY_FS = COMMON + SKY + `varying vec3 vD; void main(){vec3 d=normal
 export const FAR_VS = `attribute vec3 aUv; varying vec3 vP,vN,vUv,vL; void main(){vUv=aUv;vL=position;vec4 w=instanceMatrix*vec4(position,1.);vP=w.xyz;vN=mat3(instanceMatrix)*normal;gl_Position=projectionMatrix*viewMatrix*w;}`
 export const FAR_FS = COMMON + SKY + `varying vec3 vP,vN,vUv,vL;
 void main(){
- vec3 N=normalize(vN),D=vP-uCam;float far=length(D);vec3 V=D/far;vec3 wood=vUv.z>1.5?vec3(.03,.016,.022):vUv.z>.5?vec3(.42,.17,.085):vec3(.26,.085,.05);
+ vec3 N=normalize(vN),D=vP-uCam;float far=length(D);vec3 V=D/far;vec3 wood=vUv.z>1.5?vec3(.03,.016,.022):vUv.z>.5?vec3(.44,.215,.125):vec3(.27,.110,.080);
  if(vUv.z>.5&&vUv.z<1.5){float d=hole(vec2(vL.x*${n(LONG)},${n(NEAR)}-vUv.y*${n(LONG)}));wood*=1.-.94*smoothstep(.25,-.25,d);}
  vec3 sun=normalize(vec3(.35,-.12,-.55));float rim=pow(1.-abs(dot(N,V)),3.);
- vec3 c=wood*(vec3(.20,.20,.42)*(.6+.4*N.y)+vec3(1.9,.86,.62)*pow(max(dot(N,normalize(vec3(.6,-.45,.45))),0.),1.5))+vec3(1.1,.46,.34)*rim*max(dot(N,sun)*.5+.6,0.)*.5;
+ vec3 c=wood*(vec3(.24,.27,.66)*(.6+.4*N.y)+vec3(2.0,1.0,.72)*pow(max(dot(N,normalize(vec3(.6,-.45,.45))),0.),2.2)*(.75+.5*noise(vL.xy*vec2(26.,5.))))+vec3(1.1,.46,.34)*rim*max(dot(N,sun)*.5+.6,0.)*.5;
  vec3 air=sky(V)*.62;float mist=noise(vec2(vP.x*.022+uT*.03,vP.y*.045))*.65+noise(vec2(vP.x*.06-uT*.02,vP.y*.11))*.35;
  float haze=1.-exp(-far*.0023);haze=max(haze,smoothstep(.45,.95,mist+.75*smoothstep(-.35,-1.15,vL.y)));
  gl_FragColor=vec4(mix(c,air,haze),1.);}`

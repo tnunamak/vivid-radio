@@ -5,10 +5,11 @@ import * as S from "./night-cello-shaders.js"
 export const about = {name: "cello", says: "inside a cello as large as a cathedral, the dust stands up as sound and the lid opens to the evening"}
 const sat = x => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0)), mix = (a, b, k) => a + (b - a) * k, ramp = (a, b, x) => { const k = sat((x - a) / (b - a)); return k * k * (3 - 2 * k) }
 const LOW = HIGH + TILT * (TAIL - F_MID) // how high the belly lies over the tail: it leans, so that the f-holes look at us
+const angle = (w, h) => 78 - 14 * ramp(.7, 1.4, w / h) // a wide window comes closer
 const MODES = [[2, 5], [3, 4], [1, 6], [4, 5], [3, 7], [2, 3]]
 
 export function create({THREE, quality, random, seed, width, height}) {
-  const scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(78, width / height, .5, 1500), detail = Math.max(.4, Math.min(1, quality?.detail ?? .8)), owned = []
+  const scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(angle(width, height), width / height, .5, 1500), detail = Math.max(.4, Math.min(1, quality?.detail ?? .8)), owned = []
   const keep = x => (owned.push(x), x), v3 = (...a) => new THREE.Vector3(...a), val = value => ({value})
   const u = {uT: val(0), uLow: val(0), uKick: val(0), uEve: val(.6), uLift: val(0), uOpen: val(0), uFlood: val(0), uBow: val(0), uSeed: val(seed % 97), uDust: val(.8), uShape: val(0), uCam: val(v3()), uLamp: val(v3()), uMan: val(v3(16.2, -.8, -60)), uStar: val(v3(0, 22, -42)), uMode: val(new THREE.Vector4()), uLid: val(new THREE.Matrix4()), uLidInv: val(new THREE.Matrix4()), uF: val(keep(fTexture(THREE))),
     uWave: val(0), uWaveT: val(0), uBreathe: val(0), uSwing: val(0), uReach: val(42), uCamL: val(v3()), uUnproject: val(new THREE.Matrix4()), uPixel: val(height), uTurn: val(0), uStarK: val(0), uSize: val(16), uForm: val(new THREE.Vector2())}
@@ -54,13 +55,13 @@ export function create({THREE, quality, random, seed, width, height}) {
       shut += ((since > 4 && sat(music.after) < .8 ? 1 : 0) - shut) * k(.75); const on = since < 0 ? 0 : 1 - ramp(.02, .98, shut) // the way back to rest
       const swing = on * (ramp(.55, 3.1, since) * .90 + .10 * ramp(2.5, 12, since)), turn = swing * 1.32, away = on * (ramp(1.2, 3.4, since) * 14 + ramp(2.5, 16, since) * 22)
       lift = on * ramp(.05, 1.5, since); wave += ((since < 0 ? 0 : on * (Math.exp(-Math.max(0, since - .9) * .55) * .85 + .15)) - wave) * k(5)
-      shape += dt * (.030 + .17 * low + .10 * build); form += dt * (.05 + .16 * low) * lift; way += dt * (.012 + .02 * build)
+      shape += dt * (.040 + .20 * low + .10 * build); form += dt * (.08 + .17 * low) * lift; way += dt * (.012 + .02 * build)
 
       u.uT.value = t; u.uLow.value = low; u.uKick.value = kick; u.uLift.value = lift; u.uOpen.value = ramp(0, .8, swing); u.uFlood.value = ramp(.05, .9, swing)
       u.uEve.value = (.62 + .20 * low + .22 * build) * (1 - .45 * gather) + .45 * lift; u.uBow.value = since < 0 ? gather * .30 : mix(.30, 1, ramp(0, 1.1, since)); u.uDust.value = .75 + .25 * low
       u.uWave.value = wave + .035 * low; u.uWaveT.value += dt * (.35 + .65 * wave); u.uBreathe.value = .16 * Math.sin(t * .55) + .30 * (low - .3) - .55 * gather + .9 * on * Math.sin(ramp(0, 1.6, since) * 3.14); u.uSwing.value = .25 * (low - .3) - .5 * gather + on * ramp(0, .9, since)
       const mi = Math.floor(shape) % 6, a = MODES[mi], b = MODES[(mi + 1) % 6]; u.uMode.value.set(a[0], a[1], b[0], b[1]); u.uShape.value = ramp(.45, 1, shape % 1)
-      const fi = Math.floor(form) % 4; u.uForm.value.set(fi, (fi + 1) % 4); u.uStarK.value = ramp(.5, 1, form % 1); u.uTurn.value += dt * (.10 + .14 * low); u.uStar.value.set(0, 21 + 17 * ramp(1, 3, since) * on, -44); u.uSize.value = 16 + 8 * ramp(.8, 3, since)
+      const fi = Math.floor(form) % 4; u.uForm.value.set(fi, (fi + 1) % 4); u.uStarK.value = ramp(.5, 1, form % 1); u.uTurn.value += dt * (.13 + .18 * low); u.uStar.value.set(0, 21 + on * (17 * ramp(1, 3, since) + 13 * ramp(3, 15, since)), -44); u.uSize.value = 16 + 8 * ramp(.8, 3, since)
       heart.material.uniforms.uColor.value.setRGB(.62, .27, .08).multiplyScalar(lift * (.14 + .3 * low + .25 * kick)); heart.visible = dust.visible = true; heart.visible = lift > .01
 
       // The belly turns on its far edge until it stands against the evening
@@ -70,8 +71,8 @@ export function create({THREE, quality, random, seed, width, height}) {
 
       const sway = Math.sin(t * .9) * .25; u.uLamp.value.set(14.7 + sway, 2.3 + .12 * Math.sin(t * 1.8), -56.8 + .3 * Math.sin(t * .6)); flame.position.copy(u.uLamp.value)
       const near = ramp(0, 1, build * .75 + .25 * gather) * (since < 0 ? 1 : on), w = on * ramp(.3, 3.4, since)
-      eye.position.set(Math.sin(t * .13) * .9, 9 + .6 * Math.sin(t * .17) + 2 * w, 8 - 7 * near - Math.min(5, way * 8) + 6 * w); look.set(Math.sin(t * .11) * .8, eye.position.y + mix(42, 47, w), eye.position.z - 90); eye.lookAt(look); camera()
+      eye.position.set(Math.sin(t * .13) * .9, 9 + .6 * Math.sin(t * .17) + 2 * w + 12 * on * ramp(3, 15, since), 8 + 4.5 - 10 * near - Math.min(4, way * 8) + 5 * w); look.set(Math.sin(t * .11) * .8, eye.position.y + mix(42, 47, w), eye.position.z - 90); eye.lookAt(look); camera()
     },
-    resize(w, h) { eye.aspect = w / h; eye.updateProjectionMatrix(); u.uPixel.value = h; camera() },
+    resize(w, h) { eye.fov = angle(w, h); eye.aspect = w / h; eye.updateProjectionMatrix(); u.uPixel.value = h; camera() },
     dispose() { for (const x of owned) x.dispose(); others.dispose() }}
 }
