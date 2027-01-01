@@ -655,8 +655,8 @@ void main(){ if(fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583
   // It goes by where the worlds are, never by whether their shapes are built yet: that depends on the computer, and the same song must give the same ride.
   const attend = dt => { const s = water.stage; q1.copy(camera.quaternion).invert(); inPicture.length = 0
     for (const w of known) { const far = away(w, camera.position), size = w.large = far < AWAY(w) ? inside(w.at[0], w.at[1], w.at[2], w.R) : 0; if (size) inPicture.push({id: w.id, size, far}) }
-    const world = s && known.some(w => w.id === s.id && away(w, camera.position) < AWAY(w)), on = s && (s.id ?? -1) !== -1 && (world || inside(s.x, s.y, s.z, s.radius) > .3) ? {id: s.id, world} : null
-    const {id} = turns.step(dt > 1 ? 0 : dt, on, inPicture)
+    const world = s && known.some(w => w.id === s.id && away(w, camera.position) < AWAY(w)), on = s && (s.id ?? -1) !== -1 && (world || inside(s.x, s.y, s.z, s.radius) > .3) ? {id: s.id, world, size: inside(s.x, s.y, s.z, s.radius)} : null
+    const {id} = turns.step(dt > 1 ? 0 : dt, on, inPicture, !!water.passing || !!water.kit?.guests.some(g => g.state === "here"))
     for (const w of known) { const want = w.id === id || w.side ? 1 : Math.max(DIM * (1 - ss(18, 40, away(w, camera.position))), ss(.4, .8, w.large)); w.lit = dt > 1 || w.lit === undefined ? want : w.lit + Math.max(-dt / 2.6, Math.min(dt / 2, want - w.lit)) } }
   const clamp01 = x => Math.min(1, Math.max(0, x))
   const tint = w => { if (!w.mesh) return; const u = w.mesh.material.uniforms, lit = w.lit ?? 0
@@ -678,7 +678,7 @@ void main(){ if(fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583
       put(0, w.slot, w.at[0], w.at[1], w.at[2], shown); put(1, w.slot, ...w.turn); put(2, w.slot, w.R, w.form.fold ? (1 - w.open * mix(.35, 1, Math.min(1, w.front))) * .95 : 0, w.side ?? 0, w.catches ?? 0); put(3, w.slot, ...(w.pole ?? [0, 1, 0]), w.front); put(4, w.slot, w.sprout, w.keep, w.shy, w.haze * mix(1.25, 1, w.lit ?? 0)); tint(w); if (w.mesh) w.mesh.visible = shown > 0 }
     slotSheet.needsUpdate = true }
 
-  const vast = [], soar = dt => { vast.length = 0; for (const w of slots) if (w?.vast && w.shown > .5) vast.push(w); vast.sort((a, b) => away(a, camera.position) - away(b, camera.position)); flights.step(vast, dt, w => FAMILIES[w.families[2]].tip, betweenStroke.value) }
+  const vast = [], soar = dt => { vast.length = 0; for (const w of slots) if (w?.vast && w.shown > .5 && w.lit > .5) vast.push(w); vast.sort((a, b) => away(a, camera.position) - away(b, camera.position)); flights.step(vast, dt, w => FAMILIES[w.families[2]].tip, betweenStroke.value) }
   const cull = () => { // nothing behind the lens, and the fine form only close by. What is near the lens stays, for the shadow it throws into the picture
     const p = camera.position; camera.getWorldDirection(eye); const half = Math.atan(Math.tan(camera.fov * Math.PI / 360) * Math.hypot(1, camera.aspect)) + .05, scale = detailScale(ctx); let storeys = null, close = 1e9, veiled = 0
     if (quality.name === "phone") lens.setFromProjectionMatrix(sight.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))

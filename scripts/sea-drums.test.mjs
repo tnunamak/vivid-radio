@@ -22,12 +22,12 @@ test("in a loud song everything waits drawn down and is let go within a tenth of
     assert.equal(said[n + 66].far.bow, let_go.bow, "what is 55 m farther off answers a second later") }
 })
 test("the worlds and the great free growths move with it: smaller while they wait, full and open on the drum", () => {
-  const said = run({seed: 5, seconds: 20}); let worlds = 0, open = 0
-  for (const n of kicks.filter(n => n > 300 && n < 1100)) { const was = new Map(said[n - 1].worlds), most = new Map(); for (let k = 1; k < 75; k++) for (const [id, x] of said[n + k].worlds) most.set(id, Math.max(most.get(id) ?? 0, x))
+  const said = run({seed: 5, seconds: 40}); let worlds = 0, open = 0
+  for (const n of kicks.filter(n => n > 300 && n < 2300)) { const was = new Map(said[n - 1].worlds), most = new Map(); for (let k = 1; k < 75; k++) for (const [id, x] of said[n + k].worlds) most.set(id, Math.max(most.get(id) ?? 0, x))
     for (const [id, x] of was) if (x < .97 && most.get(id) > .985) worlds++
     const shut = new Map(said[n - 1].open); for (const [i, x] of said[n + 10].open) if (x > .2 && shut.get(i) < 0) open++ }
   assert.ok(worlds > 10, `${worlds} times a world swelled`); assert.ok(said.every(s => s.worlds.every(([, x]) => x <= 1)), "never past the size that everybody keeps clear of")
-  assert.ok(said.some(s => s.open.length) ? open > 0 : true, "a growth springs open")
+  assert.ok(open > 0, "a growth springs open")
 })
 test("the snare has its own answer", () => {
   const said = run(); let n = 0

@@ -145,7 +145,7 @@ export function createGlow({THREE, water, camera, quality, seed, lampWay}) {
     return {index, mesh, halo, g, sets, own, live: false, at: own.uAt.value, vel: new THREE.Vector3(), flow: new THREE.Vector3(), last: new THREE.Vector3(), turn: new THREE.Quaternion(), place: null, size: 1, grow: 0, open: 0, rush: 0, age: 0, gone: 0, wait: 0, kind: "", family: ""}
   })
   // Where each one stands: depth in metres, length of a blade there, and how long it stays with us. Only the first and last are near.
-  const ROLE = [{deep: [6.5, 8.5], size: [3.0, 3.9], stay: [9, 13]}, {deep: [15, 20], size: [5.0, 6.6], stay: [12, 17]}, {deep: [30, 40], size: [9, 13], stay: [16, 22]}, {deep: [7.5, 10], size: [2.8, 3.6], stay: [7, 10]}]
+  const ROLE = [{deep: [6.5, 8.5], size: [3.0, 3.9], stay: [5, 7.5]}, {deep: [15, 20], size: [5.0, 6.6], stay: [12, 17]}, {deep: [30, 40], size: [9, 13], stay: [16, 22]}, {deep: [7.5, 10], size: [2.8, 3.6], stay: [7, 10]}]
   const past = new Float32Array(48); let tick = 0, own = 0, lastKind = "", lastSide = 1, started = false
   const basis = () => { X.set(1, 0, 0).applyQuaternion(camera.quaternion); Y.set(0, 1, 0).applyQuaternion(camera.quaternion); Z.set(0, 0, -1).applyQuaternion(camera.quaternion) }
   const goal = (g, out) => { const p = g.place, h = Math.tan(camera.fov * Math.PI / 360) * p.deep, w = h * camera.aspect; return out.copy(camera.position).addScaledVector(Z, p.deep).addScaledVector(X, p.x * w).addScaledVector(Y, p.y * h) }
@@ -188,7 +188,7 @@ export function createGlow({THREE, water, camera, quality, seed, lampWay}) {
       own += ((max(m.release, ss(.5, .85, m.level) * .8) * (1 - .8 * max(m.gather, m.hush * (m.release > .05 ? 0 : 1)))) - own) * (1 - Math.exp(-dt * (own < m.release ? 5 : .8)))
       const burst = clamp(water.burst ?? own * mix(.35, 1, frame.life)); past[tick++ % past.length] = burst
       const rest = !!stage && stage.crowd < .2 && frame.t > 3 && m.release < .5, cast = clamp(water.cast?.growth ?? 1)
-      const one = cast > .12 || !!water.turn?.flower // the director casts the picture, and a flower also has turns of its own (garden-turn.js). One at most, near the lens: it frames the picture and everything else stands behind it
+      const one = water.turn?.kind === "flower" || cast > .12 && water.turn?.kind !== "guest" // the director casts the picture, and a flower also has turns of its own (garden-turn.js). One at most, near the lens: it frames the picture and everything else stands behind it
       basis()
       for (const g of slots) {
         const near = g.index === 0 || g.index === 3, wanted = g.index === 0 && one
