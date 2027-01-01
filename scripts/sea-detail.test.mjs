@@ -6,7 +6,7 @@ import {clothVisibility} from "../public/sea/figure-cloth.js"
 
 const hooks = registerHooks({resolve: (name, context, next) => next(name === "/vendor/three-160.module.js" ? "three" : name, context)})
 const {toyGrid} = await import("../public/sea/portal-toys.js")
-const {detailScale, forms, level, look} = await import("../public/sea/life-sight.js")
+const {aside, detailScale, forms, level, look} = await import("../public/sea/life-sight.js")
 hooks.deregister()
 
 test("the portal grid submits each triangle around its closed rim once", () => {
@@ -83,4 +83,13 @@ test("animal uploads after allocation contain only the drawn rows", () => {
   assert.ok(attrs.every(a=>a.updateRanges.length===1&&a.updateRanges[0].count===8))
   assert.deepEqual(Array.from(attrs[0].array.slice(0,8)),[1,0,-20,1,2,0,-20,1])
   all.dispose()
+})
+
+test("whoever stands where the lens flies steps aside in time and in no leap, and who only turns round may look close", async () => {
+  const camera = new THREE.PerspectiveCamera(50, .46, .1, 100), ctx = {camera, renderer: {domElement: {height: 860}}, water: {uniforms: {uTime: {value: 100}}}}, p = new THREE.Vector3(), R = 1.5, run = (speed, x0) => { let least = 99, leap = 0, was = null
+    for (let n = 0; n < 360; n++) { ctx.water.uniforms.uTime.value += 1 / 60; camera.position.set(0, 0, 20 - speed * n / 60); camera.updateMatrixWorld(); look(ctx, camera); aside(p.set(x0, 0, 0), R); if (n > 30) { least = Math.min(least, p.distanceTo(camera.position)); if (was) leap = Math.max(leap, was.distanceTo(p)) } (was ??= new THREE.Vector3()).copy(p) }
+    return {least, leap} }
+  for (const x of [0, .4, -1]) { const {least, leap} = run(7.5, x); assert.ok(least > R + .9, `${least} m from ${x}`); assert.ok(leap < .12, `${leap} m in one picture`) }
+  const {least} = run(0, 0); assert.ok(least > 19)
+  camera.position.set(0, 0, 2); ctx.water.uniforms.uTime.value += 9; look(ctx, camera); for (let n = 0; n < 60; n++) { ctx.water.uniforms.uTime.value += 1 / 60; camera.rotation.y += .05; look(ctx, camera) } assert.equal(aside(p.set(.2, 0, 0), R).x, .2)
 })
