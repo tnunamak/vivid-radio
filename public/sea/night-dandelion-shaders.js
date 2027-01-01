@@ -8,9 +8,9 @@ float h2(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h2(i),h2(i+vec2(1.,0.)),f.x),mix(h2(i+vec2(0.,1.)),h2(i+vec2(1.,1.)),f.x),f.y);}
 vec3 air(vec3 d){
  float c=max(dot(d,uSun),0.),e=d.y;
- vec3 k=mix(vec3(.43,.235,.062),vec3(.105,.118,.050),smoothstep(-.03,.56,e));
- k+=vec3(.42,.255,.085)*pow(c,16.)*.62*uGlow+vec3(.95,.66,.30)*pow(c,150.)*.42*uGlow;
- return mix(k,vec3(.020,.025,.0085),smoothstep(.015,-.235,e)*(1.-.45*uRise));
+ vec3 k=mix(vec3(.300,.190,.070),mix(vec3(.036,.074,.070),vec3(.058,.135,.140),uRise),smoothstep(-.02,mix(.56,.48,uRise),e));
+ k+=vec3(.40,.255,.10)*pow(c,12.)*.34*uGlow+vec3(.95,.66,.32)*pow(c,150.)*.16*uGlow;
+ return mix(k,vec3(.016,.024,.010),smoothstep(.015,-.235,e)*(1.-.25*uRise));
 }
 float haze(float d){float x=d*.0031;return 1.-exp(-x*x);}
 float ahead(vec3 d){return pow(max(dot(d,uSun),0.),9.);}
@@ -24,24 +24,24 @@ void main(){
  vec3 d=normalize(uF+uR*v.x*uTan.x+uU*v.y*uTan.y); float c=max(dot(d,uSun),0.);
  vec3 k=air(d);
  // thin high veils, lit from below
- float veil=noise(vec2(d.x*3.+uT*.008,d.y*17.)+uSeed)*.6+noise(vec2(d.x*7.-uT*.01,d.y*41.)+uSeed)*.4;
- k+=vec3(.20,.125,.045)*smoothstep(.45,.95,veil)*smoothstep(.02,.16,d.y)*(.35+.9*pow(c,10.));
+ float veil=noise(vec2(d.x*2.+uT*.010+d.y*3.,d.y*8.)+uSeed)*.65+noise(vec2(d.x*5.-uT*.012+d.y*6.,d.y*19.)+uSeed)*.35;
+ k+=vec3(.15,.105,.055)*smoothstep(.30,1.,veil)*smoothstep(.04,.30,d.y)*(.25+.5*pow(c,10.));
  if(d.y<.03&&uRise>.01){
   float y=max(-d.y,.0015),t=(uCam.y+6.)/y; vec2 p=(uCam.xz+d.xz*t+uDrift)*.0052;
-  float far=1.-exp(-t*.00115);
+  float far=1.-exp(-t*t*.00000052);
   float n=noise(p+uSeed),m=noise(p*2.3+n*1.7),s=noise(p*5.1+m*1.2-uT*.02);
   float river=smoothstep(.16,.02,abs(n*.62+m*.38-.5)+(s-.5)*.07);
   float bank=smoothstep(.34,.0,abs(n*.62+m*.38-.5));
-  vec3 land=mix(vec3(.016,.026,.008),vec3(.050,.056,.016),s*.8);
-  vec3 mist=mix(vec3(.20,.125,.042),vec3(.60,.38,.14),pow(c,5.));
-  vec3 g=land+mist*(river*.72+bank*.16);
+  vec3 land=mix(vec3(.010,.024,.011),vec3(.030,.056,.022),s*.8);
+  vec3 mist=mix(vec3(.17,.145,.085),vec3(.66,.49,.26),pow(c,6.));
+  vec3 g=land+mist*(river*.72+bank*.07);
   g=mix(g,air(vec3(d.x,.01,d.z)),far);
   k=mix(k,g,uRise*smoothstep(.0,-.02,d.y)*(1.-.35*smoothstep(-.12,-.34,d.y)));
  }
  // the sun: a soft hot disc with a wide breath of light
  float a=acos(min(dot(d,uSun),1.)); vec3 right=normalize(vec3(-uSun.z,0.,uSun.x)); vec2 q=vec2(dot(d,right),dot(d,cross(uSun,right))*-1.);
  float th=atan(q.y,q.x),ray=.5+.5*sin(th*9.+uT*.05+sin(th*4.-uT*.07)*1.6);
- k+=vec3(3.1,2.35,1.25)*smoothstep(.027,.019,a)*uGlow+vec3(1.,.66,.28)*(exp(-a*26.)*.85+exp(-a*8.)*.17*ray)*uGlow;
+ k+=vec3(5.2,4.1,2.3)*smoothstep(.033,.012,a)*uGlow+vec3(1.,.66,.28)*(exp(-a*30.)*.62+exp(-a*9.)*.15*ray)*uGlow;
  gl_FragColor=vec4(k,1.);
 }`
 
@@ -70,15 +70,15 @@ void main(){
  vec3 edge=vec3(1.15,.74,.25)*smoothstep(.55,1.,e)*(.10+.95*f);
  vec3 c=body+edge*smoothstep(.05,.6,vS);
  // dew: round drops that hold the sun
- float cell=vS*vH*.62,id=floor(cell),r=h1(id+vK.x*71.); float side=r>.5?1.:-1.;
- vec2 q=vec2((fract(cell)-.5)/.62,vX-side*w*.72); float R=.10+.10*r; float drop=smoothstep(R,R*.35,length(q))*step(.42,h1(id*3.+vK.x*13.))*vK.w;
+ float cell=vS*vH*.27,id=floor(cell),r=h1(id+vK.x*71.); float side=r>.5?1.:-1.;
+ vec2 q=vec2((fract(cell)-.5)/.27,vX-side*w*.72); float R=.13+.16*r; float drop=smoothstep(R,R*.35,length(q))*step(.42,h1(id*3.+vK.x*13.))*vK.w;
  c+=vec3(2.6,2.1,1.2)*drop*(.12+f)*(.75+.25*sin(uT*1.3+id));
  vec3 near=vec3(.0105,.0125,.0045)+vec3(.26,.15,.04)*smoothstep(.5,1.,e)*(.05+.5*f)+vec3(.030,.030,.007)*f*vS;
  c=mix(c,near,vK.z);
  vec3 far=air(normalize(vec3(look.x,max(look.y,-.02),look.z)));
  c=mix(c,far,haze(d)*(1.-vK.z)*(vK.y>1.5?.0:1.));
  c=mix(air(look),c,smoothstep(-2.,mix(17.,4.,vK.z),vP.y));
- a*=mix(1.,smoothstep(0.,26.,d),1.-vK.z);
+ a*=mix(1.,smoothstep(0.,26.,d),1.-vK.z)*(1.-smoothstep(.55,.95,uRise));
  gl_FragColor=vec4(c*a,a);
 }`
 
@@ -87,7 +87,7 @@ export const stemAt = `vec3 stemAt(float s){return vec3(uFoot.x+(uHead.x-uFoot.x
 export const STEM_VERT = COMMON + `uniform vec3 uHead,uFoot;` + stemAt + `
 varying float vS,vX,vW; varying vec3 vP;
 void main(){float s=position.y; vec3 p=stemAt(s),q=stemAt(s+.01),look=normalize(p-uCam),side=normalize(cross(normalize(q-p),look));
- vW=mix(.92,.46,s); vX=position.x*(vW+.55); vS=s; p+=side*vX; vP=p; gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`
+ vW=mix(.80,.40,s); vX=position.x*(vW+.55); vS=s; p+=side*vX; vP=p; gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`
 export const STEM_FRAG = COMMON + `
 varying float vS,vX,vW; varying vec3 vP;
 void main(){vec3 look=vP-uCam; float d=length(look); look/=d; float px=d*.00115,f=ahead(look),x=abs(vX),e=min(x/vW,1.);
@@ -96,7 +96,7 @@ void main(){vec3 look=vP-uCam; float d=length(look); look/=d; float px=d*.00115,
  hair*=1.-body;
  vec3 c=mix(vec3(.16,.045,.018),vec3(.085,.105,.018),smoothstep(.05,.55,vS)); c*=.45+.9*(1.-e*e); c+=vec3(.25,.19,.035)*f*(1.-e)*smoothstep(.2,1.,vS);
  c+=vec3(1.5,.98,.36)*smoothstep(.45,1.,e)*(.15+.85*f)*smoothstep(0.,.5,vS);
- float a=max(body,hair*.8); c=mix(vec3(1.5,1.1,.55)*(.25+f),c,body/max(a,.001)*step(.001,body));
+ float a=max(body,hair*.5); c=mix(vec3(1.5,1.1,.55)*(.25+f),c,body/max(a,.001)*step(.001,body));
  c=mix(c,air(vec3(look.x,max(look.y,0.),look.z)),haze(d)); c=mix(air(look),c,smoothstep(0.,26.,vP.y)*.92+.08*uRise);
  a*=mix(smoothstep(0.,16.,vP.y),1.,.15); gl_FragColor=vec4(c*a,a);}`
 export const CARD_VERT = COMMON + `
@@ -107,7 +107,7 @@ varying vec2 q; varying vec3 vP;
 void main(){vec3 look=vP-uCam; float d=length(look),px=d*.0011; look/=d; float f=ahead(look);
  // the light inside the clock: a glow about the sun and a bright skin
  float r=length(q)/11.2; float skin=exp(-pow((r-.93)/.075,2.)),full=smoothstep(1.02,.86,r);
- vec3 glow=(vec3(.60,.47,.25)*full*(.16+.5*exp(-r*r*4.))+vec3(1.,.82,.50)*skin*.34)*(1.-uGone)*uGlow*(.85+.3*uLow); float veil=full*.20*(1.-uGone);
+ vec3 glow=(vec3(.62,.44,.22)*full*(.05+.85*exp(-r*r*12.))+vec3(1.,.80,.48)*skin*.16)*(1.-uGone)*uGlow*(.85+.3*uLow); float veil=full*mix(.80,.25,exp(-r*r*14.))*(1.-uGone);
  // the cushion, with its pits, and the small leaves folded back under it
  vec2 p=q+vec2(0.,.15); float dome=length(p*vec2(1.,1.15))-1.42; float a=smoothstep(px,-px,dome);
  vec2 g=p*3.4; g.x+=mod(floor(g.y),2.)*.5; float pit=smoothstep(.34,.18,length(fract(g)-.5));
@@ -125,11 +125,11 @@ void main(){vec3 look=vP-uCam; float d=length(look); look/=d; float open=1.+uGon
  float ball=smoothstep(1.+soft,1.-soft,r)*(.30+.70*pow(min(r,1.),5.))*spoke*(1.-uGone*.95);
  float st=smoothstep(.085,.03,abs(q.x-.10*sin(q.y*.6)))*step(q.y,-.0)*.8+smoothstep(.17,.10,length(q))*.8;
  vec3 far=air(vec3(look.x,max(look.y,0.),look.z)); vec3 c=mix(vec3(1.05,.86,.55)*(.55+.7*f),far,haze(d)*.72),s=mix(vec3(.10,.085,.02),far,.35+.6*haze(d));
- float a=ball*.62; float sa=st*(1.-a)*smoothstep(0.,18.,vP.y); gl_FragColor=vec4(c*a+s*sa,a+sa);}`
+ float gone=1.-smoothstep(.3,.8,uRise),a=ball*.62*gone; float sa=st*(1.-a)*smoothstep(0.,18.,vP.y)*gone; gl_FragColor=vec4(c*a+s*sa,a+sa);}`
 
 // One seed: a parasol of fine rays, its stalk, the seed, and (once it flies) a basket with somebody in it and a lantern
 export const SEED_VERT = COMMON + `
-attribute float aPart; attribute vec4 iA,iB,iC; varying float vPart,vSoft,vD,vBasket,vId,vL; varying vec2 q; varying vec3 vP,vN;
+attribute float aPart; attribute vec4 iA,iB,iC; varying float vPart,vSoft,vD,vBasket,vId,vL,vLit; varying vec2 q; varying vec3 vP,vN;
 void main(){
  vec3 ax=iB.xyz,p; float R=iA.w,L=iB.w; vec3 look=normalize(iA.xyz-uCam);
  if(aPart<.5){
@@ -141,7 +141,7 @@ void main(){
   if(aPart<1.5){q=vec2(position.x*.36,position.y); p=iA.xyz+side*q.x-ax*L*q.y;}
   else{float w=.16*sin(uT*1.1+iC.w*19.)*iC.y; vec2 o=vec2(position.x*2.1,-position.y*3.9+.25); q=o; o=vec2(o.x*cos(w)-o.y*sin(w),o.x*sin(w)+o.y*cos(w)); p=iA.xyz-ax*L+(side*o.x+ax*o.y)*iC.y*1.02;}
  }
- vPart=aPart; vD=length(p-uCam); vL=L; vBasket=iC.y; vId=iC.w; vSoft=.30*max(0.,1.-vD/uFocus)+.04*max(0.,min(vD/uFocus-1.,2.)); vSoft/=aPart<.5?R:1.; vP=p;
+ float facing=dot(ax,-look); vLit=mix(.16,.62,smoothstep(-.9,.15,facing))*(1.+1.9*smoothstep(.55,.0,abs(facing))); vPart=aPart; vD=length(p-uCam); vL=L; vBasket=iC.y; vId=iC.w; vSoft=.30*max(0.,1.-vD/uFocus)+.04*max(0.,min(vD/uFocus-1.,2.)); vSoft/=aPart<.5?R:1.; vP=p;
  gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); if(aPart>1.5&&iC.y<.01) gl_Position=vec4(2.,2.,2.,1.);
 }`
 const PEOPLE = `
@@ -152,10 +152,11 @@ float hat(vec2 p,float kind){ // stands on the crown of a head at 0
  if(kind>.33) d=min(length(p*vec2(1.,5.))-.42,cap(p,vec2(0.,.02),vec2(-.16,.60),.24,.03)); // a pointed one
  if(kind>.66) d=min(cap(p,vec2(-.14,0.),vec2(-.22,.52),.07,.10),cap(p,vec2(.12,0.),vec2(.26,.50),.07,.10)); // or long ears
  return d;}
-vec3 lit(vec3 c,float d,float f,float px){return c+vec3(1.55,1.0,.40)*smoothstep(-.085-px,0.,d)*(.10+.75*f);}
+uniform vec3 uR,uU;
+vec3 lit(vec3 c,float d,float f,float px,vec3 look,vec2 n){vec2 s=vec2(dot(uSun-look,uR),dot(uSun-look,uU)); float k=dot(n,s)/max(length(n)*length(s),1e-5); return c*(1.+.5*k)+vec3(1.9,1.25,.52)*smoothstep(-.11-px*.5,0.,d)*smoothstep(-.1,.9,k)*(.12+.8*f);}
 `
 export const SEED_FRAG = COMMON + PEOPLE + `
-varying float vPart,vSoft,vD,vBasket,vId,vL; varying vec2 q; varying vec3 vP,vN;
+varying float vPart,vSoft,vD,vBasket,vId,vL,vLit; varying vec2 q; varying vec3 vP,vN;
 float rays(vec2 p,float N,float salt,float soft,out float len){
  float r=length(p),t=atan(p.y,p.x),step_=6.28318/N,k=floor(t/step_+.5),g=h1(mod(k+N,N)+salt*31.),a=(k+(g-.5)*.62)*step_;
  vec2 e=vec2(-sin(a),cos(a)); float v=dot(p,e),px=length(vec2(dot(dFdx(p),e),dot(dFdy(p),e)))*.62; float s2=px*px+soft*soft,w=mix(.0125,.0052,r);
@@ -166,15 +167,15 @@ float rays(vec2 p,float N,float salt,float soft,out float len){
  len=.84+.16*h1(g*77.+salt); return line*smoothstep(len+.01+soft,len-.10-soft,r);
 }
 void main(){
- vec3 look=normalize(vP-uCam); float f=ahead(look),tight=pow(max(dot(look,uSun),0.),60.),px=vD*.0011; vec3 c; float a;
- vec3 silver=vec3(.86,.80,.66);
+ vec3 look=normalize(vP-uCam); float f=ahead(look),tight=pow(max(dot(look,uSun),0.),700.),px=vD*.0011; vec3 c; float a;
+ vec3 silver=mix(vec3(.70,.72,.68),vec3(.86,.80,.66),vBasket);
  if(vPart<.5){
-  float r=length(q); if(r>1.02) discard; float l1,l2; float n=rays(q,38.,vId,vSoft,l1)+.72*rays(q,27.,vId+.37,vSoft,l2);
+  float r=length(q); if(r>1.02) discard; float l1,l2; float n=rays(q,34.,vId,vSoft,l1)+.8*rays(q,21.,vId+.37,vSoft,l2);
   float graze=1.-abs(dot(look,normalize(vN)));
-  a=min(n,1.)*.92; float film=.055*smoothstep(1.,.55,r)+.10*exp(-pow((r-.86)/.09,2.)); a=a+film*(1.-a);
+  a=min(n,1.)*mix(.72,.92,vBasket); float film=(.012+.02*vBasket)*smoothstep(1.,.55,r)+(.03+.04*vBasket)*exp(-pow((r-.86)/.09,2.)); a=a+film*(1.-a);
   a+=(1.-a)*smoothstep(.085+vSoft,.02,r)*.9;
-  c=silver*(.44+.30*f+.95*tight*uGlow+.42*graze*f)+vec3(.35,.20,.06)*(1.-f)*.3;
-  c+=vec3(.9,.66,.32)*smoothstep(.6,1.,r)*(.10+.55*f);
+  c=silver*(.40+.55*f+.8*tight*uGlow+.9*graze*f)+vec3(.30,.19,.07)*(1.-f)*.3;
+  c+=vec3(.9,.70,.40)*smoothstep(.6,1.,r)*(.08+.40*f); c*=mix(1.,vLit,1.-vBasket);
  }else if(vPart<1.5){
   float s=q.y*vL,x=abs(q.x),W=sqrt(.032*.032+px*px*.5+vSoft*vSoft*.12); float line=.032/W*exp(-x*x/(W*W))*.95;
   float u=(s-(vL-1.35))/1.35,sw=.155*pow(max(sin(clamp(u,0.,1.)*3.14159),0.),.75)*(1.1-.35*u); float sp=.0; if(u>0.&&u<.42) sp=.05*abs(sin(u*60.));
@@ -188,13 +189,13 @@ void main(){
   float bob=.04*sin(uT*1.7+vId*30.),turn=h1(vId*91.)>.5?1.:-1.; vec2 m=vec2(p.x*turn,p.y-bob);
   float who=cap(m,vec2(0.,-2.3),vec2(.02,-1.62),.40,.25); who=min(who,length(m-vec2(.05,-1.22))-.25); who=min(who,hat(m-vec2(.04,-1.05),h1(vId*53.)));
   who=min(who,cap(m,vec2(.20,-1.66),vec2(.44,-1.18),.09,.07));
-  float k=smoothstep(e,-e,who); c=mix(c,lit(vec3(.040,.020,.012),who,f,e),k); a=max(a,k);
+  float k=smoothstep(e,-e,who); c=mix(c,lit(vec3(.040,.020,.012),who,f,e,look,p-vec2(0.,clamp(p.y-.1,-2.3,-1.2))),k); a=max(a,k);
   float sc=cap(m+vec2(0.,.05*sin(m.x*7.+uT*4.)*smoothstep(0.,-.6,m.x)),vec2(.12,-1.50),vec2(-.88,-1.38),.085,.05); k=smoothstep(e,-e,sc); c=mix(c,mix(vec3(.55,.13,.035),vec3(.62,.46,.20),step(.5,h1(vId*17.)))*(.45+.8*f),k); a=max(a,k);
   // the basket, woven
   float y=p.y+2.55,half_=.80-.30*smoothstep(.45,-.62,y); float b=max(abs(p.x)-half_,abs(y+.06)-.50); b=max(b,length(vec2(p.x,(y-.5)*.92))-1.12);
   k=smoothstep(e,-e,b); float weave=sin(p.x*17.+(mod(floor(y*9.),2.)*3.14159))*.5+.5,row=abs(fract(y*9.)-.5)*2.; float fine=smoothstep(.06,.02,e);
   vec3 wick=mix(vec3(.085,.043,.014),mix(vec3(.030,.014,.005),vec3(.19,.10,.030),weave*(1.-row*row*.8)),fine); wick+=vec3(.55,.24,.05)*exp(-length(p-vec2(1.02,-2.55))*2.6);
-  c=mix(c,lit(wick,b,f*.8,e),k); a=max(a,k);
+  c=mix(c,lit(wick,b,f*.8,e,look,vec2(p.x,y*1.5)),k); a=max(a,k);
   float rim=cap(p,vec2(-.84,-2.06),vec2(.84,-2.06),.07,.07); k=smoothstep(e,-e,rim); c=mix(c,vec3(.24,.13,.04)+vec3(.9,.55,.2)*smoothstep(-.03,.07,p.y+2.06)*(.15+.6*f),k); a=max(a,k);
   // its lantern
   vec2 l=p-vec2(1.02+.03*sin(uT*2.+vId*9.),-2.52); float pole=cap(p,vec2(.80,-2.05),vec2(1.02,-2.2),.025,.025); k=smoothstep(e,-e,pole); c=mix(c,vec3(.05,.025,.01),k); a=max(a,k);
@@ -208,20 +209,20 @@ void main(){
 // The one who waits (sits), flies (hangs by one hand) and arrives (stands). uJ: head, shoulder, hip, knee, foot, knee, foot, hand, other hand, bag
 export const WHO_FRAG = COMMON + PEOPLE + `
 uniform vec2 uJ[10]; varying vec2 q; varying vec3 vP;
-void main(){vec3 look=vP-uCam; float d=length(look),e=d*.0011; look/=d; float f=ahead(look); vec3 c=vec3(0.); float a=0.,k;
- float bag=box(q-uJ[9],vec2(.27,.19),.07); bag=min(bag,abs(length((q-uJ[9]-vec2(0.,.26))*vec2(1.,1.2))-.14)-.03); k=smoothstep(e,-e,bag); c=mix(c,lit(vec3(.13,.050,.018),bag,f,e),k); a=max(a,k);
+void main(){vec3 look=vP-uCam; float d=length(look),e=d*.0011; look/=d; float f=ahead(look); vec3 c=vec3(0.); float a=0.,k; vec2 b0=uJ[1]-uJ[2],mid=q-uJ[2]-b0*clamp(dot(q-uJ[2],b0)/dot(b0,b0),0.,1.);
+ float bag=box(q-uJ[9],vec2(.27,.19),.07); bag=min(bag,abs(length((q-uJ[9]-vec2(0.,.26))*vec2(1.,1.2))-.14)-.03); k=smoothstep(e,-e,bag); c=mix(c,lit(vec3(.13,.050,.018),bag,f,e,look,q-uJ[9]),k); a=max(a,k);
  float legs=min(min(cap(q,uJ[2],uJ[3],.17,.13),cap(q,uJ[3],uJ[4],.13,.10)),min(cap(q,uJ[2],uJ[5],.17,.13),cap(q,uJ[5],uJ[6],.13,.10)));
- legs=min(legs,min(cap(q,uJ[4],uJ[4]+vec2(.20,-.02),.11,.08),cap(q,uJ[6],uJ[6]+vec2(.20,-.02),.11,.08))); k=smoothstep(e,-e,legs); c=mix(c,lit(vec3(.022,.015,.010),legs,f,e),k); a=max(a,k);
+ legs=min(legs,min(cap(q,uJ[4],uJ[4]+vec2(.20,-.02),.11,.08),cap(q,uJ[6],uJ[6]+vec2(.20,-.02),.11,.08))); k=smoothstep(e,-e,legs); c=mix(c,lit(vec3(.022,.015,.010),legs,f,e,look,mid),k); a=max(a,k);
  float sc=cap(q+vec2(0.,.06*sin(q.x*6.+uT*4.)),uJ[1]+vec2(0.,.16),uJ[1]+vec2(-.75-.5*uGust,.10+.18*uGust),.10,.05); k=smoothstep(e,-e,sc); c=mix(c,vec3(.80,.16,.035)*(.5+.8*f),k); a=max(a,k);
  float body=cap(q,uJ[1],uJ[2]-vec2(0.,.06),.24,.38); body=min(body,min(cap(q,uJ[1],uJ[7],.11,.08),cap(q,uJ[1],uJ[8],.11,.08))); body=min(body,length(q-uJ[0])-.29);
- k=smoothstep(e,-e,body); c=mix(c,lit(vec3(.045,.024,.013),body,f,e),k); a=max(a,k);
- float h=hat((q-uJ[0]-vec2(0.,.20))*.86,0.); k=smoothstep(e,-e,h); c=mix(c,lit(vec3(.10,.055,.018),h,f,e),k); a=max(a,k);
+ k=smoothstep(e,-e,body); c=mix(c,lit(vec3(.045,.024,.013),body,f,e,look,mid),k); a=max(a,k);
+ float h=hat((q-uJ[0]-vec2(0.,.20))*.86,0.); k=smoothstep(e,-e,h); c=mix(c,lit(vec3(.10,.055,.018),h,f,e,look,mid),k); a=max(a,k);
  c=mix(c,air(look),haze(d)*.6); gl_FragColor=vec4(c*a,a);}`
 export const BEETLE_FRAG = COMMON + PEOPLE + `
 varying vec2 q; varying vec3 vP;
 void main(){vec3 look=vP-uCam; float d=length(look),e=d*.0011; look/=d; float f=ahead(look),a=0.,k; vec3 c=vec3(0.);
  float beat=sin(uT*46.); vec2 w=q-vec2(-.10,.35); float wing=length(vec2(dot(w,vec2(.80,.6))-.55,dot(w,vec2(-.6,.80))*(2.6+.5*beat)))-.72; k=smoothstep(e+.05,-e-.05,wing)*.34; c=mix(c,vec3(.95,.75,.42)*(.4+f),k); a=max(a,k);
- float body=max(length(q*vec2(1.,1.35)+vec2(0.,.12))-.62,-(q.y+.34)); k=smoothstep(e,-e,body); vec3 red=mix(vec3(.50,.045,.012),vec3(1.1,.20,.035),smoothstep(-.3,.1,body)*f+.3*smoothstep(0.,.4,q.y));
+ float body=max(length(q*vec2(1.,1.35)+vec2(0.,.12))-.62,-(q.y+.34)); k=smoothstep(e,-e,body); vec3 red=mix(vec3(.26,.022,.008),vec3(.75,.12,.022),smoothstep(-.3,.1,body)*f+.3*smoothstep(0.,.4,q.y));
  float s=min(min(length(q-vec2(-.25,.05)),length(q-vec2(.12,.14))),length(q-vec2(-.02,-.17)))-.095; red=mix(red,vec3(.014,.008,.005),smoothstep(e,-e,s)); c=mix(c,red,k); a=max(a,k);
  float head=length(q-vec2(.60,-.14))-.19; head=min(head,min(cap(q,vec2(.68,-.02),vec2(.92,.20),.02,.03),cap(q,vec2(.72,-.06),vec2(1.0,.08),.02,.03))); head=min(head,min(cap(q,vec2(-.2,-.34),vec2(-.34,-.60),.035,.02),cap(q,vec2(.2,-.34),vec2(.16,-.60),.035,.02))); k=smoothstep(e,-e,head); c=mix(c,vec3(.018,.010,.006)+vec3(.9,.5,.2)*smoothstep(-.06,0.,head)*f*.6,k); a=max(a,k);
  c=mix(c,air(look),haze(d)); gl_FragColor=vec4(c*a,a);}`
