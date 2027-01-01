@@ -56,7 +56,7 @@ test("the three worlds share one rarity: same gate, rest between any two, longes
 test("every cloth is named for the journal, and no thread is finer than the picture can hold", () => {
   for (const w of WEAVES) { assert.match(w.name, /^woven-[a-z0-9-]+$/); assert.equal(w.shade.length, 3); assert.ok(w.thick > .8 && w.thick < .96 && w.gold >= 0 && w.gold <= 1 && w.deep > 0) }
   assert.equal(new Set(WEAVES.map(w => w.name)).size, WEAVES.length)
-  const wide = wovenGLSL.match(/clamp\(uWovenKind\.x\*\(1\.\+\.10\*uWovenBeat-(\.\d+)\*uWovenLoud\),(\.\d+),\.96\)/), dots = wovenGLSL.match(/log2\(one\*mix\((\d+)\.,(\d+)\.,step\(\.5,mine\)\)\)/), fine = wovenGLSL.match(/soon=1\.-smoothstep\(\.05,(\.\d+),o-k\)/)
+  const wide = wovenGLSL.match(/clamp\(uWovenKind\.x\*\(1\.\+\.\d+\*uWovenBeat-(\.\d+)\*uWovenLoud\),(\.\d+),\.96\)/), dots = wovenGLSL.match(/log2\(one\*mix\((\d+)\.,(\d+)\.,step\(\.5,mine\)\)\)/), fine = wovenGLSL.match(/soon=1\.-smoothstep\(\.05,(\.\d+),o-k\)/)
   assert.ok(wide && dots && fine, "the lines that set how wide a thread stands")
   // The narrowest thread there is: full loudness, in a patch that has just taken the smaller threads.
   const least = base => Math.min(...WEAVES.map(w => Math.max(+wide[2], w.thick * (1 - +wide[1])))) * base * 2 ** -fine[1]
