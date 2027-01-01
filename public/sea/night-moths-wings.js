@@ -1,10 +1,10 @@
 // The painted wings of the moth tower: four kinds (crimson, saffron, violet, moon green) in one picture, and their outlines in another.
 // A wing lies in its square with the body at the left edge: a runs from the body to the tip (0..1), b from the tail (-1) to the head (1).
 const KINDS = [
-  {fore: [[0, .34], [.30, .62], [.72, .98], [.97, .90], [.99, .74], [.86, .52], [.80, .22], [.78, -.02], [.45, .02], [0, .02]], hind: [[0, .16], [.50, .12], [.80, -.02], [.86, -.34], [.70, -.68], [.44, -.80], [.20, -.66], [0, -.28]],
-    hue: ["#3a0512", "#c20a2a", "#ff2b3c", "#ffb27a", "#7a0620", "#ff6a3a", "#2a0410"], eye: [.50, -.34, .12]},
+  {fore: [[0, .27], [.22, .46], [.54, .80], [.82, .99], [.99, .95], [.97, .80], [.83, .58], [.78, .36], [.84, .12], [.58, .07], [0, .02]], hind: [[0, .12], [.52, .06], [.78, -.06], [.82, -.22], [.74, -.34], [.76, -.48], [.64, -.56], [.60, -.72], [.44, -.72], [.34, -.84], [.22, -.66], [.08, -.48], [0, -.24]],
+    hue: ["#3a0512", "#c20a2a", "#ff2b3c", "#ffb27a", "#7a0620", "#ff6a3a", "#2a0410"], eye: [.44, -.30, .078]},
   {fore: [[0, .32], [.26, .58], [.62, .84], [.93, .86], [.98, .66], [.95, .36], [.84, .06], [.50, -.02], [0, .0]], hind: [[0, .14], [.52, .10], [.86, -.06], [.90, -.36], [.72, -.66], [.42, -.74], [.16, -.60], [0, -.26]],
-    hue: ["#4a1402", "#e06a04", "#ffb21c", "#fff0a8", "#a83204", "#ffd650", "#3a0d04"], eye: [.56, .34, .085]},
+    hue: ["#4a1402", "#e06a04", "#ffb21c", "#fff0a8", "#a83204", "#ffd650", "#3a0d04"], eye: [.58, .40, .060]},
   {fore: [[0, .30], [.34, .56], [.74, .80], [1, .98], [.94, .66], [.80, .34], [.66, .04], [.40, -.02], [0, .0]], hind: [[0, .14], [.44, .08], [.74, -.10], [.78, -.44], [.60, -.72], [.50, -.94], [.36, -.70], [.14, -.56], [0, -.24]],
     hue: ["#150532", "#4a1690", "#8a3ad0", "#ffc2f0", "#2e0a60", "#d860c8", "#12042c"], eye: null},
   {fore: [[0, .34], [.28, .66], [.66, .92], [.94, .84], [.96, .70], [.80, .44], [.74, .14], [.66, .0], [.36, .02], [0, .02]], hind: [[0, .16], [.44, .10], [.70, -.06], [.70, -.32], [.52, -.52], [.44, -.72], [.56, -.97], [.42, -.98], [.28, -.74], [.20, -.50], [0, -.24]],
@@ -18,10 +18,11 @@ export function paintWings(THREE, random, size = 1024) {
     for (const c of [g, m]) { c.save(); c.beginPath(); c.rect(x0, y0, half, half); c.clip(); c.translate(x0, y0 + half / 2); c.scale(half * .97, -half / 2 * .97) }
     g.fillStyle = hem; g.fillRect(-.1, -1.1, 1.3, 2.2); m.fillStyle = "#fff"
     for (const part of ["hind", "fore"]) { const line = kind[part], fore = part === "fore", up = fore ? 1 : -1; outline(m, line, 1); m.fill()
+      if (fore) { outline(g, line, 1.01); g.strokeStyle = "#08020c"; for (const [w, k] of [[.20, .22], [.12, .35], [.05, .7]]) { g.lineWidth = w; g.globalAlpha = k; g.stroke() } g.globalAlpha = 1 } // the back wing lies in the shade of the front one
       g.save(); outline(g, line, 1.03); g.fillStyle = hem; g.fill(); outline(g, line, 1); g.clip()
       for (const [k, fill] of [[.95, band], [.90, deep], [.85, main]]) { outline(g, line, k); g.fillStyle = fill; g.fill() }
       const glow = g.createRadialGradient(0, .06, .03, .05, .06, .92); glow.addColorStop(0, root); glow.addColorStop(.28, deep); glow.addColorStop(.62, main); glow.addColorStop(.86, warm); glow.addColorStop(1, main); outline(g, line, .80); g.fillStyle = glow; g.fill()
-      g.lineWidth = .030; outline(g, line, .62); g.strokeStyle = pale; g.globalAlpha = .5; g.stroke(); g.lineWidth = .05; outline(g, line, .55); g.strokeStyle = band; g.globalAlpha = .65; g.stroke(); g.globalAlpha = 1
+      g.lineWidth = fore ? .034 : .022; outline(g, line, .70); g.strokeStyle = pale; g.globalAlpha = fore ? .85 : .55; g.stroke(); g.lineWidth = .05; outline(g, line, .64); g.strokeStyle = band; g.globalAlpha = .65; g.stroke(); g.globalAlpha = 1
       // veins fan out of the root
       g.strokeStyle = root; g.lineWidth = .009; for (let v = 0; v < 9; v++) { const a = up * (.02 + v * .155) + (fore ? .0 : -.02); g.globalAlpha = .5; g.beginPath(); g.moveTo(0, .08); g.quadraticCurveTo(.4 * Math.cos(a), .08 + .5 * Math.sin(a), 1.2 * Math.cos(a * 1.12), .08 + 1.45 * Math.sin(a * 1.12)); g.stroke() }
       for (let n = 0; n < 1500; n++) { const a = random(), b = random() * 2 - 1, l = .012 + random() * .03; g.globalAlpha = .05 + random() * .13; g.strokeStyle = random() < .5 ? "#fff" : root; g.lineWidth = .004; g.beginPath(); g.moveTo(a, b); g.lineTo(a + l * .8, b + l * b); g.stroke() }
