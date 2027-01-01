@@ -35,7 +35,7 @@ test("without a great moment it never leaps, and when the song is moved it gets 
   assert.ok(ride().every(a => a.leap < .01)); const moved = ride({cues: [20], each(t, water) { if (Math.abs(t - 19.6) < .001) water.cues[0].t = 60 }}); assert.ok(moved.some(a => a.leap < -.2)); assert.ok(moved.every(a => a.leap < .05)); assert.ok(Math.abs(moved.at(-1).leap) < .01)
 })
 test("in the real room it is in the picture on the song's great moment", () => {
-  const it = open(4, {only: ["portal", "pulse"]}), {water, camera} = it, {portal} = water; let uni; it.sea.scene.traverse(o => { if (o.material?.uniforms?.uRun && o.material.uniforms.uWay) uni = o }); const {uAt, uWay} = uni.material.uniforms, got = []
+  const it = open(6, {only: ["portal", "pulse"]}), {water, camera} = it, {portal} = water; let uni; it.sea.scene.traverse(o => { if (o.material?.uniforms?.uRun && o.material.uniforms.uWay) uni = o }); const {uAt, uWay} = uni.material.uniforms, got = []
   for (let n = 0; n < 130 * 60; n++) { portal.mood = "play"; if (n > 30 && portal.state === "away" && !portal.lead && n % 60 === 0) portal.call(); it.step(); if (n % 6 === 0) it.sea.draw()
     const cue = water.cues.find(c => Math.abs(c.t - it.t) < 1 / 119); if (cue && portal.cam) { camera.updateMatrixWorld(); const p = uAt.value.clone().project(camera); got.push({t: it.t, seen: uni.visible && p.z < 1 && Math.abs(p.x) < 1 && Math.abs(p.y) < 1, y: uAt.value.y}) } }
   it.sea.dispose?.(); assert.ok(got.length >= 1, "no great moment inside the room"); assert.ok(got.filter(g => g.seen).length >= got.length * .5, JSON.stringify(got))
