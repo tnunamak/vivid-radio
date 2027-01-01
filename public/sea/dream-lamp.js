@@ -1,14 +1,17 @@
 // A chandelier as tall as a cathedral, hanging from a chain that hangs from nothing. Its flames are small animals.
-// At rest each one sleeps head down on its wick with its tail licking upward, and is a candle flame. When the song opens they let go one by one,
-// and what was a flame is a swimmer with fins and a burning tail. In the hush they come home. The brass, the wax and the glass never change.
+// At rest each one sleeps head down on its wick with its tail licking upward, and is a candle flame. When the song opens they crouch, and every kick
+// lets the next one leap: what was a flame is a swimmer with fins and a burning tail. All that swim go once round the chandelier and wait for the kick
+// to dart. The snare belongs to the glass. Before the song lets go they gather to a ring and hold still; on the very instant all that are left leap
+// too, and all together climb round it in one tall spiral. In the hush they come home, each to its own wick. The brass and the wax never change.
 import {pile, mix, clamp, ss, curve, unit, cross, LIGHT} from "./dream-kit.js"
-const {sin, cos, PI} = Math, TAU = PI * 2
+const {sin, cos, abs, min, max, round, PI} = Math, TAU = PI * 2
 // tiers: how many arms, their scale, the height of the hub
 const TIERS = [[12, 1, -7.2], [8, .66, .6], [6, .40, 6.6]], ARM = [[.7, 0], [2.0, -1.5], [4.6, -2.7], [7.6, -2.5], [10.1, -.9], [11.5, .7], [11.7, 2.0]], TOP = 5.15, OUT = 11.7
+const ROUND = .25, WAYS = 8, LATE = 4 // how far round for one tick of its own clock. The swing of the glass is kept for so many places from one side of the ring to the other, each so many steps later
 
-export function createLamp({THREE, water, quality, random}, share) {
+export function createLamp({THREE, water, quality, random, reduced}, share) {
   const object = new THREE.Group(), phone = quality.detail < 1, q = phone ? .6 : 1, seg = n => Math.max(3, Math.round(n * q)), COUNT = TIERS.reduce((a, t) => a + t[0], 0)
-  const home = Array.from({length: COUNT}, () => new THREE.Vector4()), own = {uTick: {value: 0}, uSwing: {value: 0}, uHome: {value: home}, uLit: {value: 1}}, uniforms = {...water.uniforms, ...share, ...own} // home: x how far gone, y its own clock, z tier scale
+  const home = Array.from({length: COUNT}, () => new THREE.Vector4()), own = {uTick: {value: 0}, uSwing: {value: 0}, uHome: {value: home}, uLit: {value: 1}, uBand: {value: new THREE.Vector4()}, uChime: {value: new Float32Array(WAYS)}}, uniforms = {...water.uniforms, ...share, ...own} // home: x how far gone, y its own clock, which only runs while it swims, z its fins (1 raised, -1 down), w its height in the spiral. uBand: how much they are one ring, one spiral, and how the sleepers crouch (-1) or stretch (1)
   const add = (g, m) => { const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; object.add(mesh); return mesh }
   const arms = []; TIERS.forEach(([n, s, y], t) => { for (let i = 0; i < n; i++) arms.push([(i + (t & 1) * .5) / n * TAU, s, y, arms.length]) })
 
@@ -38,7 +41,7 @@ void main(){ vec3 V=normalize(cameraPosition-p),N=normalize(n),M=normalize(m); i
   const scroll = (u0, turn, size, thick, side) => { const o = c(u0), a = c(u0 + .02), t = Math.atan2(a[1] - o[1], a[0] - o[0]); const line = []; let x = o[0], y = o[1], h = t; for (let i = 0; i <= 22; i++) { line.push([x, y, 0]); const s = size * (1 - i / 25) * .23; h += turn * (.10 + i * .021); x += cos(h) * s; y += sin(h) * s } arm.tube(line, u => thick * mix(1, .45, u) * (1 + 1.3 * ss(.93, 1, u)), seg(24), seg(6), [0, 0, .2, 0]) }
   scroll(.16, 1, 1.9, .20); scroll(.42, -1, 2.0, .18); scroll(.62, 1, 1.55, .15); scroll(.80, -1, .9, .11)
   const lathe = (line, round, along, tag, bend, at = 0) => { const s = arm.P.length; arm.lathe(line, seg(round), seg(along), tag, bend); for (let i = s; i < arm.P.length; i += 3) arm.P[i] += at }
-  lathe([[.05, 1.7], [.3, 1.75], [.35, 2.0], [.22, 2.15], [.5, 2.3], [1.25, 2.55], [1.42, 2.78], [1.36, 2.84], [.9, 2.66], [.55, 2.62], [.56, 3.0], [.50, 3.02], [.4, 2.9]], 48, 19, [0, 0, .05, 0], (u, a) => u > .38 && u < .66 ? 1 + .05 * cos(a * 12) : 1, OUT)
+  lathe([[.05, 1.7], [.3, 1.75], [.35, 2.0], [.22, 2.15], [.5, 2.3], [1.25, 2.55], [1.42, 2.78], [1.36, 2.84], [.9, 2.66], [.55, 2.62], [.56, 3.0], [.50, 3.02], [.4, 2.9]], phone ? 40 : 48, 19, [0, 0, .05, 0], (u, a) => u > .38 && u < .66 ? 1 + .05 * cos(a * 12) : 1, OUT)
   lathe([[.44, 2.7], [.45, 3.4], [.43, 4.2], [.42, 4.9], [.43, 5.1], [.38, 5.17], [.25, 5.08], [.02, 5.02]], 20, 22, [1, 0, 0, 0], (u, a, y) => { let k = 1; for (const [b, w, d] of [[.4, .30, 1.5], [1.7, .22, .8], [2.6, .32, 2.1], [4.1, .2, 1.1], [5.3, .28, 1.7]]) { const x = Math.abs(((a - b + PI) % TAU + TAU) % TAU - PI) / w, low = TOP - d; if (y > low - .15 && y < 5.14) k += .19 * Math.exp(-x * x) * ss(low - .15, low + .1, y) * (1 + .5 * Math.exp(-(((y - low - .12) * 6) ** 2))) } return k }, OUT)
   arm.tube([[OUT, 5.0, 0], [OUT + .01, 5.3, 0], [OUT + .06, 5.55, 0]], .035, 4, 6, [2, 0, 0, 0])
   const stem = pile(), L0 = (line, along, tag, bend) => stem.lathe(line, seg(48), seg(along * .85), tag, bend), lobes = (n, k) => (u, a) => 1 + k * Math.abs(cos(a * n / 2)) - k * .5
@@ -60,9 +63,10 @@ void main(){ vec3 V=normalize(cameraPosition-p),N=normalize(n),M=normalize(m); i
   for (let i = 0; i < 16; i++) { const [x, z] = polar(i / 16 * TAU, 2.75); hang(x, -9.75, z, i % 2 ? 1.0 : 1.6, 1, .5) }
   const drop = pile(), rings = [[0, .5], [.36, .30], [.5, -.05], [.34, -.38], [0, -.55]], sides = 6; for (let r = 0; r < 4; r++) for (let i = 0; i < sides; i++) { const v = (k, j) => { const [rad, y] = rings[k], a = (j + (k & 1) * .5) / sides * TAU; return [cos(a) * rad, y, sin(a) * rad] }, tri = (...t) => { if (t.some((a, i) => t.some((b, j) => j > i && a.every((x, k) => Math.abs(x - b[k]) < 1e-6)))) return; const s = drop.P.length / 3, [a, b, c0] = t, n = unit(cross(b.map((x, k) => x - a[k]), c0.map((x, k) => x - a[k]))), out = n[0] * a[0] + n[1] * (a[1] + b[1] + c0[1]) / 3 + n[2] * a[2] < 0 ? -1 : 1; for (const p of out > 0 ? t : [a, c0, b]) { drop.P.push(...p); drop.N.push(...n.map(x => x * out)); drop.T.push(0, 0, 0, 0) } drop.I.push(s, s + 1, s + 2) }
     const k = r & 1; tri(v(r, i), v(r, i + 1), v(r + 1, i + k)); tri(v(r + 1, i), v(r + 1, i + 1), v(r, i + 1 - k)) }
-  const glass = new THREE.ShaderMaterial({uniforms, side: THREE.DoubleSide, vertexShader: water.glsl + HEAD + /* glsl */`attribute vec4 tag,at,look; varying vec3 p,n; varying vec3 g;
-void main(){ vec3 a=position,b=normal; if(look.y>.5){ float w=.62*(.55+.9*smoothstep(.45,-.4,a.y)); a.xz*=w; a.y=(a.y-.5)*1.7; b=normalize(vec3(b.x,b.y*.45+.12,b.z)); } float t=look.x+sin(uTick*.7+look.w*20.)*.6*look.z,C=cos(t),S=sin(t); a.xz=mat2(C,S,-S,C)*a.xz; b.xz=mat2(C,S,-S,C)*b.xz;
-  float w=.10*look.z*sin(uTick*1.1+at.x*.7+at.z*.5); a.xy=mat2(cos(w),sin(w),-sin(w),cos(w))*a.xy; vec3 c=at.xyz+a*at.w+vec3(0.,.06*look.z*sin(uTick*.9+at.x*.4+at.z*.6),0.); vec4 o=modelMatrix*vec4(swing(c),1.); p=o.xyz; n=mat3(modelMatrix)*b; g=vec3(look.w,look.y,at.w); gl_Position=projectionMatrix*viewMatrix*o; }`,
+  // chime: the snare swings the strands outwards. What hangs on the brass keeps its hook
+  const glass = new THREE.ShaderMaterial({uniforms, side: THREE.DoubleSide, vertexShader: water.glsl + HEAD + /* glsl */`uniform float uChime[${WAYS}]; attribute vec4 tag,at,look; varying vec3 p,n; varying vec3 g;
+void main(){ vec3 a=position,b=normal; vec2 out_=at.xz/max(length(at.xz),.1); float way=(.5-.5*out_.x)*${(WAYS - 1.01).toFixed(2)},chime=mix(uChime[int(way)],uChime[int(way)+1],fract(way)),slack=look.y>.5&&look.z<.9?0.:look.z; if(look.y>.5){ float w=.62*(.55+.9*smoothstep(.45,-.4,a.y)); a.xz*=w; a.y=(a.y-.5)*1.7; b=normalize(vec3(b.x,b.y*.45+.12,b.z)); } float t=look.x+(sin(uTick*.7+look.w*20.)*.35+chime*.5)*look.z,C=cos(t),S=sin(t); a.xz=mat2(C,S,-S,C)*a.xz; b.xz=mat2(C,S,-S,C)*b.xz;
+  float w=.06*look.z*sin(uTick*1.1+at.x*.7+at.z*.5); a.xy=mat2(cos(w),sin(w),-sin(w),cos(w))*a.xy; vec3 c=at.xyz+a*at.w+vec3(0.,.06*look.z*sin(uTick*.9+at.x*.4+at.z*.6),0.); c.xz+=out_*chime*(1.3*slack+.7*look.y*max(-a.y,0.)*at.w); vec4 o=modelMatrix*vec4(swing(c),1.); p=o.xyz; n=mat3(modelMatrix)*b; g=vec3(look.w,look.y,at.w); gl_Position=projectionMatrix*viewMatrix*o; }`,
     fragmentShader: water.glsl + LIGHT + /* glsl */`uniform float uLit,uTick; varying vec3 p,n,g;
 void main(){ vec3 V=normalize(cameraPosition-p),N=normalize(n); if(dot(N,V)<0.)N=-N; // light bent through and bounced inside: the far side turned over, each colour by a little more
   vec3 a=refract(-V,N,.66),b=reflect(a,normalize(N.zxy+vec3(.2,.6,-.1))); vec3 thru=seaScatter(b); thru=thru*.75+vec3(seaScatter(normalize(b+N*.12)).r,thru.g,seaScatter(normalize(b-N*.14)).b)*.55;
@@ -74,17 +78,17 @@ void main(){ vec3 V=normalize(cameraPosition-p),N=normalize(n); if(dot(N,V)<0.)N
   // ---- the flames. s.x runs from the head (0) to the tip of the tail (1)
   const body = pile(); body.sheet((u, v) => [u, v, 0], Array.from({length: seg(22) + 1}, (_, i) => (i / seg(22)) ** 1.35), seg(16), [0, 0, 0, 0])
   for (const s of [-1, 1]) body.sheet((u, v) => [u, v, 0], seg(9), 4, [1, s, 0, 0]); for (let i = 0; i < 3; i++) body.sheet((u, v) => [u, v, 0], seg(12), 2, [2, i, 0, 0])
-  const flame = new THREE.ShaderMaterial({uniforms, side: THREE.DoubleSide, vertexShader: water.glsl + HEAD + /* glsl */`attribute vec4 tag,arm; varying vec3 p,n; varying vec4 g; varying vec3 l;
+  const flame = new THREE.ShaderMaterial({uniforms, side: THREE.DoubleSide, vertexShader: water.glsl + HEAD + /* glsl */`uniform vec4 uBand; attribute vec4 tag,arm; varying vec3 p,n; varying vec4 g; varying vec3 l;
 float h1(float a){return fract(sin(a*91.7+3.1)*4375.85);}
-vec3 fly(float id,float t){ float a=h1(id),b=h1(id+.37),c=h1(id+.71),w=(.16+.10*b)*(a<.5?1.:-1.),f=arm.x+t*w+c*1.4; float r=8.5+5.5*b+3.2*sin(t*.31+a*6.3)+1.2*sin(t*.83+c*9.),y=-4.+15.*(c-.35)+3.4*sin(t*.37+b*6.3)+1.1*sin(t*.93+a*8.); return vec3(cos(f)*r,y,sin(f)*r); }
-vec3 spine(float u,float id,float s,vec3 wick,vec4 h){ float len=2.3*s,k=clamp(h.x*1.12-u*.12,0.,1.); k=k*k*(3.-2.*k); vec3 rest=wick+vec3(0.,u*len*(1.+.07*sin(uTick*5.+id*4.)),0.)+vec3(sin(uTick*2.3+id*2.-u*3.),0.,cos(uTick*1.9+id*3.-u*3.))*.20*s*u*u; if(k<=0.)return rest;
-  float t=h.y; vec3 d=normalize(fly(id,t+.05-u*.5)-fly(id,t-.05-u*.5)); vec3 X=normalize(cross(d,vec3(0.,1.,0.))); vec3 free=fly(id,t)-d*u*len*1.25+X*sin(uTick*5.5+id-u*5.)*.34*u*s; return mix(rest,free,k); } // a body keeps its length and follows its head
-void main(){ int e=int(arm.w+.5); vec4 h=uHome[e]; float id=arm.w,s=mix(.62,1.,arm.y); vec3 wick=swing(vec3(cos(arm.x)*${OUT.toFixed(2)}*arm.y,arm.z+${(TOP + .12).toFixed(2)}*arm.y,sin(arm.x)*${OUT.toFixed(2)}*arm.y)); float free=smoothstep(.2,.9,h.x);
+vec3 fly(float id,float t,float up){ float b=h1(id+.37),c=h1(id+.71),f=arm.x+t*${ROUND.toFixed(3)},y=3.4+8.5*c+1.5*sin(t*.31+b*6.3)+.6*sin(t*.83+c*9.); y=mix(mix(y,3.+1.6*sin(2.*f),uBand.x),up,uBand.y); float r=min(12.2-.42*y+.9*b+.4*sin(t*.7+c*9.),12.8)-.9*uBand.x; return vec3(cos(f)*r,y,sin(f)*r); } // over the great candles, and nearer in the higher they are: a tree of lights that fits a tall picture
+vec3 spine(float u,float id,float s,vec3 wick,vec4 h){ float len=2.3*s,tall=1.+.5*uBand.z,k=clamp(h.x*1.12-u*.12,0.,1.); k=k*k*(3.-2.*k); vec3 rest=wick+vec3(0.,u*len*tall*(1.+.06*sin(uTick*2.4+id*4.)),0.)+vec3(sin(uTick*1.3+id*2.-u*3.),0.,cos(uTick*1.1+id*3.-u*3.))*.20*s*u*u; if(k<=0.)return rest;
+  float t=h.y; vec3 d=normalize(fly(id,t+.05-u*.75,h.w)-fly(id,t-.05-u*.75,h.w)); vec3 X=normalize(cross(d,vec3(0.,1.,0.))); vec3 free=fly(id,t,h.w)-d*u*len*1.25+X*sin(t*4.+id-u*5.)*.34*u*s; return mix(rest,free,k)+vec3(0.,10.*s*k*(1.-k),0.); } // a body keeps its length and follows its head. It goes up first, over the rim of its own candle
+void main(){ int e=int(arm.w+.5); vec4 h=uHome[e]; float id=arm.w,free=smoothstep(.2,.9,h.x),s=mix(.62,1.,arm.y)*(1.+.5*free); vec3 wick=swing(vec3(cos(arm.x)*${OUT.toFixed(2)}*arm.y,arm.z+${(TOP + .12).toFixed(2)}*arm.y,sin(arm.x)*${OUT.toFixed(2)}*arm.y));
   float u=position.x,v=position.y; vec3 c,o; float uu=tag.x<.5?u:.26+.05*u; if(tag.x>1.5) uu=.34+.40*u; c=spine(uu,id,s,wick,h); vec3 T=normalize(spine(uu+.02,id,s,wick,h)-spine(uu-.02,id,s,wick,h)),X=cross(T,vec3(0.,1.,0.)); vec3 flat0=vec3(-sin(arm.x),0.,cos(arm.x)); X=normalize(mix(flat0,X/max(length(X),1e-3),smoothstep(.12,.4,length(X)))); vec3 Y=normalize(cross(X,T)); X=cross(T,Y); 
-  float fat=.46*s*(1.+.08*uPulse)*pow(sin(3.14159*pow(min(uu+.004,1.),.52)),.9)*(1.-.35*uu); if(uu>.995)fat=.002;
-  if(tag.x<.5){ float A=v*6.2831853; o=X*cos(A)+Y*sin(A); float lick=1.+.10*sin(A*3.+uu*9.-uTick*4.+id)*uu; c+=o*fat*lick; float sl=mix(-1.,.35,smoothstep(0.,.3,uu)); n=normalize(o+T*sl); }
-  else if(tag.x<1.5){ float flap=sin(uTick*(4.5+2.*h1(id))+id*2.-u*1.2)*.75*free,open=mix(.10,1.,free),w=sin(3.14159*pow(min(u*.96+.02,1.),.6))*.62*s; vec3 side=X*tag.y; vec3 out1=normalize(side*open*cos(flap)+Y*sin(flap)*open+T*mix(1.6,.45+.5*u,free)); c+=side*fat*.75+out1*u*1.55*s*mix(.55,1.,free); vec3 wide=normalize(T-out1*dot(T,out1)+1e-4); c+=wide*(v-.35)*w*mix(.5,1.,free); o=normalize(cross(out1,wide)); n=o; }
-  else { float a=tag.y*2.094+id+uu*1.5; o=X*cos(a)+Y*sin(a); c+=o*(fat*.9+u*u*.34*s*(1.+.4*sin(uTick*3.+id+tag.y*2.)))+T*u*.55*s; vec3 wide=cross(o,T); c+=wide*(v-.5)*.26*s*(1.-u)*smoothstep(0.,.1,u+.05); n=o; }
+  float fat=.46*s*(1.-.22*uBand.z*(1.-free))*pow(sin(3.14159*pow(min(uu+.004,1.),.52)),.9)*(1.-.35*uu); if(uu>.995)fat=.002;
+  if(tag.x<.5){ float A=v*6.2831853; o=X*cos(A)+Y*sin(A); float lick=1.+.10*sin(A*3.+uu*9.-uTick*2.2+id)*uu; c+=o*fat*lick; float sl=mix(-1.,.35,smoothstep(0.,.3,uu)); n=normalize(o+T*sl); }
+  else if(tag.x<1.5){ float flap=(h.z*.85-.25*u)*free,open=mix(.10,1.,free),w=sin(3.14159*pow(min(u*.96+.02,1.),.6))*.62*s; vec3 side=X*tag.y; vec3 out1=normalize(side*open*cos(flap)+Y*sin(flap)*open+T*mix(1.6,.45+.5*u,free)); c+=side*fat*.75+out1*u*1.55*s*mix(.55,1.,free); vec3 wide=normalize(T-out1*dot(T,out1)+1e-4); c+=wide*(v-.35)*w*mix(.5,1.,free); o=normalize(cross(out1,wide)); n=o; }
+  else { float a=tag.y*2.094+id+uu*1.5; o=X*cos(a)+Y*sin(a); c+=o*(fat*.9+u*u*.34*s*(1.+.4*sin(uTick*1.4+id+tag.y*2.)))+T*u*.55*s; vec3 wide=cross(o,T); c+=wide*(v-.5)*.26*s*(1.-u)*smoothstep(0.,.1,u+.05); n=o; }
   vec4 at=modelMatrix*vec4(c,1.); p=at.xyz; n=mat3(modelMatrix)*n; g=vec4(tag.x,uu,v,id); l=vec3(u,free,dot(n,mat3(modelMatrix)*Y)); gl_Position=projectionMatrix*viewMatrix*at; }`,
     fragmentShader: water.glsl + LIGHT + /* glsl */`uniform float uTick; varying vec3 p,n; varying vec4 g; varying vec3 l;
 void main(){ vec3 V=normalize(cameraPosition-p),N=normalize(n); float nv=abs(dot(N,V)),u=clamp(g.y,0.,1.),seed=fract(g.w*.618); vec3 tip=mix(vec3(2.2,.26,.16),vec3(1.7,.16,.75),smoothstep(.45,.75,seed)); if(seed>.86) tip=vec3(.35,.55,2.2);
@@ -95,13 +99,39 @@ void main(){ vec3 V=normalize(cameraPosition-p),N=normalize(n); float nv=abs(dot
   gl_FragColor=finish(L*(.55+.45*uWake+.15*uPulse),p); }`})
   parts.push(add(body.done(THREE, {arm: [flat(arms), 4]}, arms.length), flame)); parts[3].userData.shadow = false; parts[2].userData.shadow = false
 
-  const goAt = home.map(() => .15 + .7 * random()), gone = new Float32Array(COUNT); let tick = 0, loose = 0, swing = .4, lit = 1
+  const pace = home.map(() => .85 + .3 * random()), gone = new Float32Array(COUNT), out = new Uint8Array(COUNT), hurry = new Float32Array(COUNT), since = new Float64Array(COUNT), push = new Float32Array(COUNT), high = new Float32Array(COUNT), past = new Float32Array(WAYS * LATE), {exp} = Math
+  let tick = 0, loose = 0, swing = .4, lit = .9, kickWas = 0, snareWas = 0, releaseWas = 9, armed = true, hit = 0, stroke = 0, drums = 0, still = 9, opened = 99, pull = 0, ring = 0, spiral = 0, crouch = 0, chime = 0, speed = 0, head = 0, next = 0, rest = 4, n = 0
+  const leap = (i, how) => { out[i] = 1; push[i] = how * pace[i]; since[i] = n }
   return {
     object, size: 19, name: "lamp",
-    step({music: M, dt, life}) { tick += dt
-      const aim = clamp(1.5 * (M.level - .38) + .9 * (M.release ?? 0) + .35 * (life - .5) - 1.2 * (M.hush ?? 0)); loose += (aim - loose) * dt * (aim > loose ? .8 : .22); swing += ((.25 + M.level) - swing) * dt * .3; let on = 0
-      for (let i = 0; i < COUNT; i++) { const to = loose > goAt[i] * .75 ? 1 : 0; gone[i] = clamp(gone[i] + (to ? dt / 3.2 : -dt / 5)); home[i].x = ss(0, 1, gone[i]); home[i].y += dt * (.55 + .75 * M.level); on += 1 - home[i].x } lit = .35 + .65 * on / COUNT },
-    draw() { own.uTick.value = tick; own.uSwing.value = swing; own.uLit.value = lit },
+    step({music: M, dt, life}) { n++; const level = M.level ?? 0, hush = M.hush ?? 0, release = M.release ?? 0, kick = M.hitKick ?? 0, snare = M.hitSnare ?? 0, near = (now, to, rate) => now + (to - now) * (1 - exp(-dt * rate))
+      const struck = !reduced && kick > .3 && kick > kickWas + .12, rung = !reduced && snare > .3 && snare > snareWas + .12, opens = armed && release > .15 && release > releaseWas; releaseWas = release; kickWas = kick; snareWas = snare; if (opens) armed = false; else if (release < .08) armed = true
+      tick += dt * (.55 + .45 * level) * (1 - .4 * hush); swing = near(swing, .15 + .7 * level, .3)
+      // ---- the song's own shape. Before it lets go there is a hush that is not quiet but held breath: that one sends nobody home
+      if (opens && !reduced) { opened = 0; loose = 1 } else opened += dt
+      const held = reduced || opened < 3.4 ? 0 : ss(.04, .3, M.gather ?? 0), wide = reduced ? 0 : 1 - ss(3.4, 7, opened); pull = near(pull, held, held > pull ? 4 : 8)
+      const aim = clamp(1.5 * (level - .38) + .35 * (life - .5) - (pull > .15 || opened < 4 || release > .08 ? 0 : 1.2 * hush)); loose = near(loose, max(aim, wide), aim > loose ? .8 : .22)
+      if (opens && !reduced) home.map((h, i) => [(arms[i][0] + h.y * ROUND) / TAU % 1, i]).sort((a, b) => a[0] - b[0]).forEach(([a, i], k) => { high[i] = -11.5 + 8.7 * (k % 3 + a); if (spiral < .02) home[i].w = high[i] }) // whoever is there already: three turns, and each goes to the height that the spiral has where it swims
+      ring = near(ring, .85 * pull * (1 - wide), 2.5); spiral = near(spiral, wide, opened < 3.4 ? 2.8 : 2)
+      // ---- the kick: one stroke for all that swim, and the next sleeper leaps. Between two strokes they glide with their fins raised
+      still += dt; if (struck) { still = 0; hit = max(hit, (.55 + .45 * kick) * (1 - .8 * pull)) } if (opens && !reduced) hit = 1.25
+      stroke = near(stroke, hit, 18); hit *= exp(-dt * 6); drums = near(drums, still < 2.5 ? 1 : 0, still < 2.5 ? 4 : .8); rest -= dt
+      const most = round(13 * clamp(loose * 1.5)); let free = 0, old = -1, on = 0, sleeper = -1; for (let i = 0; i < COUNT; i++) if (out[i]) { free++; if (old < 0 || since[i] < since[old]) old = i }
+      for (let k = 0; k < COUNT && sleeper < 0; k++) { const i = (next + k) % COUNT; if (!out[i] && gone[i] === 0) sleeper = i }
+      if (opens && !reduced) for (let i = 0; i < COUNT; i++) { if (!out[i]) leap(i, 2.7) }
+      else if (pull < .3 && opened > 5) {
+        if (free < most && sleeper >= 0 && (struck || still > 4 && rest <= 0)) { leap(sleeper, struck ? 2.7 : .5); next = (sleeper + 1) % COUNT; if (!struck) rest = 3.5 }
+        else if (free > 0 && rest <= 0 && (free > most || free === most && drums > .5)) { out[old] = 0; rest = free > most ? .4 : 2.2 } }
+      crouch = clamp(stroke * 1.3 - .45 * drums * clamp(loose * 3) - .6 * pull, -1, 1); const glide = (.28 + .35 * level) * (1 - .75 * pull) + 3.6 * stroke + 2.4 * spiral
+      for (let i = 0; i < COUNT; i++) { const h = home[i], turn = h.y * ROUND % TAU, by = turn < .5 || turn > TAU - 1.6 // it comes in beside its own wick, never through the stem
+        const lands = !out[i] && (by || gone[i] < .99); hurry[i] = near(hurry[i], !out[i] && !lands ? 1.4 : 0, 2)
+        if (out[i]) gone[i] = min(1, gone[i] + (1.04 - gone[i]) * (1 - exp(-dt * push[i]))); else if (lands) gone[i] = max(0, gone[i] - dt / 3.2)
+        if (gone[i] > 0) h.y += dt * mix(pace[i], 1, spiral) * (glide + hurry[i] * (1 - pull)); else h.y = 0
+        h.x = gone[i]; h.z = mix(.45 * sin(tick * 1.1 + i), 1 - 2 * min(1, stroke), drums); h.w = near(h.w, high[i] + .9 * min(opened, 8), 6); on += 1 - gone[i] }
+      lit = near(lit, .4 + .5 * on / COUNT + .45 * spiral - .15 * pull, 1.2)
+      // ---- the snare: a push to the glass on one side of the ring, and it runs round both ways to the other
+      if (rung) speed += 10 * (.5 + .5 * snare) * (1 - .5 * pull); speed += (-72 * chime - 2.7 * speed) * dt; chime += speed * dt; head = (head + 1) % past.length; past[head] = chime / (1 + .35 * abs(chime)) },
+    draw() { own.uTick.value = tick; own.uSwing.value = swing; own.uLit.value = lit; own.uBand.value.set(ring, ss(0, 1, spiral), crouch, 0); for (let k = 0; k < WAYS; k++) own.uChime.value[k] = past[(head - k * LATE + past.length) % past.length] },
     clear(x, y, z) { const r = Math.hypot(x, z); let d = Math.max(r - 3, -y - 15, y - 26); for (const [, s, h] of TIERS) { const dy = Math.max(h - 3 * s - y, y - h - 7.5 * s, 0), dr = Math.max(r - 13 * s, 0); d = Math.min(d, Math.hypot(dy, dr) || -1) } return d },
     dispose() { for (const m of parts) m.geometry.dispose(); metal.dispose(); glass.dispose(); flame.dispose() },
   }
