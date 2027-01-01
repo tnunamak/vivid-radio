@@ -41,7 +41,7 @@ export const AIR_FRAG = NOISE + /* glsl */`uniform float uBloom,uTime,uAspect,uS
   vec2 g=p*46.,i=floor(g),o=fract(g)-.5; float h=hash(i); o-=.6*(vec2(hash(i+7.),hash(i+19.))-.5); c+=vec3(.75,.85,1.)*step(.90,h)*exp(-dot(o,o)*(90.+260.*fract(h*77.)))*(.35+.25*sin(uTime*(.5+h)+h*90.))*uBloom; gl_FragColor=vec4(c,1.)*uSky; }`
 
 // Somebody small in a hooded cloak that falls in folds to the ground, a lantern held out before them.
-export const MAN_VERT = /* glsl */`uniform vec3 uManAt; uniform float uManSize; varying vec2 v; void main(){ v=position.xy; vec4 q=viewMatrix*vec4(uManAt*${M.toFixed(1)},1.); q.xy+=vec2(position.x*.9,position.y+1.)*uManSize*.5*${M.toFixed(1)}; q.xyz*=1.-2./max(length(q.xyz),4.); /* a little nearer, and by as much smaller: its feet do not sink into the cloth */ gl_Position=projectionMatrix*q; }`
+export const MAN_VERT = /* glsl */`uniform vec3 uManAt; uniform float uManSize,uBloom; varying vec2 v; void main(){ v=position.xy; vec4 q=viewMatrix*vec4(uManAt*${M.toFixed(1)},1.); q.xy+=vec2(position.x*.9,position.y+1.)*uManSize*.5*${M.toFixed(1)}; float b=mix(5.,2.,uBloom); q.xyz*=1.-b/max(length(q.xyz),b*1.6); /* a little nearer, and by as much smaller: its feet do not sink into the cloth */ gl_Position=projectionMatrix*q; }`
 export const MAN_FRAG = NOISE + HER + /* glsl */`uniform float uLamp,uBloom,uTime; uniform vec3 uManAt,uEye; varying vec2 v;
 float seg(vec2 p,vec2 a,vec2 b,float r,float R){vec2 d=b-a;float h=sat(dot(p-a,d)/dot(d,d));return length(p-a-d*h)-mix(r,R,h);}
 float both(float a,float b,float k){float h=sat(.5+.5*(b-a)/k);return mix(b,a,h)-k*h*(1.-h);}

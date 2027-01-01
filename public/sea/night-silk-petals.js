@@ -56,6 +56,7 @@ varying vec3 vP,vN,vT; varying vec2 vUV; varying vec4 vLie; varying vec3 vKind,v
 void main(){
   float w=vUV.x,s=vUV.y,aw=abs(w),outer=vKind.x,own=vKind.y,b=vKind.z,kk=vLie.w,shut=1.-kk;
   vec3 N=normalize(vN),T=normalize(vT),V=normalize(uEye-vP); float face=dot(N,V),inner=gl_FrontFacing?0.:1.; // asked of the cloth itself: seen along its edge, the folds in the normal would give now one side, now the other. The inner side looks to the heart, and lies above when it is open
+  inner=max(inner,(1.-outer)*shut*(1.-ss(.12,.34,abs(face)))); // the floor of the hall, from hardly below it, is no darker than from above
   // threads of the cloth: long fine lines, from a small picture that was made once; far off it is only smooth
   vec2 f=texture2D(uSilk,vec2(w*.53+own*7.,s*.33+own*3.)).rg*.42-.21; float l1=f.x,l2=f.y,ribs=cos(w*18.85)*.5+.5; ribs*=ribs;
   vec3 n=normalize(N+cross(N,T)*(cos(w*(7.+5.*own)+own*30.)*.16*(1.-outer*.4)+l1*.5+l2*.35+outer*.30*sin(w*18.85)*(1.-ss(.05,.10,fwidth(w))))),no=inner>.5?n:-n;
