@@ -4,7 +4,7 @@ export const SHAPE = `
 uniform float uT, uHold, uGather, uPhase, uSeed; uniform vec3 uTop;
 const float TAU = 6.2831853;
 float fillAt(vec2 q){ float a = q.x * TAU, s = clamp(q.y, 0., 1.);
-  float x = uT - .10 - 1.45 * s - .13 * (sin(a * 3. + uSeed) + .7 * sin(a * 7. + 2. * uSeed));
+  float x = uT - .05 - .95 * s - .13 * (sin(a * 3. + uSeed) + .7 * sin(a * 7. + 2. * uSeed));
   float up = x <= 0. ? 0. : 1. - exp(-3.3 * x) * (cos(4.6 * x) + .72 * sin(4.6 * x));
   return up * smoothstep(0., 1., uHold * 1.7 - .7 * (1. - s) - .08 * (1. - uHold) * sin(a * 5.)); }
 float lobeAt(vec2 q, float slack){ float a = q.x * TAU; return abs(sin(a * 12. + slack * (.55 * sin(a * 2. + q.y * 7. + uSeed) + .22 * sin(uPhase * .5 + q.y * 9.)))); }
@@ -21,7 +21,7 @@ vec3 silkAt(vec2 q){
   r0 -= fold; r0 *= 1. - .26 * uGather * low; y0 -= low * 1.3 * lobe;
   float lean = slack * low; return vec3(uTop.x * s + lean * 1.1 * sin(uPhase * .21 + s * 2.) + mix(r0, r1, f) * sin(a), mix(y0, y1, f), uTop.z * s + mix(r0, r1, f) * cos(a)); }
 `
-export const SILK_VERT = SHAPE + `varying vec2 vQ; varying vec3 vP; void main(){ vQ = uv; vP = silkAt(uv); gl_Position = projectionMatrix * modelViewMatrix * vec4(vP, 1.); }`
+export const SILK_VERT = SHAPE + `varying vec2 vQ; varying vec3 vP; void main(){ vQ = uv; vP = silkAt(uv); gl_Position = projectionMatrix * modelViewMatrix * vec4(vP, 1.); gl_Position.z = -gl_Position.w + (gl_Position.z + gl_Position.w) * .1; }`
 export const SILK_FRAG = SHAPE + `
 varying vec2 vQ; varying vec3 vP; uniform vec3 uGore[24]; uniform vec3 uLamp; uniform float uLampOn, uGlow, uDusk; uniform vec2 uRes;
 float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -53,29 +53,16 @@ void main(){
   float pool = .085 + 2.5 * exp(-dot(ga, ga) / 330.) + 1.35 * exp(-dot(gb, gb) / 330.) + .10 * (1.-smoothstep(.50,.72, q.y)), fire = uGlow * f * pool * heart * puck * long_ * cover * (.15 + .85 * soft * soft) * (.35 + .65 * thin);
   col += (C * vec3(1.15, .84, .70) * 1.7 + (C * C * vec3(2.2, 2.0, .7) + C * .16 + vec3(.060, .050, .018)) * vec3(1.3, .75, .42) * fire) * fire * 1.25;
   // the front of the wave
-  float go = uT - .10 - 1.45 * q.y; col += (C + .03) * vec3(1., .55, .25) * exp(-go * go * 9.) * step(.001, uT) * uGlow * 1.6 * heart;
+  float go = uT - .05 - .95 * q.y; col += (C + .03) * vec3(1., .55, .25) * exp(-go * go * 9.) * step(.001, uT) * uGlow * 1.6 * heart;
   // air between us and the far cloth
   col = mix(col, vec3(.010, .006, .020) + uGlow * vec3(.016, .006, .010), 1. - exp(-dist / 190.));
   // calm where our companion will be
   vec2 c = (gl_FragCoord.xy / uRes - vec2(.5, .27)) * vec2(1., .92); col *= mix(.26, 1., smoothstep(.13, .56, length(c)));
   gl_FragColor = vec4(col, 1.);
 }`
-// What passes outside in the dusk, seen through the silk: sheets that lie on the cloth itself and darken it (cranes) or let it shine (other balloons).
-export const CAST_VERT = SHAPE + `attribute vec4 aAt; attribute float aWho; uniform float uShow; varying vec2 v; varying float vWho, vShow;
-void main(){ v = position.xy; vWho = aWho; vec2 c = aAt.xy; vec3 m = silkAt(c); float r = max(4., length(m.xz - uTop.xz * c.y)), t = aAt.w, k = cos(t), n = sin(t); vec2 l = mat2(k, n, -n, k) * position.xy * aAt.z;
-  vec2 q = c + vec2(-l.x / (r * TAU), l.y / 108.); vShow = uShow * (1.-smoothstep(.90,.98, q.y)) * clamp(fillAt(c), 0., 1.); vec3 p = silkAt(q); gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.); }`
-export const CRANE_FRAG = `varying vec2 v; varying float vWho, vShow; uniform float uPhase;
-float seg(vec2 p, vec2 a, vec2 b, float ra, float rb){ vec2 d = b - a; float h = clamp(dot(p - a, d) / dot(d, d), 0., 1.); return length(p - a - d * h) - mix(ra, rb, h); }
-void main(){ float beat = sin(uPhase * 2.3 + vWho * 1.9), d = seg(v, vec2(-.16, 0.), vec2(.20, .02), .050, .060); d = min(d, seg(v, vec2(.2, .02), vec2(.58, .07), .034, .018)); d = min(d, seg(v, vec2(.58, .07), vec2(.72, .055), .026, .004)); d = min(d, seg(v, vec2(-.16, 0.), vec2(-.66, -.05), .020, .008));
-  vec2 e = vec2(.02, .30 * beat + .10), t = vec2(-.20, .62 * beat + .10); d = min(d, seg(v, vec2(.08, .02), e, .105, .085)); d = min(d, seg(v, e, t, .085, .010)); vec2 e2 = e * vec2(1., .8) + vec2(.16, .02), t2 = t * vec2(.5, .85) + vec2(.18, .04); d = min(d, seg(v, vec2(.12, .02), e2, .09, .07)); d = min(d, seg(v, e2, t2, .07, .010));
-  float s = (1.-smoothstep(-.035,.055, d)) * vShow * .80; gl_FragColor = vec4(vec3(1.) - s * vec3(.92, .96, .90), 1.); }`
-export const MOON_FRAG = `varying vec2 v; varying float vWho, vShow; uniform float uPhase;
-void main(){ vec2 p = v * 1.55 - vec2(0., .18); float low = smoothstep(0., 1.15, -p.y), w = p.y > 0. ? sqrt(max(0., 1. - p.y * p.y)) : mix(1., .30, pow(max(low,0.), 1.9)), body = (1.-smoothstep(-.16,.0, abs(p.x) - w)) * smoothstep(-1.17, -1.10, p.y) * step(p.y, 1.), k = clamp(p.x / max(w, .05), -1., 1.), rib = .80 + .20 * abs(cos(asin(k) * 5.));
-  vec2 b = p - vec2(0., -1.36); float basket = (1.-smoothstep(.06,.10, max(abs(b.x), abs(b.y) * 1.2))), halo = exp(-dot(v, v) * 3.) * (1.-smoothstep(.5,1., length(v))), breath = .88 + .12 * sin(uPhase * .8 + vWho * 2.);
-  gl_FragColor = vec4(vec3(1.5, 1.20, 1.0) * (body * rib * (1.15 - .95 * p.y * (1. - .3 * p.y)) * (1. - .25 * k * k) * 1.05 * breath + halo * .40) * (1. - basket) * vShow, 1.); }`
 // The crown: a ring of rope and leather, its flap of silk, and above it the evening.
 export const PLAIN_VERT = `varying vec2 v; void main(){ v = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`
-export const CROWN_FRAG = `varying vec2 v; uniform float uOpen, uGlow, uLampOn, uPhase, uDrift; uniform vec3 uFlap;
+export const CROWN_FRAG = `varying vec2 v; uniform float uOpen, uGlow, uLampOn, uPhase, uDrift, uOutside; uniform vec3 uFlap;
 float star(vec2 p, vec2 c, float s){ vec2 d = p - c; return .62 * exp(-dot(d, d) / (s * s * 2.6)) + .10 * exp(-dot(d, d) / (s * s * 14.)); }
 void main(){ float r = length(v), a = atan(v.y, v.x), w = fwidth(r) * 1.2; vec2 sky = v + vec2(uDrift, -.4 * uDrift);
   vec3 col = mix(vec3(.006, .012, .045), vec3(.030, .034, .085), (1.-smoothstep(-.9,.9, v.y))) ;
@@ -86,7 +73,8 @@ void main(){ float r = length(v), a = atan(v.y, v.x), w = fwidth(r) * 1.2; vec2 
   // the ring: leather within, two strands of rope round it
   float leather = smoothstep(.835 - w, .835 + w, r), rope = smoothstep(.895 - w, .895 + w, r), turn = .5 + .5 * sin(a * 64. + (r - .945) * 46.), round_ = sqrt(max(0., 1. - pow(abs(r - .947) / .055, 2.))); float warm = .07 + .16 * uGlow + 1.5 * uLampOn * exp(-2.6 * dot(v - vec2(.28, -.95), v - vec2(.28, -.95)));
   col = mix(col, vec3(.16, .060, .028) * warm * (.7 + .5 * smoothstep(.835, .87, r)), leather); col = mix(col, vec3(.46, .27, .13) * warm * (.25 + .75 * round_) * (.45 + .55 * turn), rope);
-  gl_FragColor = vec4(col, (1.-smoothstep(1. - 1.5 * w,1., r))); }`
+  gl_FragColor = vec4(col, (1.-smoothstep(1. - 1.5 * w,1., r)) * mix(1., max(fl, leather), uOutside)); // the hole: behind it is the night itself
+  }`
 // Somebody on the ladder, their lamp and the moths: one sheet, drawn with soft edges. Units of the world; x to the right, y up from the ring.
 export const LADDER_FRAG = `varying vec2 v; uniform float uWind, uPhase, uLampOn, uGlow, uSway;
 float seg(vec2 p, vec2 a, vec2 b, float ra, float rb){ vec2 d = b - a; float h = clamp(dot(p - a, d) / dot(d, d), 0., 1.); return length(p - a - d * h) - mix(ra, rb, h); }
@@ -109,9 +97,6 @@ void main(){ vec2 p = v; float w = .7 * length(vec2(dFdx(p.x), dFdy(p.y))) + .00
   vec2 l = o - lamp; float cage = min(abs(length(l * vec2(1.2, .9)) - .27) - .022, seg(l, vec2(0., .28), vec2(-.03, .46), .03, .03)); c = mix(c, vec4(.05, .025, .012, 1.), (1.-smoothstep(-w,w, cage))); float ll = dot(l, l); c.rgb += vec3(1., .58, .22) * uLampOn * (6.5 * exp(-ll * 34.) + .75 * exp(-ll * 3.6) + .16 * exp(-ll * .42)) * (1.-smoothstep(3.4,5.4, length(l)));
   for (int i = 0; i < 6; i++) { float k = float(i), b = uPhase * (.9 + .13 * k) + k * 2.4; vec2 m = l - vec2(cos(b) * (.55 + .16 * k), sin(b * 1.31 + k) * (.45 + .12 * k)); m.x /= .35 + .65 * abs(sin(uPhase * 9. + k * 2.)); c.rgb += vec3(1., .74, .46) * uLampOn * 1.1 * exp(-dot(m, m) * 210.); }
   gl_FragColor = c; }`
-// Long ropes from the crown, and warm motes that the fire carries up.
-export const ROPE_VERT = `attribute vec4 aRope; uniform vec3 uTop; uniform float uSway, uPhase, uWide; varying float vD, vX; void main(){ float s = position.y, b = aRope.x; vec3 p = uTop + vec3(sin(b) * 5.2, -.4, cos(b) * 5.2); float sw = s * s; p += vec3(sin(b) * sw * aRope.y * (.35 + uWide), -s * aRope.z, cos(b) * sw * aRope.y * (.35 + uWide)); p.x += sw * (uSway * 3.4 + 1.1 * sin(uPhase * .37 + aRope.w)) + .5 * s * sin(s * 7. - uPhase * .8 + aRope.w) * abs(uSway); p.z += sw * 1.2 * cos(uPhase * .31 + aRope.w);
-  vec4 m = modelViewMatrix * vec4(p, 1.); vD = -m.z; vX = position.x; m.x += position.x * max(.085, .0011 * vD); gl_Position = projectionMatrix * m; }`
-export const ROPE_FRAG = `varying float vD, vX; uniform float uGlow, uLampOn; void main(){ gl_FragColor = vec4(vec3(.26, .13, .06) * (.03 + .10 * uGlow) * (.4 + .6 * sqrt(max(0., 1. - vX * vX))), (1. - smoothstep(.55, 1., abs(vX))) * smoothstep(3., 9., vD)); }`
+// Warm motes that the fire carries up.
 export const MOTE_VERT = `attribute vec4 aMote; uniform float uRise, uPhase, uPixel, uWide; varying float vA; void main(){ float h = fract(aMote.y + uRise * (.5 + aMote.w) * .02); vec3 p = vec3(sin(aMote.x) * aMote.z * (8. + 20. * uWide), -34. + 74. * h, cos(aMote.x) * aMote.z * (8. + 20. * uWide)); p.x += sin(uPhase * .4 + aMote.w * 40.) * 1.1; p.z += cos(uPhase * .33 + aMote.w * 60.) * 1.1; vec4 m = modelViewMatrix * vec4(p, 1.); float d = max(1., -m.z); vA = smoothstep(5., 12., d) * smoothstep(0., .1, h) * (1.-smoothstep(.75,1., h)) * (.5 + .5 * aMote.w); gl_PointSize = clamp(uPixel * 52. / d, 1.5, 5.); gl_Position = projectionMatrix * m; }`
 export const MOTE_FRAG = `varying float vA; uniform float uGlow; void main(){ vec2 p = gl_PointCoord * 2. - 1.; gl_FragColor = vec4(vec3(1., .62, .30) * exp(-dot(p, p) * 3.) * vA * (.05 + .55 * uGlow), 1.); }`
