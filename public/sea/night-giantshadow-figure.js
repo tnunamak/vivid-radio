@@ -44,7 +44,7 @@ export const PARTS = [
   ["thumb", lay(loop(.72, .05, .34, .09, 2.3, -2.3), cupAt), finger(.63, -.15, .635, .03, .56, .20, .047)]]
 const KIND = {back: 0, breast: 1, pin: 2, head: 3, lap: 4, knee: 5, finger: 6, arm: 7, thumb: 8}
 export const COUNT = PARTS.length
-export function bands(THREE) {
+export function* bands(THREE) {
   const N = 84, COLS = [[0, 1, 0], [0, -1, 1], [.5, 0, 1], [1, -1, 1], [1, 1, 0]]
   const a = [], an = [], b = [], bn = [], m = [], ends = [], kind = [], index = []
   const side = (rails, r, k, dir) => { const L = rails[r], p = L[Math.max(0, k - 1)], q = L[Math.min(N, k + 1)], l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1, nx = -(q[1] - p[1]) / l, ny = (q[0] - p[0]) / l
@@ -54,11 +54,11 @@ export function bands(THREE) {
   // how far a row is from the nearer end of its band, as softness: half at the very end, whole a little way in
   const near = ([l, r], k, soft) => { const go = (i, step) => { let d = 0; for (; i + step >= 0 && i + step <= N && d < soft; i += step) d += Math.hypot(l[i + step][0] + r[i + step][0] - l[i][0] - r[i][0], l[i + step][1] + r[i + step][1] - l[i][1] - r[i][1]) / 2; return d }
     return Math.min(1, .5 + .5 * Math.min(go(k, 1), go(k, -1)) / soft) }
-  PARTS.forEach(([name, from, to], part) => {
+  for (const [part, [name, from, to]] of PARTS.entries()) { yield "bands"
     const B = to.map(r => line(r, N)).map(r => r.map(([x, y]) => [-x, y])), base = a.length / 2
     const hand = ([l, r]) => { let q = 0; for (let k = 1; k <= N; k++) q += (r[k][0] - l[k][0]) * (l[k][1] - l[k - 1][1]) - (r[k][1] - l[k][1]) * (l[k][0] - l[k - 1][0]); return q }
     let A = from.map(r => line(r, N)); if (name === "lap") A = A.map(r => r.slice().reverse()); if (hand(A) * hand(B) < 0) A.reverse() // a shadow never turns inside out on its way
-    for (let row = -1; row <= N + 1; row++) { const k = Math.max(0, Math.min(N, row)), end = row < 0 || row > N
+    for (let row = -1; row <= N + 1; row++) { if (row % 30 === 29) yield "bands"; const k = Math.max(0, Math.min(N, row)), end = row < 0 || row > N
       for (const [s, dir, e] of COLS) { const r = s < .5 ? 0 : 1
         for (const [R, pos, nor] of [[A, a, an], [B, b, bn]]) {
           pos.push(R[0][k][0] + (R[1][k][0] - R[0][k][0]) * s, R[0][k][1] + (R[1][k][1] - R[0][k][1]) * s)
@@ -66,7 +66,8 @@ export function bands(THREE) {
           if (end) { const q = k ? N - 1 : 1, tx = (R[0][k][0] + R[1][k][0] - R[0][q][0] - R[1][q][0]) / 2, ty = (R[0][k][1] + R[1][k][1] - R[0][q][1] - R[1][q][1]) / 2, l = Math.hypot(tx, ty) || 1; nx += tx / l * w; ny += ty / l * w }
           nor.push(nx, ny) }
         m.push(s, k / N, e, 0); ends.push(end ? 0 : near(A, k, .22), end ? 0 : near(B, k, .022)); kind.push(part, KIND[name]) } }
-    for (let row = 0; row < N + 2; row++) for (let c = 0; c < COLS.length - 1; c++) { const o = base + row * COLS.length + c, w = COLS.length; index.push(o, o + 1, o + w, o + 1, o + w + 1, o + w) } })
+    for (let row = 0; row < N + 2; row++) for (let c = 0; c < COLS.length - 1; c++) { const o = base + row * COLS.length + c, w = COLS.length; index.push(o, o + 1, o + w, o + 1, o + w + 1, o + w) } }
+  yield "bands"
   const g = new THREE.BufferGeometry(), put = (n, list, size) => g.setAttribute(n, new THREE.Float32BufferAttribute(list, size))
   put("position", a.flatMap((x, i) => i % 2 ? [x, 0] : [x]), 3); put("aNa", an, 2); put("aB", b, 2); put("aNb", bn, 2); put("aM", m, 4); put("aEnd", ends, 2); put("aKind", kind, 2); g.setIndex(index); return g
 }
