@@ -4,7 +4,7 @@
 import {share} from "./night-join.js"
 import {HER, createHer} from "./night-her.js"
 import {SKIN, makeKinds, gallop} from "./night-carousel-animals.js"
-import {BIG, PLACES, SEEN, buildCarousel} from "./night-carousel-build.js"
+import {BIG, PLACES, SMALL, SEEN, buildCarousel} from "./night-carousel-build.js"
 export const about = {name: "carousel", says: "a round house of lamps in the sea: inside carved animals go round a child with a lantern; then it opens like a flower, and they gallop up into the night in a whirl as high as the sky"}
 const sat = x => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0)), mix = (a, b, k) => a + (b - a) * k, smooth = x => { x = sat(x); return x * x * (3 - 2 * x) }, TAU = Math.PI * 2, soft = x => { x = sat(x); return x * x * x * (x * (x * 6 - 15) + 10) }
 const NOISE = `float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
@@ -17,7 +17,7 @@ vec3 air(vec3 d){ float h=max(d.y,0.),c=1.-dot(d,uCar);
   return a+vec3(.34,.155,.052)*uGlow*exp(-c*230.)+vec3(.060,.030,.052)*uGlow*exp(-c*34.); }
 vec3 mist(vec3 c,float far,vec3 d){ return mix(air(d),c,exp(-far*uHaze)); }
 `
-const NEAR = 4.3, AWAY = 66, HALF_NEAR = .64, HALF_AWAY = .62, HAZE = .0085, GATE = 7.3
+const NEAR = 4.3, AWAY = 66, HALF_NEAR = .78, HALF_AWAY = .62, HAZE = .0085, GATE = 7.3
 // The whirl: p is the way up it, 0 at the roof and 1 over our heads. HERO is the place of the large horse in front.
 const TURNS = 2.5, HERO = .80, LOW = .035, TOP = 1.16, tallAt = p => 9 + 20.5 * Math.pow(p, 1.35), wideAt = (p, fit) => (4.5 + 20 * Math.pow(p, .92)) * fit, turnAt = p => Math.PI / 2 - .16 + TAU * TURNS * (p - HERO), sizeAt = p => .95 + 3.1 * Math.pow(p / HERO, 1.5)
 
@@ -40,10 +40,10 @@ export function* create({THREE, quality, random, seed, width, height}) {
     void main(){ vec3 away=vW-uEye; float far=length(away),r=length(vW.xz),shore=12.+420.*uOpen*uOpen*uOpen,a=max(uOpen*uOpen*uOpen,(1.-smoothstep(shore*.15,shore,r))*uOpen)*mix(smoothstep(.1,1.2,uEye.y),1.,step(1.,uOpen)); if(a<.004) discard;
       vec3 d=away/far,R=vec3(d.x,max(abs(d.y),.002),d.z); float calm=exp(-far*.02),n=noise(vec2(vW.x*1.1+uT*.10,vW.z*.42-uT*.16)+uSeed)*.6+noise(vec2(vW.x*3.1-uT*.15,vW.z*1.1+uT*.2))*.4-.5; R=normalize(R+vec3(n*.10*calm,0.,0.));
       vec3 c=air(R)*mix(.62,.30,exp(-far*.03))+vec3(.0015,.004,.011);
-      float flat_=max(dot(R.xz,R.xz),1e-4),t=-dot(vW.xz,R.xz)/flat_,side=length(vW.xz+R.xz*t),y=vW.y+R.y*(t-5.),on=step(0.,t)*(1.-smoothstep(6.4,8.6,side)); float lamps=exp(-(y-6.)*(y-6.)*1.6)+.30*(1.-smoothstep(4.8,6.2,y))+.16*exp(-max(y-6.,0.)*.5)+uShaft*.20*exp(-max(y-7.,0.)*.09);
-      c+=vec3(1.9,.86,.30)*uBulb*mix(.10,.25,smoothstep(8.,40.,far))*on*lamps*(.72+1.1*n);
+      float flat_=max(dot(R.xz,R.xz),1e-4),t=-dot(vW.xz,R.xz)/flat_,side=length(vW.xz+R.xz*t),y=vW.y+R.y*(t-5.),on=step(0.,t)*(1.-smoothstep(5.2,9.4,side)); float lamps=.7*exp(-(y-6.)*(y-6.)*.8)+.30*(1.-smoothstep(4.8,6.2,y))+.16*exp(-max(y-6.,0.)*.5)+uShaft*.20*exp(-max(y-7.,0.)*.09);
+      c+=vec3(1.9,.86,.30)*uBulb*mix(.03,.20,smoothstep(8.,40.,far))*on*lamps*(.72+1.1*n);
       float pool=exp(-max(r-8.,0.)*.34); c+=vec3(.62,.27,.082)*uBulb*pool*(.05+.14*(n+.5));
-      c+=her(vW*${BIG.toFixed(2)},vec3(0.,1.,0.))*vec3(.10,.085,.10)*(.8+.9*n);
+      c+=her(vW*${BIG.toFixed(2)},vec3(0.,1.,0.))*vec3(.042,.038,.050)*(.8+.9*n);
       gl_FragColor=vec4(mist(c,far*1.2,normalize(vec3(d.x,max(d.y,.004),d.z))),1.)*a; }`, {transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, side: THREE.DoubleSide}), -4)
 
   const carousel = yield* buildCarousel(THREE, {material, scene, AIR})
@@ -64,7 +64,7 @@ export function* create({THREE, quality, random, seed, width, height}) {
   yield "mist"; const kinds = yield* makeKinds(THREE, detail * .7); for (const k of kinds) own.push(k.body, k.sky)
   // who runs: the large ones far up, close to each other; the small ones near the roof. The first of them stand on the carousel until then.
   const herd = []; { let p = HERO; while (p < TOP - .07) { herd.unshift({p}); p += sizeAt(p) * 4.3 / (TAU * TURNS * wideAt(p, 1)) } p = HERO; for (;;) { p -= sizeAt(p) * 4.3 / (TAU * TURNS * wideAt(p, 1)); if (p < LOW + .03) break; herd.push({p}) } }
-  const KIND = [0, 0, 1, 0, 2, 0, 1, 0, 0, 2, 0, 1, 0, 0]; herd.forEach((h, i) => { h.kind = KIND[i % KIND.length]; h.herd = i * 3 % 8; h.own = random(); h.slot = i < PLACES ? i / PLACES * TAU : -1; h.leave = .10 + .95 * i / herd.length; h.side = (random() - .5) * .10; h.hand = 1; h.nod = 0 })
+  const KIND = [0, 0, 1, 0, 2, 0, 1, 0, 0, 2, 0, 1, 0, 0]; herd.forEach((h, i) => { h.kind = KIND[i % KIND.length]; h.herd = i * 3 % 8; h.own = random(); h.ring = i < PLACES ? 5.1 : 2.5; h.high = i < PLACES ? 3.02 : 4.05; h.big = i < PLACES ? .98 : .50; h.slot = i < PLACES ? i / PLACES * TAU : i < PLACES + SMALL ? (i - PLACES + .5) / SMALL * TAU : -1; h.leave = .10 + .95 * i / herd.length; h.side = (random() - .5) * .10; h.hand = 1; h.nod = 0 })
   const steps = Array.from({length: 32}, () => new THREE.Vector4()), backs = Array.from({length: 8}, () => new THREE.Vector4()), hair = new THREE.Vector2(0, .45), four = Array.from({length: 8}, (_, i) => steps.slice(i * 4, i * 4 + 4))
   const troops = kinds.map((k, kind) => {
     const who = herd.filter(h => h.kind === kind), J = []; for (let j = 0; j < 8; j++) J.push(new THREE.Vector4(k.J[j * 4], k.J[j * 4 + 1], k.J[j * 4 + 2], k.J[j * 4 + 3]))
@@ -76,8 +76,8 @@ export function* create({THREE, quality, random, seed, width, height}) {
       float band(float x,float w){ return 1.-smoothstep(w*.6,w,abs(x)); }
       void main(){ vec3 away=vW-uEye; float far=length(away); vec3 d=away/far,V=-d,N=normalize(vN); if(dot(N,V)<0.) N=-N;
         float gold=vG; if(uKind<.5){ gold=max(gold,max(band(vL.x-.24,.035),band(length(vL.xy-vec2(.66,.14))-.40,.030)*step(.3,vL.x))*step(-.45,vL.y)*(1.-step(.5,vL.x-.5))); gold=max(gold,band(vL.y-1.02+(vL.x-1.5)*.55,.022)*step(1.3,vL.x)); }
-        vec3 L=vec3(0.,5.2,0.)-vW; float r=length(L); L/=r; float face=dot(N,L),thin=1.-abs(dot(N,V)),edge=pow(max(thin,0.),2.6);
-        vec3 warm=vec3(1.9,.86,.30)*uBulb,lamp=warm*(14./(r*r+14.)*2.6+.35),wood=mix(vec3(.085,.040,.034),vec3(.42,.22,.075),gold),c=wood*(vec3(.10,.17,.36)*(.5+.5*N.y)+lamp*max(0.,face*.7+.34));
+        vec3 L=vec3(0.,5.2,0.)-vW; float r=length(L); L/=r; float face=dot(N,L),thin=1.-abs(dot(N,V)),edge=pow(max(thin,0.),2.6)*mix(1.,.30,smoothstep(14.,50.,far)*(1.-vI.y)); vec2 rim=normalize(vW.xz+1e-4)*7.5; vec3 E=vec3(rim.x,6.,rim.y)-vW; float e=dot(E,E);
+        vec3 warm=vec3(1.9,.86,.30)*uBulb,lamp=warm*(14./(r*r+14.)*1.5+.25),wood=mix(mix(vec3(.115,.088,.078),mix(vec3(.105,.046,.046),vec3(.040,.052,.100),step(.72,vI.w)),step(.42,vI.w)),vec3(.42,.22,.075),gold),c=wood*(vec3(.10,.17,.36)*(.5+.5*N.y)+lamp*max(0.,face*.7+.34)+warm*max(0.,dot(N,E/sqrt(e))*.7+.3)*1.5/(1.+e*.12));
         c+=lamp*edge*smoothstep(-.05,.75,face)*mix(1.5,1.1,gold);
         vec3 near_=her(vW*${BIG.toFixed(2)},N); c+=near_*(wood*1.4+.02)+near_*edge*.25;
         // glass: the light of the carousel comes up through it, gold below and the blue of the night above
@@ -93,7 +93,7 @@ export function* create({THREE, quality, random, seed, width, height}) {
 
   const glows = []; scene.traverse(o => { if (o.material?.userData.glow) glows.push(o.material) }); yield "glows"; share([...new Set(glows)], THREE.DoubleSide); yield "glows" // one shader for all that only glows, for most phones stop for every one
   const EMPTY = {}, tail = herd[herd.length - 1], lastOf = troops[tail.kind], FRONT = Math.PI / 2, near = a => { a = (a - FRONT) % TAU; return a > Math.PI ? a - TAU : a < -Math.PI ? a + TAU : a }
-  let now = 0, spin = 0, pace = .1, bulb = .6, low = 0, since = -1, home = 0, last = false, flow = 0, beat = 0, go = .34, gate = 0, lean = 0, part = 0, ask = 0, guest = 99, mine = null, half = HALF_NEAR, shift = -.3
+  let now = 0, spin = 0, pace = .1, bulb = .6, low = 0, since = -1, home = 0, last = false, flow = 0, beat = 0, go = .34, gate = 0, lean = 0, part = 0, ask = 0, guest = 99, mine = null, half = HALF_NEAR, shift = -.12
   // the picture is shifted and not tilted: what stands upright stays upright. Also in resize, which the stage calls between two steps
   const lens = () => { eye.aspect = width / Math.max(1, height); eye.fov = Math.atan(half) * 360 / Math.PI; eye.updateProjectionMatrix(); eye.projectionMatrix.elements[9] = shift; eye.projectionMatrixInverse.copy(eye.projectionMatrix).invert() }
   const look = e => { u.uEye.value.copy(e.position).divideScalar(BIG); u.uCar.value.set(0, 5.5, 0).sub(u.uEye.value).normalize() }
@@ -109,26 +109,26 @@ export function* create({THREE, quality, random, seed, width, height}) {
     // The animals make way: for her when she comes in, and for us when we go back out. Then the floor stands still
     const coming = guest > 3.2 && guest < 30, leaving_ = since >= 0 && since < 2.4; guest = 99; ask = coming || leaving_ ? 1 : 0; if (ask && part < .002 && !leaving_) for (const h of herd) h.hand = Math.sign(near(spin + h.slot)) || 1
     part += (ask - part) * ease(ask ? leaving_ ? 5 : 1.3 : .9); const way = .84 * part, turned = a => { const q = near(a); return q * (1 - way / Math.PI) + FRONT }
-    pace += ((ask ? 0 : since < 0 ? .16 + .18 * low - .10 * gate : .20) - pace) * ease(ask ? 2.2 : .9); spin += pace * dt * (1 - smooth(part * 6) * ask); const poleAt = h => turned(spin + h.slot) + h.hand * way
-    carousel.poles.forEach((q, i) => { const a = poleAt(herd[i]); q.position.x = Math.cos(a) * 5.1; q.position.z = Math.sin(a) * 5.1 })
+    pace += ((ask ? 0 : since < 0 ? .16 + .18 * low - .10 * gate : .20) - pace) * ease(ask ? 2.2 : .9); spin += pace * dt * (1 - smooth(part * 6) * ask); const poleAt = h => h.ring < 4 ? spin * 1.25 + h.slot : turned(spin + h.slot) + h.hand * way
+    carousel.poles.forEach((q, i) => { const a = poleAt(herd[i]); q.position.x = Math.cos(a) * herd[i].ring; q.position.z = Math.sin(a) * herd[i].ring })
     bulb += ((since < 0 ? .52 + .26 * low - .24 * gate : mix(.62, 1.0, stay) + .2 * low) - bulb) * ease(1.5)
     const open = (since < 0 ? 0 : smooth(since / 1.9)) * (1 - smooth(home * 1.1)), aspect = width / Math.max(1, height), fit = Math.pow(Math.max(1, Math.min(2.4, aspect / .462)), .32), D = (NEAR - .5 * lean) * Math.pow(AWAY * (1 + .62 * (fit - 1)) * (1 + .05 * late) / NEAR, k)
     u.uT.value = now; u.uSpin.value = spin; u.uBulb.value = bulb; u.uUnfold.value = open; u.uShaft.value = .62 * smooth((since - .3) / 3) * stay; u.uGlow.value = bulb * mix(.50, .60, k); u.uFit.value = fit; u.uRun.value = since < 0 ? 0 : 1.3 * smooth(since / 2.8) * (1 - smooth(home * 1.6))
     eye.position.set(mix(.18 + .10 * Math.sin(now * .13), 1.4 * Math.sin(now * .09), k), mix(1.74 + .03 * Math.sin(now * .31), 1.9, smooth(k * 1.4)), D).multiplyScalar(BIG); eye.rotation.set(0, 0, 0)
-    half = mix(HALF_NEAR, HALF_AWAY, k); shift = mix(-.30, .02, k); lens(); eye.updateMatrixWorld(); look(eye); u.uHaze.value = HAZE; u.uOpen.value = 1; mine = {glow: u.uGlow.value}
+    half = mix(HALF_NEAR, HALF_AWAY, k); shift = mix(-.12, .02, k); lens(); eye.updateMatrixWorld(); look(eye); u.uHaze.value = HAZE; u.uOpen.value = 1; mine = {glow: u.uGlow.value}
     // she swims low over the boards, among the animals; and outside low over the water before us
     by.set(mix(.45, .8, k), mix(.95, .95, k), D - mix(2.2, 4.6, k)).multiplyScalar(BIG); her.step(h, eye, dt)
     for (let i = 0; i < 6; i++) site.box[i] = since > .2 && home < .6 ? WHIRL[i] : HOUSE[i]
     // the child: in the middle among the animals; while we go back it comes out into the gate
-    { const c = carousel.child, out = smooth((k - .42) / .5), big = mix(.86, 1.7, out); c.scale.setScalar(big); c.position.set(mix(-.42, -1.9, out), .62, mix(-1.1, 7.05, out)); c.rotation.y = mix(.25 + .2 * Math.sin(now * .21), -.3, out); u.uHand.value.set(c.position.x + .42 * big, .62 + .9 * big, c.position.z); u.uRein.value = smooth((since - 1.9) / 1.2) * (1 - smooth(home * 3)) * .9 }
+    { const c = carousel.child, out = smooth((k - .42) / .5), big = mix(.86, 1.7, out); c.scale.setScalar(big); c.position.set(mix(-.42, -1.9, out), .62, mix(-1.1, 7.05, out)); c.rotation.y = mix(.25 + .2 * Math.sin(now * .21), -.3, out); u.uHand.value.set(c.position.x + .42 * big, .62 + .50 * big, c.position.z); u.uRein.value = smooth((since - 1.9) / 1.2) * (1 - smooth(home * 3)) * .9 }
 
     flow += dt * (since < 0 ? 0 : (.012 + .016 * low) * smooth((since - 2) / 1.5) + .10 * smooth(home * 2)); go += ((since < 0 ? .34 : mix(.34, 1, stay)) - go) * ease(2); beat += dt * (since < 0 ? pace * .35 : mix(pace * .35, mix(1.5, .72, smooth(since / 4)) + .25 * low, stay)); hair.set(beat * TAU, mix(.45, 1, go)); for (let i = 0; i < 8; i++) gallop(kinds[0], beat + i / 8, go, four[i], backs[i])
     const leaving = smooth(home * 2.05), standing = since < 0 ? 1 : smooth(home * 2 - 1)
     for (const troop of troops) { const [A, T, L] = troop.rows.map(r => r[1].array); troop.who.forEach((h, n) => {
-      const j = n * 4, a = h.slot >= 0 ? poleAt(h) : 0, k = since < 0 ? 0 : smooth(Math.pow(sat((since - h.leave) / (3.0 - h.leave)), .72)), bob = 3.02 + .22 * Math.sin(spin * 2.2 + h.slot * 3); let p = h.p * mix(k, k * k, .35) + flow * k; while (p > TOP) p -= TOP - LOW
-      const grow = smooth((p - LOW) / .05) * smooth((TOP - p) / .09) * (1 - leaving), R = wideAt(p, fit), free = h.slot >= 0 && home < .5 ? smooth(k * 4) : 1, c = Math.cos(turnAt(p)), q = Math.sin(turnAt(p)); let x = c * R, z = q * R, y = tallAt(p) + h.side * sizeAt(p) * 6, size = sizeAt(p) * grow, tx = -q, tz = c, lay = 1
-      if (free < 1) { const g = a + free * 2, r = 5.1 * (1 - .25 * free); x = mix(Math.cos(g) * r, x, free); y = mix(bob, y, free); z = mix(Math.sin(g) * r, z, free); tx = mix(-Math.sin(g), tx, free); tz = mix(Math.cos(g), tz, free); size = mix(.98, sizeAt(p), free); lay = free }
-      if (h.slot >= 0 && since >= 0 && home >= .5) { x = Math.cos(a) * 5.1; z = Math.sin(a) * 5.1; y = bob; tx = -Math.sin(a); tz = Math.cos(a); size = .98 * standing; lay = 0 } else if (h.slot < 0 && since < 0) size = 0
+      const j = n * 4, a = h.slot >= 0 ? poleAt(h) : 0, k = since < 0 ? 0 : smooth(Math.pow(sat((since - h.leave) / (3.0 - h.leave)), h.slot < 0 ? .72 : 1)), bob = h.high + .22 * h.big * Math.sin(spin * 2.2 + h.slot * 3); let p = h.p * mix(k, k * k, .35) + flow * k; while (p > TOP) p -= TOP - LOW
+      const grow = smooth((p - LOW) / .05) * smooth((TOP - p) / .09) * (1 - leaving), R = wideAt(p, fit), free = h.slot >= 0 && home < .5 ? smooth(k * 3) : 1, c = Math.cos(turnAt(p)), q = Math.sin(turnAt(p)); let x = c * R, z = q * R, y = tallAt(p) + h.side * sizeAt(p) * 6, size = sizeAt(p) * grow, tx = -q, tz = c, lay = 1
+      if (free < 1) { const g = a + free * 2, r = h.ring * (1 - .25 * free); x = mix(Math.cos(g) * r, x, free); y = mix(bob, y, free); z = mix(Math.sin(g) * r, z, free); tx = mix(-Math.sin(g), tx, free); tz = mix(Math.cos(g), tz, free); size = mix(h.big, sizeAt(p), free); lay = free }
+      if (h.slot >= 0 && since >= 0 && home >= .5) { x = Math.cos(a) * h.ring; z = Math.sin(a) * h.ring; y = bob; tx = -Math.sin(a); tz = Math.cos(a); size = h.big * standing; lay = 0 } else if (h.slot < 0 && since < 0) size = 0
       // the animal that is next to her rises with every stroke of hers
       if (h.slot >= 0) { const far = Math.hypot(x - her.at.x / BIG, z - her.at.z / BIG); h.nod += (her.here * her.pulse * (1 - smooth((far - 2.4) / 2.6)) * (1 - lay) - h.nod) * ease(4); y += .30 * h.nod }
       A[j] = x; A[j + 1] = y; A[j + 2] = z; A[j + 3] = size; T[j] = Math.atan2(-tz, tx); T[j + 1] = .30 * p * (1 - .4 * p) * lay + .20 * h.nod; T[j + 2] = .16 * lay; T[j + 3] = h.herd; L[j] = p; L[j + 1] = lay; L[j + 2] = lay * Math.max(smooth((p - .80) / .25) * smooth((since - 1.5) / 2), smooth((since - 5 - h.own * 3) / 6) * .85 * smooth(p * 1.6)) * (1 - leaving); L[j + 3] = h.own })
