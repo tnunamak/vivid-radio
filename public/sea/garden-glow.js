@@ -125,6 +125,8 @@ void main(){ q=position.xy; vec3 c=uAt+spin(vec3(0.,uHeart.x,0.),uTurn)*uScale,d
 const HALO_F = `uniform vec3 uGlow,uLine,uCore; uniform float uShine; varying vec2 q; varying vec3 vP;
 void main(){ float r=length(q),e=max(1.-r,0.); e*=e; float k=exp(-r*r*90.); vec3 c=(mix(uGlow,uCore,.6)*(e*e*.60)+mix(uCore,vec3(1.3),.4)*k*1.4)*mix(.25,1.,uShine)*smoothstep(1.5,4.,distance(vP,cameraPosition))*mix(.25,1.,smoothstep(34.,12.,distance(vP,cameraPosition))); gl_FragColor=seaGlow(seaFade(c,vP)); }`
 
+/** How much of a drum stroke a growth of this size may show so many metres before the lens. Right at the glass its leaves would cross half the picture from one picture to the next. */
+export const calmNear = (ahead, size) => ss(1.3, 3, ahead / size)
 export function createGlow({THREE, water, camera, quality, seed, lampWay}) {
   let state = Math.imul(seed + 7, 0x9E3779B1) >>> 0
   const random = () => { state = state + 0x6D2B79F5 | 0; let t = Math.imul(state ^ state >>> 15, 1 | state); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296 }
@@ -188,7 +190,8 @@ export function createGlow({THREE, water, camera, quality, seed, lampWay}) {
       own += ((max(m.release, ss(.5, .85, m.level) * .8) * (1 - .8 * max(m.gather, m.hush * (m.release > .05 ? 0 : 1)))) - own) * (1 - Math.exp(-dt * (own < m.release ? 5 : .8)))
       const burst = clamp(water.burst ?? own * mix(.35, 1, frame.life)); past[tick++ % past.length] = burst
       const rest = !!stage && stage.crowd < .2 && frame.t > 3 && m.release < .5, cast = clamp(water.cast?.growth ?? 1)
-      const one = water.turn?.kind === "flower" || cast > .12 && water.turn?.kind !== "guest" // the director casts the picture, and a flower also has turns of its own (garden-turn.js). One at most, near the lens: it frames the picture and everything else stands behind it
+      const going = (water.night?.state ?? "away") !== "away" || water.night?.soon || water.far?.holds // she is on her way to something: nothing hangs before it
+      const one = !going && (water.turn?.kind === "flower" || cast > .12 && water.turn?.kind !== "guest") // the director casts the picture, and a flower also has turns of its own (garden-turn.js). One at most, near the lens: it frames the picture and everything else stands behind it
       basis()
       for (const g of slots) {
         const near = g.index === 0 || g.index === 3, wanted = g.index === 0 && one
@@ -211,7 +214,7 @@ export function createGlow({THREE, water, camera, quality, seed, lampWay}) {
         const b = past[(tick - 1 - floor(min(46, D * .8)) + past.length * 4) % past.length], want = rest || g.off ? .10 : mix(.16 + .20 * frame.life, 1, b)
         g.rush += ((want - g.open) * 26 - g.rush * 6.6) * dt; g.open += clamp(g.rush, -1.4, 1.7) * dt
         // The drums: each waits half shut, and the kick springs it open. A fan answers a snare that stands alone as well.
-        const hit = (water.pulse?.at?.(water.pulse.late(d), word)[g.kind === "fan" ? "snap" : "bow"] ?? 0) * (g.off ? 0 : 1), sprung = hit > 0 ? .42 * hit : .30 * hit
+        const hit = (water.pulse?.at?.(water.pulse.late(d), word)[g.kind === "fan" ? "snap" : "bow"] ?? 0) * (g.off ? 0 : 1) * calmNear(ahead, g.size), sprung = hit > 0 ? .42 * hit : .30 * hit
         const u = g.own; u.uTurn.value.set(g.turn.x, g.turn.y, g.turn.z, g.turn.w); u.uScale.value = g.size * (1 + .10 * hit) * ss(0, 1, g.grow) * ss(-.6, .6, room + g.size * .1); u.uOpen.value = clamp(g.open + sprung, 0, 1.1); u.uShine.value += (clamp(rest ? .16 : .30 + .16 * frame.life + .60 * b) - u.uShine.value) * (1 - Math.exp(-dt * 5))
         g.mesh.visible = g.halo.visible = !out && u.uScale.value > .02
       }
