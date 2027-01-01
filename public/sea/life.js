@@ -25,7 +25,7 @@ export function create(ctx) {
   small.more.push(host.list, great.list); for (const s of all) object.add(s.object)
   const view = {R: new THREE.Vector3(1, 0, 0), U: new THREE.Vector3(0, 1, 0), B: null, A: new THREE.Vector3(), wide: 1}, to = new THREE.Vector3(), up = new THREE.Vector3()
   object.userData.once = true; object.userData.life = all; object.userData.host = host
-  // The cast. Always one great body in the middle distance and one small party near, never more than one of each kind of size; a school or
+  // The cast. One small party near, one great body in the middle distance when it has its turn (garden-turn.js), never more than one of each kind of size; a school or
   // two far off; and the host, whose number follows water.burst and the dial. water.opening tells which ones a song begins with.
   // After the song's greatest release the ear rests: crowd falls under .2, the nearest stays, the others go, nobody arrives.
   const cast = {cues: null, opening: null, turn: 0, swap: 0, main: -99, hush: false, one: null, far: .5, back: 0}
@@ -43,8 +43,8 @@ export function create(ctx) {
     if (hush) { schools.forEach(s => { s.hurry = true; s.on = false }); small.parties.forEach(p => { p.on = cast.one === p && !cast.low }); return }
     cast.swap -= dt; if (cast.swap <= 0) { cast.swap = 24 + 16 * random(); cast.turn++ }
     const T = cast.turn, kinds = small.kinds.length, big = small.kinds[(T * 2 + 1) % kinds].name === "petal" ? (T * 2 + 2) % kinds : (T * 2 + 1) % kinds, // a blossom is never the great one: flat and large it is a star
-      passing = great.whale.out || great.rays.out, more = b > .5 && !passing && bold > -.5 && !cast.back
-    small.parties.forEach((p, i) => { const k = Math.floor(i / 3); p.on = !sleep && !cast.low && (i % 3 === 2 ? !great.whale.out && !cast.back && k === big : i % 3 === T % 2 ? k === (T * 2 + 3) % kinds : more && k === (T * 2 + 4) % kinds) })
+      passing = ctx.water.passing = great.whale.out || great.rays.out, more = b > .5 && !passing && bold > -.5 && !cast.back
+    small.parties.forEach((p, i) => { const k = Math.floor(i / 3); p.on = !sleep && !cast.low && (i % 3 === 2 ? !passing && ctx.water.turn?.kind === "creature" && !cast.back && k === big : i % 3 === T % 2 ? k === (T * 2 + 3) % kinds : more && k === (T * 2 + 4) % kinds) })
     // the swarm of torn silk is for the loud: called by a burst, a while after the song began, soon gone, and never while a wonder arrives
     const wonder = (ctx.water.stage?.id ?? -1) !== -1 && (ctx.water.stage.focus === "wonder" || ctx.water.stage.focus === "meet"), off = sleep || cast.back || wonder || cast.low
     cast.swarm = off ? 0 : b > .5 && (frame.songAge ?? t) > 15 && bold > -.5 ? 11 : Math.max(0, (cast.swarm ?? 0) - dt); schools.forEach(s => { s.hurry = wonder || cast.low; s.on = cast.swarm > 0 })

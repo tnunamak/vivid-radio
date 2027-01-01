@@ -193,7 +193,7 @@ mediump vec3 seaLight(mediump vec3 albedo,vec3 N,vec3 V,vec3 p,mediump float thi
   let from = null, target = null, length = 0
   // The hue lean and the haze of this song, applied to the pure media. Direct light keeps its own colour.
   // Over a song each medium also wanders to a second palette and back: night to jade, violet to crimson, gold to rose, so no song stays navy.
-  const REST = {wall: .65, crest: .72, haze: .5, close: .8}, FAR = ROWS.indexOf("far") // how far the walls sink, how much thicker the mist is, and how much later and faster it closes
+  const REST = {wall: .65, crest: .84, haze: .5, close: .8}, FAR = ROWS.indexOf("far") // how far the walls sink, how much thicker the mist is, and how much later and faster it closes
   const WANDER = [-.85, -.32, -.40, .95], DARK_WANDER = [-.85, .22, -.30, -.22], wander = () => .5 - .5 * Math.cos(clock.t * .066 + .9)
   let dark = -1, begun = false
   const night = dt => { // the song's own dark, at once when a run begins and over four seconds after that

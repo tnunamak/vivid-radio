@@ -12,6 +12,7 @@ import {createCrossing, createFlights} from "./garden-between.js"
 import {createSkin, ROCK, POLYPS, VALLEYS, PORES} from "./garden-skin.js"
 import {createSower} from "./garden-sow.js"
 import {carve, createAtlas, foldAngle, reserve, rockShadows, rockView, WIDEST} from "./garden-worlds.js"
+import {createTurns} from "./garden-turn.js"
 import {detailScale, level as detailLevel} from "./life-sight.js"
 import {SEASONS} from "./almanac.js"
 import {meshUpload} from "./gpu-upload.js"
@@ -539,7 +540,7 @@ void main(){ if(fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583
     const close = w => Math.hypot(w.x - p.x, w.y - p.y, w.z - p.z) - w.R < seen(w) + 12
     atlas.each(p.x, p.y, p.z, 172, w => { colour(w); atlas.pose(w, now); known.push(w); nearby.push(obstacle(w)) }, close)
   }
-  const drop = w => { if (job && jobFor === w) { job.return(); job = null } if (w.mesh) { object.remove(w.mesh); (w.coarse ?? w.source).dispose(); w.fine?.dispose(); w.source = w.coarse = w.fine = null; w.mesh.geometry = nothing; spare.push(w.mesh) } w.tinted = undefined; slots[w.slot] = null; w.slot = undefined; w.kept = false; w.mesh = w.plants = w.solid = w.feet = w.guests = null; w.state = 0; w.shown = 0 }
+  const drop = w => { if (job && jobFor === w) { job.return(); job = null } if (w.mesh) { object.remove(w.mesh); (w.coarse ?? w.source).dispose(); w.fine?.dispose(); w.source = w.coarse = w.fine = null; w.mesh.geometry = nothing; spare.push(w.mesh) } slots[w.slot] = null; w.slot = undefined; w.kept = false; w.mesh = w.plants = w.solid = w.feet = w.guests = null; w.state = 0; w.shown = 0 }
   const rearrange = () => { changes = atlas.changes; for (const w of known) if (atlas.hidden.has(w.id)) { if (w.slot !== undefined) drop(w); w.push.fill(0); w.aside = undefined } heldAt.set(1e9, 0, 0); for (const e of extras) e.x = 1e9 } // calm.js has left some out, or let them in again
   const next = p => { let best = null, score = 1e9; if (waits) camera.getWorldDirection(eye)
     for (const w of known) { const d = away(w, p), wants = !w.state ? passing(w, p) * (w.vast ? .6 : 1) : w.state === 1 && d < (w.vast ? 44 : 26) ? d * .8 + 14 : null; if (wants === null) continue // it stands, as fine as it need be
@@ -623,28 +624,48 @@ void main(){ if(fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583
     for (const w of slots) { if (!w?.mesh) continue; const d = away(w, H), close = w.vast ? 58 : 34
       if (opens && d < 80) w.burst = frame.t + Math.max(0, d) / 26
       const rank = d * (w.vast ? .5 : 1.4) + w.front * 30; if (rank < best) { best = rank; bloom = w }
-      const born = d < close, bursting = w.burst >= 0 && frame.t >= w.burst && frame.t < w.burst + 6
+      const born = d < close || w.lit > .3 && d < close + 30, bursting = w.burst >= 0 && frame.t >= w.burst && frame.t < w.burst + 6
       if ((born || bursting) && (!w.pole || w.front <= .02)) { q0.set(...w.turn).invert(); dir.set(mix(H.x, C.x, .4) - w.at[0], mix(H.y, C.y, .4) - w.at[1], mix(H.z, C.z, .4) - w.at[2]).applyQuaternion(q0).normalize(); w.pole = [dir.x, dir.y, dir.z] } // it begins on the side we see
-      const cap = awake * mix(.25, 1.60, Math.min(1, loud * 1.25)); if (w.pole && (born || bursting || w.front > 0)) {
-        if (w.goal < cap) w.goal = Math.min(cap, w.goal + dt * (bursting ? .24 : born ? .035 + .05 * loud : .02) * (1 - hold) + (m.beat && born ? .03 + .03 * loud : 0)); else w.goal -= dt * .07 * (w.goal - cap > .02 ? 1 : 0)
+      const lit = w.lit ?? 0, cap = awake * mix(.25, 1.60, Math.min(1, loud * 1.25)) * lit; if (w.pole && (born || bursting || w.front > 0)) {
+        if (w.goal < cap) w.goal = Math.min(cap, w.goal + dt * (bursting ? .24 : born ? .09 + .05 * loud : .02) * (1 - hold) + (m.beat && born ? .03 + .03 * loud : 0)); else w.goal -= dt * .07 * (w.goal - cap > .02 ? 1 : 0)
         w.goal = Math.max(Math.min(w.goal, .11), w.goal - dt * .75 * ss(.3, .8, hold)) }
       w.front += Math.min((w.goal - w.front) * Math.min(1, dt * 3.2), dt * .36); w.sprout = clamp01(w.sprout + dt * (born || bursting ? .16 : d < close + 25 ? .03 : 0) * (1 - hold) - dt * .12 * hold * (w.sprout > .4 ? 1 : 0))
       if (dt > 1) { w.goal = w.front = born ? Math.min(cap, .22) : 0; w.sprout = born ? .6 : 0 } // the first picture: a world that has only begun
       // thin out around what the camera is looking at
-      const keep = !stage || w.id === stage.id || silent ? 1 : w.vast ? mix(.55, .85, clamp01(stage.crowd)) : mix(.25, .65, clamp01(stage.crowd * 1.4)) * ss(.15, .3, stage.crowd); w.keep += Math.max(-dt * .5, Math.min(dt * KEEP_RISE, (keep - w.keep) * Math.min(1, dt * 1.5))) // in the rest after a release only the world on stage stays dressed
+      const keep = !(w.lit > .5) ? 0 : !stage || w.id === stage.id || silent ? 1 : w.vast ? mix(.55, .85, clamp01(stage.crowd)) : mix(.25, .65, clamp01(stage.crowd * 1.4)) * ss(.15, .3, stage.crowd); w.keep += Math.max(-dt * .5, Math.min(dt * KEEP_RISE, (keep - w.keep) * Math.min(1, dt * 1.5))) // in the rest after a release only the world on stage stays dressed
       // never the lead's own colour close behind it
       const bx = w.at[0] - C.x, by = w.at[1] - C.y, bz = w.at[2] - C.z, D = Math.hypot(bx, by, bz) || 1, behind = Math.acos(Math.max(-1, Math.min(1, (bx * hx + by * hy + bz * hz) / D / hl))) < Math.asin(Math.min(1, w.R * 1.2 / D)) + .12 && D < 100, shy = d < (w.vast ? 30 : 14) || behind ? 1 : 0; w.shy += (shy - w.shy) * Math.min(1, dt * (shy ? .9 : .25))
-      // small worlds drift out of the line from the lens to its subject
-      if (!w.vast && !w.side && stage && !lent) { const to = stage.focus === "lead" ? H : stage, sx = to.x - C.x, sy = to.y - C.y, sz = to.z - C.z, L = Math.hypot(sx, sy, sz) || 1, k = w.id === stage.id ? 0 : Math.max(0, Math.min(1, ((bx * sx + by * sy + bz * sz) / L / L))); let ox = bx - sx * k, oy = by - sy * k, oz = bz - sz * k; const o = Math.hypot(ox, oy, oz) || 1, need = k > .04 && k < .96 ? Math.max(0, w.R * 1.25 + 1.5 - o) : 0; w.aside ??= [0, 0, 0]
-        for (let i = 0; i < 3; i++) { const n = [ox, oy, oz][i] / o; w.aside[i] += (need ? n * Math.min(2.2, need) : -w.aside[i] * .05) * dt; w.push[i] = w.aside[i] = Math.max(-7, Math.min(7, w.aside[i])) } } }
+    }
+    // small worlds drift out of the line from the lens to its subject, built or not: when a shape is ready depends on the computer
+    if (stage && !lent) for (const w of known) { if (w.vast || w.side) continue; const bx = w.at[0] - C.x, by = w.at[1] - C.y, bz = w.at[2] - C.z, to = stage.focus === "lead" ? H : stage, sx = to.x - C.x, sy = to.y - C.y, sz = to.z - C.z, L = Math.hypot(sx, sy, sz) || 1, k = w.id === stage.id ? 0 : Math.max(0, Math.min(1, ((bx * sx + by * sy + bz * sz) / L / L))); let ox = bx - sx * k, oy = by - sy * k, oz = bz - sz * k; const o = Math.hypot(ox, oy, oz) || 1, need = k > .04 && k < .96 ? Math.max(0, w.R * 1.25 + 1.5 - o) : 0; w.aside ??= [0, 0, 0]
+      for (let i = 0; i < 3; i++) { const n = [ox, oy, oz][i] / o; w.aside[i] += (need ? n * Math.min(2.2, need) : -w.aside[i] * .05) * dt; w.push[i] = w.aside[i] = Math.max(-7, Math.min(7, w.aside[i])) } }
     const g = water.growing ??= {id: -1, x: 0, y: 0, z: 0, radius: 0, k: 0, front: 0}; if (bloom) { g.id = bloom.id; g.x = bloom.at[0]; g.y = bloom.at[1]; g.z = bloom.at[2]; g.radius = bloom.R; g.front = bloom.front; g.k = bloom.burst >= 0 && frame.t >= bloom.burst ? Math.max(0, 1 - (frame.t - bloom.burst) / 6) : 0 } } // the world whose growth is best worth watching: front 0 = still bare, k = 1 at the moment it opens
-  const clamp01 = x => Math.min(1, Math.max(0, x)), SHY = [4, 2, 2, 6, 4, 2, 6, 4]
-  const tint = w => { if (!w.mesh || w.tinted !== undefined && Math.abs(w.tinted - w.shy) < .004) return; w.tinted = w.shy; const u = w.mesh.material.uniforms; for (const [n, i] of [["A", 0], ["B", 1]]) { const f = FAMILIES[w.families[i]], g = FAMILIES[SHY[w.families[i]]]; for (const [k, key] of [["uBody", "body"], ["uTip", "tip"], ["uLamp", "light"]]) if (u[k + n]) u[k + n].value.set(mix(f[key][0], g[key][0], w.shy), mix(f[key][1], g[key][1], w.shy), mix(f[key][2], g[key][2], w.shy)) } }
+  // ---- ONE THING AT A TIME (garden-turn.js says which). One world is awake: it has its colours, its lamps and its plants. The others stand bare and
+  // dark in the colour of the water, and are the depth of the picture. What is awake wears two families that go with the light of its medium,
+  // and keeps only a little of its own, so that no more than two hues and the jellyfish are ever in view.
+  const PAIRS = {night: [[2, 4], [4, 2], [2, 6], [6, 3]], white: [4, 2], gold: [2, 4], violet: [2, 3]} /* none of the reds, pinks and salmons: the lead is red and would sink into them */, KEYS = ["body", "tip", "light"], OWN = FAMILIES.map(f => ["ember", "rose", "orchid", "pearl"].includes(f.name) ? 0 : .5), DIM = .35 /* what is close by is never quite dark, and what fills the picture is awake in any case */
+  const palette = [0, 1].map(() => KEYS.map(() => [0, 0, 0])), rest = [0, 0, 0], live = [uBody, uTip, uLamp], turns = createTurns(), inPicture = []; water.turn = turns.turn
+  const paint = () => { const m = water.medium, dark = m.dark ?? [1, 0, 0, 0], pale = m.pale ?? 0, mid = water.uniforms.uMid.value, far = [mid.x ?? mid.r, mid.y ?? mid.g, mid.z ?? mid.b]
+    const mixed = (s, key, c) => { let sum = 0; for (let i = 0; i < 4; i++) sum += dark[i] * m.night * FAMILIES[PAIRS.night[i][s]][key][c]; for (const n of ["white", "gold", "violet"]) sum += m[n] * FAMILIES[PAIRS[n][s]][key][c]; return sum }
+    for (let s = 0; s < 2; s++) for (let k = 0; k < 3; k++) for (let c = 0; c < 3; c++) palette[s][k][c] = mixed(s, KEYS[k], c)
+    live.forEach((u, k) => FAMILIES.forEach((f, i) => { const to = palette[i % 2][k], own = f[KEYS[k]]; u.value[i].set(mix(to[0], own[0], OWN[i]), mix(to[1], own[1], OWN[i]), mix(to[2], own[2], OWN[i])) }))
+    for (let c = 0; c < 3; c++) rest[c] = mix(palette[0][0][c] * .10 + [.012, .012, .035][c], far[c] * .85, pale) }
+  // where something stands in the picture: half its height there, or 0 if it is not in it
+  const inside = (x, y, z, r) => { dir.set(x, y, z).sub(camera.position).applyQuaternion(q1); const far = -dir.z; if (far < 1) return 0; const t = Math.tan(camera.fov * Math.PI / 360) * far, size = r / t; return Math.abs(dir.x / t) < camera.aspect + size * .6 && Math.abs(dir.y / t) < 1 + size * .6 ? size : 0 }
+  // It goes by where the worlds are, never by whether their shapes are built yet: that depends on the computer, and the same song must give the same ride.
+  const attend = dt => { const s = water.stage; q1.copy(camera.quaternion).invert(); inPicture.length = 0
+    for (const w of known) { const far = away(w, camera.position), size = w.large = far < AWAY(w) ? inside(w.at[0], w.at[1], w.at[2], w.R) : 0; if (size) inPicture.push({id: w.id, size, far}) }
+    const world = s && known.some(w => w.id === s.id && away(w, camera.position) < AWAY(w)), on = s && (s.id ?? -1) !== -1 && (world || inside(s.x, s.y, s.z, s.radius) > .3) ? {id: s.id, world, size: inside(s.x, s.y, s.z, s.radius)} : null
+    const {id} = turns.step(dt > 1 ? 0 : dt, on, inPicture, !!water.passing || !!water.kit?.guests.some(g => g.state === "here"))
+    for (const w of known) { const want = w.id === id || w.side ? 1 : Math.max(DIM * (1 - ss(18, 40, away(w, camera.position))), ss(.4, .8, w.large)); w.lit = dt > 1 || w.lit === undefined ? want : w.lit + Math.max(-dt / 2.6, Math.min(dt / 2, want - w.lit)) } }
+  const clamp01 = x => Math.min(1, Math.max(0, x))
+  const tint = w => { if (!w.mesh) return; const u = w.mesh.material.uniforms, lit = w.lit ?? 0
+    for (const [n, i] of [["A", 0], ["B", 1], ["C", 2]]) live.forEach((from, k) => { const to = u[["uBody", "uTip", "uLamp"][k] + n]; if (!to) return; const f = from.value[w.families[i]], r = [1, 1.9, .5][k]; to.value.set(mix(rest[0] * r, f.x, lit), mix(rest[1] * r, f.y, lit), mix(rest[2] * r, f.z, lit)) }) }
 
   const word = {}, drums = ctx.reduced ? 0 : 1
   const settle = (frame, dt) => { // place every world for this moment
     const wave = water.uniforms.uWave.value, fade = water.uniforms.uWaveFade.value
-    if (frame.music) { listen(frame, dt); crossing.step(betweenStroke.step(frame.t,frame.dt,frame.music,water.cues ?? [])) }
+    attend(dt); paint(); if (frame.music) { listen(frame, dt); crossing.step(betweenStroke.step(frame.t,frame.dt,frame.music,water.cues ?? [])) }
     for (const w of known) atlas.pose(w, frame.t)
     meeting()
     for (const w of slots) if (w) { atlas.pose(w, frame.t)
@@ -654,10 +675,10 @@ void main(){ if(fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583
       const beat = water.pulse?.at?.(water.pulse.late(Math.max(0, away(w, frame.lead?.position ?? camera.position))), word).bow, inward = beat === undefined || !w.shown ? 0 : Math.min(.16, 2.4 / w.R) * Math.min(1, Math.max(0, (1 - beat) / 1.6)) * drums
       w.drawn = w.shown * (1 - Math.sqrt(inward / 3)) // the shader's own curve is flat at the top: this much less there is `inward` less here
       const shown = w.mesh?.geometry.userData.uploading ? 0 : w.drawn
-      put(0, w.slot, w.at[0], w.at[1], w.at[2], shown); put(1, w.slot, ...w.turn); put(2, w.slot, w.R, w.form.fold ? (1 - w.open * mix(.35, 1, Math.min(1, w.front))) * .95 : 0, w.side ?? 0, w.catches ?? 0); put(3, w.slot, ...(w.pole ?? [0, 1, 0]), w.front); put(4, w.slot, w.sprout, w.keep, w.shy, w.haze); tint(w); if (w.mesh) w.mesh.visible = shown > 0 }
+      put(0, w.slot, w.at[0], w.at[1], w.at[2], shown); put(1, w.slot, ...w.turn); put(2, w.slot, w.R, w.form.fold ? (1 - w.open * mix(.35, 1, Math.min(1, w.front))) * .95 : 0, w.side ?? 0, w.catches ?? 0); put(3, w.slot, ...(w.pole ?? [0, 1, 0]), w.front); put(4, w.slot, w.sprout, w.keep, w.shy, w.haze * mix(1.25, 1, w.lit ?? 0)); tint(w); if (w.mesh) w.mesh.visible = shown > 0 }
     slotSheet.needsUpdate = true }
 
-  const vast = [], soar = dt => { vast.length = 0; for (const w of slots) if (w?.vast && w.shown > .5) vast.push(w); vast.sort((a, b) => away(a, camera.position) - away(b, camera.position)); flights.step(vast, dt, w => FAMILIES[w.families[2]].tip, betweenStroke.value) }
+  const vast = [], soar = dt => { vast.length = 0; for (const w of slots) if (w?.vast && w.shown > .5 && w.lit > .5) vast.push(w); vast.sort((a, b) => away(a, camera.position) - away(b, camera.position)); flights.step(vast, dt, w => FAMILIES[w.families[2]].tip, betweenStroke.value) }
   const cull = () => { // nothing behind the lens, and the fine form only close by. What is near the lens stays, for the shadow it throws into the picture
     const p = camera.position; camera.getWorldDirection(eye); const half = Math.atan(Math.tan(camera.fov * Math.PI / 360) * Math.hypot(1, camera.aspect)) + .05, scale = detailScale(ctx); let storeys = null, close = 1e9, veiled = 0
     if (quality.name === "phone") lens.setFromProjectionMatrix(sight.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
