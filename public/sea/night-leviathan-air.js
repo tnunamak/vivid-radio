@@ -45,6 +45,6 @@ void main(){float r=dot(vU,vU);if(r>1.||vI.z<=0.)discard;vec4 t=texture2D(uCloud
 // Mist that pours from the edges of the wings and lies under the island. aMist: size, which place, a number, 0 under the island or 1 from the wings.
 export const MIST_VERT = `attribute vec3 aAt;attribute vec4 aMist;varying vec2 vU;varying vec3 vI,vW;uniform float uT,uPour,uWind;
 void main(){vU=position.xy*2.-1.;float wing=aMist.w,age=fract(uT*(wing>.5?.16:.035)+aMist.z);vec3 p=aAt;if(wing>.5){p.x+=age*26.;p.y-=age*age*30.;}else{p.y-=age*9.;p.x+=uWind*age*40.;}
- vec4 w=modelMatrix*vec4(p,1.);vW=w.xyz;vec4 m=viewMatrix*w;float s=aMist.x*(.55+1.1*age);m.xy+=vU*s*mix(vec2(1.25,.8),vec2(1.9,.9),wing);vI=vec3(sin(age*3.14159)*mix(.30,.20*uPour,wing)*ss(25.,70.,-m.z),aMist.z,wing);gl_Position=projectionMatrix*m;}`
+ vec4 w=modelMatrix*vec4(p,1.);vW=w.xyz;vec4 m=viewMatrix*w;float s=aMist.x*(.55+1.1*age);m.xy+=vU*s*mix(vec2(1.25,.8),vec2(1.9,.9),wing);vI=vec3(sin(age*3.14159)*mix(.30,.40*uPour,wing)*ss(25.,70.,-m.z),aMist.z,wing);gl_Position=projectionMatrix*m;}`
 export const MIST_FRAG = AIR + `varying vec2 vU;varying vec3 vI,vW;uniform sampler2D uCloud;
 void main(){float r=dot(vU,vU);if(r>1.||vI.x<.003)discard;float t=texture2D(uCloud,vU*.17+vI.y*vec2(3.7,1.9)).x;float a=(1.-r)*(1.-r)*ss(.2,.85,t)*vI.x;gl_FragColor=vec4(far(mix(vec3(.20,.075,.17),vec3(.55,.20,.17),vI.z*.7),vW,distance(cameraPosition,vW)),a);}`

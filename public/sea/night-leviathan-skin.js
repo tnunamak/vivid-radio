@@ -114,8 +114,8 @@ export const LASH_FRAG = `varying vec3 vW;varying float vA,vL;void main(){gl_Fra
 export const WING_VERT = BEND + PUT + `
 uniform float uSide,uPair,uFold,uFlap,uSpread;varying vec3 vN;varying vec3 vS;varying float vC;
 vec3 wing(float a,float v){
- float span=mix(86.,44.,uPair)*mix(.05,1.,uFold),chord=mix(64.,44.,uPair)*pow(max(0.,1.-pow(v,1.55)),.82);
- float lead=mix(-20.,31.,uPair)+mix(-3.,2.,uPair)*sin(v*2.4)+mix(47.,38.,uPair)*v*v*mix(.35,1.,uFold);
+ float span=mix(86.,44.,uPair)*mix(.05,1.,uFold),chord=mix(66.,52.,uPair)*pow(max(0.,1.-pow(v,1.35)),.90);
+ float lead=mix(-20.,25.,uPair)+mix(-3.,2.,uPair)*sin(v*2.4)+mix(60.,50.,uPair)*v*v*mix(.35,1.,uFold);
  float edge=ss(.55,1.,a)*(.6*sin(v*19.+uPair)+.35*sin(v*43.))*(.5+.5*uFold)*(1.-v);
  float x=lead+a*chord+edge;
  float base=mix(-1.38,mix(.20,.13,uPair)+mix(.34,.27,uPair)*sin(uFlap-uPair*.9),uFold),tip=mix(.05,mix(.42,.34,uPair)*sin(uFlap-1.15-uPair*.9)-.10,uFold);

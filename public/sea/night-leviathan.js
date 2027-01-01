@@ -58,7 +58,7 @@ export function create({THREE, renderer, quality, random, seed, width, height}) 
     being.updateMatrixWorld(); M3.setFromMatrix4(being.matrixWorld); u.uUp.value.set(0, 1, 0).applyMatrix3(M3)
     eyeNow.copy(E).applyMatrix4(being.matrixWorld)
     // from far to the village, from the village down the cliff, and out again in one line
-    const d0 = mix(470, 290, drift) * wide, dist = Math.exp(mix(mix(Math.log(d0), Math.log(13.2), k), Math.log((345 + 7 * gone) * wide), back)), v1 = ease(.02, .5, k), v2 = ease(.48, .94, k)
+    const d0 = mix(470, 290, drift) * wide, dist = Math.exp(mix(mix(Math.log(d0), Math.log(13.2), k), Math.log((345 + 15 * gone) * wide), back)), v1 = ease(.02, .5, k), v2 = ease(.48, .94, k)
     body.set(27, 3, 0).applyMatrix4(being.matrixWorld)
     to.copy(MIDDLE).lerp(HOME, v1).lerp(eyeNow, v2); if (back > 0) { to.lerp(body, ease(.25, 1, back)) }
     dir.set(mix(mix(-.10, -.34, v1), 0, v2), mix(mix(.05, .17, v1), .02, v2), 1); dir.x = mix(dir.x, .02, back); dir.y = mix(dir.y, mix(.44, .10, soft(10.5, 17, age)), back); dir.normalize()
