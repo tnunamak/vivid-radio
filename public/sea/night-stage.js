@@ -18,6 +18,9 @@ import {createGuest} from "./night-stage-guest.js"
  *  the small opening. light: what shines on the lead in there, if the world does not say so itself (`light` below). */
 export const WORLDS = [
   {name: "eclipse", load: () => import("./night-eclipse.js"), tint: [1, .84, .64], heart: [-.16, .15], light: music => ({r: .80, g: .92, b: 1.12, power: .92 * (music.after ?? 0)})},
+  {name: "gauze", load: () => import("./night-gauze.js"), tint: [1, .62, .50], heart: [-.28, -.08], light: music => ({r: 1.12, g: .74, b: .70, power: .80 * (music.after ?? 0)})}, // a theatre curtain, and behind it halls of rose cloth up to the sun
+  {name: "answer", load: () => import("./night-answer.js"), tint: [1, .74, .42], heart: [0, .04], light: music => ({r: 1.15, g: .80, b: .48, power: .80 * (music.after ?? 0)})}, // tall shells on a dark plain, and the sun that comes up behind them
+  {name: "octa", load: () => import("./night-octa.js"), tint: [.95, .56, .74], heart: [0, .34], light: music => ({r: 1.08, g: .70, b: .84, power: .80 * (music.after ?? 0)})}, // a dark body over a desert that opens into a flower
 ]
 export const ON = true // false: no other world at all, and nothing of this part is made
 export const EVERY = 3 // one song in so many has one
