@@ -23,7 +23,7 @@ export const DOME = [`varying vec3 vD; void main(){ vD = position; gl_Position =
   SKY + `varying vec3 vD; void main(){ gl_FragColor = vec4(sky(normalize(vD), 1.), 1.); }`]
 
 export const WATER = [`varying vec3 vP; varying vec4 vC; void main(){ vec4 w = modelMatrix * vec4(position, 1.); vP = w.xyz; vC = gl_Position = projectionMatrix * viewMatrix * w; }`,
-  SKY + `varying vec3 vP; varying vec4 vC; uniform sampler2D uMirror, uLong; uniform vec3 uCam, uHead; uniform float uLow, uRun, uFall;
+  SKY + `varying vec3 vP; varying vec4 vC; uniform sampler2D uMirror, uLong; uniform vec3 uCam, uHead; uniform float uLow, uRun;
 void main(){
   vec3 V = vP - uCam; float dist = length(V); V /= dist;
   float far = 1. / (1. + dist * .016);
@@ -118,7 +118,7 @@ export const LOOSE = [`attribute vec3 aMove; attribute vec4 aGo; uniform float u
 void main(){ float age = uT - aGo.x, k = age / aGo.y, steam = aGo.w; vec3 w = position + aMove * age * mix(1., 1. / (1. + age * .35), steam); w.y -= (1. - steam) * 2.9 * age * age; vSoft = steam; if (k > 1. || age < 0.) { gl_Position = vec4(2., 2., 2., 1.); gl_PointSize = 1.; vK = vec3(0.); return; } k = clamp(k, 0., 1.);
   gl_Position = projectionMatrix * viewMatrix * vec4(w.x, w.y * uFlip, w.z, 1.); float px = uPx / max(1., gl_Position.w), live = step(0., age) * step(k, 1.) * step(0., w.y);
   gl_PointSize = live * clamp(mix(max(aGo.z * px, uPx * .0024), (aGo.z + age * 1.7) * px, steam), 0., 150.);
-  vK = mix(vec3(2.3, 1.02, .31) * (1. - k * k), (vec3(.007, .010, .022) + vec3(.070, .028, .009) * exp(-age * .9)) * smoothstep(0., .08, k) * (1. - k) * (1. - k), steam); }`,
+  vK = mix(vec3(2.3, 1.02, .31) * (1. - k * k), (vec3(.0016, .0022, .0045) + vec3(.060, .024, .007) * exp(-age * 1.5)) * smoothstep(0., .08, k) * (1. - k) * (1. - k), steam); }`,
   `varying vec3 vK; varying float vSoft; void main(){ float r = length(gl_PointCoord - .5) * 2., s = max(0., 1. - r); gl_FragColor = vec4(vK * mix(s, s * s * (3. - 2. * s), vSoft), 0.); }`]
 // The platform, its lamp and who waits there. aPart: 0 wood, 1 the lamp, 2 the one who waits
 export const PLACE = [`attribute float aPart; uniform float uFlip, uWait; varying vec3 vW, vN; varying float vPart; void main(){ vec4 w = modelMatrix * vec4(position, 1.); if (aPart > 1.5) w.xyz += vec3(0., -60., 0.) * step(uWait, .01); vW = w.xyz; vN = mat3(modelMatrix) * normal; vPart = aPart; ${SHOW} }`,
