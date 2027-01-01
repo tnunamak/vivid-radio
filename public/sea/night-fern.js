@@ -4,10 +4,10 @@ import {N, curl, grove} from "./night-fern-grove.js"
 export const about = {name: "fern", says: "a forest of rolled-up ferns, high as towers, uncurls over us into a roof of green light"}
 const sat = x => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0)), soft = x => { x = sat(x); return x * x * (3 - 2 * x) }, mix = (a, b, k) => a + (b - a) * k
 const SHUT = .33, DONE = 1.45 // the border between open and rolled, before and after
-export function create({THREE, random, width, height}) {
+export function* create({THREE, random, width, height}) {
   const scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(48, width / Math.max(1, height), .5, 3000), rnd = random ?? (() => .5), kept = [], keep = x => { kept.push(x); return x }
   const {all, hero, far} = grove(rnd), ROWS = all.length, WIDE = N + 2, live = new Float32Array(WIDE * ROWS * 4), rest = new Float32Array(WIDE * ROWS * 4)
-  const sheet = a => keep(new THREE.DataTexture(a, WIDE, ROWS, THREE.RGBAFormat, THREE.FloatType)), tLive = sheet(live), tRest = sheet(rest)
+  yield; const sheet = a => keep(new THREE.DataTexture(a, WIDE, ROWS, THREE.RGBAFormat, THREE.FloatType)), tLive = sheet(live), tRest = sheet(rest)
   const u = Object.fromEntries(Object.entries({uT: 0, uOpen: 0, uLight: .6, uLow: 0, uPx: 800, uLampOn: 1, uHaze: .0046, uShaft: 0, uWalk: 0, uFace: 1, uTall: 2.7, uFly: 0, uShow: 1, uShake: 0, uRise: 0, uDust: 0, uBeat: 0}).map(([k, value]) => [k, {value}]))
   Object.assign(u, {tCurl: {value: tLive}, uSun: {value: new THREE.Vector3(0, .17, -1).normalize()}, uLamp: {value: new THREE.Vector3()}, uWho: {value: new THREE.Vector3()}, uMoth: {value: new THREE.Vector3()}, uHold: {value: new THREE.Vector2(.30, .74)}})
   const VEIL = {transparent: true, depthWrite: false, depthTest: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor}
@@ -18,16 +18,16 @@ export function create({THREE, random, width, height}) {
   const quad = g => { g.setAttribute("position", new THREE.BufferAttribute(new Float32Array([-1, -.1, 0, 1, -.1, 0, 1, 1.6, 0, -1, 1.6, 0]), 3)); g.setIndex([0, 1, 2, 0, 2, 3]); return g }
   const dots = (names, n) => { const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(n * 3), 3)); for (const [k, size, list] of names) g.setAttribute(k, new THREE.BufferAttribute(new Float32Array(list), size)); return g }
 
-  const ball = keep(new THREE.SphereGeometry(900, 24, 16)); put(ball, shade(SKY))
+  yield; const ball = keep(new THREE.SphereGeometry(900, 24, 16)); put(ball, shade(SKY))
   const stem = shade(STEM), leaf = shade(LEAF), group = (list, pairs, bends) => { put(slots(grid(N - 1, [-1.45, 0, 1.45], new THREE.InstancedBufferGeometry(), N - 1), "iRow", 1, list.map(f => f.row)), stem)
     const rows = [], p = []; for (const f of list) for (const side of [-1, 1]) for (let i = pairs - 1; i >= 0; i--) { rows.push(f.row); p.push(.185 + (i + (side > 0 ? .5 : 0)) / pairs * .80, side, rnd(), 0) } const g = slots(grid(bends, [-1, 0, 1], new THREE.InstancedBufferGeometry()), "iRow", 1, rows); slots(g, "iP", 4, p); put(g, leaf) }
-  group(all.slice(0, far / 2), 20, 9); group(all.slice(far / 2, far), 24, 10)
-  for (const f of all.slice(far)) { group([f], 42, 24)
+  yield; group(all.slice(0, far / 2), 20, 9); yield; group(all.slice(far / 2, far), 24, 10)
+  for (const f of all.slice(far)) { yield; group([f], 42, 24)
     if (f === hero) { put(quad(new THREE.BufferGeometry()), shade(BODY)); const m = new THREE.BufferGeometry(); m.setAttribute("position", new THREE.BufferAttribute(new Float32Array([0, -.4, 0, 0, .35, 0, 1, .7, 0, .7, -.5, 0, -1, .7, 0, -.7, -.5, 0]), 3)); m.setIndex([0, 1, 2, 0, 2, 3, 0, 1, 4, 0, 4, 5]); put(m, shade(MOTH)) } }
-  { const d = [], r = [], from = all.slice(far); for (let i = 0; i < 110; i++) { const f = i < 46 ? hero : from[Math.floor(rnd() * from.length)]; r.push(f.row); d.push(.02 + .9 * rnd(), rnd(), rnd(), rnd()) } put(dots([["iRow", 1, r], ["iD", 4, d]], 110), shade(DROP, {tCurl: {value: tRest}}), THREE.Points) }
-  const shafts = put(ball, shade(SHAFT)), dust = put(dots([["iS", 4, Array.from({length: 340 * 4}, rnd)]], 340), shade(SPORE), THREE.Points)
+  yield; { const d = [], r = [], from = all.slice(far); for (let i = 0; i < 110; i++) { const f = i < 46 ? hero : from[Math.floor(rnd() * from.length)]; r.push(f.row); d.push(.02 + .9 * rnd(), rnd(), rnd(), rnd()) } put(dots([["iRow", 1, r], ["iD", 4, d]], 110), shade(DROP, {tCurl: {value: tRest}}), THREE.Points) }
+  yield; const shafts = put(ball, shade(SHAFT)), dust = put(dots([["iS", 4, Array.from({length: 340 * 4}, rnd)]], 340), shade(SPORE), THREE.Points)
 
-  const lean = all.map(() => ({at: 0, go: 0, edge: SHUT})); let T = 0, since = -1, was = false, low = 0, open = 0, light = .6, tight = 0, rise = 0, resting = 0, walked = 0, foot = .215, tremble = 0
+  yield; const lean = all.map(() => ({at: 0, go: 0, edge: SHUT})); let T = 0, since = -1, was = false, low = 0, open = 0, light = .6, tight = 0, rise = 0, resting = 0, walked = 0, foot = .215, tremble = 0
   const look = new THREE.Vector3(), sun = u.uSun.value, who = u.uWho.value, lamp = u.uLamp.value, moth = u.uMoth.value, place = new Float32Array(4)
   const spot = (f, s) => { const i = (1 - Math.pow(1 - s, 1 / 1.8)) * (N - 1), k = Math.min(N - 2, Math.floor(i)), o = (f.row * WIDE + k) * 4, e = i - k, h = f.row * WIDE * 4 + N * 4, y = live[h + 3], x = mix(live[o], live[o + 4], e) * f.m; place[0] = f.x + Math.cos(y) * x; place[1] = live[h + 1] + mix(live[o + 1], live[o + 5], e); place[2] = f.z - Math.sin(y) * x; place[3] = mix(live[o + 2], live[o + 6], e) }
   const bend = dt => { for (const f of all) { const q = lean[f.row], t = since < 0 ? -1 : since - f.wait - (f.late ?? 0), on = t > 0 && resting < .5 ? 1 : 0
@@ -52,6 +52,6 @@ export function create({THREE, random, width, height}) {
     moth.set(lamp.x + 1.9 * Math.sin(T * 1.3) + .5 * Math.sin(T * 4.1), lamp.y + 1.3 + 1.1 * Math.sin(T * 1.9 + 1) + .3 * Math.sin(T * 5.3), lamp.z + Math.cos(T * 1.3)); u.uBeat.value = T * 17
     u.uT.value = T; u.uOpen.value = open; u.uHaze.value = mix(.0046, .0027, open); u.uLight.value = light; u.uLow.value = low; u.uLampOn.value = 1 + .25 * open; u.uShake.value = tremble; u.uFly.value = since < 0 ? 0 : Math.max(.0011, since - .1); u.uShow.value = 1 - soft((since - 9) / 4); if (since > 0) u.uRise.value += dt * (1 + 2 * low); u.uDust.value = open; u.uShaft.value = .34 * open * light; shafts.visible = dust.visible = open > .01 }
   const frame = (w, h) => { eye.aspect = w / Math.max(1, h); eye.fov = eye.aspect > 1 ? 44 : 48; eye.updateProjectionMatrix(); u.uPx.value = h / 2 / Math.tan(eye.fov * Math.PI / 360) }
-  frame(width, height); step({dt: 0, music: {}})
+  yield; frame(width, height); yield; step({dt: 0, music: {}})
   return {scene, eye, step, resize: frame, dispose() { for (const x of new Set(kept)) x.dispose() }}
 }

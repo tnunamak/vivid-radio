@@ -6,7 +6,7 @@ const COUNT = 100, STEPS = 720, SIDE = .5206 * .4619 // half the width of an upr
 const WAY = [[.25, .350, 158], [.20, .345, 146], [.02, .300, 133], [.30, .262, 124], [.66, .330, 116], [.50, .440, 107], [-.05, .487, 97], [-.50, .455, 86], [-.64, .365, 75], [-.42, .290, 65], [.14, .292, 57], [.62, .268, 50], [.66, .190, 43],
   [.28, .158, 37], [-.10, .190, 33], [-.38, .258, 34], [-.52, .365, 42], [-.36, .470, 55], [.06, .520, 74], [.42, .470, 102], [.40, .385, 130], [.27, .350, 152]]
 const NEAR = 14 // here the head is nearest
-export function createDragon({THREE, scene, u, random, eye0}) {
+export function* createDragon({THREE, scene, u, random, eye0}) {
   const made = [], keep = x => (made.push(x), x)
   const path = new Float32Array((STEPS + 1) * 3); let length = 1, near = 1
   function lay(spread) {
@@ -14,7 +14,7 @@ export function createDragon({THREE, scene, u, random, eye0}) {
     const all = curve.getLengths(); length = all[1400]; near = all[Math.round(1400 * NEAR / (WAY.length - 1))]
     const p = new THREE.Vector3(); for (let i = 0; i <= STEPS; i++) { curve.getPointAt(i / STEPS, p); p.toArray(path, i * 3) }
   }
-  lay(1)
+  lay(1); yield "path"
   const at = (s, out) => { const k = Math.min(.99999, Math.max(0, s / length)) * STEPS, i = Math.floor(k), f = k - i, o = i * 3; return out.set(path[o] + (path[o + 3] - path[o]) * f, path[o + 1] + (path[o + 4] - path[o + 1]) * f, path[o + 2] + (path[o + 5] - path[o + 2]) * f) }
   // every disc: where, its right hand, its up, and light. Kept in a small texture, so that the cords can see two discs at once.
   const data = new Float32Array(COUNT * 4 * 3), tex = keep(new THREE.DataTexture(data, COUNT, 3, THREE.RGBAFormat, THREE.FloatType)); tex.needsUpdate = true; u.uBody = {value: tex}; u.uPaint = {value: 0}
@@ -71,7 +71,7 @@ void main(){
 void main(){ vec4 a=projectionMatrix*viewMatrix*vec4(on(aId,position.x),1.), b=projectionMatrix*viewMatrix*vec4(on(aId+1.,position.x),1.); vec2 d=normalize((b.xy/b.w-a.xy/a.w)*vec2(uAspect,1.)+1e-6);
  vec4 p=mix(a,b,position.y); p.xy+=vec2(-d.y/uAspect,d.x)*position.z*uPix*1.5*p.w; vSide=position.z; vA=min(at(aId,0.).w,at(aId+1.,0.).w); vLit=at(aId,1.).w; vFar=1.-exp(-max(0.,p.w-30.)*.0085); gl_Position=p; }`,
     AIR + `varying float vA,vSide,vLit,vFar; void main(){ gl_FragColor=vec4(air(vec3(.55,.24,.08)*(.3+.7*vLit),vFar),(1.-abs(vSide))*vA*.85); }`, {depthWrite: false}), 5)
-  const head = carve({THREE, u, random, keep, scene})
+  yield "body"; const head = yield* carve({THREE, u, random, keep, scene})
   // state
   let arc = 0, flying = false, out = 0, pulse = -9, pulseOn = 0, wave = 0, lit = 0
   const p = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3(), t = new THREE.Vector3(), n = new THREE.Vector3(), r = new THREE.Vector3(), up = new THREE.Vector3(), to = new THREE.Vector3(), headAt = new THREE.Vector3(), gaze = new THREE.Vector3(), far = new Float32Array(COUNT), UP = new THREE.Vector3(0, 1, 0)

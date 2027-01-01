@@ -8,37 +8,37 @@ const LOW = HIGH + TILT * (TAIL - F_MID) // how high the belly lies over the tai
 const angle = (w, h) => 78 - 7 * ramp(.7, 1.4, w / h) // a wide window comes closer
 const MODES = [[2, 5], [3, 4], [1, 6], [4, 5], [3, 7], [2, 3]]
 
-export function create({THREE, quality, random, seed, width, height}) {
+export function* create({THREE, quality, random, seed, width, height}) {
   const scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(angle(width, height), width / height, .5, 1500), detail = Math.max(.4, Math.min(1, quality?.detail ?? .8)), owned = []
   const keep = x => (owned.push(x), x), v3 = (...a) => new THREE.Vector3(...a), val = value => ({value})
-  const u = {uT: val(0), uLow: val(0), uKick: val(0), uEve: val(.6), uLift: val(0), uOpen: val(0), uFlood: val(0), uBow: val(0), uSeed: val(seed % 97), uDust: val(.8), uShape: val(0), uCam: val(v3()), uLamp: val(v3()), uMan: val(v3(16.2, -.8, -60)), uStar: val(v3(0, 22, -42)), uMode: val(new THREE.Vector4()), uLid: val(new THREE.Matrix4()), uLidInv: val(new THREE.Matrix4()), uF: val(keep(fTexture(THREE))),
+  const u = {uT: val(0), uLow: val(0), uKick: val(0), uEve: val(.6), uLift: val(0), uOpen: val(0), uFlood: val(0), uBow: val(0), uSeed: val(seed % 97), uDust: val(.8), uShape: val(0), uCam: val(v3()), uLamp: val(v3()), uMan: val(v3(16.2, -.8, -60)), uStar: val(v3(0, 22, -42)), uMode: val(new THREE.Vector4()), uLid: val(new THREE.Matrix4()), uLidInv: val(new THREE.Matrix4()), uF: val(keep(yield* fTexture(THREE))),
     uWave: val(0), uWaveT: val(0), uBreathe: val(0), uSwing: val(0), uReach: val(42), uCamL: val(v3()), uUnproject: val(new THREE.Matrix4()), uPixel: val(height), uTurn: val(0), uStarK: val(0), uSize: val(16), uForm: val(new THREE.Vector2())}
   const paint = (vertexShader, fragmentShader, more = {}, own = {}) => keep(new THREE.ShaderMaterial({vertexShader, fragmentShader, uniforms: {...u, ...own}, side: THREE.DoubleSide, ...more}))
   const add = (g, m, order = 0, to = scene) => { const o = new THREE.Mesh(keep(g), m); o.frustumCulled = false; o.renderOrder = order; to.add(o); return o }, air = {transparent: true, depthWrite: false, blending: THREE.AdditiveBlending}
   const at = (x, y, z, rx = 0, ry = 0, rz = 0) => new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, rz)).setPosition(x, y, z)
 
   const lid = new THREE.Group(); lid.matrixAutoUpdate = false; scene.add(lid)
-  const belly = paint(S.PLATE_VS, S.BELLY_FS, {}, {uTop: val(1)}); add(plate(THREE, 44, 96, HIGH, 4.5, 1.1), belly, 0, lid)
-  add(plate(THREE, 32, 72, 0, -4, 0), paint(S.PLATE_VS, S.BACK_FS, {}, {uTop: val(0)}))
+  const belly = paint(S.PLATE_VS, S.BELLY_FS, {}, {uTop: val(1)}); add(yield* plate(THREE, 44, 96, HIGH, 4.5, 1.1), belly, 0, lid)
+  add(yield* plate(THREE, 32, 72, 0, -4, 0), paint(S.PLATE_VS, S.BACK_FS, {}, {uTop: val(0)}))
   const ribs = Array.from({length: 11}, (_, i) => [0, HIGH * i / 10]), rib = paint(S.RIB_VS, S.RIB_FS)
-  add(sweep(THREE, 16, [{profile: ribs, kind: 0}, {profile: [[0, 2.6], [1, 2.3], [1, -.3]], kind: 1}, {profile: [[0, HIGH - 2.6], [1, HIGH - 2.3], [1, HIGH]], kind: 1}]), rib)
+  add(yield* sweep(THREE, 16, [{profile: ribs, kind: 0}, {profile: [[0, 2.6], [1, 2.3], [1, -.3]], kind: 1}, {profile: [[0, HIGH - 2.6], [1, HIGH - 2.3], [1, HIGH]], kind: 1}]), rib)
   const blocks = []; for (const side of [-1, 1]) for (const [w, s, r] of [[.184, .322, 2.5], [.236, .612, 2.9]]) blocks.push([new THREE.CylinderGeometry(r, r, HIGH, 7, 6, true), at(side * w * .87 * LONG, HIGH / 2, NEAR - s * LONG, 0, .4), 1])
-  blocks.push([new THREE.CylinderGeometry(5, 5, HIGH, 16, 6, true), at(0, HIGH / 2, TAIL - .6), 1], [new THREE.CylinderGeometry(1.1, 1.1, HIGH + 3, 16, 8, true), at(13, HIGH / 2 + .5, -66), 2]); add(join(THREE, blocks), rib)
-  add(bassBar(THREE, -1.7, HIGH + 4.5), belly, 0, lid)
+  blocks.push([new THREE.CylinderGeometry(5, 5, HIGH, 16, 6, true), at(0, HIGH / 2, TAIL - .6), 1], [new THREE.CylinderGeometry(1.1, 1.1, HIGH + 3, 16, 8, true), at(13, HIGH / 2 + .5, -66), 2]); add(yield* join(THREE, blocks), rib)
+  add(yield* bassBar(THREE, -1.7, HIGH + 4.5), belly, 0, lid)
 
   // Somebody tiny, with a lamp
-  const man = add(join(THREE, [[new THREE.ConeGeometry(.62, 1.9, 12), at(0, .95, 0)], [new THREE.SphereGeometry(.27, 10, 8), at(0, 2.0, 0)], [new THREE.ConeGeometry(.42, .42, 12), at(0, 2.32, 0)], [new THREE.CylinderGeometry(.06, .08, .9, 6), at(-.42, 1.45, .15, 0, 0, 1.1)]]), keep(new THREE.MeshBasicMaterial({color: new THREE.Color(.012, .006, .008)}))); man.position.copy(u.uMan.value); man.scale.setScalar(1.7)
+  const man = add(yield* join(THREE, [[new THREE.ConeGeometry(.62, 1.9, 12), at(0, .95, 0)], [new THREE.SphereGeometry(.27, 10, 8), at(0, 2.0, 0)], [new THREE.ConeGeometry(.42, .42, 12), at(0, 2.32, 0)], [new THREE.CylinderGeometry(.06, .08, .9, 6), at(-.42, 1.45, .15, 0, 0, 1.1)]]), keep(new THREE.MeshBasicMaterial({color: new THREE.Color(.012, .006, .008)}))); man.position.copy(u.uMan.value); man.scale.setScalar(1.7)
   const flame = add(new THREE.SphereGeometry(.24, 10, 8), keep(new THREE.MeshBasicMaterial({color: new THREE.Color(4.5, 2.3, .8)})))
   const quad = new THREE.PlaneGeometry(2, 2), halo = add(quad, paint(S.GLOW_VS, S.GLOW_FS, {...air, depthTest: false}, {uWide: val(3.6), uAt: u.uLamp, uColor: val(new THREE.Color(.75, .34, .10))}), 6)
 
   // Evening outside, and the others
-  const sky = add(quad, paint(S.SKY_VS, S.SKY_FS, {depthWrite: false}), 2), others = new THREE.InstancedMesh(keep(instrument(THREE)), paint(S.FAR_VS, S.FAR_FS), 7); others.frustumCulled = false; others.renderOrder = 1; scene.add(others)
+  const sky = add(quad, paint(S.SKY_VS, S.SKY_FS, {depthWrite: false}), 2), others = new THREE.InstancedMesh(keep(yield* instrument(THREE)), paint(S.FAR_VS, S.FAR_FS), 7); others.frustumCulled = false; others.renderOrder = 1; scene.add(others)
   const PLACES = [[-82, 236, -215, 150, .55, -.34], [96, 300, -250, 170, -.60, .46], [-70, 560, -330, 175, .40, 1.00], [122, 150, -330, 150, -.4, -.25], [-176, 190, -520, 190, .6, .30], [130, 640, -430, 190, -.45, -.70], [-190, 560, -640, 190, .4, .35]].map(p => [...p, random() * 6])
 
   // Light in the dusty air, and the dust itself
-  const boxes = [-1, 1].map(s => [new THREE.BoxGeometry(16, 1, 40), at(s * F_SIDE, .5, F_MID)]), shafts = add(join(THREE, boxes), paint(S.SHAFT_VS, S.SHAFT_FS, {...air, depthTest: false, side: THREE.BackSide}), 4)
+  const boxes = [-1, 1].map(s => [new THREE.BoxGeometry(16, 1, 40), at(s * F_SIDE, .5, F_MID)]), shafts = add(yield* join(THREE, boxes), paint(S.SHAFT_VS, S.SHAFT_FS, {...air, depthTest: false, side: THREE.BackSide}), 4)
   const COUNT = Math.round(46000 * detail), pos = new Float32Array(COUNT * 3), dir = new Float32Array(COUNT * 3), seeds = new Float32Array(COUNT * 4), d = v3(), side = v3(), PLANES = [[1, 0, 0], [0, 1, 0], [0, 0, 1], [1, 1, 0], [1, -1, 0], [0, 1, 1], [0, 1, -1], [1, 0, 1], [1, 0, -1]].map(p => v3(...p).normalize())
-  for (let i = 0; i < COUNT; i++) { const s = .08 + .86 * random(), w = widthAt(s) * .9; pos.set([(random() * 2 - 1) * w * LONG, -3.2, NEAR - s * LONG], i * 3)
+  for (let i = 0; i < COUNT; i++) { if (i % 1200 === 0) yield "dust"; const s = .08 + .86 * random(), w = widthAt(s) * .9; pos.set([(random() * 2 - 1) * w * LONG, -3.2, NEAR - s * LONG], i * 3)
     do d.set(random() * 2 - 1, random() * 2 - 1, random() * 2 - 1); while (d.lengthSq() > 1 || d.lengthSq() < .01); const a = i * 2.399963 + random() * .01, pl = PLANES[i % 9]; if (i % 10 < 8) { d.set(pl.y - pl.z + .3, pl.z - pl.x, pl.x - pl.y + .1).cross(pl).normalize(); side.crossVectors(pl, d); d.multiplyScalar(Math.cos(a)).addScaledVector(side, Math.sin(a)) } d.normalize(); dir.set([d.x, d.y, d.z], i * 3); seeds.set([random(), random(), random(), random()], i * 4) }
   const grains = keep(new THREE.BufferGeometry()); grains.setAttribute("position", new THREE.BufferAttribute(pos, 3)); grains.setAttribute("aDir", new THREE.BufferAttribute(dir, 3)); grains.setAttribute("aSeed", new THREE.BufferAttribute(seeds, 4))
   const dust = new THREE.Points(grains, paint(S.DUST_VS, S.DUST_FS, {...air, depthTest: false})); dust.frustumCulled = false; dust.renderOrder = 7; scene.add(dust)

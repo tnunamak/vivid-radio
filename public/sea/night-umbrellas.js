@@ -8,7 +8,7 @@ const TILT0 = 30 * Math.PI / 180, TILT1 = 23 * Math.PI / 180, FOV = 56, TAN = Ma
 // deep rose, saffron, petrol, plum, ivory
 const SILK = [[.86, .07, .22], [.95, .42, .035], [.02, .36, .42], [.38, .06, .46], [.86, .66, .42]]
 
-export function create({THREE, random, width, height}) {
+export function* create({THREE, random, width, height}) {
   const scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(FOV, width / Math.max(1, height), .8, 4000), things = []
   const v = x => ({value: x}), lamps = [[-3.9, -5.2, 1], [4.2, -1.8, 1], [-4.3, 4.4, .9], [4.4, 8.6, .7], [1.9, -12.8, .8], [13, -7, 1], [-13.5, -2, 1], [13.5, 7, .9]]
   const u = {uTime: v(0), uUp: v(0), uFar: v(0), uHigh: v(0), uNear: v(1), uFog: v(.004), uRim: v(260), uHaze: v(new THREE.Vector3(.016, .012, .040)), uOpen: v(0), uLow: v(0), uDrops: v(1), uPix: v(.001), uBreath: v(0), uRed: v(new THREE.Vector3(0, 0, 1)), uWalk: v(0), 
@@ -16,32 +16,32 @@ export function create({THREE, random, width, height}) {
   const add = (g, vs, fs, order, more = {}) => { const m = new THREE.ShaderMaterial({uniforms: u, vertexShader: vs, fragmentShader: fs, toneMapped: false, ...more}), mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; mesh.renderOrder = order; scene.add(mesh); things.push(g, m); return mesh }
   const light = {transparent: true, depthWrite: false, blending: THREE.AdditiveBlending}
 
-  const plan = cityPlan(random), ways = streets(THREE, plan.lines)
+  const plan = yield* cityPlan(random); yield "houses"; const ways = yield* streets(THREE, plan.lines); yield "streets"
   const floor = new THREE.PlaneGeometry(6000, 6000); floor.rotateX(-Math.PI / 2); add(floor, GROUND_V, GROUND_F, .5, {transparent: true, blending: THREE.NoBlending, depthWrite: false})
-  add(leafGeometry(THREE, plan.leaves), LEAF_V, LEAF_F, .3, {transparent: true, blending: THREE.NoBlending, side: THREE.DoubleSide})
-  add(ways, STREET_V("1.6"), STREET_F, 1, {...light, side: THREE.DoubleSide}); add(houseGeometry(THREE, plan.houses), HOUSE_V, HOUSE_F, .1, {transparent: true, blending: THREE.NoBlending}); add(ways, STREET_V("2.9"), MIST_F, 4, {...light, depthTest: false, side: THREE.DoubleSide})
+  yield "ground"; add(leafGeometry(THREE, plan.leaves), LEAF_V, LEAF_F, .3, {transparent: true, blending: THREE.NoBlending, side: THREE.DoubleSide})
+  add(ways, STREET_V("1.6"), STREET_F, 1, {...light, side: THREE.DoubleSide}); yield "leaves"; add(yield* houseGeometry(THREE, plan.houses), HOUSE_V, HOUSE_F, .1, {transparent: true, blending: THREE.NoBlending}); add(ways, STREET_V("2.9"), MIST_F, 4, {...light, depthTest: false, side: THREE.DoubleSide})
 
-  // ---- who is there. The first is the red one; 78 more on the square, then those who rise out of the streets far below
+  yield "city" // ---- who is there. The first is the red one; 78 more on the square, then those who rise out of the streets far below
   const ON = 79, ALL = 110, people = []
-  for (let i = 0; i < ALL; i++) { const near = i < ON, red = i === 0, silk = SILK[Math.floor(random() * 5)], tone = .85 + random() * .3, child = near && !red && i % 11 === 4
+  for (let i = 0; i < ALL; i++) { if (i === 55) yield "people"; const near = i < ON, red = i === 0, silk = SILK[Math.floor(random() * 5)], tone = .85 + random() * .3, child = near && !red && i % 11 === 4
     let x = (random() - .5) * 38, z = (random() - .5) * 38; if (near && !red) { const k = i - 1; x = ((k % 9) - 4 + random() * .7 - .35) * 4; z = (Math.floor(k / 9) - 4 + random() * .8 - .4) * 4.1 }
     if (!near) { const a = random() * 6.283, r = 24 + random() * 130; x = Math.cos(a) * r; z = Math.sin(a) * r } if (red) { x = .15; z = .3 }
     const q = near ? (i - .5) / (ON - 1) : random(), far = near ? 12.5 * Math.pow(8.5, Math.pow((i * .618 + .3) % 1, .80)) : 70 * Math.pow(5, random()), turn = 2.15 * Math.log(far / 9) + (i % 2) * Math.PI + (random() - .5) * .5 + .4
     people.push({red, near, x, z, vx: 0, vz: 0, head: random() < .72 ? (random() < .5 ? 0 : Math.PI) + (random() - .5) * .5 : (random() < .5 ? 1 : -1) * Math.PI / 2 + (random() - .5) * .5, pace: red ? 0 : .7 + random() * .5, size: child ? .66 : .94 + random() * .14, seed: red ? 2.2 : random() * .99, far, turn, wide: (random() - .5), late: 0, yaw: random() * 6.28, spin: (random() - .5) * .5, out: .1 + .75 * random(), who: red ? 4 : child ? 1 : near ? [1, 0, 2, 0, 1, 0, 3][i % 7] : 0, dog: near && (i % 13 === 5), col: red ? [1.05, .022, .030] : silk.map(c => c * tone), pat: red ? 2.5 : Math.floor(random() * 5) + .5, lit: 0, hand: [0, 0, 0], sx: 0, sy: 0, d: 20}) }
-  for (const p of people) p.late = p.red ? 0 : p.near ? .28 + Math.hypot(p.x, p.z) / 24 + random() * .12 : .5 + random() * 1.3
+  yield "people"; for (const p of people) p.late = p.red ? 0 : p.near ? .28 + Math.hypot(p.x, p.z) / 24 + random() * .12 : .5 + random() * 1.3
   // each finds its own place on the winding path, not in front of another and not before the flower's heart
-  const taken = []; for (const p of people) { if (p.red) continue; const wide = Math.max(1, width / Math.max(1, height) / .55), size = 1.15 / p.far; let best = -1, turn = p.turn, out = p.wide
+  const taken = []; for (const p of people) { if (p.red) continue; if (taken.length % 24 === 23) yield "places"; const wide = Math.max(1, width / Math.max(1, height) / .55), size = 1.15 / p.far; let best = -1, turn = p.turn, out = p.wide
     for (let n = 0; n < 14; n++) { const a = p.turn + (random() - .5) * (n < 7 ? .9 : 2.6), w0 = random() - .5, w = 3.3 / p.far + .185 + .07 * w0, x = Math.cos(a) * w * .84 * Math.min(1.7, wide), y = .17 + Math.sin(a) * w * 1.15; if (y < -.02 && Math.abs(x) < .2) continue; let near = 9; for (const q of taken) near = Math.min(near, Math.hypot(q[0] - x, q[1] - y) / (q[2] + size)); if (Math.hypot(x, y - .22) < .14 + size) near *= .3; if (y > .40 && p.far < 34) near *= .35; if (near > best) { best = near; turn = a; out = w0 } }
     p.turn = turn; p.wide = out; const w = 3.3 / p.far + .185 + .07 * out; taken.push([Math.cos(turn) * w * .84 * Math.min(1.7, wide), .17 + Math.sin(turn) * w * 1.15, size]) }
-  const packs = [], pack = (list, base, extra) => { const g = new THREE.InstancedBufferGeometry(); g.index = base.index; for (const k in base.attributes) g.setAttribute(k, base.attributes[k]); const a = {list, set: {}}
+  yield "people"; const packs = [], pack = (list, base, extra) => { const g = new THREE.InstancedBufferGeometry(); g.index = base.index; for (const k in base.attributes) g.setAttribute(k, base.attributes[k]); const a = {list, set: {}}
     for (const k of ["aHand", "aUp", "aBody", "aMood"]) { a.set[k] = new THREE.InstancedBufferAttribute(new Float32Array(list.length * 4), 4); a.set[k].setUsage(THREE.DynamicDrawUsage) } packs.push(a); const look = new THREE.InstancedBufferAttribute(new Float32Array(list.flatMap(p => [...p.col, p.pat])), 4), who = new THREE.InstancedBufferAttribute(new Float32Array(list.flatMap(p => [p.who, p.pace ? 1 : 0])), 2)
     return bases => { const own = new THREE.InstancedBufferGeometry(); own.index = bases.index; for (const k in bases.attributes) own.setAttribute(k, bases.attributes[k]); for (const k in a.set) own.setAttribute(k, a.set[k]); own.setAttribute("aLook", look); own.setAttribute("aWho", who); own.instanceCount = list.length; return own } }
   const near = people.slice(0, ON), far = people.slice(ON), dogs = people.filter(p => p.dog), nearSet = pack(near, canopyGeometry(THREE, 8, 1)), farSet = pack(far, canopyGeometry(THREE, 8, 1)), dogSet = pack(dogs, canopyGeometry(THREE, 8, 1))
-  const disc = new THREE.CircleGeometry(1, 16); add(nearSet(disc), SHADE_V, SHADE_F, 2, {transparent: true, depthWrite: false, side: THREE.DoubleSide})
-  const both = {side: THREE.DoubleSide, transparent: true, blending: THREE.NoBlending}; add(nearSet(personGeometry(THREE, true)), PERSON_V, PERSON_F, 5, both); add(farSet(personGeometry(THREE, false)), PERSON_V, PERSON_F, 5, both); add(dogSet(dogGeometry(THREE)), DOG_V, PERSON_F, 5, both)
-  add(nearSet(canopyGeometry(THREE, 32, 5)), CANOPY_V, CANOPY_F, 6, both); add(farSet(canopyGeometry(THREE, 16, 3)), CANOPY_V, CANOPY_F, 6, both)
+  yield "umbrellas"; const disc = new THREE.CircleGeometry(1, 16); add(nearSet(disc), SHADE_V, SHADE_F, 2, {transparent: true, depthWrite: false, side: THREE.DoubleSide})
+  const both = {side: THREE.DoubleSide, transparent: true, blending: THREE.NoBlending}; add(nearSet(personGeometry(THREE, true)), PERSON_V, PERSON_F, 5, both); yield "people"; add(farSet(personGeometry(THREE, false)), PERSON_V, PERSON_F, 5, both); yield "people"; add(dogSet(dogGeometry(THREE)), DOG_V, PERSON_F, 5, both)
+  yield "people"; add(nearSet(canopyGeometry(THREE, 32, 5)), CANOPY_V, CANOPY_F, 6, both); add(farSet(canopyGeometry(THREE, 16, 3)), CANOPY_V, CANOPY_F, 6, both)
 
-  const drops = 900, one = new THREE.PlaneGeometry(2, 2), rain = new THREE.InstancedBufferGeometry(); rain.index = one.index; rain.setAttribute("position", one.attributes.position); rain.setAttribute("aDrop", new THREE.InstancedBufferAttribute(Float32Array.from({length: drops * 4}, () => random()), 4)); rain.instanceCount = drops
+  yield "umbrellas"; const drops = 900, one = new THREE.PlaneGeometry(2, 2), rain = new THREE.InstancedBufferGeometry(); rain.index = one.index; rain.setAttribute("position", one.attributes.position); rain.setAttribute("aDrop", new THREE.InstancedBufferAttribute(Float32Array.from({length: drops * 4}, () => random()), 4)); rain.instanceCount = drops
   const bulb = new THREE.InstancedBufferGeometry(); bulb.index = one.index; bulb.setAttribute("position", one.attributes.position); bulb.setAttribute("aLamp", new THREE.InstancedBufferAttribute(new Float32Array(lamps.flatMap(l => [l[0], 4.2, l[1], l[2]])), 4)); bulb.instanceCount = lamps.length; add(bulb, LAMP_V, LAMP_F, 7, light)
   add(rain, RAIN_V, RAIN_F, 8, {...light, side: THREE.DoubleSide})
 

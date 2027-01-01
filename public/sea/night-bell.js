@@ -4,6 +4,7 @@
 // and walk through the open air: one long procession that winds from close beside us up into the crown, which opens like a flower of light. At rest they
 // step back into the wall, in another order, and the lamp goes on alone.
 import {ROOM, FIT, REACH, figure} from "./night-bell-relief.js"
+import {Numbers} from "./night-pieces.js"
 import {LEDGE, PROFILE, LIP, radiusAt, WALL_VERT, WALL_FRAG, POINTS, FIG_VERT, FREE_VERT, FIG_FRAG, WAY_VERT, WAY_FRAG, SHADE_VERT, SHADE_FRAG, CLAP_VERT, CLAP_FRAG, DUST_VERT, DUST_FRAG, GLOW_VERT, GLOW_FRAG} from "./night-bell-shaders.js"
 
 export const about = {name: "bell", says: "inside a bell as large as a cathedral, whose figures fly out of the wall and walk up into the crown when it is struck"}
@@ -13,20 +14,20 @@ const ease01 = x => { x = sat(x); return x * x * x * (x * (x * 6 - 15) + 10) }
 const TOP = 62.5, LONG = 25.5, HELD = .53, STRUCK = -.63, FALL = 1.25, PATH = 3 // the clapper's hinge, its length, how far out it is held, where it strikes, how long it falls; the ledge of the lamp
 
 // four soft noises in one small tile, each of four octaves
-function clouds(rand) {
+function* clouds(rand) {
   const N = 128, sum = new Float32Array(N * N * 4), out = new Uint8Array(N * N * 4)
   for (let c = 0; c < 4; c++) for (let P = 4, w = .5; P <= 32; P *= 2, w *= .55) { const g = Array.from({length: P * P}, () => rand()), cell = N / P
     for (let y = 0; y < N; y++) { const j = Math.floor(y / cell), fy = y / cell - j, v = fy * fy * (3 - 2 * fy), j1 = (j + 1) % P
-      for (let x = 0; x < N; x++) { const i = Math.floor(x / cell), fx = x / cell - i, h = fx * fx * (3 - 2 * fx), i1 = (i + 1) % P; sum[(y * N + x) * 4 + c] += w * mix(mix(g[j * P + i], g[j * P + i1], h), mix(g[j1 * P + i], g[j1 * P + i1], h), v) } } }
-  for (let c = 0; c < 4; c++) { let lo = 9, hi = -9; for (let i = c; i < sum.length; i += 4) { lo = Math.min(lo, sum[i]); hi = Math.max(hi, sum[i]) } for (let i = c; i < sum.length; i += 4) out[i] = 255 * (sum[i] - lo) / (hi - lo) }
+      for (let x = 0; x < N; x++) { const i = Math.floor(x / cell), fx = x / cell - i, h = fx * fx * (3 - 2 * fx), i1 = (i + 1) % P; sum[(y * N + x) * 4 + c] += w * mix(mix(g[j * P + i], g[j * P + i1], h), mix(g[j1 * P + i], g[j1 * P + i1], h), v) } if (y % 16 === 15) yield "clouds" } }
+  for (let c = 0; c < 4; c++) { let lo = 9, hi = -9; for (let i = c; i < sum.length; i += 4) { lo = Math.min(lo, sum[i]); hi = Math.max(hi, sum[i]) } yield "clouds"; for (let i = c; i < sum.length; i += 4) out[i] = 255 * (sum[i] - lo) / (hi - lo); yield "clouds" }
   return out
 }
 
-export function create({THREE, random, width, height, plan}) {
+export function* create({THREE, random, width, height, plan}) {
   const scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(80, width / Math.max(1, height), .5, 300), bell = new THREE.Group(), made = []
   scene.background = new THREE.Color(.004, .010, .020); scene.add(bell)
   const keep = x => { made.push(x); return x }, value = v => ({value: v}), rand = random
-  const grain = clouds(rand)
+  const grain = yield* clouds(rand); yield "clouds"
   const noise = keep(new THREE.DataTexture(grain, 128, 128)); noise.wrapS = noise.wrapT = THREE.RepeatWrapping; noise.magFilter = THREE.LinearFilter; noise.minFilter = THREE.LinearMipmapLinearFilter; noise.generateMipmaps = true; noise.needsUpdate = true
   const rings = [0, 1, 2].map(() => new THREE.Vector4(0, 36, 0, 0)), clap = new THREE.Matrix4()
   const u = {uT: value(0), uLow: value(.3), uGold: value(0), uLampI: value(1), uWarm: value(0), uAir: value(0), uEye: value(new THREE.Vector3()), uLamp: value(new THREE.Vector3()), uRing: value(rings), uNoise: value(noise),
@@ -41,19 +42,19 @@ export function create({THREE, random, width, height, plan}) {
       line(2, a, [mix(a[0], x, .18), y - 1.75], [mix(a[0], x, .5), y - 1.25], [x + .28, y - .75]); line(1, [x + .28, y - .75], [x - .02, y - .62], [x - .06, y - .3], [x, y - .04]); line(3, [x, y - .02], [r, y])
       const top = i < 4 ? LEDGE[i + 1][0] - 2.2 : LEDGE[5][0]; line(0, ...[0, .2, .4, .6, .8, 1].map(k => at(mix(y, top, k)))) }
     line(4, ...PROFILE.slice(-3).map(([y, r]) => [r, y]))
-    const pos = [], nor = [], part = [], idx = [], N = 132
-    for (const [kind, p] of strips) { const base = pos.length / 3
+    const pos = new Numbers(), nor = new Numbers(), part = new Numbers(), idx = new Numbers(), N = 132
+    for (const [kind, p] of strips) { const base = pos.length / 3; yield "wall"
       for (let i = 0; i < p.length; i++) { const a = p[Math.max(0, i - 1)], b = p[Math.min(p.length - 1, i + 1)], dr = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dr, dy)
         for (let j = 0; j <= N; j++) { const g = j / N * TAU, c = Math.cos(g), s = Math.sin(g); pos.push(c * p[i][0], p[i][1], s * p[i][0]); nor.push(-c * dy / l, dr / l, -s * dy / l); part.push(kind)
-          if (i && j) { const n = base + i * (N + 1) + j; idx.push(n, n - 1, n - N - 1, n - 1, n - N - 2, n - N - 1) } } } }
-    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(pos), 3)); g.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(nor), 3)); g.setAttribute("aPart", new THREE.BufferAttribute(new Float32Array(part), 1)); g.setIndex(idx)
+          if (i && j) { const n = base + i * (N + 1) + j; idx.push(n, n - 1, n - N - 1, n - 1, n - N - 2, n - N - 1) } } yield "wall" } }
+    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(yield* pos.array(), 3)); yield "wall"; g.setAttribute("normal", new THREE.BufferAttribute(yield* nor.array(), 3)); yield "wall"; g.setAttribute("aPart", new THREE.BufferAttribute(yield* part.array(), 1)); g.setIndex(new THREE.BufferAttribute(yield* idx.array(pos.length > 196605 ? Uint32Array : Uint16Array), 1))
     add(g, WALL_VERT, WALL_FRAG, 2)
   }
 
   // the processions: who goes on which ledge, drawn by lot, the great ones not side by side
   const cast = [["staff", "deer", "rider", "elephant", "child", "banner", "giraffe", "dog"], ["sun", "staff", "elephant", "horn", "tree", "drum", "rider", "deer", "child"], ["moon", "banner", "deer", "horn", "giraffe", "tree", "drum", "dog", "staff", "elephant"], ["rider", "sun", "child", "deer", "tree", "horn", "dog", "elephant", "banner"], ["deer", "sun", "staff", "rider", "tree", "horn", "child", "dog"]]
   const LOFT = 3.7, size = [6.1, 5.8, 5.4, 4.75, 4.0], going = {}
-  for (let b = 0; b < 5; b++) {
+  for (let b = 0; b < 5; b++) { yield "cast"
     const all = [], round = LEDGE[b][1] * TAU, bag = []; let used = 0
     for (;;) { if (!bag.length) { bag.push(...cast[b]); for (let i = bag.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [bag[i], bag[j]] = [bag[j], bag[i]] } } const k = bag.pop(), room = (ROOM[k] * (FIT[k] ?? 1) + .30) * size[b]; if (used + room > round) break; all.push([k, room]); used += room }
     const gap = (round - used) / all.length; let x = rand() * round
@@ -65,7 +66,7 @@ export function create({THREE, random, width, height, plan}) {
   // a shadow never lights anything and two of them are no darker than one: the darker of wall and shadow stays
   const least = {blending: THREE.CustomBlending, blendEquation: THREE.MinEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, depthWrite: false}
   const wallOf = {}, sunk = []
-  for (const name in going) { const {body, flat} = figure(THREE, name), list = going[name], n = list.length / 4, gait = []; for (let i = 0; i < n; i++) gait.push(REACH[name], way(list[i * 4 + 1]), 0)
+  for (const name in going) { yield "figures"; const {body, flat} = figure(THREE, name), list = going[name], n = list.length / 4, gait = []; for (let i = 0; i < n; i++) gait.push(REACH[name], way(list[i * 4 + 1]), 0)
     const more = {aAt: fixed(list, 4), aGait: fixed(gait, 3)}; wallOf[name] = more; sunk.push(add(many(body, more, n), FIG_VERT, FIG_FRAG, 1)); add(many(flat, more, n), SHADE_VERT, SHADE_FRAG, 3, least) }
 
   // the procession in the air, from the one beside us: who walks ahead, up to the crown, and who comes after. The lamp goes among them
@@ -73,10 +74,10 @@ export function create({THREE, random, width, height, plan}) {
   const wide = k => (ROOM[k] ?? 1) * (FIT[k] ?? 1) * LOFT + .75, slots = [], put = (k, s) => slots.push({kind: k, s, size: (FIT[k] ?? 1) * LOFT, at: 0, from: [0, 0, 1, 0]})
   { let s = 0; for (const k of ahead) { put(k, s + (s ? wide(k) / 2 : 0)); s += s ? wide(k) : wide(k) / 2 } s = -wide(ahead[0]) / 2; for (const k of behind) { put(k, s - wide(k) / 2); s -= wide(k) } }
   const loose = {}; for (const o of slots) if (o.kind !== "lamp") { const l = loose[o.kind] ??= {list: []}; o.at = l.list.push(o) - 1 }
-  for (const k in loose) { const l = loose[k], n = l.list.length; l.at = fixed(new Float32Array(n * 4), 4); l.gait = fixed(new Float32Array(n * 3), 3); l.slot = fixed(new Float32Array(n * 2), 2); l.mesh = add(many(figure(THREE, k, 1.35).body, {aAt: l.at, aGait: l.gait, aSlot: l.slot}, n), FREE_VERT, FIG_FRAG, 1); l.mesh.visible = false }
+  for (const k in loose) { yield "figures"; const l = loose[k], n = l.list.length; l.at = fixed(new Float32Array(n * 4), 4); l.gait = fixed(new Float32Array(n * 3), 3); l.slot = fixed(new Float32Array(n * 2), 2); l.mesh = add(many(figure(THREE, k, 1.35).body, {aAt: l.at, aGait: l.gait, aSlot: l.slot}, n), FREE_VERT, FIG_FRAG, 1); l.mesh.visible = false }
 
   // the one with the lamp: a body of the same kind, dark against its own light
-  const walker = figure(THREE, "lamp", 1.35).body, TALL = 5.4, lampU = {...u}
+  yield "figures"; const walker = figure(THREE, "lamp", 1.35).body, TALL = 5.4, lampU = {...u}
   const one = {aAt: fixed([0, PATH, TALL, .31], 4), aGait: fixed([REACH.lamp, way(PATH), 0], 3), aSlot: fixed([0, LOFT], 2)}
   Object.assign(lampU, {uFeet: value(0), uPace: value(0), uGo: value(0)})
   add(many(walker, one, 1), FREE_VERT.replace("void main(){", "uniform float uFeet,uPace,uGo; void main(){").replace("g=g*g*(3.-2.*g)*back();", "g=uGo;").replace("float ang=aAt.x,wear=.03*fract(aAt.w*13.7)-.035;", "float ang=uFeet,wear=-.24;").replace("aAt.w*40.+uWay/(aGait.x*aSlot.y)*1.5708,g,", "uPace,1.,").replace("+U0*.9;", ";").replace("if(g<=0.)", "if(false)").replaceAll("p.z*.55-wear,p.z,", "p.z*.95-wear,p.z,"),
@@ -87,12 +88,12 @@ export function create({THREE, random, width, height, plan}) {
   const road = u.road; delete u.road; road.visible = false
 
   // the clapper: a long stem, a ball, and the short tail under it
-  add(new THREE.LatheGeometry([[.05, 1.2], [1.5, 1.0], [1.7, .2], [1.2, -.6], [.85, -1.6], [.66, -6], [.72, -12], [.90, -17.5], [1.1, -20.2], [1.45, -21], [1.4, -21.4], [1.65, -21.9], [2.5, -22.8], [3.25, -24.1], [3.5, -25.5], [3.3, -26.9], [2.6, -28.2], [1.6, -29], [.9, -29.6], [.65, -30.4], [.7, -31.1], [.45, -31.6], [.02, -31.7]].map(([x, y]) => new THREE.Vector2(x, y)), 44), CLAP_VERT, CLAP_FRAG, 0)
+  yield "clapper"; add(new THREE.LatheGeometry([[.05, 1.2], [1.5, 1.0], [1.7, .2], [1.2, -.6], [.85, -1.6], [.66, -6], [.72, -12], [.90, -17.5], [1.1, -20.2], [1.45, -21], [1.4, -21.4], [1.65, -21.9], [2.5, -22.8], [3.25, -24.1], [3.5, -25.5], [3.3, -26.9], [2.6, -28.2], [1.6, -29], [.9, -29.6], [.65, -30.4], [.7, -31.1], [.45, -31.6], [.02, -31.7]].map(([x, y]) => new THREE.Vector2(x, y)), 44), CLAP_VERT, CLAP_FRAG, 0)
 
   // dust
   const nFall = 1500, nRing = 2600, dust = new Float32Array((nFall + nRing) * 3), own = new Float32Array((nFall + nRing) * 4), nodes = [[18, 20], [26, 15.5], [33.5, 12], [41, 9], [47.5, 6]]
-  for (let i = 0; i < nFall; i++) { const y = 2 + rand() * 54; dust.set([rand() * TAU, y, radiusAt(y)], i * 3); own.set([rand(), rand(), rand(), 0], i * 4) }
-  for (let i = 0; i < nRing; i++) { const [y, r] = nodes[Math.floor(rand() * nodes.length)]; dust.set([rand() * TAU, y, r], (nFall + i) * 3); own.set([rand(), rand(), rand() - .5, 1], (nFall + i) * 4) }
+  for (let i = 0; i < nFall; i++) { if (i % 512 === 511) yield "dust"; const y = 2 + rand() * 54; dust.set([rand() * TAU, y, radiusAt(y)], i * 3); own.set([rand(), rand(), rand(), 0], i * 4) }
+  for (let i = 0; i < nRing; i++) { if (i % 512 === 511) yield "dust"; const [y, r] = nodes[Math.floor(rand() * nodes.length)]; dust.set([rand() * TAU, y, r], (nFall + i) * 3); own.set([rand(), rand(), rand() - .5, 1], (nFall + i) * 4) }
   const dustG = keep(new THREE.BufferGeometry()); dustG.setAttribute("position", new THREE.BufferAttribute(dust, 3)); dustG.setAttribute("aSeed", new THREE.BufferAttribute(own, 4))
   const light = {transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor}
   const points = new THREE.Points(dustG, keep(new THREE.ShaderMaterial({uniforms: u, vertexShader: DUST_VERT, fragmentShader: DUST_FRAG, toneMapped: false, ...light}))); points.frustumCulled = false; points.renderOrder = 6; bell.add(points)

@@ -1,5 +1,7 @@
 // The seeds of the pomegranate and the shader words every part of it shares:
 // the five segments and how each is carried, the dusk, the walker's lamp.
+import {normals} from "./night-pieces.js"
+
 export const SEGMENTS = 5
 export const COMMON = `
 uniform float uT, uOpen, uGather, uBuild, uKick, uLow, uLevel, uCrownAmt, uLampAmt, uSeam, uReveal, uFly, uDrift;
@@ -24,11 +26,11 @@ vec3 dusk(vec3 d) {
 }
 `
 
-export function addSeeds(THREE, o) {
+export function* addSeeds(THREE, o) {
   const {mat, add, resources, seeds} = o
-  const drop = (around, along) => {
+  const drop = function* (around, along) {
     const g = new THREE.SphereGeometry(1, around, along), p = g.attributes.position
-    for (let i = 0; i < p.count; i++) {
+    for (let i = 0; i < p.count; i++) { if (i % 128 === 127) yield "seeds"
       let x = p.getX(i), y = p.getY(i), z = p.getZ(i)
       const az = Math.atan2(z, x), six = Math.PI / 3
       const hex = Math.cos(six / 2) / Math.cos(((az % six) + six) % six - six / 2)
@@ -36,7 +38,7 @@ export function addSeeds(THREE, o) {
       const taper = (1 - .24 * top * top * (3 - 2 * top)) * (.86 + .14 * Math.cos(y * 1.9)) * press
       p.setXYZ(i, x * taper + .10 * y * y, y * 1.26, z * taper)
     }
-    g.computeVertexNormals()
+    yield* normals(THREE, g)
     // the seam of the ball must not show as an edge
     const n = g.attributes.normal, row = around + 1
     for (let j = 0; j <= along; j++) {
@@ -139,15 +141,17 @@ export function addSeeds(THREE, o) {
       }
       gl_FragColor = vec4(col, 1.);
     }`)
-  const put = (list, geometry, order) => {
+  const put = function* (list, geometry, order) {
     const g = new THREE.InstancedBufferGeometry(); g.index = geometry.index
     g.setAttribute("position", geometry.attributes.position); g.setAttribute("normal", geometry.attributes.normal)
-    for (const [name, n] of [["aHome", 4], ["aQuat", 4], ["aInfo", 4], ["aPush", 4], ["aGoal", 4], ["aSeg", 1]])
-      g.setAttribute(name, new THREE.InstancedBufferAttribute(new Float32Array(list.flatMap(s => s[name])), n))
+    for (const [name, n] of [["aHome", 4], ["aQuat", 4], ["aInfo", 4], ["aPush", 4], ["aGoal", 4], ["aSeg", 1]]) {
+      const a = new Float32Array(list.length * n)
+      for (let i = 0; i < list.length; i++) { for (let c = 0; c < n; c++) a[i * n + c] = list[i][name][c]; if (i % 128 === 127) yield "seeds" }
+      g.setAttribute(name, new THREE.InstancedBufferAttribute(a, n)); yield "seeds" }
     g.instanceCount = list.length
     add(g, material, order)
   }
   const close = seeds.filter(s => s.close), rest = seeds.filter(s => !s.close)
-  o.drop = drop(7, 4)                                            // small ones for the far fruits
-  put(rest, drop(10, 6), 2); put(close, drop(30, 18), 2)
+  o.drop = yield* drop(7, 4); yield "seeds"                                            // small ones for the far fruits
+  yield* put(rest, yield* drop(10, 6), 2); yield "seeds"; yield* put(close, yield* drop(30, 18), 2)
 }

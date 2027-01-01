@@ -112,10 +112,12 @@ void main(){vec3 V=normalize(cameraPosition-vP),N=normalize(vN);float e=-V.y,on=
 // Small worlds, each lit by the one lamp from below.
 export const WORLD_VERT = `
 varying vec3 vP,vN,vO; void main(){vO=position;vec4 w=modelMatrix*vec4(position,1.);vP=w.xyz;vN=mat3(modelMatrix)*normal;gl_Position=projectionMatrix*viewMatrix*w;}`
-export const WORLD_FRAG = AIR + `
-varying vec3 vP,vN,vO; uniform float uKind,uSpin,uHaze,uLit,uEbb; uniform vec3 uLight,uRingN;
+/** One for each kind of planet: together in one shader they would hold a phone twice as long at a time. */
+export const worldFrag = kind => AIR + `
+const float uKind=${kind}.;
+varying vec3 vP,vN,vO; uniform float uSpin,uHaze,uLit,uEbb; uniform vec3 uLight,uRingN;
 float n3(vec3 p){return mix(noise(p.xy+floor(p.z)*17.3),noise(p.xy+(floor(p.z)+1.)*17.3),smoothstep(0.,1.,fract(p.z)));}
-float fbm(vec3 p){return n3(p)*.53+n3(p*2.1+3.7)*.29+n3(p*4.3+9.2)*.18;}
+float fbm(vec3 p){float s=0.;for(int i=0;i<3;i++)s+=n3(i==0?p:i==1?p*2.1+3.7:p*4.3+9.2)*(i==0?.53:i==1?.29:.18);return s;} // in a loop: a phone builds all that a shader calls once for every place where it is called
 void main(){
  vec3 V=normalize(cameraPosition-vP),N=normalize(vN),o=normalize(vO),L=uLight;vec3 mist=air(-V);
  float on=mix(smoothstep(0.,.35,uLit),uLit*uLit,uEbb);if(on<.004)discard;
@@ -159,7 +161,7 @@ void main(){vec3 V=normalize(cameraPosition-vP);float r=length(vO.xy),on=smooths
  vec3 c=mix(vec3(.80,.56,.32),vec3(.95,.82,.62),noise(vec2(r*9.,8.)))*vec3(1.1,.80,.52)*(.03+.80*shade);
  gl_FragColor=vec4(c,a*on*.90*exp(-length(cameraPosition-vP)*.0003));}`
 // A ring swept from a bevelled bar, its axis along z. tall = along the axis, deep = along the radius. The broad faces carry the engraving.
-export function ringGeometry(THREE, {radius, tall, deep, segments, teeth = 0, tooth = 0, onRim = false}) {
+export function* ringGeometry(THREE, {radius, tall, deep, segments, teeth = 0, tooth = 0, onRim = false}) {
   const b = Math.min(tall, deep) * .22, w = tall / 2, h = deep / 2, broad = tall > deep
   const P = [[-w + b, -h], [w - b, -h], [w, -h + b], [w, h - b], [w - b, h], [-w + b, h], [-w, h - b], [-w, -h + b]]
   const kind = broad ? [1, 2, 0, 2, 1, 2, 0, 2] : [0, 2, 1, 2, 0, 2, 1, 2]
@@ -170,10 +172,12 @@ export function ringGeometry(THREE, {radius, tall, deep, segments, teeth = 0, to
     const A = P[f], B = P[(f + 1) % 8], dx = B[0] - A[0], dr = B[1] - A[1], l = Math.hypot(dx, dr), nz = dr / l, nr = -dx / l, base = n
     for (let i = 0; i <= segments; i++) { const a = i / segments * Math.PI * 2; put(radius + A[1], a, A[0], nr, 0, nz, -1, l / 2, kind[f]); put(radius + B[1], a, B[0], nr, 0, nz, 1, l / 2, kind[f]) }
     for (let i = 0; i < segments; i++) { const a = base + i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2) }
+    yield "rings"
   }
   // teeth: short tapered blocks along both edges, or round the rim
   const t = Math.PI * 2 / Math.max(1, teeth)
   for (let side = onRim ? 0 : -1; side < (onRim ? 1 : 2); side += onRim ? 1 : 2) for (let i = 0; i < teeth; i++) {
+    if (i % 50 === 49) yield "teeth"
     const a = i * t, root = t * .29, tip = t * .17
     // four corners at the root and at the tip: (along, across)
     const c = onRim ? (al, hi, x) => [radius + h + hi * tooth, a + al, x * w * .8] : (al, hi, x) => [radius + x * h * .8, a + al, side * (w + hi * tooth)]

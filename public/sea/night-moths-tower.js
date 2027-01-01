@@ -4,13 +4,13 @@ export const STOREY = 1.9, FOOT = -14, STOREYS = 22, TOP = FOOT + STOREY * STORE
 export const towerRadius = y => 1.42 - .86 * Math.min(1, Math.max(0, (y - FOOT) / (TOP - FOOT)))
 // each storey from its gallery to its eave: radius, height, and what it is (0 gallery, 1 paper wall, 2 under the eave, 3 roof)
 const PROFILE = [[1.0, .0, 1.36, .04, 0], [1.36, .04, 1.36, .16, 0], [1.36, .16, 1.0, .18, 0], [1.0, .18, 1.09, .70, 1, 0, .35], [1.09, .70, 1.09, 1.20, 1, .35, .68], [1.09, 1.20, 1.0, 1.72, 1, .68, 1], [1.0, 1.72, 1.62, 1.86, 2], [1.62, 1.86, 1.64, 1.93, 3, 0, .1], [1.64, 1.93, 1.18, 2.14, 3, .1, .5], [1.18, 2.14, .96, 2.5, 3, .5, 1]]
-export function towerGeometry(THREE, around = 24) { const p = [], n = [], w = [], f = []
+export function* towerGeometry(THREE, around = 24) { const p = [], n = [], w = [], f = []
   const strip = (r0, y0, r1, y1, what, v0, v1) => { const from = p.length / 3, l = Math.hypot(r1 - r0, y1 - y0) || 1, nr = (y1 - y0) / l, ny = (r0 - r1) / l
     for (let i = 0; i <= around; i++) { const a = i / around * Math.PI * 2, s = Math.sin(a), c = Math.cos(a); for (const [r, y, v] of [[r0, y0, v0], [r1, y1, v1]]) { p.push(s * r, y, c * r); n.push(s * nr, ny, c * nr); w.push(what, v, a) } }
     for (let i = 0; i < around; i++) { const a = from + i * 2; f.push(a, a + 2, a + 1, a + 1, a + 2, a + 3) } }
-  for (let s = 0; s < STOREYS; s++) { const y = FOOT + s * STOREY, r = towerRadius(y + 1); for (const [a, b, c, d, what, v0 = 0, v1 = 1] of PROFILE) strip(a * r, y + b * .76, c * r, y + d * .76, what, v0, v1) }
+  for (let s = 0; s < STOREYS; s++) { if (s % 6 === 5) yield "the tower"; const y = FOOT + s * STOREY, r = towerRadius(y + 1); for (const [a, b, c, d, what, v0 = 0, v1 = 1] of PROFILE) strip(a * r, y + b * .76, c * r, y + d * .76, what, v0, v1) }
   const r = towerRadius(TOP); strip(r, TOP, r * 1.5, TOP + .1, 2, 0, 1); strip(r * 1.5, TOP + .1, .34, TOP + 1.3, 3, 0, 1); strip(.34, TOP + 1.3, .05, TOP + 4, 3, .6, 1)
-  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(p, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(n, 3)); g.setAttribute("aWhat", new THREE.Float32BufferAttribute(w, 3)); g.setIndex(f); return g }
+  yield "the tower"; const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(p, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(n, 3)); g.setAttribute("aWhat", new THREE.Float32BufferAttribute(w, 3)); g.setIndex(f); return g }
 export const TOWER_V = `attribute vec3 aWhat; varying vec3 vP, vN, vW; void main(){ vP=position; vN=normal; float l=length(position.xz), eave=smoothstep(1.2,1.5,l/(1.42-.86*clamp((position.y+14.)/41.8,0.,1.)))*step(1.5,aWhat.x), corner=pow(abs(cos(aWhat.z*4.)),6.); vP.xz*=1.+.14*corner*eave; vP.y+=.17*corner*eave; vW=aWhat; gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.); }`
 export const TOWER_F = COMMON + LIGHT + `varying vec3 vP, vN, vW;
 void main(){ vec3 N=normalize(vN), V=normalize(uEyeAt-vP); float st=floor((vP.y+14.)/1.9), lit=uBare*ease(0.,1.,(uFly-.35)*1.5-abs(vP.y-uLampAt.y)*.055)*(.80+.34*pow(.5+.5*sin(uTime*1.5-st*.55),3.))*(1.+.10*uKick+.12*uLow), v=vW.y, a=vW.z; vec3 c;

@@ -6,9 +6,9 @@ export const about = {name: "masks", says: "somebody small with a lamp walks alo
 const sat = x => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0)), ease = (a, b, x) => { const k = sat((x - a) / (b - a)); return k * k * (3 - 2 * k) }, soft = (a, b, x) => { const k = sat((x - a) / (b - a)); return k * k * k * (k * (k * 6 - 15) + 10) }, mix = (a, b, k) => a + (b - a) * k
 const {GREAT, UP} = L, ACROSS = 1.50, ROWS = 1.70, LANES = 9, ALONG = 36, FOV = 46
 
-export function create({THREE, random, width, height}) {
+export function* create({THREE, random, width, height}) {
   const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(FOV, width / Math.max(1, height), .1, 400), owned = []
-  const moon = V3(-.50, .60, .62).normalize(), image = picture(THREE, moon); owned.push(image)
+  const moon = V3(-.50, .60, .62).normalize(), image = yield* picture(THREE, moon); yield "picture"; owned.push(image)
   const u = Object.fromEntries(Object.entries({uPicture: image, uTime: 0, uSince: -9, uStay: 1, uRelief: .1, uBreath: 0, uGather: 0, uPulse: 0, uPulseGlow: 0, uMoonDir: moon, uLampAt: V3(), uEye: V3(), uMoon: .5, uLamp: 1, uLit: 1, uGreat: 0, uSeep: 0, uLate: 0, uWide: 0, uAspect: 1, uHeadSize: .6, uHeadAt: new THREE.Vector2(), uGleam: new THREE.Vector2(), uManAt: V3(), uManSize: .3, uStep: 0, uGo: 1, uLift: 0, uGlow: 1, uPath: 1}).map(([k, value]) => [k, {value}]))
   const add = (geometry, vertexShader, fragmentShader, order, light = false, test = true) => {
     const material = new THREE.ShaderMaterial({vertexShader, fragmentShader, uniforms: u, side: THREE.DoubleSide, transparent: light, depthTest: test, depthWrite: !light && test, ...(light ? {blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor} : {}), extensions: {derivatives: true}})
@@ -16,15 +16,15 @@ export function create({THREE, random, width, height}) {
 
   // the wall: every face knows its place on the great one
   const near = [], far = []
-  for (let j = -6; j <= 12; j++) for (let i = -9; i <= 9; i++) {
+  for (let j = -6; j <= 12; j++) { for (let i = -9; i <= 9; i++) {
     let x = (i + (j & 1 ? .5 : 0)) * ACROSS, y = 1.02 + j * ROWS, gx = x / GREAT, gy = (y - UP) / GREAT; if (Math.abs(gy) > 1.08) continue; const r = Math.hypot(gx / half(gy), gy); if (r > 1.05) continue
     if (r > .93) { gx *= .93 / r; gy *= .93 / r; x = gx * GREAT; y = gy * GREAT + UP } /* the rim is a clean line */
     const e = .03, q = Math.min(1, .95 / Math.max(r, .01)), sx = (face(gx * q + e, gy * q) - face(gx * q - e, gy * q)) / (2 * e), sy = (face(gx * q, gy * q + e) - face(gx * q, gy * q - e)) / (2 * e), d = Math.hypot(x, y - .4)
-    const one = {at: [x, y, face(gx, gy) * GREAT * .8, .985], how: [Math.atan(-sx), Math.atan(-sy), random(), .05 + .52 * Math.log(1 + d * .9) + .12 * random()], hair: [0, 0, 0, 0]}; (Math.hypot(x + 1.5, y - .8) < 4.6 ? near : far).push(one) }
+    const one = {at: [x, y, face(gx, gy) * GREAT * .8, .985], how: [Math.atan(-sx), Math.atan(-sy), random(), .05 + .52 * Math.log(1 + d * .9) + .12 * random()], hair: [0, 0, 0, 0]}; (Math.hypot(x + 1.5, y - .8) < 4.6 ? near : far).push(one) } yield "faces" }
   const lip = face(0, -UP / GREAT) * GREAT * .8; for (const o of [...near, ...far]) o.at[2] -= lip /* the path stays where it is when the great face swells */
   const hair = []; for (let l = 0; l < LANES; l++) for (const side of [-1, 1]) for (let i = 0; i < ALONG; i++) hair.push({at: [0, 0, 0, 1], how: [0, 0, random(), 0], hair: [side, (i + .5 * (l & 1)) / ALONG, (l + .5) / LANES, 1]})
-  const wall = (list, rings, parts) => { const g = mask(THREE, rings, parts); for (const [name, key] of [["aAt", "at"], ["aHow", "how"], ["aHair", "hair"]]) g.setAttribute(name, new THREE.InstancedBufferAttribute(new Float32Array(list.flatMap(o => o[key])), 4)); g.instanceCount = list.length; return add(g, L.MASK_VERT, L.MASK_FRAG, 1) }
-  wall(near, 12, 44); wall(far, 5, 18); const locks = wall(hair, 4, 14)
+  const wall = function* (list, rings, parts) { const g = yield* mask(THREE, rings, parts); yield "wall"; for (const [name, key] of [["aAt", "at"], ["aHow", "how"], ["aHair", "hair"]]) g.setAttribute(name, new THREE.InstancedBufferAttribute(new Float32Array(list.flatMap(o => o[key])), 4)); g.instanceCount = list.length; return add(g, L.MASK_VERT, L.MASK_FRAG, 1) }
+  yield* wall(near, 12, 44); yield "wall"; yield* wall(far, 5, 18); yield "wall"; const locks = yield* wall(hair, 4, 14); yield "wall"
   const quad = new THREE.PlaneGeometry(2, 2); add(quad, L.BACK_VERT, L.BACK_FRAG, 0, false, false)
   const path = new THREE.BoxGeometry(26, .045, .14); path.translate(0, -.022, 1.05); { const n = path.attributes.normal, top = new Float32Array(n.count); for (let i = 0; i < n.count; i++) top[i] = n.getY(i) > .5 ? 1 : n.getZ(i) > .5 ? .35 : 0; path.setAttribute("aTop", new THREE.BufferAttribute(top, 1)) }
   const road = add(path, L.PATH_VERT, L.PATH_FRAG, 2, true), man = add(quad, L.MAN_VERT, L.MAN_FRAG, 3, true)

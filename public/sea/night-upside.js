@@ -9,7 +9,7 @@ export const about = {name: "upside", says: "a closed chandelier as large as a h
 const clamp = x => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0)), ease = x => { const k = clamp(x); return k * k * (3 - 2 * k) }, smooth = x => { const k = clamp(x); return k * k * k * (k * (6 * k - 15) + 10) }, mix = (a, b, t) => a + (b - a) * t
 const ARMS = 12
 
-export function create({THREE, random, width, height, plan}) {
+export function* create({THREE, random, width, height, plan}) {
   const told = plan?.findIndex(r => r.release > .1) ?? -1, due = told > 0 ? told / 60 : 20, scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(55, 1, .5, 400), owned = []
   const u = {uTime: {value: 0}, uOpen: {value: 0}, uLean: {value: 0}, uOut: {value: 0}, uSpin: {value: 0}, uUp: {value: new THREE.Vector2(1, 0)}, uGlow: {value: .2}, uChime: {value: 0}, uLit: {value: 0}, uSlant: {value: 0}, uPx: {value: 800},
     uRound: {value: 0}, uWaltz: {value: 0}, uBig: {value: 1}, uWide: {value: new THREE.Vector2(1, 0)}, uWarm: {value: .1}, uSeats: {value: Array.from({length: 13}, () => new THREE.Vector4())}}
@@ -17,10 +17,15 @@ export function create({THREE, random, width, height, plan}) {
   const add = (kind, geo, vertexShader, fragmentShader, order, how = {}, own = {}) => { const m = new THREE.ShaderMaterial({uniforms: {...u, ...own}, vertexShader, fragmentShader, toneMapped: false, ...how}), o = new THREE[kind](geo, m); o.frustumCulled = false; o.renderOrder = order; scene.add(o); owned.push(m, geo); return o }
   const pins = candlePins(ARMS), two = {side: THREE.DoubleSide}
   const seats = [...Array.from({length: 9}, (_, i) => [i / 9 * 6.2832, 11.2, [0, 1, 2, 0, 3, 1, 0, 2, 3][i], random()]), ...Array.from({length: 4}, (_, i) => [i / 4 * 6.2832 + .4, 4.4, [1, 0, 3, 0][i], random()])]
-  add("Mesh", card(THREE), HALL_V, HALL_F, 0, {depthTest: false, depthWrite: false})
-  add("Mesh", dancers(THREE, seats), DANCER_V, DANCER_F, 1, two); add("Mesh", frame(THREE), FRAME_V, GOLD, 1, two); add("Mesh", arms(THREE, ARMS), ARM_V, GOLD, 1, two); add("Mesh", candles(THREE, pins), CANDLE_V, GOLD, 1, two)
-  add("Mesh", crystals(THREE, random), CRYSTAL_V, PLAIN_F, 2, two); add("Mesh", sitter(THREE), SITTER_V, DANCER_F, 1, two)
-  add("LineSegments", threads(THREE), THREAD_V, PLAIN_F, 3, light); add("Points", flames(THREE, pins), FLAME_V, FLAME_F, 5, light); add("Points", dust(THREE, 420, random), DUST_V, DUST_F, 5, light)
+  add("Mesh", card(THREE), HALL_V, HALL_F, 0, {depthTest: false, depthWrite: false}); yield "hall"
+  add("Mesh", yield* dancers(THREE, seats), DANCER_V, DANCER_F, 1, two); yield "dancers"
+  add("Mesh", yield* frame(THREE), FRAME_V, GOLD, 1, two); yield "frame"
+  add("Mesh", yield* arms(THREE, ARMS), ARM_V, GOLD, 1, two); yield "arms"
+  add("Mesh", yield* candles(THREE, pins), CANDLE_V, GOLD, 1, two); yield "candles"
+  add("Mesh", yield* crystals(THREE, random), CRYSTAL_V, PLAIN_F, 2, two); yield "crystals"
+  add("Mesh", yield* sitter(THREE), SITTER_V, DANCER_F, 1, two); yield "sitter"
+  add("LineSegments", yield* threads(THREE), THREAD_V, PLAIN_F, 3, light); yield "threads"
+  add("Points", flames(THREE, pins), FLAME_V, FLAME_F, 5, light); add("Points", yield* dust(THREE, 420, random), DUST_V, DUST_F, 5, light); yield "dust"
   const glow = () => { const own = {uAt: {value: new THREE.Vector3()}, uSize: {value: new THREE.Vector3(1, 0, 0)}, uTint: {value: new THREE.Vector3()}}; add("Mesh", card(THREE), GLOW_V, GLOW_F, 4, {...light, depthTest: false}, own); return own }
   const air = glow(), heart = glow(), lamp = glow()
   let tall = height, broad = width; const fit = (w, h) => { tall = h; broad = w; eye.aspect = w / Math.max(1, h); eye.updateProjectionMatrix(); u.uPx.value = h * .5 * eye.projectionMatrix.elements[5] }; fit(width, height)

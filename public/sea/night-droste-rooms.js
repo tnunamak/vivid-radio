@@ -1,5 +1,5 @@
 // The places with walls: the first wall under its lamp, the theatre, and the stairwell that we look down into.
-export const PLACES = `
+export const WALL = `
 // Bottle green damask, a brass lamp over the frame; the one with the lantern stands here only when we come back
 vec3 wall(){
   vec2 w=W; float aa=px; vec2 lamp=vec2(0.,.735), off=w-lamp; float pulse=uLamp*(1.+.05*uKick+.02*sin(uT*2.3)+.014*sin(uT*7.1));
@@ -23,7 +23,8 @@ vec3 wall(){
   for(int i=0;i<2;i++){ float z=.86-.2*float(i); vec2 g=(at(z)+vec2(.006*sin(uT*.4),-uT*.006*(1.+float(i))))*13.; vec2 id=floor(g); float s=h2(id+float(i)*17.); vec2 o=fract(g)-.5-.35*vec2(sin(uT*.31+s*40.),cos(uT*.23+s*70.)); col+=AMBER*step(.74,s)*exp(-dot(o,o)*900.)*pool*.9*here(z)*(.4+.6*sin(uT*.7+s*50.)); }
   if(lev>uHere+.5){ float z=.93; vec2 q=at(z)-vec2(.305,-.775); col=mix(col,col*.35,cut(length(q*vec2(1.,3.5))-.07,.03)); walker(col,q,.265,-1.,uTurn,wide(z)); }
   return col;
-}
+}`
+export const THEATRE = `
 // An empty theatre. The picture is what is being played; only the footlights burn
 vec3 theatre(){
   vec2 w=W; float aa=px; float foot=-.245; vec3 col=vec3(.016,.004,.006); float up=max(w.y-foot,0.);
@@ -50,7 +51,8 @@ vec3 theatre(){
   col=col*(1.-near)+seat;
   { float z=.80; vec2 q=at(z)-vec2(-.235,-.46); vec3 c=col; walker(c,q,.155,1.,0.,wide(z)); col=mix(col,c,here(z)); }
   return col;
-}
+}`
+export const STAIRS = `
 // A stairwell, looked down into: the picture lies at its bottom, and the flights wind around the way that we fall
 vec3 stairs(){
   vec2 r=W-F; vec2 lo=vec2(-.335,-.615),hi=vec2(.335,.325); vec2 safe=vec2(abs(r.x)<1e-4?1e-4:r.x,abs(r.y)<1e-4?1e-4:r.y);

@@ -5,6 +5,7 @@
 import {B, KINDS, flesh} from "./night-herd-animals.js"
 import {carried, createGlide, createKeeper, createWalk} from "./night-herd-walk.js"
 import * as S from "./night-herd-shaders.js"
+import {built} from "./night-pieces.js"
 export const about = {name: "herd", says: "a lamplighter on a long ladder lights the stars; then the constellations have bodies, and walk out of the sky past us"}
 const put = (array, at, x, y, z, w) => { array[at] = x; array[at + 1] = y; array[at + 2] = z; if (w !== undefined) array[at + 3] = w }
 const sat = x => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0)), ease = (a, b, x) => { const k = sat((x - a) / (b - a)); return k * k * (3 - 2 * k) }, mix = (a, b, k) => a + (b - a) * k
@@ -17,28 +18,28 @@ const HERD = [
   {kind: "bear", coarse: 1.35, s: 1.7, at: [2.9, -14], to: 155, beat: 5, drag: .8, phase: .2, far: .20, wait: .45, tint: [1, 1, 1.15], look: 0, like: 1}]
 const SKY = 12, RINGS = 26, SPARKS = 15, LAMPS = [["stag", 12], ["stag", 1], ["stag", 3], ["stag", 19], ["horse", 1], ["horse", 4], ["bull", 2], ["bear", 3], ["bear", 1], ["swan", 0]]
 
-export function create({THREE, renderer, quality, random, seed, width, height}) {
+export function* create({THREE, renderer, quality, random, seed, width, height, kept}) {
   const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), v = value => ({value}), scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(48, width / Math.max(1, height), .1, 200), made = [], detail = sat(quality?.detail ?? .7)
   // the dust, painted once
-  const dust = new THREE.WebGLRenderTarget(512, 512, {wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, depthBuffer: false}); { const m = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({uniforms: {uSeed: v(seed % 41 + .5)}, vertexShader: "varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}", fragmentShader: S.DUST_FRAG, toneMapped: false, depthTest: false})), sc = new THREE.Scene(), was = renderer.getRenderTarget(); m.frustumCulled = false; sc.add(m); renderer.setRenderTarget(dust); renderer.render(sc, eye); renderer.setRenderTarget(was); m.geometry.dispose(); m.material.dispose() }
-  const u = {uDust: v(dust.texture), uT: v(0), uWake: v(0), uSpan: v(1), uLamp: v(V3(0, 0, -9)), uLampOn: v(1), uPulse: v(0), uSoft: v(9), uThin: v(2), uShow: v(0), uSize: v(new THREE.Vector2(width, height)), uAir: v(new THREE.Vector3(.045, .040, .135))}
+  const dust = new THREE.WebGLRenderTarget(512, 512, {wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, depthBuffer: false}); { const m = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({uniforms: {uSeed: v(seed % 41 + .5)}, vertexShader: "varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}", fragmentShader: S.DUST_FRAG, toneMapped: false, depthTest: false})), sc = new THREE.Scene(); m.frustumCulled = false; sc.add(m); kept.push(dust, m.geometry, m.material); yield* built(renderer, sc, eye, dust); const was = renderer.getRenderTarget(); renderer.setRenderTarget(dust); renderer.render(sc, eye); renderer.setRenderTarget(was); m.geometry.dispose(); m.material.dispose() }
+  yield; const u = {uDust: v(dust.texture), uT: v(0), uWake: v(0), uSpan: v(1), uLamp: v(V3(0, 0, -9)), uLampOn: v(1), uPulse: v(0), uSoft: v(9), uThin: v(2), uShow: v(0), uSize: v(new THREE.Vector2(width, height)), uAir: v(new THREE.Vector3(.045, .040, .135))}
   const add = (geometry, vertexShader, fragmentShader, order, more = {}, extra = {}) => { const m = new THREE.Mesh(geometry, new THREE.ShaderMaterial({uniforms: {...u, ...more}, vertexShader, fragmentShader, toneMapped: false, ...extra})); m.frustumCulled = false; m.renderOrder = order; scene.add(m); made.push(m); return m }
   const glow = {transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, side: THREE.DoubleSide}
   const grid = (a, b) => { const p = [], ix = []; for (let i = 0; i <= a; i++) for (let j = 0; j <= b; j++) p.push(i / a, j / b - .5, 0); for (let i = 0; i < a; i++) for (let j = 0; j < b; j++) { const k = i * (b + 1) + j; ix.push(k, k + b + 1, k + 1, k + b + 1, k + b + 2, k + 1) } const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(p), 3)); g.setIndex(ix); return g }
   const many = (base, n, parts) => { const g = new THREE.InstancedBufferGeometry(); g.setAttribute("position", base.getAttribute("position")); g.setIndex(base.getIndex()); const all = {}; for (const [name, size] of Object.entries(parts)) { const a = new THREE.InstancedBufferAttribute(new Float32Array(n * size), size); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(name, a); all[name] = a } g.instanceCount = n; return [g, all] }
 
   const sky = add(new THREE.PlaneGeometry(2, 2), S.SKY_VERT, S.SKY_FRAG, 1, {}, {depthWrite: false})
-  // the beasts. Their flesh is grown a little in every step, long before it is wanted
+  // the beasts. Their flesh is grown in pieces here, long before it is wanted
   const empty = () => { const g = new THREE.BufferGeometry(); for (const [n, k] of [["position", 3], ["normal", 3], ["aBone", 4], ["aWeight", 4], ["aThick", 1]]) g.setAttribute(n, new THREE.BufferAttribute(new Float32Array(3 * k), k)); g.setIndex([0, 1, 2]); return g }
-  const work = [], grow = (kind, coarse, meshes) => work.push({it: flesh(kind, coarse), done(r) { const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(r.position, 3)); g.setAttribute("normal", new THREE.BufferAttribute(r.normal, 3)); g.setAttribute("aBone", new THREE.BufferAttribute(r.bone, 4)); g.setAttribute("aWeight", new THREE.BufferAttribute(r.weight, 4, true)); g.setAttribute("aThick", new THREE.BufferAttribute(r.thick, 1)); g.setIndex(new THREE.BufferAttribute(r.index, 1)); for (const m of meshes) { m.geometry.dispose(); m.geometry = g } }})
+  const grow = function* (kind, coarse, meshes) { const r = yield* flesh(kind, coarse); const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(r.position, 3)); g.setAttribute("normal", new THREE.BufferAttribute(r.normal, 3)); g.setAttribute("aBone", new THREE.BufferAttribute(r.bone, 4)); g.setAttribute("aWeight", new THREE.BufferAttribute(r.weight, 4, true)); g.setAttribute("aThick", new THREE.BufferAttribute(r.thick, 1)); g.setIndex(new THREE.BufferAttribute(r.index, 1)); for (const m of meshes) { m.geometry.dispose(); m.geometry = g } yield }
   const beasts = HERD.map((h, i) => { const walk = createWalk(h.kind), a = h.to / 180 * Math.PI, m = add(empty(), S.BEAST_VERT, S.BEAST_FRAG, 0, {uBone: v(walk.bones), uSwell: v(0), uShow: v(0), uFar: v(h.far), uTint: v(V3(...h.tint)), uStream: v(0)}); m.rotation.y = -a; m.scale.setScalar(h.s); m.visible = false
     return {...h, walk, m, go: [Math.cos(a), Math.sin(a)], gone: 0, phase: h.phase, feet: [0, 0, 0, 0], pick: KINDS[h.kind]} })
   const glide = createGlide(), swan = add(empty(), S.BEAST_VERT, S.BEAST_FRAG, 0, {uBone: v(glide.bones), uSwell: v(0), uShow: v(0), uFar: v(.05), uTint: v(V3(1.5, 1.5, 1.6)), uStream: v(0)}); swan.visible = false; swan.rotation.order = "YXZ"
   const quills = []; for (const side of [1, -1]) for (const [row, n] of [[0, 27], [1, 24], [2, 20], [3, 16]]) for (let i = 0; i < n; i++) quills.push([mix(.02, row ? .96 : 1, i / (n - 1)), row, random(), side])
   const [feather, f] = many(grid(9, 2), quills.length, {aFeather: 4}); f.aFeather.array.set(quills.flat()); const wings = add(feather, S.WING_VERT, S.WING_FRAG, 0, {uOpen: v(0), uFlap: v(0), uSwell: swan.material.uniforms.uSwell, uShow: swan.material.uniforms.uShow, uFar: v(.05), uTint: v(V3(1.1, 1.1, 1.15)), uStream: v(0)}, {side: THREE.DoubleSide}); wings.visible = false
-  const SW = {kind: "swan", m: swan, walk: glide, s: 1, pick: KINDS.swan, wait: .3}, all = [...beasts, SW]
-  grow("stag", 1, [beasts[0].m]); grow("bear", 1.35, [beasts[1].m, beasts[4].m]); grow("bull", 1.3, [beasts[2].m]); grow("horse", 1.3, [beasts[3].m]); grow("swan", 1.2, [swan])
-  const keeperWalk = createKeeper(), keeper = add(empty(), S.KEEPER_VERT, S.KEEPER_FRAG, 2, {uBone: v(keeperWalk.bones), uShow: v(1)}); grow("keeper", 1.1, [keeper])
+  yield; const SW = {kind: "swan", m: swan, walk: glide, s: 1, pick: KINDS.swan, wait: .3}, all = [...beasts, SW]
+  yield* grow("stag", 1, [beasts[0].m]); yield* grow("bear", 1.35, [beasts[1].m, beasts[4].m]); yield* grow("bull", 1.3, [beasts[2].m]); yield* grow("horse", 1.3, [beasts[3].m]); yield* grow("swan", 1.2, [swan])
+  const keeperWalk = createKeeper(), keeper = add(empty(), S.KEEPER_VERT, S.KEEPER_FRAG, 2, {uBone: v(keeperWalk.bones), uShow: v(1)}); yield* grow("keeper", 1.1, [keeper])
 
   // stars, and the lines between them
   const stars = [], lines = []; for (const b of all) { const from = stars.length; for (const [bone, x, y, z] of b.pick.stars) { const n = B[bone]; stars.push({b, bone: n >= 8 && z < 0 ? n + 8 : n, x, y, z, sky: V3(), now: V3(), lamp: -1, number: random(), big: random()}) } for (const [i, j] of b.pick.lines) lines.push({a: stars[from + i], b: stars[from + j], of: b, wait: random() * .4, chalk: 0}) }
@@ -46,16 +47,16 @@ export function create({THREE, renderer, quality, random, seed, width, height}) 
   const chalk = [[0, 4], [1, 6], [2, 5], [3, 7], [8, 2], [4, 2], [6, 1], [9, 0]].map(([i, j]) => ({a: lamps[i].s, b: lamps[j].s, of: null, wait: 0, chalk: 0})), threads = lamps.map(l => ({a: l.s, b: {now: V3()}, of: null, thread: l})); lines.push(...chalk, ...threads)
   const quad = new THREE.PlaneGeometry(2, 2), [starShape, st] = many(quad, stars.length + 1, {aAt: 3, aStar: 4}), [lineShape, li] = many((() => { const g = new THREE.PlaneGeometry(1, 2); g.translate(.5, 0, 0); return g })(), lines.length, {aFrom: 3, aTo: 3, aLine: 4})
   add(lineShape, S.LINE_VERT, S.LINE_FRAG, 5, {}, glow); add(starShape, S.STAR_VERT, S.STAR_FRAG, 6, {}, glow)
-  const [ringShape, ri] = many(quad, RINGS * (SPARKS + 1), {aRing: 4, aMore: 4}); for (let i = 0; i < RINGS; i++) for (let k = 0; k <= SPARKS; k++) { const o = (i * (SPARKS + 1) + k) * 4; ri.aRing.array[o + 3] = -99; ri.aMore.array.set([random() * 6.283, random() * 9, 1, k ? 0 : 1], o) }
+  yield; const [ringShape, ri] = many(quad, RINGS * (SPARKS + 1), {aRing: 4, aMore: 4}); for (let i = 0; i < RINGS; i++) for (let k = 0; k <= SPARKS; k++) { const o = (i * (SPARKS + 1) + k) * 4; ri.aRing.array[o + 3] = -99; ri.aMore.array.set([random() * 6.283, random() * 9, 1, k ? 0 : 1], o) }
   const rings = add(ringShape, S.RING_VERT, S.RING_FRAG, 4, {}, glow); let ring = 0
   const strike = (x, y, z, s) => { for (let k = 0; k <= SPARKS; k++) { const o = (ring * (SPARKS + 1) + k) * 4; ri.aRing.array[o] = x; ri.aRing.array[o + 1] = y; ri.aRing.array[o + 2] = z; ri.aRing.array[o + 3] = clock; ri.aMore.array[o + 2] = s * .42 } ring = (ring + 1) % RINGS; ri.aRing.needsUpdate = ri.aMore.needsUpdate = true }
   // a star of cut glass: a pyramid on every face of a ball of twenty-six faces
-  const cut = (() => { const p = [], n = [], c = [], A = V3(), C = V3(), D = V3(), dirs = []; for (let x = -1; x < 2; x++) for (let y = -1; y < 2; y++) for (let z = -1; z < 2; z++) if (x || y || z) dirs.push([x, y, z])
+  yield; const cut = (() => { const p = [], n = [], c = [], A = V3(), C = V3(), D = V3(), dirs = []; for (let x = -1; x < 2; x++) for (let y = -1; y < 2; y++) for (let z = -1; z < 2; z++) if (x || y || z) dirs.push([x, y, z])
     for (const d of dirs) { const k = Math.abs(d[0]) + Math.abs(d[1]) + Math.abs(d[2]), e = V3(...d).normalize(), a = V3(Math.abs(e.y) > .9 ? 1 : 0, Math.abs(e.y) > .9 ? 0 : 1, 0).cross(e).normalize(), b = e.clone().cross(a), tip = e.clone().multiplyScalar(k === 1 ? 1 : k === 2 ? .78 : .62), sides = k === 3 ? 3 : 4, w = k === 3 ? .20 : .235
       for (let i = 0; i < sides; i++) { const at = j => { const t = (j + .5) / sides * 6.28319; return e.clone().multiplyScalar(.34).addScaledVector(a, Math.cos(t) * w).addScaledVector(b, Math.sin(t) * w) }, q = at(i), r = at(i + 1); A.subVectors(r, q); C.subVectors(tip, q); D.crossVectors(A, C).normalize(); for (const [o, co] of [[q, [1, 0, 0]], [r, [0, 1, 0]], [tip, [0, 0, 1]]]) { p.push(o.x, o.y, o.z); n.push(D.x, D.y, D.z); c.push(...co) } } }
     const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(p, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(n, 3)); g.setAttribute("aCut", new THREE.Float32BufferAttribute(c, 3)); return g })()
   const [lampShape, la] = many(cut, lamps.length, {aLamp: 4, aOwn: 3}); lampShape.setAttribute("normal", cut.getAttribute("normal")); lampShape.setAttribute("aCut", cut.getAttribute("aCut")); add(lampShape, S.LAMP_VERT, S.LAMP_FRAG, 2, {}, {side: THREE.DoubleSide})
-  const strip = new THREE.PlaneGeometry(1, 1); strip.translate(0, .5, 0); const lu = {uFoot: v(V3()), uHead: v(V3()), uSide: v(V3()), uRungs: v(44), uShow: v(1)}, ladder = add(strip, S.LADDER_VERT, S.LADDER_FRAG, 1.5, lu, {transparent: true, depthWrite: false, side: THREE.DoubleSide})
+  yield; const strip = new THREE.PlaneGeometry(1, 1); strip.translate(0, .5, 0); const lu = {uFoot: v(V3()), uHead: v(V3()), uSide: v(V3()), uRungs: v(44), uShow: v(1)}, ladder = add(strip, S.LADDER_VERT, S.LADDER_FRAG, 1.5, lu, {transparent: true, depthWrite: false, side: THREE.DoubleSide})
 
   let clock = 0, climbing = 0, age = -1, was = false, near = 0, tour = 0, low = .3, beat = 0, calm = 0, flap = 0, ticks = 0, note = 0, had = false, side = 0, span = 1
   const at = V3(), p = V3(), q = V3(), hand = V3(), ride = V3(), seat = V3(), CAM = V3(0, .62, 0)
@@ -72,10 +73,9 @@ export function create({THREE, renderer, quality, random, seed, width, height}) 
     stagBack(seat).sub(CAM).multiplyScalar(SKY / -seat.z).add(CAM); const away = (A, x, y, r) => { const dx = A.x - x, dy = A.y - y, d = Math.hypot(dx, dy) || .01; if (d < r) { A.x += dx / d * (r - d) * .5; A.y += dy / d * (r - d) * .5 } }
     for (let n = 0; n < 60; n++) for (const a of lamps) { const A = a.s.sky; if (a === lamps[2]) { A.x = seat.x + .58; A.y = seat.y + .84; continue } away(A, seat.x, seat.y + .45, 1.0); for (const b of lamps) if (a !== b) { const C = b.s.sky, dx = A.x - C.x, dy = A.y - C.y, d = Math.hypot(dx, dy) || .01; if (d < 1.25 * Math.sqrt(span)) { const k = (1.25 * Math.sqrt(span) - d) * .25 / d; A.x += dx * k; A.y += dy * k; C.x -= dx * k; C.y -= dy * k } } A.x = Math.max(-1.95 * span, Math.min(1.95 * span, A.x)); A.y = Math.max(CAM.y + .5, Math.min(CAM.y + 4.5, A.y)) } }
   const hash = x => { const s = Math.sin(x * 127.1 + 3.3) * 43758.5453; return s - Math.floor(s) }
-  eye.position.copy(CAM); look(); spread()
+  eye.position.copy(CAM); look(); yield; spread()
   const step = ({dt, music: m}) => {
     dt = Math.max(0, Math.min(.05, dt || 0)); clock += dt
-    for (let k = 0; k < 9 && work.length; k++) { const r = work[0].it.next(); if (r.done) { work[0].done(r.value); work.shift() } }
     const go = (m.release || 0) > .15; if (go && !was && (age < 0 || age > 60)) { age = 0 } was = go; if (age >= 0) age += dt
     low += (sat(m.low) - low) * (1 - Math.exp(-dt * 2)); beat = Math.max(sat(m.hitKick), beat * Math.exp(-dt * 3)); calm += ((age > 9 ? sat(1.15 - 1.3 * sat(m.after)) : 0) - calm) * (1 - Math.exp(-dt * .55))
     const draw = age < 0 ? sat(m.gather) : 0, out = Math.max(0, age)
@@ -116,6 +116,6 @@ export function create({THREE, renderer, quality, random, seed, width, height}) 
     st.aAt.needsUpdate = st.aStar.needsUpdate = la.aLamp.needsUpdate = la.aOwn.needsUpdate = li.aFrom.needsUpdate = li.aTo.needsUpdate = li.aLine.needsUpdate = true
     sky.position.set(eye.position.x, eye.position.y, eye.position.z - 60); sky.scale.set(60 * .46 * Math.max(.5, eye.aspect) * 1.3, 40, 1)
   }
-  step({dt: 0, music: {}})
+  yield; step({dt: 0, music: {}})
   return {scene, eye, step, resize(w, h) { eye.aspect = Math.max(1, w) / Math.max(1, h); u.uSize.value.set(w, h); look(); if (age < 0) spread() }, dispose() { for (const m of made) { m.geometry.dispose(); m.material.dispose() } dust.dispose(); scene.clear() }}
 }

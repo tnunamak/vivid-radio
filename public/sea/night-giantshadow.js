@@ -161,7 +161,7 @@ void main(){
 const DUST_FRAG = COMMON + /* glsl */`varying float vA;
 void main(){ float r=length(gl_PointCoord-.5)*2.; float g=exp(-r*r*4.)*(1.-ss(.7,1.,r));
 gl_FragColor=vec4(vec3(1.,.66,.30)*g*vA*.8,0.); }`
-export function create({THREE, random, width, height}) {
+export function* create({THREE, random, width, height}) {
   const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), scene = new THREE.Scene()
   const eye = new THREE.PerspectiveCamera(FOV, width / Math.max(1, height), .05, 120), owned = []
   const u = {}
@@ -182,7 +182,7 @@ export function create({THREE, random, width, height}) {
   const wall = new THREE.Mesh(new THREE.PlaneGeometry(64, 44), new THREE.ShaderMaterial({vertexShader: WALL_VERT, fragmentShader: COMMON + ROOM + WALL_FRAG, uniforms: u, extensions: {derivatives: true}}))
   wall.position.set(0, 5, -7); wall.frustumCulled = false; wall.renderOrder = 0; scene.add(wall); owned.push(wall.geometry, wall.material)
   { const m = new THREE.ShaderMaterial({vertexShader: BAND_VERT, fragmentShader: COMMON + ROOM + BAND_FRAG, uniforms: u, side: THREE.DoubleSide, transparent: true, depthTest: false, depthWrite: false})
-    const mesh = new THREE.Mesh(bands(THREE), m); mesh.frustumCulled = false; mesh.renderOrder = .5; scene.add(mesh); owned.push(mesh.geometry, m) }
+    const mesh = new THREE.Mesh(yield* bands(THREE), m); mesh.frustumCulled = false; mesh.renderOrder = .5; scene.add(mesh); owned.push(mesh.geometry, m) }
   { // ledge top and front as one drawing
     const at = [-12, 0, -1.7, 12, 0, -1.7, 12, 0, 1.05, -12, 0, 1.05, -12, -8, 1.05, 12, -8, 1.05, 12, 0, 1.05, -12, 0, 1.05]
     const faces = [0, 0, 0, 0, 1, 1, 1, 1], ix = [0, 2, 1, 0, 3, 2, 4, 6, 5, 4, 7, 6]

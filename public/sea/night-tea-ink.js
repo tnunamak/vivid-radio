@@ -1,6 +1,7 @@
 // The painting hand of the tea world. Each depth of the land is painted once, into its own sheet, and then only moved:
 // first a height field of rock pillars, then ink laid on it (washes by its light, strokes that run down its slopes,
 // dots of moss), then crooked pines. r: ink, g: where there is rock or tree, b: falling water, a: clear of the mist.
+import {built} from "./night-pieces.js"
 const SQUARE = "varying vec2 v; void main(){v=uv; gl_Position=vec4(position.xy,0.,1.);}"
 const VALUE = `
 float ha(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z);}
@@ -66,8 +67,8 @@ function pine(out, rnd, x, y, size, side) {
 }
 
 /** sheets: [{box: [x0, y0, x1, y1], rocks: [[x, top, half width, foot, lean, how free its top is, widening]], fall, pines: [[x, y, size, side]]}]. next() paints one sheet and says if there are more. */
-export function createInk(THREE, renderer, {rnd, detail, sheets}) {
-  const owned = [], keep = o => (owned.push(o), o), scene = new THREE.Scene(), lens = new THREE.Camera(), flat = keep(new THREE.PlaneGeometry(2, 2)), face = new THREE.Mesh(flat); face.frustumCulled = false; scene.add(face)
+export function* createInk(THREE, renderer, {rnd, detail, sheets, kept = []}) {
+  const owned = [], keep = o => (owned.push(o), kept.push(o), o), scene = new THREE.Scene(), lens = new THREE.Camera(), flat = keep(new THREE.PlaneGeometry(2, 2)), face = new THREE.Mesh(flat); face.frustumCulled = false; scene.add(face)
   const make = (f, uniforms) => keep(new THREE.ShaderMaterial({vertexShader: SQUARE, fragmentShader: f, uniforms, depthTest: false, depthWrite: false, blending: THREE.NoBlending}))
   const soft = {minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true, depthBuffer: false}
   const cloud = keep(new THREE.WebGLRenderTarget(256, 256, {...soft, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping})), cloudMat = make(CLOUD, {})
@@ -75,10 +76,11 @@ export function createInk(THREE, renderer, {rnd, detail, sheets}) {
   const ink = make(INK, {tRock: {value: null}, uTexel: {value: new THREE.Vector2()}, uBox: rock.uniforms.uBox, uFall: {value: new THREE.Vector4()}, uPx: rock.uniforms.uPx, uSeed: {value: 0}})
   const tree = keep(new THREE.ShaderMaterial({vertexShader: PINE_V, fragmentShader: PINE, uniforms: {uBox: rock.uniforms.uBox}, depthTest: false, depthWrite: false, side: THREE.DoubleSide, transparent: true, blending: THREE.CustomBlending, blendEquation: THREE.MaxEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor}))
   const per = Math.round(300 + 230 * detail) // points to a unit; the picture is two units high
-  for (const s of sheets) { const [x0, y0, x1, y1] = s.box; s.target = keep(new THREE.WebGLRenderTarget(Math.round((x1 - x0) * per), Math.round((y1 - y0) * per), {...soft, wrapS: THREE.MirroredRepeatWrapping, anisotropy: 1}))
-    const quads = []; for (const [x, y, size, side] of s.pines ?? []) pine(quads, rnd, x, y, size, side)
-    const pos = [], kind = [], at = [], idx = []; for (const {p, kind: k} of quads) { const n = pos.length / 3; for (const c of p) { pos.push(c[0], c[1], 0); at.push(c[2], c[3]); kind.push(...k) } idx.push(n, n + 1, n + 2, n, n + 2, n + 3) }
-    const g = s.trees = keep(new THREE.BufferGeometry()); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("kind", new THREE.Float32BufferAttribute(kind, 3)); g.setAttribute("at", new THREE.Float32BufferAttribute(at, 2)); g.setIndex(idx) }
+  for (const s of sheets) { const [x0, y0, x1, y1] = s.box; s.target = keep(new THREE.WebGLRenderTarget(Math.round((x1 - x0) * per), Math.round((y1 - y0) * per), {...soft, wrapS: THREE.MirroredRepeatWrapping, anisotropy: 1})); yield "sheets"
+    const quads = []; for (const [x, y, size, side] of s.pines ?? []) { pine(quads, rnd, x, y, size, side); yield "pines" }
+    const pos = [], kind = [], at = [], idx = []; let nq = 0; for (const {p, kind: k} of quads) { const n = pos.length / 3; for (const c of p) { pos.push(c[0], c[1], 0); at.push(c[2], c[3]); kind.push(...k) } idx.push(n, n + 1, n + 2, n, n + 2, n + 3); if (++nq % 32 === 0) yield "pines" }
+    const g = s.trees = keep(new THREE.BufferGeometry()); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("kind", new THREE.Float32BufferAttribute(kind, 3)); g.setAttribute("at", new THREE.Float32BufferAttribute(at, 2)); g.setIndex(idx); yield "sheets" }
+  face.geometry = flat; face.material = cloudMat; yield* built(renderer, scene, lens, cloud)
   const show = (to, geometry, material) => { face.geometry = geometry; face.material = material; renderer.setRenderTarget(to); renderer.render(scene, lens) }
   let done = -1
   return {cloud: cloud.texture, sheets, get ready() { return done >= sheets.length },

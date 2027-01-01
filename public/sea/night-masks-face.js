@@ -18,23 +18,23 @@ export function face(x, y) {
   return z
 }
 // a picture of SIZE x SIZE over x, y from -1 to 1: the slope in x and y, light after shadows, how open it lies
-export function picture(THREE, toMoon) {
+export function* picture(THREE, toMoon) {
   const S = 256, h = new Float32Array(S * S), d = new Float32Array(S * S * 4), at = i => (i + .5) / S * 2 - 1, H = (i, j) => h[Math.max(0, Math.min(S - 1, j)) * S + Math.max(0, Math.min(S - 1, i))]
-  for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) { let x = at(i), y = at(j); const r = Math.hypot(x / half(y), y); if (r > .985) { x *= .985 / r; y *= .985 / r } h[j * S + i] = face(x, y) }
-  const mean = (r) => { const t = new Float32Array(S * S), o = new Float32Array(S * S); for (let j = 0; j < S; j++) { let s = 0; for (let i = -r; i <= r; i++) s += H(i, j); for (let i = 0; i < S; i++) { t[j * S + i] = s / (2 * r + 1); s += H(i + r + 1, j) - H(i - r, j) } } for (let i = 0; i < S; i++) for (let j = 0; j < S; j++) { let s = 0; for (let k = -r; k <= r; k += 3) s += t[Math.max(0, Math.min(S - 1, j + k)) * S + i]; o[j * S + i] = s / (Math.floor(2 * r / 3) + 1) } return o }, soft = mean(9)
-  for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) {
+  for (let j = 0; j < S; j++) { for (let i = 0; i < S; i++) { let x = at(i), y = at(j); const r = Math.hypot(x / half(y), y); if (r > .985) { x *= .985 / r; y *= .985 / r } h[j * S + i] = face(x, y) } if (j % 2 === 1) yield "picture" }
+  const mean = function* (r) { const t = new Float32Array(S * S), o = new Float32Array(S * S); for (let j = 0; j < S; j++) { let s = 0; for (let i = -r; i <= r; i++) s += H(i, j); for (let i = 0; i < S; i++) { t[j * S + i] = s / (2 * r + 1); s += H(i + r + 1, j) - H(i - r, j) } if (j % 16 === 15) yield "picture" } for (let i = 0; i < S; i++) { for (let j = 0; j < S; j++) { let s = 0; for (let k = -r; k <= r; k += 3) s += t[Math.max(0, Math.min(S - 1, j + k)) * S + i]; o[j * S + i] = s / (Math.floor(2 * r / 3) + 1) } if (i % 4 === 3) yield "picture" } return o }, soft = yield* mean(9)
+  for (let j = 0; j < S; j++) { for (let i = 0; i < S; i++) {
     const k = j * S + i, x = at(i), y = at(j), g = S / 4; let light = 1
     if (Math.hypot(x / half(y), y) < 1.02) for (let n = 1; n < 22; n++) { const far = n * .022, sx = i + toMoon.x * far * S / 2, sy = j + toMoon.y * far * S / 2; light = Math.min(light, 1 - (H(Math.round(sx), Math.round(sy)) - h[k] - toMoon.z * far * .9) / (.018 + far * .16)) }
-    d[k * 4] = (H(i + 1, j) - H(i - 1, j)) * g; d[k * 4 + 1] = (H(i, j + 1) - H(i, j - 1)) * g; d[k * 4 + 2] = sat(light); d[k * 4 + 3] = sat(1 - 9 * Math.max(0, soft[k] - h[k])) }
+    d[k * 4] = (H(i + 1, j) - H(i - 1, j)) * g; d[k * 4 + 1] = (H(i, j + 1) - H(i, j - 1)) * g; d[k * 4 + 2] = sat(light); d[k * 4 + 3] = sat(1 - 9 * Math.max(0, soft[k] - h[k])) } if (j % 2 === 1) yield "picture" }
   // its smaller and smaller copies by hand: every phone may read these, not every phone can make them
-  const half16 = f => { const o = new Uint16Array(f.length); for (let i = 0; i < f.length; i++) o[i] = THREE.DataUtils.toHalfFloat(Math.max(-60, Math.min(60, f[i]))); return o }, levels = []
-  for (let n = S, p = d; ; n >>= 1) { levels.push({data: half16(p), width: n, height: n}); if (n === 1) break; const m = n >> 1, q = new Float32Array(m * m * 4); for (let j = 0; j < m; j++) for (let i = 0; i < m; i++) for (let c = 0; c < 4; c++) q[(j * m + i) * 4 + c] = (p[(j * 2 * n + i * 2) * 4 + c] + p[(j * 2 * n + i * 2 + 1) * 4 + c] + p[((j * 2 + 1) * n + i * 2) * 4 + c] + p[((j * 2 + 1) * n + i * 2 + 1) * 4 + c]) / 4; p = q }
+  const half16 = function* (f) { const o = new Uint16Array(f.length); for (let i = 0; i < f.length; i++) { o[i] = THREE.DataUtils.toHalfFloat(Math.max(-60, Math.min(60, f[i]))); if (i % 16384 === 16383) yield "picture" } return o }, levels = []
+  for (let n = S, p = d; ; n >>= 1) { levels.push({data: yield* half16(p), width: n, height: n}); yield "picture"; if (n === 1) break; const m = n >> 1, q = new Float32Array(m * m * 4); for (let j = 0; j < m; j++) { for (let i = 0; i < m; i++) for (let c = 0; c < 4; c++) q[(j * m + i) * 4 + c] = (p[(j * 2 * n + i * 2) * 4 + c] + p[(j * 2 * n + i * 2 + 1) * 4 + c] + p[((j * 2 + 1) * n + i * 2) * 4 + c] + p[((j * 2 + 1) * n + i * 2 + 1) * 4 + c]) / 4; if (j % 16 === 15) yield "picture" } p = q }
   const t = new THREE.DataTexture(levels[0].data, S, S, THREE.RGBAFormat, THREE.HalfFloatType); t.mipmaps = levels; t.generateMipmaps = false; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.needsUpdate = true; return t
 }
 // the mask itself: rings round the middle, closer together towards the rim
-export function mask(THREE, rings, parts) {
+export function* mask(THREE, rings, parts) {
   const at = [0, 0, face(0, 0)], ix = []
-  for (let r = 1; r <= rings; r++) { const q = Math.sin(r / rings * Math.PI / 2) * .995; for (let i = 0; i < parts; i++) { const a = (i + .5 * (r % 2)) / parts * Math.PI * 2, y = Math.sin(a) * q, x = Math.cos(a) * q * half(y); at.push(x, y, face(x, y)) } }
+  for (let r = 1; r <= rings; r++) { yield "mask"; const q = Math.sin(r / rings * Math.PI / 2) * .995; for (let i = 0; i < parts; i++) { const a = (i + .5 * (r % 2)) / parts * Math.PI * 2, y = Math.sin(a) * q, x = Math.cos(a) * q * half(y); at.push(x, y, face(x, y)) } }
   for (let i = 0; i < parts; i++) ix.push(0, 1 + i, 1 + (i + 1) % parts)
   for (let r = 1; r < rings; r++) for (let i = 0; i < parts; i++) { const a = 1 + (r - 1) * parts + i, b = 1 + (r - 1) * parts + (i + 1) % parts, c = 1 + r * parts + i, d = 1 + r * parts + (i + 1) % parts; ix.push(a, c, d, a, d, b) }
   const g = new THREE.InstancedBufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(at, 3)); g.setIndex(ix); return g
