@@ -16,7 +16,7 @@ function row(n, {beats = true, snares = true, release = -1}) {
 }
 // The building alone: a straight way at three metres a second, and a lens that swims ahead and looks back over the one it follows.
 function run({seconds = 30, cues = null, reduced = false, look = () => {}, ...how} = {}) {
-  const water = {uniforms: {}, glsl: "", cues}, camera = new THREE.PerspectiveCamera(50, .49, .05, 220), lead = {position: new THREE.Vector3(), velocity: new THREE.Vector3(3, 0, 0), forward: new THREE.Vector3(1, 0, 0)}
+  const lead = {position: new THREE.Vector3(), velocity: new THREE.Vector3(3, 0, 0), forward: new THREE.Vector3(1, 0, 0)}, water = {uniforms: {uHeroPos: {value: lead.position}}, glsl: "", cues}, camera = new THREE.PerspectiveCamera(50, .49, .05, 220)
   const renderer = {getDrawingBufferSize: v => v.set(412, 860)}, part = create({water, THREE, camera, renderer, seed: 17, reduced, quality: {name: "phone", detail: .55}})
   try { for (let n = 1; n < seconds * 60; n++) { lead.position.x = n / 20; camera.position.set(n / 20 + 26, 4, 9); camera.lookAt(lead.position); camera.updateMatrixWorld(); part.step({t: n / 60, dt: 1 / 60, music: row(n, how), lead, camera, life: .7}); look(water.song, n, camera); if (n % 60 === 0) part.draw({camera, lead}) } } finally { part.dispose() }
 }

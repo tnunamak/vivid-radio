@@ -218,7 +218,7 @@ export function create(ctx) {
   }
 
   function draw({camera, lead}) {
-    camera.updateMatrixWorld(); lens.setFromProjectionMatrix(sight.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); forms.begin(); score.needsUpdate = true
+    camera.updateMatrixWorld(); lens.setFromProjectionMatrix(sight.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); forms.begin(); score.needsUpdate = true; forms.sight.look(camera, sight)
     const eye = camera.position, cap = phone ? 24 : 42, scale = detailScale(ctx)
     for (let k = 0; k < arches.length; k++) { const a = arches[k]; if (a.grow < .02 && !a.wing || a.gone > .99) continue
       ball.center.set(a.px, a.py + a.crown * .3, a.pz); const far = ball.center.distanceTo(eye); ball.radius = 22 + (a.tower ? 20 : 0) + a.wing * 26; if (far > 215 || far + 40 < give || !lens.intersectsSphere(ball)) continue
@@ -232,8 +232,8 @@ export function create(ctx) {
         else if (name === "lamp") { if (far > 110) continue; w *= (1 - ss(85, 108, far)) * (1 - a.wing) }
         else if (name === "stair") w *= 1 - a.wing
         else if (name === "bloom") { if (a.set < .5 || far > cap * 2.6) continue; w *= 1 - ss(cap * 2, cap * 2.6, far); name = a.bloomLevel === 0 ? "bloom" : "bloomFar" }
-        if (w < .02) continue; forms.put(name, x[1], x[2], x[3], x[4], x[5], x[6], x[7], w) }
-      if (a.wing > .05 && a.miss && k + 1 < arches.length && arches[k + 1].wing > .05) for (const [side, from, to] of a.miss) forms.put("wall", a.i, side, from, to, 3, a.h, .03, a.wing * fade) }
+        if (w < .02) continue; forms.put(name, x[1], x[2], x[3], x[4], x[5], x[6], x[7], w); forms.see(name, a, x) }
+      if (a.wing > .05 && a.miss && k + 1 < arches.length && arches[k + 1].wing > .05) for (const [side, from, to] of a.miss) { forms.put("wall", a.i, side, from, to, 3, a.h, .03, a.wing * fade); forms.see("wall", a, null) } }
     forms.end()
   }
   // for taking pictures only: --view=mode,back,across,up,ahead

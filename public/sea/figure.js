@@ -258,6 +258,8 @@ void main(){ gl_FragColor=smallWorld(vP,vO,normalize(vR),normalize(vS),distance(
         const {whole, soft} = seen(mesh, !!(shown && all)); o.geometry = mesh.geometry = whole; edge.geometry = soft
       }
       for (const mesh of [lining, bowl]) if (mesh.visible) mesh.geometry = seen(mesh, false).whole
+      // Of some forms nothing at all is left: then there is no call either. While its shader waits it stands by.
+      for (const o of [...fronts.flat(), lining, bowl]) if (o.layers.mask && !o.geometry.drawRange.count) o.visible = false
       for (const [mesh, part, passes] of cloth) if (passes.some(inPicture) && passes.some(o => o.geometry.drawRange.count)) { corners?.use(mesh, part, n); if (mesh === robe && mesh.userData.form === robeGeo) robeResident = true }
     },
     dispose() { beside?.stop(); home.dispose(); corners?.dispose(); own.uCells3.value.dispose(); delete water.figure; for (const work of preparing) if (!work.done) work.geometry.dispose(); for (const x of [empty, ...form.head, ...form.palm, robeGeo, liningGeo, robeFar, robeLast, bowlGeo, ballGeo, ballMat, ...skins, ...fronts.flatMap(([o, , edge]) => [o.material, edge.material])]) x.dispose() },
