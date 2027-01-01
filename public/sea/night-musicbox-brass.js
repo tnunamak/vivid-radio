@@ -4,7 +4,7 @@ const LIT = `uniform vec3 uLampAt; uniform float uLamp,uSky,uDay,uTime;
 vec3 brass(vec3 at,vec3 n,vec3 e,float rough,float dirt){ vec3 L=uLampAt-at; float d2=dot(L,L); L/=sqrt(d2); float k=clamp(dot(n,L)*.75+.25,0.,1.)/(1.+d2*.55);
   vec3 S=normalize(vec3(.10,.62,-.78)), h=normalize(S+e), H2=normalize(L+e); float s=clamp(dot(n,S),0.,1.), g=pow(clamp(dot(n,h),0.,1.),rough), rim=pow(1.-clamp(dot(n,e),0.,1.),3.);
   vec3 tone=mix(mix(vec3(.56,.33,.115),vec3(.13,.080,.060),dirt),vec3(.10,.17,.20),min(.62,uDay*.8)); vec3 c=tone*(vec3(.040,.026,.019)*(.55+.45*n.y)+vec3(.95,.78,.56)*(s*.13+g*.62+rim*.10)*uSky+vec3(1.,.56,.20)*(k*.62+pow(clamp(dot(n,H2),0.,1.),18.)*.8/(1.+d2*.25))*uLamp);
-  c+=tone*uDay*(vec3(1.1,.50,.44)*(s*.10+g*.60+rim*.25)+vec3(.010,.050,.065)*(.8-.5*n.y)); return c; }`
+  c+=tone*uDay*(vec3(1.1,.50,.44)*(s*.10+g*.60+rim*.25)+vec3(.02,.15,.21)*(.9-.6*n.y)); return c; }`
 export const DRUM_V = `varying vec3 vAt,vN; varying vec2 vS; uniform float uRoll; void main(){ vS=vec2(position.x,atan(position.z,position.y)-uRoll); vN=mat3(modelMatrix)*vec3(0.,normal.yz); vec4 w=modelMatrix*vec4(position,1.); vAt=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }`
 export const DRUM_F = `precision highp float; varying vec3 vAt,vN; varying vec2 vS;${LIT}
 float h(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); } float n2(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1.,0.)),f.x),mix(h(i+vec2(0.,1.)),h(i+vec2(1.)),f.x),f.y); }
