@@ -116,22 +116,22 @@ export function createStrands(THREE, random, tentacles) {
 const SPLINE = /* glsl */`
 uniform highp sampler2D uStrands; uniform highp vec3 uStrandBase; // places are kept from the first root: far out in the open sea small numbers stay exact
 vec4 node(int i,int row){return texelFetch(uStrands,ivec2(clamp(i,0,${NODES - 1}),row),0);}
-void strand(float t,int c,out vec4 p,out vec3 tan1,out vec3 side,out float len,out float run){ // run: the ring that passes here
+void strand(float t,int c,out vec4 p,out vec3 tan1,out vec3 side,out float len,out float ring){ // ring: the ring that passes here
   float x=clamp(t,0.,1.)*${(NODES - 1).toFixed(1)}; int i=int(min(floor(x),${(NODES - 2).toFixed(1)})); float f=x-float(i);
   vec4 a=node(i-1,c*2),b=node(i,c*2),d=node(i+1,c*2),e=node(i+2,c*2);
   p=.5*((2.*b)+(d-a)*f+(2.*a-5.*b+4.*d-e)*f*f+(3.*b-a-3.*d+e)*f*f*f);
   tan1=normalize(((d-a)+2.*(2.*a-5.*b+4.*d-e)*f+3.*(3.*b-a-3.*d+e)*f*f).xyz+1e-6);
-  vec4 s=mix(node(i,c*2+1),node(i+1,c*2+1),f); side=normalize(s.xyz-tan1*dot(s.xyz,tan1)); len=s.w; p.xyz+=uStrandBase; run=length(s.xyz)-1.;
+  vec4 s=mix(node(i,c*2+1),node(i+1,c*2+1),f); side=normalize(s.xyz-tan1*dot(s.xyz,tan1)); len=s.w; p.xyz+=uStrandBase; ring=length(s.xyz)-1.;
   // The song's great moment: the wave that wakes the water leaves the bell, and the strands open behind it from root to tip, and stay open for some breaths.
-  if(uWave.w>=0.){float gone=(uWave.w-2.)*.28; run+=uWaveFade*smoothstep(gone,gone-.9,t*len)*(1.-smoothstep(22.,36.,uWave.w));}
+  if(uWave.w>=0.){float gone=(uWave.w-2.)*.28; ring+=uWaveFade*smoothstep(gone,gone-.9,t*len)*(1.-smoothstep(22.,36.,uWave.w));}
 }
 `
 // An arm is a folded sheet whose edge is far longer than its middle, so the edge must ruffle: small folds on large ones.
 export const ARM_VERT = SPLINE + /* glsl */`
 attribute float part; uniform float uOpen; varying vec3 vP,vN; varying vec4 vC; varying mediump float vRun;
 float wide(float t){return mix(.06,.25,smoothstep(0.,.2,t))*pow(max(1.-t,0.),.62)*(1.-.35*smoothstep(.0,.6,t))+.006;}
-vec3 sheet(float t,float u,float len,float slack,float run){ // where the ring passes the silk spreads. It never reaches .7 m from the middle: dive-eye.js counts on it
-  float x=t*len,e=abs(u),w=min(wide(t)*(.62+.38*uOpen)*(1.+.6*run),.25),sd=u<0.?1.7:0.,q=part*2.1+sd;
+vec3 sheet(float t,float u,float len,float slack,float ring){ // where the ring passes the silk spreads. It never reaches .7 m from the middle: dive-eye.js counts on it
+  float x=t*len,e=abs(u),w=min(wide(t)*(.62+.38*uOpen)*(1.+.6*ring),.25),sd=u<0.?1.7:0.,q=part*2.1+sd;
   float drift=uTime*.35, k=12.+2.*sin(part*3.);
   float a=k*x+q+1.3*sin(x*3.1+q)-drift, b=k*2.2*x+q*2.+1.0*sin(x*5.+q)-drift*1.6, c=k*4.3*x+q*3.+sin(x*8.)-drift*2.2;
   float e2=e*e, vary=.62+.38*sin(x*5.3+q*1.7)*sin(x*2.1+q)+.25*sin(x*11.+q*3.); float A=w*(.03+.78*e2)*(1.+slack)*vary;
@@ -140,10 +140,10 @@ vec3 sheet(float t,float u,float len,float slack,float run){ // where the ring p
   return vec3(out1,up+e*w*.55,run); // across, out of the sheet, along the arm
 }
 void main(){
-  float t=position.x,u=position.y*2.-1.; vec4 p; vec3 T,B; float len,run; int c=int(part+.5); strand(t,c,p,T,B,len,run); vRun=run;
+  float t=position.x,u=position.y*2.-1.; vec4 p; vec3 T,B; float len,ring; int c=int(part+.5); strand(t,c,p,T,B,len,ring); vRun=ring;
   float tw=t*2.6+part*1.3+sin(uTime*.13+part)*.4; vec3 M=cross(T,B); vec3 X=B*cos(tw)+M*sin(tw),Y=cross(T,X);
-  float sl=p.w; vec3 o=sheet(t,u,len,sl,run); float et=.0022/len,eu=.012;
-  vec3 dt=(sheet(t+et,u,len,sl,run)-sheet(t-et,u,len,sl,run))/(2.*et*len)+vec3(0.,0.,1.), du=sheet(t,u+eu,len,sl,run)-sheet(t,u-eu,len,sl,run);
+  float sl=p.w; vec3 o=sheet(t,u,len,sl,ring); float et=.0022/len,eu=.012;
+  vec3 dt=(sheet(t+et,u,len,sl,ring)-sheet(t-et,u,len,sl,ring))/(2.*et*len)+vec3(0.,0.,1.), du=sheet(t,u+eu,len,sl,ring)-sheet(t,u-eu,len,sl,ring);
   vec3 n=cross(du,dt); n=normalize(n+vec3(0.,1e-6,0.));
   vP=p.xyz+X*o.x+Y*o.y+T*o.z; vN=X*n.x+Y*n.y+T*n.z; vC=vec4(t,u,o.y/wide(t),part);
   gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.);
@@ -172,12 +172,12 @@ void main(){
 export const TENT_VERT = SPLINE + /* glsl */`
 attribute float part; uniform float uTall; varying vec3 vP,vA; varying vec4 vC; varying mediump float vRun;
 void main(){
-  float t=position.x,sd=position.y*2.-1.; vec4 p; vec3 T,B; float len,run; strand(t,int(part+.5),p,T,B,len,run); vRun=run;
+  float t=position.x,sd=position.y*2.-1.; vec4 p; vec3 T,B; float len,ring; strand(t,int(part+.5),p,T,B,len,ring); vRun=ring;
   float h=fract(part*.618),x=t*len; vec3 M=cross(T,B);
   float curl=(.004+.06*smoothstep(.02,.45,p.w))*smoothstep(.10,.62,t)*(.5+h),w=x*(3.4+2.8*h)+part*2.+uTime*.2;
   vec3 at=p.xyz+(B*cos(w)+M*sin(w))*curl; T=normalize(T+(-B*sin(w)+M*cos(w))*curl*(3.4+2.8*h));
   vec3 view=at-cameraPosition; float far=length(view); vec3 across=normalize(cross(T,view)+1e-5);
-  float r=mix(.0115,.0024,pow(t,.6))*(1.+.5*clamp(run,0.,1.))*(.75+.5*h)*(1.+1.5*exp(-x*16.))*sqrt(clamp(x*28.,.0,1.))*(1.+.12*sin(x*60.)*smoothstep(3.,1.5,far)),px=far/(projectionMatrix[1][1]*uTall*.5),draw=max(r,px*.7);
+  float r=mix(.0115,.0024,pow(t,.6))*(1.+.5*clamp(ring,0.,1.))*(.75+.5*h)*(1.+1.5*exp(-x*16.))*sqrt(clamp(x*28.,.0,1.))*(1.+.12*sin(x*60.)*smoothstep(3.,1.5,far)),px=far/(projectionMatrix[1][1]*uTall*.5),draw=max(r,px*.7);
   at+=across*sd*draw; vP=at; vA=across; vC=vec4(t,sd,min(1.,r/draw),h);
   gl_Position=projectionMatrix*viewMatrix*vec4(at,1.);
 }`
