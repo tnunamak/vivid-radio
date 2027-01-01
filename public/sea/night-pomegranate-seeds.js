@@ -13,9 +13,10 @@ vec3 carry(vec3 p, float seg) { int i = int(seg + .5); return quatRot(uTurn[i], 
 vec3 carryDir(vec3 d, float seg) { int i = int(seg + .5); return quatRot(uTurn[i], d); }
 // The evening outside: blue-green above, rose below, one soft glow.
 vec3 dusk(vec3 d) {
-  float h = dot(d, uUp), g = max(dot(d, uGlow), 0.);
+  float x = dot(d, normalize(cross(uAxis, uUp))), h = dot(d, uUp), g = max(dot(d, uGlow), 0.);
+  h += x * x * (.5 - .9 * smoothstep(-.1, .3, h)) + .05 * sin(x * 5. + 1.) * smoothstep(.15, .5, abs(x));   // no level line anywhere
   vec3 c = mix(vec3(.016, .078, .088), vec3(.003, .022, .038), smoothstep(.06, .46, h));
-  c = mix(c, vec3(.088, .026, .046), smoothstep(.13, -.12, h));
+  c = mix(c, vec3(.088, .026, .046), smoothstep(.20, -.17, h));
   c = mix(c, vec3(.012, .004, .012), smoothstep(-.08, -.42, h));
   c += vec3(.170, .052, .050) * pow(g, 70.);
   c += vec3(.56, .235, .105) * pow(g, 700.);
