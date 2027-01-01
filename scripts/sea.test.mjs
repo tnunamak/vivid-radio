@@ -1348,3 +1348,11 @@ test("colours take half the room on a phone's card, places and times stay exact,
   assert.ok(bare("a=dot(p,q)*2.+uTime*.05;") && !bare("a=.5*sin(dot(p,q)+uTime);uTime"), "the guard itself")
   for (const [f, s] of all) for (const m of s.matchAll(/(?<!uniform )mediump (?:float|vec[234]) (?=\w+=)/g)) assert.ok(!bare(s.slice(m.index + m[0].length, m.index + 4000)), `${f}: ${s.slice(m.index, m.index + 90)}`)
 })
+
+test("the far rests in a dark water and keeps its light in a white one", async () => {
+  const {createWater} = await import("../public/sea/water.js"), {ROWS, MEDIA} = await import("../public/sea/media.js"), COUNT = ROWS.length, row = name => ROWS.indexOf(name), names = Object.keys(MEDIA)
+  const water = createWater(), table = water.uniforms.uTable.value, sum = v => v.x + v.y + v.z, plain = a => a[0] + a[1] + a[2]
+  names.forEach((name, m) => { const at = r => table[m * COUNT + row(r)], white = MEDIA[name].far[2] > .9
+    for (const r of ["wall", "crest", "heart"]) { const share = sum(at(r)) / plain(MEDIA[name][r]); assert.ok(white ? share > .95 : m === 0 || share < .55, `${name} ${r} ${share}`) }
+    assert.ok(at("air").y > MEDIA[name].air[1] + .5, "what is near stays clear, what is far goes into mist") })
+})

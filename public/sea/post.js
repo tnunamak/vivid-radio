@@ -64,7 +64,7 @@ gl_FragColor=vec4(mix(texture2D(a,v).rgb,c/16.,mixUp),1.);}`,
   // uGlow is the wide halo, uTight the narrow one. Light hugs its source: a wide halo any stronger lays fog over the whole picture.
   // uContrast stretches the picture, uApart prints down what lies behind the lead, uRank keeps full colour for the lead and
   // the thing on stage, uStand clears the ground round the lead. 0 turns any of them off. uMood is the song's slow energy, 0 hushed to 1 loud: cooler and softer to warmer and richer.
-  const grade = {uExposure: {value: 1.}, uGlow: {value: .07}, uTight: {value: .20}, uSaturation: {value: 1.06}, uContrast: {value: 1}, uApart: {value: 1}, uRank: {value: 1}, uStand: {value: 1}, uMood: {value: .5}, uVignette: {value: .2}, uLife: {value: .4}, uPale: {value: 0}} // uPale: a white medium already fills the frame, so halos and overlaid light step back
+  const grade = {uExposure: {value: 1.}, uGlow: {value: .07}, uTight: {value: .20}, uSaturation: {value: 1.06}, uContrast: {value: 1}, uApart: {value: 1.3}, uRank: {value: 1}, uStand: {value: 1}, uMood: {value: .5}, uVignette: {value: .35}, uLife: {value: .4}, uPale: {value: 0}} // uPale: a white medium already fills the frame, so halos and overlaid light step back
   const lens = {value: new THREE.Vector3(.05, 220, 7)} // near, far, metres to the lead
   // Seen from the camera, in metres: the lead, the end of its trailing arms, and the thing on stage with its radius.
   const acts = [0, 1].map(() => ({id: null, x: 0, y: 1e4, z: 0, r: 1})), spot = new THREE.Vector3(); acts.t = null

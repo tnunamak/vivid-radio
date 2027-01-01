@@ -110,3 +110,13 @@ test("a thumb pushed far ahead and let go leaves the jellyfish swimming where th
   const q = set(); q.send("pointerdown", 100, 500); q.send("pointerdown", 300, 400, other); q.run(.3); assert.ok(q.hand.going, "a pinch does not"); q.send("pointerup", 100, 500); q.send("pointerup", 300, 400, other); q.run(95); assert.ok(!q.hand.going && !q.hand.taken, "the ride comes back at last")
   const r = phone({thumbs: true}); r.run(6); r.send("pointerdown", 90, 700); r.run(.2); r.send("pointermove", 90, 640); r.run(.3); r.send("pointerup", 90, 640); assert.ok(!r.hand.swims, "an ordinary push ends with the thumb"); const s = set(); s.drop(); assert.ok(!s.hand.swims)
 })
+
+test("two thumbs set down together are two thumbs, and a slow tap on the left is still a tap", () => {
+  const other = {pointerId: 2}
+  for (const [l, r] of [[60, 390], [90, 340]]) for (const first of ["left", "right"]) { const p = phone({thumbs: true}); p.run(6); const wide = p.hand.wide
+    if (first === "left") { p.send("pointerdown", l, 700); p.run(1 / 60); p.send("pointerdown", r, 730, other) } else { p.send("pointerdown", r, 730, other); p.run(1 / 60); p.send("pointerdown", l, 700) }
+    for (let i = 1; i <= 8; i++) { p.send("pointermove", l, 700 - 8 * i); p.send("pointermove", r - 8 * i, 730, other); p.run(1 / 60) } p.run(.2)
+    assert.ok(p.hand.swims && p.hand.push.y > .9, `${first} first: the left swims`); assert.ok(Math.abs(p.hand.wide - wide) < .05, "nothing zooms"); assert.deepEqual([...p.used].sort(), ["look", "swim"]) }
+  const q = phone({thumbs: true}); q.run(6); q.send("pointerdown", 90, 600); q.run(.3); q.send("pointerup", 92, 601); assert.equal(q.taps.length, 1)
+  const s = phone({thumbs: true}); s.run(6); s.send("pointerdown", 90, 600); for (let i = 1; i <= 6; i++) { s.send("pointermove", 90, 600 - 8 * i); s.run(1 / 60) } s.send("pointerup", 90, 552); assert.equal(s.taps.length, 0, "a short swim is no tap")
+})
