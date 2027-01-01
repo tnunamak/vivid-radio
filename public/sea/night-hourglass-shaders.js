@@ -15,6 +15,7 @@ float besideFall(vec3 d){vec2 h=normalize(d.xz+vec2(1e-6));vec2 e=-cameraPositio
 vec3 evening(vec3 d){
   float h=max(d.y,0.);
   vec3 c=mix(vec3(.064,.031,.094),vec3(.0080,.0062,.027),1.-exp(-h*4.0));
+  c+=vec3(.050,.019,.030)*exp(-h*15.);
   float s=besideFall(d);
   c+=GOLD*(.16*exp(-s*.10)+.085*exp(-s*.028))*(.10+.55*uFlow+.35*uRiver)*(.35+.65*exp(-h*2.2));
   return c;
@@ -22,16 +23,16 @@ vec3 evening(vec3 d){
 `
 // The land: long dunes with a soft and a steep side, the cone of fallen sand, and the rise where the tent stands.
 const LAND = `
-const vec2 CAMP=vec2(35.,12.);
+const vec2 CAMP=vec2(25.,33.);
 float ridge(float q){float f=fract(q);return f<.70?smoothstep(0.,.70,f):1.-smoothstep(.70,1.,f);}
 float cone(vec2 p){float a=atan(p.x,p.y),r=length(p);r*=1.+.035*sin(a*3.+uSeed)+.02*sin(a*7.+1.);return uHill-.62*sqrt(r*r+2.4);}
 float land(vec2 p){
   float r=length(p),wide=smoothstep(28.,90.,r);
   float q=p.x*.021+p.y*.0075+.46*sin(p.y*.021+uSeed)+.13*sin(p.y*.053+uSeed*2.);
   float d=wide*(.5+.5*sin(p.x*.013+p.y*.021+uSeed))*6.0*ridge(q)+.8*wide*ridge(q*2.3+p.y*.019);
-  vec2 c=p-CAMP;d+=4.6*exp(-dot(c,c*vec2(.0035,.006)));
+  vec2 c=p-CAMP;d+=6.6*exp(-dot(c,c*vec2(.0042,.0075)));
   float k=cone(p),h=.5*(d+k+sqrt((d-k)*(d-k)+1.2));
-  float w=r*.17-uWave;h+=uSwell*pow(.5+.5*sin(w),3.)*1.5*smoothstep(4.,26.,r)*exp(-max(0.,r-30.)*.012);
+  float w=r*.17-uWave;h+=uSwell*pow(.5+.5*sin(w),3.)*1.5*smoothstep(18.,46.,r)*exp(-max(0.,r-40.)*.012);
   return h;
 }
 `
@@ -47,22 +48,22 @@ void main(){
   float rq=p.y*2.3+p.x*.55+2.6*noise(p*.11)+1.2*noise(p*.31),near=1.-smoothstep(.5,1.6,fwidth(rq));
   n=normalize(n+vec3(.10,0.,.34)*cos(rq)*.34*near*(1.-onCone));
   // The thread is the only lamp: it lights from the side, a little above the cone.
-  vec3 lamp=vec3(-p.x*mix(1.5,1.15,onCone),uHill+mix(3.+r*.13,9.,onCone)-h0,-p.y*mix(.5,1.,onCone));float ll=length(lamp);lamp/=ll;
+  vec3 lamp=vec3(-p.x*mix(1.5,1.15,onCone),uHill+mix(3.+r*.13,15.,onCone)-h0,-p.y*mix(.5,1.,onCone));float ll=length(lamp);lamp/=ll;
   float shade=1.;vec2 to=-p/max(r,.01);
-  for(int i=1;i<5;i++){float s=float(i*i)*2.1;if(s<r-8.)shade=min(shade,smoothstep(-.9,.5,h0+lamp.y/max(length(lamp.xz),.05)*s-land(p+to*s)+.1));}
-  float lit=max(dot(n,lamp),0.)*shade;
+  if(r<170.&&onCone<1.)for(int i=1;i<4;i++){float s=float(i*i)*3.2;if(s<r-8.)shade=min(shade,smoothstep(-.9,.5,h0+lamp.y/max(length(lamp.xz),.05)*s-land(p+to*s)+.1));}
+  shade=mix(mix(shade,.6,smoothstep(130.,170.,r)),1.,onCone);float lit=max(dot(n,lamp),0.)*shade;
   vec3 v=normalize(cameraPosition-vW);
-  float reach=(1./(1.+r*r*.00075))*(.75+.25*uLow)+.10*uRiver*exp(-r*.016);
+  float reach=(1./(1.+r*r*.0008))*(.75+.25*uLow)+.10*uRiver*exp(-r*.022);reach*=.25+.75*smoothstep(185.,70.,r);
   float grain=.86+.28*noise(p*3.1)*near;
   vec3 c=vec3(.0165,.0105,.033)*(.45+.75*max(n.y-.55,0.)*2.)*grain;
   c+=vec3(.034,.018,.052)*pow(1.-max(dot(n,v),0.),4.)*.55; // the evening lies on every crest
-  c+=GOLD*vec3(1.,.82,.72)*lit*reach*(.10+.85*uFlow+.85*uRiver)*grain;
+  c+=GOLD*vec3(1.,.82,.72)*lit*reach*(.20+1.05*uFlow+.65*uRiver)*grain;
   // Small avalanches: tongues that let go under the tip and run down with the low notes.
-  float a=atan(p.x,p.y),down=r/max(uHill*1.5,1.);
-  float tongue=noise(vec2(a*7.,r*.16-uSlide))*noise(vec2(a*19.+4.,r*.42-uSlide*1.9));
-  float run=smoothstep(.34,.66,tongue)*onCone*smoothstep(1.05,.55,down);
+  if(onCone>0.){float a=atan(p.x,p.y),down=r/max(uHill*1.5,1.);
+  float tongue=noise(vec2(a*15.+.4*sin(r*.3),r*.085-uSlide*.8))*(.45+.55*noise(vec2(a*41.,r*.30-uSlide*2.2)));
+  float run=smoothstep(.42,.78,tongue)*onCone*smoothstep(1.,.45,down)*smoothstep(.02,.2,down);
   c+=GOLD*run*(.05+.42*uFlow+.35*uKick+.5*uRiver)*(.35+.65*shade);
-  c+=vec3(1.,.60,.24)*(exp(-r*r*.10)*(.10+1.1*uFlow)+.16*exp(-r*.22)*uFlow)*onCone; // where it lands
+  c+=vec3(1.,.60,.24)*(exp(-r*r*.10)*(.10+1.1*uFlow)+.16*exp(-r*.22)*uFlow)*onCone;} // where it lands
   // Waves of sand carry the light outward, each only on its crest.
   float w=pow(.5+.5*sin(r*.17-uWave+.5),9.)*uSwell*smoothstep(8.,24.,r)*exp(-r*.020);
   c+=GOLD*w*.26;
@@ -91,9 +92,9 @@ void main(){
   // The rim of the neck, an eye of light when we look up into it.
   float ring=exp(-pow((y-H+.9)/max(.45,fwidth(y)*.8),2.))+.45*exp(-pow((y-H+4.2)/max(.5,fwidth(y)*.8),2.));
   c+=mix(pale,vec3(1.,.55,.20),.45+.4*uRiver)*ring*(.30+.55*uUp)*(1.-.55*uRest);
-  // When we stand under it, more long lights run up the vault to the neck.
-  float more=pow(.5+.5*cos(aa*7.+.6),60.)*smoothstep(.25,.6,aa-vTurn)*smoothstep(.45,1.,up);
-  c+=pale*more*.16*uUp*(1.-uRest);
+  // The wall goes on over our heads: fainter long lights run up the vault to the neck.
+  float more=pow(.5+.5*cos(aa*7.+.6),60.)*smoothstep(.15,.5,aa-vTurn)*smoothstep(.10,.8,up);
+  c+=pale*more*(.17*smoothstep(.95,1.5,uClimb)+.05*uUp)*(1.-.8*uRest);
   // A room, far out and dark: one tall window of the same dusk, bent near the edge.
   vec3 v=normalize(vW-cameraPosition);float az=atan(v.x,-v.z)+.05*exp(-abs(d)/9.),el=v.y/length(v.xz);
   vec2 q=vec2((az+.095)/.055,(el-.20)/.115);float pane=smoothstep(1.06,.70,abs(q.x))*smoothstep(1.05,.74,abs(q.y)+max(0.,abs(q.x)-.2)*.12*step(0.,q.y));
@@ -107,10 +108,10 @@ void main(){
 export const UPPER_FRAG = HEAD + `varying vec3 vW,vN;
 void main(){
   vec3 v=normalize(vW-cameraPosition),n=normalize(vN);float t=(TOP-cameraPosition.y)/max(v.y,.02);vec2 p=cameraPosition.xz+v.xz*t;float r=length(p);
-  vec2 e=normalize(cameraPosition.xz);float back=dot(vW.xz,e);float known=smoothstep(0.,.5,uClimb-1.-(vW.y-H)/90.)*smoothstep(-34.,-14.,back);
+  vec2 e=normalize(cameraPosition.xz);float back=dot(vW.xz,e);float known=smoothstep(0.,.5,uClimb-1.-(vW.y-H)/90.)*max(smoothstep(-.25,0.,back/length(vW.xz)+mix(.60,.10,smoothstep(50.,220.,length(vW.xz)))),smoothstep(44.,26.,length(vW.xz)));
   float q=p.y*.026+.55*sin(p.x*.019+1.)+.22*sin(p.x*.047+p.y*.02)+.5*noise(p*.02),f=fract(q),dune=smoothstep(0.,.7,f)*(1.-smoothstep(.7,.86,f));
   float soft=1.-smoothstep(.25,.9,fwidth(q));dune=mix(.4,dune,soft);
-  vec3 c=vec3(.017,.0108,.034)*(.5+1.1*dune)*(.7+.6*noise(p*.03));
+  vec3 c=vec3(.017,.0108,.034)*(.35+1.7*dune)*(.7+.6*noise(p*.03));
   c+=GOLD*(.05+.9*dune)*exp(-r*.020)*(.04+.10*uFlow+.20*uRiver);
   vec2 g=p*.030,id=floor(g),k=vec2(hash(id+3.),hash(id+17.));float s=length(fract(g)-mix(vec2(.25),vec2(.75),k))/.030,w=max(1.1,t/760.);
   c+=vec3(1.5,.72,.22)*(exp(-s*s/(w*w))*1.5+.10*exp(-s/5.))*step(.72,hash(id+41.))*(.85+.15*sin(uTime*.7+k.x*30.));
@@ -126,17 +127,17 @@ void main(){
   float x=vP.x,y=vP.y,px=fwidth(x),t=sqrt(max(TOP+6.-y,0.))*.9,down=clamp((TOP-y)/TOP,0.,1.); // t: how long a grain has been falling
   float river=uRiver*smoothstep(uFront-4.,uFront+16.,y);
   float beat=uPhase,clump=noise(vec2(1.7,t*2.6-beat)),gap=smoothstep(.16,.52,noise(vec2(8.3,t*4.1-beat*1.6)));
-  float wide=mix(.22+.40*down*(1.-.55*uUp),1.5+4.0*down*down,river);
+  float wide=mix(.22+.40*down*(1.-.95*uUp),1.5+4.0*down*down,river);
   x+=(noise(vec2(21.,t*1.5-beat*.6))-.5)*wide*.7*down;
   float u=x/wide,au=abs(u);
-  float w=max(wide*.36,px*.62),core=exp(-x*x/(w*w))*min(1.,wide*.9/px+.35);
+  float w=max(wide*mix(.36,.25,river),px*.62),core=exp(-x*x/(w*w))*min(1.,wide*.9/px+.35);
   float strands=noise(vec2(u*5.5+1.3*noise(vec2(u*2.,t*.9-beat*.4)),t*1.1-beat*.55)),fine=noise(vec2(u*15.,t*2.4-beat*1.25));
   float veil=exp(-au*au*.55)*smoothstep(.30,.85,strands)*(.45+.9*fine);
   float outer=exp(-au*.95)*smoothstep(.52,.95,noise(vec2(u*3.1+9.,t*1.7-beat*.8)));
-  vec2 cell=vec2(x/max(.34,px*1.05),t*26.-beat*9.);float h=hash(floor(cell)+5.),spark=step(1.-.10*exp(-au*.8)*river-.02*(1.-uRest),h)*smoothstep(.20,.34,px)*smoothstep(.5,1.1,au)*(1.-smoothstep(2.6,3.4,au));
+  vec2 cell=vec2(x/max(.62,px*2.2),t*17.-beat*6.);vec2 dot2=fract(cell)-.5;float h=hash(floor(cell)+5.),spark=step(1.-.16*exp(-au*.8)*river-.03*(1.-uRest),h)*smoothstep(.20,.02,dot(dot2,dot2))*(.3+1.1*fract(h*57.))*smoothstep(.5,1.1,au)*(1.-smoothstep(2.6,3.4,au));
   float thread=(1.-river)*core*(.55+1.0*clump)*mix(1.,.40+.60*gap,.35+.65*uLow)*(.55+2.3*uFlow);
-  vec3 c=vec3(1.,.57,.20)*thread*1.5+vec3(1.,.5,.15)*(1.-river)*outer*.30*uFlow;
-  c+=river*(vec3(1.,.66,.30)*core*(1.25+1.9*fine*clump)+vec3(1.,.47,.12)*(veil*.95+outer*.22))*(.35+.65*gap+.0*down);
+  vec3 c=vec3(1.,.57,.20)*thread*1.5+vec3(1.,.5,.15)*(1.-river)*(outer*.9+exp(-au*.9)*.16)*(.4+.8*clump)*uFlow;
+  c+=river*(vec3(1.,.66,.30)*core*(.35+1.7*smoothstep(.15,.8,noise(vec2(u*19.+2.,t*1.3-beat*.8)))+1.5*fine*clump)+vec3(1.,.47,.12)*(veil*1.05+outer*.22))*(.35+.65*gap+.0*down);
   c+=vec3(1.,.60,.24)*spark*(.25*uFlow+1.5*river);
   // The head of the river.
   c+=vec3(1.,.62,.26)*uRiver*smoothstep(uFront-3.,uFront+3.,y)*exp(-max(0.,y-uFront)/22.)*exp(-vP.x*vP.x*.35)*1.3*smoothstep(0.,30.,uFront);
@@ -162,7 +163,7 @@ void main(){
   vec3 c=uBack*.25+vec3(1.,.42,.10)*.42*exp(-dot(q-vec2(-.3,1.),q-vec2(-.3,1.))*.16);c=mix(c,vec3(2.3,1.25,.42),door*.9);c*=tent;float a=tent;
   float wx=-5.2+uWalk,st=sin(uWalk*5.)*.38;vec2 m=p-vec2(wx,0.);
   float man=min(min(seg(m,vec2(0.,1.15),vec2(st,0.)),seg(m,vec2(0.,1.15),vec2(-st,0.)))-.16,min(seg(m,vec2(0.,1.2),vec2(.05,2.0))-.36,length(m-vec2(.08,2.75))-.31));
-  float body=smoothstep(px*.6,-px*.6,man);c=mix(c,vec3(.006,.004,.014),body);a=max(a,body);
+  float body=smoothstep(px*.6,-px*.6,man);c=mix(c,vec3(.010,.005,.014)+vec3(.50,.22,.06)*smoothstep(-.1,.45,m.x-.02),body);a=max(a,body);
   vec2 l=m-vec2(.95,1.45);float lamp=exp(-dot(l,l)/max(.10,px*px*.8));c+=vec3(2.6,1.4,.5)*lamp;
   c+=vec3(1.,.45,.12)*(.10*exp(-dot(l,l)*.35)+.10*exp(-dot(q,q)*.05)*(1.-tent));
   float rim=smoothstep(1.,.0,length((vUv-.5)*2.));
