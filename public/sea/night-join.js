@@ -28,9 +28,9 @@ function read(piece) {
 }
 const same = m => JSON.stringify({side: m.side, opaque: m.transparent === false && m.blending === 1 /* NormalBlending */, premultipliedAlpha: m.premultipliedAlpha, alphaTest: m.alphaTest, vertexColors: m.vertexColors, toneMapped: m.toneMapped, fog: m.fog, glslVersion: m.glslVersion, defines: m.defines ?? {}})
 /** One shader for all these materials. Their uniforms stay the same things, so that a world goes on setting them as before. side: for all, if nobody can see that it is another (points, and what always faces us). */
-export function share(list, side = list[0].side) {
+export function share(list, side = null) {
   const materials = [...new Set(list)] // two things can have the same one
-  const was = materials.map(m => ({vertexShader: m.vertexShader, fragmentShader: m.fragmentShader, uniforms: m.uniforms, side: m.side})); for (const m of materials) m.side = side
+  const was = materials.map(m => ({vertexShader: m.vertexShader, fragmentShader: m.fragmentShader, uniforms: m.uniforms, side: m.side})); if (side !== null) for (const m of materials) m.side = side
   for (const m of materials) if (!m.isShaderMaterial || same(m) !== same(materials[0])) throw Error(`share: ${same(m)} is not ${same(materials[0])}`)
   const parts = new Map(); for (const m of materials) parts.set(m.vertexShader + "\0" + m.fragmentShader, [m.vertexShader, m.fragmentShader]) // those with the same texts are one part
   const texts = join([...parts.values()]), keys = [...parts.keys()]; for (const m of materials) { const value = keys.indexOf(m.vertexShader + "\0" + m.fragmentShader); m.userData.was = was[materials.indexOf(m)] /* for the tool that compares worlds */; Object.assign(m, texts); m.uniforms = {...m.uniforms, uPart: {value}}; m.needsUpdate = true }
