@@ -94,15 +94,21 @@ vec4 foldTurn(vec3 p,vec4 shape){ // a flower shuts by turning every point about
 float caught(vec3 p,vec4 shape){float n=.5*sin(p.x*1.3+2.*sin(p.y*.9))*sin(p.z*1.1+p.y); return shape.z<.5?0.:smoothstep(0.,-2.,distance(p,uMeet.xyz)+n*2.-uMeet.w);}`
 const SKIN = /* glsl */`
 varying float vNear;
+uniform mediump vec4 uLampWay; // toward the one light of the picture, and how much it rules here (0 in a white world). It stands so far off that one direction serves every world
+mediump float lampSide(vec3 N,vec3 form,mediump float thin){mediump float f=.55*dot(N,uLampWay.xyz)+.45*dot(form,uLampWay.xyz); return mix(1.,mix(.16,1.18,smoothstep(-.30,.62,mix(f,abs(f),.45*thin))),uLampWay.w);}
 float paleAt(vec3 p){return smoothstep(.1,.6,MED(M_far,sideOf(p)).z);} // how white the medium is where the thing itself stands
 mediump vec3 shaded(mediump vec3 a,vec3 N,vec3 V,vec3 p,mediump float thin,mediump float ao,mediump float sun,vec3 form){ // form = outward from the world's middle. seaLight has no word for shadow: turn the surface from the sun instead
   a*=mix(1.55,1.,smoothstep(.1,.7,uLife)); // the large lit side and dark side belong to light.js
-  return seaLight(a,normalize(N-uSun*(1.-sun)*max(dot(N,uSun)+.24,0.)),V,p,thin*sun,ao);
+  return seaLight(a,normalize(N-uSun*(1.-sun)*max(dot(N,uSun)+.24,0.)),V,p,thin*sun,ao)*lampSide(N,form,thin);
 }
 mediump vec3 adapt(mediump vec3 c,vec3 p){return c*exp(uAbsorb*min(distance(p,cameraPosition),26.)*.62);} // the eye corrects for some of the red the water takes
 precision highp sampler2DArray;
-mediump vec3 hazed(mediump vec3 c,vec3 p){mediump float pale=paleAt(p); p=cameraPosition+(p-cameraPosition)*vNear*(1.-(vNear<.57?.78:.6)*pale); // dark under white haze turns grey: in a pale medium stay richer and take less of it
-  float l=dot(c,vec3(.3,.55,.15)),dark=pale*smoothstep(.45,.04,l); c=max(mix(vec3(l),c,1.+.5*dark),0.)*(1.+1.3*dark); return max(seaFog(adapt(c,p),p),0.);}
+mediump vec3 hazed(mediump vec3 c,vec3 p){mediump float pale=paleAt(p); vec3 d=p-cameraPosition,h=uHeroPos-cameraPosition; p=cameraPosition+(p-cameraPosition)*vNear*(1.-(vNear<.57?.78:.6)*pale); // dark under white haze turns grey: in a pale medium stay richer and take less of it
+  float l=dot(c,vec3(.3,.55,.15)),dark=pale*smoothstep(.45,.04,l); c=max(mix(vec3(l),c,1.+.5*dark),0.)*(1.+1.3*dark); 
+  // Behind the jellyfish it is a little quieter. Nothing is darkened for being far: a large shape must be seen from where one sets out for it.
+  mediump float L=length(d),H=length(h),off=dot(d,h)/max(L*H,.01);
+  c=max(seaFog(adapt(c,p),p),0.);
+  return c*(1.-.35*uLampWay.w*smoothstep(.90,.985,off)*smoothstep(H,H+14.,L));}
  uniform sampler2DArray uSkin;
 mediump vec4 skin(vec3 p,vec3 n,float layer,out mediump vec3 g){ // three flat projections, blended by which way the surface faces
   vec3 w=pow(abs(n),vec3(4.)); w/=w.x+w.y+w.z;
@@ -117,7 +123,7 @@ import {FIRM} from "./outline.js"
 export function create(ctx) {
   const {THREE, water, camera, quality, seed} = ctx, amount = quality.amount, detail = quality.detail, HEART = water.heartGLSL ?? "float heart(float late){return 0.;}\n", WAKE = wakeCode("")
   const skin = createSkin(ctx), season = water.almanac?.season ?? 0, atlas = createAtlas(seed, season), wears = SEASONS[season].wears.map(n => FAMILIES.findIndex(f => f.name === n)), object = new THREE.Group(), sheet = new Float32Array(SLOTS * 5 * 4), slotSheet = new THREE.DataTexture(sheet, SLOTS, 5, THREE.RGBAFormat, THREE.FloatType)
-  const shared = {...water.uniforms, uSkin: {value: skin.texture}, uRoll: {value: 0}, uSlots: {value: slotSheet}, uMeet: {value: new THREE.Vector4()}}
+  const shared = {...water.uniforms, uSkin: {value: skin.texture}, uRoll: {value: 0}, uSlots: {value: slotSheet}, uMeet: {value: new THREE.Vector4()}, uLampWay: {value: new THREE.Vector4(0, 1, 0, 0)}}
 
   // ---- what the worlds are made of
   const rockVertex = FIRM /* VEIL and UNDER draw the same triangles before, and they must fall on the same depth */ + water.glsl + WAKE + /* glsl */`
@@ -384,7 +390,7 @@ void main(){
 
 
   const betweenStroke=createDistanceStroke(ctx.reduced), crossing = createCrossing(THREE, {shared, glsl: water.glsl, skin: SKIN}), flights = createFlights(THREE, {shared, glsl: water.glsl, skin: SKIN}); object.add(crossing.object, flights.mesh)
-  const glow = createGlow({THREE, water, camera, quality, seed}); object.add(glow.object); object.userData.glow = glow
+  const glow = createGlow({THREE, water, camera, quality, seed, lampWay: shared.uLampWay}); object.add(glow.object); object.userData.glow = glow
   // ---- raising a world: a first rough form and its plants, then a fine form once it is near. A little of the work every step.
   reserve(2.6e6)
   const slots = Array(SLOTS).fill(null), slotOf = new Map(), sunAt = new THREE.Vector3(), q0 = new THREE.Quaternion(), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), dir = new THREE.Vector3()
@@ -619,7 +625,7 @@ void main(){ if(fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583
       w.front += Math.min((w.goal - w.front) * Math.min(1, dt * 3.2), dt * .36); w.sprout = clamp01(w.sprout + dt * (born || bursting ? .16 : d < close + 25 ? .03 : 0) * (1 - hold) - dt * .12 * hold * (w.sprout > .4 ? 1 : 0))
       if (dt > 1) { w.goal = w.front = born ? Math.min(cap, .22) : 0; w.sprout = born ? .6 : 0 } // the first picture: a world that has only begun
       // thin out around what the camera is looking at
-      const keep = !stage || w.vast || w.id === stage.id || silent ? 1 : mix(.38, 1, clamp01(stage.crowd * 1.4)) * ss(.15, .3, stage.crowd); w.keep += Math.max(-dt * .5, Math.min(dt * KEEP_RISE, (keep - w.keep) * Math.min(1, dt * 1.5))) // in the rest after a release only the world on stage stays dressed
+      const keep = !stage || w.id === stage.id || silent ? 1 : w.vast ? mix(.55, .85, clamp01(stage.crowd)) : mix(.25, .65, clamp01(stage.crowd * 1.4)) * ss(.15, .3, stage.crowd); w.keep += Math.max(-dt * .5, Math.min(dt * KEEP_RISE, (keep - w.keep) * Math.min(1, dt * 1.5))) // in the rest after a release only the world on stage stays dressed
       // never the lead's own colour close behind it
       const bx = w.at[0] - C.x, by = w.at[1] - C.y, bz = w.at[2] - C.z, D = Math.hypot(bx, by, bz) || 1, behind = Math.acos(Math.max(-1, Math.min(1, (bx * hx + by * hy + bz * hz) / D / hl))) < Math.asin(Math.min(1, w.R * 1.2 / D)) + .12 && D < 100, shy = d < (w.vast ? 30 : 14) || behind ? 1 : 0; w.shy += (shy - w.shy) * Math.min(1, dt * (shy ? .9 : .25))
       // small worlds drift out of the line from the lens to its subject
@@ -668,6 +674,10 @@ void main(){ if(fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583
     for (let k = veiled; k < veils.length; k++) { veils[k].visible = false; veils[k].geometry = nothing }
     under.visible = !!storeys; if (storeys) { under.geometry = storeys.mesh.geometry; under.material.uniforms.uSlot.value = storeys.slot; under.renderOrder = storeys.mesh.renderOrder - 1e-4 } else under.geometry = nothing }
   let turn = 0, first = true, prepared = false
+  // Where the light of the picture stands, also while it is outside the frame. It moves to another place now and then, so the shade goes round slowly and never jumps
+  const lampWay = shared.uLampWay.value, toLamp = new THREE.Vector4()
+  const lampStep = dt => { const S = water.sun, k = first ? 1 : 1 - Math.exp(-dt / 2), p = camera.position; if (!S) return
+    const strength = mix(lampWay.w, Math.min(1, (S.level ?? 0) * 1.4) * (1 - .8 * water.medium.pale), k); toLamp.set(S.x - p.x, S.y - p.y, S.z - p.z, 0).normalize(); lampWay.w = 0; lampWay.lerp(toLamp, k).normalize().setW(strength) }
   const fill = (within = 50) => { waits = false; const p = camera.position; if (p.distanceTo(heldAt) > 6) look(p); if (job) { while (!job.next().done); job = null } while (next(p) < within) while (!job.next().done); job = null; for (const w of slots) if (w && !w.mesh) drop(w); pourRocks(true) }
   object.userData.garden = (front = 1.3) => { // inspection only: finish everything that is wanted from where the camera now stands
     camera.updateMatrixWorld(); fill(); for (const w of slots) if (w) { q0.set(...w.turn).invert(); dir.set(camera.position.x - w.at[0], camera.position.y - w.at[1], camera.position.z - w.at[2]).applyQuaternion(q0).normalize(); w.pole = [dir.x, dir.y, dir.z]; w.front = w.goal = front; w.sprout = Math.min(1, front * 4) } const life = water.uniforms.uLife.value; for (const w of slots) if (w) { w.shown = 1; w.open = ss(.08, .62, life) } settle({t: now, life}, 0); for (let n = 0; n < 3; n++) if (job) { while (!job.next().done); job = null; settle({t: now, life}, 0) } soar(9); beds.forEach(gather) }
@@ -685,7 +695,7 @@ void main(){ if(fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583
       now = frame.t; drum.step(frame, ctx.reduced, water.cues); bookPlay.set(drum.kick, drum.snare, drum.big, drum.on); glow.step(frame); shared.uRoll.value += (frame.music.low * (.3 + .7 * frame.life) - shared.uRoll.value) * frame.dt * 1.6
       const p = camera.position; lent = !!water.match?.on; if (atlas.changes !== changes) rearrange()
       if (first && !prepared) for (const _ of worldsFirst(frame)); else if (p.distanceTo(heldAt) > 6) { look(p); for (const w of slots) if (w && away(w, p) > AWAY(w) + 10 && !w.side) drop(w) }
-      settle(frame, first ? 9 : frame.dt); soar(first ? 9 : frame.dt)
+      lampStep(frame.dt); settle(frame, first ? 9 : frame.dt); soar(first ? 9 : frame.dt)
       if (first) { camera.updateMatrixWorld(); beds.forEach(gather); first = false; waits = true; return }
       for (let n = water.dive?.covered ? 9 : 1; n--;) if (job) { if (job.next().done) job = null } else next(p) // nobody sees the scene while the dive covers it: a good time to build the new place
       gather(beds[turn++ % beds.length])
