@@ -2,6 +2,7 @@
 // as large as the sky, and the window is no wall: its petals of thick glass come loose and open towards us.
 import {BEAD, BUD, DISC, DROP, TEAR, panes, rim, shape, slabs, uneven, wheel} from "./night-rose-glass.js"
 import * as G from "./night-rose-shaders.js"
+import {createHer} from "./night-her.js"
 export const about = {name: "rose", says: "somebody sweeps a dark stone floor on which pale petals of colour lie: they are the light of a rose window as large as the sky, and it opens, a flower of glass"}
 const sat = x => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0)), ease = (a, b, x) => { const k = sat((x - a) / (b - a)); return k * k * (3 - 2 * k) }, soft = (a, b, x) => { const k = sat((x - a) / (b - a)); return k * k * k * (k * (k * 6 - 15) + 10) }, mix = (a, b, k) => a + (b - a) * k
 const R = 17, MID = [0, 26, 0], FALL = [.14, -1, 1.4] /* to the right: in the first seconds the jellyfish trails her arms to the left */, HEARTS = [MID[1] * FALL[0], MID[1] * FALL[2]] /* where the light of the heart falls */, SIXTH = Math.PI / 6
@@ -9,6 +10,8 @@ const R = 17, MID = [0, 26, 0], FALL = [.14, -1, 1.4] /* to the right: in the fi
 export function* create({THREE, renderer, random, width, height, kept = []}) {
   const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(46, width / Math.max(1, height), .5, 400), owned = []
   const u = Object.fromEntries(Object.entries({uPanes: null, uWheel: null, uSlabs: null, uHaze: 0, uLean: new THREE.Vector2(), uUneven: null, uTime: 0, uLit: 0, uMoon: 1, uEye: V3(), uSun: V3(0, 20, -60), uOpens: new THREE.Vector4(), uTurn: 0, uR: R, uMid: V3(...MID), uFall: V3(...FALL), uWho: V3(), uPatch: 1, uRun: 0, uWide: .22, uBeam: 0, uTall: height, uDust: 0, uGlare: 0, uSweep: 0, uUp: 0, uStride: 0, uTint: V3()}).map(([k, value]) => [k, {value}]))
+  // She swims low over the stone beside the sweeper, and after the great moment in the light of the heart, where her shadow lies in the gold
+  const her = createHer(THREE, {by: V3(2, 1.1, 46)}); Object.assign(u, her.u)
   const keep = x => { owned.push(x); kept.push(x); return x }
   const add = (geometry, vertexShader, fragmentShader, order, blend = null) => {
     const material = keep(new THREE.ShaderMaterial({vertexShader, fragmentShader, uniforms: u, side: THREE.DoubleSide, transparent: !!blend, depthTest: false, depthWrite: false, extensions: {derivatives: true}, ...(blend ? {blending: THREE.CustomBlending, blendSrc: blend === "stone" ? THREE.DstColorFactor : THREE.OneFactor, blendDst: blend === "stone" ? THREE.OneFactor : THREE.OneMinusSrcAlphaFactor} : {})}))
@@ -38,7 +41,7 @@ export function* create({THREE, renderer, random, width, height, kept = []}) {
   let since = -1, home = 0, was = 0, low = 0, level = 0, swell = 0, sweep = 0, walk = 0, turn = 0, run = 0, build = 0, pitch = 0, yaw = 0, fov = 46
   const p = V3(), lens = () => { eye.fov = fov; eye.updateProjectionMatrix(); eye.updateMatrixWorld() }
   return {scene, eye,
-    step({dt, age, music: m}) {
+    step({dt, age, music: m, her: h}) {
       if (m.release > .05 && was <= .05 && since < 0) { since = 0; home = 0 } was = m.release
       if (since >= 0) { since += dt; if (since > 4) { const back = 1 - ease(.02, .94, m.after); home += Math.max(0, Math.min(back - home, dt / 7.5)); if (home > .995 && m.after < .01) since = -1 } }
       const on = since >= 0, stay = on ? 1 - soft(0, 1, home) : 0, aspect = width / Math.max(1, height), gather = on ? 1 - ease(0, 1, since) : soft(0, 1, m.gather)
@@ -56,7 +59,7 @@ export function* create({THREE, renderer, random, width, height, kept = []}) {
       u.uTime.value = age; u.uLit.value = lit * (1 + .08 * swell); u.uMoon.value = mix(1, .5, lit); u.uPatch.value = mix(5 + 5 * warm, 17, lit); u.uBeam.value = mix(.085 + .085 * warm, .36 + .10 * swell, lit); u.uDust.value = mix(.10 + .2 * warm, .8, lit); u.uSun.value.set(mix(-5, 0, lit), mix(4, 27, on ? soft(.4, 3.4, since) * stay : 0), 0)
       const a = mix(0, -.5, k) - mix(1.6, 21, broad) * swing + .8 * late * Math.sin(age * .13), camera = [HEARTS[0] + .55 * (wx - HEARTS[0]) - .9, HEARTS[1] + 5.4 + 14 - 1.2 * build]
       fov = mix(40, 57.5, k); p.set(mix(camera[0], a, k), mix(8.1 - .5 * build, 12 - 3.2 * swing, k) + 7 * 4 * k * (1 - k) * (home > 0 ? .3 : 1), mix(camera[1], 66 - 2 * late - 4 * broad * swing, k)); pitch = mix(-.525, -.035 + .03 * swing, tilt); yaw = mix(0, Math.atan2(a, p.z) * mix(1.25, 1.1, broad), k)
-      eye.position.copy(p); eye.aspect = aspect; eye.rotation.order = "YXZ"; eye.rotation.set(pitch, yaw, 0); lens(); u.uEye.value.copy(p); u.uTall.value = height; u.uGlare.value = (on ? ease(1.5, 3, since) * stay * lit : 0) * (.8 + .35 * swell + .2 * low); sun.visible = lit > .003
+      eye.position.copy(p); eye.aspect = aspect; eye.rotation.order = "YXZ"; eye.rotation.set(pitch, yaw, 0); lens(); her.by.set(2, mix(1.1, 4, k), mix(46, 30, k)); her.reach = mix(3.2, 5, k); her.step(h, eye, dt); u.uEye.value.copy(p); u.uTall.value = height; u.uGlare.value = (on ? ease(1.5, 3, since) * stay * lit : 0) * (.8 + .35 * swell + .2 * low); sun.visible = lit > .003
     },
     resize(w, h) { width = w; height = h; eye.aspect = w / Math.max(1, h); lens() },
     dispose() { for (const o of new Set(owned)) o.dispose() }}

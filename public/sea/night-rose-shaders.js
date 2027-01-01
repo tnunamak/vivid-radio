@@ -1,5 +1,6 @@
 // How the nave, its great window, the light in the air and the person with the broom are painted.
 import {CELLS, SLABS} from "./night-rose-glass.js"
+import {HER} from "./night-her.js"
 const F = x => x.toFixed(4), cells = k => CELLS.map(c => F(c[k])).join()
 const BASE = /* glsl */`float sat(float x){return clamp(x,0.,1.);} float sq(float x){return x*x;} float ss(float a,float b,float x){x=sat((x-a)/(b-a));return x*x*(3.-2.*x);}
 uniform sampler2D uPanes,uWheel,uUneven,uSlabs; uniform float uTime,uLit,uMoon; uniform vec3 uEye,uSun;
@@ -30,23 +31,26 @@ void main(){ vec2 p=(vP.xy-uMid.xy)/uR; float r=length(p),g=atan(p.x,p.y)-uTurn,
  wall*=exp(-sq(p.x*.5)); gl_FragColor=vec4(mix(wall,sky,hole),1.); }`
 
 export const FLOOR_VERT = /* glsl */`varying vec3 vP; void main(){ vP=vec3(position.x*90.,0.,position.y*45.+45.); gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.); }`
-export const FLOOR_FRAG = BASE + /* glsl */`uniform vec3 uWho,uFall; uniform float uUp,uSweep; varying vec3 vP;
+export const FLOOR_FRAG = BASE + HER + /* glsl */`uniform vec3 uWho,uFall; uniform float uUp,uSweep; varying vec3 vP;
 float line(vec2 p,vec2 a,vec2 b){ vec2 d=b-a; return length(p-a-d*sat(dot(p-a,d)/max(dot(d,d),1e-4))); }
 void main(){ vec2 p=vP.xz; vec4 s=texture2D(uUneven,p*.021),t=texture2D(uSlabs,p/${F(SLABS)}),n=texture2D(uUneven,p*.13); float far=exp(-length(uEye-vP)/46.),gap=ss(.02,.34,t.r),stone=mix(.55,.28+.95*t.g,far)*(.55+.9*s.r)*(.8+.4*n.r)*mix(1.,.20+.80*gap,far);
  vec2 o=p-uWho.xz; float pool=exp(-dot(o*vec2(.15,.085),o*vec2(.15,.085)));
  vec3 c=vec3(.0068,.0078,.0100)*stone*(.5+.9*uLit)+vec3(.021,.025,.033)*stone*pool*uMoon;
  // polished by feet, and damp: it gives back the high light where it leans the right way
- vec3 h=normalize(uEye-vP)+normalize(vec3(-uFall.x,1.,-uFall.z)); vec2 lean=(t.ba-.5)*mix(.25,1.,far)-h.xz/max(h.y,.1); float wet=exp(-dot(lean,lean)*38.)*(.25+.75*gap)*(.35+1.1*n.g)*(.5+s.r);
+ vec3 h=normalize(uEye-vP)+normalize(vec3(-uFall.x,1.,-uFall.z)); vec2 lean=(t.ba-.5)*mix(.25,1.,far)-h.xz/max(h.y,.1); float damp=(.25+.75*gap)*(.35+1.1*n.g)*(.5+s.r),wet=exp(-dot(lean,lean)*38.)*damp;
  c+=mix(vec3(.060,.074,.100),vec3(.10,.11,.14),uLit)*wet*(.12+.88*exp(-dot(o*vec2(.19,.10),o*vec2(.19,.10))));
  // the shadow that the high light throws, towards us: skirt, shoulders, head; and the broom
  vec2 l=vec2(uFall.x*o.y/uFall.z-o.x,o.y/uFall.z); float wide=mix(.36,.15,sat(l.y/1.25)),sh=(1.-ss(wide-.10,wide+.14+.06*l.y,abs(l.x-mix(.26,0.,uUp)*sq(sat(l.y/1.3)))))*ss(-.16,.06,l.y)*(1.-ss(1.35,1.75,l.y)); float w=uSweep*(1.-uUp); sh=max(sh,.75*(1.-ss(.02,.13,line(l,mix(vec2(1.02+.24*w,0.),vec2(.42,0.),uUp),mix(vec2(.46,1.2),vec2(.40,1.6),uUp)))));
- gl_FragColor=vec4(c*(1.-.86*sh),1.); }`
+ // the jellyfish stands in the high light, and has one of her own: on the stone below her, and again in its polish
+ c*=(1.-.86*sh)*mix(1.,herShade(vP,normalize(vec3(-uFall.x,1.,-uFall.z))),.25+.75*uLit); h=normalize(uEye-vP)+normalize(uHerAt.xyz-vP); lean=(t.ba-.5)*mix(.25,1.,far)-h.xz/max(h.y,.1);
+ c+=her(vP,normalize(vec3((t.b-.5)*.5,1.,(t.a-.5)*.5)))*mix(vec3(.58,.51,.51),vec3(.085,.090,.105),uLit)*stone*(1.-.3*sh)+her(vP,normalize(uHerAt.xyz-vP))*exp(-dot(lean,lean)*22.)*damp*mix(.55,.16,uLit);
+ gl_FragColor=vec4(c,1.); }`
 
 export const PATCH_VERT = BASE + POSE + /* glsl */`varying vec2 vUv; varying vec4 vA; varying vec2 vF; void main(){ vec3 c=cell(); vec2 l=position.xy; vec3 P=down(pose(vec2(l.x*c.y*a.w,mix(c.x,b.x,step(a.w,.9))+l.y*c.z*a.w),0.,loose()*.2)); vUv=(vec2(mod(a.y,2.),floor(a.y*.5))+l*.495+.5)*.5; vA=a; vF=P.xz; gl_Position=projectionMatrix*viewMatrix*vec4(P,1.); }`
-export const PATCH_FRAG = BASE + /* glsl */`uniform float uPatch; uniform vec3 uWho; varying vec2 vUv,vF; varying vec4 vA;
+export const PATCH_FRAG = BASE + HER + /* glsl */`uniform float uPatch; uniform vec3 uWho,uFall; varying vec2 vUv,vF; varying vec4 vA;
 void main(){ vec4 t=texture2D(uPanes,vUv,1.6),b=texture2D(uPanes,vUv,3.6); float soft=ss(.16,.96,b.r),n=texture2D(uUneven,vF*.05+uTime*.004).r,streak=texture2D(uUneven,vUv*2.3+vA.z*vec2(3.1,5.3)).g; float kind=vA.y<.5?.5+.5*ss(.66,1.,b.r):max(b.a,step(vA.w,.42)*.5);
  vec3 c=mix(mix(vec3(.050,.120,.36),vec3(.44,.040,.050),ss(.15,.45,kind)),vec3(.50,.40,.26),ss(.6,.95,kind)); float cut=mix(.55,1.,ss(.05,.75,t.g))*(.55+.75*mix(t.b,b.b,.4)); vec2 o=(vF-uWho.xz)*vec2(.13,.10);
- gl_FragColor=vec4(c*soft*cut*(.45+.6*n+.6*streak)*uPatch*mix(.22+.78*exp(-dot(o,o)),1.,uLit),0.); }`
+ gl_FragColor=vec4(c*soft*cut*(.45+.6*n+.6*streak)*uPatch*mix(.22+.78*exp(-dot(o,o)),1.,uLit)*mix(1.,herShade(vec3(vF.x,0.,vF.y),normalize(vec3(-uFall.x,1.,-uFall.z))),.25+.75*uLit),0.); }`
 
 export const PANE_VERT = BASE + POSE + /* glsl */`varying vec3 vL; varying vec4 vA; varying vec3 vP; varying vec2 vQ; varying float vIn; void main(){ vQ=position.xy; vec3 c=cell(); vIn=(c.x-position.y)/c.z; float mid=mix(c.x,b.x,step(a.w,.9)); vec2 l=position.xy; vec3 P; 
  if(position.z>1.5){ vec2 q=vec2(l.x,l.y-c.x)*a.w; P=pose(vec2(q.x,mid+q.y),-(position.z-2.)*.062*min(loose()*3.,1.),loose()); vL=vec3(l,position.z-1.); } else { P=pose(vec2(l.x*c.y*a.w,mid+l.y*c.z*a.w),0.,loose()); vL=vec3((vec2(mod(a.y,2.),floor(a.y*.5))+l*.495+.5)*.5,0.); }
@@ -72,13 +76,13 @@ void main(){ float x=1.-v.x*v.x,body=exp(-v.x*v.x*3.4)*x,n=texture2D(uUneven,vec
 export const SUN_VERT = /* glsl */`uniform vec3 uSun; uniform float uR; varying vec2 v; void main(){ v=position.xy; vec4 q=viewMatrix*vec4(uSun.xy,3.,1.); q.xy+=v*uR*1.5; gl_Position=projectionMatrix*q; }`
 export const SUN_FRAG = BASE + /* glsl */`uniform float uTurn,uGlare,uHaze; varying vec2 v; void main(){ float r=length(v),g=atan(v.x,v.y+1e-5); float ray=.5+.5*texture2D(uUneven,vec2(g*.1591549*2.,uTime*.006)).g; vec3 c=vec3(1.,.66,.30)*(exp(-r*r*150.)*.28+exp(-r*9.)*.24*ray)+vec3(.04,.14,.42)*exp(-r*3.2)*.14*ray*uHaze; gl_FragColor=vec4(c*(1.-ss(.55,1.,r))*uGlare,0.); }`
 
-export const DUST_VERT = BASE + POSE + /* glsl */`uniform float uWide,uTall,uDust; attribute vec4 c; varying vec2 v; varying vec3 vC; void main(){ vec3 m=cell(),A=pose(vec2(0.,m.x+.03),0.,loose()*.2),B=down(A); float k=fract(c.x+uTime*.006*(1.+c.w)); vec3 P=mix(A,B,.12+.86*k); P+=uR*.13*vec3(c.y+.1*sin(uTime*.21+c.w*40.),.3*c.z+.06*sin(uTime*.3+c.x*50.),c.z); v=position.xy; 
- float s=.055*(.5+c.w); vec4 q=viewMatrix*vec4(P,1.); float pix=-q.z*projectionMatrix[1][1]; s=max(s,1.1*-q.z/(projectionMatrix[1][1]*uTall)*1.); vC=(a.y<.5?vec3(1.,.72,.38):vec3(.35,.62,1.))*uDust*(.5+.5*sin(uTime*(.7+c.w)+c.x*90.))*ss(0.,.1,k)*(1.-ss(.9,1.,k)); q.xy+=position.xy*s; gl_Position=projectionMatrix*q; }`
+export const DUST_VERT = BASE + POSE + HER + /* glsl */`uniform float uWide,uTall,uDust; attribute vec4 c; varying vec2 v; varying vec3 vC; void main(){ vec3 m=cell(),A=pose(vec2(0.,m.x+.03),0.,loose()*.2),B=down(A); float k=fract(c.x+uTime*.006*(1.+c.w)); vec3 P=mix(A,B,.12+.86*k); P+=uR*.13*vec3(c.y+.1*sin(uTime*.21+c.w*40.),.3*c.z+.06*sin(uTime*.3+c.x*50.),c.z); v=position.xy; 
+ float s=.055*(.5+c.w); vec4 q=viewMatrix*vec4(P,1.); float pix=-q.z*projectionMatrix[1][1]; s=max(s,1.1*-q.z/(projectionMatrix[1][1]*uTall)*1.); vC=(a.y<.5?vec3(1.,.72,.38):vec3(.35,.62,1.))*uDust*(.5+.5*sin(uTime*(.7+c.w)+c.x*90.))*ss(0.,.1,k)*(1.-ss(.9,1.,k)); vec3 to=uHerAt.xyz-P; vC+=uHerLight.rgb*.9/(1.+dot(to,to)*uHerLight.w*6.); q.xy+=position.xy*s; gl_Position=projectionMatrix*q; }`
 export const DUST_FRAG = /* glsl */`varying vec2 v; varying vec3 vC; void main(){ float r=max(1.-dot(v,v),0.); gl_FragColor=vec4(vC*r*r,0.); }`
 
 // Somebody in a long apron, in metres. uUp 0: sweeps, 1: stands still and looks up
 export const WHO_VERT = /* glsl */`uniform vec3 uWho; varying vec2 v; void main(){ v=vec2(position.x*1.30+.34,position.y*1.05+.98); vec4 q=viewMatrix*vec4(uWho,1.); q.xy+=vec2(-v.x,v.y); gl_Position=projectionMatrix*q; }`
-export const WHO_FRAG = BASE + /* glsl */`uniform float uSweep,uUp,uStride; uniform vec3 uTint; varying vec2 v;
+export const WHO_FRAG = BASE + HER + /* glsl */`uniform vec3 uWho; uniform float uSweep,uUp,uStride; uniform vec3 uTint; varying vec2 v;
 float seg(vec2 p,vec2 a,vec2 b,float r,float R){vec2 d=b-a;float h=sat(dot(p-a,d)/dot(d,d));return length(p-a-d*h)-mix(r,R,h);}
 float smin(float a,float b,float k){float h=sat(.5+.5*(b-a)/k);return mix(b,a,h)-k*h*(1.-h);}
 void main(){ float e=max(fwidth(v.y),.002)*1.1; vec2 p=v; float w=uSweep*(1.-uUp),lean=mix(.33+.05*w,.0,uUp); vec2 hip=vec2(-.02,.84),neck=hip+vec2(lean,mix(.48,.54,uUp)),t=neck+vec2(-.05,-.09);
@@ -94,7 +98,7 @@ void main(){ float e=max(fwidth(v.y),.002)*1.1; vec2 p=v; float w=uSweep*(1.-uUp
  #define ON(D,C) q=1.-ss(-e,e,D); c=mix(c,C,q); part=mix(part,D,q);
  ON(shoe,vec3(.03,.025,.03)) ON(apron,vec3(.50,.52,.56)) ON(stick,vec3(.26,.18,.11)) ON(brush,vec3(.50,.37,.20)*(.55+.45*sin(side*210./(1.+max(along,0.)*3.)))) ON(band,vec3(.20,.05,.04)) ON(head,vec3(.62,.41,.33)) ON(scarf,vec3(.30,.33,.42)) ON(arm,vec3(.56,.035,.045)) ON(hand,vec3(.62,.41,.33))
  vec2 g=vec2(dFdx(part),dFdy(part))/max(fwidth(v.y),1e-4); float rim=sat(1.+part/.055),up=sat(.22+.78*g.y*sign(dFdy(v.y))),fold=.84+.16*sin(p.x*36.+p.y*5.+2.*sin(p.y*4.))*(1.-ss(.9,1.1,p.y));
- vec3 light=vec3(.15,.185,.26)*(.34+1.25*up*rim)+(uTint*.62+.28*dot(uTint,vec3(.4,.4,.2)))*(.32+1.15*up*(.3+.7*rim)); gl_FragColor=vec4(c*fold*light*a,a); }`
+ vec3 light=vec3(.15,.185,.26)*(.34+1.25*up*rim)+(uTint*.62+.28*dot(uTint,vec3(.4,.4,.2)))*(.32+1.15*up*(.3+.7*rim)); vec3 to=uHerAt.xyz-uWho-vec3(0.,1.,0.); light+=her(uWho+vec3(0.,1.,0.),normalize(to))*(.35+1.3*rim*sat(.35+.65*dot(g*sign(dFdy(v.y)),normalize(vec2(-to.x,to.y))))); gl_FragColor=vec4(c*fold*light*a,a); }`
 
 // The pillars on both sides of the nave; an upright picture is too narrow for them
 export const PILLAR_VERT = /* glsl */`attribute vec4 a; varying vec3 vP,vN; void main(){ float base=1.+.2*(1.-smoothstep(.0,.03,position.y)); vec2 s=position.xz*(1.+.10*cos(atan(position.z,position.x+1e-4)*8.))*base; vP=vec3(a.x+s.x*1.9,position.y*46.,a.y+s.y*1.9); vN=vec3(position.x,0.,position.z); gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.); }`

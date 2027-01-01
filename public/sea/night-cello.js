@@ -2,6 +2,7 @@
 // On the release the body breathes, the dust stands up as a star of standing waves, and the belly opens like a lid to an evening sky where other instruments drift.
 import {HIGH, LONG, NEAR, TAIL, TILT, F_MID, F_SIDE, widthAt, plate, sweep, join, fTexture, instrument, bassBar} from "./night-cello-body.js"
 import * as S from "./night-cello-shaders.js"
+import {createClock} from "./night-clock.js"
 export const about = {name: "cello", says: "inside a cello as large as a cathedral, the dust stands up as sound and the lid opens to the evening"}
 const sat = x => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0)), mix = (a, b, k) => a + (b - a) * k, ramp = (a, b, x) => { const k = sat((x - a) / (b - a)); return k * k * (3 - 2 * k) }
 const LOW = HIGH + TILT * (TAIL - F_MID) // how high the belly lies over the tail: it leans, so that the f-holes look at us
@@ -45,14 +46,15 @@ export function* create({THREE, quality, random, seed, width, height}) {
   const heart = add(quad, paint(S.GLOW_VS, S.GLOW_FS, {...air, depthTest: false}, {uWide: val(24), uAt: u.uStar, uColor: val(new THREE.Color())}), 5)
 
   let t = 0, low = .2, build = 0, gather = 0, full = 0, kick = 0, since = -1, shut = 0, way = 0, shape = 0, form = 0, lift = 0, wave = 0, near = 0
+  const song = createClock()
   const look = v3(), m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p3 = v3(), s3 = v3(), pivot = v3()
   const camera = () => { eye.updateMatrixWorld(); u.uCam.value.copy(eye.position); u.uUnproject.value.multiplyMatrices(eye.matrixWorld, eye.projectionMatrixInverse); u.uCamL.value.copy(eye.position).applyMatrix4(u.uLidInv.value) }
   return {scene, eye,
     step({dt, music}) {
       dt = Math.min(.05, Math.max(0, dt || 0)); t += dt; const k = r => 1 - Math.exp(-dt * r)
       low += (sat(music.low) - low) * k(3); build += (sat(music.build) - build) * k(1.5); gather += (sat(music.gather) - gather) * k(2); full += (sat(music.after) - full) * k(1.5); kick = Math.max(kick * Math.exp(-dt * 5), sat(music.hitKick))
-      if (since < 0 && sat(music.release) > .1) since = 0; if (since >= 0) since += dt
-      shut += ((since > 4 && sat(music.after) < .8 ? 1 : 0) - shut) * k(.75); const on = since < 0 ? 0 : 1 - ramp(.02, .98, shut) // the way back to rest
+      if (since < 0 && sat(music.release) > .1) since = 0; if (since >= 0) since = song.step(since, dt, music) // the song was taken back: this clock runs back too, and waits at 0 for the next release
+      if (!song.back || since <= 0) shut += ((since > 4 && sat(music.after) < .8 ? 1 : 0) - shut) * k(.75); const on = since < 0 ? 0 : 1 - ramp(.02, .98, shut) // the way back to rest
       const swing = on * (ramp(.55, 3.1, since) * .90 + .10 * ramp(2.5, 12, since)), turn = swing * 1.32, away = on * (ramp(1.2, 3.4, since) * 14 + ramp(2.5, 16, since) * 22)
       lift = on * ramp(.05, 1.5, since); wave += ((since < 0 ? 0 : on * (Math.exp(-Math.max(0, since - .9) * .55) * .85 + .15)) - wave) * k(5)
       shape += dt * (.040 + .20 * low + .10 * build); form += dt * (.08 + .17 * low) * lift; way += dt * (.012 + .02 * build)

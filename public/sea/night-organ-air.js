@@ -21,7 +21,7 @@ void main(){ vec3 c=night(vP.y); c*=.80+.5*vn(vP.xy*.055+vec2(uTime*.02,0.));
     // the breath rises from the pipes and leans to the middle while it rises: so each strand is looked up where it began
     float x=p.x*(1.+.045*over),ax=abs(x),h=max(p.y-crown(ax),0.);
     float a=vn(vec2(x*.10,p.y*.030-uTime*.045)),b=vn(vec2(x*.34+a*2.,p.y*.050-uTime*.085)),f=vn(vec2(x*.95+b*2.,p.y*.085-uTime*.14)),strand=ss(.22,.80,a*.45+b*.35+f*.20);
-    float wide1=exp(-sq(p.x/30.)),near1=exp(-h/(3.+6.*uRise+3.5*uLow*uBloom))*(.35+.75*strand),far1=exp(-over/(6.+20.*uRise))*(.30+.70*strand)*wide1,glow=near1*.62*exp(-sq(x/25.))+far1*.72; float up=over/(1.+uRise)+5.*(a-.5);
+    float wide1=exp(-sq(p.x/30.)),near1=exp(-h/(3.+6.*uRise+3.5*uLow*uBloom))*(.35+.75*strand),far1=exp(-over/(6.+20.*uRise))*(.30+.70*strand)*wide1,glow=near1*.62*exp(-sq(x/25.))+far1*.72; glow*=mix(1.,ss(0.,20.,p.y),ss(10.,21.,abs(p.x))); /* beside the wings, seen from the side, it does not reach the floor */ float up=over/(1.+uRise)+5.*(a-.5);
     vec3 hue=mix(vec3(1.15,.62,.30),vec3(.92,.34,.38),ss(0.,8.,up)); hue=mix(hue,vec3(.27,.15,.38),ss(7.,21.,up));
     c=mix(c,vec3(.010,.018,.044)+vec3(.014,.016,.030)*a+vec3(.030,.030,.060)*exp(-max(vP.y,0.)/30.)+vec3(.040,.030,.060)*exp(-max(vP.y,0.)/7.),uBloom*.9);
 c=mix(c,hue*(.46+.12*uLevel),uBloom*sat(glow)); c*=calm(vC); }
