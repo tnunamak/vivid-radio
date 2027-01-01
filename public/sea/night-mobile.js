@@ -5,7 +5,7 @@ import {FALL_F, FALL_V, LAMP_F, LAMP_V, LAND_F, LAND_V, LINE_F, LINE_V, MOTE_F, 
 export const about = {name: "mobile", says: "a garden in the mist is one of fifty islands that hang in balance on one mobile"}
 const sat = x => x > 0 ? x < 1 ? x : 1 : 0, ease = x => { x = sat(x); return x * x * x * (x * (x * 6 - 15) + 10) }, mix = (a, b, k) => a + (b - a) * k
 // The stem everything hangs on, from the light down; heights are above the garden.
-const STEM = {x: 10, z: -9}, APEX = 66, KNOT = 15, LINES = 420, FALLS = 20
+const STEM = {x: 10, z: -9}, APEX = 62, KNOT = 15, LINES = 420, FALLS = 20
 
 export function create({THREE, quality, random, width, height}) {
   const scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(60, width / Math.max(1, height), .5, 1200), gone = [], keep = x => (gone.push(x), x)
@@ -16,13 +16,13 @@ export function create({THREE, quality, random, width, height}) {
 
   // the tree of rods. A rod: at, drop below what it hangs on, arms, and at each end an island or another rod
   let islands = 0; const perKind = [0, 0, 0, 0, 0], leaves = []
-  const leaf = (size, drop, kind = Math.floor(random() * 5)) => { const o = {size, drop, kind, at: perKind[kind]++, turn: random() * 6.28, fall: random() < .42 && leaves.filter(l => l.fall).length < FALLS - 1, seed: random()}; leaves.push(o); islands++; return o }
+  const leaf = (size, drop, kind = Math.floor(random() * 5)) => { const o = {size, drop, kind, at: perKind[kind]++, turn: random() * 6.28, fall: random() < .24, seed: random()}; leaves.push(o); islands++; return o }
   const rod = (left, right, a, b, drop, yaw, spin, depth) => ({left, right, a, b, drop, yaw, spin, depth, amp: .1 + .1 * random(), pace: .5 + .25 * random(), phase: random() * 6.28, bow: (a + b) * .07})
   const chain = (n, yaw, depth) => { // a cascade: at every rod one island weighs against all that hangs below
     const size = .62 + .5 * random(), one = random() < .22 ? rod(leaf(.5 + .25 * random(), 5), leaf(.5 + .25 * random(), 7), 6, 7, 7, random() * 3, .2, depth + 1) : leaf(size, 5 + 3 * random())
-    return rod(one, n ? chain(n - 1, yaw + 1.1 + random() * .9, depth + 1) : leaf(.6 + .4 * random(), 7), 9 + 5 * random(), 7 + 4 * random(), 8 + 5 * random(), yaw, (depth % 2 ? -1 : 1) * (.05 + .05 * random()), depth)
+    return rod(one, n ? chain(n - 1, yaw + 1.1 + random() * .9, depth + 1) : leaf(.6 + .4 * random(), 7), 7 + 4 * random(), 6 + 3 * random(), 9 + 6 * random(), yaw, (depth % 2 ? -1 : 1) * (.05 + .05 * random()), depth)
   }
-  const beams = [[56, 58, 46, .55], [50, 46, 54, 2.5], [44, 40, 36, 1.45]].map(([y, a, b, yaw], i) => ({y, rod: rod(chain(3, yaw, 2), chain(3, yaw + 2, 2), a, b, 0, yaw, (i % 2 ? -1 : 1) * .035, 1)}))
+  const beams = [[52, 42, 31, .5], [45, 38, 24, -.55], [38, 30, 20, .08]].map(([y, a, b, yaw], i) => ({y, rod: rod(chain(3 + i % 2, yaw, 2), chain(3, yaw + 2, 2), a, b, 0, yaw, (i % 2 ? -1 : 1) * .035, 1)}))
   const homeLeaf = {home: true, drop: 0}, homeRod = rod(homeLeaf, chain(3, 1.2, 3), 13.5, 17, 0, .22, 0, 1); homeRod.amp = .1
 
   const landPaint = paint(LAND_V, LAND_F), kinds = seasons(THREE).map((g, i) => { const m = new THREE.InstancedMesh(keep(g), landPaint, Math.max(1, perKind[i])); m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(m); return m })
@@ -54,7 +54,7 @@ export function create({THREE, quality, random, width, height}) {
     if (l.fall) fall(x + R * .55, top - R * 1.12, z + R * .74, 15 + 14 * l.seed, R * .2, lean * .35, l.seed)
   }
   const hangRod = (r, x, y, z) => {
-    const t = tilt(r), yaw = r.yaw + r.spin * turn, c = Math.cos(yaw) * Math.cos(t), s = Math.sin(yaw) * Math.cos(t), up = Math.sin(t), lx = x - c * r.a, ly = y - r.bow - up * r.a, lz = z - s * r.a, rx = x + c * r.b, ry = y - r.bow + up * r.b, rz = z + s * r.b
+    const t = tilt(r), yaw = r.yaw + (r.depth === 1 ? .55 * Math.sin(r.spin * turn * 2) : r.spin * turn), c = Math.cos(yaw) * Math.cos(t), s = Math.sin(yaw) * Math.cos(t), up = Math.sin(t), lx = x - c * r.a, ly = y - r.bow - up * r.a, lz = z - s * r.a, rx = x + c * r.b, ry = y - r.bow + up * r.b, rz = z + s * r.b
     line(lx, ly, lz, rx, ry, rz, r.depth === 1 ? .42 : .26, r.bow, 1, r.phase)
     hang(r.left, lx, ly, lz, t); hang(r.right, rx, ry, rz, t)
   }
@@ -71,7 +71,7 @@ export function create({THREE, quality, random, width, height}) {
       if (fired) since += dt; if (since > 3 && m.after > .7) full = true; if (full && m.after < .45 || since > 40) rest = true
       going = sat(going + dt * (rest ? -1 / 7 : fired ? 1 / 2.7 : 0)); open = ease(going); if (open > .999) slow += dt
       const mistGone = rest ? ease(going * 1.15) : ease(since / 2.1)
-      u.uT.value = clock; u.uAir.value = airS + .5 * beatS; u.uEve.value = mistGone; u.uLevel.value = mix(190, -230, mistGone); u.uNear.value = 33 + 5 * airS - 4 * gatherS + 260 * open; u.uGleam.value = .16 + .9 * gatherS + .45 * kickS * (1 - open) + .25 * beatS
+      u.uT.value = clock; u.uAir.value = airS + .5 * beatS; u.uEve.value = mistGone; u.uLevel.value = mix(190, -230, mistGone); u.uNear.value = 29 + 5 * airS - 4 * gatherS + 260 * open; u.uGleam.value = .16 + .9 * gatherS + .45 * kickS * (1 - open) + .25 * beatS
       nLine = nFall = 0; const top = u.uApex.value
       line(top.x, top.y, top.z, top.x, 32, top.z, .16, 0, .6, .1)
       for (const b of beams) hangRod(b.rod, STEM.x, b.y, STEM.z)
@@ -84,9 +84,9 @@ export function create({THREE, quality, random, width, height}) {
       for (const a of [lines.aA, lines.aB, lines.aS, falls.aA, falls.aS]) a.needsUpdate = true; lines.g.instanceCount = nLine; falls.g.instanceCount = nFall; for (const k of kinds) k.instanceMatrix.needsUpdate = true
       const lm = lamp.material.uniforms; lm.uOn.value = mistGone; lm.uBeat.value = beatS
       // we: at the garden's near edge; then out and back until the whole mobile is there, and slowly on round it
-      const wide = eye.aspect > 1 ? .8 : 1, far = Math.exp(mix(Math.log(20.5), Math.log((158 + Math.min(26, slow * 1.8)) * wide), open)), round = .05 * Math.sin(clock * .12) * (1 - open) - open * (.10 + slow * .012), high = mix(4.2, 15, open)
-      const keepX = mix(hx, hx * .45, open), keepY = mix(hy, hy * .35, open), aimX = mix(.6, 4, open)
-      from.set(keepX + aimX + Math.sin(round) * far, keepY + 1.6 + high, hz * (1 - open) + Math.cos(round) * far - 5); look.set(keepX + aimX, keepY + mix(1.3, 8, open), hz * (1 - open) - 5)
+      const wide = eye.aspect > 1 ? .8 : 1, far = Math.exp(mix(Math.log(20.5), Math.log((136 + Math.min(22, slow * 1.5)) * wide), open)), round = .05 * Math.sin(clock * .12) * (1 - open) - open * (.10 + slow * .012), high = mix(4.2, 13, open)
+      const keepX = mix(hx, hx * .45, open), keepY = mix(hy, hy * .35, open), aimX = mix(.5, 3, open)
+      from.set(keepX + aimX + Math.sin(round) * far, keepY + 1.6 + high, hz * (1 - open) + Math.cos(round) * far - 5); look.set(keepX + aimX, keepY + mix(1.3, -7, open), hz * (1 - open) - 5)
       eye.position.copy(from); eye.fov = mix(60, 50, open); eye.updateProjectionMatrix(); eye.lookAt(look); eye.rotateZ(.006 * Math.sin(clock * .23)); sky.position.copy(from)
     }, resize, dispose() { for (const g of gone) g.dispose(); for (const k of kinds) k.dispose() }}
 }

@@ -40,14 +40,15 @@ function clod(kit, R, deep, turf, rock, tip, seed, around = 30) {
   rows.push([1.02, -R * .07, 0, turf.map(v => v * .6)], [.93, -R * .13, .1, mix(rock, turf, .15)])
   const steps = 6; for (let i = 1; i <= steps; i++) { const t = i / steps; rows.push([.93 * Math.pow(1 - t * .985, .8) * (i % 2 ? 1.05 : .93), -R * .13 - deep * Math.pow(t, 1.15), t, mix(rock, tip, t)]) }
   for (let r = 0; r + 1 < rows.length; r++) for (let i = 0; i < around; i++) {
-    const a = i / around * Math.PI * 2, b = (i + 1) / around * Math.PI * 2, [f, y, t, c] = rows[r], [g, z, s, d] = rows[r + 1], jag = (q, t) => t * deep * .22 * Math.sin(q * 5 + seed * 5) * (t < 1 ? 1 : .3), A = at(a, f * R, y + jag(a, t), t), B = at(b, f * R, y + jag(b, t), t), C = at(a, g * R, z + jag(a, s), s), D = at(b, g * R, z + jag(b, s), s), c1 = shade(c, r * 31 + i), c2 = shade(d, r * 31 + i)
-    if (r) kit.tri(A, B, C, c1, c1, c2); kit.tri(B, D, C, c1, c2, c2)
+    const a = i / around * Math.PI * 2, b = (i + 1) / around * Math.PI * 2, [f, y, t, c] = rows[r], [g, z, s, d] = rows[r + 1], jag = (q, t) => t * deep * .22 * Math.sin(q * 5 + seed * 5) * (t < 1 ? 1 : .3), A = at(a, f * R, y + jag(a, t), t), B = at(b, f * R, y + jag(b, t), t), C = at(a, g * R, z + jag(a, s), s), D = at(b, g * R, z + jag(b, s), s), k = (i + 1) % around, c1 = shade(c, r * 31 + i), c2 = shade(d, r * 31 + 31 + i), c3 = shade(c, r * 31 + k), c4 = shade(d, r * 31 + 31 + k)
+    if (r) kit.tri(A, B, C, c1, c3, c2); kit.tri(B, D, C, c3, c4, c2)
   }
 }
 const WOOD = [.1, .06, .045], WALL = [.5, .45, .4]
 function house(kit, x, z, s, roof, light = LAMP, y = .3) {
   kit.box([x, y + 1.3 * s, z], [3.6 * s, 2.6 * s, 2.8 * s], WALL); kit.roof([x, y + 2.5 * s, z], [4.3 * s, 1.9 * s, 3.7 * s], roof); kit.box([x + 1.05 * s, y + 4 * s, z - .3 * s], [.5 * s, 1.5 * s, .5 * s], [.3, .2, .18])
   for (const dx of [-1.05, 1.05]) kit.box([x + dx * s, y + 1.5 * s, z + 1.42 * s], [.8 * s, .95 * s, .1], light, {glow: 2.6}); kit.box([x, y + .85 * s, z + 1.42 * s], [.75 * s, 1.7 * s, .1], WOOD)
+  for (const dx of [-1.05, 1.05]) { kit.box([x + dx * s, y + 1.5 * s, z + 1.46 * s], [.07 * s, .95 * s, .08], WOOD); kit.box([x + dx * s, y + 1.55 * s, z + 1.46 * s], [.8 * s, .06 * s, .08], WOOD); kit.box([x + dx * s, y + .98 * s, z + 1.5 * s], [1 * s, .09 * s, .2], WOOD) }
   for (const dz of [-.1]) for (const k of [-1, 1]) kit.box([x + k * 1.82 * s, y + 1.5 * s, z + dz * s], [.1, .9 * s, .9 * s], light, {glow: 2.2})
 }
 function tree(kit, x, z, s, leaf, second, y = .2) {
@@ -61,7 +62,7 @@ export function seasons(THREE) {
   const made = [], R = 6
   const start = (turf, rock, tip, seed) => { const k = new Kit(THREE); clod(k, R, R * 1.15, turf, rock, tip, seed); made.push(k); return k }
   let k = start([.2, .34, .13], [.22, .14, .13], [.1, .07, .13], 1.3); tree(k, 1.9, -.6, 1.55, [.72, .3, .38], [.86, .46, .5]); tree(k, -3.1, -2, .95, [.66, .24, .34], [.8, .4, .46]); house(k, -2, 1, .85, [.26, .2, .3])
-  k = start([.13, .3, .09], [.24, .15, .1], [.1, .07, .11], 3.1); house(k, 1, -.6, 1.1, [.5, .13, .07]); tree(k, -2.9, .6, 1.25, [.12, .3, .09], [.19, .4, .12]); fir(k, 4, -2, 5, [.06, .19, .09]); fir(k, -1.4, -3.5, 6, [.05, .17, .09])
+  k = start([.13, .25, .09], [.24, .15, .1], [.1, .07, .11], 3.1); house(k, 1, -.6, 1.1, [.5, .13, .07]); tree(k, -2.9, .6, 1.25, [.12, .3, .09], [.19, .4, .12]); fir(k, 4, -2, 5, [.06, .19, .09]); fir(k, -1.4, -3.5, 6, [.05, .17, .09])
   k = start([.36, .22, .07], [.23, .13, .09], [.11, .06, .1], 5.7); tree(k, -1.6, -.4, 1.6, [.72, .24, .04], [.86, .42, .07]); tree(k, 3, -1.6, 1.05, [.62, .13, .04], [.8, .24, .05]); house(k, 2, 1.9, .7, [.3, .12, .08], [1, .42, .12])
   k = start([.62, .68, .78], [.2, .18, .24], [.11, .1, .17], 7.9); house(k, -.9, .3, 1.05, [.66, .72, .82]); fir(k, 3, -1, 6.4, [.1, .19, .19], [.6, .68, .76]); fir(k, 3.9, 1.7, 4, [.1, .19, .19], [.6, .68, .76]); fir(k, -3.9, -1.6, 5.2, [.1, .19, .19], [.6, .68, .76])
   k = start([.16, .2, .18], [.2, .16, .19], [.1, .08, .14], 9.2); k.post([.3, 3.6, 0], 1.35, 7.2, [.58, .53, .48], {sides: 10}); k.box([.3, 7.6, 0], [1.7, 1, 1.7], [1, .72, .34], {glow: 3.2}); k.cone([.3, 8.9, 0], 1.7, 1.8, [.26, .12, .16], {sides: 10}); k.box([.3, 1.1, 1.28], [.8, 1.7, .3], WOOD); for (const y of [3, 5]) k.box([.3, y, 1.16], [.4, .7, .2], LAMP, {glow: 2.4}); house(k, -3, .8, .65, [.2, .2, .32]); fir(k, 3.5, -.6, 6.6, [.05, .13, .12]); fir(k, 2.8, 2.5, 4.4, [.05, .13, .12])
@@ -71,20 +72,20 @@ export function seasons(THREE) {
 // The garden. We stand at its near edge (z = 15) and look over it; the bridge at the far side ends in the air.
 export const HOME = 16
 export function garden(THREE, random) {
-  const k = new Kit(THREE); clod(k, HOME, 17, [.12, .235, .1], [.23, .15, .12], [.1, .07, .13], 2.2, 52)
+  const k = new Kit(THREE); clod(k, HOME, 17, [.085, .17, .085], [.23, .15, .12], [.1, .07, .13], 2.2, 52)
   const top = (x, z) => HOME * .07 * (1 - (x * x + z * z) / (HOME * HOME))
-  house(k, -3.6, -5.4, 1.75, [.4, .135, .1], LAMP, 1)
-  for (const x of [-6.6, -5.4, -1.9, -.7]) k.blob([x, 1.3, -2.5], [.75, .6, .55], [.1, .22, .1]).blob([x + .1, 1.75, -2.4], [.45, .3, .4], x < -3 ? [.72, .34, .42] : [.7, .56, .3], {sway: .2})
+  house(k, -3.1, -6, 1.6, [.4, .135, .1], LAMP, 1)
+  for (const x of [-5.7, -4.7, -1.5, -.5]) k.blob([x, 1.3, -2.5], [.75, .6, .55], [.1, .22, .1]).blob([x + .1, 1.75, -2.4], [.45, .3, .4], x < -3 ? [.72, .34, .42] : [.7, .56, .3], {sway: .2})
   // one old blossoming tree at the right
   const X = 5, Z = -5.6; k.post([X, 3, Z], .62, 5, WOOD, {turn: [0, 0, .1]}); k.post([X - 1.5, 6, Z + .3], .3, 4, WOOD, {turn: [0, 0, .85]}); k.post([X + 1.2, 6, Z], .3, 4, WOOD, {turn: [0, 0, -.7]})
-  for (let i = 0; i < 17; i++) { const a = i * 2.4, r = 3.5 * Math.sqrt(i / 17), s = 1.75 - r * .17; k.blob([X + Math.cos(a) * r, 8.9 - r * .5 + (i % 3) * .5, Z + Math.sin(a) * r * .8], [s * 1.1, s * .8, s], i % 3 ? [.66, .34, .4] : [.84, .58, .58], {fine: 2, rough: .3, sway: .3}) }
+  for (let i = 0; i < 74; i++) { const a = i * 2.4, r = 3.9 * Math.sqrt(i / 74), s = .8 + .55 * hash(i * 1.9), up = hash(i * 5.3); k.blob([X + Math.cos(a) * r, 7.2 + up * (3.2 - r * .5) - r * .18, Z + Math.sin(a) * r * .85], [s * 1.15, s * .7, s], [.42 + .36 * up, .2 + .3 * up, .27 + .25 * up], {rough: .5, sway: .25}) }
   // the bridge that ends in the air
   for (let i = 0; i < 17; i++) { const z = -11.5 - i * .75, y = .95 + 1.5 * Math.sin(i / 22 * Math.PI); k.box([1.1, y, z], [2.5, .16, .6], [.3, .17, .1]); if (i % 3 === 0) for (const s of [-1, 1]) k.box([1.1 + s * 1.2, y + .7, z], [.13, 1.5, .13], [.24, .13, .08]); for (const s of [-1, 1]) k.box([1.1 + s * 1.2, y + 1.35, z], [.12, .12, .82], [.32, .18, .1], {turn: [(i - 11) * .025, 0, 0]}) }
   k.box([-.1, 2.9, -11.5], [.42, .5, .42], LAMP, {glow: 2.4})
   // stepping stones to the door and to the bridge
-  for (let i = 0; i < 12; i++) { const t = i / 11, x = 1.6 * Math.sin(t * 3.4) + t * .6, z = 12 - t * 22; k.add(new THREE.CylinderGeometry(1, 1.08, 1, 9), [x, top(x, z) + .03, z], [.82 + .2 * hash(i), .16, .5], [.3, .31, .32]) }
+  for (let i = 0; i < 12; i++) { const t = i / 11, x = 1.6 * Math.sin(t * 3.4) + t * .6, z = 12 - t * 22; k.add(new THREE.CylinderGeometry(1, 1.08, 1, 9), [x, top(x, z) + .03, z], [.5 + .22 * hash(i), .12, .34 + .1 * hash(i * 3)], [.2, .215, .21], {turn: [0, i * 1.3, 0]}) }
   // grass, flowers
-  for (let i = 0; i < 520; i++) { const a = random() * 6.283, r = Math.sqrt(random()) * 15, x = Math.cos(a) * r, z = Math.sin(a) * r; if (Math.abs(x - .4) < 1.9 || x < .6 && x > -7.6 && z < -2.6 && z > -8.4) continue; const h = .45 + random() * .75, f = random(), y = top(x, z); k.cone([x, y + h * .42, z], .11, h, [.1 + f * .07, .22 + f * .1, .1], {sides: 3, turn: [(random() - .5) * .5, random() * 3, (random() - .5) * .5], sway: (px, py) => Math.max(0, py - y) * .5}); if (f < .3) k.blob([x, y + h, z], [.15, .13, .15], f < .1 ? [.86, .7, .34] : f < .2 ? [.8, .76, .78] : [.66, .36, .6], {fine: 0, sway: .4 * h}) }
+  for (let i = 0; i < 1900; i++) { const a = random() * 6.283, r = Math.sqrt(random()) * 15, x = Math.cos(a) * r, z = Math.sin(a) * r; if (Math.abs(x - .4) < 1.9 || x < .6 && x > -7.6 && z < -2.6 && z > -8.4) continue; const h = .3 + random() * random() * 1, f = random(), y = top(x, z); k.cone([x, y + h * .42, z], .06, h, [.07 + f * .09, .17 + f * .13, .08], {sides: 3, turn: [(random() - .5) * .5, random() * 3, (random() - .5) * .5], sway: (px, py) => Math.max(0, py - y) * .5}); if (f < .14) k.blob([x, y + h, z], [.11, .1, .11], f < .05 ? [.86, .7, .34] : f < .1 ? [.8, .76, .78] : [.66, .36, .6], {fine: 0, sway: .4 * h}) }
   // the washing line
   const LY = 4.1, LZ = -2.6; k.post([-1.1, 2.5, LZ], .09, 3.5, WOOD); k.post([5.4, 2.5, LZ], .09, 3.5, WOOD); k.box([2.15, LY, LZ], [6.5, .035, .035], [.5, .46, .4])
   const cloth = [[-.25, 1.15, 1.9, [.72, .74, .74]], [1.05, 1.15, 1.45, [.78, .62, .3]], [3.5, .95, 1.5, [.36, .5, .62]], [4.65, 1.1, 1.95, [.76, .74, .7]]]
