@@ -115,7 +115,7 @@ export function createSchool(ctx, {count, dims, clear, size, spec, skin, gait, s
       trail.forEach((q, i) => q.copy(now).addScaledVector(F, -i * EVERY / 10)) }
     if (!called) goal.copy(want); called = true
     if (mode === 2) { before(now, p); if (p.z < -5 && p.z > -30 && Math.abs(p.x) < -p.z * tx && Math.abs(p.y) < -p.z * ty) return; leave(); goal.copy(want) } // it stands and is swum through, for as long as one sees it
-    before(want, p); p.z = Math.max(-17, Math.min(-11, p.z)); const w = -p.z * tx * .45, h = -p.z * ty * .5; p.x = Math.max(-w, Math.min(w, p.x)); p.y = Math.max(-h, Math.min(h, p.y)); want.copy(p).applyQuaternion(lens).add(eye)
+    before(want, p); p.z = Math.max(-17, Math.min(-11, p.z)); const w = -p.z * tx * .3, h = -p.z * ty * .4; p.x = Math.max(-w, Math.min(w, p.x)); p.y = Math.max(-h, Math.min(h, p.y)); want.copy(p).applyQuaternion(lens).add(eye)
     off.copy(want).sub(goal).divideScalar(dt); goal.copy(want); if (off.length() < 60) flow.lerp(off, dt * 5) }
   // The drums. A hit moves the line they swim on, first at the nose and last at the tail, .6 s later. Between hits nothing moves it.
   // A kick is a push that comes back. A snare turns them over to the other side, and there they wait for the next.
@@ -126,7 +126,7 @@ export function createSchool(ctx, {count, dims, clear, size, spec, skin, gait, s
     while (hits.length && t - hits[0].t > hits[0].lasts + 1.2) { const h = hits.shift(); if (!h.back) lean.add(h.by) }
     if (on && !ctx.reduced && (kick || snare)) {
       off.copy(F).applyQuaternion(back); const l = Math.hypot(off.x, off.y); if (l > .3) off.set(-off.y / l, off.x / l, 0); else off.set(0, 1, 0); off.applyQuaternion(lens); if (off.dot(leant) > 0) off.negate() // across them, as the viewer sees it
-      if (snare && S >= K && snared > .4) { snared = 0; hit(t, off.sub(leant), .26); leant.add(off) }
+      if (snare && S >= K && snared > .7) { snared = 0; hit(t, off.sub(leant), .26); leant.add(off) }
       else if (kick && kicked > .25) { kicked = 0; hit(t, off.multiplyScalar(-1.5 * (.6 + .4 * K)), .5, true) } }
     else if (snared > 3 && leant.lengthSq() > .01) { snared = 0; hit(t, off.copy(leant).negate(), 2); leant.set(0, 0, 0) } }
   // how far the line is moved for those who follow the leader by `late` seconds
