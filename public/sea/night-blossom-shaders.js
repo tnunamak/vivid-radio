@@ -93,7 +93,12 @@ export const HALO_FRAG = BASE + /* glsl */`varying vec2 v; void main(){ float r=
 
 // Petals on the wind, in the picture itself: a which stream, place along it, off it, how near; b own numbers
 export const PETAL_VERT = BASE + /* glsl */`attribute vec4 a,b; uniform float uFlow,uGust; varying vec2 v; varying vec4 col; varying float blur;
-void main(){ float near1=a.w,x=fract(a.y+uFlow*(.55+.9*near1)*(.8+.4*b.x)),st=a.x; float X=mix(-1.35,1.35,x); float y=.62-.20*st+ (.16+.05*st)*sin(X*(1.5+.25*st)+st*2.1+uTime*.05)-.13*X+a.z*(.010+.26*near1)*(1.2+.9*sin(X*2.2+st*1.7))+.018*sin(X*9.+a.x*5.+uTime*.35)*(1.-near1); y+=.012*sin(uTime*2.+b.y*40.);
+void main(){ float near1=a.w,x=fract(a.y+uFlow*(.55+.9*near1)*(.8+.4*b.x)),st=a.x; float X=mix(-1.35,1.35,x); float turn=uTime*.05; float y=st<.5?.24+.40*sin(X*1.9+2.5+turn):st<1.5?.00+.24*sin(X*2.3+.4-turn):.66+.20*sin(X*1.6+4.1+turn); y+=a.z*(.022+.030*abs(sin(X*1.3+st))+.22*near1)+.022*sin(X*7.+st*5.+uTime*.35)*(1.-near1); y+=.012*sin(uTime*2.+b.y*40.);
  float size=mix(.00135,.030,near1*near1*near1)*(.7+.6*b.z); float t=uTime*(1.+2.*b.w)*.9+b.y*40.; vec2 o=position.xy*vec2(1.,.35+.55*abs(sin(t*.83+b.x*9.))); o=mat2(cos(t),sin(t),-sin(t),cos(t))*o; v=position.xy; blur=ss(.25,.8,near1);
  gl_Position=vec4(X+o.x*size*2./uAspect,y+o.y*size*2.,0.,1.); float l=.45+.55*b.z; col=vec4(mix(vec3(.62,.20,.32),vec3(1.,.82,.84),l)*mix(.75,.42,blur),1.); col.a=ss(b.w*.8,b.w*.8+.25,uGust)*ss(0.,.10,x)*(1.-ss(.9,1.,x))*mix(.80,.50,blur)*mix(1.,.30,1.-ss(-.30,-.05,y)); }`
 export const PETAL_FRAG = BASE + /* glsl */`varying vec2 v; varying vec4 col; varying float blur; void main(){ if(col.a<.004)discard; float r=length(v*vec2(1.,1.+.12*v.x)); float al=(1.-ss(mix(.72,.0,blur),1.,r))*col.a; gl_FragColor=vec4(col.rgb*al,al); }`
+
+// Mist that drifts before the trunk, below the crown: the tree stands over the clouds
+export const MIST_VERT = "varying vec2 s; void main(){ vec2 p=vec2(position.x,-.78+.58*position.y); s=p*.5+.5; gl_Position=vec4(p,0.,1.); }"
+export const MIST_FRAG = BASE + /* glsl */`varying vec2 s; void main(){ float x=(s.x-.5)*uAspect; vec2 q=vec2(x*2.4-uTime*.018,s.y*8.); q+=.7*vec2(vn(q*1.3+4.),vn(q*1.3+9.)); float m=vn(q)*.6+vn(q*2.4+vec2(uTime*.03,0.))*.4, band=ss(.0,.10,s.y)*(1.-ss(.24,.395,s.y)); float al=ss(.28,.80,m+.22*(1.-ss(.10,.33,s.y)))*band*uFar*.82;
+ vec3 c=mix(vec3(.010,.015,.036),vec3(.042,.056,.100),ss(.06,.36,s.y)*(.45+.55*m)); gl_FragColor=vec4(c*al,al); }`

@@ -3,7 +3,7 @@ import {SEAT, tree} from "./night-blossom-tree.js"
 import * as G from "./night-blossom-shaders.js"
 export const about = {name: "blossom", says: "a lamp on a dark bough beside one closed bud: it opens, and the blossom runs from it over a tree as large as the sky, before the moon"}
 const sat = x => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0)), ease = (a, b, x) => { const k = sat((x - a) / (b - a)); return k * k * (3 - 2 * k) }, soft = (a, b, x) => { const k = sat((x - a) / (b - a)); return k * k * k * (k * (k * 6 - 15) + 10) }, mix = (a, b, k) => a + (b - a) * k
-const FOV = 46, NEAR = 11, PETALS = 2600
+const FOV = 46, NEAR = 11, PETALS = 3000
 
 export function create({THREE, random, width, height}) {
   const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(FOV, width / Math.max(1, height), .5, 900), owned = []
@@ -17,7 +17,8 @@ export function create({THREE, random, width, height}) {
   const bloom = many(T.flowers, ["a", "b", "c"]); { const at = [], ix = []; for (let i = 0; i < 5; i++) { const o = at.length / 3; for (let y = 0; y <= 8; y++) for (let x = 0; x <= 5; x++) at.push(x / 2.5 - 1, y / 8, i); for (let y = 0; y < 8; y++) for (let x = 0; x < 5; x++) { const p = o + y * 6 + x; ix.push(p, p + 1, p + 6, p + 1, p + 7, p + 6) } }
     for (let i = 0; i < 18; i++) { const o = at.length / 3; for (const v of [0, .78, .84, 1]) at.push(-1, v, 10 + i, 1, v, 10 + i); for (let j = 0; j < 3; j++) { const p = o + j * 2; ix.push(p, p + 1, p + 2, p + 1, p + 3, p + 2) } } bloom.setAttribute("position", new THREE.Float32BufferAttribute(at, 3)); bloom.setIndex(ix) }
   const flowers = add(bloom, G.FLOWER_VERT, G.FLOWER_FRAG, 1), man = add(quad, G.MAN_VERT, G.MAN_FRAG, 3, true); add(quad, G.HALO_VERT, G.HALO_FRAG, 4, true)
-  const wind = []; for (let i = 0; i < PETALS; i++) { const near = i / PETALS; wind.push([i % 4, random(), (random() + random() + random() - 1.5) * 1.3, near < .90 ? .30 * random() ** 2 : near < .988 ? .30 + .36 * random() : .7 + .3 * random(), random(), random(), random(), random()]) } wind.sort((p, q) => p[3] - q[3]); const petals = add(many(wind, ["a", "b"]), G.PETAL_VERT, G.PETAL_FRAG, 5, true, false)
+  const mist = add(quad, G.MIST_VERT, G.MIST_FRAG, 2.5, true, false)
+  const wind = []; for (let i = 0; i < PETALS; i++) { const near = i / PETALS; const plume = (random() + random() + random() - 1.5) * .30, flock = (i * 7 % 2) * .47 + i % 3 * .21; wind.push([i % 3, near < .9 ? (flock + plume + 1) % 1 : random(), (random() + random() + random() - 1.5) * 1.3, near < .90 ? .30 * random() ** 2 : near < .988 ? .30 + .36 * random() : .7 + .3 * random(), random(), random(), random(), random()]) } wind.sort((p, q) => p[3] - q[3]); const petals = add(many(wind, ["a", "b"]), G.PETAL_VERT, G.PETAL_FRAG, 5, true, false)
   let since = -1, home = 0, was = 0, build = 0, low = 0, level = 0, swell = 0, flow = 0, swing = 0, near = 12.6, ring = 99, wasKick = 0
   return {scene, eye, count: [T.grains.length, T.wood.index.count / 3, T.longest],
     step({dt, age, music: m}) {
@@ -34,7 +35,7 @@ export function create({THREE, random, width, height}) {
       u.uRing.value = ring * 75; u.uRingLight.value = gone * ease(0, .5, ring) * (1 - ease(1.7, 2.7, ring))
       u.uFront.value = k <= 0 ? -9 : -3 + D * 1.5; u.uWave.value = k * (1 - k) * 4 * (home > 0 ? .35 : 1); u.uTime.value = age; u.uFar.value = k; u.uFog.value = .034 * Math.pow(NEAR / Math.max(NEAR, D), 1.35)
       u.uFirst.value = since < 0 ? .03 * build + .05 * gather : mix(.05, 1, ease(0, 1.0, since)) * (1 - ease(.86, 1, home)); u.uSeam.value = (.10 + .25 * build + .65 * gather) * (since < 0 ? 1 : 1 - ease(.2, 1, since))
-      u.uLit.value = lit; u.uMoon.value = mix(.30 + .08 * low, 1, lit); u.uBreath.value = (low * 1.2 + .3 * Math.sin(age * .8)) * lit; u.uSway.value = mix(.25, .7 + .9 * swell, lit); u.uFlow.value = flow; u.uGust.value = gone * (.42 + .6 * swell + .25 * level); petals.visible = gone > .01
+      u.uLit.value = lit; u.uMoon.value = mix(.30 + .08 * low, 1, lit); u.uBreath.value = (low * 1.2 + .3 * Math.sin(age * .8)) * lit; u.uSway.value = mix(.25, .7 + .9 * swell, lit); u.uFlow.value = flow; u.uGust.value = gone * (.42 + .6 * swell + .25 * level); petals.visible = gone > .01; mist.visible = k > .02
       u.uSwing.value = swing; u.uLean.value = .45 + .30 * gather + .1 * Math.sin(age * .37); u.uLampAt.value.set(SEAT[0] - .445, SEAT[1] + .235, SEAT[2] + 1.05); u.uManAt.value.set(SEAT[0], SEAT[1] - .08, SEAT[2] + .95); u.uLamp.value = (.86 + .05 * Math.sin(age * 3.1) + .05 * Math.sin(age * 7.3) + .12 * gather) * mix(1, 1.15, lit); u.uHalo.value = Math.max(2.1, D * .055)
       eye.position.set(mix(SEAT[0] - .22, 0, w), mix(SEAT[1] - .62, mix(-4, 22, wide), w), SEAT[2] + D); eye.aspect = aspect; eye.rotation.set(0, 0, 0); eye.updateProjectionMatrix(); eye.updateMatrixWorld(); u.uEye.value.copy(eye.position); u.uAspect.value = aspect; u.uTall.value = height
     },
