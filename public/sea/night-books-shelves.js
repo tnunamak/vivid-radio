@@ -75,8 +75,8 @@ vec3 heaven(vec3 d){
  // Low behind the reader the lamp warms the air.
  col+=vec3(.62,.245,.045)*uLamp*exp(-max(0.,up-.005)*17.)*.62;
  vec2 q=vec2(d.x*1.25,up-.90);float r=length(q);
- float veil=noise(vec2(d.x*9.+uT*.05,up*7.-uT*.16))*.6+noise(vec2(d.x*21.-uT*.04,up*15.-uT*.27))*.4;
- float gate=uOpen*exp(-r*r*mix(16.,5.2,uOpen));
+ float veil=uOpen<.01?0.:noise(vec2(d.x*9.+uT*.05,up*7.-uT*.16))*.6+noise(vec2(d.x*21.-uT*.04,up*15.-uT*.27))*.4;
+ float gate=smoothstep(0.,.42,uOpen)*exp(-r*r*mix(34.,5.2,smoothstep(.1,1.,uOpen)));
  float g=clamp(gate*(.80+.45*veil),0.,1.);col*=1.-.25*uOpen;col=mix(col*(1.-.8*smoothstep(0.,.30,g)),mix(vec3(.34,.110,.014),vec3(1.05,.60,.19),smoothstep(.15,.95,g)),smoothstep(.03,.85,g));col+=vec3(.60,.45,.22)*uOpen*exp(-r*r*30.)*.8;
  return col;}
 vec3 stars(vec3 d){vec2 g=vec2(atan(d.x,-d.z),asin(clamp(d.y,-1.,1.)))*64.,i=floor(g),f=fract(g);float k=hash(i+uSeed),s=length(f-.25-.5*vec2(hash(i+3.1),hash(i+7.7)));return vec3(.55,.68,1.)*smoothstep(.05+.11*hash(i+1.7),.0,s)*step(.86,k)*(.12+1.1*pow(hash(i+1.7),3.))*(.8+.2*sin(uT*(.5+k)+k*40.))*(1.-.8*uOpen*smoothstep(.2,.8,d.y));}
@@ -106,7 +106,7 @@ export function createShelves({THREE, scene, u, random}) {
   const long = 72, mid = END + long / 2
   for (const s of [-1, 1]) { const wall = make(new THREE.PlaneGeometry(long, H), WALL); wall.position.set(s * W, H / 2, mid); wall.rotation.y = -s * Math.PI / 2 }
   const floor = make(new THREE.PlaneGeometry(W * 2, long), FLOOR); floor.rotation.x = -Math.PI / 2; floor.position.set(0, 0, mid)
-  const dome = make(new THREE.SphereGeometry(300, 32, 20), SKY, {side: THREE.BackSide, depthWrite: false}); dome.renderOrder = -1
+  const dome = make(new THREE.SphereGeometry(300, 32, 20), SKY, {side: THREE.BackSide, depthWrite: false}); dome.renderOrder = 1 // last of all that is solid: only the sky that is seen is drawn
   // Galleries and posts stand out of the wall.
   const box = new THREE.BoxGeometry(1, 1, 1), wood = new THREE.ShaderMaterial({uniforms: u, vertexShader: WORLD, fragmentShader: COMMON + WOOD, toneMapped: false}); owned.push(box, wood)
   const floors = Math.floor((H - 1) / GALLERY), posts = Math.floor(long / BAY) + 1, solid = new THREE.InstancedMesh(box, wood, 2 * (floors * 2 + posts)), m = new THREE.Matrix4(); let n = 0
@@ -115,7 +115,7 @@ export function createShelves({THREE, scene, u, random}) {
     for (let k = 1; k <= floors; k++) { put(s * (W - .42), k * GALLERY - .07, mid, .84, .14, long); put(s * (W - .15), k * GALLERY - .25, mid, .30, .22, long) }
     for (let k = 0; k < posts; k++) put(s * (W - .17), H / 2, END + k * BAY, .34, H, .26)
   }
-  solid.frustumCulled = false; scene.add(solid)
+  solid.frustumCulled = false; solid.renderOrder = -1; scene.add(solid)
   // Thin things in one piece: uv.y in 0..1 is a rail, from 10 on a ladder.
   const pos = [], uv = [], idx = [], quad = (a, b, c, d, ua, ub, uc, ud) => { const i = pos.length / 3; pos.push(...a, ...b, ...c, ...d); uv.push(...ua, ...ub, ...uc, ...ud); idx.push(i, i + 1, i + 2, i, i + 2, i + 3) }
   for (const s of [-1, 1]) {
