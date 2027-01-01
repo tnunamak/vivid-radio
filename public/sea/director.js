@@ -6,6 +6,7 @@
 // hitSwell stays on through a whole chorus, so it is no use as a trigger.
 
 import {createAlmanac, openingsIn} from "./almanac.js"
+import {createMoment} from "./moment.js"
 const TAU = Math.PI * 2
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x))
 const mix = (a, b, k) => a + (b - a) * k
@@ -256,7 +257,8 @@ function flights(h, cues, move, history, heard = {}) {
   return all.sort((a, b) => b.score - a.score)
 }
 
-export function create({THREE, water, camera, random, reduced, seed = 1, history = water.history}) {
+export function create(ctx) {
+  const {THREE, water, camera, random, reduced, seed = 1, history = water.history} = ctx, moment = createMoment(ctx)
   const u = water.uniforms, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z)
   // All chance is drawn here, once.
   const dice = Array.from({length: 97}, random); let thrown = 0
@@ -548,7 +550,7 @@ export function create({THREE, water, camera, random, reduced, seed = 1, history
   }
 
   return {
-    ear, order, guest, get glad() { return medium.glad }, get act() { return act }, familyOf, dbg: () => [turn.x.toFixed(2), rise.x.toFixed(2), px.x.toFixed(2)].join(' '), get idea() { return idea }, get trail() { return trail }, get mode() { return mode }, get visit() { return visit }, way,
+    object: moment.object, ear, order, guest, get glad() { return medium.glad }, get act() { return act }, familyOf, dbg: () => [turn.x.toFixed(2), rise.x.toFixed(2), px.x.toFixed(2)].join(' '), get idea() { return idea }, get trail() { return trail }, get mode() { return mode }, get visit() { return visit }, way,
     debug: () => ({A: +(turn.x + from(IDEAS[idea]).x).toFixed(4), turn: +turn.x.toFixed(4), tv: +turn.v.toFixed(4), ta: +turn.a.toFixed(4), el: +(rise.x + tipped(IDEAS[idea]).x).toFixed(4), away: +away.x.toFixed(4), av: +away.v.toFixed(4), dolly: +dolly.x.toFixed(4), room: +room.x.toFixed(4), space: +space.x.toFixed(4), guard: guard.p.length().toFixed(2), shove: shove.p.length().toFixed(3), fv: follow.v.toArray().map(x => +x.toFixed(2))}),
     step(frame) {
       const {music: m, dt, lead, t, dial} = frame, P = lead.position
@@ -732,17 +734,21 @@ export function create({THREE, water, camera, random, reduced, seed = 1, history
         const may = !act && alone && !rest && sinceWonder > 4 && !dived && !(main && main.t > t && main.t - t < 12); stage.wonder = may ? asked : -1; if (may && (askAge += dt) > 40) { asked = 9e11 - asked; askAge = 0 } }
        stage.x = subject.x; stage.y = subject.y; stage.z = subject.z; stage.radius = stage.focus === "lead" ? 1 : stage.focus === "meet" ? meet.radius + meet.larger : visit.radius
 
+      // The big moments that no other part has taken (moment.js). It draws its breath now, or on this very step it lets go.
+      const elsewhere = dived || act || guest.on || loan || swims || water.looks || mode === "meet" || water.portal?.lead || water.portal?.cam || water.portal?.drawing?.on || water.plane?.active && water.plane.at > t - 4 || water.song?.flying > 0 || water.song?.next > t - 6 && water.song.next < t + 5 || water.dive?.next > t && water.dive.next < t + 8
+      const lets = moment.hear(m, dt, !elsewhere, lead)
+
       // The stroke. A new one waits, coasting, for the next beat, and is held through a gather so it lands on the release.
       // It is what a viewer looks at, so a lively song is swum in time, about a stroke on every second beat. A quiet one is a long glide.
       const vivid = clamp(life * .5 + ear.energy * .5), glide = mix(4.4, 2.5, vivid), pace = reduced ? glide * 1.25 : mix(glide, .95, smooth(.3, .75, vivid))
       const ready = stroke > .82 * strokeLength /* open again: the next may begin on the very step of the beat */, waits = m.gather > .3
-      if (ready && !answered && ((m.beat && !waits) || ear.opening)) answered = true
-      if (ear.opening && stroke > .55 * strokeLength) answered = true
+      if (ready && !answered && ((m.beat && !waits) || ear.opening || lets)) answered = true
+      if ((ear.opening || lets) && stroke > .55 * strokeLength) answered = true
       if (answered) stroke = ready ? strokeLength : stroke + (strokeLength - stroke) * .2 + dt
       else stroke += dt * (ready ? (waits ? mix(.12, .03, quick) : mix(.55, .2, quick)) : 1)
       if (stroke >= strokeLength) {
         stroke = 0; answered = false; strokeLength = pace * (.94 + roll() * .12)
-        strength = (ear.opening || waveAge >= 0 && waveAge < .6 ? 1.5 : mix(.75, 1.1, ear.energy)) * Math.min(1, pace / glide) // many quick strokes carry it as far as few long ones
+        strength = (ear.opening || lets || waveAge >= 0 && waveAge < .6 ? 1.5 : mix(.75, 1.1, ear.energy)) * Math.min(1, pace / glide) // many quick strokes carry it as far as few long ones
         quick += (clamp((2.5 - pace) / 1.55) - quick) * .5
       }
       lead.quick = quick
@@ -831,6 +837,7 @@ export function create({THREE, water, camera, random, reduced, seed = 1, history
       if (!act) cruise = Math.min(cruise, 1.1 + Math.max(0, space0 - 1.5) * .75 + (swims ? 9 : behind ? 5 : 0) * pull + (togo < 99 ? 4 : 0)) // gently where it is narrow, for the animal and for the lens
       if (narrow && guest.on && guest.met && !guest.entered) cruise = Math.min(cruise, before / Math.max(1, guest.met + 10 - t)) // the opening takes 7 s to grow: it is seen open before anybody goes in
       if (mode === "near" && !behind) cruise *= mix(.3, 1, smooth(-.5, .5, (narrow ? doorway : to).dot(way))) // it slows to turn round
+      cruise *= 1 - .7 * water.moment.hold // it hardly swims while the song draws its breath
       surge.addScaledVector(tmp.copy(way).multiplyScalar(.7).addScaledVector(lead.forward, .3), push * dt * .95 * strength * cruise).multiplyScalar(1 - dt * .62)
       tmp.copy(way).multiplyScalar(cruise * (behind ? mix(.55, .85, pull) : .55)).addScaledVector(surge, behind ? 1 - .8 * pull : 1) // held, it keeps an even pace: the lights are laid by it
       const c0 = clear(P.x, P.y, P.z) + (act ? 1.2 : 0); { const berth = behind || togo < 99 ? 1.8 : 3.2; if (c0 < berth) { slope(P.x, P.y, P.z, out); tmp.addScaledVector(out, (berth - c0) * (behind ? 3.4 : 1.8)) } } // whoever steers may pass as close as the lights do
@@ -953,7 +960,8 @@ export function create({THREE, water, camera, random, reduced, seed = 1, history
         camera.quaternion.copy(gaze)
       }
       own.p.copy(P); own.v.copy(lead.velocity); own.f.copy(lead.forward); own.c.copy(camera.position); own.q.copy(camera.quaternion); own.kept = true
+      moment.show(lead, dt)
     },
-    dispose() {},
+    dispose() { moment.dispose() },
   }
 }
