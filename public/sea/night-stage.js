@@ -18,7 +18,6 @@ import {createGuest} from "./night-stage-guest.js"
  *  the small opening. light: what shines on the lead in there, if the world does not say so itself (`light` below). */
 export const WORLDS = [
   {name: "eclipse", load: () => import("./night-eclipse.js"), tint: [1, .84, .64], heart: [-.16, .15], light: music => ({r: .80, g: .92, b: 1.12, power: .92 * (music.after ?? 0)})},
-  {name: "nebula", load: () => import("./night-nebula.js"), tint: [.62, .80, 1], heart: [.07, .21]},
 ]
 export const ON = true // false: no other world at all, and nothing of this part is made
 export const EVERY = 3 // one song in so many has one
