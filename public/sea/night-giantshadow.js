@@ -209,7 +209,7 @@ export function create({THREE, random, width, height}) {
     add(g, DUST_VERT, DUST_FRAG, 6, {light: true}, THREE.Points) }
   const aim = V3(), p = V3()
   let since = -1, home = 0, was = 0, wasKick = 0, px = -.4, face = 1, walk = 0, stride = 0, kick = 0, low = 0, level = 0, build = 0, glow = .9
-  let shift = .10, ring = 9
+  let shift = .20, ring = 9
   const lens = () => { eye.aspect = width / Math.max(1, height); eye.fov = FOV; eye.updateProjectionMatrix(); eye.projectionMatrix.elements[9] = -shift
     eye.projectionMatrixInverse.copy(eye.projectionMatrix).invert(); eye.updateMatrixWorld() }
   return {scene, eye,
@@ -249,7 +249,7 @@ export function create({THREE, random, width, height}) {
       const aspect = width / Math.max(1, height), broad = ease(.7, 1.6, aspect), k = soft(.1, 3, open) * stay, late = ease(3, 15, open) * stay
       const eyeZ = mix(mix(6.0, 4.9, broad) - .45 * gather - .25 * build, FAR.z + .7 * late, k)
       const eyeY = mix(.72, FAR.y, k) + .012 * Math.sin(age * .21) * (1 - k), eyeX = .05 * Math.sin(age * .13) + (FAR.x + .06 * Math.sin(age * .07)) * k
-      shift = mix(.10, FAR.shift, k)
+      shift = mix(.20, FAR.shift, k)
       aim.set(FAR.x * k, mix(1.02 + .10 * gather, FAR.y, k), -1); p.set(eyeX, eyeY, eyeZ)
       eye.position.copy(p); eye.lookAt(aim); eye.rotation.z += .012 * Math.sin(age * .07); lens()
       // where the lamp falls on the wall, and where the figure sits: its lamp is the real lamp
