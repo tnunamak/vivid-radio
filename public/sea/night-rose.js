@@ -45,12 +45,12 @@ export function* create({THREE, random, width, height, kept = []}) {
       low += ((m.low ?? 0) - low) * Math.min(1, dt * 2.5); level += ((m.level ?? 0) - level) * Math.min(1, dt * .9); swell += (Math.max(m.hitSwell ?? 0, .5 * (m.hitKick ?? 0)) - swell) * Math.min(1, dt * (m.hitSwell > swell ? 2.5 : .6))
       turn += dt * (.004 + .03 * build * (1 - lit) + lit * (.022 + .03 * level + .05 * swell)); run += dt * (.10 + .25 * swell); u.uTurn.value = turn; u.uRun.value = run
       const calm = on ? 1 - ease(.8, 1, home) : gather; sweep += dt * 2.1 * (1 - calm); walk += dt * .17 * (1 - calm)
-      const open = g => (on ? soft(2.1 + g * .9, 5.6 + g * .9, since) * (1 - ease(0, .7, home)) : 0) * (.86 + .22 * low + .05 * Math.sin(age * .8 + g)); u.uOpens.value.set(open(2), open(1.3), open(.6), open(0))
+      const open = g => (on ? soft(2.1 + g * .9, 5.6 + g * .9, since) * (1 - ease(0, .7, home)) : 0) * (.84 + .22 * low + .28 * late + .05 * Math.sin(age * .8 + g)); u.uOpens.value.set(open(2), open(1.3), open(.6), open(0))
       const wx = FALL[0] * MID[1] * -FALL[1] + 1.0 + 1.25 * Math.sin(walk), wz = MID[1] * FALL[2] + 4.3 + .5 * Math.sin(walk * .7); u.uWho.value.set(wx, 0, wz); u.uFace.value = 1; u.uSweep.value = Math.sin(sweep); u.uStride.value = Math.sin(sweep * .5) * (1 - calm); u.uUp.value = on ? ease(.2, 1.6, since) * (1 - ease(.85, 1, home)) : 0
       const warm = .55 * build + .45 * gather, c = lightAt(wx, wz), lamp = mix(.5 + .7 * warm, 2.2, lit); u.uTint.value.set(c[0] * lamp + .55 * lit, c[1] * lamp + .36 * lit, c[2] * lamp + .24 * lit)
       u.uTime.value = age; u.uLit.value = lit * (1 + .08 * swell); u.uMoon.value = mix(1, .5, lit); u.uPatch.value = mix(4.2 + 4.6 * warm, 16, lit); u.uBeam.value = mix(.085 + .085 * warm, .36 + .10 * swell, lit); u.uDust.value = mix(.10 + .2 * warm, .8, lit); u.uSun.value.set(mix(-5, 0, lit), mix(4, 27, on ? soft(.4, 3.4, since) * stay : 0), 0)
       fov = mix(40, 57.5, k); const a = mix(0, 5, k) + 3 * late * Math.sin(age * .13)
-      p.set(mix(wx * .55 - 1.15, a, k), mix(8.2 - .5 * build, 14, k) + 6 * 4 * k * (1 - k) * (home > 0 ? .3 : 1), mix(wz + 14.5 - 1.2 * build, 59 - 2.5 * late, k)); pitch = mix(-.525, .02, tilt); yaw = mix(0, Math.atan2(a, p.z) * .9, k) + .10 * 4 * k * (1 - k)
+      p.set(mix(wx * .55 - 1.15, a, k), mix(7.9 - .5 * build, 14, k) + 6 * 4 * k * (1 - k) * (home > 0 ? .3 : 1), mix(wz + 13.4 - 1.2 * build, 59 - 2.5 * late, k)); pitch = mix(-.525, .02, tilt); yaw = mix(0, Math.atan2(a, p.z) * .9, k) + .10 * 4 * k * (1 - k)
       eye.position.copy(p); eye.aspect = aspect; eye.rotation.order = "YXZ"; eye.rotation.set(pitch, yaw, 0); lens(); u.uEye.value.copy(p); u.uTall.value = height; u.uGlare.value = (on ? ease(1.5, 3, since) * stay * lit : 0) * (.8 + .35 * swell + .2 * low); sun.visible = lit > .003
     },
     resize(w, h) { width = w; height = h; eye.aspect = w / Math.max(1, h); lens() },

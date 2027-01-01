@@ -41,13 +41,13 @@ void main(){ vec2 p=vP.xz; float row=floor(p.y/1.7),h=fract(sin(row*17.3)*43.7),
 
 export const PATCH_VERT = BASE + POSE + /* glsl */`varying vec2 vUv; varying vec4 vA; varying vec2 vF; void main(){ vec3 c=cell(); vec2 l=position.xy; vec3 P=down(pose(vec2(l.x*c.y*a.w,mix(c.x,b.x,step(a.w,.9))+l.y*c.z*a.w),0.,loose()*.2)); vUv=(vec2(mod(a.y,2.),floor(a.y*.5))+l*.495+.5)*.5; vA=a; vF=P.xz; gl_Position=projectionMatrix*viewMatrix*vec4(P,1.); }`
 export const PATCH_FRAG = BASE + GLASS + /* glsl */`uniform float uPatch,uWarm; varying vec2 vUv,vF; varying vec4 vA;
-void main(){ vec4 t=texture2D(uPanes,vUv,vA.y<.5?4.:3.); float in1=ss(.22,.92,t.r),n=texture2D(uUneven,vF*.05+uTime*.004).r; vec3 c=dye(.66+.15*sin(vA.z*40.),vA.y<.5?.5+.5*ss(.55,1.,t.r):max(t.a,step(vA.w,.9)*.5),.35+.5*n)*(.75+.25*t.g)*(1.+1.1*step(vA.y,.5)); gl_FragColor=vec4(c*in1*uPatch*(.6+.8*n),0.); }`
+void main(){ vec4 t=texture2D(uPanes,vUv,vA.y<.5?4.:3.); float in1=ss(.22,.92,t.r),n=texture2D(uUneven,vF*.05+uTime*.004).r; vec3 c=dye(.66+.15*sin(vA.z*40.),vA.y<.5?.5+.5*ss(.66,1.,t.r):max(t.a,step(vA.w,.9)*.5),.35+.5*n)*(.75+.25*t.g)*(1.+.35*step(vA.y,.5)+.5*step(.5,vA.y)*step(vA.y,1.5)); gl_FragColor=vec4(c*in1*uPatch*(.6+.8*n),0.); }`
 
 export const PANE_VERT = BASE + POSE + /* glsl */`varying vec3 vL; varying vec4 vA; varying vec3 vP; varying vec2 vQ; void main(){ vQ=position.xy; vec3 c=cell(); float mid=mix(c.x,b.x,step(a.w,.9)); vec2 l=position.xy; vec3 P; 
  if(position.z>1.5){ vec2 q=vec2(l.x,l.y-c.x)*a.w; P=pose(vec2(q.x,mid+q.y),-(position.z-2.)*.045*min(loose()*3.,1.),loose()); vL=vec3(l,position.z-1.); } else { P=pose(vec2(l.x*c.y*a.w,mid+l.y*c.z*a.w),0.,loose()); vL=vec3((vec2(mod(a.y,2.),floor(a.y*.5))+l*.495+.5)*.5,0.); }
  vA=a; vP=P; gl_Position=projectionMatrix*viewMatrix*vec4(P,1.); }`
 export const PANE_FRAG = BASE + GLASS + /* glsl */`uniform float uR,uRun; uniform vec4 uOpens; varying vec3 vL,vP; varying vec4 vA; varying vec2 vQ;
-void main(){ vec2 s=(vP.xy-uSun.xy)/uR; float sun=dot(s,s),glow=.24+.85*exp(-sun*2.)+1.5*exp(-sun*14.),seen=uLit; 
+void main(){ vec2 s=(vP.xy-uSun.xy)/uR; float sun=dot(s,s),glow=.24+.85*exp(-sun*2.)+1.5*exp(-sun*14.)*step(.5,vA.y),seen=uLit; 
  if(vL.z>.5){ float k=vL.z-1.; float run=exp(-sq(fract(atan(vL.x,vL.y-.6)*.159+vA.z-uRun)-.5)*40.); vec3 c=vec3(.10,.34,.95)*(.35+1.1*run)*glow; c=mix(c,vec3(.5,.03,.02)*(.3+run)*glow,step(.5,vA.y)*step(vA.y,1.5)*.8); gl_FragColor=vec4(c*(1.-k)*(1.-k)*seen*1.3,(1.-k*.9)*.9*sat(uOpens.z*6.)); return; }
  vec4 t=texture2D(uPanes,vL.xy); vec4 n=texture2D(uUneven,vL.xy*1.7+vA.z*vec2(3.1,5.3)),m=texture2D(uUneven,vL.xy*5.+vA.z*vec2(7.1,1.3)); float d=(t.r-.5)*.1,e=max(fwidth(d),.0006),a=ss(-e*.3,e*1.4,d); 
  float kind=max(t.a,step(vA.w,.9)*.5),tone=own(t.b,vA.z,vA.y),l=t.g*.03;
@@ -65,7 +65,7 @@ void main(){ float x=1.-v.x*v.x,body=exp(-v.x*v.x*3.4)*x,n=texture2D(uUneven,vec
 
 // The sun behind the heart: what it does to the air before the glass
 export const SUN_VERT = /* glsl */`uniform vec3 uSun; uniform float uR; varying vec2 v; void main(){ v=position.xy; vec4 q=viewMatrix*vec4(uSun.xy,3.,1.); q.xy+=v*uR*1.5; gl_Position=projectionMatrix*q; }`
-export const SUN_FRAG = BASE + /* glsl */`uniform float uTurn,uGlare; varying vec2 v; void main(){ float r=length(v),g=atan(v.x,v.y+1e-5); float ray=.5+.5*texture2D(uUneven,vec2(g*.1591549*2.,uTime*.006)).g; vec3 c=vec3(1.,.66,.30)*(exp(-r*r*150.)*.50+exp(-r*9.)*.24*ray)+vec3(.04,.14,.42)*exp(-r*3.2)*.28*ray; gl_FragColor=vec4(c*(1.-ss(.55,1.,r))*uGlare,0.); }`
+export const SUN_FRAG = BASE + /* glsl */`uniform float uTurn,uGlare; varying vec2 v; void main(){ float r=length(v),g=atan(v.x,v.y+1e-5); float ray=.5+.5*texture2D(uUneven,vec2(g*.1591549*2.,uTime*.006)).g; vec3 c=vec3(1.,.66,.30)*(exp(-r*r*150.)*.28+exp(-r*9.)*.24*ray)+vec3(.04,.14,.42)*exp(-r*3.2)*.28*ray; gl_FragColor=vec4(c*(1.-ss(.55,1.,r))*uGlare,0.); }`
 
 export const DUST_VERT = BASE + POSE + /* glsl */`uniform float uWide,uTall,uDust; attribute vec4 c; varying vec2 v; varying vec3 vC; void main(){ vec3 m=cell(),A=pose(vec2(0.,m.x+.03),0.,loose()*.2),B=down(A); float k=fract(c.x+uTime*.006*(1.+c.w)); vec3 P=mix(A,B,.12+.86*k); P+=uR*.13*vec3(c.y+.1*sin(uTime*.21+c.w*40.),.3*c.z+.06*sin(uTime*.3+c.x*50.),c.z); v=position.xy; 
  float s=.055*(.5+c.w); vec4 q=viewMatrix*vec4(P,1.); float pix=-q.z*projectionMatrix[1][1]; s=max(s,1.1*-q.z/(projectionMatrix[1][1]*uTall)*1.); vC=(a.y<.5?vec3(1.,.72,.38):vec3(.35,.62,1.))*uDust*(.5+.5*sin(uTime*(.7+c.w)+c.x*90.))*ss(0.,.1,k)*(1.-ss(.9,1.,k)); q.xy+=position.xy*s; gl_Position=projectionMatrix*q; }`
@@ -88,7 +88,7 @@ void main(){ float e=max(fwidth(v.y),.002)*1.1; vec2 p=v; float w=uSweep*(1.-uUp
  #define ON(D,C) q=1.-ss(-e,e,D); c=mix(c,C,q); part=mix(part,D,q);
  ON(shoe,vec3(.03,.025,.03)) ON(apron,vec3(.46,.50,.60)) ON(stick,vec3(.24,.16,.10)) ON(brush,vec3(.46,.33,.18)*(.7+.5*sin(side*260.))) ON(head,vec3(.62,.40,.32)) ON(scarf,vec3(.34,.38,.50)) ON(arm,vec3(.60,.030,.04)) ON(hand,vec3(.62,.40,.32))
  vec2 g=vec2(dFdx(part),dFdy(part))/max(fwidth(v.y),1e-4); float rim=sat(1.+part/.05),up=sat(.25+.75*g.y*sign(dFdy(v.y))),fold=.88+.12*sin(p.x*42.+p.y*4.);
- vec3 light=vec3(.11,.16,.30)*(.35+.9*up*rim)+(uTint*.62+.28*dot(uTint,vec3(.4,.4,.2)))*(.35+1.1*up*(.3+.7*rim)); gl_FragColor=vec4(c*fold*light*a,a); }`
+ vec3 light=vec3(.14,.20,.36)*(.40+1.1*up*rim)+(uTint*.62+.28*dot(uTint,vec3(.4,.4,.2)))*(.35+1.1*up*(.3+.7*rim)); gl_FragColor=vec4(c*fold*light*a,a); }`
 
 // The pillars on both sides of the nave; an upright picture is too narrow for them
 export const PILLAR_VERT = /* glsl */`attribute vec4 a; varying vec3 vP,vN; void main(){ float base=1.+.2*(1.-smoothstep(.0,.03,position.y)); vec2 s=position.xz*(1.+.10*cos(atan(position.z,position.x+1e-4)*8.))*base; vP=vec3(a.x+s.x*1.9,position.y*46.,a.y+s.y*1.9); vN=vec3(position.x,0.,position.z); gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.); }`
