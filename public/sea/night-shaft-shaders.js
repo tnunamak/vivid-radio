@@ -15,7 +15,7 @@ uniform float uBase;
 float hourOf(float n){
   float y=n*${STOREY}+2.7, m=n-uBase, q=min(1.,far(y)), k=heavy((uLoose-.1-.7*(1.-q))/mix(4.6,2.7,q));
   float was=3.-ease(.2,2.,m)-ease(10.2,12.4,m)-ease(13.8,16.,m), then=6.-ease(3.2,5.,m)-ease(5.6,7.8,m)-.8*ease(13.,18.,m);
-  then+=min(.95,6.-then)*heavy((uLoose-6.6-1.6*q)/6.5);
+  then+=min(.95,6.-then)*heavy((uLoose-4.6-1.2*q)/6.5);
   return mix(was,then,k);
 }
 float hushOf(float n){ float y=n*${STOREY}+2.7, q=min(1.,far(y)), k=clamp((uLoose-.1-.7*(1.-q))/mix(4.6,2.7,q),0.,1.); return 1.-.74*sin(3.14159*k)*(1.-ease(.25,.6,q));
@@ -35,9 +35,9 @@ uniform vec3 uEye, uLamp; uniform float uGlow, uLampI, uDrift;
 float ray1(float x){ return .5+.5*sin(x); }
 vec3 air(vec3 c, vec3 p, vec3 stone, float g){
   vec3 d=p-uEye; float l=length(d), up=d.y/l, a=acos(clamp(up,-1.,1.));
-  float f=1.-exp(-pow(l/105.,1.7));
+  float f=1.-exp(-l*l/17500.);
   vec3 light=vec3(1.5,1.08,.66);
-  c=c*mix(.72,1.2,ease(12.,45.,l))+light*stone*uGlow*.9*ease(25.,75.,l);
+  c=c*mix(.72,1.2,ease(12.,45.,l))+light*stone*uGlow*.9*max(0.,1.-stone.r*2.6)*ease(25.,75.,l);
   c=mix(c,mix(stone*1.5+.03,light,ease(50.,190.,l)),f*g);
   // the far light falls down the shaft in soft beams
   float w=atan(d.z,d.x), beam=ray1(w*3.+uDrift)*ray1(w*7.-uDrift*1.7+1.)*.6+ray1(w*13.+uDrift*2.3+2.)*ray1(w*5.-uDrift+4.)*.5;
@@ -48,7 +48,7 @@ vec3 lampOn(vec3 p, vec3 n){ vec3 d=uLamp-p; float q=dot(d,d); return vec3(1.,.4
 const NOISE = `
 float hash(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
 float noise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y); }
-float cloud(vec2 p){ return noise(p)*.55+noise(p*2.1+7.)*.28+noise(p*4.3+3.)*.17; }
+float cloud(vec2 p){ return noise(p)*.66+noise(p*2.6+7.)*.34; }
 `
 const HEAD = "precision highp float;\nfloat ease(float a,float b,float x){ x=clamp((x-a)/(b-a),0.,1.); return x*x*(3.-2.*x); }\n"
 
@@ -63,7 +63,7 @@ void main(){
   float out1=max(.05,dot(rd,er)); vec2 slope=clamp(vec2(dot(rd,et),rd.y)/out1,vec2(-2.),vec2(2.));
   float p=hourOf(n), l=length(vP-uEye), px=l*.0021, d=arch(q), night=nightOf(p);
   vec3 stone=stoneOf(p), low=lowSky(p), high=highSky(p), c;
-  float grain=noise(vec2(a*W,vP.y)*vec2(1.3,2.2))*.6+noise(vec2(a*W,vP.y)*6.)*.4;
+  float grain=noise(vec2(a*W,vP.y)*vec2(1.3,2.2))*.6; grain+=l<45.?noise(vec2(a*W,vP.y)*6.)*.4:.2;
   // the wall: lit from the far light, darker under each cornice, a moulding round each arch
   float under=ease(4.9,2.9,v), frame=ease(.36+px,.36,d), groove=ease(.07+px,.0,abs(d-.42));
   c=stone*(.52+.5*under)*(.84+.3*grain);
@@ -73,7 +73,7 @@ void main(){
   // through the arch: the thickness of the wall, then the sky of that hour
   float in1=ease(px*.6,-px*.6,d)*mix(1.,.55,ease(45.,95.,l));
   if(in1>0.){
-    float hit=1.; for(int i=1;i<=7;i++){ float k=float(i)/7.; if(arch(q+slope*.85*k)>0.){ hit=k-.07; break; } }
+    float hit=1.; if(arch(q+slope*.85)>0.) for(int i=1;i<=5;i++){ float k=float(i)/5.; if(arch(q+slope*.85*k)>0.){ hit=k-.1; break; } }
     vec2 o=q+slope*.85; float e=clamp((q.y+slope.y*.85-.5)/3.6,0.,1.2);
     float az=mod(atan(rd.z,rd.x)-uSunAz+3.14159,6.2831853)-3.14159;
     vec2 far2=vec2(a*W*.55+slope.x*2.2,n*3.1+q.y*.55+slope.y*.25);

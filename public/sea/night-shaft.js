@@ -30,13 +30,13 @@ export function create({THREE, random, seed, width, height}) {
     const g = new THREE.InstancedBufferGeometry(); g.index = base.index; for (const k of ["position", "normal"]) g.setAttribute(k, base.attributes[k])
     g.setAttribute(name, new THREE.InstancedBufferAttribute(new Float32Array(list), size)); g.instanceCount = list.length / size; return g
   }
-  const wall = new THREE.CylinderGeometry(R, R, 720, 90, 1, true); wall.translate(0, 340, 0); add(wall, WALL_VERT, WALL_FRAG)
+  const wall = new THREE.CylinderGeometry(R, R, 720, 90, 1, true); wall.translate(0, 340, 0); add(wall, WALL_VERT, WALL_FRAG).renderOrder = 3 // after what stands before it, so that hidden stone costs nothing
   // one ring of cornice, repeated storey over storey
   const ring = new THREE.LatheGeometry([[10, 4.55], [9.62, 4.72], [9.62, 4.95], [9.25, 5.05], [9.2, 5.42], [9.32, 5.5], [10, 5.5]].map(([x, y]) => new THREE.Vector2(x, y)), 90)
   const rings = [], posts = []; for (let n = 0; n < STOREYS; n++) { rings.push(0, n, 0); if (n < 24) for (let i = 0; i < ARCHES; i++) posts.push(i / ARCHES * Math.PI * 2, n, 0) }
-  add(many(ring, "aAt", 3, rings), STONE_VERT, STONE_FRAG)
+  add(many(ring, "aAt", 3, rings), STONE_VERT, STONE_FRAG).renderOrder = 2
   const post = new THREE.LatheGeometry([[.36, 0], [.36, .3], [.25, .42], [.22, 3.9], [.36, 4.2], [.40, 4.56]].map(([x, y]) => new THREE.Vector2(x, y)), 8, 0, Math.PI * 2); post.translate(9.9, 0, 0)
-  add(many(post, "aAt", 3, posts), STONE_VERT, STONE_FRAG)
+  add(many(post, "aAt", 3, posts), STONE_VERT, STONE_FRAG, {side: THREE.FrontSide}).renderOrder = 1
   const steps = []; for (let i = 0; i < STEPS; i++) steps.push(i)
   add(many(new THREE.BoxGeometry(1, 1, 1), "aS", 1, steps), STEP_VERT, STEP_FRAG)
   const quad = new THREE.PlaneGeometry(4, 4); quad.translate(.3, .8, 0)
@@ -75,7 +75,7 @@ export function create({THREE, random, seed, width, height}) {
       az += turn * dt
       if (!joined && loose > 6.3) { joined = true; u.uSC.value = s; u.uAzC.value = az; u.uYC.value = at.y - 3 }
       pull += ((loose < 0 ? 5.2 - .8 * sat(m.build) : mix(3.4, 4.2, joinNow)) - pull) * ease(.45)
-      glow += ((.75 + .25 * sat(m.low) + .5 * open - .25 * gather) - glow) * ease(1.1); u.uGlow.value = glow
+      glow += ((.75 + .25 * sat(m.low) + .5 * open - .62 * joinNow - .25 * gather) - glow) * ease(1.1); u.uGlow.value = glow
       lamp += ((.95 + .25 * sat(m.hitKick) + .15 * Math.sin(time * 5.3) * .4 + .5 * gather) - lamp) * ease(6); u.uLampI.value = lamp
       u.uTime.value = time; u.uDrift.value = time * .09; u.uWalk.value = s; u.uSunAz.value = az - .16
       u.uFoot.value = Math.floor(u.uCam.value / STOREY) - 1; u.uFootS.value = Math.floor(u.uCam.value / RISE) - 40
