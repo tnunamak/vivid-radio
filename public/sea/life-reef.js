@@ -9,16 +9,14 @@ import {dreamMesh, dreams} from "./life-dream.js"
 const temper = {moth: "bold", plume: "mate", silk: "mate", petal: "shy", bone: "wary"}
 const OUT = 30, ways = ["ring", "file", "cloud", "spiral"]
 
-// The drawn right axis comes from crossing the heading with world up.
-// At either pole that axis collapses, so keep a small horizontal component.
-export function keepPartyPitch(dir, before) {
-  const limit = .97
-  if (Math.abs(dir.y) <= limit) return
-  let x = dir.x, z = dir.z, flat = Math.hypot(x, z)
-  if (flat < 1e-6) { x = before.x; z = before.z; flat = Math.hypot(x, z) }
-  if (flat < 1e-6) { x = 1; z = 0; flat = 1 }
-  const ring = Math.sqrt(1 - limit * limit)
-  dir.set(x * ring / flat, Math.sign(dir.y) * limit, z * ring / flat)
+// Turn a heading the way a swimmer goes, as a turn to the side and a pitch, never through straight up or down: there the drawn body would whirl
+// round its own length. f keeps how fast it turns (f.veer), so that a way that changes its mind does not reach the body as a knock.
+export function steer(f, way, rate, dt, steep = .8) {
+  const flat = Math.hypot(way.x, way.z), all = Math.hypot(flat, way.y); if (!(all > 1e-6)) return
+  const yaw = Math.atan2(f.dir.z, f.dir.x), pitch = Math.asin(Math.max(-1, Math.min(1, f.dir.y))); let to = Math.atan2(way.z, way.x) - yaw; to -= Math.round(to / 6.283185) * 6.283185; if (Math.abs(to) > 2.4 && to * (f.veer ?? 0) < 0) to += to < 0 ? 6.283185 : -6.283185 // nearly behind it: once begun, it turns on to the same side
+  const most = 1.9, sure = Math.min(1, flat / all * 2.5) // going nearly straight up it has no side to turn to, and keeps the one it has
+  f.veer = (f.veer ?? 0) + (Math.max(-most, Math.min(most, to * rate * sure)) - (f.veer ?? 0)) * Math.min(1, dt * 5)
+  const p = pitch + (Math.asin(Math.max(-steep, Math.min(steep, way.y / all))) - pitch) * Math.min(1, dt * rate), y = yaw + f.veer * dt, c = Math.cos(p); f.dir.set(Math.cos(y) * c, Math.sin(p), Math.sin(y) * c)
 }
 
 export function createParties(ctx, glow, spare_ = {}) { // spare_: how many more of a kind others will ask to have drawn
@@ -110,8 +108,7 @@ export function createParties(ctx, glow, spare_ = {}) { // spare_: how many more
           else if (al < 0 && al > -14 && !guest && !visiting) { side.addScaledVector(want, -al); d = side.length(); const room = 2 + f.long * .7; if (d < room) to.addScaledVector(side, (room - d) / Math.max(d, .1) * 1.2) } // nor stand right behind it: the lead keeps a clear outline
           f.vel.lerp(to, dt * (p.huge > 1 ? .7 : 1.7)); f.pos.addScaledVector(f.vel, dt)
           const v = f.vel.length(), drive = Math.min(1.6, .3 + v / (k.speed * 1.6)); f.drive += (drive - f.drive) * dt * 2; f.phase += dt * (1 - .85 * f.fold) * k.rate / Math.sqrt(p.huge) * (.55 + .75 * f.drive)
-          old.copy(f.dir); if (v > .03) { want.copy(f.vel).divideScalar(v); want.y = Math.max(-.8, Math.min(.8, want.y)) * (k.speed < .4 && !p.world ? .5 : 1); if (f.eye > .01) { e1.copy(L).sub(f.pos).normalize(); e1.y = Math.max(-.8, Math.min(.8, e1.y)); want.lerp(e1, f.eye) } f.dir.lerp(want.normalize(), Math.min(1, dt * (p.huge > 1 ? .8 : 1.9) * Math.min(1, v / k.speed + .25))).normalize() }
-          if (Math.abs(f.dir.y) > .97) keepPartyPitch(f.dir, old)
+          old.copy(f.dir); if (v > .03) { want.copy(f.vel).divideScalar(v); if (k.speed < .4 && !p.world) want.y *= .5; if (f.eye > .01) { e1.copy(L).sub(f.pos).normalize(); want.lerp(e1, f.eye) } steer(f, want, (p.huge > 1 ? .8 : 1.9) * Math.min(1, v / k.speed + .25), dt) }
           side.crossVectors(f.dir, up).normalize(); const yaw = old.sub(f.dir).dot(side) / -dt; f.turn += (Math.max(-1.1, Math.min(1.1, yaw * .85)) - f.turn) * dt * 3
           let roll = 0; if (p.world && !visiting) { want.set(f.pos.x - p.world.x, f.pos.y - p.world.y, f.pos.z - p.world.z); e1.crossVectors(side, f.dir); roll = Math.atan2(want.dot(side), want.dot(e1)) } // its down is the middle of its world
           let turnTo = roll - f.lean; turnTo -= Math.round(turnTo / 6.2832) * 6.2832; f.lean += turnTo * Math.min(1, first || lost ? 1 : dt * 1.6); f.bank = f.lean + f.turn * .4
