@@ -66,7 +66,7 @@ export function create({THREE, random, width, height}) {
     step({dt, music: m}) {
       dt = Math.min(.05, Math.max(0, dt || 0)); t += dt
       const full = sat(m.after), breath = sat(m.gather)
-      if (!fired && Math.max(full, sat(m.release)) > .3) fired = true
+      if (!fired && open < .98 && (full > .45 || sat(m.release) > .3)) fired = true
       if (fired && open > .98 && full < .45) fired = false
       open = sat(open + (fired ? dt / 2.7 : -dt / 4.5))
       gather += (breath - gather) * (1 - Math.exp(-dt * 3)); after += ((fired ? 1 : 0) - after) * (1 - Math.exp(-dt * 1.2)); low += (sat(m.low) - low) * (1 - Math.exp(-dt * 6))
@@ -82,7 +82,7 @@ export function create({THREE, random, width, height}) {
       const x = b.x + more.x / b.w * (Math.cos(b.z) - Math.cos(a)), y = b.y + more.x / b.w * (Math.sin(a) - Math.sin(b.z)), size = .052
       man.scale.setScalar(size * .9); man.position.set(x * .9, (y + size * .95) * .9, -PLANE * .9); u.uLamp.value.set(x + size * .6, y + size * 1.05)
       const cx = Math.sin(t * .11) * .05, cy = Math.sin(t * .083) * .03
-      eye.position.set(cx, cy, .62 * (1 - ease(near)) * (1 - o) - .10 * ease(near) * (1 - o) + .10 * o - .022 * Math.min(12, turn)); turn += dt * o; if (open === 0) turn = 0
+      eye.position.set(cx, cy, .62 * (1 - ease(near)) * (1 - o) - .10 * ease(near) * (1 - o) + .10 * o - .022 * Math.min(12, turn) * o); turn += dt * o; if (open === 0) turn = 0
       u.uTurn.value = Math.sin(turn * .16) * .16
       // All eyes look about together, slowly
       const wake = ease((turn - 1.5) / 2); u.uLook.value.set(Math.sin(turn * .55) * .13, -.05 + Math.sin(turn * .37 + 1) * .09).multiplyScalar(wake)
