@@ -21,7 +21,7 @@ async function visit({seed = 5, breaks, force = null, until = LONG, load, arc, r
     await sea.step(plan[0]); if (!sea.water.night) await sea.join({night: stage}); const before = {hook: scene.onBeforeRender, match: water.match, grade: {...Object.fromEntries(Object.entries(post.grade).map(([k, v]) => [k, v.value]))}}
     if (arc) water.arc = {__proto__: water.arc, asked: [], moment: {get in() { return arc.at - sea.water.uniforms.uTime.value }, hold: 6, size: 1, song: 1}, claim(name, fit) { this.asked.push({name, fit, in: this.moment.in}); return arc.gives }}
     for (let n = 1; n < until * 60; n++) {
-      sea.step(plan[n]); const s = water.night.state, t = n / 60; if (log.states.at(-1) !== s) { log.states.push(s); log.seen[s] = t; } if (s === "approach") { const {position} = sheet(); if (position.lengthSq()) log.far ??= position.distanceTo(sea.camera.position) }
+      sea.step(plan[n]); const s = water.night.state, t = n / 60; if (log.states.at(-1) !== s) { if (log.states.at(-1) === "home") log.back = {river: sheet().parent.children.some(o => o.isPoints && o.visible), veil: water.night.veil}; log.states.push(s); log.seen[s] = t; } if (s === "approach") { const {position} = sheet(); if (position.lengthSq()) log.far ??= position.distanceTo(sea.camera.position) }
       if (s !== "away" && (water.dive?.active || water.temple?.on || water.plane?.active || water.portal?.lead)) log.clash++
       if (real && n % 6 === 0) (log.film ??= []).push({t, state: s, winner: water.arc.winner?.name ?? null, exposure: post.grade.uExposure.value, vignette: post.grade.uVignette.value, fov: sea.camera.fov, wide: water.arc.wide})
       if (n % 30 === 0) { sea.draw(); await pause() }
@@ -39,9 +39,9 @@ test("the release is the greatest with time before it and after it", () => {
 
 test("she is there some ten seconds before the release, in sea after sea, and nothing else has the picture meanwhile", async () => {
   const seeds = (process.env.NIGHT_SEEDS ?? "3,8").split(",").map(Number), rows = []
-  for (const seed of seeds) { const log = await visit({seed, force: RELEASE - 37.5}); rows.push({seed, states: log.states.join(" "), ...log.seen, far: log.far, release: log.release, times: log.let.size, clash: log.clash}) }
+  for (const seed of seeds) { const log = await visit({seed, force: RELEASE - 37.5}); rows.push({seed, states: log.states.join(" "), ...log.seen, far: log.far, release: log.release, back: log.back, times: log.let.size, clash: log.clash}) }
   if (process.env.NIGHT_SEEDS) console.table(rows)
-  for (const r of rows) { assert.equal(r.states, "away approach inside home away"); assert.ok(r.far > 100, "it stood near when it came"); assert.ok(RELEASE - r.inside > 5 && RELEASE - r.inside < 16, `inside ${RELEASE - r.inside} s before`); assert.equal(r.clash, 0); assert.ok(r.times <= 2 && Math.abs(r.release - 37.5) < .3, `the world let go at ${r.release}, ${r.times} times`) }
+  for (const r of rows) { assert.equal(r.states, "away approach inside home away"); assert.ok(r.far > 100, "it stood near when it came"); assert.ok(RELEASE - r.inside > 5 && RELEASE - r.inside < 16, `inside ${RELEASE - r.inside} s before`); assert.equal(r.clash, 0); assert.deepEqual(r.back, {river: true, veil: 1}, "home: the river is lit in the first picture too, and the large forms are still dark water"); assert.ok(r.times <= 2 && Math.abs(r.release - 37.5) < .3, `the world let go at ${r.release}, ${r.times} times`) }
 })
 
 test("one song in two, by itself", async () => {

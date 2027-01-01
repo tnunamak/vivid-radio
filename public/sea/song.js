@@ -218,7 +218,7 @@ export function create(ctx) {
     // Give way to the subject of the picture. Ours only when the director says so.
     const stage = water.stage, mine = !stage || stage.id === "song", other = stage && !mine && stage.focus !== "lead", u = forms.own, to = other ? stage.id : -1
     give += ((mine ? 9 : other ? clamp(frame.camera.position.distanceTo(p), 13, 34) /* what stands beyond the one we follow hides nobody: uStage keeps the line to the subject free */ : 13) - give) * min(1, dt * 1.1); soft += ((mine ? 0 : other ? .30 : .12) - soft) * min(1, dt); if (to !== shown) { hold -= dt * 1.5; if (hold <= 0) { hold = 0; shown = to } } else hold = min(1, hold + dt * 1.5)
-    if (other && shown === to) u.uStage.value.set(stage.x, stage.y, stage.z, stage.radius * 1.08); u.uStageOn.value = shown === -1 ? 0 : ss(0, 1, hold); u.uGive.value = give; u.uSoft.value = soft; u.uBack.value += ((mine ? 1.5 : 45) - u.uBack.value) * min(1, dt); u.uTrail.value.copy(p).addScaledVector(lead.forward, -4.5)
+    if (other && shown === to) u.uStage.value.set(stage.x, stage.y, stage.z, stage.radius * 1.08); u.uStageOn.value = shown === -1 ? 0 : ss(0, 1, hold); u.uGive.value = give; u.uSoft.value = max(soft, water.night?.veil ?? 0) /* out of another world she comes into dark water, and this comes out of it with all the rest */; u.uBack.value += ((mine ? 1.5 : 45) - u.uBack.value) * min(1, dt); u.uTrail.value.copy(p).addScaledVector(lead.forward, -4.5)
     const walls = arches.reduce((n, a) => n + (a.e > .3 && a.set > .6), 0); pub.ready = flight ? 1 - ss(20, 34, F) : ss(8, 20, walls); forms.own.uBeat.value = beatAt(t)
   }
 
