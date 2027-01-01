@@ -4,12 +4,12 @@ import {types, walker, LEVELS, SIDES, TOP, wobble} from "./night-mirage-city.js"
 import {SKY, SAND, STONE, BIRDS, FALLS} from "./night-mirage-shaders.js"
 export const about = {name: "mirage", says: "the trembling streak over the desert is a whole city that hangs head down from the sky"}
 const sat = x => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0)), mix = (a, b, k) => a + (b - a) * k, ramp = (a, b, x) => { const k = sat((x - a) / (b - a)); return k * k * (3 - 2 * k) }
-const TIP = 36, FAR = 455, NEAR = 205, TAU = Math.PI * 2 // how high the lowest tower ends over the plain; how far away the city opens, and how near it comes
+const TIP = 36, FAR = 455, NEAR = 172, TAU = Math.PI * 2 // how high the lowest tower ends over the plain; how far away the city opens, and how near it comes
 export function create({THREE, renderer, random, seed, width, height}) {
   const owned = [], own = x => (owned.push(x), x), v3 = (x, y, z) => new THREE.Vector3(x, y, z)
   const scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(50, width / height, .3, 6000), town = new THREE.Scene(), spy = new THREE.PerspectiveCamera(50, width / height, 8, 2600)
   const u = {uT: {value: 0}, uOpen: {value: 0}, uGlow: {value: 0}, uView: {value: new THREE.Vector2()}, uTurn: {value: new THREE.Matrix3()}, uCity: {value: null}, uBand: {value: v3(0, .05, .5)}, uFocus: {value: 0}, uTip: {value: 0}, uSeen: {value: 1}, uPixel: {value: 2 / height},
-    uWalker: {value: v3(-10, -84, 0)}, uFront: {value: -2600}, uSeed: {value: seed % 97 * .37}, uSunMap: {value: null}, uSunView: {value: new THREE.Matrix4()}, uL: {value: v3(-.90, .13, .40).normalize()}, uWing: {value: 0}, uRise: {value: 0}, uReach: {value: FAR}}
+    uWalker: {value: v3(-7, -78, 0)}, uFront: {value: -2600}, uSeed: {value: seed % 97 * .37}, uSunMap: {value: null}, uSunView: {value: new THREE.Matrix4()}, uL: {value: v3(-.90, .13, .40).normalize()}, uWing: {value: 0}, uRise: {value: 0}, uReach: {value: FAR}, uWind: {value: .5}}
   const stuff = (from, more = {}, extra = {}) => own(new THREE.ShaderMaterial({uniforms: {...u, ...extra}, vertexShader: from.vertex, fragmentShader: from.fragment, toneMapped: false, ...more}))
   const put = (to, g, m) => { const o = new THREE.Mesh(own(g), m); o.frustumCulled = false; to.add(o); return o }
   const sky = put(scene, new THREE.PlaneGeometry(2, 2), stuff(SKY, {depthTest: false, depthWrite: false})); sky.renderOrder = -2
@@ -24,7 +24,7 @@ export function create({THREE, renderer, random, seed, width, height}) {
     set(list, "terraces", mount, 0, 0, 0, 0); set(list, "summit", mount, 0, 0, 0, 0)
     for (let l = full ? 0 : 1; l < LEVELS.length; l++) { const [r, , top] = LEVELS[l], inner = LEVELS[l + 1]?.[0] ?? 14, n = Math.round((full ? [15, 13, 12, 9, 5] : [0, 7, 7, 5, 4])[l])
       for (let i = 0; i < n; i++) { const a = (i + .3 + .4 * random()) / n * TAU + l, wob = wobble(l, Math.round(a / TAU * SIDES[l]) % SIDES[l]), at = mix(inner, r, .56 + .12 * random()) * wob, room = r - inner
-        const name = l === 4 ? "minaret" : pick(room < 16 ? ["minaret", "campanile", "minaret", "hall"] : ["minaret", "campanile", "hall", "palace", "garden", "minaret", "campanile"]), size = (l === 4 ? .5 : room < 16 ? .62 : .9) * (.85 + .35 * random())
+        const name = l === 4 ? "minaret" : pick(room < 16 ? ["minaret", "campanile", "minaret", "hall"] : ["minaret", "campanile", "hall", "palace", "garden", "minaret", "campanile"]), size = (l === 4 ? .5 : room < 16 ? .62 : name === "palace" ? .66 : .9) * (.85 + .35 * random())
         set(list, name, mount, Math.cos(a) * at, top, -Math.sin(a) * at, a + Math.PI / 2, size, size * (.9 + .35 * random()))
         if (full && random() < .42) set(list, pick(["minaret", "campanile", "hall"]), mount, Math.cos(a + TAU / n * .5) * mix(inner, r, .8) * wob, top, -Math.sin(a + TAU / n * .5) * mix(inner, r, .8) * wob, a, size * .62, size * (.55 + .5 * random())) }
       if (full) for (let i = 0; i < SIDES[l] * 3; i++) { const a = random() * TAU, e = .93 * r * wobble(l, Math.round(a / TAU * SIDES[l]) % SIDES[l]); set(list, "cypress", mount, Math.cos(a) * e, top, -Math.sin(a) * e, 0, .55 + .5 * random(), .6 + .7 * random()) } }
@@ -45,7 +45,7 @@ export function create({THREE, renderer, random, seed, width, height}) {
   wing.setAttribute("aWay", new THREE.InstancedBufferAttribute(way, 4)); wing.setAttribute("aHow", new THREE.InstancedBufferAttribute(how, 3))
   const over = {transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor}, birds = put(town, wing, stuff(BIRDS, over)); birds.renderOrder = 5
   // ---- threads of water that fall up, from the plain to the fountains
-  const thread = new THREE.InstancedBufferGeometry(), long = [], falls = [[-31, .8, 30, 96], [-12, .6, 24, 62], [17, .7, 22, 70], [36, .9, 34, 104], [-50, 1, 10, 120], [58, 1, 4, 124], [-76, 1.1, -40, 140], [84, 1.1, -60, 140]]
+  const thread = new THREE.InstancedBufferGeometry(), long = [], falls = [[-33, .5, 30, 146], [-17, .42, 24, 128], [20, .45, 22, 130], [37, .55, 34, 148], [-54, .6, 10, 162], [61, .6, 4, 164]]
   for (let i = 0; i <= 24; i++) long.push(-1, i / 24, 0, 1, i / 24, 0); const order = []; for (let i = 0; i < 24; i++) { const k = i * 2; order.push(k, k + 1, k + 2, k + 1, k + 3, k + 2) }
   thread.setAttribute("position", new THREE.BufferAttribute(new Float32Array(long), 3)); thread.setIndex(order); thread.instanceCount = falls.length; thread.setAttribute("aFall", new THREE.InstancedBufferAttribute(new Float32Array(falls.flat()), 4))
   const water = put(scene, thread, stuff(FALLS, over)); water.renderOrder = 4
@@ -63,11 +63,11 @@ export function create({THREE, renderer, random, seed, width, height}) {
   let time = 0, focus = 0, go = 0, speed = 0, heat = 0, glow = 0, open = false, walked = 0, pace = 1, stood = 0
   const place = v3(0, TIP, -FAR)
   function aim() {
-    const k = go, D = mix(FAR, NEAR, k), x = 2.4 * Math.sin(time * .05) + 9 * Math.sin(k * 2.2)
-    eye.position.set(x, 5 + .25 * Math.sin(time * .4) + 20.5 * k * k * (3 - 2 * k), -6 * k); eye.rotation.set(-.006 + .012 * k, -.045 * Math.sin(k * 2.2), 0, "YXZ"); eye.updateMatrixWorld()
+    const k = go, D = mix(FAR, NEAR, k), x = 2.4 * Math.sin(time * .05) + 4 * Math.sin(k * 2.2)
+    eye.position.set(x, 5 + .25 * Math.sin(time * .4) + 20.5 * k * k * (3 - 2 * k), -6 * k); eye.rotation.set(-.006 + .012 * k, .016 * Math.sin(k * 2.2), 0, "YXZ"); eye.updateMatrixWorld()
     place.set(1.5, TIP, eye.position.z - D); u.uReach.value = D; spy.position.copy(eye.position).sub(place); spy.quaternion.copy(eye.quaternion); spy.fov = eye.fov; spy.aspect = eye.aspect; spy.updateProjectionMatrix(); spy.updateMatrixWorld()
     const half = Math.tan(eye.fov * Math.PI / 360); u.uView.value.set(half * eye.aspect, half); u.uTurn.value.setFromMatrix4(eye.matrixWorld)
-    u.uTip.value = (TIP - 3 - eye.position.y) / (D * half) - eye.rotation.x / half; const line = -eye.rotation.x / half, f = ramp(0, 1, focus), grown = .020 + .052 * heat
+    u.uTip.value = (TIP - 3 - eye.position.y) / (D * half) - eye.rotation.x / half; const line = -eye.rotation.x / half, f = ramp(0, 1, focus), grown = .025 + .060 * heat
     u.uBand.value.set(mix(line + grown * 1.25, 1, f), mix(grown, 1 - u.uTip.value, Math.pow(f, 1.35)), mix(.42 + .30 * heat, 1, f)); u.uFocus.value = ramp(.0, 1, focus)
     water.position.set(place.x, 0, place.z); water.visible = u.uRise.value > .01
   }
@@ -78,9 +78,9 @@ export function create({THREE, renderer, random, seed, width, height}) {
       if (rel > .1 || after > .6) open = true; if (after < .34 && rel < .05) open = false
       focus = sat(focus + dt * (open ? 1 / 2.9 : -1 / 4.2)); const want = open ? .088 * (.55 + .45 * after) : -.30 * go; speed += (want - speed) * (1 - Math.exp(-dt * 1.1)); go = Math.max(0, Math.min(1.12, go + speed * dt))
       heat += (Math.max(sat(m.build), sat(m.gather)) - heat) * (1 - Math.exp(-dt * .9)); glow += (sat(m.level) - glow) * (1 - Math.exp(-dt * 1.2))
-      const f = ramp(.25, 1, focus); u.uT.value = time; u.uOpen.value = f; u.uGlow.value = glow; u.uWing.value = ramp(.7, 1, focus); u.uRise.value = open ? Math.min(1, u.uRise.value + dt * (focus > .8 ? .22 : 0)) : Math.max(0, u.uRise.value - dt * .4)
+      const f = ramp(.25, 1, focus); u.uT.value = time; u.uOpen.value = f; u.uGlow.value = glow; u.uWind.value = .45 + .55 * Math.max(heat, glow); u.uWing.value = ramp(.7, 1, focus); u.uRise.value = open ? Math.min(1, u.uRise.value + dt * (focus > .8 ? .22 : 0)) : Math.max(0, u.uRise.value - dt * .4)
       pace += ((open ? 0 : 1) - pace) * (1 - Math.exp(-dt * 1.5)); walked += dt * pace * .55
-      const wx = -9.5 + walked * .10, wz = -78 - walked; u.uWalker.value.set(wx, wz, 0); man.position.set(wx, .04 * Math.abs(Math.sin(walked * 4)), wz); man.rotation.set(0, .5 + .06 * Math.sin(walked * 4), .03 * Math.sin(walked * 4))
+      const wx = -8.2 + walked * .10, wz = -78 - walked; u.uWalker.value.set(wx, wz, 0); man.position.set(wx, .04 * Math.abs(Math.sin(walked * 4)), wz); man.rotation.set(0, .5 + .06 * Math.sin(walked * 4), .03 * Math.sin(walked * 4))
       u.uFront.value = focus < .02 ? -2600 : mix(-900, -40, Math.pow(sat(go / .72), .55)); aim()
     },
     draw() {

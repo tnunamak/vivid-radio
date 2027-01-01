@@ -10,7 +10,7 @@ vec3 air(vec3 d){
  c=mix(c,vec3(.14,.20,.285),smoothstep(.18,.42,h));
  c=mix(c,vec3(.07,.12,.20),smoothstep(.38,.8,h));
  float az=atan(d.x,-d.z);
- c+=vec3(.34,.17,.06)*exp(-h*6.)*(1.-smoothstep(-1.1,.15,az));
+ c+=vec3(.44,.25,.10)*exp(-h*6.5)*(1.-smoothstep(-1.1,.15,az));
  return c;
 }`
 export const SKY = {
@@ -25,11 +25,12 @@ vec4 city(vec2 q){
  float range=1.-uTip,y=1.-a*range+w*range*(.20*n0+.16*n1),x=q.x/uBand.z+w*(.10*n0+.085*n1+.05*n2);
  vec4 c=vec4(0.);float foot=range/uBand.y*uPixel;
  for(int i=0;i<5;i++){float k=float(i)-2.;c+=texture2D(uCity,vec2(x+k*.006*w,y+k*foot*.3*w)*.5+.5);}
- c*=.2;c.a=min(1.,c.a*(1.+.9*w));
+ c*=.2;c.a=min(1.,c.a*(1.+1.5*w));
  float cut=smoothstep(.56,.80,vn(vec2(s*6.5-uT*.22,q.x*1.6+uT*.3)));
  c*=1.-w*cut*.9;
- c*=mix(1.,(1.-smoothstep(.55,1.,abs(x)))*(1.-smoothstep(.8,1.2,a)),smoothstep(0.,.35,w));
- if(s>0.)c*=.75*w;
+ c*=mix(1.,(1.-smoothstep(mix(.90,.55,smoothstep(0.,.6,w)),1.,abs(x)))*(1.-smoothstep(.8,1.2,a)),smoothstep(0.,.06,w));
+ float seam=1.-smoothstep(.0,.26,a+.10*n0);c*=1.-seam*smoothstep(0.,.06,1.-uBand.x)*(1.-smoothstep(.72,.98,w))*.96;
+ if(s>0.)c*=.75*smoothstep(0.,.5,w);
  c.rgb=mix(c.rgb,vec3(.125,.14,.19)*c.a,smoothstep(0.,.9,w)*.88);
  return c*uSeen;
 }
@@ -48,7 +49,7 @@ void main(){
 export const SAND = {
   vertex: `varying vec3 vP;void main(){vec4 w=modelMatrix*vec4(position,1.);vP=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}`,
   fragment: AIR + `
-varying vec3 vP;uniform vec3 uWalker;uniform float uFront,uSeed;
+varying vec3 vP;uniform vec3 uWalker;uniform float uFront,uSeed,uWind;
 void main(){
  vec2 p=vP.xz;vec3 to=vP-cameraPosition;float far=length(to);vec3 d=to/far;
  // long low swells, then wind ripples that fade before they can flicker
@@ -61,20 +62,23 @@ void main(){
  float fine=vn(p*vec2(9.,7.))-.5;g.x+=.12*fine*(1.-smoothstep(10.,40.,far));
  vec3 N=normalize(vec3(-g.x,1.,-g.y)),L=normalize(vec3(-.93,.20,.20));
  float sun=max(0.,dot(N,L));
+ // sand smoke runs before the wind
+ float gust=vn(vec2(p.x*.045-uT*.55,p.y*.16+.35*sin(p.x*.05-uT*.2))),smoke=smoothstep(.52,.95,gust*.72+.28*vn(vec2(p.x*.19-uT*1.7,p.y*.9)))*smoothstep(9.,40.,far)*uWind;
  // the long shadow of a dune that stands out of the picture: here the companion hangs
  float edge=-64.-15.*sin(p.x*.045+1.)-.35*p.x-7.*sin(p.x*.11+uSeed);
  float lee=smoothstep(edge-9.,edge+9.,p.y);
  // the shadow of the city comes over the plain; its edge is a skyline
  float q0=p.x*.075+2.*uSeed,q1=p.x*.031+uSeed,t0=1.-abs(fract(q0)*2.-1.),t1=1.-abs(fract(q1)*2.-1.);
- float ahead=uFront+34.*h21(vec2(floor(q0),3.))*smoothstep(.25,.95,t0)+75.*h21(vec2(floor(q1),8.))*t1*t1;
+ float ahead=uFront+52.*h21(vec2(floor(q0),3.))*smoothstep(.45,1.,t0)+75.*h21(vec2(floor(q1),8.))*t1*t1;
  float over=(1.-smoothstep(ahead-20.,ahead+4.,p.y))*smoothstep(-5600.,-3000.,p.y);
  // the walker's own shadow, and the trace of his feet
  vec2 o=p-uWalker.xy;vec2 away=vec2(.978,-.21);float al=dot(o,away),ac=abs(dot(o,vec2(.21,.978)));
- float body=(1.-smoothstep(.10,.34,ac-.34*(1.-smoothstep(6.,11.,al))))*step(0.,al)*(1.-smoothstep(9.,12.5,al));
+ float wb=max(.34,fwidth(p.y)*.75),body=(1.-smoothstep(wb*.3,wb,ac-.34*(1.-smoothstep(6.,11.,al))))*step(0.,al)*(1.-smoothstep(9.,12.5,al));
  float trail=exp(-pow(o.x-.5*sin(o.y*.21),2.)*9.)*smoothstep(0.,.6,o.y)*(1.-smoothstep(20.,70.,o.y))*(.55+.45*sin(o.y*4.2));
  float light=(1.-lee)*(1.-over*.97)*(1.-body*.9);
  vec3 sand=vec3(.74,.54,.40)*(1.+.10*fine);
- vec3 c=sand*(vec3(2.5,1.55,.92)*sun*light+vec3(.070,.098,.165)*(.75+.5*N.y*N.y-.9*g.x));
+ vec3 c=sand*(vec3(2.35,1.62,1.06)*sun*light+vec3(.070,.098,.165)*(.75+.5*N.y*N.y-.9*g.x));
+ c+=vec3(.36,.25,.17)*smoke*(.045+.70*light);
  c*=1.-.28*trail*(1.-lee*.5);
  // a little sunlight that the air carries into the shade
  c+=vec3(.035,.032,.036)*(1.-light)*smoothstep(30.,400.,far);
@@ -117,17 +121,17 @@ void main(){
   jamb=smoothstep(w-.15,w-.03,x)*(1.-far)*hole;
   lamp=step(.91+.06*arc-.03*uGlow,h21(id+floor(vKey*313.)))*hole*(1.-smoothstep(.5,1.5,px))*mix(1.,.45*(1.-smoothstep(.2,1.,y)),arc);
  }else if(k<.5)base*=1.04;
- else if(k<4.5){float rib=.5+.5*cos(vUv.x*6.2832*2.);base*=1.-.16*rib*(1.-smoothstep(.1,.4,wide.x));}
+ else if(k<4.5){float rib=.5+.5*cos(vUv.x*6.2832*2.);base*=1.-.16*rib*(1.-smoothstep(.1,.4,wide.x));if(k<3.5)base*=1.-.22*smoothstep(.55,.95,fract(vUv.y*1.6))*(1.-smoothstep(.15,.5,wide.y*1.6));}
  float ao=vShade*mix(.80,1.06,form);
- vec3 fill=vec3(.155,.20,.33)*(.75+.25*N.z)+vec3(.24,.145,.10)*max(0.,-N.y)+vec3(.05,.035,.03);
- vec3 lit=base*(vec3(1.42,.86,.52)*sun+fill*ao);
+ vec3 fill=vec3(.125,.178,.325)*(.75+.25*N.z)+vec3(.24,.145,.10)*max(0.,-N.y)+vec3(.05,.035,.03);
+ vec3 lit=base*(vec3(1.85,1.10,.64)*sun+fill*ao);
  vec3 deep=base*fill*ao*.34+base*vec3(1.1,.62,.36)*sun*jamb*.32;
  vec3 c=mix(lit,deep,hole);
  c+=vec3(1.9,.95,.36)*lamp*(.8+.4*uGlow);
- if(k>5.5&&k<6.5)c=vec3(.95,.62,.30)*(.4+sun)+.1;
+ if(k>5.5&&k<6.5)c=vec3(1.7,1.0,.42)*(.8+.5*sun);
  c+=vec3(.30,.16,.09)*pow(1.-abs(dot(N,d)),4.)*max(0.,dot(d,uL)+.6)*.5;
  // air before it, and the pale breath above, in which the city has no end
- float T=exp(-max(0.,dist-uReach+95.)*.0031)*.94;
+ float T=exp(-max(0.,dist-uReach+95.)*.0023)*.94;
  T*=1.-smoothstep(92.,176.,vP.y+14.*(vn(vP.xz*.03+uT*.03)-.5));
  gl_FragColor=vec4(c*T,T);
 }`}
@@ -140,9 +144,9 @@ void main(){float a=aWay.x+uT*aWay.w,c=cos(a),s=sin(a);vec3 at=vec3(c*aWay.y,aWa
  vLit=.5+.5*sign(p.x)*r.x*-1.*flap;vec4 v=viewMatrix*vec4(w,1.);vFar=-v.z;gl_Position=projectionMatrix*v;}`,
   fragment: `varying float vLit,vFar;uniform float uWing;void main(){float T=exp(-vFar*.0009)*uWing;gl_FragColor=vec4(mix(vec3(.16,.17,.24),vec3(1.1,.82,.62),vLit)*T,T);}`}
 export const FALLS = {
-  vertex: `attribute vec4 aFall;varying vec2 vUv;varying float vKey;void main(){vUv=vec2(position.x,position.y*aFall.w);vKey=fract(aFall.x*.37);vec4 v=viewMatrix*vec4(aFall.x,position.y*aFall.w,aFall.z,1.);v.x+=position.x*aFall.y*(1.+1.6*pow(1.-position.y,6.)+.8*pow(position.y,10.));gl_Position=projectionMatrix*v;}`,
-  fragment: `varying vec2 vUv;varying float vKey;uniform float uT,uRise;
+  vertex: `attribute vec4 aFall;uniform float uT;varying float vEnd;varying vec2 vUv;varying float vKey;void main(){vEnd=smoothstep(0.,.05,position.y)*(1.-smoothstep(.72,1.,position.y));vUv=vec2(position.x,position.y*aFall.w);vKey=fract(aFall.x*.37);vec4 v=modelViewMatrix*vec4(aFall.x,position.y*aFall.w,aFall.z,1.);v.x+=position.x*aFall.y*(1.+2.2*pow(1.-position.y,9.)+1.6*pow(position.y,8.))+position.y*(1.-position.y)*(2.2*sin(position.y*7.+uT*.5+aFall.x)+.8*sin(position.y*19.-uT*1.1+aFall.x));gl_Position=projectionMatrix*v;}`,
+  fragment: `varying vec2 vUv;varying float vKey,vEnd;uniform float uT,uRise;
 float h(float n){return fract(sin(n)*43758.5453);}float n1(float x){float i=floor(x),f=fract(x);f=f*f*(3.-2.*f);return mix(h(i),h(i+1.),f);}
-void main(){float y=vUv.y-uT*26.,core=exp(-vUv.x*vUv.x*9.),bead=.45+.55*n1(y*.16+vKey*31.)*(.5+n1(y*.55+vKey*7.+vUv.x));
+void main(){float y=vUv.y-uT*26.,core=exp(-vUv.x*vUv.x*9.),bead=vEnd*(.16+1.1*n1(y*.13+vKey*31.)*n1(y*.47+vKey*7.+vUv.x));
  float head=uRise*170.-vKey*40.;float a=core*bead*(1.-smoothstep(head-26.,head,vUv.y))*(1.-smoothstep(-1.,1.,abs(vUv.x)*2.-1.));
  gl_FragColor=vec4(vec3(1.25,.92,.66)*a*.62,a*.5);}`}
