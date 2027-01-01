@@ -24,26 +24,28 @@ export function create({THREE, random, width, height}) {
   const lampY = ground(...LAMP) + POST + .1, walk = Array.from({length: 65}, (_, i) => ground(STONES[0][0] + RING * Math.cos(i / 64 * Math.PI * 2), STONES[0][1] + RING * Math.sin(i / 64 * Math.PI * 2)))
   u.uLampAt.value.set(LAMP[0], lampY, LAMP[1])
   const p = V3(), aim = V3(), dawn = V3(); let since = -1, home = 0, was = 0, low = 0, level = 0, way = 1.95, wave = 20, wasKick = 0
+  // the lens looks a little lower than its middle; set again after every new size, or one picture would stand wrong
+  let shift = -.16; const lens = () => { eye.aspect = width / Math.max(1, height); eye.updateProjectionMatrix(); eye.projectionMatrix.elements[9] = shift; eye.projectionMatrixInverse.copy(eye.projectionMatrix).invert(); u.uAspect.value = eye.aspect; u.uTall.value = height }
   return {scene, eye,
     step({dt, age, music: m}) {
-      if (m.release > .05 && was <= .05) { since = 0; home = 0 } was = m.release
+      if (since < 0 && m.release > .05 && was <= .05) { since = 0; home = 0 } was = m.release
       if (since >= 0) { since += dt; if (since > 4) { const back = 1 - ease(.02, .94, m.after); home += Math.max(0, Math.min(back - home, dt / 7.5)); if (home > .995 && m.after < .01) since = -1 } }
-      const stay = since < 0 ? 0 : 1 - soft(0, 1, home), rise = since < 0 ? 0 : soft(-.35, 3, since) * stay, lit = since < 0 ? 0 : ease(.2, 2.6, since) * stay, late = since < 0 ? 0 : ease(2, 14, since) * stay, gather = since < 0 ? soft(0, 1, m.gather) : 1 - ease(0, 1, since)
+      const stay = since < 0 ? 0 : 1 - soft(0, 1, home), rise = since < 0 ? 0 : soft(0, 3, since) * stay, lit = since < 0 ? 0 : ease(.2, 2.6, since) * stay, late = since < 0 ? 0 : ease(2, 14, since) * stay, gather = since < 0 ? soft(0, 1, m.gather) : 1 - ease(0, 1, since)
       low += ((m.low ?? 0) - low) * Math.min(1, dt * 2.5); level += ((m.level ?? 0) - level) * Math.min(1, dt * .9)
       u.uTime.value = age; u.uDawn.value = lit; u.uBloom.value = lit; u.uHaze.value = 1 - rise; u.uMoon.value = mix(.42 + .10 * low, .16, lit); u.uShaft.value = lit * (.85 + .3 * level); u.uFall.value = since < 0 ? 0 : ease(1.2, 4, since) * stay; shafts.visible = lit > .01; falls.visible = u.uFall.value > .01; u.uHalo.value = mix(1, 2.5, rise); u.uLamp.value = (1.15 + .25 * low + .3 * gather) * mix(1, 1.25, rise) * (1 + .05 * Math.sin(age * 3.1) + .04 * Math.sin(age * 7.3))
-      for (let i = 0; i < 6; i++) { const a = u.uAngle.value[i], lag = since < 0 ? 0 : soft(-.3 + [.10, .0, .12, .26, .2, 0][i], 2.75 + [.10, .0, .12, .26, .2, 0][i], since) * stay, k = ["x", "y", "z"]; for (let j = 0; j < 3; j++) a[k[j]] = mix(FLAT[i][j], RISEN[i][j], lag) + SHUT[i][j] * late + .012 * Math.sin(age * .6 + i) * lag }
+      for (let i = 0; i < 6; i++) { const a = u.uAngle.value[i], lag = since < 0 ? 0 : soft([.10, .0, .12, .26, .2, 0][i], 2.75 + [.10, .0, .12, .26, .2, 0][i], since) * stay, k = ["x", "y", "z"]; for (let j = 0; j < 3; j++) a[k[j]] = mix(FLAT[i][j], RISEN[i][j], lag) + SHUT[i][j] * late + .012 * Math.sin(age * .6 + i) * lag }
       for (let i = 0; i < 4; i++) { const c = CHAINS[i], a = u.uAngle.value[i], g = [a.x, a.y, a.z]; bend(i, g, 1, 0, 0, u.uKnot.value[i * 3]); bend(i, g, c.joints[1], 0, 0, u.uKnot.value[i * 3 + 1]); bend(i, g, c.L - .5, 0, 0, u.uKnot.value[i * 3 + 2]) }
       for (let i = 0; i < 5; i++) { const q = u.uKnot.value, l = Math.max(0, i - 1) * 3, r = Math.min(3, i) * 3, out = i === 0 ? -1.5 : i === 4 ? 1.5 : 0; u.uGap.value[i * 2].addVectors(q[l], q[r]).multiplyScalar(.5).x += out; u.uGap.value[i * 2 + 1].addVectors(q[l + 2], q[r + 2]).multiplyScalar(.5).x += out * 1.3 }
       const kick = m.hitKick > .5 && wasKick <= .5; wasKick = m.hitKick; wave += dt * 5.5; if ((kick && wave > 13) || wave > 24) wave = 0
       u.uWave.value = wave; u.uWaveGlow.value = lit * ease(0, 1.5, wave) * (.55 + .6 * low); u.uFly.value = lit; birds.visible = mist.visible = lit > .01
       // somebody goes slowly round the great stone and draws the lines behind them
       way += dt * .019 * (1 + .4 * level); const at = ((way / (Math.PI * 2)) % 1 + 1) % 1 * 64, f = Math.floor(at); u.uManAt.value.set(STONES[0][0] + RING * Math.cos(way), mix(walk[f], walk[f + 1], at - f) - .01, STONES[0][1] + RING * Math.sin(way)); u.uStep.value = way * 62; u.uManSize.value = mix(.74, 1.0, rise); u.uFace.value = 1; u.uRake.value.x = way
-      const aspect = width / Math.max(1, height), turn = mix(.05 * Math.sin(age * .11), .09 * Math.sin(age * .08) + .30, rise)
+      const turn = mix(.05 * Math.sin(age * .11), .09 * Math.sin(age * .08) + .30, rise)
       const D = mix(7.4 - .4 * gather, 32.5 - 1.8 * late, rise), lift = mix(.17, .47, soft(0, .9, rise)); aim.set(mix(-.2, -.55, rise), mix(1.0, 3.2, rise), mix(-.9, -2.4, rise))
-      p.set(aim.x + Math.sin(turn) * Math.cos(lift) * D, aim.y + Math.sin(lift) * D, aim.z + Math.cos(turn) * Math.cos(lift) * D); eye.position.copy(p); eye.aspect = aspect; eye.fov = FOV; eye.lookAt(aim); eye.rotateZ(-.16 * rise)
-      eye.updateProjectionMatrix(); eye.projectionMatrix.elements[9] = -mix(.16, .34, rise); eye.projectionMatrixInverse.copy(eye.projectionMatrix).invert(); eye.updateMatrixWorld()
-      p.copy(eye.position); u.uEye.value.copy(p); dawn.set(.1, mix(2.6, 1.5, rise), -6).project(eye); u.uGlow.value.set(dawn.x * .5 + .5, dawn.y * .5 + .5); u.uTall.value = height; u.uAspect.value = aspect
+      p.set(aim.x + Math.sin(turn) * Math.cos(lift) * D, aim.y + Math.sin(lift) * D, aim.z + Math.cos(turn) * Math.cos(lift) * D); eye.position.copy(p); eye.lookAt(aim); eye.rotateZ(-.16 * rise)
+      shift = -mix(.16, .34, rise); lens(); eye.updateMatrixWorld()
+      p.copy(eye.position); u.uEye.value.copy(p); dawn.set(.1, mix(2.6, 1.5, rise), -6).project(eye); u.uGlow.value.set(dawn.x * .5 + .5, dawn.y * .5 + .5);
     },
-    resize(w, h) { width = w; height = h; eye.aspect = w / Math.max(1, h); eye.updateProjectionMatrix() },
+    resize(w, h) { width = w; height = h; lens() },
     dispose() { for (const o of new Set(owned)) o.dispose(); quad.dispose() }}
 }
