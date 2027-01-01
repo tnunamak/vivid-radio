@@ -1,6 +1,7 @@
 // Small companions that hang in the water: little jellies, comb jellies with running rainbow light, and sea butterflies.
 // They live in the world, so the lead drifts through them. One left behind is met again ahead, inside the haze, in every direction.
 import {shell} from "./life-fish.js"
+import {carrier} from "./life-reef.js"
 import {forms, look} from "./life-sight.js"
 
 const TAU = Math.PI * 2
@@ -72,26 +73,47 @@ export function createDrifters(ctx) {
     const cx = between(-8, 8)
     for (let i = 0; i < n; i++) { const flock = kind === 2 ? Math.floor(i / 9) : i, r = kind === 2 ? 2.4 : 0
       const seat = kind === 2 && i % 9 ? all[flock * 9] : {x: between(-HALF, HALF), y: between(-HALF, HALF), z: between(-HALF, HALF)}
-      all.push({x: seat.x + between(-r, r), y: seat.y + between(-r, r) * .6, z: seat.z + between(-r, r), size: between(small, big), at: kind === 2 ? Math.min(.95, .08 + flock / Math.ceil(n / 9)) : Math.max(0, i / n - .07) * (kind ? .95 : 1), here: null, phase: random() * 9, rate: kind === 2 ? between(.85, 1.2) : between(.3, .5), a: random() * TAU, b: random() * TAU, seed: random(), ux: 0, uz: 0, haste: 0, off: null}) }
+      all.push({x: seat.x + between(-r, r), y: seat.y + between(-r, r) * .6, z: seat.z + between(-r, r), size: between(small, big), at: kind === 2 ? Math.min(.95, .08 + flock / Math.ceil(n / 9)) : Math.max(0, i / n - .07) * (kind ? .95 : 1), here: null, phase: random() * 9, rate: kind === 2 ? between(.85, 1.2) : between(.3, .5), a: random() * TAU, b: random() * TAU, seed: random(), ux: 0, uz: 0, haste: 0, off: null, goes: false, hits: 0, late: -1, quick: 1, hop: 0, lift: 0, vx: 0, vy: 0, vz: 0, gox: 0, goy: 0, goz: 0, in: 0, seat: null, grown: 1}) }
     const drawn = forms([build(fine), build(false, fine)], new THREE.ShaderMaterial({defines: {KIND: kind}, uniforms: {...water.uniforms, uFar: {value: 21}}, vertexShader: water.glsl + VERT, fragmentShader: water.glsl + FRAG, transparent: true, side: THREE.DoubleSide}), n, [70]); object.add(drawn.object)
     return {kind, all, drawn}
   })
-  let eye = null
+  // The snare: a butterfly holds its wings up for it and claps them down with it, and the clap lifts it a little.
+  let eye = null, hits = 0, hitAt = -99, weight = 0, calm = 1; const carry = carrier(THREE), R = new THREE.Vector3(), U = new THREE.Vector3(), p = new THREE.Vector3(), axis = new THREE.Vector3(), go = new THREE.Vector3()
+  const flap = (f, dt, advance) => {
+    const x = f.phase + .67, u = x - Math.floor(x) // 0 wings up, half: down
+    if (f.hits !== hits) { f.hits = hits; f.late = .07 * f.seed } if (f.late >= 0 && (f.late -= dt) < 0 && (u > .8 || u < .14)) f.goes = true; if (f.goes && u > .45 && u < .7) f.goes = false
+    const pace = f.goes ? 4.5 : u > .7 ? Math.max(.1, 2 * (1 - (u - .7) / .22)) : u < .14 ? .1 : 2
+    f.quick += (calm + weight * (pace - calm) - f.quick) * Math.min(1, dt * (f.goes ? 22 : 15)); f.phase += advance * f.quick
+    f.lift += ((f.goes ? .9 * weight : -.9 * f.hop) - f.lift) * Math.min(1, dt * 9); f.hop += f.lift * dt }
+  // THE CROWN, only at the greatest moment of a song, which is known from its start: seven seconds before, the butterflies come together in a ring round the
+  // jellyfish and wait there; on the moment the ring springs open, turns, and frames the place the song falls into. They look larger in it. After nine seconds more each goes its own way.
+  // Its seats belong to the lens, so the ring goes with the picture.
+  const crown = (f, i, k, C, len, tan, aspect, dt) => {
+    const on = k > -7 && k < 9 && f.here > .5 ? 1 : 0, h = Math.min(1, dt * 6), open = k < 0 ? 0 : 1 - Math.exp(-k * 3.2); f.in += (on - f.in) * dt * (on ? 1.5 : .8)
+    if (on) { const far = Math.min(len + 3.6, 11), a = i * 2.39996 + .12 * k + 1.5 * open * (1 + .35 * k), r = (.5 + .27 * open) * (.95 + .1 * f.seed) * far * tan; p.copy(C).addScaledVector(axis, -far).addScaledVector(R, Math.cos(a) * r * Math.min(1, aspect * 1.05)).addScaledVector(U, Math.sin(a) * r)
+      const s = f.seat; if (s) go.copy(p).sub(s).divideScalar(Math.max(dt, 1e-3)).clampLength(0, 26).multiplyScalar(f.in); else { f.seat = new THREE.Vector3(); go.set(0, 0, 0) } f.seat.copy(p)
+      p.x -= f.x; p.y -= f.y; p.z -= f.z; const d = p.length(); p.multiplyScalar(f.in * Math.min(4, d * (k < 0 ? 1.4 : 3)) / Math.max(d, 1e-3)) } else { f.seat = null; go.set(0, 0, 0); p.set(0, 0, 0) }
+    f.vx += (p.x - f.vx) * h; f.vy += (p.y - f.vy) * h; f.vz += (p.z - f.vz) * h; f.gox += (go.x - f.gox) * 2 * h; f.goy += (go.y - f.goy) * 2 * h; f.goz += (go.z - f.goz) * 2 * h; f.x += (f.vx + f.gox) * dt; f.y += (f.vy + f.goy) * dt; f.z += (f.vz + f.goz) * dt }
   return {
-    object, rest: false, get about() { return sets.reduce((s, x) => s + x.all.filter(f => f.here > .05).length, 0) }, dry: false, // dry: only the winged ones, the jellies wait
-    step({t, dt, lead, camera, life}) {
+    object, rest: false, all: sets[0].all, get about() { return sets.reduce((s, x) => s + x.all.filter(f => f.here > .05).length, 0) }, dry: false, // dry: only the winged ones, the jellies wait
+    step({t, dt, lead, camera, life, music: m}) {
       const L = lead.position, C = camera.position, ax = C.x - L.x, ay = C.y - L.y, az = C.z - L.z, len = Math.hypot(ax, ay, az) || 1, cut = eye && Math.hypot(C.x - eye.x, C.y - eye.y, C.z - eye.z) > 4; (eye ??= C.clone()).copy(C)
-      for (const {kind, all} of sets) for (const f of all) {
-        const there = this.rest ? false : life >= f.at - (f.here > .5 ? .08 : 0); if (f.here === null) { f.here = there ? 1 : 0; f.x += L.x; f.y += L.y; f.z += L.z }
+      const move = carry(L, camera); if (move) for (const {all} of sets) for (const f of all) if (f.here !== null) { p.set(f.x, f.y, f.z).applyMatrix4(move); f.x = p.x; f.y = p.y; f.z = p.z; f.off = f.seat = null }
+      if (m?.hitSnare > .4 && t - hitAt >= .2) { hitAt = t; hits++ } weight = ctx.reduced ? 0 : 1 - Math.min(1, Math.max(0, (t - hitAt - 2) / 1.5)); calm = .6 + .4 * Math.min(1, 2 * (m?.level ?? 1)) || 1
+      let k = -99; if (!ctx.reduced) for (const c of water.cues ?? []) if (c.size > .999) k = t - c.t // the greatest moment of this song: so long until then, or since
+      axis.set(ax, ay, az).divideScalar(len); R.set(1, 0, 0).applyQuaternion(camera.quaternion); U.set(0, 1, 0).applyQuaternion(camera.quaternion); const tan = Math.tan(camera.fov * Math.PI / 360)
+      for (const {kind, all} of sets) for (const [i, f] of all.entries()) {
+        const there = this.rest && !(k > -7 && k < 9) ? false : life >= f.at - (f.here > .5 ? .08 : 0); if (f.here === null) { f.here = there ? 1 : 0; f.x += L.x; f.y += L.y; f.z += L.z }
         else f.here = Math.min(1, Math.max(0, f.here + (there ? dt * .13 : -dt * (this.rest ? .16 + .2 * f.seed : this.dry ? .22 : .1))))
         const qx = f.x - L.x, qy = f.y - L.y, qz = f.z - L.z, d = Math.hypot(qx, qy, qz), startle = Math.max(0, 1 - d / 4.5); if (startle > 0) { const go = startle * dt * (kind === 2 ? 1.6 : .8) / Math.max(d, .3); f.x += qx * go; f.y += qy * go; f.z += qz * go } // a small jelly squeezes and is off
-        f.phase += dt * f.rate * (1 + 2.2 * startle + .3 * f.haste) * (kind === 2 ? 1 + .3 * Math.sin(t * .4 + f.a) : 1)
+        const advance = dt * f.rate * (1 + 2.2 * startle + .3 * f.haste + f.in) * (kind === 2 ? 1 + .3 * Math.sin(t * .4 + f.a) : 1); if (kind === 2) { flap(f, dt, advance); crown(f, i, k, C, len, tan, camera.aspect, dt) } else f.phase += advance
         const b = f.phase % 1, kick = kind === 0 ? (b < .3 ? .3 : .06) : kind === 2 ? .12 + .1 * Math.sin(f.phase * TAU) : .07
         f.ux = Math.sin(t * .13 + f.a) * .55; f.uz = Math.cos(t * .11 + f.b) * .55
         f.x += f.ux * kick * dt * 1.4; f.z += (f.uz * kick - (kind === 2 ? .12 : 0)) * dt * 1.4
-        for (const k of ["x", "y", "z"]) { if (f[k] > L[k] + HALF) { f[k] -= 2 * HALF; f.off = null } else if (f[k] < L[k] - HALF) { f[k] += 2 * HALF; f.off = null } }
+        if (!f.seat && (!f.off || Math.hypot(f.px - C.x, f.py - C.y, f.pz - C.z) > 21)) for (const k of ["x", "y", "z"]) { if (f[k] > L[k] + HALF) { f[k] -= 2 * HALF; f.off = null; f.grown = 0 } else if (f[k] < L[k] - HALF) { f[k] += 2 * HALF; f.off = null; f.grown = 0 } } // only one that is out of sight is met again on the other side, and grows there
+        f.grown = Math.min(1, f.grown + dt / 1.2)
         const g = 1 - f.here; if (g >= 1) { f.off = null; continue }
-        let x = f.x, y = f.y + Math.sin(t * .23 + f.b) * .4 + (kind === 0 ? Math.sin(f.phase * TAU - 1) * .03 : 0), z = f.z; const out = 1 + g * g * 22 / Math.max(3, Math.hypot(x - L.x, y - L.y, z - L.z)); x = L.x + (x - L.x) * out; y = L.y + (y - L.y) * out; z = L.z + (z - L.z) * out
+        let x = f.x, y = f.y + Math.sin(t * .23 + f.b) * .4 + f.hop * f.size * 2 + (kind === 0 ? Math.sin(f.phase * TAU - 1) * .03 : 0), z = f.z; const out = 1 + g * g * 22 / Math.max(3, Math.hypot(x - L.x, y - L.y, z - L.z)); x = L.x + (x - L.x) * out; y = L.y + (y - L.y) * out; z = L.z + (z - L.z) * out
         clearOf(f, x, y, z, L, ax / len, ay / len, az / len, len, dt, cut); f.px = x + f.off.x; f.py = y + f.off.y; f.pz = z + f.off.z
       }
     },
@@ -99,7 +121,7 @@ export function createDrifters(ctx) {
       look(ctx, camera); const C = camera.position
       for (const {kind, all, drawn} of sets) { drawn.begin(); for (const f of all) {
         if (!f.off || Math.hypot(f.px - C.x, f.py - C.y, f.pz - C.z) > 21) continue
-        const lean = kind === 0 ? .75 : kind === 1 ? .9 : .5, ux = f.ux * lean + Math.sin(t * .31 + f.a) * .12, uz = f.uz * lean, m = Math.hypot(ux, 1, uz); drawn.put(f, f.px, f.py, f.pz, f.size, f.size, f.size * 2.3, ux / m, 1 / m, uz / m, f.a + t * (kind === 1 ? .15 : .05), f.phase, 0, 0, f.seed)
+        const lean = kind === 0 ? .75 : kind === 1 ? .9 : .5, ux = f.ux * lean + Math.sin(t * .31 + f.a) * .12, uz = f.uz * lean, m = Math.hypot(ux, 1, uz); drawn.put(f, f.px, f.py, f.pz, f.size * f.grown * (1 + .8 * f.in), f.size * f.grown * (1 + .8 * f.in), f.size * 2.3 * (1 + .8 * f.in), ux / m, 1 / m, uz / m, f.a + t * (kind === 1 ? .15 : .05), f.phase, 0, 0, f.seed)
       } drawn.end() }
     },
     dispose() { for (const s of sets) s.drawn.dispose() },

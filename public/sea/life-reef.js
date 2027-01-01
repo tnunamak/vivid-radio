@@ -19,6 +19,23 @@ export function steer(f, way, rate, dt, steep = .8) {
   const p = pitch + (Math.asin(Math.max(-steep, Math.min(steep, way.y / all))) - pitch) * Math.min(1, dt * rate), y = yaw + f.veer * dt, c = Math.cos(p); f.dir.set(Math.cos(y) * c, Math.sin(p), Math.sin(y) * c)
 }
 
+// The fall at a song's greatest moment sets the lead down somewhere else, and the lens one step later. Whoever is along is carried over as the lens saw them.
+// Gives the move (a matrix) in such a step, else null.
+export function carrier(THREE) {
+  const V = () => new THREE.Vector3(), M = () => new THREE.Matrix4(), one = new THREE.Vector3(1, 1, 1), L0 = V(), C0 = V(), Q0 = new THREE.Quaternion(), lag = V(), jump = V(), move = M(), eye = M(), now = M(); let begun = false
+  return (L, camera) => {
+    const fell = begun && L.distanceTo(L0) > 20, cut = begun && camera.position.distanceTo(C0) > 20; move.identity(); begun = true
+    if (fell) { jump.copy(L).sub(L0); lag.add(jump); move.makeTranslation(jump.x, jump.y, jump.z) }
+    if (cut) { eye.compose(C0.add(lag), Q0, one).invert(); move.premultiply(eye).premultiply(now.compose(camera.position, camera.quaternion, one)); lag.set(0, 0, 0) }
+    L0.copy(L); C0.copy(camera.position); Q0.copy(camera.quaternion); return fell || cut ? move : null
+  }
+}
+
+// THE DRUMS. Who has its wings up holds them there and beats them down with the next kick: no clock is guessed, for the drums of a song do not come evenly.
+// down: where the strong stroke ends, in radians. The petals have no such stroke: they start at the snare and open again.
+const down = {moth: 5.1, silk: 2.5, plume: 1.36, bone: 1.1}, HOLD = .12, LIFT = 3, BEAT = 5 // against its quiet pace: wings up and waiting, on the way up, and down with the kick
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x))
+
 export function createParties(ctx, glow, spare_ = {}) { // spare_: how many more of a kind others will ask to have drawn
   const {THREE, random, water, quality: q} = ctx, object = new THREE.Group(), fine = q.detail > .8, V3 = () => new THREE.Vector3()
   const between = (a, b) => a + (b - a) * random(), parties = [], kinds = []
@@ -28,7 +45,7 @@ export function createParties(ctx, glow, spare_ = {}) { // spare_: how many more
   for (let i = 0; i < kinds.length * 3; i++) {
     const kind = kinds[Math.floor(i / 3)], huge = i % 3 === 2 ? between(3.6, 5) * 1.3 / kind.long : 1, tone = (i * 5 + Math.floor(i / 3)) % 6, n = huge > 1 ? 1 : Math.round(between(kind.group[0] - .4, kind.group[1] + .4) * (.6 + .4 * q.amount)) || 1
     const p = {kind, on: false, huge, home: V3(), axis: V3(), away: V3(), world: null, awake: null, visit: 0, rest: 3 + random() * 9, guest: -1, stay: 0, scare: 0, hide: null, temper: temper[kind.name], spin: random() < .5 ? 1 : -1, way: random() * 6.28, style: ways[Math.floor(random() * 4)], slot: random(), fish: []}
-    for (let k = 0; k < n; k++) { const f = {k, pos: V3(), vel: V3(), dir: new THREE.Vector3(1, 0, 0), bank: 0, lean: 0, turn: 0, fold: 0, eye: 0, phase: random() * 60, seed: (tone + .1 + .8 * random()) / 6, size: kind.size * (huge > 1 ? huge : 1.45) * between(.8, 1.15), a: random() * 6.28, b: random() * 6.28, drive: .5}; f.long = f.size * kind.long; p.fish.push(f); kind.fish.push(f) }
+    for (let k = 0; k < n; k++) { const f = {k, pos: V3(), vel: V3(), dir: new THREE.Vector3(1, 0, 0), bank: 0, lean: 0, turn: 0, beats: 0, goes: false, quick: 1, surge: 0, start: 0, fold: 0, eye: 0, phase: random() * 60, seed: (tone + .1 + .8 * random()) / 6, size: kind.size * (huge > 1 ? huge : 1.45) * between(.8, 1.15), a: random() * 6.28, b: random() * 6.28, drive: .5}; f.long = f.size * kind.long; p.fish.push(f); kind.fish.push(f) }
     parties.push(p)
   }
   for (const kind of kinds) {
@@ -60,10 +77,23 @@ export function createParties(ctx, glow, spare_ = {}) { // spare_: how many more
     else { u = a + f.k * .8; h = (f.k - p.fish.length / 2) * f.long * .8; r = R * (.7 + .06 * f.k) }
     return out.copy(p.home).addScaledVector(e1, Math.cos(u) * r).addScaledVector(e2, Math.sin(u) * r).addScaledVector(p.axis, h)
   }
+  const carry = carrier(THREE); let beats = 0, beatAt = -99, weight = 0, snare = -99, calm = 1
+  const listen = (t, m) => {
+    if (m.beat && t - beatAt >= .22) { beatAt = t; beats++ } if (m.hitSnare > .4 && t - snare >= .2) snare = t
+    weight = ctx.reduced ? 0 : clamp(((water.loud ?? m.level ?? 0) - .15) / .3) * (1 - clamp((t - beatAt - 1.2) / 1.5)) || 0; calm = .65 + .35 * clamp((m.level ?? 1) * 2) || 1 }
+  const stroke = (f, p, t, dt, advance) => { // the small answer every kick or every second one, the great every fourth
+    const at = down[p.kind.name]; if (!at) { const hit = ctx.reduced ? 0 : Math.exp(-Math.max(0, t - snare - .05 * f.k) * 5) * (t >= snare + .05 * f.k); f.start += (hit - f.start) * Math.min(1, dt * 16); f.phase += advance * calm; return }
+    const cycle = p.kind.name === "bone" ? Math.PI : 6.283185, x = (f.phase - at) / cycle + .5, u = x - Math.floor(x) // 0 wings up, half: down
+    if (f.beats !== beats) { f.beats = beats; if (u > .8 || u < .12) f.goes = true } if (f.goes && u > .45 && u < .7) f.goes = false
+    const pace = f.goes ? (p.huge > 1 ? BEAT : Math.max(BEAT, 13 * dt / Math.max(advance, 1e-4))) : u > .75 ? Math.max(HOLD, LIFT * (1 - (u - .75) / .18)) : u < .12 ? HOLD : LIFT
+    f.quick += (calm + weight * (pace - calm) - f.quick) * Math.min(1, dt * (f.goes ? 20 : 14)); f.phase += advance * f.quick
+    f.surge += ((f.goes ? weight : 0) - f.surge) * Math.min(1, dt * (f.goes ? 11 : 4)) } // the stroke carries it on
   return {
     object, parties, kinds, more: [],
     step({t, dt, lead, camera, life, music: m, n}, view) {
-      const L = lead.position, C = camera.position; course.lerp(lead.velocity, dt * .5); if (n < 2) course.copy(lead.velocity); const pace = course.length(), heading = pace > .05
+      const L = lead.position, C = camera.position, move = carry(L, camera); listen(t, m)
+      if (move) for (const p of parties) if (p.awake !== null) { p.world = p.hide = null; p.home.applyMatrix4(move); for (const f of p.fish) { f.pos.applyMatrix4(move); f.vel.transformDirection(move).multiplyScalar(.3); f.dir.transformDirection(move); f.dir.y = clamp(f.dir.y, -.8, .8); f.dir.normalize(); f.veer = 0 } }
+      course.lerp(lead.velocity, dt * .5); if (n < 2) course.copy(lead.velocity); const pace = course.length(), heading = pace > .05
       if (heading) course.divideScalar(pace)
       for (const p of parties) {
         const first = p.awake === null, k = p.kind; let lost = false
@@ -107,7 +137,7 @@ export function createParties(ctx, glow, spare_ = {}) { // spare_: how many more
           if (al > 0 && al < len + 2) { side.addScaledVector(want, -al); d = side.length(); const tube = keep - .4; if (d < tube) to.addScaledVector(side, (tube - d) / Math.max(d, .1) * 1.6) }
           else if (al < 0 && al > -14 && !guest && !visiting) { side.addScaledVector(want, -al); d = side.length(); const room = 2 + f.long * .7; if (d < room) to.addScaledVector(side, (room - d) / Math.max(d, .1) * 1.2) } // nor stand right behind it: the lead keeps a clear outline
           f.vel.lerp(to, dt * (p.huge > 1 ? .7 : 1.7)); f.pos.addScaledVector(f.vel, dt)
-          const v = f.vel.length(), drive = Math.min(1.6, .3 + v / (k.speed * 1.6)); f.drive += (drive - f.drive) * dt * 2; f.phase += dt * (1 - .85 * f.fold) * k.rate / Math.sqrt(p.huge) * (.55 + .75 * f.drive)
+          const v = f.vel.length(), drive = Math.min(1.6, .3 + v / (k.speed * 1.6)); f.drive += (drive - f.drive) * dt * 2; stroke(f, p, t, dt, dt * (1 - .85 * f.fold) * k.rate / Math.sqrt(p.huge) * (.55 + .75 * f.drive)); f.pos.addScaledVector(f.dir, f.surge * Math.min(2.4, 1.3 * f.long) * dt)
           old.copy(f.dir); if (v > .03) { want.copy(f.vel).divideScalar(v); if (k.speed < .4 && !p.world) want.y *= .5; if (f.eye > .01) { e1.copy(L).sub(f.pos).normalize(); want.lerp(e1, f.eye) } steer(f, want, (p.huge > 1 ? .8 : 1.9) * Math.min(1, v / k.speed + .25), dt) }
           side.crossVectors(f.dir, up).normalize(); const yaw = old.sub(f.dir).dot(side) / -dt; f.turn += (Math.max(-1.1, Math.min(1.1, yaw * .85)) - f.turn) * dt * 3
           let roll = 0; if (p.world && !visiting) { want.set(f.pos.x - p.world.x, f.pos.y - p.world.y, f.pos.z - p.world.z); e1.crossVectors(side, f.dir); roll = Math.atan2(want.dot(side), want.dot(e1)) } // its down is the middle of its world
@@ -118,7 +148,7 @@ export function createParties(ctx, glow, spare_ = {}) { // spare_: how many more
     draw({camera}) {
       look(ctx, camera)
       for (const {name, fish, drawn, long} of kinds) {
-        drawn.begin(); for (const f of fish) if (!f.gone) drawn.put(f, f.pos.x, f.pos.y, f.pos.z, f.size, f.long, f.long * 1.3 + 1, f.dir.x, f.dir.y, f.dir.z, f.bank, f.phase, name === "petal" ? f.fold : f.drive, f.turn, f.seed)
+        drawn.begin(); for (const f of fish) if (!f.gone) drawn.put(f, f.pos.x, f.pos.y, f.pos.z, f.size, f.long, f.long * 1.3 + 1, f.dir.x, f.dir.y, f.dir.z, f.bank, f.phase, name === "petal" ? Math.max(f.fold, .7 * f.start) : f.drive, f.turn, f.seed)
         for (const list of this.more) for (const f of list) if (f.kind === name && f.show > 0) { const l = f.size * long; drawn.put(f, f.pos.x, f.pos.y, f.pos.z, f.size * f.show, l * f.show, l * 1.3 + 1, f.dir.x, f.dir.y, f.dir.z, f.bank, f.stroke ?? f.phase, name === "petal" ? 0 : f.drive, f.turn, f.seed) } drawn.end() }
     },
     dispose() { for (const k of kinds) k.drawn.dispose() },
