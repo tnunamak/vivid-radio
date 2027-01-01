@@ -1,8 +1,8 @@
-// The carved animals of night-carousel.js: horse, stag, whale, heron and hare. Each is a few smooth sweeps
+// The carved animals of night-carousel.js: horse, stag and hare. Each is a few smooth sweeps
 // (a spine with a changing oval round it), so that body, neck and legs run into one another. Legs have four
 // joints, manes and tails are locks that wave. The same sweeps give the constellation: stars at the joints,
 // fine lines between them. Forward is +x, up is +y, the near side is +z. Everything is fixed geometry; only
-// a few numbers a step change (uA the joints, uPose the back and neck, uWave the phase of hair, wing, tail).
+// a few numbers a step change (uStep the joints, uBack the back and neck, uHair the phase of the hair).
 import {normals} from "./night-pieces.js"
 const mix = (a, b, k) => a + (b - a) * k, TAU = Math.PI * 2
 const step01 = (a, b, x) => { x = Math.max(0, Math.min(1, (x - a) / (b - a))); return x * x * (3 - 2 * x) }
@@ -15,19 +15,18 @@ const unit = a => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / 
 
 export const SKIN = `
 attribute float aBone; attribute vec4 aW; attribute vec2 aM;
-uniform vec4 uJ[8]; uniform vec4 uA[4]; uniform vec4 uPose; uniform vec4 uWave; uniform vec2 uNeck;
+attribute vec4 iAt, iTurn, iLook; // where and how large; yaw, pitch, roll, which of eight steps of the gallop; way up the spiral, glass, stars, its own number
+uniform vec4 uJ[8], uStep[32], uBack[8]; uniform vec2 uNeck,uHair; vec4 gA[4], gBack; float gHair;
 void turn(inout vec3 p, inout vec3 n, vec2 at, float a){ float c=cos(a),s=sin(a); mat2 m=mat2(c,s,-s,c); p.xy=at+m*(p.xy-at); n.xy=m*n.xy; }
 void skin(inout vec3 p, inout vec3 n){
+  int herd=int(iTurn.w+.5); for(int i=0;i<4;i++) gA[i]=uStep[herd*4+i]; gBack=uBack[herd]; gHair=uHair.x+iTurn.w*.7854;
   float root=clamp(p.x,-1.1,1.1);
-  if(aBone>.5&&aBone<4.5){ int i=int(aBone-.5); vec4 j=uJ[i*2],k=uJ[i*2+1],a=uA[i]; root=j.x;
+  if(aBone>.5&&aBone<4.5){ int i=int(aBone-.5); vec4 j=uJ[i*2],k=uJ[i*2+1],a=gA[i]; root=j.x;
     turn(p,n,k.zw,a.w*aW.w); turn(p,n,k.xy,a.z*aW.z); turn(p,n,j.zw,a.y*aW.y); turn(p,n,j.xy,a.x*aW.x); }
-  else if(aBone>4.5&&aBone<5.5){ float s=aW.x,w=uWave.x-s*4.2+aW.y; p.y+=sin(w)*s*s*aW.z*uWave.y; p.z+=cos(w*.8+aW.y)*s*s*aW.z*.6*uWave.y; p.y-=(1.-uWave.y)*s*s*aW.z*1.6; }
-  else if(aBone>5.5&&aBone<6.5){ // wing: two bones, furled near the body until it flies
-    float side=sign(p.z),d=max(abs(p.z)-.14,0.)*mix(.42,1.,uWave.w),a=uWave.z,b=uWave.z*.9-.45*cos(uWave.x)*uWave.w+mix(-1.2,0.,uWave.w),q=min(d,1.05),o=d-q;
-    float y=q*sin(a)+o*sin(a+b*.75),z=q*cos(a)+o*cos(a+b*.75); p.y+=y; p.z=side*(.14+z); p.x-=mix(.5,.0,uWave.w)*d; n=normalize(vec3(n.x,cos(a),-side*sin(a))); }
-  else if(aBone>6.5){ float w=uWave.x-aW.x*.9; float k=aW.y; p.y+=sin(w)*k; turn(p,n,vec2(p.x,p.y),0.); if(aW.z>0.) p.y+=sin(uWave.x*.8+.9)*aW.z*abs(p.z); }
-  turn(p,n,uNeck,uPose.z*aM.x);
-  p.y-=uPose.x*root*root; turn(p,n,vec2(0.),uPose.y);
+  else if(aBone>4.5&&aBone<5.5){ float s=aW.x,w=gHair-s*4.2+aW.y; p.y+=sin(w)*s*s*aW.z*uHair.y; p.z+=cos(w*.8+aW.y)*s*s*aW.z*.6*uHair.y; p.y-=(1.-uHair.y)*s*s*aW.z*1.6; }
+  turn(p,n,uNeck,gBack.z*aM.x);
+  p.y-=gBack.x*root*root; turn(p,n,vec2(0.),gBack.y+iTurn.y);
+  float c=cos(iTurn.z),q=sin(iTurn.z); p.yz=mat2(c,q,-q,c)*p.yz; n.yz=mat2(c,q,-q,c)*n.yz; c=cos(iTurn.x); q=sin(iTurn.x); p.xz=mat2(c,-q,q,c)*p.xz; n.xz=mat2(c,-q,q,c)*n.xz; p=iAt.xyz+p*iAt.w;
 }`
 
 function builder(THREE, detail) { // its done is a function*
@@ -52,13 +51,8 @@ function builder(THREE, detail) { // its done is a function*
     for (let i = 0; i < n; i++) for (let j = 0; j < ring; j++) { const a = first + i * ring + j, b = first + i * ring + (j + 1) % ring; body.idx.push(a, b, a + ring, b, b + ring, a + ring) }
     if (stars) { let before = from; stars.forEach((at, i) => { const c = curve(rows, Math.min(at, last - 1e-6)), s = skin(at / last, c), here = {p: c, s}; star(c, s, size * [1.5, .28, .75, .35, 1.1, .3][(i + Math.round(c[0] * 7 + 40)) % 6]); if (before) line(before.p, before.s, c, s); before = here }); return before }
   }
-  function sheet(rows, cols, at, skin) { // a thin skin: wing or fluke; at(u, v) gives the place
-    const first = body.pos.length / 3
-    for (let i = 0; i <= rows; i++) for (let j = 0; j <= cols; j++) { const p = at(i / rows, j / cols); put(p, skin(i / rows, p)) }
-    for (let i = 0; i < rows; i++) for (let j = 0; j < cols; j++) { const a = first + i * (cols + 1) + j, b = a + cols + 1; body.idx.push(a, b, a + 1, b, b + 1, a + 1) }
-  }
   const geometry = function* (o, extra) { const g = new THREE.BufferGeometry(), f = (n, a, k) => g.setAttribute(n, new THREE.Float32BufferAttribute(a, k)); f("position", o.pos, 3); f("aBone", o.bone, 1); f("aW", o.w, 4); f("aM", o.m, 2); g.setIndex(o.idx); if (extra) { f("normal", o.nor, 3); f("aK", o.k, 3) } else yield* normals(THREE, g); return g }
-  return {sweep, sheet, star, line, done: function* () { const g = yield* geometry(body); yield "animals"; return {body: g, sky: yield* geometry(sky, true)} }}
+  return {sweep, star, line, done: function* () { const g = yield* geometry(body); yield "animals"; return {body: g, sky: yield* geometry(sky, true)} }}
 }
 const still = (neck = 0, gold = 0) => ({bone: 0, w: [0, 0, 0, 0], m: [neck, gold]})
 // A leg: rows from the hip down, the four joints as row numbers. Weights rise softly across each joint.
@@ -116,32 +110,7 @@ function* hare(b) {
   yield "animals"; lock(b, [-.84, .14], [[.04, -.02], [-.07, .09], [-.15, .15], [-.20, .16]], .105, 0, .02, 0)
   return {J, neck: [.55, .14], gait: {fore: .92, hind: .95, fold: .62, flex: .15, neck: -.05, nod: .10}}
 }
-function* whale(b) {
-  const tail = x => .30 * step01(.7, -2.3, x) ** 1.4 + .03, skin = (s, c) => ({bone: 7, w: [c[0], tail(c[0]), 0, 0], m: [0, 0]})
-  const spine = [[1.98, .02, 0, .04, .05], [1.90, .02, 0, .17, .20], [1.66, .02, 0, .30, .33], [1.25, .00, 0, .42, .42], [.70, -.02, 0, .50, .48], [.10, .00, 0, .48, .46], [-.50, .04, 0, .38, .36], [-1.10, .09, 0, .25, .22], [-1.65, .13, 0, .145, .115], [-2.08, .16, 0, .085, .07], [-2.30, .17, 0, .03, .05]]
-  yield "animals"; b.sweep(spine, {ring: 20, skin, stars: [1, 3, 5, 7, 9.5]})
-  yield "animals"; b.sweep([[-.42, .38, 0, .12, .035], [-.60, .46, 0, .095, .028], [-.76, .53, 0, .012, .008]], {ring: 7, skin})
-  yield "animals"; for (const z of [1, -1]) {
-    yield "animals"; b.sweep([[.86, -.20, .36 * z, .07, .15], [.70, -.36, .66 * z, .060, .20], [.44, -.52, 1.04 * z, .048, .19], [.12, -.62, 1.42 * z, .034, .14], [-.20, -.66, 1.72 * z, .008, .02]], {ring: 9, ref: [1, 0, 0], skin: (s, c) => ({bone: 7, w: [c[0], .03, .20 * s, 0], m: [0, 0]}), stars: [2, 3.9], from: {p: [.9, 0, 0], s: skin(0, [.9])}, size: .8})
-    yield "animals"; b.sweep([[-2.12, .165, .02 * z, .045, .14], [-2.20, .175, .28 * z, .040, .22], [-2.38, .19, .58 * z, .030, .20], [-2.62, .21, .86 * z, .018, .11], [-2.84, .22, 1.02 * z, .004, .01]], {ring: 9, ref: [1, 0, 0], skin: (s, c) => ({bone: 7, w: [c[0], tail(c[0]), .10, 0], m: [0, 0]}), stars: [3.8], from: {p: [-2.15, .165, 0], s: skin(0, [-2.15])}, size: .9})
-  }
-  return {J: new Array(32).fill(0), neck: [0, 0], swims: true, gait: {fore: 0, hind: 0, fold: 0, flex: 0, neck: 0, nod: 0}}
-}
-function* heron(b) {
-  const neck = x => step01(.45, .7, x), skin = (s, c) => still(neck(c[0])), spine = [[-1.10, .06, 0, .02, .05], [-.92, .05, 0, .05, .12], [-.62, .02, 0, .15, .16], [-.22, .00, 0, .225, .20], [.18, .02, 0, .215, .185], [.48, .07, 0, .145, .125], [.70, .09, 0, .088, .078], [.90, .05, 0, .066, .06], [1.06, .10, 0, .058, .054], [1.10, .28, 0, .054, .05], [1.02, .46, 0, .052, .05], [1.05, .62, 0, .056, .052], [1.20, .68, 0, .068, .058], [1.32, .66, 0, .046, .04], [1.58, .62, 0, .026, .022], [1.92, .565, 0, .004, .004]]
-  yield "animals"; b.sweep(spine, {ring: 10, skin, stars: [1.5, 3.4, 7.5, 9.5, 12, 14.9]})
-  yield "animals"; for (const v of [0, 1]) lock(b, [1.14, .73], [[.04, -.01], [-.12, .05 + .03 * v], [-.32, .05 + .07 * v], [-.56, .00 + .11 * v]], .026, v, .05, 1)
-  const hip = {p: [-.35, 0, 0], s: still()}
-  yield "animals"; for (const z of [1, -1]) {
-    yield "animals"; b.sheet(26, 8, (v, u) => { // wing: v from shoulder to tip, u from the front edge to the feathers behind
-      const d = v * 2.55, front = .44 + .20 * Math.sin(Math.min(1, v * 1.9) * Math.PI) * (1 - v * .4) - .62 * Math.max(0, v - .42) ** 1.5 * 1.9, finger = v > .62 ? .5 + .5 * Math.cos((v - .62) / .38 * 5 * TAU) : .5 + .5 * Math.cos(v * 9 * TAU), chord = (1.02 - .18 * v) * Math.sqrt(Math.max(0, 1 - v ** 5)) * (1 - (v > .62 ? .34 : .07) * finger * 1)
-      return [front - chord * u, .13 - .03 * u + .09 * Math.sin(Math.PI * u) * (1 - v), z * (.14 + d)] }, () => ({bone: 6, w: [0, 0, 0, 0], m: [0, 0]}))
-    const at = (x, d) => ({p: [x, .13, z * (.14 + d)], s: {bone: 6, w: [0, 0, 0, 0], m: [0, 0]}}), a = at(.5, 1.05), t = at(-.1, 2.45), root = {p: [.3, .05, 0], s: still()}; b.star(a.p, a.s, .9); b.star(t.p, t.s, 1.0); b.line(root.p, root.s, a.p, a.s); b.line(a.p, a.s, t.p, t.s)
-    yield "animals"; b.sweep([[-.40, -.06, .06 * z, .075, .06], [-.72, -.10, .07 * z, .034, .03], [-1.14, -.12, .07 * z, .024, .022], [-1.56, -.15, .06 * z, .020, .018], [-1.82, -.18, .06 * z, .028, .03], [-2.02, -.20, .06 * z, .004, .004]], {ring: 6, skin: s => ({bone: 5, w: [s, 0, .07, 0], m: [0, 0]}), stars: z > 0 ? [2, 4.5] : undefined, from: hip, size: .7})
-  }
-  return {J: new Array(32).fill(0), neck: [.5, .08], flies: true, gait: {fore: 0, hind: 0, fold: 0, flex: 0, neck: .05, nod: .05}}
-}
-export function* makeKinds(THREE, detail) { const out = []; for (const make of [horse, stag, whale, heron, hare]) { const b = builder(THREE, detail), kind = yield* make(b); yield "animals"; out.push({...kind, ...yield* b.done()}) } return out }
+export function* makeKinds(THREE, detail) { const out = []; for (const make of [horse, stag, hare]) { const b = builder(THREE, detail), kind = yield* make(b); yield "animals"; out.push({...kind, ...yield* b.done()}) } return out }
 
 // One beat of the gallop, phase p in turns: 1/4 is the reach (fore legs ahead, hind legs behind), 3/4 the gather
 // (all four drawn under the body); a leg folds while it comes forward. go is how much of it there is, 0 to 1.

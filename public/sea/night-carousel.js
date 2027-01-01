@@ -1,13 +1,13 @@
 // An old carousel stands alone with its bulbs alight on a misty meadow at night, and turns. On the release its
 // striped roof opens like a flower and the carved animals leave their poles, gallop up round its axis in a rising
-// circle until they are as large as clouds, and stay in the sky as constellations over the empty carousel.
+// whirl, glass and gold, lit from below, growing as they come over us; at its top they become constellations that gallop on.
 // One light, the carousel's own amber, which the mist soon swallows; everything else is deep blue night.
 import {share} from "./night-join.js"
 import {Numbers} from "./night-pieces.js"
 import {SKIN, makeKinds, gallop} from "./night-carousel-animals.js"
 import {buildCarousel} from "./night-carousel-build.js"
-export const about = {name: "carousel", says: "a carousel in the mist opens like a flower, and its carved animals gallop up into the sky"}
-const sat = x => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0)), mix = (a, b, k) => a + (b - a) * k, smooth = x => { x = sat(x); return x * x * (3 - 2 * x) }, TAU = Math.PI * 2
+export const about = {name: "carousel", says: "a carousel in the mist opens like a flower, and its carved animals gallop up into the night in a whirl as high as the sky"}
+const sat = x => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0)), mix = (a, b, k) => a + (b - a) * k, smooth = x => { x = sat(x); return x * x * (3 - 2 * x) }, TAU = Math.PI * 2, soft = x => { x = sat(x); return x * x * x * (x * (x * 6 - 15) + 10) }
 const NOISE = `float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+vec2(1.,1.)),f.x),f.y);}
 `
@@ -18,12 +18,13 @@ vec3 air(vec3 d){ float h=max(d.y,0.),c=1.-dot(d,uCar);
   return a+vec3(.34,.155,.052)*uGlow*exp(-c*230.)+vec3(.060,.030,.052)*uGlow*exp(-c*34.); }
 vec3 mist(vec3 c,float far,vec3 d){ return mix(air(d),c,exp(-far*.0085)); }
 `
-const ORDER = [0, 1, 2, 0, 3, 4], SIZE = [3.25, 3.1, 3.5, 3.2, 3.6], LIFT = [1.6, -3.4, 3.4, -4.0, 2.6, -3.8]
-const FAR = 112, NEAR = 47, AWAY = 64
+const FAR = 112, NEAR = 47, AWAY = 104
+// The whirl: p is the way up it, 0 at the roof of the carousel and 1 over our heads. HERO is the place of the large horse in front.
+const TURNS = 2.5, HERO = .80, LOW = .035, TOP = 1.16, tallAt = p => 8.5 + 34 * Math.pow(p, 1.5), wideAt = (p, fit) => (4.5 + 31 * Math.pow(p, .92)) * fit, turnAt = p => Math.PI / 2 - .16 + TAU * TURNS * (p - HERO), sizeAt = p => .95 + 5.0 * Math.pow(p / HERO, 1.25)
 
 export function* create({THREE, quality, random, seed, width, height}) {
   const detail = Math.max(.35, Math.min(1, quality?.detail ?? .7)), scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(52, width / Math.max(1, height), .1, 900), own = []
-  const u = {uT: {value: 0}, uSpin: {value: 0}, uBulb: {value: .7}, uOpen: {value: 0}, uShaft: {value: 0}, uRest: {value: 0}, uGlow: {value: .5}, uSeed: {value: seed % 89 * .37}, uLook: {value: 0}, uSpots: {value: .5}, uCar: {value: new THREE.Vector3(0, 0, -1)}}
+  const u = {uT: {value: 0}, uSpin: {value: 0}, uBulb: {value: .7}, uOpen: {value: 0}, uShaft: {value: 0}, uRest: {value: 0}, uGlow: {value: .5}, uSeed: {value: seed % 89 * .37}, uLook: {value: 0}, uSpots: {value: .5}, uFit: {value: 1}, uRun: {value: 0}, uCar: {value: new THREE.Vector3(0, 0, -1)}}
   const material = (vertexShader, fragmentShader, more) => { const m = new THREE.ShaderMaterial({uniforms: u, vertexShader, fragmentShader, toneMapped: false, ...more}); own.push(m); return m }
   const add = (g, m, order = 0) => { const x = new THREE.Mesh(g, m); x.frustumCulled = false; x.renderOrder = order; own.push(g); scene.add(x); return x }
 
@@ -64,57 +65,67 @@ export function* create({THREE, quality, random, seed, width, height}) {
   add(new THREE.PlaneGeometry(120, 7).translate(0, 2.4, 0), material("varying vec3 vP; void main(){ vP=position; gl_Position=projectionMatrix*viewMatrix*vec4(position.x,position.y,10.5,1.); }", `${NOISE} varying vec3 vP; uniform float uT,uBulb,uSeed;
     void main(){ float n=noise(vec2(vP.x*.10+uT*.05+uSeed,vP.y*.35))*.6+noise(vec2(vP.x*.27-uT*.06,vP.y*.8+4.))*.4,y=vP.y+1.1; float a=smoothstep(.25,.85,n)*smoothstep(0.,1.6,y)*exp(-y*.62)*(1.-smoothstep(30.,58.,abs(vP.x))); vec3 c=vec3(.030,.050,.115)+vec3(.50,.215,.066)*uBulb*exp(-vP.x*vP.x*.014); gl_FragColor=vec4(c*a*.55,1.); }`, {transparent: true, depthWrite: false, blending: THREE.AdditiveBlending}), 3)
 
-  yield "mist"; const kinds = yield* makeKinds(THREE, detail); for (const k of kinds) own.push(k.body, k.sky)
-  const animals = ORDER.map((kind, i) => {
-    const k = kinds[kind], J = []; for (let j = 0; j < 8; j++) J.push(new THREE.Vector4(k.J[j * 4], k.J[j * 4 + 1], k.J[j * 4 + 2], k.J[j * 4 + 3]))
-    const o = {uBulb: u.uBulb, uSpin: u.uSpin, uGlow: u.uGlow, uCar: u.uCar, uT: u.uT, uJ: {value: J}, uA: {value: Array.from({length: 4}, () => new THREE.Vector4())}, uPose: {value: new THREE.Vector4()}, uWave: {value: new THREE.Vector4()}, uNeck: {value: new THREE.Vector2(...k.neck)}, uNight: {value: 0}, uKind: {value: kind}, uSize: {value: 1}}
-    const body = new THREE.ShaderMaterial({uniforms: o, side: THREE.DoubleSide, toneMapped: false, vertexShader: `${SKIN} varying vec3 vN,vW,vL; varying float vG; void main(){ vL=position; vG=aM.y; vec3 p=position,n=normal; skin(p,n); vec4 w=modelMatrix*vec4(p,1.); vW=w.xyz; vN=mat3(modelMatrix)*n; gl_Position=projectionMatrix*viewMatrix*w; }`,
-      fragmentShader: `${AIR} uniform float uNight,uKind; varying vec3 vN,vW,vL; varying float vG;
+  // The path of mist that they run on, from the roof up into the night
+  { const p = [], id = [], n = 260; for (let i = 0; i <= n; i++) { p.push(i / n, -1, 0, i / n, 1, 0); if (i < n) id.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2) }
+    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(p, 3)); g.setIndex(id)
+    add(g, material(`varying vec2 vP; uniform float uFit; void main(){ float p=position.x*${TOP.toFixed(2)},a=1.5708-.16+${(TAU * TURNS).toFixed(4)}*(p-${HERO}),r=(4.5+31.*pow(max(p,0.),.92))*uFit,s=.95+5.*pow(max(p/${HERO},0.),1.25); vP=vec2(p,position.y); r+=position.y*s*.75; gl_Position=projectionMatrix*viewMatrix*vec4(cos(a)*r,8.5+34.*pow(max(p,0.),1.5)-s*(1.25-.25*position.y),sin(a)*r,1.); }`, `${NOISE} varying vec2 vP; uniform float uT,uRun,uBulb;
+    void main(){ float e=1.-vP.y*vP.y,q=noise(vec2(vP.x*34.-uT*.5,vP.y*1.6))*.6+noise(vec2(vP.x*90.-uT*.9,vP.y*3.))*.4; float a=e*e*smoothstep(.25,.85,q)*(1.-smoothstep(uRun-.10,uRun,vP.x))*smoothstep(0.,.05,vP.x)*(1.-smoothstep(.9,1.14,vP.x)); gl_FragColor=vec4(mix(vec3(.62,.27,.075),vec3(.045,.075,.19),smoothstep(.05,.75,vP.x))*a*uBulb,1.); }`, {transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending}), 2) }
+
+  yield "mist"; const kinds = yield* makeKinds(THREE, detail * .7); for (const k of kinds) own.push(k.body, k.sky)
+  // who runs: the large ones far up, close to each other; the small ones near the roof. The first six stand on the carousel until then.
+  const herd = []; { let p = HERO; while (p < TOP - .07) { herd.unshift({p}); p += sizeAt(p) * 3.5 / (TAU * TURNS * wideAt(p, 1)) } p = HERO; for (;;) { p -= sizeAt(p) * 3.5 / (TAU * TURNS * wideAt(p, 1)); if (p < LOW + .03) break; herd.push({p}) } }
+  const KIND = [0, 0, 1, 0, 2, 0, 1, 0, 0, 2, 0, 1, 0, 0]; herd.forEach((h, i) => { h.kind = KIND[i % KIND.length]; h.herd = i * 3 % 8; h.own = random(); h.slot = i < 6 ? i / 6 * TAU : -1; h.leave = .10 + .95 * i / herd.length; h.side = (random() - .5) * .10; h.extra = null; h.at = 0 })
+  const steps = Array.from({length: 32}, () => new THREE.Vector4()), backs = Array.from({length: 8}, () => new THREE.Vector4()), hair = new THREE.Vector2(0, .45), four = Array.from({length: 8}, (_, i) => steps.slice(i * 4, i * 4 + 4))
+  const troops = kinds.map((k, kind) => {
+    const who = herd.filter(h => h.kind === kind), J = []; for (let j = 0; j < 8; j++) J.push(new THREE.Vector4(k.J[j * 4], k.J[j * 4 + 1], k.J[j * 4 + 2], k.J[j * 4 + 3]))
+    const o = {uBulb: u.uBulb, uSpin: u.uSpin, uGlow: u.uGlow, uCar: u.uCar, uJ: {value: J}, uStep: {value: steps}, uBack: {value: backs}, uHair: {value: hair}, uNeck: {value: new THREE.Vector2(...k.neck)}, uKind: {value: kind}}
+    const rows = ["iAt", "iTurn", "iLook"].map(name => { const a = new THREE.InstancedBufferAttribute(new Float32Array(who.length * 4), 4).setUsage(THREE.DynamicDrawUsage); return [name, a] })
+    const many = g => { const q = new THREE.InstancedBufferGeometry(); q.index = g.index; for (const n in g.attributes) q.setAttribute(n, g.attributes[n]); for (const [n, a] of rows) q.setAttribute(n, a); q.instanceCount = who.length; own.push(q); return q }
+    const body = new THREE.ShaderMaterial({uniforms: o, side: THREE.DoubleSide, toneMapped: false, vertexShader: `${SKIN} varying vec3 vN,vW,vL; varying float vG; varying vec4 vI; void main(){ vL=position; vG=aM.y; vI=iLook; vec3 p=position,n=normal; skin(p,n); vW=p; vN=n; gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }`,
+      fragmentShader: `${AIR} uniform float uKind; varying vec3 vN,vW,vL; varying float vG; varying vec4 vI;
       float band(float x,float w){ return 1.-smoothstep(w*.6,w,abs(x)); }
       void main(){ vec3 away=vW-cameraPosition; float far=length(away); vec3 d=away/far,V=-d,N=normalize(vN); if(dot(N,V)<0.) N=-N;
         float gold=vG; if(uKind<.5){ gold=max(gold,max(band(vL.x-.24,.035),band(length(vL.xy-vec2(.66,.14))-.40,.030)*step(.3,vL.x))*step(-.45,vL.y)*(1.-step(.5,vL.x-.5))); gold=max(gold,band(vL.y-1.02+(vL.x-1.5)*.55,.022)*step(1.3,vL.x)); }
-        vec3 L=vec3(0.,5.2,0.)-vW; float r=length(L); L/=r; float near=14./(r*r+14.),reach=mix(near*2.2,.62/(1.+r*.022),smoothstep(7.,16.,r));
-        vec3 warm=vec3(1.9,.86,.30)*uBulb*reach; float face=dot(N,L),edge=pow(abs(1.-abs(dot(N,V))),2.6);
-        vec3 wood=mix(vec3(.050,.022,.016),vec3(.40,.215,.070),gold),c=wood*(vec3(.06,.10,.22)*(.5+.5*N.y)+warm*max(0.,face*.75+.25));
-        c+=warm*edge*smoothstep(-.05,.75,face)*mix(1.5,1.1,gold); c+=warm*gold*.35*pow(max(0.,dot(reflect(d,N),L)),9.);
-        vec3 night=air(d),glass=night*.34+vec3(.010,.020,.052)*(.35+1.5*edge)+warm*edge*smoothstep(0.,.8,face)*.80+gold*warm*.030; c=mix(c,glass,uNight);
-        gl_FragColor=vec4(mix(night,c,exp(-max(0.,far-20.)*.0078)),1.); }`})
-    const lines = new THREE.ShaderMaterial({uniforms: o, toneMapped: false, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexShader: `${SKIN} attribute vec3 aK; uniform float uSize; varying float vF; varying vec3 vC; void main(){ vec3 p=position,n=normal; skin(p,n); vec4 w=modelMatrix*vec4(p,1.); float far=length(w.xyz-cameraPosition); if(aK.x<.01) w.xyz+=normalize(mat3(modelMatrix)*n)*far*.00085; w.xyz+=normalize(cameraPosition-w.xyz)*.55*uSize; vec4 v=viewMatrix*w; v.xy+=aK.yz*mix(.45,min(far,48.)*.0135,.85)*mix(1.,far/60.,.35)*sqrt(aK.x); vC=vec3(aK.yz,aK.x); vF=1.-.62*smoothstep(46.,82.,far); gl_Position=projectionMatrix*v; }`,
-      fragmentShader: `uniform float uNight; varying float vF; varying vec3 vC; void main(){ vec3 c; if(vC.z<.01) c=vec3(.060,.090,.175); else { float r=dot(vC.xy,vC.xy); c=vec3(2.6,2.5,2.7)*(1.-smoothstep(.0,.045,r))+vec3(.22,.28,.52)*pow(max(0.,1.-r),4.); } gl_FragColor=vec4(c*uNight*vF,1.); }`})
-    const holder = new THREE.Group(); holder.rotation.order = "YXZ"; const a = new THREE.Mesh(k.body, body), b = new THREE.Mesh(k.sky, lines); a.frustumCulled = b.frustumCulled = false; b.renderOrder = 5; holder.add(a, b); scene.add(holder); own.push(body, lines)
-    return {o, k, kind, holder, lines: b, slot: i / 6 * TAU, leave: .20 + i * .40, turns: null, angle: 0, phase: i * .37, go: 0, wing: 0}
+        vec3 L=vec3(0.,5.2,0.)-vW; float r=length(L); L/=r; float face=dot(N,L),thin=1.-abs(dot(N,V)),edge=pow(max(thin,0.),2.6);
+        vec3 warm=vec3(1.9,.86,.30)*uBulb,lamp=warm*14./(r*r+14.)*2.2,wood=mix(vec3(.050,.022,.016),vec3(.40,.215,.070),gold),c=wood*(vec3(.06,.10,.22)*(.5+.5*N.y)+lamp*max(0.,face*.75+.25));
+        c+=lamp*edge*smoothstep(-.05,.75,face)*mix(1.5,1.1,gold);
+        // glass: the light of the carousel comes up through it, gold below and the blue of the night above
+        float up=vI.x,below=1.-smoothstep(-.85,.75,N.y+vL.y*.35); vec3 fire=warm*mix(.62,.30,smoothstep(0.,1.,up)),ice=vec3(.20,.34,.80);
+        vec3 glass=mix(ice*.10,fire*.42,below)+fire*edge*(.35+1.1*below)+ice*edge*(1.-below)*.75+gold*fire*(.35+.5*thin);
+        glass=mix(glass,ice*(.05+.75*edge)+gold*ice*.16,vI.z*.80); c=mix(c,glass,vI.y);
+        gl_FragColor=vec4(mix(air(d),c,exp(-max(0.,far-20.)*mix(.0078,.0030,vI.y))),1.); }`})
+    const lines = new THREE.ShaderMaterial({uniforms: o, toneMapped: false, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexShader: `${SKIN} attribute vec3 aK; varying float vF; varying vec3 vC; void main(){ vec3 p=position,n=normal; skin(p,n); float far=length(p-cameraPosition); if(aK.x<.01) p+=normalize(n)*far*.00085; p+=normalize(cameraPosition-p)*.4*iAt.w; vec4 v=viewMatrix*vec4(p,1.); v.xy+=aK.yz*iAt.w*.17*sqrt(max(aK.x,0.)); vC=vec3(aK.yz,aK.x); vF=iLook.z; gl_Position=projectionMatrix*v; }`,
+      fragmentShader: `varying float vF; varying vec3 vC; void main(){ vec3 c; if(vC.z<.01) c=vec3(.060,.090,.175); else { float r=dot(vC.xy,vC.xy); c=vec3(2.6,2.5,2.7)*(1.-smoothstep(.0,.045,r))+vec3(.22,.28,.52)*pow(max(0.,1.-r),4.); } gl_FragColor=vec4(c*vF,1.); }`})
+    own.push(body, lines); const a = add(many(k.body), body), b = add(many(k.sky), lines, 5)
+    return {who, rows, lines: b, J: k}
   })
 
-  const glows = []; scene.traverse(o => { if (o.material?.blending === THREE.AdditiveBlending) glows.push(o.material) }); yield "glows"; share(glows); yield "glows" // one shader for all that only glows, for most phones stop for every one
-  const EMPTY = {}; let now = 0, spin = 0, pace = .1, bulb = .6, low = 0, near = 0, since = -1, full = 0, rest = 0, lift = 0, wait = 0, gate = 0
-  const fit = () => Math.max(1, Math.min(2.4, eye.aspect / .462))
+  const glows = []; scene.traverse(o => { if (o.material?.blending === THREE.AdditiveBlending) glows.push(o.material) }); yield "glows"; share(glows, THREE.DoubleSide); yield "glows" // one shader for all that only glows, for most phones stop for every one
+  const EMPTY = {}; let now = 0, spin = 0, pace = .1, bulb = .6, low = 0, near = 0, since = -1, home = 0, last = false, flow = 0, beat = 0, go = .34, gate = 0
   const api = {scene, eye, step({dt, music}) {
-    dt = Math.min(.05, Math.max(0, Number.isFinite(dt) ? dt : 0)); now += dt; const m = music || EMPTY, after = sat(m.after), gather = sat(m.gather), build = sat(m.build), hush = sat(m.hush), ease = s => 1 - Math.exp(-dt * s)
-    if (since < 0 && (sat(m.release) > .15 || after > .5)) since = 0
-    if (since >= 0) since += dt * mix(.55, 1, sat(Math.max(after, sat(m.release)) * 1.5))
-    if (since > 20 && after < .03 && build > .02 && build < .25) { wait += dt; if (wait > 3) { since = -1; wait = 0; for (const a of animals) a.turns = null } } else wait = 0 // a new song: they are back on their poles
-    full += (after - full) * ease(.9); low += (sat(m.low) - low) * ease(1.6); rest += ((since > 9 ? Math.max(hush, sat(1 - after * 1.3)) : 0) - rest) * ease(.5); gate += (gather - gate) * ease(1.8)
-    near += ((since >= 0 ? 1 : Math.max(build, gather) * 1.04) - near) * ease(.55); near = Math.min(1, near); lift += ((since >= 0 ? 1 : 0) - lift) * ease(.55)
-    pace += ((since < 0 ? .16 + .22 * low - .15 * gate : .26 * (1 - .6 * rest)) - pace) * ease(.9); spin += pace * dt; carousel.group.rotation.y = -spin
-    bulb += ((since < 0 ? .62 + .34 * low - .44 * gate : .95 + .25 * full - .58 * rest) - bulb) * ease(1.5)
-    const open = smooth(since / 3.6), D = mix(mix(FAR, NEAR, smooth(near)), AWAY, smooth(lift)) + 6 * rest, sway = Math.sin(now * .09) * 1.6
-    u.uT.value = now; u.uSpin.value = spin; u.uBulb.value = bulb; u.uOpen.value = open; u.uShaft.value = smooth((since - .5) / 4.5) * (1 - .66 * rest); u.uRest.value = rest; u.uGlow.value = bulb * mix(.62, .95, lift); u.uLook.value = smooth((since - 1.2) / 2.2); u.uSpots.value = .55 + .35 * low + .3 * full
-    eye.position.set(sway, 2.0 + .25 * Math.sin(now * .13) + .5 * lift, D); const fov = mix(52, 60, smooth(lift)); if (Math.abs(fov - eye.fov) > .002) { eye.fov = fov; eye.updateProjectionMatrix() }
-    eye.lookAt(sway * .6, eye.position.y + mix(.2, 3.2, smooth(lift)), 0); sky.position.copy(eye.position); u.uCar.value.set(0, 5.5, 0).sub(eye.position).normalize()
+    dt = Math.min(.05, Math.max(0, Number.isFinite(dt) ? dt : 0)); now += dt; const m = music || EMPTY, gather = sat(m.gather), build = sat(m.build), ease = s => 1 - Math.exp(-dt * s), on = sat(m.release) > .05
+    if (on && !last && since < 0) { since = 0; home = 0; flow = 0; for (const h of herd) h.extra = null } last = on
+    if (since >= 0) { since += dt; if (since > 4) { const back = 1 - (x => x * x * (3 - 2 * x))(sat((sat(m.after) - .02) / .92)); home += Math.max(0, Math.min(back - home, dt / 7.5)); if (home > .995 && sat(m.after) < .01) { since = -1; near = .6 } } }
+    const stay = since < 0 ? 0 : 1 - soft(home), lift = since < 0 ? 0 : soft(since / 2.7) * stay, late = since < 0 ? 0 : smooth((since - 3) / 9) * stay
+    low += (sat(m.low) - low) * ease(1.6); gate += (gather - gate) * ease(1.8); if (since < 0 || home > .5) near += (Math.max(build, gather) * (since < 0 ? 1.04 : 0) - near) * ease(.55); near = Math.min(1, near)
+    pace += ((since < 0 ? .16 + .22 * low - .15 * gate : .26) - pace) * ease(.9); spin += pace * dt; carousel.group.rotation.y = -spin
+    bulb += ((since < 0 ? .62 + .34 * low - .44 * gate : mix(.62, 1.10, stay) + .2 * low) - bulb) * ease(1.5)
+    const open = (since < 0 ? 0 : smooth(since / 1.9)) * (1 - smooth(home * 1.1)), D = mix(mix(FAR, NEAR, smooth(near)), AWAY, lift), sway = Math.sin(now * .09) * 1.6, fit = Math.pow(Math.max(1, Math.min(2.4, eye.aspect / .462)), .75)
+    u.uT.value = now; u.uSpin.value = spin; u.uBulb.value = bulb; u.uOpen.value = open; u.uShaft.value = .62 * smooth((since - .3) / 3) * stay; u.uGlow.value = bulb * mix(.62, .80, lift); u.uLook.value = smooth((since - 1.2) / 2.2) * stay; u.uSpots.value = .55 + .35 * low; u.uFit.value = fit; u.uRun.value = since < 0 ? 0 : 1.3 * smooth(since / 2.8) * (1 - smooth(home * 1.6))
+    eye.position.set(sway, 2.0 + .25 * Math.sin(now * .13) - .6 * lift, D); const fov = mix(52, 62, lift); if (Math.abs(fov - eye.fov) > .002) { eye.fov = fov; eye.updateProjectionMatrix() }
+    eye.lookAt(sway * .6, eye.position.y + mix(.2, 2.0, lift), 0); sky.position.copy(eye.position); u.uCar.value.set(0, 5.5, 0).sub(eye.position).normalize()
 
-    const s = Math.max(0, since), circle = Math.PI / 2 + .30 * (s - 4.0) + .55 * (1 - Math.exp(-Math.max(0, s - 1) * .5)) - .427, Rx = 12.5 * fit(), Rz = 23
-    for (let i = 0; i < animals.length; i++) { const a = animals[i], o = a.o, pole = spin + a.slot, goal = circle - a.slot, k = smooth((s - a.leave) / 4.4), grow = k * sat(.55 + s * .05)
-      if (a.turns === null && since > a.leave) { let way = goal - pole; while (way < 1.4) way += TAU; while (way > 1.4 + TAU) way -= TAU; a.turns = way - (goal - pole) }
-      let angle = pole + (a.turns === null ? 0 : (goal + a.turns - pole) * k); angle += .05 * Math.sin(2 * angle) * k // a little quicker round the sides
-      const c = Math.cos(angle), q = Math.sin(angle), rise = Math.pow(k, 1.45), out = smooth(k * 1.25)
-      const x = c * mix(5.1, Rx, out), z = q * mix(5.1, Rz, out), y = mix(3.02 + .22 * Math.sin(spin * 2.2 + i * 2.4), 22 - 1.2 * q + LIFT[i] + .7 * Math.sin(now * .31 + i * 1.7), rise)
-      const tx = -q * mix(1, Rx / Rz, k), tz = c * mix(1, .42, k), size = mix(a.kind === 2 ? .82 : a.kind === 4 ? 1.05 : .98, SIZE[a.kind], Math.pow(k, 1.35)), h = a.holder
-      h.position.set(x, y, z); h.rotation.y = Math.atan2(-tz, tx); h.rotation.z = (since < 0 ? 0 : .42 * k * (1 - k) * 2.4 * (1 - .4 * k)) + (a.kind === 2 ? .05 * Math.sin(now * .5) : 0); h.scale.setScalar(size)
-      a.go += ((k > 0 ? mix(1, .62, rest) : .34) - a.go) * ease(1.5); a.phase += dt * (k > 0 ? mix(1.25, .50, smooth(s / 9)) * (1 - .45 * rest) : pace * .35)
-      o.uNight.value = smooth((s - 5.5 - a.leave * .6) / 7); a.lines.visible = o.uNight.value > .004; o.uSize.value = size
-      if (a.k.J[0]) gallop(a.k, a.phase, a.go, o.uA.value, o.uPose.value)
-      const t = a.phase * TAU; a.wing += ((k > 0 ? 1 : 0) - a.wing) * ease(.9); o.uWave.value.set(a.k.J[0] ? t : t * (a.kind === 2 ? .42 : .55), mix(.45, 1, a.wing), a.kind === 3 ? mix(.25, .18 + .62 * Math.sin(t * .55), a.wing) : 0, a.wing)
-    } },
+    flow += dt * (since < 0 ? 0 : (.012 + .016 * low) * smooth((since - 2) / 1.5) + .10 * smooth(home * 2)); go += ((since < 0 ? .34 : mix(.34, 1, stay)) - go) * ease(2); beat += dt * (since < 0 ? pace * .35 : mix(pace * .35, mix(1.5, .72, smooth(since / 4)) + .25 * low, stay)); hair.set(beat * TAU, mix(.45, 1, go)); for (let i = 0; i < 8; i++) gallop(kinds[0], beat + i / 8, go, four[i], backs[i])
+    const leaving = smooth(home * 1.9), standing = since < 0 ? 1 : smooth(home * 2 - 1)
+    for (const troop of troops) { const [A, T, L] = troop.rows.map(r => r[1].array); troop.who.forEach((h, n) => {
+      const j = n * 4, pole = spin + h.slot, k = since < 0 ? 0 : 1 - Math.pow(1 - sat((since - h.leave) / (3.0 - h.leave)), 2.2); let p = h.p * mix(k, k * k, .35) + flow * k; while (p > TOP) p -= TOP - LOW
+      let angle = turnAt(p), x, y, z, size, grow = smooth((p - LOW) / .05) * smooth((TOP - p) / .09) * (1 - leaving), lay = 1, R = wideAt(p, fit)
+      const upon = h.slot >= 0 && home < .5, free = upon ? smooth(k * 4) : 1, c = Math.cos(angle), q = Math.sin(angle); x = c * R; z = q * R; y = tallAt(p) + h.side * sizeAt(p) * 6; size = sizeAt(p) * grow; let tx = -q, tz = c, ahead = .30 * p * (1 - .4 * p)
+      if (free < 1) { const a = pole + free * 2, px = Math.cos(a) * 5.1, pz = Math.sin(a) * 5.1, py = 3.02 + .22 * Math.sin(spin * 2.2 + n * 2.4); x = mix(px, x, free); y = mix(py, y, free); z = mix(pz, z, free); tx = mix(-Math.sin(a), tx, free); tz = mix(Math.cos(a), tz, free); size = mix(.98, sizeAt(p), free); lay = free }
+      if (h.slot >= 0 && since >= 0 && home >= .5) { const a = pole; x = Math.cos(a) * 5.1; z = Math.sin(a) * 5.1; y = 3.02 + .22 * Math.sin(spin * 2.2 + n * 2.4); tx = -Math.sin(a); tz = Math.cos(a); size = .98 * standing; lay = 0 } else if (h.slot < 0 && since < 0) size = 0
+      A[j] = x; A[j + 1] = y; A[j + 2] = z; A[j + 3] = size; T[j] = Math.atan2(-tz, tx); T[j + 1] = ahead * lay; T[j + 2] = .16 * lay; T[j + 3] = h.herd; L[j] = p; L[j + 1] = lay; L[j + 2] = lay * Math.max(smooth((p - .80) / .25) * smooth((since - 1.5) / 2), smooth((since - 5 - h.own * 3) / 6) * .85 * smooth(p * 1.6)) * (1 - leaving); L[j + 3] = h.own })
+      for (const r of troop.rows) r[1].needsUpdate = true; troop.lines.visible = since > 1.4 && home < .6 }
+    },
   resize(w, h) { eye.aspect = w / Math.max(1, h); eye.updateProjectionMatrix() }, dispose() { carousel.dispose(); for (const r of own) r.dispose() }}
   api.step({dt: 0, music: EMPTY}); return api
 }

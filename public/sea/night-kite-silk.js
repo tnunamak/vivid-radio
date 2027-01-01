@@ -22,13 +22,13 @@ void main(){
  } else {
   float face=max(vFace,0.), back=cos(vAng), e=fwidth(vFace)*1.2+.01; if(vFace<0.) discard; alpha*=smoothstep(0.,e+.05,face);
   // every scale a paper kite: a long diamond with its two sticks
-  vec2 c=vec2(vLong*1.55,vAng*1.2732), d=vec2(c.x+c.y,c.x-c.y), f=fract(d); vec2 id=floor(d); float fine=1.-smoothstep(.18,.60,fwidth(d.x)+fwidth(d.y)*.5);
+  vec2 c=vec2(vLong*2.3,vAng*1.90986), d=vec2(c.x+c.y,c.x-c.y), f=fract(d); vec2 id=floor(d); float fine=1.-smoothstep(.18,.60,fwidth(d.x)+fwidth(d.y)*.5);
   float edge=min(min(f.x,1.-f.x),min(f.y,1.-f.y)), sticks=min(abs(f.x-f.y),abs(f.x+f.y-1.)), tip=(f.x+f.y)*.5, own=texture2D(uN,(id+.5)/128.).x;
   float belly=1.-smoothstep(-.62,-.38,back), plate=abs(fract(vLong*.9)-.5);
   vec3 dye=mix(vec3(1.25,.50,.13),vec3(.88,.125,.026),smoothstep(-.45,.35,back)); dye=mix(dye,vec3(.40,.026,.020),smoothstep(.35,.95,back));
   float ink=mix(1.-smoothstep(.02,.10,edge),0.,belly)*.62+(1.-smoothstep(.0,.05,sticks))*.20*(1.-belly); ink=mix(ink,.55*smoothstep(.40,.48,plate),belly);
   float lum=(.20+.95*face*face)*mix(1.,(.62+.55*own)*(1.18-.50*tip),fine*(1.-belly));
-  col=dye*lum*vLight*(1.-ink*fine); col+=vec3(1.,.55,.18)*vLight*vLight*.22*face*face*face; col+=vec3(.030,.040,.085)*(1.-face)*max(back,0.);
+  float lamps=.5+.5*cos(vLong*1.35); lamps*=lamps*lamps*face*face; lum+=lamps*.55; dye=mix(dye,vec3(1.35,.62,.20),lamps*.6); col=dye*lum*vLight*(1.-ink*fine); col+=vec3(1.,.55,.18)*vLight*vLight*.22*face*face*face; col+=vec3(.030,.040,.085)*(1.-face)*max(back,0.);
  }
  col=mix(col,DUSK+col*.35,vHaze);
  gl_FragColor=vec4(col,alpha);
@@ -53,7 +53,7 @@ void main(){
  float skull=1.-smoothstep(-px,px,d.x), jaw=1.-smoothstep(-px,px,d.y), horn=1.-smoothstep(-px,px,d.z), brush=1.-smoothstep(-px,px+.006,d.w);
  float a=max(max(skull,jaw),horn); if(a<.01) discard;
  vec4 lean=clamp((s-d)*26.+.0,-1.,1.); // which way the paper bends
- float deep=smoothstep(0.,.15,-d.x), lamp=.55+.45*exp(-dot(p-vec2(-.10,-.02),p-vec2(-.10,-.02))*1.2);
+ float deep=smoothstep(0.,.15,-d.x), lamp=.36+.74*exp(-dot(p-vec2(.02,-.02),p-vec2(.02,-.02))*2.0);
  vec3 horns=mix(vec3(.50,.20,.060),vec3(1.25,.72,.30),smoothstep(.3,1.2,length(p)))*(.55+.35*lean.z);
  vec3 jaws=mix(vec3(.34,.030,.014),vec3(.98,.32,.075),smoothstep(0.,.09,-d.y))*(.62+.22*lean.y);
  vec3 dye=mix(vec3(1.15,.42,.10),vec3(.62,.060,.018),smoothstep(-.14,.34,p.y+.10*p.x));
@@ -62,7 +62,7 @@ void main(){
  vec2 c=vec2(p.x*5.5+p.y*2.,p.y*6.-p.x*1.), q=vec2(c.x+c.y,c.x-c.y), f=fract(q); float edge=min(min(f.x,1.-f.x),min(f.y,1.-f.y)); face*=1.-.45*(1.-smoothstep(.02,.10,edge))*smoothstep(.02,.35,p.x);
  face*=1.-.80*brush;
  // the eye: large, dark and kind
- vec2 e=(p-vec2(-.285,.155))*mat2(.98,-.20,.20,.98); float lid=uBlink*.10, open=length(vec2(e.x,e.y*1.75+e.x*e.x*1.6))-.105, white=1.-smoothstep(-px,px,max(open,e.y-.030-.10*e.x+lid*1.2)); float r=length(e-vec2(-.016,-.010));
+ vec2 e=(p-vec2(-.275,.145))*mat2(.72,-.15,.15,.72); float lid=uBlink*.10, open=length(vec2(e.x,e.y*1.55+e.x*e.x*1.9))-.118, white=1.-smoothstep(-px,px,max(open,e.y-.048+.20*e.x+lid*1.6)); float r=length(e-vec2(-.016,-.010));
  vec3 eye=mix(mix(vec3(.55,.20,.05),vec3(1.9,.95,.28),1.-smoothstep(.050,.062,r)),vec3(.012,.005,.005),1.-smoothstep(.036,.046,r)); eye+=vec3(2.4,2.1,1.7)*(1.-smoothstep(.010,.018,length(e-vec2(-.034,.010))));
  face=mix(face,vec3(.045,.006,.006),1.-smoothstep(0.,.030,open)); face=mix(face,eye,white);
  vec3 col=horns; col=mix(col,jaws,jaw); col=mix(col,face,skull);
@@ -71,8 +71,8 @@ void main(){
 // clouds: a (across, height, half width, half height) b (its own number, behind, light, side of the light)
 export const PUFF_V = `attribute vec4 a,b; uniform vec3 uEye0; uniform float uSpread; varying vec2 vP; varying vec4 vB; void main(){ vP=position.xy; vB=b; float d=b.y>.5?950.:290.; vec2 q=vec2(a.x*.2405*uSpread,a.y)+position.xy*vec2(a.z*mix(1.,uSpread,.7),a.w); gl_Position=projectionMatrix*viewMatrix*vec4(uEye0+vec3(q*d,-d),1.); }`
 export const PUFF_F = NOISE + AIR + `
-varying vec2 vP; varying vec4 vB; uniform float uShow,uDrift,uBeat;
+varying vec2 vP; varying vec4 vB; uniform float uPuff,uDrift,uBeat;
 void main(){ vec2 p=vP; float r=dot(p,p); if(r>1.) discard; float fall=(1.-r)*(1.-r);
- if(vB.y>.5){ float n=rough(p*vec2(2.6,2.2)+vB.x*9.+vec2(uDrift*.4,0.)); gl_FragColor=vec4(mix(vec3(.55,.115,.050),vec3(1.1,.42,.12),fall*n)*vB.z*(1.+.3*uBeat),fall*n*.62*uShow); return; }
- vec2 g=mat2(.82,-.57,.57,.82)*(p*vec2(1.9,.75))+vB.x*7.+vec2(uDrift*.5,0.); g+=(N(g*.8).xy-.5)*.5; float n=rough(g), m=rough(g+vec2(-.12,.17)), dens=smoothstep(.30,.72,n*.62+fall*.50-.02)*smoothstep(0.,.5,fall);
- vec3 c=mix(vec3(.030,.034,.075),vec3(.62,.24,.095)*vB.z,clamp((n-m)*3.+.38,0.,1.)); gl_FragColor=vec4(c,min(dens,.94)*uShow); }`
+ if(vB.y>.5){ float n=rough(p*vec2(2.6,2.2)+vB.x*9.+vec2(uDrift*.4,0.)); gl_FragColor=vec4(mix(vec3(.55,.115,.050),vec3(1.1,.42,.12),fall*n)*vB.z*(1.+.3*uBeat),fall*n*.55*uPuff); return; }
+ vec2 g=mat2(.82,-.57,.57,.82)*(p*vec2(1.5,.95))+vB.x*7.+vec2(uDrift*.5,0.); g+=(N(g*.8).xy-.5)*.5; float n=rough(g), m=rough(g+vec2(-.12,.17)), dens=smoothstep(.30,.72,n*.62+fall*.50-.02)*smoothstep(0.,.5,fall);
+ vec3 c=mix(vec3(.060,.046,.085),vec3(.50,.17,.085)*vB.z,clamp((n-m)*2.6+.40,0.,1.)); gl_FragColor=vec4(c,min(dens,.88)*uPuff); }`
