@@ -4,7 +4,7 @@ export const MASK_VERT = /* glsl */`
 #define GREAT ${GREAT.toFixed(3)}
 #define UP ${UP.toFixed(3)}
 attribute vec4 aAt; attribute vec4 aHow; attribute vec4 aHair;
-uniform float uSince, uRelief, uTime, uStay, uBreath, uGather, uPulse, uPulseGlow; uniform vec3 uMoonDir, uLampAt, uEye;
+uniform float uSince, uRelief, uTime, uStay, uBreath, uGather, uPulse, uPulseGlow, uWide; uniform vec3 uMoonDir, uLampAt, uEye;
 varying vec2 vFace; varying vec3 vMoon, vLamp, vSee, vWorld; varying float vOwn, vTurn, vHair, vFar;
 mat3 turnY(float a) { float c = cos(a), s = sin(a); return mat3(c, 0., -s, 0., 1., 0., s, 0., c); }
 mat3 turnX(float a) { float c = cos(a), s = sin(a); return mat3(1., 0., 0., 0., c, s, 0., -s, c); }
@@ -12,7 +12,7 @@ mat3 turnZ(float a) { float c = cos(a), s = sin(a); return mat3(c, s, 0., -s, c,
 vec2 strand(float s, float lane, float side) { // from the parting over the temple, then out into the night in long waves
   float right = step(0., side), R = mix(.86, mix(1.24, 1.36, right * smoothstep(0., 14., s)), lane), L = GREAT * R, turn = (s - 2.5) / L, a = min(turn, mix(1.5, 1.7, right)), f = max(0., turn - a) * L, grow = 1. - exp(-f * .16);
   float wave = sin(f * .30 - uTime * .28 + lane * 1.8 + side * .8) * grow * (1.5 + 1.3 * lane) + (.35 + .5 * lane) * sin(s * .48 - uTime * .22 + lane * 7.) * smoothstep(3., 9., s);
-  return vec2(side * (sin(a) * .80 * L + wave + f * mix(.02 + .08 * lane, .04 + .34 * lane, right)) - .9 * cos(a) * step(0., 1.57 - a), UP + cos(a) * L - f * (.98 - .22 * lane * right)); }
+  return vec2(side * (sin(a) * .80 * L + wave + f * (mix(.02 + .08 * lane, .04 + .34 * lane, right) + uWide * (.15 + .9 * lane))) - .9 * cos(a) * step(0., 1.57 - a), UP + cos(a) * L - f * (.98 - .22 * lane * right - .35 * uWide * lane)); }
 void main() {
   float own = aHow.z, when = aHow.w, w = clamp((uSince - when) / .95, 0., 1.); w = w * w * (3. - 2. * w) * uStay;
   // going home they turn back one after the other, from the rim to the lamp
@@ -23,7 +23,7 @@ void main() {
   c.z += uBreath * .25 * sin(far * .25 - uTime * .9) * uRelief + w * (1. - w) * 1.2; size *= 1. + .09 * w;
   vHair = aHair.w;
   if (aHair.w > .5) { // the hair: faces that flow from the parting round the head and down, one over the other like scales
-    float side = aHair.x, lane = aHair.z, k = fract(aHair.y + uTime * .006), s = k * 50., grow = smoothstep(k * .8 + .7, k * .8 + 2., uSince) * uStay;
+    float side = aHair.x, lane = aHair.z, k = fract(aHair.y + uTime * .009), s = k * 50., grow = smoothstep(k * .8 + .7, k * .8 + 2., uSince) * uStay;
     vec2 o = strand(s, lane, side), e = strand(s + .4, lane, side) - o; c.xy = o; c.z = mix(2.2, -3.5, lane) * (1. - .5 * smoothstep(0., 20., s)) - .10 * s + .7 * sin(s * .3 + lane * 5.); c.xy += (fract(own * vec2(17.3, 31.7)) - .5) * (.3 + 3.5 * smoothstep(.55, 1., k));
     size = mix(1.12, .5, k * k) * smoothstep(0., .05, k) * (1. - smoothstep(.80, 1., k)) * grow; yaw = 3.14159 + .35 * side; pitch = -.25; roll = atan(-e.x, e.y + 1e-5) + 3.14159; w = 1.; vFar = s;
   }
@@ -42,7 +42,7 @@ vec3 evening(float k) { // from the night over plum and rose to gold
   c = mix(c, vec3(.80, .29, .19), smoothstep(.42, .70, k)); return mix(c, vec3(1.15, .74, .36), smoothstep(.64, 1.02, k)); }`
 export const MASK_FRAG = /* glsl */`
 precision highp float;
-uniform sampler2D uPicture; uniform float uTime, uMoon, uLamp, uLit, uGreat, uSeep, uTwinkle;
+uniform sampler2D uPicture; uniform float uTime, uMoon, uLamp, uLit, uGreat, uLate, uPulse, uPulseGlow;
 varying vec2 vFace; varying vec3 vMoon, vLamp, vSee, vWorld; varying float vOwn, vTurn, vHair, vFar;
 ${SKY}
 float lash(vec2 p, float w) { float e = (abs(p.x) - .315) / .205; w *= 1.1 - .6 * min(e * e, 1.); float y = .030 - .062 * (1. - e * e); return (1. - smoothstep(w * .4, w, abs(p.y - y))) * (1. - smoothstep(.75, 1.05, abs(e))); }
@@ -50,7 +50,7 @@ void main() {
   vec4 t = texture2D(uPicture, vFace * .5 + .5); float side = gl_FrontFacing ? 1. : -1.; vec3 n = normalize(vec3(-t.xy, 1.)) * side, see = normalize(vSee + vec3(0., 0., 1e-4));
   float fine = fwidth(vFace.y), line = lash(vFace, max(.016, fine * 1.3)) * (1. - smoothstep(.02, .06, fine)), rim = length(vec2(vFace.x / .76, vFace.y));
   float edge = smoothstep(.86, 1., rim); vec3 c;
-  float low = mix((.10 + .90 * smoothstep(-2.5, .5, vWorld.y)), 1., uGreat);
+  float low = mix((.10 + .90 * smoothstep(-2.3, .9, vWorld.y)), 1., uGreat);
   if (side > 0.) {
     float moon = max(dot(n, vMoon) * .85 + .15, 0.) * mix(.25, 1., t.z); vec3 l = vLamp; float dl = length(l) + 1e-3, warm = max(dot(n, l / dl) * .55 + .45, 0.) / (1. + 5. * dl * dl + 3. * dl * dl * dl * dl) * uLamp;
     float shine = pow(max(dot(n, normalize(vMoon + see)), 0.), 40.) * t.z;
@@ -61,9 +61,9 @@ void main() {
     float mac = max(dot(N, normalize(vec3(-.45, .55, .62))) * .8 + .2, 0.) * mix(.35, 1., T.z) * T.w;
     float mic = dot(n, normalize(vMoon)) * .5 + .5, cloud = soft(vec2(g.x * 3. + n.x * .3 - uTime * .02, g.y * 11. + n.y * .6 + g.x * 2.)) ;
     vec2 q = vec2((abs(g.x) - .315) / .20, (g.y - .065) / .085); float lid = exp(-dot(q, q));
-    float k = .05 + .68 * mac * mix(mac, 1., .25) - .25 * (g.y + .1) - .16 * g.x + .20 * lid * (1. - .8 * mac) + (mic - .55) * .55 + (cloud - .5) * .20 + vFar * .16; if (vHair > .5) { // one light over all the hair, and every lock its own shine
+    float k = .05 + .68 * mac * mix(mac, 1., .25) - .25 * (g.y + .1) - .16 * g.x + .20 * lid * (1. - .8 * mac) + (mic - .55) * .55 + (cloud - .5) * .20 + vFar * .16 - .09 * uLate * (1. + .8 * g.y); if (vHair > .5) { // one light over all the hair, and every lock its own shine
       float a = vFar / 50., lock = fract(abs(vOwn) * 7. * .5 + .25) > .5 ? 1. : 0.; vec2 o = normalize(vWorld.xy - vec2(0., UP - 3.));
-      k = .035 + .33 * pow(max(dot(o, vec2(-.72, .69)), 0.), 3.) + .10 * lock + .13 * sin(vFar * .42 + vOwn * 5. - uTime * .3) * smoothstep(.06, .3, a) + (mic - .5) * .3; k *= 1. - .5 * smoothstep(.45, .95, a); }
+      k = .035 + .33 * pow(max(dot(o, vec2(-.72, .69)), 0.), 3.) + .10 * lock + .13 * sin(vFar * .42 + vOwn * 5. - uTime * .3) * smoothstep(.06, .3, a) + (mic - .5) * .3; k += uPulseGlow * .16 * exp(-pow(abs(vFar - uPulse * 1.9) / 4.5, 2.)); k *= 1. - .5 * smoothstep(.45, .95, a); }
     c = evening(k) * mix(.75, 1., t.w); c *= 1. - .42 * edge; c += vec3(1.6, .8, .28) * line * (vHair > .5 ? .25 : .5) * k;
     if (vHair < .5) c = mix(c, vec3(.050, .008, .060), lash(g, .030) * uGreat * .9);
     vec2 st = vWorld.xy * 2.6, si = floor(st); float sh = hash(si); c += vec3(1., .85, .9) * step(.80, sh) * (1. - smoothstep(.05, .20, length(fract(st) - .5))) * uGreat * (1. - smoothstep(.16, .36, k)) * (.5 + .4 * sin(uTime * 1.3 + sh * 200.)) * (vHair > .5 ? .5 : 1.);
@@ -99,7 +99,7 @@ void main() {
   float d = stick(p, vec2(s, .03), vec2(.0, .3), .035, .05); d = min(d, stick(p, vec2(-s, .03), vec2(.0, .3), .035, .05)); d = min(d, stick(p, vec2(-.02, .22), vec2(.0, .66 + bob), .17, .075)); d = min(d, length((p - vec2(.02, .84 + bob)) * vec2(1., .9)) - .095); d = min(d, stick(p, vec2(.02, .64 + bob), hand, .04, .025));
   float w = fwidth(d) + 1e-4, a = 1. - smoothstep(-w, w, d), l = length(p - lamp), near = exp(-l * l * 9.);
   vec3 c = mix(vec3(.010, .011, .022), vec3(.9, .34, .10), smoothstep(-.06, .0, d) * near * .8) * a;
-  float core = 1. - smoothstep(.035, .075, l); c = mix(c, vec3(5., 2.7, 1.05) * uLamp, core); a = max(a, core);
+  float core = 1. - smoothstep(.035, .075, l); c = mix(c, vec3(6.5, 3.9, 1.7) * uLamp, core); a = max(a, core);
   c += vec3(1., .46, .15) * uLamp * (.6 * exp(-l * l * 18.) + .16 * exp(-l * l * 2.8)) * (1. - smoothstep(1.1, 1.6, length(p - lamp * .6))); 
   gl_FragColor = vec4(c, a) * uGlow;
 }`

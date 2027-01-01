@@ -9,7 +9,7 @@ const {GREAT, UP} = L, ACROSS = 1.50, ROWS = 1.70, LANES = 9, ALONG = 36, FOV = 
 export function create({THREE, random, width, height}) {
   const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(FOV, width / Math.max(1, height), .1, 400), owned = []
   const moon = V3(-.50, .60, .62).normalize(), image = picture(THREE, moon); owned.push(image)
-  const u = Object.fromEntries(Object.entries({uPicture: image, uTime: 0, uSince: -9, uStay: 1, uRelief: .1, uBreath: 0, uGather: 0, uPulse: 0, uPulseGlow: 0, uMoonDir: moon, uLampAt: V3(), uEye: V3(), uMoon: .5, uLamp: 1, uLit: 1, uGreat: 0, uSeep: 0, uTwinkle: 0, uAspect: 1, uHeadSize: .6, uHeadAt: new THREE.Vector2(), uGleam: new THREE.Vector2(), uManAt: V3(), uManSize: .3, uStep: 0, uGo: 1, uLift: 0, uGlow: 1, uPath: 1}).map(([k, value]) => [k, {value}]))
+  const u = Object.fromEntries(Object.entries({uPicture: image, uTime: 0, uSince: -9, uStay: 1, uRelief: .1, uBreath: 0, uGather: 0, uPulse: 0, uPulseGlow: 0, uMoonDir: moon, uLampAt: V3(), uEye: V3(), uMoon: .5, uLamp: 1, uLit: 1, uGreat: 0, uSeep: 0, uLate: 0, uWide: 0, uAspect: 1, uHeadSize: .6, uHeadAt: new THREE.Vector2(), uGleam: new THREE.Vector2(), uManAt: V3(), uManSize: .3, uStep: 0, uGo: 1, uLift: 0, uGlow: 1, uPath: 1}).map(([k, value]) => [k, {value}]))
   const add = (geometry, vertexShader, fragmentShader, order, light = false, test = true) => {
     const material = new THREE.ShaderMaterial({vertexShader, fragmentShader, uniforms: u, side: THREE.DoubleSide, transparent: light, depthTest: test, depthWrite: !light && test, ...(light ? {blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor} : {}), extensions: {derivatives: true}})
     const mesh = new THREE.Mesh(geometry, material); mesh.frustumCulled = false; mesh.renderOrder = order; scene.add(mesh); owned.push(geometry, material); return mesh }
@@ -29,24 +29,24 @@ export function create({THREE, random, width, height}) {
   const path = new THREE.BoxGeometry(26, .045, .14); path.translate(0, -.022, 1.05); { const n = path.attributes.normal, top = new Float32Array(n.count); for (let i = 0; i < n.count; i++) top[i] = n.getY(i) > .5 ? 1 : n.getZ(i) > .5 ? .35 : 0; path.setAttribute("aTop", new THREE.BufferAttribute(top, 1)) }
   const road = add(path, L.PATH_VERT, L.PATH_FRAG, 2, true), man = add(quad, L.MAN_VERT, L.MAN_FRAG, 3, true)
 
-  const aim = V3(), p = V3(), q = V3(); let since = -1, home = 0, was = 0, low = 0, level = 0, steps = 0, walk = -4.2, wasKick = 0, beat = 9
+  const aim = V3(), p = V3(), q = V3(); let since = -1, home = 0, was = 0, low = 0, level = 0, steps = 0, walk = -4.2, goal = .25, pace = 0, held = 0, build = 0,  wasKick = 0, beat = 9
   return {scene, eye,
     step({dt, age, music: m}) {
       if (m.release > .05 && was <= .05) { since = 0; home = 0 } was = m.release
-      if (since >= 0) { since += dt; if (since > 4) { const back = 1 - ease(.02, .94, m.after); home += Math.max(0, Math.min(back - home, dt / 7.5)); if (home > .995 && m.after < .01) since = -1 } }
-      const stay = since < 0 ? 0 : 1 - soft(0, 1, home), go = since < 0 ? 0 : soft(-.35, 2.9, since) * stay, gather = since < 0 ? soft(0, 1, m.gather) : (1 - ease(0, .8, since)), build = since < 0 ? sat(m.build) : 0
+      if (since >= 0) { since += dt; if (since > 4) { const back = 1 - ease(.02, .94, m.after); home += Math.max(0, Math.min(back - home, dt / 7.5)); if (home > .995 && m.after < .01) { since = -1; held = 0; goal = Math.min(goal + 3, 6.3) } } }
+      const stay = since < 0 ? 0 : 1 - soft(0, 1, home), go = since < 0 ? 0 : soft(0, 2.85, since) * stay, gather = since < 0 ? (held = soft(0, 1, m.gather)) : held * (1 - ease(0, .8, since)); build += ((since < 0 ? sat(m.build) : 0) - build) * Math.min(1, dt * 2)
       low += ((m.low ?? 0) - low) * Math.min(1, dt * 2.5); level += ((m.level ?? 0) - level) * Math.min(1, dt * .9)
       const kick = m.hitKick > .5 && wasKick <= .5; wasKick = m.hitKick; beat += dt; if (kick && beat > 1.9 || beat > 4.5) beat = 0
-      const pace = since < 0 ? .24 * (1 - .9 * gather) * ease(0, 1.2, .25 - walk) : 0; walk += pace * dt; steps += pace * dt * 26
+      pace += ((since < 0 ? .24 * (1 - .9 * gather) * ease(0, 1.2, goal - walk) : 0) - pace) * Math.min(1, dt * 3); walk += pace * dt; steps += pace * dt * 26
 
-      u.uTime.value = age; u.uSince.value = since < 0 ? -9 : since; u.uStay.value = stay; u.uRelief.value = mix(.10, 1, go); u.uBreath.value = .6 + .6 * level; u.uGather.value = gather
+      u.uTime.value = age; u.uLate.value = ease(4, 16, since) * stay; u.uSince.value = since < 0 ? -9 : since; u.uStay.value = stay; u.uRelief.value = mix(.10, 1, go); u.uBreath.value = .6 + .6 * level; u.uGather.value = gather
       u.uPulse.value = beat * 9; u.uPulseGlow.value = ease(0, .4, beat) * (1 - ease(1.4, 2.8, beat)) * ease(2.5, 4, since) * stay
       u.uMoon.value = (.42 + .08 * low + .05 * build) * (1 - .25 * gather); u.uLamp.value = (.9 + .08 * Math.sin(age * 3.1) + .06 * Math.sin(age * 7.3)) * (1 + .5 * gather); u.uGreat.value = ease(.25, .95, go); u.uLit.value = mix(.55, .85 + .12 * level, go); u.uSeep.value = .25 * gather + .1 * build
       u.uManAt.value.set(walk, -.5 * go, 1.05 + .9 * go); u.uManSize.value = mix(.36, .95, ease(.3, 1, go)); u.uGo.value = sat(pace / .2); u.uStep.value = steps; u.uLift.value = gather; u.uGlow.value = 1
       u.uLampAt.value.set(walk + .13, .15 + .07 * gather, 1.1); u.uPath.value = 1 - ease(.25, .6, go); road.visible = u.uPath.value > .001; locks.visible = go > .01; man.visible = u.uGlow.value > .001
 
-      const aspect = width / Math.max(1, height), D = Math.exp(mix(Math.log(5.3 - .35 * build + .25 * gather), Math.log(60 + 3 * ease(3, 15, since)), go))
-      const turn = mix(.06 * Math.sin(age * .11), .13 * Math.sin(age * .16 + .6), go), lift = mix(-.10, -.06, go), k = soft(.15, 1, go)
+      const aspect = width / Math.max(1, height), broad = ease(.7, 1.6, aspect); u.uWide.value = mix(.12, .9, broad) + .55 * ease(3, 15, since) * stay /* a wind rises and lifts the hair */; const D = Math.exp(mix(Math.log(5.3 - .35 * build + .25 * gather), Math.log(60 - 14 * broad + 11 * ease(2.6, 15, since)), go))
+      const turn = mix(.06 * Math.sin(age * .11), .17 * Math.sin(age * .16 + .6), go), lift = mix(-.10, -.06, go), k = soft(.15, 1, go)
       aim.set(mix(walk - .15, 0, k), mix(1.02, UP, k), mix(0, 4, go)); p.set(aim.x + Math.sin(turn) * Math.cos(lift) * D, aim.y + Math.sin(lift) * D, aim.z + Math.cos(turn) * Math.cos(lift) * D)
       eye.position.copy(p); eye.aspect = aspect; eye.fov = FOV; eye.lookAt(aim); eye.rotateZ(.17 * soft(.1, 1, go) + .03 * ease(3, 15, since) * stay /* the great head lies to one side, as sleepers do */); eye.updateProjectionMatrix(); const rise = mix(.34, .30, k); eye.projectionMatrix.elements[9] = -rise; eye.projectionMatrixInverse.copy(eye.projectionMatrix).invert(); eye.updateMatrixWorld()
       u.uEye.value.copy(p); q.copy(u.uLampAt.value).project(eye); u.uGleam.value.set(q.x, q.y); u.uAspect.value = aspect; u.uHeadAt.value.set(0, rise); u.uHeadSize.value = GREAT / (Math.tan(FOV * Math.PI / 360) * D)
