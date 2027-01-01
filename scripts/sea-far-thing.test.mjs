@@ -3,13 +3,17 @@ import assert from "node:assert/strict"
 import {test} from "node:test"
 import {registerHooks} from "node:module"
 registerHooks({resolve: (name, from, next) => name === "/vendor/three-160.module.js" ? next("three", from) : next(name, from)})
-const {SHAPES, BONES, farForm} = await import("../public/sea/far-form.js"), {create, fits, orderOf, ALONE, LEAST, TURNS} = await import("../public/sea/far-thing.js"), {createTurns} = await import("../public/sea/garden-turn.js"), {createWater} = await import("../public/sea/water.js"), THREE = await import("three")
+const {SHAPES, BONES, farForm} = await import("../public/sea/far-form.js"), {create, fits, createRound, ALONE, LEAST, TURNS} = await import("../public/sea/far-thing.js"), {createTurns} = await import("../public/sea/garden-turn.js"), {createWater} = await import("../public/sea/water.js"), THREE = await import("three")
 
 test("every shape is whole, light enough for a phone, and stands on joints that exist", () => {
   for (const kind of SHAPES) for (const seed of [1, 77, 990]) { const g = farForm(kind, seed), n = g.position.length / 3, what = `${kind} ${seed}`; assert.ok(g.index.length / 3 < 12000, what + " " + g.index.length / 3); assert.ok(n < 65536)
-    for (const a of [g.position, g.normal, g.go]) assert.ok(a.length === n * 3 && a.every(Number.isFinite), what); assert.ok(g.index.every(i => i < n), what); assert.ok(g.bone.every((b, i) => i % 3 === 2 ? b >= 0 && b <= 1 : b >= 0 && b < BONES), what); assert.ok(g.tag.every((x, i) => i % 4 !== 3 || x >= 0 && x <= 2), what) } })
-test("each comes once before any comes again, and never the same twice running", () => {
-  for (const seed of [1, 5, 999]) { const all = Array.from({length: 24}, (_, n) => orderOf(seed, n)); for (let i = 0; i < 24; i += 4) assert.equal(new Set(all.slice(i, i + 4)).size, 4); for (let i = 1; i < 24; i++) assert.notEqual(all[i], all[i - 1]) } })
+    for (const a of [g.position, g.normal, g.go]) assert.ok(a.length === n * 3 && a.every(Number.isFinite), what); assert.ok(g.index.every(i => i < n), what); for (let i = 0; i < n * 3; i += 3) assert.ok(Math.abs(Math.hypot(g.normal[i], g.normal[i + 1], g.normal[i + 2]) - 1) < .01, what + ": a point that looks nowhere is a hole in the light"); assert.ok(g.bone.every((b, i) => i % 3 === 2 ? b >= 0 && b <= 1 : b >= 0 && b < BONES), what); assert.ok(g.tag.every((x, i) => i % 4 !== 3 || x >= 0 && x <= 2), what) } })
+test("each comes once before any comes again, and never the same twice running, over visits too, and without a memory", () => {
+  const n = SHAPES.length, kept = {}, store = {getItem: k => kept[k] ?? null, setItem(k, v) { kept[k] = v }}, whole = all => { for (let i = 0; i < all.length; i += n) assert.equal(new Set(all.slice(i, i + n)).size, n); for (let i = 1; i < all.length; i++) assert.notEqual(all[i], all[i - 1]) }
+  for (const seed of [1, 5, 999]) { const round = createRound(seed); whole(Array.from({length: n * 3}, () => { const k = round.next(); round.saw(k); return k })) }
+  whole(Array.from({length: n * 3}, (_, visit) => { const round = createRound(visit * 7 + 3, store), k = round.next(); assert.equal(round.next(), k, "what nobody has seen is not used up"); round.saw(k); return k }))
+  assert.ok(new Set(Array.from({length: 40}, (_, i) => createRound(i).next())).size > n / 2, "not everybody begins with the same"); kept["jj-sea-far"] = "x tree tree  nonsense"; assert.notEqual(createRound(2, store).next(), "tree")
+  const broken = createRound(3, {getItem() { throw Error("no") }, setItem() { throw Error("no") }}), k = broken.next(); broken.saw(k); assert.notEqual(broken.next(), k) })
 test("it comes only where there is time: not before the song's fall or greatest release, not at the end, not right after a great moment", () => {
   assert.ok(fits([{t: 200, size: 1}], 240, 20)); assert.ok(!fits([{t: 60, size: 1}], 240, 20)); assert.ok(!fits([{t: 200, size: 1}], 240, 20, 70)); assert.ok(fits([{t: 60, size: .5}], 240, 20)); assert.ok(!fits([], 60, 20)); assert.ok(!fits([{t: 18, size: 1}], 240, 20)); assert.ok(fits([], undefined, 20)) })
 test("while one stands no world of the garden is awake beside it, and no flower comes", () => {

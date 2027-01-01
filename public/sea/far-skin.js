@@ -16,11 +16,11 @@ void main(){
   vec3 to=vP-cameraPosition; float L=length(to); mediump vec3 V=to/-L,N=normalize(vN); mediump float face=dot(N,V); if(face<0.){N=-N;face=-face;}
   vec3 h=uLamp.xyz-vP; float far=length(h); mediump vec3 H=h/max(far,.01); mediump float kind=floor(vT.x),near=smoothstep(120.,45.,L);
   // The way from the eye past this point to the light: how close to its middle, in radii of the light
-  float past=length(cross(to/L,uLamp.xyz-cameraPosition))/uLamp.w; mediump float halo=exp(-past*.62),edge=pow(1.-face,3.),side=max(dot(N,H)+.25,0.)/1.25;
+  float past=length(cross(to/L,uLamp.xyz-cameraPosition))/uLamp.w; mediump float halo=exp(-past*.62),edge=pow(max(1.-face,0.),3.),side=max(dot(N,H)+.25,0.)/1.25;
   mediump float grain=soft(vT.yz*vec2(1.7,.55)+.4*soft(vT.yz*2.3)),fine=soft(vT.yz*vec2(7.,1.6)),smooth_=step(.4,vT.x)*step(vT.x,.9); grain=mix(grain,.75+.25*grain,smooth_);
   mediump vec3 c=uNight*(.55+.45*grain)+uCool*(.030+.05*near)*max(N.y*.5+.5,0.)*(.5+.7*grain);      // what the open dark gives it
   c+=mix(uCool,vec3(.8,.9,1.),.5)*smooth_*.075*smoothstep(.1,.9,uTurned)*(.4+.6*max(N.y,0.)+.5*edge); c+=uWarm*(edge*(.30+2.1*halo)+side*side*halo*.45)*(.55+.45*grain)*(1.-.35*fine*near);                // the line of light round it
-  if(kind>1.5&&fract(vT.x)>.8){ c+=mix(uCool,uWarm,.55)*(.10+.65*halo)*(.35+.65*vT.z)*smoothstep(.1,1.,uTurned)*(.7+.3*grain); } // a feather
+  if(kind>1.5&&fract(vT.x)>.8){ mediump float fire=smoothstep(1.,1.6,vT.z); c+=mix(uCool,uWarm,.55+.45*fire)*(.10+.65*halo+.40*fire)*(.35+.65*min(vT.z,1.))*smoothstep(.1,1.,uTurned)*(.7+.3*grain); } // a feather, a petal, a flame
   else if(kind>1.5){ vec2 w=vT.yz; float own=fract(vT.x); // a wing: veins that run to the hem, panes between them, and one great eye
     float fan=w.y*7.+1.6*sin(w.x*3.1+own*5.); mediump float vein=smoothstep(.10,.02,abs(fract(fan)-.5)*mix(.8,1.3,w.x)),cross_=smoothstep(.06,.0,abs(fract(w.x*9.+.35*sin(fan*3.1)+.5*floor(fan))-.5))*step(.3,w.x),hem=smoothstep(.80,.93,w.y+.12*smoothstep(.7,1.,w.x))+smoothstep(.93,.99,w.x);
     vec2 e=(w-vec2(.60,.46))*vec2(1.,.55)*(1.+own); mediump float eye=smoothstep(.115,.09,length(e)),iris=ring(e,.075,.022),band=smoothstep(.16,0.,abs(w.x-.30-.10*sin(w.y*5.)))*.7;
@@ -31,7 +31,9 @@ void main(){
   else if(kind>.5) c*=.8+.25*sin(vT.z*1.3+.6*sin(vT.y*.7));                                            // folds of a lid, furrows of a hill
   mediump float jelly=dot(uHeroPos-vP,uHeroPos-vP); c+=uHeroGlow*max(dot(N,normalize(uHeroPos-vP))+.3,0.)*1.4/(1.+jelly*.03);
   c=mix(c,uNight*1.3+uCool*.05+uWarm*halo*.10,.45*smoothstep(30.,150.,L));                              // the air between
-  gl_FragColor=vec4(c*mix(.75,1.,uDim),uSeen*(1.-(vT.w<1.003?vT.w:(vT.w-1.)*1.01*(1.-smoothstep(.1,.7,uTurned))))); }`})
+  // What melts away goes off into the distance too: the sea lays its mist by depth, and a clear foot that stayed near would stand in it with a hard edge below.
+  float there=1.-(vT.w<1.003?vT.w:(vT.w-1.)*1.01*(1.-smoothstep(.1,.7,uTurned))); gl_FragDepth=1.-(1.-gl_FragCoord.z)*clamp(there,.02,1.);
+  gl_FragColor=vec4(c*mix(.75,1.,uDim),uSeen*there); }`})
   const light = new THREE.ShaderMaterial({uniforms, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendEquation: THREE.AddEquation,
     vertexShader: PLACE + /* glsl */`uniform vec4 uLamp; uniform float uWide; uniform vec3 uFace; varying vec2 v; void main(){ float R=uWide*3.; v=position.xy*R; vec3 x=vec3(viewMatrix[0].x,viewMatrix[1].x,viewMatrix[2].x),y=vec3(viewMatrix[0].y,viewMatrix[1].y,viewMatrix[2].y); gl_Position=afar(uLamp.xyz+x*v.x+y*v.y); }`,
     fragmentShader: /* glsl */`uniform mediump vec3 uWarm,uCool,uNight; uniform highp float uWide; uniform highp vec4 uLamp; uniform mediump float uSeen,uBeat,uDim,uIris; varying highp vec2 v;
@@ -40,7 +42,7 @@ mediump float soft(vec2 x){ vec2 i=floor(x),f=x-i; f*=f*(3.-2.*f); return mix(mi
 void main(){ highp float l=length(v),r=l/uLamp.w; mediump float far=clamp(l/(uWide*3.),0.,1.),clear_=1.-far; clear_=clear_*clear_*(3.-2.*clear_);
   mediump float disc=smoothstep(1.02,.95,r),halo=exp(-r*.62); mediump vec3 moon=vec3(0.);
   if(r<1.03) moon=mix(uWarm,vec3(1.),.35)*(.82+.25*soft(v*.33)+.10*soft(v*1.1))*(1.-.28*r*r); // its face is worked out only where one sees it: the halo fills the picture
-  if(uIris>0.&&r<1.03){ float a=atan(v.y,v.x),q=.5+.5*sin(a*2.); mediump float threads=.55+.6*soft(vec2(a*14.,r*2.6+2.))*mix(.7,1.2,soft(vec2(a*5.+9.,r*5.))),pupil=smoothstep(.34,.50,r),rim=smoothstep(1.,.78,r); mediump vec3 iris=mix(vec3(1.05,.74,.34),vec3(.10,.55,.52),smoothstep(.50,1.,r+.10*q))*threads*rim*1.15+uWarm*.5*exp(-pow((r-.44)*12.,2.)); iris=mix(uNight*.5,iris,pupil); iris+=vec3(1.)*smoothstep(.13,.08,length(v/uLamp.w-vec2(-.27,.30)))*.9; moon=mix(moon,iris,uIris); }
+  if(uIris>0.&&r<1.03){ float a=atan(v.y,v.x),q=.5+.5*sin(a*2.); mediump float threads=.55+.6*soft(vec2(a*14.,r*2.6+2.))*mix(.7,1.2,soft(vec2(a*5.+9.,r*5.))),pupil=smoothstep(.34,.50,r),rim=smoothstep(1.,.78,r); mediump vec3 iris=mix(vec3(1.05,.74,.34),vec3(.10,.55,.52),smoothstep(.50,1.,r+.10*q))*threads*rim*1.15+uWarm*.5*exp(-(r-.44)*(r-.44)*144.); iris=mix(uNight*.5,iris,pupil); iris+=vec3(1.)*smoothstep(.13,.08,length(v/uLamp.w-vec2(-.27,.30)))*.9; moon=mix(moon,iris,uIris); }
   mediump vec3 air=uNight+uCool*.16*exp(-r*.20)+uWarm*halo*(.34+.05*uBeat); mediump float cover=.90*clear_;
   gl_FragColor=vec4(mix(air*cover,moon*1.45,disc)*mix(.55,1.,uDim),max(cover,disc))*uSeen; }`})
   return {own, body, light, dispose() { body.dispose(); light.dispose() }}

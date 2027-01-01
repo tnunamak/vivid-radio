@@ -10,9 +10,13 @@ export const FAR = 146, HOLD = 50, LEAST = 120, RISE = 5, ALONE = 48, FIRST = 9,
 /** For films and tests. kind: which one; at: seconds of frame.t when it may come, whatever the song does. */
 export const TEST = {kind: null, at: null}
 const LOOK = { // the light, what answers it, and the dark
-  tree: [[1, .84, .58], [.30, .42, 1.0], [.020, .022, .075]], wood: [[1, .70, .36], [.26, .36, .95], [.022, .020, .075]], peak: [[1, .72, .50], [.62, .30, 1.0], [.030, .016, .070]], arch: [[.86, .90, 1], [.16, .46, .95], [.010, .026, .070]]}
-/** In what order one meets them: each once before any comes again, and never the same twice running. */
-export function orderOf(seed, n) { let last = null, now = []; for (let round = 0; round <= Math.floor(n / SHAPES.length); round++) { now = [...SHAPES]; for (let i = now.length - 1; i > 0; i--) { const j = Math.floor(part(seed % 9973 + round * 31, i + 5) * (i + 1)); [now[i], now[j]] = [now[j], now[i]] } if (now[0] === last) now.push(now.shift()); last = now.at(-1) } return now[n % SHAPES.length] }
+  tree: [[1, .84, .58], [.30, .42, 1.0], [.020, .022, .075]], wood: [[1, .70, .36], [.26, .36, .95], [.022, .020, .075]], peak: [[1, .72, .50], [.62, .30, 1.0], [.030, .016, .070]], arch: [[.86, .90, 1], [.16, .46, .95], [.010, .026, .070]],
+  tower: [[1, .66, .32], [.24, .34, .95], [.022, .020, .070]], cypress: [[1, .90, .70], [.18, .50, .80], [.012, .028, .062]], bridge: [[.94, .88, 1], [.32, .32, 1.0], [.020, .018, .075]], town: [[1, .76, .40], [.50, .26, .95], [.030, .016, .068]],
+  gorge: [[1, .68, .54], [.44, .26, .95], [.030, .015, .066]], mast: [[.88, .95, 1], [.14, .50, .90], [.010, .026, .066]], mill: [[1, .82, .66], [.72, .28, .80], [.030, .016, .064]], dome: [[.96, .88, 1], [.40, .34, 1.0], [.022, .018, .074]]}
+/** Which comes next: each once before any comes again, and never the same twice running, over all visits if `store` keeps it (localStorage), for a visit sees one or two. Only what was really seen counts. */
+export function createRound(seed, store = null) { const KEPT = "jj-sea-far"; let seen = []; try { seen = (store?.getItem(KEPT) ?? "").split(" ").filter((k, i, all) => SHAPES.includes(k) && all.indexOf(k) === i) } catch { /* then this visit alone counts */ }
+  const all = () => seen.length >= SHAPES.length, chance = k => part(seed % 9973 + seen.length * 31, SHAPES.indexOf(k) + 5)
+  return {next: () => SHAPES.filter(k => all() ? k !== seen.at(-1) : !seen.includes(k)).reduce((a, b) => chance(a) >= chance(b) ? a : b), saw(kind) { if (all()) seen = []; if (!seen.includes(kind)) seen.push(kind); try { store?.setItem(KEPT, seen.join(" ")) } catch { /* the same */ } }} }
 /** Is there time for the way there and for looking, before the moment that the picture belongs to (the next fall, or else the greatest release still to come), or before the song ends? Lesser releases may find it under way. */
 export function fits(cues, ends, t, fall = null, need = 68) {
   let main = fall > t ? {t: fall} : null; for (const c of cues ?? []) { if (c.size > .8 && c.t <= t && c.t > t - 10) return false; if (!(fall > t) && c.t > t && c.size > .7 && (!main || c.size > main.size + .02)) main = c }
@@ -24,6 +28,7 @@ export function create(ctx) {
   const blank = new THREE.BufferGeometry(); for (const [name, n] of [["position", 3], ["normal", 3], ["go", 3], ["bone", 3], ["tag", 4]]) blank.setAttribute(name, new THREE.BufferAttribute(new Float32Array(3 * n), n)); blank.setIndex([0, 1, 2])
   const body = new THREE.Mesh(blank, matter), glow = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), lamp); for (const m of [glow, body]) { m.frustumCulled = false; m.userData.shadow = false; object.add(m) } glow.renderOrder = 1; body.renderOrder = 2; object.visible = false
   const ready = ctx.prepare?.(object, () => it ? 1 : far.holds ? 6 : Infinity, () => {}), made = {}
+  const round = createRound(seed, ctx.store ?? (() => { try { return typeof document === "undefined" ? null : localStorage } catch { return null } })())
   let it = null, count = 0, rested = 0, free = 0, waited = 0, tries = [], calm = 1, t = 0
   const at = V(), heart = V(), v = V(), to = V(), right = V(), up = V(), spots = [], euler = new THREE.Euler(), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), one = V(1, 1, 1), lens = new THREE.Frustum(), sight = new THREE.Matrix4(), ball = new THREE.Sphere()
   const J = own.uJoint.value, far = water.far = {id: -1, kind: null, holds: false /* the portal and the white room wait meanwhile */, seen: 0, turned: 0, metres: 0, why: ""}
@@ -33,7 +38,7 @@ export function create(ctx) {
   const soon = () => water.night?.at != null && water.night.at > t && water.night.at - t < 80
   const alone = () => { if (water.stage && water.stage.wonder !== water.stage.id) water.stage.wonder = -1 } // from when it wishes to come until it goes nobody else is asked in
   const portal = P => water.portal?.state === "open" && Math.hypot(water.portal.x - P.x, water.portal.y - P.y, water.portal.z - P.z) < 75
-  const geometryOf = kind => made[kind] ??= (() => { const a = farForm(kind, seed % 997 + 3), g = new THREE.BufferGeometry(); for (const [name, n] of [["position", 3], ["normal", 3], ["go", 3], ["bone", 3], ["tag", 4]]) g.setAttribute(name, new THREE.BufferAttribute(a[name], n)); g.setIndex(new THREE.BufferAttribute(a.index, 1)); g.userData = {light: a.light, rises: a.rises, size: a.size, eye: !!a.eye}; return g })()
+  const geometryOf = kind => made[kind] ??= (() => { const a = farForm(kind, seed % 997 + 3), g = new THREE.BufferGeometry(); for (const [name, n] of [["position", 3], ["normal", 3], ["go", 3], ["bone", 3], ["tag", 4]]) g.setAttribute(name, new THREE.BufferAttribute(a[name], n)); g.setIndex(new THREE.BufferAttribute(a.index, 1)); g.userData = {light: a.light, rises: a.rises, size: a.size, eye: !!a.eye, sway: a.sway, turns: a.turns}; return g })()
 
   // Where it stands: ahead, beside the lead, a little above the middle, on the line with the freest sight. One place is weighed in a step.
   const seek = frame => { const i = tries.length, P = frame.lead.position, C = camera.position, tan = Math.tan(camera.fov * Math.PI / 360), n = count * 50 + i; camera.getWorldDirection(to); right.setFromMatrixColumn(camera.matrixWorld, 0); up.setFromMatrixColumn(camera.matrixWorld, 1)
@@ -44,16 +49,16 @@ export function create(ctx) {
   const upright = () => mix(.46, 1, smooth(.5, 1.5, camera.aspect)) // a picture held upright is narrow: there it is smaller, and one stays further from it
   const dress = (kind, g) => { const [a, b, c] = LOOK[kind]; own.uWarm.value.fromArray(a); own.uCool.value.fromArray(b); own.uNight.value.fromArray(c); own.uWide.value = g.userData.size; own.uTurned.value = own.uSeen.value = own.uIris.value = 0; }
   const stand = frame => { const best = tries.reduce((a, b) => a.score <= b.score ? a : b); tries = []; const metres = v.set(best.x, best.y, best.z).distanceTo(frame.lead.position); if (best.score > 4.6 + .6 * waited || metres < LEAST) { waited += 1; return } // no free line here: a little later
-    const kind = TEST.kind ?? orderOf(seed, count), g = geometryOf(kind); it = {id: ID + count++, kind, g, age: 0, seen: 0, turned: 0, met: 0, left: 0, unseen: 0, leaving: false, shown: false, fly: 0}; at.set(best.x, best.y, best.z); body.geometry = g; object.rotation.set(0, Math.atan2(camera.position.x - at.x, camera.position.z - at.z), 0); it.scale = upright(); it.hold = HOLD + 24 * (1 - it.scale); object.scale.setScalar(it.scale); drift.set(0, 0, 0)
+    const kind = TEST.kind ?? round.next(), g = geometryOf(kind); it = {id: ID + count++, kind, g, age: 0, seen: 0, turned: 0, met: 0, left: 0, unseen: 0, leaving: false, shown: false, fly: 0}; at.set(best.x, best.y, best.z); body.geometry = g; object.rotation.set(0, Math.atan2(camera.position.x - at.x, camera.position.z - at.z), 0); it.scale = upright(); it.hold = HOLD + 24 * (1 - it.scale); object.scale.setScalar(it.scale); drift.set(0, 0, 0)
     dress(kind, g); Object.assign(far, {id: it.id, kind, holds: true, seen: 0, turned: 0, metres}) }
-  const gone = () => { it = null; if (water.turn) water.turn.far = false; rested = waited = 0; Object.assign(far, {id: -1, kind: null, holds: false, seen: 0}); object.visible = false; own.uSeen.value = 0 }
+  const gone = () => { body.geometry = blank; made[it.kind]?.dispose(); delete made[it.kind] /* the next is another one */; it = null; if (water.turn) water.turn.far = false; rested = waited = 0; Object.assign(far, {id: -1, kind: null, holds: false, seen: 0}); object.visible = false; own.uSeen.value = 0 }
 
   // The joints. k: 0 what it seemed, 1 what it is
   const joint = (i, x, y, z, rx, ry, rz, parent = null, aside = 0) => { q.setFromEuler(euler.set(rx, ry, rz)); m4.compose(v.set(x + aside, y, z), q, one).multiply(new THREE.Matrix4().makeTranslation(-x, -y, -z)); parent === null ? J[i].copy(m4) : J[i].multiplyMatrices(J[parent], m4) }
   const pose = (k, song) => { const slow = t * .5
     if (it.kind === "peak") { joint(0, 0, 0, 0, 0, 0, 0); const beat = k * (.16 * Math.sin(t * .55) + .30 * it.fly * Math.sin(t * 2.1)); for (let w = 0; w < 4; w++) { const m = w % 2 ? -1 : 1, [x, y, z] = WINGS[w], late = smooth(w < 2 ? 0 : .25, w < 2 ? .85 : 1, k); joint(w + 1, x, y, z, 0, -m * (.10 * k + beat), m * mix(SHUT[w < 2 ? 0 : 1], w < 2 ? 0 : .04, late), null, -m * (w < 2 ? 2.2 : 1) * (1 - late)) } return }
     joint(0, 0, -60, 0, 0, 0, it.kind === "tree" ? .025 * Math.sin(slow * .7) - .10 * k : 0)
-    if (it.kind !== "tree") { for (let i = 1; i < BONES; i++) J[i].copy(J[0]); return }
+    if (it.kind !== "tree") { const {sway, turns} = it.g.userData; for (let i = 1; i < BONES; i++) J[i].copy(J[0]); sway?.forEach(([at, wide, fast], i) => joint(i + 1, ...at, 0, 0, k * wide * Math.sin(t * fast))); if (turns) joint(1, ...turns[0], 0, 0, -t * turns[1]); return }
     const cup = smooth(.30, .72, k) * (1 - .75 * smooth(.80, 1, k))
     for (let f = 0; f < 5; f++) { const [a, b, c] = hands[f], b0 = 1 + f * 3, wave = .05 * Math.sin(slow * 1.3 - f * .7) * (.3 + k), thumb = f === 4, bend = cup * (thumb ? .45 : .50) + smooth(.7, 1, k) * [.16, .04, .12, .26, .10][f] + wave + .03 * song, spread = (1 - k) * [.42, .16, -.10, -.34, -.30][f]
       joint(b0, ...a, -bend * .9, 0, spread + (thumb ? .30 * cup : [-.10, -.04, .04, .12][f] * cup), 0); joint(b0 + 1, ...b, -bend * 1.25, 0, (1 - k) * (part(f, 3) - .5) * .5 + (thumb ? .35 * cup : 0), b0); joint(b0 + 2, ...c, -bend * 1.0, 0, (1 - k) * (part(f, 8) - .5) * .6, b0 + 1) } }
@@ -93,7 +98,7 @@ export function create(ctx) {
       it.age += dt; const d = at.distanceTo(lead.position); camera.updateMatrixWorld(); lens.setFromProjectionMatrix(sight.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); ball.center.copy(at); ball.radius = it.g.userData.size * .8 * it.scale
       const inLens = lens.intersectsSphere(ball); ball.center.set(own.uLamp.value.x, own.uLamp.value.y, own.uLamp.value.z); ball.radius = 3 * own.uWide.value; it.away = !lens.intersectsSphere(ball) /* its light reaches three times as far as it does (far-skin.js): taken away sooner, the sky would jump */; it.unseen = inLens ? 0 : it.unseen + dt; if (visited()) { it.met += dt; it.left = 0 } else if (it.met > 3) it.left += dt
       if (!it.shown) { steer(dt, d, lead); far.metres = d; Object.assign(far, {x: at.x, y: at.y, z: at.z}); if (it.age > ASKED || it.left > 2 || taken() || !fits(water.cues, water.ends, t, water.dive?.next, 50)) { waited = 1; const again = ALONE - 14; gone(); rested = again; return }
-        if (!(visited() && it.met > 1 && d > LEAST && Math.abs(far.side) < .7 && far.rise > -.1 && far.rise < .8 && open())) { set(frame); return } it.shown = true; it.age = it.unseen = 0 }
+        if (!(visited() && it.met > 1 && d > LEAST && Math.abs(far.side) < .7 && far.rise > -.1 && far.rise < .8 && open())) { set(frame); return } it.shown = true; it.age = it.unseen = 0; round.saw(it.kind) }
       if (!it.leaving && (it.left > 5 || taken() || it.unseen > 16 && !visited() || it.turned >= 1 && it.stood > 16)) it.leaving = true
       it.seen = clamp(it.seen + (it.leaving ? -dt / (it.kind === "peak" && it.turned > .8 ? 11 : 7) : dt / RISE)); if (it.leaving && (it.seen <= 0 || it.away)) return gone()
       // It changes when somebody is near, as slowly as something so large has to, and never back.
