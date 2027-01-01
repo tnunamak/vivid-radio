@@ -4,36 +4,39 @@ import {createProfile, net} from "./night-mother-shape.js"
 import {BAKE, FLAT, SKIN_FRAG, SKIN_VERT} from "./night-mother-skin.js"
 import * as L from "./night-mother-limbs.js"
 import * as D from "./night-mother-deep.js"
+import {built} from "./night-pieces.js"
 export const about = {name: "mother", says: "a silent vault draws in, beats, and lifts off us: it was the bell of a jellyfish as large as a mountain, and behind her hundreds of her kind go up through the dark"}
 const sat = x => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0)), ease = (a, b, x) => { const k = sat((x - a) / (b - a)); return k * k * (3 - 2 * k) }, soft = (a, b, x) => { const k = sat((x - a) / (b - a)); return k * k * k * (k * (k * 6 - 15) + 10) }, mix = (a, b, k) => a + (b - a) * k
 const PHONE = 412 / 892, KIN = 280, MOTES = 70, NEAR_FOV = 88, FAR_FOV = 50, ELEVATION = 16 * Math.PI / 180
 
-export function create({THREE, renderer, quality, random, width, height}) {
-  const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(NEAR_FOV, width / Math.max(1, height), .01, 400), profile = createProfile(THREE), owned = []
+export function* create({THREE, renderer, quality, random, width, height, kept}) {
+  const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(NEAR_FOV, width / Math.max(1, height), .01, 400), owned = []
+  const profile = yield* createProfile(THREE)
   const u = Object.fromEntries(Object.entries({uTime: 0, uAlive: 0, uPour: 0, uHeart: 0, uHeartGlow: 0, uGlow: 1, uDusk: 1, uCrown: 1, uRing: 2, uRingGlow: 0, uCall: 0, uCallGlow: 0, uPixel: .002, uTall: height, uAspect: 1, uEye: V3(), uRun: V3(2, 2, 2), uRunGlow: V3(), uRunAt: V3(), uAt: new THREE.Vector2(.5, .7), uSee: new THREE.Vector2(.2, .47), uFrame: new THREE.Matrix4(), uProfile: profile.texture}).map(([k, value]) => [k, {value}]))
 
   // the lines of the skin, drawn once
   const bake = new THREE.WebGLRenderTarget(2048, 1024, {depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.ClampToEdgeWrapping, anisotropy: 4}); owned.push(bake)
-  { const m = new THREE.ShaderMaterial({vertexShader: FLAT, fragmentShader: BAKE, depthTest: false, depthWrite: false}), g = new THREE.PlaneGeometry(2, 2), s = new THREE.Scene(), was = renderer.getRenderTarget(); const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; s.add(mesh); renderer.setRenderTarget(bake); renderer.render(s, eye); renderer.setRenderTarget(was); m.dispose(); g.dispose() }
-  u.uBake = {value: bake.texture}
+  { const m = new THREE.ShaderMaterial({vertexShader: FLAT, fragmentShader: BAKE, depthTest: false, depthWrite: false}), g = new THREE.PlaneGeometry(2, 2), s = new THREE.Scene(); const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; s.add(mesh); kept.push(bake, g, m); yield* built(renderer, s, eye, bake)
+    const was = renderer.getRenderTarget(); renderer.setRenderTarget(bake); renderer.render(s, eye); renderer.setRenderTarget(was); m.dispose(); g.dispose() }
+  u.uBake = {value: bake.texture}; yield "mother"
 
   const add = (geometry, vertexShader, fragmentShader, order, more = {}, Kind = THREE.Mesh) => {
     const material = new THREE.ShaderMaterial({vertexShader, fragmentShader, uniforms: {...u, ...more.uniforms}, side: more.side ?? THREE.DoubleSide, transparent: true, depthTest: more.depth ?? false, depthWrite: more.depth ?? false, blending: THREE.CustomBlending, blendSrc: more.cover ? THREE.SrcAlphaFactor : THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor})
     const mesh = new Kind(geometry, material); mesh.frustumCulled = false; mesh.renderOrder = order; scene.add(mesh); owned.push(geometry, material); return mesh }
-  const quad = new THREE.PlaneGeometry(2, 2), cloth = net(THREE, 52, 192)
+  const quad = new THREE.PlaneGeometry(2, 2), cloth = yield* net(THREE, 52, 192)
   add(quad, FLAT, D.AIR_FRAG, 0)
   const four = n => { const a = new Float32Array(n * 4); return new THREE.InstancedBufferAttribute(a, 4) }
-  const kinGeo = new THREE.InstancedBufferGeometry(); kinGeo.index = quad.index; kinGeo.setAttribute("position", quad.attributes.position); const kinAt = four(KIN)
+  const kinGeo = new THREE.InstancedBufferGeometry(); kinGeo.index = quad.index; kinGeo.setAttribute("position", quad.attributes.position); const kinAt = four(KIN); yield "mother"
   for (let i = 0; i < KIN; i++) { const stray = i < KIN * .25; kinAt.setXYZW(i, random() + random() - 1, random(), stray ? 130 - 75 * i / (KIN * .25) : 0, random()) }
-  kinGeo.setAttribute("what", kinAt); kinGeo.instanceCount = KIN; const kin = add(kinGeo, D.KIN_VERT, D.KIN_FRAG, 1)
+  kinGeo.setAttribute("what", kinAt); kinGeo.instanceCount = KIN; const kin = add(kinGeo, D.KIN_VERT, D.KIN_FRAG, 1); yield "mother"
   add(cloth, SKIN_VERT, SKIN_FRAG, 2, {side: THREE.FrontSide, cover: true, uniforms: {uNear: {value: 1}}})
-  add(net(THREE, 110, 10, 4), L.ORGAN_VERT, L.ORGAN_FRAG, 3, {depth: true})
-  add(net(THREE, 36, 1, L.THREADS), L.THREAD_VERT, L.THREAD_FRAG, 4)
+  const organ = yield* net(THREE, 110, 10, 4); add(organ, L.ORGAN_VERT, L.ORGAN_FRAG, 3, {depth: true}); yield "mother"
+  const threads = yield* net(THREE, 36, 1, L.THREADS); add(threads, L.THREAD_VERT, L.THREAD_FRAG, 4); yield "mother"
   const vec = n => Array.from({length: n}, () => V3()), ways = {uA: {value: vec(L.ARMS)}, uB: {value: vec(L.ARMS)}, uC: {value: vec(L.ARMS)}, uD: {value: vec(L.ARMS)}, uArm: {value: Array.from({length: L.ARMS}, () => new THREE.Vector4())}}
-  const arms = add(net(THREE, 170, 10, L.ARMS), L.ARM_VERT, L.ARM_FRAG, 5, {uniforms: ways})
-  const front = add(cloth, SKIN_VERT, SKIN_FRAG, 6, {side: THREE.BackSide, cover: true, uniforms: {uNear: {value: 0}}})
+  const armNet = yield* net(THREE, 170, 10, L.ARMS), arms = add(armNet, L.ARM_VERT, L.ARM_FRAG, 5, {uniforms: ways})
+  const front = add(cloth, SKIN_VERT, SKIN_FRAG, 6, {side: THREE.BackSide, cover: true, uniforms: {uNear: {value: 0}}}); yield "mother"
   const motes = new THREE.BufferGeometry(), moteAt = new Float32Array(MOTES * 4), zero = new Float32Array(MOTES * 3); for (let i = 0; i < moteAt.length; i++) moteAt[i] = i % 4 === 3 ? random() : random() * 2 - 1
-  motes.setAttribute("position", new THREE.BufferAttribute(zero, 3)); motes.setAttribute("what", new THREE.BufferAttribute(moteAt, 4)); add(motes, D.MOTE_VERT, D.MOTE_FRAG, 7, {}, THREE.Points)
+  motes.setAttribute("position", new THREE.BufferAttribute(zero, 3)); motes.setAttribute("what", new THREE.BufferAttribute(moteAt, 4)); add(motes, D.MOTE_VERT, D.MOTE_FRAG, 7, {}, THREE.Points); yield "mother"
 
   // Where the eye ends: below her and a little to the side, so far that she is whole in the picture. The arms are laid for that eye: down both edges, the middle left free.
   const last = new THREE.PerspectiveCamera(), C0 = V3(0, -.44, .26), C2 = V3(), p = V3(), q = V3(); let wide = 1
