@@ -54,6 +54,7 @@ export const WORLDS = [
   {name: "pomegranate", load: () => import("./night-pomegranate.js"), tint: [1, .40, .32], heart: [.12, .28], light: music => ({r: 1.16, g: .78, b: .72, power: .65 * (music.after ?? 0)})}, // a vault of rubies: it cracks with gold and opens like a flower, and somebody floats away on a seed
   {name: "globe", load: () => import("./night-globe.js"), tint: [.84, .66, 1], heart: [.04, .30], light: music => ({r: 1.06, g: .92, b: .96, power: .65 * (music.after ?? 0)})}, // a snowy street at night, somebody sweeps: we go back through its sky, and it hangs in a glass ball among hundreds of little worlds
   {name: "moths", load: () => import("./night-moths.js"), tint: [1, .66, .36], heart: [.06, .44], light: music => ({r: 1.16, g: .84, b: .80, power: .65 * (music.after ?? 0)})}, // the old grey tower: its bark is thousands of sleeping moths, and under them stands a lantern as high as the sky
+  {name: "musicbox", load: () => import("./night-musicbox.js"), tint: [1, .76, .46], heart: [-.08, .22], light: music => ({r: 1.14, g: .82, b: .78, power: .65 * (music.after ?? 0)})}, // old brass in the dark, somebody walks on a great drum: the lid of the music box opens, and a dancer as tall as a tower rises among her mirror images
 ]
 export const ON = true // false: no other world at all, and nothing of this part is made
 export const EVERY = 2 // one song in so many has one
