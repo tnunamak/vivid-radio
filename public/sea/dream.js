@@ -1,18 +1,20 @@
 // Ordinary things whose nature has changed, and machines that do nothing. One stands in each cell the garden leaves for dreams. Which one is
 // settled when the cell is first come near: whatever this listener has not met for longest (almanac.js). It stays there as long as the sea does.
 //   piano   a spiral stair of 88 keys that the song plays
+//   zip     a globe of one sky, unzipped by the drums, with another sky inside
 import {grain} from "./dream-kit.js"
 import {createPiano} from "./dream-piano.js"
 import {createLamp} from "./dream-lamp.js"
 import {createCup} from "./dream-cup.js"
 import {createMachines} from "./dream-machines.js"
+import {createZip} from "./dream-zip.js"
 
-const CELL = 104, RISE = 95.68, SEEN = 150, MAKERS = [createPiano, createLamp, createCup]
+const CELL = 104, RISE = 95.68, SEEN = 150, MAKERS = [createPiano, createLamp, createCup], LATER = [createZip] // LATER: after the machines, so that nobody before them draws other lots
 const mod = (a, n) => ((a % n) + n) % n, hash = (i, j, k, s) => { let h = Math.imul(i, 374761393) ^ Math.imul(j, 668265263) ^ Math.imul(k, 2147483647) ^ Math.imul(s, 1274126177); h = Math.imul(h ^ h >>> 13, 1103515245); return ((h ^ h >>> 16) >>> 0) / 4294967296 }
 
 export function create(ctx) {
   const {THREE, water, seed} = ctx, object = new THREE.Group(), share = {uGrain: {value: grain(THREE, ctx.random)}, uAt: {value: new THREE.Vector3()}, uSize: {value: 20}, uWake: {value: .5}, uPulse: {value: 0}, uAside: {value: 0}}
-  const things = [...MAKERS.map(make => make(ctx, share)), ...createMachines(ctx, share)], NAMES = ["piano", "lamp", "cup"], rows = things.map((t, i) => ({name: t.name ??= NAMES[i], i})), stands = new Map(), at = share.uAt.value, back = new THREE.Quaternion(), v = new THREE.Vector3(), lens = new THREE.Frustum(), sight = new THREE.Matrix4(), ball = new THREE.Sphere()
+  const things = [...MAKERS.map(make => make(ctx, share)), ...createMachines(ctx, share), ...LATER.map(make => make(ctx, share))], NAMES = ["piano", "lamp", "cup"], rows = things.map((t, i) => ({name: t.name ??= NAMES[i], i})), stands = new Map(), at = share.uAt.value, back = new THREE.Quaternion(), v = new THREE.Vector3(), lens = new THREE.Frustum(), sight = new THREE.Matrix4(), ball = new THREE.Sphere()
   // The four machines are different arrangements of the same two meshes.
   // Every name for a shared object must request and wait for the same programs.
   const roots = new Set(things.map(t => t.object)), ready = new Map()
