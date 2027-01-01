@@ -5,6 +5,7 @@
 // gather is a 2 s ramp whose height says how big the coming moment is. release starts exactly on the downbeat.
 // hitSwell stays on through a whole chorus, so it is no use as a trigger.
 
+import {createWayOut} from "./way-out.js"
 import {createAlmanac, openingsIn} from "./almanac.js"
 import {createMoment} from "./moment.js"
 import {createArc} from "./arc.js"
@@ -282,6 +283,7 @@ export function create(ctx) {
 
   // Solid things. Without garden there is only open water.
   const clear = (x, y, z) => water.clear ? water.clear(x, y, z) : 99
+  const wayOut = water.wayOut = createWayOut(clear)
   const slope = (x, y, z, out) => { // which way is out
     const e = .7, c = clear(x, y, z)
     out.set(clear(x + e, y, z) - c, clear(x, y + e, z) - c, clear(x, y, z + e) - c)
@@ -816,12 +818,14 @@ export function create(ctx) {
         if (!act.there) wish.copy(out).normalize(); else { tmp.subVectors(act.W, P).normalize(); wish.copy(way).addScaledVector(tmp, -way.dot(tmp)).normalize() } danger = 0 // arrived: round it, no further
         for (const L of [0, 3, 6]) { const x = P.x + way.x * L, y = P.y + way.y * L, z = P.z + way.z * L, over = 2.1 - clear(x, y, z); if (over > 0) { slope(x, y, z, out); wish.addScaledVector(out, Math.min(1.2, over * .7)); danger = .5 } }
       }
-      wish.normalize(); if (!act) wish.y = swims || lent ? clamp(wish.y, -.97, .97) : clamp(wish.y, narrow ? -.9 : danger > .4 || pull > .2 ? -.75 : -.34, mix(.7, .85, pull)); wish.normalize()
+      const exit = wayOut.step(P, dt, !act && pull < .05 && !narrow && !(lent && water.match.state === "playing") && !taken()) // held in a pocket: out of it first (way-out.js)
+      if (exit) { wish.set(exit.x - P.x, exit.y - P.y, exit.z - P.z); danger = 0 }
+      wish.normalize(); if (!act) wish.y = swims || lent || exit ? clamp(wish.y, -.97, .97) : clamp(wish.y, narrow ? -.9 : danger > .4 || pull > .2 ? -.75 : -.34, mix(.7, .85, pull)); wish.normalize()
       // It turns like something with weight: at most about 14 degrees a second.
       if (narrow && wish.dot(way) < -.3) { out.copy(wish).addScaledVector(way, -wish.dot(way)); if (out.lengthSq() < .1) { side.set(-way.z, 0, way.x); out.addScaledVector(side, out.dot(side) < 0 ? -1 : 1) } wish.copy(out).normalize() } // what lies straight behind is turned to by one side
-      const eager = mix(togo < 99 ? 2.4 : narrow ? 1.5 : danger > .4 ? 1.1 : .85, behind ? 7 : 2.6, pull); tmp.subVectors(wish, way)
+      const eager = mix(exit || togo < 99 ? 2.4 : narrow ? 1.5 : danger > .4 ? 1.1 : .85, behind ? 7 : 2.6, pull); tmp.subVectors(wish, way)
       wayTurn.addScaledVector(tmp, eager * eager * dt).multiplyScalar(1 - 2 * eager * dt)
-      const nimble = togo < 99 ? 1.1 : act || narrow || lent ? .6 : mode === "near" ? mix(.5, .3, smooth(-.2, .5, to.dot(way))) : .3, limit = mix(nimble, behind ? 2.5 : 1, pull); if (wayTurn.length() > limit) wayTurn.setLength(limit)
+      const nimble = exit || togo < 99 ? 1.1 : act || narrow || lent ? .6 : mode === "near" ? mix(.5, .3, smooth(-.2, .5, to.dot(way))) : .3, limit = mix(nimble, behind ? 2.5 : 1, pull); if (wayTurn.length() > limit) wayTurn.setLength(limit)
       way.addScaledVector(wayTurn, dt).normalize()
 
       // Its body leans up a little more than its way, and its strokes carry it.
@@ -850,10 +854,11 @@ export function create(ctx) {
       if (narrow && guest.on && guest.met && !guest.entered) cruise = Math.min(cruise, before / Math.max(1, guest.met + 10 - t)) // the opening takes 7 s to grow: it is seen open before anybody goes in
       if (mode === "near" && !behind) cruise *= mix(.3, 1, smooth(-.5, .5, (narrow ? doorway : to).dot(way))) // it slows to turn round
       if (!act && !lent) cruise *= now.still // whoever leads it has somewhere to be in time
+      if (exit) cruise = Math.max(1.5, 3 * clamp(wish.dot(way)))
       cruise *= 1 - .7 * water.moment.hold // it hardly swims while the song draws its breath
       surge.addScaledVector(tmp.copy(way).multiplyScalar(.7).addScaledVector(lead.forward, .3), push * dt * .95 * strength * cruise).multiplyScalar(1 - dt * .62)
       tmp.copy(way).multiplyScalar(cruise * (behind ? mix(.55, .85, pull) : .55)).addScaledVector(surge, behind ? 1 - .8 * pull : 1) // held, it keeps an even pace: the lights are laid by it
-      const c0 = clear(P.x, P.y, P.z) + (act ? 1.2 : 0); { const berth = behind || togo < 99 ? 1.8 : 3.2; if (c0 < berth) { slope(P.x, P.y, P.z, out); tmp.addScaledVector(out, (berth - c0) * (behind ? 3.4 : 1.8)) } } // whoever steers may pass as close as the lights do
+      const c0 = clear(P.x, P.y, P.z) + (act ? 1.2 : 0); { const berth = exit ? 1 : behind || togo < 99 ? 1.8 : 3.2; if (c0 < berth) { slope(P.x, P.y, P.z, out); tmp.addScaledVector(out, (berth - c0) * (behind ? 3.4 : 1.8)) } } // whoever steers may pass as close as the lights do
       lead.velocity.addScaledVector(tmp.sub(lead.velocity), idea ? dt * (behind ? 7 : 2.4) : 1)
       if (!idea) lead.forward.copy(way).setY(.55).normalize()
       P.addScaledVector(lead.velocity, dt)
