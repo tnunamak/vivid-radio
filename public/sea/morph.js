@@ -103,8 +103,8 @@ export function create(ctx) {
   return {
     object,
     step({t, dt, music, life, lead, camera}) {
-      own.uWake.value += (life - own.uWake.value) * min(1, dt * 1.5); own.uPulse.value = water.heart?.pulse ?? (music.hitKick ?? 0) * .6
-      const now = test ? test.burst ?? 0 : water.burst ?? (music.release ?? 0) * .6; rising = now > burst + .002; burst = now; own.uBurst.value = burst // the song's own burst: everything that glows or opens follows it
+      own.uWake.value += (life - own.uWake.value) * min(1, dt * 1.5); own.uPulse.value = water.heart?.pulse ?? fine01(music.hitKick) * .6
+      const now = test ? test.burst ?? 0 : water.burst ?? fine01(music.release) * .6; rising = now > burst + .002; burst = now; own.uBurst.value = burst // the song's own burst: everything that glows or opens follows it
       if (test) { const x = test.at(t); if (!state.on) { appear(...test.place, 26, camera.position); state.on = true; offered = false; full = 1 } link = Math.floor(x); P = x - link; clockA = clockB = 2 + t * (test.run ?? 0); ready = 0; turn.identity(); size = 1; dirty = true }
       else if (!state.on) { rest -= dt; if (rest > 0 || (water.stage?.crowd ?? 1) < .2 || owned() || nextBig(t)) { seek.i = 0; offered = false; return }
         if (offered) { looked += dt; const off = spot.distanceTo(lead.position) // the offer stands while the place is free and in reach
@@ -139,7 +139,7 @@ export function create(ctx) {
             else if (silent && t - breathed > 1.5) { breathed = t; send(front + .17, 2.4, 1) } } // no drums: it breathes across
           P = max(1e-4, carry()); if (front >= 1 && P > .9999) { P = 0; link++; turns++; clockA = clockB; clockB = 0; state.held = 0 } }
         else { state.held += dt; const held = state.held, hush = (music.hush ?? 0) > .5
-          ready += ((watched ? max(music.gather ?? 0, (music.build ?? 0) * .7, ss(4, 7, held) * .6) : 0) * ss(2, 4, held) - ready) * min(1, dt * 1.2)
+          ready += ((watched ? max(fine01(music.gather), fine01(music.build) * .7, ss(4, 7, held) * .6) : 0) * ss(2, 4, held) - ready) * min(1, dt * 1.2)
           clockA += dt * (1 - ready) * ss(0, 1, held)
           // It starts on a kick, or on the big moment itself; that is waited for when it is near, and the second change keeps back for one. Without drums it starts softly by itself
           const alone = (water.stage?.crowd ?? 1) < .2 && water.stage?.id !== state.id, next = nextCue(t, turns ? 18 : AHEAD) - t, wait = next > 0 && (next < 2.5 || next > AHEAD) // alone: the rest after the greatest release: only what the picture is about may move

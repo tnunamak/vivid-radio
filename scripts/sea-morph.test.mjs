@@ -15,7 +15,7 @@ function run({seconds = 40, drums = true, cue = 0, reduced = false, seed = 1, ro
     if (morph.x || morph.z) { camera.position.set(morph.x, morph.y, morph.z + 55); camera.lookAt(morph.x, morph.y, morph.z); lead.position.set(morph.x + 8, morph.y - 30, morph.z + 30) } water.stage.id = morph.id
     part.step({t, dt: 1 / 60, life: .6, lead, camera, music: {...REST, beat, hitKick: beat ? 1 : 0, release: cue && since >= 0 && since < 2 ? 1 - since / 2 : 0, ...row(n)}}); part.draw({camera})
     let moved = 0, most = 0; if (was && morph.on) for (let i = 0; i < 320; i++) for (let k = 0; k < 4; k++) { const q = i * 32 + k * 4, d = Math.hypot(data[q] - was[q], data[q + 1] - was[q + 1], data[q + 2] - was[q + 2]); moved += d / 1280; most = Math.max(most, d) }
-    steps.push({n, t, on: morph.on, change: morph.change, state: morph.state, trip: morph.trip ?? 0, moved, most, x: turn.elements[1]}); was = morph.on ? data.slice() : null }
+    steps.push({n, t, on: morph.on, change: morph.change, state: morph.state, trip: morph.trip ?? 0, moved, most, x: turn.elements[1]}); was = morph.on && part.object.children.some(m => m.visible) ? data.slice() : null /* before it is first drawn there is nothing to compare with */ }
   part.dispose(); return steps
 }
 const after = (steps, late = 0) => { let near = 0, all = 0; for (const s of steps) { all += s.moved; for (let k = 2; k < 20; k++) if (beats.has(s.n - k - late)) { near += s.moved; break } } return near / all }
@@ -33,7 +33,7 @@ test("without drums, and for who wants less motion, it still changes, slowly and
   for (const how of [{drums: false}, {reduced: true}, {reduced: true, cue: 15}]) { const steps = run(how), end = ended(steps), i = first(steps); assert.ok(end < 32 && end - i / 60 > 5, `${JSON.stringify(how)}: ${i / 60} to ${end}`) }
 })
 test("nothing leaps, whatever it hears", () => {
-  for (const how of [{}, {cue: 15}, {seed: 4, cue: 16}, {row: n => n % 97 ? {} : {level: NaN, hitKick: NaN, hitSnare: NaN, release: NaN, gather: undefined}}]) for (const s of run(how)) assert.ok(s.most < 3 && Number.isFinite(s.moved), `${JSON.stringify(how)} at ${s.t}: ${s.most} m in one step`)
+  for (const how of [{}, {cue: 15}, {seed: 4, cue: 16}, {row: n => n % 97 ? {} : {level: NaN, hitKick: NaN, hitSnare: NaN, release: NaN, gather: n % 2 ? NaN : undefined, build: NaN, hush: NaN}}]) for (const s of run(how)) assert.ok(s.most < 3 && Number.isFinite(s.moved), `${JSON.stringify(how)} at ${s.t}: ${s.most} m in one step`)
 })
 test("a snare tips it to the other side, and only a snare", () => {
   const hits = [500, 580, 671, 740], steps = run({seconds: 14, row: n => ({hitSnare: hits.includes(n) ? 1 : 0})}), lean = n => steps[n].x, still = run({seconds: 14})
