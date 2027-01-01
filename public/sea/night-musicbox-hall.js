@@ -24,9 +24,9 @@ void main(){ float k=floor(vId.x+.5), id=floor(vId.y+.5), flip=mod(id,2.)<.5?1.:
   gl_FragColor=vec4(col*uWake,1.); }`
 // The dark inside of the box: the line of light under the lid, which opens into a wedge. o: how far
 export const COVER_V = `varying vec2 v; void main(){ v=position.xy; gl_Position=vec4(position.xy,.99999,1.); }`
-export const COVER_F = `precision highp float; varying vec2 v; uniform float uOpen,uLine,uTime,uAspect,uGlow,uWake;
+export const COVER_F = `precision highp float; varying vec2 v; uniform float uOpen,uLine,uTime,uAspect,uGlow,uWake,uSlit;
 float h(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); } float n(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1.,0.)),f.x),mix(h(i+vec2(0.,1.)),h(i+vec2(1.)),f.x),f.y); }
-void main(){ float x=v.x, o=uOpen, up=uLine+.018*x+.0035+o*(1.05+.55*x)+o*o*1.1, lo=uLine+.018*x-.0035-o*(1.25-.45*x)-o*o*1.6, w=.0022+.02*o; float y=v.y, hole=smoothstep(lo-w,lo+w,y)*(1.-smoothstep(up-w,up+w,y));
+void main(){ float x=v.x, o=uOpen, up=uLine+.018*x+.0035*uSlit+o*(1.05+.55*x)+o*o*1.1, lo=uLine+.018*x-.0035*uSlit-o*(1.25-.45*x)-o*o*1.6, w=.0022+.02*o; float y=v.y, hole=smoothstep(lo-w,lo+w,y)*(1.-smoothstep(up-w,up+w,y));
   float mid=exp(-x*x*1.3), below=max(0.,lo-y), above=max(0.,y-up); vec3 warm=vec3(1.,.55,.20);
   vec3 wall=vec3(.012,.0070,.0050)+warm*(.085*exp(-below*5.)+.20*exp(-below*34.))*(.35+.65*mid)*uGlow*(.75+.5*n(vec2(x*9.,y*2.+3.)))*step(y,lo+w);
   vec3 lid=vec3(.010,.0060,.0050)+warm*(.20*exp(-above*60.)+.05*exp(-above*9.))*mid*uGlow; lid+=vec3(.9,.52,.20)*.30*(exp(-pow((above-.030)/.006,2.))+.6*exp(-pow((above-.052)/.003,2.)))*(.12*uGlow+1.3*min(1.,o*3.))*(.3+.7*mid);
