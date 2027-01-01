@@ -35,6 +35,7 @@ void main(){
   mediump float nl=dot(N,H),fall=1./(1.+pow(far/(uHeart.w*3.1),2.)),front=max(nl*.85+.15,0.),through=thin*(.25+max(-nl,0.)),before=max(dot(V,-H),0.),edge=1.-face; edge*=edge; edge*=edge; before*=before; before*=before;
   mediump float near=smoothstep(190.,35.,L),key=max(dot(N,uSun)*.8+.2,0.); vec3 j=uHeroPos-vP; float jj=dot(j,j);
   mediump vec3 root=sqrt(uBody),warm=mix(root,uHue*.5,.45),c=uBody*deep*(seaScatter(N)*mix(.50,.16,pale)+uSunColor*key*(.05+.34*near)*(1.-.72*pale)+uHeroGlow*max(dot(N,j)/sqrt(jj+1.)+.3,0.)*1.6/(1.+jj*.030));
+  mediump float dusk=mix(.22,1.,smoothstep(12.,110.,L)); fall*=dusk; edge*=.4+.6*dusk; deep*=1.-.5*(1.-dusk)*w2*seam(q.y+.8*sin(q.x*2.3+own),.9,.16,px); // whoever is inside sees wood and bone again, not one flat glow
   c+=uHue*deep*(warm*front*front*mix(3.4,.5,pale)+uSilk*through*(.22+.9*before)*mix(1.3,.45,pale))*(.06*thin+fall); c=mix(c,c*(.25+1.2*uSilk),thin*.8); c+=uHue*root*deep*fall*fall*mix(1.,.3,pale); c+=uHue*edge*(before*(1.3+.6*thin)+.75*(1.-pale))*(.45+.55*fall); // the thin line of light round whatever stands before it
   c+=uHue*mix(vec3(1.),vec3(1.25,.80,.45),step(1.5,kind)*step(kind,2.5))*glow*(.55+.45*uLife);
   // The air between: it takes the far shape into the colour of its world, and it is bright round the light, so the shape is darkest where it is furthest from it
