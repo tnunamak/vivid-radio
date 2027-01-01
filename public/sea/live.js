@@ -327,7 +327,8 @@ export function listenToHands(page, {over, hand, tap = () => {}, used = () => {}
   }, {passive: false})
   // W swims, A and D and Q and E steer, Shift hurries. The arrow keys only turn. R goes back to the ride.
   const WAYS = {ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1], KeyA: [-1, 0], KeyD: [1, 0], KeyE: [0, 1], KeyQ: [0, -1]}
-  const press = () => { const h = hand(); if (!h || swimmer !== null) return
+  let keyHand = null // whom the keys steer: it is let go also when something has taken the view meanwhile
+  const press = () => { const h = hand(); if (keyHand && (keyHand !== h || !keys.size)) { if (keyHand.swims && swimmer === null) keyHand.swim(null); keyHand.steer(0, 0); keyHand = null; if (!keys.size) return } if (!h || swimmer !== null) return; if (keys.size) keyHand = h
     let x = 0, y = 0; for (const k of keys) if (WAYS[k]) { x += WAYS[k][0]; y += WAYS[k][1] }
     if (keys.has("KeyW") && swims()) h.swim({x, y}, keys.has("ShiftLeft") || keys.has("ShiftRight")); else { if (h.swims) h.swim(null); h.steer(x, y) } }
   page.addEventListener("keydown", e => {
@@ -704,7 +705,8 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
     if (steps) {
       const sounding = audioRunning(audio), playing = sounding && !!rows, a = place(); river?.hear(id, rows, a, sounding, bands)
       if (changed && (playing || !rows && attempt)) { resetRows(); report.work("song"); world.next(since(a), [seen.today(), ...seen.read(store)]); offset = a - world.frame.t; changed = false; fresh = true } // another song: the world goes on. One whose score did not come gets an empty plan: it must not play the moments of the song before
-      else if (playing) offset = alignScore(a, world.frame.t, offset, world.shift) // a pause, a stall or a seek moves the releases, it is not a new song
+      else if (changed && !rows && world.water.cues?.length) world.water.cues = [] // its score is on the way: nothing of the song before begins now
+      else if (playing || rows && !world.water.dive?.active) offset = alignScore(a, world.frame.t, offset, world.shift) // a pause, a stall or a seek moves the releases, it is not a new song. While it is silent they wait with it, so no fall begins without music
       if (playing) scoreRows.begin(rows, Math.round(a * HZ)); else resetRows()
       const began = performance.now()
       for (let i = 0; i < steps; i++) world.step(playing ? scoreRows.take(Math.round((a - (steps - 1 - i) / HZ) * HZ)) : SILENCE)

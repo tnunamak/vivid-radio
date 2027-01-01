@@ -21,7 +21,8 @@ function phone({reduced = false} = {}) {
   const run = (seconds, each) => { for (let i = 0; i < seconds * 60; i++) { frame.n++; frame.t = frame.n / 60; director.step(frame); part.step(frame); answers.step(frame); answers.draw(frame); each?.() } }
   const shown = () => { camera.updateMatrixWorld(); return frame.lead.position.clone().project(camera) } // where the jellyfish stands in the picture
   const glow = () => answers.object.geometry.attributes.aLook.array[2], light = () => new THREE.Vector3().fromArray(answers.object.geometry.attributes.aAt.array).project(camera)
-  return {send, run, shown, hand, frame, camera, used, glow, light, answers, setAvailable(value) { available=value }, drop() { on.visibilitychange() }}
+  const key = (type, code) => on[type]({code, target: page.document.body, preventDefault() {}})
+  return {key, send, run, shown, hand, frame, camera, used, glow, light, answers, setAvailable(value) { available=value }, drop() { on.visibilitychange() }}
 }
 
 test("the jellyfish follows a dragged finger, and the ride comes back by itself when it is let go", () => {
@@ -70,5 +71,11 @@ test("a view held while becoming unavailable is released on pointer up or visibi
     const p=phone();p.run(1);p.send("pointerdown",100,400);p.send("pointerdown",300,400,{pointerId:2});p.send("pointermove",120,400);assert.equal(p.hand.held,true)
     p.setAvailable(false);if(drop)p.drop();else{p.send("pointerup",300,400,{pointerId:2});p.send("pointerup",120,400)}
     p.setAvailable(true);assert.equal(p.hand.held,false);assert.equal(p.hand.follows,false)
+  }
+})
+
+test("a key that is let go while something else has the view steers no longer", () => {
+  for (const code of ["ArrowLeft", "KeyW"]) for (const leave of [p => p.key("keyup", code), p => p.drop()]) {
+    const p = phone(); p.run(4); p.key("keydown", code); p.run(.5); assert.ok(p.hand.taken); p.setAvailable(false); leave(p); p.setAvailable(true); p.run(95); assert.ok(!p.hand.swims && !p.hand.taken, `${code}: the ride comes back`)
   }
 })
