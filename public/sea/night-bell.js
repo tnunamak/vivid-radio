@@ -159,9 +159,9 @@ export function* create({THREE, random, width, height, plan}) {
 
   // the plan of the song says when the stroke will be, so that the clapper falls in time; the music itself lets the figures go
   let due = plan ? plan.findIndex(r => r.release > .15) : -1
-  let time = 0, struck = -1, low = .3, gold = 0, stand = 0, gather = 0, warm = 0, lamp = 1, way0 = 0, walk = rand() * TAU, step = 0, az = -Math.PI / 2, plane = 0, angle = 0, fallFrom = null, next = 0, lean = 0, leanPhase = 0, bar = 0, nextRing = 1, calm = 0, entry = 0, outside = false, entered = false, gone = -1, sounded = false, flown = false
+  let time = 0, struck = -1, low = .3, gold = 0, stand = 0, gather = 0, warm = 0, lamp = 1, way0 = 0, walk = rand() * TAU, step = 0, az = -Math.PI / 2, plane = 0, angle = 0, fallFrom = null, next = 0, lean = 0, leanPhase = 0, bar = 0, nextRing = 1, calm = 0, entry = 0, outside = false, entered = false, rise = -1, gone = -1, sounded = false, flown = false
   walk = az - .46 // the draw above is kept, so nothing after it shifts; the arch fixes where we stand: behind it, looking in along -z, the lamp .46 round from us as before
-  const look = new THREE.Vector3(), turn = new THREE.Matrix4(), back4 = new THREE.Matrix4(), full = new THREE.Matrix4(), scaled = new THREE.Matrix4().makeScale(SCALE, SCALE, SCALE), tmp = new THREE.Vector3(), gateEye = new THREE.Vector3(0, 3.4, 15), rest = new THREE.Matrix4(), seen = new THREE.Vector3(), to = new THREE.Vector3(), hang = new THREE.Vector3(), BOX = [-24.6, -2.8, -24.6, 24.6, 73, 24.6]
+  const look = new THREE.Vector3(), turn = new THREE.Matrix4(), back4 = new THREE.Matrix4(), full = new THREE.Matrix4(), scaled = new THREE.Matrix4().makeScale(SCALE, SCALE, SCALE), tmp = new THREE.Vector3(), gateEye = new THREE.Vector3(0, 3.4, 12.5), start = new THREE.Vector3(), rest = new THREE.Matrix4(), seen = new THREE.Vector3(), to = new THREE.Vector3(), hang = new THREE.Vector3(), BOX = [-24.6, -2.8, -24.6, 24.6, 73, 24.6]
   full.makeTranslation(0, LIFT, 0).multiply(scaled); back4.copy(full).invert()
   const strike = force => { const r = rings[nextRing]; r.set(plane + Math.PI, TOP - LONG * Math.cos(STRUCK), 0, force); nextRing = nextRing === 1 ? 2 : 1 }
   // at the stroke the way is laid through the air before us: [across and up in the picture, how far off], from behind our right shoulder to the crown
@@ -192,7 +192,7 @@ export function* create({THREE, random, width, height, plan}) {
   // As a place in the sea. From outside only the bell: no sky of its own, no dust, no glow, no shadows, and its haze almost nothing. Her light is reckoned in bell-metres, as all its shaders are
   const site = {gate: [0, 3, 21.2], box: [...BOX], glow: 0, stay: false, // the arch has its own lamplight
     see(e, own, open, she) {
-      if (own < 1) { outside = true; if (struck >= 0 && sounded) { if (gone < 0) { gone = 0; seen.copy(eye.position); to.set(Math.cos(az), 0, Math.sin(az)); hang.copy(to); if (!entered) { entered = true; entry = 99 } } } else if (own > 0 && !entered) { entered = true; entry = 0 } if (gone >= 0) { seen.copy(e.position); e.getWorldDirection(to) } }
+      if (own < 1) { outside = true; if (struck >= 0 && sounded) { if (gone < 0) { gone = 0; start.copy(e.position); seen.copy(eye.position); to.set(Math.cos(az), 0, Math.sin(az)); hang.copy(to); if (!entered) { entered = true; entry = rise = 99 } } } else if (own > 0 && !entered) { entered = true; entry = 0 } if (entered && rise < 0 && e.position.z < 16) rise = 0; if (gone >= 0) { seen.copy(e.position); e.getWorldDirection(to) } }
       // from afar nobody sees what is high inside, and from inside nobody sees the shell
       const hid = gone < 0 ? own <= 0 && open <= 0 : gone > 7; for (const x of within) x.visible = !hid; if (gone < 0) for (const x of sunk) x.visible = !hid && !flown; shell.visible = own < 1 || !outside || entry < 6.5 || gone >= 0 // the sea comes back round her: now the bell may go, and not before
       u.uOwn.value = own; u.uOpenP.value = open; scene.background = open > .99 ? bg : null; u.uEye.value.copy(e.position).applyMatrix4(back4)
@@ -233,10 +233,10 @@ export function* create({THREE, random, width, height, plan}) {
       leanPhase += dt * TAU / 9.5; const big = struck < 0 ? 0 : ease01(struck / 2.5) * mix(.25, 1, stand); lean = (.010 + .068 * big) * Math.sin(struck < 0 ? time * .31 : leanPhase) ; if (struck < 0) leanPhase = time * .31; if (gone >= 0) { gone += dt; lean = mix(lean, .05 * Math.sin(leanPhase), ease01(gone / 3)) } // it goes on swinging, as if it had just rung
       const fwd = plane + .55; turn.makeTranslation(0, TOP + 6, 0); back4.makeRotationAxis(look.set(Math.cos(fwd), 0, Math.sin(fwd)), lean); turn.multiply(back4); back4.makeTranslation(0, -TOP - 6, 0); turn.multiply(back4)
       full.makeTranslation(0, LIFT, 0).multiply(scaled).multiply(turn); rest.copy(full)
-      // it lifts first, until its mouth is over her, then it draws off before her, and at last the chain takes it up. Its box goes with it
-      if (gone >= 0) { const q = ease01(gone / 5), f = ease01((gone - 2.2) / 6), h = 27 * q + 135 * ease01((gone - 9.2) / 7), k = ease(1.3) * (1 - ease01((gone - 6.2) / 2.5)), l = Math.hypot(to.x, to.z) || 1
+      // it lifts first, over the lens wherever that swims, until its mouth is well above it, then it draws off before her, and at last the chain takes it up. Its box goes with it
+      if (gone >= 0) { const q = ease01(gone / 4.4), f = ease01((gone - 3) / 5.8), h = (30 + seen.y - start.y) * q * (1 - f) + 27 * f + 135 * ease01((gone - 9.6) / 7), k = ease(1.3) * (1 - ease01((gone - 6.2) / 2.5)), l = Math.hypot(to.x, to.z) || 1
         hang.x += ((seen.x + to.x / l * FAR) / FAR - hang.x) * k; hang.z += ((seen.z + to.z / l * FAR) / FAR - hang.z) * k // where the lens looks, there it comes to hang, and then it stays in its place
-        const x = hang.x * FAR * f, z = hang.z * FAR * f; back4.makeTranslation(x, h, z); full.premultiply(back4); for (let i = 0; i < 6; i++) site.box[i] = BOX[i] + (i % 3 === 0 ? x : i % 3 === 1 ? h : z) }
+        const x = mix(seen.x - start.x, hang.x * FAR, f), z = mix(seen.z - start.z, hang.z * FAR, f); back4.makeTranslation(x, h, z); full.premultiply(back4); for (let i = 0; i < 6; i++) site.box[i] = BOX[i] + (i % 3 === 0 ? x : i % 3 === 1 ? h : z) }
       bell.matrixAutoUpdate = false; bell.matrix.copy(full)
       // we turn slowly after the lamp, and at rest we look for it again
       const miss = Math.atan2(Math.sin(walk - az), Math.cos(walk - az)); az += dt * (struck < 0 ? .020 : gone >= 0 ? 0 : site.stay ? .016 : mix(.006, sat(calm) * .30 * (miss - .1), calm)) // while it stays, we turn slowly with the processions until the eye goes out
@@ -244,8 +244,8 @@ export function* create({THREE, random, width, height, plan}) {
       clap.makeTranslation(0, TOP, 0); back4.makeRotationY(-plane); clap.multiply(back4); back4.makeRotationZ(angle - lean * .7 * ease01(struck / 2)); clap.multiply(back4)
 
       const up = (tilt + .5 * Math.sin(time * .19) + 2.2 * ease01(gather) * (1 - ease01(struck / 2.5))) * Math.PI / 180, b = back - 1.2 * Math.sin(time * .07) - 1. * ease01(struck / 9)
-      // as a place, the eye stays low until it is through the arch, before the wall with the lantern, and then rises to where it always stood, its look a little before it
-      if (!outside || entered) entry += dt; else entry = 0; const inK = outside ? ease01(sat((entry - 1.7) / 4.3)) : 1, lookK = outside ? ease01(sat((entry - 1.5) / 4)) : 1, sink = gone < 0 ? 0 : ease01((gone - 1) / 5)
+      // as a place, the eye stays low until the lens itself is through the arch, before the wall with the lantern, and then rises to where it always stood, its look a little before it
+      if (!outside || entered) entry += dt; else entry = 0; if (rise >= 0) rise += dt; const inK = outside ? ease01(rise / 3.7) : 1, lookK = outside ? ease01((rise + .2) / 3.5) : 1, sink = gone < 0 ? 0 : ease01((gone - 1) / 5)
       const up1 = mix(up, .16, sink); tmp.set(-Math.cos(az) * b * SCALE, LIFT + .6 * Math.sin(time * .13) * SCALE, -Math.sin(az) * b * SCALE); eye.position.lerpVectors(gateEye, tmp, inK)
       look.set(Math.cos(az) * Math.cos(up1), Math.sin(up1), Math.sin(az) * Math.cos(up1)).lerp(tmp.set(0, .06, -1), 1 - lookK).add(eye.position)
       eye.up.set(0, 1, 0); eye.lookAt(look); eye.rotateZ(lean * .35 * inK * (1 - sink)); eye.updateMatrixWorld()
