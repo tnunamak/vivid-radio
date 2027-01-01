@@ -1,124 +1,100 @@
-// Light for upside. The hall is a box 20 high and 28 wide. y = -10 is black lacquer; y = +10, where the chandeliers are fastened, is
-// polished too. What a mirror shows is drawn again beyond it (uFlip), a little darker and shaken by the rings that run over it.
-const HALL = `
-#define SIDE 14.
-#define DUSK vec3(.016,.036,.105)
-vec3 dusk(vec2 a){ float r=length(a*vec2(1.,.82)); return DUSK*(.05+1.7*exp(-r*7.)+.62*exp(-r*2.6)); }
-`
-const ROOM = `
-uniform float uTime,uSway,uFlip,uPx,uAlong; uniform vec2 uUp,uSwing; uniform vec4 uRings[8];
-attribute vec2 aBase; attribute vec3 aHang;
-vec3 inRoom(vec3 p,vec3 hang,vec2 up){
-  float k=p.y/16.; k*=k; float w=(aBase.y+uAlong)*.055+uTime*.62;
-  p.xz+=vec2(sin(w),.45*cos(w*.8+1.))*uSway*k;
-  p+=vec3(hang.x*up.x-hang.y*up.y,hang.x*up.y+hang.y*up.x,hang.z);
-  return p+vec3(aBase.x,10.,aBase.y+uAlong);
+// Light for upside. The hall is round and 31 high. The root of the chandelier is at y = 0, the floor where the dancers turn at y = -31.
+const DOWN = 31, FLOOR = DOWN.toFixed(1)
+// Where a strand or an arm runs, closed and open, as (radius, distance from the root). layer 0 the tent above the ring, 1 the bag under it, 2 the bag within, 3 the fringe, 4 an arm.
+const SHAPE = `
+uniform float uTime,uOpen,uLean,uOut,uSpin;
+const float PI=3.14159265;
+float opened(float t){ float k=clamp(uOpen*1.45-.45*t,0.,1.); return k*k*(3.-2.*k)+max(0.,uOpen-1.); }
+vec2 runs(float layer,float t,float k,out float loose){
+  vec2 c,o; float a=t*PI*.5;
+  if(layer<.5){ c=vec2(1.1+3.75*t*t*(.55+.45*t),5.1+6.6*t); o=vec2(1.+8.6*pow(t,1.15),6.2+10.8*sin(t*2.45)); loose=sin(PI*t)*.5; }
+  else if(layer<1.5){ c=vec2(4.85*pow(max(0.,cos(a)),.8),12.2+8.6*sin(a)); o=vec2(.7+4.6*pow(t,1.9),8.4+15.5*sin(t*1.85)); loose=t; }
+  else if(layer<2.5){ c=vec2(3.3*pow(max(0.,cos(a)),.8),12.2+6.*sin(a)); o=vec2(.9+7.4*pow(t,1.45),7.4+13.2*sin(t*2.15)); loose=t*.9; }
+  else if(layer<3.5){ c=vec2(4.95,12.3+1.5*t); o=vec2(6.5+1.9*t,12.9+2.2*t); loose=t*.08; }
+  else { c=vec2(.3+4.4*t,10.2+1.7*t-1.1*sin(PI*t)); o=vec2(.3+8.9*t,9.6+4.9*t*t-1.5*sin(PI*t)); loose=0.; }
+  return mix(c,o,k);
 }
-// A point as the mirror at height uFlip shows it. The ring that runs over the lacquer pushes the picture aside where it is just now.
-vec3 mirrored(vec3 p){
-  if(uFlip==0.) return p;
-  p.y=2.*uFlip-p.y; float t=(uFlip-cameraPosition.y)/(p.y-cameraPosition.y); vec2 on=mix(cameraPosition.xz,p.xz,t); float push=0.;
-  if(uFlip<0.) for(int i=0;i<8;i++){ float d=length(on-uRings[i].xy)-uRings[i].z; push+=uRings[i].w*exp(-d*d*.35)*d; }
-  p.y+=push*.75; p.x+=sin(on.y*.7+uTime*.5)*.05+push*.25; return p;
+vec3 strand(float layer,float t,float az){
+  float loose,k=opened(t); vec2 q=runs(layer,t,k,loose); az+=uSpin+(layer<2.5?k*t*.55*(layer<.5?1.:-1.):0.);
+  float live=sin(uTime*.9+az*3.+t*4.)*.16*t*(layer<3.5?1.:0.); q.x+=(live+uOut*loose*2.6)*(.25+.75*max(k,uOut)); q.y-=uOut*loose*2.2;
+  vec3 p=vec3(cos(az)*q.x,-q.y,sin(az)*q.x); p.x+=uLean*loose*6.5; p.y+=abs(uLean)*loose*1.6; return p;
 }
 `
-export const FRAME_V = ROOM + `
-attribute vec3 aCol; varying vec3 vCol,vN; varying float vD,vThin;
+const PIN = SHAPE + `attribute vec4 aPin; uniform vec2 uUp; vec3 pin(){ return aPin.x>.5?vec3(cos(aPin.z+uSpin)*mix(4.9,6.4,min(1.,uOpen)),-mix(12.,12.7,min(1.,uOpen)),sin(aPin.z+uSpin)*mix(4.9,6.4,min(1.,uOpen))):strand(4.,aPin.y,aPin.z); }
+vec3 upright(vec3 v){ return vec3(v.x*uUp.x-v.y*uUp.y,v.x*uUp.y+v.y*uUp.x,v.z); }
+`
+const GOLD_F = `
+uniform float uGlow; varying vec3 vN,vC; varying float vNear;
+void main(){ vec3 n=normalize(vN); float face=abs(n.z), a=max(0.,1.-abs(n.x*.75+n.y*.35-.42)), b=max(0.,1.-abs(n.x*.9-n.y*.2+.62)); a*=a; a*=a; a*=a; b*=b; b*=b; b*=b;
+  vec3 c=vC*(.05+.13*face*face+1.25*a)*(.20+.85*uGlow)*vNear+vec3(.07,.12,.30)*b*.55; gl_FragColor=vec4(c,1.); }`
+export const FRAME_V = SHAPE + `
+attribute vec3 aCol; varying vec3 vN,vC; varying float vNear;
+void main(){ vec3 p=position; float k=min(1.,uOpen); if(aCol.r>.5){ p.xz*=mix(1.,1.3,k); p.y+=.7*k; } float h=p.y, c=cos(uSpin), s=sin(uSpin); p.xz=vec2(p.x*c-p.z*s,p.x*s+p.z*c); p.y=-p.y; vec3 n=vec3(normal.x*c-normal.z*s,-normal.y,normal.x*s+normal.z*c);
+  vC=vec3(.88,.43,.13)*aCol.g; vNear=.20+.95*exp(-(h-12.)*(h-12.)*.03); vN=mat3(viewMatrix)*n; gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }`
+export const ARM_V = SHAPE + `
+attribute vec3 aCol; varying vec3 vN,vC; varying float vNear;
+void main(){ float t=aCol.x, e=.01; vec3 p=strand(4.,t,aCol.y), q=strand(4.,t+e,aCol.y), T=normalize(q-p), S=normalize(cross(T,vec3(-sin(aCol.y+uSpin),0.,cos(aCol.y+uSpin)))), B=cross(T,S), n=S*position.x+B*position.y;
+  vC=vec3(.88,.43,.13); vNear=.3+.9*t*t; vN=mat3(viewMatrix)*n; gl_Position=projectionMatrix*viewMatrix*vec4(p+n*aCol.z,1.); }`
+export const GOLD = GOLD_F
+export const CANDLE_V = PIN + `attribute vec3 aCol; varying vec3 vN,vC; varying float vNear; void main(){ vec3 p=pin()+upright(position*1.05); vC=aCol; vNear=1.1; vN=mat3(viewMatrix)*upright(normal); gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }`
+// Crystals: cut glass, seen by its glints. Each face sends either candle gold, or the dusk, or nearly nothing.
+export const CRYSTAL_V = SHAPE + `
+attribute vec4 aOn; uniform float uGlow,uChime,uPx; varying vec3 vC;
 void main(){
-  vec3 c=inRoom(position,aHang,uUp), n=normal; if(dot(aHang,aHang)>0.) n=vec3(n.x*uUp.x-n.y*uUp.y,n.x*uUp.y+n.y*uUp.x,n.z);
-  // Far wires are drawn a pixel wide and dimmer, so they never crawl.
-  float d=max(1.,-(viewMatrix*vec4(c,1.)).z), wide=.5*d/uPx; vThin=clamp(.045/(.045+wide*.55),0.,1.); c+=n*wide*.55;
-  if(uFlip!=0.) n.y=-n.y; vec4 mv=viewMatrix*vec4(mirrored(c),1.); vD=-mv.z; vCol=aCol; vN=mat3(viewMatrix)*n; gl_Position=projectionMatrix*mv;
+  float t=aOn.y, e=.02; vec3 p=strand(aOn.x,t,aOn.z), T=normalize(strand(aOn.x,min(1.,t+e),aOn.z)-strand(aOn.x,t-e,aOn.z)+vec3(0.,-1e-4,0.));
+  float turn=aOn.w*6.28+uTime*(.25+.5*fract(aOn.w*7.))+uLean*6., tip=aOn.x>2.5?smoothstep(.5,1.,t):smoothstep(.72,1.,t)*step(.5,aOn.x), big=(.15+.10*fract(aOn.w*13.)+.13*tip)*(1.-.10*min(1.,uOpen));
+  vec3 S=normalize(cross(T,vec3(cos(turn),.1,sin(turn)))), B=cross(T,S), n=normalize(S*normal.x-T*normal.y+B*normal.z);
+  vec3 w=p+(S*position.x+B*position.z)*big*.62-T*position.y*big*1.75; vec4 mv=viewMatrix*vec4(w,1.); vec3 v=normalize((viewMatrix*vec4(p,1.)).xyz), m=mat3(viewMatrix)*n, r=reflect(v,m);
+  float f=.5+.5*sin(r.x*9.+r.y*7.+aOn.w*30.), g=f*f; g*=g; g*=g; g*=g; g*=g*(.15+1.3*step(.45,fract(aOn.w*17.))); float cold=max(0.,r.y*.6-r.x*.5+.2), deep=.35+.65*smoothstep(-4.,5.,p.z);
+  float ring=uChime*step(.90,fract(aOn.w*91.+floor(uTime*1.3)*.37));
+  vec3 tint=aOn.w<.86?vec3(1.,.66,.30):vec3(.95,.55,.62);
+  float open1=min(1.,uOpen), edge=smoothstep(.15,1.,t); vC=(tint*(.018+.10*f*f+(4.2+2.*edge)*g+2.8*ring)*(.07+.85*uGlow)*mix(1.,1.35-.75*edge+.9*g,open1)+vec3(.10,.17,.42)*(cold*cold*.60+.045)*(1.-.45*open1))*deep; gl_Position=projectionMatrix*mv;
 }`
-export const FRAME_F = HALL + `
-uniform float uGlow,uDim; varying vec3 vCol,vN; varying float vD,vThin;
+export const PLAIN_F = `varying vec3 vC; void main(){ gl_FragColor=vec4(vC,1.); }`
+export const THREAD_V = SHAPE + `attribute vec4 aOn; uniform float uGlow; varying vec3 vC; void main(){ vec3 p=strand(aOn.x,aOn.y,aOn.z); vC=(vec3(.60,.34,.13)*uGlow*.55+vec3(.02,.03,.07))*(.3+.7*smoothstep(-4.,5.,p.z)); gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }`
+export const FLAME_V = PIN + `uniform float uGlow,uPx,uLit; varying float vA; void main(){ float seed=aPin.z*7.+aPin.y*3., lit=aPin.w>.5?1.:clamp(uLit*2.2-fract(seed*.37)*1.1,0.,1.); vec4 mv=viewMatrix*vec4(pin()+upright(vec3(0.,1.62,0.)),1.); vA=lit*(.92+.08*sin(uTime*3.+seed*9.))*(.6+.4*uGlow); gl_PointSize=min(150.,uPx*2.3/max(1.,-mv.z)); gl_Position=projectionMatrix*mv; }`
+export const FLAME_F = `uniform float uSlant; varying float vA; void main(){ vec2 q=(gl_PointCoord-.5)*2.; q.y=-q.y; float e=1.-smoothstep(.7,1.,length(q)); q.x+=uSlant*(q.y+.5); float w=mix(.24,.05,clamp(q.y*.9+.45,0.,1.)), x=q.x/w, y=(q.y+.06)/.42, r=x*x*.8+y*y*1.1; gl_FragColor=vec4((vec3(3.8,2.4,.95)*exp(-r*1.6)+vec3(.85,.34,.07)*exp(-dot(q,q)*3.6)*.24)*vA*e,1.); }`
+export const DUST_V = SHAPE + `attribute vec4 aOn; uniform float uPx,uGlow; varying vec3 vC; void main(){ float k=min(1.,uOpen), t=fract(aOn.y+uTime*(.05+.07*aOn.z)), a=aOn.x+uSpin*1.5+t*1.3, r=(1.+aOn.w*1.5)+t*(2.+7.5*aOn.z), h=9.+t*(15.+5.*aOn.w); vec4 mv=viewMatrix*vec4(cos(a)*r,-h,sin(a)*r,1.); float real=uPx*.13/max(1.,-mv.z), size=max(real*2.,2.4), w=.5+.5*sin(uTime*(1.+2.*aOn.w)+aOn.y*50.); vC=vec3(1.,.68,.34)*k*sin(PI*t)*(.25+1.5*w*w*w)*min(1.,real*real*4./(size*size)+.25)*uGlow; gl_PointSize=size; gl_Position=projectionMatrix*mv; }`
+export const DUST_F = `varying vec3 vC; void main(){ vec2 q=(gl_PointCoord-.5)*2.; gl_FragColor=vec4(vC*exp(-dot(q,q)*4.)*(1.-smoothstep(.8,1.,length(q))),1.); }`
+// Warm air about the crown, and the little lamp.
+export const GLOW_V = `uniform vec3 uAt,uSize; varying vec2 vQ; void main(){ vec4 mv=viewMatrix*vec4(uAt,1.); mv.xy+=position.xy*uSize.x; vQ=position.xy; gl_Position=projectionMatrix*mv; }`
+export const GLOW_F = `uniform vec3 uTint; varying vec2 vQ; void main(){ float r=dot(vQ,vQ), g=max(0.,1.-r); gl_FragColor=vec4(uTint*g*g*(.3+.7*g*g),1.); }`
+// The dancers: each couple turns about itself and all go round together.
+const SEAT = `
+uniform float uTime,uRound,uWaltz,uBig; uniform vec2 uWide;
+`
+export const DANCER_V = SEAT + `
+attribute vec3 aCol; attribute vec4 aSeat; varying vec3 vN,vC,vW; varying float vPart;
 void main(){
-  vec3 n=normalize(vN); float face=abs(n.z), shine=pow(max(0.,1.-abs(n.x*.8+n.y*.25-.35)),14.);
-  vec3 c=vCol*(.07+.30*face*face+1.05*shine)*(.25+.95*uGlow)*vThin;
-  float f=exp(-max(0.,vD-26.)*.024); if(uDim<1.) gl_FragColor=vec4(c*f*uDim,1.); else gl_FragColor=vec4(mix(DUSK*.34,c,f),1.);
+  vec3 p=position,n=normal; float part=aCol.r, me=aSeat.w*6.28; vPart=part;
+  if(part<.5){ float low=1.-aCol.g, a=atan(p.z-.40,p.x), w=a*8.+me+low*1.4+1.3*sin(a*3.+me*2.+uTime*.6), f=cos(w)*.7+.3*cos(w*2.+me*3.), g=-sin(w)*.7-.6*sin(w*2.+me*3.); float r=1.+.10*f*low+.07*low*sin(a+uTime*1.9+me); p.x*=r; p.z=(p.z-.40)*r+.40; p.y+=.09*low*low*f+.07*low*sin(a+uTime*1.9+me); n=normalize(n+vec3(sin(a),0.,-cos(a))*g*.95*low); vC=vec3(f,low,0.); } else vC=vec3(0.,0.,0.);
+  float s=-uWaltz+me, c=cos(s), q=sin(s); p.y+=.05*abs(sin(uWaltz*1.5+me)); p.xz=vec2(p.x*c-p.z*q,p.x*q+p.z*c); n.xz=vec2(n.x*c-n.z*q,n.x*q+n.z*c);
+  float a=aSeat.x+uRound*(aSeat.y<.6?-1.:1.); p*=uBig; p+=vec3(cos(a)*aSeat.y*uWide.x,-${FLOOR},sin(a)*aSeat.y*uWide.x); vW=p;
+  float d=floor(aSeat.z+.5); vec3 cloth=d<.5?vec3(.80,.66,.50):(d<1.5?vec3(.36,.035,.060):(d<2.5?vec3(.72,.33,.30):vec3(.19,.25,.50)));
+  vec3 base=part<1.5?cloth:(part<2.5?vec3(.80,.48,.32):(part<3.5?vec3(.16,.065,.03):(part<4.5?vec3(.030,.034,.066):(part<5.5?vec3(.8,.7,.55):vec3(.05,.028,.018))))); if(part<.5) base*=(.72+.28*vC.x*vC.y)*(.45+.55*vC.y+.35*smoothstep(.93,1.,vC.y)); vC=base; vN=n; gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
 }`
-export const SPARK_V = ROOM + `
-uniform float uGlow,uDim,uChime; attribute vec3 aLook; varying vec3 vC; varying float vKind;
-void main(){
-  vKind=aLook.y; vec3 p=inRoom(position,aHang,vKind<.5?uSwing:uUp); vec4 mv=viewMatrix*vec4(mirrored(p),1.); float d=max(1.,-mv.z), real=aLook.x*uPx/d, small=vKind<.5?2.2:3.4, size=max(real,small);
-  float keep=real/size; keep=vKind<.5?keep*keep:mix(keep*keep,keep,.35);
-  if(vKind<.5){ float a=aLook.z*41.+cameraPosition.z*(.9+aLook.z)+p.x*1.3+uSwing.x*5.+uTime*.35, g=max(0.,sin(a)); g*=g; g*=g; g*=g;
-    vec3 tint=aLook.z<.72?vec3(1.,.70,.34):(aLook.z<.93?vec3(1.,.90,.74):vec3(.50,.72,1.)); vC=tint*(.26+4.0*g*(1.+1.6*uChime)+.7*uChime)*(.35+.75*uGlow); }
-  else vC=vec3(1.)*(.93+.07*sin(uTime*(2.+aLook.z*2.)+aLook.z*50.))*(.45+.62*uGlow);
-  vC*=keep*exp(-max(0.,d-25.)*.0085)*uDim*smoothstep(2.,7.,d); gl_PointSize=min(size,90.); gl_Position=projectionMatrix*mv;
-}`
-export const SPARK_F = `
-uniform float uLean; varying vec3 vC; varying float vKind;
-void main(){
-  vec2 q=(gl_PointCoord-.5)*2.; q.y=-q.y; float e=1.-smoothstep(.75,1.,length(q)); vec3 c;
-  if(vKind<.5) c=vec3(1.)*exp(-dot(q,q)*4.5);
-  else { q.x+=uLean*(q.y+.5); float w=mix(.30,.055,clamp(q.y*.62+.42,0.,1.)), x=q.x/w, y=(q.y+.10)/.62, r=x*x*.8+y*y*1.1;
-    c=vec3(3.6,2.25,.85)*exp(-r*1.6)+vec3(.95,.34,.06)*exp(-dot(q,q)*3.2)*.42; }
-  gl_FragColor=vec4(c*vC*e,1.);
-}`
-export const LINE_V = ROOM + `varying float vA; void main(){ vec4 mv=viewMatrix*vec4(mirrored(inRoom(position,aHang,uSwing)),1.); vA=exp(-max(0.,-mv.z-14.)*.035); gl_Position=projectionMatrix*mv; }`
-export const LINE_F = `uniform float uGlow,uDim; varying float vA; void main(){ gl_FragColor=vec4(vec3(.62,.40,.17)*vA*(.10+.26*uGlow)*uDim,1.); }`
-// Warm air round a ring of candles.
-export const HALO_V = `
-uniform float uTime,uSway,uFlip,uAlong; attribute vec3 aAt,aMore; varying vec2 vQ; varying float vA;
-void main(){
-  vec3 p=aAt; p.z+=uAlong; float k=(10.-p.y)/16.; k*=k; float w=p.z*.055+uTime*.62; p.xz+=vec2(sin(w),.45*cos(w*.8+1.))*uSway*k; if(uFlip!=0.) p.y=2.*uFlip-p.y;
-  vec4 mv=viewMatrix*vec4(p,1.); vQ=position.xy; vA=aMore.y*exp(-max(0.,-mv.z-25.)*.0095)*smoothstep(4.,16.,-mv.z); mv.xy+=position.xy*aMore.x; gl_Position=projectionMatrix*mv;
-}`
-export const HALO_F = `uniform float uGlow,uDim; varying vec2 vQ; varying float vA; void main(){ float r=dot(vQ,vQ), g=max(0.,1.-r); g=g*g*(.35+.65*g*g); gl_FragColor=vec4(vec3(.80,.40,.115)*g*vA*(.25+.9*uGlow)*uDim,1.); }`
-// The air, the walls, both polished planes, and the blue arch at the end: one picture behind everything.
+export const DANCER_F = `
+uniform float uWarm; varying vec3 vN,vC,vW; varying float vPart;
+void main(){ vec3 n=normalize(vN); if(!gl_FrontFacing) n=-n; vec3 l=normalize(vec3(0.,-13.,0.)-vW); float lit=max(0.,dot(n,l)), v=abs(dot(n,normalize(cameraPosition-vW))), rim=1.-v; rim*=rim*rim;
+  vec3 c=vC*(vec3(1.15,.80,.50)*(.07+.85*lit*lit)*uWarm+vec3(.045,.060,.13))+(vPart>3.5?vec3(.9,.5,.2)*.22:vec3(1.,.62,.3)*.14)*rim*uWarm; gl_FragColor=vec4(c,1.); }`
+export const SITTER_V = PIN.replace("attribute vec4 aPin;", "const vec4 aPin=vec4(1.,0.,1.35,1.);") + `attribute vec3 aCol; varying vec3 vN,vC,vW; varying float vPart; void main(){ vec3 at=pin(); float c=cos(-aPin.z-uSpin+1.5708), s=sin(-aPin.z-uSpin+1.5708); vec3 q=position*1.7, n=normal; q.xz=vec2(q.x*c+q.z*s,-q.x*s+q.z*c); n.xz=vec2(n.x*c+n.z*s,-n.x*s+n.z*c); vPart=aCol.r; vec3 p=at+upright(q+vec3(0.,.35,0.)); vW=p; vN=upright(n); vC=aCol.r<2.5?vec3(.8,.5,.34):(aCol.r<3.5?vec3(.12,.05,.03):vec3(.12,.14,.26)); gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }`
+// Everything behind: the floor with its inlaid star, the round wall with tall windows at dusk, the ceiling.
 export const HALL_V = `varying vec3 vRay; void main(){ vec3 v=vec3((position.x+projectionMatrix[2][0])/projectionMatrix[0][0],(position.y+projectionMatrix[2][1])/projectionMatrix[1][1],-1.); vRay=v*mat3(viewMatrix); gl_Position=vec4(position.xy,1.,1.); }`
-export const HALL_F = HALL + `
-uniform float uGlow,uArch,uTurned,uTime; uniform vec4 uRings[8],uUnder[4]; varying vec3 vRay;
-vec3 rings(vec2 p,vec4 r,float px){ float d=length(p-r.xy)-r.z, w=max(.20,px*1.1), back=exp(min(0.,d)*.55)*step(d,0.); return vec3(1.,.56,.18)*r.w*(exp(-d*d/(w*w))*min(1.,.28/w+.25)+back*.10); }
+export const HALL_F = `
+#define R 62.
+uniform float uWarm,uGlow,uTime,uRound,uBig; uniform vec2 uWide; uniform vec4 uSeats[13]; varying vec3 vRay;
 void main(){
-  vec3 d=vRay, o=cameraPosition; vec2 a=d.xy/max(.2,-d.z); vec3 air=dusk(a);
-  float ax=max(1e-4,abs(d.x)), ay=max(1e-4,abs(d.y)), tx=(SIDE-o.x*sign(d.x))/ax, ty=(10.-o.y*sign(d.y))/ay;
-  // The wall, seen straight or in a mirror: the height is folded back into the room.
-  float y=o.y+d.y*tx, z=o.z+d.z*tx, far=exp(-tx*.0125), cell=(fract((z+18.)/21.)-.5)*21., fold=abs(mod(y+10.,40.)-20.); fold=10.-fold; // -10 lacquer .. 10 ceiling
-  float pz=fwidth(z)+1e-3, soft=clamp(1.6/pz,0.,1.), head=6.-max(0.,abs(cell)-.0)*abs(cell)*.42, in1=(1.-smoothstep(3.1,3.1+max(.12,pz),abs(cell)))*smoothstep(-8.6,-8.2,fold)*(1.-smoothstep(head-.2,head+.2,fold));
-  vec3 wall=vec3(.006,.008,.020)+DUSK*in1*soft*(.05+.40*exp(-(fold+8.)*.16))*(1.-.6*cell*cell/10.);
-  wall+=vec3(.42,.21,.065)*exp(-cell*cell*.045-(fold+3.)*(fold+3.)*.030)*.085*(.3+uGlow);
-  float edge=exp(-pow(abs(abs(cell)-3.25)/max(.10,pz),2.))*smoothstep(-8.6,-8.,fold)*(1.-smoothstep(1.2,2.,fold)); wall+=vec3(.55,.30,.10)*edge*.09*min(1.,.10/max(.10,pz))*(.3+uGlow);
-  float bounce=ty<tx?.50:1.; vec3 c=mix(air,wall*bounce,far);
-  if(ty<tx){
-    vec2 p=(o+d*ty).xz; float px=fwidth(length(p-o.xz)), clear=exp(-ty*.0105), row=abs(abs(p.x)-5.4), beat=.5+.5*cos((p.y+18.)*6.28318/21.);
-    c=c*.9+vec3(.50,.25,.075)*exp(-row*row*.10)*(.25+.75*beat*beat)*.045*clear*(.3+uGlow);
-    vec3 g=vec3(0.); if(d.y<0.) for(int i=0;i<8;i++) g+=rings(p,uRings[i],px); else for(int i=0;i<4;i++) g+=rings(p,uUnder[i],px); c+=g*1.0*exp(-ty*.0085);
-  }
-  // The end of the avenue.
-  float te=(o.z+290.)/max(.05,-d.z); vec2 e=o.xy+d.xy*te; float seen=.30+.70*smoothstep(-9.,9.,e.y); if(e.y>10.) seen=.55*exp(-(e.y-10.)*.13); if(e.y>10.) e.y=20.-e.y; float r=max(length(vec2(e.x,max(0.,-e.y-1.)))-6.,e.y-10.); float arch=(1.-smoothstep(-.9,.9,r)); r=max(r,length(e)-16.)+max(0.,length(a)-.09)*300.;
-  c+=vec3(.24,.44,.84)*(arch*seen*(1.-.35*e.x*e.x/36.)*(.22+1.25*uArch)+exp(-max(0.,r)*.10)*(.05+.22*uArch));
+  vec3 d=normalize(vRay), o=cameraPosition; float A=dot(d.xz,d.xz)+1e-5, B=dot(o.xz,d.xz), t=(-B+sqrt(max(0.,B*B-A*(dot(o.xz,o.xz)-R*R))))/A;
+  float tf=(-${FLOOR}-o.y)/min(d.y,-1e-4), tc=(0.-o.y)/max(d.y,1e-4); tf=d.y<0.?tf:1e5; tc=d.y>0.?tc:1e5;
+  vec3 dusk=vec3(.020,.028,.082), c; float hit=min(t,min(tf,tc)), fog=exp(-hit*.010);
+  if(tf<t){
+    vec2 p=(o+d*tf).xz; float r=length(p), a=atan(p.y,p.x), px=fwidth(r)+1e-4; vec3 wood=vec3(.060,.022,.022);
+    float star=abs(fract(a*16./6.28318)-.5)*2., leaf=smoothstep(-.03,.03,star-clamp((r-2.)/12.,0.,1.)), band=exp(-pow((r-15.2)/max(.16,px),2.))+.7*exp(-pow((r-16.)/max(.08,px),2.))+exp(-pow((r-2.)/max(.12,px),2.));
+    float rim=exp(-pow((star-clamp((r-2.)/12.,0.,1.))*r*.196/max(.07,px*.8),2.))*step(2.,r)*step(r,14.); c=mix(wood*.8,wood*1.25,leaf*step(r,14.)); c+=vec3(.50,.25,.07)*(band*.8+rim*.55); float pool=exp(-r*r/330.);
+    float shade=0.; for(int i=0;i<13;i++){ vec2 q=p-uSeats[i].xy; shade=max(shade,exp(-dot(q,q)/(uBig*uBig*1.1))); }
+    c=c*(vec3(1.5,1.05,.68)*pool*(.10+1.15*uWarm)*(1.-.72*shade)+vec3(.05,.07,.16)); c=mix(dusk*.5,c,exp(-max(0.,hit-30.)*.012));
+  } else if(tc<t){ vec2 p=(o+d*tc).xz; float r=length(p); c=vec3(.006,.007,.016)+vec3(.075,.034,.014)*exp(-r*r/60.)*(.2+uGlow)+vec3(.20,.10,.03)*(exp(-pow((r-7.)/.14,2.))+exp(-pow((r-11.)/.10,2.)))*.25*(.2+uGlow); c=mix(dusk*(.35+.7*uWarm),c,fog); }
+  else { vec3 p=o+d*t; float a=atan(p.z,p.x), cell=(fract(a*20./6.28318)-.5)*19.5, h=p.y+${FLOOR}, top=20.-cell*cell*.9, px=max(.15,fwidth(cell)); float win=(1.-smoothstep(4.3-px,4.3+px,abs(cell)))*smoothstep(3.,3.8,h)*(1.-smoothstep(top-.3,top+.3,h));
+    float bars=max(exp(-cell*cell/.03),exp(-pow((fract(h/5.)-.5)*5.,2.)/.03)); c=vec3(.008,.009,.021)+(vec3(.018,.032,.105)*(.25+.75*exp(-h*.09))+vec3(.085,.035,.050)*exp(-h*.17))*win*(1.-.5*bars); c=mix(dusk*(.4+.7*uWarm),c,.85); }
   gl_FragColor=vec4(c,1.);
-}`
-// Drops that hang in the air while the room goes round, each with the hall the wrong way up inside it.
-export const DROP_V = `uniform float uTime,uDrops; attribute vec3 aAt,aMore; varying vec2 vQ; varying float vD; void main(){ vec3 p=aAt+vec3(sin(uTime*.4+aMore.y),cos(uTime*.33+aMore.y*2.),0.)*.22; vec4 mv=modelViewMatrix*vec4(p,1.); vD=-mv.z; vQ=position.xy; float s=clamp(uDrops*1.6-aMore.z*.6,0.,1.); mv.xy+=position.xy*aMore.x*s*s*(3.-2.*s)*smoothstep(3.,9.,vD); gl_Position=projectionMatrix*mv; }`
-export const DROP_F = HALL + `uniform vec2 uUp; uniform float uGlow; varying vec2 vQ; varying float vD;
-void main(){
-  float r=length(vQ); if(r>=1.) discard; float w=fwidth(r)+1e-3, in1=1.-smoothstep(1.-1.6*w,1.,r), bend=1.+.9*r*r; vec2 q=-vQ*bend; q=vec2(q.x*uUp.x-q.y*uUp.y,q.x*uUp.y+q.y*uUp.x);
-  float up=abs(q.y)+.02, lane=(abs(q.x)-up*.62)/(.05+.16*up), dots=.55+.45*cos(log(up)*9.); vec3 c=vec3(1.3,.72,.24)*exp(-lane*lane)*dots*smoothstep(.04,.35,up)*(q.y>0.?1.:.45)*(.4+.6*uGlow);
-  c+=vec3(.16,.32,.70)*exp(-dot(q,q)*9.)*.9+DUSK*.5; float rim=r*r; rim*=rim; rim*=rim; c+=mix(vec3(.9,.5,.18),vec3(.35,.55,1.),.5+.5*vQ.y)*rim*.55;
-  vec2 h=vQ-vec2(-.36,.42); c+=vec3(1.5,1.2,.8)*exp(-dot(h,h)*70.); float f=exp(-max(0.,vD-20.)*.012)*in1; gl_FragColor=vec4(c*f,.72*f);
-}`
-// The one in white. The dress swings a little behind the step; the head turns by itself.
-export const WALKER_V = `
-uniform float uTime,uStep,uWalk,uLook,uSpin; attribute vec3 aCol; varying vec3 vN; varying float vPart,vH,vFold,vD;
-void main(){
-  vec3 p=position,n=normal; vPart=aCol.r; vH=aCol.g; vFold=0.; float s=uStep*3.14159;
-  if(vPart<.5){
-    float low=1.-vH, a=atan(p.z,p.x), k=low*low, late=s-low*1.5; vFold=cos(a*9.+low*1.6+sin(a*2.)*1.1);
-    float r=1.+.10*vFold*low+uSpin*.38*low; p.xz*=r; p.z-=k*(.16+.34*uWalk)*(.5-.5*sin(a))*1.; // the train lies behind
-    p.x+=sin(late)*.13*k*uWalk+sin(uTime*.7-low*2.)*.035*k; p.z+=cos(late*2.)*.05*k*uWalk; p.z+=max(0.,sin(a))*k*.16*uWalk*max(0.,sin(late+p.x*6.)); p.y+=k*.05*(.5+.5*sin(a*2.+late*2.))*uWalk+uSpin*k*.20;
-    float g=-sin(a*9.+low*1.6+sin(a*2.)*1.1)*.6*low; n=normalize(vec3(n.x+sin(a)*g,n.y,n.z-cos(a)*g));
-  } else if(vPart>1.5){ float c=cos(uLook),q=sin(uLook); p.xz=vec2(p.x*c+p.z*q,-p.x*q+p.z*c); n.xz=vec2(n.x*c+n.z*q,-n.x*q+n.z*c); float t=abs(uLook)*.10; p.y+=p.z*t; }
-  else if(vH<.95) { p.z+=sin(s)*sign(p.x)*.10*uWalk*(1.41-p.y); }
-  p.x+=sin(s)*.018*uWalk*(p.y); vec4 w=modelMatrix*vec4(p,1.); vec4 mv=viewMatrix*w; vD=-mv.z; vN=mat3(viewMatrix)*mat3(modelMatrix)*n; gl_Position=projectionMatrix*mv;
-}`
-export const WALKER_F = HALL + `
-uniform float uGlow,uDim,uShow; varying vec3 vN; varying float vPart,vH,vFold,vD;
-void main(){
-  vec3 n=normalize(vN); if(!gl_FrontFacing) n=-n; float warm=.5+.5*dot(n,normalize(vec3(-.55,-.35,.6))), cold=max(0.,dot(n,normalize(vec3(.7,.5,.15)))), rim=1.-clamp(abs(n.z),0.,1.);
-  vec3 base=vPart<1.5?vec3(.92,.84,.74):(vPart<2.5?vec3(.80,.52,.36):vec3(.055,.030,.022));
-  vec3 c=base*(vec3(.92,.66,.42)*warm*warm*(.50+.42*uGlow)+vec3(.10,.19,.42)*cold+vec3(.05,.06,.09)); if(vPart<.5) c*=.80+.22*vFold*(1.-vH); c+=vec3(.9,.55,.25)*rim*rim*rim*.22*(vPart>2.5?.3:1.);
-  gl_FragColor=vec4(c*exp(-max(0.,vD-45.)*.006)*uDim,uShow);
 }`
