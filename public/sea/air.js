@@ -59,7 +59,7 @@ export function createAir({THREE, camera, water}) {
       const pale = water.medium?.pale ?? 0, room = water.portal?.lead || water.portal?.cam ? 1 : 0; this.out = (this.out ?? room) + Math.max(-dt, Math.min(dt, room - (this.out ?? room)))
       const k = Math.min(1, Math.max(0, (pale - .22) / .36))
       { const loud = Math.max(clamp01((water.loud ?? 1) * 2.5 - .6), moment), want = .18 + .82 * loud; quiet += Math.max(-.16 * dt, Math.min(.35 * dt, want - quiet)) } // in a hush the air is nearly still and dark; over seconds it fills as the song does
-      this.strength = Math.min(1, 1.25 * (S.level ?? 0)) * quiet * (.66 + .5 * moment) * (1 - k * k * (3 - 2 * k)) * (1 - this.out)
+      this.strength = Math.min(1, 1.25 * (S.level ?? 0)) * quiet * Math.min(1, water.arc?.light ?? 1) * (.66 + .5 * moment) * (1 - k * k * (3 - 2 * k)) * (1 - this.out)
     },
   }
 }

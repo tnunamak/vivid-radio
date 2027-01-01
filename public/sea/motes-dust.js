@@ -252,7 +252,7 @@ export function createDust(ctx) {
     const mat = new THREE.ShaderMaterial({uniforms: {...shared, ...own}, vertexShader: water.glsl + heartGLSL(water) + HEAD + body, fragmentShader: FRAG,
       transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
       blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor})
-    const mesh = new THREE.Mesh(geo, mat); mesh.frustumCulled = false; mesh.renderOrder = 20
+    geo.userData.whole = count; const mesh = new THREE.Mesh(geo, mat); mesh.frustumCulled = false; mesh.renderOrder = 20
     object.add(mesh); owned.push(geo, mat); return mesh
   }
   const n = x => Math.round(x * quality.amount)
@@ -275,6 +275,7 @@ export function createDust(ctx) {
     object,
     // What the worlds shed rises from their skins. Where nothing is awake, or none of these worlds is before the lens, no seed of it is drawn.
     draw({camera, life}) {
+      const many = Math.min(1, (water.arc?.many ?? 1) * .85 + .15); for (const m of object.children) if (m.geometry?.userData.whole) m.geometry.instanceCount = Math.round(m.geometry.userData.whole * many) // the song's arc thins them out; the seeds have no order, so they go everywhere alike
       const u = water.uniforms, wave = u.uWave.value.w < 0 ? 0 : u.uWaveFade.value, m = worlds.uMeet.value, k = worlds.uPlaces.value
       lens.setFromProjectionMatrix(sight.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
       const near = (x, y, z, r) => { ball.center.set(x, y, z); ball.radius = r; return lens.intersectsSphere(ball) }

@@ -34,7 +34,7 @@ test("a room behind a gate, and full quality", async () => {
   const room = await runSea({rows, seconds: 24, seed: 11, mood: "exact"}); assert.deepEqual(told(room), []); assert.equal(room.inside, 1, "it went through the gate")
   assert.deepEqual(told(await runSea({rows, seconds: 5, quality: "strong"})), []) })
 test("the openings with a picture of a game in them, in and out again, and the song's lights, while pipelines are missing", async () => {
-  const r = await runSea({rows, seconds: 74, late: 200, every: 30, play: true}); assert.deepEqual(told(r), []); assert.deepEqual(r.played.slice(0, 5), ["open", "go", "in", "back", "home"]) })
+  const r = await runSea({rows, seed: 1, seconds: 74, late: 200, every: 30, play: true}); assert.deepEqual(told(r), []); assert.deepEqual(r.played.slice(0, 5), ["open", "go", "in", "back", "home"]) })
 // The system resets a card that is busy with one job for more than two seconds. The sea carves its surface in more than a thousand heavy drawings and flushes after every eight.
 // All of them once went to the card as one job, and it was reset.
 const heaviest = r => Math.max(...r.carved), sum = a => a.reduce((x, y) => x + y, 0)

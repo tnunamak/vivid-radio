@@ -49,7 +49,7 @@ export function create(ctx) {
   const ear = {level: .4, low: .3, air: .2, pres: .2, kick: .3, hush: 0, intimacy: .4, harmonic: .5, airy: .5, spark: .3}, slow = {...ear}
   let takeoff, flown = false, landed = -99, fallAt = null
   // What dive.js means to do. Unknown yet, the largest moment is taken to be a fall.
-  const largest = cues => cues.reduce((a, c) => c.size > a.size ? c : a), falls = cues => { const plan = water.dive?.plan ?? []; return plan.length ? plan : [largest(cues).t] }
+  const largest = cues => cues.reduce((a, c) => c.size > a.size ? c : a), falls = cues => { const plan = water.dive?.plan ?? []; return [...plan, water.arc?.key ?? largest(cues).t] /* the song's one great moment (arc.js) stays free as well */ }
   // again = its moment was lost to a room, a temple or a building too small: it takes the next
   function book(cues, t, again = false) {
     const open = max(again ? t + LEAD + 1 : began + 40, landed + AWAY.after), plane = water.plane?.at ?? null, rest = max(t + (again ? 15 : 45), landed + AWAY.after)

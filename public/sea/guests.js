@@ -31,7 +31,7 @@ const EARLY = 16, LATEST = 5, TAKEN = 20 // seconds before the moment in which i
 /** The great moment a guest comes for: of those to come in this song that are free, the one nearest to `want`. Or null. */
 export function momentOf(water, t, want, ends = Infinity) {
   const cues = water.cues ?? [], falls = water.dive?.plan ?? []; let best = null
-  const taken = c => [...falls, water.plane?.at, water.song?.next].some(x => x != null && Math.abs(x - c.t) < TAKEN)
+  const taken = c => c.t === water.arc?.key || [...falls, water.plane?.at, water.song?.next].some(x => x != null && Math.abs(x - c.t) < TAKEN)
   for (const c of cues) if (c.t > t + LATEST && c.t < ends - 6 && !taken(c) && !(best && Math.abs(best.t - want) <= Math.abs(c.t - want))) best = c
   return best
 }
@@ -42,7 +42,7 @@ export function createHosting(water, seed) {
     if (song !== almanac.songs) { song = almanac.songs; since = t; asked = false; who = null }
     if (here?.guest.met != null) { if (!almanac.met.has(word(here.id))) almanac.note("kit-new"); almanac.note(word(here.id)); almanac.note(word(here.id, here.o) + (here.o.skin || here.o.company ? "" : "-bare")); here = null } else if (here?.guest.state === "gone") here = null
     if (!asked && t > since + 6 && kit.shelf.list.length) { asked = true; who = guestOf(kit.shelf.list, almanac); at = t + Math.max(60, (water.ends ?? since + 180) - t) * (.12 + .5 * almanac.chance("guest at")) }
-    if (!who) return; const moment = momentOf(water, t, at + 14, water.ends), start = moment ? moment.t - EARLY : at // worked out again each time: a seek moves the moments
+    if (!who || water.arc?.many < .5) return; /* the breath before the great moment, and the rest after it, are empty */ const moment = momentOf(water, t, at + 14, water.ends), start = moment ? moment.t - EARLY : at // worked out again each time: a seek moves the moments
     if (t < start - 12) return; const dish = kit.ready(...who); if (t < start || dish.state === "making" || kit.guests.length || water.match?.on || water.portal?.cam || water.portal?.lead /* out here nobody would see it */ || ["wonder", "meet"].includes(water.stage?.focus)) return
     if (dish.state !== "ready") { who = who[1].skin || who[1].company ? [who[0], {}] : null; return } // a dress that does not fit: then as it was meant
     // For half a minute, or till nine seconds before the great moment, it waits for its mood and its light; then it comes anyway

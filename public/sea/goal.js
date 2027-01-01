@@ -10,7 +10,7 @@ const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), smooth = (a, b, 
 const part = (a, b) => { const x = Math.sin(a * 12.9898 + b * 78.233 + 1.7) * 43758.5453; return x - Math.floor(x) }
 export const FAR = {ride: 335, swim: 410}, FINE = 290, NEAR = 205, SCALE = 1.4, GONE = {ride: 3, swim: 14}, LOST = 620 // how far off the next one stands; from where it is fine; from where its small things grow; seconds unseen until another takes its place, and the distance from which it does so at once
 const SILK = [[.92, .16, .50], [.10, .62, .66], [.42, .20, 1.0], [.95, .55, .16], [.16, .38, .98], [.45, .70, .20]] // what shines through its husks. Never the red of the lead
-export const SHOWN = KINDS.filter(k => k !== "city"), STAY = 12, EVE = 30 // the city looked like a grey mass from afar; seconds it stays after somebody let go; seconds before the great moment in which it rises
+export const SHOWN = KINDS.filter(k => k !== "city"), STAY = 12, EVE = 36 // the city looked like a grey mass from afar; seconds it stays after somebody let go; seconds before the great moment in which it rises
 const ID = 6e11, CELL = 18, REACH = 20
 
 /** In what order one meets them: every kind once before any comes again, and never the same twice running. */
@@ -41,7 +41,7 @@ export function create(ctx) {
   const ready = ctx.prepare?.(object, () => it || next ? 1 : 2, () => {})
   // one stands (it), and the next one is made while it stands
   let it = null, next = null, count = 0, n = 0, unseen = 0, arrived = 0, burst = 0, was = false, wave = 999, loud = .4, seen = false, yields = 0, steered = 1e9, always = false
-  const at = V(), to = V(), right = V(), up = V(), v = V(), heart = V(), back = new THREE.Quaternion(), lens = new THREE.Frustum(), sight = new THREE.Matrix4(), ball = new THREE.Sphere(), spots = []
+  const spot = {x: 0, y: 0, z: 0, radius: 1}, at = V(), to = V(), right = V(), up = V(), v = V(), heart = V(), back = new THREE.Quaternion(), lens = new THREE.Frustum(), sight = new THREE.Matrix4(), ball = new THREE.Sphere(), spots = []
   const inLens = () => lens.planes.slice(0, 4).every(p => p.distanceToPoint(ball.center) >= -ball.radius) // right, left, bottom, top: what lies beyond the far plane is drawn in
   const geometryOf = a => { const g = new THREE.BufferGeometry(); for (const [name, size] of [["position", 3], ["normal", 3], ["go", 3], ["tag", 4]]) g.setAttribute(name, new THREE.BufferAttribute(a[name], size)); g.setIndex(new THREE.BufferAttribute(a.index, 1)); g.boundingSphere = new THREE.Sphere(V(), a.facts[0]); return g }
   const make = (asked, lot) => { const kind = asked ?? orderOf(seed, count), own = lot ?? Math.floor(part(seed % 9973, count * 3 + 11) * 1e6), g = {kind, seed: own, n: count++, far: null, fine: null, up: null, tries: [], done: 0}
@@ -66,7 +66,7 @@ export function create(ctx) {
     { const l = v.copy(P).sub(C).length(), off = Math.acos(clamp(v.dot(to) / Math.max(l, .1), -1, 1)); a.score += fast ? 0 : 160 * smooth(.42, .15, off) } // and never behind the lead
     const many = water.places?.(a.x, a.y, a.z, g.size, spots) ?? 0; for (let k = 0; k < many; k++) { const w = spots[k], d = Math.hypot(w.x - a.x, w.y - a.y, w.z - a.z); a.score += (w.kind === "wonder" ? 60 : w.radius) * (1.3 - d / g.size) * .5 } g.tries.push(a) }
   const settle = frame => { const g = next, best = g.tries.reduce((a, b) => a.score <= b.score ? a : b); drop(it); it = g; next = null; it.id = ID + it.n; at.set(best.x, best.y, best.z); object.position.copy(at); object.scale.setScalar(SCALE); object.rotation.set((part(g.seed, 61) - .5) * .12, best.yaw, (part(g.seed, 62) - .5) * .16); object.updateMatrixWorld(true); back.copy(object.quaternion).invert()
-    heart.fromArray(g.light).applyMatrix4(object.matrixWorld); g.glow = g.light[3] * SCALE; own.uHeart.value.set(heart.x, heart.y, heart.z, g.glow); own.uOpen.value = own.uRise.value = own.uNear.value = 0; own.uSilk.value.fromArray(SILK[Math.floor(part(g.seed, 63) * SILK.length)]); arrived = unseen = 0; body.geometry = g.far; hue(1); water.goal = {id: it.id, kind: it.kind, x: heart.x, y: heart.y, z: heart.z, radius: it.size, open: 0, arrived: false} }
+    heart.fromArray(g.light).applyMatrix4(object.matrixWorld); Object.assign(spot, {x: heart.x, y: heart.y, z: heart.z, radius: g.size}); g.glow = g.light[3] * SCALE; own.uHeart.value.set(heart.x, heart.y, heart.z, g.glow); own.uOpen.value = own.uRise.value = own.uNear.value = 0; own.uSilk.value.fromArray(SILK[Math.floor(part(g.seed, 63) * SILK.length)]); arrived = unseen = 0; body.geometry = g.far; hue(1); water.goal = {id: it.id, kind: it.kind, x: heart.x, y: heart.y, z: heart.z, radius: it.size, open: 0, arrived: false} }
   // One family of light in one picture: its colour is that of the burning body, its dark that of the medium
   const wanted = V(), dark = V(), hue = k => { const S = water.sun, M = water.medium, pale = M.pale, own_ = water.uniforms.uShallow.value, top = c => c.multiplyScalar(1 / Math.max(c.x, c.y, c.z, .01)); top(wanted.set(S?.r ?? 1, S?.g ?? .9, S?.b ?? 1)); top(v.set(own_.r, own_.g, own_.b)); wanted.lerp(v, .55); wanted.lerp(v.set(1, .62, .26), .78); /* a low sun in mist: gold, never the red of the lead */ own.uHue.value.lerp(top(wanted), k); dark.set(.085, .060, .190).lerp(v.set(.16, .05, .12), M.gold).lerp(v.set(.10, .035, .20), M.violet).lerp(v.set(.12, .07, .34), M.white); const mid = water.uniforms.uMid.value; v.set(mid.r, mid.g, mid.b).multiplyScalar(.17 / Math.max(mid.r, mid.g, mid.b, .01)); dark.lerp(v, .6 * (1 - pale)); own.uBody.value.lerp(dark, k) }
 
@@ -92,16 +92,16 @@ export function create(ctx) {
         lens.setFromProjectionMatrix(sight.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); ball.center.copy(at); ball.radius = it.size * .55; seen = inLens() && own.uRise.value > 0; unseen = seen ? 0 : unseen + dt
         if (!arrived && (d < it.glow + 16 || d < it.size * .8 && it.bones?.(...v.copy(P).sub(at).applyQuaternion(back).divideScalar(SCALE).toArray(), own.uOpen.value) < 7)) { arrived = 1; water.goal.arrived = true; wave = 0 }
       }
-      // another one: nobody sees this one any more, or it lies far behind
-      const left = !it || quiet && unseen > (arrived && d > 60 ? 1.5 : fast ? GONE.swim : GONE.ride) && d > (arrived ? 60 : 110) || quiet && d > LOST
-      if (left && next?.far && quiet) { if (next.tries.length < 10) seek(next, frame); else settle(frame) } else if (!left && next) next.tries.length = 0
-      if (!it) return
       // It competes with the jellyfish and fills the quiet. So it stands for whoever swims there, and round the song's great moment; else the distance is empty.
       const near = momentOf(water.arc, water.cues, frame.t); steered = (water.free ?? 0) > .3 ? 0 : steered + dt
-      const due = always || steered < STAY || d < it.size * 1.5 || !other && !!near && near.in < EVE && near.in > -near.hold - 6 && (water.arc ? true : near.size > .8)
+      const due = always || steered < STAY || !!it && d < it.size * 1.5 || !other && !!near && near.in < EVE && near.in > -near.hold - 6 && (water.arc ? true : near.size > .8)
+      // another one: nobody sees this one any more, or it lies far behind
+      const left = !it || due && quiet && unseen > (arrived && d > 60 ? 1.5 : fast ? GONE.swim : GONE.ride) && d > (arrived ? 60 : 110) || due && quiet && d > LOST
+      if (left && next?.far && quiet) { if (next.tries.length < 10) seek(next, frame); else settle(frame) } else if (!left && next) next.tries.length = 0
+      if (!it) return
       hue(1 - Math.exp(-dt / 2)); own.uRise.value = clamp(own.uRise.value + (due ? dt / 4 : -dt / 6))
       // The moment. From 25 s before it asks to be the picture of it, if it stands well in view; whoever is told no only glows along
-      const m = momentOf(water.arc, water.cues, frame.t), ours = water.arc?.claim ? !other && !!m && m.in < 25 && m.in > -m.hold && !!water.arc.claim("goal", own.uRise.value < 1 || !quiet ? 0 : fit()) : fit() > .25
+      const m = momentOf(water.arc, water.cues, frame.t), ours = water.arc?.claim ? !other && !!m && m.in < 30 && m.in > -m.hold && !!water.arc.claim("goal", own.uRise.value < 1 || !quiet ? 0 : Math.max(water.arc.winner?.name === "goal" ? .1 : 0, fit()), spot) : fit() > .25
       const on = m && m.in <= 0 && m.in > -m.hold ? clamp(.4 + .6 * m.size) * (ours ? 1 : .35) : 0; if (on && !was) wave = 0; was = on > 0; wave += dt * 34
       burst += (on - burst) * Math.min(1, dt * (on > burst ? 2.4 : .5)); loud += ((water.loud ?? music.level ?? .5) - loud) * Math.min(1, dt * .5)
       const open = Math.max(arrived, burst * .8), u = own.uOpen; u.value += clamp(open - u.value, -dt * .06, dt * .22) // as slow as something that high has to be

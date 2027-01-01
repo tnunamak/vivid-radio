@@ -41,7 +41,7 @@ export function createPlane(ctx) {
   const strike = (o, hit, dt) => { const now = hit > .35 && hit > o.was + .2; if (now) o.to = ctx.reduced ? 0 : hit; o.was = hit; o.to = (o.to ?? 0) * Math.exp(-dt * 6.5); o.y += (o.to - o.y) * Math.min(1, dt * (o.to > o.y ? 20 : 12)); return now }
   // Where in the song: on a release that no other wonder has taken, or else shortly before one, or else in the first room there is.
   const choose = now => {
-    const cues = (water.cues ?? []).filter(c => c.t > now), falls = water.dive?.plan ?? [], fly = water.song?.next ?? null, last = Math.max(0, ...cues.map(c => c.t)); if (!cues.length) return null
+    const cues = (water.cues ?? []).filter(c => c.t > now), falls = [...water.dive?.plan ?? [], ...water.arc?.key != null ? [water.arc.key] : []] /* nor the song's one great moment (arc.js) */, fly = water.song?.next ?? null, last = Math.max(0, ...cues.map(c => c.t)); if (!cues.length) return null
     const free = x => x >= Math.max(since + 18, now + BEFORE + .1) && falls.every(d => x <= d - 18 || x >= d + 26) && (fly === null || x <= fly - 13 || x >= fly + 24)
     let best = null, most = 0; const offer = (x, worth, when) => { if (free(x) && worth > most) { best = when ?? {t: x, free: true}; most = worth } }
     for (const c of cues) { offer(c.t, 2 + c.size, c); offer(c.t - 18, 1 + c.size, {get t() { return c.t - 18 }, free: true}) }

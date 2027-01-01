@@ -7,6 +7,8 @@
 
 import {createAlmanac, openingsIn} from "./almanac.js"
 import {createMoment} from "./moment.js"
+import {createArc} from "./arc.js"
+import {lightOfArc} from "./arc-light.js"
 const TAU = Math.PI * 2
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x))
 const mix = (a, b, k) => a + (b - a) * k
@@ -169,10 +171,10 @@ function casting(song) {
     again() { shot = 0; great = -99 }, turn() { shot++ },
     // seen = how large the wonder we visit stands in the picture; near = one is being visited; release = t of the song's greatest moment.
     // While the song is loud there is always life, and it is not one of the two great things. In a hush one great thing at most, and few creatures.
-    step(dt, t, {early, seen, near, release, loud}) {
+    step(dt, t, {early, seen, near, release, loud, many}) {
       if (release !== null && release !== great && t > release - .9 && t < release + .5) great = release
-      const all = t > great - .9 && t < great + 1.5, row = this.next(0), want = (all ? near ? ["sun"] : NAMES : release !== null && t > release - 6 && t < release ? ["sun"] : loud ? row.filter(k => k !== "host").slice(0, near ? 1 : 2) : near ? [] : ["growth"]).filter(k => !early || k !== "growth")
-      const life = loud ? row.includes("host") ? 1 : .7 : .15; cast.host = fresh ? life : cast.host + clamp(life - cast.host, -.4 * dt, 2.4 * dt)
+      const all = t > great - .9 && t < great + 1.5, row = this.next(0), want = (all ? near ? ["sun"] : NAMES : release !== null && t > release - 6 && t < release ? ["sun"] : loud ? row.filter(k => k !== "host").slice(0, near ? 1 : 2) : near ? [] : ["growth"]).filter(k => (!early && many > .4) || k !== "growth")
+      const life = Math.min(1, (loud ? row.includes("host") ? 1 : .7 : .15) * many); cast.host = fresh ? life : cast.host + clamp(life - cast.host, -.4 * dt, 2.4 * dt)
       const rate = dt * (all || near && cast.wonder < .5 ? .9 : .5); cast.wonder += Math.max(-dt, Math.min(dt * .6, (near ? smooth(.04, .2, seen) : 0) - cast.wonder))
       for (const k of NAMES) if (!want.includes(k)) cast[k] = fresh ? 0 : Math.max(0, cast[k] - rate)
       for (const k of NAMES) if (want.includes(k)) { // it comes when the one it replaces has gone: never more than two above .3
@@ -299,6 +301,8 @@ export function create(ctx) {
   // The route. One great wonder at a time is chosen early; what we pass on the way there is chosen because it lies on the way.
   let next = null, wide = 0, passed = false, looks = 0, building = 0, gathering = 0, opened = 0; const scan = [], been = [], wonders = [], plan = water.plan = []
   // Another part may take the camera and the lead for a while (water.dive). What it writes is never read back: this is where we really are.
+  const film = createArc({water}), lens0 = camera.fov; lightOfArc({water, post: ctx.post}) // the arc of the whole song: how much of everything there is now
+  const offered = (A, P, k) => { const at = film.place; if (!k || !at) return A; const to = Math.atan2(P.x - at.x, P.z - at.z) + .15; return A + Math.atan2(Math.sin(to - A), Math.cos(to - A)) * k }
   const own = {p: V(), v: V(), f: V(0, 1, 0), c: V(), q: new THREE.Quaternion(), fov: camera.fov, kept: false}
   let bold = 0, cuesOf = null // the dial as everyone should see it: -1 wide, slow, few; 0 the song as it is; 1 close, quick, overflowing
   let grip = 0, idle = 99, pull = 0, piloted = false; const hand = {x: 0, y: 0, zoom: 0}, reach = spring(0), comes = spring(0); water.free = 0
@@ -323,7 +327,7 @@ export function create(ctx) {
   const there = w => familyOf(w) !== "portal" || water.portal?.state === "open" // the portal keeps its place on the list while nothing of it can be seen
   const turnOf = w => { const f = familyOf(w), k = order.indexOf(f); return met.includes(f) ? 5 : k < 0 ? 1 : k } // whose turn it is: 0 soonest
   function aim(t) {
-    main = null; const dive = water.dive?.next; if (dive > t - .5) { main = water.cues?.find(c => Math.abs(c.t - dive) < 1) ?? {t: dive, size: 1}; return }
+    main = null; const dive = water.dive?.next, key = water.arc?.key; if (dive > t - .5 && !(key > t - .5 && key < dive)) { main = water.cues?.find(c => Math.abs(c.t - dive) < 1) ?? {t: dive, size: 1}; return }
     for (const c of water.cues ?? []) if (c.t > t - .5 && c.size > .7 && (!main || c.size > main.size + .02)) main = c
   }
   const travel = (w, p) => Math.max(0, Math.hypot(w.x - p.x, w.y - p.y, w.z - p.z) - w.radius * 1.25 - 8) / 4.6 + 2.5
@@ -594,11 +598,12 @@ export function create(ctx) {
         }
         cuesOf = water.cues
       }
+      film.step(t, dt, Math.max(pull, taken() ? 1 : 0)); const now = water.arc; own.fov = lens0 * mix(now.wide, 1, water.night?.k ?? 0) /* another world (night-stage.js) has a lens of its own */
       // Life
       volume.step(m, dt, t); water.loud = volume.value; water.rose = volume.rose; const loudNow = volume.on
       const drawn0 = ear.energy * (1 - .4 * ear.inhale), goal0 = mix(drawn0 * .5, Math.max(drawn0, .7), volume.value); breathing = breathing < 0 ? goal0 : breathing + clamp(goal0 - breathing, -.5 * dt, 1.6 * dt) // the held breath before a section opens, and all of it within half a second when it does
       const breath = breathing
-      const life = frame.life = clamp(mix(quiet(dial), loud(dial), breath))
+      const life = frame.life = clamp(mix(quiet(dial), loud(dial), breath) * mix(1, now.light, .6))
 
       medium.step(m, ear.energy, ear.opening, dt); water.setMedium?.(medium.night, medium.white, medium.gold, medium.violet)
 
@@ -730,15 +735,15 @@ export function create(ctx) {
 
       const lively = smooth(.12, .5, breathing), crowd = Math.min(1, (.14 + .56 * lively + .4 * smooth(.5, .8, breathing)) * (wondrous() || mode === "meet" ? .75 : 1))
       const rest = !loudNow // the world rests when the song does, never by a clock
-      const burst = water.burst ?? 0, lots = Math.min(1, Math.max(smooth(.35, .75, burst) * .85, bold < 0 ? crowd * mix(1, .22, -bold) : crowd * mix(1, 1.7, bold))), wanted = rest ? Math.min(lots, .16) : Math.max(lots, mix(.36, .24, Math.max(0, -bold))); stage.crowd += (wanted - stage.crowd) * dt * (rest ? .9 : wanted > stage.crowd ? mix(.6, 2.6, smooth(.35, .75, burst)) : .25)
+      const burst = water.burst ?? 0, lots = Math.min(1, Math.max(smooth(.35, .75, burst) * .85, bold < 0 ? crowd * mix(1, .22, -bold) : crowd * mix(1, 1.7, bold))), wanted = Math.min(1, (rest ? Math.min(lots, .16) : Math.max(lots, mix(.36, .24, Math.max(0, -bold)))) * now.many); stage.crowd += (wanted - stage.crowd) * dt * (rest || now.many < .4 ? .9 : wanted > stage.crowd ? mix(.6, 2.6, smooth(.35, .75, burst)) : .25)
       const eye = camera.position; camera.getWorldDirection(out); { let top = null; for (const c of water.cues ?? []) if (c.t > began && (!top || c.size > top.size)) top = c; if (top) peak = top.t }
-      casts.step(dt, t, {early: act?.kind !== "none" && (t < 2.4 || !!act && (!act.phase || t - act.go < 2.5)), seen: wondrous() ? shows(visit, eye.x, eye.y, eye.z, out.x, out.y, out.z) : 0, near: wondrous(), release: peak, loud: loudNow})
+      casts.step(dt, t, {early: act?.kind !== "none" && (t < 2.4 || !!act && (!act.phase || t - act.go < 2.5)), seen: wondrous() ? shows(visit, eye.x, eye.y, eye.z, out.x, out.y, out.z) : 0, near: wondrous(), release: peak, loud: loudNow, many: now.many})
       stage.focus = mode === "meet" ? "meet" : IDEAS[idea ?? "beside"].of === "way" || !visit ? "lead" : wondrous() ? "wonder" : "world"
       const subject = stage.focus === "lead" ? P : focus ?? P; stage.id = visit?.id ?? -1
       // ONE WONDER AT A TIME. wonder = the one that may arrive now: whoever we visit; else, with none in sight and nothing great about to happen, an invitation to the portal (4e11) or the morph (5e11) in turn; else -1.
       if (wondrous()) { const f = Math.floor(+visit.id / 1e11) * 1e11; if (f === asked) { asked = 9e11 - asked; askAge = 0 } stage.wonder = visit.id }
       else { if (frame.n % 30 === 1) { camera.getWorldDirection(out); const c = camera.position; alone = !wonders.some(w => Math.floor(+w.id / 1e11) * 1e11 !== asked && shows(w, c.x, c.y, c.z, out.x, out.y, out.z) > .1) }
-        const may = !act && alone && !rest && sinceWonder > 4 && !dived && !(main && main.t > t && main.t - t < 12); stage.wonder = may ? asked : -1; if (may && (askAge += dt) > 40) { asked = 9e11 - asked; askAge = 0 } }
+        const may = !act && alone && !rest && sinceWonder > 4 && !dived && now.many > .4 && !(main && main.t > t && main.t - t < 12); stage.wonder = may ? asked : -1; if (may && (askAge += dt) > 40) { asked = 9e11 - asked; askAge = 0 } }
        stage.x = subject.x; stage.y = subject.y; stage.z = subject.z; stage.radius = stage.focus === "lead" ? 1 : stage.focus === "meet" ? meet.radius + meet.larger : visit.radius
 
       // The big moments that no other part has taken (moment.js). It draws its breath now, or on this very step it lets go.
@@ -844,6 +849,7 @@ export function create(ctx) {
       if (!act) cruise = Math.min(cruise, 1.1 + Math.max(0, space0 - 1.5) * .75 + (swims ? Math.max(9, 7.5 * pilot.thrust) : behind ? 5 : 0) * pull + (togo < 99 ? 4 : 0)) // gently where it is narrow, for the animal and for the lens
       if (narrow && guest.on && guest.met && !guest.entered) cruise = Math.min(cruise, before / Math.max(1, guest.met + 10 - t)) // the opening takes 7 s to grow: it is seen open before anybody goes in
       if (mode === "near" && !behind) cruise *= mix(.3, 1, smooth(-.5, .5, (narrow ? doorway : to).dot(way))) // it slows to turn round
+      if (!act && !lent) cruise *= now.still // whoever leads it has somewhere to be in time
       cruise *= 1 - .7 * water.moment.hold // it hardly swims while the song draws its breath
       surge.addScaledVector(tmp.copy(way).multiplyScalar(.7).addScaledVector(lead.forward, .3), push * dt * .95 * strength * cruise).multiplyScalar(1 - dt * .62)
       tmp.copy(way).multiplyScalar(cruise * (behind ? mix(.55, .85, pull) : .55)).addScaledVector(surge, behind ? 1 - .8 * pull : 1) // held, it keeps an even pace: the lights are laid by it
@@ -900,11 +906,12 @@ export function create(ctx) {
 
       // Portrait: width is what runs out, so stand further back when close and hardly more when wide.
       const open = Math.tan(camera.fov * Math.PI / 360), shot = IDEAS[idea]
-      let d = Math.exp(away.x + dolly.x); d *= bold < 0 ? mix(1, 1.6, -bold) : mix(1, .92, bold); d = mix(d, 4.6 + d * .86, tall); if (comes.x > 1e-3) d = mix(d, Math.max(2.4, 6.4 * Math.exp(-reach.x * .95)), comes.x)
+      let d = Math.exp(away.x + dolly.x); d *= bold < 0 ? mix(1, 1.6, -bold) : mix(1, .92, bold); if (!act && !dived) d *= now.far; d = mix(d, 4.6 + d * .86, tall); if (comes.x > 1e-3) d = mix(d, Math.max(2.4, 6.4 * Math.exp(-reach.x * .95)), comes.x)
       { const song = smooth(.12, .62, breathing), ours = !act && !dived ? 1 : 0
         tide.step(ours * (reduced ? .4 : 1) * mix(-.14, .2, song), waveAge >= 0 && waveAge < 5 ? .75 : .34, dt); d *= Math.exp(tide.x * (tide.x > 0 ? 1 - smooth(13, 22, d) : 1))
         ebb += dt * mix(.02, .3, song); sways += ((reduced ? 0 : ours) - sways) * dt * .5; roams.step(easy || age > 9 && ours ? mix(.075, .15, song) : .42, easy ? .8 : 2, dt) } // how fast it may go round: an ordinary shot takes its time, and more of it while the music rests
-      const el = 1.05 * Math.tanh((rise.x + tipped(shot).x + hump() + .05 * sways * Math.cos(ebb * .73)) / 1.05), A = swing(turn.x + from(shot).x + .15 * sways * Math.sin(ebb), pull > .05 ? 1.2 : roams.x, dt, fresh0), sx = Math.sin(A), cz = Math.cos(A); let flat = Math.cos(el) * d
+      const offer = act || dived ? 0 : smooth(0, .5, film.offer) // whoever won the song's great moment stands behind the lead, a little to one side
+      const el = 1.05 * Math.tanh((rise.x + tipped(shot).x + hump() + .05 * sways * Math.cos(ebb * .73)) / 1.05) * (1 - offer) + offer * clamp(.1 - .7 * Math.atan2((film.place?.y ?? 0) - P.y, 1 + Math.hypot((film.place?.x ?? 0) - P.x, (film.place?.z ?? 0) - P.z)), -.8, .8), A = swing(offered(turn.x + from(shot).x + .15 * sways * Math.sin(ebb), P, offer), pull > .05 ? 1.2 : offer > 0 ? Math.max(roams.x, .6) : roams.x, dt, fresh0), sx = Math.sin(A), cz = Math.cos(A); let flat = Math.cos(el) * d
       const c = camera.position, q = follow.p, sy = Math.sin(el), cy = Math.cos(el)
       // Something solid may come between. It is let pass: the lens keeps its distance, and steps aside below. Only where the lead stays
       // hidden, or the lens has no room of its own to step to, does it draw in along the same line, slowly, and drift back out later.
