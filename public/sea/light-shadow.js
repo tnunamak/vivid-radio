@@ -144,6 +144,7 @@ mediump float seaShade(vec3 p,vec3 N){
               else if (m.geometry === geo) m.geometry.instanceCount = count
               m.visible = m.visible && m.geometry.instanceCount > 0
             }
+            if (!m.geometry.drawRange.count) m.visible = false // of a form kept in patches the light may see none
           })
           renderMoments(map, clearColour, clearDepth)
           map.matrix.set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .5, 0, 0, 0, 1).multiply(map.cam.projectionMatrix).multiply(map.cam.matrixWorldInverse)

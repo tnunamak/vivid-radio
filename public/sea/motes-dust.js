@@ -253,7 +253,7 @@ export function createDust(ctx) {
       transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
       blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor})
     const mesh = new THREE.Mesh(geo, mat); mesh.frustumCulled = false; mesh.renderOrder = 20
-    object.add(mesh); owned.push(geo, mat)
+    object.add(mesh); owned.push(geo, mat); return mesh
   }
   const n = x => Math.round(x * quality.amount)
   // Three clear depths: things to look at close, shapes behind them, a fine far dust.
@@ -262,7 +262,7 @@ export function createDust(ctx) {
   drift(1, 30, n(1500), .062, [6, 8], [13, 16])
   drift(2, 46, n(3600), .03, [13, 17], [19, 23])
   const worlds = {uPlace: {value: Array.from({length: 6}, () => new THREE.Vector4())}, uPlaces: {value: 0}, uMeet: {value: new THREE.Vector4()}}
-  layer(SPAWN, n(3000), worlds)
+  const spawn = layer(SPAWN, n(3000), worlds), lens = new THREE.Frustum(), sight = new THREE.Matrix4(), ball = new THREE.Sphere()
   const places = []
   const towns = createTowns(ctx, shared, plane); object.add(towns.object)
   const current = new THREE.Vector3(), axis = new THREE.Vector3(), tilt = new THREE.Vector3(), surge = new THREE.Vector3()
@@ -273,6 +273,15 @@ export function createDust(ctx) {
     shared.uRingAxis.value[slot].set(axis.x, axis.y, axis.z, strength); slot = (slot + 1) % 4 }
   return {
     object,
+    // What the worlds shed rises from their skins. Where nothing is awake, or none of these worlds is before the lens, no seed of it is drawn.
+    draw({camera, life}) {
+      const u = water.uniforms, wave = u.uWave.value.w < 0 ? 0 : u.uWaveFade.value, m = worlds.uMeet.value, k = worlds.uPlaces.value
+      lens.setFromProjectionMatrix(sight.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
+      const near = (x, y, z, r) => { ball.center.set(x, y, z); ball.radius = r; return lens.intersectsSphere(ball) }
+      let some = Math.max(u.uLife.value, wave) > .46
+      if (some && k > 0) { some = m.w > .05 && near(m.x, m.y, m.z, 26); for (let i = 0; !some && i < k; i++) { const w = worlds.uPlace.value[i]; some = near(w.x, w.y, w.z, w.w * 1.7 + 16) } }
+      spawn.visible = some || !spawn.layers.mask
+    },
     step(frame) {
       const {t, dt, life, lead} = frame, music = frame.music ?? {}
       const m = water.medium, st = water.stage

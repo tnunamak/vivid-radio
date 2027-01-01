@@ -659,8 +659,9 @@ void main(){ if(fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583
       const radius = w.mesh.geometry.userData.fadeRadius, slack = .01 + Math.max(p.length(), D, radius) * 1e-6
       const near = D <= radius + slack && dissolves() // until then it stands whole: coloured on a veil that is not there, it would be gone
       w.mesh.material.depthFunc = near ? THREE.EqualDepth : THREE.LessEqualDepth
-      // Even an empty range must keep its place in the shader queue and cast its full shadow.
-      if (w.mesh.visible && quality.name === "phone" && w.mesh.layers.mask) w.mesh.geometry = trimRock(w.source, w, slack)
+      // While its shader waits, even an empty range must keep its place in the queue. It always casts its full shadow.
+      if (w.mesh.visible && quality.name === "phone" && w.mesh.layers.mask) { w.mesh.geometry = trimRock(w.source, w, slack)
+        if (!w.mesh.geometry.drawRange.count) { w.mesh.visible = false; w.mesh.userData.casting = true } } // its shader stands: no call for nothing, and the shadow stays
       if (hides(w) && w.mesh.visible && w.mesh.layers.mask && !near && D < Math.min(close, w.R * 5)) { close = D; storeys = w }
       if (near && w.mesh.visible && w.mesh.layers.mask) { const v = veil(veiled++); v.visible = true; v.geometry = w.mesh.geometry; v.material.uniforms.uSlot.value = w.slot; v.renderOrder = w.mesh.renderOrder - 1e-4 }
     }
@@ -689,7 +690,7 @@ void main(){ if(fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583
       for (let n = water.dive?.covered ? 9 : 1; n--;) if (job) { if (job.next().done) job = null } else next(p) // nobody sees the scene while the dive covers it: a good time to build the new place
       gather(beds[turn++ % beds.length])
     },
-    draw() { skin.draw(); pourRocks(); cull(); if (quality.name === "phone") drawPlants() },
+    draw() { skin.draw(); pourRocks(); cull(); flights.look(camera); if (quality.name === "phone") drawPlants() },
     dispose() { alone(); for (const w of slots) if (w) drop(w); under.material.dispose(); for (const v of veils) v.material.dispose(); for (const m of spare) m.material.dispose(); nothing.dispose(); slotSheet.dispose(); for (const b of beds) { b.material.dispose(); for (const l of b.looks) { l.view?.g.dispose(); l.shadow?.g.dispose(); l.g.dispose() } } glow.dispose(); crossing.dispose(); flights.dispose(); skin.dispose() },
   }
 }
