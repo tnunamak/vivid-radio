@@ -2,6 +2,7 @@
 // On the release the eye rises, and the pillars are the legs of giants full of stars, who walk with them and bow.
 import {KINDS, bearerGeometry, giantGeometry, lampOf, road} from "./night-procession-kit.js"
 import {BEARER, GIANT, GROUND, HALO, POOL, SKY, TRACE, VEIL} from "./night-procession-shaders.js"
+import {createClock} from "./night-clock.js"
 export const about = {name: "procession", says: "a line of lanterns walks through a forest of pillars, and the pillars are the legs of giants who bow to it"}
 const clamp = x => x > 0 ? x < 1 ? x : 1 : 0, mix = (a, b, k) => a + (b - a) * k, soft = x => { x = clamp(x); return x * x * (3 - 2 * x) }
 //               x     z    looks along x, z   size bow  steps after (s)
@@ -35,13 +36,15 @@ export function* create({THREE, random, seed, width, height}) {
   add(many(card(), 4, [["iVeil", 4, [1400, 90, -760, .9, 900, 74, -420, .55, 600, 58, -275, .2, 420, 40, -183, .7]]]), material(VEIL, {blending: THREE.NormalBlending, depthWrite: false, side: THREE.DoubleSide}))
   add(many(card(), walkers.length, lights), material(HALO, shine))
   const aim = new THREE.Vector3(); let age = 0, walk = 0, pace = .8, since = 0, free = false, build = 0, hold = 0, glow = .9, wide = 0
+  const song = createClock()
   const frame = (w, h) => { eye.aspect = w / Math.max(1, h); wide = clamp((eye.aspect - .6) / 1.1); eye.updateProjectionMatrix() }; frame(width, height)
   return {scene, eye,
     step({dt, music: m}) {
       dt = Math.min(.05, Math.max(0, dt || 0)); age += dt
       const ease = (from, to, rate) => from + (to - from) * (1 - Math.exp(-dt * rate))
       build = ease(build, clamp(m.build), .7); hold = ease(hold, clamp(m.gather), 2.5)
-      if (clamp(m.release) > .1 || clamp(m.after) > .05) free = true; if (free) since += dt
+      if (clamp(m.release) > .1 || clamp(m.after) > .05) free = true
+      if (free) since = song.step(since, dt, m) // the song was taken back: this clock runs back too, and waits at 0 for the next release
       // They walk with the song; in the breath before the release all stand still together.
       pace = ease(pace, free ? 1 : mix(.55 + .45 * build, .06, hold), 1.6); walk += dt * 2.3 * pace
       glow = ease(glow, .80 + .25 * clamp(m.level) + .12 * clamp(m.hitKick) + (free ? .15 : -.22 * hold), 4)

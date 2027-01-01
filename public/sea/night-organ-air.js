@@ -21,7 +21,7 @@ void main(){ vec3 c=night(vP.y); c*=.80+.5*vn(vP.xy*.055+vec2(uTime*.02,0.));
     // the breath rises from the pipes and leans to the middle while it rises: so each strand is looked up where it began
     float x=p.x*(1.+.045*over),ax=abs(x),h=max(p.y-crown(ax),0.);
     float a=vn(vec2(x*.10,p.y*.030-uTime*.045)),b=vn(vec2(x*.34+a*2.,p.y*.050-uTime*.085)),f=vn(vec2(x*.95+b*2.,p.y*.085-uTime*.14)),strand=ss(.22,.80,a*.45+b*.35+f*.20);
-    float wide1=exp(-sq(p.x/30.)),near1=exp(-h/(3.+6.*uRise+3.5*uLow*uBloom))*(.35+.75*strand),far1=exp(-over/(6.+20.*uRise))*(.30+.70*strand)*wide1,glow=near1*.62*exp(-sq(x/25.))+far1*.72; float up=over/(1.+uRise)+5.*(a-.5);
+    float wide1=exp(-sq(p.x/30.)),near1=exp(-h/(3.+6.*uRise+3.5*uLow*uBloom))*(.35+.75*strand),far1=exp(-over/(6.+20.*uRise))*(.30+.70*strand)*wide1,glow=near1*.62*exp(-sq(x/25.))+far1*.72; glow*=mix(1.,ss(0.,20.,p.y),ss(10.,21.,abs(p.x))); /* beside the wings, seen from the side, it does not reach the floor */ float up=over/(1.+uRise)+5.*(a-.5);
     vec3 hue=mix(vec3(1.15,.62,.30),vec3(.92,.34,.38),ss(0.,8.,up)); hue=mix(hue,vec3(.27,.15,.38),ss(7.,21.,up));
     c=mix(c,vec3(.010,.018,.044)+vec3(.014,.016,.030)*a+vec3(.030,.030,.060)*exp(-max(vP.y,0.)/30.)+vec3(.040,.030,.060)*exp(-max(vP.y,0.)/7.),uBloom*.9);
 c=mix(c,hue*(.46+.12*uLevel),uBloom*sat(glow)); c*=calm(vC); }
@@ -34,7 +34,7 @@ void main(){ vec3 V=normalize(uEye-vP); vec2 p=vP.xz*vec2(1.25,.80); p.x+=.5*mod
   float joint=ss(.44,.49,max(f.x,f.y))*keep,tone=mix(.5,hash(floor(p)),keep),wet=vn(vP.xz*.9)*.6+vn(vP.xz*2.7)*.4; vec2 bend=(vec2(vn(vP.xz*3.1),vn(vP.xz*3.1+17.))-.5)*.10+(vec2(tone,fract(tone*7.3))-.5)*.05*keep;
   vec3 n=normalize(vec3(bend.x,1.,bend.y)),R=reflect(-V,n); float fres=.05+.60*pow(max(1.-sat(dot(V,n)),0.),4.);
   vec3 c=vec3(.020,.026,.042)*(.7+.6*tone)*(1.-.6*joint)+night(6.)*fres*(.5+wet)*(1.-.5*joint);
-  c+=lantern(vP,n)*vec3(.50,.42,.36)*(.6+.5*tone)*(1.-.55*joint); c+=mirror(R,uLampAt,42.)*uLamp*.34*(.4+wet);
+  c+=lantern(vP,n)*vec3(.50,.42,.36)*(.6+.5*tone)*(1.-.55*joint); c+=mirror(R,uLampAt,42.)*uLamp*.34*(.4+wet); c+=her(vP,n)*vec3(1.05,.86,.80)*(.6+.5*tone)*(1.-.55*joint);
   float ax=abs(vP.x-(${real(GATE)})),along=(vP.z-(${real(FIRST)}))/${real(PACE)},near=abs(fract(along+.5)-.5)*${real(PACE)},inside=ss(-41.,-37.,vP.z)*(1.-ss(-5.2,-4.,vP.z))*(1.-ss(${real(STREET - .7)},${real(STREET + .2)},ax));
   c+=vec3(1.,.58,.24)*inside*exp(-sq(near/.36))*exp(-max(${real(STREET - .85)}-ax,0.)*2.1)*(.16*uSeam+.34*uBloom);
   c+=mirror(R,vec3(${real(GATE)},.7,-37.4),70.)*inside*(.55*uSeam+.5*uBloom)*(.4+wet);
@@ -43,7 +43,7 @@ void main(){ vec3 V=normalize(uEye-vP); vec2 p=vP.xz*vec2(1.25,.80); p.x+=.5*mod
     vec3 see=mix(mix(vec3(.8,.42,.30),vec3(.42,.16,.34),ss(0.,16.,m.y-cr))*.30*exp(-max(m.y-cr,0.)/12.)*exp(-sq(m.x/15.)),vec3(.060,.072,.15)*(.55+.9*vn(vec2(m.x*1.5,3.)))*mix(1.,.4,ss(6.,24.,ax2)),in1);
     see+=vec3(1.,.52,.20)*(.34*exp(-m.y/1.6)*(1.-ss(21.,25.5,ax2))+.9*exp(-sq(m.x/(1.5+.05*m.y)))*exp(-m.y/20.));
     vec2 g=vP.xz/vec2(3.1,4.6); g.x+=.5*mod(floor(g.y),2.); vec2 gf=.5-abs(fract(g)-.5),gw=max(fwidth(vP.xz)/vec2(3.1,4.6),vec2(.002)); float line=max((1.-ss(.008,.008+1.6*gw.x,gf.x))*min(1.,.02/gw.x),(1.-ss(.008,.008+1.6*gw.y,gf.y))*min(1.,.02/gw.y)); // large slabs, for the small ones are lost from here
-    c=mix(c,(vec3(.013,.020,.046)*(.94+.12*tone)*(1.-.45*line)*(.84+.32*hash(floor(g)+7.))+vec3(.030,.034,.062)*exp(-max(vP.z-4.,0.)/26.))+see*(.42+.26*wet)*exp(-m.y/22.)*(1.-.4*joint)*(1.-.5*line),out1); }  c=veil(c*calm(vC),vP); c=mix(c,mix(vec3(.160,.118,.156),vec3(.052,.050,.108),ss(27.,62.,abs(vP.x))),uBloom*(1.-ss(-47.,4.,vP.z))*ss(5.,12.,abs(vP.x)));
+    c=mix(c,(vec3(.013,.020,.046)*(.94+.12*tone)*(1.-.45*line)*(.84+.32*hash(floor(g)+7.))+vec3(.030,.034,.062)*exp(-max(vP.z-4.,0.)/26.))+see*(.42+.26*wet)*exp(-m.y/22.)*(1.-.4*joint)*(1.-.5*line)+her(vP,vec3(0.,1.,0.))*.26*(.35+1.1*wet)*(1.-.5*line),out1); }  c=veil(c*calm(vC),vP); c=mix(c,mix(vec3(.160,.118,.156),vec3(.052,.050,.108),ss(27.,62.,abs(vP.x))),uBloom*(1.-ss(-47.,4.,vP.z))*ss(5.,12.,abs(vP.x)));
   // seen from the sea it is a shore of wet stone before the gate, lost in the water further out; near by it grows without end
   float r=length(vP.xz*vec2(1.,1.15)-vec2(0.,2.)),shore=34.+420.*uOpen*uOpen*uOpen; float a=max(uOpen*uOpen,max(1.-ss(shore*.10,shore,r+12.*(vn(vP.xz*.16)-.5)),1.-ss(2.5,3.,max(ax,vP.z+2.))))*mix(ss(.2,1.6,uEye.y),1.,uOpen); if(a<.004)discard; /* from below it hides nothing */ gl_FragColor=vec4(c,1.)*a; }`
 

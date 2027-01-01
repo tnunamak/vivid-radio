@@ -1,6 +1,7 @@
 // A round shaft without end, seen from its middle, looking up toward a far light. Every few rings of arches keep another hour of the day.
 // Somebody climbs the white stair on the wall with a lamp, and we rise with them. On the release the stair comes loose step by step,
 // from below to above, and floats as a great slow spiral in the middle, while the hours pour down the shaft; then the steps join as a new stair that crosses it.
+import {createClock} from "./night-clock.js"
 import {
   R, STOREY, ARCHES, TURN, RISE, ANGLE, WALL_VERT, WALL_FRAG, STONE_VERT, STONE_FRAG, STEP_VERT, STEP_FRAG, WALKER_VERT, WALKER_FRAG
 } from "./night-shaft-shaders.js"
@@ -42,7 +43,8 @@ export function create({THREE, random, seed, width, height}) {
   const quad = new THREE.PlaneGeometry(4, 4); quad.translate(.3, .8, 0)
   const walker = add(quad, WALKER_VERT, WALKER_FRAG, {transparent: true, depthTest: false, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor}); walker.renderOrder = 5
 
-  let time = 0, s = 200 + (seed % 7) * 9 + random() * 4, loose = -1, lift = 39, off = .64, pull = 5.2, glow = .8, lamp = 1, az = s * ANGLE + off, spin = 0, joined = false, turn = 0
+  let time = 0, s = 200 + (seed % 7) * 9 + random() * 4, loose = -1, lift = 39, off = .64, pull = 5.2, glow = .8, lamp = 1, az = s * ANGLE + off, spin = 0, joined = false, turn = 0, again = false
+  const song = createClock()
   // the night ring is to stand behind the companion when the release comes
   u.uBase.value = (s * RISE - lift) / STOREY + 1.2
   const at = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3(), look = new THREE.Vector3()
@@ -62,16 +64,17 @@ export function create({THREE, random, seed, width, height}) {
     step({dt, music}) {
       dt = Math.min(.05, Math.max(0, Number.isFinite(dt) ? dt : 0)); time += dt; const m = music || {}, ease = k => 1 - Math.exp(-dt * k)
       if (loose < 0 && (m.release > .3 || m.after > .5)) { loose = 0; u.uSR.value = s }
-      if (loose >= 0) loose += dt
+      if (loose >= 0) { loose = song.step(loose, dt, m) // the song was taken back: this clock runs back too, and waits at 0 for the next release
+        if (song.back) { again = true; if (loose < 6.3) joined = false } if (loose === 0) u.uSR.value = s }
       const gather = loose < 0 ? sat(m.gather) : 0, open = heavy(loose / 3), joinNow = heavy((loose - 7) / 3.5)
       s += dt * (.62 + .22 * sat(m.build) - .5 * gather + .9 * joinNow) * (loose >= 0 && loose < .8 ? .35 : 1)
-      spin += dt * .17 * open * (1 - joinNow)
+      spin += dt * song.tempo * .17 * open * (1 - joinNow)
       u.uLoose.value = loose
       const i = Math.floor(s), f = s - i, go = f * f * (3 - 2 * f), fl = place(i, a); place(i + 1, b); at.lerpVectors(a, b, go); at.y += .9 * fl * Math.sin(Math.PI * go) + .12 * Math.sin(Math.PI * go)
       // we rise with the walker; in the spiral we come nearer to the axis and to them
       const wantLift = mix(mix(39 - 2 * sat(m.build), 34, open), 30, joinNow); lift += (wantLift - lift) * ease(.9)
       const wantY = s * RISE - 39 + (39 - lift) * .9 - open * 1; u.uCam.value = u.uCam.value ? u.uCam.value + (wantY - u.uCam.value) * ease(.8) : wantY
-      if (!joined) { const walk = Math.atan2(at.z, at.x) + mix(off, -.1, heavy(loose / 8)); turn = Math.atan2(Math.sin(walk - az), Math.cos(walk - az)) * .8 } else turn += (.018 - turn) * ease(.5)
+      if (!joined) { const walk = Math.atan2(at.z, at.x) + mix(off, -.1, heavy(loose / 8)), to = Math.atan2(Math.sin(walk - az), Math.cos(walk - az)) * .8; turn = again ? turn + (Math.max(-.2, Math.min(.2, to)) - turn) * ease(2) : to } else turn += (.018 - turn) * ease(.5)
       az += turn * dt
       if (!joined && loose > 6.3) { joined = true; u.uSC.value = s; u.uAzC.value = az; u.uYC.value = at.y - 3 }
       pull += ((loose < 0 ? 5.2 - .8 * sat(m.build) : mix(3.4, 4.2, joinNow)) - pull) * ease(.45)
