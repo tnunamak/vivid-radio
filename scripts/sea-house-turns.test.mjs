@@ -1,14 +1,55 @@
-import test from 'node:test'
-import assert from 'node:assert/strict'
-import {registerHooks} from 'node:module'
-import * as THREE from 'three'
-const hooks=registerHooks({resolve:(name,from,next)=>next(name==='/vendor/three-160.module.js'?'three':name,from)})
-const {create}=await import('../public/sea/geometry.js'), {createRooms}=await import('../public/sea/geometry-rooms.js');hooks.deregister()
-const V=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z),dt=1/60,row={beat:false,hitKick:0,release:0,level:.8},life=.7
-function open(reduced=false){
- const camera=new THREE.PerspectiveCamera(50,.49,.05,220);camera.position.set(208,0,50);camera.updateMatrixWorld();const lead={position:V(258,0,0),velocity:V(),forward:V(1,0,0)},water={uniforms:{uHeroPos:{value:lead.position},uTime:{value:0}},glsl:'',cues:[]},ctx={THREE,camera,water,quality:{name:'phone',detail:.55},seed:0,reduced,random:()=>.5,make(){}};const part=create(ctx),uniforms=part.object.children[0].children.find(o=>o.material?.uniforms?.uTurn4).material.uniforms,centre=V().setFromMatrixPosition(uniforms.uBase.value);let n=0;return {part,ctx,lead,water,centre,uniforms,step(m={},many=1){for(let i=0;i<many;i++){const t=++n*dt;water.uniforms.uTime.value=t;part.step({t,dt,music:{...row,...(i===0?m:{})},life,camera,lead})}},matrix:()=>uniforms.uTurn4.value.clone()}
+// The house of four dimensions is played by the drums: it rests, turns a few degrees through the fourth dimension on a kick, and on the song's big moment
+// finishes its quarter turn and goes on through a whole one more. Whoever swims inside is never met by a wall that a kick throws.
+import test from "node:test"
+import assert from "node:assert/strict"
+import {open, THREE} from "./sea-calm-kit.mjs"
+
+const GAPS = [37, 53, 41, 67, 31, 59, 43, 71], kicks = []
+for (let n = 90, i = 0; n < 6000; n += GAPS[i++ % GAPS.length]) kicks.push(n)
+const turned = (a, b) => { let trace = 0; for (let i = 0; i < 16; i++) trace += a[i] * b[i]; return Math.acos(Math.min(1, Math.max(-1, trace / 2 - 1))) * 180 / Math.PI }
+// The real part, with the lens and the lead held at a place seen from the house. Degrees through the fourth dimension, added up picture by picture.
+const world = open(3); world.step()
+const {create} = await import("../public/sea/geometry.js")
+function run({drums = true, level = .8, big = 1e9, reduced = false, seconds = 12, away = 60, path} = {}) {
+  const camera = new THREE.PerspectiveCamera(), water = {uniforms: world.water.uniforms, glsl: ""}, lead = {position: new THREE.Vector3(), velocity: new THREE.Vector3(), forward: new THREE.Vector3(0, 0, -1)}, found = []
+  const part = create({THREE, camera, water, seed: 3, quality: {name: "phone", detail: .55}, random: () => .5, make() {}, reduced})
+  const house = () => { const n = water.places(0, 0, 0, 400, found); return found.slice(0, n).find(w => w.id % 2 === 0) }
+  let turn; part.object.traverse(o => { turn ??= o.material?.uniforms?.uTurn4?.value })
+  const home = house(), at = [0], room = []; assert.ok(home && turn, "the house is there"); let was = [...turn.elements]
+  for (let n = 0; n < seconds * 60; n++) {
+    const beat = drums && kicks.includes(n), s = path ? path(n) : away
+    lead.position.set(home.x + s, home.y, home.z); camera.position.copy(lead.position).y += path ? 0 : 1; camera.updateMatrixWorld()
+    part.step({dt: 1 / 60, t: n / 60, n, life: .6, camera, lead, music: {beat, hitKick: beat ? 1 : 0, hitSnare: 0, kick: beat ? .9 : 0, level, low: level, gather: 0, release: n < big ? 0 : Math.max(0, 1 - (n - big) / 180)}})
+    at.push(at.at(-1) + turned(was, turn.elements)); was = [...turn.elements]; if (path) room.push(water.clear(lead.position.x, lead.position.y, lead.position.z))
+  }
+  part.dispose(); at.room = room; return at
 }
-const angle=(a,b)=>{const e=a.clone().transpose().multiply(b).elements;return Math.acos(Math.max(-1,Math.min(1,(e[0]+e[5]+e[10]+e[15]-2)/2)))*180/Math.PI}
-test('uneven real kicks turn the house equally, held between; the release closes its quarter',()=>{const o=open();try{o.lead.position.copy(o.centre).add(V(50));const begin=o.matrix();o.step({},12);assert.ok(angle(begin,o.matrix())<1e-5);for(const gap of [21,33,41]){const start=o.matrix();o.step({beat:true,hitKick:1},7);assert.ok(angle(start,o.matrix())>.5);o.step({},9);const end=o.matrix();assert.ok(Math.abs(angle(start,end)-4)<.002);o.step({},gap);assert.ok(angle(end,o.matrix())<1e-5)}const start=o.matrix();o.step({release:1},7);assert.ok(angle(start,o.matrix())>1);o.step({},45);assert.ok(angle(start,o.matrix())>50);const end=o.matrix();o.step({},10);assert.ok(angle(end,o.matrix())<1e-5)}finally{o.part.dispose()}})
-test('near the house kicks and a release keep the old wall clearance along the path; the release waits outside',()=>{const o=open(),prior=createRooms(o.ctx);try{const p=V(),q=new THREE.Quaternion(),s=V();o.uniforms.uBase.value.decompose(p,q,s);prior.place(p.x,p.y,p.z,q);let spin=0;for(let n=0;n<180;n++){const hit=[21,42,83,127,166].includes(n),m={...row,beat:hit,hitKick:hit?1:0,release:n===83?1:0};o.lead.position.copy(o.centre).add(V(-30+n/3,0,0));spin+=(.35+.9*m.level+2.2*m.release-spin)*Math.min(1,dt*.8);prior.turnBy(dt/46*spin*(.6+.8*life));o.step(m);const {x,y,z}=o.lead.position;assert.ok(Math.abs(o.water.clear(x,y,z)-prior.clear(x,y,z))<1e-5,`clearance at ${n}`)}const before=o.matrix();o.lead.position.copy(o.centre).add(V(50));o.step({},50);assert.ok(angle(before,o.matrix())>30,'release waited until outside')}finally{prior.dispose();o.part.dispose()}})
-test('same rows give the same angles and no extra fast motion when quiet or reduced',()=>{const a=open(),b=open(),reduced=open(true),quiet=open();try{for(const o of [a,b,reduced,quiet])o.lead.position.copy(o.centre).add(V(50));for(const m of [{beat:true,hitKick:1},{},{beat:true,hitKick:.7},{release:1},{level:NaN,release:NaN,hitKick:NaN}]){a.step(m,12);b.step(m,12);assert.deepEqual(a.matrix().elements,b.matrix().elements);assert.ok(a.matrix().elements.every(Number.isFinite))}const initial=reduced.matrix();reduced.step({beat:true,hitKick:1,release:1},15);assert.ok(angle(initial,reduced.matrix())<1);quiet.step({level:.05},180);const before=quiet.matrix();for(let i=0;i<60;i++)quiet.step({level:.05});const slow=angle(before,quiet.matrix());assert.ok(slow>0&&slow<3)}finally{for(const o of [a,b,reduced,quiet])o.part.dispose()}})
+const within = (a, b) => kicks.filter(n => n > a && n < b), gone = (at, a, b) => at[b] - at[a] // at[n] is the turn before row n
+
+test("each kick, however uneven, turns the house equally far, and it rests again", () => {
+  const at = run(), hits = within(80, 690); assert.ok(hits.length >= 10)
+  for (const n of hits) {
+    assert.ok(gone(at, n, n + 9) > 3, `.15 s after the kick at ${n}: ${gone(at, n, n + 9)} degrees`)
+    const far = gone(at, n, n + 24); assert.ok(far > 5 && far < 7, `the kick at ${n}: ${far} degrees`)
+    assert.ok(gone(at, n + 27, n + 30) < .1, `at rest after the kick at ${n}: ${gone(at, n + 27, n + 30)}`)
+  }
+})
+test("the big moment turns it far more than any kick, at once, and eases out", () => {
+  for (const big of [300, 420]) { const at = run({big}), far = gone(at, big, big + 300)
+    assert.ok(gone(at, big, big + 9) > 4, "it answers at once"); assert.ok(far > 90 && far < 230, `a whole quarter turn and more: ${far}`)
+    assert.ok(gone(at, big, big + 90) > 3 * gone(at, big + 210, big + 300), "easing out")
+    for (let n = big; n < big + 300; n++) assert.ok(gone(at, n, n + 1) < 3, `no leap at ${n}: ${gone(at, n, n + 1)}`) }
+})
+test("a quiet song turns it less, no drums and less motion drift, and the same song gives the same numbers", () => {
+  const soft = run({level: .1}), n = within(180, 690)[1], small = gone(soft, n, n + 24); assert.ok(small > 1.5 && small < 4, `a quiet kick: ${small}`)
+  for (const at of [run({drums: false}), run({reduced: true})]) for (let n = 361; n < 700; n++) { const d = gone(at, n, n + 1); assert.ok(d > 0 && d < .2, `drift at ${n}: ${d}`) }
+  assert.deepEqual(run({seconds: 5}), run({seconds: 5}))
+})
+test("among the walls neither a kick nor the big moment throws stone: it only drifts, and no wall moves farther in a picture than it drifts", () => {
+  const through = n => 45 - n * 90 / 720, at = run({path: through, big: 380}) // in at one side and out at the other, the big moment near the middle
+  let near = 0; for (let n = 0; n < 720; n++) if (Math.abs(through(n)) < 27) { near++; assert.ok(gone(at, n, n + 1) < .2, `${through(n)} m from the middle: ${gone(at, n, n + 1)}`) }
+  assert.ok(near > 400)
+  // standing still inside: how much nearer the stone comes from one picture to the next, with every drum and the big moment, against the drift alone
+  const rush = more => { const {room} = run({path: () => 9, seconds: 11, ...more}); let most = 0; for (let n = 1; n < room.length; n++) most = Math.max(most, room[n - 1] - room[n]); return most }
+  const loud = rush({big: 300}), calm = rush({big: 300, reduced: true}); assert.ok(loud <= calm * 1.1 + .01, `${loud} m a picture, today ${calm}`)
+})
