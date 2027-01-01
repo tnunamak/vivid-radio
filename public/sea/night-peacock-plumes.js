@@ -49,11 +49,11 @@ void main() {
   float count = d * 15. + side * 3.7, id = floor(count), fine = fwidth(d) * 15.; fine = min(fine, 2.);
   float own = hash(id + side * 91.), tuft = hash(floor(count / 5.) + side * 17.), strand = mix(1. - abs(fract(count) * 2. - 1.), .5, smoothstep(.35, .95, fine));
   // How far the feather reaches here, and how far this one barb does
-  float oval = length(vec2(x * 1.02, y * .76)) - 1.24, vane = max(ax - mix(1.0, .55, smoothstep(-2., -14., y)) * smoothstep(-1., 6., vRoot), y);
+  float oval = length(vec2(x * 1.02, y * .76)) - 1.24, vane = max(ax - mix(1.0, .55, (1.-smoothstep(-14.,-2., y))) * smoothstep(-1., 6., vRoot), y);
   float reach = min(oval, vane) + .30 * own * own + .24 * tuft, px = max(fwidth(way), .02);
   float body = 1. - smoothstep(-.30, -.16, reach), hair = (1. - smoothstep(-px, px, reach)) * smoothstep(.30, .62, strand + .25 * (1. - smoothstep(-.3, 0., reach)));
   float cover = max(body, hair);
-  float shaftW = mix(.016, .055, smoothstep(0., -12., y)), shaft = (1. - smoothstep(shaftW, shaftW + max(fwidth(x), .015), ax)) * smoothstep(-.35, -1.1, y) * smoothstep(.1, 2.5, vRoot);
+  float shaftW = mix(.016, .055, (1.-smoothstep(-12.,0., y))), shaft = (1. - smoothstep(shaftW, shaftW + max(fwidth(x), .015), ax)) * (1.-smoothstep(-1.1,-.35, y)) * smoothstep(.1, 2.5, vRoot);
   cover = max(cover, shaft);
   if (uHair < .5) { if (cover < .985) discard; } else if (cover >= .985 || cover < .02) discard;
   // The barb's direction on the picture, and how it shines: hair is bright where it stands across the light
@@ -84,7 +84,7 @@ void main() {
   float grow = vState.y * vState.y * (3. - 2. * vState.y), rag = (own - .5) * .085;
   if (row > -.5 && grow > .01) {
     vec2 look = vec2(dot(uLook, vec2(vUp.y, -vUp.x)), dot(uLook, vUp));
-    float r = (length(vec2(x * 1.10, y * .80)) + rag) / (.25 + .75 * grow), heart = (length(vec2(x * 1.10, (y - .05) * .90) - look) + .13 * exp(-ax * ax * 40.) * smoothstep(.1, -.3, y) + rag * .5) / (.1 + .9 * grow);
+    float r = (length(vec2(x * 1.10, y * .80)) + rag) / (.25 + .75 * grow), heart = (length(vec2(x * 1.10, (y - .05) * .90) - look) + .13 * exp(-ax * ax * 40.) * (1.-smoothstep(-.3,.1, y)) + rag * .5) / (.1 + .9 * grow);
     float soft = .038 + fwidth(r), shine = (.20 + 1.15 * sheen) * (.55 + .6 * strand), lift = 1. + 1.9 * vState.z;
     vec3 eyeC = vec3(.24, .125, .020) * shine * band(.90, .99, soft, r);
     eyeC += vec3(.018, .115, .060) * shine * band(.80, .90, soft, r);
@@ -92,7 +92,7 @@ void main() {
     eyeC += mix(vec3(.008, .10, .42), vec3(.02, .52, .46), smoothstep(.34, .55, r)) * (.35 + .95 * shine) * (1. - smoothstep(.55 - soft, .55 + soft, r)) * smoothstep(.32 - soft, .32 + soft * 2., heart);
     eyeC += mix(vec3(.003, .004, .035), vec3(.010, .014, .15), smoothstep(.05, .32, heart)) * (1. - smoothstep(.32 - soft, .32 + soft, heart));
     vec2 in2 = vec2(x, y) - look * .5; float inside = (1. - smoothstep(.20, .32, heart)) * smoothstep(.05, .09, vSelf.w);
-    eyeC += vec3(.03, .07, .24) * smoothstep(.15, -.25, in2.y) * inside * .6;
+    eyeC += vec3(.03, .07, .24) * (1.-smoothstep(-.25,.15, in2.y)) * inside * .6;
     vec2 cell = in2 * mat2(.8, .6, -.6, .8) * 17. + vSelf.y * 40., home = floor(cell); float star = fract(sin(dot(home, vec2(12.99, 78.23))) * 43758.55);
     vec2 spot = fract(cell) - .25 - .5 * vec2(fract(star * 91.7), fract(star * 37.3));
     eyeC += vec3(.65, .80, 1.) * smoothstep(.70, 1., star) * exp(-dot(spot, spot) * 90.) * inside * (.8 + .3 * sin(uT * 1.7 + star * 60.));

@@ -30,7 +30,7 @@ void main() {
   float arm = seg(p, vec2(.05, .36), vec2(.52, .30)) - .055, d = min(min(coat, legs), min(head, arm));
   float a = 1. - smoothstep(-.02, .03, d), edge = smoothstep(-.11, -.01, d) * smoothstep(-.15, .30, p.x);
   float l = length(p - vec2(.60, .10)), flame = exp(-l * l * 90.) * 5. + exp(-l * l * 9.) * .55 + exp(-l * 2.6) * .10;
-  vec3 col = (vec3(.002, .002, .003) + vec3(.9, .42, .12) * edge * .8 * uLampPow) * a + vec3(1., .60, .24) * flame * uLampPow * smoothstep(1.6, .7, l);
+  vec3 col = (vec3(.002, .002, .003) + vec3(.9, .42, .12) * edge * .8 * uLampPow) * a + vec3(1., .60, .24) * flame * uLampPow * (1.-smoothstep(.7,1.6, l));
   gl_FragColor = vec4(col, a);
 }`
 

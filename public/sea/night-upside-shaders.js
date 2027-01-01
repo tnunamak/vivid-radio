@@ -90,7 +90,7 @@ void main(){
   if(tf<t){
     vec2 p=(o+d*tf).xz; float r=length(p), a=atan(p.y,p.x), px=fwidth(r)+1e-4; vec3 wood=vec3(.060,.022,.022);
     float star=abs(fract(a*16./6.28318)-.5)*2., leaf=smoothstep(-.03,.03,star-clamp((r-2.)/12.,0.,1.)), band=exp(-pow((r-15.2)/max(.16,px),2.))+.7*exp(-pow((r-16.)/max(.08,px),2.))+exp(-pow((r-2.)/max(.12,px),2.));
-    float rim=exp(-pow((star-clamp((r-2.)/12.,0.,1.))*r*.196/max(.05,px*.7),2.))*step(2.,r)*step(r,14.)*min(1.,.05/max(.05,px*.7)+.12); c=mix(wood*.8,wood*1.25,leaf*step(r,14.)); c+=vec3(.50,.25,.07)*(band*min(1.,.12/px+.15)*.75+rim*.5); c*=.8+.2*sin(r*21.)*smoothstep(.15,.02,px); float pool=exp(-r*r/150.);
+    float rim=exp(-pow((star-clamp((r-2.)/12.,0.,1.))*r*.196/max(.05,px*.7),2.))*step(2.,r)*step(r,14.)*min(1.,.05/max(.05,px*.7)+.12); c=mix(wood*.8,wood*1.25,leaf*step(r,14.)); c+=vec3(.50,.25,.07)*(band*min(1.,.12/px+.15)*.75+rim*.5); c*=.8+.2*sin(r*21.)*(1.-smoothstep(.02,.15,px)); float pool=exp(-r*r/150.);
     float shade=0.; for(int i=0;i<13;i++){ vec2 q=p-uSeats[i].xy; shade=max(shade,exp(-dot(q,q)/(uBig*uBig*1.1))); }
     c=c*(vec3(1.5,1.05,.68)*pool*(.38+.91*uWarm)*(1.-.72*shade)+vec3(.05,.07,.16)); c=mix(dusk*.5,c,exp(-max(0.,hit-30.)*.012));
   } else if(tc<t){ vec2 p=(o+d*tc).xz; float r=length(p); c=vec3(.006,.007,.016)+vec3(.075,.034,.014)*exp(-r*r/60.)*(.2+uGlow)+vec3(.20,.10,.03)*(exp(-pow((r-7.)/.14,2.))+exp(-pow((r-11.)/.10,2.)))*.25*(.2+uGlow); c=mix(dusk*(.35+.25*uWarm),c,fog); }
