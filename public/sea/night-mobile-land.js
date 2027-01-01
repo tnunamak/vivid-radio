@@ -69,44 +69,47 @@ const fir = (kit, x, z, h, c, snow) => { kit.post([x, h * .1, z], .15, h * .3, W
 export function* seasons(THREE) {
   const made = [], R = 6
   function* start(turf, rock, tip, seed) { const k = new Kit(THREE); yield* clod(k, R, R * 1.15, turf, rock, tip, seed); made.push(k); return k }
-  let k = yield* start([.2, .34, .13], [.22, .14, .13], [.1, .07, .13], 1.3); yield* tree(k, 1.9, -.6, 1.55, [.72, .3, .38], [.86, .46, .5]); yield* tree(k, -3.1, -2, .95, [.66, .24, .34], [.8, .4, .46]); yield "trees"; house(k, -2, 1, .85, [.26, .2, .3])
-  k = yield* start([.13, .25, .09], [.24, .15, .1], [.1, .07, .11], 3.1); yield "trees"; house(k, 1, -.6, 1.1, [.5, .13, .07]); yield* tree(k, -2.9, .6, 1.25, [.12, .3, .09], [.19, .4, .12]); fir(k, 4, -2, 5, [.06, .19, .09]); fir(k, -1.4, -3.5, 6, [.05, .17, .09])
+  let k = yield* start([.15, .20, .12], [.22, .14, .13], [.1, .07, .13], 1.3); yield* tree(k, 1.9, -.6, 1.55, [.72, .3, .38], [.86, .46, .5]); yield* tree(k, -3.1, -2, .95, [.66, .24, .34], [.8, .4, .46]); yield "trees"; house(k, -2, 1, .85, [.26, .2, .3])
+  k = yield* start([.085, .15, .10], [.24, .15, .1], [.1, .07, .11], 3.1); yield "trees"; house(k, 1, -.6, 1.1, [.5, .13, .07]); yield* tree(k, -2.9, .6, 1.25, [.06, .15, .10], [.12, .24, .14]); fir(k, 4, -2, 5, [.06, .19, .09]); fir(k, -1.4, -3.5, 6, [.05, .17, .09])
   k = yield* start([.36, .22, .07], [.23, .13, .09], [.11, .06, .1], 5.7); yield* tree(k, -1.6, -.4, 1.6, [.72, .24, .04], [.86, .42, .07]); yield* tree(k, 3, -1.6, 1.05, [.62, .13, .04], [.8, .24, .05]); yield "trees"; house(k, 2, 1.9, .7, [.3, .12, .08], [1, .42, .12])
   k = yield* start([.62, .68, .78], [.2, .18, .24], [.11, .1, .17], 7.9); yield "trees"; house(k, -.9, .3, 1.05, [.66, .72, .82]); fir(k, 3, -1, 6.4, [.1, .19, .19], [.6, .68, .76]); fir(k, 3.9, 1.7, 4, [.1, .19, .19], [.6, .68, .76]); fir(k, -3.9, -1.6, 5.2, [.1, .19, .19], [.6, .68, .76])
   k = yield* start([.16, .2, .18], [.2, .16, .19], [.1, .08, .14], 9.2); k.post([.3, 3.6, 0], 1.35, 7.2, [.58, .53, .48], {sides: 10}); k.box([.3, 7.6, 0], [1.7, 1, 1.7], [1, .72, .34], {glow: 3.2}); k.cone([.3, 8.9, 0], 1.7, 1.8, [.26, .12, .16], {sides: 10}); k.box([.3, 1.1, 1.28], [.8, 1.7, .3], WOOD); for (const y of [3, 5]) k.box([.3, y, 1.16], [.4, .7, .2], LAMP, {glow: 2.4}); yield "trees"; house(k, -3, .8, .65, [.2, .2, .32]); fir(k, 3.5, -.6, 6.6, [.05, .13, .12]); fir(k, 2.8, 2.5, 4.4, [.05, .13, .12])
   const out = []; for (const m of made) out.push(yield* m.build()); return out
 }
 
-// The garden. We stand at its near edge (z = 15) and look over it; the bridge at the far side ends in the air.
-export const HOME = 16
+// The garden at first light. We stand at its near edge (z = 15) and look over it against the sun; close behind the house the ground ends.
+export const HOME = 16, TREE = [5.0, -4.4], LINE = {a: [-6.6, 5.7, 2.6], b: [4.8, 5.9, -4.2]}
+// each sheet: from, to (along the line, 0 to 1) and how far it hangs down
+export const SHEETS = [[.0, .215, 3.7], [.24, .435, 4.0], [.455, .635, 3.8], [.80, .955, 3.4]]
 export function* garden(THREE, random) {
-  const k = new Kit(THREE); yield* clod(k, HOME, 17, [.085, .17, .085], [.23, .15, .12], [.1, .07, .13], 2.2, 52)
+  const k = new Kit(THREE); yield* clod(k, HOME, 17, [.060, .088, .070], [.23, .15, .12], [.1, .07, .13], 2.2, 52)
   const top = (x, z) => HOME * .07 * (1 - (x * x + z * z) / (HOME * HOME))
-  house(k, -3.1, -6, 1.6, [.4, .135, .1], LAMP, 1)
-  yield "house"; for (let r = 0; r < 9; r++) for (let c = 0; c < 15; c++) { if (c === 14) yield "roof"; const t = (r + .5) / 9, s = 1.6, g = hash(r * 17 + c); k.box([-3.1 + (c - 7 + (r % 2 ? .25 : -.25)) * .47, 1 + 2.5 * s + 1.9 * s * t + .07, -6 + 1.85 * s * (1 - t) + .05], [.44, .1, .52], [.34 + .16 * g, .12 + .05 * g, .09 + .03 * g], {turn: [.8, 0, (g - .5) * .06]}) }
-  k.box([-3.1, 1 + 4.42 * 1.6, -6], [7.1, .16, .3], [.3, .11, .08]); k.box([-2.1, 3.9, -3.6], [.24, .36, .24], LAMP, {glow: 2.2})
-  for (const x of [-5.7, -4.7, -1.5, -.5]) k.blob([x, 1.3, -2.5], [.75, .6, .55], [.1, .22, .1]).blob([x + .1, 1.75, -2.4], [.45, .3, .4], x < -3 ? [.72, .34, .42] : [.7, .56, .3], {sway: .2})
-  yield "house" // one old blossoming tree at the right
-  const X = 5, Z = -5.6; k.post([X, 3, Z], .62, 5, WOOD, {turn: [0, 0, .1]}); k.post([X - 1.5, 6, Z + .3], .3, 4, WOOD, {turn: [0, 0, .85]}); k.post([X + 1.2, 6, Z], .3, 4, WOOD, {turn: [0, 0, -.7]})
-  for (let i = 0; i < 74; i++) { if (i % 6 === 5) yield "old tree"; const a = i * 2.4, r = 3.9 * Math.sqrt(i / 74), s = .8 + .55 * hash(i * 1.9), up = hash(i * 5.3) * (1 - r * .12); k.blob([X + Math.cos(a) * r, 7.2 + up * 3 - r * .18, Z + Math.sin(a) * r * .85], [s * 1.15, s * .7, s], [.5 + .32 * up, .27 + .3 * up, .34 + .27 * up], {rough: .3, round: true, sway: .25}) }
-  for (let i = 0; i < 16; i++) { const a = i * 2.4, r = 3.5 * Math.sqrt(i / 16); k.strew([X + Math.cos(a) * r, 8.9 - r * .55 + (i % 3) * .4, Z + Math.sin(a) * r * .85], [1.9, 1.35, 1.7], 180, .125, [.56, .31, .38], [.9, .64, .63]); yield "blossoms" }
-  // the bridge that ends in the air
-  for (let i = 0; i < 17; i++) { if (i % 6 === 5) yield "bridge"; const z = -11.5 - i * .75, y = .95 + 1.5 * Math.sin(i / 22 * Math.PI); k.box([1.1, y, z], [2.5, .16, .6], [.3, .17, .1]); if (i % 3 === 0) for (const s of [-1, 1]) k.box([1.1 + s * 1.2, y + .7, z], [.13, 1.5, .13], [.24, .13, .08]); for (const s of [-1, 1]) k.box([1.1 + s * 1.2, y + 1.35, z], [.12, .12, .82], [.32, .18, .1], {turn: [(i - 11) * .025, 0, 0]}) }
-  k.box([-.1, 2.9, -11.5], [.42, .5, .42], LAMP, {glow: 2.4})
-  k.box([2.3, 3.9, -23.3], [.42, .5, .42], LAMP, {glow: 3.4}); k.post([2.3, 2.9, -23.3], .07, 1.8, WOOD)
-  // stepping stones to the door and to the bridge
-  for (let i = 0; i < 12; i++) { const t = i / 11, x = 1.6 * Math.sin(t * 3.4) + t * .6, z = 12 - t * 22; k.add(new THREE.CylinderGeometry(1, 1.08, 1, 9), [x, top(x, z) + .03, z], [.5 + .22 * hash(i), .12, .34 + .1 * hash(i * 3)], [.2, .215, .21], {turn: [0, i * 1.3, 0]}) }
-  // grass, flowers
-  for (let i = 0; i < 1650; i++) { if (i % 50 === 0) yield "grass"; const a = random() * 6.283, r = Math.sqrt(random()) * 15, x = Math.cos(a) * r, z = Math.sin(a) * r; if (Math.abs(x - .4) < 1.9 || x < .6 && x > -7.6 && z < -2.6 && z > -8.4) continue; const h = .3 + random() * random() * 1, f = random(), y = top(x, z); k.cone([x, y + h * .42, z], .06, h, [.07 + f * .09, .17 + f * .13, .08], {sides: 3, turn: [(random() - .5) * .5, random() * 3, (random() - .5) * .5], sway: (px, py) => Math.max(0, py - y) * .5}); if (f < .14) k.blob([x, y + h, z], [.11, .1, .11], f < .05 ? [.86, .7, .34] : f < .1 ? [.8, .76, .78] : [.66, .36, .6], {fine: 0, sway: .4 * h}) }
-  yield "grass" // the washing line
-  const LY = 4.1, LZ = -2.6; k.post([-.9, 2.5, LZ], .09, 3.5, WOOD); k.post([5.4, 2.5, LZ], .09, 3.5, WOOD); k.box([2.25, LY, LZ], [6.3, .035, .035], [.5, .46, .4])
-  const cloth = [[-.25, 1.15, 1.9, [.72, .74, .74]], [3.45, 1.05, 1.5, [.8, .6, .26]], [4.65, 1.1, 1.95, [.76, .74, .7]]]
-  for (const [x, w, h, c] of cloth) k.add(new THREE.PlaneGeometry(1, 1, 5, 6), [x + .05, LY - h / 2, LZ], [w, h, 1], c, {sway: (px, py) => 10 + (LY - py) * .5}).add(new THREE.PlaneGeometry(1, 1, 5, 6), [x + .05, LY - h / 2, LZ - .02], [w, h, 1], c, {turn: [0, Math.PI, 0], sway: (px, py) => 10 + (LY - py) * .5})
-  yield "washing"; return yield* k.build()
+  // the house turns its gable to us
+  const X = -3.5, Z = -10.2, W = 2.3, D = 3.2, Y = .7, E = 4.7, R = 8.3, WL = [.22, .22, .25], RF = [.10, .075, .09]
+  k.box([X, (Y + E) / 2, Z], [W * 2, E - Y, D * 2], WL); k.tri([X - W, E, Z + D], [X + W, E, Z + D], [X, R - .15, Z + D], WL, WL, WL); k.tri([X + W, E, Z - D], [X - W, E, Z - D], [X, R - .15, Z - D], WL, WL, WL)
+  const a = Math.atan2(R - E, W), long = Math.hypot(R - E, W) + .7; for (const q of [-1, 1]) for (let i = 0; i < 9; i++) { const t = (i + .5) / 9; k.box([X + q * (W + .42) * (1 - t) , R + .1 - (R - E + .62) * (1 - t), Z], [long / 9 + .09, .17, D * 2 + .9 + .12 * hash(i * 3 + q)], RF, {turn: [0, 0, -q * a]}) }
+  k.box([X + 1.15, 7.7, Z - .8], [.6, 2.3, .6], [.2, .14, .13]); k.box([X, 5.75, Z + D + .03], [.8, 1.15, .1], LAMP, {glow: 2.5}); k.box([X, 5.75, Z + D + .09], [.07, 1.15, .06], WOOD); k.box([X, 5.85, Z + D + .09], [.8, .06, .06], WOOD); k.box([X + 1.0, 2.5, Z + D + .03], [.95, 1.3, .1], LAMP, {glow: 2.5}); k.box([X + 1.0, 2.5, Z + D + .09], [.07, 1.3, .06], WOOD); k.box([X - .95, 1.95, Z + D + .03], [1, 2.5, .1], WOOD)
+  yield "house" // one old tree at the right: a trunk that bends, boughs over the garden, leaves that hang
+  const [tx, tz] = TREE, limb = (p, q, r0, r1, n = 5, sag = 0) => { for (let i = 0; i < n; i++) { const at = t => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t + sag * 4 * t * (1 - t), p[2] + (q[2] - p[2]) * t], u = at(i / n), v = at((i + 1) / n), d = new THREE.Vector3(v[0] - u[0], v[1] - u[1], v[2] - u[2]), l = d.length(), e = new THREE.Euler().setFromQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.divideScalar(l))), r = r0 + (r1 - r0) * (i + .5) / n; k.post([(u[0] + v[0]) / 2, (u[1] + v[1]) / 2, (u[2] + v[2]) / 2], r, l * 1.12, WOOD, {turn: [e.x, e.y, e.z], sides: 7}) } }
+  limb([tx + .1, .6, tz], [tx - .25, 6.3, tz], .74, .46, 6, 0); const ends = [[-5.6, 10.6, .6, 1.1], [-2.7, 11.6, -1.2, .6], [1.4, 12.2, .6, .2], [3.6, 10.1, -.6, .8], [-3.8, 9.3, 1.9, 1.0]]
+  for (const [x, y, z, sag] of ends) { limb([tx - .25, 6, tz], [tx + x, y, tz + z], .33, .07, 6, sag); yield "boughs" }
+  for (const [x, y, z] of ends) for (let i = 0; i < 6; i++) { const c = [tx + x * (.55 + .1 * i) + (hash(i + x) - .5) * 1.4, y - .5 + (hash(i * 3 + y) - .35) * 1.5, tz + z + (hash(i * 7 + x) - .5) * 2.4]; k.strew(c, [1.6, .8, 1.4], 330, .062, [.10, .075, .10], [.50, .27, .30], .35); yield "leaves" }
+  // at the far rim tall thin trees stand in the mist
+  for (const [x, z, h] of [[-9.6, -9.5, 9], [-7.6, -11.5, 11.5], [1.9, -14, 8.2], [3.1, -13.6, 11], [4.0, -13.4, 9], [7.9, -10.6, 10], [9.4, -9.2, 8]]) { k.post([x, 1, z], .16, 2.4, WOOD); k.blob([x, h * .55, z], [.55, h * .46, .55], [.07, .10, .09], {fine: 2, rough: .3, round: true, sway: .12}); yield "far trees" }
+  // grass: a blade is one bent leaf; the dew on it is a grain of light
+  const blade = (x, z, h, c, tip) => { const y = top(x, z) - .03, q = random() * 6.283, w = (.026 + .02 * random()) * (z > 6 ? .6 : 1), bx = Math.cos(q), bz = Math.sin(q), lean = h * (.25 + .5 * random()), A = [x - bz * w, y, z + bx * w], B = [x + bz * w, y, z - bx * w], C = [x + bx * lean * .35 + bz * w * .7, y + h * .62, z + bz * lean * .35 - bx * w * .7], T = [x + bx * lean, y + h, z + bz * lean], at = k.more.length
+    for (const [p, c0, s] of [[A, c, 0], [B, c, 0], [C, tip, h * .2], [A, c, 0], [C, tip, h * .2], [T, tip, h * .55]]) { k.pos.push(...p); k.nor.push(0, .8, -.6); k.col.push(...c0); k.more.push(0, s) } return T }
+  for (let i = 0; i < 9000; i++) { if (i % 90 === 0) yield "grass"; const a = random() * 6.283, r = Math.sqrt(random()) * 15.4, x = Math.cos(a) * r * (i % 3 ? 1 : .55), z = Math.sin(a) * r, path = Math.abs(x - .9 - Math.sin(z * .3) * .8) + (z > 5 ? .4 : 0); if (path < .75 || x < X + W + .3 && x > X - W - .3 && z < Z + D && z > Z - D) continue
+    const h = (.22 + .55 * random() * random() + (path > 3.5 ? .35 * random() : 0)) * (z > 6 ? .72 : 1), f = random(), t = blade(x, z, h, [.035, .06, .058], [.10 + .03 * f, .15 + .02 * f, .13]); if (f < .07) k.add(new THREE.OctahedronGeometry(1, 0), t, [.028, .028, .028], [1, .86, .78], {glow: 1.1, sway: h * .55}) }
+  yield "grass"; const P = LINE.a; k.post([P[0], 3.2, P[2]], .09, 4.8, WOOD); return yield* k.build()
 }
-// The somebody who hangs out the washing: a yellow dress, arms on the line.
+// The sheets: u across and v down each one; the wind is in the shader.
+export function sheets(THREE) { const p = [], s = [], ix = [], M = 18, N = 14
+  SHEETS.forEach(([a, b, h], j) => { const o = p.length / 3; for (let y = 0; y <= N; y++) for (let x = 0; x <= M; x++) { p.push(x / M, y / N, 0); s.push(a, b, h, j * 1.7) } for (let y = 0; y < N; y++) for (let x = 0; x < M; x++) { const q = o + y * (M + 1) + x; ix.push(q, q + 1, q + M + 1, q + 1, q + M + 2, q + M + 1) } })
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(p, 3)); g.setAttribute("aSheet", new THREE.Float32BufferAttribute(s, 4)); g.setIndex(ix); return g }
+// The somebody who hangs out the washing: a dark red dress, arms on the line.
 export function* somebody(THREE) {
-  const body = new Kit(THREE), DRESS = [.86, .52, .12], SKIN = [.42, .24, .17]
+  const body = new Kit(THREE), DRESS = [.42, .055, .07], SKIN = [.30, .17, .13]
   body.cone([0, .85, 0], .52, 1.5, DRESS, {sides: 12, sway: (x, y) => Math.max(0, .9 - y) * .3}); body.add(new THREE.SphereGeometry(1, 10, 8), [0, 1.35, 0], [.25, .36, .2], DRESS); body.add(new THREE.SphereGeometry(1, 12, 9), [0, 1.9, 0], [.19, .23, .2], SKIN); body.add(new THREE.SphereGeometry(1, 12, 9), [0, 1.97, -.05], [.225, .22, .21], [.07, .035, .03]); body.add(new THREE.SphereGeometry(1, 8, 6), [.02, 2.2, -.1], [.12, .12, .12], [.07, .035, .03])
   for (const x of [-.1, .1]) body.post([x, .15, 0], .055, .5, SKIN)
   yield "somebody"; const arm = new Kit(THREE); arm.post([0, .36, 0], .06, .75, SKIN)
