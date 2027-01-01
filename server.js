@@ -136,6 +136,7 @@ function loadState() {
   state.owed = Array.isArray(s.owed) ? s.owed : [];
   state.missed = Array.isArray(s.missed) ? s.missed : [];
   state.finished = Number(s.finished) || 0;
+  state.present = Number(s.present) || 0; // how many listened when the last server stopped
   if (s.unfinished?.song && /^[a-f0-9]{16}$/.test(s.unfinished.id || "") && typeof s.unfinished.attempt === "string") state.unfinished = s.unfinished;
   state.hearts = s.hearts || {};
   state.lastAir = s.lastAir || {};
@@ -1317,7 +1318,7 @@ app.use((req, res, next) => {
   // The long-lived media and room streams reconnect; they must not prevent
   // the other replies from finishing. The reply is counted before any route.
   if (!/^\/(audio\/|api\/room$|api\/private\/[^/]+\/audio\/)/.test(req.path)) {
-    openReplies.add(res);
+    res.asked = req.path; openReplies.add(res);
     res.once("close", () => openReplies.delete(res));
   }
   next();
@@ -1763,6 +1764,7 @@ if (!CONFIG.apiKey) {
 }
 
 loadState();
+if (Date.now() - (state.lastSeen || 0) < 60_000) room.expect(state.present);
 recoverRecording();
 holdIdleClock(Date.now());              // downtime with nobody tuned in does not eat the song
 advanceTimeline();                      // catch up after downtime; a dry tank fills from the archive
@@ -1819,9 +1821,11 @@ async function drain() {
   server.close();
   ahead?.controller.abort();
   generation?.abort();
-  const until = Date.now() + 15_000;
+  const began = Date.now(), until = began + 12_000, say = what => console.log(`[jam] stopping: ${what} after ${Date.now() - began} ms`);
+  say(`${openReplies.size} replies open (${[...openReplies].slice(0, 5).map(res => res.asked.split("/").slice(0, 3).join("/")).join(" ")}), ${processing.size} programs at work`);
   await new Promise(done => setTimeout(done, 100));
   while (openReplies.size && Date.now() < until) await new Promise(done => setTimeout(done, 20));
+  say(`${openReplies.size} replies left`);
   ending = true;
   privateStations?.close();
   // A master subprocess must not keep writing a file when the lock is freed.
@@ -1829,7 +1833,8 @@ async function drain() {
     child.once("close", done);
     child.kill("SIGKILL");
   })));
-  try { audience.flush(); if (lastSeen) state.lastSeen = lastSeen; saveState(); }
+  say("programs ended");
+  try { audience.flush(); if (lastSeen) state.lastSeen = lastSeen; state.present = room.snapshot(state.current).listeners; saveState(); say("saved"); }
   catch (error) { console.error("[jam] could not save at shutdown:", error.message); process.exit(1); }
   process.exit(0);
 }

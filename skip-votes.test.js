@@ -103,3 +103,14 @@ test("a browser's vote ends on leave, expiry or a new airing, even if the statio
   current.id = "other";
   assert.equal(room.snapshot(current, a).votes, 0);
 });
+
+test("right after a restart one tap does not skip the song for a room that is still coming back", () => {
+  let time = 0; const room = skipVotes(() => time), current = { id: "song", startedAt: 1 }, tap = who => room.vote(current, { id: "song", startedAt: 1, listener: who + "-0123456789abcdef" }, true);
+  room.expect(6); time = 4000;
+  assert.equal(tap("one").skipped, false); assert.equal(tap("one").needed, 3);
+  assert.equal(tap("two").skipped, false); assert.equal(tap("three").skipped, true);
+  const alone = skipVotes(() => time); alone.expect(1);
+  assert.equal(alone.vote(current, { id: "song", startedAt: 1, listener: "one-0123456789abcdef" }, true).skipped, true, "who listens alone still skips at once");
+  const gone = skipVotes(() => time); gone.expect(6); time += 12_000;
+  assert.equal(gone.vote(current, { id: "song", startedAt: 1, listener: "one-0123456789abcdef" }, true).skipped, true, "after three polls only who is here counts");
+});

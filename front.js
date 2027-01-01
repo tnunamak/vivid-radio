@@ -10,7 +10,7 @@ const { setTimeout: delay } = require("node:timers/promises");
 
 const dir = path.resolve(process.env.DATA_DIR || path.join(__dirname, "runtime"));
 const socketPath = path.join(dir, "station.sock"), lock = path.join(dir, "station.lock");
-const HOLD = 25_000, MAX_BODY = 5 * 1024 ** 2, MAX_HELD = 20 * 1024 ** 2;
+const HOLD = 25_000, LINGER = 14_000 /* three health checks and the router's two seconds */, MAX_BODY = 5 * 1024 ** 2, MAX_HELD = 20 * 1024 ** 2;
 const HOP = ["connection", "keep-alive", "proxy-connection", "proxy-authenticate", "proxy-authorization", "te", "trailer", "transfer-encoding", "upgrade"];
 const HANDOFF = "x-jam-handoff";
 function onward(headers) {
@@ -60,7 +60,9 @@ function forward(req, res, body, until) {
 }
 
 const front = http.createServer((req, res) => {
-  if (req.url.split("?")[0] === "/healthz" && !tried) return unavailable(res);
+  // A front that leaves says so first. The router then stops sending people here while it still answers them;
+  // otherwise some would be sent to an address that has just vanished and wait half a minute for nothing.
+  if (req.url.split("?")[0] === "/healthz" && (!tried || leaving)) return unavailable(res);
   const parts = []; let size = 0, reserved = true;
   const release = () => { if (reserved) { reserved = false; held -= size; parts.length = 0; } };
   res.once("close", () => { clearTimeout(res.retry); res.ask?.destroy(); release(); });
@@ -131,6 +133,6 @@ trial().then(() => {
   child.on("exit", () => {
     if (!leaving) return process.exit(1);
     // The old front can still serve the new owner through the same socket.
-    setTimeout(() => process.exit(0), 10_000);
+    setTimeout(() => process.exit(0), LINGER);
   });
 }).catch(error => { if (!leaving) console.error("[jam]", error.message); process.exit(leaving ? 0 : 1); });
