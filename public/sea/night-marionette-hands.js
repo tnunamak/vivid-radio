@@ -15,12 +15,12 @@ export const POSES = {
   left: {
     hold: {yaw: .46, lean: .20, nod: .04, spread: [.15, .03, -.10, -.26], curl: [[.04, .24, .20], [.20, .28, .22], [.34, .32, .24], [.30, .30, .22]], thumb: [[.60, .74, -.32], [.34, .88, -.34], [.16, .94, -.28]]},
     open: {yaw: .30, lean: .04, nod: -.08, spread: [.24, .06, -.12, -.34], curl: [[-.10, .12, .10], [-.02, .16, .12], [.06, .18, .13], [.04, .17, .12]], thumb: [[.70, .66, -.22], [.56, .80, -.18], [.44, .88, -.10]]},
-    cup: {yaw: 1.00, lean: -.20, nod: .04, spread: [.13, .03, -.07, -.18], curl: [[.06, .40, .36], [.20, .42, .36], [.36, .42, .34], [.52, .42, .32]], thumb: [[.50, .78, -.40], [.26, .90, -.38], [.10, .95, -.30]]},
+    cup: {yaw: 1.00, lean: -.20, nod: .04, spread: [.13, .03, -.07, -.18], curl: [[.12, .38, .34], [.20, .40, .34], [.27, .42, .34], [.33, .44, .34]], thumb: [[.50, .78, -.40], [.26, .90, -.38], [.10, .95, -.30]]},
   },
   right: {
     hold: {yaw: .70, lean: .08, nod: .06, spread: [.11, .02, -.08, -.20], curl: [[-.06, .22, .18], [.10, .26, .20], [.24, .28, .22], [.34, .28, .22]], thumb: [[.54, .80, -.32], [.36, .90, -.28], [.24, .95, -.20]]},
     open: {yaw: .50, lean: -.04, nod: -.08, spread: [.22, .05, -.11, -.30], curl: [[-.22, .10, .10], [-.08, .14, .11], [.08, .17, .12], [.18, .18, .12]], thumb: [[.70, .66, -.26], [.60, .78, -.18], [.50, .86, -.06]]},
-    cup: {yaw: 1.12, lean: -.14, nod: .02, spread: [.11, .02, -.08, -.20], curl: [[.00, .38, .34], [.16, .40, .34], [.34, .42, .34], [.54, .42, .32]], thumb: [[.48, .80, -.36], [.30, .90, -.32], [.18, .95, -.24]]},
+    cup: {yaw: 1.12, lean: -.14, nod: .02, spread: [.11, .02, -.08, -.20], curl: [[.06, .36, .32], [.15, .38, .33], [.23, .41, .34], [.30, .43, .34]], thumb: [[.48, .80, -.36], [.30, .90, -.32], [.18, .95, -.24]]},
   },
 }
 const P4 = [0, 1, 2, 3].map(() => [0, 0, 0]), BEND = [[1, 0, 0, 0], [.25, .625, .125, 0], [0, .5, .5, 0], [0, .125, .625, .25], [0, 0, 0, 1]] // a finger is one round curve along its bones, never a row of links
@@ -62,7 +62,7 @@ float cap(vec3 p,vec4 a,vec4 b){ vec3 d=b.xyz-a.xyz,e=p-a.xyz; float h=sat(dot(e
 float melt(float a,float b,float k){ float h=max(k-abs(a-b),0.)/k; return min(a,b)-h*h*k*.25; }
 float swell;
 float field(vec3 p){ float palm=cap(p,uPalm[4],uPalm[5]),d; for(int i=0;i<4;i++) palm=melt(palm,cap(p,uPalm[i],uJoint[5+i*5]),.20);
-  d=palm-swell*.07; for(int f=0;f<5;f++){ float g=9.; for(int s=0;s<4;s++) g=min(g,cap(p,uJoint[f*5+s],uJoint[f*5+s+1])); d=melt(d,g-swell*.018,f==0?.16:.10); } return d; }
+  d=palm-swell*.030; for(int f=0;f<5;f++){ float g=9.; for(int s=0;s<4;s++) g=min(g,cap(p,uJoint[f*5+s],uJoint[f*5+s+1])); d=melt(d,g-swell*.018,f==0?.16:.10); } return d; }
 void main(){ swell=texture2D(uPuff,q*.145+vec2(uSide*.31,uTime*.006)).g*2.-1.; float z=.72,near=9.,d=9.; vec3 p,at=vec3(q,0.); for(int i=0;i<26;i++){ p=vec3(q,z); d=field(p); if(d<near){ near=d; at=p; } if(d<.012||z<-1.25)break; z-=max(d,.018); }
   if(near<.34){ p=at; d=near; if(d<.03) for(int i=1;i<6;i++) near=min(near,field(vec3(q,z-.055*float(i)))); vec2 e=vec2(.050,0.); vec3 n; for(int i=0;i<3;i++){ vec3 o=i==0?e.xyy:i==1?e.yxy:e.yyx; n[i]=field(p+o)-field(p-o); } n/=max(length(n),1e-5);
     vec3 L=normalize(vec3(-uSide*.25,-.80,.50)); float s=1.; for(int i=1;i<4;i++){ float r=.15*float(i); s=min(s,sat(.62+(field(p+n*.06+L*r)-max(d,0.))/r*.95)); }
@@ -81,12 +81,12 @@ void main(){ vec2 wind=vec2(uTime*.010,uTime*.004); float slow=texture2D(uPuff,s
   float arms=-9.,hand=-9.; vec2 nh=vec2(0.),na=vec2(0.); float shade=1.;
   for(int i=0;i<2;i++){ vec2 q=s-uBase[i],top=vec2(float(i*2-1)*.55,uTop+1.6-uBase[i].y); float h=sat(dot(q,top)/dot(top,top)),r=mix(.19,.95,h*(.45+.55*h))+(soft-.5)*mix(.10,.80,h)+(puff-.5)*mix(.06,.50,h); vec2 o=q-top*h; float l=length(o),a=r-l;
     if(a>arms){ arms=a; na=o/max(r,.05)*.9; }
-    vec2 v=(q-uBox.xy)/uBox.zw; if(abs(v.x)<1.&&abs(v.y)<1.){ vec4 f=vec4(0.); for(int t=0;t<5;t++){ vec2 o=t==0?vec2(0.):t==1?vec2(.026,.012):t==2?vec2(-.012,.026):t==3?vec2(-.026,-.012):vec2(.012,-.026); vec2 x=clamp((v+o*1.25/uBox.zw)*.5+.5,.004,.996); f+=texture2D(uField,vec2((x.x+float(i))*.5,x.y)); } f*=.2; float b=f.z-.8*ss(.72,1.,v.y)-.6*ss(.84,1.,max(abs(v.x),-v.y)); if(b>hand){ hand=b; nh=f.xy; shade=f.w; } } }
-  float k=ss(-.12,.12,hand-arms); vec2 m=mix(na,nh,k); float body=both(hand,arms,.22)-uGone*(.10+.55*thread); light=mix(1.,shade,k);
-  float kb=ss(-.35,.45,D-body); m=mix(m,n,kb); light=mix(light,1.,kb); D=both(D*.55,body,.45);
-  float fray=(puff-.5)*.085+(wisp-.5)*.10+(thread-.5)*.13,wide=mix(.075+.40*uGone,.42,kb),al=ss(-wide,wide,D+fray),veil=ss(.44,.80,thread*.65+wisp*.35)*exp(min(D,0.)*mix(3.4,2.,kb))*.46*(1.-uGone*(1.-kb));
-  float far=length(s),near=exp(-max(far-1.,0.)*.58),reach=ss(-.5,.5,uReach-far); vec3 N=vec3(m,sqrt(max(1.-dot(m,m),0.))),to=normalize(vec3(-s,1.0)); N=normalize(vec3(m*.86,.30+N.z*.8)-vec3(round1*mix(.85,1.3,kb),0.));
-  float key=sat(dot(N,to)*.66+.34),lit=key*key*light*mix(1.,.8*key,kb),thin=1.-ss(-.02,.16,D),sky=sat(N.y*.65+.35)*(1.-key);
+    vec2 v=(q-uBox.xy)/uBox.zw; if(abs(v.x)<1.&&abs(v.y)<1.){ vec4 f=vec4(0.); for(int t=0;t<8;t++){ float g=float(t)*.7853982+.2; vec2 x=clamp((v+vec2(cos(g),sin(g))*(mod(float(t),2.)<.5?.017:.036)/uBox.zw)*.5+.5,.004,.996); f+=texture2D(uField,vec2((x.x+float(i))*.5,x.y)); } f*=.125; float b=f.z-.8*ss(.72,1.,v.y)-.6*ss(.84,1.,max(abs(v.x),-v.y)); if(b>hand){ hand=b; nh=f.xy; shade=f.w; } } }
+  float k=ss(-.12,.12,hand-arms); vec2 m=mix(na,nh,k); float body=both(hand,arms,.22)-uGone*(.10+.55*thread); light=mix(1.,.40+.60*shade,k);
+  float kb=ss(-.35,.45,D-body),kc=sat((D-body+1.5)/2.1); kc*=kc; m=mix(m,n,kc); light=mix(light,1.,kc); D=both(D*.55,body,.45);
+  float fray=(puff-.5)*.085+(wisp-.5)*.10+(thread-.5)*.13,wide=mix(.075+.40*uGone,.42,kb),al=ss(-wide,wide,D+fray),veil=ss(.44,.80,thread*.65+wisp*.35)*exp(min(D,0.)*mix(3.4,2.,kb))*.50*(1.-uGone*(1.-kb))*mix(ss(-.32,-.06,D),1.,kb);
+  float far=length(s),near=exp(-max(far-1.,0.)*.58),reach=ss(-.5,.5,uReach-far); vec3 N=vec3(m,sqrt(max(1.-dot(m,m),0.))),to=normalize(vec3(-s,1.0)); N=normalize(vec3(m*.86,.30+N.z*.8)-vec3(round1*mix(.85,1.3,kc),0.));
+  float key=sat(dot(N,to)*.66+.34),lit=key*key*light*mix(1.,.8*key,kc),thin=1.-ss(-.02,.16,D),sky=sat(N.y*.65+.35)*(1.-key);
   vec3 c=(vec3(.018,.029,.078)*(.5+.9*soft)+vec3(.038,.060,.135)*sky*(.6+.8*slow))*(.65+.6*puff);
   c+=mix(vec3(.46,.165,.225),vec3(1.10,.76,.46),sat(lit*1.25*near+.05))*lit*(near*1.05+.045)*(.72+.50*puff)+vec3(1.,.60,.42)*thin*near*(.04+.18*key);
   al*=mix((.80+.28*min(puff+.2,.72))*(1.-ss(.25,1.,uGone+(thread-.5)*2.*uGone*(1.-uGone))),1.,kb); float a=max(al,veil*(1.-al)); gl_FragColor=vec4(c*mix(.12,1.,reach)*uGlow*a,a)*uShow;
