@@ -265,12 +265,16 @@ export function createDust(ctx) {
   layer(SPAWN, n(3000), worlds)
   const places = []
   const towns = createTowns(ctx, shared, plane); object.add(towns.object)
-  const current = new THREE.Vector3(), axis = new THREE.Vector3()
-  let slot = 0, last = 0, rang = -9
+  const current = new THREE.Vector3(), axis = new THREE.Vector3(), tilt = new THREE.Vector3(), surge = new THREE.Vector3()
+  let slot = 0, last = 0, rang = -9, drummed = -99, big = -99, rose = 0, push = 0
+  const num = x => Number.isFinite(x) ? x : 0 // what is no number is no hit
+  const shed = (lead, t, strength, a = lead.forward) => { const at = shared.uRing.value[slot]; axis.copy(a)
+    at.set(lead.position.x - axis.x * .45, lead.position.y - axis.y * .45, lead.position.z - axis.z * .45, t)
+    shared.uRingAxis.value[slot].set(axis.x, axis.y, axis.z, strength); slot = (slot + 1) % 4 }
   return {
     object,
     step(frame) {
-      const {t, dt, life, lead} = frame
+      const {t, dt, life, lead} = frame, music = frame.music ?? {}
       const m = water.medium, st = water.stage
       if (m) shared.uMedW.value.set(m.night, m.white, m.gold, m.violet)
       if (st && st.focus !== "lead") { shared.uStage.value.set(st.x, st.y, st.z, st.radius); shared.uCrowd.value = st.crowd }
@@ -285,18 +289,23 @@ export function createDust(ctx) {
       const meet = water.meet
       if (meet && typeof meet === "object") worlds.uMeet.value.set(meet.x, meet.y, meet.z, meet.k)
       current.set(.11 + .07 * Math.sin(t * .09), .025 * Math.sin(t * .13) - .018, .09 * Math.cos(t * .07))
-      shared.uFlow.value.addScaledVector(current, dt * (.6 + 1.1 * life))
+      // The snare gives the whole near water one shove along its current, at once, that runs out in a third of a second. It never waits for a clock.
+      const snare = !ctx.reduced && num(music.hitSnare) > .45 ? num(music.hitSnare) : 0
+      if (snare && t - drummed > .12) push = Math.max(push, 1.6 * Math.min(1, snare)); surge.copy(current).normalize().multiplyScalar(push); push *= Math.exp(-dt * 7)
+      shared.uFlow.value.addScaledVector(current, dt * (.6 + 1.1 * life)).addScaledVector(surge, dt)
       shared.uRise.value += dt * (.6 + .8 * life)
-      // the stroke sheds a ring as the bell finishes closing
-      if (last < .22 && lead.pulse >= .22 && t - rang > 2.2) { // four at most are in the water, and quick strokes must not hide the bell behind them
-        rang = t
-        axis.copy(lead.forward)
-        const at = shared.uRing.value[slot]
-        at.set(lead.position.x - axis.x * .45, lead.position.y - axis.y * .45, lead.position.z - axis.z * .45, t)
-        shared.uRingAxis.value[slot].set(axis.x, axis.y, axis.z, .6 + .55 * life)
-        slot = (slot + 1) % 4
-      }
+      // The ring in the water waits for the kick: once the last one has had its time, the next real kick sheds it from the bell. Drums come
+      // unevenly, so no clock is guessed. Without drums, or with less motion, the stroke of the bell sheds it, as it always did.
+      const kick = !ctx.reduced && music.beat && num(music.hitKick) > .45, drums = !ctx.reduced && t - drummed < 2.5
+      if (kick && t - rang > 1.1) { rang = drummed = t; shed(lead, t, .75 + .55 * life) }
+      else if (kick) drummed = t
+      else if (!drums && last < .22 && lead.pulse >= .22 && t - rang > 2.2) { rang = t; shed(lead, t, .6 + .55 * life) } // four at most are in the water, and quick strokes must not hide the bell behind them
       last = lead.pulse
+      // The song's big moment, and only then: four rings at once, leaning out from the bell like the petals of a crown.
+      const release = num(music.release)
+      if (!ctx.reduced && release > .5 && rose <= .5 && t - big > 8) { big = rang = t
+        for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2; tilt.set(Math.cos(a), Math.sin(a), 0); tilt.crossVectors(lead.forward, tilt); if (tilt.lengthSq() < 1e-4) tilt.set(1, 0, 0); tilt.normalize().multiplyScalar(.7).add(lead.forward).normalize(); shed(lead, t, 1.1, tilt) } }
+      rose = release
     },
     dispose() { towns.dispose(); for (const o of owned) o.dispose(); plane.dispose() },
   }
