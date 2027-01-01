@@ -3,16 +3,15 @@
 // While a phone builds the world, its page stands still for a third of a second at a time. So a worker draws meanwhile, on a canvas of
 // its own: the light of this very visit opens in the dark, the jellyfish is drawn into it stroke by stroke with the bell, the arms and
 // the swimming of the real one (hero-shape.js, hero-strands.js), at the place in the picture where the real one will be, and currents of
-// light bend round it. When the first step of the world is done, the page tells where its camera looks and what stands there (sketch-world.js):
-// the currents then swing over into the outlines of the coming things. The real picture comes up under the lines with the same jellyfish in
-// the same stroke, fills them, and they go out.
+// light bend round it. When the first step of the world is done, the page tells in what light and from where its camera looks (sketch-world.js).
+// Then the real picture comes up under the lines, with the same jellyfish in the same stroke; it fills them, the currents open into the
+// world that appears between them, and all lines go out.
 //
 // Everything here is lines on a 2D canvas, so the card has no shader to build for it. The file is a worker when the page starts it as one,
 // and a module for a browser that has no canvas for workers. Lengths are metres in the space of the camera: x right, y up, z towards us.
 import {MEDIA, DARKS} from "./media.js"
 import {createShape, ROWS} from "./hero-shape.js"
 import {createStrands, ARMS, NODES} from "./hero-strands.js"
-import {depthOf, linesOf} from "./sketch-trace.js"
 
 const FAR = 26.1, LEAN = [-.45, .82, .35], VIEW = Math.tan(25 * Math.PI / 180) // the greeting of hand.js, through a lens of 50 degrees
 const SILKS = 7, STREAMS = 98, KNOTS = 26, TENTACLES = 36, GROUND = [7, 3, 16]
@@ -74,10 +73,10 @@ export function createSketch({canvas, sheet, seed, reduced = false}) {
   const g = canvas.getContext("2d"), number = Math.floor(hash(seed, 1) * 1e6), chance = (() => { let n = 0; return () => hash(number, 99 + n++) })()
   const first = openingOf(seed), pens = PENS[first.share[3] > .5 ? 4 : first.dark].map(c => [...c])
   const shape = createShape(SMALL), strands = createStrands(SMALL, chance, TENTACLES), roots = strands.info.map(() => ({p: new Vec(), d: new Vec(), side: new Vec()}))
-  let w = 0, h = 0, unitPx = 1, middle = 0, t = 0, squeeze = 0, spin = hash(number, 2) * 6.28, handed = -1, hurry = 1, beat = 0, beats = [], marks = 0 // marks: how much is in this picture
+  let w = 0, h = 0, unitPx = 1, middle = 0, t = 0, squeeze = 0, spin = hash(number, 2) * 6.28, trail = spin, handed = -1, hurry = 1.3, beat = 0, beats = [], marks = 0 // marks: how much is in this picture
   // the lead swims on through open water, so that its arms trail; only its pose is drawn, always at the same place
   const lead = {position: new Vec(), forward: new Vec(...unit(LEAN)), velocity: 1}
-  let axis = unit(LEAN), sideways = unit(cross(axis, [0, 0, 1])), ahead = cross(sideways, axis), pose = null, near = 0, camera = null // near: how far ours has become the real one
+  let axis = unit(LEAN), sideways = unit(cross(axis, [0, 0, 1])), ahead = cross(sideways, axis), pose = null, near = 0 // near: how far ours has become the real one
   const hub = [0, 0, -FAR], drift = () => reduced ? 4 : t
   const own = {profile: new Float32Array(ROWS * 8), nodes: new Float32Array((ARMS + TENTACLES) * NODES * 3)}, drawn = {profile: new Float32Array(ROWS * 8), nodes: new Float32Array(own.nodes.length)}
 
@@ -92,40 +91,28 @@ export function createSketch({canvas, sheet, seed, reduced = false}) {
   const guess = {share: first.share, table: tableOf(first.dark), sun: unit([.35, .9, .25]), turn: [0, .29 * (hash(number, 3) < .5 ? -1 : 1), 0, .957]}
 
   // ---- the jellyfish ----
-  const sway = new Vec(); const seat = (r, y, a, to) => { const c = Math.cos(a + spin) * r, s = Math.sin(a + spin) * r; to[0] = axis[0] * y + sideways[0] * c + ahead[0] * s; to[1] = axis[1] * y + sideways[1] * c + ahead[1] * s; to[2] = axis[2] * y + sideways[2] * c + ahead[2] * s; return to }
+  const seat = (r, y, a, to, by = spin) => { const c = Math.cos(a + by) * r, s = Math.sin(a + by) * r; to[0] = axis[0] * y + sideways[0] * c + ahead[0] * s; to[1] = axis[1] * y + sideways[1] * c + ahead[1] * s; to[2] = axis[2] * y + sideways[2] * c + ahead[2] * s; return to }
   const place = [0, 0, 0], swim = dt => {
     // one long stroke and a glide, and with music a stroke on its beats
     const cycle = t * .56 % 1, stroke = ss(0, .2, cycle) * (1 - ss(.24, .8, cycle)), calm = pose ? Math.exp(-(t - pose.at) * 2.2) : 1
-    squeeze = Math.max(stroke * .8 * calm, beat * .9); beat *= Math.exp(-dt * 4.5); shape.step(squeeze, .45, dt); if (!pose) spin += dt * .035
+    squeeze = Math.max(stroke * .8 * calm, beat * .9); beat *= Math.exp(-dt * 4.5); shape.step(squeeze, .45, dt); if (!pose) { spin += dt * .035; trail = spin }
     lead.velocity += (1.15 + 1.7 * squeeze - lead.velocity) * dt * 3; lead.position.addScaledVector(lead.forward, lead.velocity * dt)
     strands.info.forEach((s, c) => { const {p, d, side} = roots[c]; let r, y, dr, dy
       if (s.arm) { r = .1; y = shape.at(.04)[1] - .5; dr = .28; dy = -1 } else { const [r1, y1] = shape.at(.905, 1), [r0, y0] = shape.at(.84, 1), n = Math.hypot(r1 - r0, y1 - y0) || 1; r = r1 + shape.flick * .06; y = y1; dr = (r1 - r0) / n; dy = (y1 - y0) / n - .6 }
-      seat(r, y, s.angle, place); p.set(...place).addScaledVector(lead.position, 1); d.set(...seat(dr, dy, s.angle, place)).normalize(); side.set(...seat(0, 0, 0, place).map((_, i) => sideways[i])) })
+      seat(r, y, s.angle, place, trail); p.set(...place).addScaledVector(lead.position, 1); d.set(...seat(dr, dy, s.angle, place, trail)).normalize(); side.set(...seat(0, 0, 0, place).map((_, i) => sideways[i])) })
     strands.step(roots, lead, .45, squeeze, t, dt)
   }
   const settle = () => { strands.write(roots); const from = strands.texture.image.data, base = strands.base, P = lead.position; own.profile.set(shape.texture.image.data.subarray(0, ROWS * 8))
     for (let c = 0; c < ARMS + TENTACLES; c++) for (let i = 0; i < NODES; i++) { const q = (c * 2 * NODES + i) * 4, o = (c * NODES + i) * 3; own.nodes[o] = from[q] + base.x - P.x; own.nodes[o + 1] = from[q + 1] + base.y - P.y; own.nodes[o + 2] = from[q + 2] + base.z - P.z } }
   const blend = k => { for (const name of ["profile", "nodes"]) { const a = own[name], b = pose?.[name], to = drawn[name]; if (name === "nodes") k = handed < 0 ? 0 : ss(0, .45, t - handed); if (!b || !k) to.set(a); else for (let i = 0; i < to.length; i++) to[i] = a[i] + (b[i] - a[i]) * k } }
 
-  // ---- the currents, and what they turn into ----
+  // ---- the currents ----
   // The currents are a few sheets of silk, each a dozen threads side by side that widen, cross over and close again.
   const silks = Array.from({length: SILKS}, (_, i) => { const r = n => hash(number, i * 16 + n); return {turn: i * 2.4 + r(1), ring: .30 + 1.25 * (i + .5 * r(2)) / SILKS, long: 1.7 + 1.5 * r(3), climb: (r(4) - .5) * .9, tall: .60 + .35 * r(5), pace: (.045 + .05 * r(6)) * (i % 3 === 2 ? -1 : 1), wide: .16 + .26 * r(7), twist: 1 + 1.8 * r(8), phase: r(9) * 6.28} })
   const streams = Array.from({length: STREAMS}, (_, i) => { const silk = silks[i % SILKS], n = Math.ceil(STREAMS / SILKS), off = (Math.floor(i / SILKS) + .5) / n * 2 - 1; return {silk, off, ring: silk.ring, faint: .16 + .34 * Math.pow(Math.abs(off), 3) + .14 * hash(number, i + 500), at: .10 + .55 * silk.ring + .20 * Math.abs(off) + .10 * hash(number, i + 900), pen: i % SILKS % 3, to: null, gone: 0} })
-  const stood = new Set(), runs = [] // the lines of the world, in its own metres: {points, from, done, stream}
   const flow = ({silk: c, off}, k, to) => { // a point of a thread, k 0..1 along it: round the jellyfish, pulled out into the way it swims
     const now = drift(), a = c.turn + now * c.pace + (k + off * .05) * c.long, open = c.wide * Math.sin(k * Math.PI * .86 + .22) * Math.cos(k * c.twist * 3.1 + c.phase + now * .16), r = (c.ring + c.climb * (k - .5)) * (1 + .10 * Math.sin(a * 3 + c.phase + now * .13)) + off * open + .05 * squeeze * Math.exp(-2 * c.ring), x = Math.cos(a) * r, y = Math.sin(a) * r * c.tall
     to[0] = x * .872 - y * .49; to[1] = x * .42 + y * .872 + .06 * Math.sin(k * 5 + off * .8 + now * .2 + c.phase) }
-  const seen = (x, y, z, to) => { const v = camera.view, a = v[0] * x + v[4] * y + v[8] * z + v[12], b = v[1] * x + v[5] * y + v[9] * z + v[13], d = -(v[2] * x + v[6] * y + v[10] * z + v[14]); if (d < .1) return false
-    to[0] = w / 2 + a / d * camera.lens[0] * w / 2; to[1] = h / 2 - b / d * camera.lens[1] * h / 2; return true }
-  const wanted = [], // the outlines that are being looked for, a piece with each picture
-    trace = function* ({things, view, lens}) { const W = 152, H = Math.round(W * h / w), lines = linesOf(yield* depthOf(things, view, lens, W, H), W, H), free = streams.filter(s => !s.to && !s.gone)
-    const back = invert(view), hub = [.5, middle / h]
-    const found = lines.map(({line, id}) => { const n = line.length / 3, points = new Float32Array(KNOTS * 3); let close = 9
-      for (let i = 0; i < KNOTS; i++) { const f = i * (n - 1) / (KNOTS - 1), j = Math.min(n - 2, Math.floor(f)), k = f - j, x = mix(line[j * 3], line[j * 3 + 3], k), y = mix(line[j * 3 + 1], line[j * 3 + 4], k), d = 1 / mix(line[j * 3 + 2], line[j * 3 + 5], k), a = (x * 2 - 1) / lens[0] * d, b = (1 - y * 2) / lens[5] * d; close = Math.min(close, Math.hypot((x - hub[0]) * w / h, y - hub[1]))
-        for (let r = 0; r < 3; r++) points[i * 3 + r] = back[r] * a + back[4 + r] * b - back[8 + r] * d + back[12 + r] }
-      return {id, points, close, near: 1 / line[Math.floor(n / 2) * 3 + 2]} }).sort((a, b) => a.close - b.close)
-    free.sort((a, b) => a.ring - b.ring)
-    found.forEach((f, i) => { const s = free[Math.floor(i * free.length / Math.max(found.length, free.length))]; const run = {...f, from: t + f.close * 1.1 / hurry + .012 * i, stream: s && !s.to ? s : null, end: stood.has(f.id) ? t + 1.6 : -1}; if (run.stream) run.stream.to = run; runs.push(run) }) }
 
   // ---- drawing ----
   const put = (x, y, z) => { const d = Math.max(.3, -hub[2] - z); return [w / 2 + (hub[0] + x) / d * unitPx, middle - (hub[1] + y) / d * unitPx] }
@@ -145,21 +132,11 @@ export function createSketch({canvas, sheet, seed, reduced = false}) {
   }
   function currents(alpha) {
     const px = Math.min(w, h) * .46, wide = Math.max(1, h / 900)
-    for (const s of streams) { const grown = reduced ? 1 : clamp((t * hurry - s.at) / 1.3), swing = s.to ? ss(0, .75, (t - s.to.from) * hurry) : 0; if (grown <= 0) continue
-      let a = alpha * s.faint * ss(0, .4, grown); if (s.gone) a *= 1 - ss(0, 1.1, t - s.gone); if (a < .01 && !swing) continue
-      if (s.to && swing >= 1) continue // drawn as a line of the world
+    for (const s of streams) { const grown = reduced ? 1 : clamp((t * hurry - s.at) / 1.3); if (grown <= 0) continue
+      let a = alpha * s.faint * ss(0, .4, grown); if (s.gone) a *= 1 - ss(0, 1.1, t - s.gone); if (a < .01) continue
       for (let i = 0; i < KNOTS; i++) { flow(s, i / (KNOTS - 1), point); buffer[i * 2] = w / 2 + point[0] * px; buffer[i * 2 + 1] = middle + point[1] * px }
-      if (swing) { let ok = true; for (let i = 0; i < KNOTS && ok; i++) { const p = s.to.points; ok = seen(p[i * 3], p[i * 3 + 1], p[i * 3 + 2], point); buffer[i * 2] = mix(buffer[i * 2], point[0], swing); buffer[i * 2 + 1] = mix(buffer[i * 2 + 1], point[1], swing) } if (!ok) continue; a = mix(a, alpha * .8, swing) }
       g.beginPath(); stroke(buffer, KNOTS, 1 - Math.pow(1 - grown, 2)); draw(pens[(s.pen + 2) % 3], wide * .8, a * .55); g.beginPath(); const from = Math.round(KNOTS * .2), to = Math.round(KNOTS * .8); stroke(buffer.subarray(from * 2), to - from, (1 - Math.pow(1 - grown, 2)) * 1.7 - .35); draw(pens[(s.pen + 2) % 3], wide * .8, a * .8)
       if (grown < 1 && Math.abs(s.off) > .9) spark(point[0], point[1], 5 * wide, pens[1], a * 1.6) }
-  }
-  function outlines(alpha) {
-    const wide = Math.max(1, h / 900), pulse = (1 + .7 * beat) * (handed < 0 ? 1 : 1 - ss(6, 7.5, t - handed)) // what has not come by then is not waited for
-    for (const r of runs) { const age = (t - r.from) * hurry, grown = r.stream ? age >= .75 ? 1 : 0 : clamp(age / .8); if (grown <= 0) continue
-      const a = alpha * (r.end < 0 ? 1 : 1 - ss(0, .9, t - r.end)) * clamp(1.25 - r.near / 90, .3, 1) * pulse; if (a < .01) continue
-      let ok = true; for (let i = 0; i < KNOTS && ok; i++) { ok = seen(r.points[i * 3], r.points[i * 3 + 1], r.points[i * 3 + 2], point); buffer[i * 2] = point[0]; buffer[i * 2 + 1] = point[1] } if (!ok) continue
-      g.beginPath(); stroke(buffer, KNOTS, 1 - Math.pow(1 - grown, 2)); const thick = wide * clamp(26 / r.near, .7, 1.9); draw(pens[2], thick * 4, a * .2); draw(mixed(pens[2], pens[1], .35), thick, a * .85)
-      if (grown < 1) spark(point[0], point[1], 6 * wide, pens[1], a) }
   }
   function jelly(alpha) {
     const age = t * hurry, wide = Math.max(1, h / 900), P = drawn.profile, at = (row, wall) => { const o = (ROWS * wall + row) * 4; return [P[o], P[o + 1]] }
@@ -186,21 +163,20 @@ export function createSketch({canvas, sheet, seed, reduced = false}) {
       if (grown < 1) spark(point[0], point[1], 4 * wide, pens[1], alpha * .6) }
   }
 
+  const part = () => { for (const s of streams) s.gone ||= t + .2 * (1 + s.off) }
   let last = 0, owed = 0
   return {
-    /** nothing is drawn any more until another word comes */ get idle() { return !wanted.length && !runs.some(r => t < r.from + 1 || r.end >= 0 && t < r.end + 1) },
+    /** nothing is drawn any more until another word comes */ get idle() { return handed >= 0 },
     size(width, height) { canvas.width = w = width; canvas.height = h = height; unitPx = h / 2 / VIEW; middle = h / 2; sheets.length = 0; paintLight(pose?.look ?? guess) },
     /** What the page has to tell.
-     * look: the light, and the pose of the first step. pose: the live jellyfish and lens, with each picture. things: what will stand there, seen by this lens.
-     * stands: those things are in the picture now. open: the real picture is under the drawing. beats: when the next beats are heard. close: the near world stands. */
+     * look: the light, and the pose of the first step. pose: the live jellyfish, with each picture. open: the real picture is under the drawing.
+     * beats: when the next beats are heard. close: the near world stands. */
     tell(word, more) {
-      if (word === "look") { pose = {...more, at: t}; sheets.length && paintLight(more.look); const violet = more.look.share[3] > .5; PENS[violet ? 4 : more.look.dark].forEach((c, i) => { pens[i] = c }); camera = more.camera; aim(more) }
-      if (word === "pose") { if (more.profile) { Object.assign(pose ??= {at: t}, more); aim(more) } camera = more.camera }
-      if (word === "things") { camera = more.camera; wanted.push(trace(more)) }
-      if (word === "stands") { stood.add(more); for (const r of runs) if (r.id === more && r.end < 0) r.end = Math.max(t, r.from + 1) + .25 }
+      if (word === "look") { pose = {...more, at: t}; sheets.length && paintLight(more.look); const violet = more.look.share[3] > .5; PENS[violet ? 4 : more.look.dark].forEach((c, i) => { pens[i] = c }); aim(more) }
+      if (word === "pose") { Object.assign(pose ??= {at: t}, more); aim(more) }
       if (word === "open" && handed < 0) { handed = t; hurry = Math.max(hurry, 2.4) }
       if (word === "beats") beats = more
-      if (word === "close") for (const s of streams) s.gone ||= t + .2 * (1 + s.off)
+      if (word === "close") part()
     },
     /** One picture. now: seconds, from any beginning. */
     picture(now) {
@@ -209,15 +185,15 @@ export function createSketch({canvas, sheet, seed, reduced = false}) {
       while (beats.length && beats[0].at <= now) { const b = beats.shift(); if (now - b.at < .15) beat = Math.max(beat, b.size) }
       if (!reduced || !squeeze) for (owed += dt; owed > 0; owed -= 1 / 60) swim(1 / 60)
       if (pose) { spin -= spin * Math.min(1, dt * (handed < 0 ? .5 : 6)); near = handed >= 0 ? near + (1 - near) * Math.min(1, dt * 9) : ss(0, .8, t - pose.at) * .75; if (handed >= 0 && t - handed > .5) { near = 1; spin = 0 } pose.hub?.forEach((x, i) => { hub[i] = mix([0, 0, -FAR][i], x, near) }) }
-      for (const until = performance.now() + 5; wanted.length && performance.now() < until;) if (wanted[0].next().done) wanted.shift()
+      if (handed >= 0 && t - handed > 3.5) part() // however long the near world takes
       settle(); blend(near)
-      const since = handed < 0 ? -1 : t - handed, air = (reduced ? 1 : ss(0, .5, t)) * (since < 0 ? 1 : 1 - ss(.05, .75, since)), body = since < 0 ? 1 : 1 - ss(.25, 1.5, since)
+      const since = handed < 0 ? -1 : t - handed, air = (reduced ? 1 : ss(0, .35, t)) * (since < 0 ? 1 : 1 - ss(.05, .75, since)), body = since < 0 ? 1 : 1 - ss(.25, 1.5, since)
       light(air); g.lineCap = g.lineJoin = "round"; g.globalCompositeOperation = "lighter"
-      currents(1); if (camera) outlines(1); if (body > .005) jelly(body); g.globalCompositeOperation = "source-over"; return marks > 0 || air > 0
+      currents(1); if (body > .005) jelly(body); g.globalCompositeOperation = "source-over"; return marks > 0 || air > 0
     },
   }
-  // The real jellyfish points as ours does, but may have turned round itself. Its arms are four alike, so the rest of the turn is less than an eighth.
-  function aim({turn}) { if (!turn) return; axis = [turn[3], turn[4], turn[5]]; const x = [turn[0], turn[1], turn[2]], z = [turn[6], turn[7], turn[8]], a = Math.atan2(dot(x, ahead), dot(x, sideways)); sideways = x; ahead = z; spin -= a; spin -= Math.round(spin / Math.PI * 2) * Math.PI / 2 }
+  // The real jellyfish points as ours does, but may have turned round itself. Its arms are four alike, so the rest of the turn is less than an eighth. What trails keeps its own turn (trail), or it would be whipped round.
+  function aim({turn}) { if (!turn) return; axis = [turn[3], turn[4], turn[5]]; const x = [turn[0], turn[1], turn[2]], z = [turn[6], turn[7], turn[8]], a = Math.atan2(dot(x, ahead), dot(x, sideways)); sideways = x; ahead = z; spin -= a; trail -= a; spin -= Math.round(spin / Math.PI * 2) * Math.PI / 2 }
 }
 
 /** The sketch at work on a canvas of the page, wherever this file runs. say(word): "drawn" with the first picture, "bare" and "busy" when nothing is left to show and when there is again. Gives back whom to tell. */
@@ -233,4 +209,3 @@ export function serve(say) {
   }
 }
 if (typeof WorkerGlobalScope === "function" && self instanceof WorkerGlobalScope) { const hear = serve(word => postMessage(word)); onmessage = ({data}) => hear(data) }
-function invert(m) { const o = new Float32Array(16); for (let c = 0; c < 3; c++) for (let r = 0; r < 3; r++) o[c * 4 + r] = m[r * 4 + c]; for (let r = 0; r < 3; r++) o[12 + r] = -(o[r] * m[12] + o[4 + r] * m[13] + o[8 + r] * m[14]); o[15] = 1; return o } // a lens only turns and moves

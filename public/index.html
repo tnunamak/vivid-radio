@@ -94,8 +94,8 @@ p,h1,h2,h3 { margin:0 }
 #seaDawn { position:fixed;inset:0;overflow:hidden;contain:strict;pointer-events:none;transition:opacity .45s;background:#070310 }
 #seaDawn canvas { position:absolute;left:0;top:calc(-1 * var(--lift));width:100%;height:100% }
 /* A light wakes where the jellyfish will be, until the drawing has its files. */
-#seaDawn i { position:absolute;left:50%;top:calc(50% - var(--lift));width:56vmin;height:56vmin;margin:-28vmin;background:radial-gradient(closest-side,#a66bff6b,#7a3fe030 42%,transparent);animation:seaWake 1.1s ease-out both }
-@keyframes seaWake { from { opacity:0;transform:scale(.25) } }
+#seaDawn i { position:absolute;left:50%;top:calc(50% - var(--lift));width:56vmin;height:56vmin;margin:-28vmin;background:radial-gradient(closest-side,#b27bffb0,#7a3fe04d 38%,transparent);animation:seaWake .9s ease-out both }
+@keyframes seaWake { from { opacity:.3;transform:scale(.3) } }
 @media (prefers-reduced-motion:reduce) { #seaDawn i { animation:none } }
 body:is(.inGame,.immersive,.steering) { --lift:0px }
 .shell,.welcome { position:fixed;inset:0;pointer-events:none }

@@ -3,7 +3,7 @@ import assert from "node:assert/strict"
 import {readFileSync} from "node:fs"
 import test from "node:test"
 import {card, SILENCE, THREE} from "./sea-calm-kit.mjs"
-const {createSea} = await import("../public/sea/sea.js"), {createSketch, openingOf, tableOf} = await import("../public/sea/sketch.js"), {createSketchLink, sizeOf} = await import("../public/sea/sketch-world.js"), {createShape, ROWS} = await import("../public/sea/hero-shape.js"), {depthOf, linesOf} = await import("../public/sea/sketch-trace.js")
+const {createSea} = await import("../public/sea/sea.js"), {createSketch, openingOf, tableOf} = await import("../public/sea/sketch.js"), {createSketchLink, sizeOf} = await import("../public/sea/sketch-world.js"), {createShape, ROWS} = await import("../public/sea/hero-shape.js")
 const W = 448, H = 819, quietly = f => { const {error, warn} = console; console.error = console.warn = () => {}; try { return f() } finally { console.error = error; console.warn = warn } }
 const near = (a, b, d, what) => a.forEach((x, i) => assert.ok(Math.abs(x - b[i]) < d, `${what}: ${a} is not ${b}`))
 
@@ -32,18 +32,11 @@ test("a jellyfish swims in the middle within half a second, and it goes on where
   const early = run(.4), [x, y] = middle(early); assert.ok(early.strokes.length > 20 && Math.hypot(x - W / 2, y - H / 2) < 30, `${early.strokes.length} strokes about ${x}, ${y}`)
   const later = run(2); assert.ok(later.strokes.length > 150 && later.ground === 1); assert.notDeepEqual(run(.1).strokes[0].path, later.strokes[0].path, "it stands still")
   // the real one: another place in the picture, and the drawn one goes there within the time in which both are seen
-  const turn = [1, 0, 0, 0, 1, 0, 0, 0, 1], camera = {view: new THREE.Matrix4().elements, lens: [2.1445 * H / W, 2.1445]}; sketch.tell("open"); sketch.tell("pose", {hub: [3, 2, -20], turn, camera, profile: createShape(THREE).texture.image.data.slice(0, ROWS * 8)}); sketch.tell("close")
+  const turn = [1, 0, 0, 0, 1, 0, 0, 0, 1]; sketch.tell("open"); sketch.tell("pose", {hub: [3, 2, -20], turn, profile: createShape(THREE).texture.image.data.slice(0, ROWS * 8)}); sketch.tell("close")
   const want = [W / 2 + 3 / 20 * 2.1445 * H / 2, H / 2 - 2 / 20 * 2.1445 * H / 2], there = p => p.strokes.filter(s => s.path.every(([x, y]) => Math.hypot(x - want[0], y - want[1]) < 110)).length
   const grounds = [], bells = Array.from({length: 60}, () => { const p = run(1 / 60); grounds.push(p.ground); return there(p) }); assert.ok(bells[0] < 90 && bells[30] > 120, `strokes about the real one: ${bells}`)
   assert.ok(grounds.every((g, i) => !i || g <= grounds[i - 1] && grounds[i - 1] - g < .1), "the ground goes smoothly: " + grounds); assert.equal(grounds.at(-1), 0, "nothing lies before the real picture")
   assert.equal(run(4).any, false, "and in the end there is nothing left of it")
-})
-
-test("of what will stand there the edges are drawn, and not the seams between its triangles", () => {
-  const box = new THREE.BoxGeometry(4, 8, 4, 6, 12, 6), camera = new THREE.PerspectiveCamera(50, W / H, .1, 200); camera.position.set(0, 0, 24); camera.updateMatrixWorld(); const w = 152, h = Math.round(w * H / W)
-  const it = depthOf([{id: 7, p: box.attributes.position.array, i: box.index.array, m: new THREE.Matrix4().elements, each: null}], camera.matrixWorldInverse.elements, camera.projectionMatrix.elements, w, h); let r; while (!(r = it.next()).done); const lines = linesOf(r.value, w, h)
-  assert.ok(lines.length > 0 && lines.every(l => l.id === 7)); const at = (x, y, z) => { const p = new THREE.Vector3(x, y, z).project(camera); return [p.x / 2 + .5, .5 - p.y / 2] }, [left, top] = at(-2, 4, 2), [right, low] = at(2, -4, 2)
-  for (const {line} of lines) for (let i = 0; i < line.length; i += 3) { const x = line[i], y = line[i + 1], off = Math.min(Math.abs(x - left), Math.abs(x - right), Math.abs(y - top) * H / W, Math.abs(y - low) * H / W); assert.ok(off < .03, `a line at ${x}, ${y} inside the box`) }
 })
 
 test("the page has the drawing at work before any file of the sea, and no words over it", () => {
