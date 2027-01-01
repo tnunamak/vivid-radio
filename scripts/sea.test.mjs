@@ -92,34 +92,18 @@ test("the rippling light holds one intensity at every mip where the card can dra
   }
   for (const source of Object.values(files)) for (const read of source.matchAll(/texture\w*\(uCaustic,[^;]+/g)) assert.match(read[0], /\)\.r$/)
 })
-test("a phone lifts the shafts in its last picture, not in one more of full size", async () => {
+test("the light in the air is made at a quarter size, a phone lifts it in its last picture, and where there is none nothing is drawn", async () => {
   const THREE = await import("three"), {createShafts} = await import("../public/sea/motes-shafts.js")
   for (const phone of [true, false]) {
-    const camera = new THREE.PerspectiveCamera(50, 2, .05, 220), water = {glsl: "", uniforms: {uSwell: {value: 0}}}, drawn = []
-    let fit, target, strength
-    const renderer = {setRenderTarget(t) { target = t }, render(quad) {
-      drawn.push(target.width)
-      if (quad.material.uniforms.uStrength) strength = quad.material.uniforms.uStrength.value
-    }}
-    const post = {scene: {depthTexture: null}, fit(use) { fit = use; use(128, 64) }, smooth(job) { drawn.push(job.out.width, job.out.width, job.out.width); strength = job.make.uniforms.uStrength.value; job.then?.() }} // made, blurred across and down
-    const open = rate => {
-      const shafts = createShafts({THREE, renderer, camera, water, post, quality: {name: phone ? "phone" : "strong", shaftSteps: 4}})
-      const levels = []
-      for (let i = 0; i <= rate / 2; i++) {
-        if (i === 1) fit(64, 32)
-        drawn.length = 0; strength = undefined
-        shafts.draw({t: i / rate, life: .5, music: {release: 1}})
-        assert.ok(Number.isFinite(strength))
-        const w = i ? 32 : 64
-        assert.deepEqual(drawn, phone ? [w, w, w] : [w, w, w, 2 * w])
-        if (i % (rate / 30) === 0) levels.push(strength)
-      }
-      shafts.dispose(); assert.equal(post.layer, null)
-      return levels
-    }
-    const slow = open(30), fast = open(60)
-    assert.ok(slow.at(-1) > slow[0])
-    slow.forEach((v, i) => assert.ok(Math.abs(v - fast[i]) < 1e-12, "different light at " + i + "/30 s"))
+    const camera = new THREE.PerspectiveCamera(50, 2, .05, 220), water = {sun: {x: 0, y: 60, z: -90, r: 1, g: 1, b: 1, level: 1}, medium: {pale: 0}, clear: () => 60, places: () => 0}, drawn = []
+    let fit, target
+    const renderer = {setRenderTarget(t) { target = t }, render() { drawn.push(target.width) }}
+    const post = {scene: {depthTexture: null}, fit(use) { fit = use; use(128, 64) }, smooth(job) { drawn.push(job.out.width); job.then?.() }}
+    const shafts = createShafts({THREE, renderer, camera, water, post, quality: {name: phone ? "phone" : "strong"}}), frame = {t: 1, music: {}, lead: {position: new THREE.Vector3(0, 0, -8)}}
+    const draw = () => { drawn.length = 0; frame.t += 1 / 60; shafts.step(frame); shafts.draw(frame); return [...drawn] }
+    assert.deepEqual(draw(), phone ? [32] : [32, 128]); assert.ok(post.layer); fit(64, 32); assert.deepEqual(draw(), phone ? [16] : [16, 64])
+    water.medium.pale = 1; assert.deepEqual(draw(), []); assert.equal(post.layer, null)
+    water.medium.pale = 0; draw(); shafts.dispose(); assert.equal(post.layer, null)
   }
 })
 test("on the phone, contact and shafts share the last picture's colour and depth, even when a dive has its own lens", async () => {
@@ -136,7 +120,7 @@ test("on the phone, contact and shafts share the last picture's colour and depth
     assert.equal(post.shade.image.width, phone ? 124 : 372)
     assert.equal(finish.match(/texture2D\(depth,/g).length, 1)
     assert.doesNotMatch(finish, /uContactScene|uContactDepth/)
-    assert.equal(finish.includes("soft(shaftAt(v,d))"), phone)
+    assert.equal(finish.includes("air=shaftAt(v,d)"), phone)
     assert.ok(finish.includes("contactAt(v,d,scene)"))
     assert.equal(finish.includes("texelFetch(shade,"), phone)
     assert.equal(lens.pass.fragmentShader.includes("contactAt(s)"), phone)

@@ -5,7 +5,7 @@ import {createBench} from "./bench.js"
 
 const VERT = "varying vec2 v; void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}"
 // A ceiling on the light other modules lay over the picture, so many shafts together cannot fog the sea.
-const SOFT = "vec3 soft(vec3 c){return c/(1.+3.5*max(c.r,max(c.g,c.b)));}"
+const SOFT = "vec3 soft(vec3 c){c=max(c,0.); return c/(1.+3.5*max(c.r,max(c.g,c.b)));}"
 
 // On a phone the last pass lifts both small pictures against the same depth it uses to grade the colour.
 const CONTACT = "vec3 contactAt(vec2 v,float z,vec3 c){return texture2D(shade,v).rgb;}"
@@ -86,7 +86,9 @@ ${CONTACT}
 ${phone ? SHAFT : ""}
 void main(){
  float d=uLens.x*uLens.y/(uLens.y-texture2D(depth,v).r*(uLens.y-uLens.x));
- vec3 scene=texture2D(a,v).rgb,wide=texture2D(glow,v).rgb,c=scene*contactAt(v,d,scene)+soft(${phone ? "shaftAt(v,d)" : "texture2D(layer,v).rgb"})*(1.-.85*uPale);
+ vec3 scene=texture2D(a,v).rgb,wide=texture2D(glow,v).rgb,air=${phone ? "shaftAt(v,d)" : "texture2D(layer,v).rgb"},beam=soft(air)*(1.-.85*uPale);
+ // Light in the air lifts the colours that are there and adds a little of its own, or it lies over the picture as milk. Below nothing it is a shadow in that air.
+ vec3 c=scene*contactAt(v,d,scene)*(1.+max(air.g,-.8)*step(air.g,0.)+4.*beam)+.5*beam;
  vec3 near=texture2D(tight,v).rgb;
  ${joined ? "vec3 qLight=texture2D(quarter,v).rgb; near=mix(near,qLight,.5); wide=mix(qLight,wide,.68);" : ""}
  c+=near*uTight*(1.-.70*uPale)+wide*uGlow*(1.-.85*uPale);
