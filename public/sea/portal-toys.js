@@ -246,8 +246,9 @@ export function createToys(ctx, gate, own, roomGLSL) {
         let best = -1e9; for (let i = -4; i <= 4; i++) { const lift = i * 5; let free = 7; for (let s = 0; s < 5; s++) { put(a + s * .075, lift); free = Math.min(free, this.clear(at.x, at.y, at.z)) } const good = free - Math.abs(lift - ride.want) * .06 - Math.abs(lift) * .03; if (good > best) { best = good; ride.want = lift } }
         if (ride.n === 1) ride.lift = ride.want }
       ride.lift += Math.max(-5 * dt, Math.min(5 * dt, (ride.want - ride.lift) * dt * 1.3)); put(a, ride.lift)
-      unicorn.way.copy(Z).multiplyScalar(Math.sin(a)).addScaledVector(X, Math.cos(a)).addScaledVector(Y, .17 * Math.cos(a * 2.3)); unicorn.size.value = 4.6; unicorn.run.value = t * 8.2; unicorn.mesh.visible = glad
+      unicorn.way.copy(Z).multiplyScalar(Math.sin(a)).addScaledVector(X, Math.cos(a)).addScaledVector(Y, .17 * Math.cos(a * 2.3)); if (!pale && !unicorn.visits) unicorn.size.value = 4.6; unicorn.mesh.visible = glad
       if (pale) { side1.subVectors(ride.at, lead); const D = at.distanceTo(lead); if (D < 70) ride.at.addScaledVector(side1.normalize(), dt * 7 * Math.min(1, (70 - D) / 25)) } // it keeps its distance
+      if (glad && unicorn.gallop(t, lead, (x, y, z) => this.clear(x, y, z), water.portal.cam)) { c.copy(at); side1.subVectors(at, lead); ride.a = Math.atan2(side1.dot(X), -side1.dot(Z)); put(ride.a, ride.lift); ride.at.add(c.sub(at)); at.add(c) } // after a visit its ring goes on from there
     },
     release(t, at) { bursts.push({t, at: at.clone()}); if (bursts.length > 5) bursts.shift() },
     clear(x, y, z) { if (mood === "white") return white.clear(x, y, z); p.set(x, y, z); c.subVectors(p, O); const I = Math.floor(c.dot(X) / S + .5), J = Math.floor(c.dot(Y) / S + .5), K = Math.floor(c.dot(Z) / S + .5); let best = 99
@@ -276,7 +277,7 @@ export function createToys(ctx, gate, own, roomGLSL) {
         }
       }
       if (mood === "white") {
-        stray(eye, lens); unicorn.size.value = Math.min(3.4, .094 * 2 / (2.35 * camera.projectionMatrix.elements[5]) * unicorn.at.distanceTo(eye)) // never taller than a tenth of the picture
+        if (!unicorn.visits) stray(eye, lens), unicorn.size.value = Math.min(3.4, .094 * 2 / (2.35 * camera.projectionMatrix.elements[5]) * unicorn.at.distanceTo(eye)) // never taller than a tenth of the picture
         white.each(eye, phone, o => {
           if (!o.parts.length || through && gate.N.dot(ax.subVectors(o.at, gate.at)) > o.r + 8) return; const D = o.at.distanceTo(eye); if (D - o.r > white.SEE) return
           ball.center.copy(o.at); ball.radius = o.r * (o.wall ? 1 : 1.7) + 1; if (!lens.intersectsSphere(ball) || hidden(o.at, ball.radius, D)) return
