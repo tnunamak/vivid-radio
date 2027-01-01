@@ -69,7 +69,7 @@ export function bake(d, fine = 1, bare = false) {
   const {parts, company} = programs(d), G = grids(d, fine), C = copiesOf(d, fine), points = parts.reduce((a, p, i) => a + (G[i][0] + 1) * (G[i][1] + 1) * C[i], 0)
   const facesOf = (p, i) => ["k", "r1", "r2", "r3"].some(x => p.look.needs.has(x)) ? Math.min(C[i], 4) : 1, made = []
   const blocks = Math.ceil(points / WIDE), body = new Uint16Array(WIDE * blocks * ROWS * POSES * 4), at = new Float32Array(points * 4), index = [[], [], []], tiles = [], pictures = []
-  let base = 0, reach = 0, moved = 0, lost = 0, open = false, low = [1e9, 1e9, 1e9], high = [-1e9, -1e9, -1e9]
+  let base = 0, reach = 0, moved = 0, lost = 0, open = false, low = [1e9, 1e9, 1e9], high = [-1e9, -1e9, -1e9], middle = Array.from({length: POSES}, () => [0, 0, 0])
   parts.forEach((part, id) => {
     const [nu, nv] = G[id], n = part.copies = C[id], each = (nu + 1) * (nv + 1), all = each * n, seen = [[], [], []]; let M = 1, wide = 0, long = 0
     for (const now of poses(part, id, nu, nv)) { M = now.M; seen[LOUDS.indexOf(now.loud)].push(now) }
@@ -83,6 +83,8 @@ export function bake(d, fine = 1, bare = false) {
         for (let m = 0; m < M; m++) { const P = S[m].P; let far = 0, off = 0; for (let q = 0; q < 3; q++) { const x = P[i * 3 + q]; far += x * x; off += (back[m * 3 + q] - x) ** 2; if (x < low[q]) low[q] = x; if (x > high[q]) high[q] = x } if (far > reach) reach = far; if (off > lost) lost = off } } }
     // how wide and how long it is, so that a skin made for another body keeps the size of its pattern
     { const P = seen[0][0].P, d3 = (a, b) => Math.hypot(P[a * 3] - P[b * 3], P[a * 3 + 1] - P[b * 3 + 1], P[a * 3 + 2] - P[b * 3 + 2]), w1 = nv + 1; for (let i = 0; i <= nu; i++) for (let j = 0; j <= nv; j++) { if (i < nu) wide += d3(i * w1 + j, (i + 1) * w1 + j) / w1; if (j < nv) long += d3(i * w1 + j, i * w1 + j + 1) / (nu + 1) } }
+    // where the middle of what one sees lies, up and to the right, in each pose: every small square counts by its size
+    for (let k = 0; k < POSES; k++) { const P = (seen[k].length ? seen[k] : seen[0])[0].P, w1 = nv + 1, M = middle[k]; for (let c = 0; c < n; c++) for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) { const a = (c * each + i * w1 + j) * 3, b = a + w1 * 3, e = a + 3, f = b + 3, x = P[b] - P[a], y = P[b + 1] - P[a + 1], z = P[b + 2] - P[a + 2], u = P[e] - P[a], v = P[e + 1] - P[a + 1], w = P[e + 2] - P[a + 2], size = Math.hypot(y * w - z * v, z * u - x * w, x * v - y * u); M[0] += size; M[1] += size * (P[a + 1] + P[f + 1]) / 2; M[2] += size * (P[a + 2] + P[f + 2]) / 2 } }
     made.push({part, id, n, nu, nv, base, wide, long, faces: facesOf(part, id)})
     index.forEach((I, l) => { const pick = N => { const m = l ? Math.max(Math.min(N, 2), Math.ceil(N / (l * 2))) : N; return Array.from({length: m + 1}, (_, i) => Math.round(i * N / m)) }, U = pick(nu), V = pick(nv), w1 = nv + 1
       for (let k = 0; k < n; k++) { if (l === 2 && n > 24 && k % 2) continue; const o = base + k * each; for (let i = 1; i < U.length; i++) for (let j = 1; j < V.length; j++) { const a = o + U[i - 1] * w1, b = o + U[i] * w1; I.push(a + V[j - 1], b + V[j - 1], a + V[j], a + V[j], b + V[j - 1], b + V[j]) } } })
@@ -96,7 +98,7 @@ export function bake(d, fine = 1, bare = false) {
     for (let f = 0; f < faces; f++) { const k = Math.floor((f + .5) / faces * n), R = chance(k, id); for (let s = 0; s < span; s++) { tiles.push(id); if (!bare) pictures.push(paint(part.look, {k, n, r1: R[0], r2: R[1], r3: R[2], wide: m.wide, long: m.long}, face, s, span)) } }
     for (let k = 0, i = m.base; k < n; k++) for (let a = 0; a <= nu; a++) for (let b = 0; b <= nv; b++, i++) { at[i * 4] = a / nu; at[i * 4 + 1] = b / nv; at[i * 4 + 2] = m.first + span * Math.min(faces - 1, Math.floor(k / n * faces)) + 16 * (span - 1); at[i * 4 + 3] = part.thin ?? .7 } } // which square, and how many in a row
   const levels = []; if (!bare) for (let s = face, l = 0; s >= 1; s >>= 1, l++) for (const kind of [0, 1]) { const to = levels[l * 2 + kind] = new Uint8Array(s * s * 4 * pictures.length); pictures.forEach((p, i) => to.set(p[l * 2 + kind], s * s * 4 * i)) }
-  return {points, blocks, body, at, index: index.map(I => Uint16Array.from(I)), tiles: tiles.length, squares: made.map(m => [m.first, m.span]), face, levels, reach: Math.sqrt(reach), moved: Math.sqrt(moved), lost: Math.sqrt(lost), open, box: [low, high], company: gather(company, d.company)}
+  return {points, blocks, body, at, index: index.map(I => Uint16Array.from(I)), tiles: tiles.length, squares: made.map(m => [m.first, m.span]), face, levels, reach: Math.sqrt(reach), moved: Math.sqrt(moved), lost: Math.sqrt(lost), open, box: [low, high], middle: middle.map(([all, y, z]) => all > 0 ? [y / all, z / all] : [0, 0]), company: gather(company, d.company)}
 }
 // One skin on one square, looked at four times a dot, with its smaller copies: [colour, light] for each size
 const GIFT = [["body", 1, 1.5], ["hot", 0, 1.5], ["gem", 0, 1.5], ["clear", 0, 1], ["glow", 0, 2], ["spark", 0, 2], ["wait", 0, 1.5], ["shine", .3, 1]]
