@@ -20,7 +20,7 @@ export function create({THREE, renderer, random, width, height}) {
   const own = random() * 10, desk = new THREE.Scene()
   let since = -1, home = 0, was = 0, wasKick = 0, kick = 0, level = 0, lowNote = 0, clock = 0, run = 0, wind = 0, idle = 0, baked = false, first = 1, broad = null, view = 0, gather = 0, stay = 0, late = 0
   const place = () => { // where we look from: near the person at first, then far back
-    const a = width / Math.max(1, height), k = view, wide = ease(.75, 1.3, a), h = mix(mix(.62 / Math.min(a, .8), 1.0 / Math.min(a, .8) * 1, k), mix(.92, 1.62, k), wide); u.uView.value.set(mix(-.25, 0, k), mix(h * .02, mix(h * .02, .50, wide), k) + .05 * late, h * a, h) }
+    const a = width / Math.max(1, height), k = view, wide = ease(.75, 1.3, a), h = mix(mix(.62 / Math.min(a, .8), 1.0 / Math.min(a, .8) * 1, k), mix(1.06, 1.50, k), wide); u.uView.value.set(mix(-.25, 0, k), mix(h * .02, mix(.16, .56, k), wide) + .05 * late, h * a, h) }
   const room = () => { const now = width > height; if (now === broad) return; broad = now; low.set(now ? -2 : -1.15, -.6); size.set(now ? 4 : 2.3, 2.9); drawn.setSize(now ? 960 : 640, now ? 696 : 806); if (water.ok) water.size(now ? 144 : 96, now ? 104 : 120, now ? 448 : 320, now ? 324 : 404) }
   place()
   return {scene, eye,
@@ -48,8 +48,8 @@ export function create({THREE, renderer, random, width, height}) {
       room(); renderer.setClearColor(0, 0)
       if (!baked) { baked = true; desk.children[0] = bake; bake.visible = true; renderer.setRenderTarget(grain); renderer.render(desk, water.cam); bake.visible = false }
       if (idle <= 0) return
-      pen.begin(); if (u.uFirst.value > 0) pen.put(...FIRST, .062, .034, 2, .3, 0, 1, .55)
-      if (u.uWritten.value > 0) horse(pen, .06, 1.12 + .05 * late + .03 * Math.sin(run * 6.283), .86 + .03 * late, .38 + .05 * Math.sin(run * 6.283 + .8), run, wind, 1)
+      pen.begin(); if (u.uFirst.value > 0) pen.put(...FIRST, .055, .030, 2, .3, 0, 1, .55)
+      if (u.uWritten.value > 0) horse(pen, .085, 1.12 + .05 * late + .03 * Math.sin(run * 6.283), .82 + .015 * late, .38 + .05 * Math.sin(run * 6.283 + .8), run, wind, 1)
       pen.end(); desk.children[0] = pen.mesh; pen.mesh.visible = true; renderer.setRenderTarget(drawn); renderer.render(desk, water.cam); pen.mesh.visible = false
       if (water.ok) { w.uDt.value = Math.max(.012, Math.min(.045, idle)); water.step() } idle = 0
     },
