@@ -20,7 +20,7 @@ p=modelMatrix*instanceMatrix*vec4(position,1.);
 #endif
 vP=p.xyz;vec4 m=viewMatrix*p;vD=-m.z;gl_Position=projectionMatrix*m;}`
 const WALL = `varying vec3 vP;varying float vD;
-vec3 leather(float h){return h<.34?vec3(.185,.030,.026):h<.56?vec3(.050,.078,.032):h<.78?vec3(.024,.052,.135):vec3(.165,.082,.034);}
+vec3 leather(float h){return h<.34?vec3(.185,.030,.026):h<.56?vec3(.050,.078,.032):h<.78?vec3(.020,.040,.088):vec3(.165,.082,.034);}
 float band(float x,float c,float w,float a){return smoothstep(w+a,w-a*.2,abs(x-c));}
 void main(){
  float z=vP.z,h=vP.y,side=sign(vP.x),dv=fwidth(h)+1e-4,dz=fwidth(z)+1e-4;
@@ -49,7 +49,7 @@ void main(){
  vec3 col=ink*round*light*1.9*book+ink*.10*light*(1.-book)*(1.-deep*.6);
  col+=vec3(1.,.62,.24)*gilt*book*(warm*1.3+wave*1.2+gold*.9+sky*.16)*(.55+.9*uKick*smoothstep(-8.,-40.,z));
  // Now and then a book breathes: its covers part a little, and there is light between them.
- float stir=step(.968,hb)*book*(1.-far)*exp(-pow((f-.5)*mix(9.,5.,far),2.))*smoothstep(.10,.18,y)*smoothstep(top,top-.1,y)*(.5+.5*sin(uT*.9+hash(vec2(c,rs))*60.));col+=vec3(1.,.50,.15)*stir*uStir;
+ float stir=step(.978,hb)*book*(1.-far)*exp(-pow((f-.5)*mix(13.,5.,far),2.))*(.25+.75*smoothstep(.1,top,y))*smoothstep(.09,.16,y)*smoothstep(top,top-.05,y)*(.5+.5*sin(uT*.9+hash(vec2(c,rs))*60.));col+=vec3(.62,.25,.055)*stir*uStir;
  // The board: a long calm line, its edge takes the light.
  float board=smoothstep(.085+dv,.085-dv,y),edge=band(y,.075,.012,dv);
  col=mix(col,vec3(.115,.068,.040)*light*1.25,board);col+=vec3(.34,.20,.11)*edge*(light*.9+gold*1.3);
@@ -79,7 +79,7 @@ vec3 heaven(vec3 d){
  float gate=uOpen*exp(-r*r*mix(16.,5.2,uOpen));
  float g=clamp(gate*(.80+.45*veil),0.,1.);col*=1.-.25*uOpen;col=mix(col*(1.-.8*smoothstep(0.,.30,g)),mix(vec3(.34,.110,.014),vec3(1.05,.60,.19),smoothstep(.15,.95,g)),smoothstep(.03,.85,g));col+=vec3(.60,.45,.22)*uOpen*exp(-r*r*30.)*.8;
  return col;}
-vec3 stars(vec3 d){vec2 g=vec2(atan(d.x,-d.z),asin(clamp(d.y,-1.,1.)))*64.,i=floor(g),f=fract(g);float k=hash(i+uSeed),s=length(f-.25-.5*vec2(hash(i+3.1),hash(i+7.7)));return vec3(.55,.68,1.)*smoothstep(.13,.0,s)*step(.84,k)*(.35+.65*hash(i+1.7))*(.8+.2*sin(uT*(.5+k)+k*40.))*(1.-.8*uOpen*smoothstep(.2,.8,d.y));}
+vec3 stars(vec3 d){vec2 g=vec2(atan(d.x,-d.z),asin(clamp(d.y,-1.,1.)))*64.,i=floor(g),f=fract(g);float k=hash(i+uSeed),s=length(f-.25-.5*vec2(hash(i+3.1),hash(i+7.7)));return vec3(.55,.68,1.)*smoothstep(.05+.11*hash(i+1.7),.0,s)*step(.86,k)*(.12+1.1*pow(hash(i+1.7),3.))*(.8+.2*sin(uT*(.5+k)+k*40.))*(1.-.8*uOpen*smoothstep(.2,.8,d.y));}
 `
 const SKY = SKYLIGHT + `varying vec3 vP;void main(){vec3 d=normalize(vP-cameraPosition);gl_FragColor=vec4(heaven(d)+stars(d)*smoothstep(.03,.12,d.y),1.);}`
 // The street mirrors: the same walls, softened, the slit of sky, and the lamp as one thin line.
