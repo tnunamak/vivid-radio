@@ -61,6 +61,7 @@ export function createGiant(ctx) {
       if ((water.leap?.count ?? 0) !== leaps) { leaps = water.leap.count; whale.drop(); rays.drop(); meant = t + 4.8; landing = 1; opened = false; listen.leapt = t }
       if (landing && !opened && water.dive?.stage === "open") { opened = true; meant = t + 2.2 }
       if (landing === 1 && t > listen.leapt + 1.6) { landing = 2; whale.come(.34) }
+      if (landing > 1 && opened && !whale.out) { meant = null; landing = 0; whale.come() } // something stood in its way while nobody could see: now it may only come from afar
       if (meant !== null && (t > meant + 12 || t < meant - 20)) { meant = null; landing = 0 }
       const cue = meant === null ? coming(t) : null, left = cue ? cue.t - t : 99
       if (cue && !busy(cue.t)) { if (whale.out ? left < 12 && whale.go < .5 && whale.go + left * .11 > .5 && whale.go + left * .02 < .5 : left < START) { meant = cue.t; if (!whale.out) whale.come() } else if (!whale.out && left < 45) hold = true }
