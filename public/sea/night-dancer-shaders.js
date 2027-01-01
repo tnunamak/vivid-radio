@@ -120,7 +120,7 @@ vec3 cloth(float s, float j, float hem, float wave, out vec4 where) {
   // the land: the same folds, grown in proportion, with a long back and a short front
   float pr = .5 + .5 * cos(f + .55 * sin(f) + .25 * sin(out1 * 2.1 + 1.)), prof = mix(pr, pr * pr * pr, .45);
   prof += .13 * (1. - pr) * (.5 + .5 * cos(f * 3. + out1 * 2.));
-  float tall = 12. * (1. - exp(-r * .0135)), up = smoothstep(0., 1.3, d) * uRaise;
+  float tall = 12. * (1. - exp(-r * .0135)), up = smoothstep(0., .75, d) * uRaise;
   y = mix(y, .04, land) + land * tall * prof * up;
   // the hem that runs: one wave, steep in front, leaning over what lies before it
   float b = d / .17 * exp(1. - d / .17), h = wave * min(.30 * hem, 4.4) * smoothstep(uSkirtR, uSkirtR * 2.4, hem);
@@ -170,7 +170,7 @@ varying vec2 vNet;
 varying float vDown;
 void main() {
   vec3 to = vAt - cameraPosition;
-  float dist = length(to), fold = vWhere.x, land = vWhere.y, d = vWhere.z;
+  float dist = length(to), fold = clamp(vWhere.x, 0., 1.1), land = clamp(vWhere.y, 0., 1.), d = max(vWhere.z, 0.); // an edge point may lie a little outside the net
   vec3 v = to / dist, n = normalize(vN);
   // Fine threads and wind lines run along the folds.
   float q = vNet.x * TAU * ${FOLDS * 11}. + 3. * sin(vNet.y * 3.), fine = 1. - smoothstep(.6, 2.4, fwidth(q));
@@ -187,7 +187,7 @@ void main() {
   c += vec3(1.45, .74, .28) * max(-l, 0.) * thin * (1.05 + .35 * uGlow) * (1. - dark);
   // Against the light the crest lines burn, and the hem is one fine bright thread.
   float against = pow(max(dot(v, SUN), 0.), 3.);
-  c += GOLD * (pow(clamp(fold, 0., 1.), 9.) * land * .30 * (.35 + against) + exp(-d * mix(45., 70., land)) * mix(.22, .5, land)) * (1. - dark);
+  c += GOLD * (pow(clamp(fold, 0., 1.), 9.) * land * .30 * (.35 + against) + exp(-d * mix(45., 70., land)) * mix(.22, .5 * (1. - smoothstep(22., 60., dist)), land)) * (1. - dark);
   c *= mix(vec3(1.), vec3(.55, .48, .80), dark);
   c *= mix(vec3(1.), mix(vec3(.50, .42, .66), vec3(1.), smoothstep(2., 27., vDown)), land * uAfter); // it grows dark toward us
   c = mix(c, air(v), 1. - exp(-pow(dist / uHaze, 1.6)));
@@ -255,14 +255,14 @@ void main() {
   float r = exp(mix(log(5.), log(70.), aSeed.x)), s = log(r / .12) / log(max(uHem, .2) / .12);
   float go = fract(uPhase * (.07 + .06 * aSeed.z) + aSeed.w);
   vec3 p = cloth(min(s, 1.), j, uHem, uWave, w);
-  p += vec3(.85, .22 + .2 * sin(go * 9. + aSeed.w * 40.), .42) * go * (1.2 + r * .10);
+  p += vec3(.85, .22 + .2 * sin(go * 9. + aSeed.w * 40.), .42) * go * (1.0 + r * .085);
   vFade = (1. - smoothstep(.85, .98, s)) * sin(3.14159 * go) * w.y * uAfter * (.3 + .7 * aSeed.z);
   vec4 e = viewMatrix * vec4(p, 1.);
-  gl_PointSize = clamp((.045 + .0013 * r) * uTall / max(1., -e.z), 1., 5.);
+  gl_PointSize = clamp((.026 + .0008 * r) * uTall / max(1., -e.z), 1., 3.2);
   gl_Position = projectionMatrix * e;
 }
 `
 export const SAND_FRAG = `
 varying float vFade;
-void main() { vec2 q = gl_PointCoord - .5; gl_FragColor = vec4(vec3(1.15, .66, .32), max(1. - dot(q, q) * 4., 0.) * vFade * .55); }
+void main() { vec2 q = gl_PointCoord - .5; gl_FragColor = vec4(vec3(1.15, .66, .32), max(1. - dot(q, q) * 4., 0.) * vFade * .42); }
 `

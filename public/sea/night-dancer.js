@@ -5,7 +5,7 @@ import {SKY_VERT, SKY_FRAG, GROUND_VERT, GROUND_FRAG, CLOTH_VERT, CLOTH_FRAG, BO
 export const about = {name: "dancer", says: "a dancer whose skirt becomes the turning land"}
 
 const sat = x => Math.max(0, Math.min(1, x || 0)), mix = (a, b, k) => a + (b - a) * k, soft = (a, b, x) => { const k = sat((x - a) / (b - a)); return k * k * (3 - 2 * k) }
-const LAND = 72 // how far the hem runs
+const LAND = 80 // how far the hem runs
 
 // Poses of an arm in the dancer's own room (x to the side, y up, z forward): two middle points and the fingertip. The shoulder is fixed to the chest.
 const ARM = {
@@ -48,13 +48,13 @@ export function create({THREE, random, width, height}) {
   const far = (made, vs, fs, order) => { const g = shape(made, THREE.InstancedBufferGeometry); g.instanceCount = at.length; g.setAttribute("aPlace", place); g.setAttribute("aLate", late); const m = add(g, vs, fs, {side: THREE.DoubleSide, defines: {FAR: 1}}); m.renderOrder = order; return m }
   const others = [far(net(THREE, 44, FOLDS * 10), CLOTH_VERT, CLOTH_FRAG, 4), far(tubes(8, 6), BODY_VERT, BODY_FRAG, 3)]
 
-  const grains = 2600, seeds = new Float32Array(grains * 4); for (let i = 0; i < seeds.length; i++) seeds[i] = random()
+  const grains = 4200, seeds = new Float32Array(grains * 4); for (let i = 0; i < seeds.length; i++) seeds[i] = random()
   const sandGeo = new THREE.BufferGeometry(); sandGeo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(grains * 3), 3)); sandGeo.setAttribute("aSeed", new THREE.BufferAttribute(seeds, 4))
   const sand = add(sandGeo, SAND_VERT, SAND_FRAG, {transparent: true, depthWrite: false, blending: THREE.AdditiveBlending}, THREE.Points); sand.renderOrder = 10
 
   // Everything that moves follows its goal as a weight on a spring does, so nothing ever starts or stops at once.
   const springs = [], spring = (x, w, damp = 1) => { const s = {x, v: 0, w, damp, to: x}; springs.push(s); return s }
-  const low = spring(.15, 2.5), build = spring(0, 1.6), gather = spring(0, 2.6), quiet = spring(1, .8), open = spring(.2, 1.5, .8), fly = spring(0, 1.3), lift = spring(0, 4.5, .5), near = spring(0, .30), rise = spring(0, 1.25), rest = spring(0, 1.0), gait = spring(.25, 1.1), cloth = spring(.25, 1.0), wind = spring(0, 1.1), grow = spring(0, 5), lean = spring(0, 1.5), look = spring(0, .35)
+  const low = spring(.15, 2.5), build = spring(0, 1.6), gather = spring(0, 2.6), quiet = spring(1, .8), open = spring(.2, 1.5, .8), fly = spring(0, 1.3), lift = spring(0, 4.5, .5), near = spring(0, .30), rise = spring(0, 1.25), rest = spring(0, 1.45), gait = spring(.25, 1.1), cloth = spring(.25, 1.0), wind = spring(0, 1.1), grow = spring(0, 5), lean = spring(0, 1.5), look = spring(0, .35)
   const arm = [RIGHT, LEFT].map(list => list[0].map((x, i) => spring(x, 2.5 - .12 * i, .9))) // the shoulder first, the fingers last
   const head = [spring(0, 1.7), spring(0, 1.7), spring(0, 1.7)], twist = new Float32Array(10), heave = new Float32Array(10)
   let phase = 0, dance = 0, turn = .6, land = .6, hem = 0, others1 = 0, out = false, been = false, since = 0
@@ -62,7 +62,7 @@ export function create({THREE, random, width, height}) {
 
   function step({dt, music}) {
     dt = Math.min(.05, dt || 0); const m = music, after = sat(m.after), h = dt
-    if (after > .7 && !out) { out = true; been = true; since = 0 } else if (out && after < .7) out = false
+    if (after > .9 && !out) { out = true; been = true; since = 0 } else if (out && after < .86) out = false
     since += dt
     low.to = sat(m.low); build.to = sat(m.build); gather.to = sat(m.gather); quiet.to = sat(m.hush)
     const calm = been && !out ? 1 : 0, E = low.x
@@ -73,11 +73,11 @@ export function create({THREE, random, width, height}) {
     open.to = calm ? .25 : sat(.16 + .34 * flower * (1 - build.x) + .45 * build.x + .25 * E * build.x + .5 * gather.x)
     lift.to = .22 * sat(m.hitKick) + .10 * E * fly.x + .16 * gather.x + .45 * sat(m.hitSwell)
     // the hem runs out in even proportion, twice as far in every two thirds of a second, and comes home the same way
-    const span = Math.log(LAND / 2.5); grow.to = out ? 1.32 : -1.05; hem += grow.x * dt
+    const span = Math.log(LAND / 2.5); grow.to = out ? 1.32 : -1.35; hem += grow.x * dt
     if (hem < 0) { hem = 0; grow.v = 0; grow.x = Math.max(0, grow.x) } if (hem > span) { hem = span; grow.v = 0; grow.x = Math.min(0, grow.x) }
     others1 = Math.max(0, Math.min(5.2, others1 + dt * (out && since > 2.2 ? 1.0 : out ? 0 : -1.3)))
     const wide = soft(.2, 2.2, hem) // 0: a skirt, 1: the land
-    wind.to = out ? 1.25 + .035 * since : .25 * wide; rest.to = calm && hem < .5 ? 1 : 0
+    wind.to = out ? 1.25 + .035 * since : .25 * wide; rest.to = calm && hem < .9 ? 1 : 0
     // the turn: arms near the body make it quicker, as with every dancer
     const reach = (Math.abs(arm[0][6].x) + Math.abs(arm[1][6].x)) / 1.7
     gait.to = calm ? .22 * (1 - rest.x) : (.34 + .75 * build.x + .25 * E) * (1.25 - .55 * reach) * (1 - .72 * gather.x) + .25 * wide
