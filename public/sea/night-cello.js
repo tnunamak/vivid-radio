@@ -10,7 +10,7 @@ const MODES = [[2, 5], [3, 4], [1, 6], [4, 5], [3, 7], [2, 3]]
 export function create({THREE, quality, random, seed, width, height}) {
   const scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(78, width / height, .5, 1500), detail = Math.max(.4, Math.min(1, quality?.detail ?? .8)), owned = []
   const keep = x => (owned.push(x), x), v3 = (...a) => new THREE.Vector3(...a), val = value => ({value})
-  const u = {uT: val(0), uLow: val(0), uKick: val(0), uEve: val(.6), uLift: val(0), uOpen: val(0), uFlood: val(0), uBow: val(0), uSeed: val(seed % 97), uDust: val(.8), uShape: val(0), uCam: val(v3()), uLamp: val(v3()), uMan: val(v3(15.2, -.6, -60)), uStar: val(v3(0, 22, -42)), uMode: val(new THREE.Vector4()), uLid: val(new THREE.Matrix4()), uLidInv: val(new THREE.Matrix4()), uF: val(keep(fTexture(THREE))),
+  const u = {uT: val(0), uLow: val(0), uKick: val(0), uEve: val(.6), uLift: val(0), uOpen: val(0), uFlood: val(0), uBow: val(0), uSeed: val(seed % 97), uDust: val(.8), uShape: val(0), uCam: val(v3()), uLamp: val(v3()), uMan: val(v3(16.2, -.8, -60)), uStar: val(v3(0, 22, -42)), uMode: val(new THREE.Vector4()), uLid: val(new THREE.Matrix4()), uLidInv: val(new THREE.Matrix4()), uF: val(keep(fTexture(THREE))),
     uWave: val(0), uWaveT: val(0), uBreathe: val(0), uSwing: val(0), uReach: val(42), uCamL: val(v3()), uUnproject: val(new THREE.Matrix4()), uPixel: val(height), uTurn: val(0), uStarK: val(0), uSize: val(16), uForm: val(new THREE.Vector2())}
   const paint = (vertexShader, fragmentShader, more = {}, own = {}) => keep(new THREE.ShaderMaterial({vertexShader, fragmentShader, uniforms: {...u, ...own}, side: THREE.DoubleSide, ...more}))
   const add = (g, m, order = 0, to = scene) => { const o = new THREE.Mesh(keep(g), m); o.frustumCulled = false; o.renderOrder = order; to.add(o); return o }, air = {transparent: true, depthWrite: false, blending: THREE.AdditiveBlending}
@@ -23,22 +23,22 @@ export function create({THREE, quality, random, seed, width, height}) {
   add(sweep(THREE, 16, [{profile: ribs, kind: 0}, {profile: [[0, 2.6], [1, 2.3], [1, -.3]], kind: 1}, {profile: [[0, HIGH - 2.6], [1, HIGH - 2.3], [1, HIGH]], kind: 1}]), rib)
   const blocks = []; for (const side of [-1, 1]) for (const [w, s, r] of [[.184, .322, 2.5], [.236, .612, 2.9]]) blocks.push([new THREE.CylinderGeometry(r, r, HIGH, 7, 6, true), at(side * w * .87 * LONG, HIGH / 2, NEAR - s * LONG, 0, .4), 1])
   blocks.push([new THREE.CylinderGeometry(5, 5, HIGH, 16, 6, true), at(0, HIGH / 2, TAIL - .6), 1], [new THREE.CylinderGeometry(1.1, 1.1, HIGH + 3, 16, 8, true), at(13, HIGH / 2 + .5, -66), 2]); add(join(THREE, blocks), rib)
-  add(bassBar(THREE, -1.9, HIGH + 4.5), belly, 0, lid)
+  add(bassBar(THREE, -1.7, HIGH + 4.5), belly, 0, lid)
 
   // Somebody tiny, with a lamp
-  const man = add(join(THREE, [[new THREE.ConeGeometry(.62, 1.9, 12), at(0, .95, 0)], [new THREE.SphereGeometry(.27, 10, 8), at(0, 2.0, 0)], [new THREE.ConeGeometry(.42, .42, 12), at(0, 2.32, 0)], [new THREE.CylinderGeometry(.06, .08, .9, 6), at(-.42, 1.45, .15, 0, 0, 1.1)]]), keep(new THREE.MeshBasicMaterial({color: new THREE.Color(.012, .006, .008)}))); man.position.copy(u.uMan.value)
-  const flame = add(new THREE.SphereGeometry(.17, 10, 8), keep(new THREE.MeshBasicMaterial({color: new THREE.Color(4.5, 2.3, .8)})))
+  const man = add(join(THREE, [[new THREE.ConeGeometry(.62, 1.9, 12), at(0, .95, 0)], [new THREE.SphereGeometry(.27, 10, 8), at(0, 2.0, 0)], [new THREE.ConeGeometry(.42, .42, 12), at(0, 2.32, 0)], [new THREE.CylinderGeometry(.06, .08, .9, 6), at(-.42, 1.45, .15, 0, 0, 1.1)]]), keep(new THREE.MeshBasicMaterial({color: new THREE.Color(.012, .006, .008)}))); man.position.copy(u.uMan.value); man.scale.setScalar(1.7)
+  const flame = add(new THREE.SphereGeometry(.24, 10, 8), keep(new THREE.MeshBasicMaterial({color: new THREE.Color(4.5, 2.3, .8)})))
   const quad = new THREE.PlaneGeometry(2, 2), halo = add(quad, paint(S.GLOW_VS, S.GLOW_FS, {...air, depthTest: false}, {uWide: val(3.6), uAt: u.uLamp, uColor: val(new THREE.Color(.75, .34, .10))}), 6)
 
   // Evening outside, and the others
   const sky = add(quad, paint(S.SKY_VS, S.SKY_FS, {depthWrite: false}), 2), others = new THREE.InstancedMesh(keep(instrument(THREE)), paint(S.FAR_VS, S.FAR_FS), 7); others.frustumCulled = false; others.renderOrder = 1; scene.add(others)
-  const PLACES = [[-88, 250, -210, 150, .5, -.42], [92, 262, -200, 165, -.55, .50], [-10, 372, -260, 130, .3, 1.15], [118, 150, -330, 150, -.4, -.3], [-150, 140, -400, 170, .6, .25], [150, 430, -420, 170, -.2, -.9], [-120, 470, -520, 190, .3, .4]].map(p => [...p, random() * 6])
+  const PLACES = [[-82, 236, -215, 150, .55, -.34], [96, 300, -250, 170, -.60, .46], [-70, 560, -330, 175, .40, 1.00], [122, 150, -330, 150, -.4, -.25], [-176, 190, -520, 190, .6, .30], [130, 640, -430, 190, -.45, -.70], [-190, 560, -640, 190, .4, .35]].map(p => [...p, random() * 6])
 
   // Light in the dusty air, and the dust itself
   const boxes = [-1, 1].map(s => [new THREE.BoxGeometry(16, 1, 40), at(s * F_SIDE, .5, F_MID)]), shafts = add(join(THREE, boxes), paint(S.SHAFT_VS, S.SHAFT_FS, {...air, depthTest: false, side: THREE.BackSide}), 4)
-  const COUNT = Math.round(30000 * detail), pos = new Float32Array(COUNT * 3), dir = new Float32Array(COUNT * 3), seeds = new Float32Array(COUNT * 4), d = v3(), PLANES = [[1, 0, 0], [0, 1, 0], [0, 0, 1], [1, 1, 0], [1, -1, 0], [0, 1, 1], [0, 1, -1], [1, 0, 1], [1, 0, -1]].map(p => v3(...p).normalize())
+  const COUNT = Math.round(46000 * detail), pos = new Float32Array(COUNT * 3), dir = new Float32Array(COUNT * 3), seeds = new Float32Array(COUNT * 4), d = v3(), side = v3(), PLANES = [[1, 0, 0], [0, 1, 0], [0, 0, 1], [1, 1, 0], [1, -1, 0], [0, 1, 1], [0, 1, -1], [1, 0, 1], [1, 0, -1]].map(p => v3(...p).normalize())
   for (let i = 0; i < COUNT; i++) { const s = .08 + .86 * random(), w = widthAt(s) * .9; pos.set([(random() * 2 - 1) * w * LONG, -3.2, NEAR - s * LONG], i * 3)
-    do d.set(random() * 2 - 1, random() * 2 - 1, random() * 2 - 1); while (d.lengthSq() > 1 || d.lengthSq() < .01); if (i % 10 < 7) d.addScaledVector(PLANES[i % 9], -d.dot(PLANES[i % 9])); d.normalize(); dir.set([d.x, d.y, d.z], i * 3); seeds.set([random(), random(), random(), random()], i * 4) }
+    do d.set(random() * 2 - 1, random() * 2 - 1, random() * 2 - 1); while (d.lengthSq() > 1 || d.lengthSq() < .01); const a = i * 2.399963 + random() * .01, pl = PLANES[i % 9]; if (i % 10 < 8) { d.set(pl.y - pl.z + .3, pl.z - pl.x, pl.x - pl.y + .1).cross(pl).normalize(); side.crossVectors(pl, d); d.multiplyScalar(Math.cos(a)).addScaledVector(side, Math.sin(a)) } d.normalize(); dir.set([d.x, d.y, d.z], i * 3); seeds.set([random(), random(), random(), random()], i * 4) }
   const grains = keep(new THREE.BufferGeometry()); grains.setAttribute("position", new THREE.BufferAttribute(pos, 3)); grains.setAttribute("aDir", new THREE.BufferAttribute(dir, 3)); grains.setAttribute("aSeed", new THREE.BufferAttribute(seeds, 4))
   const dust = new THREE.Points(grains, paint(S.DUST_VS, S.DUST_FS, {...air, depthTest: false})); dust.frustumCulled = false; dust.renderOrder = 7; scene.add(dust)
   const heart = add(quad, paint(S.GLOW_VS, S.GLOW_FS, {...air, depthTest: false}, {uWide: val(24), uAt: u.uStar, uColor: val(new THREE.Color())}), 5)
@@ -68,7 +68,7 @@ export function create({THREE, quality, random, seed, width, height}) {
       u.uLid.value.copy(lid.matrix); u.uLidInv.value.copy(lid.matrix).invert(); u.uReach.value = 42 + 34 * u.uOpen.value
       others.visible = swing > .01; if (others.visible) { for (let i = 0; i < 7; i++) { const [x, y, z, size, ry, rz, o] = PLACES[i]; e.set(.10 * Math.sin(t * .11 + o), ry + .10 * Math.sin(t * .09 + o), rz + .07 * Math.sin(t * .13 + o)); q.setFromEuler(e); p3.set(x + 5 * Math.sin(t * .1 + o), y + 30 * (1 - ramp(.5, 5, since)) + 4 * Math.sin(t * .17 + o), z); s3.setScalar(size); others.setMatrixAt(i, m.compose(p3, q, s3)) } others.instanceMatrix.needsUpdate = true }
 
-      const sway = Math.sin(t * .9) * .25; u.uLamp.value.set(13.7 + sway, 1.1 + .12 * Math.sin(t * 1.8), -58.6 + .3 * Math.sin(t * .6)); flame.position.copy(u.uLamp.value)
+      const sway = Math.sin(t * .9) * .25; u.uLamp.value.set(14.7 + sway, 2.3 + .12 * Math.sin(t * 1.8), -56.8 + .3 * Math.sin(t * .6)); flame.position.copy(u.uLamp.value)
       const near = ramp(0, 1, build * .75 + .25 * gather) * (since < 0 ? 1 : on), w = on * ramp(.3, 3.4, since)
       eye.position.set(Math.sin(t * .13) * .9, 9 + .6 * Math.sin(t * .17) + 2 * w, 8 - 7 * near - Math.min(5, way * 8) + 6 * w); look.set(Math.sin(t * .11) * .8, eye.position.y + mix(42, 49, w), eye.position.z - 90); eye.lookAt(look); camera()
     },

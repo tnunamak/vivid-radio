@@ -23,7 +23,7 @@ export function plate(THREE, nx, ny, y, rise, over) {
 // The bass bar: one long spruce beam glued under the belly, thin at both ends. It moves and is painted as the belly is.
 export function bassBar(THREE, x, y) {
   const position = [], aUv = [], index = [], nx = 6, ny = 40
-  for (let j = 0; j <= ny; j++) { const l = j / ny * 2 - 1, z = -43 + l * 36; for (let i = 0; i <= nx; i++) { const k = i / nx * 2 - 1; position.push(x + k * .7, y + .4 - 2.5 * (1 - l * l) * (1 - Math.pow(Math.abs(k), 5)), z); aUv.push(0, .5, 12) } }
+  for (let j = 0; j <= ny; j++) { const l = j / ny * 2 - 1, z = -43 + l * 36; for (let i = 0; i <= nx; i++) { const k = i / nx * 2 - 1; position.push(x + k * 1.15, y + .4 - 2.1 * (1 - l * l) * (1 - Math.pow(Math.abs(k), 5)), z); aUv.push(0, .5, 12) } }
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const a = j * (nx + 1) + i; index.push(a, a + nx + 1, a + 1, a + 1, a + nx + 1, a + nx + 2) }
   return geometryOf(THREE, {position, aUv, index})
 }
