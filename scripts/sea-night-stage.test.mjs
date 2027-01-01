@@ -12,7 +12,7 @@ const plan = Array.from({length: LONG * 60}, (_, n) => row(n))
 const world = (log, breaks = Infinity) => ({create({THREE}) { log.made++; let n = 0; return {scene: new THREE.Scene(), eye: new THREE.PerspectiveCamera(), step(f) { if (++n > breaks) throw Error("broken on purpose"); log.steps++; log.ages.push(f.age); if (f.music.release > .9) log.release ??= f.age }, draw() { log.drawn++ }, resize() {}, dispose() { log.gone++ }} }})
 async function visit({seed = 5, breaks, force = null, until = LONG, load, arc, real} = {}) {
   const log = {made: 0, steps: 0, drawn: 0, gone: 0, ages: [], release: null, states: [], seen: {}, clash: 0, far: null, near: 1e9, error: null}, {warn, error} = console; console.warn = console.error = () => {}
-  const kept = WORLDS.splice(0, 9, {name: "trial", load: load ?? (async () => world(log, breaks)), tint: [1, 1, 1]}); TEST.at = force; const sea = createSea({canvas: card(), width: 412, height: 860, quality: "phone", seed, plan}), {water, post, scene} = sea, sheet = () => scene.children.find(o => o.children[0]?.renderOrder === -31).children[0]
+  const kept = WORLDS.splice(0, WORLDS.length, {name: "trial", load: load ?? (async () => world(log, breaks)), tint: [1, 1, 1]}); TEST.at = force; const sea = createSea({canvas: card(), width: 412, height: 860, quality: "phone", seed, plan}), {water, post, scene} = sea, sheet = () => scene.children.find(o => o.children[0]?.renderOrder === -31).children[0]
   post.draw = (d => function (n) { log.grade = ["uApart", "uRank"].map(k => this.grade[k].value); return d.call(this, n) })(post.draw)
   try {
     await sea.step(plan[0]); if (!sea.water.night) await sea.join({night: stage}); const before = {hook: scene.onBeforeRender, match: water.match, grade: {...Object.fromEntries(Object.entries(post.grade).map(([k, v]) => [k, v.value]))}}
@@ -25,7 +25,7 @@ async function visit({seed = 5, breaks, force = null, until = LONG, load, arc, r
     }
     log.asked = water.arc?.asked?.filter(a => a.name === "trial"); // the far goal asks too
      log.after = {match: water.match, sky: scene.children[0].visible, sheet: sheet().visible, hooked: scene.onBeforeRender === before.hook, apart: post.grade.uApart.value, was: before.grade.uApart}
-  } catch (e) { log.error = e } finally { TEST.at = null; WORLDS.splice(0, 9, ...kept); sea.dispose(); console.warn = warn; console.error = error }
+  } catch (e) { log.error = e } finally { TEST.at = null; WORLDS.splice(0, WORLDS.length, ...kept); sea.dispose(); console.warn = warn; console.error = error }
   if (log.error) throw log.error; return log
 }
 
