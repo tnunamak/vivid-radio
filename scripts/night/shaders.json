@@ -36,7 +36,7 @@
   "organ": {"stops":7,"longest":54,"sum":182,"print":"321429db"},
   "orrery": {"stops":8,"longest":45,"sum":238,"print":"2c782357"},
   "paper": {"stops":11,"longest":54,"sum":196,"print":"5aeafbfa"},
-  "peacock": {"stops":6,"longest":47,"sum":119,"print":"5e1f64aa"},
+  "peacock": {"stops":6,"longest":47,"sum":119,"print":"d17c9705"},
   "pomegranate": {"stops":11,"longest":51,"sum":165,"print":"0000289f"},
   "procession": {"stops":10,"longest":47,"sum":211,"print":"3b978080"},
   "rain": {"stops":4,"longest":38,"sum":72,"print":"676c8f56"},
@@ -50,6 +50,6 @@
   "tea": {"stops":11,"longest":39,"sum":122,"print":"223c7c10"},
   "train": {"stops":10,"longest":26,"sum":138,"print":"a4b20498"},
   "umbrellas": {"stops":12,"longest":60,"sum":197,"print":"971b7a0e"},
-  "upside": {"stops":12,"longest":42,"sum":151,"print":"b03fcd87"},
+  "upside": {"stops":12,"longest":42,"sum":152,"print":"d84dc099"},
   "wings": {"stops":8,"longest":52,"sum":196,"print":"e4ac96db"}
 }
