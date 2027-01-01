@@ -8,7 +8,7 @@ const MANY = 2800, BOW = 1.12
 
 export function create({THREE, random, width, height}) {
   const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(60, width / Math.max(1, height), .2, 120), owned = []
-  const u = Object.fromEntries(Object.entries({uBow: BOW, uBreath: 0, uPivot: V3(...PIVOT), uMoon: 1, uLit: 0, uGlowAt: new THREE.Vector2(.3, .8), uAspect: 1, uClimb: -2, uWarm: 0, uLamp: 0, uHome: 0, uTime: 0, uPalm: 0, uEye: V3(), uLampAt: V3(), uPalmAt: V3(TERRACE[0], TERRACE[1] + .55, TERRACE[2] + .1), uPool: [V3(), V3(), V3()], uPoolLight: [0, 0, 0], uBroad: 1, uWay: 0, uCloud: 1, uGone: 0, uSize: .062, uPixel: .002, uGlow: 1, uLampSize: .1, uLampGlow: 0, uManAt: V3(-.10, TERRACE[1], TERRACE[2] + .16), uManSize: .24, uArms: 0, uManLight: 0}).map(([k, value]) => [k, {value}]))
+  const u = Object.fromEntries(Object.entries({uBow: BOW, uBreath: 0, uPivot: V3(...PIVOT), uMoon: 1, uLit: 0, uGlowAt: new THREE.Vector2(.3, .8), uAspect: 1, uClimb: -2, uWarm: 0, uLamp: 0, uHome: 0, uTime: 0, uPalm: 0, uEye: V3(), uLampAt: V3(), uPalmAt: V3(TERRACE[0], TERRACE[1] + .55, TERRACE[2] + .1), uPool: [V3(), V3(), V3()], uPoolLight: [0, 0, 0], uBroad: 1, uWay: 0, uCloud: 1, uGone: 0, uSize: .062, uPixel: .002, uGlow: 1, uLampSize: .1, uLampGlow: 0, uManAt: V3(-.10, TERRACE[1], TERRACE[2] + .16), uManSize: .27, uArms: 0, uManLight: 0}).map(([k, value]) => [k, {value}]))
   const add = (geometry, vertexShader, fragmentShader, order, more = {}) => {
     const light = more.light ?? false, material = new THREE.ShaderMaterial({vertexShader, fragmentShader, uniforms: u, defines: more.defines ?? {}, side: more.side ?? THREE.FrontSide, transparent: light, depthTest: more.test ?? true, depthWrite: !light, ...(light ? {blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor} : {}), extensions: {derivatives: true}})
     const mesh = new THREE.Mesh(geometry, material); mesh.frustumCulled = false; mesh.renderOrder = order; scene.add(mesh); owned.push(geometry, material); return mesh }
@@ -18,7 +18,7 @@ export function create({THREE, random, width, height}) {
   const many = new THREE.InstancedBufferGeometry(), a = new Float32Array(MANY * 4); many.index = quad.index; many.setAttribute("position", quad.attributes.position)
   for (let i = 0; i < MANY; i++) { const river = i % 4 ? (i % 6 + .5) / 6 * 2.2 - 1.1 : 2.4 * random() - 1.2, z = 9 - 29 * Math.pow(random(), .75); a.set([river + .13 * (random() + random() + random() - 1.5), z, 19 * Math.pow(random(), 1.2), random()], i * 4) }
   many.setAttribute("a", new THREE.InstancedBufferAttribute(a, 4)); many.instanceCount = MANY; const swarm = add(many, S.MANY_VERT, S.MANY_FRAG, 5, {light: true})
-  const bank = [[-1.9, 8.3, 1.9, 2.9, .55, .13, 1], [1.7, 8.2, 1.9, 2.9, .55, .42, 1], [.1, 9.1, 1.6, 2.9, .5, .61, 1], [.2, 7.0, 2.4, 2.9, .48, .77, 1], [-.8, 5.75, 2.7, 2.6, .40, .31, 1], [1.2, 5.65, 2.7, 2.6, .40, .93, 1], [.2, 5.95, 2.5, 2.2, .40, .18, 1], [0, 2.55, 4.5, 1.7, .22, .71, .9], [-3.4, 1.5, 3.6, 3.4, .36, -.2, .95], [3.4, 1.4, 3.8, 3.4, .36, -.55, .95], [0, .5, 5.5, 4.4, .34, -.85, 1]], clouds = new THREE.InstancedBufferGeometry(); clouds.index = quad.index; clouds.setAttribute("position", quad.attributes.position)
+  const bank = [[-1.9, 8.3, 1.9, 2.9, .55, .13, 1], [1.7, 8.2, 1.9, 2.9, .55, .42, 1], [.2, 7.0, 2.4, 2.9, .48, .77, 1], [-.8, 5.75, 2.7, 2.6, .40, .31, 1], [1.2, 5.65, 2.7, 2.6, .40, .93, 1], [.2, 5.95, 2.5, 2.2, .40, .18, 1], [.1, 2.72, 4.55, 2.7, .225, .71, 1.2], [.5, 2.60, 4.75, 2.4, .25, .22, 1.2], [-1.55, 3.02, 3.5, .95, .46, .52, 1.1], [1.50, 3.0, 3.7, 1.0, .48, .08, 1.2], [-3.4, 1.5, 3.6, 3.4, .36, -.2, .95], [3.4, 1.4, 3.8, 3.4, .36, -.55, .95], [0, .5, 5.5, 4.4, .34, -.85, 1]], clouds = new THREE.InstancedBufferGeometry(); clouds.index = quad.index; clouds.setAttribute("position", quad.attributes.position)
   clouds.setAttribute("at", new THREE.InstancedBufferAttribute(new Float32Array(bank.flatMap(b => b.slice(0, 4))), 4)); clouds.setAttribute("kind", new THREE.InstancedBufferAttribute(new Float32Array(bank.flatMap(b => b.slice(4))), 3)); clouds.instanceCount = bank.length; add(clouds, S.CLOUD_VERT, S.CLOUD_FRAG, 5, {light: true, test: false})
   add(quad, S.MAN_VERT, S.MAN_FRAG, 6, {light: true}); add(quad, S.LAMP_VERT, S.LAMP_FRAG, 7, {light: true})
 
@@ -32,7 +32,7 @@ export function create({THREE, random, width, height}) {
       const want = since < 0 ? soft(.02, .95, m.build) * .86 + .14 * gather : rise; rise += Math.max(0, Math.min(want - rise, dt * .22)); drift += dt
       u.uTime.value = age; u.uBreath.value = Math.sin(drift * .9) * (.7 + .6 * low); u.uMoon.value = mix(1, .62, lit)
       if (since >= 0) way += dt * (7 * (1 - ease(.9, 3.2, since)) * ease(-.2, .7, since) + .30 + .25 * level); u.uWay.value = way; u.uGone.value = ease(.05, .85, home) * 1.02; swarm.visible = since >= 0 && home < .98
-      u.uLit.value = lit; u.uWarm.value = .95 * lit * (.9 + .12 * level + .05 * swell); u.uClimb.value = since < 0 ? -2 : mix(-1.5, 13, ease(.15, 2.7, since)); u.uCloud.value = 1 - (since < 0 ? 0 : ease(.1, 2.2, since) * stay); u.uGlow.value = .95 + .1 * level
+      u.uLit.value = lit; u.uWarm.value = 1.2 * lit * (.9 + .12 * level + .05 * swell); u.uClimb.value = since < 0 ? -2 : mix(-1.5, 13, ease(.15, 2.7, since)); u.uCloud.value = 1 - (since < 0 ? 0 : ease(.1, 2.2, since) * stay); u.uGlow.value = .95 + .1 * level
       u.uBow.value = BOW - (BOW - .0) * (since < 0 ? 0 : soft(.9, 3.1, since) * stay) + .012 * Math.sin(drift * .45)
       for (let i = 0; i < 3; i++) { const q = drift * (.10 + .03 * i) + i * 2.1, v = u.uPool.value[i]; v.set(Math.sin(q) * 4.6, 2.5 + 2.2 * i + Math.sin(q * 1.7), 3.6 + Math.cos(q)); u.uPoolLight.value[i] = .7 * lit * ease(1.5 + i * .4, 3.5 + i * .4, since) }
       // the first lantern: out of the hands, up along the breast, to the shadow under the summit
@@ -42,9 +42,9 @@ export function create({THREE, random, width, height}) {
       u.uArms.value = ease(0, .05, h) * (1 - .55 * ease(.10, .35, h)); u.uManLight.value = .5 * shine * (1 - .6 * ease(0, .3, h)) + .5 * lit; u.uPalm.value = .8 * lit
 
       const aspect = width / Math.max(1, height), k = since < 0 ? 0 : soft(-.1, 3, since) * stay, late = since > 0 ? ease(3, 15, since) * stay : 0
-      const D = mix(2.7, 21.5 - 1.5 * late, k), turn = mix(.30 + .03 * Math.sin(drift * .1), -.10 + .10 * Math.sin(drift * .08), k), fov = mix(82, 42, k), y = mix(3.48, 4.9 + .5 * late, k), cz = mix(TERRACE[2], 0, k), pitch = mix(.44, 0, k)
+      const D = mix(3.0, 21.5 - 3.6 * late, k), turn = mix(.30 + .03 * Math.sin(drift * .1), -.16 + .34 * late + .04 * Math.sin(drift * .2), k), fov = mix(86, 42, k), y = mix(3.48, 4.9 + 1.0 * late, k), cz = mix(TERRACE[2], 0, k), pitch = mix(.16, 0, k)
       p.set(Math.sin(turn) * D, y, cz + Math.cos(turn) * D); eye.position.copy(p); aim.set(0, y + Math.tan(pitch) * D, cz); eye.fov = fov; eye.aspect = aspect; eye.lookAt(aim)
-      eye.updateProjectionMatrix(); eye.projectionMatrix.elements[9] = -mix(.20, .26, k); eye.projectionMatrixInverse.copy(eye.projectionMatrix).invert(); eye.updateMatrixWorld()
+      eye.updateProjectionMatrix(); eye.projectionMatrix.elements[9] = -mix(.30, .26 - .03 * late, k); eye.projectionMatrixInverse.copy(eye.projectionMatrix).invert(); eye.updateMatrixWorld()
       u.uEye.value.copy(p); u.uPixel.value = Math.tan(fov * Math.PI / 360) * 2 / height; u.uAspect.value = aspect; u.uBroad.value = Math.max(1, aspect * 1.9); u.uGlowAt.value.set(mix(.22, .3, k), mix(.80, .84, k))
     },
     resize(w, h) { width = w; height = h; eye.aspect = w / Math.max(1, h); eye.updateProjectionMatrix() },

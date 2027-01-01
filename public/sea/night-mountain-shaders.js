@@ -23,10 +23,10 @@ void main(){ vec3 N=normalize(vN),V=normalize(uEye-vP); float side=abs(N.x);
  vec3 dx=dFdx(vP),dy=dFdy(vP),r1=cross(dy,N),r2=cross(N,dx); float det=dot(dx,r1); vec3 g=sign(det)*(dFdx(h)*r1+dFdy(h)*r2); N=normalize(abs(det)*N-g*.55+N*1e-9);
  vec3 stone=mix(vec3(.30,.33,.42),vec3(.56,.56,.60),.55*a+.35*b+.1*c0); float ao=vB.x;
  vec3 c=stone*ao*vec3(.020,.034,.080)*(.55+.45*N.y)*(.6+.8*uMoon);
- float m=max(dot(N,normalize(vec3(-.56,.62,-.55))),0.)*vB.w,edge=pow(1.-max(dot(N,V),0.),3.); c+=stone*${COOL}*uMoon*(m*.62+edge*.10*ao*ss(-.3,.6,N.y-.5*N.x));
+ float m=max(dot(N,normalize(vec3(-.56,.62,-.55))),0.)*vB.w,edge=pow(1.-max(dot(N,V),0.),3.); c+=stone*${COOL}*uMoon*(m*.50+edge*.10*ao*ss(-.3,.6,N.y-.5*N.x));
  float front=vP.y+.9*(a-.5)+.35*abs(vP.x)*.3,climb=1.-ss(uClimb-1.9,uClimb+.1,front);
  float l=sat(dot(N,normalize(vec3(-.56,-.16,.81)))*.85+.15)*vB.y,r=sat(dot(N,normalize(vec3(.78,-.24,.58)))*.85+.15)*vB.z;
- float low=ss(-.2,3.4,vP.y); c+=stone*mix(vec3(1.,.36,.08),vec3(1.,.55,.20),r)*uWarm*climb*ao*(r*r*.95+l*l*.07+.014)*mix(.05,1.,low)*(.70+.45*exp(-sq((vP.y-7.6)*.7)));
+ float low=ss(-.2,3.4,vP.y); c+=stone*mix(vec3(1.,.30,.06),vec3(1.,.51,.17),r)*uWarm*climb*ao*(r*r*.95+l*l*.07+.014)*mix(.05,1.,low)*(.70+.45*exp(-sq((vP.y-7.6)*.7)));
  for(int i=0;i<3;i++){ vec3 d=uPool[i]-vP; float q=dot(d,d); c+=stone*${WARM}*uPoolLight[i]*ao*sat(dot(N,d)/sqrt(q+.01)*.8+.2)/(1.+q*.55); }
  vec3 d=uLampAt-vP; float q=dot(d,d); c+=stone*vec3(1.,.50,.16)*uLamp*(.3+.7*ao)*sat(dot(N,d)/sqrt(q+.001)*.85+.15)/(.10+q*1.1);
  d=uPalmAt-vP; q=dot(d,d); c+=stone*vec3(1.,.52,.17)*uPalm*ao*sat(dot(N,d)/sqrt(q+.001)*.8+.2)/(.22+q*.9);
@@ -53,12 +53,12 @@ export const LAMP_FRAG = NOISE + PAPER + /* glsl */`uniform float uLampGlow; var
 
 // Somebody kneels, seen from behind and a little from the side; the arms go up with the lantern
 // Banks of cloud, lit by the moon: in the quiet picture they hide the breast's shadow and what lies under the terrace, and go when the light comes
-export const CLOUD_VERT = /* glsl */`attribute vec4 at; attribute vec3 kind; uniform vec3 uLampAt; varying vec2 v; varying vec3 vK; varying vec2 vL; varying float vD; void main(){ v=position.xy; vK=kind; vec4 q=viewMatrix*vec4(at.xyz,1.),l=viewMatrix*vec4(uLampAt,1.); q.xy+=position.xy*at.w*vec2(1.,kind.x); vL=q.xy/-q.z*3.-l.xy/-l.z*3.; vD=q.z-l.z; gl_Position=projectionMatrix*q; }`
-export const CLOUD_FRAG = NOISE + /* glsl */`uniform float uCloud,uLit,uTime,uMoon,uLamp; varying vec2 v; varying vec3 vK; varying vec2 vL; varying float vD; void main(){ vec2 p=v*vec2(2.2,1.5)+vec2(vK.y*9.+uTime*.022,vK.y*5.); float n=vn(p)*.55+vn(p*2.3+uTime*.03)*.30+vn(p*5.1)*.15; float live=mix(uCloud,.62+.38*uCloud,vK.y<0.?1.:0.),gone=1.-live; float a=ss(.30+gone*.6,.72+gone*.6,n+.30*(1.-length(v*vec2(1.,1.05))*1.35))*(1.-ss(.55,1.,length(v)))*vK.z*live; vec3 c=mix(vec3(.008,.016,.042),vec3(.050,.088,.19),sat(.45+.9*v.y+.9*(n-.5)))*(.3+.7*uMoon); c=mix(c,mix(vec3(.010,.010,.022),vec3(.16,.066,.022),sat(.35+.8*v.y+.9*(n-.5))),uLit*.85); c+=vec3(1.,.42,.12)*uLamp*.55*(.35+n)/(.16+dot(vL,vL)*3.+vD*vD*.5); gl_FragColor=vec4(c*a,a); }`
+export const CLOUD_VERT = /* glsl */`attribute vec4 at; attribute vec3 kind; uniform vec3 uLampAt; varying vec2 v; varying vec3 vK; varying vec2 vL; varying float vD,vY; void main(){ v=position.xy; vK=kind; vec4 q=viewMatrix*vec4(at.xyz,1.),l=viewMatrix*vec4(uLampAt,1.); q.xy+=position.xy*at.w*vec2(1.,kind.x); vL=q.xy/-q.z*3.-l.xy/-l.z*3.; vD=q.z-l.z; gl_Position=projectionMatrix*q; vY=gl_Position.y/max(gl_Position.w,.01); }`
+export const CLOUD_FRAG = NOISE + /* glsl */`uniform float uCloud,uLit,uTime,uMoon,uLamp; varying vec2 v; varying vec3 vK; varying vec2 vL; varying float vD,vY; void main(){ vec2 p=v*vec2(2.2,1.5)+vec2(vK.y*9.+uTime*.022,vK.y*5.); float n=vn(p)*.55+vn(p*2.3+uTime*.03)*.30+vn(p*5.1)*.15; float live=mix(uCloud,.62+.38*uCloud,vK.y<0.?1.:0.),gone=1.-live; float a=min(ss(.30+gone*.6,.72+gone*.6,n+.30*(1.-length(v*vec2(1.,1.05))*1.35)+(vK.z-1.)*1.2)*(1.-ss(.55,1.,length(v)))*live,1.)*min(vK.z,1.); vec3 c=mix(vec3(.008,.016,.042),vec3(.050,.088,.19),sat(.45+.9*v.y+.9*(n-.5)))*(.3+.7*uMoon); c=mix(c,mix(vec3(.010,.010,.022),vec3(.16,.066,.022),sat(.35+.8*v.y+.9*(n-.5))),uLit*.85); c*=mix(.30,1.,ss(-.75,.02,vY)); c+=vec3(1.,.42,.12)*uLamp*.55*(.35+n)/(.16+dot(vL,vL)*3.+vD*vD*.5); gl_FragColor=vec4(c*a,a); }`
 
 export const MAN_VERT = /* glsl */`uniform vec3 uManAt; uniform float uManSize; varying vec2 v; void main(){ v=position.xy; vec4 q=viewMatrix*vec4(uManAt,1.); q.xy+=vec2(position.x,position.y+.96)*uManSize*.5; gl_Position=projectionMatrix*q; }`
 export const MAN_FRAG = NOISE + /* glsl */`uniform float uArms,uManLight; varying vec2 v;
 float seg(vec2 p,vec2 a,vec2 b,float r,float R){vec2 d=b-a;float h=sat(dot(p-a,d)/dot(d,d));return length(p-a-d*h)-mix(r,R,h);}
 void main(){ vec2 p=v; float d=seg(p,vec2(.0,.02),vec2(-.05,-.50),.14,.27); float foot=seg(p,vec2(-.50,-.90),vec2(.30,-.86),.10,.13),q0=sat(.5+.5*(d-foot)/.30); d=mix(d,foot,q0)-.30*q0*(1.-q0); d=min(d,length((p-vec2(.04,.33))*vec2(1.06,.94))-.150); d=min(d,length(p-vec2(-.08,.47))-.085);
  vec2 hand=mix(vec2(.50,.16),vec2(.42,.70),uArms),elbow=mix(vec2(.26,-.10),vec2(.32,.18),uArms); float arm=min(seg(p,vec2(.05,.05),elbow,.09,.075),seg(p,elbow,hand,.070,.035)); d=min(d,arm); d=max(d,-.95-p.y);
- float e=max(fwidth(p.y),.01),body=1.-ss(-e,e,d),rim=ss(-.13,0.,d); vec3 c=vec3(.03,.018,.014)+vec3(1.,.46,.14)*uManLight*(.10+.9*rim*ss(-.9,.9,p.y+p.x*.6)); gl_FragColor=vec4(c*body,body); }`
+ float e=max(fwidth(p.y),.01),body=1.-ss(-e,e,d),rim=ss(-.13,0.,d); vec3 c=vec3(.03,.018,.014)+vec3(1.,.46,.14)*uManLight*(.20+.8*rim*ss(-.9,.9,p.y+p.x*.6)); gl_FragColor=vec4(c*body,body); }`

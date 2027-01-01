@@ -33,13 +33,13 @@ export function head(x, y, z) {
   y -= PIVOT[1]; z -= PIVOT[2]; const Y = y * C + z * S - 1.50, Z = z * C - y * S - .42; x = Math.abs(x); y = Y; z = Z
   let f = join(ball(x, y - .25, z + .1, .90, 1.0, 1.0), ball(x, y + .36, z - .15, .68, .94, .78), .3)
   f = join(f, ball(x - .40, y + .16, z - .56, .27, .30, .28), .3); f = join(f, ball(x, y + 1.02, z - .66, .27, .20, .22), .22) // cheek, chin
-  f = carve(f, ball(x - .35, y - .03, z - 1.08, .27, .17, .25), .20); f = join(f, ball(x - .35, y + .035, z - .735, .225, .12, .155), .05) // the closed eye
+  f = carve(f, ball(x - .35, y - .03, z - 1.08, .27, .17, .25), .20); f = join(f, ball(x - .35, y + .035, z - .735, .225, .12, .155), .05); f = carve(f, join(limb(x, y, z, .15, -.045, .90, .35, -.115, .905, .026, .030), limb(x, y, z, .35, -.115, .905, .57, -.03, .80, .030, .022), .02), .03) // the closed eye
   f = join(f, limb(x, y, z, .10, .17, .93, .52, .25, .70, .045, .03), .16); f = join(f, limb(x, y, z, 0, .24, .90, 0, -.24, 1.08, .05, .095), .12); f = join(f, ball(x - .09, y + .27, z - .98, .075, .065, .08), .05)
-  f = join(f, limb(x, y, z, 0, -.535, .90, .25, -.56, .80, .055, .022), .07); f = join(f, limb(x, y, z, 0, -.655, .885, .19, -.635, .80, .062, .030), .06)
+  f = join(f, limb(x, y, z, 0, -.53, .935, .25, -.565, .81, .055, .022), .06); f = join(f, limb(x, y, z, 0, -.675, .915, .19, -.655, .82, .062, .030), .06); f = carve(f, limb(x, y, z, 0, -.60, 1.0, .27, -.585, .86, .030, .022), .035)
   let h = ball(x, y - .28, z + .28, 1.24, 1.42, 1.22); h = join(h, ball(x, y - .95, z + .55, .95, .85, .95), .5); h = join(h, limb(x, y, z, .88, .1, -.30, 1.50, -1.95, -.80, .50, .52), .55)
   h += -.030 * Math.sin((z * 1.0 - x * .35 + y * .3) * 9) * sat((.55 - z) * 2.2)
   h = carve(h, ball(x, y + .22, z - .9, .76, 1.24, 1.25), .10)
-  return join(f, h, .10)
+  return join(f, h, .24)
 }
 
 /** Cuts a solid into triangles (surface nets), only where its skin can be. */
@@ -65,12 +65,12 @@ export function figure(THREE, random) {
   // a coarse block of distances, for shade
   const lo = [-6, -1, -4], g = .25, nx = 49, ny = 50, nz = 41, D = new Float32Array(nx * ny * nz); for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const x = lo[0] + i * g, y = lo[1] + j * g, z = lo[2] + k * g; let d = body(x, y, z); if (y > 4.5) d = Math.min(d, head(x, y, z)); if (y < 5 && z > .5) d = Math.min(d, hands(x, y, z)); D[i + nx * (j + ny * k)] = d }
   const far = (x, y, z) => { x = (x - lo[0]) / g; y = (y - lo[1]) / g; z = (z - lo[2]) / g; if (x < 0 || y < 0 || z < 0 || x >= nx - 1 || y >= ny - 1 || z >= nz - 1) return 2; const i = x | 0, j = y | 0, k = z | 0, q = i + nx * (j + ny * k), a = x - i, b = y - j, c = z - k, s = nx * ny; return mix(mix(mix(D[q], D[q + 1], a), mix(D[q + nx], D[q + nx + 1], a), b), mix(mix(D[q + s], D[q + s + 1], a), mix(D[q + s + nx], D[q + s + nx + 1], a), b), c) }
-  const part = (solid, a, b, cell) => { const m = cut(solid, a, b, cell), bake = new Float32Array(m.at.length / 3 * 4), G = new THREE.BufferGeometry()
+  const part = (solid, a, b, cell, fine) => { const m = cut(solid, a, b, cell), bake = new Float32Array(m.at.length / 3 * 4), G = new THREE.BufferGeometry()
     for (let i = 0, o = 0; i < m.at.length; i += 3, o += 4) { const p = m.normal[i], q = m.normal[i + 1], r = m.normal[i + 2], x = m.at[i] + p * .12, y = m.at[i + 1] + q * .12, z = m.at[i + 2] + r * .12; let ao = 1
-      for (const [h, w] of [[.12, .9], [.3, .7], [.65, .45], [1.3, .28]]) ao -= w * Math.max(0, h * .92 - Math.max(0, far(x + p * h, y + q * h, z + r * h) - .06)) ; bake[o] = sat(ao)
-      for (let l = 0; l < 3; l++) { const [u, v, w] = LIGHTS[l]; let s = 1, t = .22; for (let c = 0; c < 12 && t < 6; c++) { const d = far(x + u * t, y + v * t, z + w * t); s = Math.min(s, .5 + .5 * d / (.16 * t)); if (s < .02) break; t += Math.max(.14, d * .8) } bake[o + 1 + l] = sat(s) } }
+      for (const [h, w] of [[.12, .9], [.3, .7], [.65, .45], [1.3, .28]]) ao -= w * Math.max(0, h * .92 - Math.max(0, h < (fine ? .5 : .2) ? solid(x + p * h, y + q * h, z + r * h) : far(x + p * h, y + q * h, z + r * h) - .06)) ; bake[o] = sat(ao)
+      for (let l = 0; l < 3; l++) { const [u, v, w] = LIGHTS[l]; let s = 1, t = .22; for (let c = 0; c < 12 && t < 6; c++) { const X = x + u * t, Y = y + v * t, Z = z + w * t, d = fine && t < 1 ? Math.min(solid(X, Y, Z), far(X, Y, Z) + .1) : far(X, Y, Z); s = Math.min(s, .5 + .5 * d / (.30 * t)); if (s < .02 || fine && t > 1 && s > .98 && d > 1.2) break; t += Math.max(.14, d * .8) } bake[o + 1 + l] = fine ? .38 + .62 * sat(s) : sat(s) } }
     G.setAttribute("position", new THREE.BufferAttribute(m.at, 3)); G.setAttribute("normal", new THREE.BufferAttribute(m.normal, 3)); G.setAttribute("bake", new THREE.BufferAttribute(bake, 4)); G.setIndex(m.to); return G }
-  const out = {body: part(body, [-4.9, -.3, -2.6], [4.9, 8.6, 4.1], .115), head: part(head, [-2.1, 5.9, -2.3], [2.1, 10.5, 2.3], .060), hands: part(hands, [-1.8, 2.2, 1.7], [1.8, 3.5, 4.5], .038)}
+  const out = {body: part(body, [-4.9, -.3, -2.6], [4.9, 8.6, 4.1], .115), head: part(head, [-2.1, 5.9, -2.3], [2.1, 10.5, 2.3], .054, true), hands: part(hands, [-1.8, 2.2, 1.7], [1.8, 3.5, 4.5], .038)}
   // small pines, where the rock is flat enough and open: on the shoulders, the arms, the knees, and some on the summit.  root: place and height
   const root = [], grow = (G, n, head) => { const P = G.attributes.position.array, N = G.attributes.normal.array, B = G.attributes.bake.array, c = P.length / 3; for (let t = 0; t < n * 60 && n > 0; t++) { const i = random() * c | 0, x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2], clump = Math.sin(x * 2.3 + z * 1.7 + 1) + Math.sin(z * 3.1 - x * 1.3 + y * 2); if (N[i * 3 + 1] < (head ? .1 : .3) || B[i * 4] < .5 || clump < (head ? -.6 : .1) || Math.abs(x) < 1.7 && !head || y < 1.2 || head && z > .2 || H(x, z - 3) < 1.15) continue; root.push(x, y - .03, z, (.20 + .26 * random() * random()) * (head ? .8 : 1) * (head ? -1 : 1)); n-- } }
   grow(out.body, 520, false); grow(out.head, 130, true); out.roots = new Float32Array(root)
