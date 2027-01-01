@@ -20,15 +20,14 @@ const PLUCK = [1, 7, 2, 6, 3, 8, 4, 9, 0, 5] // which finger plays next: 0 to 4 
 
 export function* create({THREE, renderer, random, width, height, kept = []}) {
   const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), many = n => Array.from({length: n}, () => V3()), scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(FOV, width / Math.max(1, height), .1, 200), owned = []
-  const u = Object.fromEntries(Object.entries({uTime: 0, uMoon: 0, uWarm: 1, uRose: 0, uRoseAt: V3(0, 1, 0), uHaloSize: S.RADIUS / .20, uStretch: 1, uCone: 1, uAt: V3(), uTwist: V3(), uSwing: V3(), uFlare: .45, uFly: 0, uLift: 0, uBone: many(20), uFront: V3(0, 0, 1),
-    uAnchor: many(5), uTip: many(10), uFall: 0, uPixel: .002, uClimb: -.3, uOn: 1, uRun: 2, uRunGlow: 0, uSize: 1, uShow: 0, uGlow: 0, uReach: -3, uPlay: 0, uField: null, uPuff: null, uBox: new THREE.Vector4(...H.BOX)}).map(([k, value]) => [k, {value}]))
+  const u = Object.fromEntries(Object.entries({uTime: 0, uMoon: 0, uWarm: 1, uRose: 0, uStretch: 1, uAt: V3(), uTwist: V3(), uSwing: V3(), uFlare: .45, uFly: 0, uLift: 0, uBone: many(20), uFront: V3(0, 0, 1),
+    uAnchor: many(5), uTip: many(10), uFall: 0, uPixel: .002, uClimb: -.3, uOn: 1, uRun: 2, uRunGlow: 0, uSize: 1, uShow: 0, uGlow: 0, uReach: -3, uField: null, uPuff: null, uBox: new THREE.Vector4(...H.BOX)}).map(([k, value]) => [k, {value}]))
   const add = (geometry, vertexShader, fragmentShader, order, more = {}) => {
     const material = new THREE.ShaderMaterial({vertexShader, fragmentShader, uniforms: {...u, ...more.uniforms}, side: THREE.DoubleSide, transparent: true, depthTest: more.test ?? true, depthWrite: more.write ?? false, toneMapped: false,
       ...(more.plain ? {blending: THREE.NoBlending} : {blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor})})
     const mesh = new THREE.Mesh(geometry, material); mesh.frustumCulled = false; mesh.renderOrder = order; (more.into ?? scene).add(mesh); owned.push(geometry, material); return mesh }
   const quad = new THREE.PlaneGeometry(2, 2), solid = {write: true}
   add(quad, S.SKY_VERT, S.SKY_FRAG, 0, {test: false})
-  const halo = add(quad, S.HALO_VERT, S.HALO_FRAG, 1)
   add(yield* S.net(THREE, 10, 144), S.STAGE_VERT, S.STAGE_FRAG, 2, solid)
   add(yield* S.net(THREE, 40, 176), S.SKIRT_VERT, S.SKIRT_FRAG, 3, solid)
   add(yield* S.net(THREE, 24, 14, 5), S.BODY_VERT, S.BODY_FRAG, 4, solid)
@@ -53,7 +52,7 @@ export function* create({THREE, renderer, random, width, height, kept = []}) {
     aspect = width / Math.max(1, height); const broad = ease(.7, 1.6, aspect), narrow = Math.min(1, aspect / .46)
     FAR = S.RADIUS / (TAN * mix(.18, .20, broad) * narrow); const d = FAR * .84, unit = mix(.214, .25, broad) * narrow
     for (const h of hands) { const x = h.side * mix(.245, .46, broad) * narrow, y = (h.side < 0 ? .80 : .85); place(h.base, x, y, d); h.own.uFrom.value.set(-x / unit, (HIGH - y) / unit, 1.0); h.own.uArm.value.set(h.pose.hold.arm[0], h.pose.hold.arm[1]).normalize() }
-    u.uSize.value = unit * TAN * d; place(u.uRoseAt.value, 0, 1.0, 1).sub(world(p, 0, 0, FAR)).normalize(); u.uPixel.value = 2 * TAN / Math.max(1, height)
+    u.uSize.value = unit * TAN * d; u.uPixel.value = 2 * TAN / Math.max(1, height)
   }
   lay()
 
@@ -108,8 +107,8 @@ export function* create({THREE, renderer, random, width, height, kept = []}) {
     const seen = on ? 1 - ease(.10, .75, home) : 0
     if (fall === 0) { const A = u.uAnchor.value; along(A[0], 12, .97); along(A[1], 16, .97); own(A[2], -.10 + sway, 1.405 + lift, 0); own(A[3], .10 + sway, 1.405 + lift, 0); own(A[4], hx, hy + .005, hz) }
 
-    u.uTime.value = age; u.uMoon.value = lit; u.uWarm.value = mix(.86 + .10 * level + .06 * build, .16, lit); halo.visible = lit > .003
-    u.uShow.value = on ? ease(.35, 1.2, since) * seen : 0; u.uGlow.value = .94 + .10 * level; u.uReach.value = on ? mix(-3.2, 2.2, ease(.9, 2.8, since)) : -3.2; u.uRose.value = on ? ease(.7, 2.7, since) * seen : 0; u.uPlay.value = (1 - open) * (.7 + .3 * low)
+    u.uTime.value = age; u.uMoon.value = lit; u.uWarm.value = mix(.86 + .10 * level + .06 * build, .16, lit);
+    u.uShow.value = on ? ease(.35, 1.2, since) * seen : 0; u.uGlow.value = .94 + .10 * level; u.uReach.value = on ? mix(-3.2, 2.2, ease(.9, 2.8, since)) : -3.2; u.uRose.value = on ? ease(.7, 2.7, since) * seen : 0
 
     // the eye: low before the stage, then back and up along the threads in one long breath, until it looks down over the hands
     const late = on ? ease(3, 17, since) * stay : 0, D = Math.exp(mix(Math.log(11.8 - 1.0 * build - .7 * gather), Math.log(FAR * (1 + .06 * late)), k)), up = mix(.25 + .015 * Math.sin(age * .13), UP, k), round1 = mix(.07 * Math.sin(age * .10), .035 * Math.sin(age * .08) * ease(3, 8, since), k)

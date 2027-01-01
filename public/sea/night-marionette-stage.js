@@ -16,7 +16,7 @@ export function* net(THREE, nx, ny, copies = 1, Kind = THREE.BufferGeometry) {
 // The air is asked for by a direction, so that it stays where it is while the eye goes up and looks down. s: the great picture's own flat measure, as its eye sees it.
 export const SKY_VERT = /* glsl */`varying vec2 v; varying vec3 vRay;
 void main(){ v=position.xy*.5+.5; vRay=transpose(mat3(viewMatrix))*vec3((position.x+projectionMatrix[2][0])/projectionMatrix[0][0],(position.y+projectionMatrix[2][1])/projectionMatrix[1][1],-1.); gl_Position=vec4(position.xy,.9999,1.); }`
-export const SKY_FRAG = SUMS + /* glsl */`uniform sampler2D uPuff; uniform float uTime,uMoon,uWarm,uRose; varying vec2 v; varying vec3 vRay;
+export const SKY_FRAG = SUMS + /* glsl */`uniform sampler2D uPuff; uniform float uTime,uMoon,uWarm,uRose,uStretch; varying vec2 v; varying vec3 vRay;
 void main(){ vec3 d=normalize(vRay); vec2 s=vec2(d.x,d.y*.4695-d.z*.8829)/(.35+abs(d.y*.8829+d.z*.4695)*.65);
   vec2 w=vec2(uTime*.0016,uTime*.0007); vec4 a=texture2D(uPuff,s*.55+w),b=texture2D(uPuff,s*1.55-w*1.6+.3+a.a*.06),e=texture2D(uPuff,s*3.9+w*2.+.7);
   float m=.42*a.a+.24*a.r+.22*b.r+.12*e.r,bank=ss(.36,.74,m);
@@ -30,11 +30,9 @@ void main(){ vec3 d=normalize(vRay); vec2 s=vec2(d.x,d.y*.4695-d.z*.8829)/(.35+a
   c+=(vec3(.100,.030,.040)*under*under+vec3(.012,.014,.040))*ss(.44,.80,m)*high*uRose*.9;
   vec2 g=s*46.,cell=floor(g),f=fract(g)-.5; float h=h3(vec3(cell,3.)); vec2 at=vec2(h3(vec3(cell,7.)),h3(vec3(cell,11.)))*.6-.3; // a few stars
   c+=vec3(.72,.80,1.)*ss(.90,1.,h)*exp(-dot(f-at,f-at)*mix(260.,90.,h3(vec3(cell,5.))))*(.45+.25*sin(uTime*(.5+h3(vec3(cell,9.)))+h*40.))*(1.-.9*bank)*ss(-.10,.25,s.y)*(.35+.65*uMoon);
+  // the light round the moon lies in the moon's own plane: a ring for whoever looks down, a low shine for whoever stands before the stage
+  vec3 P=cameraPosition+d*cameraPosition.y/max(-d.y,.002); float ring=max(length(P.xz/vec2(1.,uStretch))/${RADIUS.toFixed(2)}-.985,0.); c+=(vec3(1.,.86,.66)*.20*exp(-ring*17.)+vec3(.46,.50,.72)*.060*exp(-ring*3.))*uMoon;
   c*=mix(.50,1.,ss(.04,.56,v.y)); gl_FragColor=vec4(c+(h3(vec3(gl_FragCoord.xy,1.))-.5)*.0012,1.); }`
-
-// The light round the moon lies in the moon's own plane, so it is a ring for whoever looks down and a low shine for whoever stands before the stage.
-export const HALO_VERT = /* glsl */`uniform float uStretch; varying vec2 v; void main(){ v=position.xy*3.4; gl_Position=projectionMatrix*viewMatrix*vec4(v.x*${RADIUS.toFixed(2)},-.14,v.y*${RADIUS.toFixed(2)}*uStretch,1.); }`
-export const HALO_FRAG = SUMS + /* glsl */`uniform float uMoon; varying vec2 v; void main(){ float r=length(v),o=max(r-.985,0.); gl_FragColor=vec4((vec3(1.,.86,.66)*.20*exp(-o*17.)+vec3(.46,.50,.72)*.060*exp(-o*3.0))*uMoon*(1.-ss(2.2,3.35,r)),0.); }`
 
 // The stage: pale stone with the seas of the moon on it from the first second. Under the lamp one sees a floor; from high above it is the full moon.
 export const STAGE_VERT = /* glsl */`uniform float uStretch,uMoon; varying vec3 vP,vQ;

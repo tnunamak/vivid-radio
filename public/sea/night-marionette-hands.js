@@ -16,7 +16,7 @@ export const POSES = {
     open: {yaw: .26, lean: .02, nod: -.12, arm: [-.80, 1.75, -.25], spread: [.28, .07, -.15, -.42], curl: [[-.14, .10, .08], [-.04, .14, .10], [.04, .17, .11], [.0, .15, .10]], thumb: [[.74, .62, -.20], [.62, .76, -.14], [.50, .86, -.04]]},
   },
   right: {
-    hold: {yaw: .84, lean: .06, nod: .08, arm: [.75, 1.85, -.20], spread: [.10, .02, -.08, -.20], curl: [[-.10, .24, .20], [.18, .32, .24], [.46, .38, .26], [.74, .40, .28]], thumb: [[.54, .80, -.32], [.34, .92, -.26], [.22, .96, -.16]]},
+    hold: {yaw: .74, lean: .08, nod: .06, arm: [.75, 1.85, -.20], spread: [.10, .02, -.08, -.20], curl: [[-.06, .22, .18], [.10, .28, .20], [.24, .30, .22], [.34, .30, .22]], thumb: [[.54, .80, -.32], [.34, .92, -.26], [.22, .96, -.16]]},
     open: {yaw: .56, lean: -.06, nod: -.10, arm: [.75, 1.85, -.20], spread: [.24, .06, -.13, -.34], curl: [[-.28, .08, .08], [-.10, .13, .10], [.08, .17, .11], [.22, .19, .12]], thumb: [[.74, .62, -.24], [.66, .74, -.16], [.58, .82, -.02]]},
   },
 }
@@ -33,8 +33,8 @@ export function pose(P, side, open, play, joints, palm) {
     for (let j = 0; j < 3; j++) { c += mix(A.curl[f][j], B.curl[f][j], open); x += Math.sin(s) * Math.cos(c) * LONG[f][j]; y += Math.cos(s) * Math.cos(c) * LONG[f][j]; z -= Math.sin(c) * LONG[f][j]; put(joints, f * 4 + 5 + j, x, y, z, RADII[j + 1] * (f === 3 ? .86 : 1)) } }
   put(palm, 4, 0, .02, 0, .140); for (let i = 0; i < 3; i++) palm[20 + i] = mix(A.arm[i], B.arm[i], open); palm[23] = .27
 }
-export const BOX = [0, -.50, 1.75, 2.15] // the part of a hand's room that its small picture shows: middle, half sizes
-export const WIDE = 208, TALL = 244
+export const BOX = [0, -.82, 1.42, 2.12] // the part of a hand's room that its small picture shows: middle, half sizes
+export const WIDE = 176, TALL = 260
 
 /** Round billows, each square as large as the next and without a seam: large ones, middle ones, small ones, and a slow unevenness. Made once, in pieces. */
 export function* billows(THREE, random, N = 128) {
@@ -52,7 +52,7 @@ float melt(float a,float b,float k){ float h=max(k-abs(a-b),0.)/k; return min(a,
 float field(vec3 p){ float arm=9.,palm=cap(p,uPalm[4],uPalm[5]),d; for(int i=0;i<4;i++) palm=melt(palm,cap(p,uPalm[i],uJoint[4+i*4]),.13);
   d=palm; for(int f=0;f<5;f++){ float g=9.; for(int s=0;s<3;s++) g=melt(g,cap(p,uJoint[f*4+s],uJoint[f*4+s+1]),.05); arm=min(arm,g); d=melt(d,melt(palm,g,.14),.016); }
   vec4 t=texture2D(uPuff,p.xy*.30+p.z*vec2(.13,.19)+vec2(uSide*.31,uTime*.0045)); float w=ss(-.10,.16,arm-palm); return d-mix(.050,.150,w)*(t.r-.45)-mix(.012,.024,w)*(t.g-.45); }
-void main(){ float z=.95,near=9.,d=9.; vec3 p; for(int i=0;i<26;i++){ p=vec3(q,z); d=field(p); near=min(near,d); if(d<.006||z<-1.4)break; z-=d*.86; }
+void main(){ float z=.80,near=9.,d=9.; vec3 p; for(int i=0;i<26;i++){ p=vec3(q,z); d=field(p); near=min(near,d); if(d<.006||z<-1.15)break; z-=d*.86; }
   if(d<.02){ vec2 e=vec2(.022,0.); vec3 n; for(int i=0;i<3;i++){ vec3 o=i==0?e.xyy:i==1?e.yxy:e.yyx; n[i]=field(p+o)-d; } n/=max(length(n),1e-5);
     vec3 L=normalize(vec3(-uSide*.25,-.86,.42)); float s=1.; for(int i=1;i<5;i++){ float r=.10*float(i)*(1.+.35*float(i)); s=min(s,sat(.42+field(p+n*.05+L*r)/r*1.5)); }
     gl_FragColor=vec4(n.xy,max(n.z,0.),s); }
@@ -60,7 +60,7 @@ void main(){ float z=.95,near=9.,d=9.; vec3 p; for(int i=0;i<26;i++){ p=vec3(q,z
 
 // The small picture laid out as cloud: small billows on the large ones, torn a little at the edge, gold and rose where the moon below shines on it, blue and grey in its own shade, lost in haze above the wrist.
 export const LAY_VERT = `uniform vec4 uBox; uniform vec3 uBase; uniform float uSize; varying vec2 q,v; void main(){ v=position.xy*.5+.5; q=uBox.xy+position.xy*uBox.zw; vec4 w=viewMatrix*vec4(uBase,1.); w.xy+=q*uSize; gl_Position=projectionMatrix*w; }`
-export const LAY_FRAG = SUMS + /* glsl */`uniform sampler2D uField,uPuff; uniform vec3 uFrom; uniform vec2 uArm; uniform float uHalf,uTime,uSide,uShow,uGlow,uReach,uPlay; varying vec2 q,v;
+export const LAY_FRAG = SUMS + /* glsl */`uniform sampler2D uField,uPuff; uniform vec3 uFrom; uniform vec2 uArm; uniform float uHalf,uTime,uSide,uShow,uGlow,uReach; varying vec2 q,v;
 vec3 puffs(vec2 p){ vec2 e=vec2(.03,0.); vec4 m=texture2D(uPuff,p); return vec3(texture2D(uPuff,p+e).g-m.g,texture2D(uPuff,p+e.yx).g-m.g,m.g); }
 void main(){ vec2 drift=vec2(uSide*.31,uTime*.0045); vec4 a=texture2D(uPuff,q*.20+drift); vec3 b=puffs(q*.27+drift*1.5),e=puffs(q*.74-drift*2.3+.4);
   vec2 torn=vec2(b.z-.5,e.z-.5)*.050+vec2(e.z-.4,b.z-.4)*.022; vec2 at=clamp(v+torn*vec2(.5/uBoxHalf.x,.5/uBoxHalf.y),.004,.996); vec4 f=texture2D(uField,vec2((at.x+uHalf)*.5,at.y));
@@ -71,5 +71,5 @@ void main(){ vec2 drift=vec2(uSide*.31,uTime*.0045); vec4 a=texture2D(uPuff,q*.2
   float lump=sat(key*1.18-.20); c+=vec3(.46,.135,.175)*mid*soft*lump*open*.95+vec3(1.10,.69,.33)*(near*.95+mid*.24)*lump*sq(lump)*soft*open*(.55+.45*face)*1.15;
   c+=vec3(1.1,.62,.38)*thin*mid*(.03+.15*soft)*open; c*=.56+.50*b.z+.26*e.z;
   float body=f.z+.34*(b.z-.45)+.24*(e.z-.45),edge=ss(-.24,.56,body),vapour=.34*exp(min(f.z,0.)*2.1)*ss(.25,.9,b.z+.3*a.a),haze=1.-ss(-.10,.72,up+.70*(a.a-.5)+.50*(a.r-.5)),light=ss(-.35,.35,uReach-up);
-  c=mix(vec3(.022,.022,.055)+vec3(.34,.15,.12)*mid*near,c,edge); float al=max(edge,vapour)*haze*uShow; vec2 rim=abs(v*2.-1.); al*=(1.-ss(.82,1.,rim.x))*(1.-ss(.82,1.,rim.y));
+  c=mix(vec3(.022,.022,.055)+vec3(.34,.15,.12)*mid*near,c,edge); float al=max(edge,vapour)*haze*uShow; vec2 rim=abs(v*2.-1.); al*=(1.-ss(.86,1.,rim.x))*(1.-ss(.90,1.,rim.y));
   gl_FragColor=vec4(c*mix(.10,1.,light)*uGlow*al,al); }`.replaceAll("uBoxHalf", `vec2(${BOX[2].toFixed(3)},${BOX[3].toFixed(3)})`)
