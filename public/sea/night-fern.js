@@ -36,7 +36,7 @@ export function create({THREE, random, width, height}) {
       q.edge = t > 0 ? mix(SHUT, DONE, soft((t - .25) / 2.35)) - resting * .78 : SHUT
       const sway = .035 * Math.sin(T * .43 + f.seed * 20) * (.5 + low) + .008 * Math.sin(T * .9 + f.seed * 50) + tremble * .012 * Math.sin(T * 47 + f.seed * 90)
       curl(live, f.row, f, q.edge, q.at, 1 + .05 * low - .13 * tight * (1 - soft(t / .6)), sway)
-      const h = (f.row * WIDE + N) * 4; live[h] = f.x; live[h + 1] = f.y - (f.sink ?? 0) * soft(t / 3); live[h + 2] = f.z; live[h + 3] = mix(f.yaw, f.yawOpen, soft(t / 3)); live[h + 4] = f.L; live[h + 5] = f.m; live[h + 6] = f.seed; live[h + 7] = f.twist }
+      const h = (f.row * WIDE + N) * 4; live[h] = f.x; live[h + 1] = f.y - (f.sink ?? 0) * soft(t / 3); live[h + 2] = f.z; live[h + 3] = mix(f.yaw, f.yawOpen, soft(t / 3)); live[h + 4] = f.L; live[h + 5] = f.m * (f.leaf ?? 1); live[h + 6] = f.seed; live[h + 7] = f.twist }
     tLive.needsUpdate = true; if (since < 0) { rest.set(live); tRest.needsUpdate = true } }
   const step = ({dt, music: m}) => { dt = Math.min(.05, Math.max(0, dt || 0)); T += dt; const on = m.release > .15; if (on && !was && since < 0) since = 0; was = on; if (since >= 0) since += dt
     low += (sat(m.low) - low) * Math.min(1, dt * 2.5); const g = sat(m.gather); tight += ((since < 0 ? g : 0) - tight) * Math.min(1, dt * 3); tremble += ((since < 0 ? g : 0) - tremble) * Math.min(1, dt * 4)
@@ -44,13 +44,13 @@ export function create({THREE, random, width, height}) {
     open = since < 0 ? 0 : soft((since - .25) / 2.6) * (1 - .55 * resting); light += (.62 + .18 * sat(m.level) - .16 * g * (since < 0 ? 1 : 0) + (since < 0 ? 0 : .22) * sat(m.after) - .25 * resting - light) * Math.min(1, dt * .9)
     bend(dt); const up = since < 0 ? 0 : soft(since / 3.6) * 13 + Math.min(12, since * .5); rise = up
     const near = soft((T + 3) / 25); eye.position.set(mix(5, 0, near) + .9 * Math.sin(T * .10), up + .5 * Math.sin(T * .16), 20 * (1 - near)); look.set(.01 * Math.sin(T * .08), mix(.02, .10, soft(since / 3.2)), -1).add(eye.position); eye.lookAt(look); eye.updateMatrixWorld()
-    sun.set(0, mix(.185, .34, open), -1).normalize()
+    sun.set(0, mix(.185, .215, open), -1).normalize()
     // they walk a few steps, stand, and are then lifted: always just behind the place where the frond is still rolled
     walked += dt * (since < 0 ? 1 - g : 0); const aim = since < 0 ? .215 + .05 * soft(walked / 16) : .60; foot += (aim - foot) * (since < 0 ? 1 : Math.min(1, dt * 1.3 * soft(since / 1.5))); spot(hero, foot); const thick = (.0042 + .019 * (1 - foot)) * mix(1, .42, open) * hero.L
     who.set(place[0] - Math.sin(place[3]) * thick * .9, place[1] + Math.abs(Math.cos(place[3])) * thick * .9, place[2]); const wave = since > 3.5 ? 1 : 0, h = u.uHold.value; h.x += (.30 + wave * .10 * Math.sin(T * 2.1) - h.x) * Math.min(1, dt * 4); h.y += (.74 + wave * (.26 + .05 * Math.sin(T * 4.2)) - h.y) * Math.min(1, dt * 2)
     u.uWalk.value = walked * 4; const tall = u.uTall.value; lamp.set(who.x + h.x * tall, who.y + h.y * tall, who.z + 1)
     moth.set(lamp.x + 1.9 * Math.sin(T * 1.3) + .5 * Math.sin(T * 4.1), lamp.y + 1.3 + 1.1 * Math.sin(T * 1.9 + 1) + .3 * Math.sin(T * 5.3), lamp.z + Math.cos(T * 1.3)); u.uBeat.value = T * 17
-    u.uT.value = T; u.uOpen.value = open; u.uLight.value = light; u.uLow.value = low; u.uLampOn.value = 1 + .25 * open; u.uShake.value = tremble; u.uFly.value = since < 0 ? 0 : Math.max(.0011, since - .1); u.uShow.value = 1 - soft((since - 9) / 4); if (since > 0) u.uRise.value += dt * (1 + 2 * low); u.uDust.value = open; u.uShaft.value = .34 * open * light; shafts.visible = dust.visible = open > .01 }
+    u.uT.value = T; u.uOpen.value = open; u.uHaze.value = mix(.0046, .0027, open); u.uLight.value = light; u.uLow.value = low; u.uLampOn.value = 1 + .25 * open; u.uShake.value = tremble; u.uFly.value = since < 0 ? 0 : Math.max(.0011, since - .1); u.uShow.value = 1 - soft((since - 9) / 4); if (since > 0) u.uRise.value += dt * (1 + 2 * low); u.uDust.value = open; u.uShaft.value = .34 * open * light; shafts.visible = dust.visible = open > .01 }
   const frame = (w, h) => { eye.aspect = w / Math.max(1, h); eye.fov = eye.aspect > 1 ? 44 : 48; eye.updateProjectionMatrix(); u.uPx.value = h / 2 / Math.tan(eye.fov * Math.PI / 360) }
   frame(width, height); step({dt: 0, music: {}})
   return {scene, eye, step, resize: frame, dispose() { for (const x of new Set(kept)) x.dispose() }}

@@ -17,11 +17,13 @@ export function curl(out, row, f, border, arch, tight, sway) {
 const frond = (cx, cy, z, L, m, more = {}) => { const c = .14, stalk = .36, R = c * (1 - stalk) * L, f = {L, m, c, stalk, from: 1.50, to: 1.62, neck: .12, turn: 2.0, yaw: 0, yawOpen: -m * .55, twist: .75, wait: .2, seed: 0, ...more}
   f.x = more.x ?? cx * z + m * R * .9; f.y = more.y ?? cy * z - stalk * L - R * .1; f.z = -z; return f }
 export function grove(rnd) {
-  const hero = frond(0, 0, 84, 120, 1, {x: -33, y: -16, c: .148, stalk: .35, from: .78, neck: -.66, to: 1.25, turn: 3.1, yaw: 0, yawOpen: -.5, wait: 0, twist: .42, sink: 0})
+  const hero = frond(0, 0, 84, 120, 1, {x: -33, y: -16, c: .148, stalk: .35, from: .78, neck: -.66, to: 1.25, turn: 3.1, yaw: 0, yawOpen: -.5, wait: 0, twist: .42, sink: 0, leaf: .66})
   const near = [frond(-.50, .02, 38, 76, 1, {wait: .1, turn: 1.9, yawOpen: -1.25, twist: .5}), frond(.43, .36, 42, 64, -1, {wait: .1, turn: 1.9, yawOpen: 1.1, twist: .5})]
-  const mid = [[-.17, -.03, 118, 86, 1], [.255, .00, 132, 96, -1], [-.20, .27, 165, 130, 1], [.27, .31, 190, 150, -1], [-.44, .12, 120, 100, 1], [.46, .14, 110, 96, -1], [-.66, .30, 140, 130, 1], [.70, .26, 150, 130, -1]]
-    .map(([x, y, z, L, m], i) => frond(x, y, z, L, m, {wait: .12 + z / 420, yaw: (rnd() - .5) * .5, turn: 1.9 + rnd() * .4, late: i === 3 ? 4.5 : i === 1 ? 0 : 0}))
-  const far = Array.from({length: 22}, (_, i) => { const z = 430 - i * 10.5, x = ((i * .618 + .1) % 1 - .5) * (i % 3 ? 1.0 : 2.2), m = x < 0 ? 1 : -1; return frond(x + (Math.abs(x) < .1 ? .16 * Math.sign(x || 1) : 0), -.06 + rnd() * .42, z, z * (.55 + rnd() * .35), m, {wait: .3 + z / 560, yaw: (rnd() - .5) * .7, turn: 1.7 + rnd() * .6}) })
+  // an avenue: pairs one behind the other, whose arches meet over the middle and get smaller towards the light
+  const pair = (z, i) => [1, -1].map(m => { const L = 96 * (.96 + rnd() * .10), R = .14 * .64 * L, x = -m * (24 + R + rnd() * 3); return frond(x / z, (33 + rnd() * 5) / z, z + m * 5, L, m, {wait: .10 + z / 420, yaw: (rnd() - .5) * .3, yawOpen: -m * .22, turn: 2.25 + rnd() * .2, twist: .85, leaf: .9, late: i === 2 && m < 0 ? 3 : 0}) })
+  const mid = [[114, 0], [152, 1], [198, 2]].flatMap(([z, i]) => pair(z, i)).concat(frond(-.56, .24, 130, 130, 1, {wait: .4}), frond(.62, .22, 138, 126, -1, {wait: .45}))
+  const deep = [252, 318, 400].flatMap(z => pair(z, 5)), side = Array.from({length: 16}, (_, i) => { const z = 440 - i * 14, m = i % 2 ? 1 : -1, x = -m * (.24 + ((i * .618) % 1) * .8); return frond(x, rnd() * .22, z, 110 + rnd() * 60, m, {wait: .3 + z / 560, yaw: (rnd() - .5) * .6, turn: 1.8 + rnd() * .5}) })
+  const far = [...side, ...deep].sort((a, b) => a.z - b.z)
   const all = [...far, ...mid.sort((a, b) => a.z - b.z), hero, ...near.sort((a, b) => a.z - b.z)]; all.forEach((f, i) => { f.row = i; f.seed = rnd(); f.far = i < far.length })
   return {all, hero, far: far.length}
 }

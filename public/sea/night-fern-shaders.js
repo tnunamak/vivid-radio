@@ -7,17 +7,17 @@ float h2(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h2(i),h2(i+vec2(1.,0.)),f.x),mix(h2(i+vec2(0.,1.)),h2(i+vec2(1.,1.)),f.x),f.y);}
 // the air in a direction: bottle green, a soft light behind the mist, violet in the depth
 vec3 air(vec3 d){
- float r=length(d-uSun),core=exp(-r*r*mix(34.,25.,uOpen)),halo=exp(-r*mix(4.2,3.1,uOpen));
+ float r=length(d-uSun),core=exp(-r*r*mix(34.,30.,uOpen)),halo=exp(-r*mix(4.2,3.1,uOpen));
  vec3 deep=mix(vec3(.0060,.0085,.0135),vec3(.007,.026,.021),smoothstep(-.5,.1,d.y));
  deep=mix(deep,mix(vec3(.019,.013,.044),vec3(.016,.050,.022),smoothstep(-.45,.25,d.y)),uOpen);
- vec3 c=deep+core*mix(vec3(.37,.50,.28),vec3(.72,.58,.23),uOpen)*uLight+halo*mix(vec3(.050,.115,.072),vec3(.062,.158,.056),uOpen)*uLight;
+ vec3 c=deep+core*mix(vec3(.37,.50,.28),vec3(.70,.60,.24),uOpen)*uLight+halo*mix(vec3(.050,.115,.072),vec3(.045,.150,.062),uOpen)*uLight;
  return c*mix(vec3(.40,.36,.62),vec3(1.),smoothstep(-.42,-.02,d.y));}
 vec3 lampOn(vec3 p,float r){vec3 q=p-uLamp;return vec3(1.,.50,.15)*uLampOn/(1.+dot(q,q)/(r*r));}
 `, FROND = `
 uniform highp sampler2D tCurl;attribute float iRow;
 #define V(i) texelFetch(tCurl,ivec2(int(i),int(iRow)),0)
 struct Frond{vec3 at,R,B;float L,m,seed,twist;};
-Frond frond(){vec4 a=V(${N}),b=V(${N + 1});float y=a.w;vec3 R=vec3(cos(y),0.,-sin(y));return Frond(a.xyz,R*b.y,vec3(sin(y),0.,cos(y)),b.x,b.y,b.z,b.w);}
+Frond frond(){vec4 a=V(${N}),b=V(${N + 1});float y=a.w;vec3 R=vec3(cos(y),0.,-sin(y));return Frond(a.xyz,R*sign(b.y),vec3(sin(y),0.,cos(y)),b.x,b.y,b.z,b.w);}
 vec4 spot(float v){float i=clamp(v,0.,1.)*${N - 1}.,k=min(floor(i),${N - 2}.);return mix(V(k),V(k+1.),i-k);}
 float thick(float s,float g){return mix(.0042+.0190*pow(max(1.-s,0.),.9),.0022+.0085*pow(max(1.-s,0.),1.1),g);}
 `
@@ -32,7 +32,7 @@ void main(){vec3 d=normalize(vD),q=d-uSun;float r=length(q),a=atan(q.x,-q.y);flo
 export const STEM = [`${AIR}${FROND}varying vec3 vP,vW,vF;varying vec4 vS;varying float vPix,vG;
 void main(){Frond f=frond();float v=position.x/${N - 1}.,s=1.-pow(max(1.-v,0.),${POWER});vec4 q=V(position.x);
  vec3 c=f.at+f.R*q.x+vec3(0.,q.y,0.),T=normalize(f.R*cos(q.z)+vec3(0.,sin(q.z),0.)),F=normalize(cameraPosition-c),W=cross(T,F);W/=max(length(W),.25);
- float r=thick(s,q.w)*f.L;if(position.x<.5)c-=T*90.;vP=c+W*r*position.y;vW=W;vF=F;vS=vec4(s*f.L,position.y,s,r);vG=q.w;vPix=r*uPx/max(1.,distance(cameraPosition,c));gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.);}`, `${AIR}uniform float uHaze;varying vec3 vP,vW,vF;varying vec4 vS;varying float vPix,vG;
+ float r=thick(s,q.w)*f.L;if(position.x<.5)c-=T*420.;vP=c+W*r*position.y;vW=W;vF=F;vS=vec4(s*f.L,position.y,s,r);vG=q.w;vPix=r*uPx/max(1.,distance(cameraPosition,c));gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.);}`, `${AIR}uniform float uHaze;varying vec3 vP,vW,vF;varying vec4 vS;varying float vPix,vG;
 void main(){float x=vS.y,ax=abs(x),inside=clamp((1.-ax)*vPix+.5,0.,1.);vec3 to=vP-cameraPosition;float far=length(to);vec3 d=to/far,A=air(d);
  // down: single hairs while there is room for them, else their mean
  float q=vS.x*7.+(ax-1.)*3.,id=floor(q),hr=h1(id+(x>0.?57.:3.)),spike=1.-abs(fract(q)-.5)*2.,hair=smoothstep(0.,.5,(.10+.34*hr)*(1.-.6*vG)-max(ax-1.,0.)-(1.-spike)*.16);
@@ -51,7 +51,7 @@ export const LEAF = [`${AIR}${FROND}attribute vec4 iP;varying vec3 vP;varying ve
 const float C=.20,E=.07;
 void main(){Frond f=frond();vec4 q=spot(iP.x);float s=1.-pow(max(1.-iP.x,0.),${POWER}),g=clamp(q.w*1.15-.10*iP.z,0.,1.),side=iP.y;
  vec3 T=normalize(f.R*cos(q.z)+vec3(0.,sin(q.z),0.)),Nn=vec3(0.,0.,0.)-f.R*sin(q.z)+vec3(0.,cos(q.z),0.);
- float r=thick(s,q.w)*f.L,len=f.L*.185*smoothstep(.27,.46,s)*pow(max(1.-s,0.),.72)*(1.+.12*(iP.z-.5));
+ float r=thick(s,q.w)*f.L,len=f.L*.185*mix(1.,abs(f.m),smoothstep(0.,.8,g))*smoothstep(.27,.46,s)*pow(max(1.-s,0.),.72)*(1.+.12*(iP.z-.5));
  float open=smoothstep(0.,1.,g),full=mix(.62,1.,open);len*=full;
  // along the side leaf: flat as far as its own border, then a spiral about its eye
  float t=1.-pow(1.-position.x,1.7),m=clamp(g*1.12,0.,1.)*.96+.02;vec2 p,w;
