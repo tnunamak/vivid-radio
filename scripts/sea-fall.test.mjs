@@ -19,10 +19,10 @@ function fall({beats = [], snares = [], reduced = false, power = .9, from = 1000
   try { let b = 0, s = 0, last = 0
     for (let t = 0; way(t) < 8.3; t += every) {
       while (beats[b] <= t) { H.set(t - beats[b], H.x + beats[b] - last, H.y + beats[b] - last, H.z + beats[b] - last); W.set(power, W.x, W.y, W.z); water.heart.count++; water.heart.power = power; last = beats[b++] }
-      const age = t - last; if (b) { const d = age - H.x; for (const k of "xyzw") H[k] += d }
+      const age = t - last; water.heart.pulse = b ? Math.exp(-age * 7) : 0; if (b) { const d = age - H.x; for (const k of "xyzw") H[k] += d }
       while (snares[s] <= t) { water.pulse.count++; water.pulse.spark = 1; s++ }
       inside.draw(way(t), from + t); water.pulse.spark *= Math.exp(-6.5 * every)
-      out.push({t, Z: way(t), cells: u(0).uBeats.value, burst: u(0).uBurst.value, wave: u(1).uRings.value.toArray(), snare: u(0).uSnare.value, pick: u(0).uPick.value, storm: u(2).uTurn.value, open: [0, 1, 2].map(k => u(k).uOpen.value), seen: [0, 1, 2].map(k => inside.scene.children[k].visible), near: [0, 1, 2].map(k => Math.exp(way(t) - LAYERS[k]) / STAND)})
+      out.push({t, Z: way(t), cells: u(0).uBeats.value, beat: u(0).uBeat.value, burst: u(0).uBurst.value, wave: u(1).uRings.value.toArray(), snare: u(0).uSnare.value, pick: u(0).uPick.value, storm: u(2).uTurn.value, open: [0, 1, 2].map(k => u(k).uOpen.value), seen: [0, 1, 2].map(k => inside.scene.children[k].visible), near: [0, 1, 2].map(k => Math.exp(way(t) - LAYERS[k]) / STAND)})
     }
   } finally { inside.dispose() }
   for (const x of out) for (const v of [x.cells, x.burst, ...x.wave, x.snare, x.pick, x.storm, ...x.open]) assert.ok(Number.isFinite(v), "a value that is no number")
@@ -75,5 +75,19 @@ test("a snare picks others each time", () => {
 })
 test("who wants less motion gets none of it, and a fall late in a long day is the same fall", () => {
   const calm = fall({beats: UNEVEN, snares: [2], reduced: true}); assert.ok(calm.every(r => r.burst === 0 && r.snare === 0 && r.wave[2] === 0 && r.wave[3] === 0 && r.storm < .2))
+  const quiet = fall({reduced:true}); assert.deepEqual(calm.map(r=>[r.cells,r.beat]),quiet.map(r=>[r.cells,r.beat]))
+  assert.ok(calm.every(r=>r.beat===0))
   const early = fall({beats: UNEVEN, from: 64}), late = fall({beats: UNEVEN, from: 599}); early.forEach((r, i) => assert.ok(Math.abs(r.cells - late[i].cells) < 1e-6 && Math.abs(r.storm - late[i].storm) < 1e-6))
+})
+
+test("after a context restoration the fallen world's two cached sheets are drawn again",t=>{
+  const domElement=new EventTarget(), seen=[]
+  const renderer={domElement,extensions:{has:()=>true},getRenderTarget:()=>null,setRenderTarget(){},clear(){},render(o){seen.push(o.material)}}
+  const inside=createInside({renderer,post:{scene:{width:64,height:120},fit(f){f(64,120)}},quality:{name:"phone",detail:.55},water:{uniforms:{}}},END)
+  t.after(()=>inside.dispose());inside.begin(5,1)
+  const sheets=inside.passes.slice(1,3);assert.ok(sheets.every(Boolean))
+  const draw=()=>{seen.length=0;inside.draw(5.2,1000);return sheets.map(s=>seen.filter(m=>m===s).length)}
+  assert.deepEqual(draw(),[1,1]);assert.deepEqual(draw(),[0,0])
+  domElement.dispatchEvent(new Event("webglcontextrestored"))
+  assert.deepEqual(draw(),[1,1]);assert.deepEqual(draw(),[0,0])
 })
