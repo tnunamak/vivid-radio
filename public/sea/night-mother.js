@@ -10,7 +10,7 @@ import {createHer} from "./night-her.js"
 export const about = {name: "mother", says: "a silent vault draws in, beats, and lifts off us: it was the bell of a jellyfish as large as a mountain, and behind her hundreds of her kind go up through the dark"}
 const sat = x => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0)), ease = (a, b, x) => { const k = sat((x - a) / (b - a)); return k * k * (3 - 2 * k) }, soft = (a, b, x) => { const k = sat((x - a) / (b - a)); return k * k * k * (k * (k * 6 - 15) + 10) }, mix = (a, b, k) => a + (b - a) * k
 const PHONE = 412 / 892, KIN = 280, MOTES = 70, NEAR_FOV = 88, FAR_FOV = 50, ELEVATION = 16 * Math.PI / 180
-const METRE = 22, LIFT = .46, GATE = [0, -18.4, 24.5] // one of her own measures in metres (all in here is in hers, only the eye and the gate are in metres); how high the rim is raised
+const METRE = 22, LIFT = .58, GATE = [0, -18.4, 24.5] // one of her own measures in metres (all in here is in hers, only the eye and the gate are in metres); how high the rim is raised
 
 export function* create({THREE, renderer, quality, random, width, height, kept}) {
   const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), scene = new THREE.Scene(), all = new THREE.Group(), eye = new THREE.PerspectiveCamera(NEAR_FOV, width / Math.max(1, height), .01 * METRE, 400 * METRE), owned = []
@@ -65,14 +65,14 @@ export function* create({THREE, renderer, quality, random, width, height, kept})
   const site = {gate: GATE, box: ASLEEP.slice(), stay: false,
     see(e, own, open, she) {
       if (!mine) return; const far = ease(26, 62, e.position.z - GATE[2]), asleep = (1 - own) * (1 - mine.alive), lens = e.projectionMatrix.elements
-      u.uEye.value.copy(e.position).divideScalar(METRE); u.uOpen.value = open; u.uSleep.value = asleep; u.uLift.value = LIFT * asleep * mix(1, .72, far); u.uLamp.value = .62 + .55 * u.uHeartGlow.value
+      u.uEye.value.copy(e.position).divideScalar(METRE); u.uOpen.value = open; u.uSleep.value = asleep; u.uLift.value = LIFT * asleep * mix(1, .85, far); u.uLamp.value = (.62 + .55 * u.uHeartGlow.value) * mix(.62, 1.1, far)
       u.uPixel.value = 2 / lens[5] / Math.max(1, height); q.set(0, 0, 0).project(e); u.uAt.value.set(q.x * .5 + .5, q.y * .5 + .5); u.uPour.value = Math.max(mine.pour, asleep * far); lead(own)
       const at = u.uHerAt.value; if (she) at.set(mix(she.x, her.at.x, own), mix(she.y, her.at.y, own), mix(she.z, her.at.z, own), mix(1.15, her.radius, own)); else at.set(her.at.x, her.at.y, her.at.z, her.radius * her.here); u.uHerLight.value.w = 1 / (Math.max(at.w, .1) * mix(6, her.reach, own)) ** 2
       air.visible = open > 0; kin.visible = open > 0 && mine.alive > .04; specks.visible = open > 0; front.visible = own < 1 || mine.alive > .04; arms.visible = u.uPour.value > .002 }}
   return {scene, eye, place: site,
     step({dt, age, music: m, her: h}) {
       if (since < 0 && m.release > .05 && wasRelease <= .05) { since = 0; home = 0; strokeAge = 9; strokeWait = 0 } wasRelease = m.release
-      if (since >= 0) { since += dt; if (since > 4 && !site.stay) { const back = 1 - ease(.02, .8, m.after); home += Math.max(0, Math.min(back - home, dt / 4.5)); if (home > .995 && m.after < .01) since = -1 } }
+      if (since >= 0) { since += dt; if (since > 4 && !site.stay) { const back = 1 - ease(.02, .8, m.after); home += Math.max(0, Math.min(back - home, dt / 6)); if (home > .995 && m.after < .01) since = -1 } }
       const out = since < 0 ? 0 : 1 - soft(0, 1, home), way = since < 0 ? 0 : sat((since + .1) / 2.9) * out, fall = soft(0, 1, way), alive = since < 0 ? 0 : ease(.05, 1.5, since) * (1 - ease(.15, .85, home)), pour = since < 0 ? 0 : soft(.15, 2.9, since) * (1 - soft(0, .9, home))
 
       // her beat: the stroke is quick, the glide long
@@ -100,7 +100,7 @@ export function* create({THREE, renderer, quality, random, width, height, kept})
       const k = fall, sway = alive * .22 * Math.sin(age * .11), n = 1 - k; C0.y = profile.rim + .09 + .20 * drawn; C0.z = .28 * Math.min(1, profile.rimRadius); const from = Math.hypot(C0.y, C0.z), to = C2.length(), D = from * (to / from) ** soft(0, .82, way), under = mix(mix(Math.atan2(-C0.y, C0.z), 1.50, soft(0, .22, way)), ELEVATION, soft(.24, 1, way)); p.set(0, -D * Math.sin(under), D * Math.cos(under))
       const late = since > 0 ? ease(2, 14, since) * out : 0; p.z -= .22 * late; p.x += sway * k; p.y -= .10 * stroke * k + .05 * late; p.x += .03 * Math.sin(age * .09) * n; eye.position.copy(p)
       eye.fov = mix(NEAR_FOV, FAR_FOV, ease(.25, 1, way)); eye.aspect = width / Math.max(1, height); eye.updateProjectionMatrix(); q.set(0, mix(profile.crown, 0, k), 0); aim(eye, q, mix(.30 + .14 * soft(0, 1, drawn), .46, k)); eye.rotation.y = Math.atan2(p.x, p.z + 1e-3) * k * .9; eye.rotation.z = .10 * Math.sin(age * .05) * n - .06 * k * Math.sin(age * .13 + 1)
-      eye.position.multiplyScalar(METRE); eye.updateMatrixWorld(); she.set(0, mix(-7.3, -26, k), mix(-7.2, 62, k)); her.step(h, eye, dt); mine = {alive, pour}; for (let i = 0; i < 6; i++) site.box[i] = mix(ASLEEP[i], AWAKE[i], alive); site.see(eye, 1, 1)
+      eye.position.multiplyScalar(METRE); eye.updateMatrixWorld(); she.set(mix(1.5, 3, k), mix(-3, -42, k), mix(-12, 45, k)).multiplyScalar(1 - .3 * drawn * (1 - k)) /* asleep close to the wall of the vault, which draws in; awake among the arms */; her.step(h, eye, dt); mine = {alive, pour}; for (let i = 0; i < 6; i++) site.box[i] = mix(ASLEEP[i], AWAKE[i], alive); site.see(eye, 1, 1)
     },
     resize(w, h) { width = w; height = h; eye.aspect = w / Math.max(1, h); eye.updateProjectionMatrix(); lay() },
     dispose() { for (const o of new Set(owned)) o.dispose(); profile.dispose(); quad.dispose() }}
