@@ -26,7 +26,7 @@ export function create({THREE, random, width, height}) {
       low += ((m.low ?? 0) - low) * Math.min(1, dt * 2.5); level += ((m.level ?? 0) - level) * Math.min(1, dt * .9)
       const kick = m.hitKick > .5 && wasKick <= .5; wasKick = m.hitKick; wave += dt * 7; if (wave > 34 && since > 2 && (kick || wave > 40)) wave = -3
       const stop = since < 0 ? 1 - .8 * gather : ease(.8, 1, home), pace = .34 * stop; walk += dt * pace * Math.exp(-walk / 9); const z = 6.5 - walk
-      u.uTime.value = age; u.uOpen.value = since < 0 ? 0 : ease(-.1, 2.8, since) * stay; u.uFall.value += dt * mix(.34 + .25 * level, .26 + .18 * level, k) * (1 - .55 * gather)
+      u.uTime.value = age; u.uOpen.value = since < 0 ? 0 : ease(-.1, 2.8, since) * stay; u.uFall.value += dt * mix(.34 + .25 * level, .36 + .24 * level, k) * (1 - .55 * gather)
       u.uBell.value = mix(1.15 + .12 * low + .25 * gather, 9, k); u.uBellTall.value = mix(2.05 + .15 * low + .3 * gather, 34, k); u.uFocus.value = 1 - .7 * k; u.uSway.value = .5 + level
       u.uMoon.value = mix(.42 + .14 * low, .38, k) * (1 + 1.1 * k * (1 - k) * 4 * .5); u.uGoldK.value = mix(.30 + .2 * gather, .5, k); u.uLampSize.value = mix(7, 16, k); u.uWave.value = wave; u.uWaveGlow.value = k * .16 * ease(-3, 1, wave) * (1 - ease(28, 34, wave))
       bell.visible = u.uOpen.value < .13
