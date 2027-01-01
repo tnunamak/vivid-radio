@@ -57,6 +57,17 @@ test("a world that cannot be had is never opened", async () => {
   const log = await visit({seed: 8, force: RELEASE - 37.5, until: 40, load: async () => { throw Error("no such file") }}); assert.deepEqual(log.states, ["away"]); assert.equal(log.after.match, undefined)
 })
 
+// Made in pieces (night-stage-guest.js). The first time it does not come to an end, as on a phone that is far too slow.
+const endless = (log, moment = {}) => { const whole = world(log); return {*create(ctx) { let done = false; log.begun = (log.begun ?? 0) + 1; try { if (log.begun === 1) for (;;) yield; const made = whole.create(ctx); yield; done = true; return made } finally { if (!done) { log.stopped = (log.stopped ?? 0) + 1; moment.at = 86 } } }} }
+test("a world that is not made in time is let go with all it had begun, and comes with the next great moment", async () => {
+  let seed = 0, log; do seed++; while (!(await visit({seed, until: 2})).made)
+  const own = {}, arc = {at: RELEASE, gives: true}, late = {steps: 0, made: 0, drawn: 0, gone: 0, ages: [], let: new Set()}, module = endless(Object.assign(own, late), arc); log = await visit({seed, arc, load: async () => module})
+  assert.equal(own.stopped, 1); assert.equal(own.begun, 2); assert.equal(own.made, 1); assert.equal(own.gone, 1); assert.deepEqual(log.states, ["away", "approach", "inside", "home", "away"]); assert.ok(log.seen.approach > RELEASE - 30 && log.seen.inside < 86, `there from ${log.seen.approach} s, inside at ${log.seen.inside} s`)
+})
+test("a sea that ends while a world is being made leaves nothing of it", async () => {
+  const own = {steps: 0, made: 0, drawn: 0, gone: 0, ages: [], let: new Set()}, log = await visit({seed: 8, force: RELEASE - 37.5, until: 15, load: async () => endless(own)}); assert.deepEqual(log.states, ["away"]); assert.equal(own.begun, 1); assert.equal(own.stopped, 1); assert.equal(own.made, 0)
+})
+
 test("with somebody who says whose the great moment is: given to this world, she is inside before it", async () => {
   const log = await visit({seed: 8, force: RELEASE - 37.5, arc: {at: RELEASE, gives: true}}); assert.deepEqual(log.states, ["away", "approach", "inside", "home", "away"]); assert.equal(log.asked.length, 1); const [{name, fit, in: left}] = log.asked
   assert.equal(name, "trial"); assert.ok(fit > .5 && fit <= 1, `fit ${fit}`); assert.ok(left <= 25 && left > 24.5, `asked ${left} s before`); assert.ok(RELEASE - log.seen.inside > 5)
