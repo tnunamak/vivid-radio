@@ -55,7 +55,7 @@ function* head(who, fill) {
     to(C.rose, .85 * spot(-.20, .33, .13, .10)); to(C.rose, .6 * smooth(-.27, -.42, a)); to(C.rose, .5 * spot(-.10, .655, .09, .035)); to(C.shade, .55 * smooth(.10, .0, b) * smooth(-.05, -.25, a))
     return [...c, 1] }
   const neck = [[-.05, .03], [-.17, .02], [-.25, -.03], [-.275, -.13], [-.29, -.27], [-.25, -.42], [-.12, -.56], [-.2, -.9], [-1.1, -.9], [-.95, -.3], [-.62, .2], [-.3, .3]]
-  yield* fill(line(neck, 8, true).map(put), (x, y) => { const [a, b] = back(x, y), k = smooth(.02, -.16, b), c = [0, 1, 2].map(i => mix(mix(C.dark[i], C.shade[i], .62), C.rose[i], .62 * k * smooth(-.62, -.3, a))); return [...c, smooth(-.60, -.12, b) * smooth(-1.15, -.6, a) * .95, 1] })
+  yield* fill(line(neck, 8, true).map(put), (x, y) => { const [a, b] = back(x, y), k = smooth(.02, -.16, b), c = [0, 1, 2].map(i => mix(mix(C.dark[i], C.shade[i], .62), C.rose[i], .62 * k * smooth(-.62, -.3, a))); return [...c, smooth(-.60, -.12, b) * smooth(-1.15, -.6, a) * .95, 1] }, 4)
   const face = edge.concat(line([[-.095, .004], [-.2, .035], [-.32, .10], [-.415, .21], [-.46, .36], [-.48, .6], [-.42, .9], [-.20, 1.06]], 8)); yield* fill(face.map(put), skin, 9)
   // what is drawn in it: brow, the closed lid with its lashes, nostril, lips
   const ink = (c, k = 1) => () => [...c, k]
