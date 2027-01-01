@@ -14,14 +14,14 @@ vec3 wall(){
   vec3 cloth=mix(vec3(.022,.050,.040),vec3(.052,.094,.062),silk)*weave*worn; vec3 col=cloth*(.13+3.0*pool*pulse)*mix(vec3(.70,.95,1.02),vec3(1.55,1.,.52),clamp(pool*1.25,0.,1.));
   // a rail, and dark wood under it
   float rail=w.y+.66; vec3 wood=vec3(.030,.017,.010)*(.5+.7*noise(vec2(w.x*50.,w.y*4.)))*(.5+2.5*pool); vec2 pane=vec2(mod(w.x+.14,.28)-.14,w.y+1.0); float field=box(pane,vec2(.105,.25)); wood*=1.+.9*exp(-abs(field)/.006)*sign(-pane.y+.01);
-  { float z=cam+(1.-cam)*(F.y+.845)/max(F.y-w.y,.01); vec2 g=vec2(at(min(z,1.)).x,z); wood=mix(wood,vec3(.040,.021,.011)*(.25+1.5*pool)*(.6+.6*noise(vec2(g.x*60.,g.y*9.)))*(.45+.55*smoothstep(.0,.06,abs(fract(g.x*7.)-.5)))*(.5+.5*smoothstep(.0,.03,1.-z)),smoothstep(aa,-aa,w.y+.845)); } col=mix(wood,col,smoothstep(-aa,aa,rail)); col+=vec3(.22,.12,.05)*pool*exp(-abs(rail-.012)/.006)*1.3; col*=1.-.55*smoothstep(.03,.0,-rail)*step(rail,0.);
+  { float z=cam+(1.-cam)*(F.y+.845)/max(F.y-w.y,.01); vec2 g=vec2(at(min(z,1.)).x,z); wood=mix(wood,vec3(.040,.021,.011)*(.25+1.5*pool)*(.6+.6*noise(vec2(g.x*60.,g.y*9.)))*(.45+.55*smoothstep(.0,.06,abs(fract(g.x*7.)-.5)))*(.5+.5*smoothstep(.0,.03,1.-z))+(vec3(.085,.048,.022)*exp(-g.x*g.x*16.)+vec3(.012,.022,.050)*exp(-g.x*g.x*60.))*smoothstep(.25,.95,z)*(.35+.9*noise(vec2(g.x*60.,g.y*14.)))*pulse,smoothstep(aa,-aa,w.y+.845)); } col=mix(wood,col,smoothstep(-aa,aa,rail)); col+=vec3(.22,.12,.05)*pool*exp(-abs(rail-.012)/.006)*1.3; col*=1.-.55*smoothstep(.03,.0,-rail)*step(rail,0.);
   // the lamp: a half tube of brass on a bent arm, and the light under it
   vec2 l=at(.965)-vec2(0.,.732); float la=wide(.965), tube=max(box(l,vec2(.125,.010))-.008,-(l.y+.012)), arm=abs(length(l-vec2(0.,-.016))-.034)-.0035; arm=max(arm,-l.y);
   col=mix(col,vec3(.30,.17,.05)*(.3+1.1*smoothstep(-.01,.018,l.y)),cut(min(tube,arm),la+.0008)); col+=vec3(3.6,2.0,.82)*pulse*cut(box(l+vec2(0.,.013),vec2(.112,.0012))-.002,la+.0015);
   col+=vec3(1.,.55,.2)*pulse*.34*exp(-abs(l.y+.014)*34.)*smoothstep(.20,.06,abs(l.x));
   // dust that drifts through the light
   for(int i=0;i<2;i++){ float z=.86-.2*float(i); vec2 g=(at(z)+vec2(.006*sin(uT*.4),-uT*.006*(1.+float(i))))*13.; vec2 id=floor(g); float s=h2(id+float(i)*17.); vec2 o=fract(g)-.5-.35*vec2(sin(uT*.31+s*40.),cos(uT*.23+s*70.)); col+=AMBER*step(.74,s)*exp(-dot(o,o)*900.)*pool*.9*here(z)*(.4+.6*sin(uT*.7+s*50.)); }
-  if(lev>uHere+.5){ float z=.93; vec2 q=at(z)-vec2(.285,-.775); col=mix(col,col*.35,cut(length(q*vec2(1.,3.5))-.07,.03)); walker(col,q,.265,-1.,uTurn,wide(z)); }
+  if(lev>uHere+.5){ float z=.93; vec2 q=at(z)-vec2(.305,-.775); col=mix(col,col*.35,cut(length(q*vec2(1.,3.5))-.07,.03)); walker(col,q,.265,-1.,uTurn,wide(z)); }
   return col;
 }
 // An empty theatre. The picture is what is being played; only the footlights burn
