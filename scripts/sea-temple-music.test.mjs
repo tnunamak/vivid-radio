@@ -15,7 +15,8 @@ const bench = ({cues = [], reduced = false, hit = () => ({}), pitch = 0} = {}) =
 }
 test("it gathers before a great moment, waits for it, and is whole with it", () => {
   for (const at of [21.3, 23.77]) { const b = bench({cues: [{t: at, size: 1}]}); b.temple.call(); b.until(() => b.temple.on); assert.ok(at - b.t <= GATHER && at - b.t > 1.5, "it starts for the moment, not for a phrase: " + (at - b.t))
-    b.to(at - 1 / 60); assert.ok(b.temple.k > .35 && b.temple.k <= HOLD, "gathered, held ready: " + b.temple.k); b.to(at + .3); assert.ok(b.temple.k > .9, "thrown home: " + b.temple.k); b.end() }
+    b.to(at - 1 / 60); assert.ok(b.temple.k > HOLD * .8 && b.temple.k <= HOLD, "gathered, held ready: " + b.temple.k); b.to(at + .3); assert.ok(b.temple.k > .9, "thrown home: " + b.temple.k); assert.ok(HOLD < .35, "only round the jellyfish, so that the moment has a world to change"); b.end() }
+  const rich = bench({cues: [{t: 21.3, size: 1}]}), stand = x => { rich.water.places = (a, b, c, reach, out) => { out.push({x, y: 0, z: -20, radius: 9}); return 1 } }; stand(12); rich.temple.call(); rich.until(() => rich.temple.on); assert.ok(rich.temple.normal.x > 0); stand(-12); rich.to(21.25); assert.ok(rich.temple.normal.x > 0, "it does not change while it waits"); rich.to(21.35); assert.ok(rich.temple.normal.x < 0, "built of the half that is rich by then"); rich.end()
   const far = bench({cues: [{t: 90, size: 1}]}); far.temple.call(); far.until(() => far.temple.on); assert.ok(far.t < 10, "one that is far off is not waited for"); far.end()
 })
 test("a great moment while it stands builds the hall anew out of the other half, once", () => {

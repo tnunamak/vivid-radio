@@ -13,7 +13,7 @@
 // sixth or a quarter of it, repeated: a toy.
 // Nobody moves the camera. The mirror follows the look, softly near the middle and quicker the further off it is, and never leaves the middle third.
 import {sizePicture} from "./gpu-upload.js"
-export const BEATS = 4, FAR = 260, STANDS = 3, OPENS = .35, REST = 5, MOST = 1.2, LEAST = .6, NEAR = 60, PHRASE = 13, LONGEST = 30, GATHER = 4, HOLD = .5, AWAIT = 30, TURN = 1.2, SWING = .034 // beats that push the front, metres it goes, phrases it stays, seconds in which it opens for whoever steers, songs from one to the next, how much must stand near early in a song and at its end, and within how many metres, seconds after which a phrase is over without the song saying so, and after which it goes whatever the music does; seconds before a great moment at which it gathers, how far the front comes before it, seconds a phrase gives way to a great moment ahead, seconds in which the hall is built anew, and how far the halves swing at most (as a slope: the picture is about .5 wide)
+export const BEATS = 4, FAR = 260, STANDS = 3, OPENS = .35, REST = 5, MOST = 1.2, LEAST = .6, NEAR = 60, PHRASE = 13, LONGEST = 30, GATHER = 4, HOLD = .3, AWAIT = 30, TURN = 1.2, SWING = .044 // beats that push the front, metres it goes, phrases it stays, seconds in which it opens for whoever steers, songs from one to the next, how much must stand near early in a song and at its end, and within how many metres, seconds after which a phrase is over without the song saying so, and after which it goes whatever the music does; seconds before a great moment at which it gathers, how far the front comes before it, seconds a phrase gives way to a great moment ahead, seconds in which the hall is built anew, and how far the halves swing at most (as a slope: the picture is about .5 wide)
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x))
 
 /** The part of a picture of w by h dots in which the kept half lies, [x, y, w, h]. n: as the eye sees it; reach: how far beyond the mirror a dot may still look, as a slope. */
@@ -38,7 +38,7 @@ void main(){
   vec3 r=vec3((v*2.-1.)*uView,-1.); vec4 p=sight(r,uN,uSwing); float light=1.,rim=0.;
   if(uFront.w>0.){
     vec4 o=sight(r,uWas,uWas==vec3(0.)?0.:uSwing); float edge=within(r*p.z),e=within(r*o.z); if(e<0.&&(edge<=0.||o.z<=p.z)){p=o; edge=e;}
-    rim=exp(-abs(edge)/(.25+uFront.w*.035)); light+=2.2*rim; // it is light that finds the lines
+    rim=exp(-abs(edge)/(.8+uFront.w*.035))*clamp(uFront.w*.05,.12,1.); light+=2.2*rim; // it is light that finds the lines
   }
   if(uRings.y+uRings.w>0.){float far=away(r*p.z); vec2 k=(vec2(far)-uRings.xz)/(.8+.1*uRings.xz); k=exp(-k*k)*uRings.yw; light+=k.x+k.y;}
   float m=clamp(p.z,uClip.x*1.01,uClip.y*.999); gl_FragDepth=p.w<0.?(uClip.y-uClip.x*uClip.y/m)/(uClip.y-uClip.x):p.w;
@@ -113,8 +113,8 @@ void main(){
       } else if (!may && !quick) { temple.state = "goes"; quick = true } // the way is free at once
       else if (temple.state === "stands" && (turned && ++temple.stands >= STANDS && !(turnings < 1 && (cue(t)?.t ?? Infinity) - t < 10) && turning === 1 || t - stood > LONGEST)) go("goes")
       // No beat can be foretold, so none is: each one pushes, and between them the front creeps on, so that it never stands.
-      if (aim !== null && t >= aim) { aim = null; left = 0 } temple.aim = aim
-      const pushed = aim !== null ? Math.min(HOLD, .28 + (HOLD - .28) * (1 - left / BEATS) + (left ? Math.min(.04, (t - last) * .03) : 0)) : Math.min(1, .28 + .72 * (1 - left / BEATS) + (left ? Math.min(.14, (t - last) * .09) : 0)), to = temple.state === "goes" ? 1 - pushed : temple.state === "comes" ? pushed : 1
+      if (aim !== null && t >= aim) { aim = null; left = 0; around(); if (halves[side > 0 ? 1 : 0] > halves[side > 0 ? 0 : 1] * 1.25) side = -side } /* what came near meanwhile: the hall is built of the richer half */ temple.aim = aim
+      const pushed = aim !== null ? Math.min(HOLD, .14 + (HOLD - .14) * (1 - left / BEATS) + (left ? Math.min(.04, (t - last) * .03) : 0)) : Math.min(1, .28 + .72 * (1 - left / BEATS) + (left ? Math.min(.14, (t - last) * .09) : 0)), to = temple.state === "goes" ? 1 - pushed : temple.state === "comes" ? pushed : 1
       if (quick) temple.k = turning < 1 ? temple.k : Math.max(0, temple.k - dt / OPENS); else { const by = (to - temple.k) * (1 - Math.exp(-dt / (left ? .22 : .13))); temple.k += Math.abs(to - temple.k) < .01 ? to - temple.k : by }
       if (temple.state === "comes" && temple.k === 1) { temple.state = "stands"; stood = t; water.almanac?.note("temple") }
       if (temple.state === "goes" && temple.k === 0) { temple.state = "away"; temple.on = false; temple.k = 0; return }
@@ -122,11 +122,11 @@ void main(){
       // A great moment builds the hall anew, out of the other half of the world.
       if (temple.state === "stands" && turnings < 1 && before >= 0 && t - stood > 2 && water.cues?.some(c => c.size > .4 && c.t > before && c.t <= t)) { turnings++; turning = 0; side = -side; temple.stands = Math.min(temple.stands, STANDS - 2); stood = t }
       before = t; if (turning < 1) turning = Math.min(1, turning + dt / (quick ? .12 : TURN)); temple.turn = turning
-      reach = 2 * Math.pow(FAR / 2, Math.min(temple.k, 1 - (1 - turning) ** 2))
+      reach = 2 * Math.pow(FAR / 2, Math.min(temple.k, 1 - (1 - turning) ** 3))
       // The drums. Each waits for its hit, held ready.
       const kick = music.hitKick ?? 0, snare = music.hitSnare ?? 0; rest += dt; calm += dt
       if (kick > .3 && rest > .42 && temple.k > .9) { rest = 0; push = .45 + .55 * Math.min(1, kick) }
-      if (snare > .35 && calm > .48 && temple.k > .9) { calm = 0; rings.z = rings.x; rings.w = rings.y; rings.x = 2; rings.y = .4 + .4 * Math.min(1, snare) }
+      if (snare > .35 && calm > .48 && temple.k > .9) { calm = 0; rings.z = rings.x; rings.w = rings.y; rings.x = 2; rings.y = .5 + .5 * Math.min(1, snare) }
       for (const [r, l] of [["x", "y"], ["z", "w"]]) if (rings[l] > 0) { rings[r] += dt * (16 + 1.6 * rings[r]); rings[l] *= Math.exp(-dt / .42); if (rings[l] < .02) rings[l] = 0 }
       push *= Math.exp(-dt / .2); open += (push - open) * (1 - Math.exp(-dt / .035)); breath += (Math.min(1, music.level ?? 0) - breath) * (1 - Math.exp(-dt / 1.1))
       temple.swing = ctx.reduced ? 0 : SWING * Math.min(1, open * .95 + breath * .22) * clamp(temple.k * 4 - 3) // only when it is whole
