@@ -58,17 +58,17 @@ export function carve(random) {
     shape[o * 4] = 127.5 - 127.5 * gx / l; shape[o * 4 + 1] = 127.5 - 127.5 * gz / l; shape[o * 4 + 2] = clamp(127.5 + (form[o] - wide[o]) * 110, 0, 255); shape[o * 4 + 3] = clamp(Math.log(1 + wet[o]) * 42, 0, 255) }
   // Fire runs where the water ran. Each way goes down the steepest line; two that meet go on as one, and some part again.
   const near = new Float32Array(LX * LZ).fill(WIDE), when = new Float32Array(LX * LZ), rank = new Float32Array(LX * LZ), steam = [], cell = SPAN.x * 2 / LX, todo = [], R = Math.ceil(WIDE / cell)
-  for (const [a, k, s] of [[.10, 1, 0], [-.42, .9, 12], [.62, .85, 20], [-.95, .7, 34], [1.12, .8, 28], [-1.42, .6, 50], [1.58, .5, 60], [.33, .5, 46]]) { const t = a + (random() - .5) * .16; todo.push({x: Math.sin(t) * (RIM - 5), z: Math.cos(t) * (RIM - 5), dx: Math.sin(t), dz: Math.cos(t), s, k, part: 2}) }
+  for (const [a, k, s] of [[.10, 1, 0], [-.42, .9, 12], [.62, .85, 20], [-.95, .7, 34], [1.12, .8, 28], [-1.42, .6, 50], [1.58, .5, 60], [.33, .5, 46], [-.16, .55, 30], [-.70, .5, 55], [.86, .5, 64]]) { const t = a + (random() - .5) * .16; todo.push({x: Math.sin(t) * (RIM - 5), z: Math.cos(t) * (RIM - 5), dx: Math.sin(t), dz: Math.cos(t), s, k, part: 2}) }
   while (todo.length && steam.length < 400) { const w = todo.shift(); let {x, z, dx, dz, s, k} = w, fork = 70 + random() * 90
     for (let n = 0; n < 190 && s < REACH * .97; n++) {
-      const e = 4, gx = height(x + e, z) - height(x - e, z), gz = height(x, z + e) - height(x, z - e), l = Math.hypot(gx, gz) + 1e-5, keep = n < 7 ? .85 : .5
+      const e = 4, gx = height(x + e, z) - height(x - e, z), gz = height(x, z + e) - height(x, z - e), l = Math.hypot(gx, gz) + 1e-5, keep = n < 9 ? .88 : .6
       dx = dx * keep - gx / l * (1 - keep); dz = dz * keep - gz / l * (1 - keep); const m = Math.hypot(dx, dz) + 1e-5; dx /= m; dz /= m; x += dx * 3.2; z += dz * 3.2; s += 3.2 * Math.hypot(1, l / (2 * e)); k *= .9985
       const y = height(x, z); if (y < 7 || z > SPAN.z1 - 20 || Math.abs(x) > SPAN.x - 20) break
       const ci = (x + SPAN.x) / cell - .5, cj = (z - SPAN.z0) / cell - .5, i0 = Math.round(ci), j0 = Math.round(cj), own = when[clamp(j0, 0, LZ - 1) * LX + clamp(i0, 0, LX - 1)], met = n > 12 && near[clamp(j0, 0, LZ - 1) * LX + clamp(i0, 0, LX - 1)] < 2.2 && Math.abs(own - s) > 9
       for (let j = Math.max(0, j0 - R); j <= Math.min(LZ - 1, j0 + R); j++) for (let i = Math.max(0, i0 - R); i <= Math.min(LX - 1, i0 + R); i++) { const d = Math.hypot(i - ci, j - cj) * cell, o = j * LX + i; if (d < near[o]) { near[o] = d; when[o] = s; rank[o] = k } }
       if (n % 9 === 4 && y > HIGH * .30) steam.push([x, y, z, s])
       if (met) break
-      if (n * 3.2 > fork && w.part > 0 && todo.length < 14) { const turn = random() < .5 ? 1 : -1; todo.push({x: x - dz * turn * 9, z: z + dx * turn * 9, dx: dx * .6 - dz * turn * .8, dz: dz * .6 + dx * turn * .8, s: s + 8, k: k * .72, part: w.part - 1}); fork += 90 + random() * 120; w.part-- } } }
+      if (n * 3.2 > fork && w.part > 0 && todo.length < 18) { const turn = random() < .5 ? 1 : -1; todo.push({x: x - dz * turn * 4, z: z + dx * turn * 4, dx: dx * .88 - dz * turn * .47, dz: dz * .88 + dx * turn * .47, s: s + 8, k: k * .72, part: w.part - 1}); fork += 90 + random() * 120; w.part-- } } }
   const lava = new Uint8Array(LX * LZ * 4); for (let o = 0; o < near.length; o++) { lava[o * 4] = near[o] / WIDE * 255; lava[o * 4 + 1] = clamp(when[o] / REACH, 0, 1) * 255; lava[o * 4 + 2] = rank[o] * 255; lava[o * 4 + 3] = 255 }
   return {shape, GX, GZ, lava, LX, LZ, height, steam}
 }

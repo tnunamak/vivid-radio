@@ -31,8 +31,8 @@ export function create({THREE, renderer, quality, random, seed, width, height}) 
   const flat = new THREE.PlaneGeometry(1, 1), snowy = land.steam.filter((_, i) => i % Math.max(1, Math.floor(land.steam.length / 34)) === 0), plume = Math.round(26 + 14 * much), puffs = plume + snowy.length
   put(many(flat, puffs, [["iAt", 4, i => i < plume ? [VENT[0] + (rnd() - .5) * 14, HIGH - 8, VENT[2], 0] : [snowy[i - plume][0] + VENT[0], snowy[i - plume][1], snowy[i - plume][2] + VENT[2], snowy[i - plume][3]]], ["iAs", 4, i => i < plume ? [15, (i + rnd() * .5) / plume, rnd(), 0] : [6 + 4 * rnd(), rnd(), rnd(), 1]]]), PUFF, 2, over)
   put(new THREE.PlaneGeometry(1, 1), HALO, 3, over)
-  const gauss = () => (rnd() + rnd() + rnd() - 1.5) * 1.5, drops = Math.round(3300 * much)
-  put(many(new THREE.PlaneGeometry(1, 1, 1, 3), drops, [["iAs", 4, () => [rnd(), 6.2 + 3.2 * rnd(), rnd(), rnd()]], ["iBe", 4, i => [gauss(), gauss(), rnd(), i % 20 < 9 ? 0 : 1 + i % 6]]]), DROP, 4, over)
+  const gauss = () => (rnd() + rnd() + rnd() - 1.5) * 1.5, drops = Math.round(4200 * much)
+  put(many(new THREE.PlaneGeometry(1, 1, 1, 3), drops, [["iAs", 4, () => [rnd(), 6.2 + 3.2 * rnd(), rnd(), rnd()]], ["iBe", 4, i => [gauss(), gauss(), rnd(), i % 5 < 2 ? 0 : 1 + i % 6]]]), DROP, 4, over)
   const nAsh = Math.round(90 * much), ashes = new THREE.BufferGeometry(); ashes.setAttribute("position", new THREE.BufferAttribute(new Float32Array(nAsh * 3), 3)); ashes.setAttribute("iAs", new THREE.BufferAttribute(Float32Array.from({length: nAsh * 4}, rnd), 4))
   const ash = new THREE.Points(keep(ashes), keep(new THREE.ShaderMaterial({uniforms: value, vertexShader: ASH[0], fragmentShader: ASH[1], ...over}))); ash.frustumCulled = false; ash.renderOrder = 8; scene.add(ash)
   const wing = new THREE.BufferGeometry(); wing.setAttribute("position", new THREE.Float32BufferAttribute([0, 0, -.5, 0, 0, .55, -.5, 0, -.42, -.5, 0, .22, -1, 0, .1, .5, 0, -.42, .5, 0, .22, 1, 0, .1], 3)); wing.setIndex([0, 1, 2, 2, 1, 3, 2, 3, 4, 0, 5, 1, 5, 6, 1, 5, 7, 6])
@@ -54,8 +54,8 @@ export function create({THREE, renderer, quality, random, seed, width, height}) 
       jet = woke ? after * (.80 + .20 * low) + (1 - after) * .10 * smooth(3, 8, since) : 0 // how hard the mountain pushes just now
       tick += dt; while (tick >= .35) { tick -= .35; for (let i = 31; i > 0; i--) past[i] = past[i - 1] } past[0] = jet
       fire = to(fire, woke ? after * (.90 + .10 * beat) : 0, after > fire ? 1.5 : 2.4); rest = to(rest, woke ? 1 - after : 0, 2.2)
-      if (woke) { flow = Math.min(1, flow + dt * (.088 - .05 * flow) * smooth(.5, 2.5, since) * (.25 + .75 * after)); spread = to(spread, smooth(1.2, 13, since), .8); wake = Math.max(0, since - 5) }
-      steam = to(steam, (.16 + .84 * low) * (1 - gather) * (1 - .6 * fire), .8); dusk = to(dusk, 1 - .62 * gather - .42 * fire, 1.1); ride = Math.min(1, ride + dt * (woke ? .070 * smooth(.3, 4, since) : 0))
+      if (woke) { flow = Math.min(1, flow + dt * (.088 - .05 * flow) * smooth(.5, 2.5, since) * (.25 + .75 * after)); spread = to(spread, smooth(.6, 12.5, since), .8); wake = Math.max(0, since - 5) }
+      steam = to(steam, (.16 + .84 * low) * (1 - gather) * (1 - .6 * fire), .8); dusk = to(dusk, 1 - .62 * gather - .30 * fire, 1.1); ride = Math.min(1, ride + dt * (woke ? .070 * smooth(.3, 4, since) : 0))
       value.uT.value = t; value.uDusk.value = dusk; value.uGather.value = gather; value.uFire.value = fire; value.uSteam.value = steam; value.uRest.value = rest; value.uSpread.value = spread; value.uFlow.value = flow; value.uBeat.value = 1 + .5 * beat; value.uWake.value = wake; value.uBlack.value = woke ? 0 : gather; value.uJet.value = to(value.uJet.value, jet, 1.8); value.uAsh.value = smooth(2.5, 7, since) * (.4 + .6 * fire); value.uFlight.value = Math.max(0, since - 3); value.uSwell.value.x = low; value.uLamp.value = .95 + .05 * Math.sin(t * 2.1)
       birds.visible = since > 3; ash.visible = since > 2; pose() },
     draw() { const was = renderer.getRenderTarget(), clear = renderer.autoClear, b = birds.visible, a = ash.visible; eye.updateMatrixWorld(); glass.matrix.multiplyMatrices(over_, eye.matrixWorld); glass.matrixWorldNeedsUpdate = true; glass.projectionMatrix.copy(eye.projectionMatrix); glass.projectionMatrixInverse.copy(eye.projectionMatrixInverse)
