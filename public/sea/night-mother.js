@@ -62,7 +62,7 @@ export function* create({THREE, renderer, quality, random, width, height, kept})
   }
   lay()
 
-  let since = -1, home = 0, strokeAge = 9, strokeWait = 0, heartAge = 9, wave = 0, slow = 0, run = 0, wasSnare = 0, wasRelease = 0, squeeze = 0, glow = 1, drawn = 0
+  let since = -1, home = 0, strokeAge = 9, strokeWait = 0, heartAge = 9, wave = 0, slow = 0, run = 0, wasSnare = 0, wasRelease = 0, squeeze = 0, glow = 1, drawn = 0, hush = 0
   const runAge = [9, 9, 9], ASLEEP = [-27, -126, -27, 27, 25, 31], AWAKE = [-42, -122, -42, 42, 24, 42]; let beat = 0, called = 9
   const site = {gate: GATE, box: ASLEEP.slice(), stay: false,
     see(e, own, open, she) {
@@ -92,9 +92,9 @@ export function* create({THREE, renderer, quality, random, width, height, kept})
       if (since > 0 && snare && runAge[(run + 2) % 3] > .5) { runAge[run] = 0; u.uRunAt.value.setComponent(run, age * 2.4 % 6.283); run = (run + 1) % 3 }
       for (let i = 0; i < 3; i++) { u.uRun.value.setComponent(i, runAge[i] * .62); u.uRunGlow.value.setComponent(i, .6 * ease(0, .25, runAge[i]) * (1 - ease(1, 1.9, runAge[i]))) }
 
-      slow += ((m.level ?? 0) - slow) * Math.min(1, dt * .8); wave += dt; if (strokeAge < dt * .5) wave = 0
+      slow += ((m.level ?? 0) - slow) * Math.min(1, dt * .8); hush += (m.gather - hush) * Math.min(1, dt * 3) /* it ends at once, the light does not */; wave += dt; if (strokeAge < dt * .5) wave = 0
       glow = mix(1, .44 + .26 * slow + .08 * stroke, alive)
-      u.uTime.value = age; u.uAlive.value = alive; u.uPour.value = pour; u.uGlow.value = glow; u.uCrown.value = profile.crown; u.uDusk.value = .85 + .5 * slow + .25 * m.gather
+      u.uTime.value = age; u.uAlive.value = alive; u.uPour.value = pour; u.uGlow.value = glow; u.uCrown.value = profile.crown; u.uDusk.value = .85 + .5 * slow + .25 * hush
       u.uHeart.value = heartAge * .55; u.uHeartGlow.value = .8 * ease(0, .5, heartAge) * (1 - ease(1.2, 2.3, heartAge)) * (1 - alive); u.uRing.value = .05 + strokeAge * .30; u.uRingGlow.value = ease(.1, .6, strokeAge) * (1 - ease(1.8, 3.2, strokeAge))
       u.uCall.value = 6 + wave * 20; u.uCallGlow.value = 1 - ease(3, 5, wave)
 
