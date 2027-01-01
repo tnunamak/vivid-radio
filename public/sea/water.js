@@ -217,6 +217,8 @@ mediump vec3 seaLight(mediump vec3 albedo,vec3 N,vec3 V,vec3 p,mediump float thi
       if (r < 6 || r > 9 && r < 13) { const g = (v.x + v.y + v.z) / 3; v.set(Math.max(0, v.x + (v.x - g) * rich), Math.max(0, v.y + (v.y - g) * rich), Math.max(0, v.z + (v.z - g) * rich)) } }) }
   const singles = ["uDeep", "uMid", "uShallow", "uNightDeep", "uNightMid", "uNightShallow", "uSunColor", "uMoonColor", "uAbsorb", "uSunAbsorb"]
   medium.dark = darks
+  // What has been asked for in this step so far. medium.night and the others are what was shown in the last one: whoever fades toward those fades toward itself.
+  Object.defineProperty(medium, "asked", {get: () => weights[0]})
   const water = {uniforms: u, glsl, shadeStub: SHADE, medium, darks: DARKS.length,
     // Numbers: weights that somebody else has already eased. An object or list: a target this eases toward over some seconds.
     setMedium(a, b, c, d) {

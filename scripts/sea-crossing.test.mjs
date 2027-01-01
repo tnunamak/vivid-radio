@@ -29,7 +29,7 @@ function run({score = [30], until = 48, kicks = [], snares = [], reduced, readyA
       plane.step({t, dt: DT, camera, lead, music})
       planned ??= water.plane.at
       const u = plane.object.children[0].material.uniforms
-      rows.push({t, reach: u.uReach.value, press: u.uPress.value.x, beat: u.uBeat.value, grow: u.uGrow.value, tall: u.uTall.value, tear: u.uHole.value.z, ring: u.uRing.value.y})
+      rows.push({t, reach: u.uReach.value, press: u.uPress.value.x, comb: u.uPress.value.z, beat: u.uBeat.value, grow: u.uGrow.value, tall: u.uTall.value, tear: u.uHole.value.z, ring: u.uRing.value.y})
     }
   } finally { plane.dispose() }
   const opened = rows.find(r => r.tear > 0)?.t ?? null
@@ -89,4 +89,29 @@ test("through a whole crossing with a drum nothing breaks or jumps", () => {
 test("with reduced motion the drums move nothing", () => {
   const still = run({reduced: true}), played = run({reduced: true, ...beat})
   for (const r of played.rows) for (const [key, value] of Object.entries(r)) assert.ok(Math.abs(value - still.at(r.t)[key]) < 1e-9, `${key} at ${r.t}: ${still.at(r.t)[key]} without drums, ${value} with`)
+})
+
+test("the other side's light sweeps over the torn skin and never takes all of it between two pictures", () => {
+  const water = createWater(), camera = new THREE.PerspectiveCamera(50, .55, .05, 220), lead = {position: new THREE.Vector3(40, -7, 12), velocity: new THREE.Vector3(), forward: new THREE.Vector3(0, 1, 0)}; water.cues = [{t: 30, size: 1}]
+  const plane = createPlane({THREE, water, camera, quality: {name: "phone", detail: .4}, random: () => .5, make: createHelper(false)}), P = water.uniforms.uPlane.value, V = THREE.Vector3; let was = null, quick = 0, passed = false
+  try { for (let n = 1; n <= 34 / DT; n++) { // later the two lie in one place, and rounding alone says which side a point is on
+    camera.position.copy(lead.position).add({x: 0, y: 0, z: 8}); camera.quaternion.identity(); plane.step({t: n * DT, dt: DT, camera, lead, music: {low: 0, hitKick: 0, hitSnare: 0}}); if (n * DT < 29) continue
+    const u = plane.object.children[0].material.uniforms, [N, X, Y, foot] = [u.uAxisN, u.uAxisX, u.uAxisY, u.uFoot].map(v => v.value), e = u.uEyeFoot.value; let lit = 0
+    for (let i = 0; i < 21; i++) for (let j = 0; j < 21; j++) { const p = new V().copy(foot).addScaledVector(X, e.x + i - 10).addScaledVector(Y, e.y + j - 10); if (p.x * P.x + p.y * P.y + p.z * P.z + P.w > 0) lit++ }
+    lit /= 441; if (was !== null) quick = Math.max(quick, Math.abs(lit - was)); if (was !== null && lit !== was) passed = true; was = lit
+  } } finally { plane.dispose() }
+  assert.ok(passed, "the light never reached the skin"); assert.ok(quick < .25, `${Math.round(quick * 100)} % of the skin changes its light in one step`)
+})
+
+test("the pile stays combed while the torn skin swings back through its rest, and lies down slowly", () => {
+  const {opened, rows} = run({}), after = rows.filter(r => r.t > opened + .1 && r.t < opened + 4); assert.ok(after.some(r => r.press < 0) && after.some(r => r.press > .5), "the skin does not swing")
+  const quick = Math.max(...after.slice(1).map((r, i) => Math.abs(r.comb - after[i].comb))); assert.ok(after[0].comb > .8, `it is combed ${after[0].comb} just after the tear`); assert.ok(quick < .02, `the pile turns by ${quick.toFixed(3)} in one step`)
+})
+
+test("the water behind the skin goes over to the song's own little by little", () => {
+  const water = createWater(), camera = new THREE.PerspectiveCamera(50, .55, .05, 220), lead = {position: new THREE.Vector3(), velocity: new THREE.Vector3(), forward: new THREE.Vector3(0, 1, 0)}, song = [.9, .1, 0, 0]; water.cues = [{t: 30, size: 1}]
+  const plane = createPlane({THREE, water, camera, quality: {name: "phone", detail: .4}, random: () => .5, make: createHelper(false)}); let was = null, quick = 0, far = 0
+  try { for (let n = 1; n <= 110 / DT; n++) { water.setMedium(...song); camera.position.set(0, 0, n * DT < 31 ? 8 : 8 - (n * DT - 31) * 6).add(lead.position); camera.quaternion.identity(); plane.step({t: n * DT, dt: DT, camera, lead, music: {low: 0, hitKick: 0, hitSnare: 0}}); water.stepMedium(DT, camera.position)
+    const now = water.uniforms.uShare.value[0].toArray(); if (n * DT > 46) { far = Math.max(far, Math.abs(now[0] - .9)); if (was) quick = Math.max(quick, ...now.map((x, i) => Math.abs(x - was[i]))) } was = now } } finally { plane.dispose() }
+  assert.ok(far > .3, "the other side has no water of its own"); assert.ok(quick < .01, `${quick.toFixed(2)} of the water changes in one step`); assert.ok(Math.abs(was[0] - .9) < .01, `the song asks for .9 and has ${was[0]}`)
 })

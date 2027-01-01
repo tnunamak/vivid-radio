@@ -119,8 +119,8 @@ export function create(ctx) {
       else if (first.start(cue, t, scored ? fallTime(far, tempo * hurry) : 0, scored ? whole : approach) !== null) begin(frame)
     }
     if (colour) { // the new place has its own medium. It gives way to the song's choice over half a minute
-      colourAge += dt; const k = 1 - smooth(18, 48, colourAge), M = water.medium
-      water.setMedium(...MEDIA.map((n, i) => mix(M[n], colour[i], k))); if (k <= 0) colour = null
+      colourAge += dt; const k = 1 - smooth(18, 48, colourAge), song = water.medium.asked
+      water.setMedium(...colour.map((x, i) => mix(song[i], x, k))); if (k <= 0) colour = null
     }
     if (!dive.active) return
     dive.age += dt
