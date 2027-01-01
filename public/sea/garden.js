@@ -95,11 +95,12 @@ float caught(vec3 p,vec4 shape){float n=.5*sin(p.x*1.3+2.*sin(p.y*.9))*sin(p.z*1
 const SKIN = /* glsl */`
 varying float vNear;
 uniform mediump vec4 uLampWay; // toward the one light of the picture, and how much it rules here (0 in a white world). It stands so far off that one direction serves every world
-mediump float lampSide(vec3 N,vec3 form,mediump float thin){mediump float f=.55*dot(N,uLampWay.xyz)+.45*dot(form,uLampWay.xyz); return mix(1.,mix(.16,1.18,smoothstep(-.30,.62,mix(f,abs(f),.45*thin))),uLampWay.w);}
+mediump float lampSide(vec3 N,vec3 form,mediump float thin){mediump float n=dot(N,uLampWay.xyz),f=.35*mix(n,abs(n),.5*thin)+.65*dot(form,uLampWay.xyz); return mix(1.,mix(.12,1.25,smoothstep(-.15,.65,f)),uLampWay.w);} // the whole world has one bright side, and its small things only a little of their own
+mediump float sided=1.; // what shaded() found here, for edges and lamps: they sink into the shade with the rest
 float paleAt(vec3 p){return smoothstep(.1,.6,MED(M_far,sideOf(p)).z);} // how white the medium is where the thing itself stands
 mediump vec3 shaded(mediump vec3 a,vec3 N,vec3 V,vec3 p,mediump float thin,mediump float ao,mediump float sun,vec3 form){ // form = outward from the world's middle. seaLight has no word for shadow: turn the surface from the sun instead
   a*=mix(1.55,1.,smoothstep(.1,.7,uLife)); // the large lit side and dark side belong to light.js
-  return seaLight(a,normalize(N-uSun*(1.-sun)*max(dot(N,uSun)+.24,0.)),V,p,thin*sun,ao)*lampSide(N,form,thin);
+  return seaLight(a,normalize(N-uSun*(1.-sun)*max(dot(N,uSun)+.24,0.)),V,p,thin*sun,ao)*(sided=lampSide(N,form,thin));
 }
 mediump vec3 adapt(mediump vec3 c,vec3 p){return c*exp(uAbsorb*min(distance(p,cameraPosition),26.)*.62);} // the eye corrects for some of the red the water takes
 precision highp sampler2DArray;
@@ -108,7 +109,7 @@ mediump vec3 hazed(mediump vec3 c,vec3 p){mediump float pale=paleAt(p); vec3 d=p
   // Behind the jellyfish it is a little quieter. Nothing is darkened for being far: a large shape must be seen from where one sets out for it.
   mediump float L=length(d),H=length(h),off=dot(d,h)/max(L*H,.01);
   c=max(seaFog(adapt(c,p),p),0.);
-  return c*(1.-.35*uLampWay.w*smoothstep(.90,.985,off)*smoothstep(H,H+14.,L));}
+  return c*(1.-.60*uLampWay.w*smoothstep(.93,.99,off)*smoothstep(H+.5,H+5.,L));}
  uniform sampler2DArray uSkin;
 mediump vec4 skin(vec3 p,vec3 n,float layer,out mediump vec3 g){ // three flat projections, blended by which way the surface faces
   vec3 w=pow(abs(n),vec3(4.)); w/=w.x+w.y+w.z;
@@ -218,8 +219,8 @@ mediump vec3 c1=mix(uBodyA,uBodyC,met)*.56,c2=mix(uTipB,uTipC,met)*.50; c2=mix(c
   { float f=vInfo.z>.5?vInfo.z-1.:vInfo.z; if(f>0.&&f<.26) ao*=mix(1.,1.-f*4.,max(clamp(vWoken.z,0.,1.),met)); } // the dark at a plant's foot comes with the plant
   g=spin(g,vTurn); N=normalize(N-(g-dot(g,N)*N)*.7); ao=mix(ao,1.,.05);
   vec3 c=shaded(a*(.10+.90*ao),N,V,vP,thin,ao,mix(.06,1.,sun),vForm);
-  mediump float rim=pow(1.-max(dot(N,V),0.),4.); c+=a*rim*(uMid*.9+uShallow*.35)*(.7+.6*uLife)*ao;
-  gl_FragColor=vec4(hazed(c+glow,vP),1.);
+  mediump float rim=pow(1.-max(dot(N,V),0.),4.); c+=a*rim*(uMid*.9+uShallow*.35)*(.7+.6*uLife)*ao*sided;
+  gl_FragColor=vec4(hazed(c+glow*mix(.30,1.,min(sided,1.)),vP),1.);
 }`.replace("wob_(big.x)", "big.x*1.2")
 
   // ---- the plants
@@ -275,10 +276,10 @@ void main(){
     mediump float ink=smoothstep(.20+w,.20-w,abs(fract(l)-.5))*(.72+.28*sin(x*70.+id*9.))*step(2.,id)*step(id,22.)*smoothstep(.12-e,.12+e,x)*smoothstep(end+e,end-e,x)*smoothstep(.8,.3,w); a*=1.-vec3(.46,.50,.46)*ink; } // lines of writing, inside a margin
   if(uLayer==2.) a=mix(a,vTip*.9,smoothstep(.62,.25,d.x)*.75*vW.x);
   mediump vec3 c=shaded(a*(.12+.88*ao),N,V,vP,vK.z,ao,mix(1.,vSun,.9),vForm);
-  c+=a*rim*vK.z*(uMid*1.6+uShallow*.7)*(.4+uLife);                    // soft edge light through fine tissue
+  c+=a*rim*vK.z*(uMid*1.6+uShallow*.7)*(.4+uLife)*sided;                    // soft edge light through fine tissue
   mediump float polyp=smoothstep(.66,.93,d.x)*step(.42,d.w)*uDots; if(uLayer==2.) polyp=smoothstep(.35,.08,d.x)*uDots*.5;
   mediump float beat=.8+.2*uPres+1.1*heart(distance(vP,uHeroPos)/25.)+.12*sin(uTime*.8+vW.z*40.);
-  c+=vLamp*(vK.y*vK.y*.52+polyp*(.10+.38*vK.x))*vW.x*vW.x*beat*(.35+.65*ao);
+  c+=vLamp*(vK.y*vK.y*.52+polyp*(.10+.38*vK.x))*vW.x*vW.x*beat*(.35+.65*ao)*mix(.30,1.,min(sided,1.));
   if(uPaper>.5&&vK.x>.28&&vK.x<.32&&vK.y>1.5){ // another evening beyond each door
     vec2 q=vPage.yx; float s=vW.z,hill=.24+.07*sin(q.x*5.+s*40.)+.03*sin(q.x*13.+s*90.),h=(q.y-hill)/(1.-hill); mediump vec3 low=mix(vec3(2.6,.95,.25),vec3(2.1,.55,.95),fract(s*5.7)),high=mix(vec3(.10,.22,1.05),vec3(.42,.12,.95),fract(s*8.3));
     c=mix(low,high,smoothstep(-.05,.95,h)); mediump float d=length((q-vec2(.3+.4*fract(s*17.),.40+.35*fract(s*23.)))*vec2(.52,1.)); c+=vec3(2.6,2.0,1.2)*smoothstep(.085,.07,d)+low*.5*exp(-d*7.);

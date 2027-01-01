@@ -112,8 +112,8 @@ void main(){
   float ao=mix(.35,1.,smoothstep(0.,.35,s)),pale=uPale;
   vec3 body=mix(uBody*mix(1.,2.2,pale),uGlow*.30,.08+.22*s*s); body*=1.-.30*lines*pale;
   vec3 c=seaLight(body*(.86+.14*fine),N,V,vP,thin,ao);
-  mediump float facing=dot(N,uLampWay.xyz),side=mix(1.,mix(.18,1.18,smoothstep(-.25,.7,mix(facing,abs(facing),.5*thin))),uLampWay.w); c*=side; // lit from the one side everything is lit from; its own light is a small lamp beside that
-  float power=mix(.26,1.,uShine)*mix(.45,.85,min(side,1.));
+  mediump float facing=dot(N,uLampWay.xyz),side=mix(1.,mix(.14,1.25,smoothstep(-.1,.75,mix(facing,abs(facing),.35*thin))),uLampWay.w); c*=side; // lit from the one side everything is lit from; its own light is a small lamp beside that
+  float power=mix(.26,1.,uShine)*mix(.28,.9,min(side,1.));
   c+=glow*power*(core*1.25+near*.62+.07+.30*veil*veil+.16*pow(s,3.))*(.45+.55*nv)*wash*run*(kind==3.?.3:kind==1.?2.2:1.)*mix(1.,.45,pale);
   c+=line*power*(lines*(.46+1.30*near)+fine*(.16+.46*near)+edge*(.60+.9*veil))*(kind==1.?1.9:1.)*run*mix(1.,.62,pale);
   c+=mix(uLine,uGlow.brg*1.3,step(.6,eye))*eye*power*.8;
