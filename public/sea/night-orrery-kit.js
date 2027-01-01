@@ -104,7 +104,7 @@ void main(){vO=position;vMoon=aMoon;mat4 m=modelMatrix*instanceMatrix;vec4 w=m*v
 export const PART_FRAG = AIR + METAL + `
 varying vec3 vP,vN,vO; varying float vMoon;
 void main(){vec3 V=normalize(cameraPosition-vP),N=normalize(vN);float e=-V.y,on=reached(e,.17);if(on<.004)discard;vec3 mist=air(-V);
- vec3 c=metal(vP,N,V,.95,.14+.3*smoothstep(.5,.9,noise(vO.xy*9.+vO.z*5.)));
+ vec3 c=metal(vP,N,V,.95,.14+.3*smoothstep(.5,.9,noise(vO.yz*6.+3.)));
  if(vMoon>.5){vec3 l=normalize(uLamp-vP+vec3(0.,-60.,0.));float k=smoothstep(-.08,.75,dot(N,l)),g=noise(vO.xy*4.+vO.z*3.)*.6+noise(vO.yz*9.)*.4;c=vec3(.52,.47,.42)*(.55+.7*g)*(k*vec3(1.15,.80,.50)+vec3(.010,.018,.045));}
  c+=vec3(1.6,.74,.22)*burning(e)*.5;
  gl_FragColor=vec4(mix(mist,mix(c,mist,1.-exp(-length(cameraPosition-vP)*.00052)),on),1.);}`
@@ -112,12 +112,12 @@ void main(){vec3 V=normalize(cameraPosition-vP),N=normalize(vN);float e=-V.y,on=
 export const WORLD_VERT = `
 varying vec3 vP,vN,vO; void main(){vO=position;vec4 w=modelMatrix*vec4(position,1.);vP=w.xyz;vN=mat3(modelMatrix)*normal;gl_Position=projectionMatrix*viewMatrix*w;}`
 export const WORLD_FRAG = AIR + `
-varying vec3 vP,vN,vO; uniform float uKind,uSpin,uHaze,uLit; uniform vec3 uLight,uRingN;
+varying vec3 vP,vN,vO; uniform float uKind,uSpin,uHaze,uLit,uEbb; uniform vec3 uLight,uRingN;
 float n3(vec3 p){return mix(noise(p.xy+floor(p.z)*17.3),noise(p.xy+(floor(p.z)+1.)*17.3),smoothstep(0.,1.,fract(p.z)));}
 float fbm(vec3 p){return n3(p)*.53+n3(p*2.1+3.7)*.29+n3(p*4.3+9.2)*.18;}
 void main(){
  vec3 V=normalize(cameraPosition-vP),N=normalize(vN),o=normalize(vO),L=uLight;vec3 mist=air(-V);
- float on=smoothstep(0.,.35,uLit);if(on<.004)discard;
+ float on=mix(smoothstep(0.,.35,uLit),uLit*uLit,uEbb);if(on<.004)discard;
  float cs=cos(uSpin),sn=sin(uSpin);o=vec3(cs*o.x-sn*o.z,o.y,sn*o.x+cs*o.z);
  vec3 a;float gloss=0.;
  if(uKind<.5){ // cream and rust, and one storm
@@ -140,7 +140,7 @@ void main(){
   float y=o.y+(fbm(vec3(o.x*2.,o.y*9.,o.z*2.))-.5)*.07;a=mix(vec3(.80,.63,.38),vec3(.60,.42,.22),.5+.5*sin(y*17.));a=mix(a,vec3(.92,.80,.58),smoothstep(.5,1.,sin(y*41.))*.4);
   float h=dot(N,uRingN);float band=exp(-pow((dot(N,uRingN)-.30)/.055,2.));a*=1.-.62*band*step(0.,h); // the shadow its ring lays on it
  }
- float q=dot(N,L)-(1.-smoothstep(.1,1.,uLit))*1.25,day=smoothstep(-.06,.95,q),dusk=exp(-pow((q-.02)/.11,2.))*smoothstep(.1,.3,uLit),rim=pow(1.-max(dot(normalize(vN),V),0.),3.2);
+ float q=dot(N,L)-(1.-smoothstep(.1,1.,uLit))*1.25*(1.-uEbb),day=smoothstep(-.06,.95,q),dusk=exp(-pow((q-.02)/.11,2.))*max(uEbb,smoothstep(.1,.3,uLit)),rim=pow(1.-max(dot(normalize(vN),V),0.),3.2);
  vec3 sun=vec3(1.02,.74,.49);
  vec3 c=a*(day*sun+dusk*vec3(.15,.045,.014)+vec3(.007,.014,.038)*(1.+max(N.y,0.)));
  c+=sun*gloss*pow(max(dot(reflect(-V,N),L),0.),26.)*.8;
