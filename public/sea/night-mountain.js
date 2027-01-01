@@ -42,7 +42,7 @@ export function create({THREE, random, width, height}) {
       u.uArms.value = ease(0, .05, h) * (1 - .55 * ease(.10, .35, h)); u.uManLight.value = .5 * shine * (1 - .6 * ease(0, .3, h)) + .5 * lit; u.uPalm.value = .8 * lit
 
       const aspect = width / Math.max(1, height), k = since < 0 ? 0 : soft(-.1, 3, since) * stay, late = since > 0 ? ease(3, 15, since) * stay : 0
-      const D = mix(3.0, 21.5 - 3.6 * late, k), turn = mix(.30 + .03 * Math.sin(drift * .1), -.16 + .34 * late + .04 * Math.sin(drift * .2), k), fov = mix(86, 42, k), y = mix(3.48, 4.9 + 1.0 * late, k), cz = mix(TERRACE[2], 0, k), pitch = mix(.16, 0, k)
+      const D = mix(3.0, 21.5 - 3.6 * late - 2.2 * ease(.7, 1.6, aspect), k), turn = mix(.30 + .03 * Math.sin(drift * .1), -.16 + .34 * late + .04 * Math.sin(drift * .2), k), fov = mix(86, 42, k), y = mix(3.48, 4.9 + 1.0 * late, k), cz = mix(TERRACE[2], 0, k), pitch = mix(.16, 0, k)
       p.set(Math.sin(turn) * D, y, cz + Math.cos(turn) * D); eye.position.copy(p); aim.set(0, y + Math.tan(pitch) * D, cz); eye.fov = fov; eye.aspect = aspect; eye.lookAt(aim)
       eye.updateProjectionMatrix(); eye.projectionMatrix.elements[9] = -mix(.30, .26 - .03 * late, k); eye.projectionMatrixInverse.copy(eye.projectionMatrix).invert(); eye.updateMatrixWorld()
       u.uEye.value.copy(p); u.uPixel.value = Math.tan(fov * Math.PI / 360) * 2 / height; u.uAspect.value = aspect; u.uBroad.value = Math.max(1, aspect * 1.9); u.uGlowAt.value.set(mix(.22, .3, k), mix(.80, .84, k))

@@ -39,7 +39,7 @@ export function head(x, y, z) {
   let h = ball(x, y - .28, z + .28, 1.24, 1.42, 1.22); h = join(h, ball(x, y - .95, z + .55, .95, .85, .95), .5); h = join(h, limb(x, y, z, .88, .1, -.30, 1.50, -1.95, -.80, .50, .52), .55)
   h += -.030 * Math.sin((z * 1.0 - x * .35 + y * .3) * 9) * sat((.55 - z) * 2.2)
   h = carve(h, ball(x, y + .22, z - .9, .76, 1.24, 1.25), .10)
-  return join(f, h, .24)
+  return join(f, h, .13)
 }
 
 /** Cuts a solid into triangles (surface nets), only where its skin can be. */
