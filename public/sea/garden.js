@@ -436,7 +436,7 @@ void main(){
   let helper = null, asked_ = 0, answer = null, waits = false, busy = false, since = 0 // since: when the request it works on was sent
   const alone = () => { helper?.terminate(); helper = null; answer = null }
   if (ctx.patient && typeof Worker === "function") try { helper = new Worker(new URL("./garden-carver.js", import.meta.url), {type: "module"}); helper.onmessage = e => { answer = e.data; busy = false }; helper.onerror = helper.onmessageerror = alone } catch { /* carved here then */ }
-  function* carved(w, fine) { const fineness_ = fineness(w, fine), sun = sunFor(w)
+  function* carved(w, fine) { const fineness_ = fineness(w, fine) * (!fine && run.length() > 6 && away(w, camera.position) > 34 ? 1.7 : 1), sun = sunFor(w) // far off and soon here: a plainer shape, in a quarter of the time. Near by it is cut finely as ever
     if (helper && waits) for (let n = 0; helper && waits;) {
       if (!n && !busy) { n = ++asked_; busy = true; since = now; answer = null
         const grow = {slot: w.slot, families: w.families, growth: w.growth, feet: fine ? w.feet : null, sow: !fine, kinds: seeds, amount}
@@ -520,21 +520,26 @@ void main(){ if(fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583
   // how much of the world is built. Its centre moves in place, so the same list follows every bob and push.
   const nearby = [], obstacle = w => ({at: w.at, bound: w.bound, fur: w.fur, world: w})
   let known = [], heldAt = new THREE.Vector3(1e9, 0, 0), job = null, jobFor = null, now = 0, changes = 0, lent = false /* to a game: calm.js */; water.atlas = atlas
-  const AWAY = w => w.vast ? 112 : 72, away = (w, p) => Math.hypot(w.at[0] - p.x, w.at[1] - p.y, w.at[2] - p.z) - w.R
+  // Who swims fast needs the worlds ahead, not the nearest ones: those are behind before they stand. `run` is the way the lens goes, in metres a second, evened out.
+  // passing(w): how far from the next seven seconds of that way a world lies, and how far along it. At rest it is the plain distance.
+  const run = new THREE.Vector3(), ranAt = new THREE.Vector3(1e9, 0, 0), gait = new THREE.Vector3(), LEAD = 7
+  const passing = (w, p) => { const v = run.length(); if (v < 4) return away(w, p); const x = w.at[0] - p.x, y = w.at[1] - p.y, z = w.at[2] - p.z, along = (x * run.x + y * run.y + z * run.z) / v, on = Math.min(v * LEAD, Math.max(0, along)) / v
+    return Math.hypot(x - run.x * on, y - run.y * on, z - run.z * on) - w.R + (along < 0 ? -along : Math.max(0, along - w.R) * .35) + (w.vast || along > v * 1.5 ? 0 : 30) } // what would only just stand as one goes by is left
+  const AWAY = w => w.vast ? 112 : 72, seen = w => AWAY(w) + Math.min(w.vast ? 50 : 38, run.length() * 3), away = (w, p) => Math.hypot(w.at[0] - p.x, w.at[1] - p.y, w.at[2] - p.z) - w.R
   const look = p => {
     heldAt.copy(p); known.length = nearby.length = 0
     // The reef's home position tells us whether to make its form.
-    const close = w => Math.hypot(w.x - p.x, w.y - p.y, w.z - p.z) - w.R < AWAY(w) + 12
+    const close = w => Math.hypot(w.x - p.x, w.y - p.y, w.z - p.z) - w.R < seen(w) + 12
     atlas.each(p.x, p.y, p.z, 172, w => { colour(w); atlas.pose(w, now); known.push(w); nearby.push(obstacle(w)) }, close)
   }
   const drop = w => { if (job && jobFor === w) { job.return(); job = null } if (w.mesh) { object.remove(w.mesh); (w.coarse ?? w.source).dispose(); w.fine?.dispose(); w.source = w.coarse = w.fine = null; w.mesh.geometry = nothing; spare.push(w.mesh) } w.tinted = undefined; slots[w.slot] = null; w.slot = undefined; w.kept = false; w.mesh = w.plants = w.solid = w.feet = w.guests = null; w.state = 0; w.shown = 0 }
   const rearrange = () => { changes = atlas.changes; for (const w of known) if (atlas.hidden.has(w.id)) { if (w.slot !== undefined) drop(w); w.push.fill(0); w.aside = undefined } heldAt.set(1e9, 0, 0); for (const e of extras) e.x = 1e9 } // calm.js has left some out, or let them in again
   const next = p => { let best = null, score = 1e9; if (waits) camera.getWorldDirection(eye)
-    for (const w of known) { const d = away(w, p), wants = !w.state ? d * (w.vast ? .6 : 1) : w.state === 1 && d < (w.vast ? 44 : 26) ? d * .8 + 14 : null; if (wants === null) continue // it stands, as fine as it need be
+    for (const w of known) { const d = away(w, p), wants = !w.state ? passing(w, p) * (w.vast ? .6 : 1) : w.state === 1 && d < (w.vast ? 44 : 26) ? d * .8 + 14 : null; if (wants === null) continue // it stands, as fine as it need be
       const ahead = waits ? 1.35 - .65 * ((w.at[0] - p.x) * eye.x + (w.at[1] - p.y) * eye.y + (w.at[2] - p.z) * eye.z) / Math.max(1, away(w, p) + w.R) : 1 // what we are swimming towards comes first
-      const s = ahead * wants; if (d < AWAY(w) && s < score && (w.slot !== undefined || slots.includes(null) || slots.some(o => away(o, p) > d + 12))) { score = s; best = w } }
+      const s = ahead * wants; if (d < (passing(w, p) < AWAY(w) ? seen(w) : AWAY(w)) && s < score && (w.slot !== undefined || slots.includes(null) || slots.some(o => passing(o, p) > passing(w, p) + 12))) { score = s; best = w } }
     if (!best) return false
-    if (best.slot === undefined) { let i = slots.indexOf(null); if (i < 0) { const far = slots.reduce((a, b) => away(a, p) > away(b, p) ? a : b); i = far.slot; drop(far) } best.slot = i; slots[i] = best; best.haze = best.vast ? .28 : .62; best.front = best.goal = best.sprout = 0; best.keep = 1; best.shy = 0; best.burst = -1; best.pole = null; best.kept = true; best.shown = 0; best.state = 0 }
+    if (best.slot === undefined) { let i = slots.indexOf(null); if (i < 0) { const far = slots.reduce((a, b) => passing(a, p) > passing(b, p) ? a : b); i = far.slot; drop(far) } best.slot = i; slots[i] = best; best.haze = best.vast ? .28 : .62; best.front = best.goal = best.sprout = 0; best.keep = 1; best.shy = 0; best.burst = -1; best.pole = null; best.kept = true; best.shown = 0; best.state = 0 }
     jobFor = best; job = best.state ? refine(best) : raise(best); return score }
 
   // ---- what everyone else reads
@@ -637,7 +642,7 @@ void main(){ if(fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583
     meeting()
     for (const w of slots) if (w) { atlas.pose(w, frame.t)
       const reached = wave.w < 0 ? 0 : fade * ss(0, 12, wave.w - Math.hypot(w.at[0] - wave.x, w.at[1] - wave.y, w.at[2] - wave.z)), want = Math.max(ss(.08, .62, frame.life), reached); w.open += (want - w.open) * Math.min(1, dt * .8)
-      if (w.mesh) w.shown = Math.min(1, w.shown + dt * .4)
+      if (w.mesh) w.shown = Math.min(1, w.shown + dt * (.4 + .05 * Math.min(12, run.length())))
       // It waits drawn in and the drum lets it go to its full size, which is the one that everybody else keeps clear of. So nothing can grow into the lens.
       const beat = water.pulse?.at?.(water.pulse.late(Math.max(0, away(w, frame.lead?.position ?? camera.position))), word).bow, inward = beat === undefined || !w.shown ? 0 : Math.min(.16, 2.4 / w.R) * Math.min(1, Math.max(0, (1 - beat) / 1.6)) * drums
       w.drawn = w.shown * (1 - Math.sqrt(inward / 3)) // the shader's own curve is flat at the top: this much less there is `inward` less here
@@ -673,7 +678,7 @@ void main(){ if(fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583
     camera.updateMatrixWorld(); fill(); for (const w of slots) if (w) { q0.set(...w.turn).invert(); dir.set(camera.position.x - w.at[0], camera.position.y - w.at[1], camera.position.z - w.at[2]).applyQuaternion(q0).normalize(); w.pole = [dir.x, dir.y, dir.z]; w.front = w.goal = front; w.sprout = Math.min(1, front * 4) } const life = water.uniforms.uLife.value; for (const w of slots) if (w) { w.shown = 1; w.open = ss(.08, .62, life) } settle({t: now, life}, 0); for (let n = 0; n < 3; n++) if (job) { while (!job.next().done); job = null; settle({t: now, life}, 0) } soar(9); beds.forEach(gather) }
   object.userData.worlds = () => slots.filter(w => w?.mesh)
   const worldsFirst = function* (frame) { // the worlds of the first picture, in slices
-    const p = camera.position; look(p); for (const w of slots) if (w && away(w, p) > AWAY(w) + 10 && !w.side) drop(w)
+    const p = camera.position; look(p); for (const w of slots) if (w && away(w, p) > seen(w) + 10 && !w.side) drop(w)
     for (const w of known) w.open = ss(.08, .62, frame.life)
     for (let far = next(p); far !== false && far < 26; far = next(p)) while (!job.next().done) yield true
     job = null; for (const w of slots) if (w && !w.mesh) drop(w)
@@ -683,8 +688,10 @@ void main(){ if(fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583
     prepare(frame) { now = frame.t; look(camera.position); for (const w of known) w.open = ss(.08, .62, frame.life); prepared = waits = true; return [] }, // a page opens with the lead alone in the light: the helper raises the worlds meanwhile
     step(frame) {
       now = frame.t; drum.step(frame, ctx.reduced, water.cues); bookPlay.set(drum.kick, drum.snare, drum.big, drum.on); glow.step(frame); shared.uRoll.value += (frame.music.low * (.3 + .7 * frame.life) - shared.uRoll.value) * frame.dt * 1.6
-      const p = camera.position; lent = !!water.match?.on; if (atlas.changes !== changes) rearrange()
-      if (first && !prepared) for (const _ of worldsFirst(frame)); else if (p.distanceTo(heldAt) > 6) { look(p); for (const w of slots) if (w && away(w, p) > AWAY(w) + 10 && !w.side) drop(w) }
+      const p = camera.position; lent = !!water.match?.on
+      { const had = ranAt.x < 1e8, dt = Math.max(frame.dt, 1e-3); gait.copy(p).sub(ranAt).divideScalar(dt); ranAt.copy(p); if (had && gait.length() < 60) run.lerp(gait, Math.min(1, dt * 1.5)) } // a jump of the lens is no swimming
+      if (atlas.changes !== changes) rearrange()
+      if (first && !prepared) for (const _ of worldsFirst(frame)); else if (p.distanceTo(heldAt) > 6) { look(p); for (const w of slots) if (w && away(w, p) > seen(w) + 10 && !w.side) drop(w) }
       settle(frame, first ? 9 : frame.dt); soar(first ? 9 : frame.dt)
       if (first) { camera.updateMatrixWorld(); beds.forEach(gather); first = false; waits = true; return }
       for (let n = water.dive?.covered ? 9 : 1; n--;) if (job) { if (job.next().done) job = null } else next(p) // nobody sees the scene while the dive covers it: a good time to build the new place
