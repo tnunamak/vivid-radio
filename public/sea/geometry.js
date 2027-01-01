@@ -59,7 +59,7 @@ export function swing(b, to, most) {
 
 export function create(ctx) {
   const {THREE, water, seed} = ctx, object = new THREE.Group(), V = THREE.Vector3, up = new V(), to = new V(), side = new V(), goal = new THREE.Quaternion(), basis = new THREE.Matrix4(), WORLD = new V(0, 1, 0)
-  const thing = (kind, part) => (object.add(part.object), part.object.visible = false, {kind, part, at: new V(), turn: new THREE.Quaternion(), id: 0, seed: 0, far: 1e9, here: false})
+  const thing = (kind, part) => (object.add(part.object), part.object.visible = false, {kind, part, at: new V(), turn: new THREE.Quaternion(), id: 0, seed: 0, far: 1e9, here: false, seen: false, share: 1, time: 1, goes: false})
   const rooms = thing("rooms", createRooms(ctx)), stairs = thing("stairs", createStairs(ctx)), things = [rooms, stairs]
   // The extra depth draws only help on the near steps. Their colours stand alone.
   if (ctx.prepare) stairs.part.object.traverse(o => {
@@ -71,17 +71,25 @@ export function create(ctx) {
   const lean = (t, eye) => { to.subVectors(eye, t.at).normalize(); side.copy(WORLD).addScaledVector(to, -WORLD.dot(to)); if (side.lengthSq() < .01) side.set(1, 0, 0).addScaledVector(to, -to.x); side.normalize(); up.copy(to).multiplyScalar(.68).addScaledVector(side, .733); side.crossVectors(up, to).normalize(); to.crossVectors(side, up); return goal.setFromRotationMatrix(basis.makeBasis(side, up, to)) }
   // While water is lent to a game (calm.js) a seat changes only out of its picture. Until then the old one stays, but never where the game wants to swim.
   const sees = (t, p) => !!water.match?.sees(p.x, p.y, p.z, t.part.size), empty = t => { if (t.id) { t.id = 0; t.at.set(0, 1e6, 0); t.part.place(0, 1e6, 0, t.turn) } }
-  const seat = (t, eye) => { if (t.id && water.match?.closed(t.at.x, t.at.y, t.at.z)) empty(t)
+  // Both clear the air before them, and with it the dark that all else comes out of. So nothing else hides how they come and go: they unfold, and they fold up.
+  // Far off by the distance alone; when another one becomes the nearest, in time; and for another world (night-stage.js) they make way, and come back when the dawn has reached them.
+  let dawns = false
+  const unfold = (w, her, dt) => { const night = water.night, hidden = night?.state === "inside" || night?.state === "home", dawn = water.uniforms.uDawn?.value ?? 1e4; if (hidden) dawns = true; else if (dawn > 999) dawns = false
+    const most = hidden ? 0 : Math.min(1 - held(night?.bare ? 0 : night?.k), held((SEEN - w.far) / 26)), waits = dawns && dawn < w.at.distanceTo(her) - w.part.size
+    w.time = hidden ? 0 : w.goes ? Math.max(0, w.time - dt / 1.6) : waits ? w.time : Math.min(1, w.time + dt / 2.8); const k = Math.min(most, w.time), share = k * k * (3 - 2 * k); if (share !== w.share) w.part.show(w.share = share) }
+  const seat = (t, eye, cut) => { if (t.id && water.match?.closed(t.at.x, t.at.y, t.at.z)) empty(t)
     const c = nearest(t.kind, eye); if (!c) { if (t.id && !sees(t, t.at)) empty(t); return }
-    const id = 2e11 + ((c.i + 500) * 1e6 + (c.j + 500) * 1e3 + c.k + 500) * 2 + (t.kind === "stairs" ? 1 : 0); if (id === t.id || t.id && sees(t, t.at) || sees(t, c)) return; t.id = id; t.seed = hash(c.i, c.j, c.k, seed + 1); t.at.set(c.x, c.y, c.z)
+    const id = 2e11 + ((c.i + 500) * 1e6 + (c.j + 500) * 1e3 + c.k + 500) * 2 + (t.kind === "stairs" ? 1 : 0); if (id === t.id || t.id && sees(t, t.at) || sees(t, c)) return
+    if (t.id && t.seen && t.share > 0 && !cut) { t.goes = true; return } // nobody sees it go from one picture to the next
+    t.goes = false; ball.center.copy(c); ball.radius = t.part.size + 12; t.time = cut || !lens.intersectsSphere(ball) ? 1 : 0; t.id = id; t.seed = hash(c.i, c.j, c.k, seed + 1); t.at.set(c.x, c.y, c.z)
     if (t.kind === "stairs") t.turn.copy(lean(t, eye)); else t.turn.setFromEuler(new THREE.Euler(.35 + t.seed * .5, t.seed * 6.283, .12)); t.part.place(t.at.x, t.at.y, t.at.z, t.turn) }
   const plane = createPlane(ctx), climb = ctx.reduced ? null : createClimb(), turning = ctx.reduced ? null : createTurning(); object.add(plane.object)
   // The one light of the stair is the lamp of the picture (light-place.js). uBeam: the way from the stair to it, and how much it rules; a white world is lit from all sides.
   const beam = (t, own, dt) => { const S = water.sun; if (S) to.set(S.x, S.y, S.z).sub(t.at); else to.copy(water.uniforms.uSun.value); if (!(to.lengthSq() > .01)) return
     swing(own.uBeam.value, to.normalize(), t.lit === t.id ? dt * .5 : Math.PI); t.lit = t.id; own.uBeam.value.w = 1 - .7 * finite(water.medium?.pale) }
-  let n = 0, spin = 0, openingRoom; const lens = new THREE.Frustum(), sight = new THREE.Matrix4(), ball = new THREE.Sphere()
-  const survey = eye => { for (const t of things) seat(t, eye) }
-  survey(ctx.camera.position)
+  let n = 0, spin = 0, openingRoom; const stood = new V().copy(ctx.camera.position), lens = new THREE.Frustum(), sight = new THREE.Matrix4(), ball = new THREE.Sphere()
+  const survey = (eye, cut) => { for (const t of things) seat(t, eye, cut) }
+  survey(stood, true)
   for (const w of things) ctx.expect?.(w.part.object, () => ctx.arrival(w.at, SEEN))
 
   const clear = water.clear, places = water.places
@@ -96,9 +104,9 @@ export function create(ctx) {
     object,
     step(frame) {
       const {music, camera} = frame, dt = finite(frame.dt), life = finite(frame.life); plane.step(dt === frame.dt ? frame : {...frame, dt})
-      const eye = camera.position; if (n++ % 30 === 0) survey(eye)
+      const eye = camera.position, cut = stood.distanceTo(eye) > 20 /* the lens was set down in another place */; stood.copy(eye); if (n++ % 30 === 0 || cut) survey(eye, cut)
       stairs.part.build(frame.t < .1 && water.stage?.id === stairs.id); const pulse = finite(water.heart?.pulse, finite(music.hitKick))
-      for (const w of things) w.far = w.at.distanceTo(eye)
+      for (const w of things) { w.far = w.at.distanceTo(eye); unfold(w, frame.lead.position, dt); if (w.goes && w.share === 0) seat(w, eye) }
       // how fast the house drifts through the fourth dimension when no drum moves it
       spin += ((.35 + .9 * finite(music.level) + 2.2 * finite(music.release)) - spin) * Math.min(1, dt * .8)
       const drift = finite(water.pulse?.rate, 1) / 46 * spin * (.6 + .8 * life)
@@ -111,7 +119,7 @@ export function create(ctx) {
     // Just before the picture, when the camera stands still: draw only what the lens can see, and finely only what is near.
     draw({camera}) {
       camera.updateMatrixWorld(); lens.setFromProjectionMatrix(sight.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
-      for (const w of things) { w.far = w.at.distanceTo(camera.position); ball.center.copy(w.at); ball.radius = w.part.size + 12; w.seen = w.far < SEEN && lens.intersectsSphere(ball); w.part.object.visible = w.seen || !!water.throwsInto?.(ball.center, ball.radius) }
+      for (const w of things) { w.far = w.at.distanceTo(camera.position); ball.center.copy(w.at); ball.radius = w.part.size + 12; w.seen = w.far < SEEN && lens.intersectsSphere(ball); w.part.object.visible = w.share > 0 && (w.seen || !!water.throwsInto?.(ball.center, ball.radius)) }
       openingRoom ??= rooms.seen
       rooms.part.draw(openingRoom); plane.draw()
       rooms.part.far(rooms.far > 40, rooms.seen, lens)

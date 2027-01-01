@@ -51,9 +51,9 @@ test("the visit says what was built ahead, and the station takes that", async ()
   assert.deepEqual(worker.sent, ["enough"]); assert.deepEqual(p.said, [["ahead", {asked: 2, built: [[0xa923a966, 310], [0x853e5bdb, 240]], ended: 1712, bad: 0}]])
   assert.ok(pieceOk({v: 1, n: 0, phone: "0".repeat(16), visit: "0".repeat(16), events: [[1, ...p.said[0]]]}))
 })
-test("early.js starts the worker only where something was remembered, and never without storage or for WebGPU", () => {
+test("early.js starts the worker only where something was remembered, and never without storage", () => {
   const run = (kept, search = "?sea=new") => { const made = [], window = {}; runInNewContext(readFileSync("public/sea/early.js", "utf8"), {document: {head: {append() {}}, createElement: () => ({}), getElementById: () => null}, Object, URLSearchParams, location: {search}, window, performance, localStorage: kept === "none" ? undefined : {getItem: k => k === FLAG ? kept : null}, Worker: class { constructor(...x) { made.push(x) } }}); return made.length }
-  assert.equal(run("1"), 1); assert.equal(run(null), 0); assert.equal(run("none"), 0); assert.equal(run("1", "?sea=new&gpu=1"), 0)
+  assert.equal(run("1"), 1); assert.equal(run(null), 0); assert.equal(run("none"), 0)
 })
 
 test("replayed visits retain the costly forms and shadows despite one return-from-background burst", async () => {

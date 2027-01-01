@@ -49,7 +49,7 @@ export function createGiant(ctx) {
   const busy = at => { const w = water, near = x => x != null && Math.abs(x - at) < 12, P = w.portal; return (w.dive?.k ?? 0) > 0 || w.dive?.active || near(w.dive?.next) || w.plane?.active || near(w.plane?.at) || !!P && (P.cam || P.lead || P.inside > .05) || w.temple?.on || (w.meet?.k ?? 0) > .02 || !!w.match && w.match.state !== "none" }
   const coming = t => { const c = water.cues ?? []; return c.find(a => a.t - t > 4 && a.t > met + 30 && !c.some(b => b.size > a.size && b.t > a.t && b.t < a.t + 40)) }
   const past = []; let mark = 0
-  const back = (late, out, dir) => { const x = late * 10 + (mark % 6) / 6, i = Math.min(past.length - 2, Math.floor(x)), f = Math.min(1, x - i); if (i < 0) return out.copy(rays.pos), dir.copy(rays.dir), 0; const a = past[i], b = past[i + 1]; out.lerpVectors(a.p, b.p, f); dir.lerpVectors(a.d, b.d, f).normalize(); return a.r + (b.r - a.r) * f }
+  const back = (late, out, dir) => { const x = late * 10 - (mark + 5) % 6 / 6 /* the newest mark is that many sixths old by now */, i = Math.min(past.length - 2, Math.floor(x)), f = Math.min(1, x - i); if (i < 0) return out.copy(rays.pos), dir.copy(rays.dir), 0; const a = past[i], b = past[i + 1]; out.lerpVectors(a.p, b.p, f); dir.lerpVectors(a.d, b.d, f).normalize(); return a.r + (b.r - a.r) * f }
   return {
     object, whale, rays, list: [long, ...company, ...flock], hold: false, leave: false,
     step(frame, view) {
