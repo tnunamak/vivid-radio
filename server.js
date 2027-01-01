@@ -65,6 +65,8 @@ const songArchive = require("./song-archive").createSongArchive({
 const maintenance = createMaintenance({dir: CONFIG.dataDir, troubled: () => line.away()});
 const gateway = maintenance.send;
 const STATE_FILE = path.join(CONFIG.dataDir, "state.json");
+const preflight = process.env.JAM_PREFLIGHT === "1";
+let leaving = false, ending = false;
 
 // ---------------------------------------------------------------- state
 let state = {
@@ -134,6 +136,7 @@ function loadState() {
   state.owed = Array.isArray(s.owed) ? s.owed : [];
   state.missed = Array.isArray(s.missed) ? s.missed : [];
   state.finished = Number(s.finished) || 0;
+  if (s.unfinished?.song && /^[a-f0-9]{16}$/.test(s.unfinished.id || "") && typeof s.unfinished.attempt === "string") state.unfinished = s.unfinished;
   state.hearts = s.hearts || {};
   state.lastAir = s.lastAir || {};
   state.likes = s.likes && typeof s.likes === "object" ? s.likes : {};
@@ -417,10 +420,14 @@ async function renderSong(request, cancel) {
 }
 
 // ---------------------------------------------------------------- ffmpeg
+const processing = new Set();
 function run(cmd, args) {
+  if (ending) return Promise.reject(Error("The station is stopping"));
   return new Promise((resolve, reject) => {
-    execFile(cmd, args, { maxBuffer: 64 * 1024 * 1024 }, (err, stdout, stderr) =>
+    const child = execFile(cmd, args, { maxBuffer: 64 * 1024 * 1024 }, (err, stdout, stderr) =>
       err ? reject(Object.assign(err, { stderr: String(stderr).slice(-500) })) : resolve(stdout));
+    processing.add(child);
+    child.once("close", () => processing.delete(child));
   });
 }
 
@@ -428,10 +435,11 @@ function run(cmd, args) {
 // event loop, and measure actual samples including the last second.
 const scores = require("./recording-score");
 const { fileDigest, lyricEvidence, measurePcm, saveEvidence } = require("./studio-evidence");
-async function measure(file, masterId) {
+async function measure(file, masterId, keepPcm) {
   const pcm = await scores.decode(file);
   const result = measurePcm(pcm, true);
-  if (masterId) scores.prepare(masterId,file,pcm,result.pcmSha256);
+  if (keepPcm) keepPcm(pcm);
+  else if (masterId) scores.prepare(masterId,file,pcm,result.pcmSha256);
   return result;
 }
 
@@ -877,7 +885,7 @@ async function draft(tuning, cancel, recording) {
 function writeAhead(tuning, recording) {
   // The audio queue and the single text slot have separate budgets. Even
   // the take filling the last audio slot can give the writer a head start.
-  if (ahead || tuning !== state.directive || !hasListeners()) return;
+  if (leaving || ahead || tuning !== state.directive || !hasListeners()) return;
   const slot = { controller:new AbortController(), ready:false, tuning };
   const writing = maintenance.start("writing the next song", () => draft(tuning, slot.controller.signal, recording));
   if (!writing) return;
@@ -922,7 +930,10 @@ async function recordTrack(cancel, tuning) {
       return;
     }
   }
-  const {song,targetLen,attempt} = prepared || await draft(tuning, cancel);
+  const left = state.unfinished;
+  const kept = left && left.at === (tuning.at ?? null) && left.text === tuning.text
+    ? {song:left.song, targetLen:left.song.duration, attempt:left.attempt} : null;
+  const {song,targetLen,attempt} = kept || prepared || await draft(tuning, cancel);
   if (!song || !wanted(tuning)) return;
   emit("write", song.note
     ? `Writing "${song.title}" (${Math.floor(targetLen / 60)}:${String(targetLen % 60).padStart(2, "0")}) — ${song.note}`
@@ -934,7 +945,11 @@ async function recordTrack(cancel, tuning) {
   try {
     await finishTrack(tuning, song, attempt, cancel);
   } catch(error) {
-    journal.append(cancel.aborted ? "discarded" : "failed",tuning,attempt,
+    if (!leaving && state.unfinished?.attempt === attempt) {
+      delete state.unfinished;
+      saveState();
+    }
+    journal.append(leaving ? "interrupted" : cancel.aborted ? "discarded" : "failed",tuning,attempt,
       {stage:studio.stage,title:song.title,...failureInfo(error,studio.stage)});
     throw error;
   }
@@ -962,8 +977,41 @@ function attachCover(id, attempt, bytes) {
   return true;
 }
 
+// The durable ID remains the same across attempts to finish this draft. A
+// completed directory may already exist if the writer died before saving its
+// queue. A different process never reuses a half-written mastering directory.
+function enqueueRecording(tuning, meta, faded) {
+  const id = meta.id;
+  if (!state.queue.includes(id) && state.current?.id !== id && !state.history.some(h => h.id === id)) {
+    const earlier = other => other?.promised || other?.tuningAt === tuning.at;
+    const next = asked(tuning) && tuning.at
+      ? state.queue.findLastIndex(q => earlier(trackInfo(q))) + 1 : state.queue.length;
+    state.queue.splice(next, 0, id);
+    state.stats.written++;
+    if (faded) state.stats.faded++;
+    line.finished(tuning);
+  }
+  delete state.unfinished;
+  saveState(); // the queue and the removal of the unfinished draft are one save
+}
+
+function recoverRecording() {
+  const left = state.unfinished;
+  if (!left) return;
+  const tuning = [...state.owed, state.directive].find(t => (t.at ?? null) === left.at && t.text === left.text);
+  const meta = trackInfo(left.id);
+  if (meta?.attempt !== left.attempt || !trackOnDisk(left.id)) return;
+  if (tuning) enqueueRecording(tuning, meta, left.faded);
+  else { delete state.unfinished; saveState(); } // an already finished but replaced record remains in the archive
+  invalidateArchive();
+}
+
 async function finishTrack(tuning, song, attempt, cancel) {
+  if (leaving || cancel.aborted) return;
   const directive = tuning.text;
+  const previous = state.unfinished;
+  const id = previous?.attempt === attempt ? previous.id : crypto.randomBytes(8).toString("hex");
+  state.unfinished = {at:tuning.at ?? null, text:tuning.text, song, attempt, id};
   emit("render", `Recording "${song.title}"`);
   const elapsed = {};
   async function timed(field, action) {
@@ -975,8 +1023,11 @@ async function finishTrack(tuning, song, attempt, cancel) {
     model: CONFIG.musicModel, tags: song.caption, lyrics: song.lyrics,
     duration: recordingDuration(song.duration),
   };
-  if (usesFlash(song.renderer))
-    request.seed = crypto.randomBytes(4).readUInt32LE();
+  if (usesFlash(song.renderer)) {
+    request.seed = previous?.attempt === attempt && Number.isInteger(previous.seed) ? previous.seed : crypto.randomBytes(4).readUInt32LE();
+    state.unfinished.seed = request.seed;
+    saveState();
+  }
   const queuedAt = performance.now();
   if (recordingLane.busy) setStage("waiting", "waiting for the recorder");
   const art = maintenance.part("a cover", () => timed("coverMs", () => optionalCover(song, cancel)));
@@ -989,110 +1040,120 @@ async function finishTrack(tuning, song, attempt, cancel) {
   writeAhead(tuning, {...song,attempt});
   const audio = await recording;
   // A late render cannot take the slot the listener just requested.
-  if (!wanted(tuning)) return journal.append("discarded",tuning,attempt,{reason:"retuned"});
-
-  const id = crypto.randomBytes(8).toString("hex");
-  const dir = path.join(TRACKS_DIR, id);
-  fs.mkdirSync(dir, { recursive: true });
-  const flacPath = path.join(dir, "audio.flac");
-  fs.writeFileSync(flacPath, audio.bytes);
-
-  setStage("mastering", `mastering "${song.title}"`);
-  const pp = await timed("masterMs", () => postProcess(flacPath));
-  let master;
-  try {
-    master = await measure(pp.file, id);
-    pp.duration = master.duration;
-    recordedSeconds?.(master.duration);
-    master.fileSha256 = await fileDigest(pp.file).catch(() => null);
-    if (master.duration < 60 || master.rms < 0.002 || master.silence > 10)
-      throw Error("Master failed audio check: " + JSON.stringify(master));
-  } catch (error) {
-    fs.rmSync(dir, {recursive:true, force:true});
-    throw error;
-  }
-  state.stats.written += 1;
-  if (pp.faded) {
-    state.stats.faded += 1;
-    emit("fade", `Smoothed an abrupt ending on "${song.title}"`);
-  }
-
-  let timings = null;
-  const timingStats = {failedWindows:0};
-  if (pp.ext === "mp3" && !/^\[instrumental\]$/i.test(song.lyrics)) {
-    setStage("transcribing", `timing the lyrics of "${song.title}"`);
-    try {
-      const segments = await timed("transcribeMs", () => transcribeTimings(pp.file, pp.duration, timingStats, song));
-      timings = lyricTiming.timingFor(song, segments);
-      emit("stt", timingStats.failedWindows === timingStats.windows ? "Lyric timing unavailable" : timings.some(line => line.measured)
-        ? `Matched ${timings.filter(line => line.measured).length} of ${timings.length} lyric lines for "${song.title}"`
-        : `No lyric matches for "${song.title}"`);
-    } catch (e) {
-      console.error("[jam] stt failed:", String(e.message || e).slice(0, 160));
-      timingStats.failed = true;
-      timings = alignLines(song.lyrics, []);
-    }
-  }
-
-  if (!wanted(tuning)) {
-    fs.rmSync(dir, {recursive:true, force:true});
+  if (leaving) return;
+  if (!wanted(tuning) || cancel.aborted) {
+    if (state.unfinished?.attempt === attempt) { delete state.unfinished; saveState(); }
     return journal.append("discarded",tuning,attempt,{reason:"retuned"});
   }
-  const meta = {
-    id,
-    title: song.title,
-    timingMethod: lyricTiming.method,
-    caption: song.caption, family: song.family,
-    studioVersion:song.producerVersion, writerModel:song.writerModel, vocalDirection:song.vocalDirection,
-    lyricSketch:song.stanza && {model:song.stanza.model,status:song.stanza.status,matched:song.stanza.matched},
-    attempt, route:song.route, vocalRole:song.vocalRole, reading:tuning.sound?.essentials,
-    references:song.references,
-    libraryTags:song.anchor?.tags, libraryCatalogGenre:song.anchor?.catalogGenre, timingStats,
-    referenceFamily: song.referenceFamily,
-    art: song.art, tuningAt: tuning.at, influence: song.influence,
-    tags: song.tags,
-    lyrics: song.lyrics,
-    timings,
-    note: song.note,
-    directive: directive || null,
-    ...(tuning.open && tuning.promised && {promised:true}),
-    templates: song.templates.map((t) => ({ title: t.title, artist: t.artist, source: t.source })),
-    file: path.basename(pp.file),
-    cover: null,
-    durationSec: Math.round(pp.duration || 0),
-    createdAt: new Date().toISOString(),
-  };
-  fs.writeFileSync(path.join(dir, "meta.json"), JSON.stringify(meta, null, 1));
-  if (pp.file !== flacPath) fs.rmSync(flacPath, { force: true });
-  pulses.note(id);
 
-  const evidence = saveEvidence(dir, meta, song, request, master, song.writerModel, pp.faded,
-    {source:pp.source, mastering:pp.mastering, reported:audio.reported});
-  invalidateArchive();
-  // Put the new request ahead of the previous programming, in creation order,
-  // and behind the songs of those who were promised one before it.
-  const earlier = song => song?.promised || song?.tuningAt === tuning.at;
-  const next = asked(tuning) && tuning.at
-    ? state.queue.findLastIndex(q => earlier(trackInfo(q))) + 1 : state.queue.length;
-  state.queue.splice(next, 0, id);
-  line.finished(tuning);
-  const alignment = evidence?.observed.lyrics ?? lyricEvidence(meta);
-  const measured = timings?.filter(l=>l.measured);
-  journal.append("queued",tuning,attempt,{...elapsed,studioVersion:meta.studioVersion,trackId:id,title:song.title,
-    durationSec:meta.durationSec,lyricsLines:alignment.writtenLines,alignment:alignment.status,
-    matchedLines:alignment.matchedLines,instrumental:alignment.status === "instrumental-request",
-    failedWindows:timingStats.failedWindows,reason:alignment.status === "failed" ? "transcription failed" : undefined,
-    measuredSec:alignment.matchedLines == null ? undefined : Math.round(measured.reduce((n,l)=>n+l.end-l.start,0))});
-  art.then(bytes => {
-    const attached = attachCover(id,attempt,bytes);
-    journal.append("art",tuning,attempt,{trackId:id,studioVersion:meta.studioVersion,
-      coverMs:elapsed.coverMs,status:attached ? "ready" : "unavailable"});
-  }).catch(()=>console.warn("[jam] could not attach cover",id));
-  production.completed++;
-  production.producedSec += meta.durationSec;
-  production.lastIssue = null;
-  emit("done", `"${song.title}" queued as #${state.queue.indexOf(id) + 1}`);
-  console.log(`[jam] "${song.title}" ready (${state.queue.length} in queue)`);
+  const staging = path.join(CONFIG.dataDir, "recording");
+  fs.mkdirSync(staging, {recursive:true});
+  const dir = fs.mkdtempSync(path.join(staging, id + "-"));
+  try {
+    const flacPath = path.join(dir, "audio.flac");
+    fs.writeFileSync(flacPath, audio.bytes);
+
+    setStage("mastering", `mastering "${song.title}"`);
+    const pp = await timed("masterMs", () => postProcess(flacPath));
+    let master, masterPcm;
+    try {
+      master = await measure(pp.file, undefined, pcm => { masterPcm = pcm; });
+      pp.duration = master.duration;
+      recordedSeconds?.(master.duration);
+      master.fileSha256 = await fileDigest(pp.file).catch(() => null);
+      if (master.duration < 60 || master.rms < 0.002 || master.silence > 10)
+        throw Error("Master failed audio check: " + JSON.stringify(master));
+    } catch (error) {
+      fs.rmSync(dir, {recursive:true, force:true});
+      throw error;
+    }
+    if (pp.faded) {
+      emit("fade", `Smoothed an abrupt ending on "${song.title}"`);
+    }
+
+    let timings = null;
+    const timingStats = {failedWindows:0};
+    if (pp.ext === "mp3" && !/^\[instrumental\]$/i.test(song.lyrics)) {
+      setStage("transcribing", `timing the lyrics of "${song.title}"`);
+      try {
+        const segments = await timed("transcribeMs", () => transcribeTimings(pp.file, pp.duration, timingStats, song));
+        timings = lyricTiming.timingFor(song, segments);
+        emit("stt", timingStats.failedWindows === timingStats.windows ? "Lyric timing unavailable" : timings.some(line => line.measured)
+          ? `Matched ${timings.filter(line => line.measured).length} of ${timings.length} lyric lines for "${song.title}"`
+          : `No lyric matches for "${song.title}"`);
+      } catch (e) {
+        console.error("[jam] stt failed:", String(e.message || e).slice(0, 160));
+        timingStats.failed = true;
+        timings = alignLines(song.lyrics, []);
+      }
+    }
+
+    if (leaving) return;
+    if (!wanted(tuning) || cancel.aborted) {
+      if (state.unfinished?.attempt === attempt) { delete state.unfinished; saveState(); }
+      return journal.append("discarded",tuning,attempt,{reason:"retuned"});
+    }
+    const meta = {
+      id,
+      title: song.title,
+      timingMethod: lyricTiming.method,
+      caption: song.caption, family: song.family,
+      studioVersion:song.producerVersion, writerModel:song.writerModel, vocalDirection:song.vocalDirection,
+      lyricSketch:song.stanza && {model:song.stanza.model,status:song.stanza.status,matched:song.stanza.matched},
+      attempt, route:song.route, vocalRole:song.vocalRole, reading:tuning.sound?.essentials,
+      references:song.references,
+      libraryTags:song.anchor?.tags, libraryCatalogGenre:song.anchor?.catalogGenre, timingStats,
+      referenceFamily: song.referenceFamily,
+      art: song.art, tuningAt: tuning.at, influence: song.influence,
+      tags: song.tags,
+      lyrics: song.lyrics,
+      timings,
+      note: song.note,
+      directive: directive || null,
+      ...(tuning.open && tuning.promised && {promised:true}),
+      templates: song.templates.map((t) => ({ title: t.title, artist: t.artist, source: t.source })),
+      file: path.basename(pp.file),
+      cover: null,
+      durationSec: Math.round(pp.duration || 0),
+      createdAt: new Date().toISOString(),
+    };
+    fs.writeFileSync(path.join(dir, "meta.json"), JSON.stringify(meta, null, 1));
+    if (pp.file !== flacPath) fs.rmSync(flacPath, { force: true });
+
+    const evidence = saveEvidence(dir, meta, song, request, master, song.writerModel, pp.faded,
+      {source:pp.source, mastering:pp.mastering, reported:audio.reported});
+    // Keep the completed master invisible until its files are all present.
+    // If the owner dies after the rename, the next owner finishes the queue save.
+    state.unfinished.faded = pp.faded;
+    saveState();
+    fs.renameSync(dir, path.join(TRACKS_DIR, id));
+    scores.prepare(id, path.join(TRACKS_DIR, id, meta.file), masterPcm, master.pcmSha256);
+    masterPcm = null;
+    pulses.note(id);
+    invalidateArchive();
+    enqueueRecording(tuning, meta, pp.faded);
+    const alignment = evidence?.observed.lyrics ?? lyricEvidence(meta);
+    const measured = timings?.filter(l=>l.measured);
+    journal.append("queued",tuning,attempt,{...elapsed,studioVersion:meta.studioVersion,trackId:id,title:song.title,
+      durationSec:meta.durationSec,lyricsLines:alignment.writtenLines,alignment:alignment.status,
+      matchedLines:alignment.matchedLines,instrumental:alignment.status === "instrumental-request",
+      failedWindows:timingStats.failedWindows,reason:alignment.status === "failed" ? "transcription failed" : undefined,
+      measuredSec:alignment.matchedLines == null ? undefined : Math.round(measured.reduce((n,l)=>n+l.end-l.start,0))});
+    art.then(bytes => {
+      const attached = attachCover(id,attempt,bytes);
+      journal.append("art",tuning,attempt,{trackId:id,studioVersion:meta.studioVersion,
+        coverMs:elapsed.coverMs,status:attached ? "ready" : "unavailable"});
+    }).catch(()=>console.warn("[jam] could not attach cover",id));
+    production.completed++;
+    production.producedSec += meta.durationSec;
+    production.lastIssue = null;
+    emit("done", `"${song.title}" queued as #${state.queue.indexOf(id) + 1}`);
+    console.log(`[jam] "${song.title}" ready (${state.queue.length} in queue)`);
+  } finally {
+    // This directory is unique even when the same draft is resumed. A killed
+    // owner can leave one behind, but it is never mistaken for a finished song.
+    fs.rmSync(dir, {recursive:true, force:true});
+  }
 }
 
 let inFlight = 0;
@@ -1118,7 +1179,7 @@ function noteFailure(tuning, error) {
 // With nobody there a studio that fails so often in a row waits for the next listener, instead of trying all night.
 const IDLE_TRIES = 5; let idleMisses = 0;
 async function engineLoop() {
-  while (true) {
+  while (!leaving) {
     let backoff = 3000, tuning;
     try {
       // Reserve the slot across asynchronous writing, rendering and transcription.
@@ -1150,7 +1211,7 @@ async function engineLoop() {
     } catch (e) {
       if (generation?.signal.aborted) {
         // the listener retuned: not a failure, start on the new request at once
-        console.log("[jam] dropped a song made for a request that was replaced");
+        console.log(leaving ? "[jam] recording interrupted by release" : "[jam] dropped a song made for a request that was replaced");
       } else {
         noteFailure(tuning, e);
       }
@@ -1250,14 +1311,26 @@ async function privateTake({station, recent, dir, signal, stage, coverReady, sti
 }
 
 const app = express();
+const openReplies = new Set();
+app.use((req, res, next) => {
+  if (leaving) return res.status(503).set("X-Jam-Handoff", "1").set("Cache-Control", "no-store").end();
+  // The long-lived media and room streams reconnect; they must not prevent
+  // the other replies from finishing. The reply is counted before any route.
+  if (!/^\/(audio\/|api\/room$|api\/private\/[^/]+\/audio\/)/.test(req.path)) {
+    openReplies.add(res);
+    res.once("close", () => openReplies.delete(res));
+  }
+  next();
+});
+let privateStations;
 try {
   const ownerDir = path.resolve(CONFIG.dataDir, "owner");
-  const privateStations = require("./private-stations").createStations({
+  privateStations = require("./private-stations").createStations({
     dir: path.join(ownerDir,"stations"), lane:recordingLane,
     produce:async take=>{
       return maintenance.start("a personal song",()=>privateTake(take));
     },
-    mayStart:()=>!maintenance.closed(), away:maintenance.away, outage:serviceDown,
+    mayStart:()=>!leaving && !preflight && !maintenance.closed(), away:maintenance.away, outage:serviceDown,
     live:t=>lastSeen>0 && t-lastSeen<=45_000,
     publicTrack:id=>catalog.recording(id), library:(profile,wide)=>catalog.match(profile,wide),
     playable:track=>catalog.playable(track),
@@ -1690,6 +1763,7 @@ if (!CONFIG.apiKey) {
 }
 
 loadState();
+recoverRecording();
 holdIdleClock(Date.now());              // downtime with nobody tuned in does not eat the song
 advanceTimeline();                      // catch up after downtime; a dry tank fills from the archive
 
@@ -1716,17 +1790,51 @@ async function retimingSweep() {
     } catch (e) { console.error(`[jam] retiming ${id} failed: ${e.message}`); }
   }
 }
-retimingSweep();
+if (!preflight) retimingSweep();
 
 // idle freeze: with nobody tuned in the timeline holds, so the tank stays
 // full for the next listener instead of airing out into an empty room
 setInterval(() => { if (hasListeners()) advanceTimeline(); }, 1000);
 
-const server = app.listen(CONFIG.port, () => {
-  console.log(`[jam] Jellyfish Jam listening on :${server.address().port}`);
+// Only the holder of the front's kernel lock starts this socket server.
+const listeningSocket = process.env.JAM_SOCKET;
+if (listeningSocket) fs.rmSync(listeningSocket, {force:true});
+const server = app.listen(listeningSocket || CONFIG.port, () => {
+  console.log(`[jam] Jellyfish Jam listening on ${listeningSocket ? "socket" : ":" + server.address().port}`);
+  if (preflight) return;
   console.log(`[jam] taste: ${styleIndex.songs.length} indexed songs, ${Object.keys(styleIndex.buckets).length} style buckets`);
   pulses.note(state.current?.id);
   pulses.start();
   songArchive.start();
   engineLoop();
 });
+
+// Keep the lock while replies finish and the last whole state and room moments
+// are saved. The front keeps accepting connections so another front can take over.
+async function drain() {
+  if (leaving) return;
+  leaving = true;
+  // Stop new socket accepts; requests already accepted but not dispatched
+  // receive the middleware handoff response rather than starting a route.
+  server.close();
+  ahead?.controller.abort();
+  generation?.abort();
+  const until = Date.now() + 15_000;
+  await new Promise(done => setTimeout(done, 100));
+  while (openReplies.size && Date.now() < until) await new Promise(done => setTimeout(done, 20));
+  ending = true;
+  privateStations?.close();
+  // A master subprocess must not keep writing a file when the lock is freed.
+  await Promise.all([...processing].map(child => new Promise(done => {
+    child.once("close", done);
+    child.kill("SIGKILL");
+  })));
+  try { audience.flush(); if (lastSeen) state.lastSeen = lastSeen; saveState(); }
+  catch (error) { console.error("[jam] could not save at shutdown:", error.message); process.exit(1); }
+  process.exit(0);
+}
+if (listeningSocket) {
+  process.on("SIGTERM", drain);
+  process.on("SIGINT", drain);
+  if (process.send) process.on("disconnect", drain);
+}
