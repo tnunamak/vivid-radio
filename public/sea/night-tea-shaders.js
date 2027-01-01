@@ -1,259 +1,70 @@
-// Shaders for tea. One morph is shared by every ink layer and feature:
-// closed, the whole landscape is squeezed into the steam column above
-// the bowl, curling; open, it stands at full size in depth. Far layers
-// open first, so the land is discovered ridge behind ridge.
-export const NOISE = `
-float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-float vnoise(vec2 p){
-  vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
-             mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
-}
-float fbm(vec2 p){
-  float a = 0.55, s = 0.0;
-  for (int i = 0; i < 4; i++){ s += a * vnoise(p); p = p * 2.07 + vec2(3.1, 1.7); a *= 0.5; }
-  return s;
-}`
+// What is drawn of the tea world in every picture. All of it stands on one flat picture, two units high, as on a scroll:
+// depth is how fast a thing glides when the eye rises (uRise), and steam is the same sheet, pressed together and turning.
+export const PAPERTONE = "const vec3 PAPER=vec3(.440,.372,.262), MIST=vec3(.560,.495,.380), INK=vec3(.016,.015,.013);\n"
 
-export const MORPH = `
-uniform float uOpen, uTime, uCurl;
-uniform vec2 uBowl;
-float layerOpen(float layer){ return smoothstep(0.04 * layer, 0.52 + 0.075 * layer, uOpen); }
-vec3 morph(vec3 p, float layer, out float o){
-  o = layerOpen(layer);
-  float rise = smoothstep(0.0, 7.0, p.y);
-  float curl = sin(p.y * 0.62 - uTime * 0.85 + layer * 1.9) * (1.0 - o) * (0.10 + 0.38 * uCurl) * rise;
-  vec3 q;
-  q.x = mix(uBowl.x + (p.x - uBowl.x) * 0.045 + curl, p.x, o);
-  q.y = mix(uBowl.y + (p.y - uBowl.y) * 0.155, p.y, o);
-  q.z = mix(0.35, p.z, o);
-  return q;
-}`
+// closed: the sheet is a narrow column over the bowl. open: it lies where it was painted. It opens from above, like a fan
+export const PLACE = `uniform vec2 uView,uBowl; uniform float uRise,uPar,uZoom,uOpen,uFlow,uWide;
+vec2 place(vec2 P){float z=1.+uZoom*uRise; vec2 q=(P-vec2(0.,.3))*z+vec2(0.,.3); q.y-=uPar*uRise; float h=clamp((q.y-uBowl.y)/1.1,0.,1.), o=smoothstep(0.,1.,uOpen*1.7-.7*(1.-h)), shut=1.-o;
+float turn=(sin(h*5.2-uFlow*1.1+P.x*2.)*.075+sin(h*9.7-uFlow*1.7)*.025)*h*shut; float s=mix(uWide*(.25+1.3*h),1.,o*o); q.x=mix(uBowl.x,0.,o)+q.x*s+turn; q.y=mix(max(q.y,uBowl.y),q.y,o); return q;}
+`
+export const SHEET_V = PLACE + "uniform vec4 uBox; varying vec2 vU,vP,vS; void main(){vec2 P=mix(uBox.xy,uBox.zw,uv); P.x*=uView.x>1.?uView.x+.1:1.; vP=P; vU=vec2((P.x-uBox.x)/(uBox.z-uBox.x),uv.y); vec2 q=place(P); vS=q; gl_Position=vec4(q/uView,.9,1.);}"
+export const SHEET_F = PAPERTONE + `varying vec2 vU,vP,vS; uniform sampler2D tInk,tCloud; uniform float uOpen,uForce,uFlow,uHaze,uSeed,uShow,uSnare;
+void main(){vec2 c=vP*vec2(.34,.55)+uSeed; vec4 w=texture2D(tCloud,c+vec2(uFlow*.011,-uFlow*.006)); float shut=1.-smoothstep(.1,1.,uOpen);
+vec2 bend=(w.rg-.5)*vec2(.34,.20)*shut; vec4 k=texture2D(tInk,vU+bend); float mist=texture2D(tCloud,vP*vec2(.21,.62)+vec2(uSeed*1.7-uFlow*.019,uFlow*.004)).r;
+float clear=smoothstep(.10,.95,k.a+(mist-.5)*.9*(1.-k.a)); float ink=k.r; ink+=k.b*.20*smoothstep(.45,.75,texture2D(tCloud,vec2(vP.x*9.,vP.y*.8+uFlow*.16)).g);
+float veil=smoothstep(.52,.80,mist)*uHaze; vec3 far=mix(MIST,INK,uForce), col=mix(MIST*(1.-.10*uForce),far,ink); col=mix(col,MIST,1.-clear*(1.-veil*.75)); col*=.97+.06*texture2D(tCloud,vS*.9).b;
+float come=smoothstep(.0,.75,uOpen*1.5-.5*w.r), a=k.g*smoothstep(.02,.45,k.a+(mist-.5)*.25)*come*uShow; a*=mix(1.,.55+.45*ink,shut); gl_FragColor=vec4(col,a);}`
 
-// Paper: cream above, warm haze at the table line, room dark below.
-export const PAPER_V = `
-varying vec3 vW;
-void main(){
-  vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz;
-  gl_Position = projectionMatrix * viewMatrix * w;
-}`
-export const PAPER_F = NOISE + `
-varying vec3 vW;
-uniform float uOpen;
-void main(){
-  float y = vW.y;
-  vec3 col = mix(vec3(0.30, 0.255, 0.185), vec3(0.485, 0.435, 0.335), smoothstep(0.0, 26.0, y));
-  col = mix(vec3(0.014, 0.011, 0.008), col, smoothstep(-4.5, -0.6, y));
-  col *= 0.94 + 0.10 * fbm(vW.xy * vec2(0.55, 0.9));
-  col *= 0.985 + 0.03 * vnoise(vW.xy * vec2(38.0, 90.0));
-  float wash = fbm(vec2(vW.x * 0.016 + 7.0, y * 0.05));
-  col *= 1.0 - 0.10 * smoothstep(0.55, 0.85, wash) * smoothstep(2.0, 12.0, y);
-  gl_FragColor = vec4(col, 1.0);
-}`
+export const PAPER_V = "uniform vec2 uView; varying vec2 vP; void main(){vP=position.xy*uView; gl_Position=vec4(position.xy,.99,1.);}"
+export const PAPER_F = PAPERTONE + `varying vec2 vP; uniform sampler2D tCloud; uniform vec4 uSun; uniform vec2 uView; uniform float uRise,uFlow;
+void main(){vec2 p=vP; vec4 f=texture2D(tCloud,p*.9), w=texture2D(tCloud,p*vec2(.16,.22)+vec2(uFlow*.004,uRise*.05)); vec3 col=PAPER*(.90+.20*w.r)*(.965+.07*f.b); col*=1.-.30*smoothstep(.55,1.5,length((p-vec2(0.,.38))*vec2(1./max(.7,uView.x),.8))); col=mix(col,MIST,.35*smoothstep(.6,0.,abs(p.y-.1)));
+vec2 d=p-uSun.xy; float r=length(d)*(1.+.02*(w.g-.5)), disc=1.-smoothstep(uSun.z*.965,uSun.z*1.01,r), low=smoothstep(-.02,.24,p.y+.16*(w.r-.5)); col=mix(col,vec3(.66,.25,.13),.42*uSun.w*exp(-max(0.,r-uSun.z)*max(0.,r-uSun.z)*26.)*low); col=mix(col,vec3(.74,.068,.022)*(.86+.28*f.b),disc*uSun.w*.94*low); gl_FragColor=vec4(col,1.);}`
 
-// One ink ridge: wash dark at the crest, dissolving down into mist,
-// dry strokes and moss dots following the form, soft wet top edge.
-export const RIDGE_V = MORPH + `
-attribute float aV, aLayer;
-varying vec2 vP; varying float vV, vO;
-void main(){
-  float o; vec3 q = morph(position, aLayer, o);
-  vV = aV; vO = o; vP = position.xy;
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(q, 1.0);
-}`
-export const RIDGE_F = NOISE + `
-varying vec2 vP; varying float vV, vO;
-uniform vec3 uInk;
-uniform float uAlpha, uTime;
-void main(){
-  float v = vV;
-  float pool = fbm(vec2(vP.x * 0.14, vP.y * 0.10));
-  float dry = vnoise(vec2(vP.x * 16.0 + vP.y * 1.4, vP.y * 1.15));
-  float dry2 = vnoise(vec2(vP.x * 42.0 - vP.y * 3.0, vP.y * 2.6));
-  float stroke = 0.72 + 0.38 * dry + 0.18 * dry2;
-  vec2 cell = vec2(vP.x * 6.5, vP.y * 6.5);
-  vec2 fc = fract(cell) - 0.5;
-  float dotm = (1.0 - smoothstep(0.10, 0.30, length(fc))) * step(0.68, hash(floor(cell)));
-  float a = uAlpha * stroke * (0.82 + 0.30 * pool);
-  a *= smoothstep(0.0, 0.045, v);
-  a *= 1.0 - smoothstep(0.48, 0.98, v);
-  a *= mix(0.14, 1.0, vO);
-  vec3 col = uInk * mix(0.52, 1.30, v) * (0.85 + 0.30 * pool);
-  col *= 1.0 - 0.45 * dotm * (1.0 - smoothstep(0.05, 0.42, v));
-  col = mix(col, vec3(0.46, 0.43, 0.36), (1.0 - vO) * 0.45);
-  gl_FragColor = vec4(col, clamp(a, 0.0, 1.0));
-}`
+// The deep below: ink that has run together, always dark behind the one who swims here
+export const DEEP_F = PAPERTONE + `varying vec2 vP; uniform sampler2D tCloud; uniform float uRise,uFlow,uDeep;
+void main(){vec2 p=vP+vec2(0.,uRise*.9); vec4 a=texture2D(tCloud,p*vec2(.33,.30)+vec2(uFlow*.006,0.)), b=texture2D(tCloud,p*vec2(.8,.62)+.37); float e=vP.y+.06-.34*(a.r-.5)-.12*(b.g-.5), k=smoothstep(.10,-.20,e); vec3 col=mix(vec3(.070,.064,.054),vec3(.0125,.0100,.0075),smoothstep(-.05,-.55,e+.25*(b.r-.5))); col+=vec3(.040,.036,.029)*smoothstep(.5,.8,a.g)*smoothstep(-.9,-.1,vP.y); gl_FragColor=vec4(col,k*uDeep);}`
 
-// Mist lying between ridges, flowing slowly sideways.
-export const MIST_V = `
-varying vec2 vUv; varying vec3 vW;
-void main(){
-  vUv = uv; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz;
-  gl_Position = projectionMatrix * viewMatrix * w;
-}`
-export const MIST_F = NOISE + `
-varying vec2 vUv; varying vec3 vW;
-uniform float uTime, uOpen, uFlow, uSeedOff;
-void main(){
-  float n = fbm(vec2(vW.x * 0.055 - uTime * 0.016 * uFlow + uSeedOff, vW.y * 0.30));
-  float band = sin(3.14159 * clamp(vUv.y, 0.0, 1.0));
-  float a = smoothstep(0.34, 0.78, n) * band * band * 0.42 * smoothstep(0.05, 0.55, uOpen);
-  vec3 col = vec3(0.52, 0.49, 0.42) * (0.9 + 0.2 * n);
-  gl_FragColor = vec4(col, a);
-}`
+// A veil of steam: one cloth that turns and folds. Where it is seen edge on it is dense, as smoke is
+export const VEIL_V = `uniform vec2 uView,uBowl; uniform float uFlow,uTall,uCurl,uFan,uPhase,uGain,uStill,uPulse; varying vec2 vU; varying float vD;
+float line(float u,float h){float t=uFlow, s=u-.5, g=h*(.35+.65*h), w=.030+(.120+.10*uCurl)*pow(h,.8)*uStill+uFan*(.15+h)*1.1; float a=h*4.4-t*.62+uPhase, b=h*7.6-t*.93+uPhase*1.7;
+float mid=g*(.075*sin(h*3.3-t*.47+.5*uPhase)+.040*sin(h*7.1-t*.71+1.3))*(.45+.9*uCurl)*uStill+uPulse*.012*sin(h*16.-t*3.)*h;
+return mid+w*(s*1.15*cos(a)+.40*sin(s*4.2+b)+.13*sin(s*10.5-b*1.3+a));}
+void main(){float h=uv.y, u=uv.x, x=line(u,h), dx=abs(line(u+.012,h)-line(u-.012,h))/.024; float w=.030+.12*h+uFan*.5; vD=uGain*w/(dx+.16*w+.010); vU=vec2(u,h); gl_Position=vec4((uBowl+vec2(x,h*uTall))/uView,.2,1.);}`
+export const VEIL_F = `varying vec2 vU; varying float vD; uniform sampler2D tCloud; uniform float uFlow,uPhase,uFan;
+void main(){float h=vU.y, e=sin(3.14159*clamp(vU.x,0.,1.)); float n=texture2D(tCloud,vec2(vU.x*.22+uPhase*.3,h*.42-uFlow*.045)).r; float a=vD*sqrt(e)*e*smoothstep(0.,.05,h)*pow(1.-h,1.1)*(.35+1.3*smoothstep(.28,.72,n)); a=1.-exp(-a*.95); gl_FragColor=vec4(mix(vec3(.150,.143,.128),vec3(.045,.045,.043),a),a*.80);}`
 
-// Pines, pavilion, bridge, walker, lantern: merged ink features that
-// ride the same morph as the ridge they stand on. aKind picks the ink.
-export const FEAT_V = MORPH + `
-attribute float aKind, aLayer;
-attribute vec2 aUv;
-varying float vKind, vO; varying vec2 vUv;
-uniform float uWalk;
-void main(){
-  vec3 p = position;
-  if (aKind > 3.5 && aKind < 4.5){
-    p.x += uWalk;
-    p.y += -0.17 * uWalk * uWalk + 0.012 * sin(uTime * 2.2);
-  }
-  float o; vec3 q = morph(p, aLayer, o);
-  vKind = aKind; vO = o; vUv = aUv;
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(q, 1.0);
-}`
-export const FEAT_F = `
-varying float vKind, vO; varying vec2 vUv;
-uniform float uLantern;
-void main(){
-  vec3 col = vec3(0.012, 0.014, 0.013);
-  float a = 0.92;
-  if (vKind > 0.5 && vKind < 1.5){ col = vec3(0.030, 0.034, 0.030); }
-  if (vKind > 1.5 && vKind < 2.5){
-    col = vec3(1.9, 0.82, 0.26) * (0.55 + 0.75 * uLantern);
-  }
-  if (vKind > 4.5){
-    float r = length(vUv - 0.5) * 2.0;
-    float fall = max(0.0, 1.0 - r);
-    col = vec3(1.35, 0.60, 0.20) * (0.35 + 0.65 * uLantern);
-    a = fall * fall * 0.30;
-  }
-  a *= mix(0.10, 1.0, vO);
-  gl_FragColor = vec4(col, a);
-}`
+// The table: one broad stroke of a loaded brush, and in its gloss the light of the paper
+export const TABLE_F = `varying vec2 vP; uniform sampler2D tCloud; uniform vec2 uBowl; uniform float uDrop,uKick,uGlow;
+void main(){vec2 p=vP; p.y+=uDrop; float top=.085+.012*(texture2D(tCloud,vec2(p.x*.35,.2)).r-.5)+.005*(texture2D(tCloud,vec2(p.x*2.2,.7)).g-.5); float d=top-p.y; if(d<-.01) discard; float a=smoothstep(-.003,.004,d); float dry=texture2D(tCloud,vec2(p.x*.28,d*3.1)).b;
+float back=exp(-d*6.5), bx=abs(p.x-uBowl.x); vec3 col=vec3(.0075,.0060,.0050)+vec3(.095,.070,.044)*back*(.72+.5*dry)+vec3(.014,.0095,.006)*exp(-d*1.6);
+float bowl=smoothstep(.155,.05,bx+max(0.,d-.15)*.45)*smoothstep(.06,.13,d)*exp(-max(0.,d-.10)*4.); col*=1.-.80*bowl; col+=vec3(.060,.045,.028)*exp(-pow((bx-.02)/.03,2.))*smoothstep(.16,.26,d)*exp(-(d-.2)*5.)*(.4+.6*uGlow); gl_FragColor=vec4(col,a);}`
 
-// The waterfall: one thin white thread, streaks running down.
-export const FALL_V = MORPH + `
-attribute float aLayer;
-varying vec2 vUv; varying float vO;
-void main(){
-  float o; vec3 q = morph(position, aLayer, o);
-  vUv = uv; vO = o;
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(q, 1.0);
-}`
-export const FALL_F = NOISE + `
-varying vec2 vUv; varying float vO;
-uniform float uTime, uSnare;
-void main(){
-  float edge = sin(3.14159 * clamp(vUv.x, 0.0, 1.0));
-  float streak = vnoise(vec2(vUv.x * 9.0, vUv.y * 2.4 - uTime * 0.42));
-  float a = edge * (0.35 + 0.65 * streak) * 0.85 * vO;
-  vec3 col = vec3(0.56, 0.57, 0.54) * (1.0 + 0.5 * uSnare * streak);
-  gl_FragColor = vec4(col, a);
-}`
+// The bowl, turned on a wheel by hand: black glaze in which iron has run down in fine hairs
+export const BOWL_V = `uniform vec2 uView,uFoot; uniform float uSize,uTilt; varying vec3 vN,vQ; void main(){vec3 p=position; float a=atan(p.z,p.x), up=smoothstep(.3,1.,p.y); p.y+=up*(.020*sin(a*2.+.6)+.012*sin(a*3.+2.)); p.xz*=1.+.014*sin(a*2.+1.)+.008*sin(a*5.); vQ=position; float c=sqrt(1.-uTilt*uTilt); vec3 n=normalize(normal); vN=vec3(n.x,n.y*c-n.z*uTilt,n.y*uTilt+n.z*c); vec2 s=uFoot+uSize*vec2(p.x,p.y*c-p.z*uTilt); gl_Position=vec4(s/uView,.1-.05*(p.z*c+p.y*uTilt),1.);}`
+export const BOWL_F = PAPERTONE + `varying vec3 vN,vQ; uniform sampler2D tCloud; uniform float uGlow;
+void main(){vec3 n=normalize(vN); if(n.z<0.) n=-n; float a=atan(vQ.z,vQ.x)/6.28318, y=vQ.y; vec2 hair=vec2(a*9.,y*.16); float f=texture2D(tCloud,hair).b, f2=texture2D(tCloud,vec2(a*21.,y*.30+.4)).b, run=smoothstep(.42,.74,.55*f+.45*f2);
+float down=smoothstep(.05,1.,y); vec3 col=vec3(.0050,.0042,.0040)+vec3(.150,.074,.024)*run*pow(down,1.6)+vec3(.055,.050,.042)*pow(run,3.)*down; col=mix(col,vec3(.17,.080,.030),smoothstep(.93,1.,y)); col=mix(vec3(.030,.021,.015),col,smoothstep(.10,.15,y+.03*sin(a*19.)));
+float edge=pow(1.-clamp(abs(n.z),0.,1.),2.6), left=pow(clamp(dot(n,normalize(vec3(-.62,.48,.62))),0.,1.),26.); col*=.45+.9*clamp(.5+.5*dot(n,vec3(-.6,.6,.5)),0.,1.); col+=PAPER*(.30*edge*smoothstep(-.3,.5,n.y+.5)+.42*left*(.6+.8*f)); col+=vec3(1.05,.86,.58)*smoothstep(.972,.998,y)*(.35+.4*smoothstep(.3,-.8,n.x)); gl_FragColor=vec4(col,1.);}`
+export const TEA_V = "uniform vec2 uView,uFoot; uniform float uSize,uTilt; varying vec2 vQ; void main(){vQ=position.xy; float c=sqrt(1.-uTilt*uTilt); vec2 s=uFoot+uSize*vec2(position.x,.80*c+position.y*uTilt); gl_Position=vec4(s/uView,.1-.05*(-position.y*c+.80*uTilt),1.);}"
+export const TEA_F = `varying vec2 vQ; uniform sampler2D tCloud; uniform float uFlow,uKick,uNeedle,uGlow;
+void main(){float r=length(vQ), ring=sin(r*26.-uFlow*5.)*exp(-r*1.5)*(.15+uKick); vec3 col=mix(vec3(.060,.030,.008),vec3(.19,.105,.028),smoothstep(-.7,.8,vQ.y+.25*vQ.x)); col+=vec3(.30,.235,.14)*smoothstep(.35,.95,vQ.y+.10*ring+.1*(texture2D(tCloud,vQ*.3+uFlow*.01).r-.5)); col*=.9+.25*ring;
+vec2 q=vQ-vec2(.22,-.18); q=mat2(.94,.34,-.34,.94)*q; float pair=min(abs(q.y-.16*(q.x+.24)),abs(q.y+.10*(q.x+.24))), nd=(1.-smoothstep(.030,.055,pair))*smoothstep(-.27,-.24,q.x)*smoothstep(.30,.26,q.x); col=mix(col,vec3(.010,.022,.010),nd*uNeedle); gl_FragColor=vec4(col,1.);}`
 
-// Steam ribbons above the bowl.
-export const STEAM_V = `
-varying vec2 vUv;
-uniform float uTime, uCurl, uPhase, uTall;
-void main(){
-  vUv = uv;
-  vec3 p = position;
-  float h = uv.y;
-  p.y *= uTall;
-  float sway = sin(h * 5.2 - uTime * (0.55 + 0.75 * uCurl) + uPhase) * (0.06 + 0.55 * uCurl) * h * h;
-  p.x += sway + sin(h * 11.0 - uTime * 1.3 + uPhase * 2.0) * 0.05 * h;
-  p.z += cos(h * 4.1 - uTime * 0.5 + uPhase) * 0.16 * h * uCurl;
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
-}`
-export const STEAM_F = NOISE + `
-varying vec2 vUv;
-uniform float uTime, uSteam, uPhase;
-void main(){
-  float edge = sin(3.14159 * clamp(vUv.x, 0.0, 1.0));
-  float n = fbm(vec2(vUv.x * 2.2 + uPhase, vUv.y * 3.4 - uTime * 0.16));
-  float a = edge * edge * smoothstep(0.30, 0.75, n);
-  a *= (1.0 - vUv.y * 0.75) * smoothstep(0.0, 0.10, vUv.y) * uSteam;
-  vec3 col = vec3(0.55, 0.53, 0.48);
-  gl_FragColor = vec4(col, a * 0.55);
-}`
-
-// The cinnabar sun: a flat red disc with a rough ink edge, pale as a
-// seal stamp in the quiet, full red when the land stands open.
-export const SUN_V = `
-varying vec2 vUv;
-void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`
-export const SUN_F = NOISE + `
-varying vec2 vUv;
-uniform float uSun;
-void main(){
-  vec2 c = vUv - 0.5;
-  float r = length(c) * 2.0;
-  float rough = (vnoise(vec2(atan(c.y, c.x + 0.0001) * 3.0, 4.7)) - 0.5) * 0.05;
-  float a = 1.0 - smoothstep(0.965, 1.0, r + rough);
-  vec3 col = mix(vec3(0.40, 0.185, 0.125), vec3(0.88, 0.135, 0.05), uSun);
-  col *= 0.92 + 0.16 * vnoise(vUv * 26.0);
-  col *= 1.0 - 0.25 * smoothstep(0.78, 0.99, r);
-  gl_FragColor = vec4(col, a * mix(0.55, 0.97, uSun));
-}`
-
-// The long low table: dark wood, grain along its length, one warm
-// light from the upper left. Calm and near black behind her.
-export const TABLE_V = `
-varying vec3 vW; varying vec3 vN;
-void main(){
-  vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; vN = normal;
-  gl_Position = projectionMatrix * viewMatrix * w;
-}`
-export const TABLE_F = NOISE + `
-varying vec3 vW; varying vec3 vN;
-uniform float uKick;
-void main(){
-  float grain = vnoise(vec2(vW.x * 0.7, vW.z * 26.0 + vnoise(vW.xz * 1.5) * 2.0));
-  float top = smoothstep(0.5, 0.9, vN.y);
-  vec3 col = vec3(0.016, 0.011, 0.007) * (0.7 + 0.7 * grain);
-  float sheen = exp(-abs(vW.z - 0.9) * 0.55) * exp(-max(0.0, vW.x + 2.0) * 0.10);
-  col += vec3(0.10, 0.065, 0.032) * sheen * top * (0.8 + 0.25 * uKick);
-  col += vec3(0.028, 0.018, 0.010) * smoothstep(0.2, 0.9, vN.z) * smoothstep(-1.15, 0.0, vW.y);
-  gl_FragColor = vec4(col, 1.0);
-}`
-
-// The bowl: dark tenmoku glaze, warm rim; the tea inside catches light.
-export const BOWL_V = `
-varying vec3 vW; varying vec3 vN;
-void main(){
-  vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz;
-  vN = normalize(mat3(modelMatrix) * normal);
-  gl_Position = projectionMatrix * viewMatrix * w;
-}`
-export const BOWL_F = NOISE + `
-varying vec3 vW; varying vec3 vN;
-uniform float uKick, uLow;
-void main(){
-  vec3 viewDir = normalize(cameraPosition - vW);
-  float fres = pow(1.0 - abs(dot(viewDir, normalize(vN))), 2.4);
-  float glaze = vnoise(vec2(atan(vW.z - 0.4, vW.x + 1.6 + 0.0001) * 6.0, vW.y * 22.0));
-  vec3 col = vec3(0.010, 0.008, 0.006) * (0.7 + 0.8 * glaze);
-  col += vec3(0.16, 0.095, 0.045) * fres * (0.55 + 0.45 * uLow);
-  col += vec3(0.05, 0.03, 0.014) * smoothstep(0.45, 0.62, vW.y);
-  gl_FragColor = vec4(col, 1.0);
-}`
-export const TEA_F = NOISE + `
-varying vec3 vW; varying vec3 vN;
-uniform float uTime, uKick, uLow;
-void main(){
-  vec2 c = vW.xz - vec2(-1.6, 0.4);
-  float r = length(c);
-  float ripple = sin(r * 34.0 - uTime * 2.4) * exp(-r * 2.6) * (0.25 + uKick);
-  vec3 col = vec3(0.020, 0.016, 0.008);
-  col += vec3(0.20, 0.13, 0.055) * exp(-((c.x + 0.22) * 2.6) * ((c.x + 0.22) * 2.6)) * (0.5 + 0.5 * uLow);
-  col += vec3(0.10, 0.07, 0.03) * max(0.0, ripple);
-  gl_FragColor = vec4(col, 1.0);
-}`
+// Small things in the middle distance, exact at any size
+export const SMALL_V = PLACE + "uniform vec4 uAt; varying vec2 vQ; varying float vPx; void main(){vQ=position.xy; vec2 q=place(uAt.xy+position.xy*uAt.zw); vPx=1.; gl_Position=vec4(q/uView,.9,1.);}"
+const LINES = `float seg(vec2 p,vec2 a,vec2 b){vec2 d=b-a; return length(p-a-d*clamp(dot(p-a,d)/dot(d,d),0.,1.));}
+float lay(float d,float px){return 1.-smoothstep(-.6*px,.6*px,d);}`
+// 1 = half the width of the quad. A pavilion with four posts and a swept roof, one lamp in it
+export const PAVILION_F = PAPERTONE + LINES + `varying vec2 vQ; uniform float uOpen,uLamp,uForce; void main(){vec2 p=vQ*2.6; float px=fwidth(p.x), ax=abs(p.x), a=0.; float roof=max(p.y-(.50+.52*pow(max(0.,1.-ax/1.02),1.7)+.10*ax*ax),-(p.y-(.40+.16*ax*ax))); roof=max(roof,ax-1.06); a=max(a,lay(roof,px)); a=max(a,lay(max(ax-.13,abs(p.y-1.03)-.05),px)); a=max(a,lay(length(p-vec2(0.,1.13))-.06,px));
+for(int i=0;i<2;i++){float x=i==0?.74:.30; a=max(a,lay(max(abs(ax-x)-.032,abs(p.y-.06)-.42),px));} a=max(a,lay(max(ax-.92,abs(p.y+.40)-.055),px)); a=max(a,.9*lay(max(ax-.74,abs(p.y+.20)-.018),px)); a=max(a,.8*lay(max(ax-.60,abs(p.y+.54)-.09),px));
+float lamp=lay(length((p-vec2(.02,.16))*vec2(1.15,.9))-.115,px), glow=exp(-dot(p-vec2(.02,.14),p-vec2(.02,.14))*1.5)*smoothstep(1.,.55,length(vQ)); vec3 col=mix(vec3(1.05,.42,.10),INK*1.5,a*.96); float al=max(a*uForce,glow*.62*uLamp); col=mix(col,vec3(3.4,1.45,.40)*uLamp,lamp); al=max(al,lamp); gl_FragColor=vec4(col,al*smoothstep(.55,1.,uOpen));}`
+// A bridge of one arch, and on it somebody with a staff and a wide hat
+export const BRIDGE_F = PAPERTONE + LINES + `varying vec2 vQ; uniform float uOpen,uWalk,uFoot2,uForce; float deck(float x){return .30*(1.-x*x);}
+void main(){vec2 p=vec2(vQ.x,vQ.y*.5); float px=fwidth(p.x), y=p.y+.16, d=deck(p.x), a=lay(abs(y-d)-.016,px)*step(abs(p.x),.97); a=max(a,.8*lay(abs(y-d-.075)-.006,px)*step(abs(p.x),.95)); float post=abs(fract(p.x*7.+.5)-.5)/7.; a=max(a,.8*lay(max(post-.006,abs(y-d-.04)-.04),px)*step(abs(p.x),.93));
+float under=abs(y-d*.62+.07)-.011; a=max(a,.85*lay(under,px)*step(abs(p.x),.90)); float tie=abs(fract(p.x*4.)-.5)/4.; a=max(a,.6*lay(max(tie-.006,abs(y-d*.81+.035)-(.035+.19*d)),px)*step(abs(p.x),.88));
+vec2 q=vec2(p.x-uWalk,y-deck(uWalk)-.016); q.x/=.95; float st=sin(uFoot2)*.030, m=lay(seg(q,vec2(.002,.085),vec2(-.006,.145))-.022,px); m=max(m,lay(seg(q,vec2(0.,.085),vec2(st,.0))-.010,px)); m=max(m,lay(seg(q,vec2(0.,.085),vec2(-st,.0))-.010,px)); m=max(m,lay(length(q-vec2(.002,.180))-.017,px)); m=max(m,lay(max(abs(q.x-.002)-(.048-1.3*(q.y-.187)),max(.187-q.y,q.y-.222)),px)); m=max(m,lay(seg(q,vec2(.058+st*.4,0.),vec2(.050,.215))-.0065,px)); m=max(m,lay(seg(q,vec2(0.,.140),vec2(.050,.120))-.008,px));
+a=max(a,m); gl_FragColor=vec4(INK*1.4,a*uForce*smoothstep(.55,1.,uOpen));}`
+export const CRANE_V = "attribute vec3 at; varying vec2 vQ; varying float vI; uniform vec2 uView; uniform float uRise,uFly,uBeat; void main(){vQ=position.xy; vI=at.z; float x=-.85+uFly+at.x, y=at.y-.22*uRise+.10*uFly+.008*sin(uBeat*.5+at.z); gl_Position=vec4((vec2(x,y)+position.xy*vec2(.052,.040))/uView,.5,1.);}"
+export const CRANE_F = PAPERTONE + LINES + `varying vec2 vQ; varying float vI; uniform float uBeat,uShow; void main(){vec2 p=vQ; float px=fwidth(p.x), w=sin(uBeat+vI*1.9), a=0., k=0.; float body=seg(p,vec2(-.18,0.),vec2(.16,.02))-.050, neck=min(seg(p,vec2(.16,.02),vec2(.42,.10)),seg(p,vec2(.42,.10),vec2(.60,.07)))-.016, beak=seg(p,vec2(.60,.07),vec2(.74,.045))-.009, legs=seg(p,vec2(-.18,0.),vec2(-.66,-.03))-.011;
+vec2 e1=vec2(-.06,.30*w+.10), t1=vec2(-.26,.72*w+.06), e2=vec2(.07,.24*w+.13), t2=vec2(-.04,.60*w+.14); float wing=min(seg(p,vec2(.02,.03),e1)-.055,seg(p,e1,t1)-.036), wing2=min(seg(p,vec2(.05,.03),e2)-.042,seg(p,e2,t2)-.026); float tip=smoothstep(.45,1.,length(p-vec2(.02,.03))/.72);
+a=max(lay(min(body,min(wing,wing2)),px),max(lay(neck,px),max(lay(beak,px),.8*lay(legs,px)))); k=max(tip*lay(min(wing,wing2),px),max(lay(neck,px)*.85,max(lay(beak,px),lay(legs,px)))); k=max(k,.35*smoothstep(-.03,0.,min(body,min(wing,wing2)))); vec3 col=mix(vec3(.66,.62,.53),INK,k); col=mix(col,vec3(.70,.06,.02),lay(length(p-vec2(.58,.10))-.030,px)); gl_FragColor=vec4(col,a*uShow);}`

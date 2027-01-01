@@ -1,300 +1,77 @@
-// Tea: a landscape in the steam of a cup. A bright paper morning, one
-// small dark bowl on a long low table, a thread of steam. In the verse
-// a curl of steam looks for a moment like a ridge; in the breath it
-// stands still; on the release the steam opens and IS a land, ridge
-// behind ridge in ink washes kilometres high above the bowl, pines,
-// a waterfall thread, a pavilion lantern, one walker on a bridge, and
-// one cinnabar sun. The eye rises into it as mist parts between the
-// ridges. At rest it thins back to steam over the bowl.
-import {PAPER_V, PAPER_F, RIDGE_V, RIDGE_F, MIST_V, MIST_F, FEAT_V, FEAT_F,
-  FALL_V, FALL_F, STEAM_V, STEAM_F, SUN_V, SUN_F, TABLE_V, TABLE_F,
-  BOWL_V, BOWL_F, TEA_F} from "./night-tea-shaders.js"
+// Tea. A pale morning like old paper, a long dark table, one small bowl, and a veil of steam that turns over it. On the release the steam
+// opens like a fan, its folds stand still, and they are the edges of mountains: a land of ink on mist, kilometres high, with a bridge and
+// one who crosses it, a lamp in a pavilion, three cranes. The eye rises through it until a cinnabar sun comes up behind the paper.
+// Then the land thins to steam again, the far things first, and the bowl stands there.
+// The painting hand is night-tea-ink.js: it paints the land once, one depth in each of the first pictures. night-tea-shaders.js moves it.
+import {createInk} from "./night-tea-ink.js"
+import * as S from "./night-tea-shaders.js"
 
-export const about = {name: "tea", says: "a landscape in the steam of a cup"}
+export const about = {name: "tea", says: "the steam of a cup of tea opens into a land of mountains"}
 
-const clamp = x => Math.max(0, Math.min(1, x))
-const smooth = x => { x = clamp(x); return x * x * (3 - 2 * x) }
-const lerp = (a, b, k) => a + (b - a) * k
+const clamp = x => Math.max(0, Math.min(1, x)), smooth = (a, b, x) => { const k = clamp((x - a) / (b - a)); return k * k * (3 - 2 * k) }, lerp = (a, b, k) => a + (b - a) * k
+const FOOT = [-.035, .022], SIZE = .112 // where the bowl stands, in half heights of the picture, and how large it is
 
-export function create({THREE, quality, random, seed, width, height}) {
-  const scene = new THREE.Scene()
-  const eye = new THREE.PerspectiveCamera(46, width / height, 0.1, 400)
-  eye.position.set(0, 1.5, 15); eye.lookAt(-0.7, 2.3, -6)
-  const detail = Math.max(0.35, Math.min(1, quality && quality.detail ? quality.detail : 0.7))
-  const seedBase = (seed | 0) || 17
-  let s = seedBase
-  const rnd = random || (() => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296 })
-  const owned = [], keep = o => (owned.push(o), o)
-  const shared = {
-    uOpen: {value: 0}, uTime: {value: 0}, uCurl: {value: 0.4},
-    uBowl: {value: new THREE.Vector2(-1.6, 0.55)},
-    uKick: {value: 0}, uSnare: {value: 0}, uLow: {value: 0.2},
-    uSteam: {value: 0.5}, uSun: {value: 0}, uLantern: {value: 0.3},
-    uWalk: {value: 0}, uFlow: {value: 1}
-  }
-  const mat = (v, f, extra, more) => keep(new THREE.ShaderMaterial({
-    vertexShader: v, fragmentShader: f, toneMapped: false,
-    uniforms: Object.assign({}, shared, extra || {}), ...(more || {})
-  }))
+// The land, far to near. Rocks: [x, top, half width, where its foot is lost in mist, lean, tone, how much it widens below]. The picture is .92 wide on a phone and 2 high
+const LAND = [
+  {box: [-1, -.1, 1, 1.5], par: .14, zoom: .03, force: .30, haze: .5, rocks: [[-.30, 1.02, .085, .34, .05], [.02, .74, .06, .32], [.16, 1.20, .070, .40, -.04], [.42, .98, .10, .36], [-.66, .9, .12, .3], [.74, 1.1, .1, .3], [-.92, 1.2, .08, .3]]},
+  {box: [-1, -.1, 1, 1.5], par: .26, zoom: .06, force: .44, haze: .5, rocks: [[-.47, .86, .10, .30], [.33, 1.10, .105, .26, -.03], [-.16, .66, .055, .30, .05], [.66, .7, .12, .24], [-.78, 1.1, .11, .24], [.93, 1.0, .1, .2]], fall: [.292, .93, .44, .0075]},
+  {box: [-1, -.3, 1, 1.3], par: .42, zoom: .10, force: .68, haze: .45, rocks: [[-.33, .50, .115, .10, .04], [.055, .46, .070, .12, -.05], [.33, .685, .125, .12], [-.70, .8, .12, .1], [.72, .55, .14, .1], [-.95, .5, .1, .1]], pines: [[-.37, .50, .085, -1], [-.44, .36, .065, -1], [.43, .58, .08, 1], [.235, .46, .055, -1], [.10, .42, .05, 1]]},
+  {box: [-1, -.4, 1, 1.4], par: .80, zoom: .18, force: .86, haze: .35, rocks: [[-.52, .80, .145, .0, .03], [.53, .36, .15, -.05, -.05], [.86, .7, .16, .0], [-.90, .5, .14, .0]], pines: [[-.42, .70, .13, 1], [-.395, .46, .10, 1], [.42, .33, .12, -1], [.55, .37, .10, 1]]},
+  {box: [-1, -.2, 1, 1.9], par: 1.30, zoom: .30, force: 1, haze: .25, rocks: [[.60, 1.50, .20, .25, .05], [-.66, .98, .20, .05], [.95, 1.1, .2, .1], [-.97, 1.5, .18, .1]], pines: [[.42, 1.22, .20, -1], [-.47, .86, .17, 1], [.43, .78, .15, -1]]}
+]
 
-  // Paper morning behind everything.
-  const paper = new THREE.Mesh(keep(new THREE.PlaneGeometry(430, 250)),
-    mat(PAPER_V, PAPER_F, null, {depthWrite: false}))
-  paper.position.set(0, 36, -95); paper.renderOrder = -10; paper.frustumCulled = false
-  scene.add(paper)
+export function create({THREE, renderer, quality, random, seed, width, height}) {
+  const scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(46, width / height, .1, 400), owned = [], keep = o => (owned.push(o), o), flat = keep(new THREE.PlaneGeometry(2, 2)), {Vector2, Vector4} = THREE
+  const rnd = random, all = {uView: {value: new Vector2(width / height, 1)}, uRise: {value: 0}, uFlow: {value: 0}, uBowl: {value: new Vector2()}, uFoot: {value: new Vector2()}, uSize: {value: SIZE}, uTilt: {value: .3}, tCloud: {value: null}, uKick: {value: 0}, uGlow: {value: 0}, uSnare: {value: 0}, uWide: {value: .1}}
+  const ink = createInk(THREE, renderer, {rnd, detail: clamp(quality?.detail ?? .7), sheets: LAND.map((L, i) => ({...L, seed: (seed % 53) + i * 3}))}); all.tCloud.value = ink.cloud
+  const put = (order, vertexShader, fragmentShader, uniforms = {}, geometry = flat, more) => { const material = keep(new THREE.ShaderMaterial({vertexShader, fragmentShader, uniforms: {...all, ...uniforms}, transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide, ...more})), m = new THREE.Mesh(geometry, material); m.renderOrder = order; m.frustumCulled = false; scene.add(m); return {mesh: m, u: material.uniforms} }
 
-  // The one cinnabar sun, upper right, a pale seal stamp until release.
-  const sun = new THREE.Mesh(keep(new THREE.CircleGeometry(3.1, 48)),
-    mat(SUN_V, SUN_F, null, {transparent: true, depthWrite: false}))
-  sun.position.set(10.5, 23.5, -68); sun.renderOrder = -9; scene.add(sun)
+  const paper = put(0, S.PAPER_V, S.PAPER_F, {uSun: {value: new Vector4(.17, 0, .082, 0)}})
+  const unit = keep(new THREE.PlaneGeometry(1, 1, 24, 48))
+  const layers = LAND.map((L, i) => put(10 + i * 10, S.SHEET_V, S.SHEET_F, {uBox: {value: new Vector4(...L.box)}, tInk: {value: ink.sheets[i].target.texture}, uPar: {value: L.par}, uZoom: {value: L.zoom}, uForce: {value: L.force}, uHaze: {value: L.haze}, uSeed: {value: i * .37 + .1}, uOpen: {value: 0}, uShow: {value: 1}}, unit))
+  const on = (n, x, y, w, h, f, more) => { const L = layers[n].u; return put(11 + n * 10, S.SMALL_V, f, {uPar: L.uPar, uZoom: L.uZoom, uOpen: L.uOpen, uForce: {value: .9}, uAt: {value: new Vector4(x, y, w, h)}, ...more}) }
+  const pavilion = on(2, .315, .722, .088, .088, S.PAVILION_F, {uLamp: {value: 1}})
+  const bridge = on(2, -.125, .440, .125, .0625, S.BRIDGE_F, {uWalk: {value: -.6}, uFoot2: {value: 0}})
+  const birds = keep(new THREE.BufferGeometry()); { const p = [], a = [], ix = []; [[0, .56, 0], [-.11, .515, 1], [-.19, .59, 2]].forEach((b, i) => { for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { p.push(x, y, 0); a.push(...b) } ix.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3) }); birds.setAttribute("position", new THREE.Float32BufferAttribute(p, 3)); birds.setAttribute("at", new THREE.Float32BufferAttribute(a, 3)); birds.setIndex(ix) }
+  const cranes = put(35, S.CRANE_V, S.CRANE_F, {uFly: {value: 0}, uBeat: {value: 0}, uShow: {value: 0}}, birds)
+  const deep = put(70, S.PAPER_V, S.DEEP_F, {uDeep: {value: 0}})
+  const table = put(80, S.PAPER_V, S.TABLE_F, {uDrop: {value: 0}})
 
-  // Ridge layers, far to near. Pillar peaks over a rolling base; the
-  // near layer dips in the middle so the eye can travel through.
-  const layers = [
-    {z: -58, wide: 150, base: 15.5, roll: 5.0, peak: 9.0, pw: 7.5, ink: [0.205, 0.225, 0.210], alpha: 0.40},
-    {z: -44, wide: 118, base: 12.5, roll: 4.4, peak: 8.0, pw: 6.0, ink: [0.145, 0.165, 0.150], alpha: 0.50},
-    {z: -32, wide: 92, base: 10.0, roll: 3.8, peak: 7.2, pw: 4.6, ink: [0.095, 0.112, 0.100], alpha: 0.60},
-    {z: -22, wide: 68, base: 7.6, roll: 3.2, peak: 6.4, pw: 3.4, ink: [0.055, 0.068, 0.058], alpha: 0.72},
-    {z: -14, wide: 48, base: 5.2, roll: 2.5, peak: 5.6, pw: 2.3, ink: [0.028, 0.036, 0.030], alpha: 0.85},
-    {z: -8, wide: 34, base: 3.4, roll: 1.8, peak: 5.2, pw: 1.5, ink: [0.014, 0.018, 0.015], alpha: 0.95}
-  ]
-  const hash2 = (x, y) => { const n = Math.sin(x * 127.1 + y * 311.7 + (seedBase % 89)) * 43758.5453; return n - Math.floor(n) }
-  const vnoise = (x, y) => {
-    const ix = Math.floor(x), iy = Math.floor(y), fx = smooth(x - ix), fy = smooth(y - iy)
-    return lerp(lerp(hash2(ix, iy), hash2(ix + 1, iy), fx),
-                lerp(hash2(ix, iy + 1), hash2(ix + 1, iy + 1), fx), fy)
-  }
-  const fbm = (x, y) => vnoise(x, y) * 0.55 + vnoise(x * 2.1 + 3, y * 2.1) * 0.28 + vnoise(x * 4.3, y * 4.3 + 7) * 0.17
-  layers.forEach((L, i) => {
-    L.peaks = []
-    const count = 9 + i * 2
-    for (let k = 0; k < count; k++)
-      L.peaks.push({x: (rnd() * 2 - 1) * L.wide * 0.42, w: L.pw * (0.55 + rnd() * 0.9), h: L.peak * (0.45 + rnd() * 0.75)})
-  })
-  function crestY(i, x) {
-    const L = layers[i]
-    let y = L.base + (fbm(x * 0.045 + i * 9.1, i * 3.7) - 0.42) * 2 * L.roll
-    let p = 0
-    for (const pk of L.peaks) { const d = (x - pk.x) / pk.w; p += pk.h * Math.exp(-d * d) }
-    if (i === 5) p *= 0.45 + 0.55 * smooth(Math.abs(x) / 5.5)
-    if (i === 4) p *= 0.70 + 0.30 * smooth(Math.abs(x) / 6.5)
-    const crest = 1 - Math.abs(2 * vnoise(x * 0.35 + i * 5, i) - 1)
-    return y + p + crest * crest * L.roll * 0.35
-  }
+  const turned = [[.01, .03], [.36, .03], [.40, 0], [.47, 0], [.48, .11], [.56, .15], [.78, .33], [1.00, .58], [1.12, .80], [1.16, .95], [1.17, .99], [1.145, 1.01], [1.11, .98], [1.06, .80], [.95, .62], [.70, .40]].map(p => new Vector2(...p)), solid = {depthTest: true, depthWrite: true}
+  const bowl = put(90, S.BOWL_V, S.BOWL_F, {}, keep(new THREE.LatheGeometry(turned, 72)), solid), tea = put(91, S.TEA_V, S.TEA_F, {uNeedle: {value: 0}}, keep(new THREE.CircleGeometry(1.06, 48)), solid)
+  const cloth = keep(new THREE.PlaneGeometry(1, 1, 72, 130)), veils = [[0, 1, 1], [2.3, .7, .86], [4.4, .5, 1.12]].map(([phase, gain, tall], i) => ({gain, tall, ...put(100 + i, S.VEIL_V, S.VEIL_F, {uPhase: {value: phase + (seed % 7)}, uGain: {value: gain}, uTall: {value: 1}, uCurl: {value: 0}, uFan: {value: 0}, uStill: {value: 1}, uPulse: {value: 0}}, cloth)}))
 
-  const seg = Math.max(110, Math.round(210 * detail)), rows = 20
-  layers.forEach((L, i) => {
-    const pos = [], av = [], al = [], idx = []
-    for (let cx = 0; cx <= seg; cx++) {
-      const x = (cx / seg - 0.5) * L.wide, top = crestY(i, x)
-      const depth = top * 0.9 + 7
-      for (let r = 0; r <= rows; r++) {
-        const v = r / rows
-        pos.push(x, top - v * depth, L.z); av.push(v); al.push(i)
-      }
-    }
-    for (let cx = 0; cx < seg; cx++) for (let r = 0; r < rows; r++) {
-      const a = cx * (rows + 1) + r, b = a + rows + 1
-      idx.push(a, b, a + 1, b, b + 1, a + 1)
-    }
-    const g = keep(new THREE.BufferGeometry())
-    g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3))
-    g.setAttribute("aV", new THREE.Float32BufferAttribute(av, 1))
-    g.setAttribute("aLayer", new THREE.Float32BufferAttribute(al, 1))
-    g.setIndex(idx)
-    const m = new THREE.Mesh(g, mat(RIDGE_V, RIDGE_F,
-      {uInk: {value: new THREE.Vector3(...L.ink)}, uAlpha: {value: L.alpha}},
-      {transparent: true, depthWrite: false, side: THREE.DoubleSide}))
-    m.renderOrder = i * 2; m.frustumCulled = false; scene.add(m)
-
-    // Mist lying in front of this ridge, behind the next.
-    if (i < 5) {
-      const mist = new THREE.Mesh(keep(new THREE.PlaneGeometry(L.wide * 0.95, 5.2)),
-        mat(MIST_V, MIST_F, {uSeedOff: {value: i * 13.7}},
-          {transparent: true, depthWrite: false}))
-      mist.position.set(0, L.base - 1.2, L.z + 3.2)
-      mist.renderOrder = i * 2 + 1; mist.frustumCulled = false; scene.add(mist)
-    }
-  })
-
-  // Ink features, grouped by the layer they stand on.
-  function featureGroup(layer, order) {
-    const pos = [], kind = [], lay = [], uv = []
-    const tri = (a, b, c, k) => { for (const p of [a, b, c]) { pos.push(p[0], p[1], p[2]); kind.push(k); lay.push(layer); uv.push(p[3] || 0, p[4] || 0) } }
-    const quad = (a, b, c, d, k) => { tri(a, b, c, k); tri(a, c, d, k) }
-    const bar = (x1, y1, x2, y2, w, z, k) => {
-      const dx = x2 - x1, dy = y2 - y1, len = Math.hypot(dx, dy) || 1
-      const nx = -dy / len * w, ny = dx / len * w
-      quad([x1 - nx, y1 - ny, z], [x1 + nx, y1 + ny, z], [x2 + nx, y2 + ny, z], [x2 - nx, y2 - ny, z], k)
-    }
-    return {pos, kind, lay, uv, tri, quad, bar,
-      build() {
-        const g = keep(new THREE.BufferGeometry())
-        g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3))
-        g.setAttribute("aKind", new THREE.Float32BufferAttribute(kind, 1))
-        g.setAttribute("aLayer", new THREE.Float32BufferAttribute(lay, 1))
-        g.setAttribute("aUv", new THREE.Float32BufferAttribute(uv, 2))
-        const m = new THREE.Mesh(g, mat(FEAT_V, FEAT_F, null,
-          {transparent: true, depthWrite: false, side: THREE.DoubleSide}))
-        m.renderOrder = order; m.frustumCulled = false; scene.add(m)
-      }}
-  }
-  function pine(F, x, y, z, sc) {
-    F.bar(x, y - 0.15 * sc, x + 0.10 * sc, y + 0.62 * sc, 0.035 * sc, z, 0)
-    for (let t = 0; t < 4; t++) {
-      const fy = y + (0.42 + t * 0.30) * sc, w = (0.85 - t * 0.17) * sc
-      const lean = (rnd() - 0.5) * 0.22 * sc
-      F.tri([x - w, fy, z], [x + w, fy + 0.05 * sc, z], [x + lean, fy + 0.42 * sc, z], t % 2)
-    }
-  }
-  // Pines along the crests of the three nearer ridges.
-  for (const [layer, sc, count] of [[3, 1.7, 16], [4, 1.15, 20], [5, 0.8, 14]]) {
-    const F = featureGroup(layer, layer * 2 + 1)
-    const z = layers[layer].z + 0.25
-    for (let k = 0; k < count; k++) {
-      const x = (rnd() * 2 - 1) * (layer === 5 ? 9 : 12)
-      if (layer === 4 && x > -3.4 && x < 1.4) continue // keep the bridge clear
-      if (layer === 3 && Math.abs(x - 3.4) < 1.6) continue // pavilion shoulder
-      pine(F, x, crestY(layer, x) - 0.12, z, sc * (0.75 + rnd() * 0.6))
-    }
-    if (layer === 3) {
-      // Pavilion with a lit lantern on a shoulder, right of centre.
-      const px = 3.4, py = crestY(3, px), pz = z, s2 = 1.55
-      F.quad([px - 0.95 * s2, py, pz], [px + 0.95 * s2, py, pz],
-             [px + 0.80 * s2, py + 0.16 * s2, pz], [px - 0.80 * s2, py + 0.16 * s2, pz], 1)
-      for (const dx of [-0.72, -0.25, 0.25, 0.72])
-        F.bar(px + dx * s2, py + 0.1 * s2, px + dx * s2, py + 1.05 * s2, 0.045 * s2, pz, 0)
-      F.quad([px - 1.25 * s2, py + 1.02 * s2, pz], [px + 1.25 * s2, py + 1.02 * s2, pz],
-             [px + 0.55 * s2, py + 1.62 * s2, pz], [px - 0.55 * s2, py + 1.62 * s2, pz], 0)
-      F.bar(px - 0.62 * s2, py + 1.66 * s2, px + 0.62 * s2, py + 1.66 * s2, 0.05 * s2, pz, 0)
-      const lx = px, ly = py + 0.62 * s2
-      F.quad([lx - 0.13 * s2, ly - 0.17 * s2, pz], [lx + 0.13 * s2, ly - 0.17 * s2, pz],
-             [lx + 0.13 * s2, ly + 0.17 * s2, pz], [lx - 0.13 * s2, ly + 0.17 * s2, pz], 2)
-      const hs = 1.5 * s2
-      F.quad([lx - hs, ly - hs, pz, 0, 0], [lx + hs, ly - hs, pz, 1, 0],
-             [lx + hs, ly + hs, pz, 1, 1], [lx - hs, ly + hs, pz, 0, 1], 5)
-    }
-    if (layer === 4) {
-      // Arched bridge left of centre, one walker with a staff crossing.
-      const x0 = -3.1, x1 = 0.5, z2 = z
-      const deck = Math.max(crestY(4, x0), crestY(4, x1)) + 0.25
-      const arcY = x => deck + 0.55 * (1 - Math.pow((x - (x0 + x1) / 2) / ((x1 - x0) / 2), 2))
-      const steps = 14
-      for (let k2 = 0; k2 < steps; k2++) {
-        const xa = x0 + (x1 - x0) * k2 / steps, xb = x0 + (x1 - x0) * (k2 + 1) / steps
-        F.bar(xa, arcY(xa), xb, arcY(xb), 0.055, z2, 0)
-        F.bar(xa, arcY(xa) + 0.42, xb, arcY(xb) + 0.42, 0.028, z2, 1)
-      }
-      for (const px of [x0 + 0.35, (x0 + x1) / 2, x1 - 0.35])
-        F.bar(px, arcY(px) - 2.4, px, arcY(px), 0.05, z2, 0)
-      const wx = (x0 + x1) / 2, wy = arcY(wx), ws = 0.62
-      F.tri([wx - 0.09 * ws, wy + 0.78 * ws, z2], [wx + 0.09 * ws, wy + 0.78 * ws, z2],
-            [wx, wy + 0.98 * ws, z2], 4)
-      F.bar(wx, wy + 0.80 * ws, wx + 0.05 * ws, wy + 0.38 * ws, 0.075 * ws, z2, 4)
-      F.bar(wx + 0.03 * ws, wy + 0.40 * ws, wx - 0.16 * ws, wy, 0.045 * ws, z2, 4)
-      F.bar(wx + 0.03 * ws, wy + 0.40 * ws, wx + 0.20 * ws, wy + 0.02 * ws, 0.045 * ws, z2, 4)
-      F.bar(wx + 0.30 * ws, wy, wx + 0.22 * ws, wy + 0.95 * ws, 0.025 * ws, z2, 4)
-      F.bar(wx + 0.04 * ws, wy + 0.66 * ws, wx + 0.26 * ws, wy + 0.55 * ws, 0.04 * ws, z2, 4)
-    }
-    F.build()
-  }
-
-  // Waterfall thread down the pavilion ridge's left face.
-  {
-    const fx = -3.8, top = crestY(3, fx) - 0.15, bot = top - 7.6, fz = layers[3].z + 0.3
-    const pos = [], al = [], uvA = [], idx = [], frows = 26
-    for (let r = 0; r <= frows; r++) {
-      const v = r / frows, y = lerp(top, bot, v), cx = fx + Math.sin(v * 2.4) * 0.14
-      pos.push(cx - 0.16, y, fz, cx + 0.16, y, fz)
-      al.push(3, 3); uvA.push(0, v, 1, v)
-      if (r < frows) { const a = r * 2; idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3) }
-    }
-    const g = keep(new THREE.BufferGeometry())
-    g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3))
-    g.setAttribute("aLayer", new THREE.Float32BufferAttribute(al, 1))
-    g.setAttribute("uv", new THREE.Float32BufferAttribute(uvA, 2))
-    g.setIndex(idx)
-    const fall = new THREE.Mesh(g, mat(FALL_V, FALL_F, null,
-      {transparent: true, depthWrite: false, side: THREE.DoubleSide}))
-    fall.renderOrder = 7; fall.frustumCulled = false; scene.add(fall)
-  }
-
-  // The long low table, dark and calm across the lower picture.
-  const table = new THREE.Mesh(keep(new THREE.BoxGeometry(24, 1.15, 4.8)),
-    mat(TABLE_V, TABLE_F))
-  table.position.set(0, -0.575, 0.3); scene.add(table)
-  const apron = new THREE.Mesh(keep(new THREE.BoxGeometry(21, 2.6, 0.35)),
-    mat(TABLE_V, TABLE_F))
-  apron.position.set(0, -2.4, 2.35); scene.add(apron)
-
-  // One small dark tea bowl, left of centre, tea catching the light.
-  const profile = [[0.01, 0.02], [0.30, 0.02], [0.33, 0.08], [0.46, 0.13],
-    [0.62, 0.32], [0.70, 0.50], [0.72, 0.60], [0.68, 0.62], [0.63, 0.54]]
-    .map(p => new THREE.Vector2(p[0], p[1]))
-  const bowl = new THREE.Mesh(keep(new THREE.LatheGeometry(profile, 42)),
-    mat(BOWL_V, BOWL_F, null, {side: THREE.DoubleSide}))
-  bowl.position.set(-1.6, 0, 0.4); scene.add(bowl)
-  const tea = new THREE.Mesh(keep(new THREE.CircleGeometry(0.62, 36)),
-    mat(BOWL_V, TEA_F))
-  tea.rotation.x = -Math.PI / 2; tea.position.set(-1.6, 0.53, 0.4); scene.add(tea)
-
-  // Steam ribbons rising from the bowl.
-  const steamMats = []
-  for (let k = 0; k < 3; k++) {
-    const g = keep(new THREE.PlaneGeometry(0.95 - k * 0.18, 7.6, 1, 48))
-    g.translate(0, 3.8, 0)
-    const m = mat(STEAM_V, STEAM_F,
-      {uPhase: {value: k * 2.2}, uTall: {value: 0.55}},
-      {transparent: true, depthWrite: false, side: THREE.DoubleSide})
-    steamMats.push(m)
-    const wisp = new THREE.Mesh(g, m)
-    wisp.position.set(-1.6, 0.55, 0.4); wisp.rotation.y = k * 1.05
-    wisp.renderOrder = 20 + k; wisp.frustumCulled = false; scene.add(wisp)
-  }
-
-  let open = 0, phase = 0, kick = 0, snare = 0, lantern = 0.3, walk = 0
-  const target = new THREE.Vector3()
+  let flow = seed % 29, age = -1, fold = 0, rise = -.55, before = 0, low = 0, level = 0, hold = 0, kick = 0, walk = -.62, fly = 0, beat = 0, tall = .6, glimpse = 0, needle = 0, pulse = 0
   return {
     scene, eye,
-    step({dt, music}) {
-      const m = music || {}
-      const build = m.build || 0, gather = m.gather || 0, after = m.after || 0
-      const low = m.low || 0, level = m.level || 0, hush = m.hush || 0
-      phase += dt * (0.55 + level * 0.7)
-      // The land opens on the release, folds back at rest; in the verse
-      // a miniature ridge already shows inside the steam.
-      const goal = Math.max(after, build * 0.14 * (1 - gather))
-      const rate = (goal > open ? 0.34 : 0.17) * (1 - gather * 0.85)
-      open += (goal - open) * (1 - Math.exp(-dt * rate))
-      open = clamp(open)
-      kick = Math.max(m.hitKick || 0, kick * Math.exp(-dt * 5))
-      snare = Math.max(m.hitSnare || 0, snare * Math.exp(-dt * 6))
-      lantern += ((0.25 + 0.75 * smooth(open)) - lantern) * Math.min(1, dt * 1.4)
-      walk = Math.sin(phase * 0.055) * 1.15
-      const curl = clamp(0.15 + low * 0.9 + build * 0.35) * (1 - gather * 0.92)
-      shared.uOpen.value = open
-      shared.uTime.value = phase
-      shared.uCurl.value = curl
-      shared.uKick.value = kick
-      shared.uSnare.value = snare
-      shared.uLow.value = low
-      shared.uSun.value = smooth((open - 0.08) / 0.8)
-      shared.uLantern.value = lantern * (0.85 + 0.35 * kick)
-      shared.uWalk.value = walk
-      shared.uFlow.value = 0.5 + level * 1.3 + after * 0.8
-      const steamA = clamp(0.34 + build * 0.75 + hush * 0.25) * (1 - open * 0.62)
-      shared.uSteam.value = steamA
-      const tall = 0.42 + build * 0.62 + after * 0.25 - gather * 0.08
-      for (const sm of steamMats) sm.uniforms.uTall.value = tall
-      // Camera: still before the bowl, then rising slowly into the land
-      // as it opens, mist parting; settling back as it thins to steam.
-      const rise = smooth((open - 0.04) / 0.92)
-      const drift = Math.sin(phase * 0.045) * 0.5
-      eye.position.set(drift * (1 - rise * 0.5), lerp(1.5, 10.6, rise), lerp(15, 4.2, rise))
-      target.set(lerp(-0.7, 0.4, rise), lerp(2.3, 13.2, rise), lerp(-6, -22, rise))
-      eye.lookAt(target)
+    step({dt, music: m}) {
+      const after = m.after || 0, gather = m.gather || 0, build = m.build || 0, near = k => Math.min(1, dt * k)
+      if (age < 0 && ((m.release || 0) > 0 || after > .5 && before < .3)) { age = 0; fold = 0; needle = 1 }
+      before = after; if (age >= 0) age += dt * (.9 + .15 * (m.level || 0))
+      low += ((m.low || 0) - low) * near(2); level += ((m.level || 0) - level) * near(1.5); hold += (gather - hold) * near(3); kick = Math.max(kick * Math.exp(-dt * 4), m.hitKick || 0); pulse += (kick - pulse) * near(7)
+      const back = age > 6 ? smooth(.80, .06, after) : 0; fold += Math.max(-dt * .2, Math.min(dt * .30, back - fold)); if (age > 6 && fold > .995) age = -1
+      const a = age < 0 ? 0 : age, shut = age < 0 ? 1 : fold
+      // the eye: up with the steam in one pull, then on, slower and slower; and down again when the land thins
+      const open = smooth(0, 3, a) * (1 - smooth(.25, 1, shut)), up = age < 0 ? -.55 : -.55 * Math.exp(-Math.pow(a / 1.5, 1.6)) + 1.0 * smooth(1, 17, a + 2)
+      rise += ((age < 0 ? -.55 : lerp(up, up - .35, shut)) - rise) * (age < 0 ? 1 : near(8))
+      const drop = 1.9 * smooth(.15, 3.0, a) * (1 - smooth(.30, 1, shut))
+      flow += dt * (.45 + .55 * level + .25 * low) * (1 - .8 * hold) * (1 - .75 * open)
+      all.uFlow.value = flow; all.uRise.value = rise; all.uKick.value = pulse; all.uGlow.value = level; all.uSnare.value = m.hitSnare || 0; all.uTilt.value = .30 + .10 * shut * needle
+      all.uFoot.value.set(FOOT[0], FOOT[1] - drop); all.uBowl.value.set(FOOT[0], FOOT[1] + SIZE * .86 - drop); table.u.uDrop.value = drop; table.mesh.visible = bowl.mesh.visible = tea.mesh.visible = drop < 1.6; tea.u.uNeedle.value = needle
+      // in the verse a curl of steam looks for a moment like a ridge
+      const peek = age < 0 ? .36 * build * (1 - hold) * smooth(.55, 1, Math.sin(flow * .55)) : 0; glimpse += (peek - glimpse) * near(1.2)
+      layers.forEach((L, i) => { const n = 4 - i, o = age < 0 ? 0 : smooth(.05 + n * .28, 1.7 + n * .34, a) * (1 - smooth(.08 + i * .10, .50 + i * .11, shut)), show = age < 0 ? (i === 2 ? glimpse : 0) : 1; L.u.uOpen.value = age < 0 ? .30 * Math.min(1, glimpse * 6) : o; L.u.uShow.value = show; L.mesh.visible = show > .004 && (age < 0 || o > .004) })
+      const mid = age < 0 ? 0 : layers[2].u.uOpen.value; pavilion.mesh.visible = bridge.mesh.visible = mid > .5; if (mid > .5) { walk += dt * .052; beat += dt * (2.2 + level); fly += dt * .060 } else if (age < 0) { walk = -.62; fly = 0 }
+      bridge.u.uWalk.value = Math.min(.9, walk); bridge.u.uFoot2.value = walk * 90; pavilion.u.uLamp.value = .9 + .25 * pulse
+      cranes.u.uFly.value = fly + .12; cranes.u.uBeat.value = beat; cranes.u.uShow.value = smooth(2.6, 4, a) * (1 - smooth(.1, .5, shut)); cranes.mesh.visible = cranes.u.uShow.value > .01
+      deep.u.uDeep.value = smooth(.2, 1.4, a) * (1 - smooth(.7, .98, shut)); deep.mesh.visible = deep.u.uDeep.value > .003
+      paper.u.uSun.value.set(.165, lerp(.02, .60, smooth(4.2, 13, a)) - .12 * shut, .078, smooth(4, 7, a) * (1 - smooth(.15, .7, shut)))
+      // the steam: fuller with the build, a thin high thread in the held breath, a fan on the release
+      tall += ((.56 + .30 * build + .22 * hold - .08 * (m.hush || 0)) - tall) * near(1.2); const fan = age < 0 ? 0 : smooth(0, 2.6, a) * (1 - shut), gone = age < 0 ? 1 : Math.max(1 - smooth(.9, 2.7, a), smooth(.55, 1, shut))
+      for (const v of veils) { v.u.uTall.value = tall * v.tall + .9 * fan; v.u.uCurl.value = (.25 + .6 * low) * (1 - .8 * hold); v.u.uStill.value = 1 - .55 * hold; v.u.uFan.value = fan; v.u.uPulse.value = pulse; v.u.uGain.value = v.gain * (.75 + .5 * build + .3 * hold) * gone * (1 + fan); v.mesh.visible = gone > .004 }
     },
-    resize(w, h) { eye.aspect = w / h; eye.updateProjectionMatrix() },
-    dispose() { for (const o of owned) o.dispose && o.dispose() }
+    draw() { ink.next() },
+    resize(w, h) { eye.aspect = w / h; eye.updateProjectionMatrix(); all.uView.value.set(w / h, 1) },
+    dispose() { ink.dispose(); for (const o of owned) o.dispose() }
   }
 }
