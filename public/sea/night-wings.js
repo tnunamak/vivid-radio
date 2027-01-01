@@ -1,0 +1,67 @@
+// White hills before the sun is up, and somebody in a red coat who walks over them. The hills are the folded wings of a white bird as large as the land:
+// it rises, the wings open feather behind feather with rose light in them, and the person rides between its shoulders. At rest it lies down and is hills again.
+import * as S from "./night-wings-shape.js"
+import * as F from "./night-wings-light.js"
+export const about = {name: "wings", says: "soft white hills in the blue before morning and somebody in a red coat who crosses them: the hills are the folded wings of a white bird as large as the land, and it flies"}
+const sat = x => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0)), ease = (a, b, x) => { const k = sat((x - a) / (b - a)); return k * k * (3 - 2 * k) }, soft = (a, b, x) => { const k = sat((x - a) / (b - a)); return k * k * k * (k * (k * 6 - 15) + 10) }, mix = (a, b, k) => a + (b - a) * k
+const FOV = 46, WHOLE = 2.9, PRINTS = 72, STRIDE = .105
+// the hills as they lie: middle x z, how wide, how deep, how high. The third and fifth are the left wing, the second and fourth the right one
+const HILL = [[1.3, .2, 3, 2, .3], [2.4, -3.2, 2.9, 1.8, 1.15], [-2.3, -6.2, 3.0, 2.2, 2.0], [2.5, -10.5, 3.9, 2.8, 2.9], [-2.6, -15.5, 4.6, 3.4, 4.0], [4, -23, 7, 5, 5.2]]
+// the back from the tail to the beak: y z and thickness; how far away the same place lies as land; and x, for the neck is bent and the head looks aside
+const BACK = [[-.1, 4.2, .05, 15, 0], [0, 3.5, .36, 5.2, 0], [.05, 2.5, .70, 3.9, 0], [.1, 1.3, .92, 2.9, 0], [.15, .2, 1.0, 1.9, 0], [.25, -.9, .92, .8, 0], [.5, -1.8, .64, -.8, -.04], [1.05, -2.45, .37, -3, -.20], [1.8, -2.8, .25, -6, -.36], [2.6, -2.95, .19, -9, -.34], [3.3, -3.1, .17, -13, -.10], [3.72, -3.3, .235, -18, .20], [3.62, -3.5, .15, -24, .62], [3.36, -3.6, .012, -32, 1.10]]
+
+export function create({THREE, random, width, height}) {
+  const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(FOV, width / Math.max(1, height), .1, 300), owned = []
+  const u = Object.fromEntries(Object.entries({uHill: HILL.map(h => new THREE.Vector4(h[0], h[1], h[2], h[3])), uHigh: HILL.map(h => h[4]), uSpine: BACK.map(b => new THREE.Vector4(b[4], b[0], b[1], b[2])), uLandZ: BACK.map(b => b[3]), uBone: [V3(), V3(), V3(), V3()], uChord: V3(0, -.8, .6),
+    uOpen: 0, uTime: 0, uLift: 0, uFlex: 0, uSpread: 1, uWalk: .1, uManSize: .34, uStep: 0, uGoing: 1, uEye: V3(), uSun: V3(0, 3, -8), uLit: 0, uGather: 0, uGlowing: 0, uPulse: 0, uRay: V3(), uRight: V3(), uUp: V3(), uFlown: 0, uGlowAt: new THREE.Vector2(0, .4), uAspect: 1}).map(([k, value]) => [k, {value}]))
+  const add = (geometry, vertexShader, fragmentShader, order, light = false) => { const material = new THREE.ShaderMaterial({vertexShader, fragmentShader, uniforms: u, side: THREE.DoubleSide, transparent: light, depthWrite: !light, ...(light ? {blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor} : {})}), mesh = new THREE.Mesh(geometry, material); mesh.frustumCulled = false; mesh.renderOrder = order; scene.add(mesh); owned.push(geometry, material); return mesh }
+  const sheet = (nx, ny, fx = x => x, fy = y => y, g = new THREE.BufferGeometry()) => { const at = [], ix = []; for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) at.push(fx(i / nx * 2 - 1), fy(j / ny), 0); for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const p = j * (nx + 1) + i; ix.push(p, p + 1, p + nx + 1, p + 1, p + nx + 2, p + nx + 1) } g.setAttribute("position", new THREE.Float32BufferAttribute(at, 3)); g.setIndex(ix); return g }
+
+  // the feathers of both wings, row over row, and the tail
+  const list = [], rows = [[22, .60, 4.3, 0], [17, .62, 2.3, .10], [13, .62, 1.35, .19], [11, .50, .8, .27]]
+  for (const side of [-1, 1]) { const near = HILL[side < 0 ? 2 : 1], far = HILL[side < 0 ? 4 : 3]
+    rows.forEach(([n, W, L, up], kind) => { for (let i = 0; i < n; i++) { const s = (i + .5) / n, own = random(), hill = kind < 2 ? far : near, place = kind < 2 ? i + kind * 22 : i + (kind - 2) * 13, of = kind < 2 ? 39 : 24, cols = kind < 2 ? 7 : 6, row = Math.floor(place / cols), col = place % cols + .5 * (row % 2), deep = Math.ceil(of / cols)
+      const x = hill[0] + (col / (cols - .5) * 2 - 1) * hill[2] * 1.25 + .1 * (own - .5), z = hill[1] + hill[3] * mix(-.25, 1.35, row / (deep - 1)), w = hill[2] * .28, l = hill[3] * .75
+      list.push([side, kind, s, own, x, z, w, l, W * (kind ? 1 : mix(1.05, .8, s)), L * (kind ? mix(.9, 1.1, s) : mix(.72, 1.12, Math.sin(Math.min(1, s * 1.15) * Math.PI / 2))), up, .75 * s + .06 * kind + .1 * own]) } }) }
+  for (const side of [-1, 1]) for (let i = 0; i < 16; i++) { const s = (i + .5) / 16, own = random(), out = .30 + .34 * (i % 3) / 2; list.push([side, 6, s, own, side * (1.4 + 1.6 * (i % 4) / 3), -2.4 + 3 * s, .8, 1.3, .40, 1.35, out, .35 + .2 * own]) }
+  for (let i = 0; i < 11; i++) { const s = i / 10, own = random(); list.push([1, 5, s, own, (s - .5) * 5, 3.2 + .5 * own, .5, 1.4, .42, 3.5 - 2.2 * Math.abs(s - .5), .03 * (5 - Math.abs(i - 5)), .2]) }
+  const feathers = sheet(6, 14, x => x, y => 1 - (1 - y) ** 1.5, new THREE.InstancedBufferGeometry()); ["who", "lie", "fly"].forEach((name, k) => feathers.setAttribute(name, new THREE.InstancedBufferAttribute(new Float32Array(list.flatMap(f => f.slice(k * 4, k * 4 + 4))), 4))); feathers.instanceCount = list.length
+  add(feathers, S.FEATHER_VERT, F.FEATHER_FRAG, 1); add(sheet(56, 130), S.BACK_VERT, F.BACK_FRAG, 2)
+  const quad = new THREE.PlaneGeometry(2, 2); add(quad, F.SKY_VERT, F.SKY_FRAG, 3)
+  // the way the person goes, in steps of one length (the same bend as in the shader)
+  const way = [], placeOf = t => { const k = t * 13, n = Math.min(12, Math.floor(k)), g = .15 * Math.sin(k * 1.45 - 3.15) * (1 - ease(2.6, 5.4, k)) * .8 + .012; return [Math.sign(g) * Math.abs(g) ** 1.6 * 20, mix(BACK[n][3], BACK[n + 1][3], k - n)] }
+  { let t = .1, [x0, z0] = placeOf(t); while (way.length < PRINTS) { way.push(t); let d = 0; while (d < STRIDE) { t += .0002; const [x1, z1] = placeOf(t); d += Math.hypot(x1 - x0, z1 - z0); x0 = x1; z0 = z1 } } }
+  const prints = new THREE.InstancedBufferGeometry(); prints.index = quad.index; prints.setAttribute("position", quad.attributes.position); { const a = new Float32Array(PRINTS * 2); for (let i = 0; i < PRINTS; i++) { a[i * 2] = way[i]; a[i * 2 + 1] = i % 2 ? 1 : -1 } prints.setAttribute("step2", new THREE.InstancedBufferAttribute(a, 2)) } prints.instanceCount = PRINTS
+  add(prints, S.PRINT_VERT, F.PRINT_FRAG, 4, true); add(quad, S.MAN_VERT, F.MAN_FRAG, 5, true)
+
+  const p = V3(), aim = V3(), side = V3(), up = V3(); let since = -1, home = 0, was = 0, low = 0, level = 0, walk = 14, stroke = 0, going = 1, flown = 0
+  const bone = (i, x, y, z) => u.uBone.value[i].set(x, y, z)
+  return {scene, eye,
+    step({dt, age, music: m}) {
+      if (m.release > .05 && was <= .05) { since = 0; home = 0; stroke = 0 } was = m.release
+      if (since >= 0) { since += dt; if (since > 4) { const back = 1 - ease(.02, .94, m.after); home += Math.max(0, Math.min(back - home, dt / 7.5)); if (home > .995 && m.after < .01) since = -1 } }
+      const stay = since < 0 ? 0 : 1 - soft(0, 1, home), open = since < 0 ? 0 : sat(since / WHOLE) * stay, gather = since < 0 ? soft(0, 1, m.gather) : 1 - ease(0, .8, since), build = since < 0 ? sat(m.build) : 0
+      low += ((m.low ?? 0) - low) * Math.min(1, dt * 2); level += ((m.level ?? 0) - level) * Math.min(1, dt * .9)
+      u.uTime.value = age; u.uOpen.value = open * WHOLE; u.uLift.value = .25 * build + .75 * gather; u.uLit.value = soft(.05, .9, open)
+      for (let i = 0; i < HILL.length; i++) u.uHigh.value[i] = HILL[i][4] * (1 + .035 * Math.sin(age * .7 - i * .8) * (.6 + low) + .03 * gather)
+
+      // the person goes on, step by step, and stands still when the land moves
+      going += ((since < 0 && walk < PRINTS - 3 ? 1 - .8 * gather : 0) - going) * Math.min(1, dt * 2.5); walk += dt * 1.7 * going; { const n = Math.min(PRINTS - 2, Math.floor(walk)); u.uWalk.value = mix(way[n], way[n + 1], walk - n) } u.uStep.value = walk * Math.PI; u.uGoing.value = going
+
+      // the strokes: a long breath each
+      const fly = since < 0 ? 0 : ease(2.3, 4.5, since); stroke += dt * fly * (.85 + .35 * level); const beat = .5 + .5 * Math.cos(stroke), late = .5 + .5 * Math.cos(stroke - .7), a = mix(.42, .92, beat), b = mix(.45, 1.25, .5 * beat + .5 * late), c = mix(.35, 1.62, late)
+      let x = .55, y = .6; bone(0, x, y, -.9); x += Math.cos(a) * 2.4; y += Math.sin(a) * 2.4; bone(1, x, y, -1.5); x += Math.cos(b) * 2.4; y += Math.sin(b) * 2.4; bone(2, x, y, -1.7); x += Math.cos(c) * 2; y += Math.sin(c) * 2; bone(3, x, y, -1.3); u.uFlex.value = .10 * Math.sin(stroke) * fly
+      flown += dt * (.25 + .5 * open * (.6 + level)); u.uFlown.value = flown
+
+      // the eye: low over the snow, then back and up behind the bird
+      const aspect = width / Math.max(1, height), k = soft(0, 1, open), long = since > 0 ? ease(2, 15, since) * stay : 0
+      const pitch = mix(.20, .33, k) + .10 * long, D = mix(7.6 - .5 * build, 20.5 + 2.5 * long, k), turn = mix(.03 * Math.sin(age * .11), .10 * Math.sin(age * .13), k)
+      aim.set(0, mix(.15, 2.2, k), mix(0, -1, k)); p.set(Math.sin(turn) * Math.cos(pitch) * D, Math.sin(pitch) * D, Math.cos(turn) * Math.cos(pitch) * D).add(aim); eye.position.copy(p); eye.aspect = aspect; eye.fov = FOV; eye.lookAt(aim)
+      eye.updateProjectionMatrix(); eye.projectionMatrix.elements[9] = -mix(.30, .10, k); eye.projectionMatrixInverse.copy(eye.projectionMatrix).invert(); eye.updateMatrixWorld()
+      const e = eye.matrixWorld.elements, tan = Math.tan(FOV * Math.PI / 360), off = eye.projectionMatrix.elements[9]; side.set(e[0], e[1], e[2]); up.set(e[4], e[5], e[6]); u.uRight.value.copy(side).multiplyScalar(tan * aspect); u.uUp.value.copy(up).multiplyScalar(tan); u.uRay.value.set(-e[8], -e[9], -e[10]).addScaledVector(up, tan * off)
+      aim.set(-.3, 8.2, -22).project(eye); u.uGlowAt.value.set(aim.x, aim.y); u.uManSize.value = mix(.34, .46, k)
+      u.uEye.value.copy(p); u.uAspect.value = aspect
+    },
+    resize(w, h) { width = w; height = h; eye.aspect = w / Math.max(1, h); eye.updateProjectionMatrix() },
+    dispose() { for (const o of new Set(owned)) o.dispose(); quad.dispose() }}
+}
