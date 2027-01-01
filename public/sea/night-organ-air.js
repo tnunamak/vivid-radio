@@ -15,13 +15,13 @@ void main(){ float x=vU.x,s=vU.y,own=vS.z; float strands=vn(vec2(x*1.6+own*30.,s
 export const SKY_VERT = /* glsl */`varying vec3 vP,vC; void main(){ vP=position; gl_Position=projectionMatrix*viewMatrix*vec4(position,1.); vC=gl_Position.xyw; }`
 const CROWN = /* glsl */`float crown(float ax){return 30.*exp(-sq(sq(ax/23.)))+21.*exp(-sq(ax/5.6))+12.*exp(-sq((ax-13.4)/3.6));}
 `
-export const SKY_FRAG = COMMON + CROWN + /* glsl */`uniform float uRise,uLevel; varying vec3 vP,vC;
+export const SKY_FRAG = COMMON + CROWN + /* glsl */`uniform float uRise,uLevel,uLow; varying vec3 vP,vC;
 void main(){ vec3 c=night(vP.y); c*=.80+.5*vn(vP.xy*.055+vec2(uTime*.02,0.));
   if(uBloom>.001){ float t=clamp((-10.-uEye.z)/min(vP.z-uEye.z,-.5),0.,1.); vec2 p=mix(uEye.xy,vP.xy,t); float over=max(p.y-crown(abs(p.x)),0.);
     // the breath rises from the pipes and leans to the middle while it rises: so each strand is looked up where it began
     float x=p.x*(1.+.045*over),ax=abs(x),h=max(p.y-crown(ax),0.);
     float a=vn(vec2(x*.10,p.y*.030-uTime*.045)),b=vn(vec2(x*.34+a*2.,p.y*.050-uTime*.085)),f=vn(vec2(x*.95+b*2.,p.y*.085-uTime*.14)),strand=ss(.22,.80,a*.45+b*.35+f*.20);
-    float wide1=exp(-sq(p.x/30.)),near1=exp(-h/(3.+6.*uRise))*(.35+.75*strand),far1=exp(-over/(9.+13.*uRise))*(.30+.70*strand)*wide1,glow=near1*.62*exp(-sq(x/25.))+far1*.72; float up=over/(1.+uRise)+5.*(a-.5);
+    float wide1=exp(-sq(p.x/30.)),near1=exp(-h/(3.+6.*uRise+3.5*uLow*uBloom))*(.35+.75*strand),far1=exp(-over/(9.+13.*uRise))*(.30+.70*strand)*wide1,glow=near1*.62*exp(-sq(x/25.))+far1*.72; float up=over/(1.+uRise)+5.*(a-.5);
     vec3 hue=mix(vec3(1.,.64,.32),vec3(.84,.34,.38),ss(0.,9.,up)); hue=mix(hue,vec3(.27,.15,.38),ss(7.,21.,up));
     c=mix(c,vec3(.010,.018,.044)+vec3(.014,.016,.030)*a+vec3(.030,.030,.060)*exp(-max(vP.y,0.)/30.),uBloom*.9);
 c=mix(c,hue*(.46+.12*uLevel),uBloom*sat(glow)); c*=calm(vC); }
@@ -40,9 +40,9 @@ void main(){ vec3 V=normalize(uEye-vP); vec2 p=vP.xz*vec2(1.25,.80); p.x+=.5*mod
   c+=mirror(R,vec3(${real(GATE)},.7,-37.4),70.)*inside*(.55*uSeam+.5*uBloom)*(.4+wet);
   // the great floor is polished: the whole organ stands in it once more, upside down and dim
   float out1=uBloom*ss(2.,7.,vP.z); if(out1>.001){ float d=max(uEye.z-vP.z,1.),s=(vP.z+2.)/d; vec2 m=vec2(vP.x+(vP.x-uEye.x)*s,uEye.y*s)+bend*vec2(9.,26.)*sat(s*3.); float ax2=abs(m.x),cr=crown(ax2),in1=1.-ss(-5.,4.,m.y-cr);
-    vec3 see=mix(mix(vec3(1.,.55,.26),vec3(.6,.2,.34),ss(0.,16.,m.y-cr))*.42*exp(-max(m.y-cr,0.)/9.)*exp(-sq(m.x/25.)),vec3(.060,.072,.15)*(.55+.9*vn(vec2(m.x*1.5,3.)))*mix(1.,.4,ss(6.,24.,ax2)),in1);
-    see+=vec3(1.,.52,.20)*(.34*exp(-m.y/1.6)*(1.-ss(21.,25.5,ax2))+.55*exp(-sq(m.x/1.9))*exp(-m.y/9.));
-    c=mix(c,vec3(.008,.011,.026)*(.8+.5*tone)+see*(.42+.26*wet)*exp(-m.y/17.)*(1.-.5*joint),out1); } gl_FragColor=vec4(veil(c*calm(vC),vP),1.); }`
+    vec3 see=mix(mix(vec3(.8,.42,.30),vec3(.42,.16,.34),ss(0.,16.,m.y-cr))*.30*exp(-max(m.y-cr,0.)/12.)*exp(-sq(m.x/15.)),vec3(.060,.072,.15)*(.55+.9*vn(vec2(m.x*1.5,3.)))*mix(1.,.4,ss(6.,24.,ax2)),in1);
+    see+=vec3(1.,.52,.20)*(.34*exp(-m.y/1.6)*(1.-ss(21.,25.5,ax2))+.9*exp(-sq(m.x/(1.5+.05*m.y)))*exp(-m.y/20.));
+    c=mix(c,(vec3(.013,.020,.046)*(.94+.12*tone)+vec3(.030,.034,.062)*exp(-max(vP.z-4.,0.)/26.))+see*(.42+.26*wet)*exp(-m.y/22.)*(1.-.5*joint),out1); } gl_FragColor=vec4(veil(c*calm(vC),vP),1.); }`
 
 // The person: a long coat seen from behind, a lantern in the outer hand, the other on the door.  uMan: foot point and size of the card.  uSide: -1 the left wall, 1 the right one
 export const MAN_VERT = /* glsl */`uniform vec4 uMan; varying vec2 v; void main(){ v=vec2(position.x*.7,position.y); vec4 q=viewMatrix*vec4(uMan.xyz,1.); q.xy+=vec2(v.x,v.y+.82)*uMan.w; gl_Position=projectionMatrix*q; }`
@@ -52,10 +52,10 @@ void main(){ vec2 p=v; float w=sin(uWalk),go=1.-uTry; p.y-=.012*abs(w)*go; p.x-=
   float d=seg(p,vec2(0.,.30),vec2(.015*w*go,-.56),.115,.215); d=min(d,length((p-vec2(0.,.49))*vec2(1.,.88))-.105); d=min(d,seg(p,vec2(-.15,.555),vec2(.15,.555),.022,.022)); d=min(d,seg(p,vec2(-.055,.62),vec2(.055,.62),.055,.055));
   d=min(d,seg(p,vec2(-.075,-.56),vec2(-.085,-.80+.05*max(w,0.)*go),.045,.05)); d=min(d,seg(p,vec2(.075,-.56),vec2(.085,-.80+.05*max(-w,0.)*go),.045,.05));
   d=min(d,seg(p,vec2(-uSide*.09,.25),vec2(-uSide*.34,.10),.05,.035)); d=min(d,seg(p,vec2(uSide*.09,.25),vec2(uSide*mix(.16,.46,uTry),mix(-.12,.22,uTry)),.05,.032));
-  float e=clamp(fwidth(p.y),.008,.2),body=1.-ss(-e,e,d); vec2 l=(p-vec2(-uSide*.36,-.03))*vec2(1.,.82); float flame=exp(-dot(l,l)*260.)*3.2+exp(-dot(l,l)*34.)*.34; flame*=1.-ss(.55,.69,abs(v.x));
-  float warm=exp(-dot(l,l)*5.)*ss(-.13,.0,d),edge=ss(-.045,0.,d); vec3 c=vec3(.007,.008,.016)+vec3(.95,.44,.15)*warm*.45+vec3(.10,.14,.22)*edge*.25; c=mix(c,night(1.),haze(uMan.xyz)*.7);
+  float tiny=ss(.025,.09,fwidth(p.y)); /* far away: a clear dark figure before the light, and one bright point */ d-=.05*tiny; float e=clamp(fwidth(p.y),.008,.10),body=1.-ss(-e,e,d); vec2 l=(p-vec2(-uSide*.36,-.03))*vec2(1.,.82); float flame=exp(-dot(l,l)*mix(260.,90.,tiny))*3.2+exp(-dot(l,l)*34.)*.34*(1.-tiny); flame*=1.-ss(.55,.69,abs(v.x));
+  float warm=exp(-dot(l,l)*5.)*ss(-.13,.0,d),edge=ss(-.045,0.,d); vec3 c=vec3(.007,.008,.016)+vec3(.95,.44,.15)*warm*.45*(1.-.9*tiny)+vec3(.10,.14,.22)*edge*.25; c=mix(c,night(1.),haze(uMan.xyz)*.7*(1.-uBloom));
   gl_FragColor=vec4(c*body+vec3(1.,.62,.27)*flame*uLamp,body); }`
 
 // The soft light round the lantern in the mist. From far away it stays a few points large, so that it can still be found.
-export const HALO_VERT = /* glsl */`uniform vec3 uLampAt,uEye; uniform float uPixel; varying vec2 v; varying float vA; void main(){ v=position.xy; float d=length(uLampAt-uEye),s=max(1.9,uPixel*d*11.); vA=mix(.16,.42,smoothstep(20.,95.,d)); vec4 q=viewMatrix*vec4(uLampAt,1.); q.xy+=v*s; gl_Position=projectionMatrix*q; }`
+export const HALO_VERT = /* glsl */`uniform vec3 uLampAt,uEye; uniform float uPixel; varying vec2 v; varying float vA; void main(){ v=position.xy; float d=length(uLampAt-uEye),s=max(1.9,uPixel*d*14.); vA=mix(.16,.07,smoothstep(20.,95.,d)); vec4 q=viewMatrix*vec4(uLampAt,1.); q.xy+=v*s; gl_Position=projectionMatrix*q; }`
 export const HALO_FRAG = COMMON + /* glsl */`varying vec2 v; varying float vA; void main(){ float r=length(v); gl_FragColor=vec4(vec3(1.,.58,.25)*uLamp*vA*(exp(-r*r*14.)*.8+exp(-r*3.6)*.45)*(1.-ss(.55,1.,r)),0.); }`
