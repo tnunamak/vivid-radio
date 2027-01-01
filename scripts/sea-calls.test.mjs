@@ -42,7 +42,7 @@ test("an ordinary picture keeps to its render targets, and says the medium once"
   // 0.15 ms a picture for each render target: join the new pass to one that is there, or raise this with the reason.
   const fewest = Math.min(...pictures.map(p => p.targets))
   assert.ok(fewest <= PASSES, `${fewest} render targets in an ordinary picture, ${PASSES} before`)
-  assert.ok(pictures.every(p => p.blocks === 1), "the medium's block goes to the card once a picture")
+  assert.ok(pictures.every(p => p.blocks <= 1) && pictures.some(p => p.blocks === 1), "the changing medium's block goes to the card at most once a picture")
   const {uniforms, glsl} = sea.water
   assert.match(glsl, /layout\(std140\) uniform seaMedium \{mediump vec3 uMedium\[36\];\}/)
   assert.ok(!("uMedium" in {...uniforms}) && uniforms.uMedium.value.length === 36, "no material takes uMedium, so it is not sent once for each program")
@@ -51,3 +51,19 @@ test("an ordinary picture keeps to its render targets, and says the medium once"
   assert.equal(meshes, 5, "the lead is two walls, one mesh for its five organs, the arms and the threads")
 })
 const PASSES = 17
+
+test("an unchanged medium is not uploaded twice; a restored card still receives it", async t => {
+  const hooks = registerHooks({resolve:(name,from,next)=>next(name==="/vendor/three-160.module.js"?"three":name,from)})
+  t.after(()=>hooks.deregister())
+  const {createMedium}=await import("../public/sea/water.js")
+  let restore, uploads=[]
+  const gl={UNIFORM_BUFFER:1,DYNAMIC_DRAW:2,createBuffer:()=>({}),bindBuffer(){},bindBufferBase(){},deleteBuffer(){},bufferData(_,data){uploads.push(Array.from(data))}}
+  const renderer={getContext:()=>gl,domElement:{addEventListener(_,fn){restore=fn},removeEventListener(){}}}
+  const list=Array.from({length:36},()=>({x:1,y:2,z:3})), medium=createMedium(renderer,{uniforms:{uMedium:{value:list}}})
+  t.after(()=>medium.dispose())
+  assert.equal(uploads.length,1); medium.draw();assert.equal(uploads.length,1)
+  list[0].x=1+1e-10;medium.draw();assert.equal(uploads.length,1)
+  list[3].z=4;medium.draw();assert.equal(uploads.length,2);assert.equal(uploads[1][14],4)
+  restore();assert.equal(uploads.length,3);assert.deepEqual(uploads[1],uploads[2])
+  medium.draw();assert.equal(uploads.length,3)
+})

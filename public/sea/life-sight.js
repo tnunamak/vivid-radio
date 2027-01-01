@@ -39,8 +39,13 @@ export function forms(geos, material, n, borders) {
     put(who, x, y, z, size, long, reach, dx, dy, dz, bank, a, b, c, d) {
       if (size <= 0 || !sees(x, y, z, reach)) return
       const k = who.form = level(who.form, pixels(long, distance(x, y, z)), borders), s = sets[Math.min(k, sets.length - 1)], i = s.count++ * 4, [p, q, m] = s.at; s.long = Math.max(s.long, long); s.reach = Math.max(s.reach, reach)
+<<<<<<< HEAD
       lay(p, i, x, y, z, size); lay(q, i, dx, dy, dz, bank); lay(m, i, a, b, c, d) },
     end() { for (const {geo, mesh, at, count} of sets) { mesh.visible = count > 0; if (!count) continue; geo.instanceCount = count; for (const list of at) send(list, count) } },
+=======
+      p[i] = x; p[i + 1] = y; p[i + 2] = z; p[i + 3] = size; q[i] = dx; q[i + 1] = dy; q[i + 2] = dz; q[i + 3] = bank; m[i] = a; m[i + 1] = b; m[i + 2] = c; m[i + 3] = d },
+    end() { for (const {geo, mesh, count} of sets) { mesh.visible = count > 0; if (!count) continue; geo.instanceCount = count; for (const k of MOVES) { const a = geo.attributes[k]; a.clearUpdateRanges(); a.addUpdateRange(0, count * 4); a.needsUpdate = true } } },
+>>>>>>> d42c1b0c
     dispose() { for (const g of [...geos, ...sets.flatMap(s => s.coarse.filter(Boolean))]) g.dispose(); material.dispose() },
   }
 }

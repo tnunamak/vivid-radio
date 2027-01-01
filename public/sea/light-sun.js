@@ -105,7 +105,8 @@ void main(){ float arch=step(vF.z,.45),run=fract(vF.y*1.6-uClock*(.10+.12*vF.w)+
   // builds fit in 1.25 radii including the .025 of moving crust. The fire
   // reaches much further and can stay in sight after the body has set.
   skin.boundingSphere = new THREE.Sphere(own.uAt.value, 0)
-  for (const m of [skin, corona, threads]) { m.frustumCulled = m === skin; m.userData.shadow = false; group.add(m) }
+  corona.boundingSphere = new THREE.Sphere(own.uAt.value, 0); threads.boundingSphere = new THREE.Sphere(own.uAt.value, 0)
+  for (const m of [skin, corona, threads]) { m.userData.shadow = false; group.add(m) }
   scene.add(group)
   const euler = new THREE.Euler(), turn = new THREE.Matrix4(), face = new THREE.Matrix4(), from = new THREE.Vector3(), X = new THREE.Vector3(0, 1, 0); let kind = -1, born = null, shown = true
   const fires = [["core", own.uCore], ["flame", own.uFlame], ["crust", own.uCrust]], dimmed = []
@@ -120,6 +121,8 @@ void main(){ float arch=step(vF.z,.45),run=fract(vF.y*1.6-uClock*(.10+.12*vF.w)+
   const step = frame => { keep(frame); fires.forEach(([name, u], i) => { u.value = water.deep ? (dimmed[i] ??= place.fire[name].clone()).copy(place.fire[name]).multiplyScalar(1 - .58 * water.deep) : place.fire[name] }) // deeper in the water while a game plays before it (calm.js)
     own.uClock.value = frame.t; own.uOpen.value = water.burst ?? 0; own.uPower.value = sun.power; own.uR.value = sun.radius * (.10 + .90 * sun.grown); own.uAt.value.set(sun.x, sun.y, sun.z)
     skin.boundingSphere.radius = own.uR.value * 1.25 + .02
+    // The corona is drawn out to 3.6 radii. A thread: where it stands, how long it is, and what the two noises and the turn add at most (path).
+    const long = 2.6 * (.6 + .75 * own.uOpen.value); corona.boundingSphere.radius = own.uR.value * 3.6 + .02; threads.boundingSphere.radius = own.uR.value * (1.5 + 2.45 * long) + .5
     if (kind !== sun.kind) { kind = sun.kind; own.uKind.value = kind; skin.geometry = builds[kind]; ribbons.setAttribute("root", roots[kind][0]); ribbons.setAttribute("out_", roots[kind][1]) }
     if (born !== sun.born) { born = sun.born; from.copy(camera.position); face.lookAt(from, own.uAt.value, X) } // its good side toward whoever first sees it, then it turns by itself
     const a = frame.t - Math.max(born, 0); if (kind === 0) euler.set(1.0 + .12 * Math.sin(a * .05), .5 * Math.sin(a * .037 + .8), a * .05); else euler.set(.42 + .10 * Math.sin(a * .05), .38 * Math.sin(a * .043 + .6), a * .03)

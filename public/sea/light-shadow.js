@@ -21,13 +21,13 @@ export function createShadow({THREE, renderer, camera, water, quality, pace}, sc
   const glsl = /* glsl */`
 uniform highp sampler2D uShadeA,uShadeB; uniform mat4 uShadeMA,uShadeMB; uniform float uShadeOn,uKeySoft;
 float shadeIn(highp sampler2D m,vec3 q,float size,float range,float bend){
-  float texel=size/${RES}.,look=log2(.7/texel); mediump float n=0.,g=0.;
+  float texel=size/${RES}.,look=log2(.7/texel),n=0.,g=0.;
   for(int i=0;i<${strong ? 7 : 4};i++){ // how far away are the casters round here?
     float a=float(i)*${strong ? "1.0471976" : "2.0943951"}; vec2 o=i==${strong ? 6 : 3}?vec2(0.):vec2(cos(a),sin(a))*1.1/size;
-    float d=(q.z-textureLod(m,q.xy+o,look).z)*range; mediump float w=clamp(d*2.-.1,0.,1.); n+=w; g+=w*d; }
+    float d=(q.z-textureLod(m,q.xy+o,look).z)*range,w=clamp(d*2.-.1,0.,1.); n+=w; g+=w*d; }
   // Each small patch answers for itself and the answers are averaged. One wide patch would call everything lit as soon as it
   // holds a single gap, because the depth behind the gap outweighs all the rest: whole steps of a stair then flip at once.
-  mediump float r=clamp(g/max(n,1e-3)*${SOFT}*uKeySoft,texel,${WIDE}),lod=max(log2(r/texel)${strong ? "" : "-.5"},0.); float t=exp(bend*(q.z-${FROM})); mediump float lit=0.; vec2 plain=vec2(0.);
+  float r=clamp(g/max(n,1e-3)*${SOFT}*uKeySoft,texel,${WIDE}),lod=max(log2(r/texel)${strong ? "" : "-.5"},0.),t=exp(bend*(q.z-${FROM})),lit=0.; vec2 plain=vec2(0.);
   for(int i=0;i<4;i++){ vec4 mo=textureLod(m,q.xy+(vec2(i&1,i>>1)-.5)*r/size,lod); plain+=mo.zw*.25; float v=max(mo.y-mo.x*mo.x,t*t*${LEAST}),d=t-mo.x; lit+=d<=0.?1.:smoothstep(.18,1.,v/(v+d*d)); }
   // And once by plain depth, over all four together: there a gap counts only for its size. The darker answer is the true one,
   // or a wide soft shadow is lost but for the coarse squares that lie wholly inside it.
@@ -49,7 +49,7 @@ mediump float seaShade(vec3 p,vec3 N){
   if(uShadeOn<.5) return 1.;
   p+=N*(.02+${(32 / RES * 2.2).toFixed(4)}*(1.-clamp(dot(N,uSun),0.,1.))); vec3 a=(uShadeMA*vec4(p+uSun*${strong ? ".05" : ".2"},1.)).xyz,b=(uShadeMB*vec4(p+uSun*.55+N*.1,1.)).xyz; // slack: a swimmer moves on before its picture is drawn again
   vec2 e=abs(a.xy-.5)*2.,f=abs(b.xy-.5)*2.;
-  mediump float near=smoothstep(.98,.86,max(e.x,e.y)),far=smoothstep(.98,.8,max(f.x,f.y)); mediump float s=1.;
+  float near=smoothstep(.98,.86,max(e.x,e.y)),far=smoothstep(.98,.8,max(f.x,f.y)); mediump float s=1.;
   if(near<1.&&far>0.) s=mix(1.,shadeIn(uShadeB,b,${maps[1].half * 2}.,${maps[1].range.toFixed(1)},${bend(maps[1].range).toFixed(2)}),far);
   if(near>0.) s=mix(s,shadeIn(uShadeA,a,${maps[0].half * 2}.,${maps[0].range.toFixed(1)},${bend(maps[0].range).toFixed(2)}),near);
   return s;
@@ -144,6 +144,7 @@ mediump float seaShade(vec3 p,vec3 N){
               else if (m.geometry === geo) m.geometry.instanceCount = count
               m.visible = m.visible && m.geometry.instanceCount > 0
             }
+            if (!m.geometry.drawRange.count) m.visible = false // of a form kept in patches the light may see none
           })
           renderMoments(map, clearColour, clearDepth)
           map.matrix.set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .5, 0, 0, 0, 1).multiply(map.cam.projectionMatrix).multiply(map.cam.matrixWorldInverse)
