@@ -1,13 +1,15 @@
-// A dancer on a white salt plain whose skirt becomes the land: on the
-// release its hem runs outward and the folds stand up as dunes in one
-// immense turning spiral round her. A light world, one low sun, pale gold
-// and grey-violet. Writing only: not seen, checked by hand; the owner
-// draws it in the lab (part=dancer) for a second round.
+// A dancer on a smooth salt plain whose skirt becomes the land: on the
+// release its hem runs outward and seven broad folds stand up as dunes in
+// one turning spiral round her, and far away others turn their own land.
+// A light world, one low sun, warm haze and violet. Second round, after
+// the owner drew the first draft: no tiled plain, no dot of a dancer, no
+// flat web of ribs, no banded sky. Writing only: not seen, checked by
+// hand; the owner draws it in the lab (part=dancer) for a third round.
 import {SKY_VERT, SKY_FRAG, GROUND_VERT, GROUND_FRAG, SKIRT_VERT, SKIRT_FRAG,
-  DUST_VERT, DUST_FRAG} from "./night-dancer-shaders.js"
+  OTHER_VERT, OTHER_FRAG, DUST_VERT, DUST_FRAG} from "./night-dancer-shaders.js"
 
 export const about = {name: "dancer",
-  says: "a dancer on a salt plain whose skirt becomes a spiral of dunes"}
+  says: "a dancer whose skirt becomes a turning spiral of dunes, others far away"}
 
 const sat = x => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0))
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x))
@@ -49,9 +51,10 @@ export function create({THREE, quality, random, seed, width, height}) {
   const resources = []
   const u = {
     uSeed: {value: (seed % 997) * .041},
-    uSpread: {value: 0}, uTurn: {value: 0}, uPhase: {value: 0},
-    uAfter: {value: 0}, uHush: {value: 1}, uKick: {value: 0},
-    uSnare: {value: 0}, uSkirtR: {value: .95}, uLift: {value: .08},
+    uSpread: {value: 0}, uTurn: {value: 0}, uTravel: {value: 0},
+    uPhase: {value: 0}, uAfter: {value: 0}, uHush: {value: 1},
+    uKick: {value: 0}, uSnare: {value: 0}, uOpen: {value: .6},
+    uLift: {value: .1}, uOthers: {value: 0}, uHem: {value: 2.1},
     uRes: {value: new THREE.Vector2(width, height)},
     uResY: {value: height},
   }
@@ -65,12 +68,39 @@ export function create({THREE, quality, random, seed, width, height}) {
     return mesh
   }
 
-  // Sky, then the cloth plain: one polar height field out to the horizon.
+  // Sky, then the cloth plain: one polar height field dissolving in haze.
   const dome = add(new THREE.SphereGeometry(2400, 40, 24), SKY_VERT, SKY_FRAG,
     {side: THREE.BackSide, depthWrite: false})
   dome.renderOrder = -1
-  const groundSegA = Math.round(340 * detail), groundSegR = Math.round(230 * detail)
-  add(polarGrid(THREE, groundSegR, groundSegA), GROUND_VERT, GROUND_FRAG)
+  add(polarGrid(THREE, Math.round(190 * detail), Math.round(170 * detail)),
+    GROUND_VERT, GROUND_FRAG)
+
+  // The far dancers, each at the heart of her own turning land.
+  const others = [[-70, -330, 10], [85, -410, 12], [-140, -540, 14], [45, -660, 16]]
+  const oPos = new Float32Array(others.length * 4 * 3)
+  const oCenter = new Float32Array(others.length * 4 * 3)
+  const oInfo = new Float32Array(others.length * 4 * 2)
+  const oIx = new Uint32Array(others.length * 6)
+  others.forEach((o, i) => {
+    const corners = [[-.5, 0], [.5, 0], [.5, 1], [-.5, 1]]
+    corners.forEach((c, j) => {
+      const k = (i * 4 + j) * 3
+      oPos[k] = c[0]; oPos[k + 1] = c[1]; oPos[k + 2] = 0
+      oCenter[k] = o[0]; oCenter[k + 1] = 1; oCenter[k + 2] = o[1]
+      oInfo[(i * 4 + j) * 2] = o[2]; oInfo[(i * 4 + j) * 2 + 1] = rand() * 6.28
+    })
+    const b = i * 4
+    oIx.set([b, b + 1, b + 2, b, b + 2, b + 3], i * 6)
+  })
+  const otherGeo = new THREE.BufferGeometry()
+  otherGeo.setAttribute("position", new THREE.BufferAttribute(oPos, 3))
+  otherGeo.setAttribute("aCenter", new THREE.BufferAttribute(oCenter, 3))
+  otherGeo.setAttribute("aInfo", new THREE.BufferAttribute(oInfo, 2))
+  otherGeo.setIndex(new THREE.BufferAttribute(oIx, 1))
+  otherGeo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1600)
+  const otherMesh = add(otherGeo, OTHER_VERT, OTHER_FRAG,
+    {transparent: true, depthWrite: false})
+  otherMesh.renderOrder = 2
 
   // Salt dust smoking from the crests, only while the cloth is out.
   const dustCount = Math.round(2600 * detail)
@@ -89,15 +119,21 @@ export function create({THREE, quality, random, seed, width, height}) {
   scene.add(dust)
   resources.push(dustGeo, dustMat)
 
-  // One low sun and a violet sky for the figure; the land shades itself.
-  const sunLight = new THREE.DirectionalLight(0xffc98a, 2.4)
-  sunLight.position.set(-43, 15, -89)
+  // One low sun ahead-left, violet sky fill, and a faint warm bounce from
+  // our side so her shaded front still reads against the light.
+  const sunLight = new THREE.DirectionalLight(0xffc98a, 3.0)
+  sunLight.position.set(-18, 12, -97)
   scene.add(sunLight)
-  scene.add(new THREE.HemisphereLight(0x8a86c8, 0xd8b98a, .9))
+  scene.add(new THREE.HemisphereLight(0x8a86c8, 0xd8b98a, .85))
+  const bounce = new THREE.DirectionalLight(0xffe0c0, .4)
+  bounce.position.set(24, 18, 80)
+  scene.add(bounce)
 
-  // The dancer: one swept body of grace, no face. Deep indigo bodice, warm
-  // skin, dark hair in a bun, a gold sash; the white skirt is the cloth.
+  // The dancer: one smooth swept silhouette, no face. Deep indigo bodice,
+  // warm skin, dark hair in a bun, a gold sash; the white skirt is cloth.
+  // She is large in the frame from the first second.
   const dancer = new THREE.Group()
+  dancer.scale.setScalar(1.12)
   scene.add(dancer)
   const std = (color, rough = .85) => {
     const m = new THREE.MeshStandardMaterial({color, roughness: rough, metalness: 0})
@@ -136,30 +172,33 @@ export function create({THREE, quality, random, seed, width, height}) {
   bun.position.set(0, .235, -.085)
   headGroup.add(bun)
   resources.push(bun.geometry)
-  // Arms swept as smooth tubes, opening from the shoulder in the verse.
+  // Arms swept as smooth tubes: one raised and curved, one reaching out,
+  // so the silhouette reads at a glance and keeps reading as she turns.
   const arms = []
-  for (const side of [-1, 1]) {
+  const armCurves = [
+    [[0, 0, 0], [-.18, .16, .02], [-.30, .38, .04], [-.34, .62, .02]],
+    [[0, 0, 0], [.22, -.04, .03], [.44, -.16, .06], [.62, -.34, .10]],
+  ]
+  armCurves.forEach((pts, i) => {
+    const side = i === 0 ? -1 : 1
     const group = new THREE.Group()
     group.position.set(side * .155, 1.465, 0)
     dancer.add(group)
-    const curve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(0, 0, 0),
-      new THREE.Vector3(side * .20, -.10, .015),
-      new THREE.Vector3(side * .40, -.26, .05),
-      new THREE.Vector3(side * .58, -.44, .10),
-    ])
+    const curve = new THREE.CatmullRomCurve3(
+      pts.map(p => new THREE.Vector3(p[0], p[1], p[2])))
     const armGeo = new THREE.TubeGeometry(curve, 20, .040, 10, false)
     group.add(new THREE.Mesh(armGeo, skin))
     resources.push(armGeo)
     const handGeo = new THREE.SphereGeometry(.048, 14, 10)
     const hand = new THREE.Mesh(handGeo, skin)
     hand.scale.set(1.25, .62, .9)
-    hand.position.set(side * .60, -.455, .105)
+    const end = pts[3]
+    hand.position.set(end[0], end[1], end[2])
     group.add(hand)
     resources.push(handGeo)
     arms.push({group, side})
-  }
-  // One foot on pointe, glimpsed when the skirt lifts.
+  })
+  // One foot on pointe, glimpsed when the skirt closes and lifts.
   const foot = part(new THREE.SphereGeometry(.055, 14, 10), skin, .10, .045, .30)
   foot.scale.set(.75, .55, 2.1)
   foot.rotation.x = .5
@@ -174,9 +213,10 @@ export function create({THREE, quality, random, seed, width, height}) {
 
   // Song state, all smoothed; everything is driven by music values and by
   // time accumulated here, never by a clock.
-  let phase = 0, turn = 0, spiralTurn = 0, spread = 0, after = 0, hush = 1
-  let build = 0, gather = 0, low = 0, kick = 0, snare = 0, lift = .08
-  let armOpen = 0, bow = 0, approach = 0, azimuth = -.14, restK = 0
+  let phase = 0, turn = 0, landTurn = 0, travel = 0, spread = 0, after = 0
+  let hush = 1, build = 0, gather = 0, low = 0, kick = 0, snare = 0
+  let open = .6, flowerPhase = 0, lift = .1, armOpen = 0, bow = 0
+  let approach = 0, azimuth = -.06, restK = 0, rise = 0, othersAge = 0
   let seenFull = false, restAge = 0
   const lookTarget = new THREE.Vector3()
   const EMPTY = {}
@@ -198,62 +238,73 @@ export function create({THREE, quality, random, seed, width, height}) {
       restK += (ease(restAge / 7) - restK) * kSlow
 
       // The hem runs outward over about seven seconds on the release and
-      // sinks more slowly at rest. The spiral keeps turning while full.
-      const spreadRate = after > spread ? .40 : .14
-      spread += (after - spread) * (1 - Math.exp(-dt * spreadRate))
+      // sinks more slowly at rest. The folds travel outward and the whole
+      // spiral turns with weight while the song is full.
+      spread += (after - spread) * (1 - Math.exp(-dt * (after > spread ? .34 : .11)))
       phase += dt * (.55 + .8 * after)
-      const turnRate = (.05 + .38 * build) * (1 - .93 * gather) * (1 - .55 * after)
-        + .07 * after
+      travel += dt * (.04 + .11 * after) * (1 - restK * .7)
+      landTurn += dt * (.010 + .045 * after + .008 * build) * (1 - restK * .6)
+      // She begins turning early, slows in the breath, keeps turning at
+      // the centre of her land through the full song.
+      const turnRate = (.16 + .38 * build * (.4 + .6 * low)) * (1 - .88 * gather)
+        + .20 * after
       turn += dt * turnRate * (1 - restK * .85)
-      spiralTurn += dt * (.012 * build + .05 * after) * (1 - restK * .6)
+      // The far dancers are made out only late: some seconds into the
+      // full song their land and silhouettes gather out of the haze.
+      if (after > .75) othersAge += dt; else othersAge = Math.max(0, othersAge - dt)
+      u.uOthers.value = ease((othersAge - 4.5) / 3.5)
 
-      // Skirt: lifts a little with each low note, stands flat in the
-      // breath, settles as the great cloth takes over, falls at rest.
-      const liftGoal = clamp(.10 + .42 * build * (.35 + .65 * low)
-        + .85 * gather - .45 * after - .12 * restK, .03, 1)
-      lift += (liftGoal - lift) * (1 - Math.exp(-dt * 2.6))
-      const armGoal = clamp(.15 + .75 * build + .45 * gather + .25 * after
-        - .85 * restK, 0, 1)
-      armOpen += (armGoal - armOpen) * kSlow
-      bow += ((restK * .9 + hush * .12 * (1 - build)) - bow) * kSlow
+      // The skirt opens and closes like a flower in slow time, paced by
+      // the low notes; in the breath it stands wide and still; on the
+      // release it settles as the great cloth takes over.
+      flowerPhase += dt * (.35 + .85 * low) * (1 - .92 * gather) * (1 - .6 * after)
+      const openGoal = clamp(.48 + .52 * Math.sin(flowerPhase) * (.35 + .65 * low)
+        + .22 * build + .55 * gather - .28 * after - .18 * restK, .05, 1)
+      open += (openGoal - open) * (1 - Math.exp(-dt * 1.3))
+      lift += (clamp(.08 + .5 * low * build + .5 * gather - .35 * after, 0, 1) - lift)
+        * (1 - Math.exp(-dt * 2.2))
+      armOpen += (clamp(.2 + .7 * build + .4 * gather + .3 * after - .8 * restK, 0, 1)
+        - armOpen) * kSlow
+      bow += ((.16 + restK * .75 + hush * .1 * (1 - build)) - bow) * kSlow
       const approachGoal = Math.max(build, gather, after)
       if (approachGoal > approach)
         approach += (approachGoal - approach) * (1 - Math.exp(-dt * .4))
-      azimuth += dt * (.006 + .030 * after + .010 * build) * (1 - restK * .5)
+      rise += (after - rise) * (1 - Math.exp(-dt * (after > rise ? .5 : .25)))
+      azimuth += dt * (.004 + .016 * after + .006 * build) * (1 - restK * .5)
 
       u.uPhase.value = phase
-      u.uTurn.value = spiralTurn
+      u.uTurn.value = landTurn
+      u.uTravel.value = travel
       u.uSpread.value = spread
+      u.uHem.value = mix(2.1, 345, Math.pow(spread, 1.55))
       u.uAfter.value = after
       u.uHush.value = hush
       u.uKick.value = kick
       u.uSnare.value = snare
+      u.uOpen.value = open
       u.uLift.value = lift
-      u.uSkirtR.value = mix(.95, 1.78, ease(lift)) * (1 - .18 * after)
 
       dancer.rotation.y = turn
       headGroup.rotation.x = bow * .48
       headGroup.rotation.y = .35 * Math.sin(turn * .5) * (1 - restK)
       for (const a of arms) {
-        a.group.rotation.z = a.side * armOpen * .78
-        a.group.rotation.y = -a.side * armOpen * .30
+        a.group.rotation.z = a.side * armOpen * .22
+          + Math.sin(flowerPhase * .5) * .05 * a.side
+        a.group.rotation.y = -a.side * armOpen * .18
       }
 
-      // Camera: far and still at first, so she is small and exact in the
-      // middle distance with her long shadow; travelling in through the
-      // verse; held in the breath; then rising over the spiral for as long
-      // as the song is full, still drifting; settling nearer at rest, with
-      // her lowered head readable. She stays in the upper half; the lower
-      // middle is the calm blue shadow pool.
-      const aEase = ease(after)
-      const dist = mix(108, 30, ease(approach)) + aEase * 160 + restK * 6
-      const camH = mix(7.5, 3.4, ease(approach)) + Math.pow(aEase, 1.25) * 58
-        + restK * 2.
-      const cx = Math.sin(azimuth) * dist, cz = Math.cos(azimuth) * dist
-      eye.position.set(cx, camH, cz)
-      const toward = 4 + aEase * 22 + restK * 2
-      lookTarget.set(Math.sin(azimuth) * toward, mix(.25, .2, aEase),
-        Math.cos(azimuth) * toward)
+      // Camera: close from the first second, so she stands a tenth of the
+      // tall frame in its upper half with her long shadow; travelling in
+      // through the verse; held in the breath; on the release the eye
+      // rises from low to high over about six seconds and draws back, so
+      // we first stand among the folds and then see the whole turning
+      // form with her still turning at its middle; settling at rest.
+      // The lower middle stays deep violet shade behind our companion.
+      const rEase = ease(rise)
+      const dist = mix(21, 15.5, ease(approach)) + rEase * 58 - restK * 8
+      const camH = mix(3.1, 2.4, ease(approach)) + rEase * 27 - restK * 6
+      eye.position.set(Math.sin(azimuth) * dist, camH, Math.cos(azimuth) * dist)
+      lookTarget.set(0, 1.05 - dist * mix(.135, .05, rEase) + rEase * 1.2, 0)
       eye.lookAt(lookTarget)
       dome.position.copy(eye.position)
     },

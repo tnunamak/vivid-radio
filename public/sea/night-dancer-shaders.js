@@ -1,12 +1,13 @@
-// Shaders for the dancer: one low sun over a white salt plain, and one cloth
-// height field in polar coordinates whose folds grow into a turning spiral
-// of dunes. Light is linear; no tone curve here. Writing only, hand-checked.
+// Shaders for the dancer, second round: one low sun, a smooth salt plain
+// with no seams and no hard horizon, and one cloth height field of seven
+// broad folds that become a turning spiral of dunes. Light is linear; no
+// tone curve here. Writing only, hand-checked.
 
-// The sun stands low in the west-northwest, ahead and to the left of the
-// first view, so every fold gets a gold edge and a blue shadow side, and the
-// dancer's long shadow runs toward us, to the right.
+// The sun stands low ahead and a little to the left, inside even the tall
+// frame, so the folds are backlit: gold crests, violet valleys, and the
+// dancer's long shadow runs toward us.
 export const SUN_GLSL = `
-const vec3 SUN_DIR = vec3(-.430, .150, -.890);
+const vec3 SUN_DIR = vec3(-.185, .125, -.975);
 `
 
 export const NOISE_GLSL = `
@@ -27,38 +28,57 @@ float fbm(vec2 p) {
 }
 `
 
-// The cloth. One height field: a single great spiral ridge winding out from
-// the dancer (its wavelength grows with distance, as a galaxy's arms widen),
-// crossed by finer twisting folds, the whole hem running outward as uSpread
-// rises. Crests are sharp, valleys soft and near the plain. Returns height;
-// crestOut is 0 in a valley and 1 on a crest, hemOut is 1 well inside the
-// cloth and 0 on the open salt.
+// The cloth. Seven broad folds only: one spiral whose arms widen with
+// distance, each fold a broad swell with a sharp crest spine and a soft
+// deep valley. The hem runs outward as uSpread rises and stands as a fine
+// bright edge; the folds travel outward and turn round the dancer.
+// crestOut is 1 on a crest spine, hemOut 1 well inside the cloth.
 export const CLOTH_GLSL = `
-uniform float uSpread, uTurn, uPhase, uKick;
-float crestProfile(float ph) {
-  float c = .5 + .5 * cos(ph);
-  return pow(c, 2.6) + .18 * pow(c, 9.);
+uniform float uSpread, uTurn, uTravel, uPhase, uKick, uOthers, uHem;
+float foldProfile(float ph, out float crestOut) {
+  float s = .5 + .5 * cos(ph);
+  crestOut = pow(s, 3.);
+  return .62 * pow(s, 1.35) + .38 * pow(s, 7.);
 }
 float clothHeight(float r, float th, out float crestOut, out float hemOut) {
-  float hem = mix(1.15, 720., pow(uSpread, 2.));
-  float inside = 1. - smoothstep(hem * .72, hem, r);
+  float inside = 1. - smoothstep(uHem * .80, uHem, r);
   hemOut = inside;
-  float amp = mix(.05, 15.5, pow(clamp(r / 720., 0., 1.), .62));
-  amp *= .22 + .78 * uSpread;
-  float spiral = crestProfile(11. * log(1. + r / 7.) - 2. * th + uTurn * 2.);
-  float folds = crestProfile(th * 22. + 5.2 * log(1. + r / 5.) - uTurn * 3.);
-  float fine = crestProfile(th * 47. + 9. * log(1. + r / 3.) - uTurn * 5.);
-  crestOut = clamp(spiral * .82 + folds * .34, 0., 1.15);
-  float h = amp * (spiral * .78 + folds * .34 + fine * .07 * smoothstep(2., 26., r));
-  // The billow that travels with the hem while it runs outward.
-  float frontWidth = max(5., hem * .09);
-  float dq = (r - hem) / frontWidth;
-  h += exp(-dq * dq) * (1.6 + amp * .4) * 4. * uSpread * (1. - uSpread);
-  // A slow breathing of the whole cloth while it is full, and a small
-  // answer to the kick along the crests only.
-  h *= 1. + .05 * sin(uPhase * .7 - log(1. + r / 20.) * 2.) * uSpread;
-  h += crestOut * uKick * .12 * amp * .2;
-  return h * inside * smoothstep(.55, 2.4, r);
+  float amp = 17. * pow(clamp(r / 240., 0., 1.), .55);
+  amp *= (.16 + .84 * uSpread) * (.25 + .75 * smoothstep(2., 30., r));
+  float ph = 7. * (th - uTurn) - 2.3 * log(1. + r / 16.) + uTravel;
+  float prof = foldProfile(ph, crestOut);
+  float h = amp * prof;
+  h *= 1. + .04 * sin(uPhase * .6 - 2. * log(1. + r / 24.)) * uSpread;
+  h += crestOut * uKick * amp * .03;
+  // The fine hem edge, standing while the cloth runs out and after.
+  float w = max(1.4, uHem * .009);
+  float dq = (r - uHem) / w;
+  float rim = exp(-dq * dq) * (.8 + amp * .22) * uSpread;
+  // The low mound she stands on, so she stays above the valleys.
+  float mound = .30 * exp(-r * r / 22.) * (1. - uSpread * .5);
+  return h * inside * smoothstep(.7, 3.2, r) + rim + mound;
+}
+// A far dancer's own turning land, the same seven folds at her scale,
+// fading in only late in the full song.
+float otherLand(vec2 p, vec2 c, float rad, float amp, float ph0) {
+  vec2 d = p - c;
+  float dist = length(d);
+  float env = (1. - smoothstep(rad * .62, rad, dist)) * smoothstep(3., 26., dist);
+  float th = atan(d.y, d.x);
+  float ph = 7. * (th - uTurn * .7 + ph0) - 2.1 * log(1. + dist / 18.) + uTravel * .8;
+  float crest;
+  float prof = foldProfile(ph, crest);
+  return amp * env * prof * uOthers;
+}
+float heightAt(vec2 xz, out float crestOut, out float hemOut) {
+  float r = length(xz);
+  float th = atan(xz.y, xz.x);
+  float h = clothHeight(r, th, crestOut, hemOut);
+  h += otherLand(xz, vec2(-70., -330.), 150., 10., .0);
+  h += otherLand(xz, vec2(85., -410.), 175., 11., 1.7);
+  h += otherLand(xz, vec2(-140., -540.), 210., 13., 3.4);
+  h += otherLand(xz, vec2(45., -660.), 250., 15., 5.1);
+  return h;
 }
 `
 
@@ -70,38 +90,25 @@ void main() {
 }
 `
 
-// Pale gold at the horizon, soft grey-violet above: a light world. Thin
-// cloud bands take gold on their undersides; a far violet ridge, barely
-// there, closes the plain.
-export const SKY_FRAG = SUN_GLSL + NOISE_GLSL + `
-uniform float uPhase, uAfter, uHush;
+// One smooth gradient, warm at the horizon to grey-violet above, and the
+// sun's glow and disc. No bands, no ridge: the plain dissolves into this.
+export const SKY_FRAG = SUN_GLSL + `
+uniform float uAfter, uHush;
 varying vec3 vDir;
 void main() {
   vec3 d = normalize(vDir);
   float h = clamp(d.y, -1., 1.);
-  vec3 zenith = vec3(.145, .150, .270);
-  vec3 middle = vec3(.340, .300, .420);
-  vec3 horizon = vec3(.560, .390, .240);
-  vec3 col = mix(horizon, middle, smoothstep(-.015, .16, h));
-  col = mix(col, zenith, smoothstep(.12, .62, h));
+  vec3 horizon = vec3(.455, .325, .265);
+  vec3 middle = vec3(.255, .205, .355);
+  vec3 zenith = vec3(.095, .105, .235);
+  vec3 col = mix(horizon, middle, smoothstep(-.02, .30, h));
+  col = mix(col, zenith, smoothstep(.18, .78, h));
   float sunAmt = max(dot(d, SUN_DIR), 0.);
-  col += vec3(.85, .52, .24) * pow(sunAmt, 5.) * .55;
-  col += vec3(1.15, .72, .36) * pow(sunAmt, 42.) * .9;
-  float disc = smoothstep(.99930, .99962, sunAmt);
-  col += vec3(3.4, 2.15, 1.05) * disc;
-  // Thin bands of cloud, drifting very slowly, lit from beneath.
-  float az = atan(d.x, -d.z);
-  float band = fbm(vec2(az * 3.2 + uPhase * .012, h * 26. - az * .8));
-  float clouds = smoothstep(.58, .82, band) * (1. - smoothstep(.10, .34, h)) * smoothstep(-.01, .045, h);
-  vec3 cloudCol = mix(vec3(.300, .265, .390), vec3(.620, .430, .300), pow(sunAmt, 3.));
-  col = mix(col, cloudCol, clouds * .55);
-  // The far ridge: one low violet line where the plain ends.
-  float ridgeLine = .006 + .010 * fbm(vec2(az * 5.5 + 31., 4.2));
-  float ridge = (1. - smoothstep(ridgeLine - .004, ridgeLine + .006, h)) * smoothstep(-.03, .002, h);
-  col = mix(col, vec3(.250, .215, .330), ridge * .8);
-  // As the cloth fills the world the air itself warms a little; at rest it
-  // cools back toward violet. Never a flash: these are slow values.
-  col *= 1. + .10 * uAfter - .07 * uHush;
+  col += vec3(.80, .48, .22) * pow(sunAmt, 6.) * .38;
+  col += vec3(1.10, .68, .34) * pow(sunAmt, 60.) * .85;
+  float disc = smoothstep(.99935, .99965, sunAmt);
+  col += vec3(3.2, 2.0, 1.0) * disc;
+  col *= 1. + .06 * uAfter - .05 * uHush;
   gl_FragColor = vec4(col, 1.);
 }
 `
@@ -113,26 +120,23 @@ varying vec4 vInfo; // radius, crest, inside-hem, theta
 void main() {
   float t = position.x;
   float th = position.y * 6.28318530718;
-  float r = .45 + 900. * pow(t, 2.25);
+  float r = .4 + 1150. * pow(t, 2.7);
+  vec2 xz = vec2(r * cos(th), r * sin(th));
   float crest, hemIn;
-  float h = clothHeight(r, th, crest, hemIn);
-  float dr = max(.35, r * .012);
-  float dth = .012;
-  float c1, c2, m1, m2;
-  float hR = clothHeight(r + dr, th, c1, m1);
-  float hT = clothHeight(r, th + dth, c2, m2);
-  vec3 p = vec3(r * cos(th), h, r * sin(th));
-  vec3 tangentR = vec3(cos(th), (hR - h) / dr, sin(th));
-  vec3 tangentT = vec3(-r * sin(th), (hT - h) / dth, r * cos(th));
-  vNormal = normalize(cross(tangentT, tangentR) + vec3(0., .0001, 0.));
-  vWorld = p;
+  float h = heightAt(xz, crest, hemIn);
+  float e = max(.4, r * .01);
+  float c1, m1, c2, m2;
+  float hx = heightAt(xz + vec2(e, 0.), c1, m1);
+  float hz = heightAt(xz + vec2(0., e), c2, m2);
+  vNormal = normalize(vec3(-(hx - h) / e, 1., -(hz - h) / e));
+  vWorld = vec3(xz.x, h, xz.y);
   vInfo = vec4(r, crest, hemIn, th);
-  gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.);
+  gl_Position = projectionMatrix * viewMatrix * vec4(vWorld, 1.);
 }
 `
 
 export const GROUND_FRAG = SUN_GLSL + NOISE_GLSL + `
-uniform float uSpread, uPhase, uAfter, uKick, uSnare;
+uniform float uSpread, uAfter, uKick, uSnare, uHem;
 uniform vec2 uRes;
 varying vec3 vWorld;
 varying vec3 vNormal;
@@ -141,93 +145,84 @@ void main() {
   vec3 N = normalize(vNormal);
   vec3 V = normalize(cameraPosition - vWorld);
   float dist = length(cameraPosition - vWorld);
-  float r = vInfo.x, crest = vInfo.y, hemIn = vInfo.z, th = vInfo.w;
+  float r = vInfo.x, crest = clamp(vInfo.y, 0., 1.), hemIn = vInfo.z;
 
-  // Salt: pale plates with grey-violet seams, wind streaks drawn out along
-  // one direction. Cloth: whiter, with a fine weave near us and faint seams
-  // running with the folds.
-  vec2 cell = vWorld.xz * .16;
-  vec2 cellId = floor(cell);
-  float plate = hash21(cellId);
-  vec2 cellF = fract(cell);
-  float seam = min(min(cellF.x, 1. - cellF.x), min(cellF.y, 1. - cellF.y));
-  float crack = 1. - smoothstep(.015, .075, seam);
-  float streak = fbm(vec2(dot(vWorld.xz, vec2(.83, .55)) * .045,
-                          dot(vWorld.xz, vec2(-.55, .83)) * .55));
-  vec3 salt = vec3(.540, .505, .485) * (.88 + .20 * plate + .14 * streak);
-  salt = mix(salt, vec3(.300, .275, .360), crack * .55);
-  float weave = .97 + .05 * sin(vWorld.x * 90.) * sin(vWorld.z * 90.);
-  float clothSeam = .96 + .04 * sin(th * 22. + 5.2 * log(1. + r / 5.));
-  vec3 cloth = vec3(.640, .615, .585) * mix(1., weave, exp(-dist * .05)) * clothSeam;
+  // Smooth pale salt: no plates, no seams, only the faintest wind
+  // streaks and ripples, gone with distance. The cloth is whiter.
+  float streak = fbm(vec2(dot(vWorld.xz, vec2(.8, .6)) * .02,
+                          dot(vWorld.xz, vec2(-.6, .8)) * .35));
+  float ripple = sin(dot(vWorld.xz, vec2(.8, .6)) * 2.4
+                     + fbm(vWorld.xz * .05) * 6.);
+  vec3 salt = vec3(.575, .535, .495) * (.965 + .06 * streak);
+  salt *= 1. + ripple * .016 * exp(-dist * .03);
+  vec3 cloth = vec3(.665, .625, .580) * (.97 + .05 * streak);
   vec3 albedo = mix(salt, cloth, hemIn);
 
   float diffuse = max(dot(N, SUN_DIR), 0.);
-  vec3 skyAmb = vec3(.150, .165, .270);
-  vec3 bounce = vec3(.300, .225, .150);
-  vec3 col = albedo * (skyAmb * (1.15 - .55 * diffuse) + bounce * .35
-                       + vec3(1.18, .80, .46) * diffuse * 1.05);
-  // Valleys hold blue shadow; crests take the gold edge.
-  col *= .70 + .34 * clamp(crest, 0., 1.);
-  col = mix(col, col * vec3(.72, .80, 1.18), (1. - diffuse) * .45 * hemIn);
-  float rim = pow(1. - max(dot(N, V), 0.), 3.);
-  col += vec3(.55, .36, .18) * rim * diffuse * .35;
-  // Thin cloth lets the sun through where a crest stands between us and it.
-  float through = pow(max(dot(V, -SUN_DIR), 0.), 6.) * clamp(crest, 0., 1.) * hemIn;
-  col += vec3(.95, .62, .30) * through * .30 * (.6 + .4 * uAfter);
+  vec3 skyAmb = vec3(.155, .165, .275);
+  vec3 bounce = vec3(.285, .210, .140);
+  vec3 col = albedo * (skyAmb * (1.12 - .5 * diffuse) + bounce * .35
+                       + vec3(1.18, .78, .44) * diffuse * 1.05);
+  // Valleys hold deep violet; crest spines take the gold edge, and thin
+  // cloth lets the low sun through where a crest stands before it.
+  float valley = (1. - clamp(crest * 1.6, 0., 1.)) * hemIn;
+  col = mix(col, col * vec3(.60, .56, 1.28) + vec3(.012, .008, .045),
+            valley * .55);
+  col += vec3(.55, .34, .14) * crest * crest * diffuse * .5 * hemIn;
+  float through = pow(max(dot(V, -SUN_DIR), 0.), 5.) * crest * hemIn;
+  col += vec3(1., .60, .28) * through * .60 * (.5 + .5 * uAfter);
+  // The fine hem edge catches the light as it runs out.
+  float dq = (r - uHem) / max(1.6, uHem * .010);
+  col += vec3(.90, .62, .34) * exp(-dq * dq) * uSpread * .35;
   // The kick only glints along the crests; the snare only lifts dust light.
   col += vec3(.70, .48, .24) * crest * uKick * .10 * hemIn;
   col += vec3(.30, .34, .48) * uSnare * .05 * hemIn;
 
-  // Her long shadow, running toward us across salt and cloth alike, soft
-  // at the edges, fainter once the dunes stand around her.
+  // Her long soft shadow, running toward us across salt and cloth alike,
+  // widening and fading with distance, fainter once the dunes stand.
   vec2 shadowDir = normalize(vec2(-SUN_DIR.x, -SUN_DIR.z));
   float along = dot(vWorld.xz, shadowDir);
   float across = abs(dot(vWorld.xz, vec2(-shadowDir.y, shadowDir.x)));
-  float shadowWidth = .16 + along * .012;
-  float figureShadow = (1. - smoothstep(shadowWidth, shadowWidth + .55, across))
-    * smoothstep(-.4, 1.2, along) * (1. - smoothstep(9., 26., along));
-  float skirtShadow = 1. - smoothstep(1.1, 2.6, length(vWorld.xz - shadowDir * 1.1));
-  float shadeAmt = clamp(figureShadow * .75 + skirtShadow * .55, 0., .8)
-    * (1. - uSpread * .55);
-  col = mix(col, col * vec3(.42, .48, .78), shadeAmt);
+  float shadowWidth = .22 + along * .035;
+  float figureShadow = (1. - smoothstep(shadowWidth, shadowWidth + .9, across))
+    * smoothstep(-.4, 1.2, along) * (1. - smoothstep(14., 30., along));
+  float skirtShadow = 1. - smoothstep(1.2, 3.0, length(vWorld.xz - shadowDir * 1.2));
+  float shadeAmt = clamp(figureShadow * .8 + skirtShadow * .55, 0., .85)
+    * (1. - uSpread * .45);
+  col = mix(col, col * vec3(.30, .28, .62), shadeAmt);
 
-  // Sparse salt glints, near only, never everywhere.
-  vec2 glintCell = floor(vWorld.xz * 2.6);
-  float glint = step(.9965, hash21(glintCell + 57.)) * exp(-dist * .045);
-  col += vec3(.9, .75, .5) * glint * diffuse * .5 * (1. - hemIn);
+  // Warm haze takes the far folds and the plain's edge: no hard horizon.
+  float haze = 1. - exp(-dist / 460.);
+  col = mix(col, vec3(.455, .325, .265), haze * .88);
 
-  // Haze takes the far folds and the plain's edge into the horizon colour.
-  float haze = 1. - exp(-dist / 620.);
-  col = mix(col, vec3(.470, .375, .345), haze * .82);
-
-  // Where our companion hangs, the ground behind her is calm blue shadow:
-  // one soft pool of it, low in the middle of the picture.
+  // Behind our companion, lower middle, deep violet shade: one soft pool.
   vec2 screen = gl_FragCoord.xy / uRes;
-  vec2 poolD = (screen - vec2(.5, .34)) * vec2(1.55, 2.5);
-  float pool = exp(-dot(poolD, poolD) * 2.6);
-  col = mix(col, col * vec3(.40, .47, .82), pool * .62);
+  vec2 poolD = (screen - vec2(.5, .30)) * vec2(1.7, 2.1);
+  float pool = exp(-dot(poolD, poolD) * 2.2);
+  col = mix(col, vec3(.038, .026, .105), pool * .78);
 
   gl_FragColor = vec4(col, 1.);
 }
 `
 
-// Her skirt: one swept cloth disc from the waist. It lifts a little with
-// each low note in the verse, stands out flat and still in the breath, and
-// settles as the great cloth takes over. Double-sided; the underside is
-// blue shadow with sun coming through the thin parts.
+// Her skirt: one swept cloth disc with true folds, opening and closing
+// like a flower in slow time with the low notes, standing wide and still
+// in the breath, settling as the great cloth takes over. Double-sided;
+// the underside is violet shadow with sun through the thin parts.
 export const SKIRT_VERT = `
-uniform float uSkirtR, uLift, uTurn, uKick, uPhase;
+uniform float uOpen, uLift, uPhase, uKick;
 varying vec3 vWorld;
 varying vec3 vNormal;
 varying vec2 vInfo; // across the skirt, fold shading
 vec3 skirtPos(float t, float th) {
-  float wave = sin(th * 9. - uTurn * 3. + t * 4.) * .5
-             + sin(th * 17. + uTurn * 2. - t * 6.) * .28;
-  float rad = t * uSkirtR * (1. + .05 * wave * uLift);
-  float hemY = mix(.07, .90, uLift);
-  float y = mix(1.03, hemY, pow(t, 1.35));
-  y += wave * .075 * t * (.35 + .85 * uLift);
-  y += sin(th * 13. - uPhase * 7.) * .03 * t * uKick;
+  float fold = sin(th * 14. - uPhase * 2.2 + t * 4.5);
+  float fold2 = sin(th * 7. + uPhase * 1.1 - t * 2.);
+  float rad = t * mix(1.15, 2.35, uOpen) * (1. + .07 * fold * t + .03 * fold2 * t);
+  float hemY = mix(.55, .10, uOpen);
+  float y = mix(1.04, hemY, pow(t, 1.3));
+  y += (fold * .09 + fold2 * .05) * t * t * (.4 + .6 * uOpen);
+  y += uLift * .35 * t * t;
+  y += sin(th * 13. - uPhase * 9.) * .025 * t * uKick;
   return vec3(rad * cos(th), y, rad * sin(th));
 }
 void main() {
@@ -240,13 +235,13 @@ void main() {
   if (vNormal.y < 0.) vNormal = -vNormal;
   vec4 w = modelMatrix * vec4(p, 1.);
   vWorld = w.xyz;
-  vInfo = vec2(t, .5 + .5 * sin(th * 18. - uTurn * 3. + t * 5.));
+  vInfo = vec2(t, .5 + .5 * sin(th * 14. - uPhase * 2.2 + t * 4.5));
   gl_Position = projectionMatrix * viewMatrix * w;
 }
 `
 
 export const SKIRT_FRAG = SUN_GLSL + `
-uniform float uLift, uAfter;
+uniform float uOpen;
 varying vec3 vWorld;
 varying vec3 vNormal;
 varying vec2 vInfo;
@@ -255,34 +250,84 @@ void main() {
   if (!gl_FrontFacing) N = -N;
   vec3 V = normalize(cameraPosition - vWorld);
   float diffuse = max(dot(N, SUN_DIR), 0.);
-  vec3 albedo = vec3(.660, .630, .595) * (.90 + .12 * vInfo.y);
-  vec3 col = albedo * (vec3(.150, .165, .270) + vec3(1.18, .80, .46) * diffuse * 1.05);
+  vec3 albedo = vec3(.680, .645, .600) * (.86 + .18 * vInfo.y);
+  vec3 col = albedo * (vec3(.155, .165, .275)
+                       + vec3(1.18, .78, .44) * diffuse * 1.05);
   float through = pow(max(dot(V, -SUN_DIR), 0.), 4.);
-  col += vec3(.95, .62, .30) * through * (.14 + .30 * uLift) * vInfo.x;
-  if (!gl_FrontFacing) col = col * vec3(.55, .62, 1.05) + vec3(.02, .025, .06);
+  col += vec3(.95, .62, .30) * through * (.16 + .26 * uOpen) * vInfo.x;
+  col += vec3(.85, .58, .30) * smoothstep(.92, 1., vInfo.x) * .22;
+  if (!gl_FrontFacing) col = col * vec3(.52, .58, 1.08) + vec3(.015, .012, .05);
   float dist = length(cameraPosition - vWorld);
-  col = mix(col, vec3(.470, .375, .345), (1. - exp(-dist / 620.)) * .82);
+  col = mix(col, vec3(.455, .325, .265), (1. - exp(-dist / 520.)) * .88);
   gl_FragColor = vec4(col, 1.);
 }
 `
 
-// Salt dust smoking from the crests: each mote is placed on the great
-// spiral by solving for its angle, then drifts up and downwind and fades.
-// It exists only while the cloth is out.
+// The far dancers: one swept silhouette each, standing in the haze at the
+// heart of her own turning land, made out only late in the full song.
+export const OTHER_VERT = `
+uniform float uPhase;
+attribute vec3 aCenter;
+attribute vec2 aInfo; // height, phase
+varying vec2 vUv;
+varying float vDist;
+void main() {
+  vec3 right = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
+  vec3 c = aCenter;
+  c.x += sin(uPhase * .5 + aInfo.y) * .8;
+  vec3 w = c + right * position.x * aInfo.x * 1.15
+             + vec3(0., position.y * aInfo.x, 0.);
+  vUv = position.xy + vec2(.5, 0.);
+  vDist = length(cameraPosition - w);
+  gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.);
+}
+`
+
+export const OTHER_FRAG = `
+uniform float uOthers;
+varying vec2 vUv;
+varying float vDist;
+float segDist(vec2 p, vec2 a, vec2 b) {
+  vec2 pa = p - a, ba = b - a;
+  float k = clamp(dot(pa, ba) / dot(ba, ba), 0., 1.);
+  return length(pa - ba * k);
+}
+void main() {
+  vec2 p = vUv;
+  float skirtW = mix(.46, .07, smoothstep(0., .62, p.y));
+  float skirt = (1. - smoothstep(skirtW - .03, skirtW, abs(p.x - .5)))
+    * (1. - smoothstep(.60, .66, p.y)) * smoothstep(-.02, .03, p.y);
+  vec2 torsoD = (p - vec2(.5, .72)) / vec2(.07, .13);
+  float torso = 1. - smoothstep(.85, 1.05, length(torsoD));
+  float head = 1. - smoothstep(.045, .062, length(p - vec2(.5, .90)));
+  float armUp = 1. - smoothstep(.018, .034,
+    segDist(p, vec2(.5, .78), vec2(.76, .94)));
+  float armOut = 1. - smoothstep(.018, .034,
+    segDist(p, vec2(.5, .76), vec2(.25, .64)));
+  float mask = max(max(skirt, torso), max(head, max(armUp, armOut)));
+  vec3 col = mix(vec3(.40, .36, .43), vec3(.045, .038, .105),
+                 smoothstep(.58, .68, p.y));
+  float haze = 1. - exp(-vDist / 460.);
+  col = mix(col, vec3(.455, .325, .265), haze * .80);
+  gl_FragColor = vec4(col, mask * uOthers * .92);
+}
+`
+
+// Salt dust smoking from the crests: each mote sits on a crest spine,
+// then drifts up and downwind and fades. Only while the cloth is out.
 export const DUST_VERT = CLOTH_GLSL + `
 uniform float uResY, uSnare;
 attribute vec4 aSeed;
 varying float vFade;
 void main() {
-  float r = exp(mix(log(7.), log(620.), aSeed.x));
-  float turns = floor(aSeed.y * 24.);
-  float th = (11. * log(1. + r / 7.) + uTurn * 2. - 6.28318530718 * turns) * .5;
+  float r = exp(mix(log(9.), log(300.), aSeed.x));
+  float k = floor(aSeed.y * 7.);
+  float th = uTurn + (6.28318530718 * k + 2.3 * log(1. + r / 16.) - uTravel) / 7.;
   float crest, hemIn;
   float h = clothHeight(r, th, crest, hemIn);
   float cycle = fract(uPhase * (.05 + .05 * aSeed.z) + aSeed.w);
   vec3 p = vec3(r * cos(th), h, r * sin(th));
-  vec2 wind = vec2(.83, .55);
-  p.xz += wind * cycle * (4. + r * .05);
+  p.xz += vec2(.83, .55) * cycle * (4. + r * .05);
   p.y += .4 + cycle * (2.2 + r * .03);
   vFade = hemIn * uSpread * sin(3.14159265 * cycle) * (.35 + .65 * crest);
   vec4 mv = viewMatrix * vec4(p, 1.);
