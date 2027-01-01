@@ -35,10 +35,17 @@ function put(o, P, N0, N1, W, roll, thick, ruffle, r0, r1, point, blunt, ao) { f
   o[12] = N0[0]; o[13] = N0[1]; o[14] = N0[2]; o[15] = N1[0]; o[16] = N1[1]; o[17] = N1[2]; o[18] = W; o[19] = roll; o[20] = thick; o[21] = ruffle; o[22] = r0; o[23] = r1; o[24] = point; o[25] = blunt; o[26] = ao }
 const sway = (a, b, c, d) => [a, sum(a, .4, b, .6), sum(c, .6, d, .4), d] // spine through hints
 
+// What the song does to the form. A stroke is one answer to one hit: up at once, back slowly, gone after LAST seconds. It runs outward from the middle.
+export const LAST = .85, REACH = .012, WAVES = 4 // seconds a stroke takes at one place, seconds it is later for each metre, strokes under way at once
+export const stroke = (age, up = .09) => age <= 0 || age >= LAST ? 0 : ss(0, up, age) * (1 - ss(up, LAST, age))
+// waves: [age, metres] pairs, wings: the same for wings, whose clock stands while the form changes, like its own. draw: how far the held breath pulls it in, 0..1, drums: 1 when drums play, so that wings wait for them
+export const still = () => ({waves: new Float64Array(WAVES * 2), wings: new Float64Array(WAVES * 2), draw: 0, swell: 0, drums: 0})
+
 export function createShapes(random) {
   // proportions of this song's form
   const K = {petal: mix(.20, .30, random()), curl: mix(-.35, .5, random()), pointy: random(), ruffle: random(), wheel: mix(13, 17, random()), waves: 1 + (random() * 3 | 0), gyre: mix(1.85, 2.4, random()), sharp: mix(.35, .95, random()), tall: mix(14, 18, random()), broad: mix(6, 7.6, random()),
     fat: mix(4.6, 6, random()), long: mix(38, 45, random()), turns: mix(1.7, 2.5, random()), open: mix(2.6, 3.4, random()), climb: mix(1.4, 2.3, random()), reach: mix(8.5, 11.5, random()), hand: random() < .5 ? -1 : 1, ball: mix(12, 15, random()), scale: mix(.95, 1.15, random())}
+  let song = still(); const calm = song, struck = late => { let w = 0; for (let n = 0; n < WAVES; n++) w += stroke(song.wings[n * 2] - late, .2) * min(1, song.wings[n * 2 + 1] / 1.5); return min(1, w) }
   const luck = Array.from({length: COUNT}, () => random()), kin = Array.from({length: FAMILIES}, () => random())
 
   // which petal each piece is: the strong ones outermost, sectors kept together
@@ -79,7 +86,7 @@ export function createShapes(random) {
         put(o, [P0, P1, P2, P3], face(open + .42), face(open - .5), L * K.petal * mix(1, .84, x), mix(1.5, .9, x), .10 + .012 * L, .10 + .25 * K.ruffle, .26, 1.15, .45 * K.pointy, mix(3.4, 2.4, K.pointy), mix(.45, 1, x)) },
       frame(u, t) { const a = (u + .5) / FAMILIES * TAU, R = V(cos(a), sin(a), 0), Z = V(0, 0, 1); return [sum(R, 8), Z, R] }},
 
-    flock: {yaw: 0, make(u, j, t, o) { const f = this.frame(u, t), C = f[0], Up = f[1], F = f[2], Rt = cross(Up, F), beat = t * mix(1.5, 2.1, kin[u]) + kin[u] * TAU, flap = .38 * sin(beat) + .16, lag = .42 * sin(beat - .9), z = K.scale * mix(.5, 1.12, pow((u + .5) / FAMILIES, .8))
+    flock: {yaw: 0, make(u, j, t, o) { const f = this.frame(u, t), C = f[0], Up = f[1], F = f[2], Rt = cross(Up, F), beat = t * mix(1.5, 2.1, kin[u]) + kin[u] * TAU, late = .16 * u / FAMILIES, d = song.drums, flap = mix(.38 * sin(beat) + .16, .50 - .92 * struck(late), d), lag = mix(.42 * sin(beat - .9), .30 - .80 * struck(late + .07), d) /* held up for the drum, and down with it, the whole wheel one after the other */, z = K.scale * mix(.5, 1.12, pow((u + .5) / FAMILIES, .8))
         const at = (x, y, w) => sum(C, 1, Rt, x * z, Up, y * z, F, w * z)
         if (j === 14) return put(o, [at(0, -.15, -2.0), at(0, -.45, -.9), at(0, -.35, 1.4), at(0, .25, 3.1)], Up, Up, 1.50 * z, 6.1, .14, 0, .75, .8, .35, 2.2, .9)
         if (j === 15) return put(o, [at(0, -.05, -1.3), at(0, 0, -2.2), at(0, .06, -3), at(0, .28, -4)], Up, Up, 1.35 * z, .7, .10, .06, .22, 1.1, 0, 4, .85)
@@ -175,17 +182,19 @@ export function createShapes(random) {
   const recall = (K, i, X, whole) => { const e = i * LONG; for (let n = whole ? 0 : 18; n < LONG; n++) X.o[n] = K.o[e + n]; if (whole > 1) return; const g = i * 18; for (let n = 0; n < 18; n++) X.l[n] = K.l[g + n]; for (let n = 0; n < 3; n++) X.c[n] = K.c[i * 3 + n]; for (let n = 0; n < 4; n++) X.q[n] = K.q[i * 4 + n] }
 
   // Writes every piece. from, to: names. P 0..1 how far the change has gone. ta, tb: each form's own time, ready 0..1: loosening before a change
-  function write(out, from, to, P, ta, tb, ready = 0) {
+  // own: how far each piece has come (0..1, COUNT of them) when the drums send them off; without it they follow P. heard: see still()
+  function write(out, from, to, P, ta, tb, ready = 0, own = null, heard = calm) {
+    song = heard; const {waves} = heard, size = (1 - .075 * heard.draw) * (1 + .03 * heard.swell); let moved = false; for (let n = 0; n < WAVES; n++) if (waves[n * 2 + 1] > 0 && waves[n * 2] < LAST + 30 * REACH) moved = true
     const a = poses[from], b = to && P > 0 ? poses[to] : null, way = b ? WAYS[from + ">" + to] ?? {name: "turn", seconds: 8, order: along, spread: 1, move: [0, 1], shape: [0, 1], lift: [3, 2, 0]} : null
     const wound = a.tube !== undefined || b?.tube !== undefined; if (wound) { const x = a.tube, y = b?.tube; lay(x !== undefined ? ta : tb, x === undefined ? y : y === undefined ? x : mix(x, y, P)) }
     const fresh = b && pair !== from + to; pair = b ? from + to : "" // at the start of a change every piece picks its shorter way round, and keeps it
     const fixed = b && !(a.tube !== undefined && b.tube !== undefined), oldA = fixed && KA.key === pair && KA.t === ta, oldB = fixed && KB.key === pair && KB.t === tb; if (fixed) { KA.key = KB.key = pair; KA.t = ta; KB.t = tb } else KA.key = KB.key = ""
     let C
-    const travel = (Fa, Fb, u, pu) => { const m = smoother(part(pu, way.move)), h = sin(PI * m), away = unit(sum(Fa[0], 1 - m, Fb[0], m)); slerp(fa, fb, m, fq, turns[u]); C = sum(Fa[0], 1 - m, Fb[0], m, away, way.lift[0] * h, V(0, 1, 0), way.lift[1] * h, Fa[2], way.lift[2] * h) }
+    const travel = (Fa, Fb, u, pu) => { const m = smoother(part(pu, way.move)), h = sin(PI * m), road = sum(Fa[0], 1 - m, Fb[0], m), away = sum(road, 1 / sqrt(dot(road, road) + 16)) /* no way out of the very middle, so nothing whips round there */; slerp(fa, fb, m, fq, turns[u]); C = sum(Fa[0], 1 - m, Fb[0], m, away, way.lift[0] * h, V(0, 1, 0), way.lift[1] * h, Fa[2], way.lift[2] * h) }
     for (let u = 0; u < FAMILIES; u++) {
-      const Fa = a.frame(u, ta); let Fb, pu = 0; if (b) { Fb = b.frame(u, tb); steady(frameTurn(Fa, fa), lastF, u * 8, fresh); steady(frameTurn(Fb, fb), lastF, u * 8 + 4, fresh); if (fresh) turns[u] = agree(fa, fb); if (!way.each) { pu = clamp(P * (1 + way.spread) - way.spread * way.order(u)); travel(Fa, Fb, u, pu) } }
+      const Fa = a.frame(u, ta); let Fb, pu = 0; if (b) { Fb = b.frame(u, tb); steady(frameTurn(Fa, fa), lastF, u * 8, fresh); steady(frameTurn(Fb, fb), lastF, u * 8 + 4, fresh); if (fresh) turns[u] = agree(fa, fb); if (!way.each) { pu = own ? own[u * EACH] : clamp(P * (1 + way.spread) - way.spread * way.order(u)); travel(Fa, Fb, u, pu) } }
       for (let j = 0; j < EACH; j++) { const i = u * EACH + j, e = i * 32; let o = A.o, k = 0
-        if (b && way.each) { pu = clamp(P * (1 + way.spread) - way.spread * way.each(u, j)); travel(Fa, Fb, u, pu) }
+        if (b && way.each) { pu = own ? own[i] : clamp(P * (1 + way.spread) - way.spread * way.each(u, j)); if (pu > 0 && pu < 1) travel(Fa, Fb, u, pu) }
         if (!b) a.make(u, j, ta, A.o)
         else {
           if (oldA) { if (pu < 1) recall(KA, i, A, pu > 0 ? 1 : 2) } else { a.make(u, j, ta, A.o); settle(A, Fa, fa); steady(A.q, lastQ, i * 8, fresh); if (fixed) store(KA, i, A) }
@@ -197,11 +206,15 @@ export function createShapes(random) {
             for (let n = 0; n < 6; n++) { const g = n * 3, p = n < 4 ? 1 : 0; spin(bq, mix(A.l[g], B.l[g], k), mix(A.l[g + 1], B.l[g + 1], k), mix(A.l[g + 2], B.l[g + 2], k), tmp); spin(fq, tmp[0] + c0 * p, tmp[1] + c1 * p, tmp[2] + c2 * p, tmp); got[g] = tmp[0] + C[0] * p; got[g + 1] = tmp[1] + C[1] * p; got[g + 2] = tmp[2] + C[2] * p }
             for (let n = 18; n < LONG; n++) got[n] = mix(A.o[n], B.o[n], k); o = got } }
         const loose = ready * (1 - pu) * (.10 + .10 * luck[i]) // before it goes, every piece comes a little off its seat
-        for (let n = 0; n < 4; n++) { const w = loose * n * .8; out[e + n * 4] = o[n * 3] + o[15] * w; out[e + n * 4 + 1] = o[n * 3 + 1] + o[16] * w; out[e + n * 4 + 2] = o[n * 3 + 2] + o[17] * w; out[e + n * 4 + 3] = o[18 + n] }
+        for (let n = 0; n < 4; n++) { const w = loose * n * .8; out[e + n * 4] = o[n * 3] + o[15] * w; out[e + n * 4 + 1] = o[n * 3 + 1] + o[16] * w; out[e + n * 4 + 2] = o[n * 3 + 2] + o[17] * w; out[e + n * 4 + 3] = o[18 + n]
+          let g = size; if (moved) { const x = out[e + n * 4], y = out[e + n * 4 + 1], z = out[e + n * 4 + 2], r = hypot(x, y, z); let push = 0; for (let w = 0; w < WAVES; w++) push += waves[w * 2 + 1] * stroke(waves[w * 2] - r * REACH); g += push * min(1, r / 9) / max(r, 1) }
+          if (g !== 1) { out[e + n * 4] *= g; out[e + n * 4 + 1] *= g; out[e + n * 4 + 2] *= g } }
         out[e + 16] = o[12]; out[e + 17] = o[13]; out[e + 18] = o[14]; out[e + 19] = o[22]; out[e + 20] = o[15]; out[e + 21] = o[16]; out[e + 22] = o[17]; out[e + 23] = o[23]; out[e + 24] = o[24]; out[e + 25] = o[25]; out[e + 26] = k; out[e + 27] = luck[i]; out[e + 28] = j; out[e + 29] = o[26]; out[e + 30] = kin[u]; out[e + 31] = u }
     }
     return way }
-  return {write, WAYS, poses, K}
+  // When its turn comes, 0..1: the first family or piece of a change is 0, the last 1
+  const orderOf = (from, to, out) => { const way = WAYS[from + ">" + to]; for (let u = 0; u < FAMILIES; u++) for (let j = 0; j < EACH; j++) out[u * EACH + j] = clamp(way?.each ? way.each(u, j) : (way?.order ?? along)(u)); return out }
+  return {write, orderOf, WAYS, poses, K}
 }
 
 // A chain of forms for this song: a walk that never repeats itself soon, always along changes that have their own way of happening.

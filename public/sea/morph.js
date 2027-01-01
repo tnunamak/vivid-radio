@@ -1,4 +1,6 @@
 // Anything becomes anything: one colossal form that the music turns into something else while you watch.
+// The drums do it. Every kick throws the next part of the form across to its new place, and what the kicks have left goes all at once on the
+// song's big moment. While it stands, a kick runs outward through it and brings the wings down, and a snare tips it over to the other side.
 // The same 320 pieces are a flower, then a wheel of vast birds, then a nave, a shell, a stair, a moon. No cut, no crossfade:
 // every piece goes somewhere, and may be followed by eye (morph-shape.js). It is a wonder, and there is one wonder at a time: it only
 // OFFERS a clear place some 60 m from the lead (water.places, comes: true) where nothing is drawn. When water.stage names it, it unfolds there out
@@ -6,11 +8,13 @@
 //
 // Published every step as water.morph = {on, id, x, y, z, radius, state, next, change 0..1, coming 0..1, held}
 //   coming rises while the music gathers and the pieces loosen; change runs 0..1 through a transformation, then state = next.
-import {COUNT, SIZE, STATES, chainFor, createShapes} from "./morph-shape.js"
+import {COUNT, SIZE, STATES, WAVES, chainFor, createShapes, still} from "./morph-shape.js"
 import {FRAGMENT, VERTEX, coloursFor} from "./morph-skin.js"
 
 const FADE_IN = 118, GONE = 150, TRIP = 26, TRAVELS = ["flock", "shell", "moon", "flower"], ID = 5e11
-const {min, max, hypot, PI} = Math, clamp = (x, a = 0, b = 1) => min(b, max(a, x)), ss = (a, b, x) => { x = clamp((x - a) / (b - a)); return x * x * (3 - 2 * x) }
+// seconds: the least between two kicks or two snares that it answers, without a kick until it goes on by itself, how long a change may take, how far ahead it waits for a big moment
+const KICK_GAP = .4, SNARE_GAP = .3, SILENT = 2.4, LONG = 6, AHEAD = 10
+const {min, max, hypot, PI} = Math, clamp = (x, a = 0, b = 1) => min(b, max(a, x)), mix = (a, b, k) => a + (b - a) * k, ss = (a, b, x) => { x = clamp((x - a) / (b - a)); return x * x * (3 - 2 * x) }
 
 function blade(THREE, along, across) { // a closed strip: over one face, round the edge and back along the other
   const P = [], I = [], ring = across * 2
@@ -31,6 +35,8 @@ export function create(ctx) {
   const at = own.uAt.value, state = {on: false, id: ID, x: 0, y: 0, z: 0, radius: SIZE, state: chain[0], next: chain[1 % chain.length], change: 0, coming: 0, held: 0}
   water.morph = state
   let burst = 0, rising = false, link = 0, P = 0, clockA = 0, clockB = 0, size = 1, rest = 5, full = 1, offered = false, looked = 0, seen = 0, dirty = true, visits = 0, ready = 0, changeFrom, changeTo
+  const order = new Float32Array(COUNT), leaves = new Float64Array(COUNT), takes = new Float32Array(COUNT), own_ = new Float32Array(COUNT), song = still(), {waves, wings} = song, TILT = new THREE.Vector3(0, 0, 1), tipped = new THREE.Quaternion(), lean = new THREE.Quaternion()
+  let front = 0, began = 0, cue = 0, run = 0, bigAt = -9, surge = 0, kickAt = -9, snareAt = -9, snareWas = 0, releaseWas = 0, side = 1, tipTo = 0, tip = 0, tipV = 0, loud = .5, breathed = 0, drums = 0
   const turn = new THREE.Quaternion(), goal = new THREE.Quaternion(), m4 = new THREE.Matrix4(), X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), lens = new THREE.Frustum(), ball = new THREE.Sphere(), found = []
   const aimLens = camera => { camera.updateMatrixWorld(); lens.setFromProjectionMatrix(m4.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)) }
   // 0..1, how much of it stands in the picture; view.x, y, r say where, in half pictures
@@ -80,6 +86,16 @@ export function create(ctx) {
     o.changeFrom = changeFrom; o.changeTo = changeTo
     let i = count++; for (; i > 0 && hypot(out[i - 1].x - x, out[i - 1].y - y, out[i - 1].z - z) > d; i--) out[i] = out[i - 1]; out[i] = o; return count }
 
+  // ---- the drums
+  const wave = (list, metres) => { list.copyWithin(2, 0, WAVES * 2 - 2); list[0] = 0; list[1] = metres }
+  // Everything up to `to` in the order of this change sets off now, one shortly after the other, and is there after `seconds`
+  // `run` is the time all that is on its way goes by: it nearly stands between two hits and surges on each, so the whole change moves with the drums.
+  function send(to, seconds, apart) { const from = front; front = to >= .999 ? 1 : to; for (let i = 0; i < COUNT; i++) if (leaves[i] === Infinity && order[i] <= front) { leaves[i] = run + apart * clamp((order[i] - from) / max(.05, front - from)); takes[i] = seconds } }
+  function start(t) { shapes.orderOf(name(link), name(link + 1), order); leaves.fill(Infinity); own_.fill(0); front = -.001; began = t; cue = nextCue(t, AHEAD); P = 1e-4; clockB = 0 }
+  function carry() { let all = 0; for (let i = 0; i < COUNT; i++) { const x = clamp((run - leaves[i]) / takes[i]); if (x > 0) own_[i] = x >= 1 ? 1 : .5 - Math.sin(Math.asin(2 * Math.pow(1 - x, 1.5) - 1) / 3); all += own_[i] } return all / COUNT } // the way of each change eases again, so its ease is taken out here
+  const nextCue = (t, ahead) => { const c = water.cues; if (c) for (let i = 0; i < c.length; i++) if (c[i].t > t && c[i].t < t + ahead) return c[i].t; return 0 }
+  const fine01 = x => Number.isFinite(x) ? clamp(x) : 0
+
   // Most offers are never taken, so an offer alone asks for nothing. Once the director takes it, its shaders are made at once and it
   // unfolds when they stand, about a second later: the bud is there from its first picture.
   const taken = () => !water.stage || water.stage.id === state.id
@@ -92,7 +108,7 @@ export function create(ctx) {
       if (test) { const x = test.at(t); if (!state.on) { appear(...test.place, 26, camera.position); state.on = true; offered = false; full = 1 } link = Math.floor(x); P = x - link; clockA = clockB = 2 + t * (test.run ?? 0); ready = 0; turn.identity(); size = 1; dirty = true }
       else if (!state.on) { rest -= dt; if (rest > 0 || (water.stage?.crowd ?? 1) < .2 || owned() || nextBig(t)) { seek.i = 0; offered = false; return }
         if (offered) { looked += dt; const off = spot.distanceTo(lead.position) // the offer stands while the place is free and in reach
-          if (taken() && (!stands || stands())) { state.on = true; offered = false; visits++; trip = 0; leaving = false; go() }
+          if (taken() && (!stands || stands())) { state.on = true; offered = false; visits++; trip = 0; leaving = false; waves.fill(0); wings.fill(0); tip = tipTo = tipV = song.draw = 0; go() }
           else if (off > 105 || off < 34 || looked > 1 && (looked = 0, roomAt(spot.x, spot.y, spot.z) < 15)) offered = false
           return }
         if (search(lead, camera)) { appear(seek.x, seek.y, seek.z, seek.room, lead.position); seek.out.copy(seek.side); while (!TRAVELS.includes(name(link))) link++ } return }
@@ -106,29 +122,46 @@ export function create(ctx) {
         if (watched) seen += dt
         if (far < 84 && trip > .4 && !leaving) drift(camera, lead, dt)
         turn.rotateTowards(face(camera.position), dt * .035 * ss(24, 50, far))
-        const way = shapes.WAYS[name(link) + ">" + name(link + 1)]
-        if (P > 0) { P += dt / (way?.seconds ?? 8) * (1 - .45 * (music.hush ?? 0)) * (.85 + .45 * (music.level ?? .5)); clockB += dt * ss(.7, 1, P); if (P >= 1) { P = 0; link++; turns++; clockA = clockB; clockB = 0; state.held = 0 } }
+        // What it hears. Real drums are uneven, so nothing here counts ahead: it is held ready and waits for the hit.
+        const hit = fine01(music.hitKick), snap = fine01(music.hitSnare), release = fine01(music.release), breath = fine01(music.gather), gentle = .3 + .7 * loud; loud += (ss(.2, .75, fine01(music.level)) - loud) * min(1, dt * 1.5)
+        const kick = !ctx.reduced && !!music.beat && hit > .12 && t - kickAt >= KICK_GAP, snare = !ctx.reduced && snap > .35 && snap > snareWas + .1 && t - snareAt >= SNARE_GAP, big = release > .08 && releaseWas <= .08; snareWas = snap; releaseWas = release
+        if (kick) { kickAt = t; surge = gentle * (.5 + .5 * hit) } if (big) bigAt = t; const silent = t - kickAt > SILENT, age = t - kickAt
+        run += dt * max(mix(.18 + 2.3 * surge * ss(0, .05, age) * (1 - ss(.05, .42, age)), .8, 1 - drums), ctx.reduced ? .8 : 1.6 * (1 - ss(1.6, 2.6, t - bigAt)))
+        for (let n = 0; n < WAVES; n++) { waves[n * 2] += dt; if (!P) wings[n * 2] += dt }
+        const metres = big && !ctx.reduced ? 3.4 : kick ? 1.9 * gentle * (.35 + .65 * hit) : 0; if (metres) { wave(waves, metres); if (!P) wave(wings, metres) }
+        if (snare) { snareAt = t; side = -side; tipTo = side * .085 * gentle * (.4 + .6 * snap) } else if (t - snareAt > 3) tipTo = 0
+        tipV += ((tipTo - tip) * 190 - tipV * 24) * dt; tip += tipV * dt // one quick tip, hardly past it, and it stays there for the next
+        drums += ((silent ? 0 : 1) - drums) * min(1, dt * 3); if (!P) song.drums += (drums - song.drums) * min(1, dt * 4); song.swell = ctx.reduced ? 0 : Math.sin(t * 1.3) * (1 - drums); song.draw += ((ctx.reduced || P > 0 && front >= 1 ? 0 : max(breath, ready * .5)) - song.draw) * min(1, dt * (big ? 20 : 3))
+        if (P > 0) { if (cue < t) cue = 0
+          if (front < 1) {
+            if (big && !ctx.reduced) send(1, 2.4, .35) // the song lets go, and so does all that still holds on
+            else if (kick) { const due = cue ? .65 * (t - began) / max(1, cue - began) : (t - began) / LONG, to = max(front + .08, due); send(cue ? min(to, .65) : to > .72 ? 1 : to, 2.4, .12) } // with a big moment ahead a third is kept for it
+            else if (silent && t - breathed > 1.5) { breathed = t; send(front + .17, 2.4, 1) } } // no drums: it breathes across
+          P = max(1e-4, carry()); if (front >= 1 && P > .9999) { P = 0; link++; turns++; clockA = clockB; clockB = 0; state.held = 0 } }
         else { state.held += dt; const held = state.held, hush = (music.hush ?? 0) > .5
           ready += ((watched ? max(music.gather ?? 0, (music.build ?? 0) * .7, ss(4, 7, held) * .6) : 0) * ss(2, 4, held) - ready) * min(1, dt * 1.2)
-          clockA += dt * (1 - ready)
-          // a release lets it go. If none comes it goes on the next beat, so nobody waits in front of a statue. A hush holds it
-          const alone = (water.stage?.crowd ?? 1) < .2 && water.stage?.id !== state.id // the rest after the greatest release: only what the picture is about may move
-          if (turns < 2 && !leaving && !alone && !owned() && seenNow > .7 - .35 * ss(6, 12, held) && trip > .9 && !leaving && held > 3.5 && ((music.release ?? 0) > .35 || rising && burst > .4 || held > 7 && (music.beat || held > 9) && !hush || held > 16)) { P = 1e-4; clockB = 0 } }
+          clockA += dt * (1 - ready) * ss(0, 1, held)
+          // It starts on a kick, or on the big moment itself; that is waited for when it is near, and the second change keeps back for one. Without drums it starts softly by itself
+          const alone = (water.stage?.crowd ?? 1) < .2 && water.stage?.id !== state.id, next = nextCue(t, turns ? 18 : AHEAD) - t, wait = next > 0 && (next < 2.5 || next > AHEAD) // alone: the rest after the greatest release: only what the picture is about may move
+          if (turns < 2 && !leaving && !alone && !owned() && seenNow > .7 - .35 * ss(6, 12, held) && trip > .9 && held > (big ? 1 : turns ? 3.5 : 2.5)) {
+            if (big && !ctx.reduced) { start(t); send(1, 2.4, .35) }
+            else if (kick && !wait) { start(t); send(.1, 2.4, .12) }
+            else if (silent && !wait && !hush || held > 16) { start(t); breathed = t; send(.17, 2.4, 1) } } }
         if (P > 0) ready += (0 - ready) * min(1, dt * .8)
         dirty = true
       }
       // the director stays while a change is under way, or due within a few seconds
-      if (P > 0) { changeFrom ??= t; changeTo = t + (1 - P) * (shapes.WAYS[name(link) + ">" + name(link + 1)]?.seconds ?? 8) + 2 }
+      if (P > 0) { changeFrom ??= t; changeTo = front >= 1 ? t + 3 : max(cue, began + LONG, t + 1) + 3 }
       else if (ready > .3 && turns < 2) { changeFrom = t + 1; changeTo = t + 10 } else changeFrom = changeTo = undefined
       state.trip = trip; state.state = name(link); state.next = name(link + 1); state.change = P; state.coming = P > 0 ? 0 : ready
     },
     draw({camera}) {
       aimLens(camera); const far = at.distanceTo(camera.position)
-      ball.center.copy(at); ball.radius = SIZE * size + 9 /* it may be drawn this far from where it rests (pulse.js) */; const show = state.on && trip > .004 && far < FADE_IN && lens.intersectsSphere(ball), near = show && far < 62; fine.visible = near; coarse.visible = show && !near; if (!show) return
-      own.uShow.value = 1; own.uSize.value = size; own.uTurn.value.setFromMatrix4(m4.makeRotationFromQuaternion(turn)); own.uReady.value = ready
-      if (dirty) { const from = name(link), to = P > 0 ? name(link + 1) : from; shapes.write(data, from, P > 0 ? to : null, P, clockA, clockB, min(1, ready + burst * .55 + (test ? 0 : 1.2 * (1 - trip)))); pieces.needsUpdate = true; dirty = false
+      ball.center.copy(at); ball.radius = SIZE * size + 12 /* it may be drawn this far from where it rests (pulse.js, and its own waves) */; const show = state.on && trip > .004 && far < FADE_IN && lens.intersectsSphere(ball), near = show && far < 62; fine.visible = near; coarse.visible = show && !near; if (!show) return
+      own.uShow.value = 1; own.uSize.value = size; tipped.copy(turn).multiply(lean.setFromAxisAngle(TILT, tip)); own.uTurn.value.setFromMatrix4(m4.makeRotationFromQuaternion(tipped)); own.uReady.value = ready
+      if (dirty) { const from = name(link), to = P > 0 ? name(link + 1) : from; shapes.write(data, from, P > 0 ? to : null, P, clockA, clockB, min(1, ready + burst * .55 + (test ? 0 : 1.2 * (1 - trip))), test ? null : own_, song); pieces.needsUpdate = true; dirty = false
         colour(0, from); colour(1, to); own.uFrom.value = STATES.indexOf(from); own.uTo.value = STATES.indexOf(to)
-        const a = CORE[from], b = CORE[to], k = ss(.2, .8, P), mixed = i => (a[i] + (b[i] - a[i]) * k) * size; X.set(mixed(0), mixed(1), mixed(2)).applyQuaternion(turn).add(at); own.uCoreA.value.set(X.x, X.y, X.z, k); X.set(mixed(3), mixed(4), mixed(5)).applyQuaternion(turn).add(at); own.uCoreB.value.set(X.x, X.y, X.z, 0) }
+        const a = CORE[from], b = CORE[to], k = ss(.2, .8, P), mixed = i => (a[i] + (b[i] - a[i]) * k) * size; X.set(mixed(0), mixed(1), mixed(2)).applyQuaternion(tipped).add(at); own.uCoreA.value.set(X.x, X.y, X.z, k); X.set(mixed(3), mixed(4), mixed(5)).applyQuaternion(tipped).add(at); own.uCoreB.value.set(X.x, X.y, X.z, 0) }
     },
     dispose() { if (places) water.places = places; if (clear) water.clear = clear; fine.geometry.dispose(); coarse.geometry.dispose(); material.dispose() },
   }
