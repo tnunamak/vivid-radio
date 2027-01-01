@@ -52,7 +52,7 @@ void main(){ float s=aFeather.x,rowOf=aFeather.y,k=aFeather.z,side=aFeather.w,u=
  vec3 out1=vec3(0.,sin(ph),cos(ph)),up=vec3(0.,cos(ph),-sin(ph)),x=vec3(1.,0.,0.);
  float fan=(mix(-.02,1.42,ss(.34,1.04,s))+.03*(k-.5))*mix(.1,1.,uOpen),len=mix(mix(.34,.66,ss(.30,.78,s)),.50,ss(.86,1.,s))*mix(.5,1.,ss(0.,.18,s)); float wide=mix(.062,.040,ss(.45,.95,s));
  if(rowOf>.5){len*=.50;wide*=.92;} if(rowOf>1.5){len*=.60;} if(rowOf>2.5){len*=.62;wide*=.9;} len*=.96+.08*k;
- vec3 dir=-x*cos(fan)+out1*sin(fan),across=x*sin(fan)+out1*cos(fan); float shape=sqrt(max(0.,1.-pow(u,mix(7.,3.2,ss(.5,.9,s)))))*(.50+.50*ss(0.,.25,u))*mix(1.,.72+.28*ss(.75,.4,u),ss(.6,.9,s));
+ vec3 dir=-x*cos(fan)+out1*sin(fan),across=x*sin(fan)+out1*cos(fan); float shape=sqrt(max(0.,1.-pow(max(u,0.),mix(7.,3.2,ss(.5,.9,s)))))*(.50+.50*ss(0.,.25,u))*mix(1.,.72+.28*ss(.75,.4,u),ss(.6,.9,s));
  vec3 p=at+x*(.028-.012*rowOf)+up*(.007*rowOf+.004*k)+dir*len*u+across*wide*shape*v*2.*uSwell-up*(.10*u*u*len*(1.+.9*cos(uFlap)*uOpen)); vec3 n=normalize(up+across*v*.9+dir*.25*u);
  p.z*=side; n.z*=side; vRest=p; vec4 w=modelMatrix*vec4(p,1.); vP=w.xyz; vN=mat3(modelMatrix)*n; vV=(vec4(cameraPosition-w.xyz,0.)*modelMatrix).xyz; gl_Position=projectionMatrix*viewMatrix*w; }`
 export const WING_FRAG = SUMS + SKY + GLASS + `varying vec3 vN,vRest,vV; varying vec2 vQ; varying float vRow;
@@ -60,7 +60,7 @@ void main(){ vec4 g=texture2D(uDust,vRest.xz*.7); float born=uShow*1.35-(.55*g.x
  vec3 N=normalize(vN),V=normalize(cameraPosition-vP); if(dot(N,V)<0.) N=-N; float e=abs(vQ.y)*2.,barb=texture2D(uDust,vec2(vQ.x*.35+vRest.z,vQ.y*.02+vQ.x*.9)).a;
  // thin glass with the light of the sky behind it: clear at the tip, dark at the root, where the next row lies over it
  vec3 through=mix(vec3(.05,.07,.24),vec3(.34,.34,.72),vQ.x*.8+.2*barb)*(.35+.65*ss(.0,.65,vQ.x)); through+=vec3(.55,.30,.36)*sq(vQ.x)*.55*g.y;
- vec3 c=through*(.55+.5*barb)*(vRow>.5?.80:1.)+inside(vRest.xzy*.8,vV.xzy,.35); c+=vec3(1.05,.98,1.05)*(pow(e,7.)*.55+ss(.12,.0,e)*.28*(1.-vQ.x)+ss(.90,1.,vQ.x)*.4)*(.9+.35*uPulse);
+ vec3 c=through*(.55+.5*barb)*(vRow>.5?.80:1.)+inside(vRest.xzy*.8,vV.xzy,.35); c+=vec3(1.05,.98,1.05)*(pow(max(e,0.),7.)*.55+ss(.12,.0,e)*.28*(1.-vQ.x)+ss(.90,1.,vQ.x)*.4)*(.9+.35*uPulse);
  c+=vec3(1.5,1.15,.85)*ss(.10,.0,born)*step(uShow,.995); gl_FragColor=vec4(finish(c*uTint),1.); }`
 export const SKY_VERT = `varying vec3 vD; void main(){ vec4 w=modelMatrix*vec4(position,1.); vD=w.xyz-cameraPosition; gl_Position=projectionMatrix*viewMatrix*w; }`
 export const SKY_FRAG = SUMS + SKY + `varying vec3 vD; void main(){ vec3 c=night(normalize(vD),1.); gl_FragColor=vec4(c+(h1(dot(gl_FragCoord.xy,vec2(.131,.717)))-.5)*.0016,1.); }`
@@ -85,7 +85,7 @@ void main(){ float r=length(vQ); if(r>1.) discard; float die=sq(1.-vR.x/3.4)*ss(
 export const LAMP_VERT = SUMS + `attribute vec3 aCut; attribute vec4 aLamp; attribute vec3 aOwn; varying vec3 vN,vV,vCut; varying vec2 vO;
 void main(){ float a=aOwn.x,c=cos(a),s=sin(a); mat3 R=mat3(c,0.,-s,0.,1.,0.,s,0.,c); vec3 p=R*position; vN=R*normal; vec4 w=vec4(aLamp.xyz+p*aLamp.w,1.); vV=cameraPosition-w.xyz; vCut=aCut; vO=aOwn.yz; gl_Position=projectionMatrix*viewMatrix*w; }`
 export const LAMP_FRAG = SUMS + `varying vec3 vN,vV,vCut; varying vec2 vO; uniform float uT;
-void main(){ vec3 N=normalize(vN),V=normalize(vV); float nv=abs(dot(N,V)),m=min(vCut.x,min(vCut.y,vCut.z)),line=ss(.055,.0,m); float facet=h1(floor(dot(N,vec3(17.,31.,47.))*9.)),flash=pow(facet,3.);
+void main(){ vec3 N=normalize(vN),V=normalize(vV); float nv=abs(dot(N,V)),m=min(vCut.x,min(vCut.y,vCut.z)),line=ss(.055,.0,m); float facet=h1(floor(dot(N,vec3(17.,31.,47.))*9.)),flash=pow(max(facet,0.),3.);
  vec3 cold=vec3(.075,.13,.27)*(.35+.9*facet)+vec3(.34,.5,.85)*flash*.5+vec3(.45,.65,1.)*line*.5; float deep=vCut.z; vec3 warm=mix(vec3(2.6,1.55,.62),vec3(.85,.25,.06),ss(.0,.8,deep))*(.30+.75*facet+.45*nv)+vec3(1.6,1.0,.45)*line*.45;
  gl_FragColor=vec4(mix(cold,mix(vec3(.5,.75,1.3)*(.4+facet)+vec3(1.)*line,warm,vO.x),vO.y),1.); }`
 // The ladder and the threads: soft lines on long strips. kind 0 ladder, 1 thread

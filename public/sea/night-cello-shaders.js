@@ -121,15 +121,15 @@ void main(){
  gl_FragColor=vec4(mix(c,air,haze),1.);}`
 export const DUST_VS = `attribute vec4 aSeed; attribute vec3 aDir; uniform float uPixel,uTurn,uStarK,uSize; uniform vec2 uForm; varying vec3 vC; ` + COMMON + `
 float lobe(vec3 v,float k){v=abs(v);vec3 a=v*v;a*=a;
- if(k<.5)return pow(a.x*a.x+a.y*a.y+a.z*a.z,1.7)+.60*pow(v.x*v.y*v.z*5.196,5.);
- if(k<1.5)return pow(max(max(v.x*v.y,v.y*v.z),v.x*v.z)*2.,11.);
- if(k<2.5)return pow(v.x*v.y*v.z*5.196,5.)+.52*pow(a.x*a.x+a.y*a.y+a.z*a.z,2.2);
- float h=atan(v.z,v.x+1e-5);return pow(abs(sin(h*4.)),1.5)*pow(abs(1.-v.y*v.y),2.)*.95+.9*pow(v.y,14.);}
+ if(k<.5)return pow(max(a.x*a.x+a.y*a.y+a.z*a.z,0.),1.7)+.60*pow(max(v.x*v.y*v.z*5.196,0.),5.);
+ if(k<1.5)return pow(max(max(max(v.x*v.y,v.y*v.z),v.x*v.z)*2.,0.),11.);
+ if(k<2.5)return pow(max(v.x*v.y*v.z*5.196,0.),5.)+.52*pow(max(a.x*a.x+a.y*a.y+a.z*a.z,0.),2.2);
+ float h=atan(v.z,v.x+1e-5);return pow(abs(sin(h*4.)),1.5)*pow(abs(1.-v.y*v.y),2.)*.95+.9*pow(max(v.y,0.),14.);}
 void main(){
  vec2 g=position.xz;for(int i=0;i<3;i++){float f=figure(g);vec2 d=vec2(figure(g+vec2(.3,0.))-f,figure(g+vec2(0.,.3))-f)/.3;g-=clamp(f*d/max(dot(d,d),.0006),-2.2,2.2);}
  g+=(aSeed.xy-.5)*(.5+2.2*uKick*aSeed.z);vec3 lie=vec3(g.x,position.y+.1,g.y);
  float k=mix(lobe(aDir,uForm.x),lobe(aDir,uForm.y),uStarK),sh=aSeed.w<.70?1.:.56;
- vec3 s=aDir*(.06+.94*k)*sh*uSize*(1.+.05*uLow*sin(uT*3.+k*9.)+.05*uKick);s+=(aSeed.xyz-.5)*(.10+.5*pow(aSeed.z,12.));
+ vec3 s=aDir*(.06+.94*k)*sh*uSize*(1.+.05*uLow*sin(uT*3.+k*9.)+.05*uKick);s+=(aSeed.xyz-.5)*(.10+.5*pow(max(aSeed.z,0.),12.));
  float a=uTurn*(sh>.8?1.:-1.3),c=cos(a),n=sin(a);s.xz=vec2(s.x*c-s.z*n,s.x*n+s.z*c);s.yz=vec2(s.y*.94-s.z*.34,s.y*.34+s.z*.94);
  float up=smoothstep(aSeed.z*.38,.62+aSeed.z*.38,uLift);vec3 p=mix(lie,uStar+s,up);p.xz+=vec2(sin(up*3.1416+aSeed.x*6.),cos(up*3.1416+aSeed.y*6.))*sin(up*3.1416)*5.;
  vec4 m=viewMatrix*vec4(p,1.);gl_Position=projectionMatrix*m;float q=uPixel*(.7+.9*aSeed.x)*mix(.10,.100,up)/max(1.,-m.z);gl_PointSize=clamp(q,1.2,6.);

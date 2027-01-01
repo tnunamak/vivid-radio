@@ -29,7 +29,7 @@ void main(){ float u=position.y,d; vec3 n,t;
   float seen=max(fall.w<0.?1.:1.-ss(36.,54.,uEye.z-fall.y),ss(0.,.25,uOpen)); if(seen<=0.||(fall.w>0.&&fall.y>uEye.z+1.&&stand.y>uEye.z+12.)){gl_Position=vec4(2.,2.,2.,1.);return;}
   vec3 c=built(u,d,n,t); float y=c.y+9.*sq(1.-ss(0.,.4,u)),beside=mod(fall.y-uWho.z+ROOM,2.*ROOM)-ROOM;
   // how it falls: straight, and aside round the dry bell. At the great moment the bell grows, and what it pushes away becomes the hall
-  vec2 o=fall.w<0.?vec2(fall.x*(1.+.9*(uBroad-1.)),beside):vec2(fall.x*uBroad+.05*sin(uTime*.4+fall.z*40.+y*.3)*uSway,fall.y)-uWho.xz; float r=max(length(o),.02),b=uBell*sqrt(max(1.-sq(min(y/uBellTall,1.)),0.)),wide1=pow(pow(r,5.)+pow(b,5.)+1e-9,.2); o/=r;
+  vec2 o=fall.w<0.?vec2(fall.x*(1.+.9*(uBroad-1.)),beside):vec2(fall.x*uBroad+.05*sin(uTime*.4+fall.z*40.+y*.3)*uSway,fall.y)-uWho.xz; float r=max(length(o),.02),b=uBell*sqrt(max(1.-sq(min(y/uBellTall,1.)),0.)),wide1=pow(max(pow(max(r,0.),5.)+pow(max(b,0.),5.)+1e-9,0.),.2); o/=r;
   vec3 a=vec3(uWho.x+o.x*wide1,y,uWho.z+o.y*wide1),ta=vec3(0.,-1.,0.); ta.xz=o*b*b*b/sq(sq(wide1))*sq(uBell/uBellTall)*y;
   vec3 na=vec3(o.x,0.,o.y)*sat((wide1-r)/max(uBell,.1)*2.5);
   // the turn from the one to the other: the floor first, the crown last, the far pillars after the near ones

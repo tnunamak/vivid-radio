@@ -40,7 +40,7 @@ void main(){float x=vS.y,ax=abs(x),inside=clamp((1.-ax)*vPix+.5,0.,1.);vec3 to=v
  float alpha=max(inside,hair*.8);if(alpha<.004)discard;
  float xx=clamp(x,-1.,1.);vec3 n=normalize(vW*xx+vF*sqrt(max(0.,1.-xx*xx)));vec3 L=normalize(uSun*420.+cameraPosition-vP);
  float fine=.72+.28*sin(vS.x*9.+h1(floor(x*9.))*6.)*(1.-smoothstep(.6,1.6,fwidth(vS.x*9.)));
- float rim=smoothstep(-.35,.95,dot(n,L)+.55*pow(ax>1.?1.:ax,3.)),edge=pow(min(ax,1.),5.);
+ float rim=smoothstep(-.35,.95,dot(n,L)+.55*pow(max(ax>1.?1.:ax,0.),3.)),edge=pow(max(min(ax,1.),0.),5.);
  vec3 copper=vec3(.62,.27,.10),green=mix(vec3(.10,.17,.06),vec3(.30,.42,.08),uOpen);
  vec3 body=mix(copper,green,clamp(vG*1.3,0.,.8+.17*uOpen));
  vec3 c=body*(.030+.045*uOpen+.22*A*uOpen)*fine*(.6+.6*n.y)+body*A*(rim*1.0*fine+edge*2.4)+step(1.,ax)*copper*A*1.1;
@@ -54,7 +54,7 @@ void main(){Frond f=frond();vec4 q=spot(iP.x);float s=1.-pow(max(1.-iP.x,0.),${P
  float r=thick(s,q.w)*f.L,len=f.L*.185*mix(1.,abs(f.m),smoothstep(0.,.8,g))*smoothstep(.27,.46,s)*pow(max(1.-s,0.),.72)*(1.+.12*(iP.z-.5));
  float open=smoothstep(0.,1.,g),full=mix(.62,1.,open);len*=full;
  // along the side leaf: flat as far as its own border, then a spiral about its eye
- float t=1.-pow(1.-position.x,1.7),m=clamp(g*1.12,0.,1.)*.96+.02;vec2 p,w;
+ float t=1.-pow(max(1.-position.x,0.),1.7),m=clamp(g*1.12,0.,1.)*.96+.02;vec2 p,w;
  if(t<m){p=vec2(t,0.);w=vec2(0.,1.);}else{float U0=1.-m+E,z=(1.-t+E)/U0,a=-log(z)/C;vec2 e=vec2(cos(a),sin(a)),k=vec2(1.,1./C)/(1.+1./(C*C));vec2 b=vec2(1.,0.)-z*e;p=vec2(m,0.)+U0*vec2(k.x*b.x-k.y*b.y,k.x*b.y+k.y*b.x);w=vec2(-e.y,e.x);}
  float lay=smoothstep(.02,.40,m-t+.25*smoothstep(.9,1.,g)),taper=pow(max(1.-t,0.),.55)*smoothstep(-.10,.16,t);
  float wide=mix(len*.040*(1.25-t),len*.110*taper,lay);p=p*len+w*wide*position.y;
@@ -80,7 +80,7 @@ void main(){float t=vS.x,w=vS.y,aw=abs(w),lay=vS.z;vec3 to=vP-cameraPosition;flo
 export const BODY = [`uniform vec3 uWho;uniform float uTall;varying vec2 vU;void main(){vU=position.xy;vec3 R=vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0]);vec3 p=uWho+(R*position.x+vec3(0.,position.y,0.))*uTall;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`, `${AIR}uniform float uTall,uWalk,uFace;uniform vec3 uWho;uniform vec2 uHold;varying vec2 vU;
 float seg(vec2 p,vec2 a,vec2 b,float r){vec2 q=p-a,e=b-a;return length(q-e*clamp(dot(q,e)/dot(e,e),0.,1.))-r;}
 void main(){vec2 p=vec2(vU.x*uFace,vU.y),h=uHold;float s=sin(uWalk)*.10,y=clamp((p.y-.16)/.60,0.,1.);
- float b=max(abs(p.x+.02*(1.-y)*sin(uWalk*.5))-mix(.155,.050,pow(y,.8)),max(.16-p.y,p.y-.77));b=min(b,length((p-vec2(.012,.83))*vec2(1.,.92))-.068);b=min(b,seg(p,vec2(-.02,.90),vec2(-.10,.86),.022));
+ float b=max(abs(p.x+.02*(1.-y)*sin(uWalk*.5))-mix(.155,.050,pow(max(y,0.),.8)),max(.16-p.y,p.y-.77));b=min(b,length((p-vec2(.012,.83))*vec2(1.,.92))-.068);b=min(b,seg(p,vec2(-.02,.90),vec2(-.10,.86),.022));
  b=min(b,seg(p,vec2(-.03,.2),vec2(-.03+s,.02),.024));b=min(b,seg(p,vec2(.03,.2),vec2(.03-s,.02),.024));vec2 g=h-vec2(.08,.14);b=min(b,seg(p,vec2(.03,.68),g,.022));b=min(b,seg(p,g-vec2(.02,.05),h+vec2(0.,.06),.007));
  float px=fwidth(vU.y),al=clamp(.5-b/px,0.,1.);float l=length(p-h),lamp=clamp(.5-(length((p-h)*vec2(1.,.8))-.034)/px,0.,1.);
  vec3 c=vec3(.006,.008,.008)+vec3(1.,.48,.14)*.20*smoothstep(-.05,0.,b)*(1.-smoothstep(.1,.55,l))*uLampOn;c=mix(c*al,vec3(4.2,2.3,.75)*uLampOn,lamp);al=max(al,lamp);

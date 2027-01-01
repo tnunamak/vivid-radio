@@ -13,7 +13,7 @@ export function* towerGeometry(THREE, around = 24) { const p = [], n = [], w = [
   yield "the tower"; const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(p, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(n, 3)); g.setAttribute("aWhat", new THREE.Float32BufferAttribute(w, 3)); g.setIndex(f); return g }
 export const TOWER_V = `attribute vec3 aWhat; varying vec3 vP, vN, vW; void main(){ vP=position; vN=normal; float l=length(position.xz), eave=smoothstep(1.2,1.5,l/(1.42-.86*clamp((position.y+14.)/41.8,0.,1.)))*step(1.5,aWhat.x), corner=pow(abs(cos(aWhat.z*4.)),6.); vP.xz*=1.+.14*corner*eave; vP.y+=.17*corner*eave; vW=aWhat; gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.); }`
 export const TOWER_F = COMMON + LIGHT + `varying vec3 vP, vN, vW;
-void main(){ vec3 N=normalize(vN), V=normalize(uEyeAt-vP); float st=floor((vP.y+14.)/1.9), lit=uBare*ease(0.,1.,(uFly-.35)*1.5-abs(vP.y-uLampAt.y)*.055)*(.80+.34*pow(.5+.5*sin(uTime*1.5-st*.55),3.))*(1.+.10*uKick+.12*uLow), v=vW.y, a=vW.z; vec3 c;
+void main(){ vec3 N=normalize(vN), V=normalize(uEyeAt-vP); float st=floor((vP.y+14.)/1.9), lit=uBare*ease(0.,1.,(uFly-.35)*1.5-abs(vP.y-uLampAt.y)*.055)*(.80+.34*pow(max(.5+.5*sin(uTime*1.5-st*.55),0.),3.))*(1.+.10*uKick+.12*uLow), v=vW.y, a=vW.z; vec3 c;
   float moon=max(0.,dot(N,uMoon)), face=max(0.,dot(N,V));
   if(vW.x<.5){ c=vec3(.05,.03,.05)+vec3(.30,.38,.6)*.10*moon; float rail=step(.5,fract(a*24./PI)); c+=lit*vec3(1.,.42,.10)*(.14+.25*rail)*step(abs(N.y),.5); }
   else if(vW.x<1.5){ float n=10., q=a*n/(2.*PI)+st*.5, i=floor(q), x=fract(q)-.5, px=fwidth(q), ph=h1(i+st*13.); float rib=1.-smoothstep(.03,.03+px*1.5+.02,.5-abs(x));

@@ -10,7 +10,7 @@ vec3 evening(vec3 d){
   c = mix(c, vec3(.060, .030, .128), smoothstep(-.24, .06, y));
   c = mix(c, vec3(.082, .028, .104), smoothstep(.0, .34, y));
   float a = max(dot(d, normalize(uApex - cameraPosition)), 0.);
-  c += vec3(.165, .058, .030) * pow(a, 22.) + vec3(.36, .165, .052) * pow(a, 90.);
+  c += vec3(.165, .058, .030) * pow(max(a,0.), 22.) + vec3(.36, .165, .052) * pow(max(a,0.), 90.);
   return c;
 }
 vec3 morning(vec3 d){
@@ -23,7 +23,7 @@ vec3 morning(vec3 d){
 float mist(vec3 p, float far){ // how much mist lies between us and p; its upper edge sinks past the picture
   float over = smoothstep(-26., 26., uLevel - p.y + 26. * (soft(p.xz * .03 + uT * .05) - .5));
   float low = .75 * exp(-max(p.y - uHome.y - 1.1, 0.) / .9) * smoothstep(15., 30., far) * soft(vec2(p.x * .28 + uT * .22, p.z * .3)) * step(far, 300.);
-  return over * (1. - exp(-pow(far / uNear, 3.) - low));
+  return over * (1. - exp(-pow(max(far / uNear,0.), 3.) - low));
 }
 vec3 air(vec3 col, vec3 p){
   vec3 v = p - cameraPosition; float far = length(v); vec3 d = v / max(far, .001);

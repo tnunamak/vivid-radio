@@ -26,7 +26,7 @@ float bowls(vec3 p,float much,float hill){vec3 b=floor(p-.5); float s=0.;
   if(m.x<much&&d<1.7){float in_=max(d*d-1.,-.78); s+=r*((d<1.?in_*.62:0.)+.34*exp(-pow(abs((d-1.02)/.17),2.))+hill*.30*exp(-d*d*26.)+.07*exp(-(d-1.)*3.)*step(1.,d));}}
  return s;}
 float rays(vec3 n,vec3 c,float reach){float d=acos(clamp(dot(n,c),-1.,1.)); vec3 a=normalize(cross(c,vec3(.3,.9,.2))),b=cross(c,a); float w=atan(dot(n,b),dot(n,a));
- float s=pow(.5+.5*sin(w*7.+3.*sin(w*3.+uSeed)),5.)+.7*pow(.5+.5*sin(w*17.+2.*sin(w*5.)),7.); return (s*exp(-d/reach)+1.1*exp(-d*d*260.))*smoothstep(.0,.05,d+.02);}
+ float s=pow(max(.5+.5*sin(w*7.+3.*sin(w*3.+uSeed)),0.),5.)+.7*pow(max(.5+.5*sin(w*17.+2.*sin(w*5.)),0.),7.); return (s*exp(-d/reach)+1.1*exp(-d*d*260.))*smoothstep(.0,.05,d+.02);}
 void main(){vec3 n=onBall((v*2.-1.)*1.03);
  float big=n3(n*1.9+vec3(3.1,uSeed,1.7))*.62+n3(n*4.1+9.)*.27+n3(n*9.+4.)*.11, sea=smoothstep(.50,.60,big), dry=1.-.82*sea;
  float h=bowls(n*2.3+5.,.55,1.)/2.3*.95*mix(1.,.45,sea)+bowls(n*4.7+2.,.68,1.)/4.7*dry+bowls(n*9.3+8.,.72,.6)/9.3*dry+bowls(n*18.+1.,.72,0.)/18.*dry*1.05+bowls(n*35.+3.,.66,0.)/35.*mix(1.,.4,sea)+bowls(n*66.+6.,.6,0.)/66.*.9;
@@ -40,7 +40,7 @@ void main(){vec2 q=(v*2.-1.)*1.03; float r=length(q); if(r>.995)q*=.995/r; vec3 
  vec2 g=vec2(H(q+vec2(e,0.))-H(q-vec2(e,0.)),H(q+vec2(0.,e))-H(q-vec2(0.,e)))/(2.*e); g*=min(1.,2.4/(length(g)+1e-4)); vec3 G=vec3(g,0.); G-=n*dot(G,n);
  vec3 N=normalize(n-G*1.25); float h=H(q),open=1.;
  for(int i=0;i<30;i++){float t=.004+.0030*float(i)*(1.+float(i)*.11); vec3 P=n*(1.+h+.0006)+S*t; if(P.z<0.)break; open=min(open,.5+(length(P)-1.-H(P.xy))/(t*.10+.0012));}
- open=clamp(open,0.,1.); float mu=max(0.,dot(N,S)),ball=dot(n,S), lit=pow(mu,mix(.55,.80,n.z))*open*smoothstep(-.03,.07,ball), pale=texture2D(uRaw,q/2.06+.5).g;
+ open=clamp(open,0.,1.); float mu=max(0.,dot(N,S)),ball=dot(n,S), lit=pow(max(mu,0.),mix(.55,.80,n.z))*open*smoothstep(-.03,.07,ball), pale=texture2D(uRaw,q/2.06+.5).g;
  vec3 tint=mix(vec3(.16,.27,.52),vec3(1.,.86,.64),smoothstep(.03,.42,lit));
  vec3 c=tint*lit*pale*1.10+vec3(.014,.023,.046)*pale*(.35+.85*max(0.,N.z))+vec3(.012,.026,.062)*pow(abs(1.-n.z),3.);
  gl_FragColor=vec4(c,1.);}`

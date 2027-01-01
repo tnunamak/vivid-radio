@@ -59,7 +59,7 @@ void main(){ float a=vQ.x,s=vQ.y,rho=uFoot.x+s, R=mix(rho,78.,uFold); vec2 e=vec
  dusk*=(1.+side*.13+.24*fibre+.10*cloud)*(1.-.20*crease)*mix(vec3(1.),vec3(.55,.55,.66),dark*.55); dusk*=mix(vec3(1.),vec3(.16,.17,.24),calm(vS));
  vec3 irr=mix(flat_,dusk,uFold); body=mix(body,height(uRing.x)*(.72+.5*dot(body,vec3(.33))),.68*uFold); vec3 c=body*irr;
  // foil
- vec2 fq=mix(vec2(dr,rho+uT*mix(.35,3.2,uFold)),q+uT*.2,(1.-smoothstep(13.,20.,rho)))*.55; fq+=.35*sin(fq.yx*1.7); vec2 cell=floor(fq); vec2 fr=fract(fq); float tri=step(fr.x+fr.y,1.), h=hash(cell+tri*17.3), gl=pow(.5+.5*sin(h*40.+uT*(.5+h)+dot(fq,vec2(.9,.4))),14.);
+ vec2 fq=mix(vec2(dr,rho+uT*mix(.35,3.2,uFold)),q+uT*.2,(1.-smoothstep(13.,20.,rho)))*.55; fq+=.35*sin(fq.yx*1.7); vec2 cell=floor(fq); vec2 fr=fract(fq); float tri=step(fr.x+fr.y,1.), h=hash(cell+tri*17.3), gl=pow(max(.5+.5*sin(h*40.+uT*(.5+h)+dot(fq,vec2(.9,.4))),0.),14.);
  vec3 foil=(vec3(.030,.075,.20)*(.45+1.1*h)+mix(vec3(.9,.80,.62),vec3(.55,.70,1.),h)*(gl*1.1+.05))*(irr*1.5+vec3(.012,.018,.03)); foil*=mix(1.,.30,exp(-max(0.,in_)*.8)*(1.-.5*uFold)*(dr<0.?1.:.35)); c=mix(c,foil,wet);
  // the cut edge is bright: there we look on the thickness of the sheet
  float cut=1.-smoothstep(0.,max(.34,px*1.3),d); vec3 er=mix(lamp(vP)*(.95-.55*facing),(vec3(.20,.21,.25)+warm*.20*uLit)*(.35+.8*high)*mix(vec3(1.),vec3(.16,.17,.24),calm(vS)),uFold); c=mix(c,vec3(.95,.88,.76)*er,sat(cut*mix(.85,.75,uFold)+rim*mix(.55,.28,uFold))*(1.-wet*.8));
@@ -92,7 +92,7 @@ export const TABLE = [`varying vec3 vP; void main(){ vP=position; gl_Position=pr
 void main(){ float r=length(vP.xz-vec2(10.,13.)); float g=noise(vec2(vP.x*.05+noise(vP.xz*.02)*3.,vP.z*.9))*.5+noise(vec2(vP.x*.02,vP.z*.22))*.5; vec3 c=mix(vec3(.060,.030,.020),vec3(.125,.066,.040),g)*(lamp(vP)*1.1+vec3(.19,.14,.10)); c*=mix(mix(.10,.5,smoothstep(0.,.3,uFold)),1.,smoothstep(186.,246.,r)); gl_FragColor=vec4(mix(c,vec3(.006,.007,.014),smoothstep(.35,1.,uFold)),1.); }`]
 // above the valley: a sheet of ink blue with pinholes in it
 export const SKY = [`varying vec3 vP; void main(){ vP=position; gl_Position=projectionMatrix*viewMatrix*vec4(position+cameraPosition,1.); gl_Position.z=gl_Position.w*.99999; }`, COMMON + `varying vec3 vP;
-void main(){ vec3 d=normalize(vP); float m=max(0.,dot(d,uMoon)); vec2 q=d.xz/max(.25,d.y+.3); float n=noise(q*3.+2.)*.6+noise(q*9.)*.4, f=texture2D(tPaper,q*1.6).r-.5; vec3 c=vec3(.010,.034,.072)*(.7+.6*n)*(1.+.5*f); c+=vec3(.030,.026,.020)*pow(m,9.)+vec3(.15,.095,.045)*pow(m,110.);
+void main(){ vec3 d=normalize(vP); float m=max(0.,dot(d,uMoon)); vec2 q=d.xz/max(.25,d.y+.3); float n=noise(q*3.+2.)*.6+noise(q*9.)*.4, f=texture2D(tPaper,q*1.6).r-.5; vec3 c=vec3(.010,.034,.072)*(.7+.6*n)*(1.+.5*f); c+=vec3(.030,.026,.020)*pow(max(m,0.),9.)+vec3(.15,.095,.045)*pow(max(m,0.),110.);
  vec2 g=q*24., id=floor(g), fr=fract(g)-.5; float h=hash(id), dd=length(fr-(vec2(hash(id+3.),hash(id+7.))-.5)*.6), w=fwidth(g.x)+.02; c+=vec3(1.3,.95,.60)*step(.72,h)*(1.-smoothstep(.015+.035*h*h,.015+.035*h*h+w,dd))*(.55+.45*sin(uT*(.4+h)+h*40.))*smoothstep(.1,.4,d.y)*min(1.,.16/w); gl_FragColor=vec4(c*uFold,1.); }`]
 const SWING = `uniform vec4 uHang; uniform vec3 uRight,uUp; varying vec2 vQ; varying vec2 vS;`
 // the moon: three round sheets on each other, lit from behind, on a thread

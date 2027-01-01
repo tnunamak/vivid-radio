@@ -5,7 +5,7 @@ vec3 air(vec3 d){
  float e=d.y,s=max(0.,dot(d,S));
  vec3 c=mix(vec3(.40,.105,.130),vec3(.205,.066,.165),ss(.00,.12,e));c=mix(c,vec3(.070,.030,.130),ss(.09,.26,e));c=mix(c,vec3(.020,.013,.062),ss(.24,.66,e));
  c=mix(c,vec3(.150,.046,.122),ss(-.01,-.11,e));c=mix(c,vec3(.050,.022,.088),ss(-.09,-.25,e));c=mix(c,vec3(.017,.011,.050),ss(-.24,-.60,e));
- c+=vec3(.42,.135,.020)*pow(s,30.)*exp(-sq((e-.0)/.11));c*=.66+.34*sq(s);return c;}
+ c+=vec3(.42,.135,.020)*pow(max(s,0.),30.)*exp(-sq((e-.0)/.11));c*=.66+.34*sq(s);return c;}
 vec3 far(vec3 c,vec3 w,float dist){vec3 d=(w-cameraPosition)/dist;return mix(c,air(d),1.-exp(-max(0.,dist-60.)*.00060));}
 `
 // Three pictures that repeat, drawn once, all by one shader, which a phone builds once: height, its two slopes, and something soft in the fourth place.
@@ -33,7 +33,7 @@ void main(){vec3 d=normalize(vD);float az=atan(d.x,-d.z),e=d.y;vec3 c=air(d);flo
   float x=az*q+uDrift*(.10+.08*k)+k*2.37;vec4 w=texture2D(uCloud,vec2(x*.13,.13+.21*k)),t=texture2D(uCloud,vec2(x*.47,.61+.17*k+e*.25)),in1=texture2D(uCloud,vec2(x*.33,e*.95+.3*k));
   float edge=base+(w.w-.5)*.20+(t.x-.5)*.045*(.5+w.w),h=edge-e;float a=ss(-.005-.004*k,.012+.012*k,h)*exp(-max(0.,h)*(5.-.5*k))*(.66+.5*in1.w)*.92;
   float lit=exp(-max(0.,h)*(20.-2.5*k))*(.45+.55*ss(.25,.75,w.w))+.16*(in1.w-.5);
-  vec3 dark=mix(vec3(.150,.048,.120),vec3(.016,.010,.046),pow(k/4.,.6)),light=mix(vec3(.72,.215,.150),vec3(.072,.028,.098),pow(k/4.,.55));
+  vec3 dark=mix(vec3(.150,.048,.120),vec3(.016,.010,.046),pow(max(k/4.,0.),.6)),light=mix(vec3(.72,.215,.150),vec3(.072,.028,.098),pow(max(k/4.,0.),.55));
   c=mix(c,mix(dark,light,clamp(lit,0.,1.))*(.62+.38*s),min(a,.96));}
  gl_FragColor=vec4(c,1.);}`
 // Near clouds that stand in space, so that we pass them. aPuff: width, height, a number, how much of the light it takes.
