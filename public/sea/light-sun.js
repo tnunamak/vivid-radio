@@ -15,12 +15,13 @@ float body(vec3 q){ // distance to the build, in radii. q is turned with it
 }`
 const NOISE = /* glsl */`uniform highp sampler3D uNoise;
 vec4 n4(vec3 p){vec3 f=fract(p),i=p-f; f=f*f*(3.-2.*f); return textureLod(uNoise,(i+f+.5)/32.,0.);}`
-export function createSunBody({THREE, water, camera, quality, seed}, scene, place) {
+export function createSunBody(ctx, scene, place) {
+  const {THREE, water, camera, quality, seed} = ctx
   const strong = quality.name === "strong", sun = place.sun, group = new THREE.Group(), clock = {t: 0}; group.userData.shadow = false
   let s = seed * 7919 + 3 | 0; const rnd = () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296 }
   const grid = new Uint8Array(32 ** 3 * 4); for (let i = 0; i < grid.length; i++) grid[i] = rnd() * 256
   const noise = new THREE.Data3DTexture(grid, 32, 32, 32); noise.format = THREE.RGBAFormat; noise.minFilter = noise.magFilter = THREE.LinearFilter; noise.wrapS = noise.wrapT = noise.wrapR = THREE.RepeatWrapping; noise.needsUpdate = true
-  const own = {uNoise: {value: noise}, uKind: {value: 0}, uTurn: {value: new THREE.Matrix3()}, uAt: {value: new THREE.Vector3()}, uR: {value: 1}, uPower: {value: 0}, uOpen: {value: 0}, uClock: {value: 0}, uCore: {value: place.fire.core}, uFlame: {value: place.fire.flame}, uCrust: {value: place.fire.crust}}
+  const own = {uNoise: {value: noise}, uKind: {value: 0}, uTurn: {value: new THREE.Matrix3()}, uAt: {value: new THREE.Vector3()}, uR: {value: 1}, uPower: {value: 0}, uOpen: {value: 0}, uClock: {value: 0}, uThreads: {value: 0}, uRays: {value: 0}, uCore: {value: place.fire.core}, uFlame: {value: place.fire.flame}, uCrust: {value: place.fire.crust}}
   const uniforms = {...water.uniforms, ...own}, FIRE = NOISE + /* glsl */`uniform vec3 uAt,uCore,uFlame,uCrust; uniform float uR,uPower,uOpen,uClock;\n` + DIST
   // The builds as one kind of mesh: a surface walked by two numbers
   const surface = (at, nu, nv) => { const P = [], N = [], I = [], p = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3(), e = 1e-3
@@ -61,7 +62,7 @@ void main(){
   skin.renderOrder = 1
   // Light in the medium round it. The ray is walked past the build, so a hoop glows as a hoop.
   const glowing = {transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor}, STEPS = strong ? 9 : 6
-  const corona = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({...glowing, uniforms,
+  const corona = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({...glowing, uniforms: {...uniforms, uClock: own.uRays},
     vertexShader: FIRE + /* glsl */`varying vec3 vP; void main(){ vec3 f=normalize(uAt-cameraPosition),r=normalize(cross(f,vec3(0.,1.,.001))),u=cross(r,f); vP=uAt+(r*position.x+u*position.y)*uR*3.6; gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.); }`,
     fragmentShader: water.glsl + FIRE + /* glsl */`varying vec3 vP;
 void main(){
@@ -85,7 +86,7 @@ void main(){
   ribbons.setAttribute("position", new THREE.Float32BufferAttribute(strip, 3)); ribbons.setIndex(index); ribbons.instanceCount = COUNT
   const roots = builds.map(g => { const p = g.attributes.position, n = g.attributes.normal, A = [], B = [], row = g.userData.row; let home = 0, share = 0; for (let i = 0; i < COUNT; i++) { if (i % 9 === 0) { home = rnd() * p.count; share = rnd() } // they stand in groups, like reeds and arcades
     const k = ((Math.floor(home + (rnd() - .5) * row * .07) + row * Math.floor((rnd() - .5) * 7)) % p.count + p.count) % p.count; A.push(p.getX(k), p.getY(k), p.getZ(k), share); B.push(n.getX(k), n.getY(k), n.getZ(k), rnd()) } return [new THREE.InstancedBufferAttribute(new Float32Array(A), 4), new THREE.InstancedBufferAttribute(new Float32Array(B), 4)] })
-  const threads = new THREE.Mesh(ribbons, new THREE.ShaderMaterial({...glowing, side: THREE.DoubleSide, uniforms,
+  const threads = new THREE.Mesh(ribbons, new THREE.ShaderMaterial({...glowing, side: THREE.DoubleSide, uniforms: {...uniforms, uClock: own.uThreads},
     vertexShader: FIRE + /* glsl */`attribute vec4 root,out_; varying vec3 vP; varying vec4 vF;
 vec3 path(float s){
   vec3 n=normalize(out_.xyz),side=normalize(cross(n,vec3(root.w-.5,.7,root.w*2.-.5))); float t=uClock*.07,grow=.6+.75*uOpen;
@@ -108,7 +109,15 @@ void main(){ float arch=step(vF.z,.45),run=fract(vF.y*1.6-uClock*(.10+.12*vF.w)+
   scene.add(group)
   const euler = new THREE.Euler(), turn = new THREE.Matrix4(), face = new THREE.Matrix4(), from = new THREE.Vector3(), X = new THREE.Vector3(0, 1, 0); let kind = -1, born = null, shown = true
   const fires = [["core", own.uCore], ["flame", own.uFlame], ["crust", own.uCrust]], dimmed = []
-  const step = frame => { fires.forEach(([name, u], i) => { u.value = water.deep ? (dimmed[i] ??= place.fire[name].clone()).copy(place.fire[name]).multiplyScalar(1 - .58 * water.deep) : place.fire[name] }) // deeper in the water while a game plays before it (calm.js)
+  // The threads of fire and the corona keep their own time. Between the drums it runs slower than before; on each kick the threads whip
+  // and the fire runs along them, on each snare the rays of the corona run outward, each in a tenth of a second, and then they wait again.
+  // Drums come unevenly, so none is guessed. The light the body throws does not change with them. With less motion only the slow time runs.
+  const num = x => Number.isFinite(x) ? x : 0, hits = {t: null, base: 0, kick: {last: -9, at: -9, from: 0, to: 0, add: 0}, snare: {last: -9, at: -9, from: 0, to: 0, add: 0}}
+  const hit = (h, on, t, by) => { if (on && t - h.last > .2) { h.last = h.at = t; h.from = h.add; h.to = Math.max(h.to, h.add) + by } const k = Math.min(1, Math.max(0, (t - h.at) / .1)); h.add = h.from + (h.to - h.from) * k * (2 - k) }
+  const keep = frame => { const t = num(frame.t), m = frame.music ?? {}, go = !ctx.reduced; hits.base += hits.t === null ? 0 : Math.min(.1, Math.max(0, t - hits.t)) * .6; hits.t = t
+    hit(hits.kick, go && m.beat && num(m.hitKick) > .45, t, 2.2); hit(hits.snare, go && num(m.hitSnare) > .45, t, 1.6)
+    own.uThreads.value = hits.base + hits.kick.add; own.uRays.value = hits.base + hits.snare.add }
+  const step = frame => { keep(frame); fires.forEach(([name, u], i) => { u.value = water.deep ? (dimmed[i] ??= place.fire[name].clone()).copy(place.fire[name]).multiplyScalar(1 - .58 * water.deep) : place.fire[name] }) // deeper in the water while a game plays before it (calm.js)
     own.uClock.value = frame.t; own.uOpen.value = water.burst ?? 0; own.uPower.value = sun.power; own.uR.value = sun.radius * (.10 + .90 * sun.grown); own.uAt.value.set(sun.x, sun.y, sun.z)
     skin.boundingSphere.radius = own.uR.value * 1.25 + .02
     if (kind !== sun.kind) { kind = sun.kind; own.uKind.value = kind; skin.geometry = builds[kind]; ribbons.setAttribute("root", roots[kind][0]); ribbons.setAttribute("out_", roots[kind][1]) }
