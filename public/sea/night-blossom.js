@@ -17,7 +17,8 @@ export function* create({THREE, random, width, height}) {
   const quad = new THREE.PlaneGeometry(2, 2), many = function* (rows, names) { const g = new THREE.InstancedBufferGeometry(); g.index = quad.index; g.setAttribute("position", quad.attributes.position); for (let j = 0; j < names.length; j++) { const a = new Float32Array(rows.length * 4); for (let i = 0; i < rows.length; i++) { const r = rows[i]; for (let m = 0; m < 4; m++) a[i * 4 + m] = r[j * 4 + m]; if (i % 8000 === 7999) yield names[j] } g.setAttribute(names[j], new THREE.InstancedBufferAttribute(a, 4)); yield names[j] }; g.instanceCount = rows.length; return g }
   const low = V3(-2.5, 10.5, 7), her = createHer(THREE, {by: low, reach: 5}); Object.assign(u, her.u)
   yield "the night"; const T = yield* tree(THREE, random)
-  const sky = add(quad, G.SKY_VERT, G.SKY_FRAG, 0, true); add(T.wood, G.WOOD_VERT, G.WOOD_FRAG, 1); yield "the island"; const land = yield* island(THREE, T, CLOUDS, S, LIFT); add(land.roots, G.WOOD_VERT, G.WOOD_FRAG, 1); u.uGrain = {value: yield* grain(THREE)}; owned.push(u.uGrain.value); add(land.ground, G.WOOD_VERT, G.GROUND_FRAG, 1); add(yield* many(T.grains, ["a", "b", "c"]), G.GRAIN_VERT, G.GRAIN_FRAG, 2, true)
+  u.uGrain = {value: yield* grain(THREE)}; owned.push(u.uGrain.value)
+  const sky = add(quad, G.SKY_VERT, G.SKY_FRAG, 0, true); add(T.wood, G.WOOD_VERT, G.WOOD_FRAG, 1); yield "the island"; const land = yield* island(THREE, T, CLOUDS, S, LIFT); add(land.roots, G.WOOD_VERT, G.WOOD_FRAG, 1); add(land.ground, G.WOOD_VERT, G.GROUND_FRAG, 1); add(yield* many(T.grains, ["a", "b", "c"]), G.GRAIN_VERT, G.GRAIN_FRAG, 2, true)
   const bloom = yield* many(T.flowers, ["a", "b", "c"]); { const at = [], ix = []; for (let i = 0; i < 5; i++) { const o = at.length / 3; for (let y = 0; y <= 8; y++) for (let x = 0; x <= 5; x++) at.push(x / 2.5 - 1, y / 8, i); for (let y = 0; y < 8; y++) for (let x = 0; x < 5; x++) { const p = o + y * 6 + x; ix.push(p, p + 1, p + 6, p + 1, p + 7, p + 6) } }
     for (let i = 0; i < 18; i++) { const o = at.length / 3; for (const v of [0, .78, .84, 1]) at.push(-1, v, 10 + i, 1, v, 10 + i); for (let j = 0; j < 3; j++) { const p = o + j * 2; ix.push(p, p + 1, p + 2, p + 1, p + 3, p + 2) } } bloom.setAttribute("position", new THREE.Float32BufferAttribute(at, 3)); bloom.setIndex(ix) }
   const flowers = add(bloom, G.FLOWER_VERT, G.FLOWER_FRAG, 1), man = add(quad, G.MAN_VERT, G.MAN_FRAG, 3, true); add(yield* many([[0, 0, 0, -1]], ["a"]), G.SMALL_VERT, G.SMALL_FRAG, 4, true)
@@ -32,6 +33,7 @@ export function* create({THREE, random, width, height}) {
   // The one moon is a body behind the tree. Seen from the sea it stands close behind the crown; as one comes near it draws back to where it then stands over the branch, and no lens can tell.
   // [x, y, z, radius] in metres: from the sea; over the branch; behind the blossom
   const MOON_SEA = [2.5, 27.5, -11.5, 9.6], moonOver = [0, 0, 0, 0], moonGreat = [0, 0, 0, 0], body = (out, ex, ey, ez, far, aspect, size) => { const tall = 2 * Math.tan(FOV * Math.PI / 360) * far; out[0] = ex + .10 * aspect * tall; out[1] = ey + .215 * tall; out[2] = ez - far; out[3] = size * tall }
+  const calm = k => mix(1, .5, k) // in the great picture she gives so much of her light
   const place = (e, w) => { const k = mine.k, r = i => Math.exp(mix(Math.log(MOON_SEA[3]), Math.log(mix(moonOver[3], moonGreat[3], k)), w)) + 0 * i, at = i => mix(MOON_SEA[i], mix(moonOver[i], moonGreat[i], k), w)
     q.set(at(0), at(1), at(2)); const far = Math.max(1, -moonAt.copy(q).applyMatrix4(e.matrixWorldInverse).z), behind = moonAt.z > -1; q.project(e); u.uMoonSee.value.set(behind ? -9 : q.x * .5 + .5, behind ? -9 : q.y * .5 + .5, r(3) / far * e.projectionMatrix.elements[5] * .5) }
   const site = {gate: [-6.2, 11.2, 10.5], box: [-25, -12.5, -17, 25, 41, 18], glow: .35, stay: false,
@@ -46,7 +48,7 @@ export function* create({THREE, random, width, height}) {
       place(e, since < 0 ? own > 0 ? 1 : 1 - ease(18, 62, e.position.distanceTo(seat)) : own)
       const c = u.uHerAt.value; if (she) { c.set(mix(she.x, her.at.x, own), mix(she.y, her.at.y, own), mix(she.z, her.at.z, own), mix(1.15, her.radius, own)); u.uHerLight.value.w = 1 / (c.w * her.reach) ** 2 }
       else { c.set(her.at.x, her.at.y, her.at.z, her.radius * her.here); u.uHerLight.value.w = 1 / (her.radius * her.reach) ** 2 }
-      const f = mix(1, mix(1, .25, mine.k), own); u.uHerLight.value.set(mine.her[0] * f, mine.her[1] * f, mine.her[2] * f, u.uHerLight.value.w) }}
+      const f = mix(1, calm(mine.k), own); u.uHerLight.value.set(mine.her[0] * f, mine.her[1] * f, mine.her[2] * f, u.uHerLight.value.w) }}
   return {scene, eye, front, place: site,
     step({dt, age, music: m, her: h}) {
       clock += dt
@@ -68,7 +70,7 @@ export function* create({THREE, random, width, height}) {
       u.uTime.value = age; u.uFar.value = k; u.uFog.value = .034 * Math.pow(NEAR / Math.max(NEAR, D), 1.35)
       u.uFirst.value = since < 0 ? .03 * build + .05 * gather : mix(.05, 1, ease(0, 1.0, since)) * (1 - ease(.86, 1, home)); seam += ((since < 0 ? .10 + .25 * build + .65 * gather : 0) - seam) * Math.min(1, dt * 2.5); u.uSeam.value = seam
       u.uLit.value = lit; u.uMoon.value = mix(.30 + .08 * low1, 1, lit); u.uBreath.value = (low1 * 1.2 + .3 * Math.sin(age * .8)) * lit; u.uSway.value = mix(.25, .7 + .7 * swell + 1.5 * wind1, lit); u.uFlow.value = flow; u.uDrop.value = drop; u.uGust.value = gone * Math.min(1, .30 + .5 * swell + .2 * level + .55 * wind1)
-      u.uFall.value = since < 0 ? 0 : ease(2.5, 9, since) * stay; u.uRound.value = since < 0 ? 0 : ease(4, 11, since) * stay; u.uStray.value = 0; u.uLast.value = left < 0 ? 0 : ease(6.5, 12.5, clock - left); /* the last petals are down before the place is out of sight */ petals.visible = gone > .01; u.uBird.value = Math.max(0, since - 4.5); birds.visible = since > 4.5 && k > .02
+      u.uFall.value = since < 0 ? 0 : ease(2.5, 9, since) * stay; u.uRound.value = since < 0 ? 0 : ease(4, 11, since) * stay; u.uStray.value = 0; u.uLast.value = left < 0 ? 0 : ease(6.5, 12.5, clock - left); /* the last petals are down before the place is out of sight */ petals.visible = gone > .01; u.uBird.value = Math.max(0, since - 4.5) % 29 /* as long as she is here they come by again; at the turn they are out of the picture */; birds.visible = since > 4.5 && k > .02
       u.uSwing.value = swing; u.uLean.value = .45 + .30 * gather + .1 * Math.sin(age * .37); u.uLampAt.value.set(SEAT[0] - .445, SEAT[1] + .235, SEAT[2] + 1.05); u.uManAt.value.set(SEAT[0], SEAT[1] - .08, SEAT[2] + .95); u.uLamp.value = (.86 + .05 * Math.sin(age * 3.1) + .05 * Math.sin(age * 7.3) + .12 * gather) * mix(1, 1.15, lit); u.uHalo.value = Math.max(2.1, D * .055)
       // the great picture goes round the tree, slowly to one side and back, and sinks a little in the middle
       const round = since < 0 ? 0 : Math.sin(Math.max(0, since - 2.2) * Math.PI * 2 / 40) * ease(2, 8, since) * .20 * w, ex = mix(SEAT[0] - .22, mix(-10, 0, wide), w), ey = mix(SEAT[1] - .62, mix(-4, 25, wide), w) + 6 * w * (1 - Math.cos(Math.max(0, since - 2.2) * Math.PI * 2 / 32)), ez = SEAT[2] + D
@@ -76,6 +78,7 @@ export function* create({THREE, random, width, height}) {
       body(moonOver, (SEAT[0] - .22) * S, (SEAT[1] - .62) * S + LIFT, (SEAT[2] + TO) * S, 90, aspect, .16); body(moonGreat, 0, mix(-4, 25, wide) * S + LIFT, (SEAT[2] + FAR) * S, (SEAT[2] + FAR) * S + 30, aspect, mix(.17, .215, wide))
       low.set(mix(-2.5, 0, k), mix(9.5, 6, k), mix(8, 25, k)); her.step(h, eye, dt); if (h) u.uHerSee.value.set(h.x, h.y, h.size, h.here); over.material.uniforms.uBefore.value = her.front; front.visible = u.uRound.value * her.front > .01
       mine = {fog: u.uFog.value, k, rate: since < 0 && inside >= 0 ? -Math.log(FROM / TO) * 1.6 * Math.pow(1 - sat((clock - inside) / COME), .6) / COME : 0, her: [u.uHerLight.value.x, u.uHerLight.value.y, u.uHerLight.value.z]}; u.uOwn.value = u.uOpen.value = 1; place(eye, 1)
+      for (const c of "xyz") u.uHerLight.value[c] *= calm(k) // while she is inside nobody calls see(): the same measure holds here, or her light leaps when the sea comes back
     },
     resize(w, h) { width = w; height = h; eye.aspect = w / Math.max(1, h); eye.updateProjectionMatrix() },
     dispose() { for (const o of new Set(owned)) o.dispose(); quad.dispose() }}

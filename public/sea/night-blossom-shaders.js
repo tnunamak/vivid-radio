@@ -12,18 +12,18 @@ vec3 night(vec2 s){ float y=s.y; vec3 c=mix(vec3(.0125,.020,.050),vec3(.0035,.00
 float fog(float far,float y){ return sat(1.-exp(-max(far-13.,0.)*uFog)*(1.-uFar*.96*(1.-ss(-80.,-2.,y)))); }
 `
 export const SKY_VERT = "varying vec2 s; void main(){ s=position.xy*.5+.5; gl_Position=vec4(position.xy,.9999,1.); }"
-export const SKY_FRAG = BASE + /* glsl */`uniform float uOpen; varying vec2 s;
+export const SKY_FRAG = BASE + /* glsl */`uniform float uOpen; uniform sampler2D uGrain; varying vec2 s;
 float pool(vec2 d,vec2 at,float r){ return 1.-.92*(1.-ss(r*.30,r*1.45,length(d-at))); }
 // The old moon: pale high land, quiet grey seas with soft shores that run into each other, one bright young crater. It is a thing of this place, and stands behind the tree also when the sky is not there
-vec3 moon(vec2 d){ vec2 o=d+41.3; d+=.20*(vec2(vn(o*2.6),vn(o*2.6+17.))-.5)+.11*(vec2(vn(o*6.3+5.),vn(o*6.3+29.))-.5); float sea=1.-pool(d,vec2(-.36,.34),.36)*pool(d,vec2(.08,.46),.20)*pool(d,vec2(.34,.27),.25)*pool(d,vec2(.50,-.04),.19)*pool(d,vec2(-.56,-.06),.30)*pool(d,vec2(-.24,-.36),.24)*pool(d,vec2(.74,.34),.12);
- float fine=vn(o*13.)*.6+vn(o*29.)*.4; vec3 c=mix(vec3(.95,.93,.90),vec3(.55,.60,.72),sat(sea*.86)*(.62+.38*vn(o*4.4+3.))); c*=.91+.18*fine; vec2 y=d-vec2(-.10,-.68); c+=.10*exp(-dot(y,y)*90.)+.05*exp(-dot(y,y)*9.); return c; }
+vec3 moon(vec2 d){ vec4 A=texture2D(uGrain,d*.31+.37),B=texture2D(uGrain,d*.82+.11); d+=.30*(vec2(A.a,texture2D(uGrain,d.yx*.31+.71).a)-.5)+.10*(B.gb-.5); float sea=1.-pool(d,vec2(-.36,.34),.36)*pool(d,vec2(.08,.46),.20)*pool(d,vec2(.34,.27),.25)*pool(d,vec2(.50,-.04),.19)*pool(d,vec2(-.56,-.06),.30)*pool(d,vec2(-.24,-.36),.24)*pool(d,vec2(.74,.34),.12);
+ vec3 c=mix(vec3(.95,.93,.90),vec3(.55,.60,.72),sat(sea*.86)*(.62+.38*B.a)); c*=.84+.32*B.r; vec2 y=d-vec2(-.10,-.68); c+=.10*exp(-dot(y,y)*90.)+.05*exp(-dot(y,y)*9.); return c; }
 void main(){ vec2 q=(s-MOON)*vec2(uAspect,1.); float r=length(q)/uMoonSee.z; if(uOpen<=0.&&r>1.04)discard;
  vec3 c=night(s); float soft=max(.016,fwidth(r)*1.2),disc=1.-ss(1.-soft*1.5,1.+soft,r); vec3 m=r<1.1?moon(q/uMoonSee.z)*(1.-.24*r*r*r):vec3(0.);
- vec2 w=vec2(s.x*uAspect*2.2-uTime*.010,s.y*9.+.6*vn(s*3.)); float veil=ss(.30,.85,vn(w)*.62+vn(w*2.3+uTime*.008)*.38);
+ vec2 w=vec2(s.x*uAspect*2.2-uTime*.010,s.y*9.+.6*vn(s*3.)); float veil=ss(.30,.85,texture2D(uGrain,w*.125).a*.75+texture2D(uGrain,w*.29+uTime*.001).a*.25);
  float thick=mix(.62,.26,uMoon)*uOpen; vec4 o=vec4(c*uOpen,uOpen); m=mix(m*m*mix(.47,.50,uMoon),c*1.6,veil*thick*.7); m*=mix(vec3(1.22,1.16,1.04),vec3(1.),uOpen); o=mix(o,vec4(m,1.),disc); o.rgb+=vec3(.060,.080,.135)*(veil*exp(-dot(q,q)*9.)*(.5+.5*uMoon)+.9*(1.-disc)*exp(-max(r-1.,0.)*3.2)*(.4+.6*uMoon))*uOpen;
  // far hills in the mist, that say how large the tree is
  if(uFar>0.)for(int i=0;i<3;i++){ float f=float(i),x=(s.x-.5)*uAspect*(2.6+f*1.1)+f*7.3,y=.335-.075*f+.060*(vn(vec2(x,f))-.5)+.016*vn(vec2(x*6.,f+4.))+.005*vn(vec2(x*23.,f)); float in1=1.-ss(-.002,.002,s.y-y); vec3 hill=mix(c*1.25+vec3(.006,.010,.022),c*(.80-.10*f),ss(-.110,.0,s.y-y)); o=mix(o,vec4(hill,1.),in1*uFar*.55*uOpen); }
- float mx=(s.x-.5)*uAspect; vec2 mq=vec2(mx*2.4-uTime*.018,s.y*8.); mq+=.7*vec2(vn(mq*1.3+4.),vn(mq*1.3+9.)); float mm=vn(mq)*.6+vn(mq*2.4+vec2(uTime*.03,0.))*.4,band=ss(.02,.12,s.y)*(1.-ss(.24,.40,s.y)); float mal=ss(.28,.80,mm+.22*(1.-ss(.10,.33,s.y)))*band*uFar*.82*uOpen; o=mix(o,vec4(mix(vec3(.010,.015,.036),vec3(.042,.056,.100),ss(.06,.36,s.y)*(.45+.55*mm)),1.),mal);
+ float mx=(s.x-.5)*uAspect; vec2 mq=vec2(mx*2.4-uTime*.018,s.y*8.); mq+=.7*vec2(texture2D(uGrain,mq*.16+.5).a,texture2D(uGrain,mq*.16+.1).a); float mm=texture2D(uGrain,mq*.125).a*.65+texture2D(uGrain,mq*.3+vec2(uTime*.004,0.)).a*.35,band=ss(.02,.12,s.y)*(1.-ss(.24,.40,s.y)); float mal=ss(.28,.80,mm+.22*(1.-ss(.10,.33,s.y)))*band*uFar*.82*uOpen; o=mix(o,vec4(mix(vec3(.010,.015,.036),vec3(.042,.056,.100),ss(.06,.36,s.y)*(.45+.55*mm)),1.),mal);
  gl_FragColor=o; }`
 
 export const WOOD_VERT = BASE + /* glsl */`attribute vec4 how; varying vec3 p,n; varying vec4 w; varying vec2 s; varying float far;
