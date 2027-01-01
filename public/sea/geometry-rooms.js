@@ -205,7 +205,7 @@ void main(){
   }
   let sway = null
   // The walls stand in 192 patches. The card gets those that can be in the picture, the near ones first. The answer holds until the lens or the building has moved a little.
-  const patches = new Map(), PATCH = 4, looks = new THREE.Frustum(), at4 = new THREE.Vector4(), LEAN = .012, MOVE = .8, SWING = .04
+  const patches = new Map(), PATCH = 4, looks = new THREE.Frustum(), at4 = new THREE.Vector4(), LEAN = .012, MOVE = .8, SWING = .04, SLIP = SIZE * .25 // SLIP: metres by which a farther patch may be drawn before a nearer one
   const cutUp = source => {
     const thin = source === farShape, q = source.attributes.q4, all = source.index.array, across = thin ? ROUND / 2 : ROUND, down = thin ? Math.ceil(DEEP / 2) : DEEP, list = []
     for (let f = 0; f < 48; f++) for (let k = 0; k < PATCH; k++) {
@@ -233,7 +233,10 @@ void main(){
         let out = false; for (let i = 0; i < 4 && !out; i++) out = looks.planes[i].distanceToPoint(p3) < -reach - SWING * far
         if (!out) seen.push(one)
       }
-      seen.sort((a, b) => a.far - b.far); const to = p.view.index.array; let end = 0; for (const {take} of seen) { to.set(take, end); end += take.length }
+      // Mostly the card has these very patches already, in an order that still serves. They are half a megabyte, so they are not sent again.
+      let slip = 0, top = -Infinity; for (const {far} of p.sent ?? []) { slip = max(slip, top - far); top = max(top, far) }
+      if (p.sent?.length === seen.length && slip < SLIP && seen.every(one => p.sent.includes(one))) continue
+      p.sent = seen; seen.sort((a, b) => a.far - b.far); const to = p.view.index.array; let end = 0; for (const {take} of seen) { to.set(take, end); end += take.length }
       publish(p.view, end); p.view.boundingSphere = source.boundingSphere
     }
   }
