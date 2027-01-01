@@ -55,6 +55,8 @@ export const WORLDS = [
   {name: "globe", load: () => import("./night-globe.js"), tint: [.84, .66, 1], heart: [.04, .30], light: music => ({r: 1.06, g: .92, b: .96, power: .65 * (music.after ?? 0)})}, // a snowy street at night, somebody sweeps: we go back through its sky, and it hangs in a glass ball among hundreds of little worlds
   {name: "moths", load: () => import("./night-moths.js"), tint: [1, .66, .36], heart: [.06, .44], light: music => ({r: 1.16, g: .84, b: .80, power: .65 * (music.after ?? 0)})}, // the old grey tower: its bark is thousands of sleeping moths, and under them stands a lantern as high as the sky
   {name: "musicbox", load: () => import("./night-musicbox.js"), tint: [1, .76, .46], heart: [-.08, .22], light: music => ({r: 1.14, g: .82, b: .78, power: .65 * (music.after ?? 0)})}, // old brass in the dark, somebody walks on a great drum: the lid of the music box opens, and a dancer as tall as a tower rises among her mirror images
+  {name: "mobile", load: () => import("./night-mobile.js"), tint: [.86, .94, 1], heart: [.10, .26], light: music => ({r: 1.12, g: .84, b: .88, power: .65 * (music.after ?? 0)})}, // a garden in the morning mist, somebody hangs out washing: the mist sinks, and it is one of many islands on a mobile as large as the evening sky
+  {name: "silk", load: () => import("./night-silk.js"), tint: [1, .84, .80], heart: [.02, .30], light: music => ({r: 1.10, g: .92, b: .92, power: .65 * (music.after ?? 0)})}, // somebody with a lamp before a dark curtain with light behind it: the curtain is a flower as large as a cathedral, and it opens for one night
 ]
 export const ON = true // false: no other world at all, and nothing of this part is made
 export const EVERY = 2 // one song in so many has one

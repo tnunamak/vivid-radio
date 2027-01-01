@@ -32,7 +32,7 @@ void main(){
   float h=cup*w*w*W+.24*W*edge*wave*kk*smoothstep(.1,.5,s)+lean*x+plea*W*sin(w*7.5+bend.w*30.)-.05*W*kk*exp(-w*w*60.);
   float slope=2.*cup*w+.72*w*w*wave*kk*smoothstep(.1,.5,s)+lean+plea*7.5*cos(w*7.5+bend.w*30.)+6.*w*kk*.05*exp(-w*w*60.);
   vec2 n2=vec2(-cos(th),sin(th));
-  float a=where.x; a+=(1.-kk)*(1.-shelf)*(sign(a)*uGap*outer*exp(-abs(a)/.30)*(.35+.65*smoothstep(.95,.35,s)) + .16*(s-.45));
+  float a=where.x; a+=(1.-kk)*(1.-shelf)*(sign(a)*uGap*outer*exp(-abs(a)/.30)*(.35+.65*(1.-smoothstep(.35,.95,s))) + .16*(s-.45));
   float wrap=(1.-kk)*(1.-shelf),ph=a+wrap*x/max(r,.7);
   vec3 A=vec3(sin(ph),0.,cos(ph)),S=vec3(cos(ph),0.,-sin(ph)),Y=vec3(0.,1.,0.);
   vec3 P=A*(r+h*n2.x)+Y*(y+h*n2.y)+S*x*(1.-wrap);
