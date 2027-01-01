@@ -51,7 +51,7 @@ export function* slabs(THREE, random, N = 512) {
     const b = y - top, px = a / s.w * 2 - 1, py = b / deep[r] * 2 - 1, e = .012, here = rough(u, v)
     out[k] = byte(Math.min(a, s.w - a, b, deep[r] - b) / .25); out[k + 1] = byte(.62 * s.tone + .38 * here / 1.12)
     out[k + 2] = byte(.5 + .10 * s.lx - .085 * s.worn * px * Math.abs(px) + .24 * (here - rough(u + e, v))); out[k + 3] = byte(.5 + .10 * s.ly - .085 * s.worn * py * Math.abs(py) + .24 * (here - rough(u, v + e)))
-    if (i % 128 === 127) yield "slabs" } }
+    if (i % 256 === 255) yield "slabs" } }
   const t = picture(THREE, out, N, N, true); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; return t
 }
 /** Clouds, streaks and bubbles; it goes on at its edges */

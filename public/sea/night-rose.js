@@ -6,7 +6,7 @@ export const about = {name: "rose", says: "somebody sweeps a dark stone floor on
 const sat = x => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0)), ease = (a, b, x) => { const k = sat((x - a) / (b - a)); return k * k * (3 - 2 * k) }, soft = (a, b, x) => { const k = sat((x - a) / (b - a)); return k * k * k * (k * (k * 6 - 15) + 10) }, mix = (a, b, k) => a + (b - a) * k
 const R = 17, MID = [0, 26, 0], FALL = [-.13, -1, 1.4], HEARTS = [MID[1] * FALL[0], MID[1] * FALL[2]] /* where the light of the heart falls */, SIXTH = Math.PI / 6
 
-export function* create({THREE, random, width, height, kept = []}) {
+export function* create({THREE, renderer, random, width, height, kept = []}) {
   const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(46, width / Math.max(1, height), .5, 400), owned = []
   const u = Object.fromEntries(Object.entries({uPanes: null, uWheel: null, uSlabs: null, uHaze: 0, uLean: new THREE.Vector2(), uUneven: null, uTime: 0, uLit: 0, uMoon: 1, uEye: V3(), uSun: V3(0, 20, -60), uOpens: new THREE.Vector4(), uTurn: 0, uR: R, uMid: V3(...MID), uFall: V3(...FALL), uWho: V3(), uPatch: 1, uRun: 0, uWide: .22, uBeam: 0, uTall: height, uDust: 0, uGlare: 0, uSweep: 0, uUp: 0, uStride: 0, uTint: V3()}).map(([k, value]) => [k, {value}]))
   const keep = x => { owned.push(x); kept.push(x); return x }
@@ -14,7 +14,9 @@ export function* create({THREE, random, width, height, kept = []}) {
     const material = keep(new THREE.ShaderMaterial({vertexShader, fragmentShader, uniforms: u, side: THREE.DoubleSide, transparent: !!blend, depthTest: false, depthWrite: false, extensions: {derivatives: true}, ...(blend ? {blending: THREE.CustomBlending, blendSrc: blend === "stone" ? THREE.DstColorFactor : THREE.OneFactor, blendDst: blend === "stone" ? THREE.OneFactor : THREE.OneMinusSrcAlphaFactor} : {})}))
     const mesh = new THREE.Mesh(geometry, material); mesh.frustumCulled = false; mesh.renderOrder = order; scene.add(mesh); return mesh }
   const quad = keep(new THREE.PlaneGeometry(2, 2)), many = (form, rows, names) => { const g = keep(new THREE.InstancedBufferGeometry()); g.index = form.index; g.setAttribute("position", form.attributes.position); names.forEach((name, j) => g.setAttribute(name, new THREE.InstancedBufferAttribute(new Float32Array(rows.flatMap(r => r.slice(j * 4, j * 4 + 4))), 4))); g.instanceCount = rows.length; return g }
-  u.uUneven.value = keep(yield* uneven(THREE, random)); yield "clouds"; u.uWheel.value = keep(yield* wheel(THREE)); yield "stone"; u.uSlabs.value = keep(yield* slabs(THREE, random)); yield "slabs"; u.uPanes.value = keep(yield* panes(THREE)); yield "glass"
+  // each drawing goes to the card in a picture of its own
+  const hand = function* (name, drawing) { u[name].value = keep(yield* drawing); yield false; renderer.initTexture?.(u[name].value); yield false }
+  yield* hand("uUneven", uneven(THREE, random)); yield* hand("uWheel", wheel(THREE)); yield* hand("uSlabs", slabs(THREE, random)); yield* hand("uPanes", panes(THREE))
 
   // turn, kind, chance, size; foot, tilt, depth, outwards. From the back to the front
   const chance = i => (i + .1 + .8 * random()) / 16, rows = {small: [], disc: [], tear: [], drop: [], heart: [[0, 0, chance(1), 1, 0, 0, .05, 0]]}
