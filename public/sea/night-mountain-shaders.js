@@ -3,9 +3,9 @@ import {NOISE} from "./night-silk-petals.js"
 const WARM = "vec3(1.,.47,.13)", COOL = "vec3(.30,.50,1.)"
 
 // bake: how open a place is, and how much of the left valley, the right valley and the moon it can see
-const LIVE = /* glsl */`uniform float uBow,uBreath; uniform vec3 uPivot;
+const LIVE = /* glsl */`uniform float uBow,uBreath,uLift; uniform vec3 uPivot;
 void bow(inout vec3 p,inout vec3 n){ float w=uBow*smoothstep(5.5,7.3,p.y),c=cos(w),s=sin(w); p-=uPivot; p=vec3(p.x,p.y*c-p.z*s,p.z*c+p.y*s)+uPivot; n=vec3(n.x,n.y*c-n.z*s,n.z*c+n.y*s); p.y+=uBreath*.05; p.z+=uBreath*.02; }
-void sigh(inout vec3 p){ p.y+=uBreath*.05*smoothstep(3.,6.,p.y); p.z+=uBreath*.07*exp(-(p.y-5.2)*(p.y-5.2)*.5)*smoothstep(-.2,.8,p.z); }
+void sigh(inout vec3 p){ float w=uLift*smoothstep(1.6,2.5,p.y)*smoothstep(.9,2.3,p.z); p.y+=w; p.z-=.2*w; p.y+=uBreath*.05*smoothstep(3.,6.,p.y); p.z+=uBreath*.07*exp(-(p.y-5.2)*(p.y-5.2)*.5)*smoothstep(-.2,.8,p.z); }
 `
 export const STONE_VERT = LIVE + /* glsl */`attribute vec4 bake; varying vec2 vS; varying vec3 vP,vN,vQ; varying vec4 vB;
 void main(){ vec3 p=position,n=normal; vQ=p; vB=bake;
@@ -17,7 +17,7 @@ void main(){ vec3 p=position,n=normal; vQ=p; vB=bake;
  vP=p; vN=n; vec4 q=projectionMatrix*viewMatrix*vec4(p,1.); vS=q.xy/max(q.w,.01)*.5+.5; gl_Position=q; }`
 export const AIR = /* glsl */`uniform float uMoon,uLit; uniform vec2 uGlowAt; uniform float uAspect;
 vec3 night(vec2 v){ vec2 p=(v-uGlowAt)*vec2(uAspect,1.); float r=length(p*vec2(1.,.8)); vec3 c=mix(vec3(.004,.007,.020),vec3(.010,.018,.046),exp(-r*1.5)); c+=vec3(.045,.085,.19)*exp(-r*r*7.)*uMoon; c+=vec3(.060,.022,.010)*uLit*exp(-sq((v.y-.44)*3.6)); return c*mix(.45,1.,ss(.02,.5,v.y)); }`
-export const STONE_FRAG = NOISE + AIR + /* glsl */`uniform float uClimb,uWarm,uLamp,uHome,uTime,uPalm; uniform vec3 uEye,uLampAt,uPalmAt,uPool[3]; varying vec2 vS; uniform float uPoolLight[3]; varying vec3 vP,vN,vQ; varying vec4 vB;
+export const STONE_FRAG = NOISE + AIR + /* glsl */`uniform float uClimb,uWarm,uLamp,uTime,uPalm,uNear; uniform vec3 uEye,uLampAt,uPalmAt,uPool[3]; varying vec2 vS; uniform float uPoolLight[3]; varying vec3 vP,vN,vQ; varying vec4 vB;
 void main(){ vec3 N=normalize(vN),V=normalize(uEye-vP); float side=abs(N.x);
  float a=vn(vec2(vQ.x*.9+vQ.z*.7,vQ.y*2.2+vQ.z*.5)),b=vn(vec2((vQ.x+vQ.z)*4.3,vQ.y*6.5-vQ.z*2.)),c0=vn(vec2(vQ.x*15.-vQ.z*9.,vQ.y*13.+vQ.z*8.)); float h=a*.085+b*.018+c0*.004+.016*vn(vec2(vQ.y*9.+a*3.,vQ.x*.6+vQ.z*.6));
  vec3 dx=dFdx(vP),dy=dFdy(vP),r1=cross(dy,N),r2=cross(N,dx); float det=dot(dx,r1); vec3 g=sign(det)*(dFdx(h)*r1+dFdy(h)*r2); N=normalize(abs(det)*N-g*.55+N*1e-9);
@@ -29,7 +29,7 @@ void main(){ vec3 N=normalize(vN),V=normalize(uEye-vP); float side=abs(N.x);
  float low=ss(-.2,3.4,vP.y); c+=stone*mix(vec3(1.,.30,.06),vec3(1.,.51,.17),r)*uWarm*climb*ao*(r*r*.95+l*l*.07+.014)*mix(.05,1.,low)*(.70+.45*exp(-sq((vP.y-7.6)*.7)));
  for(int i=0;i<3;i++){ vec3 d=uPool[i]-vP; float q=dot(d,d); c+=stone*${WARM}*uPoolLight[i]*ao*sat(dot(N,d)/sqrt(q+.01)*.8+.2)/(1.+q*.55); }
  vec3 d=uLampAt-vP; float q=dot(d,d); c+=stone*vec3(1.,.50,.16)*uLamp*(.3+.7*ao)*sat(dot(N,d)/sqrt(q+.001)*.85+.15)/(.10+q*1.1);
- d=uPalmAt-vP; q=dot(d,d); c+=stone*vec3(1.,.52,.17)*uPalm*ao*sat(dot(N,d)/sqrt(q+.001)*.8+.2)/(.22+q*.9);
+ d=uPalmAt-vP; q=dot(d,d); c+=stone*vec3(1.,.52,.17)*ao*sat(dot(N,d)/sqrt(q+.001)*.8+.2)*(uPalm/(.22+q*.9)+uNear*ss(1.5,9.,q)/(1.+q*.09));
  vec2 v=vS; float mist=1.-ss(.1,2.7,vP.y+.5*(a-.5)); c=mix(c,night(v),mist); gl_FragColor=vec4(c,1.); }`
 
 export const PINE_VERT = LIVE + /* glsl */`attribute vec4 root; varying vec3 vP; varying float vH,vX; uniform float uTime;
