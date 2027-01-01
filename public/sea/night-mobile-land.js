@@ -98,7 +98,7 @@ export function garden(THREE, random) {
   // grass, flowers
   for (let i = 0; i < 1900; i++) { const a = random() * 6.283, r = Math.sqrt(random()) * 15, x = Math.cos(a) * r, z = Math.sin(a) * r; if (Math.abs(x - .4) < 1.9 || x < .6 && x > -7.6 && z < -2.6 && z > -8.4) continue; const h = .3 + random() * random() * 1, f = random(), y = top(x, z); k.cone([x, y + h * .42, z], .06, h, [.07 + f * .09, .17 + f * .13, .08], {sides: 3, turn: [(random() - .5) * .5, random() * 3, (random() - .5) * .5], sway: (px, py) => Math.max(0, py - y) * .5}); if (f < .14) k.blob([x, y + h, z], [.11, .1, .11], f < .05 ? [.86, .7, .34] : f < .1 ? [.8, .76, .78] : [.66, .36, .6], {fine: 0, sway: .4 * h}) }
   // the washing line
-  const LY = 4.1, LZ = -2.6; k.post([-1.1, 2.5, LZ], .09, 3.5, WOOD); k.post([5.4, 2.5, LZ], .09, 3.5, WOOD); k.box([2.15, LY, LZ], [6.5, .035, .035], [.5, .46, .4])
+  const LY = 4.1, LZ = -2.6; k.post([-.9, 2.5, LZ], .09, 3.5, WOOD); k.post([5.4, 2.5, LZ], .09, 3.5, WOOD); k.box([2.25, LY, LZ], [6.3, .035, .035], [.5, .46, .4])
   const cloth = [[-.25, 1.15, 1.9, [.72, .74, .74]], [3.45, 1.05, 1.5, [.8, .6, .26]], [4.65, 1.1, 1.95, [.76, .74, .7]]]
   for (const [x, w, h, c] of cloth) k.add(new THREE.PlaneGeometry(1, 1, 5, 6), [x + .05, LY - h / 2, LZ], [w, h, 1], c, {sway: (px, py) => 10 + (LY - py) * .5}).add(new THREE.PlaneGeometry(1, 1, 5, 6), [x + .05, LY - h / 2, LZ - .02], [w, h, 1], c, {turn: [0, Math.PI, 0], sway: (px, py) => 10 + (LY - py) * .5})
   return k.build()

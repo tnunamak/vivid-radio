@@ -5,7 +5,7 @@ import {FALL_F, FALL_V, LAMP_F, LAMP_V, LAND_F, LAND_V, LINE_F, LINE_V, MOTE_F, 
 export const about = {name: "mobile", says: "a garden in the mist is one of fifty islands that hang in balance on one mobile"}
 const sat = x => x > 0 ? x < 1 ? x : 1 : 0, ease = x => { x = sat(x); return x * x * x * (x * (x * 6 - 15) + 10) }, mix = (a, b, k) => a + (b - a) * k
 // The stem everything hangs on, from the light down; heights are above the garden.
-const STEM = {x: 10, z: -9}, APEX = 58, KNOT = 15, LINES = 640, FALLS = 20
+const STEM = {x: 10, z: -9}, APEX = 53, KNOT = 15, LINES = 640, FALLS = 20
 
 export function create({THREE, quality, random, width, height}) {
   const scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(60, width / Math.max(1, height), .5, 1200), gone = [], keep = x => (gone.push(x), x)
@@ -22,7 +22,7 @@ export function create({THREE, quality, random, width, height}) {
     const size = .66 + .5 * random(), one = random() < .22 ? rod(leaf(.5 + .25 * random(), 5), leaf(.5 + .25 * random(), 7), 6, 7, 7, random() * 3, .2, depth + 1) : leaf(size, 5 + 3 * random())
     return rod(one, n ? chain(n - 1, yaw + 2.5 + random() * 1.2, depth + 1) : leaf(.6 + .4 * random(), 7), 7 + 4 * random(), 6 + 3 * random(), 9 + 6 * random(), yaw, (depth % 2 ? -1 : 1) * (.05 + .05 * random()), depth)
   }
-  const beams = [[50, 47, 31, .5], [44, 39, 25, -.45], [38, 35, 21, .1]].map(([y, a, b, yaw], i) => ({y, rod: rod(chain(3 + i % 2, yaw, 2), chain(3, yaw + 2, 2), a, b, 0, yaw, (i % 2 ? -1 : 1) * .035, 1)}))
+  const beams = [[47, 47, 31, .5], [41.5, 39, 25, -.45], [36.5, 35, 21, .1]].map(([y, a, b, yaw], i) => ({y, rod: rod(chain(3 + i % 2, yaw, 2), chain(3, yaw + 2, 2), a, b, 0, yaw, (i % 2 ? -1 : 1) * .035, 1)}))
   const others = [[-26, 54, -95, 2.7], [34, 44, -120, .5], [2, 30, -160, 1.6]].map(([x, y, z, yaw], i) => ({x, y, z, rod: rod(chain(2, yaw, 3), chain(2, yaw + 2, 3), 20 + i * 6, 17 + i * 5, 0, yaw, .05, 2)}))
   const homeLeaf = {home: true, drop: 0}, homeRod = rod(homeLeaf, chain(2, 1.2, 3), 13.5, 19, 0, .22, 0, 1); homeRod.amp = .1
 

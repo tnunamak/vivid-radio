@@ -38,7 +38,7 @@ vec3 lit(vec3 c, vec3 n, vec3 p, float glow){
   vec3 eve = mix(vec3(.060, .050, .170), vec3(.280, .170, .270), .5 + .5 * n.y) + vec3(2.30, 1.16, .50) * w * w * (.28 + .95 * exp(-l / 75.));
   vec3 v = normalize(cameraPosition - p); float rim = pow(1. - max(dot(n, v), 0.), 3.);
   eve += vec3(.50, .22, .20) * rim * smoothstep(-.5, .6, n.y);
-  vec3 wet = mix(vec3(dot(c, vec3(.3, .55, .15))) * vec3(.92, 1., 1.06), c, mix(.62, .9, uEve));
+  vec3 wet = mix(vec3(dot(c, vec3(.3, .55, .15))) * vec3(.92, 1., 1.06), c, mix(.8, .92, uEve));
   day *= mix(.55, 1., smoothstep(5., 19., length(cameraPosition - p)));
   return wet * mix(day, eve, uEve) + c * glow * mix(.8, 2.6, uEve);
 }`
