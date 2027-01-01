@@ -13,11 +13,11 @@ const PULL = 3.5 // metres: a lens that was held back farther than this comes no
 const len = Math.hypot
 
 export function createLensWay(clear) {
-  const marks = []; let bx = 0, by = 0, bz = 0, ox = 0, oy = 0, oz = 0, vx = 0, vy = 0, vz = 0, rope = null, led = false
+  const marks = [], at = {x: 0, y: 0, z: 0}; let bx = 0, by = 0, bz = 0, ox = 0, oy = 0, oz = 0, vx = 0, vy = 0, vz = 0, rope = null, led = false
   const shut = (a, b, least = .3) => { const x = b.x - a.x, y = b.y - a.y, z = b.z - a.z, l = len(x, y, z); for (let s = .6, n = 0; s < l && n < 24; n++) { const d = clear(a.x + x * s / l, a.y + y * s / l, a.z + z * s / l); if (d < least) return true; s += Math.max(.5, d * .9) } return false }
   const out = (x, y, z) => { const e = .25, c = clear(x, y, z), a = clear(x + e, y, z) - c, b = clear(x, y + e, z) - c, d = clear(x, y, z + e) - c, l = len(a, b, d); return l > 1e-6 ? [a / l, b / l, d / l] : null }
   return {
-    marks, shut, more: 0, // more: metres by which hand.js shows the ride from farther off than the director
+    marks, shut, at /* where the lens is */, more: 0, // more: metres by which hand.js shows the ride from farther off than the director
     get held() { return len(ox, oy, oz) },
     note(P) { const m = marks.at(-1), l = m ? len(P.x - m.x, P.y - m.y, P.z - m.z) : 9; if (l > 6) marks.length = 0; if (l < GAP) return; marks.push({x: P.x, y: P.y, z: P.z}); if (marks.length > KEPT) marks.shift() },
     forget() { marks.length = 0 },
@@ -28,7 +28,7 @@ export function createLensWay(clear) {
         x = m.x; y = m.y; z = m.z; was = d }
       to.set(x, y, z); return false },
     /** The lens is led by somebody else, and stands here. */
-    settle(c) { ox = oy = oz = vx = vy = vz = 0; rope = null; bx = c.x; by = c.y; bz = c.z; led = true },
+    settle(c) { ox = oy = oz = vx = vy = vz = 0; rope = null; bx = at.x = c.x; by = at.y = c.y; bz = at.z = c.z; led = true },
     carry(c, dt, free = false) { // free: nothing is in its way now, and what still keeps it from c only dies away
       const far = len(c.x + ox - bx, c.y + oy - by, c.z + oz - bz)
       if (far > 3 || !led) return this.settle(c) // the first time, or set down elsewhere
@@ -48,6 +48,6 @@ export function createLensWay(clear) {
           const o = n < 3 && out(x, y, z); if (o) { x += o[0] * lack; y += o[1] * lack; z += o[2] * lack } else { const k = n < 5 ? .5 : 1; x += (bx - x) * k; y += (by - y) * k; z += (bz - z) * k } } } // in a corner it slows down, and stands still only when nothing else is left
       const nx = x - c.x, ny = y - c.y, nz = z - c.z; vx = (nx - ox) / dt; vy = (ny - oy) / dt; vz = (nz - oz) / dt; ox = nx; oy = ny; oz = nz
       if (len(ox, oy, oz) < 1e-5 && len(vx, vy, vz) < 1e-4) ox = oy = oz = vx = vy = vz = 0
-      bx = x; by = y; bz = z; c.set(x, y, z) },
+      bx = at.x = x; by = at.y = y; bz = at.z = z; c.set(x, y, z) },
   }
 }

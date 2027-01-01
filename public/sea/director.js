@@ -372,7 +372,7 @@ export function create(ctx) {
   // THE ORDINARY FILMING. Most of an evening is neither an opening nor a gate, and then the lens goes like a swimmer at ease: a shot is held, and what moves it is the song.
   // tide = the one slow change of distance: back as a chorus opens, near in a whisper. ebb = a small swing from side to side and back, which goes on while the song does and comes
   // to rest with it. easy = this shot is an ordinary one: it comes about slowly. owed = we have turned to another world, and the next ordinary shot is due to it.
-  const tide = spring(0), roams = spring(.42); let easy = false, owed = false, ebb = 0, sways = 0, looked = 0, widest = 1; const cuts = [0, 0, 0], trails = {A: 0, el: 0, v: 0, u: 0} /* where round her the lens stands while it follows, and how fast it goes round */
+  const tide = spring(0), roams = spring(.42); let easy = false, owed = false, ebb = 0, sways = 0, looked = 0, widest = 1, stays = false; const cuts = [0, 0, 0], trails = {A: 0, el: 0, v: 0, u: 0} /* where round her the lens stands while it follows, and how fast it goes round */
   const follow = {p: V(), v: V()}, shove = {p: V(), v: V()}, guard = {p: V(), v: V()}
 
   // How well the burning body of this place stands in a picture taken from here, looking along (dx,dy,dz). 0 when there is none.
@@ -931,8 +931,9 @@ export function create(ctx) {
       if (++looked % 2 === 0) { const s = [0, 1.5, 3][looked / 2 % 3], v = follow.v; want.copy(q).addScaledVector(v, s) // a wall, not a thing that one sees past by going a little to either side
         const shut = turned => lensWay.shut(want, tmp.set(want.x + Math.sin(A + turned) * cy * whole, want.y + sy * whole, want.z + Math.cos(A + turned) * cy * whole)); cuts[looked / 2 % 3] = s && lensWay.shut(q, want, .6) || !shut(0) ? 0 : shut(.45) && shut(-.45) ? 2 : 1 }
       walled = clamp(walled + (act || taken() ? -2 : Math.max(...cuts) > 1 ? 1 : cuts[1] && (cuts[0] || cuts[2]) ? .6 : -.7) * dt, 0, 2.2)
-      { const follows = (walled > .5 || veer.x > .5 && lensWay.held > 2) && pull < .05; if (veer.x < 1e-3 && !follows || fresh0) { trails.A = A; trails.el = el; trails.v = trails.u = veer.x = veer.v = 0 } // it is where the shot has it
-        else { let toA = A, toEl = el; if (follows) { if (!lensWay.behind(q, whole, tmp) && tmp.distanceTo(q) < 1) tmp.copy(q).addScaledVector(way, -1); tmp.sub(q).normalize(); toA = Math.hypot(tmp.x, tmp.z) > .2 ? yawOf(-tmp.x, -tmp.z) : trails.A; toEl = clamp(Math.asin(clamp(tmp.y, -1, 1)), -.9, .9) }
+      { const kept = lensWay.held, follows = (walled > .5 || kept > (veer.x > .5 ? 2 : 3.5)) && pull < .05; if (veer.x < 1e-3 && !follows || fresh0) { trails.A = A; trails.el = el; trails.v = trails.u = veer.x = veer.v = 0 } // it is where the shot has it
+        else { let toA = A, toEl = el; if (follows) { if (kept > 2.5 && looked % 6 === 0) stays = !lensWay.shut(q, lensWay.at); else if (kept < 2) stays = false
+          if (stays) tmp.copy(lensWay.at) /* kept far from its place, but it sees her: then that is its place now */; else if (!lensWay.behind(q, whole, tmp) && tmp.distanceTo(q) < 1) tmp.copy(q).addScaledVector(way, -1); tmp.sub(q).normalize(); toA = Math.hypot(tmp.x, tmp.z) > .2 ? yawOf(-tmp.x, -tmp.z) : trails.A; toEl = clamp(Math.asin(clamp(tmp.y, -1, 1)), -.9, .9) }
           toA = nearAngle(toA, trails.A); const dA = toA - trails.A, dE = toEl - trails.el, go = 1.1 / Math.max(1, Math.hypot(dA, dE) * 1.1 / Math.min(.4, 4.6 / whole)); trails.v += (dA * go - trails.v) * dt * 2; trails.u += (dE * go - trails.u) * dt * 2; trails.A += trails.v * dt; trails.el += trails.u * dt
           veer.step(follows || Math.abs(toA - trails.A) + Math.abs(toEl - trails.el) > .2 ? 1 : 0, 1.3, dt); const k = clamp(veer.x), a = A + (nearAngle(trails.A, A) - A) * k, e = mix(el, trails.el, k); c.set(q.x + Math.sin(a) * Math.cos(e) * d, q.y + Math.sin(e) * d, q.z + Math.cos(a) * Math.cos(e) * d) } }
       // Move aside, in good time, from anything solid that would touch the lens now or soon, or stand between it and the lead.
