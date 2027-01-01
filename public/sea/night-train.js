@@ -18,18 +18,18 @@ export function create({THREE, renderer, quality, random, seed, width, height, p
   const water = put(new THREE.Mesh(keep(new THREE.PlaneGeometry(3600, 1900).rotateX(-Math.PI / 2).translate(0, 0, -900)), shade(WATER)), -1)
   const spots = (rows, count) => { const g = keep(new THREE.BufferGeometry()); for (const [name, [size, list]] of Object.entries(rows)) g.setAttribute(name, new THREE.BufferAttribute(list instanceof Float32Array ? list : new Float32Array(list), size)); if (count) g.setDrawRange(0, count); return g }
   const sown = {position: [3, []], aStar: [2, []]}
-  for (let i = 0; i < 520; i++) { const az = (rnd() - .5) * 2.6, h = .07 + .85 * rnd(), flat = Math.sqrt(1 - h * h); sown.position[1].push(Math.sin(az) * flat * 1800, h * 1800, -Math.cos(az) * flat * 1800); sown.aStar[1].push(Math.pow(rnd(), 2.3) * ease((h - .05) / .2), rnd()) }
+  for (let i = 0; i < 520; i++) { const az = (rnd() - .5) * 2.6, h = .07 + .85 * rnd(), flat = Math.sqrt(1 - h * h); sown.position[1].push(Math.sin(az) * flat * 1800, h * 1800, -Math.cos(az) * flat * 1800); sown.aStar[1].push(Math.pow(rnd(), 1.9) * ease((h - .05) / .2), rnd()) }
   const stars = put(new THREE.Points(spots(sown), shade(STARS, LIGHT)), -2), unseen = [dome, water, stars]
 
   // the way: a long winding line from the horizon, the loop, one turn and a quarter up, and away to the middle of the wheel
   const points = [[84, .25, -470], [56, .25, -412], [6, .25, -356], [-34, .25, -300], [-32, .25, -240], [4, .25, -198], [22, .25, -162], [8, .25, -131], [-8, .25, -106], [-14.2, .25, -84]], first = points.length, TURN = Math.PI * 2.5
   for (let i = 0; i <= 44; i++) { const a = -Math.PI / 2 + (TURN + Math.PI / 2) * i / 44, r = 14.6 + 1.4 * sat(a / TURN); points.push([Math.sin(a) * r, .25, LOOP + Math.cos(a) * r]) }
-  const climb = [[17.5, -104, 60], [22, -152, 93], [29, -214, 122], [34.5, -280, 137]], hubAt = f => [Math.sin(f) * 34 + HUB[0], HUB[1] + Math.cos(f) * 34 * Math.sin(LEAN), HUB[2] + Math.cos(f) * 34 * Math.cos(LEAN)], tops = climb.map(c => c[2])
-  for (const [x, z] of climb) points.push([x, .25, z]); const firstRound = points.length; for (let i = 0; i <= 40; i++) { const p = hubAt(Math.PI / 2 + i * .32); points.push([p[0], .25, p[2]]); tops.push(p[1]) }
+  // from the top of the turn it curls over, like a fern, into the eye of the wheel
+  const climb = [[13.5, -98, 50], [0, -120, 69], [-13, -152, 88], [-15, -205, 110], [-5, -272, 130], [0, -345, 142], [3, -430, 152], [0, -560, 168]]; for (const [x, z] of climb) points.push([x, .25, z])
   // how high each metre will stand: found by the place along the points
   const flat = way(THREE, points), P = new THREE.Vector3(), marks = []; { let s = 0, was = points[0]; for (const p of points) { let best = s, near = 1e9; const reach = Math.hypot(p[0] - was[0], p[2] - was[2]) * 1.35 + 3; was = p; for (let k = s; k < Math.min(flat.length, s + reach); k += .5) { const d = flat.at(k, 0, P).distanceToSquared(Q(p)); if (d < near) { near = d; best = k } } marks.push(s = best) } } function Q(p) { return new THREE.Vector3(...p) }
   const LIFTS = marks[first + Math.round(44 * .5 / 3)], TOP = marks[first + 44]
-  const tall = (() => { const at = [], h = []; for (let i = 0; i <= 12; i++) { const k = i / 12; at.push(LIFTS + (TOP - LIFTS) * k); h.push(37 * k * k * 1.35 / (k + .35)) } climb.forEach((c, i) => { at.push(marks[first + 45 + i]); h.push(c[2]) }); for (let i = firstRound; i < points.length; i++) { at.push(marks[i]); h.push(tops[i - first - 45]) }
+  const tall = (() => { const at = [], h = []; for (let i = 0; i <= 12; i++) { const k = i / 12; at.push(LIFTS + (TOP - LIFTS) * k); h.push(37 * k * k * 1.35 / (k + .35)) } climb.forEach((c, i) => { at.push(marks[first + 45 + i]); h.push(c[2]) });
     return s => { if (s <= at[0]) return 0; let i = 1; while (i < at.length - 1 && at[i] < s) i++; const a = h[i - 1], b = h[i], w = at[i] - at[i - 1] || 1, f = sat((s - at[i - 1]) / w), m0 = i > 1 ? (b - h[i - 2]) / (at[i] - at[i - 2] || 1) * w : 0, m1 = i < at.length - 1 ? (h[i + 1] - a) / (at[i + 1] - at[i - 1] || 1) * w : 0; return (2 * f ** 3 - 3 * f * f + 1) * a + (f ** 3 - 2 * f * f + f) * m0 + (3 * f * f - 2 * f ** 3) * b + (f ** 3 - f * f) * m1 } })()
   const line = way(THREE, points, tall)
   u.uSolid.value = LIFTS + 98
@@ -38,7 +38,7 @@ export function create({THREE, renderer, quality, random, seed, width, height, p
   const rows = {aA: [3, []], aB: [3, []], aEnds: [4, []], aWay: [1, []]}, A = new THREE.Vector3(), B = new THREE.Vector3(), T = new THREE.Vector3(), S = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0)
   const stroke = (a, b, ha, hb, wide, kind, s = 0) => { rows.aA[1].push(a.x, a.y, a.z); rows.aB[1].push(b.x, b.y, b.z); rows.aEnds[1].push(ha, hb, wide, kind); rows.aWay[1].push(s) }, across = (on, s, lift) => S.crossVectors(UP, T.subVectors(on.at(s + .6, lift, B), on.at(s - .6, lift, A))).normalize()
   for (const side of [-.8, .8]) { const a = new THREE.Vector3(), b = new THREE.Vector3(); let has = false; for (let s = 1, step; s < line.length - 1; s += step) { step = s > TOP + 20 ? 7 : s > marks[first - 3] ? 1.5 : 4; across(line, s, 0); line.at(s, 0, b).addScaledVector(S, side); if (has) stroke(a, b, line.rise(s - step), line.rise(s), .13, 1, s); a.copy(b); has = true } }
-  for (let s = marks[first - 2]; s < TOP + 24; s += 1.15) { across(line, s, 0); const at = line.at(s, 0, P), a = at.clone().addScaledVector(S, -1.35), b = at.clone().addScaledVector(S, 1.35); a.y = b.y = .14; stroke(a, b, line.rise(s), line.rise(s), .26, 2, s) }
+  for (let s = marks[first - 2]; s < TOP + 24; s += 1.5) { across(line, s, 0); const at = line.at(s, 0, P), a = at.clone().addScaledVector(S, -1.35), b = at.clone().addScaledVector(S, 1.35); a.y = b.y = .14; stroke(a, b, line.rise(s), line.rise(s), .22, 2, s) }
   { let before = null; for (let s = 24; s < marks[first] - 6; s += 21) { across(line, s, 0); const foot = line.at(s, 0, P).clone().addScaledVector(S, 3.4), top = foot.clone(); foot.y = -.2; top.y = 6.6 + rnd() * .5; top.x += (rnd() - .32) * 1.5; top.z += (rnd() - .5) * 1; stroke(foot, top, 0, 0, .17, 0)
     const l = top.clone().addScaledVector(S, -.8), r = top.clone().addScaledVector(S, .8); l.y = r.y = top.y - .5; stroke(l, r, 0, 0, .13, 0)
     if (before) for (const [a, b] of [[before[0], l], [before[1], r]]) { const from = new THREE.Vector3().copy(a), to = new THREE.Vector3(); for (let k = 1; k <= 6; k++) { to.lerpVectors(a, b, k / 6); to.y -= Math.sin(k / 6 * Math.PI) * .9; stroke(from, to, 0, 0, .035, 0); from.copy(to) } } before = [l, r] } }
@@ -48,7 +48,7 @@ export function create({THREE, renderer, quality, random, seed, width, height, p
   const rings = {aA: [3, []], aB: [3, []], aPhase: [4, []], aWhen: [2, []]}, all = {mid: [], ring: [], ride: []}
   const sizes = [[46, 2], [58, 3], [72, 3], [89, 4], [108, 4], [131, 5], [158, 6], [190, 7], [228, 8], [275, 9], [335, 10], [410, 12]]
   const wakes = d => 2.5 * (1 - sat((d - 150) / 520)), place = (r, lean, roll, f, out) => { const x = Math.sin(f) * r, z = Math.cos(f) * r, y = z * Math.sin(lean), zz = z * Math.cos(lean); return out.set(HUB[0] + x * Math.cos(roll) - y * Math.sin(roll), HUB[1] + x * Math.sin(roll) + y * Math.cos(roll), HUB[2] + zz) }
-  sizes.forEach(([r, trains], i) => { const lean = LEAN + (rnd() - .5) * .20, roll = (rnd() - .5) * .30, speed = 6.5 + r * .045, start = rnd() * 6.28, cars = 7, parts = Math.round(56 + r * .32), a = new THREE.Vector3(), b = new THREE.Vector3()
+  sizes.forEach(([r, trains], i) => { const lean = LEAN + (rnd() - .5) * .20, roll = (rnd() - .5) * .30 * Math.min(1, 110 / r), speed = 6.5 + r * .045, start = rnd() * 6.28, cars = 7, parts = Math.round(56 + r * .32), a = new THREE.Vector3(), b = new THREE.Vector3()
     for (let k = 0; k < parts; k++) { const f = k / parts * Math.PI * 2, g = (k + 1) / parts * Math.PI * 2; place(r, lean, roll, f, a); place(r, lean, roll, g, b); rings.aA[1].push(a.x, a.y, a.z); rings.aB[1].push(b.x, b.y, b.z); rings.aPhase[1].push((f + g) / 2, trains, start, speed / r); rings.aWhen[1].push(wakes(a.length()), cars * COACH / r) }
     for (let t = 0; t < trains; t++) { const f = start + t / trains * Math.PI * 2, d = place(r, lean, roll, f, a).length(), strength = Math.pow(rnd(), .8), own = 4 + Math.floor(rnd() * 5); for (let c = 0; c < own; c++) { all.mid.push(...HUB); all.ring.push(r, lean, roll, speed); all.ride.push(f, c * COACH, wakes(d), strength) } } })
   put(new THREE.Mesh(keep(strips(THREE, rings)), shade(RINGS, INK)), 2)
@@ -84,7 +84,7 @@ export function create({THREE, renderer, quality, random, seed, width, height, p
   function step({dt, music}) {
     dt = Math.min(.05, Math.max(0, Number.isFinite(dt) ? dt : 0)); const m = music ?? {}; n++; t += dt; low = toward(low, sat(m.low), 1.2, dt); if (sat(m.release) > .15 && !gone) gone = 1e-4; if (gone) gone += dt
     full = toward(full, gone ? sat(m.after) : 0, .9, dt); if (gone > 5) rest = Math.min(1, Math.max(rest, rest + dt * .30 * (sat(m.after) < .55 ? 1 : 0)))
-    const left = (due - n) / 60, want = gone ? 19 + 16 * ease((s - TOP + 15) / 90) : left > .5 ? Math.max(3, Math.min(20, (LIFTS - 4 - s) / left)) : 9
+    const left = (due - n) / 60, want = gone ? 19 + 13 * ease((s - TOP) / 90) : left > .5 ? Math.max(3, Math.min(20, (LIFTS - 4 - s) / left)) : 9
     v = toward(v, want, gone ? .9 : 1.5, dt); s = Math.min(line.length - 12, s + v * dt); lift = ease(gone / 4.2); tilt = toward(tilt, gone ? 1 : 0, .55, dt)
     u.uT.value = t; u.uLow.value = low; u.uTurn.value += dt * (.12 + .88 * ease(gone / 4)); u.uWake.value = gone; u.uRest.value = rest; u.uLift.value = lift; u.uReveal.value = gone ? LIFTS + 40 + gone * 105 : 0; u.uHeadS.value = s + 4; u.uRose.value = 1 - .38 * tilt; u.uWait.value = s > here + 34 ? 0 : 1; u.uLampOn.value = .85 + .1 * low
     const bright = .86 + .2 * low, out = 1 - ease(rest * 1.2)

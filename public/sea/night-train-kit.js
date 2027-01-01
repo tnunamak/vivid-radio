@@ -25,7 +25,7 @@ export const LAMP = [-2.1, 4.35, 0]
 export function platform(THREE) {
   const box = (w, h, d) => new THREE.BoxGeometry(w, h, d), tube = (a, b, h, n = 8) => new THREE.CylinderGeometry(a, b, h, n), list = [[box(6.4, .2, 2.4), 0, [0, .8, 0]], [tube(.05, .08, 3.6), 0, [-2.1, 2.6, 0]], [tube(.05, .42, .26), 0, [-2.1, 4.62, 0]], [new THREE.SphereGeometry(.24, 12, 8), 1, LAMP]]
   for (const x of [-2.9, -1, 1, 2.9]) for (const z of [-.9, .9]) list.push([box(.16, .9, .16), 0, [x, .4, z]])
-  list.push([tube(.17, .40, 1.25, 10), 2, [-.35, 1.66, 0]], [tube(.10, .19, .26, 8), 2, [-.35, 2.36, 0]], [new THREE.SphereGeometry(.19, 10, 8), 2, [-.35, 2.62, 0]], [tube(.13, .30, .10, 10), 2, [-.35, 2.78, 0]], [box(.55, .40, .2), 2, [.28, 1.12, .1]])
+  list.push([tube(.16, .33, 1.25, 10), 2, [-.35, 1.66, 0]], [tube(.10, .19, .26, 8), 2, [-.35, 2.36, 0]], [new THREE.SphereGeometry(.19, 10, 8), 2, [-.35, 2.62, 0]], [tube(.13, .30, .10, 10), 2, [-.35, 2.78, 0]], [box(.55, .40, .2), 2, [.28, 1.12, .1]])
   return join(THREE, list)
 }
 /** A way through given points, measured out metre by metre: at(s, out) is where metre s lies, and rise(s) how high it will stand. */
