@@ -92,7 +92,7 @@ test("on such a phone most shaders are built where the lens turns least, also wh
     assert.equal(many, 0); assert.ok(calm >= 9, `${calm} of 18 in a calm moment`); assert.ok(mean(at) < .95 * mean(all), /* placed blindly it is .96 to 1.04 */ `the lens turns ${mean(at)} at the builds and ${mean(all)} on average`) }
 })
 test("on a phone that stops for every shader they are built one at a time, a second and more apart, and none in the ten seconds before the opening", async () => {
-  const log = await stops([100]); if (process.env.NIGHT_SAY) console.log(JSON.stringify(log)); assert.ok(log.built.length >= 5, `${log.built.length} built`)
+  const log = await stops([100], {until: 95}); if (process.env.NIGHT_SAY) console.log(JSON.stringify(log)); assert.ok(log.built.length >= 5, `${log.built.length} built`)
   for (const [i, x] of log.built.entries()) { assert.equal(x.n, 1, `${x.n} at ${x.t} s`); assert.ok(x.left > 10, `one ${x.left} s before the opening`); if (i) assert.ok(x.t - log.built[i - 1].t >= .99, `two within ${x.t - log.built[i - 1].t} s`) }
   assert.ok(log.seen.inside < 100 && log.made === 1, "and it is there in time")
 })

@@ -10,6 +10,7 @@ import {createMoment} from "./moment.js"
 import {createArc} from "./arc.js"
 import {lightOfArc} from "./arc-light.js"
 import {createWayOut} from "./way-out.js"
+import {createLensWay} from "./lens-way.js"
 const TAU = Math.PI * 2
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x))
 const mix = (a, b, k) => a + (b - a) * k
@@ -284,6 +285,9 @@ export function create(ctx) {
   // Solid things. Without garden there is only open water.
   const clear = (x, y, z) => water.clear ? water.clear(x, y, z) : 99
   const wayOut = water.wayOut = createWayOut(clear)
+  // The same for the lens. While she is through an opening and it is not, each side of the opening has its own solid things.
+  const sees = (x, y, z) => { const g = water.portal; return g?.across && g.lead !== g.cam ? g.across(x, y, z) : clear(x, y, z) }
+  const lensWay = water.lensWay = createLensWay(sees); let walled = 0, within = 0 // seconds for which a wall has stood, or will soon stand, between her and the wished place of the lens
   const slope = (x, y, z, out) => { // which way is out
     const e = .7, c = clear(x, y, z)
     out.set(clear(x + e, y, z) - c, clear(x, y + e, z) - c, clear(x, y, z + e) - c)
@@ -363,12 +367,12 @@ export function create(ctx) {
   // the camera
   let seenYaw = 0, circling = 0, stale = 0, space0 = 9, idea = null, age = 0, length = 24; const past = []
   const turn = glide(0), rise = glide(0), away = glide(Math.log(6)), ax = glide(0), ay = glide(0), lean = glide(.6)
-  let hidden = 0 // seconds something solid has stood before the lead
-  const psi = spring(0), slant = spring(0), bearing = spring(0), lift = spring(0), dolly = spring(0), bank = spring(0), room = spring(1), space = spring(1), px = spring(0), py = spring(0), beside = spring(1)
+  const veer = spring(0) // 0 the lens stands where the shot wants it, 1 it follows her on the way she swam
+  const psi = spring(0), slant = spring(0), bearing = spring(0), lift = spring(0), dolly = spring(0), bank = spring(0), px = spring(0), py = spring(0), beside = spring(1)
   // THE ORDINARY FILMING. Most of an evening is neither an opening nor a gate, and then the lens goes like a swimmer at ease: a shot is held, and what moves it is the song.
   // tide = the one slow change of distance: back as a chorus opens, near in a whisper. ebb = a small swing from side to side and back, which goes on while the song does and comes
   // to rest with it. easy = this shot is an ordinary one: it comes about slowly. owed = we have turned to another world, and the next ordinary shot is due to it.
-  const tide = spring(0), roams = spring(.42); let easy = false, owed = false, ebb = 0, sways = 0
+  const tide = spring(0), roams = spring(.42); let easy = false, owed = false, ebb = 0, sways = 0, looked = 0, widest = 1, stays = false; const cuts = [0, 0, 0], trails = {A: 0, el: 0, v: 0, u: 0} /* where round her the lens stands while it follows, and how fast it goes round */
   const follow = {p: V(), v: V()}, shove = {p: V(), v: V()}, guard = {p: V(), v: V()}
 
   // How well the burning body of this place stands in a picture taken from here, looking along (dx,dy,dz). 0 when there is none.
@@ -566,7 +570,7 @@ export function create(ctx) {
 
   return {
     object: moment.object, ear, order, guest, get glad() { return medium.glad }, get act() { return act }, familyOf, dbg: () => [turn.x.toFixed(2), rise.x.toFixed(2), px.x.toFixed(2)].join(' '), get idea() { return idea }, get trail() { return trail }, get mode() { return mode }, get visit() { return visit }, way,
-    debug: () => ({A: +(turn.x + from(IDEAS[idea]).x).toFixed(4), turn: +turn.x.toFixed(4), tv: +turn.v.toFixed(4), ta: +turn.a.toFixed(4), el: +(rise.x + tipped(IDEAS[idea]).x).toFixed(4), away: +away.x.toFixed(4), av: +away.v.toFixed(4), dolly: +dolly.x.toFixed(4), room: +room.x.toFixed(4), space: +space.x.toFixed(4), guard: guard.p.length().toFixed(2), shove: shove.p.length().toFixed(3), fv: follow.v.toArray().map(x => +x.toFixed(2))}),
+    debug: () => ({A: +(turn.x + from(IDEAS[idea]).x).toFixed(4), turn: +turn.x.toFixed(4), tv: +turn.v.toFixed(4), ta: +turn.a.toFixed(4), el: +(rise.x + tipped(IDEAS[idea]).x).toFixed(4), away: +away.x.toFixed(4), av: +away.v.toFixed(4), dolly: +dolly.x.toFixed(4), veer: +veer.x.toFixed(4), held: +lensWay.held.toFixed(2), guard: guard.p.length().toFixed(2), shove: shove.p.length().toFixed(3), fv: follow.v.toArray().map(x => +x.toFixed(2))}),
     step(frame) {
       const {music: m, dt, lead, t, dial} = frame, P = lead.position
       water.match?.before(own, frame) // a game may have had both since then (calm.js)
@@ -575,7 +579,7 @@ export function create(ctx) {
       // The dive comes out somewhere else. Nobody sees us go: everything is set up there afresh, as at the start of a song.
       landing = !!water.leap && water.leap.count !== leaps
       if (landing) { leaps = water.leap.count; P.set(water.leap.x, water.leap.y, water.leap.z); lead.velocity.set(0, 0, 0); surge.set(0, 0, 0); wayTurn.set(0, 0, 0); idea = null; visit = null; act = null; next = null; mode = "far"; modeAge = wide = stay = understood = 0; sinceWonder = 12; opened = 0; passed = false
-        meet.k = meetGoal = meetSpeed = 0; meetAge = 30; been.length = 0; seenAt.clear(); past.length = 0; shove.p.set(0, 0, 0); shove.v.set(0, 0, 0); guard.p.set(0, 0, 0); guard.v.set(0, 0, 0); hidden = 0; camera.position.copy(P) }
+        meet.k = meetGoal = meetSpeed = 0; meetAge = 30; been.length = 0; seenAt.clear(); past.length = 0; shove.p.set(0, 0, 0); shove.v.set(0, 0, 0); guard.p.set(0, 0, 0); guard.v.set(0, 0, 0); walled = veer.x = veer.v = 0; lensWay.forget(); camera.position.copy(P) }
       fresh0 = !idea
       ear.step(m, dt, catching)
       const pilot = frame.pilot, swims = !!pilot?.swum, st = swims ? null : frame.steer, touch = swims ? 1 : st ? Math.max(Math.abs(st.x || 0), Math.abs(st.y || 0), Math.abs(st.zoom || 0)) : 0
@@ -864,6 +868,7 @@ export function create(ctx) {
       lead.velocity.addScaledVector(tmp.sub(lead.velocity), idea ? dt * (behind ? 7 : 2.4) : 1)
       if (!idea) lead.forward.copy(way).setY(.55).normalize()
       P.addScaledVector(lead.velocity, dt)
+      if ((water.portal?.lead ?? 0) !== within) { within = water.portal?.lead ?? 0; lensWay.forget() } lensWay.note(P) // beyond an opening her old way is in another water
 
       if (focus) { goal.x += (focus.x - goal.x) * dt * .8; goal.y += (focus.y - goal.y) * dt * .8; goal.z += (focus.z - goal.z) * dt * .8 }
       const gx = goal.x - follow.p.x, gy = goal.y - follow.p.y, gz = goal.z - follow.p.z, gf = Math.hypot(gx, gz), gd = Math.max(1, Math.hypot(gf, gy))
@@ -914,22 +919,24 @@ export function create(ctx) {
 
       // Portrait: width is what runs out, so stand further back when close and hardly more when wide.
       const open = Math.tan(camera.fov * Math.PI / 360), shot = IDEAS[idea]
-      let d = Math.exp(away.x + dolly.x); d *= bold < 0 ? mix(1, 1.6, -bold) : mix(1, .92, bold); if (!act && !dived) d *= now.far; d = mix(d, 4.6 + d * .86, tall); if (comes.x > 1e-3) d = mix(d, Math.max(2.4, 6.4 * Math.exp(-reach.x * .95)), comes.x)
+      let d = Math.exp(away.x + dolly.x); d *= bold < 0 ? mix(1, 1.6, -bold) : mix(1, .92, bold); { const far = act || dived ? 1 : now.far; widest = fresh0 ? far : widest + (far - widest) * dt * .8; d *= widest } /* eased: at the end of an opening, of a dive and of a part of the song the lens once sprang in one step */ d = mix(d, 4.6 + d * .86, tall); if (comes.x > 1e-3) d = mix(d, Math.max(2.4, 6.4 * Math.exp(-reach.x * .95)), comes.x)
       { const song = smooth(.12, .62, breathing), ours = !act && !dived ? 1 : 0
         tide.step(ours * (reduced ? .4 : 1) * mix(-.14, .2, song), waveAge >= 0 && waveAge < 5 ? .75 : .34, dt); d *= Math.exp(tide.x * (tide.x > 0 ? 1 - smooth(13, 22, d) : 1))
         ebb += dt * mix(.02, .3, song); sways += ((reduced ? 0 : ours) - sways) * dt * .5; roams.step(easy || age > 9 && ours ? mix(.075, .15, song) : .42, easy ? .8 : 2, dt) } // how fast it may go round: an ordinary shot takes its time, and more of it while the music rests
       const offer = act || dived ? 0 : smooth(0, .5, film.offer) // whoever won the song's great moment stands behind the lead, a little to one side
       const el = 1.05 * Math.tanh((rise.x + tipped(shot).x + hump() + .05 * sways * Math.cos(ebb * .73)) / 1.05) * (1 - offer) + offer * clamp(.1 - .7 * Math.atan2((film.place?.y ?? 0) - P.y, 1 + Math.hypot((film.place?.x ?? 0) - P.x, (film.place?.z ?? 0) - P.z)), -.8, .8), A = swing(offered(turn.x + from(shot).x + .15 * sways * Math.sin(ebb), P, offer), pull > .05 ? 1.2 : offer > 0 ? Math.max(roams.x, .6) : roams.x, dt, fresh0), sx = Math.sin(A), cz = Math.cos(A); let flat = Math.cos(el) * d
       const c = camera.position, q = follow.p, sy = Math.sin(el), cy = Math.cos(el)
-      // Something solid may come between. It is let pass: the lens keeps its distance, and steps aside below. Only where the lead stays
-      // hidden, or the lens has no room of its own to step to, does it draw in along the same line, slowly, and drift back out later.
-      let free = d, first = 0; const line = (far, soon = 0) => clear(q.x + follow.v.x * soon + sx * cy * far, q.y + follow.v.y * soon + sy * far, q.z + follow.v.z * soon + cz * cy * far)
-      for (let far = 2.5; far < d - 1.5; far += 1.2) if (line(far) < .3) { first = far; break }
-      hidden = first ? hidden + dt : Math.max(0, hidden - 3 * dt)
-      if (hidden > 2 || line(d) < -1.5) for (let far = 2.5; far < d; far += 1.2) if (line(far) < 1.5) { free = Math.max(mix(3.6, 5.8, tall), far - 1.2); break }
-      if (fresh0) room.x = space.x = free / d
-      space.step(free / d, .8, dt); room.step(space.x, 1.8, dt); { const x = Math.min(1, room.x), f = Math.min(.9, mix(3.6, 5.2, apart) / d), k = Math.min(1, .5 * (x + f + Math.sqrt((x - f) ** 2 + .003))); d *= k; flat *= k } // a soft floor: it never stops dead
-      c.set(q.x + sx * flat, q.y + Math.sin(el) * d, q.z + cz * flat)
+      c.set(q.x + sx * flat, q.y + sy * d, q.z + cz * flat); const whole = d + (pull < .05 && !dived ? lensWay.more : 0) // as far off as hand.js shows the ride
+      // Something solid may come between. A stem or a fish is let pass: the lens keeps its distance, and steps aside below. But where a wall stands between her and the wished
+      // place, or will in a moment, the lens comes round behind her in good time and follows on the way that she swam, as far off as before, until the place is open again.
+      if (++looked % 2 === 0) { const s = [0, 1.5, 3][looked / 2 % 3], v = follow.v; want.copy(q).addScaledVector(v, s) // a wall, not a thing that one sees past by going a little to either side
+        const shut = turned => lensWay.shut(want, tmp.set(want.x + Math.sin(A + turned) * cy * whole, want.y + sy * whole, want.z + Math.cos(A + turned) * cy * whole)); cuts[looked / 2 % 3] = s && lensWay.shut(q, want, .6) || !shut(0) ? 0 : shut(.45) && shut(-.45) ? 2 : 1 }
+      walled = clamp(walled + (act || taken() ? -2 : Math.max(...cuts) > 1 ? 1 : cuts[1] && (cuts[0] || cuts[2]) ? .6 : -.7) * dt, 0, 2.2)
+      { const kept = lensWay.held, follows = (walled > .5 || kept > (veer.x > .5 ? 2 : 3.5)) && pull < .05; if (veer.x < 1e-3 && !follows || fresh0) { trails.A = A; trails.el = el; trails.v = trails.u = veer.x = veer.v = 0 } // it is where the shot has it
+        else { let toA = A, toEl = el; if (follows) { if (kept > 2.5 && looked % 6 === 0) stays = !lensWay.shut(q, lensWay.at); else if (kept < 2) stays = false
+          if (stays) tmp.copy(lensWay.at) /* kept far from its place, but it sees her: then that is its place now */; else if (!lensWay.behind(q, whole, tmp) && tmp.distanceTo(q) < 1) tmp.copy(q).addScaledVector(way, -1); tmp.sub(q).normalize(); toA = Math.hypot(tmp.x, tmp.z) > .2 ? yawOf(-tmp.x, -tmp.z) : trails.A; toEl = clamp(Math.asin(clamp(tmp.y, -1, 1)), -.9, .9) }
+          toA = nearAngle(toA, trails.A); const dA = toA - trails.A, dE = toEl - trails.el, go = 1.1 / Math.max(1, Math.hypot(dA, dE) * 1.1 / Math.min(.4, 4.6 / whole)); trails.v += (dA * go - trails.v) * dt * 2; trails.u += (dE * go - trails.u) * dt * 2; trails.A += trails.v * dt; trails.el += trails.u * dt
+          veer.step(follows || Math.abs(toA - trails.A) + Math.abs(toEl - trails.el) > .2 ? 1 : 0, 1.3, dt); const k = clamp(veer.x), a = A + (nearAngle(trails.A, A) - A) * k, e = mix(el, trails.el, k); c.set(q.x + Math.sin(a) * Math.cos(e) * d, q.y + Math.sin(e) * d, q.z + Math.cos(a) * Math.cos(e) * d) } }
       // Move aside, in good time, from anything solid that would touch the lens now or soon, or stand between it and the lead.
       want.set(0, 0, 0); let weight = .4; const berth = (act ? 1.7 : 2.4) + 2.2 * clamp(meetSpeed * 9) // wider while worlds are on the move
       const avoid = (x, y, z, margin, f) => { const over = margin - clear(x, y, z); if (over <= -.6) return; const k = .5 * (over + Math.sqrt(over * over + .3)) / f * smooth(-.6, 0, over); slope(x, y, z, out)
@@ -957,7 +964,7 @@ export function create(ctx) {
       const held0 = act || guest.on && guest.met; apart += ((held0 ? 1 : 0) - apart) * dt * (held0 ? 1.5 : .12)
       { side.subVectors(c, P); const l = side.length(), least = mix(mix(3.3, 4.2, apart), 5.8, tall * apart); c.copy(P).addScaledVector(side, .5 * (l + least + Math.sqrt((l - least) ** 2 + .2)) / Math.max(l, .01)) }
       // and never through it. Real worlds are craggy, so which way is out can flip from one step to the next: the push follows softly.
-      const near = 2.2 - clear(c.x + guard.p.x * .5, c.y + guard.p.y * .5, c.z + guard.p.z * .5); want.set(0, 0, 0); if (near > -2) { slope(c.x, c.y, c.z, out); want.copy(out).multiplyScalar(.7 * (near + Math.sqrt(near * near + .5)) - .7 * (-2 + Math.sqrt(4.5))) }
+      const near = 2.2 - sees(c.x + guard.p.x * .5, c.y + guard.p.y * .5, c.z + guard.p.z * .5); want.set(0, 0, 0); if (near > -2) { slope(c.x, c.y, c.z, out); want.copy(out).multiplyScalar(.7 * (near + Math.sqrt(near * near + .5)) - .7 * (-2 + Math.sqrt(4.5))) }
       if (fresh0) guard.p.copy(want)
       guard.v.addScaledVector(tmp.subVectors(want, guard.p).clampLength(0, .55 + 1.4 * clamp(near - 1, 0, 1.2)), 12 * dt).multiplyScalar(1 - 6.9 * dt); guard.p.addScaledVector(guard.v, dt); c.add(guard.p)
 

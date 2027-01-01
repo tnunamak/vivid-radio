@@ -62,7 +62,11 @@ export function create(ctx) {
   let world = ink /* the rare world that is coming, or is on */; object.add(room.object, frame.object); room.object.visible = frame.object.visible = false
   let mood = "exact" /* the room behind it, by its name in ROOMS */, apart = 0, roomKey = 1, asked = false, home = null, grow = 0, since = 40, inside = 0, count = 0, fresh = true, tries = 0, age = 0, wasRelease = 0, released = -99, n = 0, liveliness = .4, leaps = 0, poured = false, due = null, song = null, songAt = 0, weights = {white: 1}
   const outerClear = water.clear, outerPlaces = water.places, outside = (x, y, z) => outerClear ? outerClear(x, y, z) : 60
-  const info = water.portal = {state: "away", kind: 0, dark: 0, play: 0, inside: 0, cam: 0, lead: 0, x: 0, y: 0, z: 0, radius: 0, ink: 0, get drawing() { return world } /* the rare one: temple.js, director.js and live.js ask whether it is on */, glass, woven, paper, echo, outside, picture: pass.picture, call() { asked = true },
+  const info = water.portal = {state: "away", kind: 0, dark: 0, play: 0, inside: 0, cam: 0, lead: 0, x: 0, y: 0, z: 0, radius: 0, ink: 0, air: 1 /* how much of the shade that the worlds out here throw into the air is seen: none any more as the lens goes through */, get drawing() { return world } /* the rare one: temple.js, director.js and live.js ask whether it is on */, glass, woven, paper, echo, outside, picture: pass.picture, call() { asked = true },
+    /** Metres to the nearest solid thing while the opening stands between lead and lens: on either side of it that of its own world. */
+    across(x, y, z) { const inside = gate.local(p.set(x, y, z), q).z < 0; return Math.min(hoop(x, y, z), inside ? room.clear(x, y, z) : outside(x, y, z)) },
+    /** Does the straight way from P to there lead through the opening? */
+    through(P, x, y, z) { if (info.state === "away" || grow < .05) return false; gate.local(P, d); gate.local(p.set(x, y, z), q); const k = d.z / (d.z - q.z); return d.z * q.z < 0 && Math.hypot(d.x + (q.x - d.x) * k, d.y + (q.y - d.y) * k) < gate.R * 1.3 },
     /** What the director knows this opening by, on this side of it. */
     get id() { return ID + count * 2 + info.lead },
     /** Can the frame of this kind (0 bone, 1 wood, 2 shell) come into the picture without a stop? True when all its programs are linked and drawn once. Asking has them made ready. */
@@ -112,7 +116,7 @@ export function create(ctx) {
     return gate.at.distanceTo(camera.position) < 165 && lens.intersectsSphere(ball)
   }
 
-  const hoop = (x, y, z) => { if (grow < .05 || pending) return 99; gate.local(p.set(x, y, z), q); return Math.hypot(Math.hypot(q.x, q.y) - gate.R * 1.12, q.z) - gate.R * .2 }
+  const ring = (x, y, z) => { gate.local(p.set(x, y, z), q); return Math.hypot(Math.hypot(q.x, q.y) - gate.R * 1.12, q.z) - gate.R * .2 }, hoop = (x, y, z) => grow < .05 || pending ? 99 : ring(x, y, z)
   water.clear = (x, y, z) => Math.min(hoop(x, y, z), info.lead ? room.clear(x, y, z) : outside(x, y, z))
   water.places = (x, y, z, reach, out) => {
     let many = info.lead ? room.places(x, y, z, reach, out) : outerPlaces ? outerPlaces(x, y, z, reach, out) ?? out.length : 0
@@ -237,9 +241,9 @@ export function create(ctx) {
       // A dive can cancel a pending opening. Keep its chosen growth (a far
       // arch can start full size), but let nobody see or enter it yet.
       // Nor does it open in the middle of a crossing into other water, which may begin while a gate still waits.
-      const held = pending; pending = ready && info.state === "open" && (!info.door && !ready() || held && !!water.plane?.active || choices.some(missing => missing()))
+      const held = pending, c = camera.position, over = info.state === "open" && (held || grow < .05) && ring(c.x, c.y, c.z) < 4 /* nor around the lens, which was there first */; pending = over || ready && info.state === "open" && (!info.door && !ready() || held && !!water.plane?.active || choices.some(missing => missing()))
       info.waits = pending && when(t) < Infinity // geometry-plane.js: no crossing begins meanwhile
-      if (pending) { info.gate = gate; gate.open = 0; const D = gate.at.distanceTo(P), missed = chosen() && D < 24; if (missed) info.missed = water.stage.id /* the director looks elsewhere: nobody waits at an empty place */; if (missed || D > 175 || age > 150) { info.state = "away"; home = null; grow = 0; since = 40 } return } // nobody ever saw it
+      if (pending) { info.gate = gate; gate.open = 0; const D = gate.at.distanceTo(P), missed = chosen() && D < 24; if (missed) info.missed = water.stage.id /* the director looks elsewhere: nobody waits at an empty place */; if (missed || over && D < 24 || D > 175 || age > 150) { info.state = "away"; home = null; grow = 0; since = 40 } return } // nobody ever saw it
       if (held && grow === 1 && inPicture()) grow = .01 // a far one opens, where it would else be there from one picture to the next
       const live = info.state !== "away"
       if (info.state === "open") { if (grow || gate.at.distanceTo(P) < 60) grow = Math.min(1, grow + dt / (info.door ? 3 : 7)) } // unseen until someone comes
@@ -272,12 +276,15 @@ export function create(ctx) {
         // The lens goes through too: near the opening it is led in from the rim.
         gate.local(camera.position, q); const side = info.cam ? -1 : 1, ez = q.z * side, r = Math.hypot(q.x, q.y), most = gate.R * .5
         const want = info.lead !== info.cam || Math.abs(leadWas.z) < 7 && Math.hypot(leadWas.x, leadWas.y) < gate.R ? (ez > -1 ? 1 - smooth(1.5, 13, ez) : 0) * (info.lead !== info.cam ? 1 : 1 - clamp(water.free ?? 0)) : 0 // a listener who steers has the lens, except for the moment it must follow through
-        if (r > most && want > 0) { const k = (most / r - 1) * want; d.copy(gate.X).multiplyScalar(q.x * k).addScaledVector(gate.Y, q.y * k) } else d.set(0, 0, 0)
+        if (r > most && want > 0) { // from beside the rim it goes round: first out to the side it comes from, then in
+          const x = q.x, y = q.y, z = ez; gate.local(d.copy(camera.position).add(nudge), q); const now = Math.hypot(q.x, q.y), need = (gate.R * .2 + 2.5) * smooth(gate.R * .7, gate.R, now), k = ((now > gate.R && q.z * side < need * .8 ? Math.min(r, gate.R * 1.7) : most) / r - 1) * want
+          d.copy(gate.X).multiplyScalar(x * k).addScaledVector(gate.Y, y * k).addScaledVector(gate.N, Math.max(0, need - z) * side * want) } else d.set(0, 0, 0)
         const pull = want > 0 ? 3.2 : .9; nudgeV.addScaledVector(d.sub(nudge).multiplyScalar(pull * pull).addScaledVector(nudgeV, -2 * pull), dt); nudge.addScaledVector(nudgeV, dt)
       } else { nudgeV.addScaledVector(d.copy(nudge).multiplyScalar(-.8).addScaledVector(nudgeV, -1.8), dt); nudge.addScaledVector(nudgeV, dt) }
       const mine = 1 - (water.dive?.k ?? 0); // the dive has the lens to itself
       if (nudge.lengthSq() > 1e-6 && mine > .001) { d.subVectors(P, camera.position).normalize(); camera.position.addScaledVector(nudge, mine); q.subVectors(camera.position, P); { const l = Math.max(.01, q.length()); camera.position.copy(P).addScaledVector(q, .5 * (l + 2.4 + Math.sqrt((l - 2.4) ** 2 + .04)) / l) } /* never into the lead */ q.subVectors(P, camera.position).normalize(); camera.quaternion.premultiply(turn.setFromUnitVectors(d, q)) }
       if (live) { gate.local(camera.position, q); if (fresh) { camWas.copy(q); fresh = false } if (lets() && went(camWas, q, info.cam)) info.cam ^= 1; camWas.copy(q) }
+      { const by = live && !info.door && gate.open > .004 ? smooth(.25, 1.8, Math.hypot(Math.max(0, Math.hypot(camWas.x, camWas.y) - gate.R * .8), camWas.z) / gate.R) : 1; info.air = info.cam ? 0 : info.air + clamp(by - info.air, -3 * dt, 1.5 * dt) } // slowly, also when the opening closes right behind the lens
 
       // Both are on one side but in different worlds: one of them went round the rim, not through. The lead then never went in (or never came out). Nothing in the picture changes, for the lead is drawn over both.
       if (live && info.lead !== info.cam && leadWas.z * camWas.z > 0) { if (++apart > 12) { info.lead = info.cam; inside = apart = 0 } } else apart = 0

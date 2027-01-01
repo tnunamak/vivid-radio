@@ -19,7 +19,7 @@ function row(n, {beats = true, snares = true, release = -1}) {
 function run({seconds = 30, cues = null, reduced = false, water: more = {}, look = () => {}, ...how} = {}) {
   const lead = {position: new THREE.Vector3(), velocity: new THREE.Vector3(3, 0, 0), forward: new THREE.Vector3(1, 0, 0)}, water = {uniforms: {uHeroPos: {value: lead.position}}, glsl: "", cues, ...more}, camera = new THREE.PerspectiveCamera(50, .49, .05, 220)
   const renderer = {getDrawingBufferSize: v => v.set(412, 860)}, part = create({water, THREE, camera, renderer, seed: 17, reduced, quality: {name: "phone", detail: .55}})
-  try { for (let n = 1; n < seconds * 60; n++) { lead.position.x = n / 20; camera.position.set(n / 20 + 26, 4, 9); camera.lookAt(lead.position); camera.updateMatrixWorld(); part.step({t: n / 60, dt: 1 / 60, music: row(n, how), lead, camera, life: .7}); look(water.song, n, camera); if (n % 60 === 0) part.draw({camera, lead}) } } finally { part.dispose() }
+  try { for (let n = 1; n < seconds * 60; n++) { lead.position.x = n / 20; camera.position.set(n / 20 + 26, 4, 9); camera.lookAt(lead.position); camera.updateMatrixWorld(); part.step({t: n / 60, dt: 1 / 60, music: row(n, how), lead, camera, life: .7}); look(water.song, n, camera, part, lead); if (n % 60 === 0) part.draw({camera, lead}) } } finally { part.dispose() }
 }
 const struck = a => !a.bare && a.open !== null && !a.soft, wide = a => Math.max(a.R, a.L), mean = l => l.reduce((a, b) => a + b, 0) / l.length
 
@@ -56,6 +56,15 @@ test("the widest part of the wing is seen to fall within a sixth of a second of 
   const way = new Map(); let widest = null, last = null, jump = 0
   run({seconds: 54, cues: [{t: CUE, size: .9}, {t: 300, size: 1}], release: CUE, look: (song, n) => { const t = n / 60; if (t < CUE - .2) return; widest ??= song.arches.filter(a => a.wing > .9).reduce((a, b) => b.R > a.R ? b : a); if (last !== null) jump = Math.max(jump, Math.abs(widest.lift - last)); last = widest.lift; way.set(n, last) }})
   const at = x => way.get(Math.round((CUE + x) * 60)), whole = at(.6) - at(-.1); assert.ok(at(1 / 6) - at(-.1) > whole * .3, `only ${((at(1 / 6) - at(-.1)) / whole).toFixed(2)} of its fall`); assert.ok(jump < whole * .12, `a jump of ${(jump / whole).toFixed(2)} in one picture`)
+})
+test("where the building was broken off, its flight hangs no band across the gap: the body closes up, and no feather is long", () => {
+  const temple = {on: false}; let gap = 0, longest = 0, feathers = 0, apart = 0
+  run({seconds: 50, cues: [{t: CUE, size: .9}, {t: 300, size: 1}], release: CUE, water: {temple}, look: (song, n, camera, part, lead) => { const t = n / 60, list = song.arches, span = (a, b) => Math.hypot(a.px - b.px, a.py - b.py, a.pz - b.pz)
+    temple.on = t > 24 && t < 36; if (t < 36.1 || t > CUE + 1) return // away for twelve seconds, as in another world: nothing is built
+    if (!song.flying) gap = Math.max(gap, ...list.slice(1).map((a, k) => span(a, list[k]))); if (t > CUE - .4) apart = Math.max(apart, ...list.slice(1).map((a, k) => a.wing > .9 && list[k].wing > .9 ? span(a, list[k]) : 0))
+    part.draw({camera, lead}); const {attributes: {a, b}, instanceCount} = part.object.children[2].geometry
+    for (let i = 0; i < instanceCount; i++) if (b.array[i * 4] > 2.5) { const k = list.findIndex(x => x.i === a.array[i * 4]), d = span(list[k], list[k + 1]); feathers++; longest = Math.max(longest, d) } }})
+  assert.ok(gap > 30, `it was broken off for ${gap} m`); assert.ok(feathers > 100, `${feathers} feathers`); assert.ok(longest < 26, `a feather of ${longest.toFixed(1)} m`); assert.ok(apart < 12, `a hole of ${apart.toFixed(1)} m in the body`)
 })
 test("the flight gathers where nothing stands between it and the lens", () => {
   // A ball in the middle of the view, six metres wide, thirty from the lens: the places first in the list lie behind it.
