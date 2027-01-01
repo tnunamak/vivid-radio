@@ -100,13 +100,14 @@ export function create({THREE, quality, random, seed, width, height}) {
       seeds.push(twin); return twin }
     const send = (x, y, far, size, close) => { const s = take(x, y), g = seen(x, y, far); if (s) { s.aGoal = [g.x, g.y, g.z, size]; s.close = close } return s }
     hero = send(.045, .125, 74, SEAT_SIZE, true); if (hero) { hero.aGoal = [SEAT.x, SEAT.y, SEAT.z, SEAT_SIZE]; hero.aInfo[0] = .3; hero.aInfo[3] = 1 }
-    for (const [x, y, far, size] of [[-.19, .33, 21, 1.75], [.235, .45, 25, 1.6], [.245, -.09, 27, 1.5], [-.245, -.13, 22, 1.5], [-.07, .47, 40, 1.9], [-.15, .12, 46, 1.9],
+    for (const [x, y, far, size] of [[-.19, .33, 21, 1.75], [.235, .45, 25, 1.6], [.245, -.09, 27, 1.5], [-.245, -.13, 22, 1.5], [-.07, .49, 40, 1.9], [-.16, .07, 46, 1.9],
       [-.26, -.40, 16, 1.3], [.19, .05, 42, 1.7], [-.33, .2, 24, 1.8], [.36, .25, 22, 1.8], [-.5, -.1, 24, 1.9], [.52, .05, 26, 1.9], [.05, .30, 66, 2.1]]) send(x, y, far, size, true)
     for (let i = 0; i < 130; i++) {
       const deep = i / 130, far = 55 + 190 * Math.pow(deep, 1.3), a = rnd() * 6.283, r = Math.sqrt(rnd()) * (i % 3 ? .30 : .62)
       let x = Math.cos(a) * r * .8, y = .13 + Math.sin(a) * r * 1.15
       if (Math.hypot(x - .05, y - .16) < .10) y += y > .16 ? .12 : -.14                       // air round the lamplighter
       if (Math.abs(x) < .14 && y < .0) { x += x < 0 ? -.14 : .14 }          // calm behind her
+      if (Math.hypot(x + .065, y - .25) < .085) x += x < -.065 ? -.13 : .15   // and round the great moon
       y = clamp(y, -.10 - rnd() * .1, .6)
       send(x, y, far, 1.0 + rnd() * rnd() * 1.5, false)
     }
@@ -257,7 +258,7 @@ export function create({THREE, quality, random, seed, width, height}) {
       crownGlowMat.uniforms.uAmt.value = .20 * crownAmt * (1 - sstep(.05, .5, o)); haloMat.uniforms.uAmt.value = .42 * lampAmt
 
       // the walker climbs the skin; on the release a seed lifts them into the open
-      const walkS = clamp(.60 + .14 * build - .05 * gather + Math.sin(elapsed * .07) * .028 * (1 - gather), .45, .9), rate = 1.6 + 1.8 * level
+      const walkS = clamp(.50 + .07 * Math.min(elapsed / 12, 1) + .17 * build - .05 * gather + Math.sin(elapsed * .07) * .028 * (1 - gather), .45, .9), rate = 1.6 + 1.8 * level
       skinPoint(SKINS[1], walkS, .5, tmp); tmp.y += Math.abs(Math.sin(elapsed * rate)) * .07 * (1 - gather)
       const ride = sstep(0, 1, clamp((fly - .102) / .898, 0, 1))
       skinPoint(SKINS[1], walkS, .5, tmp).sub(u.uFrom.value[SKINS[1].seg]).applyQuaternion(q0.set(...u.uTurn.value[SKINS[1].seg].toArray())).add(u.uTo.value[SKINS[1].seg])

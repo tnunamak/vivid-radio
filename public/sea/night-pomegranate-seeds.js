@@ -103,6 +103,8 @@ export function addSeeds(THREE, o) {
       vec3 wall = albedo * (.10 + .10 * uLevel);
       wall += albedo * vec3(1.15, .32, .30) * crownAtt * (transC * 1.5 + diffC * .35);
       wall += albedo * vec3(1.20, .55, .25) * lampAtt * (diffL * 1.25 + transL * .5);
+      float wave = pow(.5 + .5 * sin(vInfo.z * 11. - uT * .8 + vInfo.x * .9), 5.);                    // light runs slowly out along the rows
+      wall += vec3(.85, .16, .07) * (kernel * .5 + .07) * wave * (.16 + .5 * uLow) * (1. - .6 * uGather) * (1. - .6 * uOpen);
       // opened: the evening comes in over the torn tips and runs along the rows
       vec3 lg = uHeart - vWorld; float gd = length(lg); lg /= max(gd, .001);
       float reach = exp(-max(gd - 28., 0.) * .038) * uOpen;
