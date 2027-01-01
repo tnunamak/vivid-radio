@@ -4,7 +4,7 @@ import {HALL, NOISE} from "./night-rain-threads.js"
 import {HER} from "./night-her.js"
 const F = x => x.toFixed(2), {W, B, NEAR} = HALL
 export const ROOM_VERT = /* glsl */`uniform mat4 uBack; uniform vec3 uEye; varying vec2 v; varying vec3 vRay; void main(){ v=position.xy; vec4 q=uBack*vec4(v,1.,1.); vRay=q.xyz/q.w-uEye; gl_Position=vec4(v,.9999,1.); }`
-export const ROOM_FRAG = NOISE + HER + /* glsl */`uniform float uOwn,uOpen,uRoom,uTime,uAspect,uFall,uHorizon,uZoom,uGoldK,uBroad; uniform vec3 uEye,uWho,uLampAt; varying vec2 v; varying vec3 vRay;
+export const ROOM_FRAG = NOISE + HER + /* glsl */`uniform float uOwn,uOpen,uRoom,uTime,uAspect,uFall,uHorizon,uZoom,uGoldK,uBroad,uNave; uniform vec3 uEye,uWho,uLampAt; varying vec2 v; varying vec3 vRay;
 // where drops fall into the wet: rings that grow and go
 float rings(vec2 q,float t){ vec2 i=floor(q),f=fract(q)-.5; float h=hash(i+.37),s=t*(.55+.5*h)+h*9.,a=fract(s); vec2 o=(vec2(hash(i+floor(s)*1.7),hash(i+floor(s)*2.3+4.))-.5)*.44; float r=length(f-o); return exp(-sq((r-a*.27)/(.016+.02*a)))*sq(1.-a); }
 void main(){ vec2 p=vec2(v.x*uAspect,v.y-uHorizon)*uZoom; float air=step(0.,vRay.y),far=uEye.y>0.?min(uEye.y/max(-vRay.y,1e-5),1.):1.; vec3 P=uEye+vRay*far; float d=length(uEye-P),a=uRoom;
@@ -16,6 +16,8 @@ void main(){ vec2 p=vec2(v.x*uAspect,v.y-uHorizon)*uZoom; float air=step(0.,vRay
   else { a=uRoom*mix(ss(-1.,1.,uEye.y),1.,uRoom); float mist=exp(-d/40.),inside=1.-ss(${F(NEAR + 1)},${F(NEAR + 4)},P.z); c=vec3(.0018,.003,.009)+vec3(.018,.028,.058)*(.2+n)*exp(-sq((P.x-uWho.x)/3.6/uBroad)-sq((P.z-uWho.z-2.)/7.))*(1.-.6*uOpen); c+=vec3(.022,.036,.085)*.30*(1.-mist)*exp(-sq(P.x/26.))*(1.-.45*uOpen);
     // splashes round the pillars
     float z=mod(P.z-${F(NEAR)}+${F(B / 2)},${F(B)})-${F(B / 2)},x=abs(P.x)-${F(W)}*uBroad; c+=vec3(.10,.16,.30)*inside*uOpen*exp(-(x*x+z*z)*.35)*exp(-d/70.)*(.6+.6*n);
+    // a lamp wakes in each side aisle as its arch opens, and lies in a pool on the wet stone
+    float bay=clamp(floor((16.-P.z)/11.),0.,5.),wake=ss(2.+bay*2.4,4.4+bay*2.4,uNave),dz=mod(P.z-10.5+5.5,11.)-5.5,dx=abs(P.x)/uBroad-6.2; c+=vec3(.45,.26,.10)*wake*inside*uOpen*exp(-dx*dx/7.-dz*dz/18.)*exp(-d/65.)*(.5+.7*n);
     // light falls in from the left between the pillars and lies in long slanting fields on the stone
     float q=mod(P.z+P.x*.62-3.,${F(B)})/${F(B)},field=ss(.05,.45,q)*(1.-ss(.55,.95,q))*exp(-sq((P.x+1.)/7.5/uBroad)); c+=vec3(.024,.038,.072)*inside*field*(.5+.8*n)*uOpen*exp(-d/60.)*(.10+.90*ss(7.,20.,d));
     float g=length(uLampAt.xz-P.xz); c+=vec3(.50,.28,.10)*(.25+.75*uOpen)*exp(-sq(P.x/(1.2+.03*g)))*exp(-g/26.)*(.5+.7*n)*herShade(P,normalize(uLampAt-P)); vec3 mine=her(P,vec3(0.,1.,0.)); c+=vec3(.085,.11,.17)*(.55+.9*n)*mine;

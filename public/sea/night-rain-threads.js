@@ -50,9 +50,9 @@ void main(){ float u=position.y,d; vec3 n,t;
   vX=position.x; vD=d; vK=k; vOwn=fall.z; vKind=web; vShaft=ss(.50,.64,u)*(1.-step(1.5,more.x)); vFar=far; vN=n; vP=p; vY=u; gl_Position=projectionMatrix*viewMatrix*vec4(p+side*position.x*w,1.); }`
 
 export const RAIN_FRAG = NOISE + HER + /* glsl */`
-uniform float uSoft,uBroad,uDeep,uFall,uLit,uWave,uWaveGlow,uChoir,uTime,uMoon,uGoldK,uOwn; uniform vec3 uWho,uLampAt,uEye;
+uniform float uSoft,uBroad,uDeep,uFall,uLit,uWave,uWaveGlow,uChoir,uTime,uMoon,uGoldK,uOwn,uNave; uniform vec3 uWho,uLampAt,uEye;
 varying float vShaft,vX,vD,vK,vOwn,vKind,vPower,vFar,vY,vWide; varying vec3 vN,vP;
-void main(){ float x=vX; float one=exp(-x*x*3.5)-.03;
+void main(){ float x=vX; float shed=(1.-uOwn)*vK; float one=exp(-x*x*mix(3.5,15.,shed*(1.-ss(0.,10.,vP.y))))-.03; /* outside, a bundle narrows as it runs out below, and does not end in a cut */
   // a web carries several fine threads side by side
   float many=3.+5.*(1.-uOwn)*(1.-vK),c=(x+vOwn*7.)*many,show=(1.-.5*uSoft)*(1.-ss(.25,.75,many/vWide)) /* by its own width, not by the size of the picture, which changes at the gate */,cell=floor(c),h=fract(cell*.381966+vOwn*53.7),f=fract(c)-.5,fine=mix(.42,exp(-f*f*40.)*(.5+h),show)*(1.-ss(.75,1.,abs(x)));
   float line=mix(one,fine,vKind),own=mix(vOwn,fract(h*7.31),vKind);
@@ -71,7 +71,12 @@ void main(){ float x=vX; float one=exp(-x*x*3.5)-.03;
   col+=vec3(.0062,.0105,.028)*sheet*vPower*near*(.35+.9*drop)*(1.+.9*ss(3.,26.,vP.y)); col*=cut; col+=vec3(1.,.50,.16)*line*vPower*near*out_*(1.-in_)*(.35+.65*drop)*1.7/(1.+1.1*edge*edge)*mix(.60,1.,front)*(1.-.45*vKind);
   // the low notes: a wave of brighter drops comes down from the crown
   col+=vec3(.75,.88,1.)*line*vPower*near*mist*uWaveGlow*vK*(exp(-sq((vD-uWave)/2.2))*(.4+drop));
-  float foot=ss(0.,mix(1.1,.5,ss(5.,16.,vFar))+1.0*out_+5.*out_*vKind*sat((12.-vP.z)*.143)+14.*(1.-uOwn)*vK,vP.y)*mix(.35+.65*ss(3.,11.,vFar),1.,vK); foot=mix(foot,foot*foot*foot,(1.-uOwn)*vK); col*=foot;
+  // the vault goes on opening arch by arch into the depth, and a lamp wakes in each side aisle as its arch opens; slow curtains of rain travel the nave
+  float bay=clamp(floor((16.-vP.z)/11.),0.,5.),wake=ss(2.+bay*2.4,4.4+bay*2.4,uNave),dz=mod(vP.z-10.5+5.5,11.)-5.5,side1=abs(vP.x)/uBroad-6.2,dy=vP.y-4.2;
+  col*=mix(1.,.74+.26*wake,vK)*(1.+.14*vK*wake*sin(vP.z*.45-uTime*.30+vOwn*6.28));
+  col+=vec3(1.,.58,.22)*line*vPower*near*mist*vK*wake*exp(-side1*side1/10.-dz*dz/16.-dy*dy/10.)*.55*(.35+.65*drop);
+  float foot=ss(0.,mix(1.1,.5,ss(5.,16.,vFar))+1.0*out_+5.*out_*vKind*sat((12.-vP.z)*.143)+14.*shed*(.45+1.15*vOwn),vP.y)*mix(.35+.65*ss(3.,11.,vFar),1.,vK); foot=mix(foot,foot*foot*foot,shed); col*=foot; /* each thread runs out at its own height, into water at its foot */
+  col+=vec3(.10,.17,.32)*line*vPower*near*shed*(1.-ss(0.,2.8,vP.y))*(.30+.70*drop)*.45;
   col+=silver*mix(.55,1.,uOwn)*her(vP,normalize(uEye-vP))*line*vPower*near*mist*foot; col*=mix(mix(1.25+.75*sat((vFar-35.)*.0133),1.15,vK),1.,uOwn); /* far off the haze takes two thirds of it */ float solid=min(1.,(line*.5+out_*line*.3+.42*sheet)*vPower*near*foot*mist*cut); if(solid+col.r+col.g+col.b<.0012) discard; /* a hundred layers of nearly nothing would still darken what is behind them */ gl_FragColor=vec4(col,solid); }`
 
 /** Strips, one for each thread: `n` pieces along, and three lists of four numbers for each. They are given from far to near. */
