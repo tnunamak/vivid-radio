@@ -39,25 +39,25 @@ export const WALL_FRAG = COMMON + HER + `
 varying vec3 vP,vN; varying float vPart;
 const float H[6]=float[6](${LEDGE.map(l => f(l[0])).join(",")});
 // the wall behind the arch, in the light of the lantern that hangs on it
-vec3 lantern(vec3 p,vec3 N,vec3 b){ vec3 l=vec3(.15,-23.,-30.5)-p; float d=dot(l,l),k=max(dot(N,l)/sqrt(d),0.),o=clamp(uOut*.3-.3,0.,1.); return (b+.015)*(vec3(2.1,1.12,.46)*uLampI*(.14+.86*k)/(1.+d*.0062)+vec3(1.15,.62,.26)*o*(.15+1.1*max(.5*N.y-dot(N,p)*.014,0.))); } // once it hangs in the sea, its mouth is full of light
+vec3 lantern(vec3 p,vec3 N,vec3 b){ vec3 l=vec3(.15,-23.,-30.5)-p; float d=dot(l,l),k=max(dot(N,l)/sqrt(d),0.),o=clamp(uOut*.3-.3,0.,1.); return (b+.015)*(vec3(2.1,1.12,.46)*uLampI*(.14+.86*k)/(1.+d*.0062)+vec3(2.1,1.12,.46)*o*(.15+1.1*max(.5*N.y-dot(N,p)*.014,0.))); } // once it hangs in the sea, its mouth is full of light
 // the outside. Old bronze: dark, green where water stood in its folds, bare where it is touched; one soft long light from the left, and the lamplight that falls out of its gate
 vec4 outside(vec3 p,vec3 N){
   float part=floor(vPart),worn=fract(vPart),a=atan(p.z,p.x)/TAU; vec3 V=normalize(uEye-p); if(dot(N,V)<0.) N=-N;
   vec4 n=texture2D(uNoise,vec2(a*6.,p.y*.022)),m=texture2D(uNoise,vec2(a*23.,p.y*.085)+n.xy*.1); float run=texture2D(uNoise,vec2(a*31.,p.y*.006)).z;
-  if(part>11.5){ if(uOut>0.) discard; vec4 w=texture2D(uNoise,p.xz*.021+uT*.006); vec3 R=reflect(-V,normalize(vec3((w.x-.5)*.22,1.,(w.y-.5)*.22))),l=normalize(vec3(.15,-23.,-30.5)-p); float s=max(dot(R,l),0.),g=1.-R.y; s*=s; s*=s; s*=s; s*=s; return vec4(vec3(.004,.006,.011)+vec3(1.,.47,.15)*uLampI*(s*s*.05+s*s*s*s*s*s*.40+g*g*.045),1.); } // it mirrors the lantern
+  if(part>11.5){ if(uOut>0.) discard; vec4 w=texture2D(uNoise,p.xz*.021+uT*.006); vec3 R=reflect(-V,normalize(vec3((w.x-.5)*.22,1.,(w.y-.5)*.22))),l=normalize(vec3(.15,-23.,-30.5)-p); float s=max(dot(R,l),0.),g=1.-R.y; s*=s; s*=s; s*=s; s*=s; return vec4(vec3(.004,.006,.011)+vec3(1.,.47,.15)*uLampI*(s*s*.05+s*s*s*s*s*s*.28+g*g*.045),1.); } // it mirrors the lantern
   if(part>10.5) return vec4(vec3(3.6,2.2,.95)*uLampI,1.);
-  N=normalize(N+(m.xyz-.5)*.16*(1.-worn)); float green=smoothstep(.34,.66,n.x*.45+run*.40+m.y*.25-worn*.5+.06);
+  N=normalize(N+(m.xyz-.5)*.16*(1.-worn)); float green=clamp(n.x*1.5+run*1.3+m.y*.8-worn*1.6-1.15,0.,1.);
   vec3 b=mix(mix(vec3(.060,.034,.020),vec3(.100,.058,.032),m.z),mix(vec3(.014,.044,.040),vec3(.026,.070,.058),m.x),green*.8),bare=vec3(.40,.24,.115); b=mix(b,bare,worn*worn*.75);
   if(part>9.5) return vec4(lantern(p,N,mix(b,bare,.35)),1.);
-  if(part>7.5&&part<8.5){ vec3 l=vec3(0.,-31.,28.)-p; float d=dot(l,l); return vec4(mix(b,bare,.22)*(.6+.8*m.z)*vec3(1.9,1.0,.42)*uLampI*(.2+.8*max(dot(N,normalize(l)),0.))*(.12+1.1*worn*worn)/(1.+d*.0016)+b*her(p,N),1.); }
-  vec3 K=normalize(vec3(-.88,.34,.42)),R=reflect(-V,N),l=vec3(0.,-37.,60.)-p; float k=max(dot(N,K),0.),s=max(dot(R,K),0.),f=1.-abs(dot(N,V)),d=dot(l,l); s*=s; f*=f*f;
-  vec3 F=mix(b*1.6,bare*1.3,.25+.75*worn),col=b*(vec3(.14,.20,.26)+vec3(1.9,1.8,1.55)*k*k)+F*vec3(1.,.96,.84)*(s*s*.26+s*s*s*s*s*s*.60);
-  col+=vec3(.035,.10,.115)*f*(.35+.65*smoothstep(-.2,.8,N.x))+(b+F*.25)*vec3(1.5,.78,.33)*uLampI*max(dot(N,l/sqrt(d)),0.)/(1.+d*.0016)+(b+.05)*her(p,N);
-  col*=mix(.55,1.,smoothstep(-.9,.2,N.y)); float q=(p.y+60.-uOut*26.)/13.; col+=(b+F*.6)*vec3(1.3,.72,.30)*exp(-q*q)*step(.001,uOut)+(b+F*.3)*vec3(1.5,.75,.28)*clamp(uOut*.3-.3,0.,1.)*max(-N.y,0.)*.6; // as if it had rung: one slow shiver of light goes up it
-  float al=part>8.5?1.-smoothstep(78.,117.,p.y):1.; return vec4(col*al,al); }
+  if(part>7.5&&part<8.5){ vec3 l=vec3(0.,-31.,28.)-p; float d=dot(l,l); return vec4(mix(b,bare,.22)*(.6+.8*m.z)*vec3(1.9,1.0,.42)*uLampI*(.2+.8*max(dot(N,normalize(l)),0.))*(.12+1.1*worn*worn+clamp(uOut*.3-.3,0.,1.)*.5)/(1.+d*.0016)+b*her(p,N),1.); }
+  vec3 K=normalize(vec3(-.88,.34,.42)),R=reflect(-V,N),l=vec3(0.,-37.,60.)-p; float k=max(dot(N,K),0.),s=max(dot(R,K),0.),f=1.-max(dot(N,V),0.),d=dot(l,l); s*=s; f*=f*f;
+  vec3 F=mix(b*1.6,bare*1.3,.25+.75*worn),col=b*(vec3(.14,.20,.26)+vec3(1.9,1.8,1.55)*k*k)+F*(s*(.26*s+.6*s*s*s));
+  col+=vec3(.06,.17,.20)*f*clamp(.45+.7*N.x,.3,1.)+(b+F*.25)*vec3(1.5,.78,.33)*uLampI*max(dot(N,l/sqrt(d)),0.)/(1.+d*.0016)+(b+.05)*her(p,N);
+  col*=clamp(.95+.45*N.y,.55,1.); float q=max(0.,1.-(p.y+60.-uOut*26.)*(p.y+60.-uOut*26.)*.0025); col+=(b+F*.6)*vec3(1.3,.72,.30)*(q*q*step(.001,uOut))+(b+F*.3)*vec3(1.5,.75,.28)*clamp(uOut*.3-.3,0.,1.)*max(-N.y,0.)*.6; // as if it had rung: one slow shiver of light goes up it
+  float al=clamp(3.-p.y*.0256,0.,1.); return vec4(col*al*mix(uOut>0.?1.25:1.5,1.,uOwn),al); } // the sea takes some of it
 void main(){
   vec3 N=normalize(vN),p=vP; if(!gl_FrontFacing) N=-N;
-  float gq=max(p.y+36.,0.)/11.,aw=9.*sqrt(max(0.,1.-gq*gq)); if(vPart<6.95&&p.z>0.&&p.y<-25.&&p.y>-44.9&&abs(p.x)<aw) discard; // the arch, cut through wall and shell
+  float gq=max(p.y+36.,0.)/11.,aw=9.*sqrt(max(0.,1.-gq*gq)); if(vPart<6.95&&p.z>0.&&p.y<-25.&&p.y>-45.1&&abs(p.x)<aw) discard; // the arch, cut through wall and shell
   if(vPart>5.5){ gl_FragColor=outside(p,N); return; }
   float pat,y0=0.,y1=1.; for(int i=0;i<5;i++) if(p.y>=H[i]-.01){ y0=H[i]; y1=H[i+1]; } float v=clamp((p.y-y0)/(y1-y0),0.,1.),ang=atan(p.z,p.x),lip=step(.5,vPart)*step(vPart,1.5),under=step(1.5,vPart)*step(vPart,2.5);
   if(vPart>4.5) v=1.; float beads=0.; vec3 T=vec3(-sin(ang),0.,cos(ang));

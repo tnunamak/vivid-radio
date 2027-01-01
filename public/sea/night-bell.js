@@ -16,7 +16,7 @@ export const about = {name: "bell", says: "inside a bell as large as a cathedral
 const sat = x => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0)), mix = (a, b, k) => a + (b - a) * k, TAU = Math.PI * 2
 const ease01 = x => { x = sat(x); return x * x * x * (x * (x * 6 - 15) + 10) }
 const TOP = 62.5, LONG = 25.5, HELD = .53, STRUCK = -.63, FALL = 1.25, PATH = 3 // the clapper's hinge, its length, how far out it is held, where it strikes, how long it falls; the ledge of the lamp
-const SCALE = .45, LIFT = 20.2 // one turn round the whole of it and one scale: 49 m tall and 42 m across in the sea, rim at y=-.5, arch in the rim facing +z, its middle at y=3
+const SCALE = .45, LIFT = 20.2, FAR = 190 /* how far off it hangs at last, so that the whole of it is in the picture */ // one turn round the whole of it and one scale: 49 m tall and 42 m across in the sea, rim at y=-.5, arch in the rim facing +z, its middle at y=3
 
 // four soft noises in one small tile, each of four octaves
 function* clouds(rand) {
@@ -40,6 +40,7 @@ export function* create({THREE, random, width, height, plan}) {
   const herBy = new THREE.Vector3(0, 16, 10), her = createHer(THREE, {by: herBy}); Object.assign(u, her.u) // she stands on her line of sight, 45 bell-metres off, where her light falls on the wall and the figures
   const add = (geometry, vertexShader, fragmentShader, order, more = {}) => { const m = new THREE.Mesh(keep(geometry), keep(new THREE.ShaderMaterial({uniforms: u, vertexShader, fragmentShader, toneMapped: false, side: THREE.DoubleSide, ...more}))); m.frustumCulled = false; m.renderOrder = order; bell.add(m); return m }
 
+  let shell = null; const within = [] // what only the inside shows
   // the wall: one turned surface with its five ledges
   {
     const strips = [], line = (part, ...p) => strips.push([part, p]), at = y => [radiusAt(y), y]
@@ -101,7 +102,7 @@ export function* create({THREE, random, width, height, plan}) {
     { const base = count(), g = new THREE.SphereGeometry(.75, 10, 8), P = g.attributes.position.array, M = g.attributes.normal.array; for (let i = 0; i < P.length; i += 3) { pos.push(P[i] + LANTERN[0], P[i + 1] * 1.4 + LANTERN[1], P[i + 2] + LANTERN[2]); nor.push(M[i], M[i + 1], M[i + 2]); part.push(11.5) } for (const i of g.index.array) idx.push(base + i); g.dispose() }
     yield "outside"; yield* turned([[.1, -45.4, .5], [12, -45.4, .5], [24, -45.4, .5], [36, -45.4, .5], [47.2, -45.4, .5]], 12, 48)
     const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(yield* pos.array(), 3)); yield "outside"; g.setAttribute("normal", new THREE.BufferAttribute(yield* nor.array(), 3)); yield "outside"; g.setAttribute("aPart", new THREE.BufferAttribute(yield* part.array(), 1)); yield "outside"
-    g.setIndex(new THREE.BufferAttribute(yield* idx.array(Uint32Array), 1)); add(g, WALL_VERT, WALL_FRAG, 2)
+    g.setIndex(new THREE.BufferAttribute(yield* idx.array(Uint32Array), 1)); shell = add(g, WALL_VERT, WALL_FRAG, -1) // first, so that what it hides is never painted
   }
 
   // the processions: who goes on which ledge, drawn by lot, the great ones not side by side
@@ -120,7 +121,7 @@ export function* create({THREE, random, width, height, plan}) {
   const least = {blending: THREE.CustomBlending, blendEquation: THREE.MinEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, depthWrite: false}
   const wallOf = {}, sunk = []
   for (const name in going) { yield "figures"; const {body, flat} = figure(THREE, name), list = going[name], n = list.length / 4, gait = []; for (let i = 0; i < n; i++) gait.push(REACH[name], way(list[i * 4 + 1]), 0)
-    const more = {aAt: fixed(list, 4), aGait: fixed(gait, 3)}; wallOf[name] = more; sunk.push(add(many(body, more, n), FIG_VERT, FIG_FRAG, 1)); add(many(flat, more, n), SHADE_VERT, SHADE_FRAG, 3, least) }
+    const more = {aAt: fixed(list, 4), aGait: fixed(gait, 3)}; wallOf[name] = more; sunk.push(add(many(body, more, n), FIG_VERT, FIG_FRAG, 1)); within.push(add(many(flat, more, n), SHADE_VERT, SHADE_FRAG, 3, least)) }
 
   // the procession in the air, from the one beside us: who walks ahead, up to the crown, and who comes after. The lamp goes among them
   const ahead = ["rider", "staff", "child", "deer", "sun", "lamp", "horn", "elephant", "tree", "banner", "giraffe", "drum", "staff", "moon", "dog", "sun", "rider", "horn", "deer", "child", "tree", "elephant", "staff", "banner", "sun"], behind = ["banner", "dog", "moon", "horn", "deer", "tree", "giraffe", "drum", "sun", "elephant", "rider"]
@@ -141,7 +142,7 @@ export function* create({THREE, random, width, height, plan}) {
   const road = u.road; delete u.road; road.visible = false
 
   // the clapper: a long stem, a ball, and the short tail under it
-  yield "clapper"; add(new THREE.LatheGeometry([[.05, 1.2], [1.5, 1.0], [1.7, .2], [1.2, -.6], [.85, -1.6], [.66, -6], [.72, -12], [.90, -17.5], [1.1, -20.2], [1.45, -21], [1.4, -21.4], [1.65, -21.9], [2.5, -22.8], [3.25, -24.1], [3.5, -25.5], [3.3, -26.9], [2.6, -28.2], [1.6, -29], [.9, -29.6], [.65, -30.4], [.7, -31.1], [.45, -31.6], [.02, -31.7]].map(([x, y]) => new THREE.Vector2(x, y)), 44), CLAP_VERT, CLAP_FRAG, 0)
+  yield "clapper"; within.push(add(new THREE.LatheGeometry([[.05, 1.2], [1.5, 1.0], [1.7, .2], [1.2, -.6], [.85, -1.6], [.66, -6], [.72, -12], [.90, -17.5], [1.1, -20.2], [1.45, -21], [1.4, -21.4], [1.65, -21.9], [2.5, -22.8], [3.25, -24.1], [3.5, -25.5], [3.3, -26.9], [2.6, -28.2], [1.6, -29], [.9, -29.6], [.65, -30.4], [.7, -31.1], [.45, -31.6], [.02, -31.7]].map(([x, y]) => new THREE.Vector2(x, y)), 44), CLAP_VERT, CLAP_FRAG, 0))
 
   // dust
   const nFall = 1500, nRing = 2600, dust = new Float32Array((nFall + nRing) * 3), own = new Float32Array((nFall + nRing) * 4), nodes = [[18, 20], [26, 15.5], [33.5, 12], [41, 9], [47.5, 6]]
@@ -150,7 +151,7 @@ export function* create({THREE, random, width, height, plan}) {
   const dustG = keep(new THREE.BufferGeometry()); dustG.setAttribute("position", new THREE.BufferAttribute(dust, 3)); dustG.setAttribute("aSeed", new THREE.BufferAttribute(own, 4))
   const light = {transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor}
   const points = new THREE.Points(dustG, keep(new THREE.ShaderMaterial({uniforms: u, vertexShader: DUST_VERT, fragmentShader: DUST_FRAG, toneMapped: false, ...light}))); points.frustumCulled = false; points.renderOrder = 6; bell.add(points)
-  add(new THREE.PlaneGeometry(2, 2), GLOW_VERT, GLOW_FRAG, 7, light)
+  within.push(points, add(new THREE.PlaneGeometry(2, 2), GLOW_VERT, GLOW_FRAG, 7, light))
 
   let tilt = 36, back = 23
   const frame = (w, h) => { const k = sat((w / Math.max(1, h) - .5) / 1.1); eye.aspect = w / Math.max(1, h); eye.fov = mix(80, 66, k); tilt = mix(38, 42, k); eye.updateProjectionMatrix(); u.uPx.value = h / 892 }
@@ -158,9 +159,9 @@ export function* create({THREE, random, width, height, plan}) {
 
   // the plan of the song says when the stroke will be, so that the clapper falls in time; the music itself lets the figures go
   let due = plan ? plan.findIndex(r => r.release > .15) : -1
-  let time = 0, struck = -1, low = .3, gold = 0, stand = 0, gather = 0, warm = 0, lamp = 1, way0 = 0, walk = rand() * TAU, step = 0, az = -Math.PI / 2, plane = 0, angle = 0, fallFrom = null, next = 0, lean = 0, leanPhase = 0, bar = 0, nextRing = 1, calm = 0, entry = 0, outside = false, entered = false, gone = -1, turnedTo = 0, sounded = false
+  let time = 0, struck = -1, low = .3, gold = 0, stand = 0, gather = 0, warm = 0, lamp = 1, way0 = 0, walk = rand() * TAU, step = 0, az = -Math.PI / 2, plane = 0, angle = 0, fallFrom = null, next = 0, lean = 0, leanPhase = 0, bar = 0, nextRing = 1, calm = 0, entry = 0, outside = false, entered = false, gone = -1, sounded = false, flown = false
   walk = az - .46 // the draw above is kept, so nothing after it shifts; the arch fixes where we stand: behind it, looking in along -z, the lamp .46 round from us as before
-  const look = new THREE.Vector3(), turn = new THREE.Matrix4(), back4 = new THREE.Matrix4(), full = new THREE.Matrix4(), scaled = new THREE.Matrix4().makeScale(SCALE, SCALE, SCALE), tmp = new THREE.Vector3(), gateEye = new THREE.Vector3(0, 3.4, 15), rest = new THREE.Matrix4(), BOX = [-24.6, -2.8, -24.6, 24.6, 73, 24.6]
+  const look = new THREE.Vector3(), turn = new THREE.Matrix4(), back4 = new THREE.Matrix4(), full = new THREE.Matrix4(), scaled = new THREE.Matrix4().makeScale(SCALE, SCALE, SCALE), tmp = new THREE.Vector3(), gateEye = new THREE.Vector3(0, 3.4, 15), rest = new THREE.Matrix4(), seen = new THREE.Vector3(), to = new THREE.Vector3(), hang = new THREE.Vector3(), BOX = [-24.6, -2.8, -24.6, 24.6, 73, 24.6]
   full.makeTranslation(0, LIFT, 0).multiply(scaled); back4.copy(full).invert()
   const strike = force => { const r = rings[nextRing]; r.set(plane + Math.PI, TOP - LONG * Math.cos(STRUCK), 0, force); nextRing = nextRing === 1 ? 2 : 1 }
   // at the stroke the way is laid through the air before us: [across and up in the picture, how far off], from behind our right shoulder to the crown
@@ -191,7 +192,9 @@ export function* create({THREE, random, width, height, plan}) {
   // As a place in the sea. From outside only the bell: no sky of its own, no dust, no glow, no shadows, and its haze almost nothing. Her light is reckoned in bell-metres, as all its shaders are
   const site = {gate: [0, 3, 21.2], box: [...BOX], glow: 0, stay: false, // the arch has its own lamplight
     see(e, own, open, she) {
-      if (own < 1) { outside = true; if (struck >= 0 && sounded) { if (gone < 0) { gone = 0; turnedTo = az } } else if (own > 0) entered = true } // the sea comes back round her: now the bell may go, and not before
+      if (own < 1) { outside = true; if (struck >= 0 && sounded) { if (gone < 0) { gone = 0; seen.copy(eye.position); to.set(Math.cos(az), 0, Math.sin(az)); hang.copy(to); if (!entered) { entered = true; entry = 99 } } } else if (own > 0 && !entered) { entered = true; entry = 0 } if (gone >= 0) { seen.copy(e.position); e.getWorldDirection(to) } }
+      // from afar nobody sees what is high inside, and from inside nobody sees the shell
+      const hid = gone < 0 ? own <= 0 && open <= 0 : gone > 7; for (const x of within) x.visible = !hid; if (gone < 0) for (const x of sunk) x.visible = !hid && !flown; shell.visible = own < 1 || !outside || entry < 6.5 || gone >= 0 // the sea comes back round her: now the bell may go, and not before
       u.uOwn.value = own; u.uOpenP.value = open; scene.background = open > .99 ? bg : null; u.uEye.value.copy(e.position).applyMatrix4(back4)
       const c = u.uHerAt.value
       if (she) { tmp.set(mix(she.x, her.at.x, own), mix(she.y, her.at.y, own), mix(she.z, her.at.z, own)).applyMatrix4(back4); const r = mix(1.15, her.radius, own) / SCALE; c.set(tmp.x, tmp.y, tmp.z, r); u.uHerLight.value.w = 1 / (r * her.reach) ** 2 }
@@ -220,7 +223,7 @@ export function* create({THREE, random, width, height, plan}) {
       warm += (gold - warm) * ease(1.2); way0 += dt * 2.3 * SCALE * stand * (.88 + .24 * low); calm = site.stay ? 0 : struck > 2 ? 1 - stand : 0
       // the walker with the lamp keeps one pace; with the others round them they fall into theirs
       const pace = mix(.95, 2.1, ease01(stand)); const q = sat((struck - .6) / 1.45), go = struck < 0 ? 0 : q * q * (3 - 2 * q) * ease01(stand * 1.5); if (go > .995) walk = az - .12; else walk += dt * .95 / LEDGE[PATH][1] * (1 - go); step += dt * pace / (REACH.lamp * TALL) * 1.5708
-      const away = struck > 3.6 && stand > .99; if (away === sunk[0].visible) for (const x of sunk) x.visible = !away // all sunk into the bronze: nothing to draw
+      const away = struck > 3.6 && stand > .99; if (away !== flown) { flown = away; for (const x of sunk) x.visible = !away } // all sunk into the bronze: nothing to draw
       if (struck > 4 && !moved && stand < .985) shuffle()
       lamp += ((.92 + .10 * Math.sin(time * 5.1) * .5 + .22 * sat(m.hitKick) + .35 * gather - .25 * stand) - lamp) * ease(7)
       const front = walk + .44 * TALL / LEDGE[PATH][1], hy = LEDGE[PATH][0] + .98 * TALL, R = radiusAt(hy) - 1.9; u.uLamp.value.set(Math.cos(front) * R, hy, Math.sin(front) * R)
@@ -231,7 +234,9 @@ export function* create({THREE, random, width, height, plan}) {
       const fwd = plane + .55; turn.makeTranslation(0, TOP + 6, 0); back4.makeRotationAxis(look.set(Math.cos(fwd), 0, Math.sin(fwd)), lean); turn.multiply(back4); back4.makeTranslation(0, -TOP - 6, 0); turn.multiply(back4)
       full.makeTranslation(0, LIFT, 0).multiply(scaled).multiply(turn); rest.copy(full)
       // it lifts first, until its mouth is over her, then it draws off before her, and at last the chain takes it up. Its box goes with it
-      if (gone >= 0) { const q = ease01(gone / 5), f = ease01((gone - 2.3) / 5), h = 30 * q + 75 * ease01((gone - 7.5) / 7), x = Math.cos(turnedTo) * 82 * f, z = Math.sin(turnedTo) * 82 * f; back4.makeTranslation(x, h, z); full.premultiply(back4); for (let i = 0; i < 6; i++) site.box[i] = BOX[i] + (i % 3 === 0 ? x : i % 3 === 1 ? h : z) }
+      if (gone >= 0) { const q = ease01(gone / 5), f = ease01((gone - 2.2) / 6), h = 27 * q + 135 * ease01((gone - 9.2) / 7), k = ease(1.3) * (1 - ease01((gone - 6.2) / 2.5)), l = Math.hypot(to.x, to.z) || 1
+        hang.x += ((seen.x + to.x / l * FAR) / FAR - hang.x) * k; hang.z += ((seen.z + to.z / l * FAR) / FAR - hang.z) * k // where the lens looks, there it comes to hang, and then it stays in its place
+        const x = hang.x * FAR * f, z = hang.z * FAR * f; back4.makeTranslation(x, h, z); full.premultiply(back4); for (let i = 0; i < 6; i++) site.box[i] = BOX[i] + (i % 3 === 0 ? x : i % 3 === 1 ? h : z) }
       bell.matrixAutoUpdate = false; bell.matrix.copy(full)
       // we turn slowly after the lamp, and at rest we look for it again
       const miss = Math.atan2(Math.sin(walk - az), Math.cos(walk - az)); az += dt * (struck < 0 ? .020 : gone >= 0 ? 0 : site.stay ? .016 : mix(.006, sat(calm) * .30 * (miss - .1), calm)) // while it stays, we turn slowly with the processions until the eye goes out
@@ -240,7 +245,7 @@ export function* create({THREE, random, width, height, plan}) {
 
       const up = (tilt + .5 * Math.sin(time * .19) + 2.2 * ease01(gather) * (struck < 0 ? 1 : 0)) * Math.PI / 180, b = back - 1.2 * Math.sin(time * .07) - 1. * ease01(struck / 9)
       // as a place, the eye stays low until it is through the arch, before the wall with the lantern, and then rises to where it always stood, its look a little before it
-      if (!outside || entered) entry += dt; const inK = outside ? ease01(sat((entry - 1.7) / 4.3)) : 1, lookK = outside ? ease01(sat((entry - 1.5) / 4)) : 1, sink = gone < 0 ? 0 : ease01((gone - 1) / 5)
+      if (!outside || entered) entry += dt; else entry = 0; const inK = outside ? ease01(sat((entry - 1.7) / 4.3)) : 1, lookK = outside ? ease01(sat((entry - 1.5) / 4)) : 1, sink = gone < 0 ? 0 : ease01((gone - 1) / 5)
       const up1 = mix(up, .16, sink); tmp.set(-Math.cos(az) * b * SCALE, LIFT + .6 * Math.sin(time * .13) * SCALE, -Math.sin(az) * b * SCALE); eye.position.lerpVectors(gateEye, tmp, inK)
       look.set(Math.cos(az) * Math.cos(up1), Math.sin(up1), Math.sin(az) * Math.cos(up1)).lerp(tmp.set(0, .06, -1), 1 - lookK).add(eye.position)
       eye.up.set(0, 1, 0); eye.lookAt(look); eye.rotateZ(lean * .35 * inK * (1 - sink)); eye.updateMatrixWorld()
