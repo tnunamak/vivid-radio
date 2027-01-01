@@ -30,6 +30,14 @@ const ORDERS = {
   canopy: {lift: -.10, land: 1.02, reach: 23, high: .75, roll: 0, bulge: -.12, paint: 3, spires: "out", gap: 2.4},     // airy: broad wings one behind another
 }
 
+// The flight's own great moment: the last one that no fall takes, with time before it for the building to stand again and after it to fly off.
+// falls = seconds of the falls to come, open = before this there is no building, plane = when the sea is crossed. None free: undefined.
+export const AWAY = {before: 24, far: 34, after: 28}
+export function ownMoment(cues, {falls, open, plane = null}) {
+  const free = before => cues.filter(c => c.t >= open && falls.every(d => c.t <= d - before || c.t >= d + AWAY.after) && (plane === null || plane <= c.t - 13 || plane >= c.t + 24)).pop()
+  return free(AWAY.far) ?? free(AWAY.before)
+}
+
 export function create(ctx) {
   const {water, quality, seed, reduced} = ctx, phone = quality.name === "phone", data = new Float32Array(N * ROWS * 4), score = new THREE.DataTexture(data, N, ROWS, THREE.RGBAFormat, THREE.FloatType)
   // A whole arch changes on each step. Write its six texels straight into the score.
@@ -39,7 +47,15 @@ export function create(ctx) {
   let laid = 0, travel = 0, since = 0, last = null, before = null, phrase = {n: 0, id: 0, scale: 1, beats: 0, tint: 0}, order = null, fixed = false, roll = 0, silent = 0, beats = [], gaps = [], flight = null, lastFlight = -99, began = 0, releasing = false, opened = 0, give = 13, soft = .1, hold = 0, shown = -1, leaps = 0, planned = water.cues, sinceKick = 9, sinceSnare = 9, snareWas = 0, tense = false
   const calmly = reduced ? 2.4 : 1, hits = [], eye = new THREE.Vector3(), turned = new THREE.Quaternion()
   const ear = {level: .4, low: .3, air: .2, pres: .2, kick: .3, hush: 0, intimacy: .4, harmonic: .5, airy: .5, spark: .3}, slow = {...ear}
-  let takeoff
+  let takeoff, flown = false, landed = -99, fallAt = null
+  // What dive.js means to do: its next fall, and a second one on the greatest other moment a minute away. Unknown yet, the largest moment is taken to be a fall.
+  const largest = cues => cues.reduce((a, c) => c.size > a.size ? c : a), falls = cues => { const big = water.dive?.next ?? null; if (big === null) return [largest(cues).t]
+    const other = cues.filter(c => c.size > .8 && abs(c.t - big) > 60).sort((a, b) => b.size - a.size)[0]; return other ? [big, other.t] : [big] }
+  // again = its moment was lost to a room, a temple or a building too small: it takes the next
+  function book(cues, t, again = false) {
+    const open = max(again ? t + LEAD + 1 : began + 40, landed + AWAY.after), plane = water.plane?.at ?? null, rest = max(t + (again ? 15 : 45), landed + AWAY.after)
+    return ownMoment(cues, {falls: falls(cues), open, plane}) ?? {get t() { let x = max(largest(cues).t + 22, rest); if (water.dive?.next != null) for (const d of falls(cues).sort((a, b) => a - b)) if (x > d - AWAY.before && x < d + AWAY.after) x = d + AWAY.after; return x }}
+  }
   const pub = water.song = {get next() { return takeoff?.t }, x: 0, y: 0, z: 0, radius: 30, ready: 0, flying: 0, from: {x: 0, y: 0, z: 0}, seen: false, arches, pose}
 
   const reachOf = (o, x) => { const k = o.land - o.lift; return {h: x * (cos(o.lift) - cos(o.land)) / k, w: x * (sin(o.land) - sin(o.lift)) / k} }
@@ -133,7 +149,7 @@ export function create(ctx) {
   function step(frame) {
     const {t, dt, music: m, lead} = frame, p = lead.position
     for (const k in ear) { ear[k] += (m[k] - ear[k]) * min(1, dt * 3); slow[k] += (m[k] - slow[k]) * min(1, dt / 5) }
-    if ((water.leap?.count ?? 0) !== leaps) { leaps = water.leap.count; arches.length = 0; last = before = flight = null; began = t; phrase = {n: 0, id: phrase.id + 1, scale: 1, beats: 0, tint: 0}; pub.seen = false; pub.x = pub.y = pub.z = 0 } // the dive took us elsewhere: the song builds on from there
+    if ((water.leap?.count ?? 0) !== leaps) { leaps = water.leap.count; landed = t; arches.length = 0; last = before = flight = null; began = t; phrase = {n: 0, id: phrase.id + 1, scale: 1, beats: 0, tint: 0}; pub.seen = false; pub.x = pub.y = pub.z = 0 } // the dive took us elsewhere: the song builds on from there
     travel += lead.velocity.length() * dt; since += dt
     if (m.beat) { if (beats.length && t - beats[0].t < 1.6) { gaps.push(t - beats[0].t); if (gaps.length > 24) gaps.shift() } beats.unshift({t, k: clamp(.45 + m.kick * .6)}); if (beats.length > 14) beats.pop(); phrase.beats++ }
     silent = m.level < .03 ? silent + dt : 0; if (silent > 1.5 && laid) { fixed = false; order = null; gaps = []; began = t; phrase = {n: 0, id: phrase.id + 1, scale: 1, beats: 0, tint: 0} }
@@ -156,12 +172,14 @@ export function create(ctx) {
 
     // the greatest release: known if the plan of the song is known, else the first big one after the building has a body
     const cues = water.cues, bodied = laid > 24 && arches.length > 20
-    if (cues !== planned) { if (planned) { fixed = false; order = null; began = t; pub.seen = false; phrase = {n: 0, id: phrase.id + 1, scale: 1, beats: 0, tint: 0} } planned = cues; takeoff = undefined } // another song: its own order, its own flight
-    if (cues?.length && pub.next === undefined) { let main = cues[0]; for (const c of cues) if (c.size > main.size) main = c; const mine = cues.filter(c => c !== main && c.t > t + 40).pop(); takeoff = mine ?? {get t() { return max(main.t + 22, t + 45) }} } // the largest belongs to the dive
-    if (!flight && builds && bodied && last && t - lastFlight > 60 && (cues?.length ? t >= pub.next - LEAD && t < pub.next + 6 : up && t - began > 34)) {
+    if (cues !== planned) { if (planned) { fixed = false; order = null; began = t; pub.seen = false; phrase = {n: 0, id: phrase.id + 1, scale: 1, beats: 0, tint: 0} } planned = cues; takeoff = undefined; flown = false } // another song: its own order, its own flight
+    if (cues?.length && !flown && !flight) { const fall = water.dive?.next ?? null
+      if (pub.next === undefined) takeoff = book(cues, t); else if (fall !== fallAt && cues.includes(takeoff) && ownMoment([takeoff], {falls: falls(cues), open: landed + AWAY.after}) === undefined || fall !== fallAt && !cues.includes(takeoff)) takeoff = book(cues, t) // a fall was put off, or has been
+      else if (t > pub.next - LEAD * .55) takeoff = book(cues, t, true); fallAt = fall }
+    if (!flight && builds && bodied && last && !water.portal?.lead && t - lastFlight > 60 && (cues?.length ? !flown && t >= pub.next - LEAD : up && t - began > 34)) {
       const cue = cues?.find(c => c === takeoff && c.t > t + 1) ?? null; if (takeoff) takeoff = {t: takeoff.t} // the song can move a future release, never a flight under way
       arches.pop(); for (const a of arches) if (a.open === null) throwOpen(a, t, a.e * .7, true); const head = arches[arches.length - 1], tail = arches[0], long = head.arc - tail.arc
-      flight = {t, high: max(t + LEAD * .6, pub.next ?? 0), ready: 0, cue, whole: true, strokes: [], to: head.id, side: 1, c: last.c, s: last.s, spot: null, asked: -9, age: 0, x: head.x, y: head.y, z: head.z, arc: head.arc, long, body: clamp(long * .5, 44, 62), k: rnd(phrase.id, 13)}; lastFlight = t; flight.ready = flight.high - .5
+      flight = {t, high: max(t + LEAD * .6, pub.next ?? 0), ready: 0, cue, whole: true, strokes: [], to: head.id, side: 1, c: last.c, s: last.s, spot: null, asked: -9, age: 0, x: head.x, y: head.y, z: head.z, arc: head.arc, long, body: clamp(long * .5, 44, 62), k: rnd(phrase.id, 13)}; lastFlight = t; flown = true; flight.ready = flight.high - .5
       place(flight, frame.camera, 0); last = before = null; phrase = {n: 0, id: phrase.id + 1, scale: 1, beats: 0, tint: 0} }
     // The first stroke belongs to the release itself. Without one it waits, wings high, for a kick; so does every later stroke.
     if (flight) { const f = flight, first = !f.strokes.length; if (first && f.cue) { f.high = f.cue.t; if (abs(f.high - t) > 8) { f.cue = null; f.high = t } } // a pause moves the release; a seek takes it away
