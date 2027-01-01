@@ -16,7 +16,7 @@ const COUNT = 24, GROUP = 3, R0 = 14.5, R1 = 5, UP = 6.5, STEPS = 25, TREAD = L 
 function path(u, o) { const a = u * TAU * 2, f = u * TAU * 3 - .41 * sin(a), r = R0 + R1 * cos(a), df = 3 - .82 * cos(a), dr = -2 * R1 * sin(a), c = cos(f), s = sin(f)
   o[0] = r * c; o[1] = UP * sin(a); o[2] = r * s; const x = dr * c - r * s * df, z = dr * s + r * c * df, l = hypot(x, z); o[3] = x / l; o[4] = z / l; o[5] = 2 * UP * cos(a) / l; return o }
 export function createStairs({THREE, water, quality, random, make, patient, camera: lensNow, expect, arrival}) {
-  const phone = quality.detail < 1, object = new THREE.Group(), own = {uEye: {value: new THREE.Vector3()}, uTrue: {value: new THREE.Vector2()}, uAsk: {value: new THREE.Matrix4()}, uWake: {value: .5}, uPulse: {value: 0}, uClimb: {value: 0}, uGrain: {value: grain(THREE, random, make)}, uBroke: {value: Array.from({length: COUNT / GROUP}, (_, i) => (i % 2 ? 1 : -1) * (.05 + .10 * random()))}}
+  const phone = quality.detail < 1, object = new THREE.Group(), own = {uEye: {value: new THREE.Vector3()}, uTrue: {value: new THREE.Vector2()}, uAsk: {value: new THREE.Matrix4()}, uWake: {value: .5}, uPulse: {value: 0}, uClimb: {value: 0}, uBeam: {value: new THREE.Vector4(0, 1, 0, 1)}, uGrain: {value: grain(THREE, random, make)}, uBroke: {value: Array.from({length: COUNT / GROUP}, (_, i) => (i % 2 ? 1 : -1) * (.05 + .10 * random()))}}
   const uniforms = {...water.uniforms, ...own}
   const BEND = /* glsl */`uniform vec3 uEye; uniform vec2 uTrue; uniform float uBroke[${COUNT / GROUP}]; uniform mat4 uAsk; uniform float uWake,uPulse,uClimb;
 float hash1(float a){return fract(sin(a*91.7+3.1)*4375.85);}
@@ -27,14 +27,16 @@ vec3 bend(vec3 l,float turn,out vec3 T,out float slope){ float u=(turn+.5+l.x/${
   float K=1.-uTrue.x*(mix(k,u,.6)-.5)+uTrue.y*uBroke[int(turn/${GROUP}.)]; return uEye+(w-uEye)*K; }
 vec3 aim(vec3 n,vec3 T,float slope){ return normalize(mat3(uAsk)*(T*(n.x-slope*n.y)+vec3(0.,n.y,0.)+vec3(-T.z,0.,T.x)*n.z)); }
 `
-  const LIT = /* glsl */`uniform sampler2D uGrain; uniform float uWake,uPulse,uClimb;
+  const LIT = /* glsl */`uniform sampler2D uGrain; uniform vec4 uBeam; uniform float uWake,uPulse,uClimb;
 vec4 skin(vec3 x,vec3 w){return texture2D(uGrain,x.yz)*w.x+texture2D(uGrain,x.zx)*w.y+texture2D(uGrain,x.xy)*w.z;}
 vec4 skin(vec3 x,vec3 w,float k,inout vec3 rise){ vec4 a=texture2D(uGrain,x.yz),b=texture2D(uGrain,x.zx),c=texture2D(uGrain,x.xy); // and the slope of the height, which lies beside it
   rise+=k*${(SLOPE * 2).toFixed(1)}*(vec3(0.,a.gb-.5)*w.x+vec3(b.b-.5,0.,b.g-.5)*w.y+vec3(c.gb-.5,0.)*w.z); return a*w.x+b*w.y+c*w.z; }
 vec3 carry(vec3 c,vec3 q){float d=min(distance(q,cameraPosition),75.); return c*exp((uAbsorb-uAbsorb.z*.6)*d*.86);}
-// Vast things need one lit edge and one deep shadow: the whole form shades itself, not only each surface.
-vec3 vast(vec3 L,vec3 alb,vec3 N,vec3 V,vec3 q){ float side=dot(N,uSun),over=smoothstep(-.85,.55,dot(q,uSun)+.25*side),lit=smoothstep(-.35,.75,side); vec3 dark=mix(vec3(.20,.13,.36),vec3(.42,.40,.62),uPale);
-  L*=mix(mix(dark,vec3(1.),.5),vec3(1.),over*mix(.35,1.,lit)); return L+(alb*.5+.25)*uSunColor*pow(clamp(1.-abs(dot(N,V)),0.,1.),2.5)*smoothstep(.05,.7,side)*over*.55; }
+// One light: the lamp that hangs in the picture (uBeam: the way to it, and how much it rules). Steps and hull that face it are lit, the nearer end more than
+// the far one, and the rest sinks into violet dark. The whole form shades itself, not only each surface.
+// Near, the dark may be deep. From 25 m on it lifts, so that the whole stair stays a shape that one sees from afar and can swim to.
+float beamOn(vec3 N,vec3 q){ return smoothstep(-.15,.75,dot(N,uBeam.xyz))*smoothstep(-.90,.45,dot(q,uBeam.xyz)); }
+vec3 vast(vec3 L,vec3 N,vec3 q,vec3 p){ vec3 dark=mix(mix(vec3(.10,.07,.18),vec3(.40,.32,.60),smoothstep(25.,70.,distance(p,cameraPosition))),vec3(.42,.40,.62),uPale); return L*mix(vec3(1.),mix(dark,mix(vec3(2.5,2.1,1.65),vec3(1.5,1.3,1.1),uPale),beamOn(N,q)),uBeam.w); }
 // the climbing lights are evenly spaced along the path, so the nearest are found without looking
 vec3 lampLight(vec3 l,vec3 n,float turn){ vec3 s=vec3(0.); float gap=${(L * COUNT / LAMPS).toFixed(4)},at=(turn+.5)*${L.toFixed(3)}+l.x,c=floor((at-uClimb)/gap+.5)*gap+uClimb; for(int i=-1;i<2;i++){ vec3 d=vec3(c+float(i)*gap-at,.75-l.y,-l.z); float r=dot(d,d); s+=vec3(2.7,1.15,.32)*max(dot(n,d)/sqrt(r+.02)*.7+.3,0.)/(.35+r*.6)*max(1.-r/60.,0.); } return s*(.3+.8*uWake+.5*uPulse); }
 `
@@ -56,13 +58,13 @@ void main(){
   float u=(t+.5+l.x/${L.toFixed(2)})/${COUNT}.; vec3 hue=.5+.5*cos(6.2831853*(u*2.+vec3(.02,.36,.70))); alb*=mix(vec3(1.),vec3(.62)+hue*.56,mix(.40,.35,down)); alb*=mix(.45,1.,ao);
   vec3 L=seaLight(alb,N,V,p,.25,mix(.3,1.,ao)); L=mix(L,alb*dot(L/max(alb,.05),vec3(.4,.4,.2)),.5);
   float rim=pow(clamp(1.-abs(dot(N,V)),0.,1.),3.); L+=mix(vec3(.9,.25,.5),vec3(.3,.5,1.),A.a)*rim*.16*ao*dot(L,vec3(.4)); // a breath of mother of pearl
-  vec3 q=(p-uAsk[3].xyz)/25.; L=vast(L,alb,N,V,q);
-  L+=(alb+.03)*lampLight(l,M,t)*.7;
+  L=vast(L,N,(p-uAsk[3].xyz)/25.,p);
+  L+=(alb+.03)*lampLight(l,M,t)*.32;
   // tiny windows in the hull, some asleep
-  float side=1.-step1-cap,px=fwidth(l.x)+fwidth(l.y); vec2 g=vec2(l.x/${(L / 32).toFixed(5)}+.35*sin(l.y*2.1+t),l.y/.47+.35*sin(l.x*1.7+t*2.)),id=floor(g); g=fract(g)-.5; float on=hash2(id+t*7.),big=mix(.45,1.15,hash2(id+t*3.+9.)); g=(g-.22*vec2(hash2(id+4.)-.5,hash2(id+8.)-.5))*vec2(.36,.47)/big; float body=smoothstep(.012+px*.6,-.008,length(vec2(abs(g.x)+.11,g.y))-.165)*step(l.y,-.28)*side*smoothstep(.6,.9,w.z),pane=body*step(.52,on); L*=1.-.65*body;
+  float side=1.-step1-cap,px=fwidth(l.x)+fwidth(l.y); vec2 g=vec2(l.x/${(L / 32).toFixed(5)}+.35*sin(l.y*2.1+t),l.y/.47+.35*sin(l.x*1.7+t*2.)),id=floor(g); g=fract(g)-.5; float on=hash2(id+t*7.),big=mix(.45,1.15,hash2(id+t*3.+9.)); g=(g-.22*vec2(hash2(id+4.)-.5,hash2(id+8.)-.5))*vec2(.36,.47)/big; float body=smoothstep(.012+px*.6,-.008,length(vec2(abs(g.x)+.11,g.y))-.165)*step(l.y,-.28)*side*smoothstep(.6,.9,w.z),pane=body*step(.76,on); L*=1.-.65*body;
   vec3 lamp=mix(vec3(3.2,1.25,.32),vec3(2.6,.55,.75),step(.92,on)); L=mix(L,lamp*(.12+1.0*uWake*(.5+.5*on)+.35*uPulse),pane*.9);
   // the hollow under the stair holds light
-  L+=alb*vec3(1.9,.55,.42)*smoothstep(.75,.15,ao)*side*(.10+.45*uWake+.35*uPulse)*smoothstep(-5.,-1.,l.y);
+  L+=alb*vec3(1.9,.55,.42)*smoothstep(.75,.15,ao)*side*(.04+.16*uWake+.20*uPulse)*smoothstep(-5.,-1.,l.y);
   if(cap>.5){ // broken open: a honeycomb with a night in it
     vec3 r=-normalize(e); r.x=sign(r.x)*max(abs(r.x),.16); float far=1.; vec3 got=vec3(0.); float hit=0.; for(int i=0;i<10;i++){ float d=float(i)*.17; vec2 q=(l.zy+r.zy/abs(r.x)*d)*2.1; vec4 c=comb(q); float wall=.055+.02*sin(q.x+q.y)+.012*float(i); if(c.x<wall){ hit=1.; far=d/1.7; got=mix(vec3(1.,.72,.50),vec3(.70,.12,.55),far); break; } }
     vec2 q=(l.zy+r.zy/abs(r.x)*1.9)*2.1; vec4 c=comb(q); float star=hash2(c.yz+t); vec3 deep=mix(vec3(.10,.03,.35),vec3(3.4,1.1,.30),smoothstep(.55,1.,star))*(.35+.9*uWake+.6*uPulse)*smoothstep(0.,.35,c.x);
@@ -182,7 +184,7 @@ void main(){ float g=turn,t=floor(g/${HEADS}.),k=mod(g,${HEADS}.),slope; vec3 T;
   p=bend(a,t,T,slope); n=aim(m,T,slope); q0=vec4(s,i,hash1(g+.9)); gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }`,
     fragmentShader: water.glsl + LIT + /* glsl */`uniform mat4 uAsk; varying vec3 p,n; varying vec4 q0; void main(){ vec4 q=vec4(clamp(q0.x,0.,1.),q0.yzw); vec3 V=normalize(cameraPosition-p),N=normalize(n); if(dot(N,V)<0.)N=-N; float heart=step(${PETALS - .5},q.z)*step(q.z,${PETALS + .5}),stalk=step(${PETALS + .5},q.z);
   vec3 A=q.w<.45?vec3(1.,.16,.30):q.w<.8?vec3(1.,.46,.14):vec3(.62,.20,.95),B=q.w<.45?vec3(1.,.62,.36):q.w<.8?vec3(1.,.82,.50):vec3(1.,.42,.66); float vein=.5+.5*cos(q.y*(14.-6.*q.x)); vec3 alb=mix(A,B,smoothstep(.15,1.,q.x)*.8+.2*q.y*q.y)*(.82+.18*vein); alb=mix(alb,vec3(.55,.26,.42),stalk);
-  vec3 L=seaLight(alb,N,V,p,.8*(1.-stalk),1.); L=mix(L,alb*dot(L/max(alb,.05),vec3(.4,.4,.2)),.5); L*=mix(.45,1.,smoothstep(-.85,.4,dot((p-uAsk[3].xyz)/25.,uSun))); L+=alb*A*(1.-stalk)*(1.-heart)*pow(1.-q.x,1.5)*(.25+1.3*uWake+.9*uPulse); float dots=smoothstep(.25,.8,sin(q.x*60.)*sin(q.y*44.)); L=mix(L,mix(vec3(1.2,.30,.08),vec3(4.,2.1,.6),dots)*(.18+.9*uWake+.6*uPulse),heart);
+  vec3 L=seaLight(alb,N,V,p,.8*(1.-stalk),1.); L=mix(L,alb*dot(L/max(alb,.05),vec3(.4,.4,.2)),.5); L=vast(L,N,(p-uAsk[3].xyz)/25.,p); L+=.6*alb*A*(1.-stalk)*(1.-heart)*pow(1.-q.x,1.5)*(.25+1.3*uWake+.9*uPulse); float dots=smoothstep(.25,.8,sin(q.x*60.)*sin(q.y*44.)); L=mix(L,mix(vec3(1.2,.30,.08),vec3(4.,2.1,.6),dots)*(.18+.9*uWake+.6*uPulse),heart);
   gl_FragColor=vec4(seaFog(carry(L,p),mix(cameraPosition,p,.3)),1.); }`})
   const flowers = new THREE.Mesh(flower, petal), farFlowers = new THREE.Mesh(farFlower, petal); flowers.frustumCulled = farFlowers.frustumCulled = false; flowers.userData.shadow = farFlowers.userData.shadow = false; outline(flowers)
   // The climbers: soft lights that take steps on each beat, for ever upward, never arriving.

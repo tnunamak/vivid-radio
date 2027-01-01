@@ -49,6 +49,14 @@ export function createTurning() {
     const by = partOf(at) - was; at %= 1; return by }
 }
 
+// Turns the direction b (x, y, z) toward the direction to, by `most` radians at most. The lamp may find a new place anywhere, also straight behind: its light then sweeps over and never jumps.
+export function swing(b, to, most) {
+  const along = Math.min(1, Math.max(-1, b.x * to.x + b.y * to.y + b.z * to.z)), left = Math.acos(along); if (left <= most) { b.x = to.x; b.y = to.y; b.z = to.z; return }
+  let x = to.x - b.x * along, y = to.y - b.y * along, z = to.z - b.z * along, l = Math.hypot(x, y, z)
+  if (l < 1e-4) { const flat = Math.abs(b.y) < .9; x = flat ? b.z : 0; y = flat ? 0 : b.z; z = flat ? -b.x : -b.y; l = Math.hypot(x, y, z) } // straight behind: any side will do
+  const c = Math.cos(most), s = Math.sin(most) / l; x = b.x * c + x * s; y = b.y * c + y * s; z = b.z * c + z * s; l = Math.hypot(x, y, z); b.x = x / l; b.y = y / l; b.z = z / l
+}
+
 export function create(ctx) {
   const {THREE, water, seed} = ctx, object = new THREE.Group(), V = THREE.Vector3, up = new V(), to = new V(), side = new V(), goal = new THREE.Quaternion(), basis = new THREE.Matrix4(), WORLD = new V(0, 1, 0)
   const thing = (kind, part) => (object.add(part.object), part.object.visible = false, {kind, part, at: new V(), turn: new THREE.Quaternion(), id: 0, seed: 0, far: 1e9, here: false})
@@ -68,6 +76,9 @@ export function create(ctx) {
     const id = 2e11 + ((c.i + 500) * 1e6 + (c.j + 500) * 1e3 + c.k + 500) * 2 + (t.kind === "stairs" ? 1 : 0); if (id === t.id || t.id && sees(t, t.at) || sees(t, c)) return; t.id = id; t.seed = hash(c.i, c.j, c.k, seed + 1); t.at.set(c.x, c.y, c.z)
     if (t.kind === "stairs") t.turn.copy(lean(t, eye)); else t.turn.setFromEuler(new THREE.Euler(.35 + t.seed * .5, t.seed * 6.283, .12)); t.part.place(t.at.x, t.at.y, t.at.z, t.turn) }
   const plane = createPlane(ctx), climb = ctx.reduced ? null : createClimb(), turning = ctx.reduced ? null : createTurning(); object.add(plane.object)
+  // The one light of the stair is the lamp of the picture (light-place.js). uBeam: the way from the stair to it, and how much it rules; a white world is lit from all sides.
+  const beam = (t, own, dt) => { const S = water.sun; if (S) to.set(S.x, S.y, S.z).sub(t.at); else to.copy(water.uniforms.uSun.value); if (!(to.lengthSq() > .01)) return
+    swing(own.uBeam.value, to.normalize(), t.lit === t.id ? dt * .5 : Math.PI); t.lit = t.id; own.uBeam.value.w = 1 - .7 * finite(water.medium?.pale) }
   let n = 0, spin = 0, openingRoom; const lens = new THREE.Frustum(), sight = new THREE.Matrix4(), ball = new THREE.Sphere()
   const survey = eye => { for (const t of things) seat(t, eye) }
   survey(ctx.camera.position)
@@ -95,7 +106,7 @@ export function create(ctx) {
       const out = Math.min(1, Math.max(0, (Math.min(rooms.far, rooms.at.distanceTo(frame.lead.position)) - 27) / 6))
       rooms.part.turnBy(turning ? turning(frame, drift, out * out * (3 - 2 * out)) : dt * drift); rooms.part.own.uWake.value = life; rooms.part.own.uPulse.value = pulse
       if (stairs.far > 72 && stairs.far < SEEN) { stairs.turn.rotateTowards(lean(stairs, eye), dt * .05); stairs.part.place(stairs.at.x, stairs.at.y, stairs.at.z, stairs.turn) }
-      stairs.part.step({camera: eye, dt, beat: music.beat, life, pulse}); if (climb) stairs.part.own.uClimb.value = climb(frame)
+      stairs.part.step({camera: eye, dt, beat: music.beat, life, pulse}); if (climb) stairs.part.own.uClimb.value = climb(frame); beam(stairs, stairs.part.own, dt)
     },
     // Just before the picture, when the camera stands still: draw only what the lens can see, and finely only what is near.
     draw({camera}) {
