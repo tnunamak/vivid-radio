@@ -26,6 +26,7 @@ export function skinVisibility(THREE) {
   return {
     /** The two forms of `source` as the lens sees it on `group`. part: head or hand. split: false while one drawing does it all. */
     use(source, part, camera, group, own, split) {
+      if (!source.index || !source.userData.parts) return {whole: source, soft: source} // not carved yet: an empty shape, which draws nothing
       let v = views.get(source); if (!v) views.set(source, v = {whole: under(THREE, source), soft: under(THREE, source), eye: new THREE.Vector3(1e9, 0, 0), planes: Array.from({length: 4}, () => new THREE.Vector3()), up: new THREE.Vector4(), split: null})
       follow(v.whole); follow(v.soft)
       view.setFromProjectionMatrix(m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(group.matrixWorld)); eye.copy(camera.position).applyMatrix4(back.copy(group.matrixWorld).invert())

@@ -28,7 +28,7 @@ float ${s[0]}n3(vec3 p){vec3 i=floor(p),f=p-i; f=f*f*(3.-2.*f); return mix(mix(m
 // How wide a thing looks depends on how it cuts the form: measured along the form, all are equally wide.
 float ${s}along(vec3 lean,vec3 n){float k=dot(lean,n); return sqrt(max(1.-k*k,.16));}
 `
-export function createRare(ctx, gate, {p, glsl, call, rows, salt, notes, extra, choose, drums = false}) {
+export function createRare(ctx, gate, {p, glsl, call, rows, salt, notes, extra, choose, drums = false, swell = [1, .09, .06]}) {
   const {THREE, water, post, camera, renderer} = ctx, V = THREE.Vector3, calm = ctx.reduced ? .3 : 1
   const u = {uEyeM: {value: new THREE.Matrix3()}, uEyeAt: {value: new V()}, [`u${p}Px`]: {value: new THREE.Vector2()}, [`u${p}Tick`]: {value: new THREE.Vector2()}, [`u${p}From`]: {value: new THREE.Vector4()}, [`u${p}Page`]: {value: new THREE.Vector4()},
     [`u${p}World`]: {value: 0}, [`u${p}Gate`]: {value: 0}, [`u${p}All`]: {value: 1}, [`u${p}Beat`]: {value: 0}, [`u${p}Loud`]: {value: .5}, uBall: {value: new THREE.Vector4()}, uHole: {value: new THREE.Vector4()}, uFallAt: {value: new V()}, uFallM: {value: new THREE.Matrix3()}, uFall: {value: new THREE.Vector2(1, 1)}, uShown: {value: null}, ...extra(THREE)}
@@ -40,13 +40,14 @@ export function createRare(ctx, gate, {p, glsl, call, rows, salt, notes, extra, 
   let clock = 0, kickAt = -9, kick = 0, snareAt = -9, snare = 0, snareWas = 0, answered = 0, loud = .5, wasRelease = 0, waited = 0, bigAt = -9
   const tick = () => { const T = u[`u${p}Tick`].value; T.x = (T.x + 1) % 1024 }
   const soon = () => { const t = water.uniforms?.uTime?.value; return !!water.cues?.some(c => c.t > t && c.t - t < RUN) } // a big moment of the song is less than a cut's run away
+  // swell: how much of a full stroke a kick is worth here, and how many seconds kick and snare take to let go.
   // How the drums play a world. Held ready until a real kick, at most one every .43 s; no drums, no stroke, and none with reduced motion.
   const play = music => {
     const gentle = .3 + .7 * smooth(.2, .8, held(music.level)), hit = held(music.hitSnare)
     if (!ctx.reduced && music.beat && held(music.hitKick) > .12 && clock - kickAt >= .43) { kickAt = clock; kick = .58 * gentle * (.35 + .65 * held(music.hitKick)); tick() } // other pieces each time, chosen while none of them is lit
     if (!ctx.reduced && hit > .35 && hit > snareWas + .1 && (clock - snareAt >= .25 || clock - snareAt > .04 && hit > answered + .2)) { snareAt = clock; snare = answered = 0 } snareWas = hit // a faint tick does not hide the real snare after it
     if (clock - snareAt < .04) { answered = Math.max(answered, hit); snare = .45 * gentle * (.4 + .6 * answered) } // it takes two or three sixtieths to its height
-    return [stroke(clock - kickAt, kick, .05, .09), stroke(clock - snareAt, snare, .03, .06)]
+    return [stroke(clock - kickAt, kick * swell[0], .05, swell[1]), stroke(clock - snareAt, snare, .03, swell[2])]
   }
   const ctrl = {
     uniforms: u, material: made, paper: rows[0], pane: rows[0], world: 0, age: 0, run: 0, pages: 0,
