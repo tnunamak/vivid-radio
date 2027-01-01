@@ -14,7 +14,7 @@ export function create({THREE, random, width, height}) {
   const quad = new THREE.PlaneGeometry(2, 2)
   add(quad, R.AIR_VERT, R.AIR_FRAG, 0, false); add(quad, R.FLOOR_VERT, R.FLOOR_FRAG(HALL.W, HALL.B, HALL.NEAR), 1, false); add(quad, R.LAMP_VERT, R.LAMP_FRAG, 2)
   const list = plot(random)
-  add(threads(THREE, list.filter(t => t.fall[3] > 0)), RAIN_VERT, RAIN_FRAG, 3); const bell = add(quad, R.BELL_VERT, R.BELL_FRAG, 4); add(threads(THREE, list.filter(t => t.fall[3] < 0)), RAIN_VERT, RAIN_FRAG, 5); add(quad, R.WHO_VERT, R.WHO_FRAG, 6)
+  add(threads(THREE, list.filter(t => t.fall[3] > 0)), RAIN_VERT, RAIN_FRAG, 3); const bell = add(quad, R.BELL_VERT, R.BELL_FRAG, 4); add(threads(THREE, list.filter(t => t.fall[3] < 0), 38), RAIN_VERT, RAIN_FRAG, 5); add(quad, R.WHO_VERT, R.WHO_FRAG, 6)
 
   const p = V3(); let since = -1, home = 0, was = 0, walk = 0, low = 0, level = 0, wave = 99, wasKick = 0, rise = 0, fov = 46, lag = 7
   const lens = () => { eye.fov = fov; eye.updateProjectionMatrix(); eye.projectionMatrix.elements[9] = -rise; eye.projectionMatrixInverse.copy(eye.projectionMatrix).invert() } // the lens is shifted; also in resize, which comes between two steps
@@ -26,14 +26,14 @@ export function create({THREE, random, width, height}) {
       low += ((m.low ?? 0) - low) * Math.min(1, dt * 2.5); level += ((m.level ?? 0) - level) * Math.min(1, dt * .9)
       const kick = m.hitKick > .5 && wasKick <= .5; wasKick = m.hitKick; wave += dt * 7; if (wave > 34 && since > 2 && (kick || wave > 40)) wave = -3
       const stop = since < 0 ? 1 - .8 * gather : ease(.8, 1, home), pace = .34 * stop; walk += dt * pace * Math.exp(-walk / 9); const z = 6.5 - walk
-      u.uTime.value = age; u.uOpen.value = since < 0 ? 0 : ease(-.1, 2.8, since) * stay; u.uFall.value += dt * mix(.62 + .5 * level, .42 + .3 * level, k) * (1 - .55 * gather)
+      u.uTime.value = age; u.uOpen.value = since < 0 ? 0 : ease(-.1, 2.8, since) * stay; u.uFall.value += dt * mix(.34 + .25 * level, .26 + .18 * level, k) * (1 - .55 * gather)
       u.uBell.value = mix(1.15 + .12 * low + .25 * gather, 9, k); u.uBellTall.value = mix(2.05 + .15 * low + .3 * gather, 34, k); u.uFocus.value = 1 - .7 * k; u.uSway.value = .5 + level
-      u.uMoon.value = mix(1.1 + .35 * low, 1.25, k); u.uGoldK.value = mix(.5 + .3 * gather, 1.3, k); u.uLampSize.value = mix(7, 16, k); u.uWave.value = wave; u.uWaveGlow.value = k * .8 * ease(-3, 1, wave) * (1 - ease(28, 34, wave))
+      u.uMoon.value = mix(.42 + .14 * low, .36, k); u.uGoldK.value = mix(.30 + .2 * gather, .5, k); u.uLampSize.value = mix(7, 16, k); u.uWave.value = wave; u.uWaveGlow.value = k * .16 * ease(-3, 1, wave) * (1 - ease(28, 34, wave))
       bell.visible = u.uOpen.value < .13
       u.uArms.value = ease(0, 1.1, since) * stay; u.uStride.value += dt * 5.2 * stop; u.uWalk.value = stop; u.uTall.value = 1
       u.uWho.value.set(.25 * Math.sin(walk * .5) * (1 - k), 0, z)
       const late = since > 0 ? ease(2, 15, since) * stay : 0
-      fov = mix(46, 76, k); rise = mix(.16, .42, k); p.set(mix(.25 * Math.sin(age * .1), .5 * Math.sin(age * .07), k), mix(.95, 1.7, k) + .3 * late, z + mix(13 - .8 * gather, 22.5, k) - 2 * late)
+      fov = mix(46, 76, k); rise = mix(.16, .42, k); p.set(mix(.25 * Math.sin(age * .1), .5 * Math.sin(age * .07), k), mix(.95, 1.7, k) + .3 * late, z + mix(14.5 - gather, 21, k) - 2 * late)
       eye.position.copy(p); eye.aspect = aspect; eye.rotation.set(mix(0, .24, k), 0, .012 * Math.sin(age * .07)); lens(); eye.updateMatrixWorld()
       const f = 1 / Math.tan(fov * Math.PI / 360); u.uEye.value.copy(p); u.uPixel.value = 2 / f / height; u.uAspect.value = aspect; u.uHorizon.value = rise - Math.tan(eye.rotation.x) * f; u.uZoom.value = 2.36 / f
     },
