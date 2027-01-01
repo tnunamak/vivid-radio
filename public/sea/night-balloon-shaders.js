@@ -29,7 +29,8 @@ float noise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
 float clear(float w){ return 1. - smoothstep(.15, .45, w); } // a fine pattern is only there where the picture can hold it
 vec4 patchAt(vec2 g, vec2 c, vec2 h, vec3 cloth){ vec2 d = g - c; d.y *= 24.; d += .035 * sin(d.yx * vec2(9., 7.) + c.x); d = abs(d) - h; float m = length(max(d, 0.)) + min(max(d.x, d.y), 0.) - .05, w = fwidth(m) + .01, hem = (1.-smoothstep(.0,.05, abs(m + .05))) * step(.45, fract((g.x + g.y * 24.) * 9.)); return vec4(cloth * (1. - .5 * hem), 1. - smoothstep(-w, w, m)); }
 void main(){
-  vec2 q = vQ; vec3 p = silkAt(q), pu = silkAt(q + vec2(.0012, 0.)) - p, pv = silkAt(q + vec2(0., q.y > .99 ? -.002 : .002)) - p; if (q.y > .99) pv = -pv;
+  vec2 q = vQ; vec3 p, pu, pv; for (int i = 0; i < 3; i++) { vec3 s = silkAt(i == 0 ? q : i == 1 ? q + vec2(.0012, 0.) : q + vec2(0., q.y > .99 ? -.002 : .002)); if (i == 0) p = s; else if (i == 1) pu = s - p; else pv = s - p; } // in a loop: a phone builds all that a shader calls once for every place where it is called
+  if (q.y > .99) pv = -pv;
   vec3 V = cameraPosition - vP; float dist = length(V); V /= dist; vec3 N = cross(pu, pv); N /= max(length(N), 1e-5); if (dot(N, V) < 0.) N = -N; vec3 T = pv / max(length(pv), 1e-5);
   float f = clamp(fillAt(q), 0., 1.), slack = 1. - f, lobe = lobeAt(q, slack), gf = q.x * 24., g = floor(gf), x = fract(gf), side = min(x, 1. - x), wx = fwidth(gf) + 1e-4;
   vec3 C = uGore[int(mod(g, 24.))];
