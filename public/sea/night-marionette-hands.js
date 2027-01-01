@@ -63,11 +63,13 @@ float melt(float a,float b,float k){ float h=max(k-abs(a-b),0.)/k; return min(a,
 float swell;
 float field(vec3 p){ float palm=cap(p,uPalm[4],uPalm[5]),d; for(int i=0;i<4;i++) palm=melt(palm,cap(p,uPalm[i],uJoint[5+i*5]),.20);
   d=palm-swell*.030; for(int f=0;f<5;f++){ float g=9.; for(int s=0;s<4;s++) g=min(g,cap(p,uJoint[f*5+s],uJoint[f*5+s+1])); d=melt(d,g-swell*.018,f==0?.16:.10); } return d; }
-void main(){ swell=texture2D(uPuff,q*.145+vec2(uSide*.31,uTime*.006)).g*2.-1.; float z=.72,near=9.,d=9.; vec3 p,at=vec3(q,0.); for(int i=0;i<26;i++){ p=vec3(q,z); d=field(p); if(d<near){ near=d; at=p; } if(d<.012||z<-1.25)break; z-=max(d,.018); }
-  if(near<.34){ p=at; d=near; if(d<.03) for(int i=1;i<6;i++) near=min(near,field(vec3(q,z-.055*float(i)))); vec2 e=vec2(.050,0.); vec3 n; for(int i=0;i<3;i++){ vec3 o=i==0?e.xyy:i==1?e.yxy:e.yyx; n[i]=field(p+o)-field(p-o); } n/=max(length(n),1e-5);
-    vec3 L=normalize(vec3(-uSide*.25,-.80,.50)); float s=1.; for(int i=1;i<4;i++){ float r=.15*float(i); s=min(s,sat(.62+(field(p+n*.06+L*r)-max(d,0.))/r*.95)); }
-    gl_FragColor=vec4(n.xy,-near,s); }
-  else gl_FragColor=vec4(0.,0.,-near,1.); }`
+// The field is asked for in one place only, for a phone stands still while it builds every copy of it: 26 steps to the surface, 5 on into the cloud, 6 round the place for its direction, 3 towards the moon.
+void main(){ swell=texture2D(uPuff,q*.145+vec2(uSide*.31,uTime*.006)).g*2.-1.; float z=.72,near=9.,d=9.,deep=9.,s=1.; vec3 at=vec3(q,0.),n=vec3(0.),L=normalize(vec3(-uSide*.25,-.80,.50)); bool there=false;
+  for(int i=0;i<40;i++){ if(i<26&&there||i>25&&i<31&&near>=.03)continue; if(i>25&&near>=.34)break; if(i==37)n/=max(length(n),1e-5);
+    int k=i-31; float r=.15*float(i-36),side=(k&1)==0?.05:-.05; vec3 axis=vec3(k<2,k>1&&k<4,k>3),p=i<26?vec3(q,z):i<31?vec3(q,z-.055*float(i-25)):i<37?at+axis*side:at+n*.06+L*r;
+    d=field(p);
+    if(i<26){ if(d<near){ near=d; at=p; deep=d; } there=d<.012||z<-1.25; if(!there)z-=max(d,.018); } else if(i<31)deep=min(deep,d); else if(i<37)n+=axis*side*d; else s=min(s,sat(.62+(d-max(near,0.))/r*.95)); }
+  gl_FragColor=near<.34?vec4(n.xy,-deep,s):vec4(0.,0.,-near,1.); }`
 
 // Bank, arms and hands as one cloud. s: hand widths from the middle of the picture, y from the moon's middle. uBase: where the wrists are, uTop: where the bank's lower edge lies. Gold and rose where the moon below shines on it, deep blue in its own shade.
 export const LAY_VERT = `uniform vec4 uCloth; uniform vec3 uMiddle; uniform float uSize; varying vec2 s; void main(){ s=uCloth.xy+position.xy*uCloth.zw; vec4 w=viewMatrix*vec4(uMiddle,1.); w.xy+=s*uSize; gl_Position=projectionMatrix*w; }`
