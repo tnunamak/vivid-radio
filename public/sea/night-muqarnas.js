@@ -1,293 +1,108 @@
-// A dome of a thousand cells: muqarnas tiers over a dark polished floor, one
-// small lamp below, and on the release every cell opens like an eyelid to
-// morning light while the tiers turn against each other into new stars.
-import {CELL_VERT, CELL_FRAG, GLASS_FRAG, SKY_FRAG, FLOOR_FRAG, BAND_VERT,
-  BAND_FRAG, PLAIN_FRAG, GLOW_FRAG, BEAM_VERT, BEAM_FRAG, BIRD_VERT,
-  BIRD_FRAG} from "./night-muqarnas-shaders.js"
-
-export const about = {name: "muqarnas",
-  says: "a dome of honeycomb cells opens its thousand eyelids to the morning"}
-
-const sat = x => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0))
-const smooth = x => { x = sat(x); return x * x * (3 - 2 * x) }
-const WORLD_VERT = `
-varying vec3 vWorld; varying vec3 vNormal; varying vec2 vUv;
-void main(){
-  vWorld = position; vNormal = normal; vUv = uv;
-  gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.);
-}`
-
-// Merge baked geometries that share position / normal / uv, with an optional
-// per-vertex turn rate so ring bands can turn with their tier.
-function merge(THREE, parts) {
-  let verts = 0, indices = 0
-  for (const part of parts) {
-    verts += part.geometry.attributes.position.count
-    indices += part.geometry.index.count
-  }
-  const pos = new Float32Array(verts * 3), nor = new Float32Array(verts * 3)
-  const uv = new Float32Array(verts * 2), rate = new Float32Array(verts)
-  const idx = new Uint32Array(indices)
-  let vOff = 0, iOff = 0
-  for (const part of parts) {
-    const g = part.geometry, count = g.attributes.position.count
-    pos.set(g.attributes.position.array, vOff * 3)
-    nor.set(g.attributes.normal.array, vOff * 3)
-    if (g.attributes.uv) uv.set(g.attributes.uv.array, vOff * 2)
-    rate.fill(part.rate || 0, vOff, vOff + count)
-    const gi = g.index.array
-    for (let i = 0; i < gi.length; i++) idx[iOff + i] = gi[i] + vOff
-    vOff += count; iOff += gi.length
-    g.dispose()
-  }
-  const out = new THREE.BufferGeometry()
-  out.setAttribute("position", new THREE.BufferAttribute(pos, 3))
-  out.setAttribute("normal", new THREE.BufferAttribute(nor, 3))
-  out.setAttribute("uv", new THREE.BufferAttribute(uv, 2))
-  out.setAttribute("aTurnRate", new THREE.BufferAttribute(rate, 1))
-  out.setIndex(new THREE.BufferAttribute(idx, 1))
-  return out
+// A dome of muqarnas seen from within: fourteen tiers of hollow cells, each standing on the joints of the one below, closed by a star.
+// On the release the tiers turn until every ridge stands in one line, the star shines out, and everything above the gallery opens like
+// a flower. Behind it hangs the same dome, five times as large, and we rise into it: at rest we float under its star as we did before.
+import {TIERS, CELL_VERT, CELL_FRAG, RING_VERT, RING_FRAG, SKY_VERT, SKY_FRAG, STAR_VERT, STAR_FRAG, MAN_VERT, MAN_FRAG, DOVE_VERT, DOVE_FRAG, DUST_VERT, DUST_FRAG} from "./night-muqarnas-shaders.js"
+export const about = {name: "muqarnas", says: "a honeycomb dome turns like a lock and opens like a flower into a greater dome"}
+const sat = x => x > 0 ? x < 1 ? x : 1 : 0, ease = x => { x = sat(x); return x * x * (3 - 2 * x) }, heavy = x => { x = sat(x); return x * x * x * (x * (x * 6 - 15) + 10) }
+// The section of the dome: where each tier stands (out from the axis, up), and how many cells it has
+const FOOT = [[10, 1], [9.78, 2.46], [9.42, 3.84], [8.94, 5.12], [8.36, 6.28], [7.7, 7.32], [7.0, 8.27], [6.28, 9.12], [5.56, 9.9], [4.86, 10.62], [4.2, 11.3], [3.3, 12.1], [2.45, 12.75], [1.65, 13.25], [.95, 13.6], [0, 13.75]]
+const COUNT = [32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 16, 16, 16, 8, 8], CREAM = new Set([8, 13]), GALLERY = 10
+const OPEN = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1.25, .62, .70, .80, 1.15] // how far each tier folds back on the one below
+const SCALE = 5, UP = 62 // the second dome
+// Height of the eye after the release, in the first dome's measure
+const PATH_T = [0, 2.2, 4, 5.6, 7.2, 8.7, 10.5, 12.4, 14.2, 16.5, 20], PATH_Y = [0, .15, 1.6, 4.8, 9, 13.2, 20.5, 31, 42.5, 51, 54]
+function path(t) {
+  if (t <= 0) return 0; const last = PATH_T.length - 1; if (t >= PATH_T[last]) return PATH_Y[last]
+  let i = 0; while (t > PATH_T[i + 1]) i++
+  const slope = j => j <= 0 || j >= last ? 0 : (PATH_Y[j + 1] - PATH_Y[j - 1]) / (PATH_T[j + 1] - PATH_T[j - 1]), w = PATH_T[i + 1] - PATH_T[i], x = (t - PATH_T[i]) / w, x2 = x * x, x3 = x2 * x
+  return PATH_Y[i] * (2 * x3 - 3 * x2 + 1) + slope(i) * w * (x3 - 2 * x2 + x) + PATH_Y[i + 1] * (3 * x2 - 2 * x3) + slope(i + 1) * w * (x3 - x2)
 }
-
-export function create({THREE, quality, random, seed, width, height}) {
-  const scene = new THREE.Scene()
-  const eye = new THREE.PerspectiveCamera(60, width / Math.max(1, height), .1, 1600)
-  const detail = Math.max(.4, Math.min(1, quality?.detail ?? .7))
-  const lampPos = new THREE.Vector3(8.6, 1.7, 1.5)
-  const u = {
-    uTime: {value: 0}, uOpen: {value: 0}, uTurn: {value: 0},
-    uCrown: {value: 0}, uClimb: {value: 0}, uLamp: {value: .8},
-    uKick: {value: 0}, uGather: {value: 0}, uMode: {value: 0},
-    uLampPos: {value: lampPos}, uColour: {value: new THREE.Color(.05, .04, .06)}
+export function create({THREE, renderer, random, seed, width, height}) {
+  const scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(84, width / height, .08, 900), owned = [], own = x => (owned.push(x), x), V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z)
+  const uEye = {value: V()}, uT = {value: 0}
+  // one cell sheet, bent in the shader
+  function cells(nu, nv) {
+    const at = [], ix = []; for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) at.push(i / nu * 2 - 1, Math.sin(j / nv * Math.PI / 2))
+    for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const a = j * (nu + 1) + i; ix.push(a, a + 1, a + nu + 1, a + 1, a + nu + 2, a + nu + 1) }
+    const g = own(new THREE.InstancedBufferGeometry()), A = [], B = [], C = []; g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(at.length / 2 * 3), 3)); g.setAttribute("cell", new THREE.BufferAttribute(new Float32Array(at), 2)); g.setIndex(ix)
+    for (let k = TIERS - 1; k >= 0; k--) for (let i = 0; i < COUNT[k]; i++) {
+      const n = COUNT[k], step = Math.PI * 2 / n, crown = k === TIERS - 1, [r, h] = FOOT[k], [r1, h1] = FOOT[k + 1], wide = i % 2 === 0, even = n === 8, half = even ? step / 2 : step / 2 * (wide ? 1.14 : .86)
+      // every other tier is shifted by half a cell, so each cell stands on the joint of two
+      A.push((i + (k % 2 ? .5 : 0)) * step, half, k, crown ? 3 : wide ? k % 3 === 1 ? 2 : 0 : 1); B.push(r + (crown ? .1 : .16), h - .05, r1 - r - (crown ? .1 : .16), h1 - h + .05)
+      const size = Math.min(r * half * 2, Math.hypot(r1 - r, h1 - h)); C.push(k === GALLERY ? 1 : k === GALLERY - 1 ? .62 : k === GALLERY + 1 ? .34 : k === GALLERY - 2 ? .22 : 0, size * (crown ? .22 : .56), size * .22, CREAM.has(k) ? 1 : 0)
+    }
+    for (const [name, list] of [["iA", A], ["iB", B], ["iC", C]]) g.setAttribute(name, new THREE.InstancedBufferAttribute(new Float32Array(list), 4)); g.instanceCount = A.length / 4; return g
   }
-  const resources = []
-  const add = (geometry, vertexShader, fragmentShader, opts = {}) => {
-    const material = new THREE.ShaderMaterial(
-      {uniforms: u, vertexShader, fragmentShader, toneMapped: false, ...opts})
-    const mesh = new THREE.Mesh(geometry, material)
-    mesh.frustumCulled = false
-    scene.add(mesh)
-    resources.push(geometry, material)
-    return mesh
+  const fine = cells(12, 9), plain = cells(8, 6), ringShape = [[4.42, 11.02], [4.20, 11.16], [4.04, 11.26], [4.01, 11.31], [4.01, 11.42], [4.05, 11.43]].map(p => new THREE.Vector2(...p))
+  const ring = own(new THREE.LatheGeometry(ringShape, 96)), drum = own(new THREE.CylinderGeometry(10.3, 10.3, 16, 64, 1, true)); drum.translate(0, -6.3, 0)
+  const manShape = own(new THREE.PlaneGeometry(3, 3)); manShape.translate(0, .5, 0)
+  const shared = {uT, uEye}, material = (vertexShader, fragmentShader, uniforms, more) => own(new THREE.ShaderMaterial({vertexShader, fragmentShader, uniforms, toneMapped: false, side: THREE.DoubleSide, extensions: {derivatives: true}, ...more}))
+  const add = (g, m, order) => { const x = new THREE.Mesh(g, m); x.frustumCulled = false; x.matrixAutoUpdate = false; x.renderOrder = order; scene.add(x); return x }, light = {transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor}
+  function dome(y, scale, geometry, order) {
+    const u = {...shared, uPlace: {value: new THREE.Vector4(0, y, 0, scale)}, uDim: {value: 1}, uMist: {value: .1}, uCrown: {value: .2}, uWarm: {value: 1}, uKey: {value: 1}, uWave: {value: -5}, uGold: {value: 0}, uLamp: {value: new THREE.Vector4(0, 4, 1, 0)},
+      uTurn: {value: new Float32Array(TIERS)}, uFold: {value: Array.from({length: TIERS}, () => new THREE.Vector4(1, 0, 0, 0))}, uMan: {value: new THREE.Matrix4()}, uStep: {value: 0}, uLook: {value: 0}, uShow: {value: 1}, uFace: {value: -1}}
+    const body = add(geometry, material(CELL_VERT, CELL_FRAG, u), order), stone = material(RING_VERT, RING_FRAG, u), rim = add(ring, stone, order), wall = add(drum, stone, order + .5), man = add(manShape, material(MAN_VERT, MAN_FRAG, u, {...light}), 20)
+    return {u, y, scale, body, parts: [body, rim, wall, man], show(on) { for (const p of this.parts) p.visible = on }}
   }
+  const near = dome(0, 1, fine, 1), far = dome(UP, SCALE, plain, 2)
+  const sky = {...shared, uSky: {value: 0}}; add(own(new THREE.SphereGeometry(1, 48, 32)), material(SKY_VERT, SKY_FRAG, sky, {depthWrite: false}), 5)
+  const star = {uAt: {value: V(0, 13.3, 0)}, uSize: {value: 9}, uFlash: {value: 0}, uGlow: {value: 0}, uSpin: {value: Math.PI / 8}}; add(own(new THREE.PlaneGeometry(2, 2)), material(STAR_VERT, STAR_FRAG, star, {...light, depthTest: false}), 22)
+  // doves
+  const wings = [[-1, -.1], [-.42, .22], [-.08, .1], [-.08, -.2], [1, -.1], [.42, .22], [.08, .1], [.08, -.2], [0, .42], [0, -.5]], faces = [0, 1, 3, 1, 2, 3, 4, 5, 7, 5, 6, 7, 2, 8, 6, 2, 6, 7, 2, 7, 3, 3, 7, 9]
+  const birds = 7, wing = [], bird = [], flock = []; for (let b = 0; b < birds; b++) { const own4 = [b * .33 + random() * .2 + 2.4, 2.1 + random() * .8, 8.1 + random() * 1.6, .17 + random() * .03], big = .8 + random() * .4; for (const [x, y] of wings) { wing.push(x, y, big); bird.push(...own4) } for (const f of faces) flock.push(f + b * wings.length) }
+  const doves = own(new THREE.BufferGeometry()); doves.setAttribute("position", new THREE.BufferAttribute(new Float32Array(wing), 3)); doves.setAttribute("wing", new THREE.BufferAttribute(new Float32Array(wing), 3)); doves.setAttribute("bird", new THREE.BufferAttribute(new Float32Array(bird), 4)); doves.setIndex(flock); add(doves, material(DOVE_VERT, DOVE_FRAG, near.u), 3)
+  const motes = own(new THREE.BufferGeometry()), mote = new Float32Array(4 * 180); for (let i = 0; i < 180; i++) { mote[i * 4] = random() - .5; mote[i * 4 + 1] = random(); mote[i * 4 + 2] = random() - .6; mote[i * 4 + 3] = random() * 10 } motes.setAttribute("position", new THREE.BufferAttribute(new Float32Array(540), 3)); motes.setAttribute("mote", new THREE.BufferAttribute(mote, 4))
+  const dustU = {...shared, uPix: {value: height / 360}, uSpan: {value: 9}, uDust: {value: 1}}, dust = new THREE.Points(motes, material(DUST_VERT, DUST_FRAG, dustU, {...light})); dust.frustumCulled = false; dust.renderOrder = 21; scene.add(dust)
 
-  // Sky seen through the crown, and the dark polished floor.
-  add(new THREE.SphereGeometry(700, 32, 20), WORLD_VERT, SKY_FRAG,
-    {side: THREE.BackSide, depthWrite: false})
-  const floor = new THREE.CircleGeometry(72, 72)
-  floor.rotateX(-Math.PI / 2)
-  add(floor, WORLD_VERT, FLOOR_FRAG)
-
-  // Twelve tiers of cells, sixteen- and twelve-fold, leaning over each other.
-  const counts = [96, 96, 80, 64, 64, 48, 48, 32, 32, 24, 16, 16]
-  const tiers = []
-  for (let i = 0; i < 12; i++) {
-    const t = i / 11
-    tiers.push({
-      radius: 8 + 44 * Math.pow(1 - t, 1.22),
-      y: 19 + 59 * Math.pow(t, .92),
-      count: counts[i],
-      cellH: 5.4 - 1.9 * t,
-      tilt: .22 + .95 * t,
-      rate: (i % 2 ? -1 : 1) * (.45 + .05 * i),
-      delay: (1 - t) * .6
-    })
-  }
-  const total = counts.reduce((a, b) => a + b, 0)
-  const aCell = new Float32Array(total * 4)
-  const aInfo = new Float32Array(total * 4)
-  const aMisc = new Float32Array(total * 4)
-  let c = 0
-  for (let i = 0; i < 12; i++) {
-    const tier = tiers[i]
-    for (let j = 0; j < tier.count; j++, c++) {
-      const angle = j / tier.count * Math.PI * 2 + (i % 2) * Math.PI / tier.count
-      const cellW = 2 * Math.PI * tier.radius / tier.count * .94
-      aCell.set([angle, i, tier.radius, tier.y], c * 4)
-      aInfo.set([cellW, tier.cellH, 1.7 - .7 * (i / 11), tier.rate], c * 4)
-      aMisc.set([tier.tilt, (j + i) % 4, tier.delay,
-        i >= 10 ? (i - 9) / 2 : 0], c * 4)
+  // ---- motion
+  const home = -1.9, look = V(), up = V(0, 1, 0), mx = V(), my = V(), mz = V(), mp = V(), hub = V()
+  let since = -1, walk = Math.PI + .5, step = 0, level = 0, kick = 0, calm = 1, full = 0, held = 0, turnPush = 0
+  // Each tier folds about its own foot, carried by the tiers below it
+  function fold(list, amount) {
+    let c = 1, s = 0, tr = 0, th = 0
+    for (let k = 0; k < TIERS; k++) {
+      const late = (TIERS - 1 - k) * .13, a = OPEN[k] * heavy((amount * 1.55 - late) / .9)
+      if (a > 0) { const pr = FOOT[k][0] + .16, ph = FOOT[k][1] - .05, ca = Math.cos(a), sa = Math.sin(a), r0 = pr - (ca * pr + sa * ph), h0 = ph - (-sa * pr + ca * ph), nr = c * r0 + s * h0 + tr, nh = -s * r0 + c * h0 + th, nc = c * ca - s * sa, ns = s * ca + c * sa; c = nc; s = ns; tr = nr; th = nh }
+      list[k].set(c, s, tr, th)
     }
   }
-  // One cell: a true curved hollow, narrowing to an arch at the top.
-  const segX = Math.max(4, Math.round(8 * detail))
-  const segY = Math.max(4, Math.round(7 * detail))
-  const cellPos = [], cellUv = [], cellIdx = []
-  for (let iy = 0; iy <= segY; iy++) {
-    const v = iy / segY
-    const narrow = 1 - .38 * smooth((v - .55) / .45)
-    for (let ix = 0; ix <= segX; ix++) {
-      const uu = ix / segX, x = (uu - .5) * narrow
-      const hollow = (1 - Math.pow(uu * 2 - 1, 2)) *
-        Math.pow(Math.sin(v * Math.PI), .75)
-      cellPos.push(x, v, hollow)
-      cellUv.push(uu, v)
+  // The lock: odd tiers go one way by half a cell, then the even ones the other way by two, each a little after its neighbour
+  function turn(list, t, sign, settle) {
+    for (let k = 0; k < TIERS; k++) { const cell = Math.PI * 2 / COUNT[k], odd = k % 2, own = .5
+      list[k] = (settle ? -sign * (odd ? -own * cell : cell * (COUNT[k] === 8 ? 1 : 2)) : 0) + sign * (odd ? -own * cell * heavy((t - .05 - k * .05) / 1.5) : 0) + sign * cell * (odd ? 0 : COUNT[k] === 8 ? 1 : 2) * heavy((t - .25 - k * .05) / 1.75) + sign * cell * 2 * heavy((t - 3.2 - k * .11) / 3.2) * (odd ? -1 : 0) }
+  }
+  function person(d, azimuth, show) {
+    const u = d.u, r = 3.99, s = d.scale; u.uLamp.value.x = azimuth; mp.set(Math.sin(azimuth) * r, 11.42, Math.cos(azimuth) * r).multiplyScalar(s); mp.y += d.y; mz.copy(uEye.value).sub(mp).normalize(); hub.set(-Math.sin(azimuth) * .9, 1, -Math.cos(azimuth) * .9); my.copy(hub).addScaledVector(mz, -hub.dot(mz)).normalize(); mx.crossVectors(my, mz)
+    u.uMan.value.makeBasis(mx, my, mz).scale(hub.set(.46 * s, .46 * s, .46 * s)).setPosition(mp); u.uStep.value = step; u.uShow.value = show
+  }
+  function advance({t, dt, music: m}) {
+    uT.value = t; const go = (now, want, rate) => now + (want - now) * (1 - Math.exp(-dt * rate))
+    if (since < 0 && (m.release > 0 || m.after > .5)) since = 0; else if (since >= 0) since += dt
+    level = go(level, m.level || 0, 1.5); kick = go(kick, m.hitKick || 0, 14); calm = go(calm, m.hush || 0, 1); full = go(full, m.after || 0, 1.1); held = go(held, m.gather || 0, 2.4)
+    const s = Math.max(0, since), rise = path(s), passed = ease((s - 8.2) / 1.2)
+    // we float
+    const big = 1 + (SCALE - 1) * ease((rise - 12) / 34), sway = Math.sin(t * .11) * .22, aside = -1.15 * ease((s - 4) / 3.5) * (1 - ease((s - 8.3) / 3.5))
+    uEye.value.set((sway + aside) * 1, home + rise - .35 * held * (since < 0 ? 1 : 0) + .10 * Math.sin(t * .23), .9 * big + .5 * ease((s - 4) / 4)); eye.position.copy(uEye.value)
+    // the crown stands a third of the way down the picture, whatever its shape
+    const lean = .385 + .02 * Math.sin(t * .09); look.set(Math.sin(t * .07) * .02, Math.cos(lean), -Math.sin(lean)); up.set(.03 * Math.sin(t * .05), Math.sin(lean), Math.cos(lean) * 1); up.set(up.x, Math.sin(lean), Math.cos(lean)); eye.up.copy(up); look.add(eye.position); eye.lookAt(look)
+    // the walk
+    const pace = since < 0 ? 1 : 1 - .75 * ease(s / 1.2) * (1 - ease((s - 9) / 2)); walk -= dt * .024 * pace; step += dt * 4.1 * pace
+    const open = ease((s - 2.5) / 4.6), flash = ease((s - 1.5) / .8) * (1 - ease((s - 2.6) / 2.2)), n = near.u, f = far.u
+    near.show(rise < 17); far.show(s > 2.3)
+    if (near.body.visible) {
+      turn(n.uTurn.value, s, 1); fold(n.uFold.value, open); n.uLook.value = ease((s - 2) / 1.5); person(near, walk, 1)
+      n.uDim.value = (.80 + .45 * level) * (1 - .30 * held * (since < 0 ? 1 : 0)) + .35 * ease(s / 2); n.uKey.value = .95 + .5 * level; n.uCrown.value = .28 + .35 * level + .2 * kick * .4 + 2.1 * ease((s - 1.4) / 1.6); n.uWarm.value = .8 + .9 * level
+      n.uWave.value = s > 0 ? -3 + s * 8.5 : -9; n.uGold.value = since < 0 ? 0 : ease(s / .5) * .9; if (s > 2) n.uWave.value = 14; n.uMist.value = .10
     }
+    const rest = since < 0 ? 1 : ease((1 - (m.after || 0)) * 1.05) * ease((s - 9) / 2), open2 = ease((s - 8.5) / 4.4) * (1 - rest)
+    if (far.body.visible) {
+      far.body.geometry = s > 8 ? fine : plain; turn(f.uTurn.value, Math.min(3.2, (s - 8.5) * .55), -1, true); fold(f.uFold.value, Math.max(0, open2)); person(far, walk + .75, ease((s - 8) / 3))
+      f.uLamp.value.z = ease((s - 8) / 3); const arrive = ease((rise - 14) / 34); f.uMist.value = (1 - arrive) * .72 + .10; f.uDim.value = 1.5 - .55 * arrive; f.uKey.value = 1.3; f.uCrown.value = 1.5 * (1 - rest) + .4; f.uWarm.value = 1.6 - .5 * rest; f.uWave.value = -3 + (s - 8) * 3; f.uGold.value = ease((s - 8) / 1) * (1 - ease((s - 13) / 2)) * .5; f.uLook.value = 0
+    }
+    sky.uSky.value = since < 0 ? 0 : 1 - .7 * rest
+    star.uFlash.value = flash; star.uGlow.value = .10 + .12 * level + .55 * ease((s - 2.2) / 2) * (1 - ease((s - 6) / 2)); star.uAt.value.set(0, rise < 11 ? 13.3 : UP + 13.3 * SCALE, 0); star.uSize.value = rise < 11 ? 8 + 3 * flash : 8 * SCALE
+    if (rise >= 11) star.uGlow.value = .35 * (1 - .6 * rest) * passed
+    dustU.uSpan.value = 9 * big; dustU.uDust.value = .5 + .6 * level
   }
-  for (let iy = 0; iy < segY; iy++) for (let ix = 0; ix < segX; ix++) {
-    const a = iy * (segX + 1) + ix, b = a + 1, d = a + segX + 1, e = d + 1
-    cellIdx.push(a, d, b, b, d, e)
-  }
-  const cellGeo = new THREE.InstancedBufferGeometry()
-  cellGeo.setAttribute("position",
-    new THREE.BufferAttribute(new Float32Array(cellPos), 3))
-  cellGeo.setAttribute("uv",
-    new THREE.BufferAttribute(new Float32Array(cellUv), 2))
-  cellGeo.setIndex(cellIdx)
-  cellGeo.computeVertexNormals()
-  cellGeo.setAttribute("aCell", new THREE.InstancedBufferAttribute(aCell, 4))
-  cellGeo.setAttribute("aInfo", new THREE.InstancedBufferAttribute(aInfo, 4))
-  cellGeo.setAttribute("aMisc", new THREE.InstancedBufferAttribute(aMisc, 4))
-  cellGeo.instanceCount = total
-  // Glass first, behind the hollow; then the glazed cell that folds open.
-  const glassU = {...u, uMode: {value: 1}}
-  const glassMat = new THREE.ShaderMaterial({uniforms: glassU,
-    vertexShader: CELL_VERT, fragmentShader: GLASS_FRAG, toneMapped: false,
-    side: THREE.DoubleSide})
-  const glass = new THREE.Mesh(cellGeo, glassMat)
-  glass.frustumCulled = false
-  scene.add(glass)
-  resources.push(glassMat)
-  add(cellGeo, CELL_VERT, CELL_FRAG, {side: THREE.DoubleSide})
-
-  // Gold ring bands between tiers, turning with their tier.
-  const bandParts = tiers.map(tier => {
-    const g = new THREE.CylinderGeometry(tier.radius + .55, tier.radius + .9,
-      1.0, 72, 1, true)
-    g.translate(0, tier.y - .55, 0)
-    return {geometry: g, rate: tier.rate}
-  })
-  add(merge(THREE, bandParts), BAND_VERT, BAND_FRAG, {side: THREE.DoubleSide})
-
-  // Sixteen pillars carrying the dome, and the crown star ring.
-  const pillarParts = []
-  for (let j = 0; j < 16; j++) {
-    const a = j / 16 * Math.PI * 2
-    const g = new THREE.CylinderGeometry(1.05, 1.45, 20, 10)
-    g.translate(Math.cos(a) * 53.5, 10, Math.sin(a) * 53.5)
-    pillarParts.push({geometry: g})
-    const cap = new THREE.CylinderGeometry(1.9, 1.25, 1.6, 10)
-    cap.translate(Math.cos(a) * 53.5, 20.4, Math.sin(a) * 53.5)
-    pillarParts.push({geometry: cap})
-  }
-  const crownRing = new THREE.TorusGeometry(8.4, .55, 8, 48)
-  crownRing.rotateX(Math.PI / 2)
-  crownRing.translate(0, 80.5, 0)
-  pillarParts.push({geometry: crownRing})
-  add(merge(THREE, pillarParts), BAND_VERT, BAND_FRAG)
-
-  // Somebody small who sits and looks up, beside the one lamp.
-  const figureParts = []
-  const robe = new THREE.ConeGeometry(1.05, 2.7, 14)
-  robe.translate(10.4, 1.35, -.6)
-  figureParts.push({geometry: robe})
-  const head = new THREE.SphereGeometry(.34, 14, 10)
-  head.translate(10.4, 3.05, -.6)
-  figureParts.push({geometry: head})
-  const shoulders = new THREE.SphereGeometry(.62, 14, 10)
-  shoulders.scale(1.25, .62, .8)
-  shoulders.translate(10.4, 2.45, -.6)
-  figureParts.push({geometry: shoulders})
-  const lampStand = new THREE.CylinderGeometry(.09, .16, 1.5, 8)
-  lampStand.translate(lampPos.x, .75, lampPos.z)
-  figureParts.push({geometry: lampStand})
-  const lampCup = new THREE.CylinderGeometry(.34, .18, .42, 12)
-  lampCup.translate(lampPos.x, 1.62, lampPos.z)
-  figureParts.push({geometry: lampCup})
-  add(merge(THREE, figureParts), BAND_VERT, PLAIN_FRAG)
-
-  // The lamp's glow, always facing the eye.
-  add(new THREE.PlaneGeometry(7, 7), `
-    varying vec2 vUv;
-    void main(){ vUv = uv;
-      vec4 mv = viewMatrix * vec4(${lampPos.x.toFixed(2)},
-        ${lampPos.y.toFixed(2)}, ${lampPos.z.toFixed(2)}, 1.);
-      mv.xy += position.xy;
-      gl_Position = projectionMatrix * mv; }`, GLOW_FRAG,
-    {blending: THREE.AdditiveBlending, depthWrite: false, transparent: true})
-
-  // Soft beams of dusty light from the crown, once the cells open.
-  const beamGeo = new THREE.InstancedBufferGeometry()
-  const beamBase = new THREE.PlaneGeometry(1, 1)
-  beamGeo.setAttribute("position", beamBase.attributes.position)
-  beamGeo.setAttribute("uv", beamBase.attributes.uv)
-  beamGeo.setIndex(beamBase.index)
-  const beamData = new Float32Array(12 * 4)
-  for (let j = 0; j < 12; j++)
-    beamData.set([j / 12 * Math.PI * 2 + .13, .4 + random() * .6,
-      5 + random() * 4, random() * 6.28], j * 4)
-  beamGeo.setAttribute("aBeam", new THREE.InstancedBufferAttribute(beamData, 4))
-  beamGeo.instanceCount = 12
-  add(beamGeo, BEAM_VERT, BEAM_FRAG, {blending: THREE.AdditiveBlending,
-    depthWrite: false, transparent: true, side: THREE.DoubleSide})
-
-  // A few white birds circling in the pale gold above the crown.
-  const birdGeo = new THREE.InstancedBufferGeometry()
-  birdGeo.setAttribute("position", new THREE.BufferAttribute(
-    new Float32Array([0, 0, .55, -1, 0, -.15, 0, 0, -.55,
-                      0, 0, .55, 0, 0, -.55, 1, 0, -.15]), 3))
-  const birdData = new Float32Array(9 * 4)
-  for (let j = 0; j < 9; j++)
-    birdData.set([random() * 6.28, 5 + random() * 9, 84 + random() * 7,
-      (j % 2 ? -1 : 1) * (.05 + random() * .04)], j * 4)
-  birdGeo.setAttribute("aBird", new THREE.InstancedBufferAttribute(birdData, 4))
-  birdGeo.instanceCount = 9
-  add(birdGeo, BIRD_VERT, BIRD_FRAG, {side: THREE.DoubleSide})
-
-  const state = {open: 0, turn: 0, climb: 0, lamp: .8, kick: 0, travel: 0,
-    gather: 0, time: (seed % 97) * .37}
-  const camFrom = new THREE.Vector3(-4, 4.5, 60)
-  const camTo = new THREE.Vector3(9, 31, 27)
-  const lookFrom = new THREE.Vector3(1, 36, 0)
-  const lookTo = new THREE.Vector3(0, 64, 0)
-  const camPos = new THREE.Vector3(), lookPos = new THREE.Vector3()
-
-  function step(frame) {
-    const music = frame.music || {}
-    const dt = Math.min(.05, Math.max(0, frame.dt || 0))
-    const after = sat(music.after), build = sat(music.build)
-    const gather = sat(music.gather), low = sat(music.low)
-    state.time += dt
-    // The release opens the dome over seconds; rest closes it more slowly.
-    const openRate = after > state.open ? .62 : .36
-    state.open += (after - state.open) * Math.min(1, dt * openRate)
-    if (after > .02) state.turn += dt * after * .021
-    state.climb += ((build * .92 + low * .08) - state.climb) *
-      Math.min(1, dt * 1.4)
-    state.gather += (gather - state.gather) * Math.min(1, dt * 2.2)
-    const lampTarget = (.82 + .3 * low) * (1 - state.gather * .88) *
-      (1 - state.open * .55)
-    state.lamp += (lampTarget - state.lamp) * Math.min(1, dt * 3)
-    state.kick = Math.max(state.kick * Math.exp(-dt * 7),
-      sat(music.hitKick) * .8)
-    const travelTarget = sat(build * .3 + state.open * .85)
-    state.travel += (travelTarget - state.travel) * Math.min(1, dt * .55)
-    u.uTime.value = state.time
-    u.uOpen.value = state.open
-    u.uTurn.value = state.turn
-    u.uCrown.value = smooth((state.open - .45) / .55)
-    u.uClimb.value = state.climb
-    u.uLamp.value = state.lamp
-    u.uKick.value = state.kick
-    u.uGather.value = state.gather
-    // A slow rise from the floor's edge toward the crown, with weight.
-    const s = smooth(state.travel)
-    camPos.lerpVectors(camFrom, camTo, s)
-    camPos.x += Math.sin(state.time * .07) * 1.6
-    camPos.y += Math.sin(state.time * .05 + 1.3) * .8
-    lookPos.lerpVectors(lookFrom, lookTo, s)
-    eye.position.copy(camPos)
-    eye.lookAt(lookPos)
-  }
-
-  function resize(w, h) {
-    eye.aspect = w / Math.max(1, h)
-    eye.fov = eye.aspect < 1 ? 62 : 50
-    eye.updateProjectionMatrix()
-  }
-  resize(width, height)
-  step({dt: 0, music: {}})
-
-  return {scene, eye, step, resize,
-    dispose() { for (const r of resources) r.dispose() }}
+  return {scene, eye, step: advance, resize(w, h) { eye.aspect = w / h; eye.updateProjectionMatrix(); dustU.uPix.value = h / 360 }, dispose() { for (const x of owned) x.dispose() }}
 }
