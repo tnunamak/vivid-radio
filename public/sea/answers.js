@@ -49,7 +49,8 @@ export function create({camera, water, random, reduced}) {
         const unit = far / 9
         if (pressed) { run = 0; last = frame.t; cast(rings[ring++ % RINGS], 1.5 * unit, 1.15, 1); for (let k = 0; k < 7; k++) cast(sparks[spark++ % SPARKS], (.07 + .06 * random()) * unit, 1 + .5 * random(), .9, (.5 + .5 * random()) * unit) }
         if (f.on) run += Math.hypot((f.x - nx) * camera.aspect, f.y - ny) * 4.2 // metres, as if the lead were nine away
-        for (let k = 0; k < 3 && run > gap; k++) { run -= gap; gap = .12 + .4 * random(); const d = sparks[spark++ % SPARKS]; cast(d, (.04 + .1 * random() ** 2) * unit, .9 + 1.1 * random(), .45 + .5 * f.on, .3 * unit); d.p.addScaledVector(d.v, .7 * random()) } // loose, as what a hand stirs up, and not a row of beads run = Math.min(run, gap)
+        for (let k = 0; k < 3 && run > gap; k++) { run -= gap; gap = .12 + .4 * random(); const d = sparks[spark++ % SPARKS]; cast(d, (.04 + .1 * random() ** 2) * unit, .9 + 1.1 * random(), .45 + .5 * f.on, .3 * unit); d.p.addScaledVector(d.v, .7 * random()) } // loose, as what a hand stirs up, and not a row of beads
+        run = Math.min(run, gap)
         if (f.down && f.still > .6 && frame.t - last > 1.5) { last = frame.t; cast(rings[ring++ % RINGS], .8 * unit, 1.4, .45) } // it rests: the water goes on answering, softly
       }
       nx = f.x; ny = f.y
