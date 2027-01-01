@@ -17,19 +17,20 @@ function path(t) {
   const slope = j => j <= 0 || j >= last ? 0 : (PATH_Y[j + 1] - PATH_Y[j - 1]) / (PATH_T[j + 1] - PATH_T[j - 1]), w = PATH_T[i + 1] - PATH_T[i], x = (t - PATH_T[i]) / w, x2 = x * x, x3 = x2 * x
   return PATH_Y[i] * (2 * x3 - 3 * x2 + 1) + slope(i) * w * (x3 - 2 * x2 + x) + PATH_Y[i + 1] * (3 * x2 - 2 * x3) + slope(i + 1) * w * (x3 - x2)
 }
+const lens = aspect => 84 - 24 * ease((aspect - .6) / 1) // a wide picture looks through a longer lens, or the star would be small
 export function create({THREE, renderer, random, seed, width, height}) {
-  const scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(84, width / height, .08, 900), owned = [], own = x => (owned.push(x), x), V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z)
+  const scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(lens(width / height), width / height, .08, 900), owned = [], own = x => (owned.push(x), x), V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z)
   const uEye = {value: V()}, uT = {value: 0}
   // one cell sheet, bent in the shader
   function cells(nu, nv) {
     const at = [], ix = []; for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) at.push(i / nu * 2 - 1, Math.sin(j / nv * Math.PI / 2))
     for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const a = j * (nu + 1) + i; ix.push(a, a + 1, a + nu + 1, a + 1, a + nu + 2, a + nu + 1) }
     const g = own(new THREE.InstancedBufferGeometry()), A = [], B = [], C = []; g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(at.length / 2 * 3), 3)); g.setAttribute("cell", new THREE.BufferAttribute(new Float32Array(at), 2)); g.setIndex(ix)
-    for (let k = TIERS - 1; k >= 0; k--) for (let i = 0; i < COUNT[k]; i++) {
+    for (let k = 0; k < TIERS; k++) for (let i = 0; i < COUNT[k]; i++) { // from the foot up: the lower tiers hide the feet of the upper ones
       const n = COUNT[k], step = Math.PI * 2 / n, crown = k === TIERS - 1, [r, h] = FOOT[k], [r1, h1] = FOOT[k + 1], wide = i % 2 === 0, even = n === 8, half = even ? step / 2 : step / 2 * (wide ? 1.14 : .86)
       // every other tier is shifted by half a cell, so each cell stands on the joint of two
       A.push((i + (k % 2 ? .5 : 0)) * step, half, k, crown ? 3 : wide ? k % 3 === 1 ? 2 : 0 : 1); B.push(r + (crown ? .1 : .16), h - .05, r1 - r - (crown ? .1 : .16), h1 - h + .05)
-      const size = Math.min(r * half * 2, Math.hypot(r1 - r, h1 - h)); C.push(k === GALLERY ? 1 : k === GALLERY - 1 ? .62 : k === GALLERY + 1 ? .34 : k === GALLERY - 2 ? .22 : 0, size * (crown ? .22 : .56), size * .22, CREAM.has(k) ? 1 : 0)
+      const size = Math.min(r * half * 2, Math.hypot(r1 - r, h1 - h)); C.push(k === GALLERY ? 1 : k === GALLERY - 1 ? .62 : k === GALLERY + 1 ? .34 : k === GALLERY - 2 ? .22 : 0, size * (crown ? .22 : .56), k === GALLERY - 1 ? 0 : size * .22, CREAM.has(k) ? 1 : 0)
     }
     for (const [name, list] of [["iA", A], ["iB", B], ["iC", C]]) g.setAttribute(name, new THREE.InstancedBufferAttribute(new Float32Array(list), 4)); g.instanceCount = A.length / 4; return g
   }
@@ -57,7 +58,7 @@ export function create({THREE, renderer, random, seed, width, height}) {
 
   // ---- motion
   const home = -1.9, look = V(), up = V(0, 1, 0), mx = V(), my = V(), mz = V(), mp = V(), hub = V()
-  let since = -1, walk = Math.PI + .5, step = 0, level = 0, kick = 0, calm = 1, full = 0, held = 0, turnPush = 0
+  let since = -1, walk = Math.PI + .5, step = 0, level = 0, kick = 0, calm = 1, full = 0, held = 0, raised = 0
   // Each tier folds about its own foot, carried by the tiers below it
   function fold(list, amount) {
     let c = 1, s = 0, tr = 0, th = 0
@@ -84,8 +85,8 @@ export function create({THREE, renderer, random, seed, width, height}) {
     // we float
     const big = 1 + (SCALE - 1) * ease((rise - 12) / 34), sway = Math.sin(t * .11) * .22, aside = 2 * ease((s - 3.6) / 3.8) * (1 - ease((s - 8.3) / 3.5))
     uEye.value.set((sway + aside) * 1, home + rise - .35 * held * (since < 0 ? 1 : 0) + .10 * Math.sin(t * .23), .9 * big - 2.3 * ease((s - 4) / 3.6) * (1 - ease((s - 8.3) / 3.5))); eye.position.copy(uEye.value)
-    // the crown stands a third of the way down the picture, whatever its shape
-    const lean = .385 - .10 * ease((s - 5.5) / 3) * (1 - ease((rise - 34) / 18)) + .02 * Math.sin(t * .09); look.set(Math.sin(t * .07) * .02, Math.cos(lean), -Math.sin(lean)); up.set(.03 * Math.sin(t * .05), Math.sin(lean), Math.cos(lean) * 1); up.set(up.x, Math.sin(lean), Math.cos(lean)); eye.up.copy(up); look.add(eye.position); eye.lookAt(look)
+    // first the star stands in the middle of the small opening; as the song gathers we look lower and it climbs to a third of the way down
+    raised = go(raised, since >= 0 ? 1 : ease((m.build || 0) * 2), .8); const lean = Math.atan(Math.tan(.235 + .15 * raised - .10 * ease((s - 5.5) / 3) * (1 - ease((rise - 34) / 18)) + .02 * Math.sin(t * .09)) * Math.tan(eye.fov * Math.PI / 360) / .9004); look.set(Math.sin(t * .07) * .02, Math.cos(lean), -Math.sin(lean)); up.set(.03 * Math.sin(t * .05), Math.sin(lean), Math.cos(lean) * 1); up.set(up.x, Math.sin(lean), Math.cos(lean)); eye.up.copy(up); look.add(eye.position); eye.lookAt(look)
     // the walk
     const pace = .025 + .055 * ease(s / 1.5) * (1 - ease((s - 7.4) / 1.5)); walk -= dt * pace; step += dt * pace * 95
     const open = ease((s - 2.5) / 4.6), flash = ease((s - 1.5) / .8) * (1 - ease((s - 2.6) / 2.2)), n = near.u, f = far.u
@@ -106,5 +107,5 @@ export function create({THREE, renderer, random, seed, width, height}) {
     const scale = Math.max(1, big); dove.uFlock.value.set(1 - .55 * ease((s - 2.4) / 1.8) * (1 - ease((s - 8) / 4)), home + rise - home * scale, scale); dove.uDim.value = .85 + .4 * level
     dustU.uSpan.value = 9 * big; dustU.uDust.value = .5 + .6 * level
   }
-  return {scene, eye, step: advance, resize(w, h) { eye.aspect = w / h; eye.updateProjectionMatrix(); dustU.uPix.value = h / 360 }, dispose() { for (const x of owned) x.dispose() }}
+  return {scene, eye, step: advance, resize(w, h) { eye.aspect = w / h; eye.fov = lens(w / h); eye.updateProjectionMatrix(); dustU.uPix.value = h / 360 }, dispose() { for (const x of owned) x.dispose() }}
 }
