@@ -6,11 +6,31 @@
 // Each time the bell closes it throws a ring of water back. The ring runs down all strands side by side: where it passes they
 // bow outward, and behind it they swing in a little too far before they hang again. It starts only from the bell's own closing,
 // so it keeps the time of the song without knowing it. A quick stroke throws a short fast ring, a slow one a long slow breath.
+//
+// The snare is the second voice: it throws all strands round the axis to the other side, left, then right, like a skirt at a
+// turn. There they stay until the next one, so that they move on the hit and are still between two. It goes across the way of
+// the ring and far faster, so both can pass the same place. Without a snare the strands slowly hang straight again.
 export const NODES = 32
 export const ARMS = 4
 const PAST = 512, CELLS = 72, CELL = .1 // steps remembered, and the ring's place along a strand in tenths of a metre
+const SNARE_GAP = .42, CRACK = 14 // seconds between two twists at least, and how fast one runs down in metres a second
 
-export function createStrands(THREE, random, tentacles) {
+// What leaves the bell runs down the strands: row[k] is what passes k cells below it now.
+function runner() {
+  const thrown = new Float32Array(PAST), passed = new Float64Array(PAST), row = new Float32Array(CELLS)
+  let head = 0, way = 0
+  return {row, step(value, pace, dt) {
+    way += pace * dt; head = (head + 1) % PAST; thrown[head] = value; passed[head] = way
+    // what left the bell when the water had gone x metres less is at x now
+    for (let k = 0, ago = 0; k < CELLS; k++) {
+      const gone = way - k * CELL; while (ago < PAST - 2 && passed[(head - ago - 1 + PAST) % PAST] > gone) ago++
+      const a = (head - ago + PAST) % PAST, b = (a - 1 + PAST) % PAST, far = passed[a] - passed[b]
+      row[k] = far > 0 && passed[b] <= gone ? thrown[a] + (thrown[b] - thrown[a]) * Math.min(1, Math.max(0, (passed[a] - gone) / far)) : 0
+    }
+  }}
+}
+
+export function createStrands(THREE, random, tentacles, reduced = false) { // reduced: the viewer wants less motion
   const chains = ARMS + tentacles, count = chains * NODES
   const x = new Float32Array(count * 3), old = new Float32Array(count * 3), shown = new Float32Array(count * 3)
   const data = new Float32Array(count * 2 * 4) // row 2c: place and slack. row 2c+1: a steady sideways direction and length
@@ -22,30 +42,28 @@ export function createStrands(THREE, random, tentacles) {
     return {arm: false, angle: (tentacles <= 16 ? cleft : k % 16) * Math.PI / 8 + (Math.floor(k / 16) - 1) * .085 * (tentacles > 32 ? 1 : 0) + (random() - .5) * .03, length: 1.1 + 4.2 * long * long * long + random() * 1.3, drag: .2 + random() * .1, stiff: .02 + random() * .03, seed: random() * 40}
   })
   const lengths = new Float64Array(chains)
-  const thrown = new Float32Array(PAST), passed = new Float64Array(PAST), ring = new Float32Array(CELLS)
-  let started = false, head = 0, way = 0, pace = 1.9, closed = 0, heave = 0, heaving = 0
+  const stroke = runner(), crack = runner(), ring = stroke.row, snap = crack.row
+  let started = false, pace = 1.9, closed = 0, heave = 0, heaving = 0, twist = 0, twisting = 0, side = 0, since = 9, quickly = 0, turn = 1, was = 0
   const throwRing = (squeeze, quick, dt) => {
     // a heavy spring, pushed only while the bell closes: it goes past its rest once, which is the follow-through
     const push = Math.min(1, Math.max(0, squeeze - closed) / dt * .5) ** .7; closed = squeeze
     heaving += ((push * 1.1 - heave) * 130 - heaving * 9) * dt; heave += heaving * dt
-    pace += (1.9 + 3.3 * quick - pace) * dt * 1.5; way += pace * dt
-    head = (head + 1) % PAST; thrown[head] = heave; passed[head] = way
-    // what left the bell when the water had gone x metres less is at x now
-    for (let k = 0, ago = 0; k < CELLS; k++) {
-      const gone = way - k * CELL; while (ago < PAST - 2 && passed[(head - ago - 1 + PAST) % PAST] > gone) ago++
-      const a = (head - ago + PAST) % PAST, b = (a - 1 + PAST) % PAST, far = passed[a] - passed[b], now = far > 0 && passed[b] <= gone ? thrown[a] + (thrown[b] - thrown[a]) * Math.min(1, Math.max(0, (passed[a] - gone) / far)) : 0
-      ring[k] = now
-    }
+    pace += (1.9 + 3.3 * quick - pace) * dt * 1.5; stroke.step(heave, pace, dt)
+  }
+  const throwSnap = (snare, life, dt) => {
+    since += dt; if (snare > .35 && snare > was + .08 && since > SNARE_GAP) { since = 0; turn = -turn; side = turn * (.55 + .45 * Math.min(1, snare)) * (.35 + .65 * life) }
+    was = snare; if (since > 1.2) side -= side * dt * .8
+    twisting += ((side - twist) * 520 - twisting * 32) * dt; twist += twisting * dt; crack.step(twist, CRACK, dt)
   }
   const at = (row, x) => { const q = Math.min(x / CELL, CELLS - 1.001), i = q | 0; return row[i] + (row[i + 1] - row[i]) * (q - i) }
   // roots[c] = {p, d, side}: where the strand is held, which way it leaves, and a sideways direction
-  const step = (roots, lead, life, squeeze, t, dt) => {
+  const step = (roots, lead, life, squeeze, t, dt, snare = 0) => {
     if (started) { // when the lead is set down in another place, its strands go with it
       const a = roots[0].p.x - x[0], b = roots[0].p.y - x[1], c = roots[0].p.z - x[2]
       if (a * a + b * b + c * c > 64) for (let i = 0; i < x.length; i += 3) { x[i] += a; old[i] += a; x[i + 1] += b; old[i + 1] += b; x[i + 2] += c; old[i + 2] += c }
     }
     const f = lead.forward, reach = .72 + .28 * Math.min(1, life * 1.6), quick = lead.quick ?? 0, sink = (.035 + .16 * (1 - quick)) * dt // in a quiet part they hang
-    throwRing(squeeze, quick, dt)
+    throwRing(squeeze, quick, dt); throwSnap(snare, life, dt); quickly = quick
     for (let c = 0; c < chains; c++) {
       const s = info[c], r = roots[c], o = c * NODES * 3, seg = s.length * reach / (NODES - 1)
       lengths[c] = seg
@@ -88,6 +106,7 @@ export function createStrands(THREE, random, tentacles) {
   }
   const base = new THREE.Vector3(), T = new THREE.Vector3(), S = new THREE.Vector3()
   const write = roots => {
+    const fast = Math.min(1, quickly), calm = (reduced ? .3 : 1) * (1 - .4 * fast) // quick strokes follow each other so closely that full bows would only be a flutter
     // Slack makes neighbouring nodes buckle left and right. Draw the smooth path between them; the curls below show the slack.
     base.copy(roots[0].p); for (let i = 0; i < x.length; i += 3) { shown[i] = x[i] - base.x; shown[i + 1] = x[i + 1] - base.y; shown[i + 2] = x[i + 2] - base.z }
     for (let pass = 0; pass < 6; pass++) for (let c = 0; c < chains; c++) for (let k = 0; k < 3; k++) {
@@ -103,8 +122,8 @@ export function createStrands(THREE, random, tentacles) {
         slack += (Math.max(0, 1 - l / seg) - slack) * .4
         S.addScaledVector(T, -S.dot(T)).normalize() // carried along the strand without twisting
         // The ring bows the strand away from the others. It is drawn, not pushed: pushes add up over some strokes and fold the strand.
-        const now = Math.min(1.2, Math.max(-.4, at(ring, i * seg))), u = i / (NODES - 1), bow = (info[c].arm ? .36 : .2) * u / (u + .3) * (1 - .45 * u * u) * now, long = 1 + now // long: the ring is kept as the length of this direction
-        data[q] = shown[a] + (S.y * T.z - S.z * T.y) * bow; data[q + 1] = shown[a + 1] + (S.z * T.x - S.x * T.z) * bow; data[q + 2] = shown[a + 2] + (S.x * T.y - S.y * T.x) * bow; data[q + 3] = slack
+        const now = Math.min(1.2, Math.max(-.4, at(ring, i * seg))), u = i / (NODES - 1), bow = (info[c].arm ? .36 : .2) * u / (u + .3) * (1 - .45 * u * u) * now * calm, over = at(snap, i * seg), front = Math.min(1, Math.abs(over - at(snap, i * seg + 1.4))), aside = (info[c].arm ? 1 : .55) * (.36 - .12 * fast) * u / (u + .3) * (1 - .45 * u * u) * over * (reduced ? 0 : 1), long = 1 + now + .35 * front // long: the ring is kept as the length of this direction
+        data[q] = shown[a] + (S.y * T.z - S.z * T.y) * bow + S.x * aside; data[q + 1] = shown[a + 1] + (S.z * T.x - S.x * T.z) * bow + S.y * aside; data[q + 2] = shown[a + 2] + (S.x * T.y - S.y * T.x) * bow + S.z * aside; data[q + 3] = slack
         data[w] = S.x * long; data[w + 1] = S.y * long; data[w + 2] = S.z * long; data[w + 3] = info[c].length
       }
     }

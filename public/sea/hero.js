@@ -153,6 +153,9 @@ void main(){
   gl_FragColor=vec4(seaFog(c,vP),1.);
 }`
 
+// The rim lamps answer kick and snare. hitSwell stays on through a whole chorus, so it is only a glow under the hits.
+export const answer = (hits, m, dt) => { const hit = Math.max(m.hitKick, m.hitSnare * .8); return hits + (Math.min(1, Math.max(hit, m.hitSwell * .1)) - hits) * dt * (hit > hits ? 14 : 4.5) }
+
 export function create(ctx) {
   const {THREE, water, quality, renderer, post, camera, random} = ctx, detail = quality.detail, strong = quality.name === "strong"
   const shape = createShape(THREE), accent = ctx.reduced ? null : createAccent()
@@ -178,7 +181,7 @@ export function create(ctx) {
   const horseshoe = STEPS.map(s => grid(THREE, Math.round(150 * detail * s), Math.round(18 * detail * Math.max(s, .45)))), sac = STEPS.map(s => grid(THREE, Math.round(70 * detail * s), Math.round(110 * detail * s)))
   const organMat = material(vert + "uniform float uSqueezeV;\n" + ORGAN_VERT, frag + ORGAN_FRAG, {side: THREE.DoubleSide, blending: THREE.NoBlending})
   // Strands live in the open sea, not in the animal's space.
-  const strands = createStrands(THREE, random, strong ? 48 : 36)
+  const strands = createStrands(THREE, random, strong ? 48 : 36, ctx.reduced)
   own.uStrands = uniforms.uStrands = {value: strands.texture}; own.uStrandBase = uniforms.uStrandBase = {value: strands.base}; own.uOpen = uniforms.uOpen = {value: 1}; own.uTall = uniforms.uTall = {value: 720}
   const many = (geos, from) => { // several sheets as one thing to draw, each point knowing which sheet it is on
     const P = new Float32Array(geos.reduce((n, g) => n + g.attributes.position.array.length, 0)), I = new Uint32Array(geos.reduce((n, g) => n + g.index.array.length, 0)), part = new Float32Array(P.length / 3)
@@ -261,11 +264,11 @@ export function create(ctx) {
       trail.lerp(lead.forward, dt * 1.6).normalize(); v.copy(lead.forward).sub(trail).multiplyScalar(1.1).applyQuaternion(back.copy(animal.quaternion).invert()); own.uBend.value.set(v.x, v.z)
       warm += (Math.min(1, .12 + 1.15 * life + .2 * m.harmonic) - warm) * dt * .8
       glow += (.16 + .62 * life + .4 * m.level * (.4 + life) + .35 * m.harmonic - glow) * dt * 1.5
-      hits += (Math.min(1, Math.max(m.hitKick, m.hitSnare * .8, m.hitSwell)) - hits) * dt * (Math.max(m.hitKick, m.hitSnare) > hits ? 14 : 2.6)
+      hits = answer(hits, m, dt)
       own.uFlick.value = shape.flick; own.uSqueezeV.value = own.uSqueezeNow.value = shape.rimSqueeze; own.uWarm.value = warm; own.uGlow.value = glow * (1 + .22 * shape.rimSqueeze + .16 * (water.heart?.pulse || 0)); own.uHits.value = hits
       const top = shape.at(.05)[1]; own.uLamp.value.set(0, top - .12, 0)
       own.uOpen.value += (Math.min(1, .25 + life * 1.1) - own.uOpen.value) * dt * .6
-      hold(t); strands.step(roots, lead, life, shape.rimSqueeze, t, dt)
+      hold(t); strands.step(roots, lead, life, shape.rimSqueeze, t, dt, m.hitSnare)
       water.uniforms.uHeroGlow.value.setRGB(.8 + 1.1 * warm, .5 + .35 * warm, .95 - .6 * warm).multiplyScalar(.25 + glow * 1.1)
     },
     draw() { fit(); strands.write(roots); own.uTall.value = post.scene.height; own.uPixel.value.set(1 / post.scene.width, 1 / post.scene.height); own.projectionMatrix1.value = camera.projectionMatrix.elements[5] * .5 },

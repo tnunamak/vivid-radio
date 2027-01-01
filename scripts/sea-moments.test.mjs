@@ -48,3 +48,18 @@ test("its petals ask to be made before the first moment of a visit can come", as
   createMoment({THREE, camera: new THREE.PerspectiveCamera(), water: {glsl: "", uniforms: {}}, seed: 5, prepare: (_, due) => { soon = due(0); return () => true }}).dispose()
   assert.ok(soon < 1, `in ${soon} s: some forty things of the first minute go before them, one a second`)
 })
+
+test("when someone else takes the picture in the middle of it, the lens glides back and never jumps", async () => {
+  const THREE = await import("three"), {createMoment} = await import("../public/sea/moment.js"), from = new THREE.Vector3(0, 2, 18), dt = 1 / 60; let went = 0
+  for (let seed = 1; seed <= 24; seed++) {
+    const camera = new THREE.PerspectiveCamera(50, .55), moment = createMoment({THREE, camera, seed, water: {glsl: "", uniforms: {}, clear: () => 50}}), lead = {position: new THREE.Vector3(), velocity: new THREE.Vector3(), forward: new THREE.Vector3(0, 0, -1)}
+    let last = null, off = 0
+    for (let n = 0; n < 240; n++) { const t = n * dt, let_go = t >= 2.1
+      camera.position.copy(from); camera.quaternion.identity(); lead.position.set(0, 0, 0); lead.velocity.set(0, 0, 0); lead.forward.set(0, 0, -1)
+      moment.hear({gather: let_go ? 0 : Math.min(1, t / 2.1 + .05), release: let_go && t < 2.5 ? .7 : 0}, dt, t < 2.7, lead); moment.show(lead, dt)
+      if (t > 2.7) off = Math.max(off, camera.position.distanceTo(last)); if (t > 2.6 && t < 2.7) went = Math.max(went, lead.position.length())
+      last = camera.position.clone() }
+    assert.ok(off < 1, `sea ${seed}: the lens jumped ${off.toFixed(2)} m in one step`); assert.ok(last.distanceTo(from) < .01); moment.dispose()
+  }
+  assert.ok(went > 3, "in none of these seas did the lead go anywhere")
+})
