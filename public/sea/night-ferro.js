@@ -19,7 +19,7 @@ export function create({THREE, seed, width, height}) {
   const u = {uT: {value: 0}, uSun: {value: 0}, uGlow: {value: .7}, uDome: {value: 0}, uTall: {value: 0}, uSeed: {value: seed % 97}, uSpire: {value: at.map(p => new THREE.Vector4(p.x, p.z, 0, p.reach))}, uRing: {value: Array.from({length: 5}, () => new THREE.Vector4())}}
   const add = (geometry, order, options) => { const material = new THREE.ShaderMaterial({uniforms: u, toneMapped: false, ...options}), mesh = new THREE.Mesh(geometry, material); mesh.frustumCulled = false; mesh.renderOrder = order; scene.add(mesh); held.push(geometry, material); return mesh }
   add(new THREE.PlaneGeometry(2, 2), 0, {vertexShader: POOL_VS, fragmentShader: POOL_FS, depthTest: false, depthWrite: false})
-  add(new THREE.PlaneGeometry(14, 22), 1, {vertexShader: LAMP_VS, fragmentShader: LAMP_FS, transparent: true, depthTest: false, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor}).position.set(-21, 0, -150)
+  const lamp = add(new THREE.PlaneGeometry(14, 22), 1, {vertexShader: LAMP_VS, fragmentShader: LAMP_FS, transparent: true, depthTest: false, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor}); lamp.position.set(-21, 0, -150); lamp.scale.setScalar(1.35)
   // A round patch: unit direction and the way out, closer together at the tip
   const patch = (around, out, bend) => { const g = new THREE.InstancedBufferGeometry(), v = [], f = []
     for (let j = 0; j <= out; j++) for (let i = 0; i <= around; i++) { const a = i / around * 2 * Math.PI; v.push(Math.cos(a), Math.sin(a), (j / out) ** bend) }
