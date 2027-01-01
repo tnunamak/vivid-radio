@@ -119,7 +119,7 @@ export function* create({THREE, renderer, random, width, height, kept = []}) {
     const E = eye.matrixWorld.elements, size = u.uSize.value, held = on ? ease(.10, .62, k) : 0
     for (let j = 0; j < 2; j++) { const h = hands[j], J = h.own.uJoint.value, B = h.own.uBase.value
       for (let i = 0; i < 5; i++) { const o = j * 5 + i, t = played[o]; h.play[i] = mix(.05 * Math.sin(age * (.55 + .06 * o) + o * 1.9) * (1 + .7 * low) + .20 * ease(0, .32, t) * (1 - ease(.35, 1.5, t)), .03 * Math.sin(age * .5 + o), open) }
-      H.pose(h.pose, h.side, open, h.play, J, h.own.uPalm.value); B.copy(h.base); const dx = h.side * (.03 * Math.sin(age * .31) + .10 * open) * size, dy = (.05 * Math.sin(age * .43 + j * 1.3) + .16 * open) * size
+      H.pose(h.pose, h.side, open, h.play, J, h.own.uPalm.value); B.copy(h.base); const dx = h.side * (.03 * Math.sin(age * .31) + .26 * open) * size, dy = (.05 * Math.sin(age * .43 + j * 1.3) + .16 * open) * size
       B.x += E[0] * dx + E[4] * dy; B.y += E[1] * dx + E[5] * dy; B.z += E[2] * dx + E[6] * dy; h.laid.visible = u.uShow.value > .003
       if (fall === 0) for (let i = 0; i < 5; i++) { const n = (i * 4 + 3) * 4, x = J[n] * size, y = (J[n + 1] - .03) * size , T = u.uTip.value[j * 5 + i], f = i / 4 - .5
         T.set(B.x + E[0] * x + E[4] * y, B.y + E[1] * x + E[5] * y, B.z + E[2] * x + E[6] * y); p.set(h.side * (1.15 + 1.5 * f), 13, -.4); T.lerp(p, 1 - held) } }

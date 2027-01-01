@@ -7,17 +7,17 @@ float h3(vec3 p){p=fract(p*.1031);p+=dot(p,p.zyx+31.32);return fract((p.x+p.y)*p
 `
 const mix = (a, b, k) => a + (b - a) * k
 // index, middle, ring, little finger: knuckle, root at the wrist, lengths. x to the thumb, y to the fingertips, z out of the back of the hand
-const KNUCKLE = [[.31, .97, .00], [.10, 1.03, .05], [-.11, .98, .04], [-.30, .86, -.02]], ROOT = [[.13, .04, 0], [.05, .0, .02], [-.05, .0, .02], [-.13, .04, 0]], LONG = [[.56, .39, .30], [.63, .44, .31], [.58, .41, .30], [.44, .31, .26]]
-const RADII = [.112, .090, .074, .042], THUMB = {at: [.20, .16, -.06], long: [.46, .40, .34], r: [.150, .112, .092, .050]}
+const KNUCKLE = [[.27, .93, .00], [.09, 1.00, .05], [-.10, .95, .04], [-.26, .82, -.02]], ROOT = [[.13, .04, 0], [.05, .0, .02], [-.05, .0, .02], [-.13, .04, 0]], LONG = [[.58, .42, .33], [.66, .47, .35], [.61, .44, .33], [.46, .34, .29]]
+const RADII = [.108, .086, .068, .034], THUMB = {at: [.20, .16, -.06], long: [.46, .40, .34], r: [.140, .104, .082, .040]}
 // How a hand is held: yaw turns it to the side, lean in the picture, nod to or from the eye; arm is where the forearm goes; spread and curl for each finger; the thumb's three directions
 export const POSES = {
   left: {
-    hold: {yaw: .30, lean: .34, nod: .12, arm: [-.80, 1.75, -.25], spread: [.17, .03, -.13, -.32], curl: [[.10, .34, .26], [.30, .40, .30], [.44, .46, .32], [.40, .42, .30]], thumb: [[.66, .66, -.34], [.34, .86, -.38], [.10, .92, -.36]]},
-    open: {yaw: .22, lean: .10, nod: -.12, arm: [-.80, 1.75, -.25], spread: [.30, .07, -.16, -.44], curl: [[-.10, .12, .10], [-.02, .16, .12], [.02, .18, .12], [.0, .16, .12]], thumb: [[.84, .52, -.16], [.78, .62, -.10], [.70, .70, .02]]},
+    hold: {yaw: .46, lean: .22, nod: .04, arm: [-.80, 1.75, -.25], spread: [.15, .03, -.10, -.26], curl: [[.02, .26, .20], [.22, .30, .22], [.38, .34, .24], [.30, .32, .22]], thumb: [[.60, .74, -.32], [.30, .90, -.34], [.14, .95, -.26]]},
+    open: {yaw: .26, lean: .02, nod: -.12, arm: [-.80, 1.75, -.25], spread: [.28, .07, -.15, -.42], curl: [[-.14, .10, .08], [-.04, .14, .10], [.04, .17, .11], [.0, .15, .10]], thumb: [[.74, .62, -.20], [.62, .76, -.14], [.50, .86, -.04]]},
   },
   right: {
-    hold: {yaw: .78, lean: .10, nod: .10, arm: [.75, 1.85, -.20], spread: [.10, .02, -.08, -.20], curl: [[-.02, .30, .24], [.28, .40, .30], [.56, .46, .32], [.84, .46, .32]], thumb: [[.56, .76, -.36], [.34, .88, -.34], [.16, .94, -.26]]},
-    open: {yaw: .52, lean: -.02, nod: -.12, arm: [.75, 1.85, -.20], spread: [.26, .06, -.14, -.36], curl: [[-.26, .10, .10], [-.10, .14, .12], [.06, .18, .12], [.18, .20, .12]], thumb: [[.84, .52, -.20], [.80, .60, -.14], [.74, .66, -.02]]},
+    hold: {yaw: .84, lean: .06, nod: .08, arm: [.75, 1.85, -.20], spread: [.10, .02, -.08, -.20], curl: [[-.10, .24, .20], [.18, .32, .24], [.46, .38, .26], [.74, .40, .28]], thumb: [[.54, .80, -.32], [.34, .92, -.26], [.22, .96, -.16]]},
+    open: {yaw: .56, lean: -.06, nod: -.10, arm: [.75, 1.85, -.20], spread: [.24, .06, -.13, -.34], curl: [[-.28, .08, .08], [-.10, .13, .10], [.08, .17, .11], [.22, .19, .12]], thumb: [[.74, .62, -.24], [.66, .74, -.16], [.58, .82, -.02]]},
   },
 }
 /** Lays one hand's bones: joints is a Float32Array(80), five times four points (the thumb first) with their radii; palm a Float32Array(24), the roots and the arm. open 0..1, play: five numbers, how far each finger dips. */
@@ -29,9 +29,9 @@ export function pose(P, side, open, play, joints, palm) {
   const put = (out, i, x, y, z, r) => { out[i * 4] = m * (x * xx + y * yx + z * zx); out[i * 4 + 1] = x * xy + y * yy + z * zy; out[i * 4 + 2] = x * xz + y * yz + z * zz; out[i * 4 + 3] = r }
   let x = THUMB.at[0], y = THUMB.at[1], z = THUMB.at[2]; put(joints, 0, x, y, z, THUMB.r[0])
   for (let j = 0; j < 3; j++) { const a = A.thumb[j], b = B.thumb[j], u = mix(a[0], b[0], open) - .25 * play[0] * (j > 0), v = mix(a[1], b[1], open), w = mix(a[2], b[2], open) - .35 * play[0], n = THUMB.long[j] / Math.hypot(u, v, w); x += u * n; y += v * n; z += w * n; put(joints, j + 1, x, y, z, THUMB.r[j + 1]) }
-  for (let f = 0; f < 4; f++) { const s = mix(A.spread[f], B.spread[f], open); let c = play[f + 1]; x = KNUCKLE[f][0]; y = KNUCKLE[f][1]; z = KNUCKLE[f][2]; put(joints, f * 4 + 4, x, y, z, RADII[0] * (f === 3 ? .88 : 1)); put(palm, f, ...ROOT[f], .165)
+  for (let f = 0; f < 4; f++) { const s = mix(A.spread[f], B.spread[f], open); let c = play[f + 1]; x = KNUCKLE[f][0]; y = KNUCKLE[f][1]; z = KNUCKLE[f][2]; put(joints, f * 4 + 4, x, y, z, RADII[0] * (f === 3 ? .88 : 1)); put(palm, f, ...ROOT[f], .145)
     for (let j = 0; j < 3; j++) { c += mix(A.curl[f][j], B.curl[f][j], open); x += Math.sin(s) * Math.cos(c) * LONG[f][j]; y += Math.cos(s) * Math.cos(c) * LONG[f][j]; z -= Math.sin(c) * LONG[f][j]; put(joints, f * 4 + 5 + j, x, y, z, RADII[j + 1] * (f === 3 ? .86 : 1)) } }
-  put(palm, 4, 0, .02, 0, .165); for (let i = 0; i < 3; i++) palm[20 + i] = mix(A.arm[i], B.arm[i], open); palm[23] = .27
+  put(palm, 4, 0, .02, 0, .140); for (let i = 0; i < 3; i++) palm[20 + i] = mix(A.arm[i], B.arm[i], open); palm[23] = .27
 }
 export const BOX = [0, -.50, 1.75, 2.15] // the part of a hand's room that its small picture shows: middle, half sizes
 export const WIDE = 208, TALL = 244
@@ -68,7 +68,7 @@ void main(){ vec2 drift=vec2(uSide*.31,uTime*.0045); vec4 a=texture2D(uPuff,q*.2
   float soft=sat(dot(M,to)*.60+.40),key=sat(dot(N,to)*.66+.34),cool=sat(dot(N,normalize(vec3(uSide*.5,.72,.35)))),open=.30+.70*f.w,thin=sq(1.-face);
   float near=exp(-max(far-1.2,0.)*.95),mid=exp(-max(far-1.2,0.)*.42);
   vec3 c=vec3(.020,.024,.062)*(.4+.6*open)+vec3(.050,.066,.135)*cool*cool*(.4+.6*a.r);
-  float lump=sat(key*1.12-.12); c+=vec3(.50,.165,.210)*mid*soft*lump*open+vec3(1.15,.66,.34)*(near*.85+mid*.20)*lump*lump*soft*open*1.25;
+  float lump=sat(key*1.18-.20); c+=vec3(.50,.165,.210)*mid*soft*lump*open*.95+vec3(1.10,.62,.30)*(near*.85+mid*.22)*lump*sq(lump)*soft*open*(.55+.45*face)*1.15;
   c+=vec3(1.1,.58,.36)*thin*mid*(.06+.26*soft)*open; c*=.56+.50*b.z+.26*e.z;
   float body=f.z+.34*(b.z-.45)+.24*(e.z-.45),edge=ss(-.20,.50,body),vapour=.30*exp(min(f.z,0.)*3.2)*ss(.25,.9,b.z+.3*a.a),haze=1.-ss(-.10,.72,up+.70*(a.a-.5)+.50*(a.r-.5)),light=ss(-.35,.35,uReach-up);
   c=mix(vec3(.045,.030,.085)+vec3(.30,.10,.12)*mid*near,c,edge); float al=max(edge,vapour)*haze*uShow; vec2 rim=abs(v*2.-1.); al*=(1.-ss(.82,1.,rim.x))*(1.-ss(.82,1.,rim.y));
