@@ -3,16 +3,16 @@
 export const COUNT = 89 // a Fibonacci number: the spirals of a sunflower close evenly
 export const SKY = `
 uniform float uSun,uGlow,uT;
-vec3 sky(vec3 d,float soft){ // soft: how much of the sky one pixel sees, so a thin line on a curved mirror thins out and never glitters
- float y=abs(d.y),toward=-d.z/max(length(d.xz),1e-4),face=.5+.5*toward,az=.10+.90*face*face*face;
+vec3 sky(vec3 d,float soft,float line){ // soft: how much of the sky one pixel sees, so a thin line on a curved mirror thins out and never glitters
+ float y=abs(d.y),toward=-d.z/max(length(d.xz),1e-4),face=.5+.5*toward,az=.24+.76*face*face*face;
  vec3 c=mix(vec3(.0035,.0085,.034),vec3(.017,.052,.150),exp(-y*3.1));
  c=mix(c,vec3(.066,.052,.120),exp(-y*9.5)*(.25+.75*az)*.8);
  c+=vec3(.30,.095,.052)*exp(-y*21.)*az*uGlow;
- float w=.0078,wide=w+soft*.8;
+ float w=line,wide=w+soft*.8;
  c+=vec3(1.75,.60,.155)*exp(-y/wide)*(w/wide)*az*uGlow;
  if(toward>0.){
-  vec2 p=vec2(d.x/max(.2,-d.z),d.y<0.?-d.y:d.y); p.y+=.010; float r=length(p),e=.0016+soft;
-  c+=vec3(5.2,2.75,.95)*(1.-smoothstep(.030-e,.030+e,r))*uSun*min(1.,.03/(.03+soft));
+  vec2 p=vec2(d.x/max(.2,-d.z),d.y<0.?-d.y:d.y); p.y+=-.020+.062*(1.-uSun); float r=length(p),e=.0016+soft;
+  c+=vec3(5.2,2.75,.95)*(1.-smoothstep(.034-e,.034+e,r))*min(1.,uSun*3.)*min(1.,.03/(.03+soft));
   c+=(vec3(.85,.34,.10)*exp(-r*26.)+vec3(.13,.050,.030)*exp(-r*6.5))*uSun;
  }
  return c;
@@ -22,7 +22,7 @@ uniform vec4 uRing[5]; // radius, strength
 vec2 ringSlope(vec2 p){ float r=length(p)+1e-4,s=0.; for(int i=0;i<5;i++){ float x=r-uRing[i].x; s+=uRing[i].y*exp(-x*x*.16)*sin(x*1.9); } return p/r*s; }`
 const PROFILE = `
 // One spire: a wide hollow cone with a small round tip. It ends without an edge, so neighbours meet in a smooth saddle. Gives height and slope by distance.
-vec2 spire(float d,float reach){ float s=d/reach,t=sqrt(s*s+.0011),k=max(0.,1.033-t); float a=pow(k,.85); return vec2(a*a*k*k*0.+pow(k,1.85),-1.85*a*s/t/reach); }
+vec2 spire(float d,float reach){ float s=d/reach,t=sqrt(s*s+.0011),k=max(0.,1.033-t); float a=pow(k,.85); return vec2(a*k,-1.85*a*s/t/reach); }
 uniform float uDome;
 vec3 mound(vec2 p){ float k=max(0.,1.-dot(p,p)/196.); return vec3(uDome*k*k*k,-uDome*6.*k*k*p/196.); }
 const float SPLAY=.021; // the spires follow the lines of force and lean outward`
@@ -67,12 +67,14 @@ void main(){
  float q=1.+SPLAY*h;
  vec3 a=vec3(q+SPLAY*vP.x*g.x,g.x,SPLAY*vP.y*g.x),b=vec3(SPLAY*vP.x*g.y,g.y,q+SPLAY*vP.y*g.y),N=normalize(cross(b,a));
  vec3 V=normalize(vEye-vW); float nv=max(dot(N,V),0.); vec3 R=reflect(-V,N);
- float soft=min(.5,fwidth(R.y)),fres=.30+.70*pow(1.-nv,4.);
+ float soft=min(.5,fwidth(R.y)),fres=.56+.44*pow(1.-nv,3.);
  float open=smoothstep(.0,.62,(own.x+.02)/(vOwn.x+.02)); // deep between the spires the sky is hidden by the neighbours
  float deep=mix(1.,.16+.84*open,min(1.,vOwn.x*.25));
- vec3 c=sky(R,soft);
- if(R.y<0.) c*=.42; // it sees the dark pool there
+ soft+=.045*pow(1.-nv,4.); vec3 c=sky(R,soft,.022);
+ float q1=(abs(R.y)-.30)/.19; c+=vec3(.020,.082,.215)*exp(-q1*q1)*(.55+.45*R.x); // the last cold light of the sky behind the eye
+ c*=mix(.34,1.,smoothstep(-.05-soft,.0,R.y)); // it sees the dark pool there
  c=c*fres*deep+vec3(.0012,.0020,.0052);
+ c+=vec3(.95,.36,.13)*pow(1.-nv,5.)*uSun*deep*max(0.,-R.z)*exp(-abs(vW.y-5.)*.13)*.8;
  float alpha=smoothstep(.0,.30,h);
 #if FLIP
  vec3 D=normalize(vW-vEye); c*=.30+.70*pow(1.-min(1.,abs(D.y)),5.);
@@ -88,17 +90,17 @@ float hash(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7))+uSeed)*43758.5453)
 void main(){
  vec3 d=normalize(vD),c; float px=fwidth(d.y);
  if(d.y>=0.){
-  c=sky(d,px*.5);
+  c=sky(d,px*.5,.0078);
   vec2 g=vec2(atan(d.x,-d.z),asin(d.y))*46.,i=floor(g),f=fract(g),k=vec2(hash(i),hash(i+9.7));
   c+=vec3(.30,.36,.46)*(1.-smoothstep(.02,.07,length(f-mix(vec2(.2),vec2(.8),k))))*step(.94,k.x)*k.y*smoothstep(.16,.5,d.y);
  } else {
   float t=cameraPosition.y/max(1e-4,-d.y); vec2 p=cameraPosition.xz+d.xz*t; float near=1./(1.+t*.012);
   vec2 s=ringSlope(p)*near+vec2(0.,.0011*sin(p.y*.33+uT*.5+.8*sin(p.x*.11+uT*.17)))*near;
   vec3 R=normalize(vec3(d.x-.6*s.x,max(.0004,-d.y+2.*dot(s,normalize(d.xz+1e-5))),d.z));
-  c=sky(R,px*.5+.002)*(.30+.70*pow(1.-min(1.,-d.y),5.))*.92;
+  c=sky(R,px*.5+.002,.0078)*(.30+.70*pow(1.-min(1.,-d.y),5.))*.92;
  }
  // the far shore: a low dark line that gives the fire something to stand on
- float a=atan(d.x,-d.z),land=.0032+.0024*sin(a*7.+1.)+.0016*sin(a*19.+uSeed)+.0008*sin(a*53.); c*=mix(.10,1.,smoothstep(land-px,land+px,abs(d.y)));
+ float a=atan(d.x,-d.z),land=.0032+.0024*sin(a*7.+1.)+.0016*sin(a*19.+uSeed)+.0008*sin(a*53.); c*=mix(.05,1.,smoothstep(land-px,land+px,abs(d.y)));
  gl_FragColor=vec4(c,1.);
 }`
 // The post on the far shore with its lamp, and both again in the pool, on one small card.

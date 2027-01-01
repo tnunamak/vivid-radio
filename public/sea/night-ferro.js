@@ -3,7 +3,7 @@
 import {COUNT, LAMP_FS, LAMP_VS, POOL_FS, POOL_VS, SKIN_FS, SKIN_VS} from "./night-ferro-shaders.js"
 export const about = {name: "ferro", says: "a still black mirror stands up into a flower of spires"}
 const sat = x => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0)), smooth = x => { x = sat(x); return x * x * (3 - 2 * x) }
-const WIDE = 10, TALL = 15.5, EMPTY = {}
+const WIDE = 10, TALL = 17, EMPTY = {}
 // Places of a sunflower head, turned so that the eye's way in (x = 0, from +z) runs through the widest gap between the spires.
 function places() {
   const turn = Math.PI * (3 - Math.sqrt(5)), at = []
@@ -33,7 +33,7 @@ export function create({THREE, seed, width, height}) {
   add(skirt(), 4, {...look(false), defines: {SKIRT: 1}}); add(spires(32, 17), 5, look(false))
 
   const size = new Float32Array(COUNT), speed = new Float32Array(COUNT), beats = new Float32Array(256) // the low notes of the last seconds, sixty a second
-  let time = 0, mark = 0, age = -1, dome = 0, points = 0, force = 0, low = 0, thump = 0, sun = 0, glow = .7, near = 0, rest = 0, lastRing = 9, ring = 0, calm = false
+  let time = 0, mark = 0, age = -1, dome = 0, points = 0, low = 0, thump = 0, sun = 0, glow = .7, rest = 0, pull = 0, lastRing = 9, ring = 0, calm = false
   const toward = (a, b, rate, dt) => a + (b - a) * (1 - Math.exp(-rate * dt))
   const throwRing = (from, strength) => { const r = u.uRing.value[ring]; ring = (ring + 1) % 5; r.set(from, strength, strength, 0); lastRing = 0 }
   const step = ({dt, music}) => {
@@ -44,11 +44,11 @@ export function create({THREE, seed, width, height}) {
     const done = age > 4 && after < .55; rest = toward(rest, done ? 1 : 0, .9, dt)
     low = toward(low, sat(m.low), 2, dt); thump = toward(thump, kick, kick > thump ? 11 : 3.2, dt)
     const k = Math.floor(time * 60); while (mark < k) beats[++mark & 255] = thump
-    dome = toward(dome, age < 0 ? .22 + 1.3 * smooth(build * 1.4) + 1.5 * gather + .35 * low : done ? 0 : 1.1, age < 0 ? .8 : .9, dt)
-    points = toward(points, age < 0 ? .10 * smooth(build * 2.2) + .75 * smooth(build * 1.5 - .5) * (.6 + .4 * gather) : 0, 1, dt)
-    force = age < 0 ? 0 : done ? force : Math.min(1, force + dt / .5)
+    dome = toward(dome, age < 0 ? .3 + 2.2 * smooth(build * 1.5) + 1.6 * gather + .5 * low : done ? 0 : .5, age < 0 ? .8 : .9, dt)
+    points = toward(points, age < 0 ? .07 * smooth(build * 2.6 - .5) + 1.35 * smooth(build * 1.7 - .7) * (.7 + .3 * gather) : 0, 1, dt)
+    pull = toward(pull, age < 0 ? smooth(build * 1.2) : 1, .8, dt)
     for (let i = 0; i < COUNT; i++) {
-      const r = at[i].r / WIDE, shape = .075 + .925 * Math.exp(-r * r * 3.3), wave = beats[(k - Math.round(r * 62)) & 255]
+      const r = at[i].r / WIDE, shape = .085 + .915 * Math.exp(-r * r * 4.4), wave = beats[(k - Math.round(r * 62)) & 255]
       const up = age < 0 ? points * (1.25 - .7 * r) : smooth((age - r * .55) / .5) * TALL * shape * (.93 + .16 * wave + .10 * low) * (1 - smooth((rest * 1.5 - (1 - r) * .5)))
       const stiff = done ? 1.7 : 4.6, damp = done ? 1.9 : 2 * stiff * .46
       speed[i] += (stiff * stiff * (up - size[i]) - damp * speed[i]) * dt; size[i] = Math.max(0, size[i] + speed[i] * dt); u.uSpire.value[i].z = size[i]
@@ -58,8 +58,8 @@ export function create({THREE, seed, width, height}) {
     for (const r of u.uRing.value) { r.x += dt * 5.2; r.y = r.z * Math.exp(-Math.max(0, r.x - 8) * .05) }
     sun = toward(sun, age < 0 ? 0 : done ? .0 : 1, done ? .45 : 1.5, dt); glow = toward(glow, .62 + .25 * smooth(build) + .25 * (age < 0 ? 0 : after), .8, dt)
     // The eye: far off; nearer as the flower stands; then low, in between the first spires.
-    const come = age < 0 ? 0 : smooth(age / 4.5), go = age < 0 ? 0 : smooth((age - 4) / 11); near = go
-    const z = 78 - 5 * smooth(time / 30) - 27 * come - 36.5 * go, x = (1.6 * Math.sin(time * .11) + 2.4 * come * Math.sin(age * .32)) * (1 - go * .97), y = 4.2 + 1.3 * come - 2.5 * go + .1 * Math.sin(time * .4)
+    const come = age < 0 ? 0 : smooth(age / 4.5), go = age < 0 ? 0 : smooth((age - 4) / 11);
+    const z = 76 - 10 * pull - 22 * come - 33 * go, x = (1.6 * Math.sin(time * .11) + 2.4 * come * Math.sin(age * .32)) * (1 - go * .97), y = 4.6 + 1.9 * come - 3.6 * go + .1 * Math.sin(time * .4)
     eye.position.set(x, y, z); eye.rotation.set(.062 + .02 * come + .16 * go * (1 - rest * .7), Math.atan2(x, z) * (1 - .5 * go), 0, "YXZ")
     u.uT.value = time; u.uDome.value = dome; u.uSun.value = sun; u.uGlow.value = glow
   }
