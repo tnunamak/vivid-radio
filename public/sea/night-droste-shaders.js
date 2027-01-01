@@ -28,7 +28,7 @@ const vec3 AMBER=vec3(1.,.50,.17);
 void walker(inout vec3 col,vec2 q,float s,float side,float turn,float w){
   q/=s; w/=s; float go=(1.-turn)*sin(uT*3.1); q.y-=.012*abs(go);
   vec2 lamp=vec2(side*(.33+.03*sin(uT*1.55)),.40+.16*turn); float far=length(q-lamp);
-  col+=AMBER*(.55*exp(-far*far*3.)+.10*exp(-far*1.1));
+  float near=exp(-far*far*3.4)+.22*exp(-far*1.5); col=col*(1.+AMBER*13.*near)+AMBER*(.11*near+.20*exp(-far*far*30.));
   float y=clamp((q.y-.10)/.62,0.,1.), coat=max(abs(q.x)-mix(.20,.075,y*y*.6+y*.4),max(.10-q.y,q.y-.74));
   float hood=length((q-vec2(0.,.80))*vec2(1.15,.9))-.10; hood=min(hood,seg(q,vec2(0.,.86),vec2(-.05*side,.97))-.028);
   float legs=min(seg(q,vec2(-.05,.14),vec2(-.06+.07*go,0.)),seg(q,vec2(.05,.14),vec2(.06-.07*go,0.)))-.032, arm=seg(q,vec2(side*.07,.62),lamp+vec2(0.,.10))-.028;
@@ -55,11 +55,12 @@ vec3 gold(vec2 q,float d,vec3 light,vec3 tint){
   return c*smoothstep(0.,.07,t);
 }`
 const MAIN = `
+float square(vec2 p,vec2 b){ vec2 d=abs(p)-b; return max(d.x,d.y); }
 void main(){
   vec2 q=vec2(v.x*uA,v.y)-F; q=vec2(q.x*uRoll.x-q.y*uRoll.y,q.x*uRoll.y+q.y*uRoll.x);
   float L=floor(uDepth),first=max(L-2.,uHere),zoom=pow(G,uDepth-first); W=F+q*zoom; px=uPx*zoom; lev=first;
   float d=0.;
-  for(int i=0;i<8;i++){ d=box(W-P,uHalf); if(d>0.||px>.16) break; W=(W-P)/G; px/=G; lev+=1.; }
+  for(int i=0;i<8;i++){ d=square(W-P,uHalf); if(d>0.||px>.16) break; W=(W-P)/G; px/=G; lev+=1.; }
   float k=(uDepth-lev)*${(-Math.log(GROW)).toFixed(5)}; cam=1.-exp(-log(1.+exp(5.*k))/5.);
   float kind=mod(lev,5.); vec3 col,tint=vec3(1.),light=normalize(vec3(0.,.75,.62));
   if(kind<.5){ col=wall(); tint=vec3(1.25,1.06,.85); }
