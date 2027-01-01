@@ -54,7 +54,7 @@ void main(){
   float beat=exp(-sq((s-uHeart)/.11))*uHeartGlow;
   vault+=vec3(1.,.46,.20)*beat*(.15*rib+.12*t.r+.012+.10*lip);
   // from outside, asleep: a light burns in her, and shows under the raised rim. Her outer skin is dark, with the sea's light on its shoulders
-  vec3 fire=vec3(1.,.46,.17)*uLamp*uSleep; float door=ss(.62,.97,sin(a)),glow1=exp(-dot(vP.xz-vec2(0.,-.9),vP.xz-vec2(0.,-.9))*1.5);vault+=fire*(.03+.20*t.b*t.b+.20*rib+.12*t.r)*ss(.30,.85,s)*(1.-.55*ss(.85,1.,s))*(.22+1.5*glow1);
+  vec3 fire=vec3(1.,.46,.17)*uLamp*uSleep; float door=ss(.50,.95,sin(a)),glow1=exp(-dot(vP.xz-vec2(0.,-.9),vP.xz-vec2(0.,-.9))*1.5);vault+=fire*(.03+.20*t.b*t.b+.20*rib+.12*t.r)*ss(.30,.85,s)*(1.-.55*ss(.85,1.,s))*(.22+1.5*glow1);
 
   // the living one
   float warmth=1./(1.+5.5*dot(vP-vec3(0.,.28,0.),vP-vec3(0.,.28,0.)));
@@ -71,8 +71,8 @@ void main(){
   float hem=ss(.955,.995,s);body+=vec3(.75,.72,1.)*hem*.55;
   body*=uGlow;
   float solid=(mix(.50,.66,t.a)+.30*thin)*mix(.45,1.,ss(.16,.42,s))+.25*t.r+.2*hem;solid=mix(solid,.80,uNear);
-  vec3 X=normalize(vec3(vN.x,vN.y,vN.z));float over=.5+.5*X.y,sill2=exp(-sq(length(vP-vec3(0.,uCrown*-.80,1.15))/.42));
-  vec3 shell=mix(vec3(.010,.010,.040),vec3(.060,.085,.215),over*over)*(.55+.75*t.b)*(1.-.35*t.a)+vec3(.10,.17,.42)*thin*.55+vec3(.16,.20,.46)*(rib*.16+t.r*.14)*(.3+over)+fire*(hem*(.07+.62*door)+.16*door*sill2*(.4+.6*rib)+.02*ss(.7,1.,s));
+  vec3 X=normalize(vec3(vN.x,vN.y,vN.z));float over=.5+.5*X.y,sill2=exp(-sq(length(vP-vec3(0.,uCrown*-.15,1.15))/.42));
+  vec3 shell=mix(vec3(.010,.010,.040),vec3(.060,.085,.215),over*over)*(.55+.75*t.b)*(1.-.35*t.a)+vec3(.10,.17,.42)*thin*.55+vec3(.16,.20,.46)*(rib*.16+t.r*.14)*(.3+over)+fire*(hem*(.07+.62*door)*(.30+1.1*t.b)+.16*door*sill2*(.4+.6*rib)+.02*ss(.7,1.,s));
   body=mix(body,shell,uSleep);
   vec3 c=mix(vault,body,alive)+her(vP*uMetre,Nr)*(mix(vec3(.17,.14,.21),vec3(.16),alive)*(.35+t.b+.5*t.r)+.22*rib);float k=mix(.985,sat(solid),alive)*(uNear>.5?1.:ss(.12,.75,uAlive)*mix(ss(.02,.40,facing),1.,ss(.6,1.,uAlive))); if(uNear<.5)k=mix(k,1.,uSleep);
   gl_FragColor=vec4(c,k); }`
