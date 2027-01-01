@@ -11,7 +11,7 @@ LAMP[1] = ground(0, LAMP[0], LAMP[2]) + .205; FIGURE[1] = ground(0, FIGURE[0], F
 export function scenery(random) {
   const pos = [], nor = [], col = [], aux = [], halos = []; let ball = 0, move = 0
   const tri = (a, b, c, color, glow = 0, when = 0, soil = 0) => { const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2]; let x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx; const l = Math.hypot(x, y, z) || 1; x /= l; y /= l; z /= l
-    for (const p of [a, b, c]) { pos.push(p[0], p[1], p[2]); nor.push(x, y, z); col.push(color[0], color[1], color[2]); aux.push(ball + (soil ? .25 : 0), glow, when, move) } }
+    for (const p of [a, b, c]) { const m = soil ? soil(p[0], p[2]) : color; pos.push(p[0], p[1], p[2]); nor.push(x, y, z); col.push(m[0], m[1], m[2]); aux.push(ball + (soil ? .25 : 0), glow, when, move) } }
   const quad = (a, b, c, d, color, glow, when) => { tri(a, b, c, color, glow, when); tri(a, c, d, color, glow, when) }
   // put: a place of its own: foot, turned by a, leaning
   const put = (x, y, z, a, lean = 0, s = 1) => { const c = Math.cos(a), n = Math.sin(a); return ([p, q, r]) => { p = (p + q * lean) * s; r *= s; return [x + c * p + n * r, y + q * s, z - n * p + c * r] } }
@@ -23,14 +23,14 @@ export function scenery(random) {
     for (let i = 0; i < n; i++) for (let j = 0; j < n * 2; j++) { const a = P(i, j), b = P(i + 1, j), c = P(i + 1, j + 1), d = P(i, j + 1); if (i) tri(a, d, c, color, glow); if (i < n - 1) tri(a, c, b, color, glow) } }
   const SNOW = [.74, .78, .95]
   const land = (k, paint, n = 64) => { const P = (i, j) => { const r = i / n, a = j / (n * 1.5) * 6.2832, x = r * Math.cos(a) * .999, z = r * Math.sin(a) * .999; return [x, ground(k, x, z), z] }
-    for (let i = 0; i < n; i++) for (let j = 0; j < n * 1.5; j++) { const a = P(i, j), b = P(i + 1, j), c = P(i + 1, j + 1), d = P(i, j + 1), m = paint((a[0] + c[0]) / 2, (a[2] + c[2]) / 2); if (Math.hypot(a[0], a[1], a[2]) > 1.02) continue; tri(a, c, b, m, 0, 0, 1); if (i) tri(a, d, c, m, 0, 0, 1) } }
+    for (let i = 0; i < n; i++) for (let j = 0; j < n * 1.5; j++) { const a = P(i, j), b = P(i + 1, j), c = P(i + 1, j + 1), d = P(i, j + 1); if (Math.hypot(a[0], a[1], a[2]) > 1.02) continue; tri(a, c, b, 0, 0, 0, paint); if (i) tri(a, d, c, 0, 0, 0, paint) } }
 
   // 0: the street
   const houses = [ // x, z, turned, wide, deep, high, roof, lean, wall, [window: face, x, y, lit from the start (0) or the time it goes on]
     [-.005, -.66, .02, .105, .10, .165, .165, .06, [.30, .17, .19], 0],
     [-.245, -.33, .62, .090, .10, .215, .150, -.11, [.16, .17, .26], .9], [.262, -.47, -.55, .095, .09, .190, .175, .13, [.24, .16, .13], .5],
-    [-.33, .03, .95, .095, .10, .170, .150, .10, [.24, .20, .16], 1.3], [.37, -.10, -.9, .100, .10, .215, .140, -.09, [.15, .18, .25], 1.1],
-    [-.46, -.42, .75, .08, .09, .14, .14, .08, [.25, .15, .15], 1.6], [.52, -.43, -.7, .085, .09, .16, .13, .05, [.2, .2, .16], 1.9], [-.24, -.70, .3, .07, .08, .12, .13, -.1, [.17, .18, .26], 2.1], [.25, -.76, -.3, .065, .07, .10, .12, .1, [.26, .17, .15], 2.3], [-.62, -.08, 1.2, .08, .08, .13, .13, -.06, [.2, .16, .22], 1.7], [.64, .0, -1.2, .08, .08, .13, .14, .08, [.25, .18, .14], 2.0]]
+    [-.42, .0, 1.0, .095, .10, .170, .150, .10, [.24, .20, .16], 1.3], [.37, -.10, -.9, .100, .10, .215, .140, -.09, [.15, .18, .25], 1.1],
+    [-.43, -.44, .75, .08, .09, .14, .14, .08, [.25, .15, .15], 1.6], [.47, -.47, -.7, .085, .09, .16, .13, .05, [.2, .2, .16], 1.9], [-.24, -.70, .3, .07, .08, .12, .13, -.1, [.17, .18, .26], 2.1], [.25, -.76, -.3, .065, .07, .10, .12, .1, [.26, .17, .15], 2.3], [-.53, -.13, 1.2, .08, .08, .13, .13, -.06, [.2, .16, .22], 1.7], [.56, -.14, -1.2, .08, .08, .13, .14, .08, [.25, .18, .14], 2.0]]
   land(0, (x, z) => { let s = 1; const path = Math.abs(x + .03 * Math.sin(z * 5)); s *= 1 - .26 * (1 - sm((path - .035) / .045)); for (const h of houses) { const c = Math.cos(h[2]), n = Math.sin(h[2]), dx = x - h[0], dz = z - h[1], p = Math.abs(c * dx - n * dz) - h[3], r = Math.abs(n * dx + c * dz) - h[4], d = Math.max(p, r); s *= 1 - .55 * (1 - sm((d + .01) / .09)) } return [SNOW[0] * s, SNOW[1] * s, SNOW[2] * (.5 + .5 * s)] }, 84)
   for (const [x, z, a, w, d, h, r, lean, wall, when] of houses) {
     const at = put(x, ground(0, x, z) - .03, z, a, lean), H = h + .03, beam = wall.map(v => v * .22), o = .022, near = Math.hypot(x, z + .3) < .55
@@ -49,7 +49,7 @@ export function scenery(random) {
     window_(-w * .45, H * .70, .016, .021, when); window_(w * .42, H * .70, .016, .021, when ? when + .5 : 2.6); if (near) { window_(w * .42, H * .30, .017, .020, when ? when + .25 : 2.2); window_(0, H + r * .30, .012, .016, when + 1.4); window_(0, H * .70, .016, .021, when + .8 + (when ? 0 : 1), x < 0 ? 1 : -1) }
     strip(-w * .62, -w * .62 + .038, 0, H * .40 + .012, beam); strip(-w * .62 + .004, -w * .62 + .034, 0, H * .40 + .006, wall.map((v, i) => v * [.9, .5, .45][i]), 0, 0, .004) }
   const fir = (x, z, h, k = 0) => { const y = ground(k, x, z); stick([x, y - .02, z], [x, y + h * .3, z], h * .03, h * .03, [.06, .045, .05]); for (let i = 0; i < 4; i++) { const b = y + h * (.14 + .2 * i), R = h * (.27 - .055 * i); stick([x, b, z], [x, b + h * .33, z], R, .001, [.07, .12, .15], 7); stick([x, b + h * .075, z], [x, b + h * .345, z], R * .80, .001, SNOW.map(v => v * .85), 7) } }
-  for (const [x, z, h] of [[-.43, .22, .20], [.50, .22, .22], [-.11, -.79, .19], [.11, -.83, .16], [.42, -.66, .20], [-.42, -.63, .22], [-.62, .20, .17], [.70, .22, .15], [-.15, -.50, .11]]) fir(x, z, h)
+  for (const [x, z, h] of [[-.43, .22, .20], [.50, .22, .22], [-.11, -.79, .19], [.11, -.83, .16], [.42, -.66, .20], [-.42, -.63, .22], [-.56, .16, .15], [.60, .14, .15], [-.15, -.50, .11]]) fir(x, z, h)
   { const [x, top, z] = LAMP, y = ground(0, x, z), dark = [.045, .05, .075]; stick([x, y - .01, z], [x, y + .03, z], .010, .006, dark, 6); stick([x, y + .03, z], [x + .004, top + .022, z], .0045, .0035, dark, 6); stick([x + .004, top + .022, z], [x - .022, top + .030, z], .003, .003, dark); stick([x - .022, top + .030, z], [x - .022, top + .016, z], .002, .002, dark); stick([x - .022, top + .020, z], [x - .022, top + .010, z], .002, .015, dark, 6); stick([x - .022, top + .010, z], [x - .022, top - .014, z], .012, .008, [1, .62, .24], 6, 5); blob(x - .022, top + .020, z, .010, SNOW, .6, 4, 0); LAMP[0] = .093; halos.push([0, x - .022, top, z, .36, 1.0, .50, .17, .34, 0], [0, x - .022, top, z, .085, 1.0, .66, .30, 1.1, 0]) }
   for (let i = 0; i < 9; i++) { const z = .30 - i * .055, x = -.155 + .008 * Math.sin(i * 2), y = ground(0, x, z); stick([x, y - .01, z], [x + .003 * Math.sin(i * 7), y + .045, z], .0045, .004, [.10, .08, .10], 4); blob(x, y + .047, z, .0075, SNOW, .7, 3, 0); if (i) stick([x, y + .028, z], [x + .002, ground(0, x, z + .055) + .028, z + .055], .0022, .0022, [.10, .08, .10], 4) }
   { // somebody small, in a long coat with a red scarf, sweeps the snow under the lamp
@@ -58,6 +58,7 @@ export function scenery(random) {
     stick(p(0, .008, 0), p(.001, .036, .001), .0155, .0085, coat, 8); stick(p(0, .036, .001), p(.002, .041, .002), .0098, .0075, [1.0, .07, .05], 8, .20); stick(p(-.006, .039, -.004), p(-.019, .027, -.006), .0035, .0024, [1.0, .07, .05], 4, .20); blob(...p(.002, .047, .002), .0078, [.62, .38, .26], 1, 5, 0); stick(p(.002, .049, .001), p(.001, .062, -.003), .0092, .0018, [.10, .06, .10], 7)
     move = 2; stick(p(.006, .033, .004), p(.019, .025, .012), .0042, .003, coat, 5); stick(p(-.006, .033, .004), p(.014, .031, .011), .0042, .003, coat, 5); stick(p(.012, .041, .008), p(.030, .006, .020), .0014, .0014, [.34, .2, .09], 4); stick(p(.029, .008, .019), p(.036, -.002, .024), .0025, .0075, [.55, .36, .14], 6); move = 0 }
 
+  const split = pos.length / 3
   // 1 to 6: the other places. tree: a trunk with arms and a round crown of many tufts
   const tree = (k, x, z, h, leaf, trunk, tufts = 14, n = 5, glow = 0) => { ball = k; const y = ground(k, x, z), q = [x + h * .05, y + h * .45, z]; stick([x, y - .03, z], q, h * .055, h * .035, trunk, 6); for (let i = 0; i < 5; i++) { const a = i * 1.257 + x * 9; stick(q, [q[0] + Math.cos(a) * h * .25, y + h * (.66 + .08 * (i % 2)), z + Math.sin(a) * h * .25], h * .024, h * .010, trunk, 4) }
     for (let i = 0; i < tufts; i++) { const a = i * 2.4, r = Math.sqrt((i + .5) / tufts), s = .8 + .4 * random(), m = .78 + .44 * random(); blob(q[0] + Math.cos(a) * r * h * .30, y + h * (.92 - .30 * r * r) + h * .05 * Math.sin(i * 5), z + Math.sin(a) * r * h * .30, h * .155 * s, [leaf[0] * m, leaf[1] * m * m, leaf[2] * m], .82, n, .2, glow) } }
@@ -71,48 +72,51 @@ export function scenery(random) {
   ball = 4; land(4, mixed([.62, .17, .035], [.80, .34, .05]), 34); for (const [x, z, h, c] of [[-.34, .05, .56, [1, .16, .025]], [.26, -.08, .68, [1, .42, .04]], [-.02, -.45, .74, [.95, .26, .03]], [.54, .24, .36, [.85, .08, .03]], [-.62, -.22, .40, [1, .50, .06]], [.02, .42, .22, [1, .30, .03]]]) tree(4, x, z, h, c, [.10, .05, .04], 12, 5, .16)
   ball = 5; land(5, mixed([.42, .26, .40], [.60, .34, .46]), 34); tree(5, .24, -.20, .74, [1, .48, .58], [.14, .06, .09], 18, 6, .10); tree(5, -.52, -.34, .46, [1, .56, .66], [.14, .06, .09], 10, 5, .10); ball = 5
   { const red = [.80, .07, .04], z = .18, a = put(-.22, ground(5, -.22, z) - .02, z, .35); for (const s of [-1, 1]) stick(a([s * .125, 0, 0]), a([s * .110, .34, 0]), .016, .014, red, 7, .08); block(a, -.20, .20, .34, .372, -.02, .02, red, .08); block(a, -.215, .215, .372, .386, -.026, .026, [.06, .04, .06]); block(a, -.15, .15, .270, .292, -.012, .012, red, .08); halos.push([5, ...a([0, .20, .02]), .26, 1, .5, .3, .25, 0]) }
-  ball = 6; land(6, mixed([.45, .68, .80], [.62, .78, .92]), 34); for (let i = 0; i < 17; i++) { const a = i * 2.4, r = .30 + .5 * ((i * .37) % 1), x = Math.cos(a) * r, z = Math.sin(a) * r - .12, y = ground(6, x, z), h = .10 + .30 * random() * (z < .1 ? 1 : .4); stick([x, y - .03, z], [x + .10 * (random() - .5), y + h, z], h * .17, .003, [.22, .62, .74], 5, .10) }
+  ball = 6; land(6, mixed([.26, .46, .60], [.52, .72, .90]), 34); for (let i = 0; i < 17; i++) { const a = i * 2.4, r = .30 + .5 * ((i * .37) % 1), x = Math.cos(a) * r, z = Math.sin(a) * r - .12, y = ground(6, x, z), h = .10 + .30 * random() * (z < .1 ? 1 : .4); stick([x, y - .03, z], [x + .10 * (random() - .5), y + h, z], h * .17, .003, [.22, .62, .74], 5, .10) }
   { const a = put(.03, ground(6, .03, .12) - .01, .12, .3); for (let i = 0; i < 10; i++) for (let j = 0; j < 3; j++) { const P = (u, v) => { const g = u / 10 * 6.2832, e = v / 3 * 1.5708; return a([Math.cos(g) * Math.cos(e) * .12, Math.sin(e) * .115, Math.sin(g) * Math.cos(e) * .12]) }; quad(P(i + 1, j), P(i, j), P(i, j + 1), P(i + 1, j + 1), [.85, .50, .26], .28) } halos.push([6, .03, ground(6, .03, .12) + .05, .22, .38, 1, .50, .18, .65, 0]) }
-  return {position: new Float32Array(pos), normal: new Float32Array(nor), color: new Float32Array(col), aux: new Float32Array(aux), halos}
+  return {split, position: new Float32Array(pos), normal: new Float32Array(nor), color: new Float32Array(col), aux: new Float32Array(aux), halos}
 }
-const INTO = `uniform vec4 uBall[${NEAR}]; uniform vec2 uTurn[${NEAR}]; uniform float uLit[${NEAR}];
+const PIN = `const vec3 PIN=vec3(0.,-.24,-.34);
+`, INTO = PIN + `uniform vec4 uBall[${NEAR}]; uniform vec2 uTurn[${NEAR}]; uniform float uLit[${NEAR}];
 vec3 spun(int i,vec3 p){ vec2 t=uTurn[i]; return vec3(t.x*p.x+t.y*p.z,p.y,-t.y*p.x+t.x*p.z); } // from the ball into the room
 `
 // The light in each ball: that of its sky, one from afar, one lamp
 export const SCENE_VERT = INTO + `
-attribute vec3 color; attribute vec4 aux; uniform vec3 uFoot; uniform vec4 uFig; uniform float uWake;
-varying vec3 vP,vN,vC; varying float vGlow,vSoil,vFog,vLit; flat varying int vK;
+attribute vec3 color; attribute vec4 aux; uniform vec3 uFoot; uniform vec4 uFig; uniform float uWake,uGrow;
+varying vec3 vP,vQ,vN,vC; varying float vGlow,vSoil,vFog,vLit; flat varying int vK;
 vec3 swing(vec3 p,float a){ float c=cos(a),s=sin(a); return vec3(c*p.x+s*p.z,p.y,-s*p.x+c*p.z); }
 void main(){
   int i=int(aux.x+.1); vK=i; vSoil=fract(aux.x)*4.; vec3 p=position,n=normal;
   if(aux.w>.5){ p-=uFoot; float a=uFig.x+(aux.w>1.5?uFig.y:0.); p=swing(p,a); n=swing(n,a); p.x+=p.y*uFig.z; p+=uFoot; }
-  vP=p; vN=spun(i,n); vC=color; vGlow=aux.y*(aux.z>0.?smoothstep(0.,.6,uWake-aux.z):1.); if(aux.z>0.&&aux.y>1.) vC=mix(vec3(.045,.05,.11),color,smoothstep(0.,.6,uWake-aux.z)); vLit=uLit[i];
+  vQ=p; if(i==0) p=PIN+(p-PIN)*uGrow; vP=p; vN=spun(i,n); vC=color; vGlow=aux.y*(aux.z>0.?smoothstep(0.,.6,uWake-aux.z):1.); if(aux.z>0.&&aux.y>1.) vC=mix(vec3(.045,.05,.11),color,smoothstep(0.,.6,uWake-aux.z)); vLit=uLit[i];
   vec3 w=uBall[i].xyz+uBall[i].w*spun(i,p); float D=length(uBall[i].xyz-cameraPosition)/uBall[i].w; vFog=clamp((length(w-cameraPosition)/uBall[i].w-max(D-1.,0.))*.5,0.,1.); gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);
 }`
-export const SCENE_FRAG = `
+export const SCENE_FRAG = GROUND + `
 uniform vec3 uSunD[${NEAR}],uSunC[${NEAR}],uAmb[${NEAR}],uAir[${NEAR}],uPt[${NEAR}],uPtC[${NEAR}],uFoot; uniform vec2 uTurn[${NEAR}]; uniform float uT;
-varying vec3 vP,vN,vC; varying float vGlow,vSoil,vFog,vLit; flat varying int vK;
+varying vec3 vP,vQ,vN,vC; varying float vGlow,vSoil,vFog,vLit; flat varying int vK;
 float h2(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
 float noise(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h2(i),h2(i+vec2(1.,0.)),f.x),mix(h2(i+vec2(0.,1.)),h2(i+vec2(1.,1.)),f.x),f.y); }
 void main(){
   if(dot(vP,vP)>.985) discard; vec3 N=normalize(vN),base=vC; float soft=1.;
-  if(vSoil>.5){ float a=noise(vP.xz*34.),b=noise(vP.xz*11.+4.); N=normalize(N+vec3(a-.5,0.,b-.5)*.34); base*=.86+.26*b; }
-  vec3 to=uPt[vK]-vP; float r2=dot(to,to); vec2 t=uTurn[vK]; to=vec3(t.x*to.x+t.y*to.z,to.y,-t.y*to.x+t.x*to.z); to/=sqrt(r2+1e-5);
+  vec2 t=uTurn[vK]; if(vSoil>.5){ vec2 q=vQ.xz; float o=.02; vec3 g=normalize(vec3(ground(vK,q-vec2(o,0.))-ground(vK,q+vec2(o,0.)),2.*o,ground(vK,q-vec2(0.,o))-ground(vK,q+vec2(0.,o)))); float near=1.-smoothstep(.3,1.,vFog); float a=noise(q*34.),b=noise(q*11.+4.),c=noise(q*vec2(5.,19.)+9.); g=normalize(g+vec3(a-.5,0.,c-.5)*.34*near+vec3(b-.5,0.,a-.5)*.30); N=vec3(t.x*g.x+t.y*g.z,g.y,-t.y*g.x+t.x*g.z); base*=.80+.34*b; }
+  else base*=.72+.5*noise(vec2(vQ.x+vQ.z,vQ.y*3.)*46.);
+  vec3 to=uPt[vK]-vQ; float r2=dot(to,to); to=vec3(t.x*to.x+t.y*to.z,to.y,-t.y*to.x+t.x*to.z); to/=sqrt(r2+1e-5);
   float wrap=clamp(dot(N,to)*.75+.25,0.,1.); vec3 lamp=uPtC[vK]*wrap/(1.+r2*55.);
-  if(vK==0&&vSoil>.5){ vec2 a=vP.xz-uFoot.xz, d=normalize(uFoot.xz-uPt[0].xz); float l=dot(a,d),s=abs(dot(a,vec2(-d.y,d.x))); lamp*=1.-.8*(1.-smoothstep(.006+.05*l,.016+.10*l,s))*smoothstep(-.006,.004,l)*(1.-smoothstep(.05,.22,l)); }
+  if(vK==0&&vSoil>.5){ vec2 a=vQ.xz-uFoot.xz, d=normalize(uFoot.xz-uPt[0].xz); float l=dot(a,d),s=abs(dot(a,vec2(-d.y,d.x))); lamp*=1.-.8*(1.-smoothstep(.006+.05*l,.016+.10*l,s))*smoothstep(-.006,.004,l)*(1.-smoothstep(.05,.22,l)); }
   vec3 c=base*(uAmb[vK]*(.55+.45*N.y)+uSunC[vK]*clamp(dot(N,uSunD[vK])*.85+.15,0.,1.)+lamp);
-  if(vK==0&&vSoil>.5){ float g=h2(floor(vP.xz*420.)); c+=(lamp*.9+vec3(.10,.11,.17))*step(.985,g)*(.5+.5*sin(uT*1.3+g*900.)); }
+  if(vK==0&&vSoil>.5){ float g=h2(floor(vQ.xz*420.)); c+=(lamp*.9+vec3(.10,.11,.17))*step(.985,g)*(.5+.5*sin(uT*1.3+g*900.)); }
+  if(vK==0) c*=mix(1.,.26,smoothstep(-.20,.50,vQ.z)); // behind our companion the snow lies in the dark
   c=mix(c,uAir[vK],smoothstep(.25,1.,vFog)*(vK==0?.62:.35)); c+=vC*vGlow; gl_FragColor=vec4(c*vLit,1.);
 }`
 // Snow, rain, leaves, petals, and the soft light round every lamp: round specks. aPlace: a place in the ball; aKind: ball, size, 0 halo or 1 falling, its own number
 export const SPECK_VERT = INTO + GROUND + `
-attribute vec3 color; attribute vec4 aKind; uniform float uFall,uSwirl,uT,uH,uWake,uPuff; uniform vec3 uPt[${NEAR}],uPtC[${NEAR}]; varying vec3 vC; varying float vHalo;
+attribute vec3 color; attribute vec4 aKind; uniform float uFall,uSwirl,uT,uH,uWake,uPuff,uGrow; uniform vec3 uPt[${NEAR}],uPtC[${NEAR}]; varying vec3 vC; varying float vHalo,vRain;
 void main(){
   int i=int(aKind.x+.5); vec3 p=position,c=color; float size=aKind.y,on=1.; vHalo=1.-aKind.z;
-  if(aKind.z>.5){ float s=aKind.w, speed=i==2?9.:i==4||i==5?.8:1.; p.y=1.-2.*fract((1.-p.y)*.5+uFall*speed*(.7+.6*s)); float q=i==0?uSwirl*(.6+.8*s):uT*.10; float a=q+.25*sin(uT*.5+s*40.)*(i==2?0.:1.); p.xz=mat2(cos(a),-sin(a),sin(a),cos(a))*p.xz; p.x+=.03*sin(uT*.9+s*60.)*(i==2?0.:1.); if(i==0) p.y+=uPuff*.35*sin(s*50.+a*2.)*(1.-p.y*p.y);
-    float r=length(p); on=(1.-smoothstep(.86,.97,r))*smoothstep(0.,.03,p.y-ground(i,p.xz)); vec3 d=uPt[i]-p; c*=1.+(i==0?uPtC[0]*2.6/(1.+dot(d,d)*55.):vec3(0.)); }
-  else on*=aKind.w>0.?smoothstep(0.,.6,uWake-aKind.w):1.;
-  vec3 w=uBall[i].xyz+uBall[i].w*spun(i,p); vec4 m=viewMatrix*vec4(w,1.); float z=max(-m.z,.02); float px=uH*projectionMatrix[1][1]*uBall[i].w*size/z; on*=aKind.z>.5?smoothstep(.10,.30,z):1.; float big=max(px,1.3); on*=min(1.,px*px/(big*big)+.12); vC=c*on*uLit[i]; gl_PointSize=min(big,500.); gl_Position=projectionMatrix*m;
+  if(aKind.z>.5){ float s=aKind.w; if(i==0) size*=1.+1.9*(uGrow-1.)*3.; float speed=i==2?9.:i==4||i==5?.8:1.; p.y=1.-2.*fract((1.-p.y)*.5+uFall*speed*(.7+.6*s)); float q=i==0?uSwirl*(.6+.8*s):uT*.10; float a=q+.25*sin(uT*.5+s*40.)*(i==2?0.:1.); p.xz=mat2(cos(a),-sin(a),sin(a),cos(a))*p.xz; p.x+=.03*sin(uT*.9+s*60.)*(i==2?0.:1.); if(i==0) p.y+=uPuff*.35*sin(s*50.+a*2.)*(1.-p.y*p.y);
+    float r=length(p); on=(1.-smoothstep(.86,.97,r))*smoothstep(0.,.03,p.y-(i==0?PIN.y+(ground(0,PIN.xz+(p.xz-PIN.xz)/uGrow)-PIN.y)*uGrow:ground(i,p.xz))); vec3 d=uPt[i]-p; c*=1.+(i==0?uPtC[0]*2.6/(1.+dot(d,d)*55.):vec3(0.)); }
+  else { if(i==0){ p=PIN+(p-PIN)*uGrow; size*=uGrow; } on*=aKind.w>0.?smoothstep(0.,.6,uWake-aKind.w):1.; }
+  vec3 w=uBall[i].xyz+uBall[i].w*spun(i,p); vec4 m=viewMatrix*vec4(w,1.); float z=max(-m.z,.02); float px=uH*projectionMatrix[1][1]*uBall[i].w*size/z; on*=aKind.z>.5?smoothstep(.10,.30,z):1.; float big=max(px,1.3); on*=min(1.,px*px/(big*big)+.12); vRain=i==2&&aKind.z>.5?1.:0.; if(vRain>.5) big*=3.; float blur=aKind.z>.5?1./(1.+max(big-9.,0.)*.10):1.; vC=c*on*uLit[i]*blur; gl_PointSize=min(big,500.); gl_Position=projectionMatrix*m;
   if(aKind.z<.5) gl_Position.z-=.0006*gl_Position.w; if(on<.004) gl_Position=vec4(2.,2.,2.,1.);
 }`
-export const SPECK_FRAG = `varying vec3 vC; varying float vHalo; void main(){ float r=length(gl_PointCoord-.5)*2.; if(r>1.) discard; float k=1.-r; gl_FragColor=vec4(vC*mix(smoothstep(0.,.55,k),k*k*k,vHalo),0.); }`
+export const SPECK_FRAG = `varying vec3 vC; varying float vHalo,vRain; void main(){ vec2 q=(gl_PointCoord-.5)*2.; if(vRain>.5) q.x*=7.; float r=length(q); if(r>1.) discard; float k=1.-r; gl_FragColor=vec4(vC*mix(smoothstep(0.,.9,k),k*k*k,vHalo),0.); }`
