@@ -114,7 +114,7 @@ export function create(ctx) {
     return gate.at.distanceTo(camera.position) < 165 && lens.intersectsSphere(ball)
   }
 
-  const hoop = (x, y, z) => { if (grow < .05 || pending) return 99; gate.local(p.set(x, y, z), q); return Math.hypot(Math.hypot(q.x, q.y) - gate.R * 1.12, q.z) - gate.R * .2 }
+  const ring = (x, y, z) => { gate.local(p.set(x, y, z), q); return Math.hypot(Math.hypot(q.x, q.y) - gate.R * 1.12, q.z) - gate.R * .2 }, hoop = (x, y, z) => grow < .05 || pending ? 99 : ring(x, y, z)
   water.clear = (x, y, z) => Math.min(hoop(x, y, z), info.lead ? room.clear(x, y, z) : outside(x, y, z))
   water.places = (x, y, z, reach, out) => {
     let many = info.lead ? room.places(x, y, z, reach, out) : outerPlaces ? outerPlaces(x, y, z, reach, out) ?? out.length : 0
@@ -239,9 +239,9 @@ export function create(ctx) {
       // A dive can cancel a pending opening. Keep its chosen growth (a far
       // arch can start full size), but let nobody see or enter it yet.
       // Nor does it open in the middle of a crossing into other water, which may begin while a gate still waits.
-      const held = pending; pending = ready && info.state === "open" && (!info.door && !ready() || held && !!water.plane?.active || choices.some(missing => missing()))
+      const held = pending, c = camera.position, over = info.state === "open" && (held || grow < .05) && ring(c.x, c.y, c.z) < 4 /* nor around the lens, which was there first */; pending = over || ready && info.state === "open" && (!info.door && !ready() || held && !!water.plane?.active || choices.some(missing => missing()))
       info.waits = pending && when(t) < Infinity // geometry-plane.js: no crossing begins meanwhile
-      if (pending) { info.gate = gate; gate.open = 0; const D = gate.at.distanceTo(P), missed = chosen() && D < 24; if (missed) info.missed = water.stage.id /* the director looks elsewhere: nobody waits at an empty place */; if (missed || D > 175 || age > 150) { info.state = "away"; home = null; grow = 0; since = 40 } return } // nobody ever saw it
+      if (pending) { info.gate = gate; gate.open = 0; const D = gate.at.distanceTo(P), missed = chosen() && D < 24; if (missed) info.missed = water.stage.id /* the director looks elsewhere: nobody waits at an empty place */; if (missed || over && D < 24 || D > 175 || age > 150) { info.state = "away"; home = null; grow = 0; since = 40 } return } // nobody ever saw it
       if (held && grow === 1 && inPicture()) grow = .01 // a far one opens, where it would else be there from one picture to the next
       const live = info.state !== "away"
       if (info.state === "open") { if (grow || gate.at.distanceTo(P) < 60) grow = Math.min(1, grow + dt / (info.door ? 3 : 7)) } // unseen until someone comes
@@ -274,7 +274,9 @@ export function create(ctx) {
         // The lens goes through too: near the opening it is led in from the rim.
         gate.local(camera.position, q); const side = info.cam ? -1 : 1, ez = q.z * side, r = Math.hypot(q.x, q.y), most = gate.R * .5
         const want = info.lead !== info.cam || Math.abs(leadWas.z) < 7 && Math.hypot(leadWas.x, leadWas.y) < gate.R ? (ez > -1 ? 1 - smooth(1.5, 13, ez) : 0) * (info.lead !== info.cam ? 1 : 1 - clamp(water.free ?? 0)) : 0 // a listener who steers has the lens, except for the moment it must follow through
-        if (r > most && want > 0) { const k = (most / r - 1) * want; d.copy(gate.X).multiplyScalar(q.x * k).addScaledVector(gate.Y, q.y * k) } else d.set(0, 0, 0)
+        if (r > most && want > 0) { // from beside the rim it goes round: first out to the side it comes from, then in
+          const x = q.x, y = q.y, z = ez; gate.local(d.copy(camera.position).add(nudge), q); const now = Math.hypot(q.x, q.y), need = (gate.R * .2 + 2.5) * smooth(gate.R * .7, gate.R, now), k = ((now > gate.R && q.z * side < need * .8 ? Math.min(r, gate.R * 1.7) : most) / r - 1) * want
+          d.copy(gate.X).multiplyScalar(x * k).addScaledVector(gate.Y, y * k).addScaledVector(gate.N, Math.max(0, need - z) * side * want) } else d.set(0, 0, 0)
         const pull = want > 0 ? 3.2 : .9; nudgeV.addScaledVector(d.sub(nudge).multiplyScalar(pull * pull).addScaledVector(nudgeV, -2 * pull), dt); nudge.addScaledVector(nudgeV, dt)
       } else { nudgeV.addScaledVector(d.copy(nudge).multiplyScalar(-.8).addScaledVector(nudgeV, -1.8), dt); nudge.addScaledVector(nudgeV, dt) }
       const mine = 1 - (water.dive?.k ?? 0); // the dive has the lens to itself
