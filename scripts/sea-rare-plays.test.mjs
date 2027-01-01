@@ -57,3 +57,13 @@ test("the stroke moves the picture: leads, threads and sheets by enough to be se
   const swell = +glassGLSL.match(/wide=\.042\+(\.\d+)\*uGlassBeat/)[1], pull = +wovenGLSL.match(/1\.\+(\.\d+)\*uWovenBeat/)[1], shift = +paperGLSL.match(/SHEETS\+(\.\d+)\*uPaperBeat/)[1]
   assert.ok(.58 * swell / .042 > .5, "a lead grows by half"); assert.ok(.58 * pull > .2, "a thread by a fifth"); assert.ok(.58 * shift > .25, "an edge goes a quarter of a sheet")
 })
+test("Glass: a snare lifts the panes out of their lead, in a soft passage of the song too, and lets them go", () => {
+  for (const level of [.9, .5]) { const b = bench(createGlass), S = b.it.uniforms.uGlassSnare, seen = []; for (let n = 0; n < 400; n++) { b.step({level, hitSnare: n === 300 ? .5 : n === 301 ? .9 : 0}); seen.push(S.value) }
+    assert.equal(Math.max(...seen.slice(0, 300)), 0, "flat without one"); assert.ok(Math.max(...seen.slice(300, 307)) > .6, `level ${level}: ${Math.max(...seen)}`); assert.ok(seen[330] < .05) }
+  const still = bench(createGlass, {reduced: true}); for (let n = 0; n < 9; n++) { still.step({hitSnare: n === 3 ? .9 : 0}); assert.equal(still.it.uniforms.uGlassSnare.value, 0) }
+})
+test("Glass: the leads swell and sink where one can see it; they do not blink", () => {
+  const {beat, loud} = run("Glass", createGlass)
+  for (const n of hits) { const top = Math.max(...beat.slice(n, n + 7)); assert.ok(beat[n + 8] > top * .5, `.13 s after the kick at ${n} only ${(beat[n + 8] / top).toFixed(2)} of it is left`) }
+  for (const n of cracks) { const rest = loud[n - 1], top = Math.max(...loud.slice(n, n + 6)) - rest; assert.ok(loud[n + 8] - rest > top * .38, `.13 s after the snare at ${n} only ${((loud[n + 8] - rest) / top).toFixed(2)} of it is left`) }
+})

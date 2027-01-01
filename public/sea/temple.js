@@ -33,7 +33,7 @@ float metres(float d){return uClip.x*uClip.y/(uClip.y-d*(uClip.y-uClip.x));}
 vec4 sight(vec3 r,vec3 n,float swing){float s=dot(r,n); vec3 q=r-2.*min(s,0.)*n-swing*n; float g=max(-q.z,.05); vec2 w=q.xy/(g*uView)*.5+.5; w=1.-abs(1.-mod(w,2.)); float d=texture2D(z,w).r; return vec4(w,metres(d)/g,s<0.?-1.:d);}
 // The far is a painting without distances (surface.js): there the front is a ring that spreads round the jellyfish.
 float away(vec3 P){float m=-P.z; P*=mix(1.,(4.+190.*length(cross(normalize(P),normalize(uFront.xyz))))/m,smoothstep(120.,200.,m)); return distance(P,uFront.xyz);}
-float within(vec3 P){vec3 p=(uEyeAt+uEyeM*P)*.12; return uFront.w*(1.+.075*(sin(p.x*2.6+p.y*1.4)+sin(p.y*2.2-p.z*1.8+1.7)+sin(p.z*2.4+p.x*1.2+4.)))-away(P);} // metres inside the front
+float within(vec3 P){vec3 p=(uEyeAt+uEyeM*P)*.12; return uFront.w*(1.+mix(.012,.075,smoothstep(8.,45.,uFront.w))*(sin(p.x*2.6+p.y*1.4)+sin(p.y*2.2-p.z*1.8+1.7)+sin(p.z*2.4+p.x*1.2+4.)))-away(P);} // metres inside the front; close round the jellyfish it is a clean ring, far out it wanders
 void main(){
   vec3 r=vec3((v*2.-1.)*uView,-1.); vec4 p=sight(r,uN,uSwing); float light=1.,rim=0.;
   if(uFront.w>0.){
@@ -48,7 +48,7 @@ void main(){
   quad.frustumCulled = false; quad.renderOrder = -1e6; stage.matrixWorldAutoUpdate = false
   ctx.aside?.(ctx.late, bare, [material]) // the shader and the picture are there before the first temple
   const right = new V(), tmp = new V()
-  const was = new V(), box = [], rings = u.uRings.value; let aim = null, before = -1, turning = 1, turnings = 0, open = 0, push = 0, breath = 0, rest = 0, calm = 0
+  const was = new V(), box = [], rings = u.uRings.value; let aim = null, before = -1, turning = 1, turnings = 0, open = 0, push = 0, swung = 0, breath = 0, rest = 0, calm = 0
   let phrase = null, turnedAt = 0, stood = 0, last = 0, left = 0, reach = 0, side = 1, quick = false, song = null, since = 0
   const temple = water.temple = {
     on: false, state: "away", k: 0, normal: new V(1, 0, 0), stands: 0, full: 0, swing: 0, turn: 1, aim: null, // on: the picture is mirrored. k: how far the front has come, 0..1. normal: level, into the half that is kept. stands: phrases since it came. full: how much stood near when it came. swing: how far the halves stand open. turn: 0..1 while the hall is built anew. aim: the great moment it waits for
@@ -109,7 +109,7 @@ void main(){
         if (!wished(t) && !temple.asked) return
         temple.full = around(); if (!temple.asked && temple.full < (great ? LEAST : Infinity) && temple.full < MOST + (LEAST - MOST) * clamp((t - since) / Math.max(30, (water.ends ?? since + 180) - 24 - since))) return
         if (ready?.() === false) { waiting = true; return } // this phrase lacked only the mirror
-        temple.asked = 0; temple.on = true; temple.k = temple.stands = turnings = 0; turning = 1; rings.set(0, 0, 0, 0); push = open = breath = 0; aim = great ? next.t : null; level(right); side = halves[0] >= halves[1] ? 1 : -1; go("comes")
+        temple.asked = 0; temple.on = true; temple.k = temple.stands = turnings = 0; turning = 1; rings.set(0, 0, 0, 0); push = open = swung = breath = 0; aim = great ? next.t : null; level(right); side = halves[0] >= halves[1] ? 1 : -1; go("comes")
       } else if (!may && !quick) { temple.state = "goes"; quick = true } // the way is free at once
       else if (temple.state === "stands" && (turned && ++temple.stands >= STANDS && !(turnings < 1 && (cue(t)?.t ?? Infinity) - t < 10) && turning === 1 || t - stood > LONGEST)) go("goes")
       // No beat can be foretold, so none is: each one pushes, and between them the front creeps on, so that it never stands.
@@ -126,10 +126,10 @@ void main(){
       // The drums. Each waits for its hit, held ready.
       const kick = music.hitKick ?? 0, snare = music.hitSnare ?? 0; rest += dt; calm += dt
       if (kick > .3 && rest > .42 && temple.k > .9) { rest = 0; push = .45 + .55 * Math.min(1, kick) }
-      if (snare > .35 && calm > .48 && temple.k > .9) { calm = 0; rings.z = rings.x; rings.w = rings.y; rings.x = 2; rings.y = .5 + .5 * Math.min(1, snare) }
-      for (const [r, l] of [["x", "y"], ["z", "w"]]) if (rings[l] > 0) { rings[r] += dt * (16 + 1.6 * rings[r]); rings[l] *= Math.exp(-dt / .42); if (rings[l] < .02) rings[l] = 0 }
-      push *= Math.exp(-dt / .2); open += (push - open) * (1 - Math.exp(-dt / .035)); breath += (Math.min(1, music.level ?? 0) - breath) * (1 - Math.exp(-dt / 1.1))
-      temple.swing = ctx.reduced ? 0 : SWING * Math.min(1, open * .95 + breath * .22) * clamp(temple.k * 4 - 3) // only when it is whole
+      if (snare > .35 && calm > .48 && temple.k > .9) { calm = 0; rings.z = rings.x; rings.w = rings.y; rings.x = 2; rings.y = .8 + .7 * Math.min(1, snare) }
+      for (const [r, l] of [["x", "y"], ["z", "w"]]) if (rings[l] > 0) { rings[r] += dt * (16 + 1.6 * rings[r]); rings[l] *= Math.exp(-dt / .7); if (rings[l] < .02) rings[l] = 0 }
+      push *= Math.exp(-dt / .2); open += (push - open) * (1 - Math.exp(-dt / .045)); swung += (open - swung) * (1 - Math.exp(-dt / .045)); /* twice: it leaves from rest. Else the whole hall stood somewhere else one picture after the drum */ breath += (Math.min(1, music.level ?? 0) - breath) * (1 - Math.exp(-dt / 1.1))
+      temple.swing = ctx.reduced ? 0 : SWING * Math.min(1, swung * 1.25 + breath * .22) * clamp(temple.k * 4 - 3) // only when it is whole
       // The mirror follows the look. A little more than half is kept, so that the mirrored half finds all it needs in the picture.
       const b = half() * .12, third = half() / 3 - b; level(tmp); const off = Math.atan2(right.x * tmp.z - right.z * tmp.x, right.x * tmp.x + right.z * tmp.z); let lo = 0, hi = 1; for (let n = 0; n < 24; n++) { const x = (lo + hi) / 2; if (third * x * (1 + dt * (1.2 + 6 * x * x) / (1 - x * x)) < Math.abs(off)) lo = x; else hi = x } const by = off - Math.sign(off) * third * lo // solved for where it ends, so it never oversteps
       const c = Math.cos(by), s = Math.sin(by); right.set(right.x * c - right.z * s, 0, right.x * s + right.z * c); const C = side * Math.cos(b), S = Math.sin(b); temple.normal.set(right.x * C + right.z * S, 0, right.z * C - right.x * S); was.set(right.z * S - right.x * C, 0, -right.z * C - right.x * S)

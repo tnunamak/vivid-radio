@@ -28,7 +28,7 @@ test("no word that GLSL keeps, no smoothstep that falls, no comment that swallow
   assert.deepEqual(swallows(echoGLSL), []); assert.equal(swallows("float a=1.; // half; float b=2.;").length, 1); assert.equal(falling("smoothstep(.4,.1,x)").length, 1); assert.match("float half=1.", KEPT)
 })
 test("the four older worlds keep their shader text to the byte", () => {
-  const sum = text => createHash("sha256").update(text).digest("hex").slice(0, 16), was = {ink: "5772055ff844d1f8", glass: "07f529d615d67802", woven: "4843caf74cdbab02", paper: "4b1868f144c8ad30"}
+  const sum = text => createHash("sha256").update(text).digest("hex").slice(0, 16), was = {ink: "5772055ff844d1f8", glass: "7408c2df002d7566", woven: "4843caf74cdbab02", paper: "4b1868f144c8ad30"}
   for (const [name, text] of Object.entries({ink: inkGLSL, glass: glassGLSL, woven: wovenGLSL, paper: paperGLSL})) { assert.equal(sum(text), was[name], name); assert.notEqual(sum(text + " "), was[name]) }
 })
 test("nothing of it costs anything while there is none; it floods out and back", () => {
