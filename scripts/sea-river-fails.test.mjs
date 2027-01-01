@@ -4,7 +4,7 @@ import assert from "node:assert/strict"
 import test from "node:test"
 import {card, songOf, SILENCE, THREE} from "./sea-calm-kit.mjs"
 const {openSea} = await import("../public/sea/sea.js"), calm = await import("../public/sea/calm.js"), river = await import("../public/sea/river.js"), {createRiver, mayAsk} = await import("../public/sea/river-page.js"), {CALL} = await import("../public/sea/river-call.js"), {cuesFrom} = await import("../public/sea/cues.js"), {createHost} = await import("../public/sea/river-host.js")
-const W = 412, H = 860, PLAN = songOf(300, 7), RIBBONS = /uL\[/, OWN = /uBand;|uL\[|uMilk/
+const W = 412, H = 860, PLAN = songOf(300, 7), RIBBONS = /uL\[/, OWN = /uT,uBand;|uL\[|uMilk/
 
 function window_() {
   const element = kind => { const one = {kind, style: {}, kids: [], classList: {add() {}, remove() {}, contains: () => false}, append(...k) { one.kids.push(...k) }, after() {}, remove() {}, setAttribute() {}, setPointerCapture() {}, contains: () => false, addEventListener() {}, getBoundingClientRect: () => ({left: 0, top: 0, width: W, height: H})}; return one }

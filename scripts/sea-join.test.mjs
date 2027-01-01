@@ -8,7 +8,7 @@ const film = (seed, doors, plan) => quietly(() => createSea({canvas: card(), wid
 // What a match hands to the sea in every step, without the page and the rules: river.js draws it.
 const playing = () => { const swim = (x, y) => ({x, y, dx: 0, dy: -1, mode: "swim", k: 0, holds: false}), view = {phase: "playing", swimmers: [swim(200, 640), swim(110, 420), swim(290, 380)], heart: {x: 200, y: 398, holder: -1, stake: 2, open: 0}, line: {on: false}, scores: [0, 0, 0], petals: 0, beat: 0, stream: {time: 0, a: 1, b: 2, bend: 40, wind: .5}, word: null, winner: 0, over: 0, count: 0, events: []}
   return {left: 0, news: false, call: null, belief: null, shown: 0, us: null, heart: {}, step() { view.stream.time += 1 / 60; view.swimmers[0].x = 200 + 60 * Math.sin(view.stream.time); return view }} }
-const mine = sea => { const all = []; sea.scene.traverse(o => { if (o.material && (o.name === "deep" || o.material.uniforms?.uBand)) all.push(o) }); return all } // the match's three things: the sheets, the current, the ribbons
+const mine = sea => { const all = []; sea.scene.traverse(o => { if (o.material && (o.name === "deep" || typeof o.material.uniforms?.uBand?.value === "number")) all.push(o) }); return all } // the match's three things: the sheets, the current, the ribbons
 const seen = ({frame: {lead}, camera: c, water: w}, own) => { const P = lead.position, list = [], n = w.places(P.x, P.y, P.z, 200, list), m = own && w.match; return JSON.stringify([P, lead.velocity, lead.forward, c.position, c.quaternion, c.fov, w.plan, list.slice(0, n), w.clear(P.x + 9, P.y, P.z), w.clear(P.x, P.y - 30, P.z + 70), w.sun, w.cast, w.ends, w.cues, m && [m.state, m.near, m.spent, m.gone, m.ends, m.ready, m.aim]]) }
 
 test("until somebody plays the sea is the same to the last digit, and a match is the same as if the parts had been there from the start", async t => {
@@ -40,7 +40,7 @@ async function page(t, more = {}) {
   const said = gl.getProgramParameter; gl.getProgramParameter = (p, k) => k === "LINK_STATUS" ? it.bad?.(text(p)) ? it.unknown ? null : false : true : said(p, k)
   const breathe = async word => { if (it.stops && word === "rest") { it.stops = false; throw Error("the page gave up") } await new Promise(setImmediate) }, plan = songOf(300, 7), sea = await openSea({canvas, width: W, height: H, quality: "phone", seed: 7, plan, only: more.only, idle: () => it.hidden, covered: () => it.covered}, breathe); t.after(() => sea.dispose()); let there = false
   it.sea = sea; it.water = sea.water; it.early = () => sea.join(MATCH)
-  it.own = () => links.filter(l => /uBand;|uL\[|uMilk/.test(l.text)); it.things = () => mine(sea)
+  it.own = () => links.filter(l => /uT,uBand;|uL\[|uMilk/.test(l.text)); it.things = () => mine(sea)
   it.picture = async () => { it.n++; for (let i = 0; i < 3; i++) { it.each?.(); sea.step(SILENCE) } sea.draw(); for (const o of it.things()) for (let p = o, shown = o.layers.mask; p; p = p.parent) { if (!p.visible) shown = 0; if (!p.parent && shown) assert.ok(sea.renderer.properties.get(o.material).currentProgram, "it is drawn before its shader stands") }
     sea.spare(50, 16); await breathe(); await breathe() }
   it.pictures = async (n, until) => { for (let i = 0; i < n && !until?.(); i++) await it.picture() }
@@ -50,7 +50,7 @@ async function page(t, more = {}) {
 }
 // Such a page some time later: all that it was opened with stands, and no lull comes.
 const settled = async (t, more) => { const it = await page(t, {...more, only: LEAD}); it.lull = false; Object.defineProperty(it.water.dive, "slow", {get: () => it.lull}); await it.begin(); it.covered = true; it.rest(); await it.pictures(2500, () => it.over); assert.ok(it.over, "the rest never came to its end"); it.covered = false; await it.pictures(30); return it }
-const OWN = /uBand;|uL\[|uMilk/, RIBBONS = /uL\[/
+const OWN = /uT,uBand;|uL\[|uMilk/, RIBBONS = /uL\[/
 const cost = (it, from) => { const at = {}; for (const l of it.links.filter(l => l.at > from)) at[l.at] = (at[l.at] ?? 0) + 1; return Math.max(0, ...Object.values(at)) }
 
 test("what joins before the rest is made ready waits in the same line, one program at a time, and nothing of it is drawn before", async t => {
@@ -143,7 +143,7 @@ for (const when of ["is built", "takes its first step"]) test(`a part that fails
 
 // The first use of a thing's shader throws, as when the card has no memory left for its points.
 const cold = (sea, which) => { const had = sea.renderer.render, it = {thrown: 0}; sea.renderer.render = (scene, lens) => { const o = scene.children[0]; if (scene.children.length === 1 && Object.hasOwn(o, "children") && o.material && which(o)) { it.thrown++; it.at = o.name; throw Error("no memory") } return had.call(sea.renderer, scene, lens) }; return it }
-const ribbon = o => /uL\[/.test(o.material.vertexShader + o.material.fragmentShader), theirs = o => o.name === "deep" || !!o.material.uniforms?.uBand
+const ribbon = o => /uL\[/.test(o.material.vertexShader + o.material.fragmentShader), theirs = o => o.name === "deep" || typeof o.material.uniforms?.uBand?.value === "number"
 const hushed = t => { const {warn} = console, said = []; console.warn = (...a) => { said.push(a) }; t.after(() => { console.warn = warn }); return said }
 for (const parallel of [false, true]) test(`something that joined and cannot be drawn while the rest is made ready is refused alone, on a card that builds ${parallel ? "beside" : "between"} the pictures`, async t => {
   const it = await page(t, {parallel}), said = hushed(t); let joined; await it.begin(() => { joined = it.early() }); await joined
