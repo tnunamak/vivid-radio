@@ -28,10 +28,11 @@ export function create({THREE, quality, random, seed, width, height}) {
   const cyp = [], blo = [], sparks = []
   for (let k = -5; k <= 2; k++) for (let i = 1; i <= 6; i++) for (const sx of [-1, 1]) {
     const z = CROSS + k * STEP + (i + 1) * 11 - .6; if (z > -8) continue
-    if (i % 2) sparks.push([sx * 5.9, .75, z + .6, 1.5])
-    if (k === 0 && i === 1 && sx > 0) continue
+    if (i % 2 && (k % 2 || i > 1)) sparks.push([sx * 5.9, .75, z + .6, 1.5])
+    if (k % 2 === 0 && (i === 1 || i === 6)) continue // the pool lies there
     (i % 2 ? blo : cyp).push([sx * 8.1, i % 2 ? 8.6 + random() * 1.6 : 18 + random() * 7, z, i % 2 ? 1 : 1.5 + random() * .25, random(), 1])
   }
+  for (const k of [-2, 0]) for (let i = 0; i < 16; i++) { const a = (i + .5) / 16 * 2 * Math.PI; sparks.push([Math.cos(a) * 23.2, .75, CROSS + k * STEP + Math.sin(a) * 23.2, 1.5]) }
   const avenue = [cyp.length, blo.length]
   for (let k = -3; k <= 1; k++) for (let j = 0; j < 3; j++) for (let i = 0; i < 2; i++) for (const sx of [-1, 1]) { const z = CROSS + k * STEP + 22 + j * 22 + 2, x = sx * (22 + i * 22); if (z > -30) continue; (i + j) % 2 ? blo.push([x, 8 + random() * 2, z, 1, random(), 0]) : cyp.push([x, 12 + random() * 5, z, 1.5, random(), 0]) }
   const planted = (g, list, n = list.length) => { const i = new THREE.InstancedBufferGeometry(); i.index = g.index; for (const k in g.attributes) i.setAttribute(k, g.attributes[k]); i.instanceCount = n; i.setAttribute("aAt", new THREE.InstancedBufferAttribute(new Float32Array(list.flatMap(a => a.slice(0, 4))), 4)); if (list[0].length > 4) i.setAttribute("aKind", new THREE.InstancedBufferAttribute(new Float32Array(list.flatMap(a => a.slice(4, 6))), 2)); return i }
@@ -65,12 +66,12 @@ export function create({THREE, quality, random, seed, width, height}) {
     u.uUp.value = up; u.uRise.value = rise; u.uAir.value = ease(3, 6, a) * (.25 + .75 * rise)
     dusk = near(dusk, gone ? .35 + .55 * (1 - full) * ease(5, 8, a) : .12 + .25 * gather, .5)
     // Whoever sits there stays by the lamp while the land grows from under them, and is found again at the pool.
-    const grow = ease(1.15, 2.35, a); u.uSeat.value.set(mix(4.75, 6.5, grow), 0, mix(-32.4, POOL + 16.4, grow)); u.uLamp.value.copy(u.uSeat.value); u.uLamp.value.x -= 1.16
+    const grow = ease(1.15, 2.35, a); u.uSeat.value.set(mix(4.75, 6.3, grow), 0, mix(-32.4, POOL + 22.6, grow)); u.uLamp.value.copy(u.uSeat.value); u.uLamp.value.x -= 1.16
     u.uLampK.value = (.92 + .05 * Math.sin(clock * 5.3) + .03 * Math.sin(clock * 11.7)) * (1 + .25 * kick)
-    pace = near(pace, a > 2.2 ? 7.6 * (.55 + .45 * full) : 0, .8); way += pace * dt
+    pace = near(pace, a > 2.2 ? 7. * (.55 + .45 * full) : 0, .8); way += pace * dt
     const high = mix(mix(2.5 + .25 * build, 14, ease(.45, 2.3, a)), 8.2, ease(2.7, 6.5, a)), x = mix(.9 - .5 * build, -.35 + .5 * Math.sin(clock * .17), ease(.8, 3, a)), z = mix(9, 0, sat(build)) - 1.5 * gather * (gone ? Math.exp(-a) : 1) - way
     eye.position.set(x, high, z); eye.lookAt(x - .1 + .3 * Math.sin(clock * .11), high - 4.6 - 1.1 * Math.sin(Math.PI * ease(.6, 4, a)), z - 64)
-    u.uT.value = clock; u.uStar.value = ease(1.2, 2.6, a) * (.92 + .08 * Math.sin(clock * 1.3)); u.uDusk.value = dusk; u.uLow.value = low; u.uKick.value = kick; u.uThread.value = gone ? Math.exp(-a * 2.5) * build * (1 - gather) : build * (1 - .8 * gather); u.uNear.value = mix(44, 70, ease(1, 3, a)); u.uEye.value.copy(eye.position); dome.position.copy(eye.position)
+    u.uT.value = clock; u.uStar.value = ease(1.2, 2.6, a) * (.92 + .08 * Math.sin(clock * 1.3)); u.uDusk.value = dusk; u.uLow.value = low; u.uKick.value = kick; u.uThread.value = gone ? 0 : build * (1 - .8 * gather); u.uNear.value = mix(44, 70, ease(1, 3, a)); u.uEye.value.copy(eye.position); dome.position.copy(eye.position)
   }
   step({dt: 0, music: EMPTY})
   return {scene, eye, step, resize(w, h) { eye.aspect = w / Math.max(1, h); eye.updateProjectionMatrix() }, dispose() { for (const r of res) r.dispose() }}
