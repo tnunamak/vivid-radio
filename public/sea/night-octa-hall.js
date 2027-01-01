@@ -2,12 +2,12 @@
 // so that the hall can go on opening for ever: what leaves it behind us begins again, too small to be seen, in the heart.
 export const RINGS = 14, ROUND = 16
 const STEP = .285, FIRST = -3.75, LONG = .66
-const COMMON = `uniform float uBloom, uFlow, uSpin, uWave, uWaveOn, uT, uCalm, uLevel, uHerPulse; uniform vec3 uAxis, uHerDir;
+const COMMON = `uniform float uBloom, uFlow, uSpin, uWave, uWaveOn, uT, uCalm, uLevel, uHerPulse, uClose; uniform vec3 uAxis, uHerDir;
 mat3 toward(){ vec3 z = -uAxis, x = normalize(vec3(z.z, 0., -z.x)); return mat3(x, cross(z, x), z); }
 `
 export const PETALS_VERT = COMMON + `attribute vec3 aPetal; varying vec3 vP; varying vec2 v; varying float vS, vOwn, vWide;
 void main(){ float ring = mod(aPetal.x + uFlow * ${(1 / STEP).toFixed(3)}, ${RINGS}.), s0 = ${FIRST} + ring * ${STEP}, y = position.y, x = position.x; v = position.xy; vOwn = aPetal.z;
-  float k = clamp(uBloom * 1.35 - .35 * (1. - ring / ${RINGS}.), 0., 1.), s = s0 - (1. - uBloom) * 4.6 + y * ${LONG} * mix(.55, 1., k); vS = s;
+  float k = clamp(uBloom * 1.35 - .35 * mix(1. - ring / ${RINGS}., ring / ${RINGS}., uClose), 0., 1.) /* opening from the heart out; on the way back, closing from outside in */, s = s0 - (1. - uBloom) * 4.6 + y * ${LONG} * mix(.55, 1., k); vS = s;
   float w = (y < .46 ? mix(.55, 1., y / .46) : (1. - y) / .54) * mix(.45, 1., k); vWide = w; float a = (aPetal.y + x * w * .72 * ${(1 / ROUND).toFixed(5)} ) * 6.2831853 + uSpin * (mod(aPetal.x, 2.) < .5 ? 1. : 1.) + (1. - uBloom) * 1.1, th = 2. * atan(exp(s));
   float r = 30. * (1. - .16 * y - .030 * (1. - abs(x)) * w + .05 * (1. - k) * y); vec3 p = vec3(sin(th) * cos(a), sin(th) * sin(a), cos(th)) * r; p.z = -p.z; p = toward() * p; vP = p;
   gl_Position = projectionMatrix * vec4(p, 1.); gl_Position.z = -gl_Position.w + (gl_Position.z + gl_Position.w) * .1; }`

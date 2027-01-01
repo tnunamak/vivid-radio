@@ -40,7 +40,7 @@ varying vec3 vP,vN; varying float vPart;
 const float H[6]=float[6](${LEDGE.map(l => f(l[0])).join(",")});
 void main(){
   vec3 N=normalize(vN),p=vP; if(!gl_FrontFacing) N=-N;
-  float gy=(p.y+46.)/15.6,gx=p.x/7.5,gq=max(gy-.55,0.)/.45,aw=sqrt(max(0.,1.-gq*gq)); if(p.z>0.&&gy<1.&&abs(gx)<aw) discard;
+  float gy=(p.y+46.)/15.6,gx=p.x/7.5,gq=max(gy-.55,0.)/.45,aw=sqrt(max(0.,1.-gq*gq)); if(vPart<7.5&&p.z>0.&&gy<1.&&abs(gx)<aw) discard; // the arch, cut through wall and shell; its reveal and sill (8) stand in the cut
   float pat,y0=0.,y1=1.; for(int i=0;i<5;i++) if(p.y>=H[i]-.01){ y0=H[i]; y1=H[i+1]; } float v=clamp((p.y-y0)/(y1-y0),0.,1.),ang=atan(p.z,p.x),lip=step(.5,vPart)*step(vPart,1.5),under=step(1.5,vPart)*step(vPart,2.5);
   if(vPart>4.5) v=1.; float beads=0.; vec3 T=vec3(-sin(ang),0.,cos(ang));
   if(vPart>1.5&&vPart<2.5){ float c=sin(ang*96.); beads=c; N=normalize(N+T*cos(ang*96.)*.55); }
@@ -57,6 +57,14 @@ void main(){
   col=mix(col,col*vec3(.34,.50,.95)+vec3(.0015,.004,.012),far*(1.-lip)*smoothstep(.0,.55,v+under));
   if(vPart>3.5&&vPart<4.5||(vPart<.5&&y0>47.)){ float R=length(p.xz)/14.,g=uBloom*1.5-R,rib=pow(abs(cos(ang*12.)),26.)+.55*pow(abs(cos(ang*24.)),40.)*step(.3,R),hoop=exp(-(R-.30)*(R-.30)*12346.); col+=vec3(.92,.42,.11)*(rib*down(mix(.50,.66,step(.5,fract(ang*12./TAU+.25))),.05,R)*.62+hoop*.18)*smoothstep(0.,.35,g)*uGold+vec3(.30,.10,.03)*exp(-R*3.2)*uBloom*uGold*1.1; }
   float r=ring(p); col+=(vec3(.95,.50,.155)*.12+mix(b,vec3(.24,.12,.055),pat)*vec3(2.2,1.45,.8)*(.35+.65*max(dot(N,normalize(vec3(0.,-20.,0.)-p)),0.)))*r*(vPart>2.5&&vPart<3.5?.4:1.);
+  float part=floor(vPart),edge=fract(vPart);
+  if(part>5.5){ // the outside: sea light above, warm bounce below, her light, and a thin gold edge on lip, bands, shoulder and loop, stronger towards her
+    vec3 V=normalize(uEye-p); float fres=pow(clamp(1.-abs(dot(N,V)),0.,1.),3.),toHer=max(dot(N,normalize(uHerAt.xyz-p)),0.);
+    col=b*(vec3(.13,.20,.32)*(.30+.70*max(dot(N,normalize(vec3(.35,.75,.55))),0.))+vec3(.22,.12,.05)*max(-N.y,0.)+her(p,N)*1.5);
+    col+=vec3(1.,.58,.20)*(edge*.42+fres*.26)*(.30+.95*toHer)*(1.-uOwn*.45);
+    if(part>6.5&&part<7.5) col*=.78+.45*fres; // the relief sits in its shadow, its rim catches the light
+    if(part>7.5&&part<8.5) col+=vec3(1.,.52,.18)*uLampI*(.06+.42*edge)*(1.-uOwn*.35); // the reveal takes the lamplight, deepest at its inner end
+  } else if(gl_FrontFacing&&p.z<0.) col+=vec3(1.,.50,.16)*uLampI*(1.-uOwn)*(.10+.22*uGold)*exp(-length(p.xz)*.012); // through the arch, the far wall and its figures in the lamp's spill
   gl_FragColor=vec4(air(col,p),1.); }`
 
 // --- the figures ---
@@ -107,11 +115,12 @@ varying vec3 vP,vN,vQ; varying float vWake,vH,vOwn;
 void main(){ vec3 N=normalize(vN),V=normalize(uEye-vP); if(dot(N,V)<0.) N=-N; float pat; vec3 b=bronze(vP,N,.72,pat);
   vec3 e=normalize(vec3(vP.x,0.,vP.z)),side=normalize(vec3(-e.z,-.85,e.x)*vec3(-1.,1.,-1.)-e*.42); float m=max(dot(N,side),0.);
   vec3 col=b*(vec3(.34,.44,.58)*(m*m*4.6+.12)*mix(1.,.6,smoothstep(20.,60.,vP.y))+lampOn(vP,N)*1.3+her(vP,N))*(.45+.55*smoothstep(0.,.5,vH))+vec3(1.,.62,.24)*ring(vP)*.25*(1.-vWake);
-  if(vWake>0.){ // in the air they are gold: lit from below at one side, and along their edges by the crown they walk to
+  if(vWake>0.){ // gold in the air
     vec3 C=normalize(vec3(0.,60.,0.)-vP),R=normalize(vec3(-uEye.z,0.,uEye.x)),L=normalize(C*.62+V*.72-R*.62),K=normalize(V*.55-vec3(0.,.8,0.)+R*.5); float d=max(dot(N,L),0.),f=clamp(1.-dot(N,V),0.,1.),h=pow(max(dot(N,normalize(L+V)),0.),34.);
     vec3 gold=vec3(1.02,.43,.085)*(.055+1.0*d*d)+vec3(1.5,1.02,.50)*h*.55+vec3(1.5,.82,.32)*f*f*f*(.15+.85*max(dot(N,C),0.))*(.6+.7*uBloom)+vec3(.006,.022,.055)*pow(max(dot(N,K),0.),2.);
     float fold=.5+.5*sin(vQ.x); gold*=1.-vQ.z*smoothstep(.15,.7,vQ.y)*.42*fold*fold; gold*=1.+vQ.z*smoothstep(.90,.93,vQ.y)*.5;
     gold+=vec3(1.5,.68,.22)*uLampI*.45*max(dot(N,normalize(uLamp-vP)),0.)/(1.+dot(uLamp-vP,uLamp-vP)*.10)+vec3(1.02,.43,.085)*her(vP,N); col=mix(col,gold*(.85+.25*uLow),smoothstep(0.,.55,vWake)); }
+  col+=vec3(1.,.5,.16)*uLampI*(1.-uOwn)*step(vP.z,0.)*.16;
   gl_FragColor=vec4(air(col,vP),1.); }`
 // shadows in the quiet, thrown along the wall by the lamp; after the stroke, the dark empty shapes of those who went
 export const SHADE_VERT = COMMON + LAND + `

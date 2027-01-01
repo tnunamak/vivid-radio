@@ -30,6 +30,13 @@ export function hands(X, y, z) {
   d = join(d, join(limb(x, y, z, 1.08, 2.80, 2.55, 1.34, 3.02, 3.0, .19, .16), limb(x, y, z, 1.34, 3.02, 3.0, 1.30, 3.24, 3.36, .155, .12), .04), .09)
   const q = z - TERRACE[2], r = H(X, q), w = Math.atan2(q, X), R = .84 + .07 * Math.sin(w * 3 + 1) + .05 * Math.sin(w * 7); return join(d, join(slab(r - R, y, .13, 2.5, 2.90), slab(r - R, y, 0, 2.6, 3.03), .10), .06)
 }
+// Under it all, rock going down to a point, with hanging ice: from the sea it is closed below, no cut edge. Its own solid, so the figure above is untouched.
+export function base(X, y, z) {
+  const x = Math.abs(X); let r = limb(x, y, z, 0, .9, -.35, 0, -3.05, -.55, 3.35, .42); const w = Math.atan2(z + .45, x + .001)
+  r += .10 * sat((.9 - y) / 2.4) * Math.sin(w * 11 + y * 1.7) + .05 * Math.sin(w * 23 - y * 3.1)
+  if (y < .3) for (const [sx, sy, sz, sl] of [[1.15, -.7, 1.15, 2.35], [2.05, -1.0, .35, 1.8], [.45, -1.3, 1.55, 1.65], [2.6, -.45, -1.15, 1.55], [1.55, -1.55, -1.35, 1.35], [.2, -1.9, .9, 1.15]]) r = join(r, limb(x, y, z, sx, sy, sz, sx * 1.06, sy - sl, sz * 1.05, .30, .045), .16)
+  return Math.max(r, y - .55) // a snow shelf where it meets the figure
+}
 const C = Math.cos(LIFTED), S = Math.sin(LIFTED)
 export function head(x, y, z) {
   y -= PIVOT[1]; z -= PIVOT[2]; const Y = y * C + z * S - 1.50, Z = z * C - y * S - .42; x = Math.abs(x); y = Y; z = Z
@@ -85,7 +92,7 @@ function* block(solid, lo, hi, g) {
 export const LIGHTS = [[-.56, -.16, .81], [.78, -.24, .58], [-.56, .62, -.55]]
 export function* figure(THREE, random) {
   // distances for shade: one coarse block for everything, a finer one round the face and one round the hands
-  const far = yield* block((x, y, z) => { let d = body(x, y, z); if (H(x, y - 8, z - .2) - 2.9 < d) d = Math.min(d, head(x, y, z)); if (H(x, y - 2.9, z - 3.1) - 1.9 < d) d = Math.min(d, hands(x, y, z)); return d }, [-6, -1, -4], [6, 11.5, 6], .28)
+  const far = yield* block((x, y, z) => { let d = body(x, y, z); if (H(x, y - 8, z - .2) - 2.9 < d) d = Math.min(d, head(x, y, z)); if (H(x, y - 2.9, z - 3.1) - 1.9 < d) d = Math.min(d, hands(x, y, z)); return d }, [-6, -3.5, -4], [6, 11.5, 6], .28)
   const part = function* (solid, a, b, cell, g, face) { const m = yield* cut(solid, a, b, cell, face), bake = new Float32Array(m.at.length / 3 * 4), G = new THREE.BufferGeometry(), close = g ? yield* block(solid, a, b, g) : far
     for (let i = 0, o = 0; i < m.at.length; i += 3, o += 4) { if (i % 1200 === 1197) yield "light"; const p = m.normal[i], q = m.normal[i + 1], r = m.normal[i + 2], x = m.at[i] + p * .12, y = m.at[i + 1] + q * .12, z = m.at[i + 2] + r * .12
       if (r < -.45 && (!face || q * .9 + r * .43 < -.35)) continue // a back that nobody sees, lifted or bowed
@@ -94,7 +101,7 @@ export function* figure(THREE, random) {
       for (let l = 0; l < 3; l++) { const u = LIGHTS[l][0], v = LIGHTS[l][1], w = LIGHTS[l][2]; if (!face && p * u + q * v + r * w < -.4) continue /* it looks away from this light */; let s = 1, t = .22; for (let c = 0; c < 9 && t < 5; c++) { const X = x + u * t, Y = y + v * t, Z = z + w * t; let d = far(X, Y, Z, 2); if (face && t < 1) d = Math.min(d + .1, close(X, Y, Z, 2)); s = Math.min(s, .5 + .5 * d / (.30 * t)); if (s < .02 || d > 1.9) break; t += Math.max(.16, d) } bake[o + 1 + l] = face ? .38 + .62 * sat(s) : sat(s) } }
     G.setAttribute("position", new THREE.BufferAttribute(m.at, 3)); G.setAttribute("normal", new THREE.BufferAttribute(m.normal, 3)); G.setAttribute("bake", new THREE.BufferAttribute(bake, 4)); G.setIndex(new THREE.BufferAttribute(m.to, 1)); return G }
   // the body is cut whole, back and underside too: in the sea it is seen from behind and below
-  const out = {body: yield* part(body, [-4.9, -.56, -2.63], [4.9, 8.6, 4.1], .115, 0), head: yield* part(head, [-2.1, 5.684, -2.3], [2.1, 10.5, 2.3], .054, .12, true), hands: yield* part(hands, [-1.8, 2.2, 1.7], [1.8, 3.5, 4.5], .040, .10)}
+  const out = {body: yield* part(body, [-4.9, -.56, -2.63], [4.9, 8.6, 4.1], .115, 0), head: yield* part(head, [-2.1, 5.684, -2.3], [2.1, 10.5, 2.3], .054, .12, true), hands: yield* part(hands, [-1.8, 2.2, 1.7], [1.8, 3.5, 4.5], .040, .10), base: yield* part(base, [-4.9, -3.68, -3.1], [4.9, 1.2, 3.4], .13, 0)}
   // small pines, where the rock is flat enough and open: on the shoulders, the arms, the knees, and some on the summit.  root: place and height
   yield "light"; const root = [], grow = (G, n, head, crown) => { const P = G.attributes.position.array, N = G.attributes.normal.array, B = G.attributes.bake.array, c = P.length / 3; for (let t = 0; t < n * 60 && n > 0; t++) { const i = random() * c | 0, x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2], clump = Math.sin(x * 2.3 + z * 1.7 + 1) + Math.sin(z * 3.1 - x * 1.3 + y * 2); if (N[i * 3 + 1] < (head ? .1 : .3) || B[i * 4] < .5 || clump < (head ? -.6 : .1) || Math.abs(x) < 1.7 && !head || y < 1.2 || head && z > .2 || H(x, z - 3) < 1.15 || crown && (Math.abs(x) > .8 || z > -.35)) continue; root.push(x, y - .03, z, (.20 + .26 * random() * random()) * (head ? .8 : 1) * (head ? -1 : 1)); n-- } }
   grow(out.body, 480, false); grow(out.head, 118, true); grow(out.head, 16, true, true) /* some always on the crown: bowed, it is the summit */; out.roots = new Float32Array(root)

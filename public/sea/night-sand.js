@@ -1,5 +1,5 @@
 // A dry garden at night: raked sand, three dark stones, somebody with a rake, one lamp. Then we rise, and the raked lines are the lines of an open hand as large as a valley.
-// As a place in the sea the hand rises out of the water turned up towards her, its fingers closed and spread like a wall, the lamp lit in the palm behind them. She comes in between the middle two fingers; as she does, the fingers unfold and the garden lies flat before her, as it was. After the great moment it stands behind her at dawn, fingers spread again. The whole garden is turned up by .91 and made 1.9 times as large (site() in the shaders); the eye and her light are turned with it, so the pictures inside do not change.
+// As a place in the sea the hand rises out of the water turned up towards her, its fingers closed and spread like a wall, a tent lamp lit in the palm behind them. She comes in between the middle two fingers; as she does, the fingers unfold and the eye goes low over the palm, looking along the raked lines as dunes to the horizon, a low moon over them. In the moment the lens draws up and back in one move and the dunes are the lines of the hand. After the great moment it stands behind her at dawn, closing softly round its lamp, its wrist ending in falling sand. The whole garden is turned up by .91 and made 1.9 times as large (site() in the shaders); the eye and her light are turned with it, so the pictures inside do not change.
 import {CHAINS, bend, ground, skin} from "./night-sand-hand.js"
 import {createHer} from "./night-her.js"
 import {each} from "./night-pieces.js"
@@ -10,13 +10,13 @@ const FOV = 40, STONES = [[.50, -1.35, .56, .95], [2.35, .1, .30, .5], [-1.75, .
 // the three angles of every chain: thumb last but one, the arm last. Flat in the night, risen, and closing
 const FLAT = [[-.30, .04, .02], [-.32, .04, .02], [-.32, .04, .02], [-.30, .04, .02], [-.10, .05, .02], [0, 0, 0]], RISEN = [[.78, .44, .16], [.94, .66, .26], [1.0, .76, .30], [.84, .58, .20], [.44, .30, -.16], [1.30, 0, 0]], SHUT = [[.36, .38, .14], [.26, .38, .14], [.25, .36, .14], [.34, .42, .18], [.62, .32, .18], [0, 0, 0]]
 // the wall she meets from the sea: risen, and a little more closed than in the great picture. The gate is between the middle two fingers, spread in the shader
-const WALL = [[1.0, .62, .23], [1.07, .79, .32], [1.13, .89, .35], [1.01, .79, .29], [.75, .46, -.07], [1.30, 0, 0]], GATE = [0, 13.3, -2.2]
+const WALL = [[1.0, .62, .23], [1.07, .79, .32], [1.13, .89, .35], [1.01, .79, .29], [.75, .46, -.07], [1.30, 0, 0]], GATE = [0, 13.3, -2.2], CLOSE = RISEN.map((a, i) => a.map((v, j) => v + SHUT[i][j])); CLOSE[5] = [2, 0, 0] // risen and shut, the wrist folded under: how it stands behind her, closing round the lamp
 const site = (v, out) => out.set(v.x * 1.9, (.615 * v.y - .788 * v.z) * 1.9, (.788 * v.y + .615 * v.z) * 1.9), unsite = (v, out) => out.set(v.x / 1.9, (.615 * v.y + .788 * v.z) / 1.9, (-.788 * v.y + .615 * v.z) / 1.9)
 
 export function* create({THREE, random, width, height}) {
   const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(FOV, width / Math.max(1, height), .1, 200), owned = []
   const all = k => CHAINS.map(c => V3(...c[k])), u = Object.fromEntries(Object.entries({uBase: all("base"), uDir: all("D"), uSide: all("A"), uUp: all("U"), uJoint: all("joints"), uWide: all("wide"), uAngle: CHAINS.map(() => V3()), uKnot: Array.from({length: 12}, () => V3()), uStone: STONES.map(s => new THREE.Vector4(...s)), uRake: V3(0, 1.14, 1.96), uSun: V3(.16, .33, -.90).normalize(), uEye: V3(), uLampAt: V3(), uManAt: V3(), uGlow: new THREE.Vector2(.56, .69),
-    uLamp: 1, uMoon: 1, uDawn: 0, uTime: 0, uHaze: 1, uBloom: 0, uWave: 0, uAspect: 1, uManSize: .74, uStep: 0, uFace: 1, uPost: POST, uHalo: 1, uFall: 0, uShaft: 0, uTall: height, uWaveGlow: 0, uFly: 0, uOwn: 1, uOpen: 1, uSplay: 0, uGateGlow: 0, uLampBind: V3(LAMP[0], .6, LAMP[1]), uGap: Array.from({length: 10}, () => V3())}).map(([k, value]) => [k, {value}])), by = V3(0, 3.3, 1.8), her = createHer(THREE, {by, reach: 2.6}); Object.assign(u, her.u)
+    uLamp: 1, uMoon: 1, uDawn: 0, uTime: 0, uHaze: 1, uBloom: 0, uWave: 0, uAspect: 1, uManSize: .74, uStep: 0, uFace: 1, uPost: POST, uHalo: 1, uFall: 0, uShaft: 0, uTall: height, uWaveGlow: 0, uFly: 0, uOwn: 1, uOpen: 1, uSplay: 0, uGateGlow: 0, uBack: 0, uLampBind: V3(LAMP[0], .6, LAMP[1]), uGap: Array.from({length: 10}, () => V3())}).map(([k, value]) => [k, {value}])), by = V3(0, 3.3, 1.8), her = createHer(THREE, {by, reach: 2.6}); Object.assign(u, her.u)
   const add = (geometry, vertexShader, fragmentShader, order, more = {}, Kind = THREE.Mesh) => { const light = more.light ?? false, material = new THREE.ShaderMaterial({vertexShader, fragmentShader, uniforms: u, side: THREE.DoubleSide, transparent: light, depthWrite: !light, ...(light ? {blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor} : {}), extensions: {derivatives: true}}), mesh = new Kind(geometry, material); mesh.frustumCulled = false; mesh.renderOrder = order; scene.add(mesh); owned.push(geometry, material); return mesh }
   yield; add(yield* skin(THREE), S.HAND_VERT, S.HAND_FRAG, 1)
   yield "hand"; for (const [x, z, r] of STONES) { const g = new THREE.IcosahedronGeometry(1, 5); yield "stones"; const p = g.attributes.position, a = random() * 6; yield "stones"; for (let i = 0; i < p.count; i++) { if (i % 200 === 199) yield "stones"; const v = V3().fromBufferAttribute(p, i), k = 1 + .13 * Math.sin(v.x * 2.3 + a) + .10 * Math.sin(v.y * 3.1 + v.z * 2.2 + a * 2) + .05 * Math.sin(v.z * 6 + v.x * 5 + a); p.setXYZ(i, v.x * k, v.y * k, v.z * k); const e = .03, R = (x, y, z) => { const l = Math.hypot(x, y, z); x /= l; y /= l; z /= l; return l / (1 + .13 * Math.sin(x * 2.3 + a) + .10 * Math.sin(y * 3.1 + z * 2.2 + a * 2) + .05 * Math.sin(z * 6 + x * 5 + a)) }, c = [v.x * k, v.y * k, v.z * k], o = R(...c); const q = V3(R(c[0] + e, c[1], c[2]) - o, R(c[0], c[1] + e, c[2]) - o, R(c[0], c[1], c[2] + e) - o).normalize(); g.attributes.normal.setXYZ(i, q.x, q.y, q.z) } const m = add(g, S.STONE_VERT, S.STONE_FRAG, 2); m.position.set(x, ground(x, z) + r * .30, z); m.scale.set(r, r * .95, r * .82); m.rotation.y = a }
@@ -35,15 +35,15 @@ export function* create({THREE, random, width, height}) {
     for (let i = 0; i < 5; i++) { const k = u.uKnot.value, l = Math.max(0, i - 1) * 3, r = Math.min(3, i) * 3, out = i === 0 ? -1.5 : i === 4 ? 1.5 : 0; u.uGap.value[i * 2].addVectors(k[l], k[r]).multiplyScalar(.5).x += out; u.uGap.value[i * 2 + 1].addVectors(k[l + 2], k[r + 2]).multiplyScalar(.5).x += out * 1.3 } }
   const pose = list => { for (let i = 0; i < 6; i++) u.uAngle.value[i].set(...list[i]); knots(list) }
   // As a place in the sea. Outside, the fingers are the wall and spread, the sky and the mist are the sea's, and there is almost no haze of its own; the lamp and her light are in the gate. Inside, all of it is as it was
-  const sitePlace = {gate: GATE, box: [-17, -34, -20, 11, 20, 25], stay: false,
+  const sitePlace = {gate: GATE, box: [-18, -35, -24, 12, 21, 26], stay: false,
     see(e, own, open, she) {
-      if (!mine) return; u.uOwn.value = own; u.uOpen.value = open; u.uSplay.value = 1 - own; u.uGateGlow.value = (1 - own) * (1 - mine.dawn)
-      pose(WALL.map((a, i) => a.map((v, j) => mix(v, angles[i][j], own))))
-      u.uHaze.value = mix(.03, mine.haze, own * open); u.uMoon.value = mix(.9, mine.moon, own); u.uHalo.value = mine.halo * mix(2.4, 1, own); u.uLamp.value = mine.lamp * mix(1.45, 1, own)
-      air.visible = open > .003; shafts.visible = mine.shafts && open > .003; falls.visible = mine.falls && open > .003; birds.visible = mist.visible = mine.birds && open > .003
+      if (!mine) return; const back = (1 - own) * mine.dawn; u.uOwn.value = own; u.uOpen.value = open; u.uBack.value = back; u.uSplay.value = (1 - own) * (1 - .85 * back); u.uGateGlow.value = (1 - own) * (1 - mine.dawn)
+      pose(WALL.map((a, i) => a.map((v, j) => mix(mix(v, CLOSE[i][j], back), angles[i][j], own))))
+      u.uHaze.value = mix(.03, mine.haze, own * open); u.uMoon.value = mix(.9, mine.moon, own); u.uHalo.value = mine.halo * mix(.7, 1, own) * (1 - .3 * back); u.uLamp.value = mine.lamp * mix(1.45, 1, own)
+      air.visible = open > .003; shafts.visible = mine.shafts && open > .003; falls.visible = mine.falls && (open > .003 || back > .003); birds.visible = mist.visible = mine.birds && open > .003
       unsite(e.position, u.uEye.value)
       if (she) { const c = u.uHerAt.value; c.set(mix(she.x, her.at.x, own), mix(she.y, her.at.y, own), mix(she.z, her.at.z, own), mix(1.15, her.radius, own)); u.uHerLight.value.w = 1 / (c.w * her.reach) ** 2 }
-      if (own < .999 && since < 0) { entry = 0; entering = false } else if (entry >= 0 && own >= .999 && open >= .999) entering = true } }
+      if (own < .999 && open < .999 && since < 0) { entry = 0; entering = false } else if (entry >= 0 && open >= .999) entering = true } }
   // the lens looks a little lower than its middle; set again after every new size, or one picture would stand wrong
   let shift = -.16; const lens = () => { eye.aspect = width / Math.max(1, height); eye.updateProjectionMatrix(); eye.projectionMatrix.elements[9] = shift; eye.projectionMatrixInverse.copy(eye.projectionMatrix).invert(); u.uAspect.value = eye.aspect; u.uTall.value = height }
   return {scene, eye, place: sitePlace,
@@ -56,19 +56,19 @@ export function* create({THREE, random, width, height}) {
       for (let i = 0; i < 6; i++) { const lag = since < 0 ? 0 : soft([.10, .0, .12, .26, .2, 0][i], 2.75 + [.10, .0, .12, .26, .2, 0][i], since) * stay; for (let j = 0; j < 3; j++) angles[i][j] = mix(FLAT[i][j], RISEN[i][j], lag) + SHUT[i][j] * late + .012 * Math.sin(age * .6 + i) * lag }
       pose(angles)
       const kick = m.hitKick > .5 && wasKick <= .5; wasKick = m.hitKick; wave += dt * 5.5; if ((kick && wave > 13) || wave > 24) wave = 0
-      u.uWave.value = wave; u.uWaveGlow.value = lit * ease(0, 1.5, wave) * (.55 + .6 * low); u.uFly.value = lit; birds.visible = mist.visible = lit > .01
+      u.uWave.value = wave; u.uWaveGlow.value = lit * ease(0, 1.5, wave) * (1 - ease(8.5, 12.5, wave)) * (.55 + .6 * low); u.uFly.value = lit; birds.visible = mist.visible = lit > .01
       // somebody goes slowly round the great stone and draws the lines behind them
       way += dt * .019 * (1 + .4 * level); const at = ((way / (Math.PI * 2)) % 1 + 1) % 1 * 64, f = Math.floor(at); u.uManAt.value.set(STONES[0][0] + RING * Math.cos(way), mix(walk[f], walk[f + 1], at - f) - .01, STONES[0][1] + RING * Math.sin(way)); u.uStep.value = way * 62; u.uManSize.value = mix(.74, 1.0, rise); u.uFace.value = 1; u.uRake.value.x = way
       const turn = mix(.05 * Math.sin(age * .11), .09 * Math.sin(age * .08) + .30, rise)
-      const D = mix(7.4 - .4 * gather, 32.5 - 1.8 * late, rise), lift = mix(.17, .47, soft(0, .9, rise)); aim.set(mix(-.2, -.55, rise), mix(1.0, 3.2, rise), mix(-.9, -2.4, rise))
+      const D = mix(10.6 - .4 * gather, 32.5 - 1.8 * late, rise), lift = mix(.085, .47, soft(0, .9, rise)); aim.set(mix(-.3, -.55, rise), mix(.55, 3.2, rise), mix(-2.6, -2.4, rise)) // quiet: low over the palm, along the lines to the horizon; then up and back in the same move
       p.set(aim.x + Math.sin(turn) * Math.cos(lift) * D, aim.y + Math.sin(lift) * D, aim.z + Math.cos(turn) * Math.cos(lift) * D); eye.position.copy(p); eye.lookAt(aim); eye.rotateZ(-.16 * rise)
       site(p, eye.position); eye.quaternion.premultiply(turnQ); u.uEye.value.copy(p)
-      // she comes in between the fingers: the eye waits behind the gate looking in, then drifts down to where it always stood in the garden
-      if (entry >= 0) { if (entering) entry += dt; const k = Math.max(ease(0, 8, entry), rise); eye.position.lerpVectors(gateEye, eye.position, k); eye.quaternion.slerpQuaternions(new THREE.Quaternion(), eye.quaternion, k); if (k >= 1) entry = -1 }
+      // she comes in between the fingers: the eye is at the gate looking along them, then goes low over the palm to the desert stand, all before the quiet picture is due
+      if (entry >= 0) { if (entering) entry += dt; const k = Math.max(ease(0, 4.2, entry), rise); eye.position.lerpVectors(gateEye, eye.position, k); eye.quaternion.slerpQuaternions(turnQ, eye.quaternion, k); if (k >= 1) entry = -1 }
       shift = -mix(.16, .34, rise); lens(); eye.updateMatrixWorld()
       by.set(0, mix(3.3, 7.5, rise), mix(1.8, 1.9, rise)); her.reach = mix(2.6, 4, rise); her.step(h, eye, dt); const dim = mix(1, .25, rise); u.uHerLight.value.x *= dim; u.uHerLight.value.y *= dim; u.uHerLight.value.z *= dim // in the great picture her light is a quarter, low over the palm
       site(dawn.set(.1, mix(2.6, 1.5, rise), -6), q).project(eye); u.uGlow.value.set(q.x * .5 + .5, q.y * .5 + .5)
-      mine = {haze: u.uHaze.value, moon: u.uMoon.value, halo: u.uHalo.value, lamp: u.uLamp.value, dawn: lit, shafts: shafts.visible, falls: falls.visible, birds: birds.visible}; u.uOwn.value = u.uOpen.value = 1; u.uSplay.value = u.uGateGlow.value = 0; air.visible = true
+      mine = {haze: u.uHaze.value, moon: u.uMoon.value, halo: u.uHalo.value, lamp: u.uLamp.value, dawn: lit, shafts: shafts.visible, falls: falls.visible, birds: birds.visible}; u.uOwn.value = u.uOpen.value = 1; u.uSplay.value = u.uGateGlow.value = u.uBack.value = 0; air.visible = true
     },
     resize(w, h) { width = w; height = h; lens() },
     dispose() { for (const o of new Set(owned)) o.dispose(); quad.dispose() }}

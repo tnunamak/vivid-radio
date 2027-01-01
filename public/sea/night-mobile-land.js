@@ -108,7 +108,12 @@ export function* garden(THREE, random) {
     for (const [p, c0, s] of [[A, c, 0], [B, c, 0], [C, tip, h * .2], [A, c, 0], [C, tip, h * .2], [T, tip, h * .55]]) { k.pos.push(...p); k.nor.push(0, .8, -.6); k.col.push(...c0); k.more.push(0, s) } return T }
   for (let i = 0; i < 9000; i++) { if (i % 90 === 0) yield "grass"; const a = random() * 6.283, r = Math.sqrt(random()) * 15.4, x = Math.cos(a) * r * (i % 3 ? 1 : .55), z = Math.sin(a) * r, path = Math.abs(x - .9 - Math.sin(z * .3) * .8) + (z > 5 ? .4 : 0); if (path < .75 || x < X + W + .3 && x > X - W - .3 && z < Z + D && z > Z - D) continue
     const h = (.22 + .55 * random() * random() + (path > 3.5 ? .35 * random() : 0)) * (z > 6 ? .72 : 1), f = random(), t = blade(x, z, h, [.035, .06, .058], [.10 + .03 * f, .15 + .02 * f, .13]); if (f < .07) k.add(new THREE.OctahedronGeometry(1, 0), t, [.028, .028, .028], [1, .86, .78], {glow: 1.1, sway: h * .55}) }
-  yield "grass"; const P = LINE.a; k.post([P[0], 3.2, P[2]], .09, 4.8, WOOD); return yield* k.build()
+  yield "grass"; const P = LINE.a; k.post([P[0], 3.2, P[2]], .09, 4.8, WOOD)
+  // roots hang from the rock, so from far off the island ends in them and not in a point; and a gold bead where its threads meet
+  for (let i = 0; i < 44; i++) { const a = i * 2.39996, r = 2 + 11 * hash(i * 1.71), x = Math.cos(a) * r, z = Math.sin(a) * r, top = -3 - 9 * (1 - r / 14), long = Math.min(9 + 13 * hash(i * 2.93) + (i % 7 === 0 ? 6 : 0), top + 28 - 2.4 * hash(i * 8.3))
+    k.post([x + (hash(i * 3.7) - .5) * 2.2, top - long / 2, z + (hash(i * 4.3) - .5) * 2.2], .10 + .16 * hash(i * 5.1), long, i % 3 ? [.13, .09, .06] : [.08, .11, .06], {turn: [(hash(i * 6.7) - .5) * .22, 0, (hash(i * 7.9) - .5) * .22], sway: .04})
+    if (i % 8 === 7) yield "roots" }
+  k.blob([0, 17, 0], [.38, .38, .38], [1, .62, .24], {glow: 1.6, fine: 1}); return yield* k.build()
 }
 // The sheets: u across and v down each one; the wind is in the shader.
 export function sheets(THREE) { const p = [], s = [], ix = [], M = 18, N = 14

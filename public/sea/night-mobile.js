@@ -7,19 +7,19 @@ export const about = {name: "mobile", says: "a garden in the mist is one of fift
 const sat = x => x > 0 ? x < 1 ? x : 1 : 0, ease = x => { x = sat(x); return x * x * x * (x * (x * 6 - 15) + 10) }, mix = (a, b, k) => a + (b - a) * k
 // The stem everything hangs on, from the light down; heights are above the garden.
 const WHO = [1.9, -1.2] // where the somebody stands, before the gap in the linen
-const STEM = {x: 10, z: -9}, APEX = 53, KNOT = 15, LINES = 640, FALLS = 106 /* every island could have one, and the garden's own comes last */
+const STEM = {x: 10, z: -9}, APEX = 53, KNOT = 17, LINES = 640, FALLS = 106 /* every island could have one, and the garden's own comes last */
 
 export function* create({THREE, quality, random, width, height}) {
   const scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(60, width / Math.max(1, height), .5, 1200), gone = [], keep = x => (gone.push(x), x)
-  const u = {uT: {value: 0}, uEve: {value: 0}, uLevel: {value: 200}, uNear: {value: 34}, uTip: {value: 0}, uAir: {value: 0}, uGleam: {value: 0}, uHalf: {value: .001}, uOpen: {value: 1}, uHome: {value: new THREE.Vector3()}, uApex: {value: new THREE.Vector3(STEM.x, APEX, STEM.z)}}, by = new THREE.Vector3(), her = createHer(THREE, {by, reach: 4.5}); Object.assign(u, her.u)
+  const u = {uT: {value: 0}, uEve: {value: 0}, uLevel: {value: 200}, uNear: {value: 34}, uTip: {value: 0}, uAir: {value: 0}, uGleam: {value: 0}, uHalf: {value: .001}, uOpen: {value: 1}, uOut: {value: 0}, uGateK: {value: 0}, uMist: {value: 1}, uAwayA: {value: 0}, uHome: {value: new THREE.Vector3()}, uApex: {value: new THREE.Vector3(STEM.x, APEX, STEM.z)}}, by = new THREE.Vector3(), her = createHer(THREE, {by, reach: 4.5}); Object.assign(u, her.u)
   const paint = (vertexShader, fragmentShader, more = {}, own = {}) => keep(new THREE.ShaderMaterial({uniforms: {...u, ...own}, vertexShader, fragmentShader, toneMapped: false, ...more}))
   const show = (g, m, parent = scene) => { const o = new THREE.Mesh(keep(g), m); o.frustumCulled = false; parent.add(o); return o }
   const sky = show(new THREE.SphereGeometry(900, 24, 16), paint(SKY_V, SKY_F, {side: THREE.BackSide, depthWrite: false})); sky.renderOrder = -2
 
   // the tree of rods. A rod: at, drop below what it hangs on, arms, and at each end an island or another rod
-  let islands = 0; const perKind = [0, 0, 0, 0, 0], leaves = []
-  const leaf = (size, drop, kind = Math.floor(random() * 5)) => { const o = {size, drop, kind, at: perKind[kind]++, turn: random() * 6.28, fall: random() < .24, seed: random()}; leaves.push(o); islands++; return o }
-  const rod = (left, right, a, b, drop, yaw, spin, depth) => ({left, right, a, b, drop, yaw, spin, depth, amp: .1 + .1 * random(), pace: .5 + .25 * random(), phase: random() * 6.28, bow: (a + b) * .07, way: random() < .5 ? 1 : -1})
+  let islands = 0; const perKind = [0, 0, 0, 0, 0], leaves = [], nodes = []
+  const leaf = (size, drop, kind = Math.floor(random() * 5)) => { const o = {size, drop, kind, at: perKind[kind]++, turn: random() * 6.28, fall: random() < .24, seed: random()}; leaves.push(o); nodes.push(o); islands++; return o }
+  const rod = (left, right, a, b, drop, yaw, spin, depth) => { const o = {left, right, a, b, drop, yaw, spin, depth, amp: .1 + .1 * random(), pace: .5 + .25 * random(), phase: random() * 6.28, bow: (a + b) * .07, way: random() < .5 ? 1 : -1}; nodes.push(o); return o }
   const chain = (n, yaw, depth) => { // a cascade: at every rod one island weighs against all that hangs below
     const size = depth === 2 ? 1.02 + .3 * random() : .62 + .42 * random(), one = random() < .22 ? rod(leaf(.5 + .25 * random(), 5), leaf(.5 + .25 * random(), 7), 6, 7, 7, random() * 3, .2, depth + 1) : leaf(size, 5 + 3 * random())
     return rod(one, n ? chain(n - 1, yaw + 2.5 + random() * 1.2, depth + 1) : leaf(.6 + .4 * random(), 7), 7 + 4 * random(), 6 + 3 * random(), 9 + 6 * random(), yaw, (depth % 2 ? -1 : 1) * (.05 + .05 * random()), depth)
@@ -27,7 +27,7 @@ export function* create({THREE, quality, random, width, height}) {
   const beams = [[47, 47, 31, .5], [41.5, 39, 25, -.45], [36.5, 35, 21, .1]].map(([y, a, b, yaw], i) => ({y, rod: rod(chain(3 + i % 2, yaw, 2), chain(3, yaw + 2, 2), a, b, 0, yaw, (i % 2 ? -1 : 1) * .035, 1)}))
   beams.forEach(({rod: r}, i) => { r.way = i % 2 ? -1 : 1; r.amp = .13; r.phase = i * 2.4; r.pace = .45 + .09 * i; r.bow *= 1.25 - i * .3 })
   const others = [[-26, 54, -95, 2.7], [34, 44, -120, .5], [2, 30, -160, 1.6]].map(([x, y, z, yaw], i) => ({x, y, z, rod: rod(chain(2, yaw, 3), chain(2, yaw + 2, 3), 20 + i * 6, 17 + i * 5, 0, yaw, .05, 2)}))
-  const homeLeaf = {home: true, drop: 0}, homeRod = rod(homeLeaf, chain(2, 1.2, 3), 13.5, 19, 0, .22, 0, 1); homeRod.amp = .1; homeRod.way = -1
+  const homeLeaf = {home: true, drop: 0}, homeRod = rod(homeLeaf, chain(2, 1.2, 3), 13.5, 19, 0, .22, 0, 1); homeRod.amp = .1; homeRod.way = -1; homeRod.homeBar = true
 
   const landPaint = paint(LAND_V, LAND_F), kinds = (yield* seasons(THREE)).map((g, i) => { const m = new THREE.InstancedMesh(keep(g), landPaint, Math.max(1, perKind[i])); m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(m); return m })
   const home = new THREE.Group(); scene.add(home); show(yield* garden(THREE, random), landPaint, home)
@@ -54,29 +54,45 @@ export function* create({THREE, quality, random, width, height}) {
   let clock = 0, turn = 0, open = 0, fired = false, since = 0, begun = 0, veil = 0, going = 0, rest = false, full = false, airS = 0, gatherS = 0, kickS = 0, beatS = 0, levelS = 0, slow = 0, hx = 0, hy = 0, hz = 0, tipS = 0
   const tilt = r => { // how far the left arm is down now: a slow sway, and after the release one great swing that runs down the tiers
     const own = r.amp * (.35 + .9 * open) * Math.sin(turn * r.pace + r.phase), a = since - .15 * r.depth; return own + (a > 0 ? (r.depth === 1 ? .36 : .44) * r.way * Math.exp(-a / 11) * (1 - Math.exp(-a * 1.2)) * Math.sin(a * (r.depth === 1 ? .58 : .8)) : 0) }
-  const hangLeaf = (l, x, y, z, lean) => {
+  // On the way back the other islands turn away and sail off one after another, far to near, growing small; their bars follow them. The garden stays.
+  let awayT = -1
+  const dep = o => { if (awayT < 0 || o.t0 === undefined) return [0, 0, 0, 1]; const k = ease((awayT - o.t0) / 2.2), far = 12 * k + 55 * k * k; return [o.dir[0] * far, o.dir[1] * far, o.dir[2] * far, 1 - k] }
+  const startAway = () => {
+    const all = nodes.filter(o => o.p); awayT = 0
+    for (const o of all) { const dx = o.p[0] - hx, dy = o.p[1] - hy - 6, dz = o.p[2] - hz; o.eff = Math.hypot(dx, dy, dz) - (o.a ? 25 : 0); const l = Math.hypot(dx, dz) || 1; o.dir = [dx / l * .93, .38, dz / l * .93] }
+    all.sort((a, b) => b.eff - a.eff); all.forEach((o, i) => o.t0 = all.length > 1 ? i / (all.length - 1) * 4.5 : 0)
+  }
+  const hangLeaf = (l, x, y, z, lean, tr = 1) => {
     if (l.home) { hx = x; hy = y - KNOT; hz = z; return }
-    const R = 6 * l.size, top = y - l.drop, yaw = l.turn + turn * .05; E.set(0, yaw, lean * .35, "ZYX"); Q.setFromEuler(E); P.set(x, top - R * 1.1, z); S.setScalar(l.size); M.compose(P, Q, S); kinds[l.kind].setMatrixAt(l.at, M)
-    line(x, y, z, x, top + R * .5, z, .07, 0, 0, l.seed)
-    for (let i = 0; i < 3; i++) { const a = -yaw + i * 2.094; line(x, top + R * .5, z, x + Math.cos(a) * R * .9, top - R * 1.06, z + Math.sin(a) * R * .9, .05, 0, 0, l.seed) }
-    if (l.fall) fall(x + R * .55, top - R * 1.12, z + R * .74, 15 + 14 * l.seed, R * .2, lean * .35, l.seed)
+    l.p = [x, y, z]; const [ox, oy, oz, s0] = dep(l), sc = tr * s0, R = 6 * l.size, top = y - l.drop, yaw = l.turn + turn * .05 + (1 - s0) * 2.2
+    E.set(0, yaw, lean * .35, "ZYX"); Q.setFromEuler(E); P.set(x + ox, y + oy - (l.drop + R * 1.1) * sc, z + oz); S.setScalar(l.size * sc); M.compose(P, Q, S); kinds[l.kind].setMatrixAt(l.at, M)
+    line(x + ox, y + oy, z + oz, x + ox, y + oy - (l.drop - R * .5) * sc, z + oz, .07 * sc, 0, 0, l.seed)
+    for (let i = 0; i < 3; i++) { const a = -yaw + i * 2.094; line(x + ox, y + oy - (l.drop - R * .5) * sc, z + oz, x + ox + Math.cos(a) * R * .9 * sc, y + oy - (l.drop + R * 1.06) * sc, z + oz + Math.sin(a) * R * .9 * sc, .05 * sc, 0, 0, l.seed) }
+    if (l.fall) fall(x + ox + R * .55 * sc, y + oy - (l.drop + R * 1.12) * sc, z + oz + R * .74 * sc, (15 + 14 * l.seed) * sc, R * .2 * sc, lean * .35, l.seed)
   }
-  const hangRod = (r, x, y, z) => {
+  const hangRod = (r, x, y, z, tr = 1) => {
+    r.p = [x, y, z]
     const t = tilt(r), yaw = r.yaw + (r.depth === 1 ? .3 * Math.sin(r.spin * turn * 3) : r.b && r.right.a ? .6 * Math.sin(r.spin * turn * 2 + r.phase) : r.spin * 2 * turn), c = Math.cos(yaw) * Math.cos(t), s = Math.sin(yaw) * Math.cos(t), up = Math.sin(t), lx = x - c * r.a, ly = y - r.bow - up * r.a, lz = z - s * r.a, rx = x + c * r.b, ry = y - r.bow + up * r.b, rz = z + s * r.b
-    line(lx, ly, lz, rx, ry, rz, r.depth === 1 ? .27 : .16, r.bow, r.depth === 1 ? 1 : .45, r.phase)
-    hang(r.left, lx, ly, lz, t); hang(r.right, rx, ry, rz, t)
+    const [ox, oy, oz, s0] = dep(r), sc = tr * s0, at = (px, py, pz) => [x + ox + (px - x) * sc, y + oy + (py - y) * sc, z + oz + (pz - z) * sc], L = at(lx, ly, lz), Rr = at(rx, ry, rz)
+    line(L[0], L[1], L[2], Rr[0], Rr[1], Rr[2], (r.depth === 1 ? .27 : .16) * sc, r.bow * sc, r.homeBar ? 2 : r.depth === 1 ? 1 : .45, r.phase)
+    if (r.left.home) hangLeaf(r.left, lx, ly, lz); else hang(r.left, L[0], L[1], L[2], t, sc)
+    hang(r.right, Rr[0], Rr[1], Rr[2], t, sc)
   }
-  const hang = (o, x, y, z, lean) => { if (o.a) { line(x, y, z, x, y - o.drop, z, .08, 0, 0, o.phase); hangRod(o, x, y - o.drop, z) } else hangLeaf(o, x, y, z, lean) }
-
+  const hang = (o, x, y, z, lean, tr = 1) => {
+    if (!o.a) return hangLeaf(o, x, y, z, lean, tr)
+    const [ox, oy, oz, s0] = dep(o), sc = tr * s0, cx = x + ox, cy = y - o.drop + oy, cz = z + oz
+    line(cx + (x - cx) * sc, cy + (y - cy) * sc, cz + (z - cz) * sc, cx, cy, cz, .08 * sc, 0, 0, o.phase); hangRod(o, x, y - o.drop, z, tr)
+  }
   const resize = (w, h) => { eye.aspect = w / Math.max(1, h); eye.updateProjectionMatrix(); px.value = h * .55; u.uHalf.value = .95 / Math.max(400, h) }
   resize(width, height)
   // As a place in the sea: the garden island hangs there with light in its gate; the rest of the mobile is seen only from inside (uOpen in the shaders).
   // The garden hangs at about (-3.2, 14.7, -11.9) and sways a little round it; the gate is in its fence at the front rim. Scale 1, no turn.
   let lastShe = 0
   const entryFrom = new THREE.Vector3(-3.18, 18.93, -1.27), entryLook = new THREE.Vector3(-3.18, 17.03, -21.27)
-  const site = {gate: [-3.18, 18.23, 2.73], box: [-20.18, -3.28, -28.95, 13.82, 30.73, 5.05], stay: false,
+  const site = {gate: [-3.18, 18.23, 2.73], box: [-20.18, -13.28, -28.95, 13.82, 32.23, 5.05], stay: false,
     see(e, own, open, she) {
-      u.uOpen.value = open; sky.visible = open > 0
+      u.uOpen.value = open; sky.visible = open > 0; u.uOut.value = 1 - own
+      if (she) { const d = Math.hypot(she.x - site.gate[0], she.y - site.gate[1], she.z - site.gate[2]); u.uGateK.value = ease((28 - d) / 18); u.uMist.value = Math.max(ease((20 - d) / 20), own) }
       if (she) { lastShe = clock; const c = u.uHerAt.value; c.set(mix(she.x, her.at.x, own), mix(she.y, her.at.y, own), mix(she.z, her.at.z, own), mix(1.15, her.radius, own)); u.uHerLight.value.w = 1 / (c.w * her.reach) ** 2 }
       else { u.uHerAt.value.set(her.at.x, her.at.y, her.at.z, her.radius * her.here); u.uHerLight.value.w = 1 / (her.radius * her.reach) ** 2 } }}
   return {scene, eye, islands, place: site,
@@ -84,21 +100,22 @@ export function* create({THREE, quality, random, width, height}) {
       dt = Math.min(.05, Math.max(0, dt || 0)); clock += dt; const near = (a, b, s) => a + (b - a) * (1 - Math.exp(-dt / s))
       airS = near(airS, sat(m.air), 1); gatherS = near(gatherS, sat(m.gather), .5); kickS = near(kickS, sat(m.hitKick), .12); beatS = near(beatS, sat(m.hitSwell) + .4 * sat(m.hitKick), .25); levelS = near(levelS, sat(m.level), 1.2)
       turn += dt * (.55 + .9 * levelS) * (1 - .5 * gatherS) * (1 + .5 * open)
-      if (m.release > .02 && (!fired || rest)) { fired = true; rest = full = false; begun = since } // also after a seek back
+      if (m.release > .02 && (!fired || rest)) { fired = true; rest = full = false; begun = since; awayT = -1; u.uAwayA.value = 0 } // also after a seek back
       if (fired) since += dt; if (since - begun > 3 && m.after > .7) full = true; if (!site.stay && (full && m.after < .45 || since - begun > 40)) rest = true // while stay holds, the great picture is not given back
       going = sat(going + dt * (rest ? -1 / 7 : fired ? 1 / 2.7 : 0)); open = ease(going); if (open > .999) slow = site.stay ? Math.min(slow + dt, 15) : slow + dt // held: the eye stays before the whole mobile, and does not go round it
+      if (awayT < 0 && site.stay && fired && since - begun > 8) startAway(); if (awayT >= 0) { awayT += dt; u.uAwayA.value = sat(awayT / .5) }
       veil = sat(rest ? Math.min(veil, going * 1.15) : fired ? veil + dt / 2.1 : 0); const mistGone = ease(veil)
       u.uT.value = clock; u.uAir.value = airS + .5 * beatS; u.uEve.value = mistGone; u.uLevel.value = mix(190, -230, mistGone); u.uNear.value = 29 + 5 * airS - 4 * gatherS + 260 * open; u.uGleam.value = .16 + 1.2 * gatherS + .45 * kickS * (1 - open) + .25 * beatS
       nLine = nFall = 0; const top = u.uApex.value
-      line(top.x, top.y, top.z, top.x, 32, top.z, .16, 0, .6, .1)
+      line(top.x, top.y, top.z, top.x, 34, top.z, .16 * (1 - ease(awayT / 6)), 0, .6, .1)
       for (const b of beams) hangRod(b.rod, STEM.x, b.y, STEM.z)
-      for (const f of others) { line(top.x, top.y, top.z, f.x, f.y, f.z, .1, 0, 0, .3); hangRod(f.rod, f.x, f.y, f.z) }
-      hangRod(homeRod, STEM.x, 32, STEM.z)
+      for (const f of others) { line(top.x, top.y, top.z, f.x, f.y, f.z, .1 * (1 - ease(awayT / 4)), 0, 0, .3); hangRod(f.rod, f.x, f.y, f.z) }
+      hangRod(homeRod, STEM.x, 34, STEM.z)
       // the garden: three threads from its rim to one knot; the ground tips a little, and only the washing tells
       const lean = tilt(homeRod), want = lean * .16 + (1 - open) * (.02 * Math.sin(clock * .45) + gatherS * .035 * Math.sin(clock * 1.1)); tipS = near(tipS, want, .4); home.position.set(hx, hy, hz); u.uHome.value.set(hx, hy, hz); home.rotation.set(tipS * .5, 0, tipS); u.uTip.value = -tipS
-      for (let i = 0; i < 4; i++) { const a = .6 + i * 1.57; line(hx, hy + KNOT, hz, hx + Math.cos(a) * HOME * .96, hy + Math.cos(a) * HOME * tipS, hz + Math.sin(a) * HOME * .96, .07 * sat(open * 8), 0, .3, .2 * i) }
-      line(hx, hy + KNOT, hz, hx + TREE[0] - .6, hy + 7, hz + TREE[1], .05, 0, .3, .5); bank.visible = mistGone < .999
-      fall(hx - 7.5, hy - .6, hz + 13.6, 46, 1.9, tipS * 2.2, .37)
+      for (let i = 0; i < 4; i++) { const a = .6 + i * 1.57; line(hx, hy + KNOT, hz, hx + Math.cos(a) * HOME * .96, hy + Math.cos(a) * HOME * tipS, hz + Math.sin(a) * HOME * .96, .07 * Math.max(sat(open * 8), u.uOut.value, ease(awayT / 6)), 0, 1.6, .2 * i) }
+      line(hx, hy + KNOT, hz, hx + TREE[0] - .6, hy + 7, hz + TREE[1], .05 * Math.max(sat(open * 8), u.uOut.value, ease(awayT / 6)), 0, 1.6, .5); bank.visible = mistGone < .999
+      fall(hx - 7.5, hy - .6, hz + 13.6, 46, 1.9 * mix(.42, 1, u.uOpen.value), tipS * 2.2, 2.37)
       who.rotation.y = Math.PI + .35 * Math.sin(clock * .33); who.position.x = WHO[0] + .25 * Math.sin(clock * .21); who.rotation.z = -tipS; arms[0].rotation.set(-.2, 0, .25 + .2 * Math.sin(clock * .9)); arms[1].rotation.set(-.3, 0, -.3 - .25 * Math.sin(clock * .7 + 1)) 
       for (const a of moved) a.needsUpdate = true; lines.g.instanceCount = nLine; falls.g.instanceCount = nFall; for (const k of kinds) k.instanceMatrix.needsUpdate = true
       const lm = lamp.material.uniforms; lm.uOn.value = mistGone; lm.uBeat.value = beatS
@@ -108,6 +125,7 @@ export function* create({THREE, quality, random, width, height}) {
       from.set(keepX + aimX + Math.sin(round) * far, keepY + 1.6 + high, hz * (1 - open) + Math.cos(round) * far - 5); look.set(keepX + aimX, keepY + mix(1.3, eye.aspect > 1 ? 2 : -5, open), hz * (1 - open) - 5)
       const entry = sat(1 - (clock - lastShe) / 6) * (1 - open) // while she is outside or coming in, the eye waits just behind the gate looking in; then it drifts to its quiet stand
       if (entry > 0) { from.lerp(entryFrom, entry); look.lerp(entryLook, entry) }
+      const back = ease(awayT / 6.5); if (back > 0) { from.lerp(P.set(hx + 6, hy + 12, hz + 82), back); look.lerp(P.set(hx, hy + 3, hz), back) } // and at last the whole island stands in the picture, roots to bar
       eye.position.copy(from); eye.fov = mix(60, 50, open); eye.updateProjectionMatrix(); eye.lookAt(look); eye.rotateZ(.006 * Math.sin(clock * .23)); sky.position.copy(from)
       by.set(mix(hx + 1, 2, open), mix(hy + 2.8, 10, open), mix(hz + 8, 30, open)); her.step(h, eye, dt) // low over the garden in the quiet picture; before the whole mobile, at a quarter of her strength, in the great one
       const hs = mix(1, .25, open); u.uHerLight.value.x *= hs; u.uHerLight.value.y *= hs; u.uHerLight.value.z *= hs
