@@ -1,6 +1,7 @@
 // The light of the organ: pewter that mirrors a cold sky and a golden breath, and arched mouths with an upper and a lower lip. What is air, ground or a person stands in night-organ-air.js.
 
-export const COMMON = /* glsl */`
+import {HER} from "./night-her.js"
+export const COMMON = HER + /* glsl */`
 uniform vec3 uEye,uLampAt; uniform float uOwn,uBloom,uHaze,uTime,uLamp,uCool,uSeam; uniform vec2 uGate;
 float sat(float x){return clamp(x,0.,1.);} float ss(float a,float b,float x){return smoothstep(a,b,x);} float sq(float x){return x*x;}
 float hash(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
@@ -50,7 +51,7 @@ void main(){ vec2 l=normalize(vA); float ang=atan(l.x,l.y),r=vM.y,on=vS.x,hit=vS
   float crease=mix(.30,1.,ss(-.35,.60,l.y)),down=1.-.34*exp(-max(vP.y-vM.x+2.5*r,0.)*.9)*step(1.,vM.x);
   vec3 c=metal(n,V)*(.72+.56*brushed)*crease*down*mix(mix(1.,.42,ss(3.,24.,vP.y)),1.,uBloom)*(.86+.28*own);
   c=mix(c,(dot(c,vec3(.4))+.03)*vec3(1.9,1.02,.40),gild*.75); if(great)c+=vec3(1.,.56,.22)*.34*uBloom*leaf*ss(.02,.10,d)*(1.-ss(1.6,3.3,q.y));
-  c+=lantern(vP,n)*vec3(.62,.60,.62)*(.8+.4*brushed);
+  c+=(lantern(vP,n)+her(vP,n))*vec3(.62,.60,.62)*(.8+.4*brushed);
   // its own breath lights the pipe over the mouth; a loud note lights it far up
   float up=max(q.y-.7,0.),front=sat(l.y*.9+.1); c+=vec3(1.,.60,.26)*on*front*(mix(.24,.07,ss(1.2,1.7,r)*uBloom)*exp(-up/2.6)+hit*.55*exp(-up/6.5)); c+=vec3(1.,.60,.26)*on*rim*.30;
   if(great)c*=1.-.62*(1.-.9*gild)*uBloom*(1.-ss(1.5,7.,q.y)); // dark round the gate, so that the street stands bright in it
