@@ -372,7 +372,7 @@ export function create(ctx) {
   // THE ORDINARY FILMING. Most of an evening is neither an opening nor a gate, and then the lens goes like a swimmer at ease: a shot is held, and what moves it is the song.
   // tide = the one slow change of distance: back as a chorus opens, near in a whisper. ebb = a small swing from side to side and back, which goes on while the song does and comes
   // to rest with it. easy = this shot is an ordinary one: it comes about slowly. owed = we have turned to another world, and the next ordinary shot is due to it.
-  const tide = spring(0), roams = spring(.42); let easy = false, owed = false, ebb = 0, sways = 0, looked = 0; const cuts = [false, false, false], trails = {A: 0, el: 0, v: 0, u: 0} /* where round her the lens stands while it follows, and how fast it goes round */
+  const tide = spring(0), roams = spring(.42); let easy = false, owed = false, ebb = 0, sways = 0, looked = 0; const cuts = [0, 0, 0], trails = {A: 0, el: 0, v: 0, u: 0} /* where round her the lens stands while it follows, and how fast it goes round */
   const follow = {p: V(), v: V()}, shove = {p: V(), v: V()}, guard = {p: V(), v: V()}
 
   // How well the burning body of this place stands in a picture taken from here, looking along (dx,dy,dz). 0 when there is none.
@@ -925,11 +925,12 @@ export function create(ctx) {
       const offer = act || dived ? 0 : smooth(0, .5, film.offer) // whoever won the song's great moment stands behind the lead, a little to one side
       const el = 1.05 * Math.tanh((rise.x + tipped(shot).x + hump() + .05 * sways * Math.cos(ebb * .73)) / 1.05) * (1 - offer) + offer * clamp(.1 - .7 * Math.atan2((film.place?.y ?? 0) - P.y, 1 + Math.hypot((film.place?.x ?? 0) - P.x, (film.place?.z ?? 0) - P.z)), -.8, .8), A = swing(offered(turn.x + from(shot).x + .15 * sways * Math.sin(ebb), P, offer), pull > .05 ? 1.2 : offer > 0 ? Math.max(roams.x, .6) : roams.x, dt, fresh0), sx = Math.sin(A), cz = Math.cos(A); let flat = Math.cos(el) * d
       const c = camera.position, q = follow.p, sy = Math.sin(el), cy = Math.cos(el)
-      c.set(q.x + sx * flat, q.y + sy * d, q.z + cz * flat); const whole = d + (pull < .05 && !dived ? lensWay.more : 0), back = whole / d - 1 // as far off as hand.js shows the ride
+      c.set(q.x + sx * flat, q.y + sy * d, q.z + cz * flat); const whole = d + (pull < .05 && !dived ? lensWay.more : 0) // as far off as hand.js shows the ride
       // Something solid may come between. A stem or a fish is let pass: the lens keeps its distance, and steps aside below. But where a wall stands between her and the wished
       // place, or will in a moment, the lens comes round behind her in good time and follows on the way that she swam, as far off as before, until the place is open again.
-      if (++looked % 2 === 0) { const s = [0, 1.5, 3][looked / 2 % 3], v = follow.v; want.copy(q).addScaledVector(v, s); cuts[looked / 2 % 3] = !(s && lensWay.shut(q, want, .6)) && lensWay.shut(want, tmp.copy(c).addScaledVector(v, s).addScaledVector(side.subVectors(c, q), back)) }
-      walled = clamp(walled + (act || taken() ? -2 : cuts[0] || cuts[1] || cuts[2] ? 1 : -.7) * dt, 0, 2.2)
+      if (++looked % 2 === 0) { const s = [0, 1.5, 3][looked / 2 % 3], v = follow.v; want.copy(q).addScaledVector(v, s) // a wall, not a thing that one sees past by going a little to either side
+        const shut = turned => lensWay.shut(want, tmp.set(want.x + Math.sin(A + turned) * cy * whole, want.y + sy * whole, want.z + Math.cos(A + turned) * cy * whole)); cuts[looked / 2 % 3] = s && lensWay.shut(q, want, .6) || !shut(0) ? 0 : shut(.45) && shut(-.45) ? 2 : 1 }
+      walled = clamp(walled + (act || taken() ? -2 : Math.max(...cuts) > 1 ? 1 : cuts[1] && (cuts[0] || cuts[2]) ? .6 : -.7) * dt, 0, 2.2)
       { const follows = (walled > .5 || veer.x > .5 && lensWay.held > 2) && pull < .05; if (veer.x < 1e-3 && !follows || fresh0) { trails.A = A; trails.el = el; trails.v = trails.u = veer.x = veer.v = 0 } // it is where the shot has it
         else { let toA = A, toEl = el; if (follows) { if (!lensWay.behind(q, whole, tmp) && tmp.distanceTo(q) < 1) tmp.copy(q).addScaledVector(way, -1); tmp.sub(q).normalize(); toA = Math.hypot(tmp.x, tmp.z) > .2 ? yawOf(-tmp.x, -tmp.z) : trails.A; toEl = clamp(Math.asin(clamp(tmp.y, -1, 1)), -.9, .9) }
           toA = nearAngle(toA, trails.A); const dA = toA - trails.A, dE = toEl - trails.el, go = 1.1 / Math.max(1, Math.hypot(dA, dE) * 1.1 / Math.min(.4, 4.6 / whole)); trails.v += (dA * go - trails.v) * dt * 2; trails.u += (dE * go - trails.u) * dt * 2; trails.A += trails.v * dt; trails.el += trails.u * dt

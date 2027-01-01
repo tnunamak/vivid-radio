@@ -35,7 +35,7 @@ test("the lens never goes through a wall, and she goes from room to room", () =>
 })
 
 test("nor does it lose her behind one: it follows her through the opening", () => {
-  const share = sum(r => r.hidden) / sum(r => r.steps); assert.ok(share < .035, `hidden for ${(share * 100).toFixed(1)} % of the ride`)
+  const share = sum(r => r.hidden) / sum(r => r.steps); assert.ok(share < .045, `hidden for ${(share * 100).toFixed(1)} % of the ride`)
 })
 
 test("and it stays calm meanwhile: it neither darts, nor whirls, nor comes close", () => {

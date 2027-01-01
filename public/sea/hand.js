@@ -154,7 +154,7 @@ export function create({camera, water, reduced}) {
         camera.position.copy(P).addScaledVector(dir, ride); const way = water.lensWay
         if (way) { way.more = ride - d; if (plunge > 0) way.settle(camera.position); else { way.carry(camera.position, dt) // never through what is solid (lens-way.js). She stays where she was in the picture
           if (way.held > 1e-4) camera.quaternion.premultiply(turn.setFromUnitVectors(to.copy(dir).negate(), seen.subVectors(P, camera.position).normalize())) } }
-      } else water.lensWay?.settle(camera.position)
+      }
       // The swimmer on the welcome is this pose at a 50 degree field of
       // view, before the song takes the lens. Hold through the dissolve.
       // Like a turn by hand, this leaves the director's flight intact.
@@ -200,6 +200,7 @@ export function create({camera, water, reduced}) {
           const l = Math.exp(Math.log(ride) * (1 - s) + Math.log(Math.max(r, .5)) * s); dir.applyQuaternion(turn); camera.position.copy(P).addScaledVector(dir, l > NEAR ? mix(Math.min(l, theirs.at(P, dir, l, dt)), l, smooth((.3 - s) / .3)) : l); camera.quaternion.slerp(own.q, s)
         }
       }
+      if (k > 0 || frame.greeting) water.lensWay?.settle(camera.position) // it was not the ride that led the lens
       camera.updateMatrixWorld(); shown.p.copy(camera.position); shown.q.copy(camera.quaternion); started = true
       if (!reduced) turnTo(frame, dt, plunge)
     },
