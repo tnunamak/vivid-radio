@@ -63,7 +63,7 @@ void main() {
   float skew = dot(t, normalize(from)) + .22 * tremble, sheen = pow(max(1. - skew * skew, 0.), 3.);
   float gloss = .35 + .65 * strand;
   // --- the quiet: nearly black, a grazing light from above on the left
-  float graze = pow(max(0., 1. - pow(dot(t, normalize(vec2(.72, .69))) + .18 * sin(uT * .4 + vSelf.y * 50. + vPlane.y * 3.), 2.)), 5.);
+  float graze = pow(max(0., 1. - pow(abs(dot(t, normalize(vec2(.72, .69))) + .18 * sin(uT * .4 + vSelf.y * 50. + vPlane.y * 3.)), 2.)), 5.);
   float deepIn = vSelf.z * vSelf.z, sky = exp(-dot(vPlane - vec2(.10, .55), (vPlane - vec2(.10, .55)) * vec2(1.6, .9)) * 1.3), halfLit = side * sign(vSelf.y - .5) > 0. ? 1. : .28;
   vec3 quiet = mix(vec3(.0015, .006, .010), vec3(.010, .085, .105), deepIn) * (.12 + sky) * (.55 + .45 * strand);
   quiet += mix(vec3(.008, .085, .095), vec3(.020, .045, .13), fract(vSelf.y * 7.)) * graze * gloss * halfLit * (.25 + .9 * sky) * (1. - .5 * vSelf.z);
@@ -72,7 +72,7 @@ void main() {
   vec2 to = uLamp - vPlane; float gap = length(to), fall = uLampPow * exp(-gap * gap * 26.) + .10 * uLampPow * exp(-gap * 5.5);
   float turn = dot(t, to / max(gap, .01)), hue = clamp(gap * 3.1 + .30 * turn + .12 * own, 0., 1.);
   vec3 burn = mix(mix(vec3(.03, .75, .80), vec3(.05, .62, .22), smoothstep(.12, .45, hue)), vec3(.80, .26, .05), smoothstep(.48, .85, hue));
-  vec3 col = quiet + burn * fall * (.12 + .88 * pow(1. - turn * turn, 2.)) * gloss * 1.1 * mix(1., .4, vSelf.z);
+  vec3 col = quiet + burn * fall * (.12 + .88 * pow(abs(1. - turn * turn), 2.)) * gloss * 1.1 * mix(1., .4, vSelf.z);
   // --- the wheel: one light behind its foot, green and bronze hair
   float near = exp(-far * far * 1.35);
   vec3 air = mix(vec3(.003, .026, .040), vec3(.42, .17, .035), near);

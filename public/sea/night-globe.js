@@ -46,31 +46,31 @@ export function create({THREE, random, width, height}) {
     if (own) pane = set[3]; else others.push(...set)
   }
 
-  let age = 0, out = 0, going = 0, since = 0, lean = 0, swirl = .1, puff = 0, sweep = 0, turn = 0, wake = 0, stroll = 1, path = 0
+  let age = 0, out = 0, going = 0, since = 0, lean = 0, swirl = .1, puff = 0, sweep = 0, turn = 0, wake = 0, stroll = 1, path = 0, home = 0, still = 0
   const resize = (w, h) => { eye.aspect = w / Math.max(1, h); eye.updateProjectionMatrix(); u.uH.value = h / 2; u.uPx.value = 2 / Math.max(1, h) }; resize(width, height); eye.rotation.order = "YXZ"
   return {
     scene, eye, resize,
     step({dt, music: m}) {
       age += dt; u.uT.value = age; const go = m.release > .05 || m.after > .5
-      if (go && !going) { going = 1; since = 0 } if (!go && m.after < .35) going = 0
+      if (go && !going) { going = 1; since = 0 } if (!go && m.after < .35) going = 0; home = going ? 0 : Math.min(1, home + dt / 2.5)
       // out: 0 in the street, 1 before the tree. Away at once and then softly; home slowly
-      since += dt; const want = going ? ease(0, 2.9, since + .12) : 0; out += (want - out) * (going ? Math.min(1, dt * 9) : 0); if (!going) out = Math.max(0, out - dt * (.045 + .85 * Math.min(out, .32)))
+      since += dt; const want = going ? ease(0, 2.9, since + .12) : 0; out += (want - out) * (going ? Math.min(1, dt * 9) : 0); if (!going) out = Math.max(0, out - dt * (.045 + .85 * Math.min(out, .32)) * ease(0, 1, home))
       lean += ((going ? 0 : .35 * sat(m.build) + .65 * sat(m.gather)) - lean) * Math.min(1, dt * 1.6)
       const k = out, drift = k * ease(1.6, 5, since) * (1 - Math.exp(-Math.max(0, since - 1.6) / 7)), way = Math.pow(k, 1.9), z0 = mix(IN.z, CLOSE.z, lean), breathe = 1 - ease(0, .5, k)
       eye.position.set(mix(mix(IN.x, CLOSE.x, lean), OUT.x, ease(0, 1, k)) + .010 * Math.sin(age * .21) * breathe + .95 * drift, mix(mix(IN.y, CLOSE.y, lean), OUT.y, ease(.1, 1, k)) + .006 * Math.sin(age * .17) * breathe + .05 * drift, mix(z0, OUT.z, way) + 1.9 * drift)
       eye.rotation.set(mix(mix(IN.pitch, CLOSE.pitch, lean), OUT.pitch, ease(.05, 1, k)), .018 * Math.sin(age * .13) * breathe + .10 * drift, 0)
-      wake = going ? since : Math.max(0, Math.min(wake, 3.2) - dt * .55); u.uWave.value = wake; u.uWake.value = wake
+      wake = going ? Math.max(since, Math.min(wake, 4.3) - dt * 2.2) : Math.max(0, Math.min(wake, 4.3) - dt * .55); u.uWave.value = wake; u.uWake.value = wake
       for (let i = 0; i < G.NEAR; i++) u.uLit.value[i] = i ? mix(.035, NEAR[i][1] < -.3 ? .78 : 1, ease(0, .7, wake - ON[i])) * (1 + .10 * sat(m.hitSwell)) : 1 + .10 * sat(m.level)
       // the ball turns; its street looks at us again when we come home
       turn += ((going ? -.24 * Math.sin(Math.max(0, since - 1.2) * .30) : 0) - turn) * Math.min(1, dt * (going ? 1.2 : .8))
       for (let i = 0; i < G.NEAR; i++) { const a = i ? TURN[i] + .35 * Math.sin(age * .07 + i * 2) : turn; u.uTurn.value[i].set(Math.cos(a), Math.sin(a)) }
-      u.uPulse.value += dt; if (m.beat && u.uPulse.value > 2.4) u.uPulse.value = -.5 // now and then a beat runs outwards through the tree
+      u.uPulse.value += dt; if (m.beat && u.uPulse.value > 3.2) u.uPulse.value = -.5 // now and then a beat runs outwards through the tree
       u.uGrow.value = 1 + .30 * ease(.15, .95, k); u.uRing.value = ease(.25, .5, k) * (1 - ease(.5, 1, k))
       // the snow: slow; now and then, and when the song swells, it turns all at once
       const gust = Math.pow(.5 + .5 * Math.sin(age * .42 - 1.2), 14); swirl += (.05 + .30 * gust + .55 * sat(m.hitSwell) + .22 * sat(m.gather) + .05 * sat(m.level) - swirl) * Math.min(1, dt * 1.5); puff += ((going ? 1 - ease(3, 11, since) : .25 * gust) - puff) * Math.min(1, dt * 1.1)
       u.uSwirl.value += swirl * dt; u.uPuff.value = puff; u.uFall.value += dt * (.020 + .012 * sat(m.level)) * (1 - .75 * sat(m.gather)); u.uSlide.value = .55 * Math.sin(age * .11 + .4)
       // the sweeper: a stroke with every second beat of a calm heart; at the great moment they stop and look out
-      const still = going ? ease(.2, 1.2, since) : .8 * ease(.3, 1, sat(m.gather)); sweep += dt * 2.5 * (1 - still); stroll += (1 - ease(0, .8, sat(m.gather)) - stroll) * Math.min(1, dt * .8); if (going) stroll *= 1 - Math.min(1, dt * .8); path += dt * (1 - still); { const x = FIGURE[0] - (.030 - .030 * Math.cos(path * .23)) * stroll, z = FIGURE[2] + .050 * Math.sin(path * .17) * stroll; u.uFoot.value.set(x, ground(0, x, z), z) } // they work their way about, and stand under the lamp when the great moment comes
+      still += ((going ? 1 : .8 * ease(.3, 1, sat(m.gather))) - still) * Math.min(1, dt * 1.8); sweep += dt * 2.5 * (1 - still); stroll += (1 - ease(0, .8, sat(m.gather)) - stroll) * Math.min(1, dt * .8); if (going) stroll *= 1 - Math.min(1, dt * .8); path += dt * (1 - still); { const x = FIGURE[0] - (.030 - .030 * Math.cos(path * .23)) * stroll, z = FIGURE[2] + .050 * Math.sin(path * .17) * stroll; u.uFoot.value.set(x, ground(0, x, z), z) } // they work their way about, and stand under the lamp when the great moment comes
       u.uFig.value.set(mix(.18 * Math.sin(sweep * .5), .75, still), .42 * Math.sin(sweep) * (1 - still), .10 * Math.sin(sweep - .6) * (1 - still))
       const beyond = k > .02; pane.visible = eye.position.z > .98; dark.visible = trunk.visible = crowd.visible = beyond; for (const o of others) o.visible = beyond
     },

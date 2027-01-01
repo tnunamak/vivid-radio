@@ -92,7 +92,7 @@ export const STEM_FRAG = COMMON + `
 varying float vS,vX,vW; varying vec3 vP;
 void main(){vec3 look=vP-uCam; float d=length(look); look/=d; float px=d*.00115,f=ahead(look),x=abs(vX),e=min(x/vW,1.);
  float body=(1.-smoothstep(vW-px,vW+px,x)),y=vS*62.;
- float hair=0.; for(int i=0;i<2;i++){float u=y*(2.6+float(i)*1.3)+(x-vW)*(1.2-2.2*float(i))+(vX>0.?.5:0.),g=h1(floor(u)+float(i)*37.+(vX>0.?9.:0.)); float w=.10; hair+=(w/sqrt(w*w+px*px*6.))*exp(-pow((fract(u)-.5)/sqrt(w*w+px*px*6.),2.))*(1.-smoothstep(.05,.12+.42*g,x-vW));}
+ float hair=0.; for(int i=0;i<2;i++){float u=y*(2.6+float(i)*1.3)+(x-vW)*(1.2-2.2*float(i))+(vX>0.?.5:0.),g=h1(floor(u)+float(i)*37.+(vX>0.?9.:0.)); float w=.10; hair+=(w/sqrt(w*w+px*px*6.))*exp(-pow(abs((fract(u)-.5)/sqrt(w*w+px*px*6.)),2.))*(1.-smoothstep(.05,.12+.42*g,x-vW));}
  hair*=1.-body;
  vec3 c=mix(vec3(.16,.045,.018),vec3(.085,.105,.018),smoothstep(.05,.55,vS)); c*=.45+.9*(1.-e*e); c+=vec3(.25,.19,.035)*f*(1.-e)*smoothstep(.2,1.,vS);
  c+=vec3(1.5,.98,.36)*smoothstep(.45,1.,e)*(.15+.85*f)*smoothstep(0.,.5,vS);
@@ -106,7 +106,7 @@ export const HEAD_FRAG = COMMON + `
 varying vec2 q; varying vec3 vP;
 void main(){vec3 look=vP-uCam; float d=length(look),px=d*.0011; look/=d; float f=ahead(look);
  // the light inside the clock: a glow about the sun and a bright skin
- float r=length(q)/11.2; float skin=exp(-pow((r-.93)/.075,2.)),full=(1.-smoothstep(.86,1.02,r));
+ float r=length(q)/11.2; float skin=exp(-pow(abs((r-.93)/.075),2.)),full=(1.-smoothstep(.86,1.02,r));
  vec3 glow=(vec3(.62,.44,.22)*full*(.05+1.25*exp(-r*r*10.))+vec3(1.,.80,.48)*skin*.30)*(1.-uGone)*uGlow*(.85+.3*uLow); float veil=full*mix(.80,.25,exp(-r*r*14.))*(1.-uGone);
  // the cushion, with its pits, and the small leaves folded back under it
  vec2 p=q+vec2(0.,.15); float dome=length(p*vec2(1.,1.15))-1.42; float a=(1.-smoothstep(-px,px,dome));
@@ -173,7 +173,7 @@ void main(){
  if(vPart<.5){
   float r=length(q); if(r>1.02) discard; float l1,l2; float n=rays(q,34.,id,vSoft,l1)+.8*rays(q,21.,id+.37,vSoft,l2);
   float graze=1.-abs(dot(look,normalize(vN)));
-  a=min(n,1.)*mix(.72,.92,vBasket); float film=(.012+.02*vBasket)*(1.-smoothstep(.55,1.,r))+(.03+.04*vBasket)*exp(-pow((r-.86)/.09,2.)); a=a+film*(1.-a);
+  a=min(n,1.)*mix(.72,.92,vBasket); float film=(.012+.02*vBasket)*(1.-smoothstep(.55,1.,r))+(.03+.04*vBasket)*exp(-pow(abs((r-.86)/.09),2.)); a=a+film*(1.-a);
   a+=(1.-a)*(1.-smoothstep(.02,.085+vSoft,r))*.9;
   c=silver*(.40+.55*f+.8*tight*uGlow+.9*graze*f)+vec3(.30,.19,.07)*(1.-f)*.3;
   c+=vec3(.9,.70,.40)*smoothstep(.6,1.,r)*(.08+.40*f); c*=mix(1.,vLit,1.-vBasket);

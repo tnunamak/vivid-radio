@@ -84,7 +84,7 @@ void main(){ float rnd=floor(vLife.z*1024.+.5)/1024., o=vLife.x, a=vUv.x, b=vUv.
   vec3 c=vec3(0.);
   if(o<.999){ float lip=ease(.0,.5,(sh-a)*1.), top=1.-.66*ease(-.25,.95,b), worn=(1.-ease(.03,.22,sh-a))*(1.-ease(-.2,.4,b)); vec3 cb=barkTone(t,rnd); cb*=.80+.20*sin(a*19.+b*3.+rnd*40.+t.g*9.); cb*=mix(1.,.55,1.-ease(.0,.10,a)); float dusty=step(.62,h1(rnd*71.)), in2=sh-a; cb*=1.-.42*dusty*(1.-ease(.03,.09,abs(in2-.26-.05*sin(b*17.+a*6.))))*(1.-ease(.1,.6,b)); cb*=1.-.25*dusty*(1.-ease(.02,.06,abs(in2-.44-.06*sin(b*11.))))*(1.-ease(.1,.6,b));
     cb+=vec3(.10,.10,.10)*worn*(.5+1.6*dusty*(.6+.4*sin(b*46.+a*30.)));
-    c=barkLit(cb,N,vP,top*(.55+.45*lip)*(.30+.70*vMore.z)); c+=vec3(.9,.10,.06)*.35*vMore.y*ease(.4,1.,a); c+=vec3(1.,.40,.10)*(.10*uBuild+.46*uGather)*(ease(.55,1.05,b)*(.15+1.2*t.r)+.5*pow(t.r,3.))*exp(-.018*pow(vP.y-uLampAt.y,2.)); }
+    c=barkLit(cb,N,vP,top*(.55+.45*lip)*(.30+.70*vMore.z)); c+=vec3(.9,.10,.06)*.35*vMore.y*ease(.4,1.,a); c+=vec3(1.,.40,.10)*(.10*uBuild+.46*uGather)*(ease(.55,1.05,b)*(.15+1.2*t.r)+.5*pow(t.r,3.))*exp(-.018*pow(abs(vP.y-uLampAt.y),2.)); }
   if(o>.001){ vec3 w=texture2D(uWing,at).rgb; if(vUv.w>.5) w=mix(vec3(.10,.035,.03),vec3(.55,.30,.16),ease(.2,1.,b)*(1.-a)); float r=length(vP.xz);
     float glow=uBare*1.9*exp(-max(0.,r-3.5)*.16), moon=max(0.,dot(N,uMoon)), toward=max(0.,dot(N,normalize(vec3(-vP.x,0.,-vP.z))));
     vec3 Vw=normalize(uEyeAt-vP); float facing=abs(dot(N,Vw)), sheen=pow(max(0.,dot(reflect(-Vw,N),normalize(vec3(-vP.x,2.,-vP.z)))),6.); w*=(.50+.75*h1(rnd*19.))*(.45+.75*facing); w*=mix(1.15,.55,ease(.55,1.,a))*mix(.62,1.,ease(.0,.22,a)); vec3 lit=w*(.16+.08*uLevel+vec3(1.,.74,.50)*glow*(.30+.95*toward)+vec3(.5,.72,.9)*.34*moon)+w*w*glow*.75*(1.-toward)+vec3(1.,.74,.45)*sheen*glow*.16; lit*=1.+.9*ease(.1,.45,o)*(1.-ease(.5,.98,o));
@@ -97,13 +97,13 @@ void main(){ float th=position.x, y=position.y, A=th+K*uSink, B=y+uSink, r=rad(A
   gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.); }`
 export const SKIN_F = COMMON + LIGHT + `varying vec3 vP, vN; varying vec2 vB, vS;
 void main(){ vec4 t=texture2D(uBark,vB); float gone=ease(.15,.75,uFly-late(vS.x,vS.y)), back=ease(.80,1.,uBack); if(t.g*.7+t.a*.1+.15<gone*(1.-back)) discard;
-  vec3 c=barkLit(barkTone(t,.37)*.35,normalize(vN),vP,.6); c+=vec3(1.,.46,.13)*(.10*uBuild+.55*uGather)*pow(t.r,2.)*(.4+.6*exp(-.02*pow(vS.y-uLampAt.y,2.))); gl_FragColor=vec4(c,1.); }`
+  vec3 c=barkLit(barkTone(t,.37)*.35,normalize(vN),vP,.6); c+=vec3(1.,.46,.13)*(.10*uBuild+.55*uGather)*pow(abs(t.r),2.)*(.4+.6*exp(-.02*pow(abs(vS.y-uLampAt.y),2.))); gl_FragColor=vec4(c,1.); }`
 
 export const SKY_V = `varying vec2 v; void main(){ v=position.xy; gl_Position=vec4(position.xy,.9999,1.); }`
 export const SKY_F = COMMON + LIGHT + `uniform vec2 uView; uniform vec3 uAim; varying vec2 v;
 void main(){ vec3 d=normalize(vec3(v.x*uView.x,v.y*uView.y,-1.)); float el=asin(d.y)+uAim.x, x=v.x*uView.x;
   vec4 a=texture2D(uBark,vec2(x*.22+uTime*.0012,el*.16+.3)), b=texture2D(uBark,vec2(x*.5-uTime*.002,el*.42+.1)); float cl=a.g*.65+b.g*.35;
-  vec3 c=mix(vec3(.006,.012,.018),vec3(.018,.046,.062),ease(-.3,.9,el)); c+=vec3(.11,.20,.23)*ease(.42,.72,cl)*(.30+.9*exp(-pow((x-.55)/.5,2.)))*ease(-.2,.5,el);
+  vec3 c=mix(vec3(.006,.012,.018),vec3(.018,.046,.062),ease(-.3,.9,el)); c+=vec3(.11,.20,.23)*ease(.42,.72,cl)*(.30+.9*exp(-pow(abs((x-.55)/.5),2.)))*ease(-.2,.5,el);
   float aw=x-uAim.z; c*=1.-.25*uBare; c+=uBare*(vec3(.046,.011,.034)*exp(-aw*aw*9.)+vec3(.105,.034,.016)*exp(-aw*aw*60.))*(.35+1.1*cl)*ease(-.45,.35,el)*(1.-.55*ease(.35,.95,el)); gl_FragColor=vec4(c,1.); }`
 
 export const GLOW_V = `uniform vec3 uAt; uniform vec2 uBig; varying vec2 v; void main(){ v=position.xy; vec4 p=viewMatrix*vec4(uAt,1.); p.xy+=position.xy*uBig; p.z+=.5; gl_Position=projectionMatrix*p; }`

@@ -43,7 +43,7 @@ void main(){
   vec3 dusk=mix(vec3(.016,.014,.055),vec3(.105,.155,.33),day)+vec3(.15,.045,.12)*sq(ss(.25,1.,dot(O,normalize(vec3(.75,.0,-.65)))));
   float cloud=.35+1.25*t.b;
   vec3 pane=dusk*cloud*cloud*(.62+.7*t.a)*(1.-.26*t.g)*(1.+.35*t.r)*uDusk*(.085+.44*exp(-sq((s-.40)/.17)))*(.55+.9*day);
-  float mould=ss(.30,.75,t.r),bow=.15*pow(1.-abs(u),.62),tiers=s+bow-.47;tiers=min(abs(tiers),min(abs(tiers-.235),abs(tiers-.47)));
+  float mould=ss(.30,.75,t.r),bow=.15*pow(abs(1.-abs(u)),.62),tiers=s+bow-.47;tiers=min(abs(tiers),min(abs(tiers-.235),abs(tiers-.47)));
   float arch=1.-ss(.0045,.0075,tiers),sill=exp(-sq((tiers-.011)/.007)),round2=.55+.45*sat(dot(N,V));
   pane*=(1.-.55*sill)*round2*(.70+.55*exp(-sq(u/.55)));
   pane*=.55+.45*ss(.0,.10,far);

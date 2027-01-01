@@ -49,7 +49,7 @@ void main(){
  vec3 col=ink*round*light*1.9*book+ink*.10*light*(1.-book)*(1.-deep*.6);
  col+=vec3(1.,.62,.24)*gilt*book*(warm*1.3+wave*1.2+gold*.9+sky*.16)*(.55+.9*uKick*(1.-smoothstep(-40.,-8.,z)));
  // Now and then a book breathes: its covers part a little, and there is light between them.
- float stir=step(.978,hb)*book*(1.-far)*exp(-pow((f-.5)*mix(13.,5.,far),2.))*(.25+.75*smoothstep(.1,top,y))*smoothstep(.09,.16,y)*(1.-smoothstep(top-.05,top,y))*(.5+.5*sin(uT*.9+hash(vec2(c,rs))*60.));col+=vec3(.62,.25,.055)*stir*uStir;
+ float stir=step(.978,hb)*book*(1.-far)*exp(-pow(abs((f-.5)*mix(13.,5.,far)),2.))*(.25+.75*smoothstep(.1,top,y))*smoothstep(.09,.16,y)*(1.-smoothstep(top-.05,top,y))*(.5+.5*sin(uT*.9+hash(vec2(c,rs))*60.));col+=vec3(.62,.25,.055)*stir*uStir;
  // The board: a long calm line, its edge takes the light.
  float board=(1.-smoothstep(.085-dv,.085+dv,y)),edge=band(y,.075,.012,dv);
  col=mix(col,vec3(.115,.068,.040)*light*1.25,board);col+=vec3(.34,.20,.11)*edge*(light*.9+gold*1.3);

@@ -48,13 +48,13 @@ export function addRind(THREE, {mat, add, at, edge, R}) {
         vec3 wide = vec3(.34, .135, .085) * grain * (.04 + .6 * reach * wrap);
         col = mix(shut, wide, smoothstep(.0, .5, uOpen));
       } else if (vInfo.y < 1.5) {
-        float rim = pow(1. - abs(dot(n, v)), 2.5);
+        float rim = pow(abs(1. - abs(dot(n, v))), 2.5);
         col = vec3(.060, .012, .016) * (.25 + reach * wrap) * grain + dusk(reflect(-v, n)) * (.10 + .5 * rim);
       } else {
         // the torn edge: cream, and the light comes through it
         float skin = smoothstep(.72, .98, vInfo.w);
         col = mix(vec3(.74, .44, .25), vec3(.36, .06, .05), skin * .7) * grain * (.05 + 1.15 * reach * (.35 + .65 * wrap));
-        col += vec3(.55, .20, .06) * reach * pow(1. - abs(dot(n, v)), 2.);
+        col += vec3(.55, .20, .06) * reach * pow(abs(1. - abs(dot(n, v))), 2.);
       }
       gl_FragColor = vec4(col, 1.);
     }`, {side: THREE.DoubleSide}), 1)
@@ -130,7 +130,7 @@ export function addEvening(THREE, {mat, add, scene, resources, fruits, drop}) {
       void main() {
         vec3 n = normalize(vNorm), v = normalize(cameraPosition - vWorld); bool inside = dot(n, v) < 0.;
         vec3 air = dusk(-v), side = normalize(uGlow * -.25 - uUp * .55 + cross(uGlow, uUp) * .8);
-        float lit = pow(.5 + .5 * dot(n, side), 2.2), rim = pow(1. - abs(dot(n, v)), 3.);
+        float lit = pow(.5 + .5 * dot(n, side), 2.2), rim = pow(abs(1. - abs(dot(n, v))), 3.);
         vec3 col = vec3(.018, .016, .028) + vec3(.62, .185, .135) * lit + vec3(.30, .16, .12) * rim;
         col *= .94 + .06 * sin(vRest.x * 7. + 2. * sin(vRest.y * 5.)) * sin(vRest.z * 6. + vRest.y * 4.);
         if (inside) col = vec3(.72, .27, .14) * (.3 + .5 * uWide);

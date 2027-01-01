@@ -223,8 +223,8 @@ void main() {
   vec3 side = normalize(cross(along, uFront) + vec3(1e-4, 0., 0.)), front = cross(side, along);
   float end = sqrt(max(1. - pow(abs(k * 2. - 1.), 8.), 0.)), w, z;
   if (t == 0) { w = .125 + .030 * bump(k, 0., .2) - .035 * bump(k, .30, .18) + .040 * bump(k, .74, .17); w = mix(w, .040, smoothstep(.80, .93, k)); z = .74; } // hips to neck
-  else if (t == 1) { w = .088 * sqrt(max(1. - pow(k * 2. - 1., 2.), 0.)) * (1. + .12 * k); z = 1.08; end = 1.; }  // head
-  else if (t == 2) { w = .050 * sqrt(max(1. - pow(k * 2. - 1., 2.), 0.)); z = 1.; end = 1.; }                      // knot of hair
+  else if (t == 1) { w = .088 * sqrt(max(1. - pow(abs(k * 2. - 1.), 2.), 0.)) * (1. + .12 * k); z = 1.08; end = 1.; }  // head
+  else if (t == 2) { w = .050 * sqrt(max(1. - pow(abs(k * 2. - 1.), 2.), 0.)); z = 1.; end = 1.; }                      // knot of hair
   else if (t < 5) { w = mix(.040, .019, smoothstep(0., .82, k)) + .008 * bump(k, .88, .06); w *= 1. - smoothstep(.90, 1., k) * .8; z = 1.; } // arms
   else { w = mix(.074, .026, smoothstep(0., .85, k)); w *= 1. - smoothstep(.92, 1., k) * .7; z = 1.; }               // legs
   vec3 n = side * cos(a) + front * sin(a) / z;
@@ -245,7 +245,7 @@ varying vec3 vAt, vN;
 varying float vPart;
 void main() {
   vec3 to = vAt - cameraPosition; float dist = length(to); vec3 v = to / dist, n = normalize(vN);
-  float edge = pow(1. - abs(dot(n, v)), 2.2);
+  float edge = pow(abs(1. - abs(dot(n, v))), 2.2);
   vec3 skin = mix(vec3(.030, .016, .060), vec3(.130, .055, .045), vPart);
   vec3 c = skin * (vec3(.20, .13, .34) * (1. + n.y) + GOLD * .8 * max(dot(n, LIGHT), 0.));
   c += GOLD * edge * (.16 + .55 * max(dot(n, LIGHT), 0.));

@@ -103,7 +103,7 @@ void main(){
   else base*=.72+.5*noise(vec2(vQ.x+vQ.z,vQ.y*3.)*46.);
   vec3 to=uPt[vK]-vQ; float r2=dot(to,to); to=vec3(t.x*to.x+t.y*to.z,to.y,-t.y*to.x+t.x*to.z); to/=sqrt(r2+1e-5);
   float wrap=clamp(dot(N,to)*.75+.25,0.,1.); vec3 lamp=uPtC[vK]*wrap/(1.+r2*55.);
-  if(vK==0&&vSoil>.5){ vec2 a=vQ.xz-uFoot.xz, d=normalize(uFoot.xz-uPt[0].xz); float l=dot(a,d),s=abs(dot(a,vec2(-d.y,d.x))); lamp*=1.-.8*(1.-smoothstep(.006+.05*l,.016+.10*l,s))*smoothstep(-.006,.004,l)*(1.-smoothstep(.05,.22,l)); }
+  if(vK==0&&vSoil>.5){ vec2 a=vQ.xz-uFoot.xz, d=normalize(uFoot.xz-uPt[0].xz); float l=dot(a,d),s=abs(dot(a,vec2(-d.y,d.x))); lamp*=1.-.8*(1.-smoothstep(.006+.05*max(l,0.),.016+.10*max(l,0.),s))*smoothstep(-.006,.004,l)*(1.-smoothstep(.05,.22,l)); }
   vec3 c=base*(uAmb[vK]*(.55+.45*N.y)+uSunC[vK]*clamp(dot(N,uSunD[vK])*.85+.15,0.,1.)+lamp);
   if(vK==0&&vSoil>.5){ float g=h2(floor(vQ.xz*420.)); c+=(lamp*.9+vec3(.10,.11,.17))*step(.985,g)*(.5+.5*sin(uT*1.3+g*900.)); }
   if(vK==0) c*=mix(vec3(1.),vec3(.10,.13,.20),smoothstep(-.27,.16,vQ.z)*(1.-2.5*(uGrow-1.))); if(vK==0) c+=base*vec3(.07,.10,.21)*clamp(N.y*.8+N.z*.2,0.,1.)*(uGrow-1.)*3.; // behind our companion the snow lies in the dark

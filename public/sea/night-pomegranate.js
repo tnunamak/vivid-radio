@@ -152,7 +152,7 @@ export function create({THREE, quality, random, seed, width, height}) {
         float veinB = pow(.5 + .5 * sin(vUv.x * 74. - vUv.y * 15. + sin(vUv.x * 31.) * 2.5), 20.);
         float veins = clamp(veinA * .55 + veinB * .7 + exp(-abs(vUv.y) * 5.5) * .45, 0., 1.);
         vec3 cream = vec3(.60, .47, .30) * through * (1. - .34 * veins) + vec3(.34, .13, .03) * crownAtt * .8 + vec3(.42, .20, .05) * flood;
-        cream += vec3(.20, .10, .03) * pow(1. - abs(dot(n, v)), 2.5) * (crownAtt + lampAtt + flood);
+        cream += vec3(.20, .10, .03) * pow(abs(1. - abs(dot(n, v))), 2.5) * (crownAtt + lampAtt + flood);
         cream *= vTone * mix(.42, 1., smoothstep(-9., 17., vWorld.y)) * (1. - .26 * uGather);
         float rim = 1. - smoothstep(.70, .99, abs(vUv.y) + .07 * sin(vUv.x * 41. + vUv.y * 5.));
         float ends = smoothstep(0., .10, vUv.x) * (1. - smoothstep(.90, 1., vUv.x));
@@ -179,7 +179,7 @@ export function create({THREE, quality, random, seed, width, height}) {
       void main() { float k = smoothstep(.15 + aHash * .4, .6 + aHash * .4, uFly); vec3 w = mix(uHeart, position + (position - uHeart) * uDrift * .5, k);
         w += vec3(sin(uT * .3 + aHash * 50.), sin(uT * .4 + aHash * 90.), cos(uT * .26 + aHash * 70.)) * .8;
         vec4 e = viewMatrix * vec4(w, 1.); gl_Position = projectionMatrix * e; gl_PointSize = clamp(uTall * .28 / -e.z, 1.6, 9.) * (.6 + .8 * aHash);
-        vA = k * (.35 + .65 * pow(.5 + .5 * sin(uT * (.8 + aHash) + aHash * 30.), 2.)); }`,
+        vA = k * (.35 + .65 * pow(abs(.5 + .5 * sin(uT * (.8 + aHash) + aHash * 30.)), 2.)); }`,
     `varying float vA; void main() { float d = length(gl_PointCoord - .5) * 2.; gl_FragColor = vec4(vec3(1.7, .95, .5) * pow(max(1. - d, 0.), 2.) * vA, 1.); }`,
     {transparent: true, depthWrite: false, blending: THREE.AdditiveBlending}, {uTall: {value: height}}))
     dots.frustumCulled = false; dots.renderOrder = 6; scene.add(dots); resources.push(g); u.uTall = dots.material.uniforms.uTall
@@ -200,7 +200,7 @@ export function create({THREE, quality, random, seed, width, height}) {
     void main() {
       vec3 n = normalize(vNorm), v = normalize(cameraPosition - vWorld), l = normalize(uLampPos - vWorld);
       vec3 col = vec3(.010, .007, .012) + vec3(.80, .46, .22) * pow(max(.25 + .75 * dot(n, l), 0.), 1.5) * .55 * uLampAmt;
-      col += vec3(.5, .22, .13) * pow(1. - abs(dot(n, v)), 2.5) * (.25 + .6 * uOpen);
+      col += vec3(.5, .22, .13) * pow(abs(1. - abs(dot(n, v))), 2.5) * (.25 + .6 * uOpen);
       gl_FragColor = vec4(col, 1.); }`)
   const part = (g, x, y, z, rx, rz, m) => { const o = new THREE.Mesh(g, m || cloth); o.position.set(x, y, z); o.rotation.set(rx || 0, 0, rz || 0); o.frustumCulled = false; o.renderOrder = 5; walker.add(o); resources.push(g); return o }
   const legA = part(new THREE.CylinderGeometry(.10, .08, .9, 7), -.14, .45, 0), legB = part(new THREE.CylinderGeometry(.10, .08, .9, 7), .14, .45, 0)

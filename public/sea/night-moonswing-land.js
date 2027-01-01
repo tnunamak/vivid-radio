@@ -29,12 +29,12 @@ const GROUND = `varying vec3 vW,vN;` + LIT + `
 void main(){vec2 p=vW.xz; vec3 to=cameraPosition-vW; float dist=length(to); vec3 V=to/dist,N=normalize(vN),L=normalize(uLight-vW);
  float g=gust(p),comb=smoothstep(.40,.66,g+.10*texture2D(uCloth,p*.031+uWind*.01).g);
  vec2 along=vec2(p.x*.82+p.y*.30,p.y*.95-p.x*.30)+2.2*(g-.5); float blade=texture2D(uCloth,along*vec2(.20,.040)).a,fine=texture2D(uCloth,along*vec2(.47,.085)+.3).a; float hair=(blade*.6+fine*.4-.5)*mix(2.6,1.5,smoothstep(25.,60.,dist));
- float graze=1.-clamp(dot(N,V),0.,1.),rim=pow(graze,3.5); vec2 a=normalize(p-cameraPosition.xz),b=normalize(uLight.xz-cameraPosition.xz); float path=exp(-pow((a.x-b.x)*3.4,2.));
+ float graze=1.-clamp(dot(N,V),0.,1.),rim=pow(graze,3.5); vec2 a=normalize(p-cameraPosition.xz),b=normalize(uLight.xz-cameraPosition.xz); float path=exp(-pow(abs((a.x-b.x)*3.4),2.));
  float hill=(1.-smoothstep(-58.,-16.,p.y)),far=smoothstep(72.,110.,-p.y),lit=uShow*front(p),moon=mix(1.,moonAt(p),1.-far);
  float face=clamp(dot(N,L)*1.15+.30,0.,1.);
  vec3 ivory=mix(vec3(.60,.70,.86),vec3(.90,.70,.46),uWarm);
  vec3 c=vec3(.0042,.0085,.024)+vec3(.014,.030,.076)*(.25+.75*hill)*(.55+.55*comb)*(1.+.5*hair);
- float quiet=exp(-pow((p.x-uGlowX)*.055,2.))*(1.-.7*uShow); c+=vec3(.074,.092,.134)*quiet*hill*(.35+.9*rim+.5*comb*rim)*(1.+.7*hair);
+ float quiet=exp(-pow(abs((p.x-uGlowX)*.055),2.))*(1.-.7*uShow); c+=vec3(.074,.092,.134)*quiet*hill*(.35+.9*rim+.5*comb*rim)*(1.+.7*hair);
  c*=mix(1.,.30+.70*moon,uShow);
  c+=ivory*lit*moon*(.030+.34*face*hill+.30*rim*hill)*(.72+.50*comb)*(.58+.42*path)*(1.+.8*hair)*mix(.20,1.,hill);
  vec3 air=mix(vec3(.030,.060,.140),vec3(.040,.074,.155),uShow*.8); c=mix(c,air+ivory*.10*path*uShow,(1.-exp(-pow(max(0.,dist-66.)*.0072,1.1)))*.96);
@@ -42,8 +42,8 @@ void main(){vec2 p=vW.xz; vec3 to=cameraPosition-vW; float dist=length(to); vec3
 const BLADE_VERT = `attribute vec4 aRoot; attribute vec3 aKind; uniform float uPix; varying vec3 vC; varying float vU;` + LAND + LIT + `
 void main(){vec2 r=aRoot.xy; float y=land(r),d=-r.y,t=position.y; vec3 R=vec3(r.x,y-.06,r.y); float g=gust(r),sway=(g-.42)*1.9+.10*sin(uT*1.7+aRoot.z*6.3+r.x*.7);
  float h=aRoot.w; vec3 P=R+vec3((sway+aKind.x*.45)*h*t*t*.75,h*t*(1.-.18*abs(sway)*t),aKind.y*h*t*t*.3); float px=uPix*d/60.; P.x+=position.x*max(.026*(1.-t*.75),px*.62);
- float moon=moonAt(r),hill=smoothstep(16.,56.,d),lit=uShow*front(r); vec2 a=normalize(r-cameraPosition.xz),b=normalize(uLight.xz-cameraPosition.xz); float path=exp(-pow((a.x-b.x)*3.4,2.)),comb=smoothstep(.40,.66,g);
- vec3 ivory=mix(vec3(.60,.70,.86),vec3(.90,.70,.46),uWarm); float quiet=exp(-pow((r.x-uGlowX)*.055,2.))*(1.-.7*uShow);
+ float moon=moonAt(r),hill=smoothstep(16.,56.,d),lit=uShow*front(r); vec2 a=normalize(r-cameraPosition.xz),b=normalize(uLight.xz-cameraPosition.xz); float path=exp(-pow(abs((a.x-b.x)*3.4),2.)),comb=smoothstep(.40,.66,g);
+ vec3 ivory=mix(vec3(.60,.70,.86),vec3(.90,.70,.46),uWarm); float quiet=exp(-pow(abs((r.x-uGlowX)*.055),2.))*(1.-.7*uShow);
  vC=vec3(.0048,.0105,.029)+vec3(.012,.026,.066)*hill+vec3(.074,.092,.134)*quiet*hill*(.25+.75*t)*(.45+.6*comb); vC+=ivory*lit*moon*(.25+.75*t)*(.02+.36*hill)*(.55+.55*comb)*(.55+.45*path)*(.55+.9*aKind.z); vU=t;
  gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);}`
 // Trees, fence and house are made of straight pieces that always turn their flat side to whoever looks: the eye, or the moon.
