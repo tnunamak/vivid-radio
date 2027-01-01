@@ -43,7 +43,7 @@ void main(){ vec3 V=normalize(uEye-vP); vec2 p=vP.xz*vec2(1.25,.80); p.x+=.5*mod
     vec3 see=mix(mix(vec3(.8,.42,.30),vec3(.42,.16,.34),ss(0.,16.,m.y-cr))*.30*exp(-max(m.y-cr,0.)/12.)*exp(-sq(m.x/15.)),vec3(.060,.072,.15)*(.55+.9*vn(vec2(m.x*1.5,3.)))*mix(1.,.4,ss(6.,24.,ax2)),in1);
     see+=vec3(1.,.52,.20)*(.34*exp(-m.y/1.6)*(1.-ss(21.,25.5,ax2))+.9*exp(-sq(m.x/(1.5+.05*m.y)))*exp(-m.y/20.));
     vec2 g=vP.xz/vec2(3.1,4.6); g.x+=.5*mod(floor(g.y),2.); vec2 gf=.5-abs(fract(g)-.5),gw=max(fwidth(vP.xz)/vec2(3.1,4.6),vec2(.002)); float line=max((1.-ss(.008,.008+1.6*gw.x,gf.x))*min(1.,.02/gw.x),(1.-ss(.008,.008+1.6*gw.y,gf.y))*min(1.,.02/gw.y)); // large slabs, for the small ones are lost from here
-    c=mix(c,(vec3(.013,.020,.046)*(.94+.12*tone)*(1.-.45*line)*(.84+.32*hash(floor(g)+7.))+vec3(.030,.034,.062)*exp(-max(vP.z-4.,0.)/26.))+see*(.42+.26*wet)*exp(-m.y/22.)*(1.-.4*joint)*(1.-.5*line),out1); }  c=veil(c*calm(vC),vP); c=mix(c,vec3(.160,.118,.156),uBloom*(1.-ss(-47.,4.,vP.z))*ss(5.,12.,abs(vP.x))); gl_FragColor=vec4(c,1.); }`
+    c=mix(c,(vec3(.013,.020,.046)*(.94+.12*tone)*(1.-.45*line)*(.84+.32*hash(floor(g)+7.))+vec3(.030,.034,.062)*exp(-max(vP.z-4.,0.)/26.))+see*(.42+.26*wet)*exp(-m.y/22.)*(1.-.4*joint)*(1.-.5*line),out1); }  c=veil(c*calm(vC),vP); c=mix(c,mix(vec3(.160,.118,.156),vec3(.052,.050,.108),ss(27.,62.,abs(vP.x))),uBloom*(1.-ss(-47.,4.,vP.z))*ss(5.,12.,abs(vP.x))); gl_FragColor=vec4(c,1.); }`
 
 // The person: a long coat seen from behind, a lantern in the outer hand, the other on the door.  uMan: foot point and size of the card.  uSide: -1 the left wall, 1 the right one
 // A card with position.z = 1 is the soft light round the lantern in the mist.
