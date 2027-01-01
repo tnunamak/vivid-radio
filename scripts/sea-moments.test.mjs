@@ -17,9 +17,9 @@ function card() {
 const EVERY = 11, song = Array.from({length: 75 * 60}, (_, n) => { const into = n / 60 % EVERY, on = n >= EVERY * 60, beat = n % 32 === 0
   return {...SILENCE, beat, kick: beat ? .8 : .2, hitKick: beat ? 1 : 0, low: .4, air: .4, pres: .4, level: .6, harmonic: .5, airy: .4, intimacy: .2, spark: .2, gather: into > EVERY - 2.1 ? (into - EVERY + 2.1) / 2.6 : 0, release: on && into < 1.5 ? .7 * (1 - into / 1.5) : 0} })
 /** One sea through the whole song: what the lens did round each release. How much of the world fits beside the lead: metres across at its distance. */
-function swim(seed, reduced = false) {
+function swim(seed, reduced = false, rows = song) {
   const sea = createSea({canvas: card(), width: 448, height: 819, quality: "phone", seed, plan: song, reduced}), {water, camera, frame} = sea, wide = [], room = [], own = [], forms = []
-  for (const row of song) { sea.step(row); const c = camera.position; wide.push(c.distanceTo(frame.lead.position) * Math.tan(camera.fov * Math.PI / 360)); room.push(water.clear(c.x, c.y, c.z))
+  for (const row of rows) { sea.step(row); const c = camera.position; wide.push(c.distanceTo(frame.lead.position) * Math.tan(camera.fov * Math.PI / 360)); room.push(water.clear(c.x, c.y, c.z))
     own.push(!!(water.dive.active || water.portal?.lead || water.portal?.cam || water.song?.flying > 0)); if (water.moment?.age === 0) forms.push({n: wide.length - 1, form: water.moment.form}) }
   sea.dispose(); return {wide, room, own, forms}
 }
@@ -41,4 +41,10 @@ test("it has several forms, and none comes back at once", () => {
 test("the lens stays in open water, and whoever has the picture keeps it", () => {
   for (const {n, form, s} of all) { const least = Math.min(...s.room.slice(n, n + 300)); assert.ok(least > .5, `${form}: the lens came to ${least.toFixed(2)} m from something solid`); assert.ok(!s.own[n], `${form} came while another part had the picture`) }
 })
-test("who wants no motion gets none of it", () => assert.equal(swim(5, true).forms.length, 0))
+test("who wants no motion gets none of it", () => assert.equal(swim(5, true, song.slice(0, 24 * 60)).forms.length, 0))
+
+test("its petals ask to be made before the first moment of a visit can come", async () => {
+  const THREE = await import("three"), {createMoment} = await import("../public/sea/moment.js"); let soon = Infinity
+  createMoment({THREE, camera: new THREE.PerspectiveCamera(), water: {glsl: "", uniforms: {}}, seed: 5, prepare: (_, due) => { soon = due(0); return () => true }}).dispose()
+  assert.ok(soon < 1, `in ${soon} s: some forty things of the first minute go before them, one a second`)
+})

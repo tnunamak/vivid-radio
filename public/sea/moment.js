@@ -23,7 +23,7 @@ const loose = (u, w = 7) => u <= 0 ? 0 : 1 - (1 + w * u) * Math.exp(-w * u) // f
 
 export function createMoment({THREE, camera, water, quality, seed, reduced, prepare}) {
   const V = () => new THREE.Vector3(), Q = () => new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), petals = createPetals({THREE, water, quality, seed})
-  const pub = water.moment = {hold: 0, age: -1, form: null, count: 0}, ready = prepare?.(petals.object, () => 3 /* the first moment of a song can come within seconds */)
+  const pub = water.moment = {hold: 0, age: -1, form: null, count: 0}, ready = prepare?.(petals.object, () => .5 /* one small program, and a visit's first moment can come within ten seconds: before all that only may be seen */)
   const back = V(), rel = V(), dir = V(), axis = V(), pivot = V(), lens = V(), at = V(), goes = V(), gone = V(), left = V(), tmp = V(), turn = Q(), half = Q(), look = Q()
   // what the lens does besides: [log distance, round, over, degrees wider]; `from` is where it was when the song let go
   const shot = [0, 0, 0, 0], from = [0, 0, 0, 0], wait = [0, 0, 0, 0], goal = [0, 0, 0, 0], past = []
