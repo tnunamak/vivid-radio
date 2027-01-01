@@ -33,7 +33,7 @@ const moved = (rows, of, a, b) => { const at = t => of(rows.find(r => r.t >= t) 
 
 test("the cells and the storm stand ready between the kicks and go a whole stroke on each", () => {
   const rows = fall({beats: UNEVEN})
-  for (const [name, of, whole] of [["cells", r => r.cells, 1], ["storm", r => r.storm, .17]]) for (let i = 1; UNEVEN[i + 1] < 5.4; i++) {
+  for (const [name, of, whole] of [["cells", r => r.cells, 1], ["storm", r => r.storm, .26]]) for (let i = 1; UNEVEN[i + 1] < 5.4; i++) {
     const t = UNEVEN[i]; assert.ok(moved(rows, of, t, t + .16) > whole * .8, `${name}: the kick at ${t} s is not seen at once`)
     if (UNEVEN[i + 1] - t > .5) assert.ok(moved(rows, of, t + .45, UNEVEN[i + 1] - .02) < whole * .1, `${name}: they wander before the kick at ${UNEVEN[i + 1]} s`)
   }
@@ -41,7 +41,7 @@ test("the cells and the storm stand ready between the kicks and go a whole strok
 test("nothing jumps, however close or far apart the kicks are", () => {
   const rows = fall({beats: [.5, .91, 1.32, 1.73, 4, 4.41, 5.9]})
   for (let i = 1; i < rows.length; i++) { const a = rows[i - 1], b = rows[i]
-    assert.ok(Math.abs(b.cells - a.cells) < .22 && Math.abs(b.storm - a.storm) < .04 && Math.abs(b.burst - a.burst) < .22, "a jump at " + b.t)
+    assert.ok(Math.abs(b.cells - a.cells) < .22 && Math.abs(b.storm - a.storm) < .06 && Math.abs(b.burst - a.burst) < .22, "a jump at " + b.t)
     for (const k of [0, 1, 2]) if (a.seen[k] && b.near[k] < .95) assert.ok(Math.abs(b.open[k] - a.open[k]) < .5, `skin ${k} jumps at ${b.t}`) }
 })
 test("the two inner skins stay shut until a kick and are torn by it", () => {
@@ -57,7 +57,7 @@ test("without drums the skins open by themselves, in time", () => {
 })
 test("all cells part together with the great moment and at no other time", () => {
   const rows = fall({beats: UNEVEN}), at = passes(PIERCE)
-  assert.ok(rows.filter(r => r.t < at - .02 || r.t > at + 2).every(r => r.burst === 0)); assert.ok(rows.find(r => r.t > at + .15).burst > .9)
+  assert.ok(rows.filter(r => r.t < at - .02 || r.t > at + 2).every(r => r.burst === 0)); assert.ok(rows.find(r => r.t > at + .5).burst > .9)
 })
 test("each kick runs out from the lamp, and has gone before it ends", () => {
   const rows = fall({beats: UNEVEN}); for (const t of UNEVEN.filter(t => t > .6 && t < 5)) { const r = rows.filter(x => x.t > t + .06 && x.t < t + .38); assert.ok(r.every(x => x.wave[2] > .5)); assert.ok(r.at(-1).wave[0] > r[0].wave[0] + .8) }

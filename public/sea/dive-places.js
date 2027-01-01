@@ -1,7 +1,7 @@
 // What is inside the speck: three different places, one inside the other, each carved by rays rather than built from parts.
-//   0 tissue   living cells pressed together. Each kick parts half of them and heals the others, a snare opens their nuclei. One nucleus among them is the way on
-//   1 forest   the threads inside that nucleus. First velvet, then trunks that tower, with small lit towns on them. Each kick runs through them from the lamp as a swelling, a snare lights windows. The lamp is the way on
-//   2 storm    the lamp is a planet with weather. We curve over its storm, which each kick turns a notch, and fall into the eye. The eye is the ordinary world, somewhere else
+//   0 tissue   living cells pressed together. Each kick parts half of them and heals the others, a snare lights their grains. One nucleus among them is the way on
+//   1 forest   the threads inside that nucleus. First velvet, then trunks that tower, with small lit towns on them. Each kick runs through them from the lamp as a swelling, a snare swells the beads of the cord that it hangs on. The lamp is the way on
+//   2 storm    the lamp is a planet with weather. We curve over its storm, which each kick turns a notch and runs through as a wave, a snare lights the rim of its eye, and we fall into the eye. The eye is the ordinary world, somewhere else
 // Every place is a ball that starts at LAYERS[k]. Z is the logarithm of how far we have fallen, so the ball has radius exp(Z - LAYERS[k]) and
 // the eye stands STAND from its middle. The eye does not fall straight: path(Z) says from which side it looks, and it swings round as it falls.
 // Each ball has a skin with thickness, which tears open from the middle when we come near. The first tears with the song's great moment (dive.js);
@@ -33,7 +33,7 @@ export function createInside({renderer, post, quality, water, reduced = false}, 
   const cells = new THREE.Data3DTexture(new Float32Array(16 * 16 * 16 * 4), 16, 16, 16); cells.format = THREE.RGBAFormat; cells.type = THREE.FloatType
   const trunks = new THREE.DataTexture(new Float32Array(32 * 32 * 4), 32, 32, THREE.RGBAFormat, THREE.FloatType)
   const all = {uEye: {value: E}, uCam: {value: new THREE.Matrix3()}, uAspect: {value: W / H}, uT: {value: 0}, uBeats: {value: 0}, uBeat: {value: 0}, uE: {value: V()}, uAxis: {value: axis}, uCells: {value: cells}, uTrunks: {value: trunks}, uTall: {value: H}, uTowns: {value: .25}, uWin: {value: V().set(.3, .7, 1.3)}, uSeed: {value: 0},
-    uBurst: {value: 0}, uSnare: {value: 0}, uPick: {value: 0}, uWave: {value: new THREE.Vector4()}, uTurn: {value: 0}}
+    uBurst: {value: 0}, uSnare: {value: 0}, uPick: {value: 0}, uWave: {value: new THREE.Vector4()}, uTurn: {value: 0}, uWide: {value: 1}}
   const quad = new THREE.PlaneGeometry(2, 2), steps = strong ? [54, 96, 64] : [34, 56, 36]
   const canDrawFloats = renderer.extensions.has("EXT_color_buffer_float")
   function shapeSheet(w, h, name, fragmentShader) {
@@ -47,8 +47,8 @@ export function createInside({renderer, post, quality, water, reduced = false}, 
   // Every ray in the tissue sees the same division of a cell. Work it out once per cell for this beat.
   const divide = shapeSheet(256, 16, "uCellShape", CELL_SHAPE + /* glsl */`
 precision highp sampler3D;
-uniform sampler3D uCells; uniform float uBeats,uBurst;
-void main(){ivec2 p=ivec2(gl_FragCoord.xy); gl_FragColor=cellShape(texelFetch(uCells,ivec3(p.x&15,p.x>>4,p.y),0),uBeats,uBurst);}
+uniform sampler3D uCells; uniform vec4 uWave; uniform float uBeats,uBurst,uWide;
+void main(){ivec2 p=ivec2(gl_FragCoord.xy); ivec3 i=ivec3(p.x&15,p.x>>4,p.y); vec4 a=texelFetch(uCells,i,0); gl_FragColor=cellShape(a,(vec3((i+8&15)-8)+a.xyz)*2.3,uBeats,uBurst,uWave,uWide);}
 `)
   // How a trunk sways and where its town starts come from the same seed throughout the fall.
   const trunksBase = shapeSheet(32, 32, "uTrunkShape", TRUNK_SHAPE + /* glsl */`
@@ -105,11 +105,11 @@ void main(){float span=6.,z=mod(position.z*span-uZ,span)+uZ-1.1; float r=exp(uZ-
     if (fall.Z < PIERCE && Z >= PIERCE) fall.great = t
     fall.Z = Z; fall.at = t
     let now = count - fall.count; for (const k of "xyzw") now -= 1 - stroke(H[k], reduced ? 0 : W[k])
-    all.uT.value = t - fall.from; all.uBeats.value = now; all.uBeat.value = heart?.pulse ?? 0; all.uTurn.value = (t - fall.from) * .02 + (reduced ? 0 : .17 * now)
-    const great = t - fall.great; all.uBurst.value = reduced ? 0 : Math.min(1, stroke(great, 1)) * (1 - smooth(.9, 1.9, great))
-    all.uSnare.value = reduced ? 0 : clamp(water.pulse?.spark ?? 0); all.uPick.value = (water.pulse?.count ?? 0) * .381966 % 1
+    all.uT.value = t - fall.from; all.uBeats.value = now; all.uBeat.value = heart?.pulse ?? 0; all.uTurn.value = (t - fall.from) * .02 + (reduced ? 0 : .26 * now)
+    const great = t - fall.great; all.uBurst.value = reduced ? 0 : smooth(.08, .5, great) * (1 - smooth(.65, 1.05, great)) // seen through the tear
+    all.uSnare.value = reduced ? 0 : clamp(1.6 * (water.pulse?.spark ?? 0)); all.uPick.value = (water.pulse?.count ?? 0) * .381966 % 1
     // Out from the middle to behind the eye in .8 s. Beats are .4 s apart or more, so there are never more than two on their way.
-    const far = a => .1 + 3.4 * clamp(a / .8), strong = (a, w) => reduced ? 0 : clamp(w * 1.2) * smooth(0, .05, a) * (1 - smooth(.55, .8, a)); all.uWave.value.set(far(H.x), far(H.y), strong(H.x, W.x), strong(H.y, W.y))
+    const far = a => .1 + 3.4 * (1 - (1 - clamp(a / .8)) ** 1.6), strong = (a, w) => reduced ? 0 : clamp(w * 1.2) * smooth(0, .05, a) * (1 - smooth(.55, .8, a)); all.uWave.value.set(far(H.x), far(H.y), strong(H.x, W.x), strong(H.y, W.y))
   }
   // The way tears the first skin, and all of them for a listener who wants less motion. The others wait for a kick.
   function opening(k, near, t) {
@@ -139,7 +139,7 @@ void main(){float span=6.,z=mod(position.z*span-uZ,span)+uZ-1.1; float r=exp(uZ-
       for (let z = -8; z < 8; z++) for (let y = -8; y < 8; y++) for (let x = -8; x < 8; x++) {
         const jx = random() * .5 - .25, jy = random() * .5 - .25, jz = random() * .5 - .25, r = .86 + .36 * random()
         tmp.set(x + jx, y + jy, z + jz).multiplyScalar(TILE)
-        const far = tmp.length(), clear = far > 1.9 && far < SIZE[0] - r - .5 && tissuePath.every(e => tmp.distanceTo(e.at) > r + .42 + e.pad)
+        const far = tmp.length(), clear = far > 1.9 && far < SIZE[0] - r - .5 && tissuePath.every(e => tmp.distanceTo(e.at) > r * 1.52 + e.pad)
         const i = (((z + 16) % 16) * 256 + ((y + 16) % 16) * 16 + (x + 16) % 16) * 4
         cellData[i] = jx; cellData[i + 1] = jy; cellData[i + 2] = jz; cellData[i + 3] = clear ? r : 0
       }
@@ -161,7 +161,7 @@ void main(){float span=6.,z=mod(position.z*span-uZ,span)+uZ-1.1; float r=exp(uZ-
     // turned: how far the listener has turned the camera since it was set, so that looking round works in here too. Gives back where the middle is seen.
     dial(x) { all.uTowns.value = x < .5 ? .62 - .74 * x : .25 - .34 * (x - .5) }, // how many fibres carry no town
     draw(Z, t, turned) {
-      play(Z, t); glow.uZ.value = Z
+      play(Z, t); glow.uZ.value = Z; all.uWide.value = SIZE[0] * Math.exp(LAYERS[0] - Z)
       path(Z, E); all.uE.value.copy(E); E.multiplyScalar(STAND)
       // It looks where it is going, and past it while there is time to look around. At each skin it has turned back to the way on.
       const look = smooth(.35, 1.0, Z) * smooth(2.45, 1.5, Z), look2 = smooth(3.3, 3.9, Z) * smooth(5.1, 4.2, Z), look3 = smooth(6.0, 6.5, Z) * smooth(7.4, 6.8, Z)
