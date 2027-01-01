@@ -33,7 +33,7 @@ float metres(float d){return uClip.x*uClip.y/(uClip.y-d*(uClip.y-uClip.x));}
 vec4 sight(vec3 r,vec3 n,float swing){float s=dot(r,n); vec3 q=r-2.*min(s,0.)*n-swing*n; float g=max(-q.z,.05); vec2 w=q.xy/(g*uView)*.5+.5; w=1.-abs(1.-mod(w,2.)); float d=texture2D(z,w).r; return vec4(w,metres(d)/g,s<0.?-1.:d);}
 // The far is a painting without distances (surface.js): there the front is a ring that spreads round the jellyfish.
 float away(vec3 P){float m=-P.z; P*=mix(1.,(4.+190.*length(cross(normalize(P),normalize(uFront.xyz))))/m,smoothstep(120.,200.,m)); return distance(P,uFront.xyz);}
-float within(vec3 P){vec3 p=(uEyeAt+uEyeM*P)*.12; return uFront.w*(1.+.075*(sin(p.x*2.6+p.y*1.4)+sin(p.y*2.2-p.z*1.8+1.7)+sin(p.z*2.4+p.x*1.2+4.)))-away(P);} // metres inside the front
+float within(vec3 P){vec3 p=(uEyeAt+uEyeM*P)*.12; return uFront.w*(1.+mix(.012,.075,smoothstep(8.,45.,uFront.w))*(sin(p.x*2.6+p.y*1.4)+sin(p.y*2.2-p.z*1.8+1.7)+sin(p.z*2.4+p.x*1.2+4.)))-away(P);} // metres inside the front; close round the jellyfish it is a clean ring, far out it wanders
 void main(){
   vec3 r=vec3((v*2.-1.)*uView,-1.); vec4 p=sight(r,uN,uSwing); float light=1.,rim=0.;
   if(uFront.w>0.){
@@ -126,8 +126,8 @@ void main(){
       // The drums. Each waits for its hit, held ready.
       const kick = music.hitKick ?? 0, snare = music.hitSnare ?? 0; rest += dt; calm += dt
       if (kick > .3 && rest > .42 && temple.k > .9) { rest = 0; push = .45 + .55 * Math.min(1, kick) }
-      if (snare > .35 && calm > .48 && temple.k > .9) { calm = 0; rings.z = rings.x; rings.w = rings.y; rings.x = 2; rings.y = .5 + .5 * Math.min(1, snare) }
-      for (const [r, l] of [["x", "y"], ["z", "w"]]) if (rings[l] > 0) { rings[r] += dt * (16 + 1.6 * rings[r]); rings[l] *= Math.exp(-dt / .42); if (rings[l] < .02) rings[l] = 0 }
+      if (snare > .35 && calm > .48 && temple.k > .9) { calm = 0; rings.z = rings.x; rings.w = rings.y; rings.x = 2; rings.y = .8 + .7 * Math.min(1, snare) }
+      for (const [r, l] of [["x", "y"], ["z", "w"]]) if (rings[l] > 0) { rings[r] += dt * (16 + 1.6 * rings[r]); rings[l] *= Math.exp(-dt / .7); if (rings[l] < .02) rings[l] = 0 }
       push *= Math.exp(-dt / .2); open += (push - open) * (1 - Math.exp(-dt / .035)); breath += (Math.min(1, music.level ?? 0) - breath) * (1 - Math.exp(-dt / 1.1))
       temple.swing = ctx.reduced ? 0 : SWING * Math.min(1, open * .95 + breath * .22) * clamp(temple.k * 4 - 3) // only when it is whole
       // The mirror follows the look. A little more than half is kept, so that the mirrored half finds all it needs in the picture.

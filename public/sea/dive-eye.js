@@ -34,7 +34,7 @@ void main(){
     c+=uEmber*uGlow*seen*.20*halo*halo/(l*l+halo*halo*.6)*smoothstep(.9,.1,l)*(1.-.6*uPale); }
   if(m>0.){
     vec2 s=q,s1=q-uWinAt*vec2(uAspect,1.);
-    vec2 at=s/vec2(uAspect,1.)*.5+.5; vec4 t=texture2D(b,at); vec3 i=t.rgb; float y=max(dot(i,vec3(.2126,.7152,.0722)),1e-4); i*=pow(min(y,.6)/.13,.34*(1.-uPale)); // the places keep their depth of tone in a dark medium
+    vec2 at=s/vec2(uAspect,1.)*.5+.5; vec4 t=texture2D(b,at); vec3 i=t.rgb; float y=max(dot(i,vec3(.2126,.7152,.0722)),1e-4); i*=pow(min(y,.6)/.13,.34*(1.-uPale))/(1.+3.*y); // the places keep their depth of tone in a dark medium, and their brightest walls are held back: they pass so fast that the whole picture would flicker
     if(t.a<.999&&uH1>${VISIBLE_WINDOW})i+=window(s1)*(1.-t.a);
     if(uH0<.09)i=mix(uEmber*1.6,i,smoothstep(.018,.09,uH0)); // too small to look into: a light
     float w=texture2D(e,at).r,near=max(2.*w/max(1.-w,1e-4)*uReach/1.9,.06); w=(f-n*f/min(near,f*.98))/(f-n); if(t.a<.5&&uH1>${VISIBLE_WINDOW})w=texture2D(d,inwards(s1)).r;

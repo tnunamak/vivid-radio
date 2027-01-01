@@ -4,7 +4,7 @@ import assert from "node:assert/strict"
 import {open, THREE} from "./sea-calm-kit.mjs"
 
 const WHITE = 52, MID = 24.5, DA = Math.PI * 2 / 26, mix = (a, b, x) => a + (b - a) * x, V = () => new THREE.Vector3(), mean = a => a.reduce((s, x) => s + x, 0) / a.length
-const met = ["lamp", "cup", "slabs", "fold", "pendulums", "loom"] // whoever has seen all the others meets the piano next
+const met = ["lamp", "cup", "slabs", "fold", "pendulums", "loom", "zip"] // whoever has seen all the others meets the piano next
 // Drums as people play them: no two gaps in a row are alike, and the snare falls between the kicks.
 const GAPS = [31, 21, 52, 31, 39, 28, 47, 26], kicks = [], snares = []; for (let n = 90, i = 0; n < 3000; n += GAPS[i++ % 8]) (i % 2 ? snares : kicks).push(n)
 function piano({seed = 2, reduced = false, seconds = 15, row = () => ({})} = {}) {
