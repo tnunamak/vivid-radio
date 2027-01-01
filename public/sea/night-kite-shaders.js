@@ -1,243 +1,141 @@
-// Shaders for the kite part: sky and cloud, marsh, grass, painted silk discs,
-// balance rods, the carved head, and the child. Linear light throughout.
-const NOISE = `
-float hash21(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-float vnoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
-  return mix(mix(hash21(i), hash21(i + vec2(1., 0.)), f.x),
-             mix(hash21(i + vec2(0., 1.)), hash21(i + vec2(1., 1.)), f.x), f.y); }
-float fbm(vec2 p){ float a = .5, s = 0.;
-  for (int i = 0; i < 4; i++){ s += a * vnoise(p); p = p * 2.03 + vec2(17.3, 9.1); a *= .5; }
-  return s; }`
-export const SKY_FRAG = `
-varying vec3 vDir;
-uniform float uTime, uGlow, uGlowSize, uReveal, uSeed;
-uniform vec3 uGlowDir;
-${NOISE}
+// The evening around the kite: a storm that moves off, one band of straw-gold light, long grass in the wind, a child with a line.
+// Everything lives in front of the eye, so the sky is measured on a flat plane one metre ahead: q.x to the right, q.y above the horizon.
+export const NOISE = `
+uniform sampler2D uN;
+vec4 N(vec2 p){ vec2 i=floor(p),f=p-i; f=f*f*(3.-2.*f); return texture2D(uN,(i+f+.5)/128.); }
+vec4 cloud(vec2 p){ return N(p)*.52+N(p*2.07+vec2(17.3,9.1))*.26+N(p*4.31+vec2(3.7,41.2))*.14+N(p*8.9+vec2(29.1,5.5))*.08; }
+float rough(vec2 p){ return N(p).x*.52+N(p*2.07+vec2(17.3,9.1)).x*.26+N(p*4.31+vec2(3.7,41.2)).x*.14+.04; }`
+
+// The land. One function for the cloth of the ground, the blades and the feet of the child.
+export const LAND = `
+uniform vec2 uRise; uniform float uWave,uWind;
+float land(vec2 p){ vec2 a=(p-uRise)/vec2(8.5,7.); return 2.05*exp(-dot(a,a))+.35*sin(p.x*.045+1.7)*cos(p.y*.038)*smoothstep(0.,40.,-p.y); }
+float gust(vec2 p){ vec2 a=vec2(p.x*.050+p.y*.022,(p.y+uWave)*.105); vec4 n=N(a), m=N(a*vec2(2.3,2.1)+7.); return .10+.90*smoothstep(.36,.76,n.x*.68+m.y*.34); }`
+export const landAt = (x, z, rx, rz) => { const a = (x - rx) / 8.5, b = (z - rz) / 7, far = Math.min(1, Math.max(0, -z / 40)); return 2.05 * Math.exp(-a * a - b * b) + .35 * Math.sin(x * .045 + 1.7) * Math.cos(z * .038) * far * far * (3 - 2 * far) }
+
+export const SKY_V = `varying vec3 vDir; void main(){ vDir=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); gl_Position.z=gl_Position.w*.99999; }`
+export const SKY_F = NOISE + `
+varying vec3 vDir; uniform vec2 uHeart,uKiteAt; uniform float uT,uGlow,uCoil,uKite,uSeed,uDrift;
 void main(){
-  vec3 d = normalize(vDir);
-  float h = d.y;
-  vec3 zen = vec3(.006, .013, .040), mid = vec3(.026, .045, .085), low = vec3(.055, .062, .085);
-  vec3 col = mix(low, mid, smoothstep(-.02, .22, h));
-  col = mix(col, zen, smoothstep(.18, .75, h));
-  // One narrow band of straw light far down at the horizon, toward the marsh's end.
-  float toward = 1. - smoothstep(-.75, .25, d.z);
-  float band = exp(-abs(h - .012) * 30.) * toward;
-  col += vec3(.52, .30, .105) * band * (.55 + .45 * uReveal);
-  col += vec3(.10, .075, .045) * exp(-abs(h) * 9.) * toward;
-  // Low storm cloud, drifting, its underside catching the band near the horizon.
-  vec2 cp = d.xz / max(h + .30, .12);
-  float cl = fbm(cp * 1.35 + vec2(uTime * .008, uSeed));
-  float cl2 = fbm(cp * 3.4 - vec2(uTime * .013, 0.));
-  float cover = smoothstep(.03, .30, h) * (.45 + .55 * smoothstep(.32, .78, cl * .72 + cl2 * .38));
-  vec3 cloudCol = mix(vec3(.045, .055, .080), vec3(.016, .024, .050), smoothstep(0., .6, h));
-  cloudCol += vec3(.30, .17, .06) * exp(-max(h, 0.) * 7.) * toward * .55;
-  cloudCol *= .82 + .36 * cl2;
-  col = mix(col, cloudCol, clamp(cover, 0., .92));
-  // Something large moves in the cloud: a soft glow with a darker rim, seen long
-  // before anything comes out of it. It is the kite, still inside the weather.
-  float gd = length(d - uGlowDir);
-  float glow = exp(-gd * gd / max(uGlowSize, .001));
-  float rq = gd - sqrt(max(uGlowSize, .001)) * 1.55;
-  float rim = exp(-rq * rq * 26.);
-  col *= 1. - .30 * rim * uGlow;
-  col += vec3(.95, .42, .13) * glow * uGlow * .85;
-  col += vec3(1.6, .75, .28) * exp(-gd * gd * 90.) * uGlow * .55;
-  // A few fixed stars in the gaps, never bright.
-  vec2 sg = vec2(atan(d.x, -d.z), asin(clamp(h, -1., 1.))) * 71.;
-  vec2 sid = floor(sg), sf = fract(sg);
-  float star = (1. - smoothstep(.02, .09, length(sf - vec2(hash21(sid), hash21(sid + 7.)))) )
-    * step(.972, hash21(sid + 3.)) * smoothstep(.25, .6, h) * (1. - cover);
-  col += vec3(.30, .36, .45) * star * .35;
-  gl_FragColor = vec4(col, 1.);
+ vec3 d=normalize(vDir); vec2 q=d.xy/max(.05,-d.z); float y=q.y;
+ // clear air behind the storm: gold at the edge of the world, slate above
+ float band=exp(-pow(max(y,0.)/.040,1.35));
+ vec3 col=mix(vec3(.050,.074,.128),vec3(.018,.030,.064),smoothstep(.05,.55,y));
+ col+=vec3(.26,.160,.100)*exp(-max(y,0.)*16.)*.55;
+ col=mix(col,vec3(.92,.55,.22),band*.84);
+ // long thin bars of cloud across the band
+ vec4 s=N(vec2(q.x*3.2+uDrift*.6+uSeed,y*58.)), s2=N(vec2(q.x*7.+uDrift+4.,y*120.+9.));
+ float bars=smoothstep(.50,.80,s.x*.7+s2.y*.3)*smoothstep(.008,.03,y)*(1.-smoothstep(.10,.17,y));
+ col=mix(col,vec3(.085,.075,.105)+vec3(.34,.17,.07)*band,bars*.72);
+ // the storm, in three depths, with a light in its heart
+ vec2 h=q-uHeart; vec4 wob=N(q*6.5+vec2(uDrift*.5,uSeed)); float r=max(0.,length(h*vec2(.88,1.25))+(wob.x-.5)*.055);
+ float heart=exp(-r*r*420.), halo=exp(-r*r*78.), wide=exp(-r*8.5);
+ vec3 warm=vec3(1.9,.80,.25), ember=vec3(.95,.25,.07);
+ vec2 to=mix(-h/(length(h)+.02),vec2(.05,-1.),smoothstep(.08,.34,r));
+ for(int k=0;k<3;k++){
+  float f=float(k), sc=6.4-f*1.2; vec2 p=(q-vec2(uDrift*(.045+.035*f),0.))*vec2(sc*.82,sc*2.05)+vec2(uSeed+f*13.7,f*7.9);
+  p+=(N(p*.55+f*3.).xy-.5)*.42+(N(p*2.9+f).zw-.5)*.16;
+  vec4 a=cloud(p); float n=a.x, n2=rough(p+to*vec2(1.,1.5)*.15);
+  float floorAt=.145+f*.030+(a.y-.5)*.22;
+  float thick=smoothstep(floorAt-.035,floorAt+.10,y+(n-.5)*.30);
+  float gap=smoothstep(.34,.62,n+.10*f*(1.-halo)-.04*heart+.22*smoothstep(.2,.5,r));
+  float body=thick*gap*(1.-.10*halo);
+  float relief=clamp((n-n2)*5.2+.44,0.,1.25);
+  vec3 slate=mix(vec3(.010,.016,.034),vec3(.064,.085,.140),relief*(.85-.22*f));
+  slate+=vec3(.16,.085,.050)*relief*exp(-max(0.,y-.10)*9.)*(.8-.2*f);                  // the band lights the storm from below
+  vec3 within=(warm*halo*.25+ember*wide*.17)*uGlow*(.04+1.15*relief*relief)*(1.-.24*f);  // and its heart from inside
+  float rim=body*(1.-body)*4.;
+  if(k==0) col+=(warm*heart*1.0+mix(ember,warm,halo)*halo*.24+ember*wide*.06)*uGlow*smoothstep(.10,.24,y);
+  col=mix(col,slate+within+warm*rim*halo*uGlow*.26,body*(.95-.07*f));
+ }
+ if(uCoil>.002){ // something long turns in there, seen only as a shadow on the lit cloud
+  vec2 c=h*vec2(1.,1.45)+(wob.zw-.5)*.02; float w=atan(c.y,c.x)-uT*.26, l=length(c), turn=fract(w/6.2832);
+  float ring=l-.034-.052*turn, thin=mix(.0035,.0105,turn), body=(1.-smoothstep(0.,thin*1.9,abs(ring)))*smoothstep(.0,.10,turn)*smoothstep(1.,.95,turn);
+  col*=1.-uCoil*.40*body*(.90+.10*sin(turn*150.)); }
+ vec2 kq=q-uKiteAt; col+=vec3(.046,.022,.014)*uKite*exp(-dot(kq,kq)*9.)*(.30+.7*smoothstep(.1,.3,y));
+ col=mix(col,vec3(.60,.34,.155),smoothstep(.004,-.02,y));
+ gl_FragColor=vec4(col,1.);
 }`
-export const GROUND_VERT = `
+
+// How the kite's lamp falls on what stands in the grass
+const LAMP = `
+uniform vec3 uLampAt; uniform float uLamp;
+vec3 lamp(vec3 w){ vec3 d=uLampAt-w; return vec3(1.,.42,.145)*uLamp*700./(900.+dot(d,d)); }`
+export const GROUND_V = NOISE + LAND + `varying vec3 vW; void main(){ vec3 p=position; p.y=land(p.xz); vW=p; gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }`
+export const GROUND_F = NOISE + LAND + LAMP + `
 varying vec3 vW;
 void main(){
-  vec4 w = modelMatrix * vec4(position, 1.);
-  float rise = 2.1 * exp(-((w.x + 3.2) * (w.x + 3.2) + (w.z + 20.) * (w.z + 20.)) / 190.);
-  w.y += rise + .38 * sin(w.x * .045 + 1.7) * cos(w.z * .038) * exp(w.z / 160.);
-  vW = w.xyz;
-  gl_Position = projectionMatrix * viewMatrix * w;
+ vec2 p=vW.xz; float dist=length(cameraPosition-vW), far=1.-exp(-dist*.011), g=mix(gust(p),.40,smoothstep(50.,150.,dist)), near=exp(-dist*.06);
+ float fibre=N(vec2(p.x*5.5,p.y*.9)).x*.6+N(vec2(p.x*13.,p.y*2.1)).y*.4;
+ vec3 col=mix(vec3(.0035,.0058,.0105),vec3(.022,.032,.048),far);
+ col+=vec3(.230,.262,.325)*g*(.05+.95*far*far)*(1.-.68*smoothstep(35.,120.,dist))*(.35+.65*far)*(.55+.45*uWind);
+ col+=vec3(.150,.092,.052)*pow(far,2.2)*(.55+.45*g);
+ col+=lamp(vW)*(.006+.05*g)*(.5+fibre)*far;
+ col=mix(col,vec3(.235,.145,.090),smoothstep(120.,700.,dist));
+ gl_FragColor=vec4(col,1.);
 }`
-export const GROUND_FRAG = `
-varying vec3 vW;
-uniform float uTime, uKiteLight, uReveal, uSeed;
-uniform vec3 uKitePos;
-${NOISE}
+export const GRASS_V = NOISE + LAND + `
+attribute vec4 aHome; attribute vec2 aKind; uniform float uT,uPix;
+varying float vUp,vG,vFar; varying vec3 vW;
 void main(){
-  vec2 p = vW.xz;
-  float patch = fbm(p * .055 + uSeed);
-  float fine = vnoise(p * .9);
-  vec3 peat = vec3(.005, .009, .007), wet = vec3(.013, .022, .032), olive = vec3(.011, .019, .007);
-  vec3 col = mix(peat, olive, smoothstep(.35, .75, patch));
-  col = mix(col, wet, smoothstep(.55, .85, fbm(p * .03 - uSeed)) * .8);
-  col *= .8 + .45 * fine;
-  // Shallow channels hold the sky and, far off, the straw band.
-  float chan = smoothstep(.62, .8, fbm(vec2(p.x * .02, p.y * .11) + 4.));
-  vec3 rd = normalize(vW - cameraPosition);
-  float fres = pow(clamp(1. - max(dot(-rd, vec3(0., 1., 0.)), 0.), 0., 1.), 3.);
-  col += chan * (vec3(.020, .034, .058) + vec3(.30, .17, .055) * fres * (1. - smoothstep(-190., -40., vW.z))) * .8;
-  // The kite's light goes over the marsh: a warm pool that travels with the coils.
-  vec2 kd = p - uKitePos.xz;
-  float pool = exp(-dot(kd, kd) / 1500.) * uKiteLight;
-  col += vec3(.85, .36, .10) * pool * (.16 + .30 * patch + .22 * chan);
-  col += vec3(.95, .55, .18) * exp(-dot(kd, kd) / 260.) * uKiteLight * .10;
-  // Haze to the horizon: slate, warming where the band is.
-  float dist = length(vW - cameraPosition);
-  vec3 haze = mix(vec3(.040, .052, .078), vec3(.16, .105, .055), (1. - smoothstep(-260., -60., vW.z)));
-  col = mix(col, haze, 1. - exp(-dist / 190.));
-  gl_FragColor = vec4(col, 1.);
+ vec2 b=aHome.xy; float y=position.y, g=gust(b), tall=aHome.z*(1.-.45*exp(-dot(b-uRise,b-uRise)*.35));
+ vec3 w=vec3(b.x,land(b)-.05,b.y); float dist=length(cameraPosition-w);
+ float lean=(.16+.95*g*(.35+.65*uWind)+.05*sin(uT*2.1+aHome.w*40.)*uWind)*y*y;
+ float c=sqrt(max(.1,1.-lean*lean*.55));
+ w.y+=tall*y*c; w.x+=tall*(lean*.42+aKind.x*y*y*.42); w.z-=tall*lean*.80;
+ w.x+=position.x*max(aKind.y,dist*uPix*1.15)*(1.-.86*y);
+ vUp=y; vG=g; vFar=1.-exp(-dist*.011); vW=w; gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);
 }`
-export const GRASS_VERT = `
-attribute vec3 aBase;
-attribute vec4 aData; // height, width, phase, tint
-attribute vec2 aDir;
-varying float vY; varying vec3 vW; varying float vTint; varying float vWave;
-uniform float uTime, uWind;
+export const GRASS_F = LAMP + `
+varying float vUp,vG,vFar; varying vec3 vW; uniform float uWind;
 void main(){
-  float y = position.y;
-  vY = y; vTint = aData.w;
-  vec3 right = vec3(aDir.x, 0., aDir.y);
-  vec3 w = aBase + right * position.x * aData.y + vec3(0., y * aData.x, 0.);
-  // Long waves run through the grass with the wind; in the breath it stands up.
-  float wave = sin(aBase.x * .10 + aBase.z * .16 - uTime * (1.1 + 2.3 * uWind) + aData.z);
-  float gust = sin(aBase.z * .055 - uTime * (1.6 + 3.4 * uWind) + sin(aBase.x * .03) * 2.2);
-  vWave = .5 + .5 * gust;
-  float bend = uWind * (.16 + .20 * wave + .34 * max(gust, 0.)) * y * y;
-  w.x += bend * aData.x * .9;
-  w.z += bend * aData.x * .35;
-  w.y -= bend * bend * aData.x * .55;
-  vW = w;
-  gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.);
+ float up=vUp*vUp; vec3 col=mix(vec3(.0035,.0058,.0105),vec3(.018,.026,.040),vFar)+vec3(.010,.016,.026)*up;
+ col+=vec3(.300,.345,.430)*up*vG*(.32+.84*vFar)*(1.-.60*smoothstep(.38,.65,vFar))*(.55+.45*uWind);
+ col+=vec3(.62,.34,.130)*up*pow(vFar,1.7)*(.22+.55*vG);
+ col+=lamp(vW)*up*(.10+.24*vG);
+ gl_FragColor=vec4(col,1.);
 }`
-export const GRASS_FRAG = `
-varying float vY; varying vec3 vW; varying float vTint; varying float vWave;
-uniform float uKiteLight;
-uniform vec3 uKitePos;
+
+// The line: one fine curve, a pixel wide, that catches light here and there.
+export const LINE_V = `
+attribute vec3 aOn; attribute vec2 aAt; uniform float uPix,uAspect; varying vec2 vAt; varying float vHigh;
+void main(){ vec4 a=projectionMatrix*viewMatrix*vec4(position,1.), b=projectionMatrix*viewMatrix*vec4(aOn,1.);
+ vec2 d=normalize((b.xy/b.w-a.xy/a.w)*vec2(uAspect,1.)+1e-6); a.xy+=vec2(-d.y/uAspect,d.x)*aAt.y*uPix*1.8*a.w; vAt=aAt; vec3 d3=position-cameraPosition; vHigh=d3.y/-d3.z; gl_Position=a; }`
+export const LINE_F = `
+varying vec2 vAt; varying float vHigh; uniform float uT,uLit,uGone;
+void main(){ float s=vAt.x, e=1.-abs(vAt.y); e*=e*(3.-2.*e);
+ float glint=.6*pow(.5+.5*sin(s*9.-uT*.55),8.)+.6*pow(.5+.5*sin(s*5.+uT*.31+1.),12.);
+ vec3 c=mix(vec3(.30,.27,.27),vec3(1.1,.60,.26),smoothstep(.25,1.,s)*.75+.25*uLit);
+ float low_=1.-smoothstep(.025,.085,vHigh); c=mix(c*(.62+1.2*glint),vec3(.050,.034,.030),low_);
+ gl_FragColor=vec4(c,e*mix(.62+.38*glint,.85,low_)*(1.-smoothstep(uGone-.14,uGone,s))); }`
+
+// The child, drawn as one clear shape against the band of light: coat and scarf in the wind, one arm up with the line, the other free to wave.
+export const CHILD_V = `varying vec2 vP; varying vec3 vW; void main(){ vP=position.xy; vec4 w=modelMatrix*vec4(position,1.); vW=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }`
+export const CHILD_F = LAMP + `
+varying vec2 vP; varying vec3 vW; uniform float uT,uWind,uPull,uGreet,uPix,uFlap;
+float cap(vec2 p,vec2 a,vec2 b,float r0,float r1){ vec2 v=b-a; float t=clamp(dot(p-a,v)/dot(v,v),0.,1.); return length(p-a-v*t)-mix(r0,r1,t); }
+float join(float a,float b,float k){ float h=max(k-abs(a-b),0.)/k; return min(a,b)-h*h*k*.25; }
+vec3 figure(vec2 p){
+ p.x+=.05*uPull*p.y; float t=uFlap;
+ // coat: narrow shoulders, a wide hem that the wind carries to the right
+ float y=clamp((1.06-p.y)/.72,0.,1.2), blow=uWind*(.20*y*y+.035*y*sin(t*3.1-p.y*7.));
+ float half_=.105+.150*y+.02*sin(t*2.3+y*4.)*y*uWind, hem=.36+.05*sin(p.x*13.-t*3.4)*uWind-.12*uWind*smoothstep(-.1,.45,p.x);
+ float coat=max(abs(p.x-blow)-half_,max(p.y-1.07,hem-p.y))*.86;
+ coat=join(coat,length((p-vec2(0.,1.03))*vec2(1.,1.5))-.115,.07);
+ float legs=min(cap(p,vec2(-.07,.45),vec2(-.13,.0),.055,.045),cap(p,vec2(.08,.45),vec2(.15,.0),.055,.045));
+ float head=length((p-vec2(.005,1.245))*vec2(1.,.94))-.122, hat=join(max(length((p-vec2(.0,1.285))*vec2(.95,1.))-.137,1.262-p.y),length(p-vec2(-.015,1.447))-.030,.03);
+ vec2 elbow=vec2(.235,1.13+.03*uPull), hand=vec2(.365,1.37+.02*uPull);
+ float arm=min(cap(p,vec2(.085,1.005),elbow,.066,.052),cap(p,elbow,hand,.052,.036));
+ float wv=sin(t*4.2)*.11*uGreet; vec2 e2=mix(vec2(-.17,.80),vec2(-.235,1.12),uGreet), h2=mix(vec2(-.08,.62),vec2(-.31+wv,1.40),uGreet);
+ float free_=min(cap(p,vec2(-.085,1.0),e2,.064,.052),cap(p,e2,h2,.052,.038));
+ float reach=.36+.50*uWind, s=clamp(p.x/reach,0.,1.), wave=1.105-.20*(1.-uWind)*s+.075*sin(s*6.5-t*3.6)*s*(.4+uWind)+.02*s;
+ float scarf=max(abs(p.y-wave)-(.040+.016*s+.008*sin(s*9.-t*3.)),max(-p.x-.07,p.x-reach))*.8; scarf=min(scarf,cap(p,vec2(-.07,1.10),vec2(.07,1.10),.05,.05));
+ return vec3(min(min(coat,legs),min(min(head,hat),min(arm,free_))),scarf,hat); }
 void main(){
-  vec3 base = vec3(.004, .009, .006);
-  vec3 tip = mix(vec3(.055, .052, .026), vec3(.11, .082, .034), vTint);
-  vec3 col = mix(base, tip, vY * vY) * (.55 + .65 * vWave);
-  vec2 kd = vW.xz - uKitePos.xz;
-  float pool = exp(-dot(kd, kd) / 1300.) * uKiteLight;
-  col += vec3(.90, .40, .12) * pool * (.05 + .30 * vY * vY);
-  float dist = length(vW - cameraPosition);
-  col = mix(col, vec3(.038, .050, .076), 1. - exp(-dist / 170.));
-  gl_FragColor = vec4(col, 1.);
-}`
-// Painted silk, lit from within. Local p is the disc's own -1..1; aData carries
-// the disc's seed, its colour family, its inner light, and how far out it is.
-export const DISC_VERT = `
-attribute vec3 aCenter;
-attribute vec3 aRight;
-attribute vec3 aUp;
-attribute vec4 aData;
-varying vec2 vP; varying vec4 vData; varying vec3 vW; varying vec3 vN;
-void main(){
-  vP = position.xy; vData = aData;
-  vec3 n = normalize(cross(aRight, aUp));
-  float dome = max(0., 1. - dot(position.xy, position.xy)) * .16;
-  vec3 w = aCenter + aRight * position.x + aUp * position.y + n * dome * length(aRight);
-  vW = w; vN = n;
-  gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.);
-}`
-export const DISC_FRAG = `
-varying vec2 vP; varying vec4 vData; varying vec3 vW; varying vec3 vN;
-uniform float uTime;
-void main(){
-  float r = length(vP);
-  if (r > 1.) discard;
-  float ang = r > .0001 ? atan(vP.y, vP.x) : 0.;
-  vec3 main1 = vec3(.66, .085, .028);           // vermilion
-  vec3 main2 = vec3(.82, .40, .045);            // saffron
-  vec3 main3 = vec3(.035, .38, .27);            // jade
-  vec3 base = vData.y < .5 ? main1 : (vData.y < 1.5 ? main2 : main3);
-  vec3 cream = vec3(.88, .72, .46), indigo = vec3(.045, .07, .24), gold = vec3(.85, .55, .14);
-  // Painted rings and petals, a medallion at the heart, a dark rim.
-  vec3 paint = base;
-  paint = mix(paint, cream, smoothstep(.30, .34, r) * (1. - smoothstep(.40, .44, r)) * .85);
-  float petals = .5 + .5 * cos(ang * 8. + vData.x * 6.28);
-  paint = mix(paint, gold, smoothstep(.46, .52, r) * (1. - smoothstep(.72, .78, r)) * smoothstep(.55, .85, petals) * .8);
-  paint = mix(paint, indigo, smoothstep(.78, .83, r) * (1. - smoothstep(.88, .92, r)) * .75);
-  paint = mix(paint, cream, (1. - smoothstep(.16, .22, r)) * .9);
-  paint = mix(paint, base * .55, smoothstep(.92, 1., r));
-  // Silk: fine radial threads and a woven grain, so it never reads as plastic.
-  paint *= .94 + .06 * sin(ang * 72. + vData.x * 20.) + .04 * sin(r * 90.);
-  float glow = vData.z;
-  vec3 rd = normalize(vW - cameraPosition);
-  float facing = clamp(abs(dot(rd, normalize(vN))), 0., 1.);
-  // Thin silk lets light through: brightest at the heart, veiled at grazing angles.
-  vec3 col = paint * (.16 + 1.55 * glow) * (.55 + .45 * facing);
-  col += vec3(1.5, .62, .20) * exp(-r * r * 3.2) * glow * .55;
-  col += cream * pow(1. - facing, 3.) * (.05 + .30 * glow);
-  float dist = length(vW - cameraPosition);
-  col = mix(col, vec3(.075, .085, .115), (1. - exp(-dist / 240.)) * .75);
-  gl_FragColor = vec4(col, 1.);
-}`
-export const ROD_VERT = `
-attribute vec3 aCenter;
-attribute vec3 aRight;
-attribute vec3 aUp;
-attribute vec4 aData;
-attribute vec2 aLocal;
-varying vec2 vP; varying vec4 vData; varying vec3 vW;
-void main(){
-  vP = aLocal; vData = aData;
-  vec3 n = normalize(cross(aRight, aUp));
-  vec3 w = aCenter + aRight * position.x + aUp * position.y - n * .07 * length(aRight);
-  vW = w;
-  gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.);
-}`
-export const ROD_FRAG = `
-varying vec2 vP; varying vec4 vData; varying vec3 vW;
-void main(){
-  // Feathered ends: barbs cut away near the tips of each balance rod.
-  float tip = smoothstep(.78, 1.30, abs(vP.x));
-  float barb = step(.45, fract(abs(vP.x) * 26. + abs(vP.y) * 8.));
-  if (tip > .05 && barb < .5 && abs(vP.y) > .012) discard;
-  vec3 bamboo = vec3(.10, .065, .030);
-  vec3 feather = vec3(.42, .34, .22);
-  vec3 col = mix(bamboo, feather, tip * .8) * (.35 + 1.1 * vData.z);
-  float dist = length(vW - cameraPosition);
-  col = mix(col, vec3(.07, .08, .11), (1. - exp(-dist / 240.)) * .7);
-  gl_FragColor = vec4(col, 1.);
-}`
-export const PAINT_VERT = `
-attribute vec3 color;
-varying vec3 vC; varying vec3 vN; varying vec3 vW;
-void main(){
-  vC = color;
-  vec4 w = modelMatrix * vec4(position, 1.);
-  vW = w.xyz; vN = mat3(modelMatrix) * normal;
-  gl_Position = projectionMatrix * viewMatrix * w;
-}`
-export const PAINT_FRAG = `
-varying vec3 vC; varying vec3 vN; varying vec3 vW;
-uniform float uHeadGlow, uKiteLight;
-uniform vec3 uKitePos;
-void main(){
-  vec3 n = normalize(vN);
-  vec3 rd = normalize(vW - cameraPosition);
-  float rim = pow(clamp(1. - abs(dot(rd, n)), 0., 1.), 2.5);
-  vec3 col = vC * (.14 + 1.25 * uHeadGlow);
-  col += vec3(1.2, .5, .16) * rim * (.10 + .55 * uHeadGlow);
-  col += vec3(.10, .12, .20) * max(n.y, 0.) * .35;
-  float dist = length(vW - cameraPosition);
-  col = mix(col, vec3(.07, .082, .112), (1. - exp(-dist / 240.)) * .7);
-  gl_FragColor = vec4(col, 1.);
-}`
-export const CHILD_FRAG = `
-varying vec3 vC; varying vec3 vN; varying vec3 vW;
-uniform float uKiteLight;
-uniform vec3 uKitePos;
-void main(){
-  vec3 n = normalize(vN);
-  vec3 rd = normalize(vW - cameraPosition);
-  float rim = pow(clamp(1. - abs(dot(rd, n)), 0., 1.), 3.);
-  vec3 toKite = normalize(uKitePos - vW);
-  float warm = max(dot(n, toKite), 0.) * uKiteLight;
-  vec3 col = vC + vec3(.55, .22, .07) * rim * (.12 + .8 * warm);
-  col += vec3(.35, .20, .08) * warm * .25;
-  col += vec3(.05, .07, .12) * max(n.y, 0.) * .30;
-  gl_FragColor = vec4(col, 1.);
+ vec2 p=vP; vec3 f=figure(p); float px=length(cameraPosition-vW)*uPix*.9, d=min(f.x,f.y), a=1.-smoothstep(-px,px,d); if(a<.01) discard;
+ vec2 to=normalize(uLampAt.xy-vW.xy); float open=figure(p+to*.045).x; vec3 L=lamp(vW), col=vec3(.0055,.0075,.014);
+ col+=smoothstep(-.02,.03,open)*(vec3(.050,.032,.022)+L*.75)+L*.05;
+ if(f.z<=f.x+.001) col+=vec3(.030,.005,.003)+L*.06;
+ if(f.y<f.x) col=(vec3(.20,.030,.012)+L*vec3(.34,.10,.05))*(1.+.35*sin(p.x*13.-uFlap*3.6+1.));
+ gl_FragColor=vec4(col,a);
 }`

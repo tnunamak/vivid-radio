@@ -31,9 +31,9 @@ test("one stands ahead, in view and far off; left behind, another kind takes its
   assert.equal(water.goal.arrived, false); lead.position.set(second.x, second.y, second.z); camera.position.set(second.x, second.y, second.z - 30); run(7); assert.ok(water.goal.arrived && water.goal.open > .9, "it opens")
   const was = water.goal.id; lead.position.set(0, 0, LOST + 900); camera.position.set(0, 0, LOST + 900); run(3); assert.notEqual(water.goal.id, was, "none that is out of reach"); part.dispose()
 })
-test("it stands for whoever swims by hand and round the great moment, and else the distance is empty", () => {
+test("it stands for whoever swims by hand, and else the distance is empty", () => {
   const camera = new THREE.PerspectiveCamera(50, 1.78, .05, 220), water = createWater(), lead = {position: new THREE.Vector3(0, 0, -7), velocity: new THREE.Vector3(0, 0, -4)}; water.cues = []; water.free = 0
   const part = create({THREE, water, camera, seed: 17, patient: false, post: {scene: {height: 800}}}), frame = {t: 0, dt: 1 / 60, lead, music: {}, camera}, run = s => { for (let i = 0; i < s * 60; i++) { frame.t += frame.dt; camera.updateMatrixWorld(); part.step(frame); part.draw(frame) } }
-  run(8); assert.ok(!part.object.visible, "nobody steers"); water.free = 1; run(6); assert.ok(part.object.visible, "somebody swims"); water.free = 0; run(STAY - 2); assert.ok(part.object.visible, "it stays a while"); run(9); assert.ok(!part.object.visible, "and goes")
-  water.cues = [{t: frame.t + 20, size: 1}]; run(6); assert.ok(part.object.visible, "the great moment comes"); run(40); assert.ok(!part.object.visible, "and is over"); part.dispose()
+  run(8); const first = water.goal?.id; run(20); assert.equal(water.goal?.id, first, "none is made for nobody"); assert.ok(!part.object.visible, "nobody steers"); water.free = 1; run(6); assert.ok(part.object.visible, "somebody swims"); water.free = 0; run(STAY - 2); assert.ok(part.object.visible, "it stays a while"); run(9); assert.ok(!part.object.visible, "and goes")
+  water.cues = [{t: frame.t + 20, size: 1}]; run(6); assert.ok(!part.object.visible, "the great moment of a ride is not its own"); part.dispose()
 })

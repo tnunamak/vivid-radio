@@ -1,99 +1,68 @@
-// The dark liquid keeps one sky, reflecting it in a regular magnetic bloom.
-export const about={name:"ferro",says:"a still black mirror pulls itself into a perfectly ordered forest of needles"}
-const sat=x=>Math.max(0,Math.min(1,Number.isFinite(x)?x:0))
-const sm=x=>{x=sat(x);return x*x*(3-2*x)}
-const ENV=`
-uniform float uWarm,uCool;
-vec3 envLight(vec3 d){
- d=normalize(d);float y=d.y,toward=.18+.82*pow(max(0.,-d.z),2.);
- vec3 c=mix(vec3(.0014,.0020,.0048),vec3(.006,.012,.029),smoothstep(-.18,.75,y));
- float warmQ=(y-.019)/.011;
- c+=vec3(.87,.33,.115)*exp(-warmQ*warmQ)*toward*uWarm;
- c+=vec3(.95,.52,.26)*exp(-abs(y-.008)*94.)*toward*uWarm*.30;
- c+=vec3(.17,.34,.60)*exp(-pow((y-.32)/.17,2.))*uCool*.28;
- c+=vec3(.05,.10,.20)*exp(-abs(y-.14)*13.)*uCool*.21;
- return c;
-}`
-const FIELD=`
-uniform float uT,uDome,uBloom,uField,uLow,uReleaseAge,uGather,uRest;
-const vec2 C=vec2(0.,-80.);
-float dome(vec2 p){float r=length(p-C);return (0.65+11.*uDome+7.*uBloom)*exp(-dot(p-C,p-C)/3800.);}
-float groundHeight(vec2 p){float r=length(p-C);float ring=exp(-pow((r-(uReleaseAge+2.)*13.)/8.,2.));return dome(p)+.115*uRest*ring*sin(r*.45-uT*.9)+.034*uGather*sin(r*.51+uT*.45)*exp(-r/80.);}
-`
-const REFLECT=`
-${ENV}
-varying vec3 vW,vN;
-uniform float uBloom,uLow;
-void main(){
- vec3 N=normalize(vN),V=normalize(cameraPosition-vW);
- if(dot(N,V)<0.)N=-N;
- vec3 R=reflect(-V,N);float fres=pow(1.-max(dot(N,V),0.),4.);
- float shapeHigh=smoothstep(2.,12.,vW.y);float warmSmooth=exp(-pow((R.y-.021)/.078,2.))*(.24+.76*pow(max(0.,-R.z),2.));float coolSmooth=exp(-pow((R.y-.31)/.22,2.));vec3 widened=vec3(.004,.008,.018)+vec3(.36,.12,.032)*warmSmooth+vec3(.05,.10,.20)*coolSmooth;vec3 c=vec3(.0012,.0016,.0035)+mix(envLight(R),widened,shapeHigh*.92)*(.29+.78*fres);
- float rim=pow(max(0.,1.-abs(dot(N,V))),3.)*(.20+.80*max(0.,dot(N,normalize(vec3(-.14,.04,-1.)))));
- float line=pow(1.-abs(dot(N,V)),6.)*uBloom;
- c+=vec3(.52,.19,.05)*rim*uBloom*.42+vec3(.14,.052,.017)*line;
- float high=smoothstep(1.8,13.,vW.y);float film=pow(1.-abs(dot(N,V)),3.8);float stripe=pow(max(0.,dot(N,normalize(vec3(-.82,.025,-.58)))),9.);c+=high*uBloom*(film*(vec3(.18,.063,.017)+vec3(.040,.064,.102)*(1.-max(0.,dot(N,vec3(0.,0.,-1.)))))+stripe*vec3(.18,.061,.017));
- float far=length(cameraPosition-vW);float path=exp(-pow(vW.x/(3.2+.016*far),2.))*exp(-pow((R.y-.010)/.025,2.))*smoothstep(.05,.8,N.y);c+=vec3(.16,.052,.013)*path*uWarm*.15;
- float dist=far;float haze=1.-exp(-dist/700.);
- vec3 air=vec3(.010,.016,.031)+vec3(.035,.018,.009)*exp(-abs(R.y-.02)*11.);
- c=mix(c,air,haze*.54);gl_FragColor=vec4(c,1.);
-}`
-export function create({THREE,quality,seed,width,height}){
- const scene=new THREE.Scene(),eye=new THREE.PerspectiveCamera(51,width/Math.max(1,height),.1,2400),res=[];
- const detail=Math.max(.45,Math.min(1,quality?.detail??.7))
- const u={uT:{value:0},uDome:{value:0},uBloom:{value:0},uField:{value:0},uLow:{value:0},uReleaseAge:{value:0},uGather:{value:0},uRest:{value:0},uWarm:{value:.60},uCool:{value:.45}}
- const add=(g,vs,fs,opts={})=>{const m=new THREE.ShaderMaterial({uniforms:u,vertexShader:vs,fragmentShader:fs,toneMapped:false,...opts}),x=new THREE.Mesh(g,m);scene.add(x);x.frustumCulled=false;res.push(g,m);return x}
- const sky=add(new THREE.SphereGeometry(1700,40,24),`varying vec3 vDir;void main(){vDir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,ENV+`varying vec3 vDir;void main(){gl_FragColor=vec4(envLight(vDir),1.);}`,{side:THREE.BackSide,depthWrite:false});sky.renderOrder=-2
- const n=Math.round(88+40*detail),g=new THREE.PlaneGeometry(2,2,n,n)
- add(g,FIELD+`varying vec3 vW,vN;void main(){vec2 uv=position.xy,p=C+sign(uv)*pow(abs(uv),vec2(2.0))*770.;float h=groundHeight(p);float e=.28;float dx=(groundHeight(p+vec2(e,0.))-groundHeight(p-vec2(e,0.)))/(2.*e),dz=(groundHeight(p+vec2(0.,e))-groundHeight(p-vec2(0.,e)))/(2.*e);vW=vec3(p.x,h,p.y);vN=normalize(vec3(-dx,1.,-dz));gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.);}`,REFLECT,{side:THREE.DoubleSide})
- // Regular hexagonal centres, never arbitrary lattice samples. Each smooth needle
- // belongs to the same dome, with its foot beneath the liquid surface.
- const rings=detail>.65?8:7,places=[],factors=[];
- for(let q=-rings;q<=rings;q++)for(let r=-rings;r<=rings;r++){
-  const ring=Math.max(Math.abs(q),Math.abs(r),Math.abs(q+r));if(ring>rings)continue
-  const x=(q+r*.5)*10.7,z=r*.8660254*10.7-80,rad=Math.hypot(x,z+80)
-  places.push(x,z);factors.push(rad/(rings*10.7),((q-r)%3+3)%3*.12)
- }
- const around=detail>.75?24:20,vertical=detail>.75?20:17,vertices=[],indices=[];
- for(let j=0;j<=vertical;j++)for(let i=0;i<=around;i++){const y=j/vertical,a=i/around*2*Math.PI;vertices.push(Math.cos(a),y,Math.sin(a))}
- for(let j=0;j<vertical;j++)for(let i=0;i<around;i++){const a=j*(around+1)+i,b=a+around+1;indices.push(a,b,a+1,a+1,b,b+1)}
- const sg=new THREE.InstancedBufferGeometry();sg.setAttribute("position",new THREE.Float32BufferAttribute(vertices,3));sg.setIndex(indices);sg.setAttribute("aPlace",new THREE.InstancedBufferAttribute(new Float32Array(places),2));sg.setAttribute("aFactor",new THREE.InstancedBufferAttribute(new Float32Array(factors),2));sg.instanceCount=places.length/2
- add(sg,FIELD+`
- attribute vec2 aPlace,aFactor;varying vec3 vW,vN;
- float shape(float y){return pow(max(.0004,1.-y),.86)*(.55+.45*exp(-y*6.));}
- void main(){
-  float y=position.y,rad=aFactor.x;
-  float first=smoothstep(.24,.84,uField)*exp(-rad*rad*2.)*(2.+5.*uDome)*(1.-uRest);
-  float front=smoothstep(rad*.20,rad*.20+.28,uBloom);
-  float theta=atan(aPlace.x,aPlace.y+80.);float petals=.91+.09*cos(theta*6.);float swell=(1.-smoothstep(.10,1.04,rad))*petals;
-  float modWave=1.+.12*uLow*sin(rad*14.-uT*2.7+aFactor.y);
-  float close=1.-smoothstep(.04+.36*(1.-rad),.55+.43*(1.-rad),uRest);float amp=(first+front*uBloom*(12.+88.*pow(swell,.78))*modWave)*close;
-  float width=4.78*(.86+.14*swell),rr=width*shape(y);
-  vec2 inward=normalize(C-aPlace+vec2(.0004));vec2 lean=inward*(amp*.12+y*0.);
-  float dr=(shape(min(.9998,y+.001))-shape(max(0.,y-.001)))*width/.002;
-  vec3 da=vec3(-position.z*rr,0.,position.x*rr);
-  vec3 dy=vec3(position.x*dr+lean.x*2.*y,amp+.01,position.z*dr+lean.y*2.*y);
-  vec3 p=vec3(aPlace.x+position.x*rr+lean.x*y*y,groundHeight(aPlace)-.78+amp*y,aPlace.y+position.z*rr+lean.y*y*y);
-  p.y-=max(0.,.30-amp)*1.8;
-  vW=p;vN=normalize(cross(dy,da));gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
- }`,REFLECT,{side:THREE.DoubleSide})
- // Tiny far shoreline marker with a single still amber lamp.
- const basic=new THREE.MeshBasicMaterial({color:new THREE.Color(.013,.016,.025)}),lampMat=new THREE.MeshBasicMaterial({color:new THREE.Color(1.6,.63,.19),toneMapped:false})
- const post=new THREE.Mesh(new THREE.CylinderGeometry(.24,.30,6.4,10),basic);post.position.set(-46,3.1,-116);scene.add(post);res.push(post.geometry,basic)
- const lamp=new THREE.Mesh(new THREE.SphereGeometry(.85,12,8),lampMat);lamp.position.set(-46,6.35,-116);scene.add(lamp);res.push(lamp.geometry,lampMat)
- let elapsed=0,domeVal=0,field=0,bloom=0,low=0,releaseAge=-1,rest=0,gather=0,warm=.60,cool=.45
- const lerp=(a,b,r,dt)=>a+(b-a)*(1-Math.exp(-r*dt))
- eye.position.set(0,9,285);eye.lookAt(0,26,-80)
- return {scene,eye,step({dt,music}){
-  dt=Math.min(.05,Math.max(0,Number.isFinite(dt)?dt:0));elapsed+=dt;const m=music||{},after=sat(m.after),b=sat(m.build),g=sat(m.gather),l=sat(m.low),h=sat(m.hush)
-  if(releaseAge<0&&(sat(m.release)>.12||after>.55))releaseAge=0;if(releaseAge>=0)releaseAge+=dt
-  gather=lerp(gather,g,1.2,dt);low=lerp(low,l,1.5,dt);domeVal=lerp(domeVal,sm(l*.5+b*.8)*(1-.65*h),.45,dt)
-  field=lerp(field,Math.max(b*.8,g*.92,after*.66),.6,dt)
-  const open=releaseAge>=0?sm(releaseAge/3.2):0;rest=lerp(rest,releaseAge>9.8&&after<.40?1:0,.94,dt)
-  bloom=lerp(bloom,open*(1.-rest),1.45,dt);warm=lerp(warm,.58+.48*after,.7,dt);cool=lerp(cool,.34+.13*sat(m.air),.62,dt)
-  const approach=releaseAge>=0?sm((releaseAge-5.)/7.):0;const pre=releaseAge<0?sm(b*.72)*25:25
-  const z=285-pre-226*approach,x=.65*Math.sin(elapsed*.07)+8*approach,y=10+24*bloom+7*approach
-  eye.position.set(x,y,z);eye.lookAt(x*.15,27+23*bloom+21*approach,-80);sky.position.copy(eye.position)
-  u.uT.value=elapsed;u.uDome.value=domeVal;u.uBloom.value=bloom;u.uField.value=field;u.uLow.value=low;u.uReleaseAge.value=Math.max(0,releaseAge);u.uGather.value=gather;u.uRest.value=rest;u.uWarm.value=warm;u.uCool.value=cool
- },resize(w,h){eye.aspect=w/Math.max(1,h);eye.updateProjectionMatrix()},dispose(){for(const x of res)x.dispose()}}
+// A black liquid that answers a force. A still mirror at the end of dusk; far off it swells, its skin draws into small even points,
+// and on the release it stands up as one flower of tall mirror-black spires, ordered like a sunflower. After Sachiko Kodama's ferrofluid works.
+import {COUNT, LAMP_FS, LAMP_VS, POOL_FS, POOL_VS, SKIN_FS, SKIN_VS} from "./night-ferro-shaders.js"
+export const about = {name: "ferro", says: "a still black mirror stands up into a flower of spires"}
+const sat = x => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0)), smooth = x => { x = sat(x); return x * x * (3 - 2 * x) }
+const WIDE = 10, TALL = 17, EMPTY = {}
+// Places of a sunflower head, turned so that the eye's way in (x = 0, from +z) runs through the widest gap between the spires.
+function places() {
+  const turn = Math.PI * (3 - Math.sqrt(5)), at = []
+  for (let i = 0; i < COUNT; i++) at.push({r: WIDE * ((i + .35) / (COUNT - .65)) ** .5, a: i * turn})
+  let best = 0, most = -1
+  for (let k = 0; k < 720; k++) { let gap = 9; for (const p of at) { const x = p.r * Math.sin(p.a + k * Math.PI / 360), z = p.r * Math.cos(p.a + k * Math.PI / 360); if (z > 6.3) gap = Math.min(gap, Math.abs(x)) } if (gap > most) { most = gap; best = k * Math.PI / 360 } }
+  for (const p of at) { p.x = p.r * Math.sin(p.a + best); p.z = p.r * Math.cos(p.a + best) }
+  for (const p of at) { const near = at.map((o, i) => [Math.hypot(o.x - p.x, o.z - p.z), i]).sort((a, b) => a[0] - b[0]).slice(1, 9); p.near = near.map(n => n[1]); p.reach = .76 * (near[0][0] + near[1][0] + near[2][0] + near[3][0]) / 4 }
+  return at
+}
+export function create({THREE, seed, width, height}) {
+  const scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(50, width / Math.max(1, height), .1, 3000), held = [], at = places()
+  const u = {uT: {value: 0}, uSun: {value: 0}, uGlow: {value: .7}, uDome: {value: 0}, uSeed: {value: seed % 97}, uSpire: {value: at.map(p => new THREE.Vector4(p.x, p.z, 0, p.reach))}, uRing: {value: Array.from({length: 5}, () => new THREE.Vector4())}}
+  const add = (geometry, order, options) => { const material = new THREE.ShaderMaterial({uniforms: u, toneMapped: false, ...options}), mesh = new THREE.Mesh(geometry, material); mesh.frustumCulled = false; mesh.renderOrder = order; scene.add(mesh); held.push(geometry, material); return mesh }
+  add(new THREE.PlaneGeometry(2, 2), 0, {vertexShader: POOL_VS, fragmentShader: POOL_FS, depthTest: false, depthWrite: false})
+  const lamp = add(new THREE.PlaneGeometry(14, 22), 1, {vertexShader: LAMP_VS, fragmentShader: LAMP_FS, transparent: true, depthTest: false, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor}); lamp.position.set(-21, 0, -150); lamp.scale.setScalar(1.35)
+  // A round patch: unit direction and the way out, closer together at the tip
+  const patch = (around, out, bend) => { const g = new THREE.InstancedBufferGeometry(), v = [], f = []
+    for (let j = 0; j <= out; j++) for (let i = 0; i <= around; i++) { const a = i / around * 2 * Math.PI; v.push(Math.cos(a), Math.sin(a), (j / out) ** bend) }
+    for (let j = 0; j < out; j++) for (let i = 0; i < around; i++) { const a = j * (around + 1) + i, b = a + around + 1; if (j) f.push(a, b, a + 1); f.push(a + 1, b, b + 1) }
+    g.setAttribute("position", new THREE.Float32BufferAttribute(v, 3)); g.setIndex(f); return g }
+  const order = at.map((_, i) => i).sort((a, b) => at[b].z - at[a].z) // the nearest first, so that what they hide is never painted
+  const spires = (around, out) => { const g = patch(around, out, 1.7), put = (name, size, list) => g.setAttribute(name, new THREE.InstancedBufferAttribute(new Float32Array(list), size))
+    put("aId", 1, order); put("aNearA", 4, order.flatMap(i => at[i].near.slice(0, 4))); put("aNearB", 4, order.flatMap(i => at[i].near.slice(4, 8))); g.instanceCount = COUNT; return g }
+  const skirt = () => { const g = patch(72, 16, .8); g.instanceCount = 1; return g }
+  const look = flip => ({vertexShader: SKIN_VS(flip), fragmentShader: SKIN_FS(flip), transparent: true, side: THREE.DoubleSide})
+  add(skirt(), 2, {...look(true), defines: {SKIRT: 1}}); add(spires(16, 10), 3, look(true))
+  add(skirt(), 4, {...look(false), defines: {SKIRT: 1}}); add(spires(30, 16), 5, look(false))
+
+  const size = new Float32Array(COUNT), speed = new Float32Array(COUNT), beats = new Float32Array(256) // the low notes of the last seconds, sixty a second
+  let time = 0, mark = 0, age = -1, dome = 0, points = 0, low = 0, thump = 0, sun = 0, glow = .7, rest = 0, pull = 0, lastRing = 9, ring = 0, calm = false
+  const toward = (a, b, rate, dt) => a + (b - a) * (1 - Math.exp(-rate * dt))
+  const throwRing = (from, strength) => { const r = u.uRing.value[ring]; ring = (ring + 1) % 5; r.set(from, strength, strength, 0); lastRing = 0 }
+  const step = ({dt, music}) => {
+    dt = Math.min(.05, Math.max(0, Number.isFinite(dt) ? dt : 0)); time += dt; lastRing += dt
+    const m = music || EMPTY, after = sat(m.after), build = sat(m.build), gather = sat(m.gather), kick = Math.max(sat(m.hitKick), sat(m.hitSwell) * .8)
+    if (age < 0 && (sat(m.release) > .12 || after > .55)) { age = 0; throwRing(7, .10) }
+    if (age >= 0) age += dt
+    const done = age > 4 && after < .55; rest = toward(rest, done ? 1 : 0, .9, dt)
+    low = toward(low, sat(m.low), 2, dt); thump = toward(thump, kick, kick > thump ? 11 : 3.2, dt)
+    const k = Math.floor(time * 60); while (mark < k) beats[++mark & 255] = thump
+    dome = toward(dome, age < 0 ? .7 + 2.9 * smooth(build * 1.5) + 1.9 * gather + .5 * low : done ? 0 : .5, age < 0 ? .8 : .9, dt)
+    points = toward(points, age < 0 ? .07 * smooth(build * 2.6 - .5) + 1.35 * smooth(build * 1.7 - .7) * (.7 + .3 * gather) : 0, 1, dt)
+    pull = toward(pull, age < 0 ? smooth(build * 1.2) : 1, .8, dt)
+    for (let i = 0; i < COUNT; i++) {
+      const r = at[i].r / WIDE, shape = .085 + .915 * Math.exp(-r * r * 4.4), wave = beats[(k - Math.round(r * 62)) & 255]
+      const up = age < 0 ? points * (1.25 - .7 * r) : Math.max(points * (1.25 - .7 * r), smooth((age - r * .55) / .5) * TALL * shape * (.93 + .16 * wave + .10 * low) * (1 - smooth(rest * 1.5 - (1 - r) * .5)))
+      const stiff = done ? 1.7 : 4.6, damp = done ? 1.9 : 2 * stiff * .46
+      speed[i] += (stiff * stiff * (up - size[i]) - damp * speed[i]) * dt; size[i] = Math.max(0, size[i] + speed[i] * dt); u.uSpire.value[i].z = size[i]
+    }
+    if (age >= 0 && !done && kick > .6 && lastRing > 1.7) throwRing(9.5, .055)
+    if (done && !calm && size[0] < 2.5) { calm = true; throwRing(1, .075) }
+    for (const r of u.uRing.value) { r.x += dt * 5.2; r.y = r.z * Math.exp(-Math.max(0, r.x - 8) * .05) }
+    sun = toward(sun, age < 0 ? 0 : done ? .0 : 1, done ? .45 : 1.5, dt); glow = toward(glow, .62 + .25 * smooth(build) + .25 * (age < 0 ? 0 : after), .8, dt)
+    // The eye: far off; nearer as the flower stands; then low, in between the first spires.
+    const come = age < 0 ? 0 : smooth(age / 4.5), go = age < 0 ? 0 : smooth((age - 3.6) / 9.4);
+    const z = 76 - 10 * pull - 22 * come - 33.6 * go, x = 1.6 * Math.sin(time * .11) * (1 - come) + 5.6 * smooth((age - .6) / 4.2) * (1 - smooth((age - 4.6) / 6.5)), y = 3.1 + 3.4 * come - 4.1 * go + .1 * Math.sin(time * .4)
+    eye.position.set(x, y, z); eye.rotation.set(.040 + .042 * come + .19 * go * (1 - rest * .7), Math.atan2(x, z) * (1 - .5 * go), 0, "YXZ")
+    u.uT.value = time; u.uDome.value = dome; u.uSun.value = sun; u.uGlow.value = glow
+  }
+  return {scene, eye, step, resize(w, h) { eye.aspect = w / Math.max(1, h); eye.updateProjectionMatrix() }, dispose() { for (const x of held) x.dispose() }}
 }

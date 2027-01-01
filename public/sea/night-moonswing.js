@@ -1,277 +1,87 @@
-// Moonswing: a swing that hangs from the moon. A wide dark land, three bare
-// trees, and far off a tiny figure on a wooden swing, swaying in the slow time
-// of a very long pendulum on two threads that vanish into a pale glow in thin
-// cloud. On the release the cloud opens: the threads hang from an immense
-// crescent moon lying like a boat, and it is the moon that swings, in huge
-// slow arcs, so the shadow of every tree, tuft and the small figure sweeps
-// over the land like the hands of a clock. One light: the moon. Two colours:
-// blue night and ivory. At rest the moon hangs low and warm, the swing empty.
-import {SKY, GROUND_VERT, GROUND_FRAG, MOON_VERT, MOON_FRAG, DARK_VERT, DARK_FRAG,
-        ROPE_VERT, ROPE_FRAG, GRASS_VERT, GRASS_FRAG, DUST_VERT, DUST_FRAG} from "./night-moonswing-shaders.js"
+// A swing that hangs from the moon. Two threads as thin as hair come down out of a glowing cloud
+// and hold a small swing with a child on it. On the release the cloud opens: the threads are tied to
+// the horns of an immense crescent, and it is the moon that swings, slow and heavy, from side to
+// side of the sky. It is the only light, so every shadow on the hill turns with it.
+import {FULL, CLOTH, MOON_HEIGHT, MOON_LIGHT, SKY_VERT, SKY, THREAD_VERT, THREAD, CHILD_VERT, CHILD, CHILD_SHADE, DUST_VERT, DUST} from "./night-moonswing-shaders.js"
+import {createLand, landAt} from "./night-moonswing-land.js"
 
-export const about = {name: "moonswing", says: "a swing hangs from the moon, and on the release the moon itself swings"}
-const sat = x => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0))
-const clamp = (x, a, b) => Math.max(a, Math.min(b, x))
-const smoother = x => { x = clamp(x, 0, 1); return x * x * x * (x * (x * 6 - 15) + 10) }
+export const about = {name: "moonswing", says: "a swing hangs from the moon, and it is the moon that swings"}
+const sat = x => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0)), ease = x => { x = sat(x); return x * x * x * (x * (x * 6 - 15) + 10) }
+const FAR = -60, EYE = 8, MOON = 10.2, ROPE = 18, HALF = Math.PI / 7.2 // the plane of the swing, the height of the eye, the moon's radius, the threads, half a swing in 7.2 s
 
-export function create({THREE, quality, random, seed, width, height}) {
-  const detail = clamp(quality?.detail ?? .7, .3, 1)
-  const scene = new THREE.Scene()
-  const eye = new THREE.PerspectiveCamera(54, width / Math.max(1, height), .1, 3200)
-  const resources = []
-  const u = {
-    uT: {value: 0}, uReveal: {value: 0}, uWarm: {value: 0}, uMoonI: {value: .3},
-    uKick: {value: 0}, uSnare: {value: 0}, uSwell: {value: 0}, uPx: {value: height},
-    uSeed: {value: (seed % 997) * .037}, uFade: {value: 1},
-    uMoonDir: {value: new THREE.Vector3(0, .6, -.8)},
-    uHorn: {value: new THREE.Vector3(0, 200, -400)},
-    uShadow: {value: [new THREE.Vector4(-16, -52, 9, 1.1), new THREE.Vector4(14, -72, 12, 1.4),
-                      new THREE.Vector4(-32, -98, 15, 1.7), new THREE.Vector4(2.5, -34, 1.6, .55)]},
-  }
-  const mat = (vs, fs, opts = {}) => {
-    const m = new THREE.ShaderMaterial({uniforms: u, vertexShader: vs, fragmentShader: fs, toneMapped: false, ...opts})
-    resources.push(m); return m
-  }
-  const add = (g, m, parent = scene) => {
-    const x = new THREE.Mesh(g, m); parent.add(x); resources.push(g); return x
-  }
+export function create({THREE, renderer, quality, random, seed, width, height}) {
+  const scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(50, width / Math.max(1, height), .5, 600), made = [], keep = x => (made.push(x), x)
+  const detail = Math.max(.45, Math.min(1, quality?.detail ?? .7)), size = detail > .8 ? 1280 : 1024, V = (...a) => ({value: a.length === 2 ? new THREE.Vector2(...a) : a.length === 3 ? new THREE.Vector3(...a) : new THREE.Vector4(...a)}), N = (value = 0) => ({value})
+  const u = {uT: N(), uSeed: N(seed % 89 + 1), uOpen: N(), uShow: N(), uWarm: N(), uLow: N(), uFar: N(60), uAt: V(0, 22, MOON, 0), uTilt: V(1, 0), uBack: N(new THREE.Matrix4()), uCloth: N(null), uMoon: N(null), uShade: N(null), uRaw: N(null), uGrain: N(1 / size),
+    uSeat: V(0, 4, .8, 0), uHorns: V(0, 0, 0, 0), uLean: V(0, 0), uPix: N(.06), uPx: N(height), uPlane: N(FAR), uRun: N(), uPlace: V(0, 4, 1), uRoll: N(), uSize: N(1.5), uStand: N(), uKick: N(.4), uHair: N(.5), uBoard: N(), uEye: N(EYE),
+    uLight: V(0, 42, -150), uWind: N(), uFront: N(140), uGlowX: N(), uSpan: N(.3)}
+  // painted once
+  const soft = {depthBuffer: false, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, anisotropy: 4}
+  const cloth = keep(new THREE.WebGLRenderTarget(512, 512, soft)), raw = keep(new THREE.WebGLRenderTarget(size, size, {depthBuffer: false, type: THREE.HalfFloatType})), face = keep(new THREE.WebGLRenderTarget(size, size, {depthBuffer: false, type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter}))
+  u.uCloth.value = cloth.texture; u.uMoon.value = face.texture; u.uRaw.value = raw.texture
+  const flat = new THREE.Camera(), sheet = keep(new THREE.PlaneGeometry(2, 2)), paint = f => keep(new THREE.ShaderMaterial({uniforms: f === CLOTH ? u : {...u, uSeed: N(18)}, vertexShader: FULL, // the moon always turns its best face to us
+    fragmentShader: f, depthTest: false, depthWrite: false, toneMapped: false}))
+  const works = [[cloth, paint(CLOTH), 1], [raw, paint(MOON_HEIGHT), 8], [face, paint(MOON_LIGHT), 4]], board = new THREE.Scene(), card = new THREE.Mesh(sheet, works[0][1]); card.frustumCulled = false; board.add(card); let work = 0, strip = 0
+  // the sky and the swing
+  const mesh = (g, vertexShader, fragmentShader, order, more) => { const m = keep(new THREE.ShaderMaterial({uniforms: u, vertexShader, fragmentShader, toneMapped: false, depthWrite: false, ...more})), x = new THREE.Mesh(g, m); x.frustumCulled = false; x.renderOrder = order; scene.add(x); return x }
+  mesh(sheet, SKY_VERT, SKY, -2, {depthFunc: THREE.LessEqualDepth}) // after the land, so it is only worked out where it shows
+  const land = createLand({THREE, scene, u, random, detail, childShade: CHILD_SHADE})
+  const line = keep(new THREE.BufferGeometry()), at = [], ix = []; for (const side of [-1, 1]) for (let i = 0; i <= 40; i++) { const k = at.length / 3; at.push(i / 40, side, -1, i / 40, side, 1); if (i < 40) ix.push(k, k + 1, k + 2, k + 1, k + 3, k + 2) }
+  line.setAttribute("aT", new THREE.Float32BufferAttribute(at, 3)); line.setAttribute("position", new THREE.Float32BufferAttribute(new Float32Array(at.length), 3)); line.setIndex(ix)
+  const clear = {transparent: true, side: THREE.DoubleSide, depthTest: false}; mesh(line, THREAD_VERT, THREAD, 3, clear)
+  const own = (place, roll, boardOnly) => ({...u, uPlace: place, uRoll: roll, uBoard: N(boardOnly)}), seatAt = V(0, 4, 1), seatRoll = N()
+  const plank = mesh(sheet, CHILD_VERT, CHILD, 4, clear), child = mesh(sheet, CHILD_VERT, CHILD, 5, clear); plank.material.uniforms = own(seatAt, seatRoll, 1); child.material.uniforms = u
+  // dust from the lower horn
+  const COUNT = 130, grain = Array.from({length: COUNT}, () => ({x: 0, y: -99, vx: 0, vy: 0, age: 9, life: 1, size: .5 + random() * random() * 1.3, turn: random() * 6})), pos = new Float32Array(COUNT * 3), life = new Float32Array(COUNT * 2), dust = keep(new THREE.BufferGeometry())
+  const posA = new THREE.BufferAttribute(pos, 3), lifeA = new THREE.BufferAttribute(life, 2); posA.setUsage(THREE.DynamicDrawUsage); lifeA.setUsage(THREE.DynamicDrawUsage); dust.setAttribute("position", posA); dust.setAttribute("aLife", lifeA)
+  const specks = new THREE.Points(dust, keep(new THREE.ShaderMaterial({uniforms: u, vertexShader: DUST_VERT, fragmentShader: DUST, transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, toneMapped: false}))); specks.frustumCulled = false; specks.renderOrder = 6; scene.add(specks)
 
-  // sky dome
-  const dome = add(new THREE.SphereGeometry(1500, 40, 24),
-    mat(`varying vec3 vDir; void main(){ vDir = position;
-           gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`,
-        SKY + `varying vec3 vDir; void main(){ gl_FragColor = vec4(skyCol(vDir), 1.); }`,
-        {side: THREE.BackSide, depthWrite: false}))
-  dome.frustumCulled = false; dome.renderOrder = -2
-
-  // the land
-  const seg = Math.round(150 * detail)
-  const groundGeo = new THREE.PlaneGeometry(1100, 1100, seg, seg)
-  groundGeo.rotateX(-Math.PI / 2)
-  const ground = add(groundGeo, mat(GROUND_VERT, GROUND_FRAG))
-  ground.position.z = -260; ground.frustumCulled = false
-
-  // the moon: an immense crescent lying like a boat
-  const moon = add(new THREE.SphereGeometry(92, 72, 48), mat(MOON_VERT, MOON_FRAG))
-  moon.frustumCulled = false
-
-  // three bare trees, grown branch by branch into one geometry each
-  const darkMat = mat(DARK_VERT, DARK_FRAG)
-  const landH = (x, z) => {
-    const far = smoother((Math.hypot(x, z + 6) - 14) / 116)
-    return far * (2.6 * Math.sin(x * .016 + 1.7) * Math.cos(z * .013 - .6)
-                + 1.5 * Math.sin(x * .041 - z * .027 + 4.)
-                + .55 * Math.sin(x * .11 + z * .09))
-  }
-  const growTree = (x, z, hgt) => {
-    const pos = [], nor = [], idx = []
-    const up = new THREE.Vector3(0, 1, 0), a = new THREE.Vector3(), b = new THREE.Vector3()
-    const side = new THREE.Vector3(), side2 = new THREE.Vector3(), dir = new THREE.Vector3()
-    const branch = (p, d, len, rad, depth) => {
-      a.copy(p); b.copy(p).addScaledVector(d, len)
-      side.crossVectors(d, up); if (side.lengthSq() < .01) side.set(1, 0, 0); side.normalize()
-      side2.crossVectors(d, side).normalize()
-      const base = pos.length / 3, sides = 5
-      for (let i = 0; i <= sides; i++) {
-        const t = i / sides * Math.PI * 2, cx = Math.cos(t), sx = Math.sin(t)
-        const nx = side.x * cx + side2.x * sx, ny = side.y * cx + side2.y * sx, nz = side.z * cx + side2.z * sx
-        pos.push(a.x + nx * rad, a.y + ny * rad, a.z + nz * rad)
-        pos.push(b.x + nx * rad * .62, b.y + ny * rad * .62, b.z + nz * rad * .62)
-        nor.push(nx, ny, nz, nx, ny, nz)
-      }
-      for (let i = 0; i < sides; i++) {
-        const k = base + i * 2
-        idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2)
-      }
-      if (depth <= 0) return
-      const kids = depth > 3 ? 3 : 2
-      for (let i = 0; i < kids; i++) {
-        dir.copy(d)
-        dir.x += (random() - .5) * 1.15; dir.z += (random() - .5) * 1.15
-        dir.y += .25 + random() * .5; dir.normalize()
-        branch(b.clone(), dir.clone(), len * (.62 + random() * .16), rad * .58, depth - 1)
-      }
-    }
-    branch(new THREE.Vector3(0, 0, 0), new THREE.Vector3((random() - .5) * .2, 1, (random() - .5) * .2).normalize(),
-           hgt * .34, hgt * .045, 5)
-    const g = new THREE.BufferGeometry()
-    g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3))
-    g.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3))
-    g.setIndex(idx)
-    const tree = add(g, darkMat); tree.position.set(x, landH(x, z) - .25, z); return tree
-  }
-  growTree(-16, -52, 9); growTree(14, -72, 12); growTree(-32, -98, 15)
-
-  // grass tufts near and middle: one bent blade each, instanced
-  {
-    const rows = 5, bp = [], bi = []
-    for (let i = 0; i < rows; i++) {
-      const t = i / (rows - 1), w = .035 * (1 - t * .85)
-      bp.push(-w, t, t * t * .22, w, t, t * t * .22)
-      if (i < rows - 1) { const k = i * 2; bi.push(k, k + 1, k + 2, k + 1, k + 3, k + 2) }
-    }
-    const count = Math.round(6500 * detail)
-    const g = new THREE.InstancedBufferGeometry()
-    g.setAttribute("position", new THREE.Float32BufferAttribute(bp, 3))
-    g.setIndex(bi)
-    const off = new Float32Array(count * 3), info = new Float32Array(count * 3)
-    for (let i = 0; i < count; i++) {
-      const z = -5 - Math.pow(random(), 1.6) * 95
-      const x = (random() - .5) * (26 + -z * 1.5)
-      off.set([x, landH(x, z) - .03, z], i * 3)
-      info.set([.45 + random() * .75, random() * 6.28, random() * 6.28], i * 3)
-    }
-    g.setAttribute("aOff", new THREE.InstancedBufferAttribute(off, 3))
-    g.setAttribute("aInfo", new THREE.InstancedBufferAttribute(info, 3))
-    g.instanceCount = count
-    const grass = add(g, mat(GRASS_VERT, GRASS_FRAG, {side: THREE.DoubleSide}))
-    grass.frustumCulled = false
-  }
-
-  // the swing and the small figure, merged from shaped parts
-  const swing = new THREE.Group(); scene.add(swing)
-  const mergeParts = parts => {
-    const pos = [], nor = []
-    for (const [geo, px, py, pz, sx, sy, sz, rz, rx] of parts) {
-      const g = geo.toNonIndexed()
-      const m = new THREE.Matrix4()
-        .makeRotationFromEuler(new THREE.Euler(rx || 0, 0, rz || 0))
-        .premultiply(new THREE.Matrix4().makeTranslation(px, py, pz))
-      m.multiply(new THREE.Matrix4().makeScale(sx, sy, sz))
-      g.applyMatrix4(m)
-      pos.push(...g.attributes.position.array); nor.push(...g.attributes.normal.array)
-      g.dispose(); geo.dispose()
-    }
-    const g = new THREE.BufferGeometry()
-    g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3))
-    g.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3))
-    return g
-  }
-  const S = (r, w = 14, h = 10) => new THREE.SphereGeometry(r, w, h)
-  const C = (r1, r2, h) => new THREE.CylinderGeometry(r1, r2, h, 10)
-  const seat = add(mergeParts([
-    [new THREE.BoxGeometry(1.25, .055, .30), 0, 0, 0, 1, 1, 1],
-    [C(.016, .016, .5), -.56, .22, 0, 1, 1, 1, .18],
-    [C(.016, .016, .5), .56, .22, 0, 1, 1, 1, -.18],
-  ]), darkMat, swing)
-  const figureMat = mat(DARK_VERT, DARK_FRAG, {transparent: true, depthWrite: false})
-  const figure = add(mergeParts([
-    [C(.13, .30, .52), 0, .30, -.02, 1, 1, .82],                 // dress, a bell of cloth
-    [S(.30), 0, .62, -.03, .52, .95, .42, .10],                 // torso leaning a little
-    [S(.115), .03, 1.02, -.02, .92, 1.08, .95],                  // head
-    [S(.07), -.06, 1.10, -.10, 1, 1, 1],                         // hair gathered behind
-    [C(.045, .055, .52), -.30, .66, .02, 1, 1, 1, .85],         // arms reaching out to the threads
-    [C(.045, .055, .52), .34, .66, .02, 1, 1, 1, -.85],
-    [C(.055, .065, .46), -.13, .16, .20, 1, 1, 1, 0, 1.25],     // legs: thighs forward
-    [C(.055, .065, .46), .13, .16, .20, 1, 1, 1, 0, 1.25],
-    [C(.04, .05, .44), -.14, -.10, .38, 1, 1, 1, 0, -.15],      // shins hanging, feet pointed
-    [C(.04, .05, .44), .14, -.10, .38, 1, 1, 1, 0, -.15],
-  ]), figureMat, swing)
-
-  // the two threads, hair-thin, re-aimed each frame from seat to moon
-  const ropeMat = mat(ROPE_VERT, ROPE_FRAG, {transparent: true, depthWrite: false,
-                                             blending: THREE.AdditiveBlending})
-  const ropeGeo = new THREE.CylinderGeometry(.004, .020, 1, 5, 1, true)
-  ropeGeo.translate(0, .5, 0)
-  const ropeL = add(ropeGeo, ropeMat), ropeR = add(ropeGeo.clone(), ropeMat)
-  ropeL.frustumCulled = ropeR.frustumCulled = false
-
-  // stardust falling from the moon's lower horn
-  {
-    const count = Math.round(700 * detail)
-    const p = new Float32Array(count * 3), sd = new Float32Array(count * 3)
-    for (let i = 0; i < count; i++) {
-      p.set([(random() - .5) * 46, (random() - .5) * 16, (random() - .5) * 30], i * 3)
-      sd.set([random(), .6 + random() * .9, .7 + random() * 1.6], i * 3)
-    }
-    const g = new THREE.BufferGeometry()
-    g.setAttribute("position", new THREE.BufferAttribute(p, 3))
-    g.setAttribute("aSeed", new THREE.BufferAttribute(sd, 3))
-    const dust = new THREE.Points(g, mat(DUST_VERT, DUST_FRAG,
-      {transparent: true, depthWrite: false, blending: THREE.AdditiveBlending}))
-    dust.frustumCulled = false; scene.add(dust); resources.push(g)
-  }
-
-  const EMPTY = {}
-  const tmpA = new THREE.Vector3(), tmpB = new THREE.Vector3(), tmpC = new THREE.Vector3()
-  const UP = new THREE.Vector3(0, 1, 0)
-  let elapsed = 0, phase = .6, amp = .016, reveal = 0, revealed = false, swingT = 0
-  let low = 0, gatherS = 0, rest = 0, approach = 0, lastRelease = false, kick = 0, snare = 0, swell = 0
-  const SEAT = {x: 2.5, y: 1.15 + landH(2.5, -34), z: -34}, PEND = 30
-
-  const aimRope = (rope, fromX, fromY, fromZ, to) => {
-    rope.position.set(fromX, fromY, fromZ)
-    tmpA.copy(to); tmpA.x -= fromX; tmpA.y -= fromY; tmpA.z -= fromZ
-    const len = Math.max(tmpA.length(), .001)
-    rope.scale.set(1, len, 1)
-    rope.quaternion.setFromUnitVectors(UP, tmpA.multiplyScalar(1 / len))
-  }
-
-  return {scene, eye,
-    step({dt, music}) {
-      dt = clamp(Number.isFinite(dt) ? dt : 0, 0, .05); elapsed += dt
-      const m = music || EMPTY
-      const after = sat(m.after), build = sat(m.build), gather = sat(m.gather), hush = sat(m.hush)
-      const rel = sat(m.release) > .12
-      low += (sat(m.low) - low) * (1 - Math.exp(-dt * 1.4))
-      gatherS += (gather - gatherS) * (1 - Math.exp(-dt * 1.1))
-      kick *= Math.exp(-dt * 5); snare *= Math.exp(-dt * 6); swell *= Math.exp(-dt * 1.2)
-      if (sat(m.hitKick) > .55) kick = Math.max(kick, sat(m.hitKick))
-      if (sat(m.hitSnare) > .5) snare = Math.max(snare, sat(m.hitSnare))
-      if (sat(m.hitSwell) > .3) swell = Math.max(swell, sat(m.hitSwell))
-
-      // the swing: a very long pendulum, wider with the low notes,
-      // standing still at its highest point in the breath
-      const ampGoal = .013 + .045 * low + .022 * build
-      amp += (ampGoal - amp) * (1 - Math.exp(-dt * .35))
-      phase += dt * .72 * (1 - gatherS * .92)
-      const hold = smoother(gatherS)
-      const angle = amp * (Math.sin(phase) * (1 - hold) + hold)
-      const seatX = SEAT.x + Math.sin(angle) * PEND
-      const seatY = SEAT.y + (1 - Math.cos(angle)) * PEND
-      swing.position.set(seatX, seatY, SEAT.z)
-      swing.rotation.z = angle * .8
-      u.uShadow.value[3].x = seatX
-
-      // the release: the cloud opens over a few seconds, and the moon begins to swing
-      if (rel && !lastRelease) { revealed = true; phase = Math.PI / 2 }
-      lastRelease = rel
-      if (revealed) { reveal = Math.min(1, reveal + dt / 4.2); swingT += dt }
-      const restGoal = revealed ? hush * (1 - after * .75) : 0
-      rest += (restGoal - rest) * (1 - Math.exp(-dt * .5))
-      approach += (Math.max(build, after, reveal) - approach) * (1 - Math.exp(-dt * .45))
-
-      // the moon's own swing: huge slow arcs, each calmer, then low and warm at rest
-      const arcAmp = revealed ? .46 * Math.exp(-swingT / 6.5) + .045 : 0
-      const az = -.10 + Math.sin(swingT * .92) * arcAmp * smoother(reveal)
-      const elev = .58 - .16 * smoother(reveal) - .12 * rest
-      const dist = 430
-      tmpB.set(Math.sin(az) * Math.cos(elev), Math.sin(elev), -Math.cos(az) * Math.cos(elev))
-      moon.position.copy(tmpB).multiplyScalar(dist)
-      moon.position.y += 6
-      u.uMoonDir.value.copy(tmpB)
-      u.uHorn.value.copy(moon.position); u.uHorn.value.x -= 34; u.uHorn.value.y -= 74
-      tmpC.copy(moon.position); tmpC.x -= 26; tmpC.y -= 66   // where the threads are tied
-      const ca = Math.cos(angle * .8), sa = Math.sin(angle * .8)
-      aimRope(ropeL, seatX - .58 * ca, seatY + .42 + .58 * sa, SEAT.z, tmpC)
-      aimRope(ropeR, seatX + .58 * ca, seatY + .42 - .58 * sa, SEAT.z, tmpC)
-
-      u.uT.value = elapsed
-      u.uReveal.value = smoother(reveal)
-      u.uWarm.value = rest * .85
-      u.uMoonI.value = .30 + .85 * smoother(reveal) + .25 * after - .18 * rest
-      u.uFade.value = 1 - smoother(rest)          // at rest the swing is empty
-      figure.visible = u.uFade.value > .01
-      u.uKick.value = kick; u.uSnare.value = snare; u.uSwell.value = swell
-
-      // camera: travels in through the verse, tilts up as the cloud opens, settles
-      const camZ = 15 - 10.5 * approach
-      const camY = 2.1 + 1.15 * smoother(reveal) + .25 * Math.sin(elapsed * .11)
-      eye.position.set(.8 * Math.sin(elapsed * .07) - 1.6 * smoother(reveal), camY, camZ)
-      tmpA.set(SEAT.x * (1 - reveal) - 5 * reveal, 3.4 + 23 * smoother(reveal), -64)
-      eye.lookAt(tmpA)
-      dome.position.copy(eye.position)
-    },
-    resize(w, h) { eye.aspect = w / Math.max(1, h); eye.updateProjectionMatrix(); u.uPx.value = h },
-    dispose() { for (const r of resources) r.dispose() }}
+  const EMPTY = {}, toward = (a, b, rate, dt) => a + (b - a) * (1 - Math.exp(-dt * rate))
+  let T = 0, free = false, was = false, age = 0, x = 0, vx = 0, bx = 0, vb = 0, near = 0, tilt = 0, rest = 0, low = 0, stand = 0, held = 0, next = 0, turn = 0, vh = 0, hair = .5, wide = 1
+  const fit = (w, h) => { eye.aspect = w / Math.max(1, h); eye.updateProjectionMatrix(); u.uPx.value = h; u.uSpan.value = Math.tan(eye.fov * Math.PI / 360) * eye.aspect * 1.35 + .04; wide = Math.min(1.7, Math.max(1, eye.aspect / .55)) }
+  fit(width, height)
+  return {scene, eye, step({dt, music}) {
+    dt = Math.min(.05, Math.max(0, Number.isFinite(dt) ? dt : 0)); T += dt
+    const m = music || EMPTY, after = sat(m.after), build = sat(m.build), gather = sat(m.gather), on = sat(m.release) > .15, reach = 8.1 * wide, pole = reach / .40
+    low = toward(low, sat(m.low), 1.3, dt); held = toward(held, gather, 3.5, dt)
+    if (on && !was && !free) { free = true; age = 0 }
+    was = on
+    // Before: the hidden moon barely sways; in the breath it is drawn to its highest point. After: a free pendulum, each arc calmer.
+    if (!free) { const goal = -reach * .98 * ease(held * 1.05) + (1 - held) * (.5 + 1.2 * low) * Math.sin(T * .55), w = 1.9; vx += (w * w * (goal - x) - 2 * w * vx) * dt }
+    else { age += dt; const calm = after > .3 || age < 6 ? .085 : .20; vx += (-HALF * HALF * x - calm * vx) * dt; if (age < 2.6) vx += (HALF * Math.sqrt(Math.max(0, reach * reach * 1.1 - x * x)) - vx) * dt * 1.1 } // wherever the release finds it, it falls into the full arc
+    x += vx * dt
+    // The child follows late, and a little wider.
+    vb += (2.1 * (x * 1.20 - bx) - 1.05 * vb) * dt; bx += vb * dt
+    rest = toward(rest, free && age > 7 ? 1 - after : 0, .55, dt)
+    const open = free ? sat(age / 4.2) : 0, show = ease(sat((age - .25) / 2.9)) * (free ? 1 : 0), slow = ease(open)
+    near = toward(near, Math.max(build, free ? 1 : 0), .22, dt); tilt = toward(tilt, free ? 1 : 0, .75, dt)
+    const a = Math.asin(Math.max(-.9, Math.min(.9, x / pole))), my = 22 + (1 - Math.cos(a)) * pole - 2.6 * rest, c = Math.cos(a), s = Math.sin(a)
+    u.uAt.value.set(x, my, MOON, 0); u.uTilt.value.set(c, s) // up points to the far pole: (-s, c)
+    const hx = MOON * .965, hy = -MOON * .13; u.uHorns.value.set(x - c * hx - s * hy, my - s * hx + c * hy, x + c * hx - s * hy, my + s * hx + c * hy)
+    const dx = bx - x, by = my - Math.sqrt(Math.max(40, ROPE * ROPE - dx * dx)) + .020 * bx * bx - .9 * rest, roll = Math.atan2(bx - x * .4, 26) * .9
+    const half = .66 * u.uSize.value; u.uSeat.value.set(bx, by, Math.cos(roll) * half, Math.sin(roll) * half); u.uLean.value.set(-vb * .55, 0)
+    seatAt.value.set(bx, by, 1); seatRoll.value = roll
+    // At rest the child stands in the grass and looks up at the empty swing.
+    stand = free && rest > .42 ? Math.min(1, stand + dt / 1.9) : Math.max(0, stand - dt); const k = ease(stand), gx = 2.6, gz = landAt(gx, FAR) - EYE
+    u.uPlace.value.set(bx + (gx - bx) * k, by + (gz - by) * k + 5 * k * (1 - k), 1); u.uRoll.value = roll * (1 - k); u.uStand.value = ease(stand * 1.4 - .3)
+    u.uKick.value = toward(u.uKick.value, sat(.45 + vb * .16 + .12 * Math.sin(T * 1.1)), 1.8, dt); hair = toward(hair, Math.max(-1, Math.min(1, (stand > .5 ? .45 : .30) + vb * .24)), 2, dt); u.uHair.value = hair
+    u.uT.value = T; u.uOpen.value = slow; u.uShow.value = show; u.uWarm.value = rest * .9; u.uLow.value = low; u.uGlowX.value = x; u.uRun.value = (u.uRun.value + dt * (.10 + .10 * low)) % 1
+    u.uWind.value += dt * (.8 + 1.3 * low + .9 * show); u.uFront.value = free ? 120 - 112 * ease((age - .5) / 5.2) : 140
+    u.uLight.value.set(x * 4.6, EYE + 31 - 5 * rest, -150)
+    // dust
+    const right = u.uHorns.value.w < u.uHorns.value.y, ox = right ? u.uHorns.value.z : u.uHorns.value.x, oy = right ? u.uHorns.value.w : u.uHorns.value.y
+    next -= dt * show * (.35 + Math.abs(vx) * .28); for (let i = 0; i < COUNT; i++) { const g = grain[i]
+      if (g.age >= g.life && next < 0) { next += .11; g.turn = (g.turn * 7.3 + 1.7) % 6.283; g.x = ox + Math.sin(g.turn * 5) * 2.1; g.y = oy - .4 + Math.cos(g.turn * 3) * .7; g.vx = vx * .30 + Math.sin(g.turn) * .30; g.vy = -.9; g.age = 0; g.life = 8 + 2.5 * Math.sin(g.turn * 3) }
+      if (g.age < g.life) { g.age += dt; g.vx += (.22 * Math.sin(T * .7 + g.turn) - g.vx * .5) * dt; g.vy += (-1.9 - g.vy) * .55 * dt; g.x += g.vx * dt; g.y += g.vy * dt }
+      const q = Math.min(1, g.age / g.life); pos[i * 3] = g.x; pos[i * 3 + 1] = g.y; pos[i * 3 + 2] = FAR; life[i * 2] = q >= 1 ? 0 : Math.min(1, q * 8) * (1 - q) * (.65 + .35 * Math.sin(T * 3 + g.turn * 9)); life[i * 2 + 1] = 1.5 + 1.7 * g.size }
+    posA.needsUpdate = lifeA.needsUpdate = true
+    // the eye: a slow walk toward the swing, then it looks up
+    turn = toward(turn, bx * .0016, .8, dt); eye.position.set(.5 * Math.sin(T * .06), EYE, 7 - 7 * ease(near)); const up = .073 * ease(tilt) + .004 * Math.sin(T * .13); eye.lookAt(eye.position.x + turn * 60, EYE + Math.tan(up) * 60, eye.position.z - 60); eye.updateMatrixWorld()
+    u.uFar.value = eye.position.z - FAR; u.uPix.value = 2 * Math.tan(eye.fov * Math.PI / 360) * u.uFar.value / u.uPx.value; u.uBack.value.multiplyMatrices(eye.matrixWorld, eye.projectionMatrixInverse)
+  }, draw() {
+    const before = renderer.getRenderTarget(), auto = renderer.autoClear; renderer.autoClear = false
+    if (work < works.length) { const [to, m, strips] = works[work]; card.material = m; to.scissorTest = true; to.scissor.set(0, Math.floor(strip * to.height / strips), to.width, Math.ceil(to.height / strips)); renderer.setRenderTarget(to); renderer.render(board, flat); if (++strip >= strips) { strip = 0; work++ } }
+    renderer.setRenderTarget(land.shade); const alpha = renderer.getClearAlpha(); renderer.setClearAlpha(0); renderer.clear(true, false, false); renderer.setClearAlpha(alpha); renderer.render(land.under, flat)
+    renderer.setRenderTarget(before); renderer.autoClear = auto
+  }, resize: fit, dispose() { land.dispose(); for (const r of made) r.dispose() }}
 }

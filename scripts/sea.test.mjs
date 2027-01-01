@@ -92,34 +92,18 @@ test("the rippling light holds one intensity at every mip where the card can dra
   }
   for (const source of Object.values(files)) for (const read of source.matchAll(/texture\w*\(uCaustic,[^;]+/g)) assert.match(read[0], /\)\.r$/)
 })
-test("a phone lifts the shafts in its last picture, not in one more of full size", async () => {
+test("the light in the air is made at a quarter size, a phone lifts it in its last picture, and where there is none nothing is drawn", async () => {
   const THREE = await import("three"), {createShafts} = await import("../public/sea/motes-shafts.js")
   for (const phone of [true, false]) {
-    const camera = new THREE.PerspectiveCamera(50, 2, .05, 220), water = {glsl: "", uniforms: {uSwell: {value: 0}}}, drawn = []
-    let fit, target, strength
-    const renderer = {setRenderTarget(t) { target = t }, render(quad) {
-      drawn.push(target.width)
-      if (quad.material.uniforms.uStrength) strength = quad.material.uniforms.uStrength.value
-    }}
-    const post = {scene: {depthTexture: null}, fit(use) { fit = use; use(128, 64) }, smooth(job) { drawn.push(job.out.width, job.out.width, job.out.width); strength = job.make.uniforms.uStrength.value; job.then?.() }} // made, blurred across and down
-    const open = rate => {
-      const shafts = createShafts({THREE, renderer, camera, water, post, quality: {name: phone ? "phone" : "strong", shaftSteps: 4}})
-      const levels = []
-      for (let i = 0; i <= rate / 2; i++) {
-        if (i === 1) fit(64, 32)
-        drawn.length = 0; strength = undefined
-        shafts.draw({t: i / rate, life: .5, music: {release: 1}})
-        assert.ok(Number.isFinite(strength))
-        const w = i ? 32 : 64
-        assert.deepEqual(drawn, phone ? [w, w, w] : [w, w, w, 2 * w])
-        if (i % (rate / 30) === 0) levels.push(strength)
-      }
-      shafts.dispose(); assert.equal(post.layer, null)
-      return levels
-    }
-    const slow = open(30), fast = open(60)
-    assert.ok(slow.at(-1) > slow[0])
-    slow.forEach((v, i) => assert.ok(Math.abs(v - fast[i]) < 1e-12, "different light at " + i + "/30 s"))
+    const camera = new THREE.PerspectiveCamera(50, 2, .05, 220), water = {sun: {x: 0, y: 60, z: -90, r: 1, g: 1, b: 1, level: 1}, medium: {pale: 0}, clear: () => 60, places: () => 0}, drawn = []
+    let fit, target
+    const renderer = {setRenderTarget(t) { target = t }, render() { drawn.push(target.width) }}
+    const post = {scene: {depthTexture: null}, fit(use) { fit = use; use(128, 64) }, smooth(job) { drawn.push(job.out.width); job.then?.() }}
+    const shafts = createShafts({THREE, renderer, camera, water, post, quality: {name: phone ? "phone" : "strong"}}), frame = {t: 1, music: {}, lead: {position: new THREE.Vector3(0, 0, -8)}}
+    const draw = () => { drawn.length = 0; frame.t += 1 / 60; shafts.step(frame); shafts.draw(frame); return [...drawn] }
+    assert.deepEqual(draw(), phone ? [32] : [32, 128]); assert.ok(post.layer); fit(64, 32); assert.deepEqual(draw(), phone ? [16] : [16, 64])
+    water.medium.pale = 1; assert.deepEqual(draw(), []); assert.equal(post.layer, null)
+    water.medium.pale = 0; draw(); shafts.dispose(); assert.equal(post.layer, null)
   }
 })
 test("on the phone, contact and shafts share the last picture's colour and depth, even when a dive has its own lens", async () => {
@@ -136,7 +120,7 @@ test("on the phone, contact and shafts share the last picture's colour and depth
     assert.equal(post.shade.image.width, phone ? 124 : 372)
     assert.equal(finish.match(/texture2D\(depth,/g).length, 1)
     assert.doesNotMatch(finish, /uContactScene|uContactDepth/)
-    assert.equal(finish.includes("soft(shaftAt(v,d))"), phone)
+    assert.equal(finish.includes("air=shaftAt(v,d)"), phone); for (const text of [finish, lens.pass.fragmentShader]) { assert.match(text, /vec3 airOver\(/); assert.doesNotMatch(text, /\[object/) }
     assert.ok(finish.includes("contactAt(v,d,scene)"))
     assert.equal(finish.includes("texelFetch(shade,"), phone)
     assert.equal(lens.pass.fragmentShader.includes("contactAt(s)"), phone)
@@ -644,7 +628,7 @@ test("a flight round the giant or the stair is planned after they have taken the
 const alone = name => import("data:text/javascript," + encodeURIComponent("const THREE = null, openSea = null, SILENCE = null;\n" + files[name].replace(name === "live.js" ? /^import .*$/gm : /^import .*$/m, "")))
 // The real director and the real hand, among a few round worlds, without a picture.
 async function flight({solid = []} = {}) {
-  const THREE = await import("three"), load = name => import("data:text/javascript," + encodeURIComponent(files[name].replace(/^import .*$/m, `import * as THREE from "${import.meta.resolve("three")}"; import {createAlmanac, openingsIn} from "${new URL("../public/sea/almanac.js", import.meta.url)}"`).replace('"./moment.js"', `"${new URL("../public/sea/moment.js", import.meta.url)}"`)))
+  const THREE = await import("three"), load = name => import("data:text/javascript," + encodeURIComponent(files[name].replace(/^import .*$/m, `import * as THREE from "${import.meta.resolve("three")}"; import {createAlmanac, openingsIn} from "${new URL("../public/sea/almanac.js", import.meta.url)}"`).replace(/"\.\/(moment|arc|arc-light)\.js"/g, (_, name) => `"${new URL(`../public/sea/${name}.js`, import.meta.url)}"`)))
   const camera = new THREE.PerspectiveCamera(50, 16 / 9, .05, 220), u = {}; for (const k of ["uWave"]) u[k] = {value: new THREE.Vector4()}; u.uWaveFade = {value: 0}
   const water = {uniforms: u, cues: [], clear: (x, y, z) => solid.reduce((n, w) => Math.min(n, Math.hypot(x - w.x, y - w.y, z - w.z) - w.radius), 60), places: (x, y, z, r, out) => { out.length = 0; out.push(...solid); return out.length }}
   let n = 9; const random = () => (n = (n * 16807) % 2147483647) / 2147483647, frame = {t: 0, dt: 1 / 60, n: 0, life: .5, dial: .5, camera, lead: {position: new THREE.Vector3(), velocity: new THREE.Vector3(), forward: new THREE.Vector3(0, 1, 0), pulse: 0, squeeze: 0}}
@@ -1025,8 +1009,10 @@ test("no part takes a name that the shared shader words already use: its shader 
   // water.glsl is made by the water, and the pulse and the light add to it. A browser compiles the whole; here the names are compared.
   const givers = ["water.js", "pulse.js", "light-keys.js", "light-shadow.js"], shared = new Set(givers.flatMap(name => taken(files[name]))); for (const word of ["uSun", "uBuoy", "uKeyOn", "uShadeA"]) assert.ok(shared.has(word), word)
   // These shaders are drawn without water.glsl, so they say such a name themselves (uEye is only in the light's own screen, never in water.glsl). Before you add one, make sure that it is so.
-  const without = {"answers.js": "uPale", "dive-carve.js": "uEye uMid", "dive-eye.js": "uPale", "geometry-stairs.js": "uEye", "goal-skin.js": "uPale", "life-school.js": "uWave", "light-contact.js": "uEye uHeroPos uHaze uAir", "motes-dust.js": "uPale", "night-eclipse-ground.js": "uSwell", "night-stage-hole.js": "uMid uTime", "portal-pass.js": "uEye", "portal-unicorn.js": "uTime", "post.js": "uAir uLife uPale", "surface.js": "uLow uSun", "temple.js": "uSunColor"}
-  for (const [name, code] of Object.entries(files)) if (name.endsWith(".js") && !givers.includes(name)) assert.deepEqual([...new Set(taken(code))].filter(x => shared.has(x) && !(without[name] ?? "").split(" ").includes(x)), [], name)
+  const without = {"answers.js": "uPale", "dive-carve.js": "uEye uMid", "dive-eye.js": "uPale", "geometry-stairs.js": "uEye", "goal-skin.js": "uPale", "life-school.js": "uWave", "light-contact.js": "uEye uHeroPos uHaze uAir", "motes-dust.js": "uPale", "night-stage-hole.js": "uMid uTime", "portal-pass.js": "uEye", "portal-unicorn.js": "uTime", "post.js": "uAir uLife uPale", "surface.js": "uLow uSun", "temple.js": "uSunColor"}
+  // A whole other world (night-NAME.js) has its own scene and never meets water.glsl, as long as it does not ask for it.
+  const apart = (name, code) => /^night-(?!stage)/.test(name) && !/\.glsl\b|from "\.\/water/.test(code)
+  for (const [name, code] of Object.entries(files)) if (name.endsWith(".js") && !givers.includes(name) && !apart(name, code)) assert.deepEqual([...new Set(taken(code))].filter(x => shared.has(x) && !(without[name] ?? "").split(" ").includes(x)), [], name)
 })
 test("what belongs to an opening stays with it, and a glow keeps its halo", () => {
   assert.match(files["portal-frame.js"], /defines: \{STILL: 1, KIND: kind/); assert.match(files["portal-wings.js"], /defines: \{STILL: 1\}/); assert.match(files["garden-glow.js"], /vertexShader: water\.glsl \+ HALO_V/)

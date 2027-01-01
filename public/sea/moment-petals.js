@@ -38,7 +38,7 @@ void main(){
   const object = new THREE.Mesh(leaf, stuff), e = new THREE.Vector3(); object.name = "moment"; object.frustumCulled = object.userData.shadow = false; object.visible = false; let shown = false
   return {
     object,
-    gather(n, ready) { shown = ready; const [a, b] = COLOURS[((seed >>> 0) + n) % COLOURS.length]; own.uA.value.set(...a); own.uB.value.set(...b); own.uSpin.value = (seed + n) % 2 ? 1 : -1 },
+    gather(n, ready, share = 1) { shown = ready; leaf.instanceCount = Math.round(count * share); const [a, b] = COLOURS[((seed >>> 0) + n) % COLOURS.length]; own.uA.value.set(...a); own.uB.value.set(...b); own.uSpin.value = (seed + n) % 2 ? 1 : -1 },
     free(form, from, normal, side, size) { const N = own.uN.value.copy(normal).normalize(); e.set(0, 1, 0); if (Math.abs(N.y) > .9) e.set(1, 0, 0)
       own.uE1.value.crossVectors(N, e).normalize(); own.uE2.value.crossVectors(N, own.uE1.value); own.uFrom.value.copy(from); own.uGo.value.z = FORMS.indexOf(form); own.uBig.value = size },
     step(at, hold, age, hand) { object.visible = shown && age < LIVES && hand > .01; if (age < 0) own.uAt.value.copy(at); own.uGo.value.set(age < 0 ? hold : 1, age, own.uGo.value.z, hand) },

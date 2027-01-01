@@ -155,7 +155,7 @@ export function create(ctx) {
   // Other parts that change the whole place go one at a time with this one. A dive only needs that none starts to open right before it:
   // it falls just as well from inside the room, and the room lets go when the dive covers the whole picture.
   const falling = () => !!water.dive?.active || (water.dive?.k ?? 0) > 0 // a dive has the picture
-  const busy = t => water.match?.on || water.plane?.active || water.temple?.on || water.temple?.asked || (water.dive?.k ?? 0) > 0 || water.dive?.next > t && water.dive.next - t < 12
+  const busy = t => water.match?.on || water.night?.soon || water.plane?.active || water.temple?.on || water.temple?.asked || (water.dive?.k ?? 0) > 0 || water.dive?.next > t && water.dive.next - t < 12
   const nearest = eye => {
     let best = null, bd = 150; const I = Math.round(eye.x / CELL), J = Math.round(eye.y / RISE), K = Math.round(eye.z / CELL)
     for (let j = J - 2; j <= J + 2; j++) for (let i = I - 2; i <= I + 2; i++) for (let k = K - 2; k <= K + 2; k++) {

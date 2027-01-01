@@ -1,478 +1,107 @@
-// A small night train over still water. One warm light (the windows), one cold
-// (the last blue of dusk). It comes from far out on a single line of rails,
-// passes close in the upper half, and on the release the rails leave the
-// water and it climbs into a sky that turns out to be full of such lines.
-export const about = {name: "train", says: "a night train crosses the water and climbs into a sky full of trains"}
-const sat = x => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0))
-const clamp = (x, a, b) => Math.max(a, Math.min(b, x))
+// A night train comes over a plain under a hand of water. On the release its rails lift off the ground and it climbs in one great slow curve, and what
+// looked like stars were the headlamps of other trains all along: a wheel of lit windows round the height of the sky.
+import {CAR, CAR_NEAR, CAR_SKY, DOME, GLOW_NEAR, GLOW_SKY, LINES, LONG, LOOSE, PLACE, RINGS, STARS, WATER} from "./night-train-shaders.js"
+import {COACH, LAMP, coach, engine, platform, strips, way} from "./night-train-kit.js"
+export const about = {name: "train", says: "a night train climbs off the water into a sky that was full of trains all along"}
+const sat = x => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0)), ease = x => { x = sat(x); return x * x * (3 - 2 * x) }
+const LOOP = -74, HUB = [0, 138, -330], LEAN = .30, CARS = 9 // the loop of rail on the water; the middle of the wheel; coaches of our train
 
-import {SKY_FRAG, WATER_FRAG, COACH_FRAG, RAIL_FRAG, ISLAND_FRAG, POINT_FRAG, VERT, PLAIN_VERT} from "./night-train-shaders.js"
+export function create({THREE, renderer, quality, random, seed, width, height, plan}) {
+  const scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(56, width / Math.max(1, height), .5, 2600), rnd = random ?? (() => .5), kept = [], keep = x => { kept.push(x); return x }
+  const u = Object.fromEntries(Object.entries({uT: 0, uSeed: (seed ?? 17) % 97, uRose: 1, uLow: 0, uRun: 1, uFlip: 1, uPx: 800, uTurn: 0, uWake: 0, uRest: 0, uLift: 0, uReveal: 0, uSolid: 0, uHeadS: 0, uTail: CARS * COACH, uWait: 1, uLampOn: 1}).map(([k, value]) => [k, {value}]))
+  Object.assign(u, {uCam: {value: new THREE.Vector3()}, uHead: {value: new THREE.Vector3()}, uLamp: {value: new THREE.Vector3()}, uRes: {value: new THREE.Vector2(width, height)}, uMirror: {value: null}, uLong: {value: null}})
+  const shade = ([vertexShader, fragmentShader], more) => keep(new THREE.ShaderMaterial({uniforms: u, vertexShader, fragmentShader, toneMapped: false, ...more})), LIGHT = {transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, premultipliedAlpha: true}, INK = {transparent: true, depthWrite: false, premultipliedAlpha: true, side: THREE.DoubleSide}
+  const put = (thing, order = 0) => { thing.frustumCulled = false; thing.renderOrder = order; scene.add(thing); return thing }
 
-export function create({THREE, quality, random, seed, width, height}) {
-  const detail = clamp(quality && quality.detail ? quality.detail : .7, .4, 1)
-  const scene = new THREE.Scene()
-  const eye = new THREE.PerspectiveCamera(56, width / Math.max(1, height), .1, 1400)
-  const rng = random || (() => .5)
-  const u = {
-    uT: {value: 0}, uOpen: {value: 0}, uSeed: {value: (seed || 17) % 97},
-    uWarm: {value: 1}, uLow: {value: 0}, uGlow: {value: 1}, uKick: {value: 0},
-    uTrain: {value: new THREE.Vector3(5, 1, -200)}, uCam: {value: new THREE.Vector3(0, 2.3, 16)},
-    uTrainS: {value: 115}, uStreak: {value: 1},
+  // what is not in the mirror
+  const dome = put(new THREE.Mesh(keep(new THREE.SphereGeometry(1900, 32, 20)), shade(DOME, {side: THREE.BackSide, depthWrite: false})), -3)
+  const water = put(new THREE.Mesh(keep(new THREE.PlaneGeometry(3600, 1900).rotateX(-Math.PI / 2).translate(0, 0, -900)), shade(WATER)), -1)
+  const spots = (rows, count) => { const g = keep(new THREE.BufferGeometry()); for (const [name, [size, list]] of Object.entries(rows)) g.setAttribute(name, new THREE.BufferAttribute(list instanceof Float32Array ? list : new Float32Array(list), size)); if (count) g.setDrawRange(0, count); return g }
+  const sown = {position: [3, []], aStar: [2, []]}
+  for (let i = 0; i < 520; i++) { const az = (rnd() - .5) * 2.6, h = .07 + .85 * rnd(), flat = Math.sqrt(1 - h * h); sown.position[1].push(Math.sin(az) * flat * 1800, h * 1800, -Math.cos(az) * flat * 1800); sown.aStar[1].push(Math.pow(rnd(), 1.9) * ease((h - .05) / .2), rnd()) }
+  const stars = put(new THREE.Points(spots(sown), shade(STARS, LIGHT)), -2), unseen = [dome, water, stars]
+
+  // the way: a long winding line from the horizon, the loop, one turn and a quarter up, and away to the middle of the wheel
+  const points = [[84, .25, -470], [56, .25, -412], [6, .25, -356], [-34, .25, -300], [-32, .25, -240], [4, .25, -198], [22, .25, -162], [8, .25, -131], [-8, .25, -106], [-14.2, .25, -84]], first = points.length, TURN = Math.PI * 2.5
+  for (let i = 0; i <= 44; i++) { const a = -Math.PI / 2 + (TURN + Math.PI / 2) * i / 44, r = 14.6 + 1.4 * sat(a / TURN); points.push([Math.sin(a) * r, .25, LOOP + Math.cos(a) * r]) }
+  // from the top of the turn it curls over, like a fern, into the eye of the wheel
+  const climb = [[13.5, -98, 50], [0, -120, 69], [-13, -152, 88], [-15, -205, 110], [-5, -272, 130], [0, -345, 142], [3, -430, 152], [0, -560, 168]]; for (const [x, z] of climb) points.push([x, .25, z])
+  // how high each metre will stand: found by the place along the points
+  const flat = way(THREE, points), P = new THREE.Vector3(), marks = []; { let s = 0, was = points[0]; for (const p of points) { let best = s, near = 1e9; const reach = Math.hypot(p[0] - was[0], p[2] - was[2]) * 1.35 + 3; was = p; for (let k = s; k < Math.min(flat.length, s + reach); k += .5) { const d = flat.at(k, 0, P).distanceToSquared(Q(p)); if (d < near) { near = d; best = k } } marks.push(s = best) } } function Q(p) { return new THREE.Vector3(...p) }
+  const LIFTS = marks[first + Math.round(44 * .5 / 3)], TOP = marks[first + 44]
+  const tall = (() => { const at = [], h = []; for (let i = 0; i <= 12; i++) { const k = i / 12; at.push(LIFTS + (TOP - LIFTS) * k); h.push(37 * k * k * 1.35 / (k + .35)) } climb.forEach((c, i) => { at.push(marks[first + 45 + i]); h.push(c[2]) });
+    return s => { if (s <= at[0]) return 0; let i = 1; while (i < at.length - 1 && at[i] < s) i++; const a = h[i - 1], b = h[i], w = at[i] - at[i - 1] || 1, f = sat((s - at[i - 1]) / w), m0 = i > 1 ? (b - h[i - 2]) / (at[i] - at[i - 2] || 1) * w : 0, m1 = i < at.length - 1 ? (h[i + 1] - a) / (at[i + 1] - at[i - 1] || 1) * w : 0; return (2 * f ** 3 - 3 * f * f + 1) * a + (f ** 3 - 2 * f * f + f) * m0 + (3 * f * f - 2 * f ** 3) * b + (f ** 3 - f * f) * m1 } })()
+  const line = way(THREE, points, tall)
+  u.uSolid.value = LIFTS + 98
+
+  // every line there is
+  const rows = {aA: [3, []], aB: [3, []], aEnds: [4, []], aWay: [1, []]}, A = new THREE.Vector3(), B = new THREE.Vector3(), T = new THREE.Vector3(), S = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0)
+  const stroke = (a, b, ha, hb, wide, kind, s = 0) => { rows.aA[1].push(a.x, a.y, a.z); rows.aB[1].push(b.x, b.y, b.z); rows.aEnds[1].push(ha, hb, wide, kind); rows.aWay[1].push(s) }, across = (on, s, lift) => S.crossVectors(UP, T.subVectors(on.at(s + .6, lift, B), on.at(s - .6, lift, A))).normalize()
+  for (const side of [-.8, .8]) { const a = new THREE.Vector3(), b = new THREE.Vector3(); let has = false; for (let s = 1, step; s < line.length - 1; s += step) { step = s > TOP + 20 ? 7 : s > marks[first - 3] ? 1.5 : 4; across(line, s, 0); line.at(s, 0, b).addScaledVector(S, side); if (has) stroke(a, b, line.rise(s - step), line.rise(s), .13, 1, s); a.copy(b); has = true } }
+  for (let s = marks[first - 2]; s < TOP + 24; s += 1.5) { across(line, s, 0); const at = line.at(s, 0, P), a = at.clone().addScaledVector(S, -1.35), b = at.clone().addScaledVector(S, 1.35); a.y = b.y = .14; stroke(a, b, line.rise(s), line.rise(s), .22, 2, s) }
+  { let before = null; for (let s = 24; s < marks[first] - 6; s += 21) { across(line, s, 0); const foot = line.at(s, 0, P).clone().addScaledVector(S, 3.4), top = foot.clone(); foot.y = -.2; top.y = 6.6 + rnd() * .5; top.x += (rnd() - .32) * 1.5; top.z += (rnd() - .5) * 1; stroke(foot, top, 0, 0, .17, 0)
+    const l = top.clone().addScaledVector(S, -.8), r = top.clone().addScaledVector(S, .8); l.y = r.y = top.y - .5; stroke(l, r, 0, 0, .13, 0)
+    if (before) for (const [a, b] of [[before[0], l], [before[1], r]]) { const from = new THREE.Vector3().copy(a), to = new THREE.Vector3(); for (let k = 1; k <= 6; k++) { to.lerpVectors(a, b, k / 6); to.y -= Math.sin(k / 6 * Math.PI) * .9; stroke(from, to, 0, 0, .035, 0); from.copy(to) } } before = [l, r] } }
+  put(new THREE.Mesh(keep(strips(THREE, rows)), shade(LINES, INK)), 3)
+
+  // the wheel: rings round one middle, each with its trains; the further off, the sooner it wakes
+  const rings = {aA: [3, []], aB: [3, []], aPhase: [4, []], aWhen: [2, []]}, all = {mid: [], ring: [], ride: []}
+  const sizes = [[46, 2], [58, 3], [72, 3], [89, 4], [108, 4], [131, 5], [158, 6], [190, 7], [228, 8], [275, 9], [335, 10], [410, 12]]
+  const wakes = d => 2.5 * (1 - sat((d - 150) / 520)), place = (r, lean, roll, f, out) => { const x = Math.sin(f) * r, z = Math.cos(f) * r, y = z * Math.sin(lean), zz = z * Math.cos(lean); return out.set(HUB[0] + x * Math.cos(roll) - y * Math.sin(roll), HUB[1] + x * Math.sin(roll) + y * Math.cos(roll), HUB[2] + zz) }
+  sizes.forEach(([r, trains], i) => { const lean = Math.min(LEAN + (rnd() - .5) * .20, Math.asin(Math.min(1, 86 / r))), roll = (rnd() - .5) * .30 * Math.min(1, 110 / r), speed = 6.5 + r * .045, start = rnd() * 6.28, cars = 7, parts = Math.round(56 + r * .32), a = new THREE.Vector3(), b = new THREE.Vector3()
+    for (let k = 0; k < parts; k++) { const f = k / parts * Math.PI * 2, g = (k + 1) / parts * Math.PI * 2; place(r, lean, roll, f, a); place(r, lean, roll, g, b); rings.aA[1].push(a.x, a.y, a.z); rings.aB[1].push(b.x, b.y, b.z); rings.aPhase[1].push((f + g) / 2, trains, start, speed / r); rings.aWhen[1].push(wakes(a.length()), cars * COACH / r) }
+    for (let t = 0; t < trains; t++) { const f = start + t / trains * Math.PI * 2, d = place(r, lean, roll, f, a).length(), strength = Math.pow(rnd(), .8), own = 4 + Math.floor(rnd() * 5); for (let c = 0; c < own; c++) { all.mid.push(...HUB); all.ring.push(r, lean, roll, speed); all.ride.push(f, c * COACH, wakes(d), strength) } } })
+  put(new THREE.Mesh(keep(strips(THREE, rings)), shade(RINGS, INK)), 2)
+  const body = keep(coach(THREE)), front = keep(engine(THREE)), instanced = (from, lists) => { const g = keep(new THREE.InstancedBufferGeometry()); g.instanceCount = lists.mid.length / 3; for (const k in from.attributes) g.setAttribute(k, from.attributes[k]); for (const [name, list, size] of [["aMid", lists.mid, 3], ["aRing", lists.ring, 4], ["aRide", lists.ride, 4]]) g.setAttribute(name, new THREE.InstancedBufferAttribute(new Float32Array(list), size)); return g }
+  const carSky = shade([CAR_SKY, CAR], {side: THREE.DoubleSide}), carNear = shade([CAR_NEAR, CAR], {side: THREE.DoubleSide})
+  put(new THREE.Mesh(instanced(body, all), carSky)); put(new THREE.Points(spots({position: [3, new Array(all.mid.length).fill(0)], aMid: [3, all.mid], aRing: [4, all.ring], aRide: [4, all.ride]}), shade(GLOW_SKY, LIGHT)), 4)
+
+  // our train
+  const M = new THREE.Matrix4(), some = (from, count) => { const g = keep(from.clone()), glow = new THREE.InstancedBufferAttribute(new Float32Array(count).fill(1), 1); g.setAttribute("aGlow", glow); const m = put(new THREE.InstancedMesh(g, carNear, count)); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); keep(m); return m }
+  const coaches = some(body, CARS), engines = some(front, 1), GLOWS = CARS + 4, glowAt = new Float32Array(GLOWS * 3), spot = new Float32Array(GLOWS * 4), hue = new Float32Array(GLOWS * 3), glows = put(new THREE.Points(spots({position: [3, glowAt], aSpot: [4, spot], aHue: [3, hue]}), shade(GLOW_NEAR, LIGHT)), 5)
+  const shine = (i, p, lift, size, least, much, r, g, b) => { glowAt[i * 3] = p.x; glowAt[i * 3 + 1] = p.y + lift; glowAt[i * 3 + 2] = p.z; spot[i * 4] = size; spot[i * 4 + 1] = least; spot[i * 4 + 2] = much; hue[i * 3] = r; hue[i * 3 + 1] = g; hue[i * 3 + 2] = b }
+  const stand = (on, s, lift, sway) => { on.at(s - 3.4, lift, A); on.at(s + 3.4, lift, B); T.subVectors(B, A).normalize(); S.crossVectors(UP, T).normalize(); S.y += sway; S.normalize(); const U = V.crossVectors(T, S); P.addVectors(A, B).multiplyScalar(.5); return M.makeBasis(S, U, T).setPosition(P) }, V = new THREE.Vector3()
+
+  // the platform inside the loop: the train passes before it, and then nobody waits there any more
+  const place0 = put(new THREE.Mesh(keep(platform(THREE)), shade(PLACE, {side: THREE.DoubleSide}))); place0.position.set(-7.5, 0, LOOP + 7.4); place0.rotation.y = -.42; place0.scale.setScalar(1.16); place0.updateMatrixWorld(); u.uLamp.value.set(...LAMP).applyMatrix4(place0.matrixWorld)
+  let here = LIFTS; { let near = 1e9; for (let s = marks[first - 1]; s < LIFTS + 10; s++) { const d = line.at(s, 0, P).distanceTo(place0.position); if (d < near) { near = d; here = s } } }
+
+  // drops and steam: born here, and then their own way in the shader
+  const DROPS = 620, PUFFS = 84, LOOSES = DROPS + PUFFS, born = new Float32Array(LOOSES * 3), move = new Float32Array(LOOSES * 3), go = new Float32Array(LOOSES * 4).fill(-99), loose = put(new THREE.Points(spots({position: [3, born], aMove: [3, move], aGo: [4, go]}), shade(LOOSE, LIGHT)), 6); let drop = 0, puff = 0, owedDrops = 0, owedPuffs = 0
+  for (let i = 0; i < LOOSES; i++) { go[i * 4 + 1] = 1; go[i * 4 + 3] = i < DROPS ? 0 : 1 }
+  let dice = ((seed ?? 17) * 2654435761) >>> 0; const roll = () => { dice = (dice * 1664525 + 1013904223) >>> 0; return dice / 4294967296 }
+  const free = (i, x, y, z, a, b, c, t, life, size) => { born[i * 3] = x; born[i * 3 + 1] = y; born[i * 3 + 2] = z; move[i * 3] = a; move[i * 3 + 1] = b; move[i * 3 + 2] = c; go[i * 4] = t; go[i * 4 + 1] = life; go[i * 4 + 2] = size }
+
+  // the mirror
+  const target = () => keep(new THREE.WebGLRenderTarget(2, 2, {type: THREE.HalfFloatType, depthBuffer: true})), mirror = target(), long = target(); u.uMirror.value = mirror.texture; u.uLong.value = long.texture
+  const pull = {scene: new THREE.Scene(), eye: new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1)}, sheet = new THREE.Mesh(keep(new THREE.PlaneGeometry(2, 2)), shade(LONG, {depthTest: false, depthWrite: false, uniforms: {uMirror: {value: mirror.texture}}})); sheet.frustumCulled = false; pull.scene.add(sheet)
+  let tallPx = height; const fit = (w, h) => { tallPx = h; eye.aspect = w / Math.max(1, h); eye.fov = eye.aspect < 1 ? 56 : 46; eye.updateProjectionMatrix(); u.uRes.value.set(w, h); u.uPx.value = h * .5 * eye.projectionMatrix.elements[5]; for (const t of [mirror, long]) t.setSize(Math.max(2, Math.ceil(w / 2)), Math.max(2, Math.ceil(h / 4))) }; fit(width, height)
+
+  // the journey. The song's plan says when the release will be, so that the train is at the loop then; the music itself lets it go
+  let due = plan ? plan.findIndex(r => r.release > .15) : -1; if (due < 0) due = 24 * 60
+  let n = 0, t = 0, s = Math.max(CARS * COACH * .3, LIFTS - 4 - due / 60 * 11.5), v = 11.5, gone = 0, full = 0, rest = 0, low = 0, lift = 0, tilt = 0
+  const toward = (now, goal, rate, dt) => now + (goal - now) * (1 - Math.exp(-dt * rate))
+  function step({dt, music}) {
+    dt = Math.min(.05, Math.max(0, Number.isFinite(dt) ? dt : 0)); const m = music ?? {}; n++; t += dt; low = toward(low, sat(m.low), 1.2, dt); if (sat(m.release) > .15 && !gone) gone = 1e-4; if (gone) gone += dt
+    full = toward(full, gone ? sat(m.after) : 0, .9, dt); if (gone > 5) rest = Math.min(1, Math.max(rest, rest + dt * .30 * (sat(m.after) < .55 ? 1 : 0)))
+    const left = (due - n) / 60, want = gone ? 19 + 13 * ease((s - TOP) / 90) : left > .5 ? Math.max(3, Math.min(20, (LIFTS - 4 - s) / left)) : 9
+    v = toward(v, want, gone ? .9 : 1.5, dt); s = Math.min(line.length - 12, s + v * dt); lift = ease(gone / 4.2); tilt = toward(tilt, gone ? 1 : 0, .55, dt)
+    u.uT.value = t; u.uLow.value = low; u.uTurn.value += dt * (.12 + .88 * ease(gone / 4)); u.uWake.value = gone; u.uRest.value = rest; u.uLift.value = lift; u.uReveal.value = gone ? LIFTS + 40 + gone * 105 : 0; u.uHeadS.value = s + 4; u.uRose.value = 1 - .38 * tilt; u.uWait.value = s > here + 34 ? 0 : 1; u.uLampOn.value = .85 + .1 * low
+    const bright = .86 + .2 * low, out = 1 - ease(rest * 1.5 - .5)
+    for (let i = 0; i < CARS + 1; i++) { stand(line, s - i * COACH, lift, Math.sin(t * 1.7 + i * 1.3) * .006); i ? coaches.setMatrixAt(i - 1, M) : engines.setMatrixAt(0, M); const a = (i ? coaches : engines).geometry.attributes.aGlow; a.array[i ? i - 1 : 0] = bright * (i ? ease(out * 2 - i * .1) : 1); if (i === CARS) shine(i - 1, P.addScaledVector(T, -5.5 * rest), 2.3, 15 - 9 * rest, 3 + 9 * rest, .08 * bright + .62 * rest, 1 + .9 * rest, .40 + .7 * rest, .10 + .36 * rest); else if (i) shine(i - 1, P, 2.3, 15, 3, .08 * bright * out, 1, .40, .10); else { u.uHead.value.copy(P); shine(CARS, P.addScaledVector(T, 5), 3.3, 6, 13, .7, 1.9, 1.12, .48); shine(CARS + 1, P, 3.3, 34, 44, .055, 1, .48, .16) } }
+    shine(CARS + 2, u.uLamp.value, 0, 7, 9, .62, 1.3, .58, .17); shine(CARS + 3, u.uLamp.value, -1, 17, 20, .09, 1, .42, .11)
+    for (const g of [coaches, engines]) { g.instanceMatrix.needsUpdate = true; g.geometry.attributes.aGlow.needsUpdate = true } for (const k of ["position", "aSpot", "aHue"]) glows.geometry.attributes[k].needsUpdate = true
+    // water from the wheels while it climbs; steam always
+    let fresh = false; const sheds = gone && s - LIFTS > 6 ? Math.exp(-Math.max(0, s - LIFTS - 110) * .012) * (1 - rest) : 0; owedDrops += dt * 260 * sheds
+    for (; owedDrops >= 1; owedDrops--) { const back = s + 3 - roll() * CARS * COACH; if (line.rise(back) * lift < .5) continue; across(line, back, lift); line.at(back, lift, P); const side = (roll() < .5 ? -1 : 1) * (.8 + roll() * .4); free(drop, P.x + S.x * side, P.y, P.z + S.z * side, T.x * 2 + (roll() - .5), -.3 - roll(), T.z * 2 + (roll() - .5), t, 1.5 + roll() * 1.4, .13 + .22 * roll() * roll()); drop = (drop + 1) % DROPS; fresh = true }
+    for (owedPuffs += dt * 13 * (1 - .8 * rest); owedPuffs >= 1; owedPuffs--) { stand(line, s, lift, 0); free(DROPS + puff, P.x + T.x * 3.5, P.y + 4.9, P.z + T.z * 3.5, T.x * v * .25 + (roll() - .5) * .8, 1.1 + roll() * .6, T.z * v * .25 + (roll() - .5) * .8, t, 4.5 + roll() * 1.5, .7 + .6 * roll()); puff = (puff + 1) % PUFFS; fresh = true }
+    if (fresh) for (const k of ["position", "aMove", "aGo"]) loose.geometry.attributes[k].needsUpdate = true
+    // we stand still and look up
+    const up = ease(tilt), x = Math.sin(t * .09) * .9; eye.position.set(x, 4 + .25 * Math.sin(t * .21) + 1.2 * up, 3 - Math.min(3, t * .07) + 4 * up); eye.lookAt(x * .7 + Math.sin(t * .13) * up * 1.2, eye.position.y - 3 + (17.5 + 1.2 * Math.sin(t * .17)) * up, eye.position.z - 100); u.uCam.value.copy(eye.position); dome.position.set(eye.position.x, 0, eye.position.z); stars.position.copy(dome.position)
   }
-  const disposables = []
-  const keep = o => { disposables.push(o); return o }
-
-  // ---- sky dome
-  const sky = new THREE.Mesh(keep(new THREE.SphereGeometry(900, 40, 24)),
-    keep(new THREE.ShaderMaterial({uniforms: u, side: THREE.BackSide, depthWrite: false,
-      vertexShader: `varying vec3 vDir; void main(){ vDir = position;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`,
-      fragmentShader: SKY_FRAG})))
-  sky.frustumCulled = false; sky.renderOrder = -2; scene.add(sky)
-
-  // ---- water
-  const water = new THREE.Mesh(keep(new THREE.PlaneGeometry(1200, 1000, 1, 1)),
-    keep(new THREE.ShaderMaterial({uniforms: u, vertexShader: PLAIN_VERT, fragmentShader: WATER_FRAG})))
-  water.rotation.x = -Math.PI / 2; water.position.set(0, 0, -260); scene.add(water)
-
-  // ---- the line: from far out on the water, past us, up into the sky
-  const pts = [[7, .15, -310], [5.6, .15, -185], [4.4, .15, -105], [3.7, .15, -52],
-    [4.7, .35, -26], [3.6, 1.1, -13], [-1.2, 2.0, -8.6], [-8, 3.4, -9.6],
-    [-17, 6.8, -16], [-27, 13.5, -34], [-30, 24, -66], [-18, 38, -115],
-    [4, 48, -170], [34, 54, -245]].map(p => new THREE.Vector3(p[0], p[1], p[2]))
-  const curve = new THREE.CatmullRomCurve3(pts, false, "catmullrom", .35)
-  const lineLen = curve.getLength()
-  const P = new THREE.Vector3(), T = new THREE.Vector3(), Q = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0)
-
-  // rails: two ribbons following the whole curve, into the sky
-  {
-    const N = 260, pos = [], ss = [], idx = []
-    for (let i = 0; i <= N; i++) {
-      const s = lineLen * i / N
-      curve.getPointAt(i / N, P); curve.getTangentAt(i / N, T)
-      Q.crossVectors(UP, T).normalize()
-      for (let r = 0; r < 2; r++) {
-        const c = r ? .78 : -.78
-        for (let e = 0; e < 2; e++) {
-          const w = c + (e ? .05 : -.05)
-          pos.push(P.x + Q.x * w, P.y + .1, P.z + Q.z * w); ss.push(s)
-        }
-      }
-      if (i < N) for (let r = 0; r < 2; r++) {
-        const a = i * 4 + r * 2
-        idx.push(a, a + 4, a + 1, a + 1, a + 4, a + 5)
-      }
-    }
-    const g = keep(new THREE.BufferGeometry())
-    g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3))
-    g.setAttribute("aS", new THREE.Float32BufferAttribute(ss, 1)); g.setIndex(idx)
-    const rails = new THREE.Mesh(g, keep(new THREE.ShaderMaterial({uniforms: u, transparent: true,
-      depthWrite: false, side: THREE.DoubleSide,
-      vertexShader: `attribute float aS; varying float vS; varying vec3 vW;
-        void main(){ vS = aS; vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz;
-        gl_Position = projectionMatrix * viewMatrix * w; }`,
-      fragmentShader: RAIL_FRAG})))
-    rails.frustumCulled = false; scene.add(rails)
-  }
-
-  const darkMat = keep(new THREE.MeshBasicMaterial({color: new THREE.Color(.008, .013, .026)}))
-  const M4 = new THREE.Matrix4(), V1 = new THREE.Vector3(), V2 = new THREE.Vector3(), QT = new THREE.Quaternion(), SC = new THREE.Vector3(1, 1, 1)
-  const placeOnLine = (s, side, lift) => {
-    curve.getPointAt(clamp(s / lineLen, 0, 1), P); curve.getTangentAt(clamp(s / lineLen, 0, 1), T)
-    Q.crossVectors(UP, T).normalize()
-    V1.set(P.x + Q.x * side, P.y + lift, P.z + Q.z * side)
-    V2.copy(V1).add(T); M4.lookAt(V1, V2, UP); QT.setFromRotationMatrix(M4)
-    return V1
-  }
-  // sleepers, only where the line is on the water
-  {
-    const count = Math.round(175 * detail)
-    const inst = new THREE.InstancedMesh(keep(new THREE.BoxGeometry(2.3, .09, .34)), darkMat, count)
-    for (let i = 0; i < count; i++) {
-      const s = 26 + i * (270 / count)
-      placeOnLine(s, 0, .02); M4.compose(V1, QT, SC); inst.setMatrixAt(i, M4)
-    }
-    inst.instanceMatrix.needsUpdate = true; inst.frustumCulled = false; scene.add(inst)
-  }
-  // leaning poles, one crossarm each, one sagging wire
-  const poleTops = []
-  {
-    const count = 15
-    const poles = new THREE.InstancedMesh(keep(new THREE.CylinderGeometry(.05, .075, 5.4, 6)), darkMat, count)
-    const arms = new THREE.InstancedMesh(keep(new THREE.BoxGeometry(1.15, .07, .07)), darkMat, count)
-    const lean = new THREE.Quaternion(), eul = new THREE.Euler()
-    for (let i = 0; i < count; i++) {
-      const s = 44 + i * 16.5
-      placeOnLine(s, 2.7, 2.55)
-      eul.set((rng() - .5) * .05, Math.atan2(T.x, T.z), .055 + (rng() - .5) * .05); lean.setFromEuler(eul)
-      M4.compose(V1, lean, SC); poles.setMatrixAt(i, M4)
-      V2.set(V1.x, V1.y + 2.45, V1.z); M4.compose(V2, lean, SC); arms.setMatrixAt(i, M4)
-      poleTops.push(new THREE.Vector3(V1.x - .5, V1.y + 2.52, V1.z))
-    }
-    poles.instanceMatrix.needsUpdate = true; arms.instanceMatrix.needsUpdate = true
-    poles.frustumCulled = arms.frustumCulled = false; scene.add(poles, arms)
-    const wirePts = []
-    for (let i = 0; i < poleTops.length - 1; i++) {
-      const a = poleTops[i], b = poleTops[i + 1]
-      for (let k = 0; k < 8; k++) {
-        const f = k / 8
-        wirePts.push(a.x + (b.x - a.x) * f, a.y + (b.y - a.y) * f - Math.sin(f * Math.PI) * .55, a.z + (b.z - a.z) * f)
-      }
-    }
-    const wg = keep(new THREE.BufferGeometry())
-    wg.setAttribute("position", new THREE.Float32BufferAttribute(wirePts, 3))
-    const wire = new THREE.Line(wg, keep(new THREE.LineBasicMaterial({
-      color: new THREE.Color(.03, .045, .075), transparent: true, opacity: .85})))
-    wire.frustumCulled = false; scene.add(wire)
-  }
-  // the tiny signal lamp beside the line where it begins to curve
-  const signalMat = keep(new THREE.MeshBasicMaterial({color: new THREE.Color(1.6, .5, .1)}))
-  {
-    placeOnLine(258, -2.3, 0)
-    const post = new THREE.Mesh(keep(new THREE.CylinderGeometry(.045, .06, 2.6, 6)), darkMat)
-    post.position.set(V1.x, 1.3, V1.z); scene.add(post)
-    const lamp = new THREE.Mesh(keep(new THREE.SphereGeometry(.14, 10, 8)), signalMat)
-    lamp.position.set(V1.x, 2.75, V1.z); scene.add(lamp)
-  }
-
-  // ---- one coach, merged to a single draw; parts told apart by aPart
-  function coachGeometry() {
-    const chunks = []
-    const add = (geo, part, x, y, z, rx, ry, rz) => {
-      const g = geo.index ? geo.toNonIndexed() : geo
-      const m = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx || 0, ry || 0, rz || 0))
-      m.setPosition(x, y, z); g.applyMatrix4(m)
-      const n = g.attributes.position.count, ap = new Float32Array(n).fill(part)
-      g.setAttribute("aPart", new THREE.BufferAttribute(ap, 1)); chunks.push(g)
-    }
-    const body = new THREE.BoxGeometry(2.6, 2.15, 9, 2, 3, 12)
-    { const pa = body.attributes.position
-      for (let i = 0; i < pa.count; i++) {
-        const y = pa.getY(i), z = pa.getZ(i)
-        const taper = 1 - .07 * Math.pow(Math.abs(z) / 4.5, 6)
-        pa.setX(i, pa.getX(i) * taper * (1 + .035 * Math.cos(y / 2.15 * Math.PI)))
-      }
-      body.computeVertexNormals() }
-    add(body, 0, 0, 2.0, 0)
-    add(new THREE.BoxGeometry(2.72, .14, 9.15), 6, 0, .98, 0)              // waist trim
-    add(new THREE.BoxGeometry(2.66, .1, 9.1), 6, 0, 3.02, 0)               // eaves trim
-    // curved roof: a parametric arc, drooping a little at the ends
-    { const segA = 14, segZ = 10, pos = [], nor = [], uv = [], idx = []
-      for (let j = 0; j <= segZ; j++) for (let i = 0; i <= segA; i++) {
-        const a = -1.28 + 2.56 * i / segA, z = -4.68 + 9.36 * j / segZ
-        const droop = .16 * Math.pow(Math.abs(z) / 4.68, 4)
-        pos.push(1.48 * Math.sin(a), 3.06 + .60 * Math.cos(a) - droop, z)
-        nor.push(Math.sin(a), Math.cos(a), 0); uv.push(i / segA, j / segZ)
-      }
-      for (let j = 0; j < segZ; j++) for (let i = 0; i < segA; i++) {
-        const a = j * (segA + 1) + i; idx.push(a, a + segA + 1, a + 1, a + 1, a + segA + 1, a + segA + 2)
-      }
-      const roof = new THREE.BufferGeometry()
-      roof.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3))
-      roof.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3))
-      roof.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); roof.setIndex(idx)
-      add(roof, 1, 0, 0, 0) }
-    for (let k = 0; k < 3; k++) add(new THREE.CylinderGeometry(.13, .17, .22, 8), 2, 0, 3.72, -2.6 + k * 2.6) // vents
-    for (const side of [-1, 1]) {
-      for (let k = 0; k < 6; k++) {                                        // windows + frames
-        const z = -3.15 + k * 1.26
-        add(new THREE.BoxGeometry(.06, 1.22, 1.02), 2, side * 1.315, 2.22, z)
-        add(new THREE.BoxGeometry(.05, 1.06, .88), 3, side * 1.345, 2.22, z)
-      }
-      for (const dz of [-4.02, 4.02]) {                                    // end doors
-        add(new THREE.BoxGeometry(.07, 2.0, .82), 5, side * 1.30, 1.95, dz)
-        add(new THREE.BoxGeometry(.05, .62, .5), 3, side * 1.345, 2.45, dz)
-        add(new THREE.SphereGeometry(.055, 8, 6), 2, side * 1.38, 1.85, dz + .28) // brass handle
-        add(new THREE.BoxGeometry(.5, .07, .8), 4, side * 1.42, .62, dz)  // step
-        add(new THREE.BoxGeometry(.42, .07, .72), 4, side * 1.36, .30, dz)
-      }
-      add(new THREE.CylinderGeometry(.022, .022, 8.6, 5), 2, side * 1.36, 1.28, 0, Math.PI / 2) // handrail
-    }
-    for (const end of [-1, 1]) {
-      add(new THREE.BoxGeometry(1.7, 1.9, .08), 5, 0, 2.0, end * 4.52)     // end door
-      add(new THREE.BoxGeometry(.62, .8, .05), 3, 0, 2.5, end * 4.57)
-      add(new THREE.CylinderGeometry(.16, .16, .1, 10), 2, 0, 3.28, end * 4.6, Math.PI / 2) // lamp housing
-      add(new THREE.CylinderGeometry(.115, .115, .05, 10), 7, 0, 3.28, end * 4.66, Math.PI / 2)
-      for (const bx of [-.85, .85])
-        add(new THREE.CylinderGeometry(.11, .11, .42, 8), 4, bx, 1.05, end * 4.72, Math.PI / 2) // buffers
-    }
-    add(new THREE.BoxGeometry(2.2, .34, 8.4), 4, 0, .72, 0)                // underframe
-    for (const bz of [-3.05, 3.05]) {
-      add(new THREE.BoxGeometry(1.9, .42, 2.3), 4, 0, .48, bz)             // bogie
-      for (const wz of [-.78, .78]) for (const wx of [-.78, .78])
-        add(new THREE.CylinderGeometry(.42, .42, .12, 18), 4, wx, .42, bz + wz, 0, 0, Math.PI / 2)
-      add(new THREE.CylinderGeometry(.07, .07, 1.7, 6), 4, 0, .42, bz, 0, 0, Math.PI / 2)
-    }
-    let total = 0; for (const c of chunks) total += c.attributes.position.count
-    const pos = new Float32Array(total * 3), nor = new Float32Array(total * 3)
-    const uvA = new Float32Array(total * 2), apA = new Float32Array(total)
-    let o = 0
-    for (const c of chunks) {
-      pos.set(c.attributes.position.array, o * 3); nor.set(c.attributes.normal.array, o * 3)
-      uvA.set(c.attributes.uv.array, o * 2); apA.set(c.attributes.aPart.array, o)
-      o += c.attributes.position.count
-    }
-    const g = new THREE.BufferGeometry()
-    g.setAttribute("position", new THREE.BufferAttribute(pos, 3))
-    g.setAttribute("normal", new THREE.BufferAttribute(nor, 3))
-    g.setAttribute("uv", new THREE.BufferAttribute(uvA, 2))
-    g.setAttribute("aPart", new THREE.BufferAttribute(apA, 1))
-    return keep(g)
-  }
-  const coachGeo = coachGeometry()
-  const coaches = [], coachPos = []
-  for (let i = 0; i < 4; i++) {
-    const mat = keep(new THREE.ShaderMaterial({uniforms: Object.assign({}, u, {
-      uGlow: {value: 1}, uSeed: {value: u.uSeed.value + i * 3.1}}),
-      vertexShader: VERT, fragmentShader: COACH_FRAG}))
-    const mesh = new THREE.Mesh(coachGeo, mat)
-    mesh.frustumCulled = false; scene.add(mesh); coaches.push(mesh)
-    coachPos.push(new THREE.Vector3())
-  }
-
-  // ---- cloud islands with stations, and the sky full of lines
-  const islands = [
-    [-58, 26, -190, 34], [-24, 40, -240, 42], [22, 34, -215, 30], [58, 46, -270, 46],
-    [-88, 52, -320, 55], [6, 60, -330, 60], [86, 30, -205, 28], [-40, 66, -380, 66],
-    [48, 74, -400, 72], [-6, 20, -150, 22],
-  ]
-  {
-    const chunks = []
-    for (let i = 0; i < islands.length; i++) {
-      const [x, y, z, w] = islands[i]
-      const g = new THREE.SphereGeometry(1, 26, 16)
-      const pa = g.attributes.position
-      for (let k = 0; k < pa.count; k++) {
-        const vx = pa.getX(k), vy = pa.getY(k), vz = pa.getZ(k)
-        const lump = 1 + .16 * Math.sin(vx * 5.1 + i * 7.) * Math.sin(vz * 4.3 + i * 3.)
-        pa.setXYZ(k, vx * w * .5 * lump, vy * w * .13 * lump - Math.max(0, -vy) * w * .05, vz * w * .24 * lump)
-      }
-      g.computeVertexNormals(); g.translate(x, y, z)
-      const n = pa.count, sd = new Float32Array(n).fill(i + 1)
-      g.setAttribute("aSeed", new THREE.BufferAttribute(sd, 1)); chunks.push(g.toNonIndexed())
-    }
-    let total = 0; for (const c of chunks) total += c.attributes.position.count
-    const pos = new Float32Array(total * 3), nor = new Float32Array(total * 3), sdA = new Float32Array(total)
-    let o = 0
-    for (const c of chunks) {
-      pos.set(c.attributes.position.array, o * 3); nor.set(c.attributes.normal.array, o * 3)
-      sdA.set(c.attributes.aSeed.array, o); o += c.attributes.position.count
-    }
-    const g = keep(new THREE.BufferGeometry())
-    g.setAttribute("position", new THREE.BufferAttribute(pos, 3))
-    g.setAttribute("normal", new THREE.BufferAttribute(nor, 3))
-    g.setAttribute("aSeed", new THREE.BufferAttribute(sdA, 1))
-    const mesh = new THREE.Mesh(g, keep(new THREE.ShaderMaterial({uniforms: u,
-      vertexShader: `attribute float aSeed; varying vec3 vL, vN, vW; varying float vSeed;
-        void main(){ vL = position; vSeed = aSeed;
-        vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz;
-        vN = normalize(mat3(modelMatrix) * normal);
-        gl_Position = projectionMatrix * viewMatrix * w; }`,
-      fragmentShader: ISLAND_FRAG})))
-    mesh.frustumCulled = false; scene.add(mesh)
-  }
-  // arcs between islands; small trains run on them; station lamps stand still
-  const arcs = []
-  {
-    const pairs = [[9, 0], [9, 2], [0, 1], [2, 3], [1, 5], [3, 5], [0, 4], [4, 7],
-      [7, 5], [5, 8], [3, 8], [6, 3], [6, 2], [1, 7], [4, 1], [2, 5]]
-    const linePts = []
-    for (const [a, b] of pairs) {
-      const A = islands[a], B = islands[b]
-      const p0 = new THREE.Vector3(A[0], A[1] + A[3] * .10, A[2])
-      const p2 = new THREE.Vector3(B[0], B[1] + B[3] * .10, B[2])
-      const p1 = p0.clone().add(p2).multiplyScalar(.5)
-      p1.y += 7 + rng() * 9; p1.z -= 12 + rng() * 18
-      const arc = new THREE.QuadraticBezierCurve3(p0, p1, p2)
-      arcs.push(arc)
-      let prev = arc.getPoint(0)
-      for (let k = 1; k <= 36; k++) {
-        const p = arc.getPoint(k / 36)
-        linePts.push(prev.x, prev.y, prev.z, p.x, p.y, p.z); prev = p
-      }
-    }
-    const g = keep(new THREE.BufferGeometry())
-    g.setAttribute("position", new THREE.Float32BufferAttribute(linePts, 3))
-    var arcMat = keep(new THREE.LineBasicMaterial({color: new THREE.Color(.55, .30, .11),
-      transparent: true, opacity: 0}))
-    const lines = new THREE.LineSegments(g, arcMat)
-    lines.frustumCulled = false; scene.add(lines)
-  }
-  const SKY_TRAINS = Math.round(22 * detail), DOTS = 5
-  const skyCount = SKY_TRAINS * DOTS + islands.length
-  const skyPos = new Float32Array(skyCount * 3), skyCol = new Float32Array(skyCount * 3)
-  const skyAlpha = new Float32Array(skyCount), skySize = new Float32Array(skyCount)
-  const skySeeds = []
-  for (let i = 0; i < SKY_TRAINS; i++)
-    skySeeds.push({arc: (rng() * arcs.length) | 0, f: rng(), v: (.006 + rng() * .010) * (rng() < .5 ? 1 : -1)})
-  for (let i = 0; i < islands.length; i++) {  // station lamps, written once
-    const k = SKY_TRAINS * DOTS + i, isl = islands[i]
-    skyPos.set([isl[0] + isl[3] * .18, isl[1] + isl[3] * .13 + .8, isl[2]], k * 3)
-    skyCol.set([2.2, 1.05, .36], k * 3); skyAlpha[k] = .9; skySize[k] = 5.2
-  }
-  const pointMat = keep(new THREE.ShaderMaterial({uniforms: u, transparent: true, depthWrite: false,
-    blending: THREE.AdditiveBlending,
-    vertexShader: `attribute vec3 aCol; attribute float aAlpha; attribute float aSize;
-      varying float vA; varying vec3 vC; uniform float uOpen;
-      void main(){ vC = aCol; vec4 mv = modelViewMatrix * vec4(position, 1.);
-      vA = aAlpha * uOpen;
-      gl_PointSize = clamp(aSize * 130. / max(1., -mv.z), 1., 26.);
-      gl_Position = projectionMatrix * mv; }`,
-    fragmentShader: POINT_FRAG}))
-  const skyGeo = keep(new THREE.BufferGeometry())
-  skyGeo.setAttribute("position", new THREE.BufferAttribute(skyPos, 3))
-  skyGeo.setAttribute("aCol", new THREE.BufferAttribute(skyCol, 3))
-  skyGeo.setAttribute("aAlpha", new THREE.BufferAttribute(skyAlpha, 1))
-  skyGeo.setAttribute("aSize", new THREE.BufferAttribute(skySize, 1))
-  const skyPoints = new THREE.Points(skyGeo, pointMat)
-  skyPoints.frustumCulled = false; scene.add(skyPoints)
-
-  // ---- water falling from the wheels as it climbs: a veil of light
-  const VEIL = Math.round(650 * detail)
-  const veilPos = new Float32Array(VEIL * 3), veilCol = new Float32Array(VEIL * 3)
-  const veilAlpha = new Float32Array(VEIL), veilSize = new Float32Array(VEIL)
-  const veilVel = new Float32Array(VEIL * 3), veilLife = new Float32Array(VEIL)
-  for (let i = 0; i < VEIL; i++) { veilCol.set([1.15, .62, .26], i * 3); veilSize[i] = 1.1; veilPos[i * 3 + 1] = -50 }
-  const veilGeo = keep(new THREE.BufferGeometry())
-  veilGeo.setAttribute("position", new THREE.BufferAttribute(veilPos, 3))
-  veilGeo.setAttribute("aCol", new THREE.BufferAttribute(veilCol, 3))
-  veilGeo.setAttribute("aAlpha", new THREE.BufferAttribute(veilAlpha, 1))
-  veilGeo.setAttribute("aSize", new THREE.BufferAttribute(veilSize, 1))
-  const veilMat = keep(new THREE.ShaderMaterial({uniforms: u, transparent: true, depthWrite: false,
-    blending: THREE.AdditiveBlending,
-    vertexShader: `attribute vec3 aCol; attribute float aAlpha; attribute float aSize;
-      varying float vA; varying vec3 vC;
-      void main(){ vC = aCol; vA = aAlpha; vec4 mv = modelViewMatrix * vec4(position, 1.);
-      gl_PointSize = clamp(aSize * 130. / max(1., -mv.z), 1., 18.);
-      gl_Position = projectionMatrix * mv; }`,
-    fragmentShader: POINT_FRAG}))
-  const veil = new THREE.Points(veilGeo, veilMat)
-  veil.frustumCulled = false; scene.add(veil)
-  let veilHead = 0, veilDebt = 0
-  let rngState = ((seed || 17) * 2654435761) >>> 0
-  const nextRand = () => { rngState = (rngState * 1664525 + 1013904223) >>> 0; return rngState / 4294967296 }
-
-  // ---- the journey, driven only by the music
-  let elapsed = 0, s = 112, vel = 0
-  let buildS = 0, gatherS = 0, afterS = 0, hushS = 1, lowS = 0, kick = 0, open = 0, restS = 0, levelS = 0, seenFull = 0
-  const camPos = new THREE.Vector3(0, 2.3, 16), look = new THREE.Vector3(1.5, 3.4, -60)
-  const wantPos = new THREE.Vector3(), wantLook = new THREE.Vector3(), lead = new THREE.Vector3(5, 2, -180)
-  const smooth = (cur, goal, rate, dt) => cur + (goal - cur) * (1 - Math.exp(-dt * rate))
-
-  function step(frame) {
-    const dt = clamp(frame.dt || 1 / 60, 0, .1), m = frame.music || {}
-    elapsed += dt
-    buildS = smooth(buildS, Math.max(sat(m.build), seenFull ? .95 : 0), .55, dt)
-    gatherS = smooth(gatherS, sat(m.gather), 1.1, dt)
-    afterS = smooth(afterS, sat(m.after), .8, dt)
-    if (afterS > .25) seenFull = 1
-    restS = smooth(restS, seenFull ? sat(m.hush) * (1 - sat(m.after)) : 0, .5, dt)
-    levelS = smooth(levelS, sat(m.level), .8, dt)
-    hushS = smooth(hushS, sat(m.hush), .7, dt)
-    lowS = smooth(lowS, sat(m.low), 1.4, dt)
-    kick = Math.max(sat(m.hitKick), kick * Math.exp(-dt * 5.5))
-    // the clouds part over the release, over seconds, and stay parted
-    open = smooth(open, Math.max(afterS, restS * .92), open < afterS ? .34 : .12, dt)
-    // where the music wants the train along its line
-    const climb = Math.max(afterS, restS * .97)
-    const goal = 104 + 55 * levelS + 118 * buildS + 78 * gatherS + 150 * climb + 105 * restS
-    const maxV = (11 + 9 * gatherS + 17 * climb) * (1 - .55 * restS)
-    const wantV = clamp((goal - s) * .5, -2, maxV)
-    vel = smooth(vel, wantV, 1.15, dt); s += vel * dt
-    if (s < 60) s = 60; if (s > lineLen - 44) s = lineLen - 44
-    // a new song: the far star and the far point are the same warm dot
-    if (hushS > .55 && buildS < .08 && afterS < .05 && s > 330) { s = 112; vel = 0; open = 0; seenFull = 0; restS = 0; buildS = 0; gatherS = 0 }
-
-    for (let i = 0; i < 4; i++) {
-      const cs = s - i * 10.3
-      curve.getPointAt(clamp(cs / lineLen, 0, 1), P)
-      curve.getTangentAt(clamp(cs / lineLen, 0, 1), T)
-      coaches[i].position.copy(P); coachPos[i].copy(P)
-      V1.copy(P).add(T); coaches[i].lookAt(V1)
-      coaches[i].rotateZ(Math.sin(elapsed * 1.7 + i * 1.3) * .004 * (1 + kick * 2)) // a breath of sway
-      const glow = .82 + .38 * (1 - hushS) + (i === 3 ? restS * 1.5 : 0)  // last coach, at rest, a star
-      coaches[i].material.uniforms.uGlow.value = glow
-    }
-    lead.copy(coachPos[0])
-    u.uT.value = elapsed; u.uOpen.value = open; u.uLow.value = lowS; u.uKick.value = kick
-    u.uWarm.value = .72 + .5 * (1 - hushS) + .35 * afterS
-    u.uGlow.value = .55 + .75 * (1 - hushS) + .5 * afterS
-    u.uStreak.value = u.uGlow.value * Math.exp(-Math.max(0, lead.y - 3) * .045)
-    u.uTrain.value.copy(lead); u.uTrainS.value = s
-    arcMat.opacity = .035 + .5 * open
-    const sig = .75 + .9 * gatherS + 1.3 * kick
-    signalMat.color.setRGB(1.5 * sig, .42 * sig, .08 * sig)
-    for (const c of coaches) c.material.uniforms.uKick.value = kick
-
-    // sky trains drift on their arcs, quicker once the sky is open
-    for (let i = 0; i < SKY_TRAINS; i++) {
-      const sd = skySeeds[i]
-      sd.f += sd.v * dt * (.35 + 1.5 * open)
-      if (sd.f > 1.04) sd.f = -.04; if (sd.f < -.04) sd.f = 1.04
-      for (let d = 0; d < DOTS; d++) {
-        const k = i * DOTS + d, f = clamp(sd.f - d * .011 * Math.sign(sd.v), 0, 1)
-        arcs[sd.arc].getPoint(f, P)
-        skyPos[k * 3] = P.x; skyPos[k * 3 + 1] = P.y; skyPos[k * 3 + 2] = P.z
-        const fade = Math.sin(clamp(sd.f, 0, 1) * Math.PI)
-        skyAlpha[k] = .85 * fade; skySize[k] = d === 0 ? 5.0 : 3.8
-        skyCol[k * 3] = 1.9; skyCol[k * 3 + 1] = .92; skyCol[k * 3 + 2] = .36
-      }
-    }
-    skyGeo.attributes.position.needsUpdate = true
-    skyGeo.attributes.aAlpha.needsUpdate = true
-    skyGeo.attributes.aSize.needsUpdate = true
-    skyGeo.attributes.aCol.needsUpdate = true
-
-    // the veil: shed while climbing, falls slowly, dies in the air
-    const climbing = s > 306 && s < 480 && vel > 3 ? 1 : 0
-    veilDebt += climbing * dt * 340 * detail
-    while (veilDebt >= 1) {
-      veilDebt -= 1
-      const i = veilHead; veilHead = (veilHead + 1) % VEIL
-      const c = coachPos[(nextRand() * 4) | 0]
-      veilPos[i * 3] = c.x + (nextRand() - .5) * 1.7
-      veilPos[i * 3 + 1] = c.y + .35 + nextRand() * .5
-      veilPos[i * 3 + 2] = c.z + (nextRand() - .5) * 7
-      veilVel[i * 3] = (nextRand() - .5) * .8
-      veilVel[i * 3 + 1] = -.4 - nextRand() * 1.1
-      veilVel[i * 3 + 2] = (nextRand() - .5) * .8
-      veilLife[i] = 1
-    }
-    for (let i = 0; i < VEIL; i++) {
-      if (veilLife[i] <= 0) { veilAlpha[i] = 0; continue }
-      veilLife[i] -= dt * .34
-      veilVel[i * 3 + 1] -= dt * 2.6
-      veilPos[i * 3] += veilVel[i * 3] * dt
-      veilPos[i * 3 + 1] += veilVel[i * 3 + 1] * dt
-      veilPos[i * 3 + 2] += veilVel[i * 3 + 2] * dt
-      veilAlpha[i] = .5 * clamp(veilLife[i], 0, 1)
-    }
-    veilGeo.attributes.position.needsUpdate = true
-    veilGeo.attributes.aAlpha.needsUpdate = true
-
-    // camera: low and still, leans in on the breath, rises and follows the climb
-    const rise = Math.max(afterS, restS * .9)
-    wantPos.set(-6 * rise + Math.sin(elapsed * .07) * .5, 2.3 + 9 * rise + kick * .05,
-      16 - 4 * rise - 2.2 * gatherS)
-    camPos.x = smooth(camPos.x, wantPos.x, .5, dt)
-    camPos.y = smooth(camPos.y, wantPos.y, .45, dt)
-    camPos.z = smooth(camPos.z, wantPos.z, .6, dt)
-    wantLook.set(1.5, 3.4 + 6 * rise, -60)
-    const follow = .85 * rise
-    wantLook.x += (lead.x - wantLook.x) * follow
-    wantLook.y += (lead.y + 2 - wantLook.y) * follow
-    wantLook.z += (lead.z - wantLook.z) * follow
-    look.x = smooth(look.x, wantLook.x, .8, dt)
-    look.y = smooth(look.y, wantLook.y, .8, dt)
-    look.z = smooth(look.z, wantLook.z, .8, dt)
-    eye.position.copy(camPos); eye.lookAt(look)
-    u.uCam.value.copy(camPos)
-    const fov = (eye.aspect < 1 ? 56 : 44) - kick * .7 - gatherS * 1.6
-    if (Math.abs(fov - eye.fov) > .01) { eye.fov = fov; eye.updateProjectionMatrix() }
-  }
-  return {
-    scene, eye, step,
-    resize(w, h) { eye.aspect = w / Math.max(1, h); eye.updateProjectionMatrix() },
-    dispose() { for (const d of disposables) d.dispose() },
-  }
+  return {scene, eye, step,
+    draw() { const was = renderer.getRenderTarget(); eye.updateMatrixWorld(); for (const o of unseen) o.visible = false; u.uFlip.value = -1; u.uPx.value *= .5
+      try { renderer.autoClear = true; renderer.setClearColor(0, 0); renderer.setRenderTarget(mirror); renderer.render(scene, eye) } finally { for (const o of unseen) o.visible = true; u.uFlip.value = 1; u.uPx.value = tallPx * .5 * eye.projectionMatrix.elements[5] }
+      renderer.setRenderTarget(long); renderer.render(pull.scene, pull.eye); renderer.setRenderTarget(was) },
+    resize: fit, dispose() { for (const x of kept) x.dispose() }}
 }

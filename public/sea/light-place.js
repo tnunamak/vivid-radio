@@ -90,7 +90,7 @@ export function createPlace({THREE, water, camera, seed}) {
       const dial = Math.min(1, Math.max(0, frame.dial ?? .5)); { const loud = water.loud ?? 1, big = .5 + .5 * loud; state.swell = state.swell === undefined ? big : state.swell + Math.max(-.4 * dt, Math.min(1.1 * dt, big - state.swell)) } // small and dim in a hush, and it grows with the song
       sun.grown = smooth(0, 2.5, frame.t - sun.born) * state.swell
       sun.level = sun.grown * state.fade * (.6 + .4 * dial) // without the song
-      sun.power = sun.level * (.16 + .28 * (water.loud ?? 1) + .80 * (water.burst ?? 0)); state.out = out && beyond > sun.radius * 3.2; sun.seen = !out && !(state.hidden > .5)
+      sun.power = sun.level * (.16 + .28 * (water.loud ?? 1) + .80 * (water.burst ?? 0)) * (water.arc?.light ?? 1) * (1 - .7 * (water.arc?.given ?? 0)); state.out = out && beyond > sun.radius * 3.2; sun.seen = !out && !(state.hidden > .5)
       // The light is always there. The burning body grows out of it only when it is called on stage in a loud part
       const called = Math.max(smooth(.15, .6, water.cast?.sun ?? 1) * smooth(.45, .75, water.loud ?? 1), smooth(.1, .5, water.burst ?? 0)); sun.body = (sun.body ?? 0) + Math.max(-dt / 2, Math.min(dt / 1.2, called - (sun.body ?? 0)))
       sun.shown = (sun.shown ?? 0) + ((sun.seen ? Math.min(1, sun.level * 1.4) : 0) - (sun.shown ?? 0)) * Math.min(1, dt / 1.2)

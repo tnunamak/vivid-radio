@@ -25,7 +25,7 @@ test("a longer loan is only given while 240 m are known, and then the longest on
     const words = JSON.stringify(r), rest = gone => 1200 - gone / r.speed - .01; it.match.gone = known - 239; assert.equal(it.match.ask({seconds: rest(known - 239)}), false); assert.equal(JSON.stringify(r), words); assert.equal(it.match.state, "playing"); assert.ok(!it.match.refused)
     it.match.gone = known - 240; assert.equal(it.match.ask({seconds: rest(known - 240)}), true); assert.ok(r.length > 6200); assert.equal(it.match.ask({seconds: 30}), true) /* a shorter one changes nothing */; let n = 0, most = 0
     while (it.match.sure < r.length) { it.match.gone += r.speed / 60; it.step(); n++; most = Math.max(most, it.match.spent); assert.ok(n < 150, "it takes too long") }
-    longest = Math.max(longest, n); nearest = Math.min(nearest, known - it.match.gone); assert.ok(known - it.match.gone > 220, `what is new was only ${(known - it.match.gone).toFixed()} m ahead`); assert.ok(most <= BUDGET + 1 /* the counting of what is known, a few hundredths, is not waited for */, `${most} samples in one step`); it.sea.dispose()
+    longest = Math.max(longest, n); nearest = Math.min(nearest, known - it.match.gone); assert.ok(known - it.match.gone > 220, `what is new was only ${(known - it.match.gone).toFixed()} m ahead`); assert.ok(most <= BUDGET + 4 /* the counting of what is known, a fortieth for each world, is not waited for */, `${most} samples in one step`); it.sea.dispose()
   }
   t.diagnostic(`the longest loan is looked through in ${longest} steps, and what is new in it is still ${nearest.toFixed()} m ahead then`)
 })

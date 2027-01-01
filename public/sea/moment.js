@@ -32,6 +32,7 @@ export function createMoment({THREE, camera, water, quality, seed, reduced, prep
   const shot = [0, 0, 0, 0], from = [0, 0, 0, 0], wait = [0, 0, 0, 0], goal = [0, 0, 0, 0], past = []
   let since = -1, was = 0, missing = 0, mine = 0, room = 1, reach = 1, power = 1, hand = 1, far = 9, fov = 0
 
+  const great = () => !water.arc || Math.abs(water.arc.moment.in) < 4 // the song's one great moment (arc.js). The others get a small answer: fewer petals, and the lens goes less far
   const rest = () => { since = -1; missing = 0; mine = pub.hold = 0; pub.age = -1; pub.form = null; shot.fill(0); left.set(0, 0, 0); gone.set(0, 0, 0); room = reach = 1; petals.hide() }
   // How far it can go that way in open water.
   const open = (p, way, most) => { for (let s = 3; s <= most + 3; s += 1.5) if (water.clear(p.x + way.x * s, p.y + way.y * s, p.z + way.z * s) < 2.4) return Math.max(0, s - 4.5); return most }
@@ -58,10 +59,10 @@ export function createMoment({THREE, camera, water, quality, seed, reduced, prep
       if (pub.age >= 0 && (pub.age += dt) > LAST) { if (since === -1) rest(); else { pub.age = -1; pub.form = null; gone.set(0, 0, 0); goes.set(0, 0, 0) } }
       if (since === -1 && gather > .02 && release <= .05 && free && (pub.age < 0 || pub.age > 4.7)) { // it draws its breath
         since = 0; missing = 0; power = 0; wait[1] = (hash(seed, pub.count, 9) - .5) * .3; wait[2] = 0; wait[3] = -5
-        petals.gather(pub.count, ready?.() !== false) }
+        petals.gather(pub.count, ready?.() !== false, great() ? 1 : .3) }
       if (since >= 0) { since += dt; missing = gather > .001 ? 0 : missing + dt; power = Math.max(power, gather); far = camera.position.distanceTo(lead.position); wait[0] = Math.log(clamp(NEAR / far, .36, .74))
         if (now && (!free || pub.hold < .5)) { since = -2; return false } // whoever had the picture until now has this one too
-        if (now) { pub.form = choose(lead); pub.count++; pub.age = 0; since = -1; from.splice(0, 4, ...shot); left.copy(gone); const s = SHOTS[pub.form], side = hash(seed, pub.count, 7) < .5 ? -1 : 1, size = .8 + .2 * smooth(.3, .9, power)
+        if (now) { pub.form = choose(lead); pub.count++; pub.age = 0; since = -1; from.splice(0, 4, ...shot); left.copy(gone); const s = SHOTS[pub.form], side = hash(seed, pub.count, 7) < .5 ? -1 : 1, size = (.8 + .2 * smooth(.3, .9, power)) * (great() ? 1 : .8)
           goal[0] = Math.log(clamp(s.far * size / far, .62, 2.6)); goal[1] = s.round * side; goal[2] = s.over; goal[3] = s.wide * size
           mine = pub.hold; back.subVectors(camera.position, lead.position).normalize(); petals.free(pub.form, lead.position, goes.lengthSq() ? tmp.copy(goes).normalize() : pub.form === "ring" ? tmp.copy(back).addScaledVector(UP, .45).normalize() : tmp.copy(UP).addScaledVector(back, .35).normalize(), side, size); return true }
         if (since > SOON + 1.4 || missing >= .15 && since > .3) since = -2 } // it only seemed so
