@@ -22,6 +22,7 @@
   "kite": {"stops":10,"longest":28,"sum":160,"print":"63557f97"},
   "leviathan": {"stops":10,"longest":120,"sum":366,"print":"21949ec5"},
   "loom": {"stops":10,"longest":54,"sum":184,"print":"ce9d130e"},
+  "marionette": {"stops":8,"longest":45,"sum":182,"print":"ca2f8bf0"},
   "masks": {"stops":5,"longest":45,"sum":67,"print":"7caace1c"},
   "mirage": {"stops":8,"longest":40,"sum":134,"print":"1ce37791"},
   "mobile": {"stops":8,"longest":31,"sum":152,"print":"e697b547"},
