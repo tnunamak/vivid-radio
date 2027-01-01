@@ -37,3 +37,12 @@ test("how far the song can carry a form in one direction is never said too small
         for (const p of [...box, ...inner]) { const real = carried(p).dot(way); assert.ok(real <= say + 1e-6, `step ${k}, ${far.toFixed()} m from the lead: carried ${real.toFixed(2)} m, said ${say.toFixed(2)}`) } } } }
   assert.ok(asked > 0 && told < asked * .6, `${told.toFixed()} of ${asked.toFixed()} m`); it.sea.dispose?.()
 })
+
+test("the pattern of light on the ground is drawn every second step, and again at once when it was interrupted or the card came back", async () => {
+  const {createCaustics} = await import("../public/sea/water.js"), canvas = new EventTarget(); let drawn = 0, fail = false
+  const renderer = {domElement: canvas, extensions: {has: () => true}, getRenderTarget: () => null, setRenderTarget() {}, clear() {}, render() { if (fail) throw Error("interrupted"); drawn++ }}
+  const light = createCaustics(renderer, {uniforms: {uTime: {value: 0}, uCaustic: {value: null}}}, 16), times = (n, busy) => { const was = drawn; light.draw(n, busy); return drawn - was }
+  assert.deepEqual([1, 2, 3, 4, 5].map(n => times(n)), [1, 0, 1, 0, 1]); assert.deepEqual([times(7, true), times(8, true)], [0, 1], "it waits one step for the light's own picture, not longer")
+  fail = true; assert.throws(() => light.draw(10)); fail = false; assert.equal(times(10), 1); assert.equal(times(10), 0)
+  canvas.dispatchEvent(new Event("webglcontextrestored")); assert.equal(times(10), 1, "though the music stands still"); light.dispose()
+})
