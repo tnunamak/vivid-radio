@@ -57,6 +57,7 @@ export function* create({THREE, random, width, height}) {
       if (!ready) return; const shut = 1 - mine.lit, far = ease(70, 26, e.position.distanceTo(p.set(...site.gate)))
       u.uEye.value.copy(e.position).divideScalar(M); u.uPixel.value = 2 / e.projectionMatrix.elements[5] / Math.max(1, height); u.uAspect.value = e.aspect; u.uOwn.value = own; u.uSky.value = open
       u.uGap.value = mix(mix(.37, .56, far), mine.gap, own); u.uArch.value = arch(u.uGap.value); u.uMoon.value = mix(mix(1.5, 1.0, far) * shut + .55 * mine.lit, mine.moon, own); u.uSeam.value = mix(1.5 * shut, mine.seam, own); u.uNight.value = mix(1.1, mine.night, own)
+      blades.renderOrder = own < 1 && mine.lit < .5 ? .5 : 2 // shut and seen from outside the blades hide nearly all: drawn first, what they hide costs nothing
       air.visible = open > 0; halo.visible = open > 0 && mine.halo > .01; dust.visible = open > 0 && mine.dust > .01; u.uHalo.value = mine.halo * open; u.uDust.value = mine.dust * open
       const far1 = mix(1.5 + .7 * mine.lit, 1, own); u.uHeart.value = mine.heart * far1; u.uGold.value = mine.gold * far1; u.uStar.value = mine.star * far1 // the water between takes some of it
       const c = u.uHerAt.value, l = u.uHerLight.value, k = own * mine.lit; if (she) c.set(mix(she.x, her.at.x, own), mix(she.y, her.at.y, own), mix(she.z, her.at.z, own), mix(1.15, her.radius, own)); else c.set(her.at.x, her.at.y, her.at.z, her.radius * her.here)

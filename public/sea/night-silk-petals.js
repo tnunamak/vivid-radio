@@ -101,7 +101,8 @@ export function petals(THREE, list, from, to, along, across = 8) {
   const round = x => Math.atan2(Math.sin(x), Math.cos(x)), where = [], bend = [], root = [], lie = []
   /** The nearest on either side among those from a up to b of the list */
   const beside = (p, a, b) => { let left = -9, right = 9; for (let j = Math.max(0, a); j < Math.min(list.length, b); j++) { const d = round(list[j].a - p.a); if (d < 0 && d > left) left = d; if (d >= 0 && d < right) right = d } return [left, right] }
-  list.forEach((p, i) => { if (i < from || i >= to) return
+  const order = list.map((p, i) => i).slice(from, to); if (list[from].kind) order.sort((i, j) => Math.abs(round(list[i].a)) - Math.abs(round(list[j].a))) // the blades that stand before us first: they hide the others
+  order.forEach(i => { const p = list[i]
     where.push(round(p.a), p.L, p.W, p.kind); bend.push(p.from, p.to, p.turn, p.own); root.push(p.r, p.y, ...beside(p, i - 14, i)); lie.push(p.R, ...beside(p, i + 1, i + 15)) })
   for (const [name, a, n] of [["where", where, 4], ["bend", bend, 4], ["root", root, 4], ["lie", lie, 3]]) g.setAttribute(name, new THREE.InstancedBufferAttribute(new Float32Array(a), n))
   g.instanceCount = to - from; return g
