@@ -99,12 +99,34 @@ export function createSchool(ctx, {count, dims, clear, size, spec, skin, gait, s
   let run = phase, here = null, past = null, tight = 0, burst = 0, waveS = 1, calm = 0, inside = false, form = stage.always ? forms[0] : 0, turn = 0, on = false, top = 0, since = 0, haven = null, hold = 0, found = 0, mode = 0, met = 0, pause = 5 + 8 * phase, aim = 0
   const course = u.uCourse.value, way = V3(), off = V3(), beasts = [] // mode: 0 in company, 1 going ahead of the lead, 2 standing in the world while it comes
   weight[form] = 1
+  // The lens of this step: its place, its turn and back, half its width and height at one metre. Where a point stands before it: right, up, and minus the depth.
+  const eye = V3(), lens = new THREE.Quaternion(), back = new THREE.Quaternion(), before = (q, to) => to.copy(q).sub(eye).applyQuaternion(back); let ty = .47, tx = .22
+  const stood = V3(), race = V3(), flow = V3(), goal = V3(); let called = false, lost = 0, carry = 0 // where the lead stood, how the lens travels, how their place in the picture travels, and where it was
+  const bear = by => { now.add(by); for (const q of trail) q.add(by) }
+  // is any of them in the picture, or within three metres of its edge? The nose goes some metres before the trail
+  const seen = far => { for (let i = 0; i < 14; i += 2) { before(trail[i], mid2); if (!i) mid2.addScaledVector(off.copy(F).applyQuaternion(back), 4); if (mid2.z < -1 && mid2.z > -far && Math.abs(mid2.x) < 3 - mid2.z * tx && Math.abs(mid2.y) < 3 - mid2.z * ty) return true } return false }
+  // Called, they are in the picture. Out of sight they are set down just past its edge, on the side the lead goes to, and pour in; then their place
+  // is held to the middle of the picture, 11 to 17 m off, and they keep up with it however the lens turns and travels.
+  const keepIn = ({lead}, want, dt) => {
+    lost = seen(38) ? 0 : lost + dt
+    if (lost && (!called || lost > .7)) {
+      const side = off.copy(lead.velocity).applyQuaternion(back).x < 0 ? -1 : 1, z = 14; lost = 0; here = 1; mode = 0; met = 0
+      now.set(side * (z * tx + 8), (phase - .5) * z * ty * .8, -z).applyQuaternion(lens).add(eye); F.set(-side, 0, 0).applyQuaternion(lens); Fv.set(0, 0, 0); vel.copy(F).multiplyScalar(9).addScaledVector(race, 1 - carry); flow.copy(race)
+      trail.forEach((q, i) => q.copy(now).addScaledVector(F, -i * EVERY / 10)) }
+    if (!called) goal.copy(want); called = true; if (mode === 2) return
+    before(want, p); p.z = Math.max(-17, Math.min(-11, p.z)); const w = -p.z * tx * .45, h = -p.z * ty * .5; p.x = Math.max(-w, Math.min(w, p.x)); p.y = Math.max(-h, Math.min(h, p.y)); want.copy(p).applyQuaternion(lens).add(eye)
+    off.copy(want).sub(goal).divideScalar(dt); goal.copy(want); if (off.length() < 60) flow.lerp(off, dt * 5) }
   return {
     object, at: now, hurry: false, set on(v) { on = v }, get on() { return on }, get here() { return here }, get form() { return form }, get mode() { return mode },
     step(frame, view) {
       const {dt, t, lead, music: m, life, n: tick} = frame, L = lead.position
       inside = on || !!stage.always
-      here = here === null ? (inside ? 1 : 0) : Math.min(1, Math.max(0, here + (inside ? dt / 12 : -dt / (this.hurry ? 5 : 11))))
+      if (trail.length && old.copy(L).sub(stood).lengthSq() > 400) { bear(old); haven = null; hold = 0 } stood.copy(L) // the lead fell to another place: they fall along
+      // where the lens races, as after a fall, a called school is borne along with it whole; else it would be flown past in half a second
+      off.copy(frame.camera.position).sub(eye).divideScalar(dt); eye.copy(frame.camera.position); if (off.lengthSq() < 160000) race.lerp(off, tick < 3 ? 0 : dt * 9)
+      carry += ((on ? Math.min(1, Math.max(0, race.length() / 5 - 1)) : 0) - carry) * dt * 9; if (carry > .001) bear(off.copy(race).multiplyScalar(carry * dt))
+      lens.copy(frame.camera.quaternion); back.copy(lens).invert(); ty = Math.tan(frame.camera.fov * Math.PI / 360); tx = ty * frame.camera.aspect
+      here = here === null ? (inside ? 1 : 0) : Math.min(1, Math.max(0, here + (inside ? dt / 3 : -dt / (this.hurry ? 5 : 11))))
       // the music gives the cue: it gathers into a figure before a phrase and is let go on the downbeat
       // once in a while one school, and only one, draws together into a single great shape for a breath, then is a school again
       since += dt
@@ -133,10 +155,11 @@ export function createSchool(ctx, {count, dims, clear, size, spec, skin, gait, s
       else if (mode === 1) { want.copy(L).addScaledVector(way, 13 + sp * 2.2).addScaledVector(view.U, .5); if (ahead > 9 + sp * 1.6 && off.length() < 4.5) { mode = 2; met = 0 } else if (met > 14) leave() }
       else { want.copy(now).addScaledVector(off, -.55).addScaledVector(way, .35); if (ahead < -7 || met > 17 || dist > 30) leave() }
       if (!trail.length) { now.copy(want); mid.copy(want); for (let i = 0; i < TRAIL; i++) trail.push(want.clone().addScaledVector(lead.velocity, -i * EVERY / 60)) }
-      if (trail.length && here < .02 && now.distanceTo(want) > 12) { now.copy(want); vel.copy(lead.velocity); trail.forEach((q, i) => q.copy(want).addScaledVector(lead.velocity, -i * EVERY / 60)) } // unseen, it keeps up with a lead that dived elsewhere
+      if (here < .02 && now.distanceTo(want) > 12 && !seen(62)) { now.copy(want); vel.copy(lead.velocity); trail.forEach((q, i) => q.copy(want).addScaledVector(lead.velocity, -i * EVERY / 60)) } // unseen, it keeps up with a lead that dived elsewhere
+      if (on) keepIn(frame, want, dt); else called = false
       old.copy(now); if (tick < 3) vel.copy(lead.velocity)
       // the unseen leader is a swimmer too: it has a top speed and cannot turn on the spot
-      top = mode === 2 ? 1.6 : sp + pace * (inside ? 2.4 : 3.2) + (mode === 1 ? 3.5 : 1); mid.copy(want).sub(now).multiplyScalar(.9); if (mode !== 2) mid.add(lead.velocity); mid.clampLength(0, top); vel.lerp(mid, dt * (mode === 1 ? .9 : 1.4)); now.addScaledVector(vel, dt)
+      top = mode === 2 ? 1.6 : sp + pace * (inside ? 2.4 : 3.2) + (mode === 1 ? 3.5 : on ? 6 : 1); mid.copy(want).sub(now).multiplyScalar(on ? 1.5 : .9); if (mode !== 2) { if (on) mid.add(flow).addScaledVector(race, -carry); else mid.add(lead.velocity) } mid.clampLength(0, top); vel.lerp(mid, dt * (on ? 2.6 : mode === 1 ? .9 : 1.4)); now.addScaledVector(vel, dt)
       if (tick % EVERY === 0) { const last = trail.pop(); trail.unshift(last.copy(now)) }
       want.copy(now).sub(old); const speed = want.length(); if (speed > 1e-4) { want.divideScalar(speed); want.y = Math.max(-.8, Math.min(.8, want.y)); want.normalize(); old.copy(F); if (tick < 3) F.copy(want); else F.lerp(want, dt * .9 * Math.min(1, speed / dt)).normalize(); Fv.copy(F).sub(old).divideScalar(dt); if (tick < 4) Fv.set(0, 0, 0) }
       tight += (Math.max(m.gather, m.hush * .5) - tight) * dt * 1.3; burst += (m.release - burst) * dt * (m.release > burst ? 2.6 : .5)
