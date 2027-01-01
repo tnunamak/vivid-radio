@@ -17,13 +17,13 @@ const FREE = `varying vec2 v; uniform sampler2D tV,tP; uniform vec2 uCell,uSize;
 void main(){ vec2 h=uCell*uSize,x=vec2(uCell.x,0.),y=vec2(0.,uCell.y); vec2 a=texture2D(tV,v+x).xy,b=texture2D(tV,v-x).xy,c=texture2D(tV,v+y).xy,d=texture2D(tV,v-y).xy;
  vec2 q=texture2D(tV,v).xy-vec2(texture2D(tP,v+x).x-texture2D(tP,v-x).x,texture2D(tP,v+y).x-texture2D(tP,v-y).x)*.5/h; gl_FragColor=vec4(q,(a.y-b.y)*.5/h.x-(c.x-d.x)*.5/h.y,1.); }`
 // r: black ink, g: the pale water that has been ink, b: vermilion
-const CARRY = `varying vec2 v; uniform sampler2D tI,tV,tDrawn,tGrain; uniform vec2 uSize,uLow; uniform vec4 uDrop[4],uSun; uniform float uDt,uHold,uDry,uClean,uSet;
+const CARRY = `varying vec2 v; uniform sampler2D tI,tV,tDrawn,tGrain; uniform vec2 uSize,uLow; uniform vec4 uDrop[4],uSun; uniform float uDt,uHold,uDry,uClean,uSet,uMid;
 void main(){ vec2 q=texture2D(tV,v).xy; vec4 i=texture2D(tI,v-uDt*q/uSize), d=texture2D(tDrawn,v), n=texture2D(tGrain,v*uSize*.9); vec2 p=uLow+v*uSize;
- i.r+=uDt*uSet*i.r*(1.-i.r)*(i.r-.40); i.b+=uDt*7.*i.b*(1.-i.b)*(i.b-.45);
+ i.r+=uDt*uSet*i.r*(1.-i.r)*(i.r-uMid); i.b+=uDt*7.*i.b*(1.-i.b)*(i.b-.45);
  i.r+=max(0.,d.r-i.r)*(1.-exp(-uDt*uHold)); i.r*=exp(-uDt*(uDry+uClean*(1.-d.r)));
  for(int k=0;k<4;k++){ float r=uDrop[k].z*(.75+.6*n.g); vec2 e=p-uDrop[k].xy; i.r=max(i.r,uDrop[k].w*(1.-smoothstep(r*.6,r*1.3,length(e)))); }
  i.g=max(i.g*exp(-uDt*.55),i.r*.92);
- float a=atan(p.y-uSun.y,p.x-uSun.x+1e-5), want=1.-smoothstep(-.03,.03,length(p-uSun.xy)-uSun.z*(1.+.05*(n.g-.5)+.10*(texture2D(tGrain,vec2(a*.48,uSun.w)).g-.5)));
+ float a=atan(p.y-uSun.y,p.x-uSun.x+1e-5), want=1.-smoothstep(-.03,.03,length(p-uSun.xy)-uSun.z*(1.+.020*(n.g-.5)+.035*(texture2D(tGrain,vec2(a*.159155*2.,uSun.w)).g-.5)));
  i.b+=(want-i.b)*(1.-exp(-uDt*(want>i.b?6.:3.)));
  vec2 e=min(v,1.-v); i*=smoothstep(0.,.03,min(e.x,e.y)); gl_FragColor=clamp(i,0.,1.2); }`
 
@@ -31,7 +31,7 @@ export function flow(THREE, renderer, shared) {
   const ok = renderer.extensions.has("EXT_color_buffer_float") || renderer.extensions.has("EXT_color_buffer_half_float"), quad = new THREE.BufferGeometry(), cam = new THREE.Camera(), scene = new THREE.Scene(), none = new THREE.Texture()
   quad.setAttribute("position", new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3))
   const target = () => new THREE.WebGLRenderTarget(4, 4, {type: THREE.HalfFloatType, depthBuffer: false, generateMipmaps: false}), pair = () => [target(), target()]
-  const u = {tV: {value: none}, tP: {value: none}, tGap: {value: none}, tI: {value: none}, uCell: {value: new THREE.Vector2(1, 1)}, uDt: {value: .033}, uCurl: {value: 1.2}, uWander: {value: .2}, uClock: {value: 0}, uHold: {value: 0}, uDry: {value: .3}, uClean: {value: 0}, uSet: {value: 8},
+  const u = {tV: {value: none}, tP: {value: none}, tGap: {value: none}, tI: {value: none}, uCell: {value: new THREE.Vector2(1, 1)}, uDt: {value: .033}, uCurl: {value: 1.2}, uWander: {value: .2}, uClock: {value: 0}, uHold: {value: 0}, uDry: {value: .3}, uClean: {value: 0}, uSet: {value: 8}, uMid: {value: .5},
     uPush: {value: Array.from({length: 6}, () => new THREE.Vector4())}, uReach: {value: [1, 1, 1, 1, 1, 1]}, uPull: {value: new THREE.Vector4()}, uDrop: {value: Array.from({length: 4}, () => new THREE.Vector4(0, 0, .01, 0))}, uSun: {value: new THREE.Vector4(0, 1, .01, 0)}, ...shared}
   const make = fragmentShader => { const m = new THREE.Mesh(quad, new THREE.ShaderMaterial({vertexShader: SQUARE, fragmentShader, uniforms: u, depthTest: false, depthWrite: false})); m.frustumCulled = false; m.visible = false; return m }
   const pass = {move: make(MOVE), gap: make(GAP), press: make(PRESS), free: make(FREE), carry: make(CARRY)}, V = pair(), P = pair(), I = pair(), G = target(), all = [...V, ...P, ...I, G]

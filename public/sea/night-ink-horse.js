@@ -1,11 +1,12 @@
 // A horse in some fifty strokes, made anew for every picture, so that it can run. Its own measure: the trunk is about one long, it looks to the right, (0, 0) is its middle.
 const TAU = Math.PI * 2, mix = (a, b, k) => a + (b - a) * k
 // The run, four moments of it, as angles from straight down, forward is positive: [upper, lower, hand] of a fore leg, [thigh, shank, foot] of a hind leg
-const FORE = [[1.45, .25, -.9], [1.15, .95, .75], [.1, .1, .25], [-.45, -1.15, -1.9]], HIND = [[-.55, -1.15, -1.05], [.0, -1.1, -1.5], [1.0, -.15, .15], [.55, -.35, .0]]
+const FORE = [[1.45, .25, -.9], [1.15, .95, .75], [.1, .1, .25], [-.45, -1.15, -1.9]], HIND = [[-.72, -1.25, -1.15], [.0, -1.1, -1.5], [1.0, -.15, .15], [.55, -.35, .0]]
 const turn = (key, phase, j) => { const f = ((phase % 1) + 1) % 1 * 4, i = Math.floor(f), k = f - i, a = key[(i + 3) % 4][j], b = key[i][j], c = key[(i + 1) % 4][j], d = key[(i + 2) % 4][j]; return b + .5 * k * (c - a + k * (2 * a - 5 * b + 4 * c - d + k * (3 * (b - c) + d - a))) }
 
 /** pen: night-ink-brush.js. x, y, size, lean: where it is. run: how far its run is, in turns. wind: a clock for mane and tail. lift: 0..1 how high the head. */
-export function horse(pen, x, y, size, lean, run, wind, lift) {
+export function horse(pen, x, y, size, lean, turns, wind, lift) {
+  const run = turns - .10 * Math.sin(turns * TAU) // it lingers in the leap
   const co = Math.cos(lean) * size, si = Math.sin(lean) * size, X = (a, b) => x + a * co - b * si, Y = (a, b) => y + a * si + b * co; let seed = .1
   const bow = (ax, ay, bx, by, cx, cy, dx, dy, w0, w1, kind, t0, t1, dry) => pen.put(X(ax, ay), Y(ax, ay), X(bx, by), Y(bx, by), X(cx, cy), Y(cx, cy), X(dx, dy), Y(dx, dy), w0 * size, w1 * size, kind, seed += .137, t0, t1, dry)
   const limb = (ax, ay, dx, dy, w0, w1, t0, t1, dry = 0) => bow(ax, ay, mix(ax, dx, .33), mix(ay, dy, .33), mix(ax, dx, .67), mix(ay, dy, .67), dx, dy, w0, w1, 0, t0, t1, dry)
@@ -23,8 +24,8 @@ export function horse(pen, x, y, size, lean, run, wind, lift) {
   for (let i = 0; i < 2; i++) bow(px - .03 + i * .045, py + .05, px - .05 + i * .045, py + .10, px - .03 + i * .05, py + .14, px + i * .05, py + .18, .026, .02, 1, 1.3, 1.5, 0)
   hind(run, 0, .7); fore(run, 0, .8)
   // mane and tail: long loose hairs of ink
-  for (let i = 0; i < 15; i++) { const k = i / 14, cx = mix(px - .02, sx - .02, k), cy = mix(py + .06, sy + .20, k) + .05 * Math.sin(k * 3.1), L = (.34 + .22 * Math.sin(i * 2.4) ** 2), w = Math.sin(wind * 1.5 - i * .5), z = Math.sin(wind * 2.1 - i * .7 - 1.3)
+  for (let i = 0; i < 15; i++) { const k = i / 14, cx = mix(px - .02, sx - .02, k), cy = mix(py + .06, sy + .20, k) + .05 * Math.sin(k * 3.1), L = (.30 + .30 * Math.sin(i * 2.4) ** 2), w = Math.sin(wind * 1.5 - i * .5), z = Math.sin(wind * 2.1 - i * .7 - 1.3)
     bow(cx, cy, cx - L * .3, cy + .10 + .03 * w, cx - L * .7, cy + .08 + .08 * w, cx - L, cy + .02 + .15 * z, .050, .028, 1, 1.2 + k * .5, 1.9 + k * .6, .5) }
-  for (let i = 0; i < 12; i++) { const k = i / 11 - .5, L = .72 + .25 * Math.sin(i * 1.9), w = Math.sin(wind * 1.25 - i * .28), z = Math.sin(wind * 1.7 - i * .35 - 1.6)
-    bow(hx - .16, hy + .12 + k * .05, hx - .16 - L * .28, hy + .26 + k * .15 + .03 * w, hx - .16 - L * .68, hy + .10 + k * .34 + .10 * w, hx - .16 - L, hy - .08 + k * .55 + .16 * z, .055, .034, 1, 1.0 + .05 * i, 2.0 + .06 * i, .5) }
+  for (let i = 0; i < 12; i++) { const k = i / 11 - .5, L = .56 + .24 * Math.sin(i * 1.9) ** 2, w = Math.sin(wind * 1.25 - i * .28), z = Math.sin(wind * 1.7 - i * .35 - 1.6)
+    bow(hx - .16, hy + .12 + k * .05, hx - .16 - L * .30, hy + .34 + k * .16 + .03 * w, hx - .16 - L * .72, hy + .26 + k * .36 + .12 * w, hx - .16 - L, hy - .02 + k * .62 + .20 * z, .062, .040, 1, 1.0 + .05 * i, 2.0 + .06 * i, .5) }
 }

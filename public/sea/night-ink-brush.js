@@ -11,7 +11,7 @@ void main(){ float s=vAt.x,x=vAt.y,seed=vHow.y,dry=vHow.z; vec4 n=texture2D(tGra
  float r=length(vec2(vAt.z,x))+.10*(n.g-.5), e=max(fwidth(r),.002), a=1.-smoothstep(1.-e,1.+e,r); if(vHow.x>.5&&vHow.x<1.5) a=1.-smoothstep(1.-e,1.+e,abs(x));
  float go=vGo*1.25-.12; a*=1.-smoothstep(go-.04,go+.02,s+.16*(m.g-.5)); 
  float hair=smoothstep(.0,.10,m.a-mix(-.2,.62,clamp(dry*(.35+.9*s)+.25*dry*abs(x),0.,1.)));
- a*=mix(1.,hair,step(.01,dry)); float tone=vHow.x>2.5?0.:.86+.14*smoothstep(.55,.95,abs(x)); if(a<.004) discard; float free=step(2.5,vHow.x); gl_FragColor=vec4(tone,free,1.-free,a); }`
+ a*=mix(1.,hair,step(.01,dry)); float tone=vHow.x>2.5?0.:vHow.x>.5?1.:mix(.30+.55*smoothstep(-.2,.9,-x+.5*(m.a-.5)),1.,smoothstep(.70,.96,r)); if(a<.004) discard; float free=step(2.5,vHow.x); gl_FragColor=vec4(tone,free,1.-free,a); }`
 
 /** room for n strokes; put() writes one without making anything new */
 export function strokes(THREE, n, uniforms) {
