@@ -268,36 +268,46 @@ export async function adapterOf(gpu) {
 
 /** Fingers, mouse and keys, told to whoever turns the view (hand.js). One finger or the mouse turns, two fingers or the wheel zoom.
  * A finger that stays where it is swims, and steers by how far it slides from there. Another finger may look round meanwhile.
+ * With `follow` one finger, or the mouse held down, leads the jellyfish from the first movement on, and two fingers, or the right button, turn the view.
+ * `point` hears where the finger or the mouse is, from the moment it goes down; null when it has left.
  * @param {{over: (e: Event) => boolean, hand: () => object | null, tap?: (e: Event) => void, used?: (what: string, pointer?: string) => void, fly?: (at: {x: number, y: number} | null, from?: {x: number, y: number}) => void}} to over: did this start on the picture? */
-export function listenToHands(page, {over, hand, tap = () => {}, used = () => {}, fly = null, swims = () => !!fly}) {
+export function listenToHands(page, {over, hand, tap = () => {}, used = () => {}, fly = null, swims = () => !!fly, follow = null, point = () => {}}) {
   const down = new Map(), keys = new Set(); let holding = 0, swimmer = null, gap = 0, moved = 0, began = 0, vx = 0, vy = 0, last = 0
   const per = () => 3.4 / Math.max(280, Math.min(900, page.innerWidth, page.innerHeight)) // radians for a pixel: across a phone is half way round
   const lookers = () => [...down.keys()].filter(id => id !== swimmer).map(id => down.get(id)), spread = () => { const [a, b] = lookers(); return Math.hypot(a.x - b.x, a.y - b.y) }
   const again = () => { gap = lookers().length > 1 ? spread() : 0; vx = vy = 0 }
   const swim = (id, at, pointer) => { clearTimeout(holding); swimmer = id; at.from = {x: at.x, y: at.y}; fly(at, at.from); used("swim", pointer) }
+  const leads = () => !!follow && swims(), lead = (id, pointer) => { clearTimeout(holding); if (!hand()) return; swimmer = id; follow(true); used("swim", pointer) }
   const end = e => {
     if (!down.has(e.pointerId)) return
+    if (down.size === 1) point(e.pointerType === "mouse" && e.type === "pointerup" ? e : null, false)
     const wasSwimmer = swimmer === e.pointerId; down.delete(e.pointerId); clearTimeout(holding)
-    if (wasSwimmer) { swimmer = null; fly(null); again(); return }
+    if (wasSwimmer) { swimmer = null; if (leads()) follow(false); else fly?.(null); again(); return }
     if (lookers().length) { again(); return }
     const rested = e.timeStamp - last > 80; hand()?.release(rested ? 0 : vx, rested ? 0 : vy)
     if (e.type === "pointerup" && moved < 10 && e.timeStamp - began < 400) tap(e)
   }
   page.addEventListener("pointerdown", e => {
-    if (e.button || !over(e)) return
+    const turns = e.button === 2 && leads(); if (e.button && !turns || !over(e)) return
     hand()?.touch?.()
-    const at = {x: e.clientX, y: e.clientY}; down.set(e.pointerId, at)
+    const at = {x: e.clientX, y: e.clientY, turns}; down.set(e.pointerId, at)
+    if (leads() && swimmer !== null) { swimmer = null; follow(false) } // a second finger: now both turn the view
+    if (down.size === 1 && !turns) point(e, true); else point(null, false)
     const n = lookers().length; if (n === 1) { moved = swimmer === null ? 0 : 99; vx = vy = 0; began = last = e.timeStamp } else moved = 99
     gap = n > 1 ? spread() : 0
-    clearTimeout(holding); if (fly && n === 1 && swimmer === null) holding = setTimeout(() => { if (moved < (e.pointerType === "touch" ? 10 : 6) && lookers().length === 1 && down.has(e.pointerId)) swim(e.pointerId, at, e.pointerType) }, 260)
+    clearTimeout(holding); if (leads()) { if (n === 1 && !turns) holding = setTimeout(() => { if (down.has(e.pointerId) && lookers().length === 1) { moved = 99; lead(e.pointerId, e.pointerType) } }, 180) }
+    else if (fly && n === 1 && swimmer === null) holding = setTimeout(() => { if (moved < (e.pointerType === "touch" ? 10 : 6) && lookers().length === 1 && down.has(e.pointerId)) swim(e.pointerId, at, e.pointerType) }, 260)
   })
   page.addEventListener("pointermove", e => {
-    const at = down.get(e.pointerId); if (!at) return
+    const at = down.get(e.pointerId); if (!at) { if (e.pointerType === "mouse" && !down.size && leads()) point(over(e) ? e : null, false); return }
     const dx = e.clientX - at.x, dy = e.clientY - at.y, before = moved; at.x = e.clientX; at.y = e.clientY
-    if (swimmer === e.pointerId) { fly(at, at.from); return }
+    if (leads() && down.size === 1 && !at.turns) point(e, true)
+    if (swimmer === e.pointerId) { if (!leads()) fly?.(at, at.from); return }
     moved += Math.hypot(dx, dy); if (moved < 6) return
+    if (leads() && !at.turns && !at.looked && lookers().length === 1) { lead(e.pointerId, e.pointerType); return }
     const h = hand(); if (!h) return
     if (!h.held) h.hold()
+    for (const a of down.values()) a.looked = true // the finger that stays after a pinch goes on turning the view
     if (before < 6) used("look", e.pointerType)
     const n = lookers().length, share = per() / n, turn = -dx * share, tilt = dy * share, dt = Math.max(4, e.timeStamp - last) / 1000; last = e.timeStamp
     h.move(turn, tilt); vx += (turn / dt - vx) * .4; vy += (tilt / dt - vy) * .4
@@ -324,7 +334,8 @@ export function listenToHands(page, {over, hand, tap = () => {}, used = () => {}
   })
   page.addEventListener("keyup", e => { if (keys.delete(e.code)) press() })
   // A finger or key that is let go while nobody looks is never told.
-  const drop = () => { const was = keys.size; keys.clear(); if (was) press(); clearTimeout(holding); if (swimmer !== null) fly(null); swimmer = null; down.clear(); hand()?.release() }
+  const drop = () => { const was = keys.size; keys.clear(); if (was) press(); clearTimeout(holding); if (swimmer !== null) { if (leads()) follow(false); else fly?.(null) } swimmer = null; point(null, false); down.clear(); hand()?.release() }
+  if (follow) page.addEventListener("contextmenu", e => { if (leads() && over(e)) e.preventDefault() })
   page.addEventListener("blur", drop); page.document.addEventListener?.("visibilitychange", drop)
 }
 
@@ -567,10 +578,11 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
   // The old world's ways of moving do not hold here, so the help and the hint say what does.
   const touch = matchMedia("(pointer: coarse)").matches, ways = $("gestures"), oldWays = ways.innerHTML; let hint = null
   const mine = () => !games && !reduced.matches // the listener may take the lead along: not where a game steers it, and not where less motion is asked for
-  ways.innerHTML = "<summary>Moving around</summary><p>Drag to look around. The view stays where you leave it, and it turns right over the top. Pinch or scroll to come closer or move away.</p>" + (games ? "<p>Hold to swim to your finger.</p>" : !mine() ? "" : "<p>Hold to swim the way you are looking, and slide to steer. On a phone another finger can look around meanwhile.</p>") + "<p>With keys: " + (!mine() ? "" : "W swims, A and D steer, E and Q rise and dive, Shift hurries. ") + "The arrows turn the view and R goes back to the ride.</p><p>Tap twice for the guided ride. When the player is hidden, tap once to bring it back.</p>" + (report.quiet ? "" : "<p>To make it run better, this page notes how fast pictures appear on this device. No names and no songs. <button type=\"button\" class=\"text-link\" id=\"seaQuiet\">Stop this</button></p>")
+  ways.innerHTML = "<summary>Moving around</summary>" + (games || !mine() ? "<p>Drag to look around. The view stays where you leave it, and it turns right over the top. Pinch or scroll to come closer or move away.</p>" + (games ? "<p>Hold to swim to your finger.</p>" : "") : touch ? "<p>The jellyfish follows your finger. Let go and the ride goes on.</p><p>Drag with two fingers to look around, and pinch to come closer or move away.</p>" : "<p>Hold the mouse button and the jellyfish follows. Let go and the ride goes on.</p><p>Drag with the right button to look around, and scroll to come closer or move away.</p>") + "<p>With keys: " + (!mine() ? "" : "W swims, A and D steer, E and Q rise and dive, Shift hurries. ") + "The arrows turn the view and R goes back to the ride.</p><p>Tap twice for the guided ride. When the player is hidden, tap once to bring it back.</p>" + (report.quiet ? "" : "<p>To make it run better, this page notes how fast pictures appear on this device. No names and no songs. <button type=\"button\" class=\"text-link\" id=\"seaQuiet\">Stop this</button></p>")
   if ($("seaQuiet")) $("seaQuiet").onclick = event => { report.stop(); event.target.replaceWith("Stopped.") }
   // The jellyfish in the listener's hand: holding anywhere on the picture swims, so nothing lies on it but the way back while the ride waits.
-  const REACH = 70, back = document.createElement("button")
+  // Before that, one finger on it, or the mouse held down, leads the jellyfish, and the ride comes back by itself.
+  const REACH = 70, ABOVE = 64 /* dots over a fingertip, where it can be seen */, back = document.createElement("button")
   const glass = "position:fixed;z-index:2;color:var(--foam);background:rgba(8,16,30,.42);border:1px solid rgba(214,234,240,.45);touch-action:none;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;transition:opacity .4s;opacity:0;pointer-events:none;"
   back.type = "button"; back.id = "seaBack"; back.textContent = "Back to the ride"; back.style.cssText = glass + "left:50%;transform:translateX(-50%);height:44px;padding:0 18px;border-radius:22px;font:600 14px var(--font)"
   const acts = {swim: "fly", home: "reset", look: "orbit", zoom: "lens"}
@@ -589,7 +601,7 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
   const controls = now => { // the way back stands under the top bar, wherever that ends
     if (now - laid < 250) return; laid = now
     const joined = $("tune")?.style.display === "none", covered = !!document.querySelector("dialog[open]") || !$("console").hidden || !$("sheet").hidden || ["drive", "atDoor"].some(name => document.body.classList.contains(name)), hidden = document.body.classList.contains("immersive"), box = name => hidden ? null : document.querySelector(name)?.getBoundingClientRect(), bar = box(".brandbar")
-    show(back, joined && !covered && !!world?.hand?.taken && !doors?.inside)
+    show(back, joined && !covered && !!world?.hand?.taken && !world.hand.leads && !doors?.inside)
     back.style.top = Math.max(14, Math.min(innerHeight * .3, (bar?.height ? bar.bottom : 0) + 10)) + "px"
   }
   let tapped = -1e9
@@ -604,18 +616,23 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
     fly: games ? at => { const steer = games.steerTo(at, canvas.getBoundingClientRect()); if (world) world.frame.steer = steer }
       : (at, from) => { if (reduced.matches || at && river?.on) return // less motion: the lead keeps its own slow way. And in a match it is not theirs
         const x = at ? (at.x - from.x) / REACH : 0, y = at ? (from.y - at.y) / REACH : 0, l = Math.max(1, Math.hypot(x, y)); world?.hand?.swim(at && {x: x / l, y: y / l}); },
-    used: (what, pointer) => { answer(acts[what], pointer); hint?.firstChild.remove(); hint = null; if (what === "home") return; try { store?.setItem("jj-sea-hand2", "1") } catch { /* told again next time */ } }})
+    follow: games ? null : on => world?.hand?.follow(on && !river?.on),
+    point: (at, down) => { const h = world?.hand; if (!h || games) return; if (!at || building || lost || host.playing?.() || driving?.() || river?.on) { h.unpoint(); return }
+      const box = canvas.getBoundingClientRect(); h.point((at.clientX - box.left) / box.width * 2 - 1, 1 - (at.clientY - box.top) / box.height * 2, down, at.pointerType === "touch" ? ABOVE / box.height * 2 : 0); if (down) wake() },
+    used: (what, pointer) => { answer(acts[what], pointer); hint?.firstChild.remove(); hint = null; if (what === "home") return; try { store?.setItem("jj-sea-hand3", "1") } catch { /* told again next time */ } }})
   // What the hand can do, until it has done it once. And that the page notes its pace, once, in the open and before the first number leaves.
   const kept = key => { try { return !!store?.getItem(key) } catch { return false } }
   const tell = () => {
-    const lines = [!kept("jj-sea-hand2") && [!games && !mine() ? "Drag to look around." : touch ? games ? "Hold to swim. Drag to look around." : "Drag to look around. Hold to swim, and slide to steer." : games ? "Hold the mouse button to swim. Drag to look around." : "Drag to look around. Hold the mouse button to swim, or press W.", ""],
+    const lines = [!kept("jj-sea-hand3") && [!games && !mine() ? "Drag to look around." : touch ? games ? "Hold to swim. Drag to look around." : "Touch the water. The jellyfish follows your finger." : games ? "Hold the mouse button to swim. Drag to look around." : "Hold the mouse button. The jellyfish follows.", ""],
       !kept("jj-sea-told") && !report.quiet && ["This page notes how fast pictures appear here, without names. You can stop that in the settings.", "font-size:13px;font-weight:450;max-width:19em;margin:.6em auto 0"]]
     if (!lines[1]) report.open()
     if (!lines.some(Boolean)) return
     const sheet = notice.cloneNode(); sheet.style.opacity = "0"
     const [hand, note] = lines.map(line => line && Object.assign(document.createElement("div"), {textContent: line[0], style: line[1]})); sheet.append(...[hand, note].filter(Boolean))
     if (hand) hint = sheet; document.body.appendChild(sheet)
-    setTimeout(() => { sheet.style.opacity = "1" }, 1800); setTimeout(() => { sheet.style.opacity = "0"; hint = null; setTimeout(() => sheet.remove(), 900) }, 10000)
+    // The sea shows it too: a light wanders through the water, and the jellyfish turns to it. Until it has been done, three times at most.
+    if (hand && !games) for (const at of [2200, 9000, 16000]) setTimeout(() => { if (hint === sheet && !lost && !river?.on && mine()) world?.hand?.invite() }, at)
+    setTimeout(() => { sheet.style.opacity = "1" }, 1800); setTimeout(() => { sheet.style.opacity = "0"; hint = null; setTimeout(() => sheet.remove(), 900) }, hand && !games ? 22000 : 10000)
     if (note) setTimeout(() => { if (document.hidden || !sheet.isConnected) return; report.open(); try { store?.setItem("jj-sea-told", "1") } catch { /* said again next time */ } }, 7000)
   }
   const again = () => { if (!building && !arriving && !lost && world) build().then(wake, fall) }
@@ -651,7 +668,7 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
       const stop = elapsed > 100 && (preparedAgo < 2 || linkingCanvas === canvas)
       move = openingMotion.next(Math.max(0, now - firstPictureAt), {
         stop, pending: resting && world.frame.t > 3.2 /* the opening shot is over: slower, it would only keep the world dark for longer. Then until nothing is left but what the song has not chosen */, playing: !audio.paused,
-        hand: !!world.hand?.taken || !!world.frame.steer /* now, not once before: a visitor who looked round early still gets the calm */,
+        hand: !!world.hand?.taken || !!world.hand?.finger.down || !!world.frame.steer /* now, not once before: a visitor who looked round early still gets the calm */,
         eligible: !changedSong && !reduced.matches && !document.hidden && !river?.on && !webgpu?.on && !window.drawJamFilm
       })
     }
