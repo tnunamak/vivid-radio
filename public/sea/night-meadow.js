@@ -1,6 +1,5 @@
 // Somebody with a straw hat and a lantern walks through a meadow at dusk. Then the wind lifts us, and the meadow is two faces, forehead to forehead, planted in flowers.
-import {SIDE, PX, SPAN, MID, drawing} from "./night-meadow-faces.js"
-import {Numbers} from "./night-pieces.js"
+import {PX, LOW, drawing} from "./night-meadow-faces.js"
 import * as G from "./night-meadow-shaders.js"
 export const about = {name: "meadow", says: "a lantern walks through a meadow at dusk; the wind lifts us, and the whole meadow is two sleeping faces, forehead to forehead, painted in flowers"}
 const sat = x => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0)), ease = (a, b, x) => { const k = sat((x - a) / (b - a)); return k * k * (3 - 2 * k) }, soft = (a, b, x) => { const k = sat((x - a) / (b - a)); return k * k * k * (k * (k * 6 - 15) + 10) }, mix = (a, b, k) => a + (b - a) * k
@@ -9,25 +8,27 @@ const linear = h => [h >> 16 & 255, h >> 8 & 255, h & 255].map(v => Math.pow(v /
 
 export function* create({THREE, random, width, height}) {
   const scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(FOV, width / Math.max(1, height), .1, 2500), owned = [], V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z)
-  const u = Object.fromEntries(Object.entries({uTime: 0, uTall: height, uLit: 0, uPool: 1.5, uLampOn: 1, uWind: 0, uGust: 0, uGap: 2.2, uBreath: 0, uFront: 0, uWarm: 0, uTop: 0, uTrail: 1, uDusk: 1, uEye: V3(), uLamp: V3(), uRight: V3(1, 0, 0), uAspect: 1, uHorizon: 0, uTan: TAN, uNear: .22, uMelt: 0, uBloom: 0, uRing: 99, uRingOn: 0, uFlow: 0, uStep: 0, uHalo: 1, uLoose: 0, uRise: 0, uPicture: null, uMap: new THREE.Vector4()}).map(([k, value]) => [k, {value}]))
+  const u = Object.fromEntries(Object.entries({uTime: 0, uTall: height, uLit: 0, uPool: 1.5, uLampOn: 1, uWind: 0, uGust: 0, uGap: 2.2, uBreath: 0, uTop: 0, uTrail: 1, uDusk: 1, uEye: V3(), uLamp: V3(), uRight: V3(1, 0, 0), uAspect: 1, uHorizon: 0, uTan: TAN, uNear: .22, uMelt: 0, uBloom: 0, uRing: 99, uRingOn: 0, uFlow: 0, uStep: 0, uHalo: 1, uLoose: 0, uRise: 0, uPicture: null, uSides: new THREE.Vector2(), uMap: new THREE.Vector4()}).map(([k, value]) => [k, {value}]))
   const add = (geometry, vertexShader, fragmentShader, order, own = {}, light = true, Kind = THREE.Mesh) => { const material = new THREE.ShaderMaterial({vertexShader, fragmentShader, uniforms: {...u, ...own}, side: THREE.DoubleSide, transparent: light, depthTest: false, depthWrite: false, ...(light ? {blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor} : {})})
     const mesh = new Kind(geometry, material); mesh.frustumCulled = false; mesh.renderOrder = order; scene.add(mesh); owned.push(geometry, material); return mesh }
   const quad = new THREE.PlaneGeometry(2, 2)
   // the drawing, as roots of linear light
-  const {flat, blossoms} = yield* drawing(), bytes = new Uint8Array(SIDE[0] * SIDE[1] * 4); for (let i = 0; i < SIDE[0] * SIDE[1]; i++) { for (let k = 0; k < 3; k++) bytes[i * 4 + k] = 255 * Math.pow(sat(flat[i * 4 + k]), 1.1); bytes[i * 4 + 3] = 255 * sat(flat[i * 4 + 3]); if (i % 8000 === 7999) yield "the drawing" }
-  const picture = new THREE.DataTexture(bytes, ...SIDE); picture.magFilter = picture.minFilter = THREE.LinearFilter; picture.needsUpdate = true; owned.push(picture); u.uPicture.value = picture; u.uMap.value.set(-SPAN[0] / 2 * W, -(MID - SPAN[1] / 2) * W * DEEP, 1 / (SPAN[0] * W), -1 / (SPAN[1] * W * DEEP))
-  const look = (x, z, out) => { const i = Math.floor((x / W + SPAN[0] / 2) / PX), j = Math.floor((-z / W / DEEP - MID + SPAN[1] / 2) / PX); if (i < 0 || j < 0 || i >= SIDE[0] || j >= SIDE[1]) { out[3] = 0; return out } const o = (j * SIDE[0] + i) * 4; for (let k = 0; k < 4; k++) out[k] = bytes[o + k] / 255; return out }
-  // points: rows from far to near, so that the nearer ones lie over the farther ones
-  const A = new Numbers(), B = new Numbers(), P = new Numbers(), c = [0, 0, 0, 0], far = -(MID + SPAN[1] / 2) * W * DEEP, near = -(MID - SPAN[1] / 2) * W * DEEP; const reachX = width > height * .8 ? SPAN[0] * W / 2 : 68; let work = 0
-  const LEVELS = [[.80, 1e9], [.45, 44], [.27, 20]]
-  for (let z0 = far; z0 < near; z0 += .8) for (const [gap, reach] of LEVELS) for (let z1 = z0; z1 < z0 + .8 - .01; z1 += gap) { const half = Math.min(reachX, Math.sqrt(Math.max(0, reach * reach - (z1 - 12) ** 2))); if (half < gap) continue
-    for (let x0 = -half; x0 < half; x0 += gap) { const x = x0 + (random() - .5) * gap, z = z1 + (random() - .5) * gap, id = random(), dice = random(), shade = random()
-      look(x, z, c); const edge = ease(.52, .84, Math.max(Math.abs(x) / W * (reachX > 70 ? .68 : 1), Math.abs(z / W / DEEP + MID))), grown = c[3], inside = Math.abs(x) < 3.1 && z > STRIP[1] && z < STRIP[2]; if (grown < .35 ? dice > .20 * (1 - edge) : dice > Math.min(.97, grown * 2.2 - .55)) continue
-      const bright = grown < .35 ? .8 + shade : (.80 + .34 * shade) * (shade > .93 ? 1.18 : 1); let r = c[0], g = c[1], b = c[2]; if (grown < .35) { const t = x < 0 ? [.34, .12, .13] : [.13, .17, .36], k = shade > .84 ? .75 : .12; r = mix(.05, t[0], k); g = mix(.13, t[1], k); b = mix(.15, t[2], k) }
-      if (grown > .6 && grown < .9 && shade > .972 && random() < .8) { const t = x < 0 ? [1, .66, .48] : [.72, .76, 1]; r = t[0]; g = t[1]; b = t[2] }
-      P.push(x, .55 + .4 * id, z); A.push(gap * 255, inside ? 255 : 0, 255 * (grown < .35 ? 0 : 1), 0); B.push(255 * Math.min(1, r * bright), 255 * Math.min(1, g * bright), 255 * Math.min(1, b * bright), 255 * id); if (++work % 700 === 0) yield "dots" } }
-  for (let i = 0; i < blossoms.length; i++) { const [x, y, across, r, g, b] = blossoms[i]; P.push(x * W, .6, -y * W * DEEP); A.push(0, 0, 0, across * W * 60); B.push(255 * Math.pow(sat(r), 1.1), 255 * Math.pow(sat(g), 1.1), 255 * Math.pow(sat(b), 1.1), 255 * random()); if (i % 700 === 699) yield "blossoms" }
-  const dots = new THREE.BufferGeometry(); dots.setAttribute("position", new THREE.BufferAttribute(yield* P.array(), 3)); dots.setAttribute("a", new THREE.BufferAttribute(yield* A.array(Uint8Array), 4, true)); dots.setAttribute("b", new THREE.BufferAttribute(yield* B.array(Uint8Array), 4, true)); yield "dots"
+  const broad = width > height * .8, {N, M, flat, blossoms} = yield* drawing(broad), bytes = new Uint8Array(N * M * 4), HALF = 262 / 320 /* the whole sheet, half across */, root = v => 255 * Math.pow(sat(v), 1.1), GRASS = [.06, .17, .21].map(root)
+  for (let i = 0; i < N * M; i++) { const o = i * 4, k = flat[o + 3]; if (k > 0) { bytes[o] = root(flat[o]); bytes[o + 1] = root(flat[o + 1]); bytes[o + 2] = root(flat[o + 2]); bytes[o + 3] = 255 * sat(k) } else { bytes[o] = GRASS[0]; bytes[o + 1] = GRASS[1]; bytes[o + 2] = GRASS[2] } if (i % 8000 === 7999) yield "the drawing" }
+  const picture = new THREE.DataTexture(bytes, N, M); picture.magFilter = picture.minFilter = THREE.LinearFilter; picture.needsUpdate = true; owned.push(picture); u.uPicture.value = picture; u.uMap.value.set(-N * PX / 2 * W, -LOW * W * DEEP, 1 / (N * PX * W), -1 / (M * PX * W * DEEP)); if (broad) u.uSides.value.set(92.8, 122.1); else u.uSides.value.set(61, 69.5)
+  const look = (x, z) => { const i = Math.floor(x / W / PX + N / 2), j = Math.floor((-z / W / DEEP - LOW) / PX); return i < 0 || j < 0 || i >= N || j >= M ? -1 : (j * N + i) * 4 }
+  // points: rows from far to near, so that the nearer ones lie over the farther ones. at: place / 128 and four small facts in one number (night-meadow-shaders.js, DOT_VERT); b: colour and a number of its own
+  const MOST = broad ? 110000 : 80000, at = new Int16Array(MOST * 4), b = new Uint8Array(MOST * 4), far = -(LOW + 420 * PX) * W * DEEP, near = -LOW * W * DEEP, reachX = broad ? 640 * PX * W / 2 : 68, LEVELS = [[.80, 1e9], [.45, 44], [.27, 20]]; let many = 0, work = 0
+  const dot = (x, y, z, facts, r, g, bl, id) => { if (many >= MOST) return; const o = many++ * 4; at[o] = Math.round(x * 255.9921875); at[o + 1] = Math.round(y * 255.9921875); at[o + 2] = Math.round(z * 255.9921875); at[o + 3] = facts; b[o] = 255 * Math.min(1, r); b[o + 1] = 255 * Math.min(1, g); b[o + 2] = 255 * Math.min(1, bl); b[o + 3] = 255 * id }
+  for (let z0 = far; z0 < near; z0 += .8) for (let level = 0; level < 3; level++) { const [gap, reach] = LEVELS[level]; for (let z1 = z0; z1 < z0 + .8 - .01; z1 += gap) { const half = Math.min(reachX, Math.sqrt(Math.max(0, reach * reach - (z1 - 12) ** 2))); if (half < gap) continue
+    for (let x0 = -half; x0 < half; x0 += gap) { const x = x0 + (random() - .5) * gap, z = z1 + (random() - .5) * gap, id = random(), dice = random(), shade = random(), o = look(x, z), grown = o < 0 ? 0 : bytes[o + 3] / 255; if (++work % 1400 === 0) yield "dots"
+      if (grown < .35 ? dice > .20 || dice > .20 * (1 - ease(.52, .84, Math.max(Math.abs(x) / W * (broad ? .68 : 1), Math.abs(z / W / DEEP - .06)))) : dice > Math.min(.97, grown * 2.2 - .55)) continue
+      const inside = Math.abs(x) < 3.1 && z > STRIP[1] && z < STRIP[2] ? 4 : 0; let r, g, bl
+      if (grown < .35) { const k = shade > .84 ? .75 : .12, bright = .8 + shade; r = mix(.05, x < 0 ? .34 : .13, k) * bright; g = mix(.13, x < 0 ? .12 : .17, k) * bright; bl = mix(.15, x < 0 ? .13 : .36, k) * bright }
+      else { const bright = (.80 + .34 * shade) * (shade > .93 ? 1.18 : 1) / 255; r = bytes[o] * bright; g = bytes[o + 1] * bright; bl = bytes[o + 2] * bright; if (grown > .6 && grown < .9 && shade > .972 && random() < .8) { const k = bright * 255; r = (x < 0 ? 1 : .72) * k; g = (x < 0 ? .66 : .76) * k; bl = (x < 0 ? .48 : 1) * k } }
+      dot(x, .55 + .4 * id, z, level + inside + (grown < .35 ? 0 : 8), r, g, bl, id) } } }
+  for (let i = 0; i < blossoms.length; i++) { const [x, y, across, r, g, bl] = blossoms[i]; dot(x * W, .6, -y * W * DEEP, 16 * Math.floor(across * W * 60), root(r) / 255, root(g) / 255, root(bl) / 255, random()); if (i % 700 === 699) yield "blossoms" }
+  const dots = new THREE.BufferGeometry(), places = new THREE.BufferAttribute(at.slice(0, many * 4), 4, true); dots.setAttribute("position", places /* three.js counts by this name */); dots.setAttribute("at", places); dots.setAttribute("b", new THREE.BufferAttribute(b.slice(0, many * 4), 4, true)); yield "dots"
   // the flowers near us, one by one
   const WARM = [[0xd5281c, 0], [0xd5281c, 0], [0xe4574a, 0], [0xf08a5a, 0], [0xf2b9a0, 3], [0xfff0dc, 1]].map(([h, k]) => [linear(h), k]), COOL = [[0x2f4fd8, 2], [0x3c62ea, 2], [0x8a6fe0, 3], [0xb39cf0, 0], [0xf2f4ff, 1], [0xf2f4ff, 1]].map(([h, k]) => [linear(h), k]), GREEN = [.030, .105, .105]
   const rows = [], SIZE = [.066, .050, .056, .046, .085]
@@ -44,7 +45,7 @@ export function* create({THREE, random, width, height}) {
   const f1 = add(bloom, G.FLOWER_VERT, G.FLOWER_FRAG, 3, {uSlice: back}), walker = add(quad, G.WALK_VERT, G.WALK_FRAG, 4), f2 = add(bloom, G.FLOWER_VERT, G.FLOWER_FRAG, 5, {uSlice: front}), halo = add(quad, G.HALO_VERT, G.HALO_FRAG, 6)
   const loose = new Float32Array(520 * 4).map(() => random()), petals = new THREE.BufferGeometry(); petals.setAttribute("position", new THREE.BufferAttribute(new Float32Array(520 * 3), 3)); petals.setAttribute("a", new THREE.BufferAttribute(loose, 4)); const blown = add(petals, G.PETAL_VERT, G.PETAL_FRAG, 7, {}, true, THREE.Points)
 
-  let since = -1, home = 0, was = 0, build = 0, low = 0, level = 0, swell = 0, wind = 0, dist = 14, at = START, stepped = 0, gap = 2.2, rise = 0, free = 0, ring = 99, flow = 0, kicked = 0
+  let since = -1, home = 0, was = 0, build = 0, low = 0, level = 0, swell = 0, wind = 0, dist = 14, along = START, stepped = 0, gap = 2.2, rise = 0, free = 0, ring = 99, flow = 0, kicked = 0
   return {scene, eye,
     step({dt, age, music: m}) {
       if (m.release > .05 && was <= .05 && since < 0) { since = 0; home = 0 } was = m.release
@@ -56,18 +57,18 @@ export function* create({THREE, random, width, height}) {
       const k = since < 0 ? 0 : soft(.15, 2.95, since) * stay, late = since > 0 ? ease(3, 17, since) * stay : 0, top = ease(.06, .92, k)
       const FAR = mix(W / (2 * TAN * Math.min(1, aspect)) * 1.02, W * 1.78 / (2 * TAN), wide) * (1 - .07 * late), D = dist * Math.pow(FAR / dist, k)
       const pitch = mix(2.2, 64, top) * Math.PI / 180, place = mix(.17, mix(.36, .49, wide), top), slant = pitch - Math.atan(place * TAN)
-      const pace = PACE * (1 + 1.3 * stay) / (1 + Math.max(0, 3 - at) * .5); at -= pace * dt; stepped += dt * pace * 7.5 // from above the lantern is seen in the dark between the faces, and comes to where they meet
+      const pace = PACE * (1 + 1.3 * stay) / (1 + Math.max(0, 3 - along) * .5); along -= pace * dt; stepped += dt * pace * 7.5 // from above the lantern is seen in the dark between the faces, and comes to where they meet
       wind += dt * mix(.11 + .10 * build + .25 * gather, .10 + .10 * swell + .05 * level, top)
       const nearer = since < 0 ? 0 : ease(3.2, 6.2, since + low * .8) * stay; gap += (mix(2.3, 0, nearer) - gap) * Math.min(1, dt * 2)
-      const x0 = .12, ax = mix(x0, 0, top), az = mix(at, 0, ease(.3, 1, k)), ay = mix(1.0, 0, top)
+      const x0 = .12, ax = mix(x0, 0, top), az = mix(along, 0, ease(.3, 1, k)), ay = mix(1.0, 0, top)
       eye.position.set(ax, ay + D * Math.sin(slant), az + D * Math.cos(slant)); eye.rotation.set(-pitch, 0, 0); eye.aspect = aspect; eye.updateProjectionMatrix(); eye.updateMatrixWorld()
       u.uEye.value.copy(eye.position); u.uAspect.value = aspect; u.uTall.value = height; u.uTime.value = age; u.uTop.value = top; u.uHorizon.value = Math.tan(pitch) / TAN; sky.visible = u.uHorizon.value < 1.1
       u.uWind.value = wind; u.uGust.value = mix(.15 + .25 * build + .6 * gather, .5 + .5 * swell, top); u.uGap.value = gap * ease(.25, 1, top); u.uBreath.value = (Math.sin(age * .9) * .6 + low) * top
-      u.uLit.value = since < 0 ? 0 : ease(.5, 2.8, since) * stay * (.86 + .14 * level); u.uWarm.value = nearer;
-      const kick = m.hitKick > .5 && kicked <= .5; kicked = m.hitKick ?? 0; ring += dt * 17; if (since > 4.6 && stay > .9 && (kick && ring > 62 || ring > 84)) ring = 0; u.uRing.value = ring; u.uRingOn.value = nearer * ease(0, 8, ring) * (1 - ease(45, 80, ring)); flow += dt * (.9 + .8 * swell + .5 * level) * top; u.uFlow.value = flow // light runs out over both faces from where they touch u.uFront.value = since < 0 ? 0 : Math.max(0, since - 4.6) * 13
-      u.uLamp.value.set(.46, 1.02, at); u.uLampOn.value = (.9 + .05 * Math.sin(age * 3.1) + .05 * Math.sin(age * 7.3)) * (1 + .25 * gather); u.uPool.value = mix(1.25 + .5 * build + .6 * gather, 4.2, top); u.uTrail.value = mix(.5 + .5 * build, .8, top); u.uMelt.value = ease(26, 88, D); u.uBloom.value = ease(.66, .97, k); u.uHalo.value = Math.max(1.1, D * .030); u.uStep.value = stepped * Math.PI
+      u.uLit.value = since < 0 ? 0 : ease(.5, 2.8, since) * stay * (.86 + .14 * level);
+      const kick = m.hitKick > .5 && kicked <= .5; kicked = m.hitKick ?? 0; ring += dt * 17; if (since > 4.6 && stay > .9 && (kick && ring > 62 || ring > 84)) ring = 0; u.uRing.value = ring; u.uRingOn.value = nearer * ease(0, 8, ring) * (1 - ease(45, 80, ring)); flow += dt * (.9 + .8 * swell + .5 * level) * top; u.uFlow.value = flow // light runs out over both faces from where they touch
+      u.uLamp.value.set(.46, 1.02, along); u.uLampOn.value = (.9 + .05 * Math.sin(age * 3.1) + .05 * Math.sin(age * 7.3)) * (1 + .25 * gather); u.uPool.value = mix(1.25 + .5 * build + .6 * gather, 4.2, top); u.uTrail.value = mix(.5 + .5 * build, .8, top); u.uMelt.value = ease(26, 88, D); u.uBloom.value = ease(.66, .97, k); u.uHalo.value = Math.max(1.1, D * .030); u.uStep.value = stepped * Math.PI
       free += ((since < 0 ? .10 * gather : (.10 + .12 * swell + .50 * ease(0, .5, since) * (1 - ease(1.2, 2.8, since))) * stay) - free) * Math.min(1, dt * 2.5); rise += dt * (since < 0 ? .03 : .04 + .75 * ease(0, .8, since) * (1 - ease(1.8, 4, since))); u.uLoose.value = free; u.uRise.value = rise; blown.visible = free > .002
-      back.value.y = front.value.x = at + .02; f1.visible = f2.visible = D < 90; walker.visible = D < 220
+      back.value.y = front.value.x = along + .02; f1.visible = f2.visible = D < 90; walker.visible = D < 220
     },
     resize(w, h) { width = w; height = h; eye.aspect = w / Math.max(1, h); eye.updateProjectionMatrix() },
     dispose() { for (const o of new Set(owned)) o.dispose(); quad.dispose() }}

@@ -69,6 +69,8 @@ export const WORLDS = [
   {name: "shell", load: () => import("./night-shell.js"), tint: [1, .80, .82], heart: [-.14, .03], light: music => ({r: 1.02, g: .92, b: 1.04, power: .65 * (music.after ?? 0)})}, // a child with a candle goes up a worn stair beside a pearl wall, and it is one room of a shell as large as the night
   {name: "marionette", load: () => import("./night-marionette.js"), tint: [1, .66, .54], heart: [0, .40], light: music => ({r: 1.14, g: .80, b: .62, power: .72 * (music.after ?? 0)})}, // somebody in red dances on threads; they end in two hands of evening cloud, which let go, and the stage is the moon
   {name: "starlings", load: () => import("./night-starlings.js"), tint: [1, .62, .50], heart: [.20, .20], light: music => ({r: 1.24, g: .74, b: .46, power: .85 * (music.after ?? 0)})}, // somebody under an old tree lets one bird fly from the hand, and the whole flock pours after it and is one swallow as large as the sky
+  {name: "meadow", load: () => import("./night-meadow.js"), tint: [1, .66, .56], heart: [.04, .18], light: music => ({r: 1.10, g: .84, b: .90, power: .65 * (music.after ?? 0)})}, // somebody with a lantern walks through poppies and cornflowers at dusk, and the meadow is two sleeping faces that lean against each other
+  {name: "rose", load: () => import("./night-rose.js"), tint: [.68, .74, 1], heart: [-.04, .26], light: music => ({r: 1.02, g: .84, b: 1.10, power: .70 * (music.after ?? 0)})}, // somebody sweeps petals of light on a stone floor: they are a rose window as large as the sky, and it opens, a flower of glass
 ]
 export const ON = true // false: no other world at all, and nothing of this part is made
 export const EVERY = 2 // one song in so many has one
