@@ -15,7 +15,7 @@ const STAND = 2.1445, SIZE = [7.3, 40, 1], TILE = 2.3, WOOD = 7, BLOCK = 8 // po
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), smooth = (a, b, x) => { const k = clamp((x - a) / (b - a)); return k * k * (3 - 2 * k) }
 // How far a skin is torn when its ball is this near (radius by distance), as far as the way alone goes.
 const torn = near => smooth(0, 1, Math.log(near / .15) / 1.61) * 2.95 - 1 + .8 * smooth(.45, .95, near)
-const LISTEN = .17, CRACKS = [0, .25, .28], LATEST = .33, RIP = .5 // so near a skin can be torn by a drum, so near it has its first cracks and holds (the lamp shows more of what is in it), so near it waits no longer (at .42 it is as high as the picture), and the seconds it takes to tear: evenly, or the whole picture changes its light at once
+const HOLD = .265, LISTEN = .17, CRACKS = [0, .25, .28], LATEST = .33, RIP = .5 // so near a skin can be torn by a drum, so near it has its first cracks and holds (the lamp shows more of what is in it), so near it waits no longer (at .42 it is as high as the picture), and the seconds it takes to tear: evenly, or the whole picture changes its light at once
 // A stroke from 0 to 1, `age` seconds after its beat: over in a seventh of a second, a little too far, and at rest. A soft beat takes three times as long.
 export const stroke = (age, power) => { if (!(age > 0)) return 0; const a = age * (.3 + .7 * smooth(.3, .6, power)); return 1 - Math.exp(-11 * a) * (Math.cos(15 * a) + 11 / 15 * Math.sin(15 * a)) }
 
@@ -126,6 +126,7 @@ void main(){float span=6.,z=mod(position.z*span-uZ,span)+uZ-1.1; float r=exp(uZ-
   return {
     target, ember, scene, eye, passes: [divide?.mesh.material, trunksBase?.mesh.material, stormSheet?.mesh.material, ...places.map(p => p.scout?.material)],
     approach: [divide?.mesh.material, places[0].scout.material, places[0].mat, dust.material],
+    skins: [1, 2].map(k => ({listens: LAYERS[k] + Math.log(LISTEN * STAND), holds: LAYERS[k] + Math.log(HOLD * STAND)})), // how far the fall has come when a skin begins to listen for its drum, and when it must be waited for
     beforeForest: LAYERS[1] + Math.log(FIRST_RADIUS) - .001,
     window(r, g, b) { all.uWin.value.set(r, g, b) },
     begin(seed, n) {
