@@ -3,12 +3,12 @@ import {SEGS} from "./night-rollcity-shaders.js"
 const TAU = Math.PI * 2
 // place(f) gives the middle of the strip at f = 0..1, up(f, place, along) the way its roofs point; half: half its breadth; curl: turns per metre across
 const KINDS = [
-  {half: 62, at: [105, 150, -640], lean: [.95, .35, .1], spin: .035, place: f => { const a = f * 2 * TAU; return [Math.cos(a) * 165, 0, Math.sin(a) * 165] }, up: f => { const a = f * 2 * TAU, h = a / 2; return [-Math.cos(a) * Math.cos(h), Math.sin(h), -Math.sin(a) * Math.cos(h)] }}, // one-sided: twice round, and its roofs have been on both faces
-  {half: 50, at: [-230, 190, -1050], lean: [.5, .1, -.55], spin: -.03, place: f => [Math.cos(f * TAU) * 210, 0, Math.sin(f * TAU) * 210], up: f => [-Math.cos(f * TAU), 0, -Math.sin(f * TAU)]},
+  {half: 36, at: [-72, -22, -690], lean: [.62, .2, -.22], spin: .05, place: f => { const a = f * 2 * TAU; return [Math.cos(a) * 92, 0, Math.sin(a) * 92] }, up: f => { const a = f * 2 * TAU, h = a / 2; return [-Math.cos(a) * Math.cos(h), Math.sin(h), -Math.sin(a) * Math.cos(h)] }}, // one-sided: twice round, and its roofs have been on both faces
+  {half: 50, at: [-345, 60, -1300], lean: [.75, .1, -.5], spin: -.03, place: f => [Math.cos(f * TAU) * 210, 0, Math.sin(f * TAU) * 210], up: f => [-Math.cos(f * TAU), 0, -Math.sin(f * TAU)]},
   {half: 46, at: [215, 430, -1250], lean: [.7, 0, .3], spin: .025, place: f => { const a = f * TAU; return [(Math.sin(a) + 2 * Math.sin(2 * a)) * 95, -Math.sin(3 * a) * 95, (Math.cos(a) - 2 * Math.cos(2 * a)) * 95] }, up: f => { const a = f * TAU; return [Math.sin(a), .2, Math.cos(a)] }},
   {half: 130, curl: 1 / 42, at: [-330, 480, -1500], lean: [.2, .9, .5], spin: .02, place: f => [0, 0, (f - .5) * 620], up: () => [0, 1, 0]},
-  {half: 60, at: [60, 330, -1900], lean: [1.2, .2, .2], spin: -.02, place: f => [Math.cos(f * TAU) * 300, 0, Math.sin(f * TAU) * 300], up: f => [-Math.cos(f * TAU), 0, -Math.sin(f * TAU)]},
-  {half: 44, at: [-90, 300, -820], lean: [.25, .5, .9], spin: .03, place: f => [Math.cos(f * TAU * 2) * 70, (f - .5) * 420, Math.sin(f * TAU * 2) * 70], up: f => [-Math.cos(f * TAU * 2), 0, -Math.sin(f * TAU * 2)]},
+  {half: 60, at: [110, 30, -2300], lean: [.35, .2, .3], spin: -.02, place: f => [Math.cos(f * TAU) * 300, 0, Math.sin(f * TAU) * 300], up: f => [-Math.cos(f * TAU), 0, -Math.sin(f * TAU)]},
+  {half: 44, at: [-215, 215, -900], lean: [.25, .5, .5], spin: .03, place: f => [Math.cos(f * TAU * 2) * 70, (f - .5) * 420, Math.sin(f * TAU * 2) * 70], up: f => [-Math.cos(f * TAU * 2), 0, -Math.sin(f * TAU * 2)]},
   {half: 70, at: [420, 120, -2300], lean: [1.1, .2, -.5], spin: .02, place: f => [Math.cos(f * TAU) * 380, 40 * Math.sin(f * TAU * 2), Math.sin(f * TAU) * 380], up: f => [-Math.cos(f * TAU) * .6, .8, -Math.sin(f * TAU) * .6]}]
 export function BANDWAYS(THREE, rnd) {
   const table = new Float32Array(SEGS * KINDS.length * 3 * 4), a = [], b = [], c = [], rows = []
