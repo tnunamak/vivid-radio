@@ -101,7 +101,7 @@ export function create(ctx) {
     if (ctx.reduced) return; g.time += dt
     const hit = clamp(m.hitKick ?? 0), snare = clamp(m.hitSnare ?? 0), release = m.release ?? 0, r = g.dish.got.reach * g.size
     // Thrown up, it stops short of the lead that swims above it. Settled at the hit, so that no throw is bent on its way
-    const upTo = by => { if (g.home === "lead" || g.home === "field") return by; aim.copy(L).sub(g.pos); const keep = g.wide * .55 + 1.2, aside = Math.hypot(aim.x, aim.z); return aim.y > 0 && aside < keep ? Math.min(by, Math.max(0, aim.y - Math.sqrt(keep * keep - aside * aside)) / r) : by }
+    const upTo = by => { if (g.home === "lead" || g.home === "field") return by; aim.copy(L).sub(g.pos); const keep = g.wide * .45 + 1, aside = Math.hypot(aim.x, aim.z); return aim.y > 0 && aside < keep ? Math.min(by, Math.max(0, aim.y - Math.sqrt(keep * keep - aside * aside)) / r) : by }
     if (m.beat && hit > .12 && g.time - g.kicks[1].at >= .43) g.kicks = [g.kicks[1], {at: g.time, by: upTo(.4 * (.5 + .5 * hit))}]
     if (snare > .35 && snare > g.snare + .1 && g.time - g.snares[1].at >= .3) g.snares = [g.snares[1], {at: g.time, by: (g.snares[1].by > 0 ? -1 : 1) * .2 * (.5 + .5 * snare)}]
     // music.release also rises a little where nothing great happens; water.cues knows which ones are great
