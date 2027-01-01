@@ -5,7 +5,7 @@
 // Every place is a ball that starts at LAYERS[k]. Z is the logarithm of how far we have fallen, so the ball has radius exp(Z - LAYERS[k]) and
 // the eye stands STAND from its middle. The eye does not fall straight: path(Z) says from which side it looks, and it swings round as it falls.
 // Each ball has a skin with thickness, which tears open from the middle when we come near. The first tears with the song's great moment (dive.js);
-// the other two are held shut until a kick, which tears them. Everything here rests between the beats and moves on them, never on a clock.
+// the other two crack and hold until a kick or a snare, which tears them. Everything here rests between the beats and moves on them, never on a clock.
 import * as THREE from "/vendor/three-160.module.js"
 import {sizePicture} from "./gpu-upload.js"
 import {NOISE, SHARED, CELL_SHAPE, TRUNK_SHAPE, STORM_SHEET, STORM_SHEET_SIZE, TISSUE, FOREST, STORM} from "./dive-carve.js"
@@ -15,7 +15,7 @@ const STAND = 2.1445, SIZE = [7.3, 40, 1], TILE = 2.3, WOOD = 7, BLOCK = 8 // po
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), smooth = (a, b, x) => { const k = clamp((x - a) / (b - a)); return k * k * (3 - 2 * k) }
 // How far a skin is torn when its ball is this near (radius by distance), as far as the way alone goes.
 const torn = near => smooth(0, 1, Math.log(near / .15) / 1.61) * 2.95 - 1 + .8 * smooth(.45, .95, near)
-const SHUT = .17, LATEST = .58, AHEAD = 1.4, RIP = .28 // so near a skin begins to wait for a kick, so near it waits no longer, how much nearer we seem to a skin that is torn, and the seconds it takes to tear
+const LISTEN = .17, CRACKS = .25, LATEST = .33, AHEAD = 1.4, RIP = .34 // so near a skin can be torn by a drum, so near it has its first cracks and holds, so near it waits no longer (at .42 it is as high as the picture), how much nearer we seem to a skin that is torn, and the seconds it takes to tear
 // A stroke from 0 to 1, `age` seconds after its beat: over in a seventh of a second, a little too far, and at rest. A soft beat takes three times as long.
 export const stroke = (age, power) => { if (!(age > 0)) return 0; const a = age * (.3 + .7 * smooth(.3, .6, power)); return 1 - Math.exp(-11 * a) * (Math.cos(15 * a) + 11 / 15 * Math.sin(15 * a)) }
 
@@ -79,7 +79,7 @@ void main(){gl_FragColor=trunkShape(texelFetch(uTrunks,ivec2(gl_FragCoord.xy),0)
   const dust = new THREE.Points(gg, new THREE.ShaderMaterial({uniforms: {...all, ...glow}, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
     vertexShader: /* glsl */`attribute vec2 more; varying vec3 vC; varying vec2 vA; uniform float uTall,uZ,uEnd; uniform vec3 uGrit[3];
 void main(){float span=6.,z=mod(position.z*span-uZ,span)+uZ-1.1; float r=exp(uZ-z); vec3 p=r*vec3(position.xy,more.x); vec4 e=viewMatrix*vec4(p,1.); float d=-e.z; gl_Position=projectionMatrix*e;
-  float s=r*(.002+.007*more.y*more.y*more.y)*uTall/max(d,.02); gl_PointSize=clamp(s,1.3,uTall*.02); int k=z<2.9?0:z<5.7?1:2; vA=vec2(min(1.,s*s/1.7)*smoothstep(.10,.35,d)*step(0.,z)*step(z,uEnd)*exp(-.12*d)*(z<5.7?1.:.35),length(e.xyz)); vC=uGrit[k];}`,
+  float s=r*(.002+.007*more.y*more.y*more.y)*uTall/max(d,.02); gl_PointSize=clamp(s,1.3,uTall*.02); int k=z<2.9?0:z<5.7?1:2; vA=vec2(min(1.,s*s/1.7)*smoothstep(.10,.35,d)*step(0.,z)*step(z,uEnd)*exp(-.12*d)*smoothstep(1.1,.7,uZ-z)*(z<5.7?1.:.35),length(e.xyz)); vC=uGrit[k];}`,
     fragmentShader: `varying vec3 vC; varying vec2 vA; void main(){float r=length(gl_PointCoord-.5)*2.,a=smoothstep(1.,.1,r)*vA.x; if(a<.004)discard; gl_FragColor=vec4(vC*a*.7,a*.5); gl_FragDepth=vA.y/(vA.y+2.);}`}))
   dust.frustumCulled = false; dust.renderOrder = 30; scene.add(dust)
 
@@ -101,9 +101,9 @@ void main(){float span=6.,z=mod(position.z*span-uZ,span)+uZ-1.1; float r=exp(uZ-
   // What the drums do in here. The heart (director.js) keeps how long ago its last four beats were and how hard, so all of it follows from the song alone.
   function play(Z, t) {
     const heart = water.heart, H = water.uniforms?.uHeart?.value ?? rest, W = water.uniforms?.uHeartPower?.value ?? none, count = heart?.count ?? 0
-    if (!(t >= fall.at && t - fall.at < 2)) Object.assign(fall, {from: t, count, Z, great: -99, held: [], tears: []}) // another fall
+    if (!(t >= fall.at && t - fall.at < 2)) Object.assign(fall, {from: t, count, Z, great: -99, snares: water.pulse?.count ?? 0, snareAt: -99, held: [], tears: []}) // another fall
     if (fall.Z < PIERCE && Z >= PIERCE) fall.great = t
-    fall.Z = Z; fall.at = t
+    fall.Z = Z; fall.at = t; if ((water.pulse?.count ?? 0) !== fall.snares) { fall.snares = water.pulse.count; fall.snareAt = t }
     let now = count - fall.count; for (const k of "xyzw") now -= 1 - stroke(H[k], reduced ? 0 : W[k])
     all.uT.value = t - fall.from; all.uBeats.value = now; all.uBeat.value = heart?.pulse ?? 0; all.uTurn.value = (t - fall.from) * .02 + (reduced ? 0 : .26 * now)
     const great = t - fall.great; all.uBurst.value = reduced ? 0 : smooth(.08, .5, great) * (1 - smooth(.65, 1.05, great)) // seen through the tear
@@ -111,13 +111,13 @@ void main(){float span=6.,z=mod(position.z*span-uZ,span)+uZ-1.1; float r=exp(uZ-
     // Out from the middle to behind the eye in .8 s. Beats are .4 s apart or more, so there are never more than two on their way.
     const far = a => .1 + 3.4 * (1 - (1 - clamp(a / .8)) ** 1.6), strong = (a, w) => reduced ? 0 : clamp(w * 1.2) * smooth(0, .05, a) * (1 - smooth(.55, .8, a)); all.uWave.value.set(far(H.x), far(H.y), strong(H.x, W.x), strong(H.y, W.y))
   }
-  // The way tears the first skin, and all of them for a listener who wants less motion. The others wait for a kick.
+  // The way tears the first skin, and all of them for a listener who wants less motion. The others wait for a kick or a snare.
   function opening(k, near, t) {
-    if (!k || reduced || near < SHUT) return torn(near)
-    fall.held[k] ??= t; const H = water.uniforms?.uHeart?.value ?? rest, beat = t - H.x
+    if (!k || reduced || near < LISTEN) return torn(near)
+    fall.held[k] ??= t; const H = water.uniforms?.uHeart?.value ?? rest, beat = Math.max(t - H.x, fall.snareAt)
     if (fall.tears[k] === undefined) { if (beat > fall.held[k]) fall.tears[k] = beat; else if (near > LATEST) fall.tears[k] = t }
     const tear = fall.tears[k], ahead = torn(Math.min(Math.max(near, .95), near * AHEAD)), e = tear === undefined ? 0 : 1 - (1 - clamp((t - tear) / RIP)) ** 2
-    return torn(SHUT) + (ahead - torn(SHUT)) * e
+    const held = torn(Math.min(near, CRACKS)); return held + (ahead - held) * e
   }
 
   let warm = false, trunksReady = false, stormReady = false, readySeed, readyDive

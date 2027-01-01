@@ -162,7 +162,7 @@ vec3 trace(vec3 o,vec3 rd,out float T){
     if(nu.x<1e5){ vec3 p=q-cc+rr*nu.x,m=normalize(p); float knots=smoothstep(.34,.72,ns(p*13./r+h*20.)*.6+ns(p*31./r)*.4),mm=clamp(dot(m,-rr),0.,1.);
       vec3 seed=mix(uDark+uMid*.20,mix(uMid*1.1,uLamp,.18),knots*.8)*(.35+.8*max(dot(m,key),0.))+uLit*.35*pow(1.-mm,2.); c=mix(c,seed,exp(-max(nu.x,0.)*.8)*smoothstep(0.,.35,mm)); }
     c*=mix(.22+.78*ao,1.,f); c+=hue*f*(.22+.75*near)*(.4+.6*ao)+vec3(1.,.9,.8)*pow(max(dot(N,normalize(key-rd)),0.),36.)*.16*(.4+gleam);
-    c+=(hue*.15+c*.28)*g; // and the light of the way on goes with it
+    c+=(hue*.22+c*.38)*g; // and the light of the way on goes with it
     c=mix(bg,c,exp(-max(t-1.,0.)/(R*.75+4.)));
   }
   // The cell that holds the way on. Its wall is only a film, and we pass through it.

@@ -44,13 +44,14 @@ test("nothing jumps, however close or far apart the kicks are", () => {
     assert.ok(Math.abs(b.cells - a.cells) < .22 && Math.abs(b.storm - a.storm) < .06 && Math.abs(b.burst - a.burst) < .22, "a jump at " + b.t)
     for (const k of [0, 1, 2]) if (a.seen[k] && b.near[k] < .95) assert.ok(Math.abs(b.open[k] - a.open[k]) < .5, `skin ${k} jumps at ${b.t}`) }
 })
-test("the two inner skins stay shut until a kick and are torn by it", () => {
-  for (const shift of [0, .13, .27, .41]) { const beats = UNEVEN.map(t => t + shift), rows = fall({beats})
-    for (const k of [1, 2]) {
-      const tear = rows.find((r, i) => i && r.near[k] > .15 && r.near[k] < .5 && r.open[k] - rows[i - 1].open[k] > .05); assert.ok(tear, `skin ${k} is never torn`)
-      const by = Math.min(...beats.map(b => tear.t - b).filter(x => x >= 0)); assert.ok(by < .07, `skin ${k} tears ${by.toFixed(2)} s after a kick`)
-      assert.ok(rows.filter(r => r.near[k] > .95).every(r => r.open[k] > 2), "and is wide open when we go through")
-    } }
+test("the two inner skins crack, hold, and are torn by a drum when one is hit before they fill the picture", () => {
+  let torn = 0
+  for (const snare of [false, true]) for (const k of [1, 2]) for (let hit = .18; hit < .32; hit += .02) {
+    const at = passes(LAYERS[k] + Math.log(hit * STAND)) + .004, rows = fall(snare ? {snares: [at]} : {beats: [at]}), open = t => rows.find(r => r.t >= t).open[k], none = fall().find(r => r.t >= at + .17).open[k]
+    assert.ok(open(at + .17) - open(at - .02) > 1, `skin ${k} waits after the hit at ${hit.toFixed(2)}`); assert.ok(open(at + .17) > none + .3, "it would have opened as far without the drum"); torn++
+  }
+  assert.ok(torn > 25)
+  for (const k of [1, 2]) { const held = fall().filter(r => r.near[k] > .26 && r.near[k] < .32); assert.ok(held.length > 2 && held.every(r => r.open[k] < -.2 && r.open[k] > -.6), "it shows cracks, no more") }
 })
 test("without drums the skins open by themselves, in time", () => {
   for (const beats of [[], [.2]]) for (const k of [1, 2]) assert.ok(fall({beats}).filter(r => r.near[k] > .95).every(r => r.open[k] > 2))
