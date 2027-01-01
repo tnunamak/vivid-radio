@@ -75,12 +75,13 @@ export function create({camera, water, reduced}) {
   const softly = () => { let reach = -1; return {from(x) { reach = x }, at(P, d, far, dt) { const now = free(P, d, far); if (reach < 0) reach = now; reach += (now - reach) * (1 - Math.exp(-dt * (now < reach ? 6 : 1.2))); return Math.min(far, reach) }} }
   // The director's lens has its own way with solids. Here only what stands on the piece that it goes further back counts. That piece is kept in metres and
   // grows and shrinks as a damped spring, so that neither a solid, nor a gate, nor a turn of the wheel throws the lens. Nearer, by hand, it goes at once.
-  const extra = () => { let more = null, v = 0, was = 0; return {at(P, dir, d, far, dt, near, goes) {
+  const extra = () => { let more = null, v = 0, was = 0; const old = camera.position.clone().set(0, 0, 0), swing = old.clone(), soon = old.clone(); return {at(P, dir, d, far, dt, near, goes) {
     let to = near ? 0 : Math.max(0, far - d), wall = Infinity; if (water.clear) for (let r = d; r < d + Math.max(to, more); r += .5) if (water.clear(P.x + dir.x * r, P.y + dir.y * r, P.z + dir.z * r) < BARE + 1) { wall = Math.max(d, r - .5); to = Math.min(to, wall - d); break } // a metre early, for a curve takes its time
-    // What will stand there in two seconds is given way to now, and gently: else the lens would have to dart in as it arrives.
-    let gently = false; if (water.clear && goes && to > 0) for (let r = d; r < d + Math.max(to, more); r++) if (water.clear(P.x + goes.x * 2 + dir.x * r, P.y + goes.y * 2 + dir.y * r, P.z + goes.z * 2 + dir.z * r) < BARE + 1) { gently = r - .5 - d < to; to = Math.min(to, Math.max(0, r - .5 - d)); break }
-    more ??= to; const room = to < more && wall < Infinity ? water.clear(P.x + dir.x * (d + more), P.y + dir.y * (d + more), P.z + dir.z * (d + more)) : 9 // the less there is about the lens, the quicker it gives way
-    const w = to >= more ? 1.2 : gently && !near && room > BARE + .6 ? 1.6 : near && room > BARE + 1 ? 3 : 4 + 4 * clamp((BARE + 1 - room) / 2, 0, 1); v += ((to - more) * w * w - v * 2 * w) * dt; more += v * dt; if (more < 0) more = v = 0
+    // What will stand there in two seconds, as both swim on and the lens swings on, is given way to now, and gently: else the lens would have to dart in as it arrives.
+    if (old.lengthSq()) swing.lerp(soon.subVectors(dir, old).divideScalar(dt).clampLength(0, .5), 1 - Math.exp(-dt * 4)); old.copy(dir); soon.copy(dir).addScaledVector(swing, 2).normalize()
+    if (water.clear && to > 0) for (let r = d; r < d + Math.max(to, more); r++) if (water.clear(P.x + goes.x * 2 + soon.x * r, P.y + goes.y * 2 + soon.y * r, P.z + goes.z * 2 + soon.z * r) < BARE + 1) { to = Math.min(to, Math.max(0, r - .5 - d)); break }
+    more ??= to; const room = to < more && water.clear ? water.clear(P.x + dir.x * (d + more), P.y + dir.y * (d + more), P.z + dir.z * (d + more)) : 9 // the less there is about the lens, the quicker it gives way
+    const w = to >= more ? 1.2 : near && room > BARE + 1 ? 3 : 1.6 + 2.4 * clamp((BARE + 3.5 - room) / 2.5, 0, 1) + 4 * clamp((BARE + 1 - room) / 2, 0, 1); v += ((to - more) * w * w - v * 2 * w) * dt; more += v * dt; if (more < 0) more = v = 0
     const reach = Math.min(far, Math.max(d, d + more)), at = reach > wall && reach > was ? Math.min(reach, Math.max(was, wall)) : reach // whatever it does, it goes no further towards a solid, also where the director's own lens draws back
     if (at !== d + more) { more = Math.max(0, at - d); v = Math.min(0, v) } // what is not shown is not kept: it would come out all at once later
     return was = at }} }
