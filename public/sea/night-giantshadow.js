@@ -1,14 +1,14 @@
 // Giantshadow: a bare room in the evening, low and near. Somebody no larger than a finger walks on a ledge among a jug, a pear, a cloth, a cup, three eggs and a stick,
 // and their shadows climb the wall and mean nothing. At the release the little person lifts the lamp and carries it along the ledge; the shadows glide over each other and join,
-// and they are one enormous seated figure in deep blue evening, bending over the light, its hand coming down to hold round the flame. Then it breathes, and rests.
-// The shadows are designed signed-distance shapes on one far surface, changed by uniforms. No shadow maps.
+// and they are one enormous seated person in deep blue evening, bowed over the light, whose hand comes round the flame. Then it breathes, late it opens an eye, and rests.
+// This part holds the room, the ledge with its things, the person, the lamp and the eye; night-giantshadow-figure.js holds the shadows and the figure. No shadow maps.
 import {ROOM, WALL_FRAG, BAND_VERT, BAND_FRAG, COUNT, bands} from "./night-giantshadow-figure.js"
 export const about = {name: "giantshadow", says: "a finger-sized person carries a lamp along a ledge, and the shadows of a jug, a pear and three eggs glide together into one enormous seated figure who cups a hand round the flame"}
 const sat = x => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0)), ease = (a, b, x) => { const k = sat((x - a) / (b - a)); return k * k * (3 - 2 * k) }, soft = (a, b, x) => { const k = sat((x - a) / (b - a)); return k * k * k * (k * (k * 6 - 15) + 10) }, mix = (a, b, k) => a + (b - a) * k
 const FOV = 46, DUST = 170, FAR = {x: -.62, y: 1.5, z: 15, shift: .18}, STAND = -1.05
 // when each shadow sets out after the release: back, breast, pin, head, lap, knee, three fingers, arm, thumb
 const WHEN = [.05, .40, .50, .30, .75, .80, .95, 1.0, .9, .65, .85]
-// the things on the ledge: kind, x, z, half width, half height. 0 jug, 1 pear, 2 cloth, 3 cup, 4 eggs, 5 stick, 6 the person (only their shadow is in this list)
+// the things on the ledge: kind, x, z, half width, half height. 0 jug, 1 pear, 2 cloth, 3 cup, 4 eggs, 5 stick, 6 the person 
 const THINGS = [[0, -.72, -.12, .21, .36], [1, -.28, .05, .17, .23], [2, .42, -.42, .42, .15], [3, .68, .10, .17, .18], [4, .08, .16, .26, .16], [5, 1.04, -.34, .30, .52]]
 const COMMON = /* glsl */`
 float sat(float x){return clamp(x,0.,1.);} float ss(float a,float b,float x){return smoothstep(a,b,x);} float sq(float x){return x*x;}
@@ -147,7 +147,7 @@ const HALO_FRAG = COMMON + /* glsl */`uniform float uHalo,uWide; varying vec2 vP
 void main(){ float r=length(vP); float g=(exp(-r*r*7.)*.55+exp(-r*3.2)*.30+uWide*(exp(-r*r*420.)*7.+exp(-r*r*60.)*.8))*(1.-ss(.65,1.,r));
 gl_FragColor=vec4(vec3(1.,.60,.24)*g*uHalo,0.); }`
 // dust in the lamplight
-const DUST_VERT = COMMON + /* glsl */`attribute vec4 aSeed; uniform float uTime,uTall,uPixel,uWide; uniform vec3 uLampAt; varying float vA;
+const DUST_VERT = COMMON + /* glsl */`attribute vec4 aSeed; uniform float uTime,uTall,uWide; uniform vec3 uLampAt; varying float vA;
 void main(){
   float l=fract(aSeed.w+uTime*(.012+.010*aSeed.z));
   vec3 p=vec3(mix(-1.7,1.7,aSeed.x)+.16*sin(uTime*.23+aSeed.w*40.),.06+1.15*aSeed.y+.35*l,mix(-.7,.7,aSeed.z));
@@ -166,10 +166,10 @@ export function create({THREE, random, width, height}) {
   const eye = new THREE.PerspectiveCamera(FOV, width / Math.max(1, height), .05, 120), owned = []
   const u = {}
   for (const [k, v] of Object.entries({uTime: 0, uJoin: 0, uBreath: 0, uHand: 0, uKick: 0, uLampGlow: 1, uFlick: 0, uHalo: .5, uHaloSize: .85,
-    uWalk: 0, uStride: 0, uCarry: 0, uFace: 1, uLook: 0, uTall: height, uPixel: .002})) u[k] = {value: v}
+    uWalk: 0, uStride: 0, uCarry: 0, uFace: 1, uLook: 0, uTall: height})) u[k] = {value: v}
   u.uLampAt = {value: V3(.92, .115, .18)}; u.uManAt = {value: V3(-.4, .19, .30)}
   u.uManSize = {value: new THREE.Vector2(.17, .19)}; u.uLampSize = {value: new THREE.Vector2(.085, .15)}
-  u.uLampWall = {value: new THREE.Vector2(2, 1)}; u.uHandAt = {value: new THREE.Vector2(-1.3, -.4)}
+  u.uLampWall = {value: new THREE.Vector2(2, 1)};
   u.uK = {value: new Float32Array(COUNT)}; u.uOrg = {value: new THREE.Vector2()}; u.uLampF = {value: new THREE.Vector2(.30, .08)}
   for (const [k, v] of Object.entries({uS: 1, uGlide: 0, uGrow: 0, uBoard: 0, uAlive: 0, uManX: 0, uRing: 9, uWide: 0})) u[k] = {value: v}
   const add = (geometry, vertexShader, fragmentShader, order, more = {}, Kind = THREE.Mesh) => {
@@ -219,7 +219,7 @@ export function create({THREE, random, width, height}) {
       was = m.release
       if (since >= 0) { since += dt; if (since > 4) { const back = 1 - ease(.02, .94, m.after); home += Math.max(0, Math.min(back - home, dt / 7.5)); if (home > .995 && m.after < .01) since = -1 } }
       const stay = since < 0 ? 0 : 1 - soft(0, 1, home), open = since < 0 ? 0 : since
-      const join = ease(.5, 2.8, open) * stay, hand = mix(ease(1.5, 3, open), 1, 0) * .62 * stay + ease(3, 11, open) * .38 * stay
+      const join = ease(.5, 2.8, open) * stay, hand = ease(1.5, 3, open) * .62 * stay + ease(3, 11, open) * .38 * stay
       const lift = since < 0 ? 0 : ease(.1, .6, since) * (home > 0 ? 1 - ease(.75, .96, home) : 1) // held all the way home, set down last
       const gather = since < 0 ? soft(0, 1, m.gather) : 1 - ease(0, 1.2, since)
       build += ((since < 0 ? sat(m.build) : 0) - build) * Math.min(1, dt * 1.6)
@@ -265,7 +265,6 @@ export function create({THREE, random, width, height}) {
       u.uTime.value = age; u.uJoin.value = join; u.uHand.value = hand
       u.uBreath.value = Math.sin(age * .9) * (.7 + .5 * low) * ease(2, 5, open) * stay
       u.uKick.value = kick; u.uTall.value = height
-      u.uPixel.value = Math.tan(FOV * Math.PI / 360) * 2 / Math.max(1, height)
     },
     resize(w, h) { width = w; height = h; lens() },
     dispose() { for (const o of new Set(owned)) o.dispose(); quad.dispose() }}
