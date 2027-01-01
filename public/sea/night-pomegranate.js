@@ -89,7 +89,7 @@ export function create({THREE, quality, random, seed, width, height}) {
   }
   // ---- the ones that come loose: near, middle and far, each with its place in the air ----
   let hero
-  const SEAT = seen(.075, .135, 74), SEAT_SIZE = 2.9
+  const SEAT = seen(.045, .125, 74), SEAT_SIZE = 2.9
   {
     const free = seeds.filter(s => s.th > .1 && s.th < 1.25)
     const take = (x, y) => { // the seed that already lies on that side of the vault
@@ -99,15 +99,15 @@ export function create({THREE, quality, random, seed, width, height}) {
       for (let c = 0; c < 3; c++) twin.aHome[c] += (twin.aHome[c] - [C.x, C.y, C.z][c]) * .035     // it waits behind the others
       seeds.push(twin); return twin }
     const send = (x, y, far, size, close) => { const s = take(x, y), g = seen(x, y, far); if (s) { s.aGoal = [g.x, g.y, g.z, size]; s.close = close } return s }
-    hero = send(.075, .135, 74, SEAT_SIZE, true); if (hero) { hero.aGoal = [SEAT.x, SEAT.y, SEAT.z, SEAT_SIZE]; hero.aInfo[0] = .3; hero.aInfo[3] = 1 }
+    hero = send(.045, .125, 74, SEAT_SIZE, true); if (hero) { hero.aGoal = [SEAT.x, SEAT.y, SEAT.z, SEAT_SIZE]; hero.aInfo[0] = .3; hero.aInfo[3] = 1 }
     for (const [x, y, far, size] of [[-.19, .33, 21, 1.75], [.235, .45, 25, 1.6], [.245, -.09, 27, 1.5], [-.245, -.13, 22, 1.5], [-.07, .47, 40, 1.9], [-.15, .12, 46, 1.9],
-      [.17, .27, 48, 2.0], [-.26, -.40, 16, 1.3], [.19, .05, 42, 1.7], [-.33, .2, 24, 1.8], [.36, .25, 22, 1.8], [-.5, -.1, 24, 1.9], [.52, .05, 26, 1.9], [.05, .30, 66, 2.1]]) send(x, y, far, size, true)
+      [-.26, -.40, 16, 1.3], [.19, .05, 42, 1.7], [-.33, .2, 24, 1.8], [.36, .25, 22, 1.8], [-.5, -.1, 24, 1.9], [.52, .05, 26, 1.9], [.05, .30, 66, 2.1]]) send(x, y, far, size, true)
     for (let i = 0; i < 130; i++) {
       const deep = i / 130, far = 55 + 190 * Math.pow(deep, 1.3), a = rnd() * 6.283, r = Math.sqrt(rnd()) * (i % 3 ? .30 : .62)
       let x = Math.cos(a) * r * .8, y = .13 + Math.sin(a) * r * 1.15
+      if (Math.hypot(x - .05, y - .16) < .10) y += y > .16 ? .12 : -.14                       // air round the lamplighter
       if (Math.abs(x) < .14 && y < .0) { x += x < 0 ? -.14 : .14 }          // calm behind her
       y = clamp(y, -.10 - rnd() * .1, .6)
-      if (Math.hypot(x - .075, y - .17) < .10) y += y > .17 ? .12 : -.14                       // air round the lamplighter
       send(x, y, far, 1.0 + rnd() * rnd() * 1.5, false)
     }
   }
@@ -163,7 +163,7 @@ export function create({THREE, quality, random, seed, width, height}) {
   const sown = {mat, add, resources, seeds}; addSeeds(THREE, sown)
   const tilt = (x, y, z) => new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(RIGHT, UP1, V3().crossVectors(RIGHT, UP1))).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z)))
   const fruits = addEvening(THREE, {mat, add, scene, resources, drop: sown.drop, fruits: [
-    {at: seen(-.065, .245, 900), size: 62, haze: .30, turn: tilt(.45, .3, .32), wide: 1, late: 1.6},
+    {at: seen(-.065, .245, 900), size: 62, haze: .40, turn: tilt(.45, .3, .32), wide: 1, late: 1.6},
     {at: seen(.105, .33, 1250), size: 42, haze: .50, turn: tilt(.3, 1.1, -.45), wide: 0, late: 0},
     {at: seen(.135, .075, 1300), size: 30, haze: .58, turn: tilt(.5, 2., -.2), wide: 1, late: 4.5},
     {at: seen(-.16, .07, 1300), size: 24, haze: .66, turn: tilt(.2, .7, .5), wide: 0, late: 0},
@@ -217,7 +217,7 @@ export function create({THREE, quality, random, seed, width, height}) {
     const tall = Math.abs(d.dot(V))                                       // above and below there is more room than beside
     WIDE.push({shift: 17 + 9 * tall, turn: .50 + .1 * Math.sin(k * 2.4), twist: .16 * Math.sin(k * 1.9 + .6), back: 6 * Math.sin(k * 2.7), late: [.0, .10, .04, .13, .07][k]})
   }
-  let elapsed = 0, open = 0, openVel = 0, fly = 0, flyVel = 0, drift = 0, since = 0, gather = 0, build = 0, level = 0, low = 0, kick = 0, snare = 0, reveal = 0, seam = 0
+  let wide = 0, elapsed = 0, open = 0, openVel = 0, fly = 0, flyVel = 0, drift = 0, since = 0, gather = 0, build = 0, level = 0, low = 0, kick = 0, snare = 0, reveal = 0, seam = 0
   const tmp = V3(), look = V3(), seat = V3(), from = V3(), lookFrom = V3(), q0 = new THREE.Quaternion(), q1 = new THREE.Quaternion(), m4 = new THREE.Matrix4()
   const ease = (cur, goal, rate, dt) => cur + (goal - cur) * (1 - Math.exp(-dt * rate))
 
@@ -226,11 +226,11 @@ export function create({THREE, quality, random, seed, width, height}) {
     step(frame) {
       const dt = clamp(Number.isFinite(frame.dt) ? frame.dt : 0, 0, .05), m = frame.music || {}
       elapsed += dt
-      const after = sat(m.after), wide = sstep(.02, .45, after)
+      const after = sat(m.after), asked = sstep(.02, .45, after); wide = ease(wide, asked, asked > wide ? 1.75 : .9, dt)
       // Heavy: slow to start, quick in the middle, at rest within three seconds; it closes more slowly than it opened.
-      const pull = wide > open ? 4.9 : 1.4, hold = wide > open ? 4.0 : 2.6
+      const pull = asked > .5 ? 11 : 2, hold = asked > .5 ? 6.4 : 2.8
       openVel += ((wide - open) * pull - openVel * hold) * dt; open = clamp(open + openVel * dt, 0, 1.06)
-      flyVel += ((wide - fly) * pull * .9 - flyVel * hold) * dt; fly = clamp(fly + flyVel * dt, 0, 1.04)
+      flyVel += ((wide - fly) * pull * .85 - flyVel * hold) * dt; fly = clamp(fly + flyVel * dt, 0, 1.04)
       since = after > .1 ? since + dt : 0
       drift = ease(drift, after > .1 ? .28 * (1 - Math.exp(-since / 16)) : 0, .8, dt)
       gather = ease(gather, sat(m.gather), 1.7, dt); build = ease(build, Math.max(sat(m.build), after), .8, dt)

@@ -96,7 +96,7 @@ export function addSeeds(THREE, o) {
       float bb = dot(rd, seg), cc = dot(seg, seg), dd = dot(rd, w0), ee = dot(seg, w0), den = cc - bb * bb;
       float ts = den > .00001 ? clamp((ee - bb * dd) / den, 0., 1.) : .5;
       float away = length(w0 + rd * max(bb * ts - dd, 0.) - seg * ts);
-      float kr = vScale * (.19 - .08 * ts), kernel = exp(-away * away / (kr * kr));
+      float kr = vScale * (.045 + .205 * pow(max(4. * ts * (1. - ts), 0.), .8) * (1.15 - .5 * ts)), kernel = exp(-away * away / (kr * kr));
 
       // ---- pressed in the vault: garnet, woken by the crown and the lamp ----
       vec3 wall = albedo * (.10 + .10 * uLevel);
@@ -120,10 +120,12 @@ export function addSeeds(THREE, o) {
         vec3 through = normalize(-v - across * 1.25);            // a round drop turns what is behind it upside down
         float thick = ndv * 1.5;
         vec3 ruby = exp(-vec3(.16, 2.7, 2.1) * (thick + .18));
-        vec3 gem = (dusk(through) * 2.6 + vec3(.05, .02, .02)) * ruby;
-        gem += vec3(1.05, .030, .060) * pow(max(dot(through, uGlow), 0.), 14.) * .55 * (.35 + .65 * ndv);
+        vec3 gem = (dusk(through) * vec3(1.7, 2.4, 2.4) + vec3(.05, .02, .02)) * ruby;
+        gem += vec3(1.05, .030, .060) * pow(max(dot(through, uGlow), 0.), 14.) * .40 * (.35 + .65 * ndv);
         gem += vec3(.16, .005, .012) * (.25 + .75 * ndv) * .5;
-        gem = mix(gem, vec3(1.25, .50, .27) * (.62 + .9 * uLow), kernel * .80);
+        float pip = smoothstep(.16, .86, kernel);                 // a pale kernel with an edge, lit from the glow's side, and its light in the flesh
+        gem += vec3(.60, .03, .035) * kernel * (.35 + .7 * uLow);
+        gem = mix(gem, vec3(1.20, .47, .25) * (.30 + .9 * uLow) * (.45 + .75 * pow(.5 + .5 * dot(n, normalize(uUp - v * .4)), 1.5)), pip * .86);
         gem += vec3(1., .22, .12) * lampAtt * diffL * .35;
         gem *= mix(.07, 1., smoothstep(.06, .50, ndv));           // the dark rim
         gem += dusk(reflect(-v, n)) * pow(1. - ndv, 4.) * .9;

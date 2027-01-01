@@ -133,21 +133,21 @@ export function addEvening(THREE, {mat, add, scene, resources, fruits, drop}) {
         float lit = pow(.5 + .5 * dot(n, side), 2.2), rim = pow(1. - abs(dot(n, v)), 3.);
         vec3 col = vec3(.018, .016, .028) + vec3(.62, .185, .135) * lit + vec3(.30, .16, .12) * rim;
         col *= .94 + .06 * sin(vRest.x * 7. + 2. * sin(vRest.y * 5.)) * sin(vRest.z * 6. + vRest.y * 4.);
-        if (inside) col = vec3(1.1, .36, .13) * (.3 + .5 * uWide);
+        if (inside) col = vec3(.72, .27, .14) * (.3 + .5 * uWide);
         gl_FragColor = vec4(mix(col, air, uHaze), 1.);
       }`, {side: THREE.DoubleSide}, extra))
     const core = new THREE.Mesh(ball, mat(`varying vec3 vWorld; void main() { vec4 w = modelMatrix * vec4(position, 1.); vWorld = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`, COMMON + `
       uniform float uWide, uHaze; varying vec3 vWorld; void main() { gl_FragColor = vec4(mix(vec3(.30, .05, .03) * (.3 + uWide), dusk(normalize(vWorld - cameraPosition)), uHaze), 1.); }`, null, extra))
     const many = new THREE.Mesh(grains, mat(COMMON + `attribute vec4 aSpot; uniform float uWide; varying vec3 vNorm, vWorld; varying float vHash;
       void main() {                                                // its own seeds: some of them come loose too
-        vec3 d = aSpot.xyz, a = normalize(cross(d, vec3(.3, .2, .9))), b = cross(d, a); float loose = step(.70, aSpot.w) * step(-.25, d.y);
+        vec3 d = aSpot.xyz, a = normalize(cross(d, vec3(.3, .2, .9))), b = cross(d, a); float loose = step(.84, aSpot.w) * step(-.25, d.y);
         vec3 p = (a * position.x + b * position.z - d * position.y) * .088, out1 = normalize(d + vec3(0., .55, 0.));
-        float far = loose * uWide * (.2 + 1.5 * fract(aSpot.w * 37.) ) * (1. + uDrift * 2.);
+        float far = loose * uWide * (.15 + .9 * fract(aSpot.w * 37.)) * (1. + uDrift * 2.);
         vHash = aSpot.w; vec4 w = modelMatrix * vec4(d * .82 + out1 * far + p * (1. + .5 * loose * uWide), 1.); vWorld = w.xyz;
         vNorm = mat3(modelMatrix) * (a * normal.x + b * normal.z - d * normal.y); gl_Position = projectionMatrix * viewMatrix * w; }`, COMMON + `
       uniform float uWide, uHaze; varying vec3 vNorm, vWorld; varying float vHash;
       void main() { vec3 n = normalize(vNorm), v = normalize(cameraPosition - vWorld); float f = clamp(dot(n, v), 0., 1.);
-        vec3 col = mix(vec3(.10, .004, .010), vec3(.95, .12, .07), f * f) * (.35 + .65 * vHash) + vec3(1., .42, .18) * pow(f, 14.) * (.35 + .6 * uLow);
+        vec3 col = mix(vec3(.10, .004, .010), vec3(.95, .12, .07), f * f) * (.25 + .75 * vHash) + vec3(.9, .30, .14) * pow(f, 18.) * (.35 + .6 * uLow);
         gl_FragColor = vec4(mix(col * (.25 + .85 * uWide), dusk(-v), uHaze * .7), 1.); }`, null, extra)); many.visible = !!f.wide
     for (const m of [rind, core, many]) { m.position.copy(f.at); m.scale.setScalar(f.size); m.quaternion.copy(f.turn); m.frustumCulled = false; m.renderOrder = 1; scene.add(m) }
     made.push({...f, extra, parts: [rind, core, many], rest: f.turn.clone()})
