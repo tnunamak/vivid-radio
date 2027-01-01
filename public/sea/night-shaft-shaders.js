@@ -18,7 +18,7 @@ float hourOf(float n){
   then+=min(.95,6.-then)*heavy((uLoose-6.6-1.6*q)/6.5);
   return mix(was,then,k);
 }
-float hushOf(float n){ float y=n*${STOREY}+2.7, q=min(1.,far(y)), k=clamp((uLoose-.1-.7*(1.-q))/mix(4.6,2.7,q),0.,1.); return 1.-.62*sin(3.14159*k)*(1.-ease(.25,.6,q));
+float hushOf(float n){ float y=n*${STOREY}+2.7, q=min(1.,far(y)), k=clamp((uLoose-.1-.7*(1.-q))/mix(4.6,2.7,q),0.,1.); return 1.-.74*sin(3.14159*k)*(1.-ease(.25,.6,q));
 }
 vec3 pick(float p, vec3 a, vec3 b, vec3 c, vec3 d){
   p=mod(p,4.); float i=floor(p), f=ease(.22,.78,p-i);

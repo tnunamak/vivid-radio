@@ -14,6 +14,10 @@ const STOREYS = 34, STEPS = 11 * TURN
 export function create({THREE, random, seed, width, height}) {
   const scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(84, width / Math.max(1, height), .5, 900), made = []
   scene.background = new THREE.Color(1.5, 1.08, .66)
+  // a wide picture takes a longer lens, so that the rings beside us do not crowd in
+  let tilt = 65
+  const frame = (w, h) => { const k = sat((w / Math.max(1, h) - .5) / 1.1); eye.aspect = w / Math.max(1, h); eye.fov = mix(84, 62, k); tilt = mix(65, 70, k); eye.updateProjectionMatrix() }
+  frame(width, height)
   const value = v => ({value: v}), u = {
     uTime: value(0), uLoose: value(-1), uCam: value(0), uSR: value(0), uSC: value(0), uSpin: value(0), uYC: value(0), uAzC: value(0), uBase: value(0), uSunAz: value(0),
     uEye: value(new THREE.Vector3()), uLamp: value(new THREE.Vector3()), uGlow: value(1), uLampI: value(1), uFoot: value(0), uFootS: value(0), uFeet: value(new THREE.Vector3()), uTall: value(3.3), uWalk: value(0), uDrift: value(0)
@@ -38,7 +42,7 @@ export function create({THREE, random, seed, width, height}) {
   const quad = new THREE.PlaneGeometry(4, 4); quad.translate(.3, .8, 0)
   const walker = add(quad, WALKER_VERT, WALKER_FRAG, {transparent: true, depthTest: false, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor}); walker.renderOrder = 5
 
-  let time = 0, s = 200 + (seed % 7) * 9 + random() * 4, loose = -1, lift = 39, off = .64, pull = 5.2, tilt = 65, glow = .8, lamp = 1, az = s * ANGLE + off, spin = 0, joined = false, turn = 0
+  let time = 0, s = 200 + (seed % 7) * 9 + random() * 4, loose = -1, lift = 39, off = .64, pull = 5.2, glow = .8, lamp = 1, az = s * ANGLE + off, spin = 0, joined = false, turn = 0
   // the night ring is to stand behind the companion when the release comes
   u.uBase.value = (s * RISE - lift) / STOREY + 1.2
   const at = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3(), look = new THREE.Vector3()
@@ -79,6 +83,6 @@ export function create({THREE, random, seed, width, height}) {
       eye.position.set(-Math.cos(az) * pull, u.uCam.value, -Math.sin(az) * pull); u.uEye.value.copy(eye.position)
       const e = (tilt + .6 * Math.sin(time * .21)) * Math.PI / 180; look.set(Math.cos(az) * Math.cos(e), Math.sin(e), Math.sin(az) * Math.cos(e)).add(eye.position); eye.lookAt(look)
     },
-    resize(w, h) { eye.aspect = w / Math.max(1, h); eye.updateProjectionMatrix() },
+    resize: frame,
     dispose() { for (const r of made) r.dispose() }}
 }
