@@ -86,9 +86,9 @@ function crown(S, random, sides) { // branches that grow from the back of the he
 }
 function shawl(S, random, n, sides) { // long threads that hang from the shoulders, like a willow
   for (let i = 0; i < n; i++) {
-    const w = (i + random() * .8) / n * Math.PI * 2, c = Math.cos(w), s = Math.sin(w), long = 24 + 20 * random(), top = 79 - 2 * random(), pts = []
+    const w = (i + random() * .8) / n * Math.PI * 2, c = Math.cos(w), s = Math.sin(w), long = 24 + 20 * random(), top = 83 - 9 * random() ** 2, pts = []
     for (let j = 0; j <= 7; j++) { const h = j / 7, out = .55 + .48 * Math.sqrt(h) + .22 * h, q = mix(.95, .05, h * h); pts.push([-1.6 + c * (4.6 * out + .6), top - long * h, s * (6.4 * out + .9), q * .6, q]) }
-    tube(S, pts, sides, S => S.way.push(0, 0, 1, .35))
+    const dim = .45 + .5 * random(); tube(S, pts, sides, S => S.way.push(0, 0, 1, dim))
   }
 }
 function geometry(THREE, S, extra) {
