@@ -50,7 +50,7 @@ vec3 bell(float s,float a){
   float out1=web*mix(.06,mix(-.27*ss(1.,.55,s),-.10,uAlive),sat(q.z))*ss(.06,.4,s);                                       // the skins belly out between the ribs, and fold in when it closes
   float flap=uAlive*edge*edge*(.055*sin(a*5.-uTime*1.3)+.030*sin(a*9.+uTime*1.7+1.)+.05*web-.02); // the rim ripples like cloth
   vec3 n=vec3(sin(q.w)*cos(a),cos(q.w),sin(q.w)*sin(a));
-  float up=uLift*gate(a),hem=ss(.42,1.,s); // the curtain: up, and a little out
-  return vec3(q.x*cos(a),q.y,q.x*sin(a))+n*(out1+flap)+vec3(cos(a)*.16,1.,sin(a)*.16)*up*hem*hem;
+  float up=uLift*gate(a),hem=ss(.12,1.,s); // the curtain: up, and a little out. Lifted over its whole length, so that it does not fold over itself
+  return vec3(q.x*cos(a),q.y,q.x*sin(a))+n*(out1+flap)+vec3(cos(a)*.16,1.,sin(a)*.16)*up*hem;
 }
 `
