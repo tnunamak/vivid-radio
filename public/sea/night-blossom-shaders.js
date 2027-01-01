@@ -55,7 +55,7 @@ vec3 thread(float u,float v,float k,float i){ float A=i*2.39996,L=.34+.16*fract(
 void main(){ own=c.y; float k=c.x<.01?uFirst:ss(0.,1.,(uFront-c.x)/(3.+.10*c.x)),i=position.z; float grow=c.x<.01?mix(1.,.84,uFirst):mix(.24,1.,ss(0.,.5,k)); vec3 o,m; 
  if(i<9.){ o=petal(position.x,position.y,k,i); vec3 x=petal(position.x+.06,position.y,k,i)-petal(position.x-.06,position.y,k,i),y=petal(position.x,position.y+.03,k,i)-petal(position.x,position.y-.03,k,i); m=cross(y,x); } else { o=thread(position.x,position.y,k,i); m=vec3(0.,1.,0.); }
  vec3 up=normalize(c.x<.01?mix(vec3(.04,1.,.12),vec3(.34,.62,.72),uFirst):b.xyz),t=normalize(cross(up,vec3(.31,.12,.94))),q=cross(up,t); float e=b.w; vec3 X=t*cos(e)+q*sin(e),Z=q*cos(e)-t*sin(e); mat3 M=mat3(X,up,Z); 
- P=a.xyz+M*o*a.w*grow; P.x+=uSway*.04*sin(uTime*1.7+own*9.)*o.y; N=M*m; uvk=vec3(position.xy,i<9.?k:2.+k); vec4 V=viewMatrix*vec4(P,1.); far=-V.z; gl_Position=projectionMatrix*V; s=gl_Position.xy/gl_Position.w*.5+.5; }`
+ P=a.xyz+M*o*a.w*grow; if(c.x<.01)P+=vec3(-.10,.20,.10)*ss(.2,1.,uFirst); P.x+=uSway*.04*sin(uTime*1.7+own*9.)*o.y; N=M*m; uvk=vec3(position.xy,i<9.?k:2.+k); vec4 V=viewMatrix*vec4(P,1.); far=-V.z; gl_Position=projectionMatrix*V; s=gl_Position.xy/gl_Position.w*.5+.5; }`
 export const FLOWER_FRAG = BASE + /* glsl */`uniform float uSeam; varying vec3 P,N,uvk; varying vec2 s; varying float far,own;
 void main(){ float u=uvk.x,v=uvk.y,k=uvk.z,husk=0.; vec3 L=uLampAt-P; float d2=dot(L,L); L/=max(sqrt(d2),.01); vec3 amber=vec3(1.,.66,.36)*uLamp*1.9/(1.+d2*1.3),c; 
  if(k>1.5){ c=mix(vec3(.55,.30,.16),vec3(1.,.66,.18),v)*(amber*.8+.35*uLit)*(v>.8?1.5:.7); }
