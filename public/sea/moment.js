@@ -30,10 +30,10 @@ export function createMoment({THREE, camera, water, quality, seed, reduced, prep
   const back = V(), rel = V(), dir = V(), axis = V(), pivot = V(), lens = V(), at = V(), goes = V(), gone = V(), left = V(), tmp = V(), turn = Q(), half = Q(), look = Q()
   // what the lens does besides: [log distance, round, over, degrees wider]; `from` is where it was when the song let go
   const shot = [0, 0, 0, 0], from = [0, 0, 0, 0], wait = [0, 0, 0, 0], goal = [0, 0, 0, 0], past = []
-  let since = -1, was = 0, missing = 0, mine = 0, room = 1, reach = 1, power = 1, hand = 1, far = 9, fov = 0
+  let since = -1, was = 0, missing = 0, mine = 0, room = 1, hurry = 0, reach = 1, power = 1, hand = 1, far = 9, fov = 0
 
   const great = () => !water.arc || Math.abs(water.arc.moment.in) < 4 // the song's one great moment (arc.js). The others get a small answer: fewer petals, and the lens goes less far
-  const rest = () => { since = -1; missing = 0; mine = pub.hold = 0; pub.age = -1; pub.form = null; shot.fill(0); left.set(0, 0, 0); gone.set(0, 0, 0); room = reach = 1; petals.hide() }
+  const rest = () => { since = -1; missing = 0; mine = pub.hold = 0; pub.age = -1; pub.form = null; shot.fill(0); left.set(0, 0, 0); gone.set(0, 0, 0); room = reach = 1; hurry = 0; petals.hide() }
   // How far it can go that way in open water.
   const open = (p, way, most) => { for (let s = 3; s <= most + 3; s += 1.5) if (water.clear(p.x + way.x * s, p.y + way.y * s, p.z + way.z * s) < 2.4) return Math.max(0, s - 4.5); return most }
   const ways = (form, lead) => { back.subVectors(camera.position, lead.position).normalize(); axis.copy(lead.velocity); if (axis.lengthSq() > .01) axis.normalize()
@@ -84,7 +84,7 @@ export function createMoment({THREE, camera, water, quality, seed, reduced, prep
       // The lens: as much of its wish as open water allows.
       pivot.copy(P).addScaledVector(gone, s.along * reach * own); const base = Math.min(1.7, water.clear(camera.position.x, camera.position.y, camera.position.z)); let free = 0
       for (let f = 1; f > 0; f -= .125) { place(P, f * own); if (water.clear(lens.x, lens.y, lens.z) >= base && water.clear((lens.x + pivot.x) / 2, (lens.y + pivot.y) / 2, (lens.z + pivot.z) / 2) > .3) { free = f; break } }
-      room += (free - room) * Math.min(1, dt * (free < room ? 9 : 2.5)); place(P, room * own)
+      { const w = free < room ? water.lensWay ? 3.5 : 9 : 2; hurry += ((free - room) * w * w - 2 * w * hurry) * dt; room += hurry * dt } /* it gives way without haste: lens-way.js brakes before whatever is solid */ place(P, room * own)
       camera.position.copy(lens); camera.quaternion.premultiply(turn)
       if (s.looks && u >= 0) { dir.subVectors(pivot, lens).normalize(); tmp.copy(pivot).lerp(lead.position, s.looks * (u > 0 ? Math.min(1, turns(u) / loose(u, DASH)) : 1)).sub(lens).normalize(); camera.quaternion.premultiply(look.setFromUnitVectors(dir, tmp)) }
       fov = shot[3] * own; if (Math.abs(fov) > .001) { camera.fov += fov; camera.updateProjectionMatrix() }
