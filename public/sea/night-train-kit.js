@@ -33,7 +33,7 @@ export function way(THREE, points, height = () => 0) {
   const curve = new THREE.CatmullRomCurve3(points.map(p => new THREE.Vector3(...p)), false, "centripetal"), fine = curve.getPoints(points.length * 24), long = [0]; for (let i = 1; i < fine.length; i++) long.push(long[i - 1] + fine[i].distanceTo(fine[i - 1]))
   const length = Math.floor(long.at(-1)), P = new Float32Array((length + 1) * 3), H = new Float32Array(length + 1); let k = 0
   for (let s = 0; s <= length; s++) { while (long[k + 1] < s) k++; const f = (s - long[k]) / (long[k + 1] - long[k]), a = fine[k], b = fine[k + 1]; P[s * 3] = a.x + (b.x - a.x) * f; P[s * 3 + 1] = a.y + (b.y - a.y) * f; P[s * 3 + 2] = a.z + (b.z - a.z) * f; H[s] = height(s) }
-  return {length, rise: s => H[Math.max(0, Math.min(length, Math.round(s)))],
+  return {length, rise: s => { s = Math.max(0, Math.min(length - .001, s)); const i = Math.floor(s); return H[i] + (H[i + 1] - H[i]) * (s - i) },
     at(s, lift, out) { s = Math.max(0, Math.min(length - .001, s)); const i = Math.floor(s), f = s - i, j = i * 3; return out.set(P[j] + (P[j + 3] - P[j]) * f, P[j + 1] + (P[j + 4] - P[j + 1]) * f + lift * (H[i] + (H[i + 1] - H[i]) * f), P[j + 2] + (P[j + 5] - P[j + 2]) * f) }}
 }
 /** One flat strip for every row of numbers. rows: {name: [size, flat array]} */

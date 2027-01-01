@@ -86,11 +86,11 @@ const SOFT = `varying vec3 vK; void main(){ float r = length(gl_PointCoord - .5)
 export const GLOW_SKY = [`uniform float uFlip, uPx; uniform vec3 uCam; ${RING} varying vec3 vK;
 void main(){ float f = phaseNow(), on = awake(), head = step(aRide.y, .5); vec3 w = ringAt(f + head * 6. / aRing.x); w.y += 2.2; gl_Position = projectionMatrix * viewMatrix * vec4(w.x, w.y * uFlip, w.z, 1.); float scale = uPx / max(1., gl_Position.w);
   float big = mix(13. * scale, max(uPx * .010 * (.6 + aRide.w), 15. * scale), head), twinkle = .8 + .2 * sin(uTurn * 1.3 + aRide.x * 40.);
-  vec3 star = vec3(.34, .45, .72) * aRide.w * twinkle * head, lamp = mix(vec3(.30, .118, .030), vec3(2.3, 1.62, .92) * (.35 + .65 * aRide.w), head);
+  vec3 star = vec3(.34, .45, .72) * aRide.w * twinkle * head, lamp = mix(vec3(.30, .118, .030), vec3(2.5, 1.70, .92) * (.16 + .84 * aRide.w * aRide.w), head);
   gl_PointSize = clamp(mix(head * uPx * .0058 * (.7 + aRide.w), big, on), 0., 90.); vK = mix(star * (uFlip > 0. ? 3.6 : .3), lamp, on); if (w.y < 1.) vK *= 0.; }`, SOFT]
 export const GLOW_NEAR = [`attribute vec4 aSpot; attribute vec3 aHue; uniform float uFlip, uPx; varying vec3 vK;
 void main(){ vec3 w = position; gl_Position = projectionMatrix * viewMatrix * vec4(w.x, w.y * uFlip, w.z, 1.); gl_PointSize = clamp(max(aSpot.x * uPx / max(1., gl_Position.w), aSpot.y * uPx * .001), 0., 200.); vK = aHue * aSpot.z; }`, SOFT]
-export const STARS = [`attribute vec2 aStar; uniform float uPx, uT; varying vec3 vK; void main(){ gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); gl_PointSize = uPx * (.0026 + .0042 * aStar.x); vK = mix(vec3(.30, .42, .74), vec3(.62, .58, .60), aStar.y) * (.16 + 2.0 * aStar.x * aStar.x) * (.85 + .15 * sin(uT * (.5 + aStar.y) + aStar.y * 90.)); }`, SOFT]
+export const STARS = [`attribute vec2 aStar; uniform float uPx, uT, uRest; varying vec3 vK; void main(){ gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); gl_PointSize = uPx * (.0026 + .0042 * aStar.x); vK = mix(vec3(.30, .42, .74), vec3(.62, .58, .60), aStar.y) * (.20 + 2.6 * aStar.x * aStar.x) * (1. + .9 * uRest) * (.85 + .15 * sin(uT * (.5 + aStar.y) + aStar.y * 90.)); }`, SOFT]
 
 // A line between two points, never thinner than a hair on the screen: rails, sleepers, poles, wires, legs
 // aEnds: how high each end will stand once the line has risen, width (m), kind (0 dark wood, 1 rail, 2 sleeper); aWay: metres along the line
