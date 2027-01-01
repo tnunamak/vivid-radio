@@ -122,7 +122,7 @@ export function* sculpt(field, lo, hi, cell, info, outlineReady, bend) {
       const A = own[q], B = own[q - u], C = own[q - u - v], D = own[q - v]; if (B === undefined || C === undefined || D === undefined || B < 0 || C < 0 || D < 0) continue
       s0 ? I.push(A, B, C, A, C, D) : I.push(A, C, B, A, D, C) } }
   const N = new Float32Array(P.length), S = new Float32Array(P.length / 3 * 4), e = cell * .6
-  const {index, starts} = patches(P, I, lo, cell * 12)
+  const {index, starts} = yield* patches(P, I, lo, cell * 12)
   yield
   const arrays = {position: new Float32Array(P), normal: N, info: S, index}
   outlineReady?.(arrays) // the outline is whole here; the two arrays for shading are still being filled
@@ -139,27 +139,31 @@ export function* sculpt(field, lo, hi, cell, info, outlineReady, bend) {
 }
 // The skin in patches of some hundred triangles that lie close together and face about one way, one after the other in the index:
 // then the lens takes only those it can see (figure-parts.js).
-function patches(P, I, lo, size) {
+function* patches(P, I, lo, size) {
   const n = I.length / 3, key = new Int32Array(n), many = new Map(), W = 64
   for (let t = 0; t < n; t++) {
+    if (t % 6000 === 5999) yield
     const a = I[t * 3] * 3, b = I[t * 3 + 1] * 3, c = I[t * 3 + 2] * 3, ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], vx = P[c] - P[a], vy = P[c + 1] - P[a + 1], vz = P[c + 2] - P[a + 2]
     const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx, X = abs(x), Y = abs(y), Z = abs(z), way = X > Y && X > Z ? +(x > 0) : Y > Z ? 2 + (y > 0) : 4 + (z > 0)
     const [i, j, k] = [0, 1, 2].map(d => Math.floor((P[a + d] - lo[d]) / size)); key[t] = ((k * W + j) * W + i) * 6 + way; many.set(key[t], (many.get(key[t]) ?? 0) + 1)
   }
   const at = new Map(), starts = []; let sum = 0; for (const k of [...many.keys()].sort((a, b) => a - b)) { at.set(k, sum); starts.push(sum * 3); sum += many.get(k) } starts.push(sum * 3)
-  const index = new Uint32Array(I.length); for (let t = 0; t < n; t++) { const to = at.get(key[t]); at.set(key[t], to + 1); for (let c = 0; c < 3; c++) index[to * 3 + c] = I[t * 3 + c] }
+  const index = new (P.length / 3 > 65535 ? Uint32Array : Uint16Array)(I.length); for (let t = 0; t < n; t++) { const to = at.get(key[t]); at.set(key[t], to + 1); for (let c = 0; c < 3; c++) index[to * 3 + c] = I[t * 3 + c] }
   return {index, starts}
 }
 /** What each patch is: where it starts in the index and how long it is; the ball it stays in and the cone its triangles face into, in every
  *  pose; and the lowest and highest corner on two axes of its own space, y and the one along which the shape ends in weather. */
 export const PART = 13
+const REST = 6000 // so many corners are looked at in one piece, for a page that carves between two pictures
 function* measured({position: P, info: S, index: I}, starts, bend) {
+  let done = 0
   const poses = bend ?? [null], many = starts.length - 1, out = new Float32Array(many * PART), at = [0, 0, 0], Q = new Float32Array(P.length * poses.length)
-  for (let k = 0; k < poses.length; k++) { yield; for (let v = 0; v < P.length; v += 3) { at[0] = P[v]; at[1] = P[v + 1]; at[2] = P[v + 2]; poses[k]?.(at, S[v / 3 * 4 + 2], S[v / 3 * 4 + 3]); Q.set(at, k * P.length + v) } }
-  for (let p = 0; p < many; p++) { if (p % 100 === 0) yield
+  for (let k = 0; k < poses.length; k++) for (let v = 0; v < P.length; v += 3) { if (v % 4800 === 0) yield; at[0] = P[v]; at[1] = P[v + 1]; at[2] = P[v + 2]; poses[k]?.(at, S[v / 3 * 4 + 2], S[v / 3 * 4 + 3]); Q.set(at, k * P.length + v) }
+  for (let p = 0; p < many; p++) {
     const from = starts[p], to = starts[p + 1], lo = [9, 9, 9], hi = [-9, -9, -9], ways = []; let x = 0, y = 0, z = 0, yLow = 9, yHigh = -9, eLow = 9, eHigh = -9
     for (let i = from; i < to; i++) { const v = I[i] * 3, e = ends(P[v + 1], P[v + 2]); yLow = min(yLow, P[v + 1]); yHigh = max(yHigh, P[v + 1]); eLow = min(eLow, e); eHigh = max(eHigh, e) }
-    for (let k = 0; k < poses.length; k++) for (let i = from; i < to; i += 3) { const [a, b, c] = [0, 1, 2].map(j => k * P.length + I[i + j] * 3)
+    for (let k = 0; k < poses.length; k++) for (let i = from; i < to; i += 3) { if ((done += 3) > REST) { done = 0; yield }
+      const [a, b, c] = [0, 1, 2].map(j => k * P.length + I[i + j] * 3)
       for (const v of [a, b, c]) for (let d = 0; d < 3; d++) { lo[d] = min(lo[d], Q[v + d]); hi[d] = max(hi[d], Q[v + d]) }
       const ux = Q[b] - Q[a], uy = Q[b + 1] - Q[a + 1], uz = Q[b + 2] - Q[a + 2], vx = Q[c] - Q[a], vy = Q[c + 1] - Q[a + 1], vz = Q[c + 2] - Q[a + 2], n = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx], l = hypot(...n); if (l < 1e-12) continue
       x += n[0] / l; y += n[1] / l; z += n[2] / l; ways.push(n[0] / l, n[1] / l, n[2] / l) }
