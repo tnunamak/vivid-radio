@@ -9,8 +9,8 @@ float fillAt(vec2 q){ float a = q.x * TAU, s = clamp(q.y, 0., 1.);
   float up = x <= 0. ? 0. : 1. - exp(-3.3 * x) * (cos(4.6 * x) + .72 * sin(4.6 * x));
   return up * smoothstep(0., 1., uHold * 1.7 - .7 * (1. - s) - .08 * (1. - uHold) * sin(a * 5.)); }
 float lobeAt(vec2 q, float slack){ float a = q.x * TAU; return abs(sin(a * 12. + slack * (.55 * sin(a * 2. + q.y * 7. + uSeed) + .22 * sin(uPhase * .5 + q.y * 9.)))); }
-vec3 silkAt(vec2 q){
-  float a = q.x * TAU, s = clamp(q.y, 0., 1.), f = fillAt(q), slack = clamp(1. - f, 0., 1.), lobe = lobeAt(q, slack);
+float lobe; vec3 silkAt(vec2 q, float f){
+  float a = q.x * TAU, s = clamp(q.y, 0., 1.), slack = clamp(1. - f, 0., 1.); lobe = lobeAt(q, slack);
   float up = max(0., s - .5) * 2., dn = max(0., .5 - s) * 2., r1 = s > .5 ? 39. * cos(up * 1.428) : 7. + 32. * cos(dn * 1.5708), y1 = s > .5 ? 5. + (uTop.y - 5.) * sin(up * 1.428) / .9898 : 5. - 60. * dn;
   r1 += (1.5 * sqrt(lobe) + (1.9 * sin(a * 4. + s * 9. + uSeed + uPhase * .30) + .55 * sin(a * 9. - s * 21. + uPhase * .22)) * sin(s * 5. - uPhase * .17)) * (1.-smoothstep(.82,1., s)) * smoothstep(0., .3, s);
   float low = (1.-smoothstep(.50,1., s)) * (.45 + .55 * smoothstep(0., .22, s)), deep = .62 + .38 * sin(a * 5. + uSeed + 1.2 * sin(s * 4.)), r0 = 5.6 + 8.2 * low - 3. * (1.-smoothstep(0.,.2, s)), y0 = mix(-52., uTop.y, s);
@@ -24,34 +24,32 @@ export const SILK_VERT = shape(false) + `
 // the skirt: what hangs out of the gathered mouth. q.x 2 to 3 round it, q.y outward. It hangs as a tassel from afar and unrolls under her as she comes (uSkirt)
 vec3 skirtAt(vec2 q){ float a = q.x * TAU, front = .5 + .5 * cos(a), t = q.y, r = 1.1 + t * mix(20., 66., front * front) * mix(.30, 1., uSkirt), fold = abs(sin(a * 14. + .8 * sin(a * 3. + uSeed) + .5 * sin(t * 5. - uPhase * .3)));
   float lie = mix(.16, 1., uSkirt), out_ = r * lie, wave = sin(t * 7. - uPhase * .45 + 1.7 * sin(a * 2. + uSeed)) * t; return vec3(sin(a) * out_, -51.2 - r * .55 * (1. - lie) - lie * (.10 * r + .0042 * r * r) + (sqrt(fold + .001) - .6) * (.35 + .050 * r) + wave * 1.5 * lie, cos(a) * out_); }
-varying vec2 vQ; varying vec3 vP; void main(){ vQ = uv; vP = uv.x > 1.5 ? skirtAt(uv) : silkAt(uv); gl_Position = projectionMatrix * modelViewMatrix * vec4(vP, 1.); gl_Position.z = -gl_Position.w + (gl_Position.z + gl_Position.w) * .1; }`
+varying vec2 vQ; varying vec3 vP; void main(){ vQ = uv; vP = uv.x > 1.5 ? skirtAt(uv) : silkAt(uv, fillAt(uv)); gl_Position = projectionMatrix * modelViewMatrix * vec4(vP, 1.); gl_Position.z = -gl_Position.w + (gl_Position.z + gl_Position.w) * .1; }`
 export const SILK_FRAG = shape(true) + `
 uniform highp vec4 uHerAt, uHerLight; vec3 her(vec3 P, vec3 n){ highp vec3 d = uHerAt.xyz - P; highp float r = dot(d, d), k = 1. / (1. + r * uHerLight.w); return uHerLight.rgb * max((dot(n, d) * inversesqrt(r + 1e-4) + .08) / 1.08, 0.) * k * sqrt(k); }
 varying vec2 vQ; varying vec3 vP; uniform vec3 uGore[24]; uniform vec3 uLamp, uEye; uniform float uLampOn, uGlow, uDusk, uWide, uOwn; uniform vec2 uRes;
 float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float noise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + 1.), f.x), f.y); }
 float clear(float w){ return 1. - smoothstep(.15, .45, w); }
-vec4 patchAt(vec2 g, vec2 c, vec2 h, vec3 cloth){ vec2 d = g - c; d.y *= 24.; d += .035 * sin(d.yx * vec2(9., 7.) + c.x); d = abs(d) - h; float m = length(max(d, 0.)) + min(max(d.x, d.y), 0.) - .05, w = fwidth(m) + .01, hem = (1.-smoothstep(.0,.05, abs(m + .05))) * step(.45, fract((g.x + g.y * 24.) * 9.)); return vec4(cloth * (1. - .5 * hem), 1. - smoothstep(-w, w, m)); }
 void main(){
-  vec2 q = vQ; vec3 p, pu, pv; for (int i = 0; i < 3; i++) { vec3 s = silkAt(i == 0 ? q : i == 1 ? q + vec2(.0012, 0.) : q + vec2(0., q.y > .99 ? -.002 : .002)); if (i == 0) p = s; else if (i == 1) pu = s - p; else pv = s - p; }
+  vec2 q = vQ; vec3 p, pu, pv; float f = fillAt(q); for (int i = 0; i < 3; i++) { p = silkAt(i == 2 ? q : i == 1 ? q + vec2(.0012, 0.) : q + vec2(0., q.y > .99 ? -.002 : .002), f); if (i == 0) pv = p; else if (i == 1) pu = p; } pu -= p; pv -= p; // the place itself last: its lobe is used below
   if (q.y > .99) pv = -pv;
   vec3 V = uEye - vP; float dist = length(V); V /= dist; vec3 N = cross(pu, pv); N /= max(length(N), 1e-5); if (dot(N, V) < 0.) N = -N; vec3 T = pv / max(length(pv), 1e-5); float skirt = step(1.5, q.x);
   if (skirt > .5) { float a = q.x * TAU, w = a * 14. + .8 * sin(a * 3. + uSeed) + .5 * sin(q.y * 5. - uPhase * .3); N = normalize(vec3(cos(a), 0., -sin(a)) * cos(w) * sign(sin(w)) * -1.1 + vec3(sin(a) * .35, 1., cos(a) * .35)); }
-  float f = clamp(fillAt(q), 0., 1.), slack = 1. - f, lobe = lobeAt(q, slack), gf = q.x * 24., g = floor(gf), x = fract(gf), side = min(x, 1. - x), wx = fwidth(gf) + 1e-4;
+  f = clamp(f, 0., 1.); float slack = 1. - f, gf = q.x * 24., g = floor(gf), x = fract(gf), side = min(x, 1. - x), wx = fwidth(gf) + 1e-4;
   float gateD = length(vec2(min(q.x, 1. - q.x) / .105, (q.y - .157) / .095)), gateK = 1. - .88 * clamp(uWide, 0., 1.); if (gateD < gateK && skirt < .5) discard; float gateRim = (1. - skirt) * exp(-25. * (gateD - gateK) * (gateD - gateK));
   vec3 C = uGore[int(mod(g, 24.))];
-  vec2 at = vec2(gf, q.y); bool upper = q.y > .78; vec4 pa = patchAt(at, upper ? vec2(11.42, .842) : vec2(10.4, .720), upper ? vec2(.17, .22) : vec2(.20, .17), upper ? vec3(.20, .05, .02) : vec3(.10, .016, .05)); C = mix(C, pa.rgb, pa.a);
   float slub = noise(vec2(gf * 16., q.y * 9.)); C *= 1. + .16 * (slub - .5) * clear(fwidth(gf * 16.));
-  float seam = (1.-smoothstep(.006,.028 + wx, side)), twin = (1.-smoothstep(0.,.012 + wx, abs(side - .07))) * clear(wx * 9.), band = abs(fract(q.y * 14.) - .5), wb = fwidth(q.y * 14.), tape = (1.-smoothstep(.006,.022 + wb, .5 - band)) * clear(wb * 5.);
-  float face = max(abs(dot(N, V)), .05), thin = exp(-.55 * (1. / face - 1.)), cover = (1. - .60 * seam) * (1. - .28 * twin) * (1. - .26 * tape);
+  float seam = (1.-smoothstep(.006,.028 + wx, side)), band = abs(fract(q.y * 14.) - .5), wb = fwidth(q.y * 14.), tape = (1.-smoothstep(.006,.022 + wb, .5 - band)) * clear(wb * 5.);
+  float face = max(abs(dot(N, V)), .05), thin = exp(-.55 * (1. / face - 1.)), cover = (1. - .60 * seam) * (1. - .26 * tape);
   float hollow = mix(1., .16 + .84 * smoothstep(0., .8, lobe), slack);
   vec3 col = vec3(.0016, .0013, .0042);
   float dusk = .30 + .70 * smoothstep(-.9, .9, dot(-N, normalize(vec3(-.75, .25, -.6))));
   float grey = dot(C, vec3(.3, .5, .2)); col += mix(C, vec3(grey), .22) * vec3(.62, .74, 1.55) * uDusk * dusk * (.35 + .65 * thin) * hollow * cover;
   vec3 L = uLamp - vP; float d2 = dot(L, L); L /= sqrt(d2); float lit = smoothstep(-.25, 1., dot(N, L)), near = 1. / (1. + d2 / 34.) * exp(-d2 / 900.); vec3 H = normalize(L + V); float th = dot(T, H), sheen = pow(max(0., 1. - th * th), 26.);
   col += (C * 1.6 + vec3(.105, .060, .034)) * vec3(1., .48, .17) * uLampOn * (1. - .88 * max(f, min(uGlow, 1.))) * (.25 + .75 * lit) * near * 24. * hollow * cover + vec3(1., .60, .30) * (C + .04) * uLampOn * sheen * 1.7 / (1. + d2 / 300.) * hollow;
-  vec3 F = normalize(vec3(-22., -50., 6.) - vP); float soft = smoothstep(.05, .95, dot(N, F)), long_ = .90 + .10 * sin(gf * 11. + 3. * sin(q.y * 23.)) * sin(q.y * 47. + g * 2.4), heart = .07 + .93 * pow(max(0., sin(3.14159 * x)), 2.); vec3 ga = vP - vec3(-17., 30., -22.), gb = vP - vec3(24., 22., -24.);
-  float pool = .085 + 2.5 * exp(-dot(ga, ga) / 330.) + 1.35 * exp(-dot(gb, gb) / 330.) + .10 * (1.-smoothstep(.50,.72, q.y)), fire = uGlow * f * pool * heart * long_ * cover * (.15 + .85 * soft * soft) * (.35 + .65 * thin);
+  vec3 F = normalize(vec3(-22., -50., 6.) - vP); float soft = smoothstep(.05, .95, dot(N, F)), heart = .07 + .93 * pow(max(0., sin(3.14159 * x)), 2.); vec3 ga = vP - vec3(-17., 30., -22.);
+  float pool = .085 + 2.5 * exp(-dot(ga, ga) / 330.), fire = uGlow * f * pool * heart * cover * (.15 + .85 * soft * soft) * (.35 + .65 * thin);
   col += (C * vec3(1.15, .84, .70) * 1.7 + (C * C * vec3(2.2, 2.0, .7) + C * .16 + vec3(.060, .050, .018)) * vec3(1.3, .75, .42) * fire) * fire * 1.25;
   float go = uT - .05 - .95 * q.y; col += (C + .03) * vec3(1., .55, .25) * exp(-go * go * 9.) * step(.001, uT) * uGlow * 1.6 * heart;
   col = mix(col, vec3(.010, .006, .020) + uGlow * vec3(.016, .006, .010), (1. - exp(-dist / 190.)) * mix(.15, 1., uOwn));

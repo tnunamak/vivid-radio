@@ -91,10 +91,10 @@ export function* create({THREE, quality, random, seed, width, height}) {
         u.uLamp.value.set(1.62, -5.6, .8).applyMatrix4(ladder.matrix) }
       // The night. The eye leaves the crown backward and sinks, so that our balloon rises into the picture; then it goes round it in a wide slow arc, sinks toward the mist and rises again, as long as it sounds.
       for (const o of night) if (o !== sky) o.visible = open; mine = {full, night: open, room: inside, on}; u.uNight.value = on ? ease(.2, .5, T) * (1 - ease(.93, .99, home)) : 0; u.uOutside.value = u.uNight.value
-      const going = on && (left || home > .08 || site.stay && T > 6 && after < .62); awayK = going ? Math.min(1, awayK + dt / 6.2) : 0; u.uAway.value = awayK
+      const going = on && (left || home > .08 || !site.stay && T > 6 && after < .62); /* the others stay as long as she does */ awayK = going ? Math.min(1, awayK + dt / 5.6) : 0; u.uAway.value = awayK
       if (on && left) gone += dt; const up_ = gone > 1.5 ? .34 * (gone - 1.5) ** 2 : 0; u.uLift.value.set(0, up_ / RADIUS, -.5 * up_ / RADIUS) // ours rises slowly behind her, lit
       for (let i = 0; i < 6; i++) site.box[i] = on ? [-19, CORE - 2.5 * RADIUS + up_, -19 - .5 * up_, 19, CORE + 1.1 * RADIUS + up_, 19 - .5 * up_][i] : HANGING[i]
-      if (open) { const late = Math.max(0, T - 2.2), go_ = late * late / (late + 3), wideK = ease(.7, 1.6, aspect); drift += dt * .012; u.uDrift.value = drift; turnBy = lerp(.32, .15, wideK) * Math.sin(go_ * .125) * away
+      if (open) { const late = Math.max(0, T - 2.2), go_ = late * late / (late + 3), wideK = ease(.7, 1.6, aspect); drift += dt * .012; u.uDrift.value = drift; turnBy = lerp(.16, .08, wideK) * (1 - Math.cos(go_ * .2)) * away
         const sink = .15 * Math.sin(go_ * .21) * away, end = Math.atan2(SEAT[1], SEAT[2]) + sink * .55, lift = lerp(1.45, end, away), far = lerp(1.35, Math.hypot(SEAT[1], SEAT[2]), away), tilt = lerp(.42, -end - .1865, away)
         nightEye.position.set(0, far * Math.sin(lift), far * Math.cos(lift)).applyAxisAngle(yaw, turnBy); nightEye.rotation.set(tilt, turnBy, 0, "YXZ"); nightEye.updateMatrixWorld(); nightEye.matrixWorldInverse.copy(nightEye.matrixWorld).invert()
         if (!inside) { eye.position.copy(nightEye.position).multiplyScalar(RADIUS); eye.position.y += CORE; eye.quaternion.copy(nightEye.quaternion) }

@@ -10,8 +10,10 @@ vec3 air(vec3 c, float far, float y){ float k = 1. - exp(-far * .0030 * (.55 + 2
 `
 // How bright a balloon burns: it wakes when the light from ours reaches it, and then slow waves go out with the low notes.
 const FIRE = `uniform float uWake, uRing, uRingOn, uPhase, uDrift, uAway; uniform vec3 uLift; uniform mat4 uOut;
-vec3 floatAt(vec4 at, float own){ vec3 p = at.xyz; float free = min(1., length(at.xyz) * 2.); p.y += free * (.10 * at.w * sin(uPhase * .35 + own * 40.) + uDrift * (.5 + own)); p.x += free * .16 * at.w * sin(uPhase * .21 + own * 70.); if (free < .01) p.y += .02 * sin(uPhase * .35); return p; }
-float fireAt(vec3 p, float own){ float d = length(p), w = (d - uRing) / (5. + d * .16); if (d < .01) return .78 + .10 * sin(uPhase * 2.3 + sin(uPhase * 5.1)); return .05 + (.50 + .14 * own + .80 * uRingOn * exp(-w * w)) * smoothstep(0., 9., uWake - d); }
+vec3 floatAt(vec4 at, float own){ vec3 p = at.xyz; float free = min(1., length(at.xyz) * 2.); p.y += free * (.26 * at.w * sin(uPhase * .35 + own * 40.) + uDrift * (.5 + own)); p.x += free * .34 * at.w * sin(uPhase * .21 + own * 70.);
+  float d = length(at.xz); if (fract(own * 13.7) < .16 && d > 42. && d < 125.) p.y = -17. + fract(uDrift * 1.25 + own * 91.7) * (d * .80 + 26.); // some are under way: up out of the mist behind the mountains, and out of the picture above
+  if (free < .01) p.y += .02 * sin(uPhase * .35); return p; }
+float fireAt(vec3 p, float own){ float d = length(p), w = (d - uRing) / (5. + d * .16); if (d < .01) return .78 + .10 * sin(uPhase * 2.3 + sin(uPhase * 5.1)); float b = max(sin(uPhase * .23 + own * 57.), 0.); b *= b; b *= b; b *= b; b *= b; return .05 + (.50 + .14 * own + .80 * uRingOn * exp(-w * w) + .55 * b * b) * smoothstep(0., 9., uWake - d); } // b: now and then somebody opens the burner
 vec4 sailAt(vec4 at, float own){ vec3 c = floatAt(at, own); float d = length(at.xyz); if (d < .01) return vec4(c + uLift, 1.); float from = .58 * (1. - clamp(d / 120., 0., 1.)) + .10 * fract(own * 7.31), k = clamp((uAway - from) / .32, 0., 1.); k *= k; c += normalize(vec3(at.x, abs(at.x) * .25 + .3 * d, at.z)) * k * (6. + d * .30); return vec4(c, 1. - k); }
 `
 export const SKY_VERT = `uniform mat4 uOut; varying vec3 vRay; void main(){ vRay = (vec4((position.xy + vec2(projectionMatrix[2][0], projectionMatrix[2][1])) / vec2(projectionMatrix[0][0], projectionMatrix[1][1]), -1., 0.) * uOut).xyz; gl_Position = vec4(position.xy, .99999, 1.); }`
