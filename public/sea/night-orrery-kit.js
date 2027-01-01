@@ -1,121 +1,192 @@
-// Orrery kit: analytic brass environment, swept ring geometry, planet shading.
-// Analytic environment for metal: dark blue above, warm lamp-glow below.
-export const ENV = `
-vec3 envLight(vec3 dir, vec3 lampDir, float lampPower){
-  float up = clamp(dir.y, -1., 1.);
-  vec3 skyTone = mix(vec3(.030,.020,.012), vec3(.010,.022,.055), smoothstep(-.55,.75,up));
-  float towardLamp = pow(max(dot(dir, lampDir), 0.), 6.);
-  return skyTone + vec3(1.0,.55,.20) * towardLamp * lampPower;
-}`
-export const BRASS_FRAG = `
-varying vec3 vP; varying vec3 vN; varying vec3 vL;
-uniform vec3 uLampPos; uniform float uReveal, uRest, uTeeth, uShadowAng, uShadowAmt, uGlint;
-${ENV}
+// Orrery kit: the night air, the brass and the small worlds, as shaders; and the swept ring with its bevels and teeth.
+export const AIR = `
+uniform vec3 uLamp; uniform float uT,uFront,uOpen,uFire,uSeed;
+float hash(vec2 p){p=fract(p*vec2(123.34,456.21)+uSeed*.017);p+=dot(p,p+45.32);return fract(p.x*p.y);}
+float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+vec2(1.,1.)),f.x),f.y);}
+// The air of the night without its stars: every far thing fades into exactly this.
+vec3 air(vec3 d){
+ float h=max(d.y,0.);
+ vec3 c=mix(vec3(.030,.052,.118),vec3(.0045,.011,.040),1.-exp(-h*3.4));
+ c+=vec3(.040,.040,.062)*exp(-h*15.)*(1.-.35*uOpen);
+ float az=atan(d.x,-d.z)+.15;
+ c+=vec3(.20,.088,.026)*uOpen*exp(-h*9.-az*az*5.);
+ return c*(1.-.22*uOpen);
+}
+// How far the light has climbed: one where it has been, nought above it.
+float reached(float e,float soft){return 1.-smoothstep(uFront-soft,uFront,e);}
+float burning(float e){float q=(e-uFront+.055)/.040;return exp(-q*q)*uFire;}`
+export const BODY_VERT = `
+attribute vec4 aFace; varying vec3 vP,vN,vTan; varying vec4 vFace;
 void main(){
-  vec3 N = normalize(vN);
-  vec3 V = normalize(cameraPosition - vP);
-  if(dot(N, V) < 0.) N = -N;
-  vec3 toLamp = uLampPos - vP;
-  float lampDist = length(toLamp);
-  vec3 L = toLamp / max(lampDist, .001);
-  float lampPower = (.25 + 2.6 * uReveal) * 9000. / (9000. + lampDist * lampDist);
-  float diffuse = max(dot(N, L), 0.);
-  vec3 R = reflect(-V, N);
-  vec3 reflected = envLight(R, L, lampPower * 1.4);
-  float fres = pow(1. - max(dot(N, V), 0.), 3.);
-  float spec = pow(max(dot(R, L), 0.), 60.) * lampPower;
-  // Teeth and engraving are read from the swept body's own angle and radius.
-  float ang = atan(vL.y, vL.x);
-  float rad = length(vL.xy);
-  float tooth = .5 + .5 * sin(ang * uTeeth);
-  float outerFace = smoothstep(.55, .9, abs(normalize(vL + vec3(0.,0.,.0001)).z));
-  float engraved = .82 + .18 * sin(rad * 9. + sin(ang * 3.) * .7);
-  float toothShade = mix(1., .55 + .45 * tooth, (1. - outerFace) * .8);
-  vec3 brass = vec3(.42,.26,.10);
-  vec3 col = brass * (reflected * 2.2 + vec3(1.0,.58,.24) * diffuse * lampPower * .55);
-  col *= engraved * toothShade;
-  col += brass * reflected * fres * 3.2;              // polished edges catch the lamp
-  col += vec3(1.0,.66,.30) * spec * (1.2 + uGlint);
-  // The banded planet's shadow lies along its own ring, away from the lamp.
-  float dAng = atan(sin(ang - uShadowAng), cos(ang - uShadowAng));
-  float shadowBand = exp(-pow((dAng - .16) * 7., 2.)) * uShadowAmt;
-  col *= 1. - .72 * shadowBand;
-  float seen = .06 + .94 * uReveal;                    // present from the first second, faint
-  col *= seen * (1. - .82 * uRest);
-  col += vec3(.004,.007,.018) * (1. - uReveal);        // cold silhouette before the reveal
-  gl_FragColor = vec4(col, 1.);
+ vFace=aFace; vec4 w=modelMatrix*vec4(position,1.); vP=w.xyz; vN=mat3(modelMatrix)*normal;
+ vTan=mat3(modelMatrix)*vec3(-position.y,position.x,0.); gl_Position=projectionMatrix*viewMatrix*w;
 }`
-export const VERT = `
-varying vec3 vP; varying vec3 vN; varying vec3 vL;
+// Brass in a small invented surrounding: the warm dome below, the blue night above, a bright thin horizon between them.
+const METAL = `
+const vec3 BRASS=vec3(1.,.60,.235);
+vec3 around(vec3 r,vec3 l,float power){
+ vec3 c=mix(vec3(.014,.026,.062),vec3(.006,.020,.085),clamp(r.y*.5+.5,0.,1.));
+ c+=vec3(.58,.33,.15)*power*smoothstep(.25,-.75,r.y)*.55;
+ float q=max(dot(r,l),0.);float q4=q*q*q*q;
+ c+=vec3(1.,.66,.34)*power*(q4*.42+pow(q,38.)*2.1);
+ c+=vec3(.85,.60,.38)*power*exp(-abs(r.y+.10)*26.)*.50;
+ return c;
+}
+vec3 metal(vec3 P,vec3 N,vec3 V,float polish,float dirt){
+ vec3 l=uLamp-P;float d=length(l);l/=d;
+ float power=2.3/(1.+d*d/1100000.);
+ vec3 r=reflect(-V,N);float f=pow(1.-max(dot(N,V),0.),4.);
+ vec3 c=BRASS*around(r,l,power)*mix(.42,1.,polish)+BRASS*vec3(.9,.72,.55)*max(dot(N,l),0.)*power*.085;
+ c+=vec3(.9,.75,.6)*around(r,l,power)*f*.5*polish;
+ return mix(c,c*vec3(.16,.17,.24)+vec3(.0015,.003,.006),dirt);
+}`
+export const RING_FRAG = AIR + METAL + `
+varying vec3 vP,vN,vTan; varying vec4 vFace; // across -1..1, half width, kind (0 plain, 1 engraved, 2 polished edge, 3 tooth), angle
+uniform float uCount,uArc,uLate,uHaze,uNear; // divisions, length of one of them, how late it takes fire, haze, richness
+float seg(vec2 p,vec2 a,vec2 b){vec2 q=p-a,e=b-a;return length(q-e*clamp(dot(q,e)/(dot(e,e)+1e-4),0.,1.));}
+vec2 dot9(float h){h=floor(fract(h)*9.);return vec2(mod(h,3.)-1.,floor(h/3.)-1.)*vec2(.62,.85);}
+// A sign nobody can read: two strokes between nine points, and a ring or a dot.
+float sign_(vec2 p,float k){
+ float h=hash(vec2(k,3.7)),g=hash(vec2(k,9.1));vec2 a=dot9(h*7.3),b=dot9(g*5.7+.31),c=dot9(h*g*23.+.57);
+ float d=min(seg(p,a,b),seg(p,b,c));
+ return min(d,h>.45?abs(length(p-c*.6)-.36):length(p+a*.7)-.07);
+}
 void main(){
-  vL = position;
-  vec4 w = modelMatrix * vec4(position, 1.);
-  vP = w.xyz;
-  vN = mat3(modelMatrix) * normal;
-  gl_Position = projectionMatrix * viewMatrix * w;
+ vec3 V=normalize(cameraPosition-vP),N=normalize(vN),T=normalize(vTan),B=cross(N,T);
+ float e=-V.y+uLate,on=reached(e,.13),far=length(cameraPosition-vP);
+ vec3 mist=air(-V);
+ if(on<.003){gl_FragColor=vec4(mist,1.);return;}
+ float s=vFace.w*uCount/6.2831853,across=vFace.x*vFace.y; // in divisions, in lengths
+ float px=fwidth(s)*uArc+fwidth(across); // one picture point, in lengths
+ float grime=noise(vec2(s*.33,across*.11+uLate*40.)),polish=.72+.28*noise(vec2(s*.05,vFace.y+across*1.7)),dirt=.10+.34*smoothstep(.45,.95,grime);
+ // Each plate was set by hand and leans a hair its own way, so a highlight glides and then leaps to the next.
+ float plate=floor(s/10.);vec2 lean=vec2(hash(vec2(plate,1.3)),hash(vec2(plate,7.7)))-.5;
+ N=normalize(N+T*lean.x*.10+B*lean.y*.07);
+ if(vFace.z>.5&&vFace.z<1.5){
+  float q=abs(vFace.x),w=vFace.y,fine=1.-smoothstep(.5,1.6,px/(uArc*.16));
+  // raised rims and the two grooves beside them
+  float rim=smoothstep(.80,.84,q),g1=exp(-pow((q-.80)*w/(px*.6+w*.014),2.)),g2=exp(-pow((q-.30)*w/(px*.6+w*.010),2.));
+  N=normalize(N+B*sign(vFace.x)*(exp(-pow((q-.835)/.02,2.))*-.55));
+  float cut=max(g1,g2*.8);
+  // the scale: a short line each division, a longer one each fifth, the longest each tenth
+  float side=vFace.x,near1=abs(fract(s+.5)-.5)*uArc,near5=abs(fract(s/5.+.5)-.5)*uArc*5.,near10=abs(fract(s/10.+.5)-.5)*uArc*10.;
+  float lw=uArc*.055,t1=(1.-smoothstep(lw,lw+px,near1))*step(.60,side)*step(side,.78)*fine,t5=(1.-smoothstep(lw*1.5,lw*1.5+px,near5))*step(.46,side)*step(side,.78),t10=(1.-smoothstep(lw*2.2,lw*2.2+px,near10))*step(-.78,side)*step(side,.78);
+  cut=max(cut,max(t1,max(t5,t10)));
+  // a sign in the middle of each tenth, in the centre field
+  float size=min(w*.20,uArc*2.6);vec2 p=vec2((fract(s/10.)-.5)*uArc*10.,across)/size;
+  float stroke=1.-smoothstep(.11,.11+px/size*1.2,sign_(p.yx*vec2(-1.,1.),plate));
+  cut=max(cut,stroke*step(max(abs(p.x),abs(p.y)),1.4)*(1.-smoothstep(.25,.8,px/size)));
+  // a wave of two threads in the lower field
+  float yy=(side+.55)/.17,ph=s*.6283*2.;float thread=min(abs(yy-.72*sin(ph)),abs(yy+.72*sin(ph)))*w*.17;
+  cut=max(cut,(1.-smoothstep(w*.008,w*.008+px,thread))*step(abs(yy),1.)*.8*(1.-smoothstep(.15,.5,px/(w*.17))));
+  // rivets on the rims, round and catching the light
+  vec2 rv=vec2((fract(s/5.)-.5)*uArc*5.,(q-.91)*w);float rr=min(w*.052,uArc*.9),rd=length(rv)/rr;
+  float riv=(1.-smoothstep(.85,1.,rd))*(1.-smoothstep(.4,1.,px/rr));
+  N=normalize(mix(N,normalize(N*.75+(T*rv.x+B*rv.y*sign(vFace.x))/rr*.95),riv));
+  float pit=exp(-pow((rd-1.12)/.16,2.))*(1.-smoothstep(.4,1.,px/rr));
+  dirt=mix(dirt,1.,clamp(max(cut,pit*.8),0.,1.)*.93);dirt*=1.-rim*.6*(1.-pit);polish=max(polish,rim);
+  dirt=mix(dirt,dirt*.5+.28,smoothstep(.30,.27,q)*.7);
+ }else if(vFace.z>1.5&&vFace.z<2.5){polish=1.;dirt*=.15;}
+ else if(vFace.z>2.5){polish=.9;dirt=mix(dirt,.75,smoothstep(.55,-.9,vFace.x));}
+ vec3 c=metal(vP,N,V,polish,dirt);
+ c+=vec3(1.9,.86,.24)*burning(e)*(vFace.z>1.5?1.25:.30)*(1.-dirt*.7);
+ float haze=1.-exp(-far*uHaze);haze=max(haze,1.-smoothstep(-.01,.085,-V.y));
+ gl_FragColor=vec4(mix(mist,mix(c,mist+vec3(.030,.016,.006)*uOpen,haze),on),1.);
 }`
-// A ring as a real swept body: rectangular cross-section, four true faces.
-export function ringGeometry(THREE, radius, width, thick, segments) {
-  const pos = [], nor = [], idx = []
-  const hw = width / 2, ht = thick / 2
-  // corners: outer-top, inner-top, inner-bottom, outer-bottom (radial, z)
-  const corner = [[hw, ht], [-hw, ht], [-hw, -ht], [hw, -ht]]
-  const faceN = [[0, 0, 1], [-1, 0, 0], [0, 0, -1], [1, 0, 0]] // top, inner, bottom, outer (radial part rotated below)
-  for (let f = 0; f < 4; f++) {
-    const c0 = corner[f], c1 = corner[(f + 1) % 4], base = pos.length / 3
-    for (let i = 0; i <= segments; i++) {
-      const a = i / segments * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a)
-      for (const c of [c0, c1]) pos.push((radius + c[0]) * ca, (radius + c[0]) * sa, c[1])
-      const fn = faceN[f]
-      const nx = fn[0] * ca, ny = fn[0] * sa, nz = fn[2]
-      nor.push(nx, ny, nz, nx, ny, nz)
-    }
-    for (let i = 0; i < segments; i++) {
-      const a = base + i * 2
-      idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2)
-    }
+// Arms, little wheels, counterweights and moons: one mesh of copies each.
+export const PART_VERT = `
+attribute float aMoon; varying vec3 vP,vN,vO; varying float vMoon;
+void main(){vO=position;vMoon=aMoon;mat4 m=modelMatrix*instanceMatrix;vec4 w=m*vec4(position,1.);vP=w.xyz;vN=mat3(m)*(normal/vec3(dot(m[0].xyz,m[0].xyz),dot(m[1].xyz,m[1].xyz),dot(m[2].xyz,m[2].xyz)));gl_Position=projectionMatrix*viewMatrix*w;}`
+export const PART_FRAG = AIR + METAL + `
+varying vec3 vP,vN,vO; varying float vMoon;
+void main(){vec3 V=normalize(cameraPosition-vP),N=normalize(vN);float e=-V.y,on=reached(e,.11);vec3 mist=air(-V);
+ vec3 c=metal(vP,N,V,.95,.14+.3*smoothstep(.5,.9,noise(vO.xy*9.+vO.z*5.)));
+ if(vMoon>.5){vec3 l=normalize(uLamp-vP+vec3(0.,-60.,0.));float k=smoothstep(-.08,.75,dot(N,l)),g=noise(vO.xy*4.+vO.z*3.)*.6+noise(vO.yz*9.)*.4;c=vec3(.52,.47,.42)*(.55+.7*g)*(k*vec3(1.15,.80,.50)+vec3(.010,.018,.045));}
+ c+=vec3(1.6,.74,.22)*burning(e)*.5;
+ gl_FragColor=vec4(mix(mist,mix(c,mist,1.-exp(-length(cameraPosition-vP)*.00052)),on),1.);}`
+// Small worlds, each lit by the one lamp from below.
+export const WORLD_VERT = `
+varying vec3 vP,vN,vO; void main(){vO=position;vec4 w=modelMatrix*vec4(position,1.);vP=w.xyz;vN=mat3(modelMatrix)*normal;gl_Position=projectionMatrix*viewMatrix*w;}`
+export const WORLD_FRAG = AIR + `
+varying vec3 vP,vN,vO; uniform float uKind,uSpin,uHaze; uniform vec3 uLight,uRingN;
+float n3(vec3 p){return mix(noise(p.xy+floor(p.z)*17.3),noise(p.xy+(floor(p.z)+1.)*17.3),smoothstep(0.,1.,fract(p.z)));}
+float fbm(vec3 p){return n3(p)*.53+n3(p*2.1+3.7)*.29+n3(p*4.3+9.2)*.18;}
+void main(){
+ vec3 V=normalize(cameraPosition-vP),N=normalize(vN),o=normalize(vO),L=uLight;vec3 mist=air(-V);
+ float e=-V.y,on=reached(e,.11);
+ float cs=cos(uSpin),sn=sin(uSpin);o=vec3(cs*o.x-sn*o.z,o.y,sn*o.x+cs*o.z);
+ vec3 a;float gloss=0.;
+ if(uKind<.5){ // cream and rust, and one storm
+  float lon=atan(o.z,o.x);vec2 sp=vec2(atan(sin(lon-1.35),cos(lon-1.35))*.80,(o.y+.30)*1.9);float r=length(sp),in_=exp(-r*r*16.);
+  float turn=in_*5.;vec3 w=o;w.y+=.035*sin(lon*5.+o.y*19.)*(1.-in_)+.10*in_*sin(atan(sp.y,sp.x)*2.+r*22.);
+  float warp=fbm(vec3(o.x*3.2,o.y*13.,o.z*3.2)),curl=fbm(vec3(o.x*7.+warp*3.,o.y*30.,o.z*7.+warp*2.));
+  float y=w.y*1.+(warp-.5)*.10+(curl-.5)*.030;
+  float b1=.5+.5*sin(y*15.+.6),b2=.5+.5*sin(y*37.+1.3),b3=.5+.5*sin(y*83.);
+  a=mix(vec3(.90,.76,.55),vec3(.50,.205,.085),smoothstep(.38,.86,b1));a=mix(a,vec3(.97,.89,.74),smoothstep(.55,.95,b2)*.50);a=mix(a,vec3(.34,.13,.065),smoothstep(.70,1.,b3)*.26);
+  a*=.80+.38*curl;float eye=smoothstep(.34,.20,r);a=mix(a,mix(vec3(.60,.17,.055),vec3(.93,.62,.36),.5+.5*sin(r*46.-atan(sp.y,sp.x)*2.+uT*.05)),eye*.86);a=mix(a,vec3(.97,.88,.72),exp(-pow((r-.35)/.035,2.))*.55);
+  a*=mix(1.,.55,smoothstep(.72,1.,abs(o.y)));
+ }else if(uKind<1.5){ // blue with cloud
+  float land=fbm(o*2.6+4.),cl=fbm(vec3(o.x*3.,o.y*6.,o.z*3.)+fbm(o*4.)*1.3);a=mix(vec3(.030,.13,.34),vec3(.06,.27,.46),land);gloss=.5;
+  float k=smoothstep(.50,.68,cl);a=mix(a,vec3(.90,.92,.95),k);gloss*=1.-k;
+ }else if(uKind<2.5){ // grey and cratered
+  a=vec3(.46,.44,.43)*(.55+.8*fbm(o*3.));
+  for(int i=0;i<3;i++){float f=3.+float(i)*3.4;vec3 g=o*f,c=floor(g),m=fract(g)-.5;vec3 j=vec3(hash(c.xy+c.z*7.1),hash(c.yz+c.x*3.3),hash(c.zx+c.y*5.7))-.5;vec3 q=m-j*.45;float d=length(q),R=.20+.16*j.x;
+   float bowl=smoothstep(R,R*.55,d),rim=exp(-pow((d-R)/.05,2.));N=normalize(N+(q/max(d,.01))*(bowl*(d/R))*.75);a*=1.-.28*bowl;a+=.10*rim;}
+ }else{ // pale gold with quiet bands
+  float y=o.y+(fbm(vec3(o.x*2.,o.y*9.,o.z*2.))-.5)*.07;a=mix(vec3(.80,.63,.38),vec3(.60,.42,.22),.5+.5*sin(y*17.));a=mix(a,vec3(.92,.80,.58),smoothstep(.5,1.,sin(y*41.))*.4);
+  float h=dot(N,uRingN);float band=exp(-pow((dot(N,uRingN)-.30)/.055,2.));a*=1.-.62*band*step(0.,h); // the shadow its ring lays on it
+ }
+ float q=dot(N,L),day=smoothstep(-.10,.85,q),dusk=exp(-pow((q-.03)/.13,2.)),rim=pow(1.-max(dot(normalize(vN),V),0.),3.2);
+ vec3 sun=vec3(1.34,.92,.56);
+ vec3 c=a*(day*sun+dusk*vec3(.15,.045,.014)+vec3(.007,.014,.038)*(1.+max(N.y,0.)));
+ c+=sun*gloss*pow(max(dot(reflect(-V,N),L),0.),26.)*.8;
+ c+=rim*(vec3(.020,.040,.105)+(uKind>.5&&uKind<1.5?vec3(.10,.26,.55):vec3(.55,.32,.15))*day*.55);
+ c+=vec3(1.5,.70,.22)*burning(e)*.16;
+ gl_FragColor=vec4(mix(mist,mix(c,mist,1.-exp(-length(cameraPosition-vP)*uHaze)),on),1.);
+}`
+export const DUST_FRAG = AIR + `
+varying vec3 vP,vN,vO; uniform vec3 uCentre,uLight; uniform float uBall;
+void main(){vec3 V=normalize(cameraPosition-vP);float r=length(vO.xy)/uBall,on=reached(-V.y,.11),w=fwidth(r)+.004;
+ float a=smoothstep(1.28,1.34,r)*(1.-smoothstep(2.28,2.36,r));
+ a*=.34+.66*noise(vec2(r*17.,1.))*(.72+.5*noise(vec2(r*61.,4.))*(1.-smoothstep(.01,.05,w)));
+ a*=1.-.90*exp(-pow((r-1.93)/.028,2.))-.45*exp(-pow((r-1.52)/.02,2.));
+ vec3 q=vP-uCentre;float along=dot(q,uLight);float off=length(q-uLight*along)/uBall;
+ float shade=along<0.?smoothstep(.90,1.06,off):1.; // the shadow of the ball lies across it
+ vec3 c=mix(vec3(.80,.56,.32),vec3(.95,.82,.62),noise(vec2(r*9.,8.)))*vec3(1.1,.80,.52)*(.03+.80*shade);
+ gl_FragColor=vec4(c,a*on*.90*exp(-length(cameraPosition-vP)*.0003));}`
+// A ring swept from a bevelled bar, its axis along z. tall = along the axis, deep = along the radius. The broad faces carry the engraving.
+export function ringGeometry(THREE, {radius, tall, deep, segments, teeth = 0, tooth = 0, onRim = false}) {
+  const b = Math.min(tall, deep) * .22, w = tall / 2, h = deep / 2, broad = tall > deep
+  const P = [[-w + b, -h], [w - b, -h], [w, -h + b], [w, h - b], [w - b, h], [-w + b, h], [-w, h - b], [-w, -h + b]]
+  const kind = broad ? [1, 2, 0, 2, 1, 2, 0, 2] : [0, 2, 1, 2, 0, 2, 1, 2]
+  const count = 8 * (segments + 1) * 2 + teeth * 20 * (onRim ? 1 : 2), pos = new Float32Array(count * 3), nor = new Float32Array(count * 3), face = new Float32Array(count * 4), idx = []
+  let n = 0
+  const put = (r, a, z, nr, na, nz, q, hw, k) => { const c = Math.cos(a), s = Math.sin(a); pos[n * 3] = r * c; pos[n * 3 + 1] = r * s; pos[n * 3 + 2] = z; nor[n * 3] = nr * c - na * s; nor[n * 3 + 1] = nr * s + na * c; nor[n * 3 + 2] = nz; face[n * 4] = q; face[n * 4 + 1] = hw; face[n * 4 + 2] = k; face[n * 4 + 3] = a; return n++ }
+  for (let f = 0; f < 8; f++) {
+    const A = P[f], B = P[(f + 1) % 8], dx = B[0] - A[0], dr = B[1] - A[1], l = Math.hypot(dx, dr), nz = dr / l, nr = -dx / l, base = n
+    for (let i = 0; i <= segments; i++) { const a = i / segments * Math.PI * 2; put(radius + A[1], a, A[0], nr, 0, nz, -1, l / 2, kind[f]); put(radius + B[1], a, B[0], nr, 0, nz, 1, l / 2, kind[f]) }
+    for (let i = 0; i < segments; i++) { const a = base + i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2) }
   }
-  const g = new THREE.BufferGeometry()
-  g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(pos), 3))
-  g.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(nor), 3))
-  g.setIndex(idx)
+  // teeth: short tapered blocks along both edges, or round the rim
+  const t = Math.PI * 2 / Math.max(1, teeth)
+  for (let side = onRim ? 0 : -1; side < (onRim ? 1 : 2); side += onRim ? 1 : 2) for (let i = 0; i < teeth; i++) {
+    const a = i * t, root = t * .29, tip = t * .17
+    // four corners at the root and at the tip: (along, across)
+    const c = onRim ? (al, hi, x) => [radius + h + hi * tooth, a + al, x * w * .8] : (al, hi, x) => [radius + x * h * .8, a + al, side * (w + hi * tooth)]
+    const quad = (p, q, r, s, N) => { const v = [p, q, r, s].map(([e, v]) => put(...e, ...N, v, tooth, 3)); idx.push(v[0], v[1], v[2], v[0], v[2], v[3]) }
+    const R0 = -root, R1 = root, T0 = -tip, T1 = tip, out = onRim ? [1, 0, 0] : [0, 0, side]
+    quad([c(T0, 1, -1), 1], [c(T1, 1, -1), 1], [c(T1, 1, 1), 1], [c(T0, 1, 1), 1], out)
+    quad([c(R0, 0, -1), -1], [c(T0, 1, -1), 1], [c(T0, 1, 1), 1], [c(R0, 0, 1), -1], onRim ? [.25, -.97, 0] : [0, -.97, side * .25])
+    quad([c(R1, 0, -1), -1], [c(T1, 1, -1), 1], [c(T1, 1, 1), 1], [c(R1, 0, 1), -1], onRim ? [.25, .97, 0] : [0, .97, side * .25])
+    quad([c(R0, 0, -1), -1], [c(R1, 0, -1), -1], [c(T1, 1, -1), 1], [c(T0, 1, -1), 1], onRim ? [0, 0, -1] : [-1, 0, 0])
+    quad([c(R0, 0, 1), -1], [c(R1, 0, 1), -1], [c(T1, 1, 1), 1], [c(T0, 1, 1), 1], onRim ? [0, 0, 1] : [1, 0, 0])
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(pos.subarray(0, n * 3), 3)); g.setAttribute("normal", new THREE.BufferAttribute(nor.subarray(0, n * 3), 3)); g.setAttribute("aFace", new THREE.BufferAttribute(face.subarray(0, n * 4), 4)); g.setIndex(idx)
   return g
 }
-export const PLANET_FRAG = `
-  varying vec3 vP; varying vec3 vN; varying vec3 vL;
-  uniform vec3 uLampPos; uniform float uReveal, uRest, uKind, uSeed, uGlint;
-  float hash2(vec2 p){ return fract(sin(dot(p, vec2(41.3,289.1)) + uSeed) * 24634.6); }
-  void main(){
-    vec3 N = normalize(vN); vec3 V = normalize(cameraPosition - vP);
-    vec3 L = normalize(uLampPos - vP);              // lit from below, by the dome
-    float lit = max(dot(N, L), 0.);
-    float wrap = clamp((dot(N, L) + .35) / 1.35, 0., 1.);
-    vec3 local = normalize(vL);
-    float lat = local.y;
-    vec3 albedo;
-    if(uKind < .5){                                   // banded, cream and rust
-      float bands = sin(lat * 13. + 1.6 * sin(atan(local.z, local.x) * 3. + lat * 5.));
-      float fine = sin(lat * 34. + 2.2 * sin(atan(local.z, local.x) * 5.));
-      albedo = mix(vec3(.62,.44,.26), vec3(.85,.72,.50), smoothstep(-.8,.8,bands));
-      albedo = mix(albedo, vec3(.48,.24,.13), smoothstep(.25,.95,fine) * .45);
-      float spot = exp(-pow((lat + .32) * 4.5, 2.) - pow(atan(local.z, local.x) * 1.4, 2.));
-      albedo = mix(albedo, vec3(.55,.22,.10), spot * .7);
-    } else if(uKind < 1.5){                           // blue, with cloud
-      float swirl = sin(atan(local.z, local.x) * 4. + lat * 9. + 2. * sin(lat * 17.));
-      float cloud = smoothstep(.1,.85,swirl) * .6 + smoothstep(.55,.95,sin(lat * 21. + swirl)) * .3;
-      albedo = mix(vec3(.05,.16,.42), vec3(.16,.34,.62), smoothstep(-1.,1.,lat));
-      albedo = mix(albedo, vec3(.80,.85,.90), clamp(cloud,0.,1.) * .75);
-    } else if(uKind < 2.5){                           // small moon, grey and pocked
-      float grain = hash2(floor(local.xy * 14.) + floor(local.z * 14.));
-      albedo = vec3(.34,.33,.31) * (.75 + .5 * grain);
-    } else {                                          // ringed planet: pale gold, quiet bands
-      float bands = sin(lat * 9. + 1.2 * sin(atan(local.z, local.x) * 2.));
-      albedo = mix(vec3(.55,.42,.24), vec3(.78,.64,.40), smoothstep(-.8,.8,bands));
-    }
-    float power = .10 + 1.9 * uReveal;
-    vec3 col = albedo * (vec3(.012,.018,.04) + vec3(1.0,.62,.30) * wrap * power * .85);
-    col += albedo * vec3(.25,.38,.70) * max(N.y, 0.) * .05;             // cold sky from above
-    col += vec3(1.0,.7,.4) * pow(1. - max(dot(N, V), 0.), 4.) * lit * (.1 + uGlint) * uReveal;
-    col *= 1. - .55 * uRest;
-    gl_FragColor = vec4(col, 1.);
-  }`
+// A small toothed wheel with spokes, flat in the xy plane, radius one.
+export function wheelGeometry(THREE, teeth) {
+  const s = new THREE.Shape(); for (let i = 0; i < teeth; i++) for (const [k, r] of [[0, .86], [.22, .86], [.32, 1], [.60, 1], [.70, .86]]) { const a = (i + k) / teeth * Math.PI * 2; s[i + k ? "lineTo" : "moveTo"](Math.cos(a) * r, Math.sin(a) * r) }
+  for (let i = 0; i < 5; i++) { const a = i / 5 * Math.PI * 2, p = new THREE.Path(); p.moveTo(Math.cos(a + .18) * .28, Math.sin(a + .18) * .28); p.lineTo(Math.cos(a + .12) * .68, Math.sin(a + .12) * .68); p.absarc(0, 0, .68, a + .12, a + 1.13, false); p.lineTo(Math.cos(a + 1.07) * .28, Math.sin(a + 1.07) * .28); p.absarc(0, 0, .28, a + 1.07, a + .18, true); s.holes.push(p) }
+  return new THREE.ExtrudeGeometry(s, {depth: .16, bevelEnabled: false, curveSegments: 4})
+}
