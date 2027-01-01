@@ -22,7 +22,7 @@ export function* createHill({THREE, scene, u, detail}) {
   // --- the ground ---
   const ground = new THREE.PlaneGeometry(700, 330, Math.round(90 * detail), Math.round(100 * detail)); ground.rotateX(-Math.PI / 2); ground.translate(0, 0, -150)
   { const p = ground.attributes.position; yield "hill"; for (let i = 0; i < p.count; i++) { p.setY(i, hillY(p.getX(i), p.getZ(i))); if (i % 2500 === 2499) yield "hill" } yield* normals(THREE, ground) }
-  mesh(ground, PLAIN, AIR + `
+  const land = mesh(ground, PLAIN, AIR + `
 varying vec3 vP,vN,vO; uniform vec4 uLights[5]; uniform float uLow;
 float pathX(float z){float k=max(0.,(z-(${DOOR.z.toFixed(1)}))/122.);return ${(DOOR.x + 1.2).toFixed(1)}+27.*(1.-exp(-k*3.1))+1.7*sin(k*11.)*min(1.,k*4.);}
 void main(){vec3 V=normalize(cameraPosition-vP),N=normalize(vN);float far=length(cameraPosition-vP),px=fwidth(vP.x)+fwidth(vP.z)*.3;
@@ -86,7 +86,7 @@ void main(){if(vKind>.5){gl_FragColor=vec4(vec3(4.4,2.3,.72)*uBlink,1.);return;}
   const poles = mesh(yield* join(THREE, posts), KINDS, LIT)
   const cloak = new THREE.LatheGeometry([[.01, 1.34], [.13, 1.32], [.20, 1.18], [.27, .8], [.40, .12], [.36, .08]].reverse().map(([x, y]) => new THREE.Vector2(x, y)), 14)
   const walker = mesh(yield* join(THREE, [[cloak, 0], [new THREE.SphereGeometry(.155, 12, 10).translate(0, 1.50, .03), 0], [new THREE.ConeGeometry(.19, .30, 12).translate(0, 1.68, 0), 0], [new THREE.CylinderGeometry(.03, .03, .5, 6).rotateX(1.3).translate(.24, 1.08, .24), 0], [new THREE.SphereGeometry(.085, 8, 8).translate(.24, .82, .48), 1]]), KINDS, LIT); walker.scale.setScalar(1.18)
-  yield "small things"; share([house, scope, poles, walker].map(x => x.material)); yield "small things" // one shader for these, for most phones stop for every one
+  yield "small things"; share([land, house, scope, poles, walker].map(x => x.material)); yield "small things" // one shader for these, for most phones stop for every one
   const points = new THREE.BufferGeometry(); points.setAttribute("position", new THREE.BufferAttribute(glow, 3)); points.setAttribute("aSize", new THREE.Float32BufferAttribute([5.0, 5.0, 5.0, 6.5, 2.2], 1))
   const halo = new THREE.Points(points, new THREE.ShaderMaterial({uniforms: hu, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexShader: `attribute float aSize; uniform float uTall; void main(){vec4 v=modelViewMatrix*vec4(position,1.);gl_PointSize=clamp(aSize*uTall*projectionMatrix[1][1]/-v.z*.5,4.,uTall*.3);v.z+=.8;gl_Position=projectionMatrix*v;}`,
     fragmentShader: `uniform float uBlink; void main(){float r=length(gl_PointCoord-.5)*2.;float a=max(0.,1.-r);gl_FragColor=vec4(vec3(1.,.47,.14)*(a*a*a*.34+a*a*.05)*uBlink,1.);}`})); halo.frustumCulled = false; halo.renderOrder = 7; scene.add(halo); made.push(points, halo.material)

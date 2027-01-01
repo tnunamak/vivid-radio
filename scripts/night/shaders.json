@@ -33,7 +33,7 @@
   "musicbox": {"stops":11,"longest":22,"sum":153,"print":"233b92a2"},
   "octa": {"stops":9,"longest":29,"sum":92,"print":"9ad18676"},
   "organ": {"stops":7,"longest":53,"sum":173,"print":"260a7d11"},
-  "orrery": {"stops":12,"longest":67,"sum":386,"print":"5e911208"},
+  "orrery": {"stops":8,"longest":45,"sum":238,"print":"2c782357"},
   "paper": {"stops":11,"longest":54,"sum":196,"print":"5aeafbfa"},
   "peacock": {"stops":6,"longest":47,"sum":119,"print":"5e1f64aa"},
   "pomegranate": {"stops":11,"longest":51,"sum":165,"print":"0000289f"},
