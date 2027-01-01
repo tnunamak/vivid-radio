@@ -1,22 +1,29 @@
 // The body of a cello as measured things: its outline, its two curved plates, its ribs with linings and blocks, and the exact f.
 // z runs along the body, near the neck at NEAR, at the tail at NEAR-LONG; the back plate lies at y 0, the belly rests at y HIGH.
-export const NEAR = 14, LONG = 112, HIGH = 40, TAIL = NEAR - LONG, F_MID = -45, F_LONG = 35, F_SIDE = 11.5
+export const NEAR = 14, LONG = 112, HIGH = 40, TAIL = NEAR - LONG, F_MID = -45, F_LONG = 38, F_SIDE = 10, SLIM = .87, TILT = .2
 const CURVES = [ // half of the outline, neck to tail: half width, place along the body
   [[0, 0], [.13, 0], [.226, .07], [.226, .185]], [[.226, .185], [.226, .25], [.176, .27], [.196, .325]],
   [[.196, .325], [.148, .335], [.146, .39], [.148, .44]], [[.148, .44], [.150, .52], [.180, .590], [.252, .610]],
   [[.252, .610], [.232, .645], [.292, .690], [.292, .775]], [[.292, .775], [.292, .92], [.16, 1], [0, 1]]]
 const bez = (p, t, k) => { const q = 1 - t; return q * q * q * p[0][k] + 3 * q * q * t * p[1][k] + 3 * q * t * t * p[2][k] + t * t * t * p[3][k] }
-export function halfOutline(each) { const out = []; for (const c of CURVES) for (let i = c === CURVES[0] ? 0 : 1; i <= each; i++) out.push([bez(c, i / each, 0), bez(c, i / each, 1)]); return out }
+export function halfOutline(each) { const out = []; for (const c of CURVES) for (let i = c === CURVES[0] ? 0 : 1; i <= each; i++) out.push([bez(c, i / each, 0) * SLIM, bez(c, i / each, 1)]); return out }
 const FINE = halfOutline(40)
 export function widthAt(s) { for (let i = 1; i < FINE.length; i++) if (FINE[i][1] >= s) { const [a, b] = [FINE[i - 1], FINE[i]], d = b[1] - a[1]; return d < 1e-6 ? b[0] : a[0] + (b[0] - a[0]) * (s - a[1]) / d } return 0 }
 export function edgeAt(x, s) { let best = 9; x = Math.abs(x); for (let i = 1; i < FINE.length; i++) { const [ax, as] = FINE[i - 1], bx = FINE[i][0] - ax, bs = FINE[i][1] - as, h = Math.max(0, Math.min(1, ((x - ax) * bx + (s - as) * bs) / (bx * bx + bs * bs + 1e-12))), dx = x - ax - bx * h, ds = s - as - bs * h; best = Math.min(best, dx * dx + ds * ds) } return Math.sqrt(best) }
-export const arch = e => { const k = Math.min(1, e / .15); return k * k * (3 - 2 * k) }
+export const arch = e => { const k = Math.min(1, e / .075); return k * k * (3 - 2 * k) }
 export const geometryOf = (THREE, parts) => { const g = new THREE.BufferGeometry(); for (const [name, size] of [["position", 3], ["normal", 3], ["aUv", 3]]) if (parts[name]) g.setAttribute(name, new THREE.Float32BufferAttribute(parts[name], size)); if (parts.index) g.setIndex(parts.index); if (!parts.normal) g.computeVertexNormals(); return g }
 // One plate. aUv: how far across (-1 to 1), place along the body, distance from the edge.
 export function plate(THREE, nx, ny, y, rise, over) {
   const position = [], aUv = [], index = []
   for (let j = 0; j <= ny; j++) { const s = .5 - .5 * Math.cos(Math.PI * (j / ny * .96 + .02)), ss = (s - .00099) / .99802, w = widthAt(Math.min(.9999, Math.max(.0001, ss))) + over / LONG
     for (let i = 0; i <= nx; i++) { const k = i / nx * 2 - 1, x = k * w, e = edgeAt(Math.min(1, Math.abs(k)) * (w - over / LONG), ss); position.push(x * LONG, y + rise * arch(e), NEAR - (ss * (1 + 2 * over / LONG) - over / LONG) * LONG); aUv.push(k, ss, e * LONG) } }
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const a = j * (nx + 1) + i; index.push(a, a + nx + 1, a + 1, a + 1, a + nx + 1, a + nx + 2) }
+  return geometryOf(THREE, {position, aUv, index})
+}
+// The bass bar: one long spruce beam glued under the belly, thin at both ends. It moves and is painted as the belly is.
+export function bassBar(THREE, x, y) {
+  const position = [], aUv = [], index = [], nx = 6, ny = 40
+  for (let j = 0; j <= ny; j++) { const l = j / ny * 2 - 1, z = -43 + l * 36; for (let i = 0; i <= nx; i++) { const k = i / nx * 2 - 1; position.push(x + k * .7, y + .4 - 2.5 * (1 - l * l) * (1 - Math.pow(Math.abs(k), 5)), z); aUv.push(0, .5, 12) } }
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const a = j * (nx + 1) + i; index.push(a, a + nx + 1, a + 1, a + 1, a + nx + 1, a + nx + 2) }
   return geometryOf(THREE, {position, aUv, index})
 }
@@ -36,7 +43,7 @@ export function join(THREE, parts) { // [geometry, matrix, kind]; kind goes into
 }
 // The f, drawn as a maker draws it: two eyes, and one line that swells in the middle and thins where it curls round to them. In lengths of the f; x points to the middle of the belly.
 const LINE = [[.092, .352, .013], [.090, .425, .011], [.048, .476, .013], [.000, .452, .020], [-.022, .360, .028], [-.022, .190, .034], [0, 0, .037], [.022, -.190, .035], [.025, -.350, .029], [-.004, -.452, .021], [-.060, -.486, .014], [-.112, -.428, .012], [-.118, -.340, .014]]
-export const F_BOX = [20, 44], F_FAR = 3
+export const F_BOX = [20, 48], F_FAR = 3
 export function fTexture(THREE) {
   const W = 144, D = 320, data = new Uint8Array(W * D), line = [], cat = (a, b, c, d, t) => .5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t)
   for (let i = 0; i < LINE.length - 1; i++) for (let k = 0; k < 7; k++) line.push([0, 1, 2].map(j => cat(LINE[Math.max(0, i - 1)][j], LINE[i][j], LINE[i + 1][j], LINE[Math.min(LINE.length - 1, i + 2)][j], k / 7) * F_LONG))
@@ -45,7 +52,7 @@ export function fTexture(THREE) {
   for (let j = 0; j < D; j++) for (let i = 0; i < W; i++) { const x = ((i + .5) / W - .5) * F_BOX[0], y = ((j + .5) / D - .5) * F_BOX[1]; let best = 99
     for (let k = 1; k < line.length; k++) { const a = line[k - 1], b = line[k], bx = b[0] - a[0], by = b[1] - a[1], h = Math.max(0, Math.min(1, ((x - a[0]) * bx + (y - a[1]) * by) / (bx * bx + by * by))), d = Math.hypot(x - a[0] - bx * h, y - a[1] - by * h) - a[2] - (b[2] - a[2]) * h; if (d < best) best = d }
     for (const e of eyes) best = Math.min(best, Math.hypot(x - e[0], y - e[1]) - e[2])
-    best = Math.min(best, (Math.abs(x) * .42 + Math.abs(y) - .85) * .9) // the two small nicks that show where the bridge stands
+    best = Math.min(best, Math.max((Math.abs(x) * .5 + Math.abs(y) * 1.6 - .95) / 1.68, Math.abs(x) - 1.95)) // the two small nicks that show where the bridge stands
     data[j * W + i] = Math.round(Math.max(0, Math.min(1, best / F_FAR * .5 + .5)) * 255) }
   const t = new THREE.DataTexture(data, W, D, THREE.RedFormat, THREE.UnsignedByteType); t.magFilter = t.minFilter = THREE.LinearFilter; t.unpackAlignment = 1; t.needsUpdate = true; return t
 }
