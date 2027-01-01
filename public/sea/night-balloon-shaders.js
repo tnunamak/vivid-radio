@@ -59,12 +59,12 @@ void main(){
   col += her(vP, N) * (C * 1.3 + .05);
   col += (C * 1.5 + .012) * vec3(1., .55, .24) * gateRim * (uLampOn * .55 + uGlow * .3) * mix(1., .35, uOwn); float hemAt = gateD - gateK, hem = (1. - skirt) * (1. - smoothstep(.060, .075, hemAt)), round_ = sqrt(max(0., 1. - (hemAt / .034 - 1.) * (hemAt / .034 - 1.)));
   col = mix(col, vec3(.46, .25, .095) * (.20 + .80 * round_) * (.55 + .45 * sin(atan(q.y - .157, (q.x > .5 ? q.x - 1. : q.x) * .9) * 46. + hemAt * 60.)) * (.16 + .55 * uLampOn * exp(-max(0., q.y - .06) * 9.) + .22 * uLampOn), hem); // a rope is sewn into the edge of the gate
-  float burn = slack * (1. - smoothstep(.30, .42, q.y)), fd = length(vP - vec3(0., -44., 3.)), climb = slack * (1. - uOwn) * (1. - skirt) * (.40 * exp(-q.y * 1.1) + .10) * (1. - smoothstep(.93, .955, q.y)); col += (C * 1.8 + .05) * vec3(1., .52, .20) * burn * uLampOn * 2.2 / (1. + fd * fd / 90.) * hollow * cover;
+  float burn = slack * (1. - smoothstep(.30, .42, q.y)), fd = length(vP - vec3(0., -44., 3.)), climb = slack * (1. - uOwn) * (1. - skirt) * (.40 * exp(-q.y * 1.1) + .10) * (1. + 2.6 * smoothstep(120., 320., dist)) * (1. - smoothstep(.93, .955, q.y)); col += (C * 1.8 + .05) * vec3(1., .52, .20) * burn * uLampOn * 2.2 / (1. + fd * fd / 90.) * hollow * cover;
   col += (C * 2.1 + C * C * 2. + .012) * vec3(1., .60, .34) * climb * uLampOn * (.30 + .70 * thin) * (.45 + .55 * smoothstep(.0, .7, lobe)) * cover;
   float fl = length(vec2(min(q.x, 1. - q.x) / .018, (q.y - .048) / .032)) + 9. * skirt; col += vec3(1., .55, .18) * slack * uLampOn * (.85 + .15 * sin(uPhase * 7. + sin(uPhase * 13.))) * (3. * exp(-fl * fl) + .8 * exp(-fl * fl * .25));
   float da = abs(fract(q.x * 4.) - .5) * 1.5708, rope = exp(-da * da / .0009) * smoothstep(.30, .45, q.y) * (1. - smoothstep(.945, .960, q.y)) * slack * (1. - skirt); col = mix(col, vec3(.38, .23, .10) * (.45 + .55 * burn + .35 * uDusk * dusk), rope * .85);
-  col = mix(col, vec3(.34, .20, .09) * (.35 + .40 * uLampOn), smoothstep(.948, .954, q.y) * (1. - smoothstep(.958, .964, q.y)) * slack * (1. - skirt) * (1. - uOutside));
-  col = mix(col, vec3(1., .62, .25) * 1.6 * uLampOn, smoothstep(.976, .982, q.y) * (1. - smoothstep(.990, .996, q.y)) * slack * (1. - skirt) * (1. - uOutside));
+  col = mix(col, vec3(.34, .20, .09) * (.35 + .40 * uLampOn), smoothstep(.948, .954, q.y) * (1. - smoothstep(.958, .964, q.y)) * slack * (1. - skirt) * (1. - max(uOutside, uOwn)));
+  col = mix(col, vec3(1., .62, .25) * 1.6 * uLampOn, smoothstep(.976, .982, q.y) * (1. - smoothstep(.990, .996, q.y)) * slack * (1. - skirt) * (1. - max(uOutside, uOwn)));
   if (skirt > .5) { float fl2 = dot(vP.xz - vec2(0., 2.), vP.xz - vec2(0., 2.)); col = (C * (.24 + .9 * uLampOn / (1. + fl2 / 120.)) * mix(vec3(.55, .70, 1.5), vec3(1., .55, .26), 1. / (1. + fl2 / 260.)) + her(vP, N) * (C * 1.3 + .05)) * (.30 + .70 * smoothstep(-.1, .9, N.y)) * cover * (1. - .93 * smoothstep(.45, 1., q.y)) + vec3(.003, .006, .017); }
   vec2 c = (gl_FragCoord.xy / uRes - vec2(.5, .27)) * vec2(1., .92); col *= mix(1., mix(.26, 1., smoothstep(.13, .56, length(c))), uOwn);
   gl_FragColor = vec4(col, 1.);
