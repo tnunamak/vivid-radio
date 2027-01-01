@@ -24,7 +24,7 @@ varying vec3 vP,vN,vD; varying vec2 vUV; varying vec4 vWho; varying float vO,vHi
 void main(){ vec3 N=normalize(vN),V=normalize(uEye-vP); float u=vUV.x,v=vUV.y,own=vWho.w,au=abs(u);
   vec3 a=snow(N,vP,vHigh); float drift=ss(.25,1.,v+.25*au*au); a*=mix(vec3(.86,.89,.96),vec3(1.05),drift);
   float back=dot(N,V); vec3 n=back<0.?-N:N; vec3 b=bird(n,vP,vHigh);
-  float shaft=exp(-sq(u/.05))*(1.-ss(.8,1.,v)),barbs=.5+.5*sin((v*60.+au*22.)+own*20.); float soft_=ss(5.5,5.9,vWho.y); b*=mix(.74,.60,soft_)+mix(.30,.50,soft_)*ss(.05,.9,v+.2*au*au*soft_); b*=.94+.08*barbs*(1.-ss(.2,1.2,fwidth(v*60.+au*22.)));
+  float shaft=exp(-sq(u/.05))*(1.-ss(.8,1.,v)),barbs=.5+.5*sin((v*60.+au*22.)+own*20.); float soft_=ss(5.5,5.9,vWho.y); b*=mix(.74,.76,soft_)+mix(.30,.30,soft_)*ss(.05,.9,v+.2*au*au*soft_); b*=.94+.08*barbs*(1.-ss(.2,1.2,fwidth(v*60.+au*22.)));
   float flight=1.-ss(.3,.7,vWho.y),thin=mix(.25,1.,flight)*ss(.25,.9,v)*(.55+.45*au),near=exp(-sq(length(vP.xy-uSun.xy)/7.5));
   float tail=ss(4.5,4.9,vWho.y)*(1.-ss(5.1,5.5,vWho.y)); b=mix(b,mix(vec3(.20,.26,.46),vec3(.50,.56,.74),ss(.1,1.,v)*(.55+.45*au)),tail); thin=mix(thin,.55*ss(.35,1.,v),tail);
   b+=ROSE*uLit*thin*(.12+.50*near)*(1.-.5*shaft); b+=vec3(.10,.10,.12)*shaft*flight; b*=mix(.40,1.,ss(.28,.56,vHigh));

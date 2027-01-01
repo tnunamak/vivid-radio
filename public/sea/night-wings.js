@@ -46,7 +46,7 @@ export function create({THREE, random, width, height}) {
     step({dt, age, music: m}) {
       if (m.release > .05 && was <= .05) { since = 0; home = 0; stroke = 0 } was = m.release
       if (since >= 0) { since += dt; if (since > 4) { const back = 1 - ease(.02, .94, m.after); home += Math.max(0, Math.min(back - home, dt / 7.5)); if (home > .995 && m.after < .01) since = -1 } }
-      const stay = since < 0 ? 0 : 1 - soft(0, 1, home), open = since < 0 ? 0 : sat(since / WHOLE) * stay, gather = since < 0 ? soft(0, 1, m.gather) : 1 - ease(0, .8, since), build = since < 0 ? sat(m.build) : 0
+      const stay = since < 0 ? 0 : 1 - mix(home, ease(0, 1, home), .65) /* without haste: it lies down */, open = since < 0 ? 0 : sat(since / WHOLE) * stay, gather = since < 0 ? soft(0, 1, m.gather) : 1 - ease(0, .8, since), build = since < 0 ? sat(m.build) : 0
       low += ((m.low ?? 0) - low) * Math.min(1, dt * 2); level += ((m.level ?? 0) - level) * Math.min(1, dt * .9)
       u.uTime.value = age; u.uOpen.value = open * WHOLE; u.uLift.value = .25 * build + .75 * gather; u.uLit.value = soft(.05, .9, open)
       for (let i = 0; i < HILL.length; i++) u.uHigh.value[i] = HILL[i][4] * (1 + .035 * Math.sin(age * .7 - i * .8) * (.6 + low) + .03 * gather)
@@ -62,7 +62,7 @@ export function create({THREE, random, width, height}) {
       flown += dt * (.25 + .5 * open * (.6 + level)); u.uFlown.value = flown
 
       // the eye: low over the snow, then back and up behind the bird
-      const k = soft(0, 1, open), long = since > 0 ? ease(2, 15, since) * stay : 0
+      const k = home > 0 ? ease(0, 1, stay) : soft(0, 1, open), long = since > 0 ? ease(2, 15, since) * stay : 0
       const pitch = mix(.20, .33, k) + .10 * long, D = mix(7.6 - .5 * build, 20.5 - 3.5 * broad + 2.5 * long, k), turn = mix(.03 * Math.sin(age * .11), .10 * Math.sin(age * .13), k)
       aim.set(0, mix(.15, 2.2, k), mix(0, -1, k)); p.set(Math.sin(turn) * Math.cos(pitch) * D, Math.sin(pitch) * D, Math.cos(turn) * Math.cos(pitch) * D).add(aim); eye.position.copy(p); eye.aspect = aspect; eye.fov = FOV; eye.lookAt(aim)
       eye.updateProjectionMatrix(); eye.projectionMatrix.elements[9] = -mix(.30, .10, k); eye.projectionMatrixInverse.copy(eye.projectionMatrix).invert(); eye.updateMatrixWorld()
