@@ -105,7 +105,7 @@ export const LINE_F = `
 varying vec2 vAt; varying float vHigh; uniform float uT,uLit,uGone;
 void main(){ float s=vAt.x, e=1.-abs(vAt.y); e*=e*(3.-2.*e);
  float glint=.6*pow(max(.5+.5*sin(s*9.-uT*.55),0.),8.)+.6*pow(max(.5+.5*sin(s*5.+uT*.31+1.),0.),12.);
- vec3 c=mix(vec3(.30,.27,.27),vec3(1.1,.60,.26),smoothstep(.25,1.,s)*.75+.25*uLit);
+ vec3 c=mix(vec3(.30,.27,.27),vec3(1.1,.60,.26)*(1.+.7*uLit),max(smoothstep(.25,1.,s)*.75+.25*uLit,uLit*.9));
  float low_=1.-smoothstep(.025,.085,vHigh); c=mix(c*(.62+1.2*glint),vec3(.050,.034,.030),low_);
  gl_FragColor=vec4(c,e*mix(.62+.38*glint,.85,low_)*(1.-smoothstep(uGone-.14,uGone,s))); }`
 
