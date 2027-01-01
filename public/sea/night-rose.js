@@ -17,15 +17,15 @@ export function* create({THREE, random, width, height, kept = []}) {
   u.uUneven.value = keep(yield* uneven(THREE, random)); yield "clouds"; u.uWheel.value = keep(yield* wheel(THREE)); yield "stone"; u.uPanes.value = keep(yield* panes(THREE)); yield "glass"
 
   // turn, kind, chance, size; foot, tilt, depth, outwards. From the back to the front
-  const chance = i => (i + .1 + .8 * random()) / 16, rows = {disc: [], tear: [], drop: [], heart: [[0, 0, chance(1), 1, 0, 0, .34, 0]]}
+  const chance = i => (i + .1 + .8 * random()) / 16, rows = {disc: [], tear: [], drop: [], heart: [[0, 0, chance(1), 1, 0, 0, .42, 0]]}
   for (let i = 0; i < 12; i++) rows.disc.push([(i + .5) * SIXTH, 3, chance(i), 1, DISC.r - DISC.big, .5, .05 + .05 * random(), .05], [i * SIXTH, 3, chance(i), BEAD.big / DISC.big, BEAD.r, .3, .03, .04])
-  for (const odd of [0, 1]) for (let i = odd; i < 12; i += 2) rows.tear.push([i * SIXTH, 2, chance(i), 1, TEAR.foot, .75 - .15 * odd, .10 + .10 * odd + .03 * random(), .035 * odd])
-  for (const odd of [0, 1]) for (let i = odd; i < 12; i += 2) rows.drop.push([i * SIXTH, 1, chance(i), 1, DROP.foot, 1.4, .24 + .06 * odd, .02])
+  for (const odd of [0, 1]) for (let i = odd; i < 12; i += 2) rows.tear.push([i * SIXTH, 2, chance(i), 1 + .06 * odd, TEAR.foot, .55 - .1 * odd, .08 + .12 * odd + .03 * random(), .02])
+  for (const odd of [0, 1]) for (let i = odd; i < 12; i += 2) rows.drop.push([i * SIXTH, 1, chance(i), 1 + .06 * odd, DROP.foot, 1.0, .27 + .06 * odd, -.02])
   const all = [[3, rows.disc], [2, rows.tear], [1, rows.drop], [0, rows.heart]]
   const pane = kind => { const at = [], ix = [], n = 40, edge = rim(kind, n); edge.forEach(([x, y]) => at.push(x, y, 2, x, y, 3)); for (let i = 0; i < n; i++) { const p = i * 2, q = (i + 1) % n * 2; ix.push(p, q, p + 1, q, q + 1, p + 1) } const o = at.length / 3; for (let y = 0; y <= 8; y++) for (let x = 0; x <= 2; x++) at.push(x - 1, y / 4 - 1, 0); for (let y = 0; y < 8; y++) for (let x = 0; x < 2; x++) { const p = o + y * 3 + x; ix.push(p, p + 1, p + 3, p + 1, p + 4, p + 3) } const g = keep(new THREE.BufferGeometry()); g.setAttribute("position", new THREE.Float32BufferAttribute(at, 3)); g.setIndex(ix); return g }
   add(quad, G.FLOOR_VERT, G.FLOOR_FRAG, 0); add(many(quad, all.flatMap(k => k[1]), ["a", "b"]), G.PATCH_VERT, G.PATCH_FRAG, 1, "stone"); add(quad, G.WALL_VERT, G.WALL_FRAG, 2); yield "rooms"
   const glass = []; for (const [kind, list] of all) { const m = add(many(pane(kind), list, ["a", "b"]), G.PANE_VERT, G.PANE_FRAG, 6 - kind, "over"); if (glass[0]) { m.material.dispose(); m.material = glass[0].material } glass.push(m); yield "panes" }
-  const shafts = [...rows.tear.map((r, i) => [...r.slice(0, 3), i % 4 === 1 ? 2 : 1, r[4], r[5], r[6], 1]), [...rows.heart[0].slice(0, 4), 0, 0, .34, .8]]
+  const shafts = [...rows.tear.map((r, i) => [...r.slice(0, 3), 1, r[4], r[5], r[6], 1]), [...rows.heart[0].slice(0, 4), 0, 0, .34, 1.9]]
   add(quad, G.WHO_VERT, G.WHO_FRAG, 8, "over"); const beams = add(many(quad, shafts, ["a", "b"]), G.BEAM_VERT, G.BEAM_FRAG, 7, "light")
   const bell = () => random() + random() - 1, motes = Array.from({length: 520}, (_, i) => [...shafts[i % shafts.length], random(), bell(), bell(), random()]), dust = add(many(quad, motes, ["a", "b", "c"]), G.DUST_VERT, G.DUST_FRAG, 9, "light"); yield "dust"
 
