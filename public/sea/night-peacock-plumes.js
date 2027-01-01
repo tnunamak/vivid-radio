@@ -14,7 +14,7 @@ varying float vRoot; varying vec2 vAt, vPlane, vUp; varying vec4 vSelf; varying 
 float ease(float x) { x = clamp(x, 0., 1.); return x * x * (3. - 2. * x); }
 float glow(float r) { vec3 q = (vec3(r) - uRing) / .17; return dot(exp(-q * q), uRingPow); }
 void main() {
-  float theta = aOpen.x + uTurn * (.4 + .09 * aOpen.y), row = aOpen.y, radius = aOpen.z, rnd = aOpen.w, side = theta < 0. ? -1. : 1., rank = aMore.x;
+  float theta = aOpen.x + uTurn * (.4 + .09 * aOpen.y), row = aOpen.y, radius = aOpen.z, rnd = aOpen.w, side = aOpen.x < 0. ? -1. : 1. /* the feather's own, not that of the turning wheel */, rank = aMore.x;
   float late = abs(aFold.x) * .26 + row * .022 + aMore.z * .05;
   float e = ease((uOpen * 1.02 - late) / .64), lit = clamp((uOpen - .50 - row * .035 - aMore.z * .05) / .22, 0., 1.);
   float far = mix(mix(1., 1.9, rank), mix(2.1, .8, row / 7.), e), wave = glow(radius) * uAfter;
