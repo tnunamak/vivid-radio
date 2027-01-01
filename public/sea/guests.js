@@ -2,7 +2,8 @@
 //
 // Nobody should meet all of them on the first evening, nor one of them twice in the same dress. So this file keeps four rules:
 //   one at most in a song, at a moment that it likes, never while a wonder holds the picture. It comes some seconds before a great moment of the song, so that
-//   it stands there when that comes; not before one that a fall, a crossing or the building's flight has taken, for those fill the picture themselves
+//   it stands there when that comes; not before one that a fall, a crossing or the building's flight has taken, for those fill the picture themselves,
+//   and not while the lens is in a room behind a gate: then it waits for the next
 //   a new one only when it is time: the listener knows one from the first day, and one more for each two days of coming, or forty songs. When
 //   the shelf is long, each thirteen songs, so that one evening has something new too. Thirty on it still last a month, one by one
 //   each stays away for some time after it was here, and what is rare stays away for months (REST)
@@ -43,7 +44,7 @@ export function createHosting(water, seed) {
     if (here?.guest.met != null) { if (!almanac.met.has(word(here.id))) almanac.note("kit-new"); almanac.note(word(here.id)); almanac.note(word(here.id, here.o) + (here.o.skin || here.o.company ? "" : "-bare")); here = null } else if (here?.guest.state === "gone") here = null
     if (!asked && t > since + 6 && kit.shelf.list.length) { asked = true; who = guestOf(kit.shelf.list, almanac); at = t + Math.max(60, (water.ends ?? since + 180) - t) * (.12 + .5 * almanac.chance("guest at")) }
     if (!who) return; const moment = momentOf(water, t, at + 14, water.ends), start = moment ? moment.t - EARLY : at // worked out again each time: a seek moves the moments
-    if (t < start - 12) return; const dish = kit.ready(...who); if (t < start || dish.state === "making" || kit.guests.length || water.match?.on || ["wonder", "meet"].includes(water.stage?.focus)) return
+    if (t < start - 12) return; const dish = kit.ready(...who); if (t < start || dish.state === "making" || kit.guests.length || water.match?.on || water.portal?.cam || water.portal?.lead /* out here nobody would see it */ || ["wonder", "meet"].includes(water.stage?.focus)) return
     if (dish.state !== "ready") { who = who[1].skin || who[1].company ? [who[0], {}] : null; return } // a dress that does not fit: then as it was meant
     // For half a minute, or till nine seconds before the great moment, it waits for its mood and its light; then it comes anyway
     const {moments, air} = kit.shelf.of(who[0]).lives, m = water.medium, suits = (moments.includes("any") || moments.some(x => LIKES[x]?.(kit.heard))) && (air.includes("any") || !m || air.some(a => m[a] > .4))
