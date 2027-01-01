@@ -16,7 +16,7 @@ const every = (from, to, gap) => Array.from({length: Math.ceil((to - from) / gap
 function run({score = [30], until = 48, kicks = [], snares = [], reduced, readyAt, booked}) {
   const water = createWater(), camera = new THREE.PerspectiveCamera(50, .55, .05, 220), rows = [], clock = {t: 0}
   water.cues = score.map(t => ({t, size: 1}))
-  if (booked) water.dive = {next: water.cues[0].t}
+  if (booked) water.dive = {next: water.cues[0].t, plan: [water.cues[0].t]}
   const prepare = readyAt === undefined ? undefined : () => () => clock.t >= readyAt
   const plane = createPlane({THREE, water, camera, prepare, reduced, quality: {name: "phone", detail: .4}, random: () => .5, make: createHelper(false)})
   const lead = {position: new THREE.Vector3(), velocity: new THREE.Vector3(), forward: new THREE.Vector3(0, 1, 0)}

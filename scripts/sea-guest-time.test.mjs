@@ -6,9 +6,9 @@ const {createHosting, guestOf} = await import("../public/sea/guests.js"), {creat
 
 // One song with the real shelf. A guest takes four seconds to stand there and goes after its time.
 function song({seed, cues, length = 180, fall = null, held = () => false, room = () => false, each}) {
-  const almanac = createAlmanac(seed, []), water = {almanac, cues, ends: length, dive: {next: fall}, stage: {focus: "lead"}}, choose = createHosting(water, seed), came = [], first = guestOf(shelf, createAlmanac(seed, []))
+  const almanac = createAlmanac(seed, []), water = {almanac, cues, ends: length, dive: {next: fall, plan: fall === null ? [] : [fall]}, stage: {focus: "lead"}}, choose = createHosting(water, seed), came = [], first = guestOf(shelf, createAlmanac(seed, []))
   const kit = {guests: [], heard: {loud: .5, burst: 0, gather: 0, hush: 0}, shelf: {list: shelf, of: id => shelf.find(x => x.id === id)}, ready: () => ({state: "ready"}), call(id, o) { const g = {id, o, at: now, stay: kit.shelf.of(id).lives.stay, state: "here", met: null}; kit.guests.push(g); came.push(g); return g }}; let now = 0
-  for (let n = 1; n < length * 60; n++) { now = n / 60; if (fall !== null && now > fall) water.dive.next = null; water.stage.focus = held(now) ? "wonder" : "lead"; water.portal = {cam: +room(now), lead: +room(now)}; each?.(now, water); choose({t: now}, kit); for (const g of kit.guests) if (now > g.at + 12) g.met = now; kit.guests = kit.guests.filter(g => now < g.at + g.stay) }
+  for (let n = 1; n < length * 60; n++) { now = n / 60; if (fall !== null && now > fall) Object.assign(water.dive, {next: null, plan: []}); water.stage.focus = held(now) ? "wonder" : "lead"; water.portal = {cam: +room(now), lead: +room(now)}; each?.(now, water); choose({t: now}, kit); for (const g of kit.guests) if (now > g.at + 12) g.met = now; kit.guests = kit.guests.filter(g => now < g.at + g.stay) }
   return {came, first, there: t => came.some(g => t > g.at + 4 && t + 6 < g.at + g.stay)}
 }
 const seeds = Array.from({length: 20}, (_, i) => i * 7 + 1), moments = s => [22, 41, 63, 88, 109, 131, 158].map((t, i) => ({t: t + s % 9, size: i === 3 ? 1 : .5 + .05 * (i % 4)}))
