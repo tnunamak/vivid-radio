@@ -24,24 +24,24 @@ export function create({THREE, renderer, random, width, height}) {
 
   // ---- the moths: shingles in rows. Some of those before us are finely made and pass close by; the rest wind round the tower; far ones are sparks
   const ROWS = 72, ROUND = 30, near = [], mid = [], far = []
-  for (let j = 0; j < ROWS; j++) for (let i = 0; i < ROUND; i++) { const th = (i + (j % 2) * .5 + (random() - .5) * .34) / ROUND * 2 * Math.PI, y = (j + (random() - .5) * .5) / ROWS * HH - 11, r = random(), fine = random() < .11
+  for (let j = 0; j < ROWS; j++) for (let i = 0; i < ROUND; i++) { const th = (i + (j % 2) * .5 + (random() - .5) * .34) / ROUND * 2 * Math.PI, y = (j + (random() - .5) * .5) / ROWS * HH - 11, r = Math.floor(random() * 1024) / 1024, fine = random() < .11
     const hue = ((y + 11) / HH * 2.6 + th / 6.283 * .55 + (random() - .5) * .55), kind = [0, 1, 2, 0, 3][Math.floor(((hue % 1.25) + 1.25) % 1.25 * 4)];
     (fine ? near : mid).push([th, y, r, .92 + random() * .34, kind, fine ? 0 : 1, (random() + random() + random() - 1.5) * .9, random()]) }
-  for (let i = 0; i < 3400; i++) far.push([random() * 2 * Math.PI, random() * HH - 11, random(), .55 + random() * .4, [0, 0, 1, 1, 2, 3][Math.floor(random() * 6)], 2, (random() - .5) * 2, random()])
+  for (let i = 0; i < 3400; i++) far.push([random() * 2 * Math.PI, random() * HH - 11, Math.floor(random() * 1024) / 1024, .55 + random() * .4, [0, 0, 1, 1, 2, 3][Math.floor(random() * 6)], 2, (random() - .5) * 2, random()])
   for (const [list, across, along, body, order] of [[near, 5, 3, true, 4], [mid, 2, 2, true, 5], [far, 1, 1, false, 6]]) { const made = mothGeometry(THREE, across, along, body), g = new THREE.InstancedBufferGeometry(); g.setAttribute("position", made.position); g.setIndex(made.index)
     g.setAttribute("aSeat", new THREE.InstancedBufferAttribute(new Float32Array(list.flatMap(m => m.slice(0, 4))), 4)); g.setAttribute("aFly", new THREE.InstancedBufferAttribute(new Float32Array(list.flatMap(m => m.slice(4))), 4)); g.instanceCount = list.length; const mesh = add(g, MOTH_V, MOTH_F, order, leaf); if (list === far) things.far = mesh }
 
-  const at = new THREE.Vector3(), lampAt = new THREE.Vector3(), halo = new THREE.Vector3(0, 12, 0), lampTint = new THREE.Vector3(), haloTint = new THREE.Vector3(), coreTint = new THREE.Vector3(), big = new THREE.Vector2(2.3, 2.3), tall = new THREE.Vector2(13, 30), core = new THREE.Vector2(.34, .34)
+  const at = new THREE.Vector3(), lampAt = new THREE.Vector3(), halo = new THREE.Vector3(0, 12, 0), lampTint = new THREE.Vector3(), haloTint = new THREE.Vector3(), coreTint = new THREE.Vector3(), big = new THREE.Vector2(2.3, 2.3), tall = new THREE.Vector2(8, 30), core = new THREE.Vector2(.34, .34)
   const aura = add(square, GLOW_V, GLOW_F, 10, {...light, depthWrite: false}, {uAt: v(halo), uBig: v(tall), uTint: v(haloTint)})
   add(square, WHO_V, WHO_F, 11, {alphaToCoverage: true}, {uAt: v(at), uSize: v(.82)}); add(square, GLOW_V, GLOW_F, 12, {...light, depthTest: false}, {uAt: v(lampAt), uBig: v(big), uTint: v(lampTint)}); add(square, GLOW_V, GLOW_F, 13, {...light, depthTest: false}, {uAt: v(lampAt), uBig: v(core), uTint: v(coreTint)})
 
   let T = 0, fly = -1, back = 0, low = 0, gather = 0, build = 0, level = 0, kick = 0, sink = 0, walk = 0
-  const place = () => { const k = Math.max(0, fly), go = ease(.1, 3.4, k) * (1 - ease(.35, 1, back)), slow = Math.max(0, k - 2) * (1 - ease(.3, .9, back)), dist = mix(17.5 - 1.1 * ease(0, 1, build) - .5 * gather, 35 + .22 * slow, go), turn = .05 * Math.sin(T * .07) + go * .018 * slow, pitch = mix(28, 15.5, go) * Math.PI / 180, h = mix(0, 1.2, go)
+  const place = () => { const k = Math.max(0, fly), go = ease(.1, 3.4, k) * (1 - ease(.35, 1, back)), slow = Math.max(0, k - 2) * (1 - ease(.3, .9, back)), dist = mix(17.5 - 1.1 * ease(0, 1, build) - .5 * gather, 35 + .22 * slow, go), turn = .05 * Math.sin(T * .07) - 1.02 * go - .012 * slow, pitch = mix(28, 15.5, go) * Math.PI / 180, h = mix(0, 1.2, go)
     eye.position.set(Math.sin(turn) * dist, h, Math.cos(turn) * dist); const aim = turn + Math.PI - mix(.040, .0, go); eye.up.set(0, 1, 0); eye.lookAt(eye.position.x + Math.sin(aim) * Math.cos(pitch), h + Math.sin(pitch), eye.position.z + Math.cos(aim) * Math.cos(pitch)); eye.updateMatrixWorld()
     u.uEyeAt.value.copy(eye.position); u.uView.value.set(TAN * eye.aspect, TAN); u.uAim.value.set(pitch, 0, mix(-.04, 0, go))
     const st = ease(.5, 2.6, k) * (1 - ease(.7, 1, back)), tr = towerRadius(LAMP_Y) * 1.36 + .34, r = mix(4.66, tr, st), th = LAMP_TH, raise = ease(.1, 1.2, k) * (1 - ease(.2, .7, back)); u.uStair.value = st; u.uRaise.value = raise; u.uLampAt.value.z = 1 + .35 * build + .8 * gather
     at.set(Math.sin(th) * r, LAMP_Y + .78, Math.cos(th) * r); const swing = .03 * Math.sin(T * 1.7); lampAt.set(at.x + mix(.34, .30, raise) + swing, at.y + mix(.08, .51, raise), at.z + .1)
-    const l = 1 + .35 * build + .9 * gather + .25 * kick; lampTint.set(1, .46, .13).multiplyScalar(.30 * l * (1 - .55 * u.uBare.value)); coreTint.set(1, .74, .36).multiplyScalar(5 * (.8 + .2 * l)); haloTint.set(1, .34, .12).multiplyScalar(.13 * u.uBare.value * (1 + .15 * low)) }
+    const l = 1 + .35 * build + .9 * gather + .25 * kick; lampTint.set(1, .46, .13).multiplyScalar(.30 * l * (1 - .55 * u.uBare.value)); coreTint.set(1, .74, .36).multiplyScalar(5 * (.8 + .2 * l)); haloTint.set(1, .34, .12).multiplyScalar(.10 * u.uBare.value * (1 + .15 * low)) }
   place()
   return {scene, eye,
     step({dt, music: m}) { dt = Math.min(.05, Math.max(0, dt || 0)); T += dt; const full = sat(m.after), to = r => Math.min(1, dt * r); low += (sat(m.low) - low) * to(3); level += (sat(m.level) - level) * to(2); gather += (sat(m.gather) - gather) * to(3); build += (sat(m.build) - build) * to(1.5); kick = Math.max(sat(m.hitKick), kick - dt * 3)
