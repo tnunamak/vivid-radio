@@ -16,7 +16,7 @@ vec3 air(vec3 d){ float h=max(d.y,0.),c=1.-dot(d,uCar);
   return a+vec3(.34,.155,.052)*uGlow*exp(-c*230.)+vec3(.060,.030,.052)*uGlow*exp(-c*34.); }
 vec3 mist(vec3 c,float far,vec3 d){ return mix(air(d),c,exp(-far*.0085)); }
 `
-const ORDER = [0, 1, 2, 0, 3, 4, 0], SIZE = [3.25, 3.1, 3.5, 3.2, 3.6], LIFT = [.5, -3.2, 3.4, -4.2, 2.8, -3.6, 2.2]
+const ORDER = [0, 1, 2, 0, 3, 4], SIZE = [3.25, 3.1, 3.5, 3.2, 3.6], LIFT = [1.6, -3.4, 3.4, -4.0, 2.6, -3.8]
 const FAR = 112, NEAR = 47, AWAY = 64
 
 export function create({THREE, quality, random, seed, width, height}) {
@@ -67,12 +67,12 @@ export function create({THREE, quality, random, seed, width, height}) {
         vec3 warm=vec3(1.9,.86,.30)*uBulb*reach; float face=dot(N,L),edge=pow(1.-abs(dot(N,V)),2.6);
         vec3 wood=mix(vec3(.050,.022,.016),vec3(.40,.215,.070),gold),c=wood*(vec3(.06,.10,.22)*(.5+.5*N.y)+warm*max(0.,face*.75+.25));
         c+=warm*edge*smoothstep(-.05,.75,face)*mix(1.5,1.1,gold); c+=warm*gold*.35*pow(max(0.,dot(reflect(d,N),L)),9.);
-        vec3 night=air(d),glass=night*.40+vec3(.010,.020,.052)*(.35+1.5*edge)+warm*edge*smoothstep(0.,.8,face)*.80+gold*warm*.030; c=mix(c,glass,uNight);
-        gl_FragColor=vec4(mix(night,c,exp(-max(0.,far-20.)*.0115)),1.); }`})
-    const lines = new THREE.ShaderMaterial({uniforms: o, toneMapped: false, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexShader: `${SKIN} attribute vec3 aK; uniform float uSize; varying vec3 vC; void main(){ vec3 p=position,n=normal; skin(p,n); vec4 w=modelMatrix*vec4(p,1.); float far=length(w.xyz-cameraPosition); if(aK.x<.01) w.xyz+=normalize(mat3(modelMatrix)*n)*far*.00085; w.xyz+=normalize(cameraPosition-w.xyz)*.55*uSize; vec4 v=viewMatrix*w; v.xy+=aK.yz*mix(.45,min(far,48.)*.0135,.85)*mix(1.,far/60.,.35)*sqrt(aK.x); vC=vec3(aK.yz,aK.x); gl_Position=projectionMatrix*v; }`,
-      fragmentShader: `uniform float uNight; varying vec3 vC; void main(){ vec3 c; if(vC.z<.01) c=vec3(.060,.090,.175); else { float r=dot(vC.xy,vC.xy); c=vec3(2.6,2.5,2.7)*smoothstep(.045,.0,r)+vec3(.22,.28,.52)*pow(max(0.,1.-r),4.); } gl_FragColor=vec4(c*uNight,1.); }`})
+        vec3 night=air(d),glass=night*.34+vec3(.010,.020,.052)*(.35+1.5*edge)+warm*edge*smoothstep(0.,.8,face)*.80+gold*warm*.030; c=mix(c,glass,uNight);
+        gl_FragColor=vec4(mix(night,c,exp(-max(0.,far-20.)*.0078)),1.); }`})
+    const lines = new THREE.ShaderMaterial({uniforms: o, toneMapped: false, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexShader: `${SKIN} attribute vec3 aK; uniform float uSize; varying float vF; varying vec3 vC; void main(){ vec3 p=position,n=normal; skin(p,n); vec4 w=modelMatrix*vec4(p,1.); float far=length(w.xyz-cameraPosition); if(aK.x<.01) w.xyz+=normalize(mat3(modelMatrix)*n)*far*.00085; w.xyz+=normalize(cameraPosition-w.xyz)*.55*uSize; vec4 v=viewMatrix*w; v.xy+=aK.yz*mix(.45,min(far,48.)*.0135,.85)*mix(1.,far/60.,.35)*sqrt(aK.x); vC=vec3(aK.yz,aK.x); vF=1.-.62*smoothstep(46.,82.,far); gl_Position=projectionMatrix*v; }`,
+      fragmentShader: `uniform float uNight; varying float vF; varying vec3 vC; void main(){ vec3 c; if(vC.z<.01) c=vec3(.060,.090,.175); else { float r=dot(vC.xy,vC.xy); c=vec3(2.6,2.5,2.7)*smoothstep(.045,.0,r)+vec3(.22,.28,.52)*pow(max(0.,1.-r),4.); } gl_FragColor=vec4(c*uNight*vF,1.); }`})
     const holder = new THREE.Group(); holder.rotation.order = "YXZ"; const a = new THREE.Mesh(k.body, body), b = new THREE.Mesh(k.sky, lines); a.frustumCulled = b.frustumCulled = false; b.renderOrder = 5; holder.add(a, b); scene.add(holder); own.push(body, lines)
-    return {o, k, kind, holder, lines: b, slot: i / 7 * TAU, leave: .30 + i * .40, turns: null, angle: 0, phase: i * .37, go: 0, wing: 0}
+    return {o, k, kind, holder, lines: b, slot: i / 6 * TAU, leave: .20 + i * .40, turns: null, angle: 0, phase: i * .37, go: 0, wing: 0}
   })
 
   const EMPTY = {}; let now = 0, spin = 0, pace = .1, bulb = .6, low = 0, near = 0, since = -1, full = 0, rest = 0, lift = 0, wait = 0, gate = 0
@@ -94,12 +94,13 @@ export function create({THREE, quality, random, seed, width, height}) {
     const s = Math.max(0, since), circle = Math.PI / 2 + .30 * (s - 4.0) + .55 * (1 - Math.exp(-Math.max(0, s - 1) * .5)) - .427, Rx = 12.5 * fit(), Rz = 23
     for (let i = 0; i < animals.length; i++) { const a = animals[i], o = a.o, pole = spin + a.slot, goal = circle - a.slot, k = smooth((s - a.leave) / 4.4), grow = k * sat(.55 + s * .05)
       if (a.turns === null && since > a.leave) { let way = goal - pole; while (way < 1.4) way += TAU; while (way > 1.4 + TAU) way -= TAU; a.turns = way - (goal - pole) }
-      const angle = pole + (a.turns === null ? 0 : (goal + a.turns - pole) * k), c = Math.cos(angle), q = Math.sin(angle), rise = Math.pow(k, 1.45), out = smooth(k * 1.25)
+      let angle = pole + (a.turns === null ? 0 : (goal + a.turns - pole) * k); angle += .05 * Math.sin(2 * angle) * k // a little quicker round the sides
+      const c = Math.cos(angle), q = Math.sin(angle), rise = Math.pow(k, 1.45), out = smooth(k * 1.25)
       const x = c * mix(5.1, Rx, out), z = q * mix(5.1, Rz, out), y = mix(3.02 + .22 * Math.sin(spin * 2.2 + i * 2.4), 22 - 1.2 * q + LIFT[i] + .7 * Math.sin(now * .31 + i * 1.7), rise)
       const tx = -q * mix(1, Rx / Rz, k), tz = c * mix(1, .42, k), size = mix(a.kind === 2 ? .82 : a.kind === 4 ? 1.05 : .98, SIZE[a.kind], Math.pow(k, 1.35)), h = a.holder
       h.position.set(x, y, z); h.rotation.y = Math.atan2(-tz, tx); h.rotation.z = (since < 0 ? 0 : .42 * k * (1 - k) * 2.4 * (1 - .4 * k)) + (a.kind === 2 ? .05 * Math.sin(now * .5) : 0); h.scale.setScalar(size)
       a.go += ((k > 0 ? mix(1, .62, rest) : .34) - a.go) * ease(1.5); a.phase += dt * (k > 0 ? mix(1.25, .50, smooth(s / 9)) * (1 - .45 * rest) : pace * .35)
-      o.uNight.value = smooth((s - 3.2 - a.leave * .5) / 6.5); a.lines.visible = o.uNight.value > .004; o.uSize.value = size
+      o.uNight.value = smooth((s - 5.5 - a.leave * .6) / 7); a.lines.visible = o.uNight.value > .004; o.uSize.value = size
       if (a.k.J[0]) gallop(a.k, a.phase, a.go, o.uA.value, o.uPose.value)
       const t = a.phase * TAU; a.wing += ((k > 0 ? 1 : 0) - a.wing) * ease(.9); o.uWave.value.set(a.k.J[0] ? t : t * (a.kind === 2 ? .42 : .55), mix(.45, 1, a.wing), a.kind === 3 ? mix(.25, .18 + .62 * Math.sin(t * .55), a.wing) : 0, a.wing)
     } },

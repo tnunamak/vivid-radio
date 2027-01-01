@@ -10,7 +10,7 @@ vec3 roof(float petal,float k,float u){
   vec2 shut=vec2(mix(${EAVE},.12,k),${RIM}+4.3*(.34*k+.66*k*k)),half_=vec2(${EAVE}+.3-2.2*k,${RIM}+9.0*k),wide=vec2(${EAVE}+6.2*pow(k,1.15),${RIM}+3.3*sin(k*2.35));
   vec2 p=q*q*shut+2.*q*o*half_+o*o*wide; p+=vec2(.5,1.)*sway; float flat_=shut.x*tan(w);
   float leaf=${EAVE}*tan(w)*(1.+.22*sin(3.14159*k))*pow(max(0.,1.-pow(k,2.1)),.85); float half2=mix(flat_,leaf,o);
-  p.x-=(.55*u*u*o*sin(3.14159*min(1.,k*.9)))+(1.-cos(u*w))*shut.x*q; p.y+=.35*u*u*o*k;
+  p.x-=(.55*u*u*o*sin(3.14159*min(1.,k*.9)))+(1.-cos(u*w))*shut.x*q; p.y-=.35*u*u*o*k*k;
   float a=petal*.52359878; vec2 out_=vec2(cos(a),sin(a)); return vec3(out_.x*p.x-out_.y*u*half2,p.y,out_.y*p.x+out_.x*u*half2);
 }`
 export function buildCarousel(THREE, {u, material, scene, random, AIR}) {
@@ -26,7 +26,7 @@ export function buildCarousel(THREE, {u, material, scene, random, AIR}) {
   lathe([[8.05, 0], [8.0, .10], [7.86, .16], [7.86, .40], [7.96, .46], [7.96, .56], [7.72, .62], [0, .62]], (x, y) => y > .60 ? wood : y > .44 ? gold : y > .15 ? red : gold)
   lathe([[2.15, .62], [2.15, .95], [1.72, 1.05], [1.58, 1.15]], gold, 36); lathe([[1.5, 1.15], [1.5, 5.3]], [.10, .12, .17, 2], 48); lathe([[1.55, 5.25], [1.8, 5.45], [2.3, 5.9], [2.35, 6.25], [2.0, 6.35], [0, 6.35]], gold, 36)
   for (let i = 0; i < 12; i++) { const a = i / 12 * TAU, c = Math.cos(a), s = Math.sin(a); add(new THREE.CylinderGeometry(.055, .055, 4.1, 6), gold, at(c * 1.53, 3.2, s * 1.53)); const b = a + TAU / 24; add(new THREE.CylinderGeometry(.065, .075, 5.5, 8), gold, at(Math.cos(b) * 7.3, 3.35, Math.sin(b) * 7.3)); add(new THREE.SphereGeometry(.15, 10, 8), gold, at(Math.cos(b) * 7.3, 5.2, Math.sin(b) * 7.3)) }
-  for (let i = 0; i < 7; i++) { const a = i / 7 * TAU; add(new THREE.CylinderGeometry(.045, .045, 5.5, 7), gold, at(Math.cos(a) * 5.1, 3.35, Math.sin(a) * 5.1)) }
+  for (let i = 0; i < 6; i++) { const a = i / 6 * TAU; add(new THREE.CylinderGeometry(.045, .045, 5.5, 7), gold, at(Math.cos(a) * 5.1, 3.35, Math.sin(a) * 5.1)) }
   { // the edge: a band with two scallops to each petal
     const n = 288, g = new THREE.BufferGeometry(), p = [], id = []; for (let i = 0; i <= n; i++) { const a = i / n * TAU, sc = Math.abs(Math.sin(a * 12)), r = EAVE + .04; for (const y of [RIM + .14, RIM - .22, RIM - .38 - .46 * Math.sqrt(sc)]) p.push(Math.cos(a) * r, y, Math.sin(a) * r) }
     for (let i = 0; i < n; i++) for (let j = 0; j < 2; j++) { const a = i * 3 + j; id.push(a, a + 3, a + 1, a + 1, a + 3, a + 4) } g.setAttribute("position", new THREE.Float32BufferAttribute(p, 3)); g.setIndex(id); g.computeVertexNormals()
@@ -48,7 +48,7 @@ export function buildCarousel(THREE, {u, material, scene, random, AIR}) {
       void main(){ vec3 away=vW-cameraPosition; float far=length(away); vec3 V=-away/far,N=normalize(cross(dFdx(vW),dFdy(vW))); if(dot(N,V)<0.) N=-N;
         float k=vP.y,x=abs(vP.z),aa=fwidth(vP.z)+.02,light=1.-smoothstep(.5-aa,.5+aa,x); vec3 cloth=mix(vec3(.24,.028,.026),vec3(.42,.255,.15),light);
         vec3 L=normalize(vec3(0.,7.,0.)-vW); float inside=smoothstep(-.25,.35,dot(N,L)); // the side that looks at the light
-        float fall=mix(.07+.35*exp(-k*7.),(1.35*exp(-k*2.3)+.07)*mix(.30,1.,inside),vO), fold=.82+.18*cos(vP.z*9.4)*vO;
+        float fall=mix(.07+.35*exp(-k*7.),(1.15*exp(-k*2.0)+.16)*mix(.48,1.,inside),vO), fold=.82+.18*cos(vP.z*9.4)*vO;
         vec3 c=cloth*(vec3(.10,.17,.34)*(.45+.55*max(N.y,0.))+vec3(2.0,.95,.34)*uBulb*fall*fold);
         float hem=smoothstep(.90,1.,x)*(.4+.6*vO); c=mix(c,vec3(.9,.46,.15)*uBulb*fall*1.4,hem*.6);
         gl_FragColor=vec4(mist(c,far,away/far),1.); }`, {side: THREE.DoubleSide})) }
