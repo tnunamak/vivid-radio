@@ -112,42 +112,46 @@ void main(){vec3 V=normalize(cameraPosition-vP),N=normalize(vN);float e=-V.y,on=
 // Small worlds, each lit by the one lamp from below.
 export const WORLD_VERT = `
 varying vec3 vP,vN,vO; void main(){vO=position;vec4 w=modelMatrix*vec4(position,1.);vP=w.xyz;vN=mat3(modelMatrix)*normal;gl_Position=projectionMatrix*viewMatrix*w;}`
-/** One for each kind of planet: together in one shader they would hold a phone twice as long at a time. */
-export const worldFrag = kind => AIR + `
-const float uKind=${kind}.;
-varying vec3 vP,vN,vO; uniform float uSpin,uHaze,uLit,uEbb; uniform vec3 uLight,uRingN;
-float n3(vec3 p){return mix(noise(p.xy+floor(p.z)*17.3),noise(p.xy+(floor(p.z)+1.)*17.3),smoothstep(0.,1.,fract(p.z)));}
-float fbm(vec3 p){float s=0.;for(int i=0;i<3;i++)s+=n3(i==0?p:i==1?p*2.1+3.7:p*4.3+9.2)*(i==0?.53:i==1?.29:.18);return s;} // in a loop: a phone builds all that a shader calls once for every place where it is called
+/** One for all four, and its noise is asked for in one place only: a phone builds all that a shader calls once for every place where it is called. Written out for each planet it held a phone three times as long, and four times. */
+export const WORLD_FRAG = AIR + `
+varying vec3 vP,vN,vO; uniform float uKind,uSpin,uHaze,uLit,uEbb; uniform vec3 uLight,uRingN;
+float n3(vec3 p){float z=floor(p.z);return mix(noise(p.xy+z*17.3),noise(p.xy+(z+1.)*17.3),smoothstep(0.,1.,p.z-z));}
 void main(){
  vec3 V=normalize(cameraPosition-vP),N=normalize(vN),o=normalize(vO),L=uLight;vec3 mist=air(-V);
  float on=mix(smoothstep(0.,.35,uLit),uLit*uLit,uEbb);if(on<.004)discard;
  float cs=cos(uSpin),sn=sin(uSpin);o=vec3(cs*o.x-sn*o.z,o.y,sn*o.x+cs*o.z);
- vec3 a;float gloss=0.;
- if(uKind<.5){ // cream and rust, and one storm
-  float lon=atan(o.z,o.x);vec2 sp=vec2(atan(sin(lon-1.35),cos(lon-1.35))*.78,(o.y+.34)*2.2);float r=length(sp),near=exp(-r*r*11.);
-  float drift=fbm(vec3(o.x*2.2,o.y*9.,o.z*2.2)),curl=fbm(vec3(o.x*6.+drift*5.,o.y*34.+drift*3.,o.z*6.)),shear=fbm(vec3(o.x*14.+curl*4.,o.y*62.,o.z*14.-curl*4.));
+ vec3 a;float gloss=0.;int kind=int(uKind+.5);
+ vec2 sp=vec2(0.);float r=0.;if(kind==0){float lon=atan(o.z,o.x);sp=vec2(atan(sin(lon-1.35),cos(lon-1.35))*.78,(o.y+.34)*2.2);r=length(sp);}
+ // up to four clouds of noise, of which a later one may hang on those before it, and each is three octaves. One loop of twelve, for a loop of three or four is written out again by the phone.
+ vec4 n=vec4(0.);vec3 p=o;int clouds=kind==0?4:kind==1?3:1;
+ for(int i=0;i<12;i++){int j=i/3,k=i-j*3;if(j>=clouds)break;
+  if(k==0){if(kind==0){if(j==0)p=vec3(o.x*2.2,o.y*9.,o.z*2.2);else if(j==1)p=vec3(o.x*6.+n.x*5.,o.y*34.+n.x*3.,o.z*6.);else if(j==2)p=vec3(o.x*14.+n.y*4.,o.y*62.,o.z*14.-n.y*4.);else p=vec3(r*19.,atan(sp.y,sp.x)*.6+r*3.,2.);}
+   else if(kind==1)p=j==0?o*2.6+4.:j==1?o*4.:vec3(o.x*3.,o.y*6.,o.z*3.)+n.y*1.3;else p=kind==2?o*3.:vec3(o.x*2.,o.y*9.,o.z*2.);}
+  n[j]+=n3(k==0?p:k==1?p*2.1+3.7:p*4.3+9.2)*(k==0?.53:k==1?.29:.18);}
+ if(kind==0){ // cream and rust, and one storm
+  float near=exp(-r*r*11.),drift=n.x,curl=n.y,shear=n.z;
   float y=o.y+(drift-.5)*.055+(curl-.5)*.034+near*.07*sign(sp.y)*smoothstep(0.,.3,abs(sp.y));
   float b1=.5+.5*sin(y*18.+.9),b2=.5+.5*sin(y*41.+1.3),b3=.5+.5*sin(y*97.+2.);
   a=mix(vec3(.84,.70,.52),vec3(.42,.19,.095),smoothstep(.45,.95,b1)*.88);a=mix(a,vec3(.93,.85,.72),smoothstep(.55,1.,b2)*.55);a=mix(a,vec3(.30,.13,.075),smoothstep(.62,1.,b3)*.30);
   a*=.66+.40*curl+.34*shear;
-  float eye=(1.-smoothstep(.22,.31,r+(curl-.5)*.05));a=mix(a,mix(vec3(.50,.155,.065),vec3(.74,.40,.22),fbm(vec3(r*19.,atan(sp.y,sp.x)*.6+r*3.,2.))),eye*.92);a=mix(a,vec3(.92,.84,.70),exp(-sq((r-.35)/.045))*.5);
+  float eye=(1.-smoothstep(.22,.31,r+(curl-.5)*.05));a=mix(a,mix(vec3(.50,.155,.065),vec3(.74,.40,.22),n.w),eye*.92);a=mix(a,vec3(.92,.84,.70),exp(-sq((r-.35)/.045))*.5);
   a*=mix(1.,.50,smoothstep(.66,1.,abs(o.y)));
- }else if(uKind<1.5){ // blue with cloud
-  float land=fbm(o*2.6+4.),cl=fbm(vec3(o.x*3.,o.y*6.,o.z*3.)+fbm(o*4.)*1.3);a=mix(vec3(.030,.13,.34),vec3(.06,.27,.46),land);gloss=.5;
-  float k=smoothstep(.44,.74,cl)*.9;a=mix(a,vec3(.90,.92,.95),k);gloss*=1.-k;
- }else if(uKind<2.5){ // grey and cratered
-  a=vec3(.46,.44,.43)*(.55+.8*fbm(o*3.));
-  for(int i=0;i<3;i++){float f=3.+float(i)*3.4;vec3 g=o*f,c=floor(g),m=fract(g)-.5;vec3 j=vec3(hash(c.xy+c.z*7.1),hash(c.yz+c.x*3.3),hash(c.zx+c.y*5.7))-.5;vec3 q=m-j*.45;float d=length(q),R=.20+.16*j.x;
+ }else if(kind==1){ // blue with cloud
+  a=mix(vec3(.030,.13,.34),vec3(.06,.27,.46),n.x);gloss=.5;
+  float k=smoothstep(.44,.74,n.z)*.9;a=mix(a,vec3(.90,.92,.95),k);gloss*=1.-k;
+ }else if(kind==2){ // grey and cratered
+  a=vec3(.46,.44,.43)*(.55+.8*n.x);
+  for(int i=0;i<3;i++){float f=3.+float(i)*3.4;vec3 g=o*f,c=floor(g),m=fract(g)-.5;vec3 j=vec3(0.);for(int e=0;e<3;e++)j[e]=hash(e==0?c.xy+c.z*7.1:e==1?c.yz+c.x*3.3:c.zx+c.y*5.7);j-=.5;vec3 q=m-j*.45;float d=length(q),R=.20+.16*j.x;
    float bowl=(1.-smoothstep(R*.55,R,d)),rim=exp(-sq((d-R)/.05));N=normalize(N+(q/max(d,.01))*(bowl*(d/R))*.75);a*=1.-.28*bowl;a+=.10*rim;}
  }else{ // pale gold with quiet bands
-  float y=o.y+(fbm(vec3(o.x*2.,o.y*9.,o.z*2.))-.5)*.07;a=mix(vec3(.80,.63,.38),vec3(.60,.42,.22),.5+.5*sin(y*17.));a=mix(a,vec3(.92,.80,.58),smoothstep(.5,1.,sin(y*41.))*.4);
-  float h=dot(N,uRingN);float band=exp(-sq((dot(N,uRingN)-.30)/.055));a*=1.-.62*band*step(0.,h); // the shadow its ring lays on it
+  float y=o.y+(n.x-.5)*.07;a=mix(vec3(.80,.63,.38),vec3(.60,.42,.22),.5+.5*sin(y*17.));a=mix(a,vec3(.92,.80,.58),smoothstep(.5,1.,sin(y*41.))*.4);
+  float h=dot(N,uRingN);float band=exp(-sq((h-.30)/.055));a*=1.-.62*band*step(0.,h); // the shadow its ring lays on it
  }
  float q=dot(N,L)-(1.-smoothstep(.1,1.,uLit))*1.25*(1.-uEbb),day=smoothstep(-.06,.95,q),dusk=exp(-sq((q-.02)/.11))*max(uEbb,smoothstep(.1,.3,uLit)),rim=pow(max(1.-max(dot(normalize(vN),V),0.),0.),3.2);
  vec3 sun=vec3(1.02,.74,.49);
  vec3 c=a*(day*sun+dusk*vec3(.15,.045,.014)+vec3(.007,.014,.038)*(1.+max(N.y,0.)));
  c+=sun*gloss*pow(max(dot(reflect(-V,N),L),0.),26.)*.8;
- c+=rim*(vec3(.020,.040,.105)+(uKind>.5&&uKind<1.5?vec3(.10,.26,.55):vec3(.55,.32,.15))*day*.55);
+ c+=rim*(vec3(.020,.040,.105)+(kind==1?vec3(.10,.26,.55):vec3(.55,.32,.15))*day*.55);
  gl_FragColor=vec4(mix(mist,mix(c,mist,1.-exp(-length(cameraPosition-vP)*uHaze)),on),1.);
 }`
 export const DUST_FRAG = AIR + `
@@ -193,8 +197,8 @@ export function* ringGeometry(THREE, {radius, tall, deep, segments, teeth = 0, t
   return g
 }
 // A small toothed wheel with spokes, flat in the xy plane, radius one.
-export function wheelGeometry(THREE, teeth) {
+export function* wheelGeometry(THREE, teeth) {
   const s = new THREE.Shape(); for (let i = 0; i < teeth; i++) for (const [k, r] of [[0, .86], [.22, .86], [.32, 1], [.60, 1], [.70, .86]]) { const a = (i + k) / teeth * Math.PI * 2; s[i + k ? "lineTo" : "moveTo"](Math.cos(a) * r, Math.sin(a) * r) }
   for (let i = 0; i < 5; i++) { const a = i / 5 * Math.PI * 2, p = new THREE.Path(); p.moveTo(Math.cos(a + .18) * .28, Math.sin(a + .18) * .28); p.lineTo(Math.cos(a + .12) * .68, Math.sin(a + .12) * .68); p.absarc(0, 0, .68, a + .12, a + 1.13, false); p.lineTo(Math.cos(a + 1.07) * .28, Math.sin(a + 1.07) * .28); p.absarc(0, 0, .28, a + 1.07, a + .18, true); s.holes.push(p) }
-  return new THREE.ExtrudeGeometry(s, {depth: .16, bevelEnabled: false, curveSegments: 4})
+  yield "a wheel"; return new THREE.ExtrudeGeometry(s, {depth: .16, bevelEnabled: false, curveSegments: 4})
 }
