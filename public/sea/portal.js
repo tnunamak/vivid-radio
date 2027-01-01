@@ -62,7 +62,7 @@ export function create(ctx) {
   let world = ink /* the rare world that is coming, or is on */; object.add(room.object, frame.object); room.object.visible = frame.object.visible = false
   let mood = "exact" /* the room behind it, by its name in ROOMS */, apart = 0, roomKey = 1, asked = false, home = null, grow = 0, since = 40, inside = 0, count = 0, fresh = true, tries = 0, age = 0, wasRelease = 0, released = -99, n = 0, liveliness = .4, leaps = 0, poured = false, due = null, song = null, songAt = 0, weights = {white: 1}
   const outerClear = water.clear, outerPlaces = water.places, outside = (x, y, z) => outerClear ? outerClear(x, y, z) : 60
-  const info = water.portal = {state: "away", kind: 0, dark: 0, play: 0, inside: 0, cam: 0, lead: 0, x: 0, y: 0, z: 0, radius: 0, ink: 0, get drawing() { return world } /* the rare one: temple.js, director.js and live.js ask whether it is on */, glass, woven, paper, echo, outside, picture: pass.picture, call() { asked = true },
+  const info = water.portal = {state: "away", kind: 0, dark: 0, play: 0, inside: 0, cam: 0, lead: 0, x: 0, y: 0, z: 0, radius: 0, ink: 0, air: 1 /* how much of the shade that the worlds out here throw into the air is seen: none any more as the lens goes through */, get drawing() { return world } /* the rare one: temple.js, director.js and live.js ask whether it is on */, glass, woven, paper, echo, outside, picture: pass.picture, call() { asked = true },
     /** What the director knows this opening by, on this side of it. */
     get id() { return ID + count * 2 + info.lead },
     /** Can the frame of this kind (0 bone, 1 wood, 2 shell) come into the picture without a stop? True when all its programs are linked and drawn once. Asking has them made ready. */
@@ -278,6 +278,7 @@ export function create(ctx) {
       const mine = 1 - (water.dive?.k ?? 0); // the dive has the lens to itself
       if (nudge.lengthSq() > 1e-6 && mine > .001) { d.subVectors(P, camera.position).normalize(); camera.position.addScaledVector(nudge, mine); q.subVectors(camera.position, P); { const l = Math.max(.01, q.length()); camera.position.copy(P).addScaledVector(q, .5 * (l + 2.4 + Math.sqrt((l - 2.4) ** 2 + .04)) / l) } /* never into the lead */ q.subVectors(P, camera.position).normalize(); camera.quaternion.premultiply(turn.setFromUnitVectors(d, q)) }
       if (live) { gate.local(camera.position, q); if (fresh) { camWas.copy(q); fresh = false } if (lets() && went(camWas, q, info.cam)) info.cam ^= 1; camWas.copy(q) }
+      { const by = live && !info.door && gate.open > .004 ? smooth(.25, 1.8, Math.hypot(Math.max(0, Math.hypot(camWas.x, camWas.y) - gate.R * .8), camWas.z) / gate.R) : 1; info.air = info.cam ? 0 : info.air + clamp(by - info.air, -3 * dt, 1.5 * dt) } // slowly, also when the opening closes right behind the lens
 
       // Both are on one side but in different worlds: one of them went round the rim, not through. The lead then never went in (or never came out). Nothing in the picture changes, for the lead is drawn over both.
       if (live && info.lead !== info.cam && leadWas.z * camWas.z > 0) { if (++apart > 12) { info.lead = info.cam; inside = apart = 0 } } else apart = 0
