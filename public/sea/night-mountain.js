@@ -22,10 +22,11 @@ export function create({THREE, random, width, height}) {
   clouds.setAttribute("at", new THREE.InstancedBufferAttribute(new Float32Array(bank.flatMap(b => b.slice(0, 4))), 4)); clouds.setAttribute("kind", new THREE.InstancedBufferAttribute(new Float32Array(bank.flatMap(b => b.slice(4))), 3)); clouds.instanceCount = bank.length; add(clouds, S.CLOUD_VERT, S.CLOUD_FRAG, 5, {light: true, test: false})
   add(quad, S.MAN_VERT, S.MAN_FRAG, 6, {light: true}); add(quad, S.LAMP_VERT, S.LAMP_FRAG, 7, {light: true})
 
-  const p = V3(), aim = V3(); let since = -1, home = 0, was = 0, low = 0, level = 0, rise = 0, way = 0, drift = 0, swell = 0
+  const p = V3(), aim = V3(); let since = -1, home = 0, was = 0, low = 0, level = 0, rise = 0, way = 0, drift = 0, swell = 0, shift = .30
+  const lens = () => { eye.updateProjectionMatrix(); eye.projectionMatrix.elements[9] = -shift; eye.projectionMatrixInverse.copy(eye.projectionMatrix).invert(); u.uPixel.value = Math.tan(eye.fov * Math.PI / 360) * 2 / height; u.uAspect.value = eye.aspect; u.uBroad.value = Math.max(1, eye.aspect * 1.9) } // the lens is shifted up; also in resize, which comes between two steps
   return {scene, eye,
     step({dt, age, music: m}) {
-      if (m.release > .05 && was <= .05) { since = 0; home = 0; way = 0 } was = m.release
+      if (m.release > .05 && was <= .05 && since < 0 /* not while it is open: a jump back in the song must not throw the camera */) { since = 0; home = 0; way = 0 } was = m.release
       if (since >= 0) { since += dt; if (since > 4) { const back = 1 - ease(.02, .94, m.after); home += Math.max(0, Math.min(back - home, dt / 7.5)); if (home > .995 && m.after < .01) { since = -1; rise = 0 } } }
       const stay = since < 0 ? 0 : 1 - soft(0, 1, home), lit = since < 0 ? 0 : ease(.1, 1.6, since) * stay, gather = since < 0 ? sat(m.gather) : 0
       low += ((m.low ?? 0) - low) * Math.min(1, dt * 2.5); level += ((m.level ?? 0) - level) * Math.min(1, dt * .9); swell += ((m.hitKick ?? 0) - swell) * Math.min(1, dt * 7)
@@ -44,9 +45,9 @@ export function create({THREE, random, width, height}) {
       const aspect = width / Math.max(1, height), k = since < 0 ? 0 : soft(-.1, 3, since) * stay, late = since > 0 ? ease(3, 15, since) * stay : 0
       const D = mix(3.0, 21.5 - 3.6 * late - 2.2 * ease(.7, 1.6, aspect), k), turn = mix(.30 + .03 * Math.sin(drift * .1), -.16 + .34 * late + .04 * Math.sin(drift * .2), k), fov = mix(86, 42, k), y = mix(3.48, 4.9 + 1.0 * late, k), cz = mix(TERRACE[2], 0, k), pitch = mix(.16, 0, k)
       p.set(Math.sin(turn) * D, y, cz + Math.cos(turn) * D); eye.position.copy(p); aim.set(0, y + Math.tan(pitch) * D, cz); eye.fov = fov; eye.aspect = aspect; eye.lookAt(aim)
-      eye.updateProjectionMatrix(); eye.projectionMatrix.elements[9] = -mix(.30, .26 - .03 * late, k); eye.projectionMatrixInverse.copy(eye.projectionMatrix).invert(); eye.updateMatrixWorld()
-      u.uEye.value.copy(p); u.uPixel.value = Math.tan(fov * Math.PI / 360) * 2 / height; u.uAspect.value = aspect; u.uBroad.value = Math.max(1, aspect * 1.9); u.uGlowAt.value.set(mix(.22, .3, k), mix(.80, .84, k))
+      shift = mix(.30, .26 - .03 * late, k); lens(); eye.updateMatrixWorld()
+      u.uEye.value.copy(p); u.uGlowAt.value.set(mix(.22, .3, k), mix(.80, .84, k))
     },
-    resize(w, h) { width = w; height = h; eye.aspect = w / Math.max(1, h); eye.updateProjectionMatrix() },
+    resize(w, h) { width = w; height = h; eye.aspect = w / Math.max(1, h); lens() },
     dispose() { for (const o of new Set(owned)) o.dispose(); quad.dispose() }}
 }
