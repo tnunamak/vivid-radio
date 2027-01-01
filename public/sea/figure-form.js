@@ -147,7 +147,7 @@ function patches(P, I, lo, size) {
     const [i, j, k] = [0, 1, 2].map(d => Math.floor((P[a + d] - lo[d]) / size)); key[t] = ((k * W + j) * W + i) * 6 + way; many.set(key[t], (many.get(key[t]) ?? 0) + 1)
   }
   const at = new Map(), starts = []; let sum = 0; for (const k of [...many.keys()].sort((a, b) => a - b)) { at.set(k, sum); starts.push(sum * 3); sum += many.get(k) } starts.push(sum * 3)
-  const index = new Uint32Array(I.length); for (let t = 0; t < n; t++) { const to = at.get(key[t]); at.set(key[t], to + 1); for (let c = 0; c < 3; c++) index[to * 3 + c] = I[t * 3 + c] }
+  const index = new (P.length / 3 > 65535 ? Uint32Array : Uint16Array)(I.length); for (let t = 0; t < n; t++) { const to = at.get(key[t]); at.set(key[t], to + 1); for (let c = 0; c < 3; c++) index[to * 3 + c] = I[t * 3 + c] }
   return {index, starts}
 }
 /** What each patch is: where it starts in the index and how long it is; the ball it stays in and the cone its triangles face into, in every

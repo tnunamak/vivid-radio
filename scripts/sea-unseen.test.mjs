@@ -21,6 +21,11 @@ test("of the giant's head the card gets what faces the lens and is in the pictur
       assert.ok(sent.has(key(all, i)), `from ${[x, y, z]} the triangle at ${mid.toArray().map(v => v.toFixed(2))} can be seen`) }
   }
   assert.ok(given < 5 * all.length / 3 * .75, `${given} of five times ${all.length / 3} are sent`)
+  // The same patches are not sent again, and an empty picture is never the whole shape.
+  assert.equal(all.constructor, Uint16Array, "no more bytes than its points need")
+  const from = z => { camera.position.set(0, 0, z); camera.lookAt(0, 0, .2); camera.updateMatrixWorld(); const {whole} = cut.use(g, "head", camera, group, high, false); return [whole.index.version, whole.index.array.slice(0, whole.drawRange.count).join()] }
+  const [v1, far] = from(9), [v2, same] = from(9.2), [v3, near] = from(1.2); assert.equal(same, far); assert.equal(v2, v1, "sent once"); assert.notEqual(near, far); assert.equal(v3, v2 + 1)
+  const fresh = skinVisibility(THREE); camera.position.set(0, 0, 9); camera.lookAt(0, 0, 20); camera.updateMatrixWorld(); assert.equal(fresh.use(g, "head", camera, group, high, false).whole.drawRange.count, 0, "behind the lens from the first picture on")
 })
 
 test("how far the song can carry a form in one direction is never said too small, and mostly far less than the most it can do anywhere", () => {
@@ -52,8 +57,11 @@ test("the walls of the house of four dimensions are the same walls when only tho
   const rooms = createRooms({THREE, quality: {name: "phone", detail: .55}, water, random: () => .5, make: (name, asked, then) => { then(MAKE[name](...asked)) }}), wall = rooms.object.children[0], whole = wall.geometry, all = whole.index.array, own = new Set(); for (let i = 0; i < all.length; i += 3) own.add(all[i] + "," + all[i + 1] + "," + all[i + 2])
   rooms.place(0, 0, 0, new THREE.Quaternion()); const sent = (x, z) => { camera.position.set(x, 0, z); camera.updateMatrixWorld(); rooms.far(false, true, new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))); rooms.trim(camera); return wall.geometry }
   const far = sent(0, 170); assert.notEqual(far, whole); assert.equal(far.drawRange.count, all.length, "from afar all of it is in the picture")
+  const {version} = far.index; sent(1, 172); assert.equal(far.index.version, version, "the same patches from a step aside are not sent again"); sent(0, -170); assert.equal(far.index.version, version + 1, "from behind, the same ones in another order: the near first")
   const near = sent(20, 24); assert.ok(near.drawRange.count > 0 && near.drawRange.count < all.length * .9, `${near.drawRange.count} of ${all.length}`)
   for (let i = 0; i < near.drawRange.count; i += 3) assert.ok(own.has(near.index.array[i] + "," + near.index.array[i + 1] + "," + near.index.array[i + 2]), "a triangle that the wall does not have")
+  const list = near.index.array.slice(0, near.drawRange.count); sent(-20, -24)
+  assert.notDeepEqual(near.index.array.slice(0, near.drawRange.count), list, "from the other side others come, and the near ones first")
   rooms.dispose()
 })
 
