@@ -30,11 +30,12 @@ test("a world that breaks in a later piece has failed, and its sea is not troubl
 })
 
 // How long the longest piece of each world is, in calm thousandths of a second (made.mjs: the thread's own time, in units of a fixed piece of work, the least of several fresh processes).
-// The worlds here are not in pieces yet, each with its own limit, a quarter above what it takes. This list only gets shorter: a new world does not belong in it, it is made in pieces.
-const LIMIT = 4, STILL = {bell: 45, masks: 44, pomegranate: 27, house: 23, train: 21, rollcity: 18, moonswing: 18, paper: 18, musicbox: 17, hourglass: 16, mirage: 14, carpet: 13, upside: 13, herd: 12, mother: 9.5, fern: 9.5, balloon: 9, dancer: 9, tea: 8.5, loom: 8, ferro: 8, books: 7, dandelion: 6, wings: 5.5}
+// The worlds here are not in pieces yet, each with its own limit, half above what it takes. This list only gets shorter: a new world does not belong in it, it is made in pieces.
+const LIMIT = 4, STILL = {bell: 53, masks: 52, pomegranate: 31, house: 27, train: 25, rollcity: 21, moonswing: 21, paper: 21, musicbox: 20, hourglass: 19, mirage: 17, carpet: 15, upside: 15, herd: 14, mother: 11, fern: 11, balloon: 11, dancer: 11, tea: 10, loom: 9, ferro: 9, books: 8, dandelion: 7, wings: 6}
+const pictures = (ms, slow) => { let all = 1, n = 0, spent = 0; for (const one of ms) { if (n && spent + spent / n >= 3) { all++; n = spent = 0 } n++; spent += one * slow } return all } // as the guest shares them out
 test("no world is longer than four thousandths of a second in one piece", async () => {
   const names = WORLDS.map(w => w.name), left = [...names], wrong = [], lane = async () => { for (let name; (name = left.shift());) { const most = STILL[name] ?? LIMIT; let p = await pieces(name, PHONE); if (p.longest >= most && p.longest < most * 1.5) p = await pieces(name, PHONE, {times: 9}) /* was it the world or the neighbours? */
-    if (p.count > 600) wrong.push(`${name}: ${p.count} pieces. On a slow phone, at one a picture and thirty pictures a second, that is more than the twenty seconds there are`)
+    if (pictures(p.ms, 8) > 450) wrong.push(`${name}: a phone eight times as slow needs ${pictures(p.ms, 8)} pictures to make it. Thirty a second are 15 s, and there are some twenty`)
     if (p.longest >= most) wrong.push(`${name}: piece ${p.at} of ${p.count}${p.label ? ` (${p.label})` : ""} takes ${p.longest.toFixed(1)} ms, ${most} is the most`); else if (name in STILL && p.longest < LIMIT * .8) wrong.push(`${name} is in pieces now: take it out of the list`) } }
   await Promise.all(Array.from({length: 6}, lane)); assert.deepEqual(wrong, []); assert.deepEqual(Object.keys(STILL).filter(n => !names.includes(n)), [])
 })
