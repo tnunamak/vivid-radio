@@ -25,8 +25,8 @@ test("while it changes, it moves with the kicks and nearly stands between them",
   for (const seed of [1, 2, 3]) { const steps = run({seed}).filter(s => s.change > 0); assert.ok(steps.length > 200, `seed ${seed} changed for ${steps.length} steps`)
     const own = after(steps), chance = after(steps, 30); assert.ok(own > .5 && own > chance + .15, `seed ${seed}: ${own} of its motion within .3 s after a kick, ${chance} at other times`) }
 })
-test("the song's big moment takes all that is left: most of a third goes then, and two seconds later the new form stands", () => {
-  for (const cue of [14, 15.5, 17]) { const steps = run({cue}), at = Math.round(cue * 60), i = first(steps); assert.ok(i < at, "it has begun before"); assert.ok(steps[at - 1].change > 0 && steps[at - 1].change < .75, `${steps[at - 1].change} of it done before`)
+test("the song's big moment takes the greater part with it, and two seconds later the new form stands", () => {
+  for (const cue of [14, 15.5, 17]) { const steps = run({cue}), at = Math.round(cue * 60), i = first(steps); assert.ok(i < at, "it has begun before"); assert.ok(steps[at - 1].change > 0 && steps[at - 1].change < .5, `${steps[at - 1].change} of it done before`)
     const end = ended(steps); assert.ok(end > cue + .5 && end < cue + 2.5, `big moment at ${cue}, done at ${end}`) }
 })
 test("without drums, and for who wants less motion, it still changes, slowly and by itself", () => {

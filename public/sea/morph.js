@@ -12,8 +12,8 @@ import {COUNT, SIZE, STATES, WAVES, chainFor, createShapes, still} from "./morph
 import {FRAGMENT, VERTEX, coloursFor} from "./morph-skin.js"
 
 const FADE_IN = 118, GONE = 150, TRIP = 26, TRAVELS = ["flock", "shell", "moon", "flower"], ID = 5e11
-// seconds: the least between two kicks or two snares that it answers, without a kick until it goes on by itself, how long a change may take, how far ahead it waits for a big moment
-const KICK_GAP = .4, SNARE_GAP = .3, SILENT = 2.4, LONG = 6, AHEAD = 10
+// seconds: the least between two kicks or two snares that it answers, without a kick until it goes on by itself, how long a change may take, how far ahead it waits for a big moment, and how much may go before that
+const KICK_GAP = .4, SNARE_GAP = .3, SILENT = 2.4, LONG = 6, AHEAD = 9, KEPT = .42
 const {min, max, hypot, PI} = Math, clamp = (x, a = 0, b = 1) => min(b, max(a, x)), mix = (a, b, k) => a + (b - a) * k, ss = (a, b, x) => { x = clamp((x - a) / (b - a)); return x * x * (3 - 2 * x) }
 
 function blade(THREE, along, across) { // a closed strip: over one face, round the edge and back along the other
@@ -135,7 +135,7 @@ export function create(ctx) {
         if (P > 0) { if (cue < t) cue = 0
           if (front < 1) {
             if (big && !ctx.reduced) send(1, 2.4, .35) // the song lets go, and so does all that still holds on
-            else if (kick) { const due = cue ? .65 * (t - began) / max(1, cue - began) : (t - began) / LONG, to = max(front + .08, due); send(cue ? min(to, .65) : to > .72 ? 1 : to, 2.4, .12) } // with a big moment ahead a third is kept for it
+            else if (kick) { const due = (t - began) / (cue ? max(1, cue - began) : LONG), to = cue ? min(KEPT, max(front + .03, KEPT * due)) : max(front + .08, due); send(to > .72 ? 1 : to, 2.4, .12) } // with a big moment ahead the greater part is kept for it
             else if (silent && t - breathed > 1.5) { breathed = t; send(front + .17, 2.4, 1) } } // no drums: it breathes across
           P = max(1e-4, carry()); if (front >= 1 && P > .9999) { P = 0; link++; turns++; clockA = clockB; clockB = 0; state.held = 0 } }
         else { state.held += dt; const held = state.held, hush = (music.hush ?? 0) > .5
