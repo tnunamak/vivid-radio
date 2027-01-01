@@ -10,18 +10,21 @@ vec3 wall(){
   vec2 g=e+vec2(0.,.040); float ang=atan(e.x,g.y), rr=length(g), fing=ang*2.9, palm=(rr-.094*pow(max(cos(ang*.72),0.),1.6)*(.56+.44*pow(abs(cos(fing)),.8)))*.7, core=abs(fract(fing/3.14159+.5)-.5)*rr*1.1-.0012;
   float wave=.0295*cos(w.y/cell.y*3.14159*2.), net=abs(abs(e.x)-.0295-wave*(1.))-.0016, bow=abs(length(vec2(abs(e.x)-.016,e.y+.052))-.0120)-.0022;
   float silk=max(cut(palm,s1)*(1.-.7*cut(core,s1)*smoothstep(.012,.02,rr)),max(.8*cut(net,s1),cut(bow,s1))); silk=mix(.28,silk,f);
-  float weave=.88+.24*noise(vec2(w.x*210.,w.y*11.))*fine(210.,aa), worn=.82+.36*noise(w*3.1+4.);
+  // the silk's weave, where it is worn, and under the rail the grain of the wood and the sheen of the floor at z
+  float rail=w.y+.66, z=cam+(1.-cam)*(F.y+.845)/max(F.y-w.y,.01); vec2 fl=vec2(at(min(z,1.)).x,z); float weave, worn, grain=0., board=0., sheen=0.;
+  for(int i=0;i<32;i++){ ROUNDS(rail<aa?5:2) float k=noise(i==0?vec2(w.x*210.,w.y*11.):i==1?w*3.1+4.:i==2?vec2(w.x*50.,w.y*4.):vec2(fl.x*60.,fl.y*(i==3?9.:14.))); if(i==0) weave=k; else if(i==1) worn=k; else if(i==2) grain=k; else if(i==3) board=k; else sheen=k; }
+  weave=.88+.24*weave*fine(210.,aa); worn=.82+.36*worn;
   vec3 cloth=mix(vec3(.022,.050,.040),vec3(.052,.094,.062),silk)*weave*worn; vec3 col=cloth*(.13+3.0*pool*pulse)*mix(vec3(.70,.95,1.02),vec3(1.55,1.,.52),clamp(pool*1.25,0.,1.));
   // a rail, and dark wood under it
-  float rail=w.y+.66; vec3 wood=vec3(.030,.017,.010)*(.5+.7*noise(vec2(w.x*50.,w.y*4.)))*(.5+2.5*pool); vec2 pane=vec2(mod(w.x+.14,.28)-.14,w.y+1.0); float field=box(pane,vec2(.105,.25)); wood*=1.+.9*exp(-abs(field)/.006)*sign(-pane.y+.01);
-  { float z=cam+(1.-cam)*(F.y+.845)/max(F.y-w.y,.01); vec2 g=vec2(at(min(z,1.)).x,z); wood=mix(wood,vec3(.040,.021,.011)*(.25+1.5*pool)*(.6+.6*noise(vec2(g.x*60.,g.y*9.)))*(.45+.55*smoothstep(.0,.06,abs(fract(g.x*7.)-.5)))*(.5+.5*smoothstep(.0,.03,1.-z))+(vec3(.085,.048,.022)*exp(-g.x*g.x*16.)+vec3(-.014,.020,.034)*exp(-g.x*g.x*60.))*smoothstep(.25,.95,z)*(.35+.9*noise(vec2(g.x*60.,g.y*14.)))*pulse,(1.-smoothstep(-aa,aa,w.y+.845))); } col=mix(wood,col,smoothstep(-aa,aa,rail)); col+=vec3(.22,.12,.05)*pool*exp(-abs(rail-.012)/.006)*1.3; col*=1.-.55*(1.-smoothstep(.0,.03,-rail))*step(rail,0.);
+  if(rail<aa){ vec3 wood=vec3(.030,.017,.010)*(.5+.7*grain)*(.5+2.5*pool); vec2 pane=vec2(mod(w.x+.14,.28)-.14,w.y+1.0); float field=box(pane,vec2(.105,.25)); wood*=1.+.9*exp(-abs(field)/.006)*sign(-pane.y+.01);
+  wood=mix(wood,vec3(.040,.021,.011)*(.25+1.5*pool)*(.6+.6*board)*(.45+.55*smoothstep(.0,.06,abs(fract(fl.x*7.)-.5)))*(.5+.5*smoothstep(.0,.03,1.-z))+(vec3(.085,.048,.022)*exp(-fl.x*fl.x*16.)+vec3(-.014,.020,.034)*exp(-fl.x*fl.x*60.))*smoothstep(.25,.95,z)*(.35+.9*sheen)*pulse,(1.-smoothstep(-aa,aa,w.y+.845))); col=mix(wood,col,smoothstep(-aa,aa,rail)); } col+=vec3(.22,.12,.05)*pool*exp(-abs(rail-.012)/.006)*1.3; col*=1.-.55*(1.-smoothstep(.0,.03,-rail))*step(rail,0.);
   // the lamp: a half tube of brass on a bent arm, and the light under it
   vec2 l=at(.965)-vec2(0.,.732); float la=wide(.965), tube=max(box(l,vec2(.125,.010))-.008,-(l.y+.012)), arm=abs(length(l-vec2(0.,-.016))-.034)-.0035; arm=max(arm,-l.y);
   col=mix(col,vec3(.30,.17,.05)*(.3+1.1*smoothstep(-.01,.018,l.y)),cut(min(tube,arm),la+.0008)); col+=vec3(3.6,2.0,.82)*pulse*cut(box(l+vec2(0.,.013),vec2(.112,.0012))-.002,la+.0015);
   col+=vec3(1.,.55,.2)*pulse*.34*exp(-abs(l.y+.014)*34.)*(1.-smoothstep(.06,.20,abs(l.x)));
   // dust that drifts through the light
-  for(int i=0;i<2;i++){ float z=.86-.2*float(i); vec2 g=(at(z)+vec2(.006*sin(uT*.4),-uT*.006*(1.+float(i))))*13.; vec2 id=floor(g); float s=h2(id+float(i)*17.); vec2 o=fract(g)-.5-.35*vec2(sin(uT*.31+s*40.),cos(uT*.23+s*70.)); col+=AMBER*step(.74,s)*exp(-dot(o,o)*900.)*pool*.9*here(z)*(.4+.6*sin(uT*.7+s*50.)); }
-  if(lev>uHere+.5){ float z=.93; vec2 q=at(z)-vec2(.305,-.775); col=mix(col,col*.35,cut(length(q*vec2(1.,3.5))-.07,.03)); walker(col,q,.265,-1.,uTurn,wide(z)); }
+  for(int i=0;i<32;i++){ ROUNDS(2) float z=.86-.2*float(i); vec2 g=(at(z)+vec2(.006*sin(uT*.4),-uT*.006*(1.+float(i))))*13.; vec2 id=floor(g); float s=h2(id+float(i)*17.); vec2 o=fract(g)-.5-.35*vec2(sin(uT*.31+s*40.),cos(uT*.23+s*70.)); col+=AMBER*step(.74,s)*exp(-dot(o,o)*900.)*pool*.9*here(z)*(.4+.6*sin(uT*.7+s*50.)); }
+  if(lev>uHere+.5){ float z=.93; vec2 q=at(z)-vec2(.305,-.775); col=mix(col,col*.35,cut(length(q*vec2(1.,3.5))-.07,.03)); stand(q,.265,-1.,uTurn,wide(z),1.); }
   return col;
 }`
 export const THEATRE = `
@@ -34,7 +37,7 @@ vec3 theatre(){
   float glow=exp(-up*1.75); vec3 velvet=vec3(.62,.035,.040)*(.05+.95*fold*fold)*(.10+.95*glow)+vec3(1.,.28,.10)*pow(max(crease,0.),9.)*glow*.34;
   col=mix(col,velvet,smoothstep(hem-aa,hem+aa,sidex)*step(foot,w.y));
   // three swags over it
-  for(int i=0;i<2;i++){ float o=float(i), sp=.31, sx=(mod(w.x+.5*o*sp+.5*sp,sp)-.5*sp)/(.5*sp), sag=1.-sx*sx, hemy=.845-.055*o-.135*sag, top=1.06, t=(w.y-hemy)/(top-hemy); if(t<-.05) continue;
+  for(int i=0;i<32;i++){ ROUNDS(2) float o=float(i), sp=.31, sx=(mod(w.x+.5*o*sp+.5*sp,sp)-.5*sp)/(.5*sp), sag=1.-sx*sx, hemy=.845-.055*o-.135*sag, top=1.06, t=(w.y-hemy)/(top-hemy); if(t<-.05) continue;
     float pl=pow(max(t,0.),.62)*6.2+.25*sin(sx*3.+o), ridge=mix(.45,.5+.5*cos(pl*6.2832),fine(70.,aa)), m=smoothstep(-aa,aa,w.y-hemy); vec3 sw=vec3(.56,.030,.036)*(.07+.93*ridge*ridge)*(.20+.62*exp(-max(w.y-hemy,0.)*6.))*(.55+.45*sag);
     col*=1.-.55*smoothstep(-.05,.0,w.y-hemy)*(1.-m); col=mix(col,sw,m); float fr=w.y-hemy; col=mix(col,vec3(.85,.44,.13)*(.28+.30*sag)*(.5+.5*mix(.5,.5+.5*sin(w.x*520.),fine(83.,aa))),cut(abs(fr+.004)-.009,aa)); }
   // the tiers along both sides, a small lamp at every box
@@ -49,7 +52,7 @@ vec3 theatre(){
     float gap=abs(q.x+.235)-.040, d=box(e+vec2(0.,.055),vec2(.018,.040))-.016; d=min(d,q.y+.43); d=max(d,-gap); float a=cut(d,wide(z)+.0006)*here(z)*(1.-near); float lit=exp(-(1.-z)*3.6);
     vec3 c=vec3(.30,.016,.022)*(.16+.55*smoothstep(-.05,.0,e.y))*lit+vec3(1.,.34,.14)*.55*exp(-abs(d)/.0035)*smoothstep(-.015,.0,e.y)*lit; c*=.85+.3*h1(id+float(i)*31.); seat+=c*a; near+=a; }
   col=col*(1.-near)+seat;
-  { float z=.80; vec2 q=at(z)-vec2(-.235,-.46); vec3 c=col; walker(c,q,.155,1.,0.,wide(z)); col=mix(col,c,here(z)); }
+  { float z=.80; stand(at(z)-vec2(-.235,-.46),.155,1.,0.,wide(z),here(z)); }
   return col;
 }`
 export const STAIRS = `
@@ -71,7 +74,7 @@ vec3 stairs(){
   float rr=length(q-vec2(0.,-.14)); col+=base*vec3(1.5,.85,.38)*1.7*exp(-rr*rr*3.)*smoothstep(.55,1.,z);
   // the rail along the well
   float high=turn*(ceil(zi/turn-a)+a)-zi; if(zi+high<1.&&high<.052){ float wi=wide(zi), bal=abs(fract(a*156.)-.5), bars=mix(.35,(1.-smoothstep(.26,.34,bal)),fine(156./2.4,wi)); float rail=smoothstep(.040,.042,high); float m=max(rail,bars*.9)*here(zi); vec3 wood=mix(vec3(.030,.040,.070),vec3(.34,.15,.055)*(.5+.7*(1.-smoothstep(.045,.052,high))),rail)*(.35+1.0*smoothstep(.3,1.,zi)); col=mix(col,wood,m); }
-  col+=bulbs; { float z0=.965; vec2 s=at(z0)-vec2(.318-.008*sin(uT*.15),-.305); walker(col,s,.125,-1.,0.,wide(z0)); }
+  col+=bulbs; { float z0=.965; stand(at(z0)-vec2(.318-.008*sin(uT*.15),-.305),.125,-1.,0.,wide(z0),1.); }
   return col;
 }
 `

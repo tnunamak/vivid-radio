@@ -15,13 +15,17 @@ vec2 h2(vec2 p,vec2 m){p=mod(p,m)+uSeed;return fract(sin(vec2(dot(p,vec2(127.1,3
 float gn(vec2 p,vec2 m){vec2 i=floor(p),f=fract(p),u=f*f*f*(f*(f*6.-15.)+10.);
  #define G(o) dot(h2(i+o,m)*2.-1.,f-o)
  return mix(mix(G(vec2(0.,0.)),G(vec2(1.,0.)),u.x),mix(G(vec2(0.,1.)),G(vec2(1.,1.)),u.x),u.y);}
-float fb(vec2 p,float n){vec2 m=vec2(n);float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*gn(p*m,m);m*=2.;a*=.5;}return s;}
-float rock(vec2 p){float w=fb(p,3.);vec2 q=p+vec2(w*.05,w*.11);float s=0.,a=.55,m=4.;for(int i=0;i<4;i++){s+=a*(1.-pow(abs(gn(q*vec2(m,m*2.),vec2(m,m*2.)))*2.2,.8));m*=2.;a*=.5;}return clamp(s*.95,0.,1.);}
-float stones(vec2 p){float m=14.;vec2 x=p*m,i=floor(x),f=x-i;float d=9.,r=1.;for(int a=-1;a<=1;a++)for(int b=-1;b<=1;b++){vec2 g=vec2(a,b),o=h2(i+g,vec2(m));float rr=.28+.40*fract(o.x*7.3),l=length(g+.2+o*.6-f)/rr;if(l<d){d=l;r=rr;}}return sqrt(max(0.,1.-d*d))*r*1.4;}
-float cloud(vec2 p){float w=fb(p+.3,4.);vec2 q=p+vec2(w,-w)*.06;float s=0.,a=.5,m=4.;for(int i=0;i<6;i++){s+=a*(1.-abs(gn(q*m,vec2(m)))*2.4);m*=2.;a*=.52;}return clamp(s*1.05-.10,0.,1.);}
-// called from one place only: a phone builds all that a shader calls once for every call
-float H(vec2 p){return uKind<.5?rock(p):uKind<1.5?stones(p):cloud(p);}
-void main(){float e=1./512.,h=0.;vec2 g=vec2(0.);for(int i=0;i<5;i++){vec2 o=i==0?vec2(0.):i==1?vec2(e,0.):i==2?-vec2(e,0.):i==3?vec2(0.,e):-vec2(0.,e);float x=H(v+o);if(i==0)h=x;else if(i==1)g.x=x;else if(i==2)g.x-=x;else if(i==3)g.y=x;else g.y-=x;}g/=2.*e;gl_FragColor=vec4(h,clamp(g/36.+.5,0.,1.),uKind<.5||uKind>1.5?clamp(.5+fb(v+.5,6.)*1.25,0.,1.):h2(floor(v*14.),vec2(14.)).x);}`
+// Rock, or a cloud: five octaves that only push the place about, then four or six ridges there. soft: only the five octaves, which are the fourth place of both. Stones: the nearest of nine.
+// One loop for all, and the noise is asked for in one place only: a phone builds all that a shader calls once for every call, and written out this held it for eight times as long.
+float height(vec2 p,bool rock,bool stone,bool soft){vec2 q=soft||rock?p:p+.3,m=vec2(soft?6.:rock?3.:4.),x=p*14.,c=floor(x);float s=0.,a=.5,d=9.,r=1.;
+ for(int k=0;k<11;k++){
+  if(stone){if(k>8)break;vec2 g=vec2(k/3-1,k-k/3*3-1),o=h2(c+g,vec2(14.));float rr=.28+.40*fract(o.x*7.3),l=length(g+.2+o*.6-(x-c))/rr;if(l<d){d=l;r=rr;}}
+  else{if(k==5){if(soft)break;q=p+(rock?vec2(s*.05,s*.11):vec2(s,-s)*.06);m=rock?vec2(4.,8.):vec2(4.);a=rock?.55:.5;s=0.;}if(rock&&k>8)break;
+   float g=gn(q*m,m);s+=a*(k<5?g:rock?1.-pow(abs(g)*2.2,.8):1.-abs(g)*2.4);m*=2.;a*=k<5||rock?.5:.52;}}
+ return stone?sqrt(max(0.,1.-d*d))*r*1.4:soft?clamp(.5+s*1.25,0.,1.):clamp(rock?s*.95:s*1.05-.10,0.,1.);}
+void main(){float e=1./512.,h=0.,w=0.;vec2 g=vec2(0.);bool stone=uKind>.5&&uKind<1.5;if(stone)w=h2(floor(v*14.),vec2(14.)).x;
+ for(int i=0;i<6;i++){if(stone&&i==5)break;vec2 o=i==0?vec2(0.):i==1?vec2(e,0.):i==2?-vec2(e,0.):i==3?vec2(0.,e):i==4?-vec2(0.,e):vec2(.5);float x=height(v+o,uKind<.5,stone,i==5);if(i==0)h=x;else if(i==1)g.x=x;else if(i==2)g.x-=x;else if(i==3)g.y=x;else if(i==4)g.y-=x;else w=x;}
+ g/=2.*e;gl_FragColor=vec4(h,clamp(g/36.+.5,0.,1.),w);}`
 export const bakeMaterial = (THREE, seed) => new THREE.ShaderMaterial({uniforms: {uKind: {value: 0}, uSeed: {value: seed % 61}}, vertexShader: "varying vec2 v;void main(){v=position.xy*.5+.5;gl_Position=vec4(position.xy,0.,1.);}", fragmentShader: BAKE, depthTest: false})
 export const SKY_VERT = `varying vec3 vD;void main(){vD=position;gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*position,1.);gl_Position.z=gl_Position.w*.99999;}`
 // Banks of cloud, one behind the other: each has its own height, and the nearer, the darker and the more violet.

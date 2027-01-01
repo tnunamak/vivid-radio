@@ -36,7 +36,7 @@ vec3 mirrored(vec3 r){ // the whole dusk, as it stands in the wet round of the e
  float arms=exp(-sq((q.x+.012*sin(q.y*50.))/.028))*ss(-.26,-.05,q.y)*step(q.y,0.)*(.5+.5*sin(q.x*260.+q.y*20.));
  c+=vec3(1.5,.36,1.05)*(bell*(.55+.45*sin(atan(q.x,q.y+.05)*14.))+arms*.7)+vec3(.30,.07,.24)*exp(-dot(q,q)*50.);
  return c;}
-vec3 eyeball(vec3 o,vec3 d,float u,float v,out float gloss){
+vec3 eyeball(vec3 o,vec3 d,float v,float hi,float lo,out float gloss){
  vec3 C=vec3(0.,.1,-R+.42);vec3 oc=o-C;float b=dot(oc,d),h=b*b-dot(oc,oc)+R*R;gloss=0.;if(h<0.)return vec3(.01,.012,.016);
  vec3 n=(oc+d*(-b-sqrt(h)))/R,g=normalize(vec3(uGaze,1.));
  float ca=dot(n,g);vec3 off=n-g*ca;float ra=length(off)*R/1.95;                     // 1 at the edge of the iris
@@ -56,11 +56,11 @@ vec3 eyeball(vec3 o,vec3 d,float u,float v,out float gloss){
  c=mix(c,vec3(.0035,.003,.007),1.-ss(ragged-.022,ragged+.022,r));
  vec3 rf=reflect(d,nn);float fr=.34+.66*pow(max(0.,1.-max(0.,-dot(d,nn))),3.);float dark=1.-ss(ragged-.03,ragged+.05,r);
  c+=mirrored(rf)*mix(.15,.80,dark)*fr*1.45;
- float sh=upper(u)-v;c*=mix(.10,1.,ss(.0,.85,sh))*mix(.35,1.,ss(-.05,.45,v-low(u)));
+ float sh=hi-v;c*=mix(.10,1.,ss(.0,.85,sh))*mix(.35,1.,ss(-.05,.45,v-lo));
  vec2 hl=vec2(dot(nn,normalize(vec3(-.46,.50,.73))),0.);gloss=pow(max(0.,hl.x),700.)*1.0+pow(max(0.,hl.x),26.)*.055;gloss*=ss(.1,.5,sh);
  return c*1.15;}
-float folds(float u,float v,float n){ // the heavy skin round the lid
- float up=v-upper(u),dn=low(u)-v,x=u/A;float side=exp(-x*x*.55);
+float folds(float u,float v,float n,float hi,float lo){ // the heavy skin round the lid, whose edges are at hi and lo
+ float up=v-hi,dn=lo-v,x=u/A;float side=exp(-x*x*.55);
  float a=step(0.,up)*(.55*exp(-sq((up-.10)/.13))-.95*exp(-sq((up-.62-.5*(1.-uOpen)+.10*x)/.17))*(.35+.65*uOpen)+.30*sin(up*6.5+n*3.2+x)*exp(-up*.55));
  float b=step(0.,dn)*(.45*exp(-sq((dn-.10)/.12))-.55*exp(-sq((dn-.50)/.16))+.30*sin(dn*7.5+n*3.6-x)*exp(-dn*.50));
  return (a+b)*side;}
@@ -74,9 +74,9 @@ void main(){
  float patchy=max(ss(.50,.66,texture2D(uRock,st/61.+.17).w),ss(.35,.60,a1.w*.5+.55*exp(-dot(e-vec2(-2.6,-4.4),(e-vec2(-2.6,-4.4))*vec2(.25,.5)))))*(1.-top)*ss(1.05,1.5,around);
  float stone=ss(.02,.20,s1.x)*patchy;G.xy=mix(G.xy,(s1.yz-.5)*5.,stone*.8);
  if(top>.01){vec4 t1=texture2D(uRock,vP.xz/17.),t2=texture2D(uRock,vP.xz/5.1+.4);vec2 g=((t1.yz-.5)+(t2.yz-.5)*.8)*1.5;G=mix(G,vec3(g.x,0.,g.y),top);H=mix(H,t1.x*.5+t2.x*.5,top);}
- float crease=0.,mossy=0.,m2w=0.;
- if(face){float w=a1.w,k=.03,f0=folds(e.x,e.y,w);G.xy*=mix(.45,1.,ss(.9,2.,around));G.xy+=vec2(folds(e.x+k,e.y,w)-f0,folds(e.x,e.y+k,w)-f0)/k*.62;crease=f0;G.xy/=1.+.30*length(G.xy);
-  float up=e.y-upper(e.x);vec4 m=texture2D(uRock,vec2(e.x,up)*vec2(.31,.24)+.2),m2=texture2D(uRock,vec2(e.x*.21,up*.5));m2w=m.x;mossy=ss(.42,.70,m2.w*.8+.45*exp(-sq((up-.26)/.22))-.06)*exp(-sq((up-.24)/.30))*exp(-six(e.x/A))*(.35+.65*ss(.3,.7,m.x));G.xy=mix(G.xy,(m.yz-.5)*3.,mossy*.7);}
+ float crease=0.,mossy=0.,m2w=0.,hi=face?upper(e.x):0.,lo=face?low(e.x):0.;
+ if(face){float w=a1.w,k=.03,f0=folds(e.x,e.y,w,hi,lo);G.xy*=mix(.45,1.,ss(.9,2.,around));G.xy+=vec2(folds(e.x+k,e.y,w,upper(e.x+k),low(e.x+k))-f0,folds(e.x,e.y+k,w,hi,lo)-f0)/k*.62;crease=f0;G.xy/=1.+.30*length(G.xy);
+  float up=e.y-hi;vec4 m=texture2D(uRock,vec2(e.x,up)*vec2(.31,.24)+.2),m2=texture2D(uRock,vec2(e.x*.21,up*.5));m2w=m.x;mossy=ss(.42,.70,m2.w*.8+.45*exp(-sq((up-.26)/.22))-.06)*exp(-sq((up-.24)/.30))*exp(-six(e.x/A))*(.35+.65*ss(.3,.7,m.x));G.xy=mix(G.xy,(m.yz-.5)*3.,mossy*.7);}
  vec3 N=normalize(n-(G-n*dot(G,n))*mix(.35,1.,near));
  // an old pale scar or two
  float sc=exp(-sq((st.x+st.y*.35+27.3+.5*sin(st.y*.9)+.14*sin(st.y*3.7)+.5*(a1.w-.5))/(.05+.06*a2.w)))*ss(-7.5,-5.,st.y)*(1.-ss(3.5,5.5,st.y))+exp(-sq((st.y+.22*st.x+11.2+.5*sin(st.x*.7))/.15))*ss(-24.,-21.,st.x)*(1.-ss(-13.,-9.,st.x));
@@ -90,10 +90,10 @@ void main(){
  {float line=vP.y+1.2*sin(vP.x*.09)+3.4;float k=floor(line/2.1);vec2 cell=vec2(vP.x/1.55+k*.37,line/2.1);float id=fract(sin(dot(floor(cell),vec2(12.9,78.2)))*437.5);vec2 f=(fract(cell)-.5)*vec2(1.55,2.1)-vec2((id-.5)*.7,0.);
   float d=length(f),on=step(.50,id)*step(-3.,k)*step(k,-.5)*step(0.,vP.z)*ss(-15.,-11.,vP.x)*(1.-ss(66.,76.,vP.x))*(1.-top);float fw=max(.11,dist*.0016);
   c+=vec3(2.6,1.15,.34)*on*(ss(fw*1.5,fw*.4,d)*min(1.,.11*.11/(fw*fw)*2.6)+.055*exp(-d*d*7.))*(.45+.7*fract(id*17.)+.5*uBeat*step(.75,id));}
- if(face&&uOpen>.001){float hi=upper(e.x),lo=low(e.x),aa=fwidth(e.y)*1.2+.004;float in1=ss(-aa,aa,hi-e.y)*ss(-aa,aa,e.y-lo)*step(abs(e.x),A);
+ if(face&&uOpen>.001){float aa=fwidth(e.y)*1.2+.004;float in1=ss(-aa,aa,hi-e.y)*ss(-aa,aa,e.y-lo)*step(abs(e.x),A);
   float rim=ss(.20,.06,e.y-hi)*step(hi,e.y)+ss(.17,.05,lo-e.y)*step(e.y,lo);rim*=uOpen*step(abs(e.x),A+.1);
   c=mix(c,vec3(.018,.026,.030)+vec3(.12,.050,.045)*pow(max(.5+.5*a2.x,0.),5.),rim*.8);
-  if(in1>0.){float gl;vec3 o=uCam;vec3 ep=vec3(e,vP.z-uE.z);vec3 b=eyeball(o,normalize(ep-o),e.x,e.y,gl);b+=vec3(1.25,.92,.86)*gl;
+  if(in1>0.){float gl;vec3 o=uCam;vec3 ep=vec3(e,vP.z-uE.z);vec3 b=eyeball(o,normalize(ep-o),e.y,hi,lo,gl);b+=vec3(1.25,.92,.86)*gl;
    b+=vec3(.50,.22,.17)*ss(.06,.015,e.y-lo)*ss(.35,.8,a2.w)*ss(.3,.7,a1.w+.15);c=mix(c,b,in1);}}
  c=far(c,vW,dist);c=mix(c,vec3(.060,.030,.100),uMist*ss(.1,-1.05,vC.x/vC.y)*.80);
  gl_FragColor=vec4(c,1.);}
@@ -124,7 +124,10 @@ vec3 wing(float a,float v){
  y+=(sin(v*6.-uT*.8+a*3.)*.9+sin(a*9.-uT*1.1+v*4.)*.7*a)*v*uFold-3.*a*a*v*uFold;
  y+=mix(1.5*sin(a*25.)*v,0.,uFold);z+=mix(1.1*cos(a*25.)*v,0.,uFold);
  return vec3(x,y,z*uSide);}
-void main(){float a=position.x,v=position.y;vec3 p=wing(a,v);vec3 n=cross(wing(a+.01,v)-wing(a-.01,v),wing(a,min(.995,v+.01))-wing(a,max(0.,v-.01)));
+void main(){float a=position.x,v=position.y;vec3 p,along,across;
+ for(int i=0;i<32;i++){if(float(i)>4.5+uFold*.1)break; // always five places; but a phone that could count them would write the wing out five times
+  vec3 q=wing(i==1?a+.01:i==2?a-.01:a,i==3?min(.995,v+.01):i==4?max(0.,v-.01):v);if(i==0)p=q;else if(i==1)along=q;else if(i==2)along-=q;else if(i==3)across=q;else across-=q;}
+ vec3 n=cross(along,across);
  vN=normalize(mat3(modelMatrix)*(n+vec3(0.,1e-4,0.)));vS=vec3(a,v,p.x);vC=uFold;put(bend(p));}`
 export const WING_FRAG = LIGHT + `
 varying vec3 vW,vN,vS;varying float vC;uniform sampler2D uRock;uniform float uBeat,uGlow,uPair;
