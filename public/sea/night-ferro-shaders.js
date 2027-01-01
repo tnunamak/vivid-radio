@@ -46,7 +46,7 @@ varying vec3 vW,vN,vEye;varying float vS,vWave,vRound;uniform float uRun,uOwn;
 ${SKY}${HER}${DISC}
 void main(){
  vec3 V=normalize(vEye-vW),N=normalize(vN);if(dot(N,V)<0.)N=-N;
- float q=vRound*13.+vS*5.,rib=cos(q)*(1.-smoothstep(.5,1.6,fwidth(q)))*(1.-vS)*smoothstep(.0,.12,vS);N=normalize(N+normalize(vec3(N.z,1e-4,-N.x))*rib*mix(.26,.16,uSun));// fine ribs, as if it were drawn up by a hand
+ float q=vRound*13.+vS*5.,rib=cos(q)*(1.-smoothstep(.5,1.6,fwidth(q)))*(1.-vS)*smoothstep(.04,.24,vS);N=normalize(N+normalize(vec3(N.z,1e-4,-N.x))*rib*mix(.26,.16,uSun));// fine ribs, as if it were drawn up by a hand
  float nv=abs(dot(N,V));vec3 R=reflect(-V,N);
  float soft=min(.5,fwidth(R.y))+.02,edge=1.-nv,e2=edge*edge,line=smoothstep(.40,.88,edge);line*=line*mix(.62,.16,smoothstep(.15,.6,fwidth(edge)));/* thinner than a pixel it would break into dots */vec3 c=sky(R,soft,.03)*(.5+.5*e2*edge);
  c*=mix(.3,1.,smoothstep(-.1-soft,.02,R.y));
@@ -57,7 +57,7 @@ void main(){
  float d=length(vW-vEye);c=mix(c,vec3(.085,.04,.085)*(.35+.65*uSun),(1.-exp(-d*.0032))*(1.-.6*vS)*mix(.12,1.,uOwn));
  float alpha=smoothstep(.015,.225,vW.y);
 #if FLIP
- float ey=-vEye.y;alpha*=disc(mix(vEye.xz,vW.xz,ey/max(ey+vW.y,.001)))*step(.02,ey)*mix(1.,exp(-vW.y*.18),1.-uOpen);c*=.52*exp(-vW.y*.029);
+ float ey=-vEye.y;alpha*=disc(mix(vEye.xz,vW.xz,ey/max(ey+vW.y,.001)))*step(.02,ey)*mix(1.,exp(-vW.y*.18),1.-uOpen)*mix(1.,.16,smoothstep(.24,.50,(ey+vW.y)/max(length(vec3(vW.x-vEye.x,ey+vW.y,vW.z-vEye.z)),.1)));/* seen from high above, dark water mirrors little */c*=.52*exp(-vW.y*.029);
 #endif
  if(alpha<.03)discard;gl_FragColor=vec4(c*alpha,alpha);
 }`

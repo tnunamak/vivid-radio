@@ -63,7 +63,7 @@ export function* create({THREE, seed, random, width, height}) {
   const toward = (a, b, rate, dt) => a + (b - a) * (1 - Math.exp(-rate * dt)), throwRing = (from, strength) => { const r = u.uRing.value[ring]; ring = (ring + 1) % 5; r.set(from, strength, strength, 0); lastRing = 0 }
   // As a place in the sea: the gate is the gap between the two low front spires, over the end of the jetty. From outside only the pool disc, the crown and the lantern stand;
   // its sky and the rest of the pool come with `open`, and its own haze is almost nothing there, for the sea lays its own before it
-  const site = {gate: [0, 2.8, 22], box: [-29.5, -8.5, -28, 29.5, 29, 27.5], stay: false,
+  const site = {gate: [0, 2.8, 22], box: [-29.5, -8.5, -28, 29.5, 29, 27.5], glow: .3, stay: false,
     see(e, own, open, she) {
       if (!mine) return; if (she) phaseOwn = own; u.uOwn.value = own; u.uOpen.value = open; u.uDusk.value = mix(.30, 1, smooth(own)); bowl.visible = open < .999; u.uGlow.value = mix(Math.max(mine.glow, .95), mine.glow, own); u.uLamp.value = mine.lamp * mix(2.1, 1, own) // from the sea, the sunset in the pool and the lantern carry it
       if (she) { const c = u.uHerAt.value; c.set(mix(she.x, her.at.x, own), mix(she.y, her.at.y, own), mix(she.z, her.at.z, own), mix(1.15, her.radius, own)); u.uHerLight.value.w = 1 / (c.w * her.reach) ** 2 }
