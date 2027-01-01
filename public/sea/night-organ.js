@@ -42,8 +42,8 @@ export function* create({THREE, random, width, height}) {
   let walked = 0, steps = 0, follow = door(0).z + BEHIND, lean = 0, low = 0, level = 0, going = false, since = 0, was = 0, way = 0, glow = 0, rise = 0, wave = 0, late = 0, lateral = -1, wasKick = 0, wasSnare = 0, kickWait = 9, run = 9, snareWait = 9
   const p = V3()
   // the picture is shifted and not tilted: what stands upright stays upright. Also in resize, which the stage calls between two steps
-  let half = FOV_NEAR, shift = -.27
-  const lens = () => { eye.aspect = width / Math.max(1, height); eye.fov = Math.atan(half) * 360 / Math.PI; eye.updateProjectionMatrix(); eye.projectionMatrix.elements[9] = shift; eye.projectionMatrixInverse.copy(eye.projectionMatrix).invert() }
+  let half = FOV_NEAR, shift = -.27, aside = 0
+  const lens = () => { eye.aspect = width / Math.max(1, height); eye.fov = Math.atan(half) * 360 / Math.PI; eye.updateProjectionMatrix(); eye.projectionMatrix.elements[9] = shift; eye.projectionMatrix.elements[8] = aside; eye.projectionMatrixInverse.copy(eye.projectionMatrix).invert() }
   const resize = (w, h) => { width = w; height = h; lens() }
   return {scene, eye, resize,
     step({dt, age, music: m}) {
@@ -82,11 +82,12 @@ export function* create({THREE, random, width, height}) {
 
       // the eye: behind the person in the street; then back through the gate under the towers, and up before the whole organ. It climbs only where nothing stands over it
       // The organ fills the upper half: its foot lies just over the middle of the picture, where our companion begins
-      const reach = Math.max(TALL / .80, (WIDE + 6.5) / aspect) * (1 - .05 * late), FAR = reach / FOV_FAR, UP = 24 + 5 * late
+      // In a wide picture it is larger, stands lower and left of her
+      const broad = ease(.8, 1.6, aspect), base = -.01 - .36 * broad, reach = Math.max(TALL / (.79 - base), (WIDE + 6.5) / aspect) * (1 - .05 * late), FAR = reach / FOV_FAR, UP = 24 + 5 * late
       follow += (mz + BEHIND - follow) * Math.min(1, dt * .35); const here = BEHIND - .9 * lean, start = follow - BEHIND, D = here * Math.pow((FAR - start) / here, k), z = start + D
       const free = ease(1, FAR * .92, z); p.set(mix(GATE + .25 + .10 * Math.sin(age * .13), (2 + 8 * late) * Math.sin(age * .12), free), mix(1.15 + .03 * Math.sin(age * .31), UP, free), z); eye.position.copy(p)
       eye.rotation.set(mix(.07, 0, k), Math.atan2(p.x, FAR) * k, .006 * Math.sin(age * .07) * (1 - k))
-      half = mix(FOV_NEAR, FOV_FAR, k); shift = mix(-.27, .01 - UP / reach, k); lens(); eye.updateMatrixWorld()
+      half = mix(FOV_NEAR, FOV_FAR, k); shift = mix(-.27, -base - UP / reach, k); aside = .30 * broad * k; lens(); eye.updateMatrixWorld()
       u.uEye.value.copy(p); u.uPixel.value = half * 2 / Math.max(1, height); u.uHaze.value = .018 * Math.pow(BEHIND / Math.max(D, 1), 1.2)
     },
     dispose() { for (const o of new Set([...owned, turned, round, rope, cloth])) o.dispose() }}
