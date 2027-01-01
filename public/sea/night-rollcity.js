@@ -1,7 +1,7 @@
 // A town on the inside of a tube: roofs below, beside and head down above. On the release down changes its side; the town tips half round, and then
 // the tube opens along one seam and unrolls into a ribbon of roofs that winds through the air among other rolled, ringed and knotted towns.
 import {share} from "./night-join.js"
-import {BACK, BANDS, BODY, DOVE, FARGROUND, FARTOWN, GROUND, IRON, LAMPS, LOOSE, SEGS, SKY, SMOKE, STEP, THREAD, TOWN, WASH} from "./night-rollcity-shaders.js"
+import {BACK, BANDS, BODY, DOVE, GROUND, IRON, LAMPS, LOOSE, SEGS, SKY, SMOKE, STEP, THREAD, TOWN, WASH} from "./night-rollcity-shaders.js"
 import {DECK, GIRTH, HUMP, LANES, PITCH, R, ROWS, TYPES, bridge, houses, layout, mason, person, plain, umbrella} from "./night-rollcity-kit.js"
 import {BANDWAYS} from "./night-rollcity-bands.js"
 import {Numbers} from "./night-pieces.js"
@@ -20,15 +20,15 @@ export function* create({THREE, random, seed, width, height, plan}) {
 
   put(new THREE.SphereGeometry(4000, 24, 16), shade(SKY, {side: THREE.BackSide, depthWrite: false}), 2); yield "sky"
   // the town itself
-  const rows = yield* layout(rnd), town = shade(TOWN), most = Math.max(...rows.map(r => r.length)), close = (yield* houses(THREE)).map(g => { const room = most * (CLOSER + 4), a = slots(g, "iA", 4, new Float32Array(room * 4), true), b = slots(g, "iB", 4, new Float32Array(room * 4), true); put(g, town); return {g, a, b, n: 0} })
-  const distant = plain(THREE), far = {g: distant, a: slots(distant, "iA", 4, new Float32Array(most * 54 * 4), true), b: slots(distant, "iB", 4, new Float32Array(most * 54 * 4), true), c: slots(distant, "iC", 3, new Float32Array(most * 54 * 3), true), n: 0}; yield "houses"; put(distant, shade(TOWN, {defines: {PLAIN: 1}})); yield "houses"
+  const rows = yield* layout(rnd), town = shade(TOWN, {}, {uPlain: {value: 0}, uAfar: {value: 0}}), most = Math.max(...rows.map(r => r.length)), close = (yield* houses(THREE)).map(g => { const room = most * (CLOSER + 4), a = slots(g, "iA", 4, new Float32Array(room * 4), true), b = slots(g, "iB", 4, new Float32Array(room * 4), true); put(g, town); return {g, a, b, n: 0} })
+  const distant = plain(THREE), far = {g: distant, a: slots(distant, "iA", 4, new Float32Array(most * 54 * 4), true), b: slots(distant, "iB", 4, new Float32Array(most * 54 * 4), true), c: slots(distant, "iC", 3, new Float32Array(most * 54 * 3), true), n: 0}; yield "houses"; put(distant, shade(TOWN, {}, {uPlain: {value: 1}, uAfar: {value: 0}})); yield "houses"
   let first = null
   const settle = s => { const from = Math.floor((s - 40) / PITCH); if (from === first) return; first = from; far.n = 0; for (const c of close) c.n = 0
     for (let i = 0; i < 53; i++) { const r = from + i, list = rows[((r % ROWS) + ROWS) % ROWS]; for (let j = 0; j < list.length; j++) { const h = list[j], t = TYPES[h[0]], near = i < CLOSER + 3, to = near ? close[h[0]] : far, n = to.n++, A = to.a.array, B = to.b.array
       A[n * 4] = h[1]; A[n * 4 + 1] = r * PITCH + h[2]; A[n * 4 + 2] = near ? h[3] : h[3] * t.w; A[n * 4 + 3] = near ? h[4] : h[4] * t.wall; B[n * 4] = near ? h[5] : h[5] * t.d; B[n * 4 + 1] = h[6]; B[n * 4 + 2] = h[7]; B[n * 4 + 3] = t.stiff
       if (!near) { const C = far.c.array; C[n * 3] = h[4] * t.top; C[n * 3 + 1] = t.turn; C[n * 3 + 2] = t.ridge } } }
     for (const c of close) { c.g.instanceCount = c.n; c.a.needsUpdate = c.b.needsUpdate = true } far.g.instanceCount = far.n; far.a.needsUpdate = far.b.needsUpdate = far.c.needsUpdate = true }
-  put(yield* grid(40, SEGS - 1, -GIRTH / 2, GIRTH / 2, BACK, BACK + STEP * (SEGS - 1.01)), shade(GROUND, {side: THREE.DoubleSide})); yield "ground"
+  put(yield* grid(40, SEGS - 1, -GIRTH / 2, GIRTH / 2, BACK, BACK + STEP * (SEGS - 1.01)), shade(GROUND, {side: THREE.DoubleSide}, {uAfar: {value: 0}})); yield "ground"
   { const at = []; for (let l = 0; l < LANES; l++) for (let j = -1; j < 24; j++) at.push(-GIRTH / 2 + l * GIRTH / LANES, j, 0); const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(at.length), 3)); g.setAttribute("iA", new THREE.BufferAttribute(new Float32Array(at), 3)); put(g, shade(LAMPS, {transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor}), 4, THREE.Points) }
   // the bridge and the one on it
   yield "lamps"; const START = 62, spans = (yield* bridge(THREE)).map(([a, g]) => { let x = a + SHIFT * R; while (x < -GIRTH / 2) x += GIRTH; return put(g, shade(IRON, {side: THREE.DoubleSide}, {uAt: {value: new THREE.Vector2(x, START + SPAN)}})) })
@@ -40,7 +40,7 @@ export function* create({THREE, random, seed, width, height, plan}) {
   yield "doves"; const adrift = []; { const sheet = yield* grid(3, 2, -.6, .6, -.45, .45, new THREE.InstancedBufferGeometry()); sheet.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(sheet.attributes.position.count * 3).map((_, i) => i % 3 === 2 ? 1 : 0), 3)); const m = mason(THREE); umbrella(m, 0, 0, 0, 1.6); m.stick([0, -1.7, 0], [0, 1, 0], .08); const dome = m.done()
     for (const [g, n, kinds] of [[sheet, 64, 2], [dome, 13, 0]]) { const o = [], d = []; for (let i = 0; i < n; i++) { o.push(rnd() * 6.28, 46 + rnd() * (kinds ? 190 : 130), kinds ? .9 + rnd() * .8 : .95 + rnd() * .5, rnd()); d.push(kinds ? (rnd() < .6 ? 0 : 1) : 2, rnd() * 2 - 1, 0) } adrift.push(put(sown(g, {iO: [4, o], iD: [3, d]}), shade(LOOSE, {side: THREE.DoubleSide}), 1)); yield "adrift" } }
   // the other towns
-  const others = [put(sown(plain(THREE), {iA: [4, bands.a], iB: [4, bands.b], iC: [3, bands.c]}), shade(FARTOWN, {defines: {PLAIN: 1, AFAR: 1}})), put(sown(yield* grid(5, SEGS - 1, -1, 1, 0, 1, new THREE.InstancedBufferGeometry()), {iRow: [2, bands.rows]}), shade(FARGROUND, {side: THREE.DoubleSide}))]; yield "other towns"
+  const others = [put(sown(plain(THREE), {iA: [4, bands.a], iB: [4, bands.b], iC: [3, bands.c]}), shade(TOWN, {}, {uPlain: {value: 1}, uAfar: {value: 1}})), put(sown(yield* grid(5, SEGS - 1, -1, 1, 0, 1, new THREE.InstancedBufferGeometry()), {iRow: [2, bands.rows]}), shade(GROUND, {side: THREE.DoubleSide}, {uAfar: {value: 1}}))]; yield "other towns"
 
   // Two shaders for these six kinds of small things, for most phones stop for every one
   const of = (...kinds) => scene.children.map(x => x.material).filter(m => kinds.some(([, f]) => m.fragmentShader === f)); share(of(IRON, WASH, DOVE, LOOSE)); share(of(SMOKE, THREAD))
