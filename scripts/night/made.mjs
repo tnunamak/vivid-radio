@@ -51,7 +51,7 @@ export function facts(root) {
       else if (v.painted) out.push([at, `a canvas ${v.width} x ${v.height}, ${v.painted.length} words: ${createHash("sha1").update(v.painted.map(String).join(" ")).digest("base64")}`])
       else if (v instanceof ArrayBuffer) out.push([at, `bytes ${createHash("sha1").update(new Uint8Array(v)).digest("base64")}`])
       else if (v instanceof Map || v instanceof Set) [...v].forEach((x, i) => todo.push([`${at}{${i}}`, x]))
-      else { const keys = Object.keys(v).sort(); out.push([at, `${v.constructor?.name ?? "thing"} with ${Array.isArray(v) ? v.length : keys.length}`]); for (const k of keys) if (k !== "uuid" && k !== "_listeners" && !(k === "id" && "uuid" in v)) todo.push([at ? `${at}.${k}` : k, v[k]]) } }
+      else { const keys = Object.keys(v).sort(); out.push([at, `${v.isInstancedBufferAttribute ? "InstancedBufferAttribute" : v.isBufferAttribute ? "BufferAttribute" /* Float32BufferAttribute is only another way to make one */ : v.constructor?.name ?? "thing"} with ${Array.isArray(v) ? v.length : keys.length}`]); for (const k of keys) if (k !== "uuid" && k !== "_listeners" && !(k === "id" && "uuid" in v)) todo.push([at ? `${at}.${k}` : k, v[k]]) } }
   }
   return out
 }
