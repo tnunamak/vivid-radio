@@ -93,6 +93,9 @@ float heart(float late){vec4 a=max(uHeart-late,0.),e=a*9.*exp(1.-a*9.)*.55+smoot
 `
 const heartAt = a => a * 9 * Math.exp(1 - a * 9) * .55 + smooth(0, .12, a) * Math.exp(-a * 3.4) * .75
 
+// The untouched ride is filmed from further back than the director's own lens, by this much (hand.js, WIDE). What stands on that last piece counts too.
+const OUT = 1.45
+
 // The camera's ideas. of = what the angle is measured from: the lead's way, or the world it is visiting ("world": 0 puts that
 // world exactly behind the lead). turn = angle from there, to either side. rise = angle above. away = metres, may depend on the
 // world's radius. x, y = where the lead sits in the picture (-1..1). lean = how upright it swims. drift = slow turn while the
@@ -269,7 +272,7 @@ export function create({THREE, water, camera, random, reduced, seed = 1, history
   const heart = water.heart = {pulse: 0, power: 0, count: 0}; water.heartGLSL = heartGLSL
   // One subject at a time. focus = lead | world | wonder | meet, x y z radius = where it is, crowd = how much else may be about:
   // about .15 while we look at one thing, 1 only at the height of a peak. Eased here over several seconds.
-  const stage = water.stage = {focus: "lead", id: -1, x: 0, y: 0, z: 0, radius: 1, crowd: .2, wonder: -1}, casts = casting(() => water.opening ?? 0), volume = loudness(), stirs = [], heading = V(0, 0, 1), wentTo = V(0, 0, 1), going = V(), toward = V(); const gaze = new THREE.Quaternion(), slip = new THREE.Quaternion(), pan = V(); let seized = 0; let breathing = -1; water.cast = casts.cast; let asked = 4e11, askAge = 0, alone = true
+  const stage = water.stage = {focus: "lead", id: -1, x: 0, y: 0, z: 0, radius: 1, crowd: .2, wonder: -1}, casts = casting(() => water.opening ?? 0), volume = loudness(), heading = V(0, 0, 1), wentTo = V(0, 0, 1), going = V(), toward = V(); const gaze = new THREE.Quaternion(), slip = new THREE.Quaternion(), pan = V(); let seized = 0; let breathing = -1; water.cast = casts.cast; let asked = 4e11, askAge = 0, alone = true
   const meet = water.meet = {k: 0, a: -1, b: -1, x: 0, y: 0, z: 0}
 
   // Solid things. Without garden there is only open water.
@@ -349,10 +352,14 @@ export function create({THREE, water, camera, random, reduced, seed = 1, history
   // the meeting
   let meetAge = 999, meetGoal = 0, meetSpeed = 0, meetHeld = 0; const axis = V(1, 0, 0)
   // the camera
-  let seenYaw = 0, circling = 0, stale = 0, news = 0, space0 = 9, idea = null, age = 0, length = 24; const past = []
+  let seenYaw = 0, circling = 0, stale = 0, space0 = 9, idea = null, age = 0, length = 24; const past = []
   const turn = glide(0), rise = glide(0), away = glide(Math.log(6)), ax = glide(0), ay = glide(0), lean = glide(.6)
   let hidden = 0 // seconds something solid has stood before the lead
   const psi = spring(0), slant = spring(0), bearing = spring(0), lift = spring(0), dolly = spring(0), bank = spring(0), room = spring(1), space = spring(1), px = spring(0), py = spring(0), beside = spring(1)
+  // THE ORDINARY FILMING. Most of an evening is neither an opening nor a gate, and then the lens goes like a swimmer at ease: a shot is held, and what moves it is the song.
+  // tide = the one slow change of distance: back as a chorus opens, near in a whisper. ebb = a small swing from side to side and back, which goes on while the song does and comes
+  // to rest with it. easy = this shot is an ordinary one: it comes about slowly. owed = we have turned to another world, and the next ordinary shot is due to it.
+  const tide = spring(0), roams = spring(.42); let easy = false, owed = false, ebb = 0, sways = 0
   const follow = {p: V(), v: V()}, shove = {p: V(), v: V()}, guard = {p: V(), v: V()}
 
   // How well the burning body of this place stands in a picture taken from here, looking along (dx,dy,dz). 0 when there is none.
@@ -453,7 +460,7 @@ export function create({THREE, water, camera, random, reduced, seed = 1, history
         if (name !== "turned") planes += .9 * view(at0.x + fx * d, at0.y + fy * d, at0.z + fz * d, -fx, -fy, -fz)
         if (name !== "turned") planes += ((water.burst ?? 0) > .45 && water.cast.sun > .3 || casts.next(idea ? 1 : 0)[0] === "sun" ? 1.5 : casts.next(idea ? 1 : 0).includes("sun") ? .7 : -1) * fire(at0.x + fx * d, at0.y + fy * d, at0.z + fz * d, -fx, -fy, -fz)
         if (!idea && wondrous()) planes0 += flip === hand0 ? 4 : 0
-        const score = planes + planes0 + i.fits(life, tension, wondrous() && mode === "round" ? "wonder" : mode, visit?.radius ?? 0) + roll() * .9 - Math.abs(far - .85) * .7 + Math.min(.7, Math.abs(Math.log(i.away(visit?.radius ?? 8)) - away.x)) * 2.6 - (past.includes(name) ? .9 : 0)
+        const score = planes + planes0 + i.fits(life, tension, wondrous() && mode === "round" ? "wonder" : mode, visit?.radius ?? 0) + roll() * .9 - Math.abs(far - (easy ? .6 : .85)) * .7 + Math.min(.7, Math.abs(Math.log(i.away(visit?.radius ?? 8)) - away.x)) * (easy ? 1.2 : 2.6) - (past.includes(name) ? easy ? 1.5 : .9 : 0) - (easy && IDEAS[idea]?.of === i.of ? .7 : 0)
         if (score > top) { top = score; best = {name, at, flip, far} }
       }
     }
@@ -473,8 +480,6 @@ export function create({THREE, water, camera, random, reduced, seed = 1, history
     arc.t = 0; arc.T = length = 6 + Math.abs(here) + a; arc.size = Math.min(1.1, a * 1.25) * (up > down ? 1 : -1) * (1 - .4 * upright()); arc.id = visit.id; return true
   }
   const all = [turn, rise, away, ax, ay, lean]
-  // Has the lens stood still for two seconds? Neither its side nor its height nor its distance changed enough to be seen.
-  const still = () => stirs.length > 8 && stirs.every(s => Math.hypot(s[0] - stirs[0][0], s[1] - stirs[0][1]) < .14 && Math.abs(s[2] - stirs[0][2]) < .12)
   // Shot, wonder and lead each turn the lens gently, but they add up. The sum goes round no faster than about 24 degrees a second, and catches up softly.
   const round = {x: 0, v: 0, was: 0}
   function swing(A, most, dt, fresh) {
@@ -532,19 +537,21 @@ export function create({THREE, water, camera, random, reduced, seed = 1, history
       for (const f of flights(number, water.cues ?? [], o.move, shown0, water.heard ?? m).slice(0, 8)) { const a = rehearse(f, w); if (a?.good) { a.at = w; a.wonder = o.wonder; return a } } }
     return null
   }
-  function begin(pick, seconds, quick) { // seconds 0 = already there
-    if (idea) casts.turn()
+  const settle = (life, tension, only) => { easy = true; begin(choose(life, tension, only), 9, false, true); owed = false }
+  function begin(pick, seconds, quick, calmly = false) { // seconds 0 = already there
+    if (idea) casts.turn(); easy = calmly
     const i = IDEAS[pick.name], slow = reduced ? 1.6 : 1
     if (idea) { const old = IDEAS[idea]; rebase(turn, from(old), from(i)); rebase(rise, tipped(old), tipped(i)) }
     const over = i.of === "world" && i.rise < 0 && i.rise > -.4 && pick.name !== "eclipse" ? upright() : 0 // on a phone the world stands above the lead, not beside it
     const high = (mix(i.rise, .26, over) + (roll() - .5) * .1) * (reduced ? .4 : 1)
     // Never quicker than a diver could swim round it: the angle sets the time.
-    const T = quick ? seconds + pick.far : Math.max(seconds, Math.abs(high - rise.x) * 11, pick.far * (seconds > 6 ? 10.5 : 6.5)) * slow
-    if (idea) { past.unshift(idea); past.length = Math.min(past.length, 4) } idea = pick.name; age = 0; length = Math.min(8, T * .5 + 2.5 + roll() * 2) * (bold < 0 ? 1 - bold * .8 : 1 - bold * .25)
-    const goals = [[pick.at, i.drift * pick.flip * (reduced ? .35 : 1)], [high, 0], [Math.log(i.away(mode === "meet" ? meet.larger * 1.6 : visit?.radius ?? 8) * (.92 + roll() * .2)), (Math.log(i.away(visit?.radius ?? 8)) > 2 ? -1 : 1) * (wondrous() ? .045 : .028) * (reduced || pick.name === "meeting" ? 0 : 1)],
+    const T = quick ? seconds + pick.far : Math.max(seconds, Math.abs(high - rise.x) * 11, pick.far * (easy ? 15 : seconds > 6 ? 10.5 : 6.5)) * slow
+    if (idea) { past.unshift(idea); past.length = Math.min(past.length, 4) } idea = pick.name; age = 0; length = (easy ? T + mix(14, 7, volume.value) + roll() * 4 : Math.min(8, T * .5 + 2.5 + roll() * 2)) * (bold < 0 ? 1 - bold * .8 : 1 - bold * .25)
+    const metres = i.away(mode === "meet" ? meet.larger * 1.6 : visit?.radius ?? 8), close = clamp(1 - breathing * 2.5) // an ordinary shot is a close one only in a whisper
+    const goals = [[pick.at, i.drift * pick.flip * (reduced ? .35 : 1)], [high, 0], [Math.log((easy ? clamp(metres, mix(6.6, 4.6, close), 10.5) : metres) * (.92 + roll() * .2)), (Math.log(i.away(visit?.radius ?? 8)) > 2 ? -1 : 1) * (wondrous() ? .045 : .028) * (reduced || easy || pick.name === "meeting" ? 0 : 1)],
       [(wondrous() && i.of === "world" ? Math.max(i.x, .44) : i.x) * -Math.sign(Math.sin(pick.at) || 1), 0], [mix(i.y, reduced ? -.2 : -.4, over), 0], [i.lean, 0]]
     // No glide turns faster than about 20 degrees a second. One that is already moving gets less time, or it would sail far past and come back
-    all.forEach((g, k) => seconds ? g.to(...goals[k], Math.min(k ? T : Math.max(T, 5.2 * Math.abs(goals[k][0] - g.x)), Math.max(quick ? 2.4 : 5, (1.3 * Math.abs(goals[k][0] - g.x) + .25) / (Math.abs(g.v) + 1e-4), k ? 0 : 5.2 * Math.abs(goals[k][0] - g.x)) )) : g.set(...goals[k]))
+    all.forEach((g, k) => seconds ? g.to(...goals[k], Math.min(k === 2 && easy ? Math.max(T, 22 * Math.abs(goals[2][0] - g.x)) : k ? T : Math.max(T, 5.2 * Math.abs(goals[k][0] - g.x)), Math.max(quick ? 2.4 : 5, (1.3 * Math.abs(goals[k][0] - g.x) + .25) / (Math.abs(g.v) + 1e-4), k ? 0 : 5.2 * Math.abs(goals[k][0] - g.x)) )) : g.set(...goals[k]))
   }
 
   return {
@@ -624,7 +631,7 @@ export function create({THREE, water, camera, random, reduced, seed = 1, history
           const still = next && wonders.find(w => w.id === next.id); if (still) { next.x = still.x; next.y = still.y; next.z = still.z } else if (wonders.length) chooseNext(P, t)
         }
         aim(t); clock = t; camera.getWorldDirection(out); const c = camera.position
-        if (idea) for (let k = 0; k < found.length; k++) if (shows(found[k], c.x, c.y, c.z, out.x, out.y, out.z) > .15) { if (fresh(found[k])) news = t; seenAt.set(found[k].id, t) }
+        if (idea) for (let k = 0; k < found.length; k++) if (shows(found[k], c.x, c.y, c.z, out.x, out.y, out.z) > .15) seenAt.set(found[k].id, t)
         if (seenAt.size > 200) for (const [id, at] of seenAt) if (t - at > 30) seenAt.delete(id)
         const now = visit && found.find(w => w.id === visit.id); if (now) { visit.x = now.x; visit.y = now.y; visit.z = now.z; visit.radius = now.radius; visit.changeFrom = now.changeFrom; visit.changeTo = now.changeTo; visit.through = now.through }
       }
@@ -722,7 +729,6 @@ export function create({THREE, water, camera, random, reduced, seed = 1, history
       const rest = !loudNow // the world rests when the song does, never by a clock
       const burst = water.burst ?? 0, lots = Math.min(1, Math.max(smooth(.35, .75, burst) * .85, bold < 0 ? crowd * mix(1, .22, -bold) : crowd * mix(1, 1.7, bold))), wanted = rest ? Math.min(lots, .16) : Math.max(lots, mix(.36, .24, Math.max(0, -bold))); stage.crowd += (wanted - stage.crowd) * dt * (rest ? .9 : wanted > stage.crowd ? mix(.6, 2.6, smooth(.35, .75, burst)) : .25)
       const eye = camera.position; camera.getWorldDirection(out); { let top = null; for (const c of water.cues ?? []) if (c.t > began && (!top || c.size > top.size)) top = c; if (top) peak = top.t }
-      if (frame.n % 15 === 1 && idea) { stirs.push([turn.x + from(IDEAS[idea]).x, rise.x + tipped(IDEAS[idea]).x, away.x]); if (stirs.length > 9) stirs.shift() }
       casts.step(dt, t, {early: act?.kind !== "none" && (t < 2.4 || !!act && (!act.phase || t - act.go < 2.5)), seen: wondrous() ? shows(visit, eye.x, eye.y, eye.z, out.x, out.y, out.z) : 0, near: wondrous(), release: peak, loud: loudNow})
       stage.focus = mode === "meet" ? "meet" : IDEAS[idea ?? "beside"].of === "way" || !visit ? "lead" : wondrous() ? "wonder" : "world"
       const subject = stage.focus === "lead" ? P : focus ?? P; stage.id = visit?.id ?? -1
@@ -781,7 +787,7 @@ export function create({THREE, water, camera, random, reduced, seed = 1, history
       if (focus && mode !== "meet") { const steep = (goal.y - P.y) / D; wish.normalize(); wish.y += Math.sign(steep) * Math.max(0, Math.abs(steep) - .3) * 2.4 } // what is straight above or below cannot be framed
       wish.normalize(); if (pull > 0) wish.lerp(way, pull); const loose = (1 - pull) * (mode === "far" ? .34 : mode === "near" ? .24 : .12) // a wandering animal, not a missile
       wish.x += Math.sin(t * .061 + phases[0]) * loose; wish.z += Math.cos(t * .053 + phases[1]) * loose; wish.y += Math.sin(t * .083 + phases[2]) * loose * 1.2
-      if (!reduced && mode !== "meet") { const s = (1 - pull) * Math.sin(t * .39 + phases[4]) * mix(.45, .9, life) * (mode === "far" ? .6 : wondrous() && mode === "near" ? .4 : 1); wish.x -= way.z * s; wish.z += way.x * s; wish.y += (1 - pull) * Math.cos(t * .27 + phases[5]) * .3 }
+      if (!reduced && mode !== "meet") { const s = (1 - pull) * Math.sin(t * .39 + phases[4]) * mix(.1, .9, smooth(.1, .6, breathing)) * (mode === "far" ? .6 : wondrous() && mode === "near" ? .4 : 1); wish.x -= way.z * s; wish.z += way.x * s; wish.y += (1 - pull) * Math.cos(t * .27 + phases[5]) * .3 }
       if (lent && water.match.aim) { const a = water.match.aim, D = out.set(a.x - P.x, a.y - P.y, a.z - P.z).length(), k = water.match.state === "playing" ? 0 : Math.min(1, D / 8); wish.copy(out).multiplyScalar(k / Math.max(D, .01)).addScaledVector(a.way, 1 - k) } // there, and then along its way
       const behind = water.behind ?? (swims ? pilot.q : undefined) // the listener's own lens (hand.js), or the lens of pearls.js: whoever swims goes where the thumb points in the picture, and at once
       if (pull > 0) { side.set(1, 0, 0).applyQuaternion(behind ?? own.q); if (behind) wish.lerp(out.set(0, 0, -1).applyQuaternion(behind), pull); out.set(0, 1, 0); wish.addScaledVector(side, hand.x * (behind ? .5 : 1.6) * pull).addScaledVector(out, hand.y * (behind ? .4 : 1.3) * pull) } // long swings to either side, so that it is seen from more than one side
@@ -850,7 +856,7 @@ export function create({THREE, water, camera, random, reduced, seed = 1, history
         bearing.x = yawOf(goal.x - P.x, goal.z - P.z); lift.x = -Math.asin(clamp((goal.y - P.y) / Math.max(1, goal.distanceTo(P)), -1, 1)) * .8; lift.v = 0; psi.x = yawOf(way.x, way.z); slant.x = 0
         if (act) put(act.a0, 0); else begin(choose(.25, 0, !visit ? ["beside", "greeting"] : wondrous() ? ["vast", "wonder"] : landing ? ["spark", "reveal", "vast"] : ["vast"]), 0)
       } else {
-        const watching = IDEAS[idea].of === "world"
+        const watching = IDEAS[idea].of === "world"; owed ||= moved
         if (moved) { // look from the new world, starting from exactly where the camera already is
           const had = {x: bearing.x, v: bearing.v}, hadLift = {x: lift.x, v: lift.v}
           bearing.x = nearAngle(aimYaw, bearing.x); bearing.v = 0; lift.x = aimLift; lift.v = 0
@@ -865,14 +871,12 @@ export function create({THREE, water, camera, random, reduced, seed = 1, history
         else if (arc.t < arc.T && wondrous() && !moved) { /* one move, not broken off */ }
         else if (!reduced && !moved && !wide && wondrous() && visit.id !== arc.id && !visit.through && watching && gap < 26 && age > 3 && (t < 6 ? t > 3 : t > 16 && mode === "round" && modeAge > 2) && cross()) { /* from one side of it to the other */ }
         else if (t > 3 && t < 5 && age > 2.9 && !moved && wondrous() && !wide && !strong) begin(choose(life, 0, ["reveal", "over", "ride"]), 4.5, true) // or else the opening comes in close, and then goes wide
-        else if (!reduced && loudNow && volume.since > 1 && age > 2 && mode !== "meet" && m.gather < .02 && space0 > 3 && camera.position.distanceTo(P) > .6 * Math.exp(away.x) && still()) begin(choose(1, 0, !visit ? undefined : wondrous() && mode === "round" ? ["wonder", "under", "over", "reveal"].filter(k => k !== idea) : undefined), 5) // while the song is loud the picture never stands
         else if (wide && wide < (t < 40 ? 5 : 8)) { /* a quiet wide view */ }
         else if (strong) begin(choose(1, 0, mode === "far" ? ["behind", "ahead"] : mode === "meet" ? ["meeting"] : wondrous() && mode === "round" ? ["wonder", "under", "over"] : OPEN), 6)
-        else if (ear.tension > .3 && age > 6 && gap < 26 && m.gather < .02 && !HIDE.includes(idea) && (!wondrous() || gap < visit.radius + 12) && (mode === "near" || mode === "round") || wondrous() && mode === "near" && age > 8 && !HIDE.includes(idea)) begin(choose(life, ear.tension, wondrous() && (ear.tension < .3 || t < 16 || gap > visit.radius + 12) ? ["vast", "wonder", "over"].filter(k => k !== idea) : HIDE), 7)
-        else if (ear.opening && mode === "far" && t > 5 && age > 5) begin(choose(life, 0, ["ride", "under", "over", "skim"]), 8) // a small opening in a quiet stretch still changes the view
-        else if (moved && visit && mode === "near" && !wondrous() && ear.tension < .3 && lookTo(visit) < .8) begin(choose(ear.energy, ear.tension, SHOW), 7) // see at once where we are going
-        else if (moved && watching || (age > length || age > 6 && (stale > 5 || t - news > 7) && mode !== "meet" ) && m.gather < .02 && ear.tension < .3) begin(choose(ear.energy, ear.tension), 7)
-        else if (mode === "round" && modeAge > 2 && age > 5 && ear.tension < .3 && (idea === "eclipse" || HIDE.includes(idea) || !watching && age > 8)) begin(choose(life, 0, wondrous() ? ["wonder"] : [...OPEN, "under", "spark"]), 9) // it was not that size at all
+        else if (ear.tension > .3 && age > 6 && gap < 26 && m.gather < .02 && !HIDE.includes(idea) && (!wondrous() || gap < visit.radius + 12) && (mode === "near" || mode === "round")) begin(choose(life, ear.tension, wondrous() && (t < 16 || gap > visit.radius + 12) ? ["vast", "wonder", "over"].filter(k => k !== idea) : HIDE), 7)
+        else if (ear.opening && mode === "far" && t > 5 && age > 5) settle(life, 0, ["ride", "under", "over", "skim"]) // a small opening in a quiet stretch still changes the view
+        else if (age > (owed ? 9 : stale > 5 ? 12 : length) && (mode !== "meet" || owed) && m.gather < .02 && ear.tension < .3) settle(ear.energy, ear.tension, mode === "near" && wondrous() ? ["vast", "wonder", "over"].filter(k => k !== idea) : owed && visit && mode === "near" && lookTo(visit) < .8 ? SHOW : undefined) // and soon see where we are going
+        else if (mode === "round" && modeAge > 2 && age > 5 && ear.tension < .3 && (idea === "eclipse" || HIDE.includes(idea) || !watching && age > 14)) settle(life, 0, wondrous() ? ["wonder"] : [...OPEN, "under", "spark"]) // it was not that size at all
       }
       // What the shots are measured from. All of it moves as slowly as a thought.
       const steady = smooth(.2, .6, gf / gd); if (moved || fresh0) seenYaw = aimYaw; circling += (clamp((nearAngle(aimYaw, seenYaw) - seenYaw) / dt, -.2, .2) * steady - circling) * dt * .7; seenYaw = aimYaw // it looks a little ahead of itself, or it would trail behind as we circle
@@ -889,7 +893,10 @@ export function create({THREE, water, camera, random, reduced, seed = 1, history
       // Portrait: width is what runs out, so stand further back when close and hardly more when wide.
       const open = Math.tan(camera.fov * Math.PI / 360), shot = IDEAS[idea]
       let d = Math.exp(away.x + dolly.x); d *= bold < 0 ? mix(1, 1.6, -bold) : mix(1, .92, bold); d = mix(d, 4.6 + d * .86, tall); if (comes.x > 1e-3) d = mix(d, Math.max(2.4, 6.4 * Math.exp(-reach.x * .95)), comes.x)
-      const el = 1.05 * Math.tanh((rise.x + tipped(shot).x + hump()) / 1.05), A = swing(turn.x + from(shot).x, pull > .05 ? 1.2 : .42, dt, fresh0), sx = Math.sin(A), cz = Math.cos(A); let flat = Math.cos(el) * d
+      { const song = smooth(.12, .62, breathing), ours = !act && !dived ? 1 : 0
+        tide.step(ours * (reduced ? .4 : 1) * mix(-.14, .2, song), waveAge >= 0 && waveAge < 5 ? .75 : .34, dt); d *= Math.exp(tide.x * (tide.x > 0 ? 1 - smooth(13, 22, d) : 1))
+        ebb += dt * mix(.02, .3, song); sways += ((reduced ? 0 : ours) - sways) * dt * .5; roams.step(easy || age > 9 && ours ? mix(.075, .15, song) : .42, easy ? .8 : 2, dt) } // how fast it may go round: an ordinary shot takes its time, and more of it while the music rests
+      const el = 1.05 * Math.tanh((rise.x + tipped(shot).x + hump() + .05 * sways * Math.cos(ebb * .73)) / 1.05), A = swing(turn.x + from(shot).x + .15 * sways * Math.sin(ebb), pull > .05 ? 1.2 : roams.x, dt, fresh0), sx = Math.sin(A), cz = Math.cos(A); let flat = Math.cos(el) * d
       const c = camera.position, q = follow.p, sy = Math.sin(el), cy = Math.cos(el)
       // Something solid may come between. It is let pass: the lens keeps its distance, and steps aside below. Only where the lead stays
       // hidden, or the lens has no room of its own to step to, does it draw in along the same line, slowly, and drift back out later.
@@ -903,10 +910,13 @@ export function create({THREE, water, camera, random, reduced, seed = 1, history
       // Move aside, in good time, from anything solid that would touch the lens now or soon, or stand between it and the lead.
       want.set(0, 0, 0); let weight = .4; const berth = (act ? 1.7 : 2.4) + 2.2 * clamp(meetSpeed * 9) // wider while worlds are on the move
       const avoid = (x, y, z, margin, f) => { const over = margin - clear(x, y, z); if (over <= -.6) return; const k = .5 * (over + Math.sqrt(over * over + .3)) / f * smooth(-.6, 0, over); slope(x, y, z, out)
-        if (f < 1) { side.subVectors(q, c).normalize(); out.addScaledVector(side, -out.dot(side)); if (out.lengthSq() < .02) out.set(-side.z, .3, side.x); out.normalize() }
+        if (f < 1 || f > 1 && f < OUT) { side.subVectors(q, c).normalize(); out.addScaledVector(side, -out.dot(side)); if (out.lengthSq() < .02) out.set(-side.z, .3, side.x); out.normalize() }
         want.addScaledVector(out, k * k); weight += k }
-      avoid(c.x + shove.p.x * .5, c.y + shove.p.y * .5, c.z + shove.p.z * .5, berth, 1); avoid(c.x + follow.v.x * 1.6, c.y + follow.v.y * 1.6, c.z + follow.v.z * 1.6, berth, 1)
+      avoid(c.x + shove.p.x * .5, c.y + shove.p.y * .5, c.z + shove.p.z * .5, berth, 1)
       for (const f of [.25, .4, .55, .75]) avoid(mix(q.x, c.x, f), mix(q.y, c.y, f), mix(q.z, c.z, f), 1.3, f)
+      // Where lead and lens will be in a moment, and a little later: it is gone round early and gently, or it must be fled from.
+      { const far = act || pull > .05 || dived ? 1 : OUT, v = follow.v; if (far > 1) { avoid(mix(q.x, c.x, 1.2), mix(q.y, c.y, 1.2), mix(q.z, c.z, 1.2), 1.6, 1.2); avoid(mix(q.x, c.x, far), mix(q.y, c.y, far), mix(q.z, c.z, far), berth + .6, far) }
+        for (const soon of far > 1 ? [1.6, 3] : [1.6]) for (const f of far > 1 ? [.5, 1, far] : [1]) avoid(mix(q.x, c.x, f) + v.x * soon, mix(q.y, c.y, f) + v.y * soon, mix(q.z, c.z, f) + v.z * soon, f < 1 ? 1.3 : berth, f) }
       want.divideScalar(weight).multiplyScalar(1.4)
       if (fresh0) shove.p.copy(want)
       shove.v.addScaledVector(tmp.subVectors(want, shove.p), 1.4 * dt).multiplyScalar(1 - 2.37 * dt); shove.p.addScaledVector(shove.v, dt); c.add(shove.p)
