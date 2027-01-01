@@ -23,7 +23,7 @@ export const WORLDS = [
   {name: "octa", load: () => import("./night-octa.js"), tint: [.95, .56, .74], heart: [0, .34], light: music => ({r: 1.08, g: .70, b: .84, power: .80 * (music.after ?? 0)})}, // a dark body over a desert that opens into a flower
 ]
 export const ON = true // false: no other world at all, and nothing of this part is made
-export const EVERY = 3 // one song in so many has one
+export const EVERY = 2 // one song in so many has one
 /** For films and tests. at: seconds of frame.t when the opening appears, whatever the song does; name: which world, also one that is not in the list. */
 export const TEST = {at: null, name: null}
 

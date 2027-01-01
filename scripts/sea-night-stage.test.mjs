@@ -41,8 +41,8 @@ test("she is there some ten seconds before the release, in sea after sea, and no
   for (const r of rows) { assert.equal(r.states, "away approach inside home away"); assert.ok(r.far > 100, "it stood near when it came"); assert.ok(RELEASE - r.inside > 5 && RELEASE - r.inside < 16, `inside ${RELEASE - r.inside} s before`); assert.equal(r.clash, 0) }
 })
 
-test("one song in three, by itself", async () => {
-  const logs = []; for (let seed = 1; seed <= 9; seed++) logs.push(await visit({seed, until: 2})); const came = logs.filter(l => l.made > 0).length; assert.ok(came >= 2 && came <= 5, `${came} of 9 first songs`); assert.equal(EVERY, 3)
+test("one song in two, by itself", async () => {
+  const logs = []; for (let seed = 1; seed <= 9; seed++) logs.push(await visit({seed, until: 2})); const came = logs.filter(l => l.made > 0).length; assert.ok(came >= 3 && came <= 7, `${came} of 9 first songs`); assert.equal(EVERY, 2)
 })
 
 for (const [what, breaks] of [["on the way", 300], ["inside", 2000]]) test(`a world that breaks ${what} leaves the sea as it was`, async () => {
