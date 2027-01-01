@@ -18,7 +18,7 @@ The effects artist owns **participating media, emission and secondary motion**. 
 
 The simulation designer owns **local behavior**. Separation, alignment and cohesion make a school, as in [Craig Reynolds's Boids](https://www.red3d.com/cwr/boids/). [Robert Hodgin's Murmuration](https://roberthodgin.com/project/murmuration) shows how collective motion can read as one shape. Here, an impulse should change where the school goes, then dissipate.
 
-The audio programmer owns **envelopes, transients and propagation**. A low sustained phrase bends the journey. The vocal range carries color. High frequencies catch the edges of dust. A sudden rise sends energy across distances. An onset is an event in space. Never flash the whole screen on every kick.
+The audio programmer owns **envelopes, transients and propagation**. A low sustained phrase bends the journey. The vocal range carries color. High frequencies catch the edges of dust. A sudden rise sends energy across distances. An onset is an event in space. In a loud song everything that stands waits wound up for the kick and is let go by it, near things first. In a quiet one it breathes. Never flash the whole screen on every kick.
 
 ## Review in motion
 
