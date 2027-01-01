@@ -919,7 +919,7 @@ export function create(ctx) {
 
       // Portrait: width is what runs out, so stand further back when close and hardly more when wide.
       const open = Math.tan(camera.fov * Math.PI / 360), shot = IDEAS[idea]
-      let d = Math.exp(away.x + dolly.x); d *= bold < 0 ? mix(1, 1.6, -bold) : mix(1, .92, bold); widest = fresh0 ? (act || dived ? 0 : 1) : widest + ((act || dived ? 0 : 1) - widest) * dt * .8; d *= mix(1, now.far, widest); /* eased: at the end of an opening and of a dive the lens once sprang a metre or two in one step */ d = mix(d, 4.6 + d * .86, tall); if (comes.x > 1e-3) d = mix(d, Math.max(2.4, 6.4 * Math.exp(-reach.x * .95)), comes.x)
+      let d = Math.exp(away.x + dolly.x); d *= bold < 0 ? mix(1, 1.6, -bold) : mix(1, .92, bold); { const far = act || dived ? 1 : now.far; widest = fresh0 ? far : widest + (far - widest) * dt * .8; d *= widest } /* eased: at the end of an opening, of a dive and of a part of the song the lens once sprang in one step */ d = mix(d, 4.6 + d * .86, tall); if (comes.x > 1e-3) d = mix(d, Math.max(2.4, 6.4 * Math.exp(-reach.x * .95)), comes.x)
       { const song = smooth(.12, .62, breathing), ours = !act && !dived ? 1 : 0
         tide.step(ours * (reduced ? .4 : 1) * mix(-.14, .2, song), waveAge >= 0 && waveAge < 5 ? .75 : .34, dt); d *= Math.exp(tide.x * (tide.x > 0 ? 1 - smooth(13, 22, d) : 1))
         ebb += dt * mix(.02, .3, song); sways += ((reduced ? 0 : ours) - sways) * dt * .5; roams.step(easy || age > 9 && ours ? mix(.075, .15, song) : .42, easy ? .8 : 2, dt) } // how fast it may go round: an ordinary shot takes its time, and more of it while the music rests

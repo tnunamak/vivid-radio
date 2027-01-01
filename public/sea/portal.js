@@ -65,6 +65,8 @@ export function create(ctx) {
   const info = water.portal = {state: "away", kind: 0, dark: 0, play: 0, inside: 0, cam: 0, lead: 0, x: 0, y: 0, z: 0, radius: 0, ink: 0, get drawing() { return world } /* the rare one: temple.js, director.js and live.js ask whether it is on */, glass, woven, paper, echo, outside, picture: pass.picture, call() { asked = true },
     /** Metres to the nearest solid thing while the opening stands between lead and lens: on either side of it that of its own world. */
     across(x, y, z) { const inside = gate.local(p.set(x, y, z), q).z < 0; return Math.min(hoop(x, y, z), inside ? room.clear(x, y, z) : outside(x, y, z)) },
+    /** Does the straight way from P to there lead through the opening? */
+    through(P, x, y, z) { if (info.state === "away" || grow < .05) return false; gate.local(P, d); gate.local(p.set(x, y, z), q); const k = d.z / (d.z - q.z); return d.z * q.z < 0 && Math.hypot(d.x + (q.x - d.x) * k, d.y + (q.y - d.y) * k) < gate.R * 1.3 },
     /** What the director knows this opening by, on this side of it. */
     get id() { return ID + count * 2 + info.lead },
     /** Can the frame of this kind (0 bone, 1 wood, 2 shell) come into the picture without a stop? True when all its programs are linked and drawn once. Asking has them made ready. */
