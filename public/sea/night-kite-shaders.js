@@ -34,12 +34,12 @@ void main(){
  for(int k=0;k<3;k++){
   float f=float(k), sc=6.4-f*1.2; vec2 p=(q-vec2(uDrift*(.045+.035*f),0.))*vec2(sc,sc*1.55)+vec2(uSeed+f*13.7,f*7.9);
   p+=(N(p*.55+f*3.).xy-.5)*.75+(N(p*2.3+f).zw-.5)*.20;
-  vec4 a=cloud(p); float n=a.x, n2=cloud(p+to*vec2(1.,1.5)*.24).x;
+  vec4 a=cloud(p); float n=a.x, n2=cloud(p+to*vec2(1.,1.5)*.15).x;
   float floorAt=.145+f*.030+(a.y-.5)*.22;
   float thick=smoothstep(floorAt-.035,floorAt+.10,y+(n-.5)*.30);
   float gap=smoothstep(.34,.62,n+.10*f*(1.-halo)-.10*heart+.22*smoothstep(.2,.5,r));
   float body=thick*gap;
-  float relief=clamp((n-n2)*4.2+.42,0.,1.3);
+  float relief=clamp((n-n2)*6.+.42,0.,1.3);
   vec3 slate=mix(vec3(.010,.016,.034),vec3(.064,.085,.140),relief*(.85-.22*f));
   slate+=vec3(.16,.085,.050)*relief*exp(-max(0.,y-.10)*9.)*(.8-.2*f);                  // the band lights the storm from below
   vec3 within=(warm*halo*.34+ember*wide*.15)*uGlow*(.10+.95*relief*relief)*(1.-.24*f);  // and its heart from inside
@@ -58,7 +58,7 @@ void main(){
 // How the kite's lamp falls on what stands in the grass
 const LAMP = `
 uniform vec3 uLampAt; uniform float uLamp;
-vec3 lamp(vec3 w){ vec3 d=uLampAt-w; return vec3(1.,.42,.145)*uLamp*420./(260.+dot(d,d)); }`
+vec3 lamp(vec3 w){ vec3 d=uLampAt-w; return vec3(1.,.42,.145)*uLamp*700./(900.+dot(d,d)); }`
 export const GROUND_V = NOISE + LAND + `varying vec3 vW; void main(){ vec3 p=position; p.y=land(p.xz); vW=p; gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }`
 export const GROUND_F = NOISE + LAND + LAMP + `
 varying vec3 vW;
@@ -66,9 +66,9 @@ void main(){
  vec2 p=vW.xz; float dist=length(cameraPosition-vW), far=1.-exp(-dist*.011), g=mix(gust(p),.40,smoothstep(50.,150.,dist)), near=exp(-dist*.06);
  float fibre=N(vec2(p.x*5.5,p.y*.9)).x*.6+N(vec2(p.x*13.,p.y*2.1)).y*.4;
  vec3 col=mix(vec3(.0035,.0058,.0105),vec3(.022,.032,.048),far);
- col+=vec3(.230,.262,.325)*g*(.05+.95*far*far)*(.35+.65*far)*(.55+.45*uWind);
+ col+=vec3(.230,.262,.325)*g*(.05+.95*far*far)*(1.-.68*smoothstep(35.,120.,dist))*(.35+.65*far)*(.55+.45*uWind);
  col+=vec3(.150,.092,.052)*pow(far,2.2)*(.55+.45*g);
- col+=lamp(vW)*(.030+.10*g)*(.5+fibre);
+ col+=lamp(vW)*(.006+.05*g)*(.5+fibre)*far;
  col=mix(col,vec3(.235,.145,.090),smoothstep(120.,700.,dist));
  gl_FragColor=vec4(col,1.);
 }`
@@ -88,7 +88,7 @@ export const GRASS_F = LAMP + `
 varying float vUp,vG,vFar; varying vec3 vW; uniform float uWind;
 void main(){
  float up=vUp*vUp; vec3 col=mix(vec3(.0035,.0058,.0105),vec3(.018,.026,.040),vFar)+vec3(.010,.016,.026)*up;
- col+=vec3(.300,.345,.430)*up*vG*(.20+.90*vFar)*(.55+.45*uWind);
+ col+=vec3(.300,.345,.430)*up*vG*(.24+.90*vFar)*(1.-.60*smoothstep(.38,.65,vFar))*(.55+.45*uWind);
  col+=vec3(.62,.34,.130)*up*pow(vFar,1.7)*(.22+.55*vG);
  col+=lamp(vW)*up*(.10+.24*vG);
  gl_FragColor=vec4(col,1.);
