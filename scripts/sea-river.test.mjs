@@ -365,7 +365,7 @@ test("a match may ask for water whenever nothing runs that cannot be cut short",
 /** The very lines with which the page keeps the score of the song (public/sea/live.js). */
 function keeper(answer, now, read, planOf) {
   const live = readFileSync("public/sea/live.js", "utf8"), from = live.indexOf("  let doors = null, id = "), to = live.indexOf("  for (const event of [", from); assert.ok(from > 0 && to > from)
-  return new Function("fetch", "score", "kit", "window", "planOf", "recordingOf", "scoreOf", "audio", "RETRY", "setTimeout", "clearTimeout", live.slice(from, to) + "; return {follow, load, get now() { return {id, rows, bands, full} }}")(async () => answer(), {readScore: read}, {reader: () => 1}, {}, planOf, now, () => "/api/score/" + now(), {}, [1, 2], () => {}, () => {})
+  return new Function("fetch", "score", "kit", "window", "planOf", "recordingOf", "scoreOf", "audio", "RETRY", "setTimeout", "clearTimeout", "drums", live.slice(from, to) + "; return {follow, load, get now() { return {id, rows, bands, full} }}")(async () => answer(), {readScore: read}, {reader: () => 1}, {}, planOf, now, () => "/api/score/" + now(), {}, [1, 2], () => {}, () => {}, () => {})
 }
 test("the page keeps how loud a song is beside its rows, and lets both go with the song", async () => {
   let now = "one", answer = null; const live = readFileSync("public/sea/live.js", "utf8"), keep = keeper(() => answer, () => now, sheet => ({sheet}), sheet => sheet.rows)
