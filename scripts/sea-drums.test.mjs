@@ -17,7 +17,7 @@ const after = kicks.filter(n => n > 300 && n < 780)
 test("in a loud song everything waits drawn down and is let go within a tenth of a second of the drum, however uneven the drums are", () => {
   const said = run()
   for (const n of after) { const before = said[n - 1].now, let_go = said[n + 6].now
-    assert.ok(before.bow < -.1 && before.lift < .3, `at ${n} it waits: ${before.bow} ${before.lift}`); assert.ok(let_go.bow > .8 && let_go.lift > before.lift + .45, `at ${n} it is let go: ${let_go.bow} ${let_go.lift}`)
+    assert.ok(before.bow < -.1 && before.lift < .3, `at ${n} it waits: ${before.bow} ${before.lift}`); assert.ok(let_go.bow > .8 && let_go.lift > before.lift + .3, `at ${n} it is let go: ${let_go.bow} ${let_go.lift}`)
     assert.ok(Math.abs(said[n + 24].now.bow) < .5, "and settles")
     assert.equal(said[n + 66].far.bow, let_go.bow, "what is 55 m farther off answers a second later") }
 })

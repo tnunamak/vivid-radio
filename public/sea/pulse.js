@@ -155,7 +155,7 @@ export function create(ctx) {
       mine = w.w
       // Remember it
       const i = n % LONG; u.uSongHead.value = i
-      const lift = clamp(.12 + .30 * mass + .62 * bow, -.3, 1)   // the drum itself carries the worlds: the weight of the low notes hardly changes between two of them
+      const lift = clamp(.12 + .30 * mass + .36 * bow, -.3, 1)   // the drum itself carries the worlds: the weight of the low notes hardly changes between two of them
       const row = [lift, sing, breath, fold, spark, pick, bow, heave]; snaps[i] = snap; weights[i] = mass
       row.forEach((x, k) => { past[i * 8 + k] = x; data[(k > 3 ? LONG * 4 : 0) + i * 4 + (k & 3)] = half(x) }); song.needsUpdate = true
       pulse.mass = mass; pulse.sway = bow; pulse.heave = heave; pulse.sing = sing; pulse.spark = spark; pulse.breath = breath; pulse.fold = fold; pulse.rate = rate; pulse.lag = lag
