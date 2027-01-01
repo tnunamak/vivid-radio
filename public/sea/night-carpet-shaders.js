@@ -1,204 +1,234 @@
-// Sky and the cloth itself: exact-geometry pattern, streams, pool, borders.
+// The evening sky, and a Persian garden carpet drawn from exact geometry: metres on the cloth, x across, z along the stream.
+// A garden in plan: a stream down the middle, cross streams every 88 m, a pool at every second crossing, avenues of trees along the water,
+// three by three square beds in each quarter, and a main border of palmettes between two guard stripes.
+export const HW = 97, STEP = 88, CROSS = -150
 export const SKY = `
 uniform float uT,uDusk,uStar,uSeed;
 float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7))+uSeed)*43758.5453);}
-float ridge(float x){return .030+.016*sin(x*2.1+1.3)+.010*sin(x*5.7+.4)+.005*sin(x*13.0+2.0);}
+float ridge(float x){return .022+.012*sin(x*2.1+1.3)+.007*sin(x*5.7+.4)+.003*sin(x*13.0+2.0);}
+vec3 mist(float az){return mix(vec3(.150,.060,.088),vec3(.082,.036,.066),uDusk)+vec3(.24,.085,.03)*exp(-pow((az+.13)*3.2,2.))*(1.-.4*uDusk);}
 vec3 sky(vec3 d){
- d=normalize(d);
- float h=d.y, az=atan(d.x,-d.z);
+ d=normalize(d); float under=step(d.y,0.); float h=abs(d.y), az=atan(d.x,-d.z);
  vec3 zen=mix(vec3(.010,.012,.045),vec3(.004,.006,.026),uDusk);
- vec3 mid=mix(vec3(.055,.030,.085),vec3(.028,.018,.058),uDusk);
- vec3 hor=mix(vec3(.30,.115,.055),vec3(.17,.065,.045),uDusk);
- vec3 col=mix(hor,mid,smoothstep(-.01,.14,h));
+ vec3 mid=mix(vec3(.060,.030,.088),vec3(.032,.019,.062),uDusk);
+ vec3 hor=mix(vec3(.30,.115,.055),vec3(.19,.070,.045),uDusk);
+ vec3 col=mix(hor,mid,smoothstep(-.01,.15,h));
  col=mix(col,zen,smoothstep(.10,.55,h));
- // One warm light low at the horizon, a little left of centre; it never moves.
- float glow=exp(-pow((az+.10)*2.6,2.))*exp(-max(h,0.)*7.5);
+ float glow=exp(-pow((az+.13)*2.6,2.))*exp(-h*7.5);
  col+=vec3(.55,.22,.07)*glow*(1.-.45*uDusk);
- col+=vec3(.10,.045,.10)*exp(-max(h,0.)*3.2)*(1.-uDusk*.5);
- // A low line of far mountains, one silhouette against the last light.
- float m=ridge(az);
- float mount=1.-smoothstep(m-.0016,m+.0016,h);
- vec3 rock=mix(vec3(.016,.012,.038),vec3(.008,.007,.024),uDusk);
- rock+=vec3(.20,.075,.028)*exp(-abs(h-m)*90.)*exp(-pow((az+.10)*2.2,2.));
- col=mix(col,rock,mount*smoothstep(-.02,.004,h));
- // The first star, high and a little right; its twin will lie in the pool.
- vec2 sp=vec2(az-.34,h-.42);
- float star=exp(-dot(sp,sp)*26000.)+ .35*exp(-abs(sp.x)*900.-abs(sp.y)*26000.)
-   +.35*exp(-abs(sp.y)*900.-abs(sp.x)*26000.);
- col+=vec3(1.9,1.75,1.45)*star*uStar;
- // A few fainter stars as dusk deepens, fixed, never pulsing together.
- vec2 g=vec2(az,asin(clamp(h,-1.,1.)))*64.;
- vec2 id=floor(g),f=fract(g),k=vec2(hash(id),hash(id+7.31));
- float pin=1.-smoothstep(.02,.09,length(f-mix(vec2(.25),vec2(.75),k)));
- col+=vec3(.30,.34,.45)*pin*step(.972,k.x)*uDusk*smoothstep(.12,.4,h);
+ col+=vec3(.10,.045,.10)*exp(-h*3.2)*(1.-uDusk*.5);
+ float m=ridge(az), mount=1.-smoothstep(m-.0012,m+.0012,h);
+ vec3 rock=mix(mist(az),mix(vec3(.034,.018,.050),vec3(.017,.011,.034),uDusk),smoothstep(-.004,.020,h));
+ col=mix(col,rock,mount);
+ // The evening star, low over the stream: the roll hides it until it has passed. Its twin in the water is drawn out long.
+ vec2 sp=vec2(az-.022,(h-.098)*mix(1.,.30,under));
+ float r2=dot(sp,sp);
+ col+=vec3(5.,4.3,3.2)*(exp(-r2*420000.)+.035*exp(-r2*9000.)+.10*exp(-abs(sp.x)*900.-abs(sp.y)*160.)+.07*exp(-abs(sp.y)*900.-abs(sp.x)*190.))*uStar;
+ vec2 g=vec2(az,asin(h))*58., id=floor(g), f=fract(g), k=vec2(hash(id),hash(id+7.31));
+ col+=vec3(.34,.36,.46)*(1.-smoothstep(.015,.075,length(f-mix(vec2(.25),vec2(.75),k))))*step(.955,k.x)*(.25+.75*uDusk)*smoothstep(.16,.5,h);
  return col;
+}`
+export const CLOTH = `
+const float HW=${HW}.;
+const vec3 MADDER=vec3(.40,.046,.030),DEEP=vec3(.20,.020,.020),INDIGO=vec3(.026,.045,.165),IVORY=vec3(.78,.62,.43),GOLD=vec3(.60,.34,.085),GREEN=vec3(.040,.125,.075),ROSE=vec3(.62,.20,.15);
+vec2 F; // how many metres of cloth one point of the picture covers, across and along
+float fillIn(float d,float f){return clamp(.5-d/f,0.,1.);}
+float line(float d,float w,float f){return clamp(.5+(w-abs(d))/f,0.,1.)*min(1.,2.*w/f);}
+float foot(vec2 q){float r=length(q)+1e-4;return (abs(q.x)*F.x+abs(q.y)*F.y)/r+1e-4;}
+// A rosette of n petals: outline, petals, a second ring turned by half a petal, heart.
+void rosette(inout vec3 c,vec2 q,float R,float n,vec3 A,vec3 B){
+ float r=length(q); if(r>R*1.1)return; float f=foot(q),a=atan(q.y,q.x)*n*.5,w=abs(cos(a)),v=abs(sin(a));
+ float p1=R*(.66+.34*sqrt(w)),p2=R*(.36+.20*sqrt(v));
+ c=mix(c,IVORY,fillIn(r-p1,f)); c=mix(c,A,fillIn(r-p1+R*.07,f));
+ c=mix(c,A*.45,line(v*r*2./n,R*.016,f)*step(p2,r)*fillIn(r-p1+R*.16,f));
+ c=mix(c,IVORY,fillIn(r-p2,f)); c=mix(c,B,fillIn(r-p2+R*.055,f));
+ c=mix(c,GOLD,fillIn(r-R*.20,f)); c=mix(c,DEEP,fillIn(r-R*.10,f));
+}
+// A curling stem wound into itself, leaves on its outer side, a flower in its eye.
+void curl(inout vec3 c,vec2 q,float R,vec3 stem){
+ float r=length(q); if(r>R*1.12)return; float f=foot(q),a=atan(q.y,q.x)/6.2831853,pitch=R*.46;
+ float k=r/pitch-a, d=(fract(k)-.5)*pitch;
+ float inside=fillIn(r-R,f)*step(R*.2,r);
+ c=mix(c,stem,line(d,R*.035,f)*inside);
+ float s=(floor(k)+a+.5)*7., lf=(fract(s)-.5)*r*.75; vec2 l=vec2(lf,d-R*.10-lf*.35);
+ c=mix(c,mix(stem,ROSE,.5*step(.5,fract(floor(s)*.5))),fillIn(length(l*vec2(1.,1.9))-R*.105,f*1.4)*inside);
+ rosette(c,q,R*.27,6.,ROSE,IVORY);
+}
+// A narrow stripe of diamonds between ivory lines. d runs across it from 0 to w, s along it.
+void guard(inout vec3 c,float d,float s,float w,float fd,float fs,vec3 ground,vec3 mark){
+ if(d<-fd||d>w+fd)return; float in0=fillIn(-d,fd)*fillIn(d-w,fd);
+ vec3 g=ground; vec2 q=vec2(d/w-.5,fract(s/(w*1.5))-.5); q.y*=1.5;
+ g=mix(g,mark,fillIn((abs(q.x)+abs(q.y)-.36)*w*.7,fd+fs));
+ g=mix(g,IVORY,max(line(d-w*.07,w*.06,fd),line(d-w*.93,w*.06,fd)));
+ c=mix(c,g,in0);
+}
+void cypress(inout vec3 c,vec2 q,float L){ // lies with its foot at q.y=0 and its point at L
+ float t=q.y/L; if(t<-.06||t>1.02)return; float w=1.55*pow(max(0.,sin(3.1416*pow(clamp(t,0.,1.),.62))),.8)*(1.-.35*t);
+ float d=abs(q.x)-w; c=mix(c,GOLD,line(q.x,.13,F.x)*step(t,.1));
+ c=mix(c,IVORY,fillIn(d-.16,F.x)*step(.03,t)); vec3 g=mix(GREEN,GREEN*.35,line(fract(q.y*.9-abs(q.x)*.9)-.5,.2,F.x+F.y));
+ c=mix(c,g,fillIn(d,F.x)*step(.03,t));
+}
+void blossomTree(inout vec3 c,vec2 q,float L){
+ if(q.y<0.||q.y>L||abs(q.x)>2.9)return; c=mix(c,GOLD,line(q.x,.14,F.x)*step(q.y,L*.8)); vec2 m=vec2(abs(q.x),q.y);
+ for(int i=0;i<3;i++){float y=L*(.34+.20*float(i)),x=2.0-.45*float(i);
+  c=mix(c,GOLD,line(m.y-y+(x-m.x)*.8,.11,F.x+F.y)*step(m.x,x)); rosette(c,m-vec2(x,y),.95-.1*float(i),5.,ROSE,IVORY);}
+ rosette(c,q-vec2(0.,L*.86),1.15,5.,IVORY,ROSE);
+}
+float waterSdf(vec2 p,float zc,float major){
+ float r=length(vec2(p.x,zc)),a=atan(zc,p.x); return min(min(abs(p.x)-4.,abs(zc)-mix(2.2,4.,major)),mix(99.,r-13.-.9*cos(a*8.),major));
+}
+void plan(vec2 p,out float zl,out float zc,out float major){ // where p lies between two crossings
+ float k=(p.y-(${CROSS}.))/${STEP}.; zl=fract(k)*${STEP}.; zc=zl-${STEP}.*step(${STEP / 2}.,zl); major=1.-step(.25,abs(fract(floor(k+.5)*.5)-.0));
+}
+void bed(inout vec3 c,vec2 q,float kind){ // 22 m square round q=0
+ vec2 m=abs(q); float e=max(m.x,m.y),fe=m.x>m.y?F.x:F.y;
+ vec3 g=kind<.34?INDIGO:kind<.67?MADDER*.82:GREEN*.62; c=mix(c,g,fillIn(e-9.7,fe));
+ guard(c,e-9.7,m.x>m.y?q.y:q.x,1.3,fe,m.x>m.y?F.y:F.x,DEEP,GOLD);
+ if(max(F.x,F.y)>6.)return;
+ float star=min(e,(m.x+m.y)*.7071), fs=foot(q);
+ c=mix(c,IVORY,fillIn(star-5.1,fs)); c=mix(c,kind<.34?MADDER*.8:INDIGO,fillIn(star-4.8,fs));
+ rosette(c,q,4.5,kind<.5?8.:12.,kind<.34?GOLD:ROSE,kind<.34?INDIGO:MADDER);
+ vec2 o=m-vec2(6.75); curl(c,m.x>m.y?o:o.yx,2.75,kind<.67?GOLD:IVORY);
+}
+vec3 border(float rim,float s,float fr,float fs){ // rim: metres in from the edge
+ vec3 c=INDIGO; float d=rim-10.;
+ float w=s*.2094, stem=d-3.4*sin(w); c=mix(c,GOLD,line(stem,.34,fr+fs*.6));
+ vec2 keep=F; F=vec2(fr,fs);
+ float cell=floor(s/15.), side=mod(cell,2.)*2.-1.; vec2 q=vec2(d+side*-1.5,(fract(s/15.)-.5)*15.);
+ rosette(c,q,5.2,12.,mod(cell,4.)<2.?MADDER:ROSE,GREEN); vec2 h=vec2(d*side+5.2,abs(q.y)-4.); curl(c,h,2.6,GOLD); F=keep;
+ guard(c,rim-.6,s,2.4,fr,fs,MADDER,IVORY); guard(c,rim-17.2,s,2.4,fr,fs,MADDER,GOLD);
+ c=mix(c,DEEP,fillIn(rim-.6,fr)); return c;
+}
+// wool: the colour of the cloth at p. end: metres to the woven end. wet: how far this point is from water (negative inside).
+vec3 carpet(vec2 p,float end,out float wet){
+ float zl,zc,major; plan(p,zl,zc,major); float ax=abs(p.x), side=HW-ax, rim=min(side,end); wet=waterSdf(p,zc,major);
+ if(rim<20.){ wet=9.; bool s=side<end; vec3 c=border(rim,s?p.y:p.x+7.5,s?F.x:F.y,s?F.y:F.x);
+  if(abs(side-end)<14.&&max(side,end)<20.){rosette(c,vec2(side,end)-10.,7.6,8.,GOLD,MADDER);} return c; }
+ vec3 c=MADDER; float fw=ax<11.?F.x:F.y;
+ if(wet<0.3){ // woven water: fine ripple lines, and fish that swim up the stream
+  vec2 q=ax<4.5||major>.5&&length(vec2(p.x,zc))<15.?p:p.yx; c=vec3(.030,.070,.215);
+  float y=q.y+.55*sin(q.x*1.9+.6*sin(q.y*.7)); c=mix(c,IVORY*.72,line((fract(y/1.7)-.5)*1.7,.085,F.x*.6+F.y)*.85);
+  vec2 s=vec2(mod(q.y,14.)<7.?1.5:-1.5,mod(q.y,7.)-3.5), b=q-vec2(s.x,0.); b.y=s.y;
+  float fish=length(vec2(b.x*2.4,b.y))-1.25; float tail=max(abs(b.x)-(b.y-1.05)*.75,max(b.y-1.9,1.05-b.y));
+  float fsh=F.x+F.y*.7; c=mix(c,vec3(.030,.070,.215),fillIn(fish-.35,fsh)); c=mix(c,GOLD*1.15,fillIn(min(fish,tail),fsh)); c=mix(c,IVORY,line(b.x,.05,F.x)*fillIn(fish,fsh));
+ } else if(wet<1.5) guard(c,wet-.3,ax<5.6?p.y:p.x,1.2,fw,ax<5.6?F.y:F.x,GOLD*.55,INDIGO);
+ else if(ax<11.||abs(zc)<11.){
+  bool main=ax<11.&&abs(zc)>11.; float slot=main?floor(zl/11.):floor(ax/11.); vec2 q=main?vec2(ax-8.1,(slot+1.)*11.-.6-zl):vec2(abs(zc)-7.4,fract(ax/11.)*11.-.6);
+  vec2 keep=F; if(!main)F=F.yx; if(mod(slot,2.)<.5)cypress(c,q,9.8); else blossomTree(c,q,9.8); F=keep;
+  guard(c,(main?ax:abs(zc))-10.2,main?p.y:p.x,.9,main?F.x:F.y,main?F.y:F.x,IVORY*.5,MADDER);
+ } else { vec2 b=vec2(ax,abs(zc))-11.; vec2 id=floor(b/22.); bed(c,(fract(b/22.)-.5)*22.,fract((id.x+2.*id.y)*.3334+.17)); }
+ return c;
 }`
 export const GROUND_V = `
-uniform float uFrontFar,uFrontNear,uRollZ,uStir;
-varying vec3 vW;
-float halfWAt(float z){
- float ageFar=clamp((z-uFrontFar)/340.,0.,1.);
- float ageNear=clamp((uFrontNear-z)/120.,0.,1.);
- float age=min(ageFar,ageNear);
- return mix(8.,268.,age*age*(3.-2.*age));
-}
+uniform float uSpread; varying vec3 vW;
+void main(){ vec3 p=position; float far=smoothstep(70.,420.,length(p.xz+vec2(0.,30.)));
+ p.y=(sin(p.x*.011+p.z*.006+1.7)*sin(p.z*.009-.6)*7.+sin(p.x*.031-p.z*.016)*1.6-2.)*far*(1.-uSpread); vW=p;
+ gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }`
+export const GROUND_F = SKY + CLOTH + `
+uniform float uRollZ,uBack,uHl,uRollX,uYaw,uR,uThread,uUp,uRise,uLampK,uLow,uKick,uNear,uSpread; uniform vec3 uEye,uLamp; varying vec3 vW;
+float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+vec2(1.,1.)),f.x),f.y);}
 void main(){
- vec3 p=position;
- float hw=halfWAt(p.z);
- // Desert: broad soft swells far out, calm near the middle.
- float dune=(sin(p.x*.004+1.7)*sin(p.z*.003-.6)*9.+sin(p.x*.011-p.z*.006)*2.4)
-   *smoothstep(120.,700.,length(p.xz-vec2(0.,-80.)));
- float blend=(1.-smoothstep(hw-15.,hw+45.,abs(p.x)))
-   *smoothstep(uFrontFar-30.,uFrontFar+20.,p.z)*(1.-smoothstep(uFrontNear-20.,uFrontNear+30.,p.z));
- float y=dune*(1.-blend);
- // The rolling wave: one long ridge at each front, the cloth still turning over.
- float waveFar=exp(-pow((p.z-uFrontFar)/17.,2.))*7.5;
- float waveNear=exp(-pow((p.z-uFrontNear)/11.,2.))*4.5;
- float across=1.-smoothstep(hw*.82,hw,abs(p.x));
- y+=(waveFar+waveNear)*across*step(abs(p.x),hw+30.);
- y+=blend*.35;
- // The free end stirs beside the roll before the release.
- float nearRoll=exp(-pow((p.z-uRollZ)/16.,2.))*exp(-pow(p.x/14.,2.));
- y+=nearRoll*uStir*.5*sin(p.x*.8-uFrontNear*.0);
- vW=vec3(p.x,y,p.z);
- gl_Position=projectionMatrix*modelViewMatrix*vec4(p.x,y,p.z,1.);
-}`
-export const GROUND_F = `
-uniform float uT,uFrontFar,uFrontNear,uThread,uRise,uDusk,uKick,uSeed,uStar;
-uniform vec3 uEye;
-varying vec3 vW;
-const float POOLZ=-300.;
-float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7))+uSeed)*43758.5453);}
-float halfWAt(float z){
- float ageFar=clamp((z-uFrontFar)/340.,0.,1.);
- float ageNear=clamp((uFrontNear-z)/120.,0.,1.);
- float age=min(ageFar,ageNear);
- return mix(8.,268.,age*age*(3.-2.*age));
-}
-// One rosette: petals round a heart, exact polar geometry.
-float rosette(vec2 q,float petals){
- float r=length(q),a=atan(q.y,q.x);
- float petal=.62+.38*cos(a*petals);
- float ring=1.-smoothstep(.05,.16,abs(r-.52*petal));
- float heart=1.-smoothstep(.16,.22,r);
- float dots=(1.-smoothstep(.03,.10,abs(r-.86)))*step(.55,.5+.5*cos(a*petals*2.));
- return max(ring,max(heart,dots*.8));
-}
-// A spiral arabesque stem: one Archimedean arm, mirrored by the caller.
-float spiral(vec2 q){
- float r=length(q),a=atan(q.y,q.x);
- float arm=abs(sin(a*2.+r*7.5));
- float line=(1.-smoothstep(.06,.30,arm))*(1.-smoothstep(.55,1.05,r))*smoothstep(.02,.16,r);
- float leaf=rosette(q-vec2(.62,.30),6.)*.8+rosette(q+vec2(.62,.30),6.)*.8;
- return max(line,leaf);
-}
-vec3 carpetPattern(vec2 p,float hw,float detail){
- // p in metres on the cloth. True order: borders, field, streams, pool.
- vec3 madder=vec3(.150,.020,.014), indigo=vec3(.010,.016,.062), gold=vec3(.34,.20,.052);
- vec3 ivory=vec3(.30,.24,.16), teal=vec3(.012,.075,.070), deepRed=vec3(.085,.010,.012);
- float edge=hw-abs(p.x);               // metres in from the side border
- float endFar=p.y-uFrontFar, endNear=uFrontNear-p.y;
- float rim=min(edge,min(endFar,endNear));
- vec3 col=indigo;
- // The field: medallion cells, mirrored in both axes, spiral stems between.
- vec2 cell=vec2(44.,44.);
- vec2 g=vec2(abs(p.x),abs(p.y-POOLZ));
- vec2 f=fract(g/cell)-.5;
- vec2 q=f*2.;
- float med=rosette(q*.92,8.);
- float spir=spiral(vec2(abs(q.x),abs(q.y))*.95);
- float lattice=(1.-smoothstep(.02,.055,abs(abs(f.x)-abs(f.y))))*.5;
- col=mix(col,deepRed,smoothstep(.5,.9,med)*.55);
- col=mix(col,gold,med*.85*detail);
- col=mix(col,teal,spir*.55*detail);
- col=mix(col,ivory,lattice*.35*detail);
- // Cypresses woven in rows flanking the streams: dark teardrops, gold tips.
- float rowX=abs(abs(p.x)-26.);
- float treeRow=exp(-pow(rowX/4.5,2.));
- float along=fract((p.y-POOLZ)/36.);
- float tear=treeRow*(1.-smoothstep(.12,.5,abs(along-.5)))*(1.-smoothstep(2.,9.,abs(abs(p.x)-26.)));
- col=mix(col,vec3(.006,.045,.030),clamp(tear,0.,1.)*.9);
- col+=gold*exp(-pow(rowX/1.4,2.))*(1.-smoothstep(0.,.06,abs(along-.16)))*.5*detail;
- // Four streams meeting in the pool: real water carrying the sky.
- float streamW=7.5;
- float inStream=max(1.-smoothstep(streamW-1.2,streamW+.6,abs(p.x)),
-                    1.-smoothstep(streamW-1.2,streamW+.6,abs(p.y-POOLZ)));
- float poolR=length(vec2(p.x,(p.y-POOLZ)*1.0));
- float inPool=1.-smoothstep(30.,33.,poolR);
- float water=max(inStream,inPool);
- vec3 skyRef=mix(vec3(.030,.035,.11),vec3(.16,.065,.10),exp(-abs(p.x)*.004));
- float flow=sin(p.y*.55-uT*1.4+sin(p.x*1.7)*1.2)*.5+.5;
- float flow2=sin(p.x*.55-uT*1.1+sin(p.y*1.3)*1.2)*.5+.5;
- float sparkle=pow(flow*flow2,6.)*(.25+.75*uRise);
- vec3 waterCol=skyRef+vec3(.30,.16,.06)*sparkle+vec3(.05,.10,.16)*pow(flow,8.)*.4;
- // The first star lying in the pool, with a fine cross of light.
- vec2 sp=vec2(p.x-4.,p.y-POOLZ+6.);
- float starRef=exp(-dot(sp,sp)*.55)+.3*exp(-abs(sp.x)*2.6-abs(sp.y)*.35)
-   +.3*exp(-abs(sp.y)*2.6-abs(sp.x)*.35);
- waterCol+=vec3(1.5,1.35,1.05)*starRef*uStar*(.55+.45*sin(uT*.9)*.3+.7*uRise);
- // Gold banks where water meets wool.
- float bank=max(exp(-pow((abs(p.x)-streamW-1.6)/1.1,2.)),
-                exp(-pow((abs(p.y-POOLZ)-streamW-1.6)/1.1,2.)));
- bank=max(bank,exp(-pow((poolR-34.)/1.6,2.)));
- col=mix(col,gold,clamp(bank,0.,1.)*.8);
- col=mix(col,waterCol,water);
- // Borders within borders, corners solved by the rim distance itself:
- // nested bands follow the rectangle, rosettes repeat along each band.
- float alongEdge=(edge<min(endFar,endNear))?p.y:p.x;
- float bandRos=rosette(vec2(fract(alongEdge/22.)-.5,(rim-13.)/22.)*2.2,8.);
- if(rim<26.){
-   vec3 bcol=deepRed;
-   bcol=mix(bcol,gold,step(abs(rim-2.2),.9));
-   bcol=mix(bcol,indigo,step(rim,7.)*step(3.4,rim));
-   bcol=mix(bcol,ivory,step(abs(rim-8.6),.8));
-   bcol=mix(bcol,madder,step(rim,20.)*step(10.,rim));
-   bcol=mix(bcol,gold,bandRos*.9*detail*step(rim,20.)*step(10.,rim));
-   bcol=mix(bcol,teal,step(abs(rim-22.5),1.1));
-   bcol=mix(bcol,gold,step(abs(rim-25.2),.8));
-   col=bcol;
+ vec2 p=vW.xz; vec3 to=vW-uEye; float dist=length(to),az=atan(to.x,-to.z); vec2 f0=vec2(length(vec2(dFdx(p.x),dFdy(p.x))),length(vec2(dFdx(p.y),dFdy(p.y))))*1.15+1e-4;
+ float scale=HW/uHl, glow=exp(-pow((az+.13)*2.4,2.)), alpha=1.;
+ float laid=step(abs(p.x-uRollX),uHl)*step(uBack,p.y)*step(p.y,uRollZ);
+ float near=smoothstep(6.,uNear,dist); vec2 l=p-uLamp.xz; float lamp=uLampK/(1.+dot(l,l)*.16)+uLampK*.16/(1.+dot(l,l)*.012);
+ vec3 col;
+ if(laid>.5){
+  vec2 q=vec2((p.x-uRollX)*scale,p.y); F=f0*vec2(scale,1.); float knot=.17, fine=1.-smoothstep(.25,.8,max(F.x,F.y)/knot);
+  vec2 kn=fract(q/knot)-.5; if(fine>.0){q=(floor(q/knot)+.5)*knot;F=max(F,vec2(knot*.6));}
+  float wet; vec3 wool=carpet(q,999.,wet);
+  float nap=.82+.36*noise(q*vec2(.11,.045)+3.)+.16*sin(q.y*.5712)*(1.-smoothstep(2.,7.,F.y)); // each bed was brushed another way
+  wool*=nap*(1.-fine*.5*smoothstep(.25,.5,max(abs(kn.x),abs(kn.y))));
+  float up=smoothstep(0.,34.,uUp-(uEye.z*0.-p.y));
+  vec3 light=mix(vec3(.56,.40,.42),vec3(.36,.25,.30),uDusk)*(.42+.58*near)+vec3(.62,.26,.10)*glow*smoothstep(15.,160.,dist)*(1.-.35*uDusk)+vec3(1.5,.78,.28)*lamp;
+  // little lamps on the bank every 22 m
+  float zl,zc,major; plan(q,zl,zc,major); vec2 b=vec2(abs(q.x)-5.9,mod(zl+11.,22.)-11.); light+=vec3(1.5,.72,.24)*up*uRise/(1.+dot(b,b)*.55);
+  // shade under the trees of the avenue
+  col=wool*light; col*=1.-.35*up*smoothstep(3.6,.4,abs(abs(q.x)-8.1));
+  float water=fillIn(wet,length(f0))*up*uRise;
+  if(water>.001){ vec3 v=to/dist; float graze=pow(1.-abs(v.y),3.); vec2 w=p*vec2(.9,.42)+vec2(0.,uT*.55);
+   float r=noise(w)+.5*noise(w*2.3+uT*.3)-.75, soft=1./(1.+f0.y*.8); r*=soft;
+   float see=clamp(graze*.90+r*.34+.05,0.,.95); vec3 deep=vec3(.0035,.0045,.016);
+   vec3 top=deep*(1.-see)+vec3(.40,.17,.11)*pow(max(0.,r+.1),3.)*graze*.9; top+=vec3(1.2,.55,.17)*.16*exp(-pow((abs(p.x)-4.)*1.3,2.))/(1.+b.y*b.y*.35)*near;
+   col=mix(col,top,water); alpha=1.-see*water; }
+  col*=1.-.55*exp(-max(0.,uRollZ-p.y)*.35)*step(uUp,1.); // dark in the fold where the roll leaves the cloth
+ } else {
+  float a=p.y*3.1+p.x*.55+2.2*noise(p*.16)+1.1*sin(p.x*.23), ff=3.1*f0.y+.5*f0.x, keep=1./(1.+ff*ff*1.2), rip=sin(a)*keep, swell=noise(p*vec2(.03,.055)+9.);
+  vec3 base=mix(vec3(.040,.021,.040),vec3(.118,.050,.056),.25+.75*swell); col=base*(.66+.50*smoothstep(-.3,1.,rip)+.18*rip);
+  col+=vec3(.34,.13,.055)*glow*(.18+.5*pow(.5+.5*rip,3.))*smoothstep(10.,120.,dist)*(1.-.4*uDusk);
+  col*=.14+.86*near; col+=vec3(.95,.43,.13)*lamp*(.30+.30*rip+.25*noise(p*9.));
+  // the shade the roll throws toward us, and the garden's plan, traced in gold thread before it comes
+  float c=cos(uYaw),s=sin(uYaw); vec2 o=vec2(p.x-uRollX,p.y-uRollZ); vec2 rl=vec2(o.x*c+o.y*s,-o.x*s+o.y*c); float along=max(0.,abs(rl.x)-uHl);
+  col*=1.-.72*exp(-max(0.,abs(rl.y)-uR*.3)/(uR*1.1))*exp(-along*along*.5)*(1.-.6*min(1.,lamp));
+  float out1=length(vec2(along,max(0.,rl.y-uR*.4))), reach=uThread*17.;
+  if(uThread>.01&&out1<reach&&rl.y>0.){ F=f0*7.; vec2 q=rl*7.; float zl,zc,major; plan(q,zl,zc,major); vec3 g=vec3(0.); vec2 b=mod(q+vec2(11.),22.)-11.; float e=max(abs(b.x),abs(b.y)); rosette(g,b,7.4,8.,vec3(0.),vec3(0.));
+   g+=GOLD*line(e-10.,.35,foot(b)); col+=g*vec3(1.0,.62,.30)*smoothstep(reach,reach-7.,out1)*(.34+.5*uKick)*uThread; }
  }
- // Knots: a fine woven grain close by, averaged away far off.
- float knot=sin(p.x*9.0)*sin(p.y*9.0);
- col*=1.+.10*knot*detail*detail*detail;
- return col;
-}
-void main(){
- vec2 p=vW.xz;
- float dist=length(vW-uEye);
- float detail=exp(-dist*.006);
- float hw=halfWAt(p.y);
- float inCarpet=step(abs(p.x),hw)*step(uFrontFar,p.y)*step(p.y,uFrontNear);
- // Desert sand at last violet: broad ripple bands, fading with distance.
- float ripple=sin(p.x*.35+p.y*.9+sin(p.y*.05)*4.)*.5+.5;
- vec3 sand=mix(vec3(.030,.020,.045),vec3(.055,.034,.052),ripple*detail+.25);
- sand+=vec3(.10,.045,.02)*exp(-dist*.0016)*.6;
- // Threads creeping from the roll in the verse: fine curling roots of
- // madder and gold, reaching farther as uThread grows, still in the breath.
- vec2 tp=p-vec2(0.,-55.);
- float tr=length(tp*vec2(.55,1.));
- float ta=atan(tp.y,tp.x);
- float curl=abs(sin(ta*7.+tr*.85+sin(tr*.3)*2.));
- float thread=(1.-smoothstep(.03,.16,curl))*(1.-smoothstep(uThread*95.-14.,uThread*95.,tr))
-   *smoothstep(2.,9.,tr);
- vec3 threadCol=mix(vec3(.30,.045,.03),vec3(.55,.32,.09),.5+.5*sin(ta*7.));
- sand+=threadCol*thread*(.35+.65*uThread)*(.8+.5*uKick);
- // The lamp's small pool of light on the sand beside the roll.
- float lampD=length(p-vec2(8.8,-53.));
- sand+=vec3(.42,.20,.06)*exp(-lampD*lampD*.045)*(1.-inCarpet*.75);
- vec3 col=sand;
- if(inCarpet>.5){
-   vec3 cloth=carpetPattern(p,hw,detail);
-   // One warm light low at the horizon rakes the cloth; near ground calm.
-   float rake=.55+.75*exp(-max(-p.y-40.,0.)*.0016);
-   float lampPool=exp(-lampD*lampD*.02)*.5;
-   col=cloth*(rake*(1.-.35*uDusk)+lampPool);
-   // The wave itself catches the light as it turns over.
-   float wave=exp(-pow((p.y-uFrontFar)/17.,2.))+exp(-pow((p.y-uFrontNear)/11.,2.));
-   col+=vec3(.20,.09,.035)*wave*clamp(1.-abs(p.x)/max(hw,1.),0.,1.);
- }
- col*=mix(.32,1.,smoothstep(5.,55.,dist));
- // Air: violet haze eats the far land into the horizon colour.
- float haze=1.-exp(-dist*.0011);
- col=mix(col,mix(vec3(.10,.045,.075),vec3(.05,.028,.06),uDusk),haze*.85);
- gl_FragColor=vec4(col,1.);
+ col=mix(col,mist(az),(1.-exp(-max(0.,dist-20.)*.0030))*.94*(1.-(1.-alpha)*.8));
+ gl_FragColor=vec4(col,alpha);
 }`
+export const ROLL_V = `
+uniform float uHl,uR,uRollX,uRollZ,uYaw,uT,uLow; varying vec2 vP; varying vec3 vN,vW; varying float vA;
+void main(){ float a=position.y*6.2831853, th=3.1415927+a, x=position.x, r=uR*(1.+.012*sin(x*9.+a*2.)+.010*sin(x*23.+a)+.012*uLow*sin(x*5.+uT*2.1));
+ vec3 q=vec3(x*uHl,uR+r*cos(th),-r*sin(th)*-1.), n=vec3(0.,cos(th),sin(th)); float c=cos(uYaw),s=sin(uYaw);
+ vW=vec3(uRollX+q.x*c-q.z*s,q.y,uRollZ+q.x*s+q.z*c); vN=vec3(-n.z*s,n.y,n.z*c); vP=vec2(x,a); vA=a; gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.); }`
+const LIT = `
+uniform vec3 uEye,uLamp; uniform float uLampK;
+vec3 litBy(vec3 w,vec3 n){ vec3 l=uLamp+vec3(0.,.25,0.)-w; float d2=dot(l,l); vec3 v=normalize(uEye-w);
+ float back=pow(1.-max(0.,dot(n,v)),3.)*max(0.,n.y*.8+.35)*smoothstep(.3,-1.,n.z-n.y*.9);
+ return mix(vec3(.30,.20,.27),vec3(.20,.13,.20),uDusk)*(.30+.70*max(0.,n.y*.5+.5))+vec3(1.25,.50,.20)*back*1.1+vec3(2.5,1.25,.42)*uLampK*(.25+.75*max(0.,dot(n,l)/sqrt(d2)))/(1.+d2*.11); }`
+export const ROLL_F = SKY + CLOTH + LIT + `
+uniform float uHl,uR,uRollS; varying vec2 vP; varying vec3 vN,vW; varying float vA;
+void main(){ float scale=HW/uHl, s=(3.1415927+1.95-vA)*uR*scale+uRollS; vec2 p=vec2(vP.x*HW,s);
+ F=vec2(length(vec2(dFdx(p.x),dFdy(p.x))),length(vec2(dFdx(p.y),dFdy(p.y))))*1.1+1e-4;
+ float wet,shade=1.; vec3 c;
+ if(s<0.){ float fr=7.5+1.5*sin(p.x*1.7)*sin(p.x*.61); float th=.5+.5*cos(p.x*2.6); c=carpet(vec2(p.x,s-70.),900.,wet); shade=.35+.65*smoothstep(0.,-22.,s); c*=shade;
+  c=mix(c,IVORY*(.45+.55*th),step(-fr,s)*(.55+.45*th)); } else c=carpet(vec2(p.x,CROSSZ+60.-s),s,wet);
+ c*=litBy(vW,normalize(vN))*1.35; float d=length(vW-uEye),az=atan(vW.x-uEye.x,uEye.z-vW.z); gl_FragColor=vec4(mix(c,mist(az),(1.-exp(-max(0.,d-20.)*.0030))*.9),1.); }`.replace("CROSSZ", `(${CROSS}.)`)
+export const CAP_V = `
+uniform float uHl,uR,uRollX,uRollZ,uYaw; attribute float aSide; varying vec2 vQ; varying vec3 vN,vW;
+void main(){ vQ=position.xy; vec3 q=vec3(aSide*uHl,uR+position.y*uR,position.x*uR); float c=cos(uYaw),s=sin(uYaw); vW=vec3(uRollX+q.x*c-q.z*s,q.y,uRollZ+q.x*s+q.z*c); vN=vec3(aSide*c,0.,aSide*s); gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.); }`
+export const CAP_F = SKY + CLOTH + LIT + `
+uniform float uSpin; varying vec2 vQ; varying vec3 vN,vW;
+void main(){ float r=length(vQ),a=atan(vQ.y,vQ.x)/6.2831853, n=8.5, k=r*n+a+uSpin, f=fract(k), px=n*length(vec2(dFdx(r),dFdy(r)))*1.2+1e-3;
+ vec3 c=MADDER*1.25; c=mix(c,INDIGO*1.3,clamp((f-.56)/px+.5,0.,1.)); c=mix(c,GOLD*1.5,line(f-.52,.085,px)); c=mix(c,vec3(.012,.006,.012),line(f-.95,.07,px)+line(f,.06,px)); c=mix(vec3(.02,.008,.012),c,smoothstep(.05,.11,r));
+ c*=.86+.14*sin(k*140.)*(1.-smoothstep(.004,.02,px)); c*=litBy(vW,normalize(vN))*1.7; gl_FragColor=vec4(c,1.); }`
+// Trees lie on the cloth with their foot at the slot's near end and get up about it. g: how far up.
+const GETUP = `
+uniform float uUp,uRise,uT,uLow,uMir; attribute vec4 aAt; attribute vec2 aKind; varying vec3 vW,vN; varying float vY,vG;
+vec3 getUp(vec3 q,vec3 n,float lie,out float g){
+ float s=clamp((uUp+aAt.z)/46.-aKind.x*.10,0.,1.); g=s*s*(3.-2.*s)*uRise; float ph=g*1.5708+.14*sin(g*3.1416*2.)*(1.-g); float H=mix(lie,aAt.y,g), thick=mix(.02,1.,g);
+ vec3 up=vec3(0.,sin(ph),-cos(ph)),fw=vec3(0.,cos(ph),sin(ph)); float sway=g*(.012+.02*uLow)*sin(uT*.8+aAt.x*.3+aAt.z*.07)*q.y*q.y*H;
+ vN=vec3(n.x,0.,0.)+n.y*up+n.z*fw; vec3 w=vec3(aAt.x+q.x*aAt.w+sway,.05,aAt.z)+up*q.y*H+fw*q.z*aAt.w*thick; vG=g; vY=q.y; return w; }
+vec3 mirrorIt(vec3 w){ if(uMir<0.){ w.x+=.16*sin(w.y*1.3+uT*1.7+aAt.z)*min(1.,w.y*.25)+.09*sin(w.y*3.1-uT*2.3); w.y=-w.y; } return w; }`
+export const CYPRESS_V = GETUP + `
+varying vec2 vT; void main(){ float g; vec3 w=getUp(position,normal,9.8,g); vT=vec2(atan(position.z,position.x),position.y); vW=w; gl_Position=projectionMatrix*viewMatrix*vec4(mirrorIt(w),1.); }`
+const WOVEN = `
+uniform vec3 uEye; uniform float uRise; varying vec3 vW,vN; varying float vY,vG;
+vec3 inAir(vec3 c){ float d=length(vW-uEye),az=atan(vW.x-uEye.x,uEye.z-vW.z); return mix(c,mist(az),(1.-exp(-max(0.,d-20.)*.0030))*.92); }
+float side(vec3 n){ vec3 v=normalize(uEye-vW); return pow(1.-abs(dot(n,v)),1.6)*smoothstep(-.15,.9,-n.x*.85-n.z*.35); }`
+export const CYPRESS_F = SKY + WOVEN + `
+varying vec2 vT; void main(){ vec3 n=normalize(vN); float k=vT.y*64.+vT.x*1.5, px=fwidth(vT.y)*64.+.4, th=mix(.5,.5+.5*sin(k*3.1416),1./(1.+px*px*.5));
+ vec3 c=mix(vec3(.006,.020,.018),vec3(.018,.058,.040),th)*(.55+.6*vT.y); float s=side(n); c+=vec3(.95,.40,.15)*s*(.22+.78*th)*(1.-.4*uDusk)*.75;
+ c+=vec3(.34,.14,.035)*exp(-vY*9.)*uRise*vG*(.3+.7*th)*.6; gl_FragColor=vec4(inAir(c),1.); }`
+export const BLOSSOM_V = GETUP + `
+attribute vec3 aTurn; attribute float aBloom; varying float vB,vE; void main(){ float g; vec3 w=getUp(position,normal,9.8,g); vB=aBloom; vE=length(aTurn.xy);
+ vec4 v=viewMatrix*vec4(mirrorIt(w),1.); float a=aTurn.z+.25*sin(uT*.6+aTurn.z*7.); v.xy+=mat2(cos(a),sin(a),-sin(a),cos(a))*aTurn.xy*mix(.75,1.,g); vW=w; gl_Position=projectionMatrix*v; }`
+export const BLOSSOM_F = SKY + WOVEN + `
+uniform float uKick; varying float vB,vE; void main(){ vec3 n=normalize(vN+1e-4); vec3 c; float s=side(n);
+ if(vB<.0)c=vec3(.030,.013,.016)+vec3(.55,.22,.08)*s*.6; else { c=mix(vec3(.30,.060,.070),vec3(.52,.25,.20),vB)*(.45+.55*smoothstep(0.,.5,vE)); c=mix(c,vec3(.55,.30,.08),step(vE,.13)); c*=.42+.75*smoothstep(.6,-.9,n.x)+.25*vY+.12*uKick; c*=1.-.35*uDusk; }
+ gl_FragColor=vec4(inAir(c),1.); }`
+export const SPARK_V = `
+uniform float uUp,uRise,uT,uMir,uKick; attribute vec4 aAt; varying vec2 vQ; varying float vK;
+void main(){ vQ=position.xy; float s=clamp((uUp+aAt.z)/30.-.5,0.,1.); vK=s*uRise*(.85+.15*sin(uT*2.1+aAt.z))*(.9+.2*uKick); vec3 w=vec3(aAt.x,aAt.y,aAt.z); if(uMir<0.)w.y=-w.y;
+ vec4 v=viewMatrix*vec4(w,1.); float far=max(1.,-v.z*.022); v.xy+=position.xy*aAt.w*far*(uMir<0.?vec2(.8,2.6):vec2(1.)); vK/=mix(1.,far,.6); gl_Position=projectionMatrix*v; }`
+export const SPARK_F = `uniform float uMir; varying vec2 vQ; varying float vK; void main(){ float r=dot(vQ,vQ); if(r>1.)discard; float k=exp(-r*90.)*3.4+exp(-r*7.)*.16*(1.-r); gl_FragColor=vec4(vec3(1.5,.74,.25)*k*vK*(uMir<0.?.6:1.),0.); }`
+export const PETAL_V = `
+uniform float uT,uAir; uniform vec3 uEye; attribute vec4 aAt; varying float vK; varying vec2 vQ;
+void main(){ vec3 b=vec3(44.,17.,90.), q=aAt.xyz*b+vec3(uT*.9+1.6*sin(uT*.5+aAt.w*40.),-uT*(.35+.5*aAt.w),uT*.8); vec3 o=uEye-vec3(22.,uEye.y-.3,92.); vec3 w=o+mod(q-o,b);
+ vec4 v=viewMatrix*vec4(w,1.); float a=uT*(1.+aAt.w*2.)+aAt.w*50.; vec2 c=position.xy*vec2(1.,.35+.65*abs(sin(a*.7)))*.17; v.xy+=mat2(cos(a),sin(a),-sin(a),cos(a))*c; vQ=position.xy; vK=uAir*smoothstep(3.,14.,-v.z)*(.5+.5*aAt.w); gl_Position=projectionMatrix*v; }`
+export const PETAL_F = `uniform float uDusk; varying float vK; varying vec2 vQ; void main(){ float r=dot(vQ,vQ); if(r>1.)discard; gl_FragColor=vec4(vec3(.62,.25,.20)*(1.-.35*uDusk)*vK,vK); }`
+export const SEATED_V = `uniform vec3 uSeat; varying vec3 vN,vW; void main(){ vN=normal; vW=position*1.22+uSeat; gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.); }`
+export const SEATED_F = SKY + LIT + `varying vec3 vN,vW; void main(){ vec3 n=normalize(vN); vec3 c=vec3(.10,.055,.070)*litBy(vW,n); vec3 v=normalize(uEye-vW); c+=vec3(.30,.12,.05)*pow(1.-max(0.,dot(n,v)),3.); gl_FragColor=vec4(c,1.); }`
+export const FLAME_V = `uniform vec3 uLamp,uEye; varying vec2 vQ; varying float vD; void main(){ vQ=position.xy; vec4 v=viewMatrix*vec4(uLamp+vec3(0.,.28,0.),1.); vD=max(1.,-v.z/34.); v.xy+=position.xy*2.3*mix(1.,vD,.5); v.z+=.4; gl_Position=projectionMatrix*v; }`
+export const FLAME_F = `uniform float uLampK,uT; varying vec2 vQ; varying float vD; void main(){ float r=dot(vQ,vQ); if(r>1.)discard; vec2 q=vQ*vec2(1.25,1.); float k=exp(-dot(q,q)*210.)*6.+exp(-r*5.)*.16*(1.-r); gl_FragColor=vec4(vec3(1.5,.76,.27)*k*uLampK,0.); }`
