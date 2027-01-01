@@ -41,6 +41,7 @@
   "procession": {"stops":10,"longest":47,"sum":211,"print":"3b978080"},
   "rain": {"stops":4,"longest":38,"sum":72,"print":"676c8f56"},
   "rollcity": {"stops":11,"longest":61,"sum":273,"print":"9ccae71a"},
+  "rose": {"stops":10,"longest":33,"sum":139,"print":"80d5bb23"},
   "sand": {"stops":10,"longest":64,"sum":139,"print":"626aa1a5"},
   "shaft": {"stops":6,"longest":53,"sum":158,"print":"ad490660"},
   "shell": {"stops":6,"longest":33,"sum":72,"print":"12fa64a5"},
