@@ -26,3 +26,10 @@ export function* built(renderer, scene, eye, target) {
   const all = new Set(); scene.traverse(o => { if (o.material) for (const m of [o.material].flat()) all.add(m) }); const waits = () => [...all].some(m => { const p = renderer.properties.get(m).currentProgram; return p && !p.isReady() })
   yield "asked for shaders"; for (let n = 0; n < 600 && waits(); n++) yield false
 }
+
+/** A list of numbers for push and length, in place of []. A long [] now and then moves to a larger place, all of it at once; this one never moves. Afterwards: yield* list.array() */
+export class Numbers {
+  blocks = []; length = 0
+  push(...values) { for (let i = 0; i < values.length; i++) { const k = this.length++ & 8191; if (k === 0) this.blocks.push(new Float64Array(8192)); this.blocks[this.blocks.length - 1][k] = values[i] } }
+  *array(Kind = Float32Array) { const out = new Kind(this.length); for (let i = 0; i < this.blocks.length; i++) { const at = i * 8192; out.set(at + 8192 > this.length ? this.blocks[i].subarray(0, this.length - at) : this.blocks[i], at); if (i % 8 === 7) yield "a list" } return out }
+}
