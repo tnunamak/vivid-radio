@@ -5,6 +5,7 @@
 // its own at the distance where it stands 5 to 11 % of the picture high, goes round the lead, turns outside the frame and comes back. In a hush
 // they wait just outside the frame, but for two far small ones, so that half a second is enough to be there.
 import * as THREE from "/vendor/three-160.module.js"
+import {steer} from "./life-reef.js"
 
 const EDGE = 50, FADE = 13, KINDS = ["moth", "silk", "plume", "moth", "moth", "silk", "bone", "plume"]
 export const hostSize = q => Math.round(96 * (.4 + .6 * q.amount))
@@ -65,7 +66,7 @@ export function createHost(ctx, dreams) {
       list.forEach((f, i) => {
         side.copy(f.pos).sub(L); let d = side.length()
         if (d > EDGE && !f.star) { f.here = f.at < this.want; const g = f.one ? list[i - f.one] : f, r = f.one && g.pos.distanceTo(L) > EDGE - 6 && g.here ? null : EDGE - .5 // a company comes back together
-          if (r === null) f.pos.copy(g.pos).add(f.off); else f.pos.copy(L).add(place(f, L, view, EDGE - .5)); f.dir.copy(L).sub(f.pos).normalize(); f.vel.copy(f.dir).multiplyScalar(1 + 9 * b); side.copy(f.pos).sub(L); d = side.length() }
+          if (r === null) f.pos.copy(g.pos).add(f.off); else f.pos.copy(L).add(place(f, L, view, EDGE - .5)); f.grown = f.veer = 0; f.dir.copy(L).sub(f.pos).normalize(); f.vel.copy(f.dir).multiplyScalar(1 + 9 * b); side.copy(f.pos).sub(L); d = side.length() }
         const radial = side.divideScalar(Math.max(d, .1)), base = (.5 + .35 * Math.sqrt(f.long)) * (1 + .5 * b)
         to.copy(f.flock.dir).multiplyScalar(base); to.x += .3 * Math.sin(t * .4 + f.a); to.y += .25 * Math.sin(t * .33 + f.a * 2)
         // in the burst: in from the edge, then round the lead in a wide turn
@@ -85,8 +86,8 @@ export function createHost(ctx, dreams) {
         f.vel.lerp(to, Math.min(1, dt * (f.star ? 7 : 1.3))); f.pos.addScaledVector(f.vel, dt); const v = f.vel.length(); f.drive += (Math.min(1.5, .35 + v * .16) - f.drive) * dt * 2; const advance = dt * f.rate * (.6 + .7 * f.drive); f.phase += advance
         // Keep the little spatial bob and its seeded turns on their old clock; only the shape of the swimmer answers the beat.
         if (f.star) stroke(f, dt, advance)
-        old.copy(f.dir); if (v > .05) { to.copy(f.vel).divideScalar(v); to.y = Math.max(-.8, Math.min(.8, to.y)); f.dir.lerp(to, Math.min(1, dt * 1.6)).normalize() } side.crossVectors(f.dir, up).normalize(); const yaw = old.sub(f.dir).dot(side) / -dt; f.turn += (Math.max(-1, Math.min(1, yaw * .8)) - f.turn) * dt * 2.5; f.bank = f.turn * .5
-        const x = Math.min(1, Math.max(0, (EDGE - f.pos.distanceTo(L)) / FADE)); f.show = x * x * (3 - 2 * x)
+        old.copy(f.dir); if (v > .05) steer(f, f.vel, 1.6, dt); side.crossVectors(f.dir, up).normalize(); const yaw = old.sub(f.dir).dot(side) / -dt; f.turn += (Math.max(-1, Math.min(1, yaw * .8)) - f.turn) * dt * 2.5; f.bank = f.turn * .5
+        const x = Math.min(1, Math.max(0, (EDGE - f.pos.distanceTo(L)) / FADE)); f.grown = Math.min(1, (f.grown ?? 1) + dt / 1.5); f.show = x * x * (3 - 2 * x) * f.grown // one that joins its company again is nearer than the edge: it grows there
       })
     },
   }
