@@ -31,7 +31,7 @@ vec3 way(float u,out float d,out float k,out vec3 n){ float e; vec3 m,c=built(u,
   n=vec3(o/r,0.).xzy*sat((r2-r)/max(uBell,.1)*2.5); d=39.-a.y; d=mix(d,e,k); n=mix(n,m,k); c.y*=uHigh; return mix(a,c,k); }
 void main(){ float u=position.y,d,d2,k,k2; vec3 n,n2,p=way(u,d,k,n),q=way(u<.5?u+.012:u-.012,d2,k2,n2); vec3 T=u<.5?q-p:p-q; if(dot(T,T)<1e-9)T=vec3(0.,-1.,0.);
   vec3 v=uEye-p; float far=length(v); v/=max(far,.01); vec3 side=cross(normalize(T),v); side/=max(length(side),.05);
-  float web=step(.5,more.x)*(1.-step(2.5,more.x)),wide=mix(abs(fall.w),mix(.10,.30,more.w)*mix(.9,1.25,k),web);
+  float web=step(.5,more.x)*(1.-step(2.5,more.x)),wide=mix(abs(fall.w),mix(.10,.30,more.w)*mix(.50,1.05,k),web);
   float blur=uFocus*abs(1./max(far,.6)-1./13.)*far*.055*(1.-step(13.,far)),w=max(wide+blur,uPixel*far*mix(.62,1.2,web)); vPower=more.w*wide/w*mix(1.,ss(0.,.42,u),step(.72,abs(cos(stand.w)))*step(stand.y,uEye.z)*k)*(fall.w<0.?mix(1.-ss(.6*ROOM,ROOM,abs(beside())),1.,k):1.); vWide=w/(uPixel*far);
   vX=position.x; vD=d; vK=k; vOwn=fall.z; vKind=web; vShaft=ss(.50,.64,u)*(1.-step(1.5,more.x)); vFar=far; vN=n; vP=p; vY=u; gl_Position=projectionMatrix*viewMatrix*vec4(p+side*position.x*w,1.); }`
 
@@ -48,7 +48,7 @@ void main(){ float x=vX; float one=exp(-x*x*3.5)-.03;
   vec3 silver=mix(vec3(.50,.66,1.),vec3(.86,.93,1.),lam);
   float near=ss(1.2,5.,vFar),mist=exp(-max(vFar-8.,0.)/mix(20.,58.,vK));
   // in the quiet one slanting beam from the upper left finds the rain round the walker
-  vec3 w=vP-uWho; float beam=exp(-sq((w.x+.15+w.y*.42)/(1.7+.16*max(w.y,0.)))-sq(w.z/mix(14.,6.,step(0.,w.z))))*(1.-.5*ss(6.,22.,w.y)); float light=mix((.13+2.3*beam)*(.25+1.5*vOwn*vOwn),1.,vK);
+  vec3 w=vP-uWho; float beam=exp(-sq((w.x+.15+w.y*.42)/(1.7+.16*max(w.y,0.)))-sq(w.z/mix(14.,6.,step(0.,w.z))))*(1.-.5*ss(6.,22.,w.y)); float light=mix((.16+2.7*beam)*(.25+1.5*vOwn*vOwn),1.,vK);
   float e=line*vPower*near*mix(.30+.95*drop,.10+1.45*drop*drop*(.4+1.2*own),vK*(1.-.5*ss(50.,100.,vFar)))*lam*mist*light*mix(1.,mix(mix(1.35,.62,vKind),mix(.50,.16,vKind),vShaft)*(.30+.70*(1.-ss(uDeep-7.,uDeep+7.,uWho.z-vP.z))),vK); vec3 col=silver*e*uMoon*mix(1.,uLit,vK);
   // the small gold light at the end of the hall
   vec3 g=uLampAt-vP; float gd=length(g); col+=vec3(1.,.58,.22)*line*vPower*near*uGoldK*mix(1.,.42,vShaft)*mix(.35+.65*drop,.15+.95*drop*drop,vK)*(.22+.78*sat(dot(vN,g/max(gd,.1))*.5+.5))/(1.+sq(gd/mix(5.,15.,vK)));
