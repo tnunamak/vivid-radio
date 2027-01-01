@@ -53,7 +53,7 @@ vec3 whiteSun(vec3 P,vec3 n){
 vec3 whiteShade(vec3 P,vec3 n,float L){ // L: how far into the room. The middle distance is cooler and deeper, so that the rooms can be counted
   vec3 s=.5+.5*sin(P.yzx*.023+P*.011+vec3(0.,2.1,4.2)+uTime*.02); float up=dot(n,uWhiteSun)*.5+.5;
   vec3 a=mix(vec3(.74,.785,.81),vec3(.85,.77,.74),.8*smoothstep(.35,.95,s.x)); a=mix(a,vec3(.86,.80,.66),.6*smoothstep(.45,.95,s.z));
-  float g=dot(a,vec3(.33)); return max(mix(vec3(g),a,1.+1.6*uRoomBurst),0.)*(.62+.42*up)*mix(vec3(1.),vec3(.69,.775,.85),smoothstep(22.,120.,L)); }
+  float g=dot(a,vec3(.33)); return max(mix(vec3(g),a,1.+1.6*uRoomBurst),0.)*mix(vec3(.17,.20,.32),vec3(.52,.48,.46),smoothstep(.22,.92,up))*mix(vec3(1.),vec3(.69,.775,.85),smoothstep(22.,120.,L)); }
 // The plaster: raised lines round the opening, and one of three hands. How far it stands out, in metres.
 float plaster(vec2 p,vec2 h,float dh,float hand,float u){ // u: how large the hand works here
   vec2 e=(h-abs(p))/u; float d=dh/u,border=smoothstep(.6,2.2,min(e.x,e.y)),away=smoothstep(2.6,3.6,d); float g=.30*exp(-pow(abs((d-1.2)/.26),2.))+.16*exp(-pow(abs((d-1.95)/.15),2.))+.09*exp(-pow(abs((d-2.4)/.09),2.));
@@ -125,7 +125,7 @@ export function createWhite(ctx, own, reach, tools) {
     face(turn) { const o = inside(0, 0, 0); for (const s of o.parts) { s.p0 ??= s.p.clone(); s.q0 ??= s.q.clone(); s.occ0 ??= s.occ.slice(); s.near0 ??= s.near.slice(); s.p.copy(s.p0).applyQuaternion(turn); s.q.copy(turn).multiply(s.q0)
       d.fromArray(s.occ0).applyQuaternion(turn); s.occ[0] = d.x; s.occ[1] = d.y; s.occ[2] = d.z; d.fromArray(s.near0).applyQuaternion(turn); s.near[0] = d.x; s.near[1] = d.y; s.near[2] = d.z } },
     align(s, O, X, Y, Z) {
-      own.uWhiteSun.value.copy(Z).multiplyScalar(.52).addScaledVector(X, .46).addScaledVector(Y, .72).normalize(); // it stands behind whoever comes in, so the first walls one sees lie in the sun
+      own.uWhiteSun.value.copy(Z).multiplyScalar(-.66).addScaledVector(X, .54).addScaledVector(Y, .52).normalize(); // it stands to one side and ahead of whoever comes in: one sees the openings it comes through, and where it falls
       seed = s; made = new Map(); let n = 0; const R = () => hash(5, 7, 11, n++)
       gateQ.setFromRotationMatrix(m4.makeBasis(X, Y, Z)); lie.copy(gateQ).multiply(q2.setFromEuler(new THREE.Euler(.50 + .14 * R(), .52 + .16 * R(), -.42 - .2 * R()))); ax[0].set(1, 0, 0).applyQuaternion(lie); ax[1].set(0, 1, 0).applyQuaternion(lie); ax[2].set(0, 0, 1).applyQuaternion(lie); own.uWhiteTurn.value.setFromMatrix4(m4.makeRotationFromQuaternion(lie))
       // Halls of a hundred metres and passages of sixteen, side by side. The room one arrives in is a hall.
