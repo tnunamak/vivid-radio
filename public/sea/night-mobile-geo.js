@@ -24,12 +24,12 @@ export function islandGeo(THREE, R, depth, seedN) {
   for (let si = 1; si <= underSteps; si++) {
     ringStart.push(pos.length / 3)
     const t = si / underSteps
-    const ledge = 1 + .055 * Math.sin(t * 30. + seedN * 4.) + .03 * Math.sin(t * 57.)
+    const ledge = 1 + .095 * Math.sin(t * 30. + seedN * 4.) + .05 * Math.sin(t * 57.)
     const baseR = R * Math.pow(1 - t, .66) * ledge
     const drift = depth * .17 * t * t
     for (let i = 0; i <= seg; i++) {
       const a = i / seg * Math.PI * 2
-      const rr = Math.max(baseR * wob(a) * (1 + .11 * Math.sin(a * 9 + t * 7 + seedN * 5.)
+      const rr = Math.max(baseR * wob(a) * (1 + .16 * Math.sin(a * 9 + t * 7 + seedN * 5.)
         + .05 * Math.sin(a * 17 - t * 11.)), .001)
       pos.push(Math.cos(a) * rr + drift * Math.cos(seedN * 4.),
         -depth * Math.pow(t, 1.10), Math.sin(a) * rr + drift * Math.sin(seedN * 4.))
@@ -147,8 +147,8 @@ function roots(bag, R, random, count) {
   for (let i = 0; i < count; i++) {
     const a = random() * Math.PI * 2
     const x = Math.cos(a) * R * .93, z = Math.sin(a) * R * .93
-    const len = 2.2 + random() * 3.6
-    bag.cyl(.10 + random() * .10, len, x, -len * .32, z, [.13, .09, .06],
+    const len = 3.6 + random() * 5.2
+    bag.cyl(.15 + random() * .13, len, x, -len * .32, z, [.15, .105, .07],
       {seg: 5, rx: Math.sin(a) * .38, rz: -Math.cos(a) * .38, seed: i})
   }
 }
@@ -172,16 +172,18 @@ export function propsGeo(THREE, kind, R, random) {
     bag.roof(9.6, 7.6, 3.3, -2.2, 5.0 + y0, -1.2, VERMILION)
     bag.box(1.25, 2.5, .2, -2.2, 1.25 + y0, 1.95, DARKWOOD)
     for (const wx of [-5.4, 1.0]) {
-      bag.box(1.35, 1.55, .18, wx, 3.15 + y0, 1.95, LAMP, {glow: 1.15})
+      bag.box(1.35, 1.55, .18, wx, 3.15 + y0, 1.95, LAMP, {glow: 1.6})
+      bag.box(.14, 1.55, .22, wx, 3.15 + y0, 1.95, DARKWOOD)
+      bag.box(1.35, .14, .22, wx, 3.15 + y0, 1.95, DARKWOOD)
       bag.box(1.5, .16, .22, wx, 3.98 + y0, 1.95, DARKWOOD)
     }
-    bag.box(.18, 1.3, 1.2, 1.95, 3.0 + y0, -1.2, LAMP, {glow: .9})
+    bag.box(.18, 1.3, 1.2, 1.95, 3.0 + y0, -1.2, LAMP, {glow: 1.3})
     bag.box(.85, 2.1, .85, 1.2, 7.4 + y0, -1.2, STONE)
     bag.box(3.4, .3, 2.2, -2.2, .15 + y0, 3.4, STONE_D)
     cypress(bag, 6.4, -4.2, 13.5)
     cypress(bag, 8.6, .6, 10)
     grass(bag, R, random, 150, (x, z) => Math.hypot(x + 2.2, z + 1.2) < 5.6)
-    roots(bag, R, random, 14)
+    roots(bag, R, random, 24)
     rocks(bag, R, random, 6)
   } else if (kind === 1) {
     // One large old tree: leaning trunk, three great limbs, layered crown.
@@ -190,8 +192,8 @@ export function propsGeo(THREE, kind, R, random) {
     bag.cyl(.62, 6.4, tx + 2.3, 8.2, tz + .4, [.20, .135, .085], {rz: -.72, seg: 8})
     bag.cyl(.55, 6.0, tx - 2.6, 8.6, tz - .6, [.18, .12, .075], {rz: .82, seg: 8})
     bag.cyl(.48, 5.6, tx + .4, 9.6, tz - 1.8, [.18, .12, .075], {rx: .62, seg: 8})
-    for (const [dx, dy, dz, s] of [[0, 11.6, 0, 5.6], [4.6, 9.8, 1.2, 4.0], [-4.9, 10.2, -1.4, 4.3],
-        [1.8, 13.4, -2.2, 3.7], [-2.6, 12.9, 2.4, 3.4], [5.8, 11.8, -2.6, 3.0], [-6.2, 11.3, 1.8, 3.1]]) {
+    for (const [dx, dy, dz, s] of [[0, 12.2, 0, 6.9], [5.2, 10.0, 1.4, 5.1], [-5.6, 10.6, -1.6, 5.5],
+        [2.0, 14.6, -2.4, 4.7], [-3.0, 14.0, 2.6, 4.3]]) {
       bag.ball(s, s * .58, s * .9, tx + dx, dy, tz + dz, MOSS,
         {seed: dx * 3 + dy, sway: .30, swayBase: 6, swayH: 12})
       bag.ball(s * .62, s * .40, s * .58, tx + dx + s * .4, dy + s * .34, tz + dz - s * .3, LEAF,
@@ -204,7 +206,7 @@ export function propsGeo(THREE, kind, R, random) {
     }
     bag.ball(.55, .42, .55, tx + 3.1, 5.9, tz + 2.6, LAMP, {glow: 1.5})   // a lantern in the branches
     grass(bag, R, random, 170, (x, z) => Math.hypot(x - tx, z - tz) < 2.0)
-    roots(bag, R, random, 20)
+    roots(bag, R, random, 30)
     rocks(bag, R, random, 8)
   } else if (kind === 2) {
     // Layered rock with a spring at its lip; the fall itself is a ribbon.
@@ -219,7 +221,7 @@ export function propsGeo(THREE, kind, R, random) {
     cypress(bag, -R * .62, R * .34, 9.5)
     cypress(bag, R * .30, -R * .66, 7.5)
     grass(bag, R, random, 80, (x, z) => Math.abs(x - R * .42) < 2.4 && z > 0)
-    roots(bag, R, random, 22)
+    roots(bag, R, random, 32)
   } else if (kind === 3) {
     const y0 = R * .06
     bag.box(R * 1.7, 1.15, 5.4, 0, .58 + y0, R * .16, STONE)                 // platform
@@ -240,7 +242,7 @@ export function propsGeo(THREE, kind, R, random) {
       bag.box(.6, .17, 2.9, -R * .98 + i * R * .14, .20 + y0, R * .16 + 4.3, DARKWOOD)
     cypress(bag, -R * .80, -R * .48, 9.5)
     grass(bag, R, random, 70, (x, z) => z > R * .02 && z < R * .75)
-    roots(bag, R, random, 12)
+    roots(bag, R, random, 22)
   } else if (kind === 4) {
     // A bell tower of pale stone, arched openings, the bell showing.
     const y0 = R * .05, tx = -.6, tz = -.8
@@ -260,7 +262,7 @@ export function propsGeo(THREE, kind, R, random) {
     cypress(bag, R * .62, -R * .40, 10.5)
     cypress(bag, -R * .70, R * .42, 8)
     grass(bag, R, random, 90, (x, z) => Math.hypot(x - tx, z - tz) < 4.4)
-    roots(bag, R, random, 14)
+    roots(bag, R, random, 24)
     rocks(bag, R, random, 5)
   } else {
     // Only a pool: a rim of wet rocks and reeds round still water.
@@ -277,8 +279,9 @@ export function propsGeo(THREE, kind, R, random) {
         {seg: 5, rz: (random() - .5) * .24, seed: i, sway: 1, swayBase: 0, swayH: h})
     }
     grass(bag, R, random, 40, (x, z) => Math.hypot(x, z) < R * .82)
-    roots(bag, R, random, 16)
+    roots(bag, R, random, 26)
   }
+  bag.add(new THREE.TorusGeometry(1, .10, 8, 20), 0, 2.4, 0, .85, .85, .85, GOLD)
   return bag.build()
 }
 
@@ -293,4 +296,31 @@ export function birdGeo(THREE) {
     bag.add(new THREE.ConeGeometry(1, 1, 9), -.1, .16, s * 1.95, 1.05, 3.7, .14,
       [.13, .16, .26], {rx: s * Math.PI / 2, rz: .22})
   return bag.build()
+}
+
+
+// A whole far mobile for the haze: one thread, gold rods, islands with
+// rock undersides, a tree, a house. Scaled and placed by the caller.
+export function farMobileGeo(THREE) {
+    const bag = new Bag(THREE)
+    bag.cyl(.17, 86, 0, 40, 0, GOLD)                       // the one thread
+    bag.ball(1.5, 1.5, 1.5, 0, 0, 0, GOLD)                 // its bead
+    for (let i = 0; i < 4; i++) {
+      const y = -i * 15, len = 34 - i * 5, yaw = i * .85
+      bag.cyl(.30, len * 2, 0, y, 0, GOLD, {rz: Math.PI / 2, ry: yaw})
+      for (const s of [-1, 1]) {
+        const ix = Math.cos(yaw) * len * s, iz = -Math.sin(yaw) * len * s
+        bag.cyl(.13, 10, ix, y - 5, iz, GOLD)
+        const ir = 10.5 - i * 1.6
+        bag.cone(ir, 13 - i * 2, ix, y - 16.5 + i, iz,
+          i % 2 ? [.34, .25, .20] : [.40, .29, .21], {rx: Math.PI, seg: 18, seed: i * 3 + s})
+        bag.ball(ir * .96, 2.1, ir * .92, ix, y - 10.2 + i, iz,
+          [.17, .29, .12], {seed: i + s})
+        if (s < 0 && i < 2) bag.cone(2.6, 8.5, ix + 2, y - 4.6 + i, iz, [.10, .22, .09], {seg: 9})
+        if (s > 0 && i === 0) {
+          bag.box(6.5, 4.2, 5, ix - 1, y - 6.2, iz, [.62, .55, .47])
+          bag.roof(7.6, 6, 2.8, ix - 1, y - 4.1, iz, [.52, .14, .07])
+        }
+      }
+    }  return bag.build()
 }

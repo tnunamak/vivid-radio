@@ -11,12 +11,12 @@ float vnoise(vec2 p){
 }
 vec3 hazeCol(vec3 d){
   float h = clamp(d.y, -1., 1.);
-  vec3 deepViolet = vec3(.030, .022, .075);
-  vec3 violet = vec3(.105, .075, .190);
+  vec3 deepViolet = vec3(.014, .009, .042);
+  vec3 violet = vec3(.072, .050, .148);
   vec3 apricot = vec3(.560, .300, .150);
   vec3 pearl = vec3(.360, .300, .320);
   vec3 c = mix(deepViolet, violet, smoothstep(-.85, -.12, h));
-  c = mix(c, apricot, smoothstep(-.16, .22, h) * .82);
+  c = mix(c, apricot, smoothstep(-.10, .24, h) * .82);
   c = mix(c, pearl, smoothstep(.28, .85, h) * .75);
   float sunAmt = max(dot(normalize(d), SUN), 0.);
   c += vec3(.55, .26, .09) * pow(sunAmt, 5.) * (.75 + .45 * uWarm);
@@ -113,8 +113,14 @@ void main(){
     float depth = clamp(-vLocal.y / 15., 0., 1.);
     float band = .5 + .5 * sin(vLocal.y * 2.35 + grain3 * 5. + uSeedI * 9.);
     float hard = smoothstep(.38, .62, band);
-    albedo = mix(vec3(.360, .255, .165), vec3(.165, .125, .105), hard * .78 + depth * .22);
-    albedo = mix(albedo, vec3(.500, .405, .300), smoothstep(.78, .96, band) * .55);
+    albedo = mix(vec3(.430, .300, .185), vec3(.130, .098, .085), hard * .85 + depth * .22);
+    albedo = mix(albedo, vec3(.560, .450, .325), smoothstep(.78, .96, band) * .6);
+    if (uKind < .5) albedo *= vec3(1.08, .94, .82);
+    else if (uKind < 1.5) albedo *= vec3(.88, 1.02, .80);
+    else if (uKind < 2.5) albedo *= vec3(.82, .92, 1.10);
+    else if (uKind < 3.5) albedo *= vec3(1.02, .90, .78);
+    else if (uKind < 4.5) albedo *= vec3(1.10, 1.02, .90);
+    else albedo *= vec3(.78, .98, .92);
     float ang = atan(vLocal.z, vLocal.x);
     float roots = pow(.5 + .5 * sin(ang * 30. + grain * 7.), 7.) * (1. - smoothstep(.02, .34, depth));
     albedo = mix(albedo, vec3(.070, .048, .034), roots * .85);
@@ -123,6 +129,9 @@ void main(){
     albedo *= 1. - .48 * depth;
   }
   vec3 col = lightIt(albedo, n, 0.);
+  vec3 viewDir = normalize(cameraPosition - vW);
+  float rim = pow(1. - max(dot(n, viewDir), 0.), 3.) * max(dot(n, SUN), 0.);
+  col += vec3(.85, .48, .20) * rim * .55;
   col = applyHaze(col, vW);
   gl_FragColor = vec4(col, 1.);
 }`
@@ -147,7 +156,11 @@ void main(){
 export const PROP_FRAG = COMMON + `
 varying vec3 vN; varying vec3 vW; varying vec3 vC; varying float vGlow;
 void main(){
-  vec3 col = lightIt(vC, normalize(vN), vGlow * (1.7 + .45 * sin(uT * 6.3 + vW.x * 2.)));
+  vec3 n = normalize(vN);
+  vec3 col = lightIt(vC, n, vGlow * (1.7 + .45 * sin(uT * 6.3 + vW.x * 2.)));
+  vec3 viewDir = normalize(cameraPosition - vW);
+  col += vec3(.80, .45, .19) * pow(1. - max(dot(n, viewDir), 0.), 3.)
+       * max(dot(n, SUN), 0.) * .38;
   col = applyHaze(col, vW);
   gl_FragColor = vec4(col, 1.);
 }`
@@ -165,8 +178,10 @@ varying vec3 vN; varying vec3 vW;
 void main(){
   vec3 n = normalize(vN);
   float dif = max(dot(n, SUN), 0.);
-  vec3 col = vec3(.010, .009, .016) + vec3(.42, .24, .11) * pow(dif, 3.) * .8;
-  col += vec3(.30, .24, .34) * pow(max(dot(reflect(-SUN, n), normalize(cameraPosition - vW)), 0.), 26.) * .55;
+  vec3 viewDir = normalize(cameraPosition - vW);
+  vec3 col = vec3(.115, .082, .042) + vec3(.62, .40, .17) * (dif * .85 + pow(dif, 3.) * .6);
+  col += vec3(1.05, .68, .30) * pow(max(dot(reflect(-SUN, n), viewDir), 0.), 22.) * .9;
+  col += vec3(.90, .58, .26) * pow(1. - max(dot(n, viewDir), 0.), 2.5) * .5;
   col = applyHaze(col, vW);
   gl_FragColor = vec4(col, 1.);
 }`
@@ -211,8 +226,8 @@ void main(){
   float edge = smoothstep(0., .20, vUv.x) * (1. - smoothstep(.80, 1., vUv.x));
   float head = 1. - smoothstep(.93, 1., vUv.y);
   float tail = smoothstep(0., .30, vUv.y);
-  vec3 col = mix(vec3(.340, .420, .470), vec3(.860, .830, .760), streak * .55 + streak2 * .45);
-  col += vec3(.85, .48, .20) * pow(streak2, 5.) * .75;
+  vec3 col = mix(vec3(.520, .380, .240), vec3(1.05, .820, .500), streak * .55 + streak2 * .45);
+  col += vec3(1.25, .72, .28) * pow(streak2, 5.) * 1.1;
   float a = edge * head * (.18 + .82 * tail) * (.42 + .58 * streak) * .92;
   if (a < .012) discard;
   gl_FragColor = vec4(applyHaze(col, vW), a);
@@ -232,14 +247,27 @@ void main(){
     p.x += cyc * cyc * 9. + sin(uT * .5 + aOff * 40.) * 1.2;
     p.z += cos(uT * .4 + aOff * 31.) * 1.4;
     vA = sin(cyc * 3.14159) * uAmt;
-  } else {                     // gold drops: fall and stretch away below the pool
+  } else if (uKindP < 1.5) {   // gold drops: fall and stretch away below the pool
     float cyc = fract(aOff * 7.31 + uT * .16 * (.7 + aOff));
     p.y -= cyc * cyc * 46.;
     p.x += sin(aOff * 90.) * cyc * 2.2;
     vA = (1. - cyc) * uAmt * step(aOff, uAmt + .001);
+  } else if (uKindP < 2.5) {   // the fall flying sideways as a gold curtain
+    float cyc = fract(aOff * 5.73 + uT * .20 * (.65 + aOff));
+    p.x += cyc * 36. * (.55 + aOff);
+    p.y -= cyc * cyc * 21. - sin(cyc * 3.14159) * 2.5;
+    p.z += sin(aOff * 70. + uT * 2.) * cyc * 2.4;
+    vA = (1. - cyc) * uAmt * step(aOff, uAmt + .001);
+  } else {                     // leaves shaken from the tree, drifting down
+    float cyc = fract(aOff * 3.17 + uT * .055 * (.6 + aOff));
+    float ang = aOff * 39.7;
+    p.x += cos(ang) * cyc * 24. + sin(uT * 1.6 + aOff * 50.) * 1.6;
+    p.z += sin(ang) * cyc * 18.;
+    p.y += sin(cyc * 3.14159) * 7. - cyc * cyc * 26.;
+    vA = sin(cyc * 3.14159) * uAmt;
   }
   vec4 mv = modelViewMatrix * vec4(p, 1.);
-  gl_PointSize = clamp(uSize / max(1., -mv.z), 1., uKindP < .5 ? 26. : 7.);
+  gl_PointSize = clamp(uSize / max(1., -mv.z), 1., uKindP < .5 ? 26. : (uKindP < 2.5 ? 9. : 7.));
   gl_Position = projectionMatrix * mv;
 }`
 export const POINT_FRAG = `
@@ -252,8 +280,11 @@ void main(){
   float soft = 1. - d2 * 4.;
   if (uKindP < .5) {
     gl_FragColor = vec4(vec3(.520, .480, .500), vA * soft * .20);
-  } else {
+  } else if (uKindP < 2.5) {
     vec3 col = mix(vec3(1.15, .62, .20), vec3(1.9, 1.15, .42), vOff);
     gl_FragColor = vec4(col, vA * (.35 + .65 * soft));
+  } else {
+    vec3 col = mix(vec3(.30, .48, .16), vec3(.85, .58, .20), vOff);
+    gl_FragColor = vec4(col, vA * (.30 + .70 * soft));
   }
 }`

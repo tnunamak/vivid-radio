@@ -1,13 +1,17 @@
-// Umbrellas: a wet dark square seen from a tower, hundreds of dark umbrellas
-// moving in slow streams under falling rain, one red and still. On the
-// release the rain falls upward and the umbrellas lift, turn, and rise past
-// us full of colour, somebody hanging calm under each.
-import {COMMON, CANOPY_VERT_TOP, CANOPY_FRAG, PERSON_VERT, PERSON_FRAG} from "./night-umbrellas-shaders.js"
+// Umbrellas: a lit wet street seen from above, thirty dark umbrellas walking
+// in slow rows and one red one standing still. On the release the red one
+// opens wide and lifts, a wave turns every umbrella inside out into colour,
+// and they all rise toward and past us while the city sinks away below and
+// its streets are seen to form a great shining flower. The rain stands
+// still as silver threads, then falls upward with us.
+import {COMMON, CANOPY_VERT_TOP, CANOPY_FRAG, PERSON_VERT, PERSON_FRAG, DOG_VERT}
+  from "./night-umbrellas-shaders.js"
 import {GROUND_VERT, GROUND_FRAG, SHADOW_VERT, SHADOW_FRAG, DROP_VERT, DROP_FRAG,
   RAIN_VERT, RAIN_FRAG, LAMP_VERT, LAMP_FRAG} from "./night-umbrellas-place.js"
-import {canopyGeometry, personGeometry, discGeometry} from "./night-umbrellas-geo.js"
+import {canopyGeometry, personGeometry, dogGeometry, discGeometry}
+  from "./night-umbrellas-geo.js"
 
-export const about = {name: "umbrellas", says: "hundreds of dark umbrellas on a wet square lift into the upward rain and turn their coloured linings to us"}
+export const about = {name: "umbrellas", says: "dark umbrellas on a lit wet street turn inside out into colour and rise past us as the city sinks into a shining flower"}
 const sat = x => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0))
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x))
 const lerp = (a, b, k) => a + (b - a) * k
@@ -15,21 +19,21 @@ const smooth = (a, b, x) => { const k = clamp((x - a) / (b - a), 0, 1); return k
 
 export function create({THREE, renderer, quality, random, seed, width, height}) {
   const scene = new THREE.Scene()
-  scene.background = new THREE.Color(.006, .010, .022)
-  const eye = new THREE.PerspectiveCamera(50, width / Math.max(1, height), .1, 900)
+  scene.background = new THREE.Color(.008, .013, .028)
+  const eye = new THREE.PerspectiveCamera(52, width / Math.max(1, height), .1, 1000)
   const detail = clamp((quality && quality.detail) || .7, .3, 1.2)
   const countScale = clamp(detail / .7, .55, 1.05)
-  const nearCount = Math.round(120 * countScale), farCount = Math.round(260 * countScale)
-  const lamps = [[-26, -38], [24, -34], [-14, -12], [16, -8], [-30, 8], [28, 14], [-10, 30], [18, 34]]
+  const midCount = Math.round(96 * countScale), farCount = Math.round(270 * countScale)
+  const lamps = [[-13, -26], [12, -22], [-7, -8], [8, -4], [-15, 4], [14, 8], [-6, 14], [9, 16]]
   const u = {
     uTime: {value: 0}, uFlow: {value: 0}, uPulse: {value: 0}, uLow: {value: 0},
     uKick: {value: 0}, uGather: {value: 0}, uClock: {value: 0}, uAfter: {value: 0},
-    uWarm: {value: .55}, uFogDen: {value: .0038},
-    uCamPos: {value: new THREE.Vector3(0, 92, 14)},
-    uFogCol: {value: new THREE.Vector3(.010, .019, .036)},
-    uLamps: {value: lamps.map(([x, z]) => new THREE.Vector3(x, 3.2, z))},
-    uTravel: {value: 0}, uLen: {value: 1.6}, uAlpha: {value: .4},
-    uDir: {value: new THREE.Vector3(.16, -1, .05).normalize()},
+    uWarm: {value: .8}, uFogDen: {value: .0032}, uReveal: {value: 0},
+    uCamPos: {value: new THREE.Vector3(0, 30, 24)},
+    uFogCol: {value: new THREE.Vector3(.014, .024, .044)},
+    uLamps: {value: lamps.map(([x, z]) => new THREE.Vector3(x, 3.4, z))},
+    uTravel: {value: 0}, uLen: {value: 1.4}, uAlpha: {value: .2},
+    uDir: {value: new THREE.Vector3(.14, -1, .04).normalize()},
     uRainFall: {value: 1}, uPx: {value: 900},
   }
   const resources = []
@@ -44,59 +48,71 @@ export function create({THREE, renderer, quality, random, seed, width, height}) 
   }
 
   // ---- the crowd -----------------------------------------------------------
-  const topCols = [[.035, .050, .075], [.050, .060, .070], [.035, .060, .040],
-                   [.045, .040, .060], [.060, .055, .050]]
+  const topCols = [[.055, .075, .105], [.075, .085, .095], [.05, .085, .055],
+                   [.07, .055, .09], [.09, .075, .065]]
   const crowd = []
-  const push = (x, z, o = {}) => {
+  const push = (list, x, z, o = {}) => {
     const top = o.top || topCols[Math.floor(random() * topCols.length)]
-    const tone = .8 + random() * .45
-    crowd.push({
-      x, z, scale: o.scale || .95 + random() * .3, phase: random(),
-      palette: o.palette !== undefined ? o.palette : Math.floor(random() * 4),
+    const tone = .85 + random() * .5
+    const c = {
+      x, z, scale: o.scale || 1.02 + random() * .28, phase: random(),
+      palette: o.palette !== undefined ? o.palette : Math.floor(random() * 5),
       pattern: o.pattern !== undefined ? o.pattern : Math.floor(random() * 5),
-      delay: o.delay !== undefined ? o.delay : random() * 4.2,
-      heightF: o.heightF !== undefined ? o.heightF : .2 + random() * .6,
-      dirx: o.dirx || 0, dirz: o.dirz !== undefined ? o.dirz : (random() < .72 ? 1 : -1),
-      speed: o.speed !== undefined ? o.speed : .35 + random() * .45,
-      tiltAz: o.tiltAz !== undefined ? o.tiltAz : Math.PI + (random() - .5) * 2.2,
-      tilt: o.tilt !== undefined ? o.tilt : .45 + random() * .6,
+      delay: o.delay !== undefined ? o.delay : .5 + random() * 1.2,
+      heightF: o.heightF !== undefined ? o.heightF : .25 + random() * .55,
+      dirx: o.dirx || 0, dirz: o.dirz || 0,
+      speed: o.speed !== undefined ? o.speed : 0,
+      tiltAz: o.tiltAz !== undefined ? o.tiltAz : Math.PI + (random() - .5) * 2.4,
+      tilt: o.tilt !== undefined ? o.tilt : .10 + random() * .18,
       tx: o.tx !== undefined ? o.tx : x, tz: o.tz !== undefined ? o.tz : z,
-      converge: o.converge || 0,
+      converge: o.converge || 0, dog: !!o.dog,
       top: [top[0] * tone, top[1] * tone, top[2] * tone],
+    }
+    list.push(c); return c
+  }
+  const near = [], mid = [], far = []
+  // the red one, still in the upper half; it opens first and comes up close
+  push(near, 2.2, -15, {palette: 9, pattern: 1, delay: 0, heightF: 1, scale: 1.28,
+    tiltAz: Math.PI, tilt: .16, tx: -6.5, tz: 29, converge: 1, top: [.42, .035, .03]})
+  // some thirty dark umbrellas walking in slow rows on the lit street;
+  // ten of them have a dog on a lead. They rise past the eye on both sides.
+  const columns = [-12.5, -6.5, 0, 6.5, 12.5]
+  let walker = 0
+  for (let ci = 0; ci < columns.length; ci++) {
+    for (let ri = 0; ri < 6; ri++) {
+      const x = columns[ci] + (random() - .5) * 1.6
+      let z = -31 + ri * 7.4 + (ci % 2) * 3.4 + (random() - .5) * 2
+      if (Math.abs(x) < 3 && z > 2) z -= 9            // keep the lower middle calm
+      const side = x < 0 ? -1 : 1
+      push(near, x, z, {
+        dirz: ci % 2 ? -1 : 1, speed: .5 + random() * .22,
+        delay: .35 + Math.hypot(x - 2.2, z + 15) / 46 + random() * .25,
+        heightF: .82 + random() * .18, dog: walker % 3 === 0,
+        tx: side * (6 + random() * 9), tz: 24 + random() * 14, converge: .95,
+      })
+      walker++
+    }
+  }
+  // the middle crowd, on the avenues and rings around the flower's heart
+  while (mid.length < midCount) {
+    const a = random() * Math.PI * 2, r = 20 + Math.pow(random(), .7) * 46
+    const x = Math.cos(a) * r, z = -34 + Math.sin(a) * r
+    if (Math.abs(x) < 17 && z > -38 && z < 14) continue
+    const side = x < 0 ? -1 : 1
+    push(mid, x, z, {
+      delay: .55 + random() * 1.15, heightF: .45 + random() * .5,
+      tx: side * (10 + random() * 22), tz: -6 + random() * 26, converge: .55,
     })
   }
-  // the red one, still in the upper half; it comes up last and close
-  push(2.5, -17, {palette: 9, pattern: 1, delay: 5.6, heightF: .62, scale: 1.18,
-    speed: 0, dirz: 0, tiltAz: Math.PI, tilt: 1.05, tx: 2.8, tz: 6.5, converge: 1,
-    top: [.34, .030, .025]})
-  // hero risers: first seen small in the crowd, then they pass close by us
-  for (let i = 0; i < 16; i++) {
-    const a = -1.25 + i / 15 * 2.5 + (random() - .5) * .15
-    const r0 = 20 + random() * 26, r1 = 6 + random() * 9
-    push(Math.sin(a) * r0, 8 - Math.cos(a) * r0, {
-      delay: .3 + random() * 2.9, heightF: .58 + random() * .42,
-      tilt: .80 + random() * .3, tiltAz: Math.PI + (random() - .5) * 1.1,
-      tx: Math.sin(a) * r1, tz: 17 - Math.cos(a) * r1, converge: .92, speed: .18})
-  }
-  // near streams, stepping aside from the calm dark behind the companion
-  while (crowd.length < nearCount) {
-    let x, z, o = {}
-    if (random() < .78) { x = -40 + random() * 80; z = -72 + random() * 112 }
-    else { x = -55 + random() * 110; z = -52 + random() * 74; o = {dirx: random() < .5 ? 1 : -1, dirz: 0} }
-    const calm = Math.hypot(x / 16, (z - 26) / 19)
-    if (calm < 1) { x += x < 0 ? -14 : 14; z -= 10 }
-    push(x, z, o)
-  }
-  const near = crowd.slice()
-  // far carpet, smaller in the haze, out to the edge of the square
-  const far = []
+  // the far crowd, small in the haze out to the petal ring; hundreds rise
   while (far.length < farCount) {
-    const x = -98 + random() * 196, z = -112 + random() * 168
-    if (Math.abs(x) < 42 && z > -74 && z < 42 && random() < .75) continue
-    const before = crowd.length
-    push(x, z, {scale: 1 + random() * .35, heightF: .08 + random() * .5,
-      delay: random() * 5, tilt: .3 + random() * .55})
-    far.push(crowd[before]); crowd.length = before
+    const a = random() * Math.PI * 2, r = 34 + Math.pow(random(), .8) * 76
+    const x = Math.cos(a) * r, z = -34 + Math.sin(a) * r
+    push(far, x, z, {
+      scale: 1 + random() * .35, delay: .7 + random() * 1.05,
+      heightF: .18 + random() * .55, tilt: .08 + random() * .16,
+      tx: x * .82, tz: -34 + (z + 34) * .82, converge: .5,
+    })
   }
 
   function instanced(base, list) {
@@ -125,49 +141,57 @@ export function create({THREE, renderer, quality, random, seed, width, height}) 
   }
   const canopyMat = material(COMMON + CANOPY_VERT_TOP, CANOPY_FRAG, {side: THREE.DoubleSide})
   const personMat = material(COMMON + PERSON_VERT, PERSON_FRAG)
+  const dogMat = material(COMMON + DOG_VERT, PERSON_FRAG)
   const shadowMat = material(COMMON + SHADOW_VERT, SHADOW_FRAG,
     {transparent: true, depthWrite: false})
-  for (const [list, around, rings, fine] of [[near, 40, 7, true], [far, 24, 4, false]]) {
+  for (const [list, around, rings, fine] of [[near, 40, 7, true], [mid, 28, 5, false], [far, 16, 4, false]]) {
     addMesh(instanced(canopyGeometry(THREE, around, rings), list), canopyMat, 2)
     addMesh(instanced(personGeometry(THREE, fine), list), personMat, 2)
-    addMesh(instanced(discGeometry(THREE), list), shadowMat, 1)
   }
+  addMesh(instanced(dogGeometry(THREE), near.filter(c => c.dog)), dogMat, 2)
+  addMesh(instanced(discGeometry(THREE), near.concat(mid)), shadowMat, 1)
 
-  // ---- square, sky, lamps, rain, rim drops ---------------------------------
-  const ground = addMesh(new THREE.PlaneGeometry(380, 380),
+  // ---- city, sky, lamps, rain, rim drops -----------------------------------
+  const ground = addMesh(new THREE.PlaneGeometry(460, 460),
     material(GROUND_VERT, GROUND_FRAG), 0)
   ground.rotation.x = -Math.PI / 2
-  const sky = addMesh(new THREE.SphereGeometry(420, 24, 16), material(
+  ground.position.z = -30
+  const sky = addMesh(new THREE.SphereGeometry(640, 24, 16), material(
     `varying vec3 vDir; void main(){ vDir=position;
        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
     `varying vec3 vDir; uniform float uWarm;
      void main(){
        vec3 d=normalize(vDir);
-       vec3 col=mix(vec3(.004,.007,.016),vec3(.016,.030,.058),smoothstep(-.25,.65,d.y));
+       vec3 col=mix(vec3(.006,.010,.022),vec3(.020,.036,.068),smoothstep(-.25,.65,d.y));
        float north=exp(-pow(abs(d.z+.85)*2.4,2.))*exp(-abs(d.y-.02)*7.);
-       col+=vec3(.20,.10,.035)*north*uWarm;              // lamp glow over the square
-       col+=vec3(.05,.07,.10)*exp(-abs(d.y-.35)*4.)*.5;  // a band of lit rain cloud
+       col+=vec3(.22,.11,.04)*north*uWarm;
+       col+=vec3(.05,.07,.10)*exp(-abs(d.y-.35)*4.)*.5;
        gl_FragColor=vec4(col,1.);
      }`, {side: THREE.BackSide, depthWrite: false}), -1)
 
-  const lampPts = lamps.concat([[-48, -62], [44, -58], [-52, -6], [50, 2]])
+  // lamps: the near street's eight, then lamps along the avenues and rings
+  const lampPts = lamps.slice()
+  for (let k = 0; k < 12; k++) for (const r of [24, 42, 62]) {
+    const a = k / 12 * Math.PI * 2 + .13
+    lampPts.push([Math.cos(a) * r, -34 + Math.sin(a) * r])
+  }
   const lampGeo = new THREE.BufferGeometry()
   lampGeo.setAttribute("position", new THREE.Float32BufferAttribute(lampPts.flatMap(() => [0, 0, 0]), 3))
   lampGeo.setAttribute("aLamp", new THREE.Float32BufferAttribute(
-    lampPts.flatMap(([x, z]) => [x, 3.2, z]), 3))
+    lampPts.flatMap(([x, z]) => [x, 3.4, z]), 3))
   lampGeo.setAttribute("aHash", new THREE.Float32BufferAttribute(lampPts.map(() => random()), 1))
   const lampMesh = new THREE.Points(lampGeo, material(LAMP_VERT, LAMP_FRAG,
     {transparent: true, depthWrite: false, blending: THREE.AdditiveBlending}))
   lampMesh.frustumCulled = false; lampMesh.renderOrder = 5
   scene.add(lampMesh); resources.push(lampGeo)
 
-  const rainCount = Math.round(2400 * countScale)
+  const rainCount = Math.round(1900 * countScale)
   const rainGeo = new THREE.BufferGeometry()
   {
     const aRain = new Float32Array(rainCount * 2 * 4), aEnd = new Float32Array(rainCount * 2)
     const pos = new Float32Array(rainCount * 2 * 3)
     for (let i = 0; i < rainCount; i++) {
-      const x = -62 + random() * 124, y = random() * 84, z = -78 + random() * 128, h = random()
+      const x = -58 + random() * 116, y = random() * 126, z = -82 + random() * 122, h = random()
       aRain.set([x, y, z, h], i * 8); aRain.set([x, y, z, h], i * 8 + 4)
       aEnd[i * 2] = -1; aEnd[i * 2 + 1] = 1
     }
@@ -180,17 +204,18 @@ export function create({THREE, renderer, quality, random, seed, width, height}) 
   rain.frustumCulled = false; rain.renderOrder = 3
   scene.add(rain); resources.push(rainGeo)
 
-  // drops at the rim of the near umbrellas, eight to a canopy
+  // drops at the rim of the near and middle umbrellas, eight to a canopy
   {
     const base = new THREE.BufferGeometry()
-    const n = near.length * 8
+    const list = near.concat(mid)
+    const n = list.length * 8
     base.setAttribute("position", new THREE.Float32BufferAttribute(new Float32Array(3), 3))
     const g = new THREE.InstancedBufferGeometry()
     g.setAttribute("position", base.attributes.position)
     const aPos = new Float32Array(n * 4), aMisc = new Float32Array(n * 4)
     const aDir = new Float32Array(n * 4), aRise = new Float32Array(n * 4)
     const aTop = new Float32Array(n * 3), aRib = new Float32Array(n)
-    near.forEach((c, i) => {
+    list.forEach((c, i) => {
       for (let k = 0; k < 8; k++) {
         const j = i * 8 + k
         aPos.set([c.x, c.z, c.scale, c.phase], j * 4)
@@ -213,12 +238,14 @@ export function create({THREE, renderer, quality, random, seed, width, height}) 
 
   // ---- the song drives it ----------------------------------------------------
   let elapsed = 0, flow = 0, pulse = 0, lowSm = 0, gatherSm = 0, afterSm = 0
-  let kickEnv = 0, approach = 0, clock = 0, rainTravel = 0, rainSpeed = 2.2
+  let kickEnv = 0, approach = 0, clock = 0, rainTravel = 0, rainSpeed = 2.4
   let aspect = width / Math.max(1, height)
   const camPos = new THREE.Vector3(), camLook = new THREE.Vector3(), camUp = new THREE.Vector3()
-  const P0 = new THREE.Vector3(0, 92, 14), L0 = new THREE.Vector3(0, 0, -4)
-  const P1 = new THREE.Vector3(-2, 57, 15), L1 = new THREE.Vector3(0, 0, -3)
-  const P2 = new THREE.Vector3(0, 27, 17), L2 = new THREE.Vector3(1, 48, -32)
+  // always looking down: near the street in the quiet, then rising with the
+  // umbrellas until the whole flower of streets lies small below
+  const P0 = new THREE.Vector3(0, 31, 25), L0 = new THREE.Vector3(0, 0, -11)
+  const P1 = new THREE.Vector3(-1.5, 27, 22), L1 = new THREE.Vector3(0, 1, -13)
+  const P2 = new THREE.Vector3(7, 104, 44), L2 = new THREE.Vector3(0, 0, -36)
   const setPx = h => {
     const pr = renderer && renderer.getPixelRatio ? renderer.getPixelRatio() : 1
     u.uPx.value = h * pr / (2 * Math.tan(eye.fov * Math.PI / 360))
@@ -232,42 +259,40 @@ export function create({THREE, renderer, quality, random, seed, width, height}) 
       elapsed += dt
       lowSm += (sat(m.low) - lowSm) * (1 - Math.exp(-dt * 1.6))
       gatherSm += (sat(m.gather) - gatherSm) * (1 - Math.exp(-dt * 2.2))
-      afterSm += (sat(m.after) - afterSm) * (1 - Math.exp(-dt * 1.4))
+      afterSm += (sat(m.after) - afterSm) * (1 - Math.exp(-dt * 1.1))
       kickEnv = Math.max(kickEnv * Math.exp(-dt * 5), sat(m.hitKick))
-      flow += dt * (1 - gatherSm) * (1 - .75 * afterSm) * .9
+      flow += dt * (1 - gatherSm) * (1 - .8 * afterSm) * 1.35
       pulse += dt * (.32 + .55 * lowSm + .25 * sat(m.build))
       const approachGoal = clamp(sat(m.build) * 1.2 + gatherSm * .35 + afterSm, 0, 1)
       approach += (approachGoal - approach) * (1 - Math.exp(-dt * .30))
-      if (afterSm > .5) clock = Math.min(11, clock + dt * 1.7 * afterSm)
-      else if (afterSm < .5) clock = Math.max(0, clock - dt * (.5 + 2.8 * (.5 - afterSm)))
-      // rain: falls in the verse, stops in the breath, falls upward on the
-      // release, and falls again at rest. Travel is integrated, so the
-      // reversal is one continuous motion with weight.
-      const rainGoal = gatherSm > .5 ? 0 : afterSm > .35 ? -2.6 : 2.2
-      rainSpeed += (rainGoal - rainSpeed) * (1 - Math.exp(-dt * 1.15))
-      rainTravel += rainSpeed * dt * 7
-      const riseCam = smooth(0, 7, clock)
+      if (afterSm > .45) clock = Math.min(13, clock + dt * 1.55 * afterSm)
+      else clock = Math.max(0, clock - dt * .5)
+      // rain: falls in the verse, stands as silver threads in the breath,
+      // falls upward on the release, and falls again at rest. Travel is
+      // integrated, so every reversal is one continuous motion with weight.
+      const rainGoal = gatherSm > .45 ? 0 : afterSm > .35 ? -3.1 : 2.4
+      rainSpeed += (rainGoal - rainSpeed) * (1 - Math.exp(-dt * 1.05))
+      rainTravel += rainSpeed * dt * 7.5
+      const riseCam = smooth(.4, 7.5, clock)
       u.uTime.value = elapsed; u.uFlow.value = flow; u.uPulse.value = pulse
       u.uLow.value = lowSm; u.uKick.value = kickEnv; u.uGather.value = gatherSm
       u.uClock.value = clock; u.uAfter.value = afterSm
-      u.uWarm.value = .55 + .65 * riseCam
-      u.uFogDen.value = lerp(.0038, .0028, riseCam)
+      u.uWarm.value = .8 + .35 * riseCam
+      u.uFogDen.value = lerp(.0032, .0021, riseCam)
+      u.uReveal.value = smooth(1.2, 7, clock)
       u.uTravel.value = rainTravel
-      u.uLen.value = clamp(Math.abs(rainSpeed) * .75, .10, 2.0)
-      u.uAlpha.value = .10 + .30 * Math.min(1, Math.abs(rainSpeed) / 2.2)
-      u.uDir.value.set(.16, clamp(-rainSpeed / 2.6, -1, 1), .05).normalize()
-      u.uRainFall.value = clamp(rainSpeed / 2.2, 0, 1) * (1 - gatherSm)
-      // camera: high over the square, travelling in through the verse, held
-      // in the breath; then it sinks as the crowd rises past it and tilts up
-      // to float among the linings, still drifting while full.
+      u.uLen.value = .85 + clamp(Math.abs(rainSpeed), 0, 3.1) * .55
+      u.uAlpha.value = .13 + .20 * gatherSm + .16 * clamp(Math.abs(rainSpeed) / 3.1, 0, 1)
+      u.uDir.value.set(.14, clamp(-rainSpeed / 3.1, -1, 1), .04).normalize()
+      u.uRainFall.value = clamp(rainSpeed / 2.4, 0, 1) * (1 - gatherSm)
       camPos.lerpVectors(P0, P1, approach)
       camLook.lerpVectors(L0, L1, approach)
       camPos.lerp(P2, riseCam); camLook.lerp(L2, riseCam)
-      camPos.x += Math.sin(elapsed * .07) * 2.5 * riseCam
-      camPos.y += riseCam * 4 * smooth(7, 13, clock)
-      camPos.y *= lerp(clamp(.95 / aspect, .72, 1.12), 1, riseCam)
-      camLook.x += Math.sin(elapsed * .05) * 3 * riseCam
-      camUp.set(0, riseCam, -(1 - riseCam) - .12 * riseCam).normalize()
+      camPos.x += Math.sin(elapsed * .06) * 3 * riseCam
+      camPos.y += riseCam * 6 * smooth(7, 13, clock)
+      camPos.y *= lerp(clamp(1.02 / aspect, .78, 1.14), clamp(1.15 / aspect, .82, 1.1), riseCam)
+      camLook.x += Math.sin(elapsed * .045) * 3 * riseCam
+      camUp.set(0, .38, -1).normalize()
       eye.position.copy(camPos); eye.up.copy(camUp); eye.lookAt(camLook)
       u.uCamPos.value.copy(camPos)
       sky.position.copy(camPos)
