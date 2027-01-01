@@ -188,7 +188,7 @@ test("only a real compiler error rules out the sea, and a lost picture cancels i
       getProgramInfoLog: () => fault === "shader" || fault.startsWith("joined") ? "Vertex shader is not compiled." : "",
     }
     const way = {on: true, kind: "", awake: true, wakes: async () => {}, give: noop, whole: async draw => draw(), refuse() { way.on = false; way.kind = "slow" }}
-    const element = () => Object.assign(new EventTarget(), old, {style: {}, setAttribute: noop, remove: noop, getContext: () => gl, closest: () => ({})})
+    const element = () => Object.assign(new EventTarget(), old, {style: {}, setAttribute: noop, append: noop, remove: noop, getContext: () => gl, closest: () => ({})})
     const openSea = async ({quality, width, height, canvas, idle: mayDrain}) => {
       idle = mayDrain
       const n = draws.length
