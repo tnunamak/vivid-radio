@@ -10,12 +10,12 @@ const curve = (p, t) => { // a smooth line through rows of numbers
   return b.map((_, k) => .5 * (2 * b[k] + (c[k] - a[k]) * f + (2 * a[k] - 5 * b[k] + 4 * c[k] - d[k]) * f * f + (3 * b[k] - a[k] - 3 * c[k] + d[k]) * f * f * f))
 }
 
-function pen() {
+function pen(fine = 1) {
   const body = {pos: [], nor: [], move: [], idx: []}, flat = {pos: [], nor: [], move: [], idx: []}
   const put = (to, p, n, m) => { to.pos.push(...p); to.nor.push(...n); to.move.push(...m); return to.pos.length / 3 - 1 }
   // rows: [x, y, half width]; z: the middle's place off the wall; deep: how round it is; move: [reach, phase, kind]
   const sweep = (rows, {z = 0, deep = .8, move = [0, 0, 0], n = 0, sides = 7} = {}) => {
-    const N = n || (rows.length > 2 ? Math.min(12, rows.length * 2 - 1) : 2), rings = [], ribbon = []
+    sides = Math.round(sides * fine); const N = (fine > 1 && n > 2 ? Math.round(n * 1.4) : n) || (rows.length > 2 ? Math.min(12, rows.length * 2 - 1) : 2), rings = [], ribbon = []
     for (let i = 0; i < N; i++) {
       const t = i / (N - 1), at = curve(rows, t * (rows.length - 1)), on = curve(rows, Math.min(1, t + .01) * (rows.length - 1)), off = curve(rows, Math.max(0, t - .01) * (rows.length - 1))
       let dx = on[0] - off[0], dy = on[1] - off[1]; const l = Math.hypot(dx, dy) || 1; dx /= l; dy /= l
@@ -88,7 +88,7 @@ export const KINDS = {
     for (let i = 0; i < 12; i++) { const a = i / 12 * TAU, e = i % 2 ? .29 : .36; p.sweep([[c[0] + Math.cos(a) * .2, c[1] + Math.sin(a) * .2, .032], [c[0] + Math.cos(a) * e, c[1] + Math.sin(a) * e, .006]], {z: .1, sides: 4, move: m}) } },
   drum(p) { person(p, {hood: false, arm: [.2, .74, 1], cape: false, wide: 1.1}); p.sweep([[.10, .55, .17], [.17, .55, .20], [.30, .55, .20], [.37, .55, .17]], {z: .12, n: 6, sides: 9}); p.sweep([[.19, .74, .012], [.34, .84, .012], [.37, .85, .026]], {z: .15, n: 4, sides: 4, move: [.1, 0, BEAT]}) },
   banner(p) { person(p, {arm: [.21, .68], lean: .05}); staff(p, .23, 1.72, .3)
-    p.sweep([[.21, 1.53, .15], [0, 1.51, .15], [-.25, 1.49, .135], [-.52, 1.46, .10], [-.80, 1.43, .055], [-1.0, 1.41, .01]], {z: .1, deep: .15, n: 11, sides: 5, move: [.13, 0, STREAM]}) },
+    p.sweep([[.21, 1.55, .12], [0, 1.53, .125], [-.25, 1.51, .11], [-.52, 1.48, .085], [-.80, 1.45, .045], [-1.0, 1.43, .01]], {z: .1, deep: .15, n: 11, sides: 5, move: [.13, 0, STREAM]}) },
   giraffe(p) {
     p.sweep([[-.42, 1.02, .05], [-.36, 1.04, .14], [-.14, 1.10, .165], [.1, 1.15, .17], [.24, 1.28, .135], [.34, 1.55, .075], [.44, 1.90, .055], [.53, 2.16, .052], [.62, 2.18, .05], [.76, 2.09, .03]], {deep: .7, n: 15}); legs(p, {front: .2, back: -.30, top: 1.05, r: .06, reach: .24, z: .08})
     for (const x of [.50, .55]) p.sweep([[x, 2.2, .012], [x - .02, 2.32, .018]], {sides: 4}); p.sweep([[-.44, 1.06, .02], [-.52, .8, .014], [-.52, .62, .03]], {n: 5, sides: 4, move: [.1, 0, CLOTH]}) },
@@ -99,8 +99,8 @@ export const ROOM = {staff: .85, child: 1.05, rider: 1.75, deer: 1.45, elephant:
 export const FIT = {elephant: .86, rider: .88, deer: .95, moon: .92, giraffe: .73}
 export const REACH = {staff: .17, child: .17, rider: .2, deer: .2, elephant: .16, dog: .14, horn: .17, moon: .16, tree: .17, sun: .17, drum: .17, banner: .17, giraffe: .24, lamp: .17}
 
-export function figure(THREE, name) {
-  const p = pen(); KINDS[name](p)
+export function figure(THREE, name, fine = 1) {
+  const p = pen(fine); KINDS[name](p)
   const make = from => { const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(from.pos), 3)); g.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(from.nor), 3)); g.setAttribute("aMove", new THREE.BufferAttribute(new Float32Array(from.move), 4)); g.setIndex(from.idx); return g }
   return {body: make(p.body), flat: make(p.flat)}
 }
