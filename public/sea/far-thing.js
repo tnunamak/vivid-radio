@@ -39,7 +39,9 @@ export function create(ctx) {
   const soon = () => water.night?.at != null && water.night.at > t && water.night.at - t < 80
   const alone = () => { if (water.stage && water.stage.wonder !== water.stage.id) water.stage.wonder = -1 } // from when it wishes to come until it goes nobody else is asked in
   const portal = P => water.portal?.state === "open" && Math.hypot(water.portal.x - P.x, water.portal.y - P.y, water.portal.z - P.z) < 75
-  const geometryOf = kind => made[kind] ??= (() => { const a = farForm(kind, seed % 997 + 3), g = new THREE.BufferGeometry(); for (const [name, n] of [["position", 3], ["normal", 3], ["go", 3], ["bone", 3], ["tag", 4]]) g.setAttribute(name, new THREE.BufferAttribute(a[name], n)); g.setIndex(new THREE.BufferAttribute(a.index, 1)); g.userData = {light: a.light, rises: a.rises, size: a.size, slim: a.slim ?? 1 /* how much of that one really sees: a hand is no wider than that */, eye: !!a.eye, sway: a.sway, turns: a.turns}; return g })()
+  const number = seed % 997 + 3, geometryOf = (kind, got = null) => made[kind] ??= (() => { const a = got ?? farForm(kind, number), g = new THREE.BufferGeometry(); for (const [name, n] of [["position", 3], ["normal", 3], ["go", 3], ["bone", 3], ["tag", 4]]) g.setAttribute(name, new THREE.BufferAttribute(a[name], n)); g.setIndex(new THREE.BufferAttribute(a.index, 1)); g.userData = {light: a.light, rises: a.rises, size: a.size, slim: a.slim ?? 1 /* how much of that one really sees: a hand is no wider than that */, eye: !!a.eye, sway: a.sway, turns: a.turns}; return g })()
+  // The next one is made while nobody waits for it, a millisecond in each step
+  let growing = null; const grow = kind => { if (made[kind]) return; if (growing?.kind !== kind) growing = {kind, it: farForm.slowly(kind, number)}; for (const t0 = performance.now(); performance.now() - t0 < 1;) { const r = growing.it.next(); if (r.done) { geometryOf(kind, r.value); growing = null; return } } }
 
   // Where it stands: ahead, beside the lead, a little above the middle, on the line with the freest sight. One place is weighed in a step.
   const seek = frame => { const i = tries.length, P = frame.lead.position, C = camera.position, tan = Math.tan(camera.fov * Math.PI / 360), n = count * 50 + i; camera.getWorldDirection(to); right.setFromMatrixColumn(camera.matrixWorld, 0); up.setFromMatrixColumn(camera.matrixWorld, 1)
@@ -100,7 +102,7 @@ export function create(ctx) {
     step(frame) {
       const {dt, music, lead} = frame; t = frame.t; if (!mine) offer(); if (!it?.still) borrow(dt, lead.position); { const id = water.stage?.id ?? -1; free = typeof id === "string" ? id === "song" ? free + dt : 0 : id >= 2e11 ? 0 : free + dt } // since when nobody visits a wonder: the director takes a rest of 12 s between two
       calm += ((water.heart?.pulse ?? music.hitKick ?? 0) - calm) * Math.min(1, dt * 3)
-      if (!it) { const asked = TEST.at !== null, no = asked ? t > TEST.at && !count ? "" : "test" : rested < (count ? ALONE : FIRST) ? "rest" : soon() ? "night soon" : fits(water.cues, water.ends, t, water.dive?.next) ? "" : "time"; rested += dt; far.holds = !no; if (far.holds) alone()
+      if (!it) { const asked = TEST.at !== null, no = asked ? t > TEST.at && !count ? "" : "test" : rested < (count ? ALONE : FIRST) ? "rest" : soon() ? "night soon" : fits(water.cues, water.ends, t, water.dive?.next) ? "" : "time"; rested += dt; if (rested > 3) grow(TEST.kind ?? round.next()); far.holds = !no; if (far.holds) alone()
         far.why = no || taken() || (free < 9 ? "wonder" : water.kit?.guests?.some(g => g.met === null) ? "guest" /* let it be seen first */ : portal(lead.position) ? "portal" : ready && ready() === false ? "making" : "seek")
         if (far.why !== "seek") { tries = []; return } if (tries.length < 60) seek(frame); else stand(frame); return }
       if (it.still) { set(frame); return }
@@ -109,7 +111,8 @@ export function create(ctx) {
       const inLens = lens.intersectsSphere(ball); ball.center.set(own.uLamp.value.x, own.uLamp.value.y, own.uLamp.value.z); ball.radius = 3 * own.uWide.value; it.away = !lens.intersectsSphere(ball) /* its light reaches three times as far as it does (far-skin.js): taken away sooner, the sky would jump */; it.unseen = inLens ? 0 : it.unseen + dt; if (visited()) { it.met += dt; it.left = 0 } else if (it.met > 3) it.left += dt
       if (!it.shown) { if (!it.called) steer(dt, lead); far.metres = d; Object.assign(far, {x: at.x, y: at.y, z: at.z}); if (it.age > ASKED || it.left > 2 || taken() || !fits(water.cues, water.ends, t, water.dive?.next, 50)) { waited = 1; const again = ALONE - 14; gone(); rested = again; return }
         if (it.called ? (it.called += dt) < CALL : !(visited() && it.met > 1 && d > LEAST && Math.abs(far.side) < .7 && far.rise > -.1 && far.rise < .8 && open() && (it.called = dt))) { set(frame); return } it.shown = true; it.age = it.unseen = 0; round.saw(it.kind) }
-      if (!it.leaving && (it.left > 5 || taken() || it.unseen > 16 && !visited() || it.turned >= 1 && it.stood > 16)) it.leaving = true
+      if (!it.leaving && (it.left > 5 || taken() || it.unseen > 16 && !visited() || it.turned >= 1 && it.stood > (it.hidden > 1 ? 7 : 16))) it.leaving = true // it has been seen for a while and something slides before it: then it goes
+      if (it.stood > 4) it.hidden = clamp((it.hidden ?? 0) + (look() ? -dt : dt * 3), 0, 3)
       it.seen = clamp(it.seen + (it.leaving ? -dt / (it.kind === "peak" && it.turned > .8 ? 11 : 7) : dt / RISE)); if (it.leaving && (it.seen <= 0 || it.away)) return gone()
       // It changes when somebody is near, as slowly as something so large has to, and never back.
       if (it.turned > 0 || inLens && (visited() ? d < it.turns : d < it.turns * .8)) it.turned = clamp(it.turned + dt / (reduced ? 16 : 11)); if (it.turned >= 1) it.stood = (it.stood ?? 0) + dt

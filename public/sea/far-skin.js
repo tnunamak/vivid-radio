@@ -28,6 +28,9 @@ void main(){
     mediump vec3 glass=mix(mix(uWarm,uCool*1.5,smoothstep(.15,.85,w.x+.25*sin(w.y*6.))),uWarm*vec3(1.1,.45,.5),band); glass=mix(glass,uCool*.25,eye); glass+=uWarm*iris*1.2;
     c+=glass*through*(.10+.95*halo)*smoothstep(.05,1.,uTurned)*1.2; c+=uWarm*vein*.10*uBeat*uTurned;
     c+=mix(uCool,vec3(.9),.6)*(1.-smoothstep(0.,.5,uTurned))*step(own,.3)*smoothstep(.42,.24,w.x+.16*soft(w*vec2(4.,19.)))*(.35+.65*smoothstep(.7,.1,w.y))*.42; } // and as long as it is a mountain there is snow on it
+  else if(vT.x>.1&&vT.x<.3){ // bark that has become skin: its furrows stay, and the light behind it runs through its veins
+    mediump float bend=soft(vT.yz*vec2(.5,.16)+3.),bark=1.-abs(2.*soft(vec2(vT.y*2.9+2.*bend,vT.z*.36))-1.),a=abs(fract(vT.y*.62+.9*bend)-.5),b=abs(fract(vT.y*.41-1.3*bend+.3)-.5),thin=.35+.65*soft(vT.yz*vec2(.6,.22)+11.);
+    mediump float vein=smoothstep(.055*thin,0.,min(a,b*.8))*thin; c*=1.-.50*smoothstep(.62,.95,bark)*mix(1.,.62,uTurned); c+=uWarm*vein*(.04+.20*uTurned+.12*uBeat)*(.35+.65*halo); }
   else if(kind>.5) c*=.8+.25*sin(vT.z*1.3+.6*sin(vT.y*.7));                                            // folds of a lid, furrows of a hill
   mediump float jelly=dot(uHeroPos-vP,uHeroPos-vP); c+=uHeroGlow*max(dot(N,normalize(uHeroPos-vP))+.3,0.)*1.4/(1.+jelly*.03);
   c=mix(c,uNight*1.3+uCool*.05+uWarm*halo*.10,.45*smoothstep(30.,150.,L));                              // the air between

@@ -16,47 +16,74 @@ export const SHAPES = ["tree", "wood", "peak", "arch", "tower", "cypress", "brid
 export const SOLID = 0, SKIN = 1, WING = 2 // what it is made of: bark and bone | a soft lid | a wing that light comes through
 
 function sheet() {
-  const P = [], G = [], B = [], T = [], I = [], calm = []
+  const P = [], G = [], B = [], T = [], I = [], calm = [], own = [], work = []
+  // Pieces are only noted down, and made one by one when somebody asks for them (farForm.slowly): a whole shape in one step would stop a phone's picture
+  const later = f => { work.push(f) }
   /** A point: where it is, where it goes, its joints, and its tag: matter, two coordinates on it, and how much it melts into the dark: 0..1 always, 1..2 (that less one) only until it has changed. */
   const add = (p, g, b, t) => { P.push(...p); G.push(...g); B.push(...b); T.push(...t); return P.length / 3 - 1 }
+  /** The same with the way it looks in the end, n: for what is one skin over several limbs. */
+  const skin = (p, g, b, t, n) => { own.push([P.length, n]); return add(p, g, b, t) }
   const ground = ({a, b, to, toB = to, nu = 30, puff = 3, hi, lo}) => pane({a, b, toA: to, toB, nu, puff, toPuff: 0, melt: (u, v, p) => min(.995, max(ss(hi, lo, p[1]), ss(.55, 1, abs(u * 2 - 1))))})
   const quads = (from, nu, nv) => { for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) { const a = from + i * (nv + 1) + j, b = a + nv + 1; I.push(a, b, a + 1, a + 1, b, b + 1) } }
   // A limb along path(s), s 0..1 -> [x, y, z], as thick as r(s), and the same again for where it goes
-  const limb = ({path, r, to, rTo = r, flat = 1, n = 16, m = 9, bone = () => [0, 0, 0], tag = SOLID, melt = () => 0, root, along = 1, off = [0, 0, 0]}) => {
+  const limb = ({path, r, to, rTo = r, flat = 1, n = 16, m = 9, bone = () => [0, 0, 0], tag = SOLID, melt = () => 0, root, along = 1, off = [0, 0, 0]}) => later(() => {
     const at = (f, s) => { const [x, y, z = 0] = f(s); return [x, y, z] }, ring = (f, r, s, a) => { const p = at(f, s), q = at(f, min(1, s + .01)), o = at(f, max(0, s - .01)); let x = q[0] - o[0], y = q[1] - o[1], z = q[2] - o[2]; const l = hypot(x, y, z) || 1; x /= l; y /= l; z /= l; let ux = y, uy = -x; const k = hypot(ux, uy); if (k > 1e-4) { ux /= k; uy /= k } else { ux = 1; uy = 0 } // u lies in the picture, w looks out of it
       const wx = uy * z, wy = -ux * z, wz = ux * y - uy * x, c = cos(a) * r(s), d = sin(a) * r(s) * flat; return [p[0] + ux * c + wx * d, p[1] + uy * c + wy * d, p[2] + wz * d] }
     const from = P.length / 3; for (let i = 0; i <= n; i++) for (let j = 0; j <= m; j++) { const s = i / n, a = j / m * TAU, p = ring(path, r, s, a), q = to ? ring(to, rTo, s, a) : root ?? p; add([p[0] + off[0], p[1] + off[1], p[2] + off[2]], [q[0] - p[0] - off[0], q[1] - p[1] - off[1], q[2] - p[2] - off[2]], bone(s), [tag, j / m * 6, s * along, melt(s, p)]) }
-    quads(from, n, m) }
+    quads(from, n, m) })
   // A piece cut out between two lines a(u) and b(u), and between which two it lies afterwards. puff: how far its middle stands out. even: over so many steps along it the light is evened out, or a fine profile would draw folds right across
-  const pane = ({a, b, toA, toB, nu, nv = 5, puff = 0, toPuff = puff, z = 0, toZ = z, tag = SOLID + .5, melt = () => 0, bone = [0, 0, 0], along = 30, across = 6, even = 0}) => { const from = P.length / 3; if (even) calm.push([from, nu, nv, even])
+  const pane = ({a, b, toA, toB, nu, nv = 5, puff = 0, toPuff = puff, z = 0, toZ = z, tag = SOLID + .5, melt = () => 0, bone = [0, 0, 0], along = 30, across = 6, even = 0}) => later(() => { const from = P.length / 3; if (even) calm.push([from, nu, nv, even])
     for (let i = 0; i <= nu; i++) for (let j = 0; j <= nv; j++) { const u = i / nu, v = j / nv, e = sin(v * PI), A = a(u), B = b(u), C = toA(u), D = toB(u), q = [mix(A[0], B[0], v), mix(A[1], B[1], v), z + puff * e]; add(q, [mix(C[0], D[0], v) - q[0], mix(C[1], D[1], v) - q[1], toZ + toPuff * e - q[2]], bone, [tag, v * across, u * along, melt(u, v, q)]) }
-    quads(from, nu, nv) }
+    quads(from, nu, nv) })
   // Each point looks where its faces look: as it is, and, where `late` asks for it, rather as it will be. A face without width looks nowhere, and a point that looks nowhere would be a hole in the light: it looks at the one who comes.
-  const looks = k => { const n = P.length, N = new Float32Array(n), Q = k ? P.map((p, i) => p + k * G[i]) : P
-    for (let i = 0; i < I.length; i += 3) { const [a, b, c] = [I[i] * 3, I[i + 1] * 3, I[i + 2] * 3], ux = Q[b] - Q[a], uy = Q[b + 1] - Q[a + 1], uz = Q[b + 2] - Q[a + 2], vx = Q[c] - Q[a], vy = Q[c + 1] - Q[a + 1], vz = Q[c + 2] - Q[a + 2], x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx; for (const k of [a, b, c]) { N[k] += x; N[k + 1] += y; N[k + 2] += z } }
+  const looks = function* (k) { const n = P.length, N = new Float32Array(n), Q = k ? P.map((p, i) => p + k * G[i]) : P
+    for (let i = 0; i < I.length; i += 3) { if (i % 1800 === 0) yield; const a = I[i] * 3, b = I[i + 1] * 3, c = I[i + 2] * 3, ux = Q[b] - Q[a], uy = Q[b + 1] - Q[a + 1], uz = Q[b + 2] - Q[a + 2], vx = Q[c] - Q[a], vy = Q[c + 1] - Q[a + 1], vz = Q[c + 2] - Q[a + 2], x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx; N[a] += x; N[a + 1] += y; N[a + 2] += z; N[b] += x; N[b + 1] += y; N[b + 2] += z; N[c] += x; N[c + 1] += y; N[c + 2] += z }
+    yield
     for (let i = 0; i < n; i += 3) { const l = hypot(N[i], N[i + 1], N[i + 2]); if (l > 1e-6) { N[i] /= l; N[i + 1] /= l; N[i + 2] /= l } else { N[i] = N[i + 1] = 0; N[i + 2] = 1 } }
     return N }
-  const done = ({late = 0, ...more}) => { const N = looks(0); if (late) { const M = looks(1); for (let i = 0; i < N.length; i += 3) { const turn = N[i] * M[i] + N[i + 1] * M[i + 1] + N[i + 2] * M[i + 2] < 0 ? -1 : 1, v = [0, 1, 2].map(k => mix(N[i + k] * turn, M[i + k], late)), l = hypot(...v); for (let k = 0; k < 3; k++) N[i + k] = l > .05 ? v[k] / l : M[i + k] } }
+  const done = function* ({late = 0, ...more}) { for (const f of work) { const some = f(); if (some?.next) yield* some; yield }
+    const N = yield* looks(0); if (late) { const M = yield* looks(1); yield; for (let i = 0; i < N.length; i += 3) { const turn = N[i] * M[i] + N[i + 1] * M[i + 1] + N[i + 2] * M[i + 2] < 0 ? -1 : 1, v = [0, 1, 2].map(k => mix(N[i + k] * turn, M[i + k], late)), l = hypot(...v); for (let k = 0; k < 3; k++) N[i + k] = l > .05 ? v[k] / l : M[i + k] } }
+    for (const [i, n] of own) for (let k = 0; k < 3; k++) N[i + k] = n[k]
     for (const [from, nu, nv, wide] of calm) { const M = N.slice(); for (let i = 0; i <= nu; i++) for (let j = 0; j <= nv; j++) { const v = [0, 0, 0]; for (let e = max(0, i - wide); e <= min(nu, i + wide); e++) { const o = (from + e * (nv + 1) + j) * 3, face = M[o + 2] < 0 ? -1 : 1; for (let k = 0; k < 3; k++) v[k] += M[o + k] * face } const l = hypot(...v) || 1; for (let k = 0; k < 3; k++) N[(from + i * (nv + 1) + j) * 3 + k] = v[k] / l } }
-    return {position: new Float32Array(P), normal: N, go: new Float32Array(G), bone: new Float32Array(B), tag: new Float32Array(T), index: new Uint16Array(I), ...more} }
-  return {add, quads, limb, pane, ground, done}
+    yield; return {position: new Float32Array(P), normal: N, go: new Float32Array(G), bone: new Float32Array(B), tag: new Float32Array(T), index: new Uint16Array(I), ...more} }
+  return {add, skin, later, quads, limb, pane, ground, done}
 }
 const curve = (...K) => s => { const x = min(.99999, max(0, s)) * (K.length - 1), i = floor(x), f = x - i, a = K[max(0, i - 1)], b = K[i], c = K[i + 1], d = K[min(K.length - 1, i + 2)]; return [0, 1, 2].map(k => .5 * (2 * b[k] + (c[k] - a[k]) * f + (2 * a[k] - 5 * b[k] + 4 * c[k] - d[k]) * f * f + (3 * b[k] - a[k] - 3 * c[k] + d[k]) * f * f * f)) }
 
 // ---- the tree that is a hand. Joints: 0 arm, 1 + 3 f + j = joint j of finger f (4 = thumb)
-const ROOTS = [[-7.6, 5.4, 0], [-2.7, 7.4, 0], [2.5, 7.2, 0], [7.2, 5.0, 0], [6.4, -7.5, 1.2]], LONG = [[10, 7, 5.6], [11.5, 8.4, 6.2], [10.8, 7.8, 6], [8.4, 5.8, 5], [9.6, 7.6, 5.4]], THICK = [2.15, 2.3, 2.25, 1.95, 2.6], LEAN = [-.13, -.03, .07, .19, .86]
+const ROOTS = [[-7.0, 3.4, 0], [-2.9, 6.2, 0], [1.9, 7.3, 0], [6.5, 6.2, 0], [5.2, -7.6, 1.4]], LONG = [[7.6, 5.0, 4.4], [9.8, 7.0, 5.4], [10.8, 7.6, 5.7], [9.6, 6.6, 5.2], [9.6, 7.0, 5.2]], THICK = [1.85, 2.15, 2.3, 2.25, 2.6], LEAN = [-.30, -.10, .05, .20, .80], BOW = [.7, .5, .1, -.5, -.9], CURL = [3.0, 1.8, 1.2, 1.9, 1.6] // the little finger first, the thumb beside the first finger
 const HAND = [0, 1, 2, 3, 4].map(f => { const d = [sin(LEAN[f]), cos(LEAN[f]), 0]; let p = ROOTS[f]; return LONG[f].map(l => { const at = p; p = [p[0] + d[0] * l, p[1] + d[1] * l, p[2]]; return at }).concat([p]) })
+/** Where the middle of finger f runs, q 0..1: a little bowed, and bent toward the one who comes. */
+const inside = (f, q) => { const [a, , , b] = HAND[f], w = BOW[f] * sin(q * PI); return [mix(a[0], b[0], q) + cos(LEAN[f]) * w, mix(a[1], b[1], q) - sin(LEAN[f]) * w, a[2] + CURL[f] * q * q] }
+// The hand is one skin over its bones: each bone a rod with two thicknesses, and where two are near each other the flesh flows together. [from, to, thick there, thick here, how flat]
+const BONE = (() => { const all = []; let now = null; const limb = () => all.push(now = []), rod = (a, b, r, R = r, flat = 1) => { const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]]; now.push([a, d, d[0] * d[0] + d[1] * d[1] + d[2] * d[2], r, R - r, flat]) }
+  limb(); rod([-5, -64, -2], [-1.2, -42, 0], 7, 5.2, 1.15); rod([-1.2, -42, 0], [0, -24, 0], 5.2, 4.2, 1.15); rod([0, -24, 0], [0, -12, 0], 4.2, 3.7, 1.25)
+  for (let f = 0; f < 4; f++) limb(), rod([mix(-2.4, 2.4, f / 3), -10, -.2], [ROOTS[f][0], ROOTS[f][1] - .6, -.1], 2.7, 2.55 - .08 * f)
+  limb(); rod([-3.4, -8.5, .7], [-6.6, -.6, .7], 3.0, 2.7); limb(); rod([2.6, -9.5, .8], [7.4, -4.8, 1.9], 3.5, 3.7) // the two balls of the hand
+  for (let f = 0; f < 5; f++) { const whole = LONG[f].reduce((a, b) => a + b), c = [0, LONG[f][0] / whole, (LONG[f][0] + LONG[f][1]) / whole, .955], R = THICK[f]; limb(); for (let j = 0; j < 3; j++) rod(inside(f, c[j]), inside(f, c[j + 1]), R * [1.06, .99, .90][j], R * [.99, .90, .74][j]) }
+  return all })()
+const flesh = (x, y, z) => { let d = 99; for (const limb of BONE) { let e = 99
+  for (const o of limb) { const v = o[1], a = o[0], px = x - a[0], py = y - a[1], pz = z - a[2], t = min(1, max(0, (px * v[0] + py * v[1] + pz * v[2]) / o[2])), dx = px - v[0] * t, dy = py - v[1] * t, dz = (pz - v[2] * t) * o[5]; e = min(e, sqrt(dx * dx + dy * dy + dz * dz) - o[3] - o[4] * t) } // sqrt and not hypot: that one takes ten times as long, and a phone would stop for it
+  if (e < d + 2) { const k = max(0, 1 - abs(e - d) / 2); d = min(d, e) - k * k * .5 } } return d }
+const facing = (x, y, z) => { const e = .25, n = [flesh(x + e, y, z) - flesh(x - e, y, z), flesh(x, y + e, z) - flesh(x, y - e, z), flesh(x, y, z + e) - flesh(x, y, z - e)], l = hypot(...n) || 1; return n.map(v => v / l) }
 function tree(seed) {
   const s = sheet(), r = n => part(seed, n)
-  s.limb({path: curve([-5, -62, -2], [-1.5, -44, 0], [0, -26, 0], [0, -14, 0], [0, -5, 0], [-.2, 3, 0], [-.3, 8.2, 0]), r: curve1([7.5, 4.6, 3.1, 2.7, 3.2, 5.2, 5.6]), to: curve([-5, -62, -2], [-1.5, -44, 0], [0, -26, 0], [0, -14, 0], [0, -5, 0], [-.2, 3, 0], [-.3, 8.2, 0]), rTo: curve1([6.6, 5.2, 4.4, 4.7, 8.3, 9.9, 7.6]), flat: .46, n: 40, m: 18, along: 62, melt: (_, p) => min(.995, ss(-26, -58, p[1]))})
-  for (let f = 0; f < 5; f++) { const off = [[4.2, -3.5, 0], [1.5, -3.2, 0], [-1.4, -3.2, 0], [-4.0, -3.5, 0], [-6.0, -3.0, 0]][f], J = HAND[f], whole = LONG[f].reduce((a, b) => a + b), cut = [LONG[f][0] / whole, (LONG[f][0] + LONG[f][1]) / whole], R = THICK[f], b0 = 1 + f * 3, d = [sin(LEAN[f]), cos(LEAN[f])]
-    const at = q => [mix(J[0][0], J[3][0], q) - d[0] * 1.5 * (1 - q), mix(J[0][1], J[3][1], q) - d[1] * 1.5 * (1 - q), J[0][2]], bone = q => q < cut[0] - .09 ? [b0, b0, 0] : q < cut[0] + .09 ? [b0, b0 + 1, ss(-.09, .09, q - cut[0])] : q < cut[1] - .09 ? [b0 + 1, b0 + 1, 0] : [b0 + 1, b0 + 2, ss(-.09, .09, q - cut[1])]
-    const hand = q => R * (1.08 - .42 * q + .15 * Math.exp(-(((q - cut[0]) * 11) ** 2)) + .12 * Math.exp(-(((q - cut[1]) * 11) ** 2))) * sqrt(max(.0004, 1 - max(0, (q - .9) / .1) ** 2)); s.limb({off, path: at, r: q => mix(1.55, .55, q) * (q > .97 ? .3 : 1), to: at, rTo: hand, n: 30, m: 10, bone, along: whole})
+  // A bough and what becomes of it: from its middle outward each point goes to the skin of the hand. What would have to go further than `reach` stays inside, where another bough brings the skin. Its ends dive in, so no rim is seen.
+  const grown = ({from, r, to, reach, flat = 1, n, m, bone, off = [0, 0, 0], melt = () => 0}) => s.later(function* () { const first = []
+    for (let i = 0; i <= n; i++) { const q = i / n, p = from(q), a = from(min(1, q + .01)), b = from(max(0, q - .01)), l = hypot(a[0] - b[0], a[1] - b[1]) || 1, ux = (a[1] - b[1]) / l, uy = -(a[0] - b[0]) / l, c = to(q), R = r(q), far = reach(q)
+      for (let j = 0; j <= m; j++) { const w = j / m * TAU, C = cos(w), S = -sin(w), x = ux * C, y = uy * C, P0 = [p[0] + x * R + off[0], p[1] + y * R + off[1], p[2] + S * R * flat + off[2]]; let t = 0; for (let e = 0; e < 9 && t < far; e++) { const d = flesh(c[0] + x * t, c[1] + y * t, c[2] + S * t); t -= d; if (d > -.03) break } t = max(0, min(t, far))
+        const Q = [c[0] + x * t, c[1] + y * t, c[2] + S * t], k = s.skin(P0, [Q[0] - P0[0], Q[1] - P0[1], Q[2] - P0[2]], bone(q), [.2, Q[0] * .5 + Q[2] * .2, Q[1], melt(Q)], t > .05 ? facing(...Q) : [x, y, S]); if (!i && !j) first.push(k) } yield }
+    s.quads(first[0], n, m) })
+  const arm = curve([-5, -62, -2], [-1.5, -44, 0], [0, -26, 0], [0, -14, 0], [0, -5, 0], [-.2, 3, 0], [-.3, 8.2, 0])
+  grown({from: arm, to: arm, r: curve1([7.5, 4.6, 3.1, 2.7, 3.2, 4.4, 1.0]), reach: q => 13 * ss(1, .93, q), flat: .46, n: 42, m: 24, bone: () => [0, 0, 0], melt: p => min(.995, ss(-26, -58, p[1]))})
+  for (let f = 0; f < 5; f++) { const off = [[4.2, -3.5, 0], [1.5, -3.2, 0], [-1.4, -3.2, 0], [-4.0, -3.5, 0], [-6.0, -3.0, 0]][f], J = HAND[f], whole = LONG[f].reduce((a, b) => a + b), cut = [LONG[f][0] / whole, (LONG[f][0] + LONG[f][1]) / whole], R = THICK[f], b0 = 1 + f * 3, d = [sin(LEAN[f]), cos(LEAN[f])], root = f === 4 ? .34 : .14
+    const at = q => [mix(J[0][0], J[3][0], q) - d[0] * 1.5 * (1 - q), mix(J[0][1], J[3][1], q) - d[1] * 1.5 * (1 - q), J[0][2]], bone = q => q < root ? [0, b0, ss(0, root, q)] : q < cut[0] - .09 ? [b0, b0, 0] : q < cut[0] + .09 ? [b0, b0 + 1, ss(-.09, .09, q - cut[0])] : q < cut[1] - .09 ? [b0 + 1, b0 + 1, 0] : [b0 + 1, b0 + 2, ss(-.09, .09, q - cut[1])]
+    grown({off, from: at, to: q => inside(f, q), r: q => mix(1.55, .55, q) * (q > .97 ? .3 : 1), reach: q => R * mix(2.4, 1.25, ss(0, .3, q)) * ss(-.02, .07, q), n: 28, m: 12, bone})
     // Its twigs: they go back into the finger they grew from
-    for (let i = 0; i < 11; i++) { const q = .16 + .84 * (i + .5 * r(f * 40 + i)) / 11, o = at(min(q, .985)), w = (i % 2 * 2 - 1) * (i === 10 ? .15 : 1), a = LEAN[f] + w * mix(.42, .95, r(f * 40 + i + 11)), l = mix(11, 19, r(f * 40 + i + 21)) * (1.15 - .5 * q), z = (r(f * 40 + i + 31) - .5) * 7, bend = (r(f * 40 + i + 41) - .5) * .9, tip = [o[0] + sin(a) * l, o[1] + cos(a) * l, z], mid = [o[0] + sin(a + bend) * l * .5, o[1] + cos(a + bend) * l * .5, z * .4], b = bone(min(q, .99)), twig = curve(o, mid, tip)
-      s.limb({off, path: twig, r: k => mix(.74, .08, k) * (1.2 - .4 * q), n: 6, m: 4, bone: () => b, root: o, along: l})
-      for (const e of [.3, .52, .74]) { const u = twig(e), y = a + (e < .6 ? -1 : 1) * w * .75, m = l * mix(.30, .5, r(f * 40 + i + e * 99)); s.limb({off, path: curve(u, [u[0] + sin(y) * m * .5, u[1] + cos(y) * m * .5 + .4, u[2]], [u[0] + sin(y + .25 * w) * m, u[1] + cos(y + .25 * w) * m, u[2]]), r: k => mix(.34, .06, k), n: 4, m: 3, bone: () => b, root: o, along: m}) } } }
-  return s.done({light: [5, 39, -14, 13], rises: [3, 20, -14, 12], size: 46, slim: .66})
+    for (let i = 0; i < 11; i++) { const q = .16 + .84 * (i + .5 * r(f * 40 + i)) / 11, o = at(min(q, .985)), home = inside(f, min(q, .95)), w = (i % 2 * 2 - 1) * (i === 10 ? .15 : 1), a = LEAN[f] + w * mix(.42, .95, r(f * 40 + i + 11)), l = mix(11, 19, r(f * 40 + i + 21)) * (1.15 - .5 * q), z = (r(f * 40 + i + 31) - .5) * 7, bend = (r(f * 40 + i + 41) - .5) * .9, tip = [o[0] + sin(a) * l, o[1] + cos(a) * l, z], mid = [o[0] + sin(a + bend) * l * .5, o[1] + cos(a + bend) * l * .5, z * .4], b = bone(min(q, .99)), twig = curve(o, mid, tip)
+      s.limb({off, path: twig, r: k => mix(.74, .08, k) * (1.2 - .4 * q), n: 6, m: 4, bone: () => b, root: home, along: l})
+      for (const e of [.3, .52, .74]) { const u = twig(e), y = a + (e < .6 ? -1 : 1) * w * .75, m = l * mix(.30, .5, r(f * 40 + i + e * 99)); s.limb({off, path: curve(u, [u[0] + sin(y) * m * .5, u[1] + cos(y) * m * .5 + .4, u[2]], [u[0] + sin(y + .25 * w) * m, u[1] + cos(y + .25 * w) * m, u[2]]), r: k => mix(.34, .06, k), n: 4, m: 3, bone: () => b, root: home, along: m}) } } }
+  return s.done({light: [10, 40, -14, 13], rises: [3, 20, -14, 12], size: 46, slim: .66})
 }
 function curve1(K) { return s => { const x = min(.9999, max(0, s)) * (K.length - 1), i = floor(x), f = x - i; return mix(K[i], K[i + 1], f * f * (3 - 2 * f)) } }
 
@@ -196,5 +223,7 @@ function dome() {
 }
 const MAKE = {tree, wood, peak, arch, tower, cypress, bridge, town, gorge, mast, mill, dome}
 /** One of SHAPES, from a number. light and rises = the middle and radius of the light, when it is changed and before. */
-export const farForm = (kind, seed = 1) => MAKE[kind](seed)
+export const farForm = (kind, seed = 1) => { const g = farForm.slowly(kind, seed); let r; do r = g.next(); while (!r.done); return r.value }
+/** The same as a generator: a little of it each time. */
+farForm.slowly = function* (kind, seed = 1) { return yield* MAKE[kind](seed) }
 farForm.joints = f => HAND[f].slice(0, 3)
