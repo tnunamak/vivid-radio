@@ -20,7 +20,7 @@ vec3 where(float h,float u,float time){
   vec3 b=ball(h,time); if(u<=0.)return uAt+b; float w=u*(6.4-1.6*aS.w); return uFrom+mix(b,sent(b,u),1.-(1.+w)*exp(-w)); }
 `
 export function createPetals({THREE, water, quality, seed}) {
-  const count = quality.detail < 1 ? 420 : 760, v = () => ({value: new THREE.Vector3()}), own = {uAt: v(), uFrom: v(), uE1: v(), uE2: v(), uN: v(), uA: v(), uB: v(), uGo: {value: new THREE.Vector4(0, -1, 0, 1)}, uSpin: {value: 1}, uBig: {value: 1}}
+  const count = quality?.detail < 1 ? 420 : 760, v = () => ({value: new THREE.Vector3()}), own = {uAt: v(), uFrom: v(), uE1: v(), uE2: v(), uN: v(), uA: v(), uB: v(), uGo: {value: new THREE.Vector4(0, -1, 0, 1)}, uSpin: {value: 1}, uBig: {value: 1}}
   const P = [], I = [], S = [], LONG = 4 // one leaf, folded along its middle
   for (let i = 0; i <= LONG; i++) { const x = i / LONG, w = .23 * Math.sin(Math.PI * x ** .8) ** .8; for (const y of [-1, 0, 1]) P.push(x - .5, y * w, Math.abs(y) * w * .55 - .22 * (x - .5) ** 2); if (i < LONG) for (const j of [0, 1]) { const a = i * 3 + j; I.push(a, a + 3, a + 1, a + 1, a + 3, a + 4) } }
   let s = seed ^ 0x51f15e; const random = () => { s = Math.imul(s ^ s >>> 15, 0x2c1b3c6d) + 0x6d2b79f5 | 0; let h = Math.imul(s ^ s >>> 12, 0x297a2d39); return ((h ^ h >>> 15) >>> 0) / 2 ** 32 }
@@ -35,7 +35,7 @@ void main(){
   mediump float lit=.5+.5*dot(N,uSun),k=clamp(position.x+.5+.5*(aS.y-.5),0.,1.);
   vC=seaFog(mix(uA,uB,k*k*(3.-2.*k))*(.42+.85*lit*lit+.25*uLife),p); gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
 }`, fragmentShader: "varying mediump vec3 vC; void main(){gl_FragColor=vec4(vC,1.);}"})
-  const object = new THREE.Mesh(leaf, stuff), e = new THREE.Vector3(); object.name = "moment"; object.frustumCulled = false; object.visible = false; let shown = false
+  const object = new THREE.Mesh(leaf, stuff), e = new THREE.Vector3(); object.name = "moment"; object.frustumCulled = object.userData.shadow = false; object.visible = false; let shown = false
   return {
     object,
     gather(n, ready) { shown = ready; const [a, b] = COLOURS[((seed >>> 0) + n) % COLOURS.length]; own.uA.value.set(...a); own.uB.value.set(...b); own.uSpin.value = (seed + n) % 2 ? 1 : -1 },
