@@ -60,7 +60,7 @@ function house(kit, x, z, s, roof, light = LAMP, y = .3) {
 }
 function tree(kit, x, z, s, leaf, second, y = .2) {
   kit.post([x, y + 1.2 * s, z], .28 * s, 2.6 * s, WOOD)
-  for (const [dx, dy, dz, r] of [[0, 3.4, 0, 1.5], [1, 2.8, .3, 1.05], [-1, 2.9, -.1, 1.1], [.2, 2.9, .9, 1]]) kit.blob([x + dx * s, y + dy * s, z + dz * s], [r * s, r * .82 * s, r * s], dx ? leaf : second, {sway: .25, round: true}).strew([x + dx * s, y + dy * s, z + dz * s], [r * s * 1.02, r * .86 * s, r * s * 1.02], 60, .2 * s, leaf, second)
+  for (const [dx, dy, dz, r] of [[0, 3.4, 0, 1.5], [1, 2.8, .3, 1.05], [-1, 2.9, -.1, 1.1], [.2, 2.9, .9, 1]]) kit.blob([x + dx * s, y + dy * s, z + dz * s], [r * s, r * .82 * s, r * s], dx ? leaf : second, {sway: .25, round: true}).strew([x + dx * s, y + dy * s, z + dz * s], [r * s * 1.02, r * .86 * s, r * s * 1.02], 60, .17 * s, leaf, second)
 }
 const fir = (kit, x, z, h, c, snow) => { kit.post([x, h * .1, z], .15, h * .3, WOOD); for (let i = 0; i < 3; i++) kit.cone([x, h * (.32 + i * .23), z], h * (.24 - i * .055), h * .42, i % 2 && snow ? snow : c, {sway: .06 * i}) }
 
@@ -82,11 +82,13 @@ export function garden(THREE, random) {
   const k = new Kit(THREE); clod(k, HOME, 17, [.085, .17, .085], [.23, .15, .12], [.1, .07, .13], 2.2, 52)
   const top = (x, z) => HOME * .07 * (1 - (x * x + z * z) / (HOME * HOME))
   house(k, -3.1, -6, 1.6, [.4, .135, .1], LAMP, 1)
+  for (let r = 0; r < 9; r++) for (let c = 0; c < 15; c++) { const t = (r + .5) / 9, s = 1.6, g = hash(r * 17 + c); k.box([-3.1 + (c - 7 + (r % 2 ? .25 : -.25)) * .47, 1 + 2.5 * s + 1.9 * s * t + .07, -6 + 1.85 * s * (1 - t) + .05], [.44, .1, .52], [.34 + .16 * g, .12 + .05 * g, .09 + .03 * g], {turn: [.8, 0, (g - .5) * .06]}) }
+  k.box([-3.1, 1 + 4.42 * 1.6, -6], [7.1, .16, .3], [.3, .11, .08]); k.box([-2.1, 3.9, -3.6], [.24, .36, .24], LAMP, {glow: 2.2})
   for (const x of [-5.7, -4.7, -1.5, -.5]) k.blob([x, 1.3, -2.5], [.75, .6, .55], [.1, .22, .1]).blob([x + .1, 1.75, -2.4], [.45, .3, .4], x < -3 ? [.72, .34, .42] : [.7, .56, .3], {sway: .2})
   // one old blossoming tree at the right
   const X = 5, Z = -5.6; k.post([X, 3, Z], .62, 5, WOOD, {turn: [0, 0, .1]}); k.post([X - 1.5, 6, Z + .3], .3, 4, WOOD, {turn: [0, 0, .85]}); k.post([X + 1.2, 6, Z], .3, 4, WOOD, {turn: [0, 0, -.7]})
   for (let i = 0; i < 74; i++) { const a = i * 2.4, r = 3.9 * Math.sqrt(i / 74), s = .8 + .55 * hash(i * 1.9), up = hash(i * 5.3); k.blob([X + Math.cos(a) * r, 7.2 + up * (3.2 - r * .5) - r * .18, Z + Math.sin(a) * r * .85], [s * 1.15, s * .7, s], [.42 + .36 * up, .2 + .3 * up, .27 + .25 * up], {rough: .3, round: true, sway: .25}) }
-  for (let i = 0; i < 16; i++) { const a = i * 2.4, r = 3.5 * Math.sqrt(i / 16); k.strew([X + Math.cos(a) * r, 8.9 - r * .55 + (i % 3) * .4, Z + Math.sin(a) * r * .85], [1.9, 1.35, 1.7], 130, .17, [.44, .22, .3], [.9, .62, .62]) }
+  for (let i = 0; i < 16; i++) { const a = i * 2.4, r = 3.5 * Math.sqrt(i / 16); k.strew([X + Math.cos(a) * r, 8.9 - r * .55 + (i % 3) * .4, Z + Math.sin(a) * r * .85], [1.9, 1.35, 1.7], 210, .12, [.56, .31, .38], [.9, .64, .63]) }
   // the bridge that ends in the air
   for (let i = 0; i < 17; i++) { const z = -11.5 - i * .75, y = .95 + 1.5 * Math.sin(i / 22 * Math.PI); k.box([1.1, y, z], [2.5, .16, .6], [.3, .17, .1]); if (i % 3 === 0) for (const s of [-1, 1]) k.box([1.1 + s * 1.2, y + .7, z], [.13, 1.5, .13], [.24, .13, .08]); for (const s of [-1, 1]) k.box([1.1 + s * 1.2, y + 1.35, z], [.12, .12, .82], [.32, .18, .1], {turn: [(i - 11) * .025, 0, 0]}) }
   k.box([-.1, 2.9, -11.5], [.42, .5, .42], LAMP, {glow: 2.4})
