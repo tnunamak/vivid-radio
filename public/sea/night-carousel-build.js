@@ -1,7 +1,8 @@
 // The round house of night-carousel.js: a top that stands on its point, a floor, posts, a scalloped edge, a roof of twelve striped cloths that unfold one after another, rows of bulbs, and a child with a lantern.
 // The house itself stands still, and so does its gate, the gap between two posts at +z. What turns is the floor, with the poles and the animals on it.
 // All is measured in carousel metres; BIG of ours are one of them, and a shader says so where it goes over into the picture.
-export const BIG = 1.6, SEEN = p => `(viewMatrix*vec4((${p})*${BIG.toFixed(2)},1.))`, PLACES = 7
+import {HER} from "./night-her.js"
+export const BIG = 1.6, SEEN = p => `(viewMatrix*vec4((${p})*${BIG.toFixed(2)},1.))`, PLACES = 8
 const TAU = Math.PI * 2, PETALS = 12, EAVE = 7.5, RIM = 6.1
 // Where a point of the roof stands: a = place round the axis in petals, k = 0 at the edge .. 1 at the top, u = -1..1 across.
 export const ROOF = `
@@ -25,14 +26,14 @@ export function* buildCarousel(THREE, {material, scene, AIR}) {
   const at = (x, y, z, ry = 0) => new THREE.Matrix4().makeRotationY(ry).setPosition(x, y, z)
   const wood = [.10, .045, .030, .2], gold = [.42, .24, .085, 1], red = [.20, .035, .030, .25]
   const lathe = (pts, c, n = 72) => add(new THREE.LatheGeometry(pts.map(p => new THREE.Vector2(p[0], p[1])), n), c)
-  lathe([[0, -5.6], [.30, -5.5], [.42, -5.1], [.9, -4.5], [2.1, -3.6], [3.9, -2.6], [5.7, -1.7], [7.1, -.95], [7.9, -.35], [8.05, 0], [8.0, .10], [7.86, .16], [7.86, .40], [7.96, .46], [7.96, .56], [7.72, .62], [0, .62]], (x, y) => y > .60 ? [.16, .078, .045, .6] : y > .44 ? gold : y > .15 ? red : y > -.1 ? gold : y > -5 ? [.13, .026, .030, .35] : gold)
-  yield "platform"; lathe([[.62, .62], [.62, .74], [.34, .86], [.17, 1.05], [.15, 5.2], [.42, 5.5], [1.9, 5.9], [2.35, 6.25], [2.0, 6.35], [0, 6.35]], gold, 32)
+  lathe([[0, -5.6], [.30, -5.5], [.42, -5.1], [.9, -4.5], [2.1, -3.6], [3.9, -2.6], [5.7, -1.7], [7.1, -.95], [7.9, -.35], [8.05, 0], [8.0, .10], [7.86, .16], [7.86, .40], [7.96, .46], [7.96, .56], [7.72, .62], [0, .62]], (x, y) => y > .60 ? [.105, .050, .038, .6] : y > .44 ? gold : y > .15 ? red : y > -.1 ? gold : y > -5 ? [.13, .026, .030, .35] : gold)
+  yield "platform"; lathe([[0, 5.35], [.16, 5.42], [.22, 5.6], [.9, 5.78], [1.9, 5.95], [2.35, 6.25], [2.0, 6.35], [.12, 6.45], [.08, 10.2]], gold, 32) // a crown of lamps that hangs from the top
   for (let i = 0; i < 12; i++) { if (i % 3 === 0) yield "posts"; const a = i / 12 * TAU, b = a + TAU / 24; add(new THREE.CylinderGeometry(.065, .075, 5.5, 8), gold, at(Math.cos(b) * 7.3, 3.35, Math.sin(b) * 7.3)); add(new THREE.SphereGeometry(.15, 10, 8), gold, at(Math.cos(b) * 7.3, 5.2, Math.sin(b) * 7.3)) }
   yield "posts"; { // the edge: a band with two scallops to each petal
     const n = 288, g = new THREE.BufferGeometry(), p = [], id = []; for (let i = 0; i <= n; i++) { const a = i / n * TAU, sc = Math.abs(Math.sin(a * 12)), r = EAVE + .04; for (const y of [RIM + .14, RIM - .22, RIM - .38 - .46 * Math.sqrt(sc)]) p.push(Math.cos(a) * r, y, Math.sin(a) * r) }
     for (let i = 0; i < n; i++) for (let j = 0; j < 2; j++) { const a = i * 3 + j; id.push(a, a + 3, a + 1, a + 1, a + 3, a + 4) } g.setAttribute("position", new THREE.Float32BufferAttribute(p, 3)); g.setIndex(id); g.computeVertexNormals()
     add(g, (x, y, z) => y > RIM - .2 ? gold : Math.floor(Math.atan2(z, x) / TAU * 24 + 48) % 2 ? [.24, .165, .105, .1] : [.15, .024, .022, .1]) }
-  const solid = material(`attribute vec3 normal2; attribute vec4 aC; varying vec3 vN,vW,vL; varying vec4 vC; void main(){ vL=position; vC=aC; vW=(modelMatrix*vec4(position,1.)).xyz; vN=normalize(mat3(modelMatrix)*normal2); gl_Position=projectionMatrix*${SEEN("vW")}; }`, `${AIR}
+  const solid = material(`attribute vec3 normal2; attribute vec4 aC; varying vec3 vN,vW,vL; varying vec4 vC; void main(){ vL=position; vC=aC; vW=(modelMatrix*vec4(position,1.)).xyz; vN=normalize(mat3(modelMatrix)*normal2); gl_Position=projectionMatrix*${SEEN("vW")}; }`, `${AIR}${HER}
     varying vec3 vN,vW,vL; varying vec4 vC;
     void main(){ vec3 away=vW-uEye; float far=length(away); vec3 V=-away/far,N=normalize(vN); if(dot(N,V)<0.) N=-N;
       vec3 L=vec3(0.,4.6,0.)-vW; float d=length(L); L/=d; float in_=max(0.,dot(N,L)*.6+.4)*9./(d*d+9.); // the bulbs stand all round: soft light from within
@@ -41,9 +42,10 @@ export function* buildCarousel(THREE, {material, scene, AIR}) {
       vec3 R=reflect(-V,N); float az=atan(R.z,R.x),shine=vC.a*.34*pow(max(.5+.5*cos(az*12.),0.),6.);
       if(vC.a>.55&&vC.a<.65&&N.y>.9){ // the floor: boards that turn, polished, with the lamps of the edge in them
         float r=length(vW.xz),a=atan(vW.z,vW.x)-uSpin*step(r,6.5),n=r<3.2?14.:28.,g=abs(fract(a/6.2832*n)-.5)*r/n*6.2832,cut=min(g,abs(r-3.2)); cut=min(cut,abs(r-6.5)); float id=floor(a/6.2832*n); float w=fwidth(r)+.012;
-        paint*=(.72+.5*fract(sin(id*12.99)*437.5))*mix(.25,1.,smoothstep(0.,w*1.5,cut)); float t=(5.9-vW.y)/max(R.y,.05); vec2 H=vW.xz+R.xz*t; float ring=length(H)-7.5; shine=.55*exp(-ring*ring*.5)+.20*exp(-dot(H,H)*.12); }
-      vec3 c=paint*(vec3(.10,.17,.34)*(.5+.5*N.y)+warm*in_*1.5*(1.-.8*under))+warm*shine*vec3(1.,.8,.55)*mix(in_,.35,step(.55,vC.a)*step(vC.a,.65));
+        paint*=(.72+.5*fract(sin(id*12.99)*437.5))*mix(.25,1.,smoothstep(0.,w*1.5,cut)); float t=(5.9-vW.y)/max(R.y,.05); vec2 H=vW.xz+R.xz*t; float ring=length(H)-7.5; shine=.20*exp(-ring*ring*1.6)*(.5+.5*cos(atan(H.y,H.x)*72.))+.13*exp(-dot(H,H)*.20); shine*=.35+.65*smoothstep(1.,7.,far); }
+      vec3 c=paint*(vec3(.10,.17,.34)*(.5+.5*N.y)+warm*in_*(vC.a>.55&&vC.a<.65?.80:1.35)*(1.-.8*under))+warm*shine*vec3(1.,.8,.55)*mix(in_,.35,step(.55,vC.a)*step(vC.a,.65));
       if(under>.5) c+=paint*warm*.10*(.5+.5*N.y+.9*exp(vW.y*1.1))+warm*.05*pow(max(.5+.5*cos(atan(vW.z,vW.x)*12.),0.),24.)*exp(vW.y*.5);
+      c+=(paint*1.3+.012)*her(vW*${BIG.toFixed(2)},N);
       if(vC.a>2.5) c=vec3(4.2,2.2,.8);
       gl_FragColor=vec4(mist(c,far,away/far),1.); }`, {side: THREE.DoubleSide})
   yield "platform"; mesh(geo([["position", pos, 3], ["normal2", nor, 3], ["aC", col, 4]]), solid)
