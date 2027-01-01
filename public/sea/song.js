@@ -152,7 +152,7 @@ export function create(ctx) {
     if ((water.leap?.count ?? 0) !== leaps) { leaps = water.leap.count; landed = t; arches.length = 0; last = before = flight = null; began = t; phrase = {n: 0, id: phrase.id + 1, scale: 1, beats: 0, tint: 0}; pub.seen = false; pub.x = pub.y = pub.z = 0 } // the dive took us elsewhere: the song builds on from there
     travel += lead.velocity.length() * dt; since += dt
     if (m.beat) { if (beats.length && t - beats[0].t < 1.6) { gaps.push(t - beats[0].t); if (gaps.length > 24) gaps.shift() } beats.unshift({t, k: clamp(.45 + m.kick * .6)}); if (beats.length > 14) beats.pop(); phrase.beats++ }
-    silent = m.level < .03 ? silent + dt : 0; if (silent > 1.5 && laid) { fixed = false; order = null; gaps = []; began = t; phrase = {n: 0, id: phrase.id + 1, scale: 1, beats: 0, tint: 0} }
+    const still = silent > 1.5; silent = m.level < .03 ? silent + dt : 0; if (silent > 1.5 && laid) { fixed = false; order = null; gaps = []; began = t; if (!still) phrase = {n: 0, id: phrase.id + 1, scale: 1, beats: 0, tint: 0} }
     sinceKick += dt; sinceSnare += dt; tense = m.gather > .3 && m.release < .05
     const up = m.release > .5 && !releasing; releasing = m.release > (releasing ? .25 : .5)
     if (phrase.beats >= (gaps.length > 4 && fast() ? 16 : 8) || up && phrase.n > 3) { const id = phrase.id + 1; phrase = {n: 0, id, beats: 0, scale: .74 + .56 * rnd(id, 7) + (up ? .22 : 0), tint: (k => (k < 0 ? -1 : 1) * clamp(.12 + abs(k), 0, .4))((ear.level - slow.level) * 1.6 + (id % 2 ? .2 : -.2) + (rnd(id, 9) - .5) * .3)} }
@@ -176,7 +176,7 @@ export function create(ctx) {
     if (cues?.length && !flown && !flight) { const fall = water.dive?.next ?? null
       if (pub.next === undefined) takeoff = book(cues, t); else if (fall !== fallAt && cues.includes(takeoff) && ownMoment([takeoff], {falls: falls(cues), open: landed + AWAY.after}) === undefined || fall !== fallAt && !cues.includes(takeoff)) takeoff = book(cues, t) // a fall was put off, or has been
       else if (t > pub.next - LEAD * .55) takeoff = book(cues, t, true); fallAt = fall }
-    if (!flight && builds && bodied && last && !water.portal?.lead && t - lastFlight > 60 && (cues?.length ? !flown && t >= pub.next - LEAD : up && t - began > 34)) {
+    if (!flight && silent < .5 && builds && bodied && last && !water.portal?.lead && t - lastFlight > 60 && (cues?.length ? !flown && t >= pub.next - LEAD : up && t - began > 34)) {
       const cue = cues?.find(c => c === takeoff && c.t > t + 1) ?? null; if (takeoff) takeoff = {t: takeoff.t} // the song can move a future release, never a flight under way
       arches.pop(); for (const a of arches) if (a.open === null) throwOpen(a, t, a.e * .7, true); const head = arches[arches.length - 1], tail = arches[0], long = head.arc - tail.arc
       flight = {t, high: max(t + LEAD * .6, pub.next ?? 0), ready: 0, cue, whole: true, strokes: [], to: head.id, side: 1, c: last.c, s: last.s, spot: null, asked: -9, age: 0, x: head.x, y: head.y, z: head.z, arc: head.arc, long, body: clamp(long * .5, 44, 62), k: rnd(phrase.id, 13)}; lastFlight = t; flown = true; flight.ready = flight.high - .5
