@@ -364,10 +364,10 @@ describe("the station through a break", {concurrency: true}, () => {
   test("a full disk while a failure is noted does not end the studio", {timeout: 240000}, async t => {
     let bad = true;
     const r = await station(t, {env: {JAM_RETRY_MS: "300"}, gate: (url, res) => { if (bad && url.endsWith("/audio/generate")) {
-      fs.chmodSync(path.join(r.root, "state.json"), 0o400); res.writeHead(500).end(); return "done"; } }});
+      fs.chmodSync(r.root, 0o500); res.writeHead(500).end(); return "done"; } }});
     await r.until(() => r.log.filter(url => url.endsWith("/audio/generate")).length >= 1, "a failed recording");
     await delay(1000);
-    fs.chmodSync(path.join(r.root, "state.json"), 0o600); bad = false;
+    fs.chmodSync(r.root, 0o700); bad = false;
     await r.until(s => s.studio.ready >= 1, "a song all the same");
   });
 
