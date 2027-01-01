@@ -3,6 +3,7 @@
 // Afterwards the sea comes back, and it stays there, lit and turning. The house is in night-carousel-build.js, the animals in -animals.js. All is measured in carousel metres, BIG of ours each.
 import {share} from "./night-join.js"
 import {HER, createHer} from "./night-her.js"
+import {ahead, createClock} from "./night-clock.js"
 import {SKIN, makeKinds, gallop} from "./night-carousel-animals.js"
 import {BIG, PLACES, SMALL, SEEN, buildCarousel} from "./night-carousel-build.js"
 export const about = {name: "carousel", says: "a round house of lamps in the sea: inside carved animals go round a child with a lantern; then it opens like a flower, and they gallop up into the night in a whirl as high as the sky"}
@@ -23,7 +24,7 @@ const TURNS = 2.5, HERO = .80, LOW = .035, TOP = 1.16, tallAt = p => 9 + 20.5 * 
 
 export function* create({THREE, quality, random, seed, width, height}) {
   const detail = Math.max(.35, Math.min(1, quality?.detail ?? .7)), scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(58, width / Math.max(1, height), .1, 900), own = [], V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z)
-  const u = {uT: {value: 0}, uSpin: {value: 0}, uBulb: {value: .7}, uUnfold: {value: 0}, uShaft: {value: 0}, uRest: {value: 0}, uGlow: {value: .5}, uSeed: {value: seed % 89 * .37}, uOpen: {value: 1}, uHaze: {value: HAZE}, uEye: {value: V3()}, uFit: {value: 1}, uRun: {value: 0}, uRein: {value: 0}, uHand: {value: V3()}, uMouth: {value: V3()}, uCar: {value: V3(0, 0, -1)}}, by = V3(), her = createHer(THREE, {by, reach: 3}); Object.assign(u, her.u)
+  const u = {uT: {value: 0}, uSpin: {value: 0}, uBulb: {value: .7}, uUnfold: {value: 0}, uShaft: {value: 0}, uRest: {value: 0}, uGlow: {value: .5}, uSeed: {value: seed % 89 * .37}, uOpen: {value: 1}, uHaze: {value: HAZE}, uEye: {value: V3()}, uFit: {value: 1}, uRun: {value: 0}, uRein: {value: 0}, uSink: {value: 1}, uHand: {value: V3()}, uMouth: {value: V3()}, uCar: {value: V3(0, 0, -1)}}, by = V3(), her = createHer(THREE, {by, reach: 3}); Object.assign(u, her.u)
   const light = {transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor} // it only adds light, and hides nothing of the sea behind it
   const material = (vertexShader, fragmentShader, more) => { const glow = more?.blending === THREE.AdditiveBlending, m = new THREE.ShaderMaterial({uniforms: u, vertexShader, fragmentShader, toneMapped: false, ...more, ...(glow ? light : {})}); m.userData.glow = glow; own.push(m); return m }
   const add = (g, m, order = 0) => { const x = new THREE.Mesh(g, m); x.frustumCulled = false; x.renderOrder = order; own.push(g); scene.add(x); return x }
@@ -48,13 +49,13 @@ export function* create({THREE, quality, random, seed, width, height}) {
 
   yield "water"; const carousel = yield* buildCarousel(THREE, {material, scene, AIR})
   // The light that stands out of the open roof. Who passes before it is a dark shape.
-  add(new THREE.PlaneGeometry(70, 50).translate(0, 31, 0), material(`varying vec2 vP; uniform vec3 uEye; void main(){ vP=position.xy; vec3 side=normalize(vec3(uEye.z,0.,-uEye.x)+1e-4); gl_Position=projectionMatrix*${SEEN("side*position.x+vec3(0.,position.y,0.)")}; }`, `${NOISE} varying vec2 vP; uniform float uT,uShaft,uSpin,uBulb;
-    void main(){ float y=vP.y-6.,w=4.2+y*.20,x=vP.x/w,front=uShaft*70.; float q=.72+.56*noise(vec2(x*2.6+uSpin*1.5,y*.022-uT*.10))*(.6+.8*noise(vec2(vP.x*.10-uT*.05,y*.09-uT*.22)));
-      float a=(exp(-x*x*1.5)+.35*exp(-x*x*.35))*q*(1.-smoothstep(front-26.,front,y))*smoothstep(0.,2.5,y)*min(1.,uShaft*3.); vec3 c=vec3(.46,.205,.052)*exp(-y*.16)+vec3(.034,.030,.046)*exp(-y*.040); gl_FragColor=vec4(c*a*uBulb*(1.-smoothstep(36.,48.,y)),1.); }`, {transparent: true, depthWrite: false, blending: THREE.AdditiveBlending}), 2)
+  add(new THREE.PlaneGeometry(70, 50).translate(0, 31, 0), material(`varying vec2 vP; uniform vec3 uEye; void main(){ vP=position.xy; vec3 side=normalize(vec3(uEye.z,0.,-uEye.x)+1e-4); gl_Position=projectionMatrix*${SEEN("side*position.x+vec3(0.,position.y,0.)")}; }`, `${NOISE} varying vec2 vP; uniform float uT,uShaft,uSpin,uBulb,uSink;
+    void main(){ float y=(vP.y-6.)/uSink,w=(4.2+y*.20)*mix(.6,1.,uSink),x=vP.x/w,front=uShaft*70.; float q=.72+.56*noise(vec2(x*2.6+uSpin*1.5,y*.022-uT*.10))*(.6+.8*noise(vec2(vP.x*.10-uT*.05,y*.09-uT*.22)));
+      float a=(exp(-x*x*1.5)+.35*exp(-x*x*.35))*q*(1.-smoothstep(front-26.,front,y))*smoothstep(0.,2.5,y)*min(1.,uShaft*3.); vec3 c=vec3(.46,.205,.052)*exp(-y*.16)+vec3(.034,.030,.046)*exp(-y*.040); gl_FragColor=vec4(c*a*uBulb*(1.-smoothstep(22.,33.,y)),1.); }`, {transparent: true, depthWrite: false, blending: THREE.AdditiveBlending}), 2)
   // The path of mist that they run on, from the roof up into the night
   { const p = [], id = [], n = 260; for (let i = 0; i <= n; i++) { p.push(i / n, -1, 0, i / n, 1, 0); if (i < n) id.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2) }
     const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(p, 3)); g.setIndex(id)
-    add(g, material(`varying vec2 vP; uniform float uFit; void main(){ float p=position.x*${TOP.toFixed(2)},a=1.5708-.16+${(TAU * TURNS).toFixed(4)}*(p-${HERO}),r=(4.5+20.*pow(max(p,0.),.92))*uFit,s=.95+3.1*pow(max(p/${HERO},0.),1.5); vP=vec2(p,position.y); r+=position.y*s*.75; gl_Position=projectionMatrix*${SEEN("vec3(cos(a)*r,9.+20.5*pow(max(p,0.),1.35)-s*(1.25-.25*position.y),sin(a)*r)")}; }`, `${NOISE} varying vec2 vP; uniform float uT,uRun,uBulb;
+    add(g, material(`varying vec2 vP; uniform float uFit,uSink; void main(){ float p=position.x*${TOP.toFixed(2)},a=1.5708-.16+${(TAU * TURNS).toFixed(4)}*(p-${HERO}),r=(4.5+20.*pow(max(p,0.),.92))*uFit*uSink,s=(.95+3.1*pow(max(p/${HERO},0.),1.5))*uSink; vP=vec2(p,position.y); r+=position.y*s*.75; gl_Position=projectionMatrix*${SEEN("vec3(cos(a)*r,9.+20.5*uSink*pow(max(p,0.),1.35)-s*(1.25-.25*position.y),sin(a)*r)")}; }`, `${NOISE} varying vec2 vP; uniform float uT,uRun,uBulb;
     void main(){ float e=1.-vP.y*vP.y,q=noise(vec2(vP.x*34.-uT*.5,vP.y*1.6))*.6+noise(vec2(vP.x*90.-uT*.9,vP.y*3.))*.4; float a=e*e*smoothstep(.25,.85,q)*(1.-smoothstep(uRun-.10,uRun,vP.x))*smoothstep(0.,.05,vP.x)*(1.-smoothstep(.9,1.14,vP.x)); gl_FragColor=vec4(mix(vec3(.62,.27,.075),vec3(.045,.075,.19),smoothstep(.05,.75,vP.x))*a*uBulb,1.); }`, {transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending}), 2) }
 
   // The last rein: from the hand of the child to the last of them
@@ -93,41 +94,46 @@ export function* create({THREE, quality, random, seed, width, height}) {
 
   const glows = []; scene.traverse(o => { if (o.material?.userData.glow) glows.push(o.material) }); yield "glows"; share([...new Set(glows)], THREE.DoubleSide); yield "glows" // one shader for all that only glows, for most phones stop for every one
   const EMPTY = {}, tail = herd[herd.length - 1], lastOf = troops[tail.kind], FRONT = Math.PI / 2, near = a => { a = (a - FRONT) % TAU; return a > Math.PI ? a - TAU : a < -Math.PI ? a + TAU : a }
-  let now = 0, spin = 0, pace = .1, bulb = .6, low = 0, since = -1, home = 0, last = false, flow = 0, beat = 0, go = .34, gate = 0, lean = 0, part = 0, ask = 0, guest = 99, mine = null, half = HALF_NEAR, shift = -.12
+  let sink = 1, settle = 0, now = 0, spin = 0, pace = .1, bulb = .6, low = 0, since = -1, home = 0, last = false, flow = 0, beat = 0, go = .34, gate = 0, lean = 0, part = 0, ask = 0, guest = 99, mine = null, song = createClock(), half = HALF_NEAR, shift = -.12
   // the picture is shifted and not tilted: what stands upright stays upright. Also in resize, which the stage calls between two steps
   const lens = () => { eye.aspect = width / Math.max(1, height); eye.fov = Math.atan(half) * 360 / Math.PI; eye.updateProjectionMatrix(); eye.projectionMatrix.elements[9] = shift; eye.projectionMatrixInverse.copy(eye.projectionMatrix).invert() }
   const look = e => { u.uEye.value.copy(e.position).divideScalar(BIG); u.uCar.value.set(0, 5.5, 0).sub(u.uEye.value).normalize() }
-  const HOUSE = [-8.1, -5.7, -8.1, 8.1, 11.6, 8.1].map(x => x * BIG), WHIRL = [-26, -5.7, -26, 26, 41, 26].map(x => x * BIG)
-  const site = {gate: [0, 2.75 * BIG, GATE * BIG], box: HOUSE.slice(), stay: false,
+  const HOUSE = [-8.1, -5.7, -8.1, 8.1, 11.6, 8.1].map(x => x * BIG) // and with the whirl over it, as large as that is now: what is seen must lie in the box, or the sea takes it away
+  const site = {gate: [0, 2.3 * BIG, GATE * BIG], box: HOUSE.slice(), stay: false,
     see(e, own_, open, she) { if (!mine) return; look(e); { const c = u.uHerAt.value; if (she) c.set(mix(she.x, her.at.x, own_), mix(she.y, her.at.y, own_), mix(she.z, her.at.z, own_), mix(1.15, her.radius, own_)); else c.set(her.at.x, her.at.y, her.at.z, her.radius * her.here); u.uHerLight.value.w = 1 / (Math.max(.05, she ? c.w : her.radius) * her.reach) ** 2 } u.uOpen.value = open; sky.visible = open > 0; u.uHaze.value = mix(.0006, HAZE, own_ * open); u.uGlow.value = mine.glow * open; if (own_ < 1) guest = Math.hypot(u.uEye.value.x, u.uEye.value.z) }}
   const api = {scene, eye, place: site, step({dt, music, her: h}) {
     dt = Math.min(.05, Math.max(0, Number.isFinite(dt) ? dt : 0)); now += dt; const m = music || EMPTY, gather = sat(m.gather), build = sat(m.build), ease = s => 1 - Math.exp(-dt * s), on = sat(m.release) > .05
     if (on && !last && since < 0) { since = 0; home = 0; flow = 0; for (const h of herd) h.hand = Math.sign(near(spin + h.slot)) || 1 } last = on
-    if (since >= 0) { since += dt; if (since > 4 && !site.stay) { const back = 1 - smooth((sat(m.after) - .02) / .92); home += Math.max(0, Math.min(back - home, dt / 7.5)); if (home > .995 && sat(m.after) < .01) { since = -1; home = 0 } } }
+    // if the song is taken back while we are here, all runs back softly, and the animals stand on their poles again until the next release
+    if (since >= 0) { const back = !site.stay && ahead(m, since); since = back || song.tempo < .999 ? song.step(since, dt, m) : since + dt; if (back) { home = Math.max(0, home - dt / 2); if (since <= 0) { since = -1; home = 0; song.tempo = 1 } } else if (since > 4 && !site.stay) { const back = 1 - smooth((sat(m.after) - .02) / .92); home += Math.max(0, Math.min(back - home, dt / 7.5)); if (home > .995 && sat(m.after) < .01) { since = -1; home = 0 } } }
     const stay = since < 0 ? 0 : 1 - soft(home), t = since < 0 ? 0 : since / 2.9, k = mix(soft(t), smooth(t), .55) * stay, late = since < 0 ? 0 : smooth((since - 3) / 12) * stay
     low += (sat(m.low) - low) * ease(1.6); gate += (gather - gate) * ease(1.8); lean += ((since < 0 ? .4 * build + .6 * gather : 0) - lean) * ease(.9)
     // The animals make way: for her when she comes in, and for us when we go back out. Then the floor stands still
-    const coming = guest > 3.2 && guest < 30, leaving_ = since >= 0 && since < 2.4; guest = 99; ask = coming || leaving_ ? 1 : 0; if (ask && part < .002 && !leaving_) for (const h of herd) h.hand = Math.sign(near(spin + h.slot)) || 1
-    part += (ask - part) * ease(ask ? leaving_ ? 5 : 1.3 : .9); const way = .84 * part, turned = a => { const q = near(a); return q * (1 - way / Math.PI) + FRONT }
+    const coming = guest > 3.2 && guest < 21, leaving_ = since >= 0 && since < 2.4 && song.tempo > 0; guest = 99; ask = coming || leaving_ ? 1 : 0; if (ask && part < .002 && !leaving_) for (const h of herd) h.hand = Math.sign(near(spin + h.slot)) || 1
+    part += (ask - part) * ease(ask ? leaving_ ? 5 : 1.6 : .9); const way = .84 * part, turned = a => { const q = near(a); return q * (1 - way / Math.PI) + FRONT }
     pace += ((ask ? 0 : since < 0 ? .16 + .18 * low - .10 * gate : .20) - pace) * ease(ask ? 2.2 : .9); spin += pace * dt * (1 - smooth(part * 6) * ask); const poleAt = h => h.ring < 4 ? spin * 1.25 + h.slot : turned(spin + h.slot) + h.hand * way
     carousel.poles.forEach((q, i) => { const a = poleAt(herd[i]); q.position.x = Math.cos(a) * herd[i].ring; q.position.z = Math.sin(a) * herd[i].ring })
     bulb += ((since < 0 ? .52 + .26 * low - .24 * gate : mix(.62, 1.0, stay) + .2 * low) - bulb) * ease(1.5)
     const open = (since < 0 ? 0 : smooth(since / 1.9)) * (1 - smooth(home * 1.1)), aspect = width / Math.max(1, height), fit = Math.pow(Math.max(1, Math.min(2.4, aspect / .462)), .32), D = (NEAR - .5 * lean) * Math.pow(AWAY * (1 + .62 * (fit - 1)) * (1 + .05 * late) / NEAR, k)
+    // when the sea has come back, the whirl sinks slowly down to the roof, and goes round over it as a wreath
+    settle = site.stay && since >= 0 ? Math.min(1, settle + dt / 12) : since < 0 ? 0 : settle; sink = u.uSink.value = mix(1, .36, soft(settle))
     u.uT.value = now; u.uSpin.value = spin; u.uBulb.value = bulb; u.uUnfold.value = open; u.uShaft.value = .62 * smooth((since - .3) / 3) * stay; u.uGlow.value = bulb * mix(.50, .60, k); u.uFit.value = fit; u.uRun.value = since < 0 ? 0 : 1.3 * smooth(since / 2.8) * (1 - smooth(home * 1.6))
-    eye.position.set(mix(.18 + .10 * Math.sin(now * .13), 1.4 * Math.sin(now * .09), k), mix(1.74 + .03 * Math.sin(now * .31), 1.9, smooth(k * 1.4)), D).multiplyScalar(BIG); eye.rotation.set(0, 0, 0)
-    half = mix(HALF_NEAR, HALF_AWAY, k); shift = mix(-.12, .02, k); lens(); eye.updateMatrixWorld(); look(eye); u.uHaze.value = HAZE; u.uOpen.value = 1; mine = {glow: u.uGlow.value}
+    // as long as the whirl goes round, we go round it the other way, in a slow arc, and rise a little over the water and sink again; the house keeps its place in the picture
+    const round = since < 0 ? 0 : smooth((since - 2.2) / 5) * stay, arc = Math.sin(Math.max(0, since - 2.2) * .18), turn = .42 * round * arc, rise = 4.2 * round * arc * arc, high = mix(1.74 + .03 * Math.sin(now * .31), 1.9, smooth(k * 1.4)) + rise, aside = mix(.18 + .10 * Math.sin(now * .13), 0, k), sn = Math.sin(turn), cs = Math.cos(turn)
+    eye.position.set(aside * cs + D * sn, high, D * cs - aside * sn).multiplyScalar(BIG); eye.rotation.set(0, turn, 0)
+    half = mix(HALF_NEAR, HALF_AWAY, k); shift = mix(-.12, .02, k) - .8 * rise / D / half; lens(); eye.updateMatrixWorld(); look(eye); u.uHaze.value = HAZE; u.uOpen.value = 1; mine = {glow: u.uGlow.value}
     // she swims low over the boards, among the animals; and outside low over the water before us
-    by.set(mix(.45, .8, k), mix(.95, .95, k), D - mix(2.2, 4.6, k)).multiplyScalar(BIG); her.step(h, eye, dt)
-    for (let i = 0; i < 6; i++) site.box[i] = since > .2 && home < .6 ? WHIRL[i] : HOUSE[i]
+    { const off = mix(.45, .8, k), to = D - mix(2.2, (high - .95) / .206, k); by.set(off * cs + to * sn, .95, to * cs - off * sn).multiplyScalar(BIG) } her.step(h, eye, dt)
+    { const wide = Math.max(13.5, 34 * fit * sink) * BIG, over = since > .05 && home < .6; for (const i of [0, 2, 3, 5]) site.box[i] = over ? Math.sign(HOUSE[i]) * Math.max(HOUSE[3], wide) : HOUSE[i]; site.box[4] = over ? Math.max(HOUSE[4] + 4 * BIG, (9 + 31 * sink) * BIG) : HOUSE[4] }
     // the child: in the middle among the animals; while we go back it comes out into the gate
-    { const c = carousel.child, out = smooth((k - .42) / .5), big = mix(.86, 1.7, out); c.scale.setScalar(big); c.position.set(mix(-.42, -1.9, out), .62, mix(-1.1, 7.05, out)); c.rotation.y = mix(.25 + .2 * Math.sin(now * .21), -.3, out); u.uHand.value.set(c.position.x + .42 * big, .62 + .50 * big, c.position.z); u.uRein.value = smooth((since - 1.9) / 1.2) * (1 - smooth(home * 3)) * .9 }
+    { const c = carousel.child, out = smooth((k - .42) / .5), big = mix(.86, 1.7, out); c.scale.setScalar(big); c.position.set(mix(-.72, -1.9, out), .62, mix(-.2, 7.05, out)); c.rotation.y = mix(.25 + .2 * Math.sin(now * .21), -.3, out); u.uHand.value.set(c.position.x + .42 * big, .62 + .50 * big, c.position.z); u.uRein.value = smooth((since - 1.9) / 1.2) * (1 - smooth(home * 3)) * .9 }
 
     flow += dt * (since < 0 ? 0 : (.012 + .016 * low) * smooth((since - 2) / 1.5) + .10 * smooth(home * 2)); go += ((since < 0 ? .34 : mix(.34, 1, stay)) - go) * ease(2); beat += dt * (since < 0 ? pace * .35 : mix(pace * .35, mix(1.5, .72, smooth(since / 4)) + .25 * low, stay)); hair.set(beat * TAU, mix(.45, 1, go)); for (let i = 0; i < 8; i++) gallop(kinds[0], beat + i / 8, go, four[i], backs[i])
     const leaving = smooth(home * 2.05), standing = since < 0 ? 1 : smooth(home * 2 - 1)
     for (const troop of troops) { const [A, T, L] = troop.rows.map(r => r[1].array); troop.who.forEach((h, n) => {
       const j = n * 4, a = h.slot >= 0 ? poleAt(h) : 0, k = since < 0 ? 0 : smooth(Math.pow(sat((since - h.leave) / (3.0 - h.leave)), h.slot < 0 ? .72 : 1)), bob = h.high + .22 * h.big * Math.sin(spin * 2.2 + h.slot * 3); let p = h.p * mix(k, k * k, .35) + flow * k; while (p > TOP) p -= TOP - LOW
-      const grow = smooth((p - LOW) / .05) * smooth((TOP - p) / .09) * (1 - leaving), R = wideAt(p, fit), free = h.slot >= 0 && home < .5 ? smooth(k * 3) : 1, c = Math.cos(turnAt(p)), q = Math.sin(turnAt(p)); let x = c * R, z = q * R, y = tallAt(p) + h.side * sizeAt(p) * 6, size = sizeAt(p) * grow, tx = -q, tz = c, lay = 1
-      if (free < 1) { const g = a + free * 2, r = h.ring * (1 - .25 * free); x = mix(Math.cos(g) * r, x, free); y = mix(bob, y, free); z = mix(Math.sin(g) * r, z, free); tx = mix(-Math.sin(g), tx, free); tz = mix(Math.cos(g), tz, free); size = mix(h.big, sizeAt(p), free); lay = free }
+      const grow = smooth((p - LOW) / .05) * smooth((TOP - p) / .09) * (1 - leaving), R = wideAt(p, fit) * sink, free = h.slot >= 0 && home < .5 ? smooth(k * 3) : 1, c = Math.cos(turnAt(p)), q = Math.sin(turnAt(p)); let x = c * R, z = q * R, y = 9 + (tallAt(p) - 9) * sink + h.side * sizeAt(p) * 6 * sink, size = sizeAt(p) * grow * sink, tx = -q, tz = c, lay = 1
+      if (free < 1) { const g = a + free * 2, r = h.ring * (1 - .25 * free); x = mix(Math.cos(g) * r, x, free); y = mix(bob, y, free); z = mix(Math.sin(g) * r, z, free); tx = mix(-Math.sin(g), tx, free); tz = mix(Math.cos(g), tz, free); size = mix(h.big, sizeAt(p) * sink, free); lay = free }
       if (h.slot >= 0 && since >= 0 && home >= .5) { x = Math.cos(a) * h.ring; z = Math.sin(a) * h.ring; y = bob; tx = -Math.sin(a); tz = Math.cos(a); size = h.big * standing; lay = 0 } else if (h.slot < 0 && since < 0) size = 0
       // the animal that is next to her rises with every stroke of hers
       if (h.slot >= 0) { const far = Math.hypot(x - her.at.x / BIG, z - her.at.z / BIG); h.nod += (her.here * her.pulse * (1 - smooth((far - 2.4) / 2.6)) * (1 - lay) - h.nod) * ease(4); y += .30 * h.nod }

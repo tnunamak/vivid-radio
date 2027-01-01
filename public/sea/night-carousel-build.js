@@ -49,6 +49,7 @@ export function* buildCarousel(THREE, {material, scene, AIR}) {
       if(under>.5) c+=paint*warm*.10*(.5+.5*N.y+.9*exp(vW.y*1.1))+warm*.05*pow(max(.5+.5*cos(atan(vW.z,vW.x)*12.),0.),24.)*exp(vW.y*.5);
       { vec3 K=uHand-vW; float q=dot(K,K); c+=(paint+.01)*vec3(2.1,1.05,.40)*(.55+.45*dot(N,K/sqrt(q+1e-4)))*.62/(.16+q*1.5); } // the lantern of the child
       c+=(paint*1.3+.012)*her(vW*${BIG.toFixed(2)},N);
+      if(vC.a>.55&&vC.a<.65&&N.y>.9){ vec3 h=uHerAt.xyz*0.625; vec2 m=vW.xz+R.xz*max(h.y-vW.y,0.)/max(R.y,.06)-h.xz; c+=.030*her(vW*${BIG.toFixed(2)},N)+uHerLight.rgb*.10*exp(-dot(m,m)*.9); } // the boards are polished: her light runs over them, and she stands in them
       if(vC.a>2.5) c=vec3(4.2,2.2,.8);
       gl_FragColor=vec4(mist(c,far,away/far),1.); }`, {side: THREE.DoubleSide})
   yield "platform"; mesh(geo([["position", pos, 3], ["normal2", nor, 3], ["aC", col, 4]]), solid)
