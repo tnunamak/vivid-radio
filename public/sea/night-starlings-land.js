@@ -44,7 +44,7 @@ export const HILL_VERT = /* glsl */`varying vec3 vP,vN; void main(){ vP=position
 export const HILL_FRAG = KIT + LIGHT + /* glsl */`uniform vec3 uEye; uniform float uBloom,uTime; varying vec3 vP,vN;
 void main(){
   vec3 V=uEye-vP; float far=length(V); V/=max(far,.001); float fine=1.-ss(14.,50.,far);
-  float comb=vn(vec2(vP.x*9.+vP.z*.8,vP.z*1.1))*.6+vn(vec2(vP.x*23.-vP.z*2.,vP.z*2.3))*.4; comb=mix(.5,comb,fine); float wide=vn(vP.xz*.16+5.),wind=vn(vP.xz*vec2(.22,.35)+vec2(-uTime*.16,0.));
+  float comb=vn(vec2(vP.x*9.+vP.z*.8,vP.z*2.4))*.55+vn(vec2(vP.x*21.-vP.z*2.,vP.z*5.5))*.45; comb=mix(.5,comb,fine); float wide=vn(vP.xz*.16+5.),wind=vn(vP.xz*vec2(.22,.35)+vec2(-uTime*.16,0.));
   vec3 N=normalize(vN+vec3(comb-.5,0.,wide-.5)*.3); float graze=1.-sat(dot(N,V)),crest=exp(-sq(vP.x)*.010-sq(vP.z)*.020);
   // the side that looks at us has only the light of the sky above; over the crest comes the evening
   vec3 c=vec3(.060,.045,.110)*(.35+.95*comb)*(.45+.9*wide)+vec3(.050,.022,.040)*wind*(.4+comb)*(.3+.7*crest);

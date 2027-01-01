@@ -11,7 +11,7 @@ const YAW = .62, PITCH = .42, ROLL = -.42 // how the great bird lies in the air:
 export function* create({THREE, quality, random, width, height}) {
   const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(FOV, width / Math.max(1, height), .5, 700), owned = []
   const u = Object.fromEntries(Object.entries({uTime: 0, uFold: 0, uTurn: 0, uSheet: 13, uLoose: .62, uSpan: 24, uWave: 0, uBack: 0, uSize: .34, uPixel: .001, uBloom: 0, uLate: 0, uHold: 0, uPulse: 0, uPulseGlow: 0, uWind: 0, uAspect: 1, uFly: 1, uBeat: 0, uFace: -1, uFirstSize: 0,
-    uRay: new THREE.Vector4(1, 1, 0, 0), uWing: new THREE.Vector4(0, 0, 0, 1), uLift: new THREE.Vector2(.5, -.3), uAt: new THREE.Vector2(0, .46), uHand: new THREE.Vector2(.5, 1.6), uEye: V3(), uFlock: V3(), uBirdAt: V3(), uWingWay: V3(1, 0, 0), uHeadWay: V3(0, 1, 0), uBackWay: V3(0, 0, -1), uFirst: V3(), uRiver: [V3(), V3(), V3(), V3()]}).map(([k, value]) => [k, {value}]))
+    uRay: new THREE.Vector4(1, 1, 0, 0), uWing: new THREE.Vector4(0, 0, 0, 1), uLift: new THREE.Vector2(.40, -.24), uAt: new THREE.Vector2(0, .46), uHand: new THREE.Vector2(.5, 1.6), uEye: V3(), uFlock: V3(), uBirdAt: V3(), uWingWay: V3(1, 0, 0), uHeadWay: V3(0, 1, 0), uBackWay: V3(0, 0, -1), uFirst: V3(), uRiver: [V3(), V3(), V3(), V3()]}).map(([k, value]) => [k, {value}]))
   const add = (geometry, vertexShader, fragmentShader, order, light = false, write = !light) => {
     const material = typeof vertexShader === "string" ? new THREE.ShaderMaterial({vertexShader, fragmentShader, uniforms: u, side: THREE.DoubleSide, transparent: light, depthWrite: write, toneMapped: false, ...(light ? {blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor} : {})}) : vertexShader
     const mesh = new THREE.Mesh(geometry, material); mesh.frustumCulled = false; mesh.renderOrder = order; scene.add(mesh); owned.push(geometry, material); return mesh }
@@ -34,7 +34,7 @@ export function* create({THREE, quality, random, width, height}) {
   const lay = () => {
     aspect = width / Math.max(1, height); P5 = 1 / TAN; P0 = P5 / aspect; aside = Math.min(1, .69 / aspect)
     const from = V3(0, .8, NEAR), sx = -.25 * aside, sy = -P5 * .8 / NEAR
-    put(farSmoke, .56 * aside, .50, 230, from, sx, sy); put(overTree, .30 * aside, .62, 90, from, sx, sy)
+    put(farSmoke, .56 * aside, .50, 230, from, sx, sy); put(overTree, .42 * aside, .60, 90, from, sx, sy)
     sheet = Math.min(.74 * TAN * 90 * aspect, .5 * TAN * 90); u.uLoose.value = .62 * sheet / 13
     u.uSpan.value = Math.min(1.56 * TAN * AWAY * aspect, .95 * TAN * AWAY)
     lastX = -P0 * last.x / FAR + .58 * aside; lastY = -P5 * last.y / FAR + .16
@@ -65,15 +65,15 @@ export function* create({THREE, quality, random, width, height}) {
       const turn = YAW + .05 * Math.sin(age * .19), bank = ROLL + .10 * Math.sin(age * .27 + .5), c = Math.cos(turn), s = Math.sin(turn), ch = Math.cos(PITCH), sh = Math.sin(PITCH), cb = Math.cos(bank), sb = Math.sin(bank)
       const bx = s * sh, by = c * sh, bz = -ch; u.uHeadWay.value.set(s * ch, c * ch, sh); u.uWingWay.value.set(c * cb + bx * sb, -s * cb + by * sb, bz * sb); u.uBackWay.value.set(bx * cb - c * sb, by * cb + s * sb, bz * cb)
       if (since > 0) stroke += dt * (1.15 + .35 * level + .30 * push) * (1 + .30 * Math.sin(stroke + .6)) // slower at the top than on the way down
-      const strong = .42 * ease(1.6, 3.4, since) * (1 - .25 * ease(6, 9, since) * (.5 + .5 * Math.sin(age * .5)))
+      const strong = .36 * ease(1.6, 3.4, since) * (1 - .25 * ease(6, 9, since) * (.5 + .5 * Math.sin(age * .5)))
       u.uWing.value.set(stroke % (Math.PI * 2), strong, ease(1.0, 2.85, since), 1 + .16 * Math.sin(age * .7) + .25 * Math.max(0, -Math.sin(stroke)))
-      put(u.uBirdAt.value, .02 * aside, .44 + .02 * late - .030 * Math.sin(stroke) * strong / .42, AWAY - 18 * late, last, lastX, lastY)
+      put(u.uBirdAt.value, .02 * aside, .44 + .02 * late - .030 * Math.sin(stroke) * strong / .36, AWAY - 30 * late, last, lastX, lastY)
       u.uBloom.value = bloom * (.88 + .12 * level); u.uLate.value = late; u.uHold.value = hold; u.uWind.value = .4 * level + .6 * bloom
 
       // the hand, and the first bird: it sits, it flies before all the others, and when they loosen it comes back
       const lift = since < 0 ? 0 : ease(0, .65, since) * (1 - ease(.5, .9, home)); hand.set(mix(.52, .42, lift), mix(1.60, 2.02, lift) + .012 * Math.sin(age * 1.3) + .03 * hold, 0); u.uHand.value.set(hand.x, hand.y)
       seat.copy(hand); seat.x += .03; seat.y += .28 * BIRD; u.uRiver.value[0].set(hand.x + .2, hand.y + .3, -5); u.uRiver.value[3].copy(u.uBirdAt.value)
-      head.copy(u.uHeadWay.value).multiplyScalar(.42 * u.uSpan.value).add(u.uBirdAt.value); u.uBeat.value = Math.sin(flutter) * .85 + .15
+      head.copy(u.uHeadWay.value).multiplyScalar(.34 * u.uSpan.value).add(u.uBirdAt.value); u.uBeat.value = Math.sin(flutter) * .85 + .15
       if (since < 0) { restless += dt * (.5 + gather); flutter += dt * 15; u.uFirst.value.copy(seat); u.uFly.value = Math.max(0, u.uFly.value - dt * 2.5); u.uFace.value = Math.max(-1, u.uFace.value - dt * 3); u.uFirstSize.value = BIRD; from.copy(seat)
       } else if (home <= 0) {
         const g = soft(0, 2.05, since), v = 1 - g, r = u.uRiver.value; flutter += dt * mix(17, 8, ease(.3, 2, since))

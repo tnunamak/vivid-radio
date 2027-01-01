@@ -45,7 +45,7 @@ void main(){
   vec3 p=mix(mix(mix(cloth,line,join),great,k),cloth,back); p+=sin(back*3.14159)*uSheet*.25*vec3(sin(a*3.+1.),cos(a*2.3),sin(a*2.+sheet.y));
   float is=k*(1.-back),flow=join*(1.-k)*(1.-back);
 
-  float far=max(-(viewMatrix*vec4(p,1.)).z,1.),shine=.5+.5*sin(run-c*1.4-.4),ring2=uPulseGlow*exp(-sq((length(spot.xy)-uPulse)/.16));
+  float far=max(-(viewMatrix*vec4(p,1.)).z,1.),shine=.5+.5*sin(run-c*1.4-.4),ring2=uPulseGlow*exp(-sq((length(spot.xy)-uPulse)/.16))*ss(.12,.34,ax);
   float thin=mix(.12*ss(.5,1.,abs(sheet.y))+.2*ring,own.x*uBloom*(.72+.45*shine)+.25*ring2*uBloom,is),alpha;
   if(puff<.5){
     vec3 d0=vec3(1.,.5*cos(a*2.1+t*.33+.6),.45*cos(a*2.7+t*.55)); d0=vec3(ct*d0.x+st*d0.z,d0.y,ct*d0.z-st*d0.x);
@@ -55,10 +55,10 @@ void main(){
     float size=own.y*uSize*mix(mix(uLoose,uSpan*.026,is),.34,flow*(1.-u)),big=max(size,uPixel*far*1.5); // never finer than a point of the picture: paler in its place
     p+=(s2*position.x+d*position.y+n2*flap*abs(position.x))*big; alpha=.92*min(1.,sq(size/big)); gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); vQ=vec3(0.);
   } else {
-    float size=mix(mix(uSheet*.075,uSpan*.040*own.y*(1.-.45*ss(.20,.30,spot.y)*step(own.z,-.5)),is),mix(.35,uSpan*.055,u),flow); vec4 w=viewMatrix*vec4(p,1.); w.xy+=position.xy*size; gl_Position=projectionMatrix*w;
+    float size=mix(mix(uSheet*.075,uSpan*.040*own.y*(1.-.45*ss(.13,.24,spot.y)*step(own.z,-.5)),is),mix(.35,uSpan*.055,u),flow); vec4 w=viewMatrix*vec4(p,1.); w.xy+=position.xy*size; gl_Position=projectionMatrix*w;
     alpha=mix(mix(.085+.06*abs(sin(phi)),.26*own.w*(1.-.5*sat(thin)),is),.12,flow); vQ=vec3(position.xy,1.);
   }
-  float haze=(1.-exp(-far*.0021))*(1.-.65*is);
+  float haze=(1.-exp(-far*.0021))*(1.-.88*is);
   vec3 col=mix(mix(vec3(.022,.014,.036),vec3(.16,.060,.055),sat(thin*1.6)),vec3(1.35,.58,.19),sat(thin*thin*1.1)); col=mix(col,vec3(.30,.17,.25),haze);
   vC=vec4(col,alpha);
 }`
@@ -74,13 +74,13 @@ const WRIST = .40
 const front = s => s < WRIST ? .10 + .13 * Math.sin(s / WRIST * Math.PI / 2) : .23 - .47 * ((s - WRIST) / (1 - WRIST)) ** 1.55
 const rear = s => s < WRIST ? -.15 + .05 * Math.sin(s / WRIST * Math.PI / 2) : -.10 - .15 * ((s - WRIST) / (1 - WRIST)) ** .9
 /** Half the width of the body, y -.34 (root of the tail) .. .45 (point of the beak): a full breast, a short neck that flows out of it, a small head. */
-const girth = y => y > .375 ? .030 * (1 - sat((y - .375) / .085)) ** 1.5 + .004 : .026 + .072 * Math.exp(-(((y - .03) / (y > .03 ? .135 : .20)) ** 2)) + .012 * Math.exp(-(((y - .355) / .028) ** 2))
+const girth = y => y > .315 ? .029 * (1 - sat((y - .315) / .075)) ** 2.2 + .004 : .026 + .072 * Math.exp(-(((y - .03) / (y > .03 ? .135 : .20)) ** 2)) + .014 * Math.exp(-(((y - .292) / .026) ** 2))
 
 /** One place in the great bird and in the cloth: [sheet 4, spot 4, own 4]. */
 function place(random, part) {
   const bell = () => (random() + random() + random()) / 1.5 - 1, some = (lo, hi) => lo + (hi - lo) * random()
   let x = 0, y = 0, z = 0, thin = 0, a = 0, b = 0, c = -1, close = 1, late = 0, size = .80 + .42 * random()
-  if (part < .19) { for (let n = 0; n < 40; n++) { y = some(-.36, .46); if (random() * .100 < girth(y) * (y > .2 ? 1.7 : 1)) break } const w = girth(y); x = (random() * 2 - 1 + .3 * bell()) * w * .96; z = bell() * w * .8; a = bell() * .5; b = some(-.8, .8); thin = .10 * smooth(.6, 1, Math.abs(x) / w); close = y > .2 ? 1 : 1.3; if (y > .16) size *= .72
+  if (part < .19) { for (let n = 0; n < 40; n++) { y = some(-.36, .39); if (random() * .100 < girth(y) * (y > .15 ? 1.9 : 1)) break } const w = girth(y); x = (random() * 2 - 1 + .3 * bell()) * w * .96; z = bell() * w * .8; a = bell() * .5; b = some(-.8, .8); thin = .10 * smooth(.6, 1, Math.abs(x) / w); close = y > .2 ? 1 : 1.3; if (y > .14) size *= .66
   } else if (part < .30) { // the tail: short in the middle, and two long outer feathers that end in smoke
     c = -2; let v = 0, w = 0, long = 0, n1 = 0; for (let n = 0; n < 60; n++) { v = random() * 1.12; w = random() * 2 - 1; long = .20 + .52 * Math.abs(w) ** 2.6; n1 = noise(w * 7 + 9, v * 2 + long); if (random() < (1 - .75 * smooth(.3, 1.1, v) * (1 - n1)) * (.45 + .55 * Math.abs(w)) * (v > 1 ? .3 : 1)) break }
     y = -.28 - long * v; x = Math.sign(w) * (Math.abs(w) ** 1.1 * (.035 + .25 * (long * v) ** .85)) + .006 * bell(); z = .012 * bell() + .05 * v * v; thin = smooth(.25, 1, v) * (.55 + .45 * (1 - n1)); close = (1 - .8 * v) * .8; late = .30 + .25 * v; a = bell() * .7; b = -1 + 1.2 * random()
