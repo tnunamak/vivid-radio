@@ -1346,7 +1346,7 @@ require("./play-records").installPlayRecords(app, path.join(CONFIG.dataDir,"play
 app.use(express.json());
 const audience=require("./room").createRoom({app,dir:CONFIG.dataDir,current:()=>state.current,trackInfo});
 const catalog=require("./catalog").installCatalog(app,CONFIG.dataDir,()=>state,trackInfo,recordDirectory,saveState,songArchive);
-require("./tv").installTV(app);
+const tv = require("./tv").installTV(app);
 maintenance.install(app);
 scores.install(app,trackInfo,recordDirectory,songArchive.local);
 require("./player-page").installPlayerPage(app);
@@ -1821,6 +1821,7 @@ async function drain() {
   server.close();
   ahead?.controller.abort();
   generation?.abort();
+  tv.stop();
   const began = Date.now(), until = began + 12_000, say = what => console.log(`[jam] stopping: ${what} after ${Date.now() - began} ms`);
   say(`${openReplies.size} replies open (${[...openReplies].slice(0, 5).map(res => res.asked.split("/").slice(0, 3).join("/")).join(" ")}), ${processing.size} programs at work`);
   await new Promise(done => setTimeout(done, 100));

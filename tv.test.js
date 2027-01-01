@@ -29,6 +29,25 @@ test("a TV wakes one publisher and receives a sliding, cross-origin playlist",as
   assert.deepEqual(Buffer.from(await (await fetch(base+"12.ts")).arrayBuffer()),data);
 });
 
+test("a server that stops hands on the questions a television left open, at once",async t=>{
+  const app=express();
+  const tv=installTV(app,"fixture");
+  const server=app.listen(0,"127.0.0.1");
+  t.after(()=>{server.closeAllConnections();server.close();});
+  await once(server,"listening");
+  const base="http://127.0.0.1:"+server.address().port+"/api/tv/";
+  const asked=once(server,"request");
+  const demand=fetch(base+"demand",{headers:{Authorization:"Bearer fixture"}});
+  const [,held]=await asked;
+  assert.equal(held.writableEnded,false);
+  const began=Date.now();
+  tv.stop();
+  const reply=await demand;
+  assert.equal(reply.status,503);
+  assert.equal(reply.headers.get("x-jam-handoff"),"1");
+  assert.ok(Date.now()-began<2000);
+});
+
 // Supply only sender APIs, under the names the Cast reference gives them. The
 // context ends a session with endCurrentSession; only a session has endSession.
 // A stand-in with a method the real object lacks once hid a Stop that never worked.

@@ -5,7 +5,7 @@ const {EventEmitter} = require("node:events");
 
 function installTV(app, key = process.env.JAM_TV_KEY) {
   let lastView = 0, updated = 0, sequence = 0;
-  const clips = [], events = new EventEmitter();
+  const clips = [], events = new EventEmitter(), waiting = new Map();
   const watching = () => Date.now() - lastView < 30000;
   const ready = () => clips.length >= 3 && Date.now() - updated < 8500;
   function wait(res, event, timeout, finish) {
@@ -13,11 +13,18 @@ function installTV(app, key = process.env.JAM_TV_KEY) {
       clearTimeout(timer);
       events.off(event, done);
       res.off("close", clean);
+      waiting.delete(res);
     }
     function done() { clean(); finish(); }
     const timer = setTimeout(done, timeout);
     events.once(event, done);
     res.once("close", clean);
+    waiting.set(res, clean);
+  }
+  // A server that stops must not wait for a television to come on. The front
+  // asks the next server the same question.
+  function stop() {
+    for (const [res, clean] of [...waiting]) { clean(); res.status(503).set("X-Jam-Handoff", "1").end(); }
   }
   app.use("/api/tv", (req,res,next)=>{
     res.set("Cache-Control","no-store");
@@ -70,5 +77,6 @@ function installTV(app, key = process.env.JAM_TV_KEY) {
     lastView=Date.now();
     res.type("video/mp2t").send(clip.data);
   });
+  return {stop};
 }
 module.exports={installTV};
