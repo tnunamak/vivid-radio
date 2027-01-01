@@ -184,14 +184,14 @@ export function createGlow({THREE, water, camera, quality, seed, lampWay}) {
   return {
     object, slots,
     step(frame) {
-      const {dt, music: m, lead} = frame, L = lead.position, stage = water.stage, bold = water.bold ?? 0
+      const {dt, music: m, lead} = frame, L = lead.position, stage = water.stage
       own += ((max(m.release, ss(.5, .85, m.level) * .8) * (1 - .8 * max(m.gather, m.hush * (m.release > .05 ? 0 : 1)))) - own) * (1 - Math.exp(-dt * (own < m.release ? 5 : .8)))
       const burst = clamp(water.burst ?? own * mix(.35, 1, frame.life)); past[tick++ % past.length] = burst
       const rest = !!stage && stage.crowd < .2 && frame.t > 3 && m.release < .5, cast = clamp(water.cast?.growth ?? 1)
-      const many = cast < .12 ? 0 : clamp(Math.round((2 + bold * 1.4) * mix(.3, 1, cast)) - (stage?.id >= 0 ? 1 : 0), 1, 4) // the director casts the picture; one fewer while a wonder is on stage
+      const one = cast > .12 || !!water.turn?.flower // the director casts the picture, and a flower also has turns of its own (garden-turn.js). One at most, near the lens: it frames the picture and everything else stands behind it
       basis()
       for (const g of slots) {
-        const near = g.index === 0 || g.index === 3, wanted = [1, 2, 3, 4][g.index] <= many
+        const near = g.index === 0 || g.index === 3, wanted = g.index === 0 && one
         if (!g.live) { g.wait -= dt; if (wanted && !rest && (g.wait <= 0 || !started)) plant(g, L, !started); if (!g.live) { g.mesh.visible = g.halo.visible = false; continue } }
         g.age += dt; const held = g.age < g.stay && !rest && wanted; g.unasked = wanted ? 0 : g.unasked + dt; if (g.unasked > 1.6) g.off = true
         goal(g, aim); if (g.age <= dt * 1.5) g.last.copy(aim); g.flow.lerp(S.copy(aim).sub(g.last).multiplyScalar(1 / dt).clampLength(0, 16), 1 - Math.exp(-dt * 3)); g.last.copy(aim); S.copy(aim).sub(g.at); const away = S.length(), pull = held ? min(g.age < 4 ? 8 : near ? 4.5 : 6, away * (g.age < 4 ? 1.4 : .9)) / max(away, .01) : 0; S.multiplyScalar(pull).addScaledVector(g.flow, mix(1, near ? .80 : .62, ss(2, 5, g.age))); if (!held) S.copy(g.flow).multiplyScalar(.8).addScaledVector(X, g.place.side * (g.off || !wanted ? 3.2 : near ? .9 : .5)).addScaledVector(Y, .15)

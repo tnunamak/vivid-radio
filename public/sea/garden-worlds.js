@@ -236,7 +236,7 @@ export function createAtlas(seed, season = 0) {
   const make = (vast, i, j, k) => { // the world of one cell, or null where the water is open
     const L = vast ? 1 : 0, h = n => hash(i * 7 + n * 131, j * 11 - n * 17, k * 13 + seed * 29 + L * 977), size = vast ? FAR : NEAR
     if (vast && wonder(i, j, k)) return null
-    if (h(1) > (vast ? .92 : .6)) return null
+    if (h(1) > (vast ? .92 : .36)) return null // few small ones: the space between is what makes the one we look at large
     const table = vast ? VAST : small, spice = floor(hash(i >> 1, j >> 1, (k >> 1) + seed + L) * table.length), kind = table[((i + 2 * j + 4 * k + spice) % table.length + table.length) % table.length]
     let R = vast ? mix(20, 42, h(2) ** 1.3) : mix(1.8, 9.5, h(2) ** 1.2); if (kind === "bloom" && !vast) R = mix(4, 9.5, h(2)); R = max(R, LEAST[kind] ?? 0)
     const loose = size / 2 - R - 1.5, x = (i + (j & 1) * .5) * size + (h(3) * 2 - 1) * loose, y = j * size * .92 + (h(4) * 2 - 1) * loose, z = (k + (j & 1) * .5) * size + (h(5) * 2 - 1) * loose

@@ -30,7 +30,7 @@ const compile = (it, wrong) => { const {renderer} = it.sea, had = renderer.compi
 const draws = (it, wrong) => { const {renderer} = it.sea, had = renderer.render; renderer.render = (scene, lens) => { scene.traverse(x => { if (x.layers.mask && x.visible && wrong.test(x.material?.vertexShader + x.material?.fragmentShader)) throw Error("the card has no room") }); return had.call(renderer, scene, lens) } }
 const broken = (part, more) => ({...part, create: ctx => ({...part.create(ctx), ...more})})
 
-test("with nothing wrong the heart comes in such a sea", async () => { const it = await listener(null, {seconds: 75}) /* it ends as soon as the heart is there, which was after 44 s in one version of the sea */; assert.equal(it.hearts, 1); assert.deepEqual(it.warned, []) })
+test("with nothing wrong the heart comes in such a sea", async () => { const it = await listener(null, {seconds: 120}) /* it ends as soon as the heart is there: after 16 to 99 s, by the sea and its version */; assert.equal(it.hearts, 1); assert.deepEqual(it.warned, []) })
 const FAULTS = {
   "cannot be made": it => { it.parts.river = {create() { throw Error("no memory") }} },
   "fails in its first step": it => { it.parts.river = broken(river, {step() { throw Error("no") }}) },
