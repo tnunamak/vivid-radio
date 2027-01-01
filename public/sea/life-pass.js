@@ -3,7 +3,7 @@
 // across, overhead, underneath, up from the deep, or straight out of the distance. The quiet keeps the arc far off, a shape in the haze.
 import {look, sees} from "./life-sight.js"
 
-const TAU = Math.PI * 2, MIDDLE = .5
+const TAU = Math.PI * 2, MIDDLE = .46, FAR = 1.45 // at a big moment: where it is in its arc, and how much further off, so that the whole of it is in the picture
 // each arc: from, by, to, in metres as (right, up, beyond the lead) of the view. `by` is multiplied by how near the pass may come.
 const arcs = [[[-46, 9, 30], [-2, 3, 14], [44, 12, 32]], [[16, -14, 62], [7, 8, 11], [-16, 24, -36]], [[-34, -24, 40], [3, -8, 13], [38, 2, 10]], [[18, -44, 34], [8, 0, 14], [-10, 42, 30]], [[-24, 14, 64], [-10, 1, 11], [-24, -16, -30]], [[40, -14, 44], [0, -4, 15], [-42, 10, 26]]]
 
@@ -46,15 +46,15 @@ export function createPass(ctx, {speed, length, turn: most, open, first = 0, arc
       if (!alive) { wait -= dt; if (wait > 0 || hold) return
         if (shade && known) { los.copy(giant).sub(camera.position).normalize(); if (los.dot(view.B) > .5) return } // one great thing at a time
         duck.set(0, 0, 0); slip.set(0, 0, 0); flee = 0
-        alive = true; lure.set(0, 0, 0); pull.set(0, 0, 0); carry.copy(lead.velocity); aside.set(0, 0, 0); arc = ways[order[pick++ % order.length]]; mirror = -mirror; go = n < 3 ? .3 : begin; begin = .12; near = open(life); long = 0; const a = V3(), b = V3(); point(0, view, lead.position, a); for (let i = 1; i <= 12; i++) { point(i / 12, view, lead.position, b); long += a.distanceTo(b); a.copy(b) }
+        alive = true; lure.set(0, 0, 0); pull.set(0, 0, 0); carry.copy(lead.velocity); aside.set(0, 0, 0); arc = ways[order[pick++ % order.length]]; mirror = -mirror; go = n < 3 ? .3 : begin; begin = .12; near = open(life) * (pass.meet === null ? 1 : FAR); long = 0; const a = V3(), b = V3(); point(0, view, lead.position, a); for (let i = 1; i <= 12; i++) { point(i / 12, view, lead.position, b); long += a.distanceTo(b); a.copy(b) }
         point(go, view, lead.position, pos); point(go + .03, view, lead.position, goal); dir.copy(goal).sub(pos).normalize(); turned = 0; pace = speed; thrust = 0; ride = 0; rode = false; hook = 0 }
       const fast = lead.velocity.length(); if (wake) { if (fast > .05) way.lerp(side.copy(lead.velocity).divideScalar(fast), dt * 1.5).normalize(); if (!rode && go > .4 && fast > .6) { rode = true; ride = 14 } if (pass.leave) ride = Math.min(ride, 0); ride -= dt; weave += dt * .62; hook = Math.min(1, Math.max(0, hook + (ride > 0 ? dt * .4 : -dt * .3))) }
-      if (go < .42) near += (open(life) - near) * dt * .22
+      if (go < .42) near += (open(life) * (pass.meet === null ? 1 : FAR) - near) * dt * .22
       // when a world is near, the arc leans to its lit side, so that the great shadow crosses it
       if (shade && n % 15 === 0 && water.places) { const L = lead.position, S = water.uniforms.uSun.value; let c = water.places(L.x + view.B.x * 14, L.y + view.B.y * 14, L.z + view.B.z * 14, 34, spots); if (typeof c !== "number") c = spots.length
         pull.set(0, 0, 0); point(go, view, L, side).addScaledVector(lure, -Math.sin(Math.PI * go)); for (let i = 0; i < c; i++) { const w = spots[i]; if (w.radius < 2.5 || w.radius > 22) continue; const r = w.radius + 6.5; want.set(w.x + S.x * r, w.y + S.y * r, w.z + S.z * r).sub(side); if (want.length() < 24) { pull.copy(want).clampLength(0, 8); break } } }
       lure.addScaledVector(want.copy(pull).sub(lure), dt * .3)
-      path(go, view, lead, camera, want, 0); const lag = want.distanceTo(pos), even = speed / long, left = pass.meet - t, due = pass.meet !== null && left > 0 ? Math.min(2.4, Math.max(.3, (MIDDLE - go) / Math.max(left, .5) / even)) : 0; go += due ? dt * even * due : (ride > 0 ? .06 : pass.leave ? 2.6 : 1) * dt * even * (go > .92 ? .6 : 1) * Math.max(.35, Math.min(1, 1.3 - lag / 26)) // the arc waits for a body that turns slowly
+      path(go, view, lead, camera, want, 0); const lag = want.distanceTo(pos), even = speed / long, left = pass.meet - t, due = pass.meet !== null && left > 0 ? Math.min(2.4, Math.max(.3, (MIDDLE - go) / Math.max(left, .5) / even)) : 0; go += due ? dt * even * due : (ride > 0 ? .06 : pass.leave ? 2.6 : pass.meet !== null && left > -4 ? .55 : 1) * dt * even * (go > .92 ? .6 : 1) * Math.max(.35, Math.min(1, 1.3 - lag / 26)) // the arc waits for a body that turns slowly
       if (go > .68 && n % 30 === 0) { look(ctx, camera); if (!sees(pos.x, pos.y, pos.z, length * .6 + 4)) go = 1 } // passed and out of sight: let the next one come
       if (go >= 1) { alive = false; wait = rest[0] + random() * (rest[1] - rest[0]); return }
       path(Math.min(1, go + .09), view, lead, camera, goal, 5); want.copy(goal).sub(pos); const gap = want.length(); want.divideScalar(Math.max(gap, .1))

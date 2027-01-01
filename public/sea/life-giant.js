@@ -45,9 +45,9 @@ export function createGiant(ctx) {
     if (!i) return; const roomy = 1 + (how.size[1] - 1) * .4
     Object.assign(f, L === "wedge" ? {late: k * .85, y: k * .25, z: s * k * 2.1 * roomy} : L === "file" ? {late: i * 1.5 * roomy, y: 0, z: 0} : L === "wheel" ? {late: 1.4, y: 0, z: 0} : L === "tower" ? {late: .25 * i, y: s * k * 1.9, z: 0} : {late: 1.2 + i * between(.9, 1.6), y: between(-2.6, 2.6), z: s * between(2.5, 3 + i * 1.1)}) }) }
   // THE BIG MOMENT. Not every one, and the largest of those that lie close together. Nothing else that fills the picture may be due then.
-  const START = 9.5, listen = {beats: 0, lastKick: -99, lastSnare: -99, weight: 0, since: 0, snare: 0}; let meant = null, landing = 0, opened = false, leaps = water.leap?.count ?? 0, met = -99, heart = 0, g = 0, open = 0, wheel = 0
+  const START = 9.5, listen = {beats: 0, lastKick: -99, lastSnare: -99, weight: 0, since: 0, snare: 0}; let meant = null, landing = 0, opened = false, leaps = water.leap?.count ?? 0, met = -99, heart = 0, lean = 0, g = 0, open = 0, wheel = 0
   const busy = at => { const w = water, near = x => x != null && Math.abs(x - at) < 12, P = w.portal; return (w.dive?.k ?? 0) > 0 || w.dive?.active || near(w.dive?.next) || w.plane?.active || near(w.plane?.at) || !!P && (P.cam || P.lead || P.inside > .05) || w.temple?.on || (w.meet?.k ?? 0) > .02 || !!w.match && w.match.state !== "none" }
-  const coming = t => { const c = water.cues ?? []; return c.find(a => a.t - t > 4 && a.t > met + 40 && !c.some(b => b.size > a.size && b.t > a.t && b.t < a.t + 40)) }
+  const coming = t => { const c = water.cues ?? []; return c.find(a => a.t - t > 4 && a.t > met + 30 && !c.some(b => b.size > a.size && b.t > a.t && b.t < a.t + 40)) }
   const past = []; let mark = 0
   const back = (late, out, dir) => { const x = late * 10 + (mark % 6) / 6, i = Math.min(past.length - 2, Math.floor(x)), f = Math.min(1, x - i); if (i < 0) return out.copy(rays.pos), dir.copy(rays.dir), 0; const a = past[i], b = past[i + 1]; out.lerpVectors(a.p, b.p, f); dir.lerpVectors(a.d, b.d, f).normalize(); return a.r + (b.r - a.r) * f }
   return {
@@ -74,9 +74,10 @@ export function createGiant(ctx) {
       const calm = T > -2 && T < 0, every = loud > .55 || T < 6 && T > 0 ? 2 : 4; if (kick) listen.since++
       const pull = now || !calm && kick && listen.since >= every, own = (.75 + .5 * b) * whale.pace / 2.9; heart = calm || T >= 0 && T < 3 ? 1 : listen.weight
       if (now) { long.pulls = false; const k = cycle(long), x = (long.stroke - BOTTOM[long.kind]) / k + .5; long.stroke += (x - Math.floor(x) > .5 ? 1 - x + Math.floor(x) : 0) * k }
-      long.phase += dt * own; if (row(long, dt, own, pull, heart, now || T < .6 && T >= 0 ? .34 : .44, .62)) { listen.since = 0; whale.push((now ? 11 : 3.6) * heart) }
+      long.phase += dt * own; if (row(long, dt, own, pull, heart, now || T < .6 && T >= 0 ? .34 : .44, .62)) { listen.since = 0; whale.push((now ? 9 : 3.6) * heart) }
       whale.heavy = heart; long.show = whale.out ? 1 : 0; long.drive = .8 + 3 * g; long.turn = Math.max(-.6, Math.min(.6, whale.turn * 5)); wheel += dt * (.42 + (-.3 + .16 * whale.thrust) * heart)
-      long.bank = whale.roll; if (open > 0) { const c = frame.camera.position; d.copy(whale.dir); R.crossVectors(d, Y).normalize(); U.crossVectors(R, d); side.copy(c).sub(whale.pos); long.bank += (Math.max(-1.2, Math.min(1.2, Math.atan2(side.dot(R), side.dot(U)))) - whale.roll) * open * .9 }
+      d.copy(whale.dir); R.crossVectors(d, Y).normalize(); U.crossVectors(R, d); side.copy(frame.camera.position).sub(whale.pos); const face = side.dot(U) < 0 ? -1 : 1, tilt = Math.max(-1.2, Math.min(1.2, Math.atan2(face * side.dot(R), face * side.dot(U)))) * .9 // back or belly, whichever is nearer
+      if (open <= 0) lean = tilt; lean += Math.max(-1.6 * dt, Math.min(1.6 * dt, tilt - lean)); long.bank = whale.roll + (lean - whale.roll) * open
       company.forEach((c, i) => { c.show = whale.out && c.on ? 1 : 0; const o = 3.4 / Math.sqrt(c.size); c.phase += dt * o; row(c, dt, o, snare, listen.snare, .16, .26, .05 * i) })
       const was = rays.out; rays.step(frame, view, this.hold || act && T < 6 || whale.out && whale.go < .93); if (rays.out && !was) fly(); for (const f of flock) f.show = rays.out ? 1 : 0
       if (rays.out) { if (!was) { past.length = 0; mark = 0; for (let i = 0; i < 140; i++) past.push({p: rays.pos.clone().addScaledVector(rays.dir, -i * .21), d: rays.dir.clone(), r: 0}) }
