@@ -2,6 +2,7 @@
 // still owns continuous readings; a missed attack or release must not go quiet.
 const MAX_SPAN = 60, JITTER = 6
 const PEAKS = ["release", "kick", "hitKick", "hitSnare", "hitSwell"]
+export const audioRunning = audio => !audio.paused && !audio.seeking && !audio.ended
 export function createScoreRows(silence) {
   let rows = null, last = null, audio = null
   return {
@@ -16,7 +17,7 @@ export function createScoreRows(silence) {
     take(index) {
       if (last !== null && index < last) index = last
       const newest = rows?.[index] ?? silence
-      if (index === last) return newest.beat ? {...newest, beat: false} : newest
+      if (index === last) return newest.beat || newest.hitKick || newest.hitSnare || newest.hitSwell ? {...newest, beat: false, hitKick: 0, hitSnare: 0, hitSwell: 0} : newest
       const from = last
       last = index
       if (from === null || index - from <= 1 || index - from > MAX_SPAN) return newest

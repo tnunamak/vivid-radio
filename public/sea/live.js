@@ -3,7 +3,7 @@
 // It hears the recording's stored score, never the audio itself, so listening stays out of Web Audio.
 // The whole song is turned into the same 60 rows a second that the films were made from (scripts/sea/plan.test.mjs).
 import {openSea, SILENCE} from "./sea.js"
-import {createScoreRows, alignScore} from "./score-rows.js"
+import {createScoreRows, alignScore, audioRunning} from "./score-rows.js"
 import {createSlowOpening} from "./slow-opening.js"
 import {createAhead} from "./ahead.js"
 import {nameOf} from "./warm.js"
@@ -72,18 +72,19 @@ export function createPictureQueue(finished, firm = () => false) {
       while (waiting.length) {
         const done = ready(waiting[0].mark)
         if (!done && (firm() || now - waiting[0].at <= 2000)) break
-        const {mark, at, pixels, behind} = waiting.shift(), ms = behind && previous !== null ? now - previous : now - at
+        const {mark, at, pixels, behind, dark} = waiting.shift(), ms = behind && previous !== null ? now - previous : now - at
         // We poll after flushing and before adding the new mark. Only a still-pending
         // predecessor rules out a gap waiting for the page to submit this picture.
-        if (done) finished?.(pixels, behind && signalled && ms > 0 && ms <= 2000 ? ms : null)
-        signalled = done
-        drop(mark); previous = now
+        if (done) finished?.(pixels, !dark && behind && signalled && ms > 0 && ms <= 2000 ? ms : null)
+        signalled = done && !dark
+        drop(mark); previous = dark ? null : now
         // Two signals first seen together do not tell us their spacing, and no card draws for two seconds: the whole page stood still.
-        if (ms > 0 && ms <= 2000) card = ms
+        if (!dark && ms > 0 && ms <= 2000) card = ms
       }
       return card
     },
-    clear(drop) { for (const {mark} of waiting) drop(mark); waiting.length = 0; previous = null }
+    rest() { for (const entry of waiting) entry.dark = true; previous = null; signalled = false },
+    clear(drop) { for (const {mark} of waiting) drop(mark); waiting.length = 0; previous = null; signalled = false }
   }
 }
 
@@ -701,7 +702,7 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
     if (calm) { unlit += elapsed * HZ / 1000 - steps; const light = Math.max(0, Math.floor(unlit)); unlit -= light; world.uncover(light) } else unlit = 0 // a step ahead of the clock is a debt, not nothing: else a fast screen would light the world too soon
     since0 += elapsed; owed ||= steps > 0 || move.speed < 1
     if (steps) {
-      const playing = !audio.paused && !audio.seeking && !!rows, a = place(); river?.hear(id, rows, a, !audio.paused, bands)
+      const sounding = audioRunning(audio), playing = sounding && !!rows, a = place(); river?.hear(id, rows, a, sounding, bands)
       if (changed && (playing || !rows && attempt)) { resetRows(); report.work("song"); world.next(since(a), [seen.today(), ...seen.read(store)]); offset = a - world.frame.t; changed = false; fresh = true } // another song: the world goes on. One whose score did not come gets an empty plan: it must not play the moments of the song before
       else if (playing) offset = alignScore(a, world.frame.t, offset, world.shift) // a pause, a stall or a seek moves the releases, it is not a new song
       if (playing) scoreRows.begin(rows, Math.round(a * HZ)); else resetRows()
@@ -744,7 +745,7 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
   }
   function wake() { if (!frameId && !lost && !building && !document.hidden) frameId = requestAnimationFrame(frame) }
   const prepares = () => { if (!missing()) world?.wakePreparation(!document.hidden) }
-  document.addEventListener("visibilitychange", () => { if (webgpu?.on && !webgpu.awake) webgpu.wakes().then(prepares, () => {}); else prepares(); if (document.hidden) { report.work("hidden"); report.send(); if (id && shown === id && world?.record) seen.keep(store, world.record.next) } endOpening(); resetMotionClock(); resetRows(); if (world?.pace.rest()) { scale = world.pace.scale; cut = true } since0 = 0; ticks = 0; pictured = false; wake() })
+  document.addEventListener("visibilitychange", () => { if (webgpu?.on && !webgpu.awake) webgpu.wakes().then(prepares, () => {}); else prepares(); if (document.hidden) { report.work("hidden"); report.send(); if (id && shown === id && world?.record) seen.keep(store, world.record.next) } endOpening(); resetMotionClock(); resetRows(); pictures.rest(); card = 0; sample = null; if (world?.pace.rest()) { scale = world.pace.scale; cut = true } since0 = 0; ticks = 0; pictured = false; wake() })
   addEventListener("jam:world-wake", wake)
   try { await new Promise((ok, no) => { opened = () => { opening = false; ok() }; barred = no; build().catch(error => world ? fall() : no(error)) }) }
   catch (error) { stop(false); throw error }
@@ -757,7 +758,7 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
   window.jamFilmReady = true; tell(); wake()
   window.__sea = {useOriginal: () => stop(), get arriving() { return arriving }, get frame() { return world?.frame }, get cues() { return world?.water.cues }, get pictureMs() { return world?.pace.mean ?? 0 }, get memory() { return world && {...world.renderer.info.memory, programs: world.renderer.info.programs.length} }, get heard() { return {id, rows: rows?.length ?? 0, full} }, get size() { return [canvas.width, canvas.height, weak, scale] }}
   // Last Light rests the picture but still hears the same score at the audio clock.
-  const out = kit.blank(), now = () => !audio.paused && read && id === recordingOf(audio) ? read(place() * 1000, out) : null
+  const out = kit.blank(), now = () => audioRunning(audio) && read && id === recordingOf(audio) ? read(place() * 1000, out) : null
   return {followAudio: follow,
     lowPulse() { const low = !reduced.matches && now()?.low; return low?.since >= 0 ? Math.exp(-6 * low.since) : 0 },
     lift() { const lift = now()?.lift; return lift ? {since: lift.since, until: lift.until} : null }}
