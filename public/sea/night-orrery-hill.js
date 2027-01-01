@@ -73,7 +73,7 @@ void main(){vec3 P=nat(vP),N=normalize(vN),V=normalize(nat(cameraPosition)-P);bo
  if(in_)c=vec3(.95,.44,.14)*(.30+.9*max(q,0.))*warm*1.15*(.7+.3*rib)*mix(1.,.45,h);
  else c+=copper*vec3(1.,.5,.2)*uOpen*.10*sq(1.-max(dot(N,V),0.));
  if(abs(vKind)>1.5){c=vec3(.10,.07,.05)*(vec3(.05,.09,.2)+.02)+vec3(1.,.56,.20)*warm*(.16+1.5*max(-sign(vO.x)*normalize(vN).x,0.))*uBlink;}
- c+=her(vP,N)*copper; float a=abs(vKind)>2.5||vKind<.5?1.-uOwn:abs(vKind)>1.5?mix(.8,1.,uPlace):uPlace; if(a<.004)discard; gl_FragColor=vec4(c*a,a);}`, at, {side: THREE.DoubleSide}); dome.position.y = 5.7
+ c+=her(vP,N)*copper; float al=abs(vKind)>2.5||vKind<.5?1.-uOwn:abs(vKind)>1.5?mix(.8,1.,uPlace):uPlace; if(al<.004)discard; gl_FragColor=vec4(c*al,al);}`, at, {side: THREE.DoubleSide}); dome.position.y = 5.7
   // the same dome as large as a hill, round the whole place: its slit is the gate, and it slides apart and is gone as she comes in. Kinds 3 and 4, and 0 for the disc that closes it below
   const shellParts = []
   for (const s of [-1, 1]) { shellParts.push([new THREE.SphereGeometry(5.55, 56, 28, 0, Math.PI, 0, Math.PI / 2).rotateY(s > 0 ? Math.PI / 2 : -Math.PI / 2), s * 3]); shellParts.push([new THREE.TorusGeometry(5.5, .24, 8, 48, Math.PI).rotateY(Math.PI / 2).translate(s * .2, 0, 0), s * 4]) }

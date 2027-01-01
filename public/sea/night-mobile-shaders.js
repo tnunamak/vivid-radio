@@ -120,7 +120,7 @@ void main(){
   float a = soft(vec2(vQ.x * 2.6 + vSeed * 9., vQ.y * 7. - uT * 1.5)), b = soft(vec2(vQ.x * 6. + vSeed * 5., vQ.y * 15. - uT * 2.6));
   float edge = 1. - smoothstep(.45, 1., abs(vQ.x) + .25 * (a - .5)), body = edge * (1. - smoothstep(.35, 1., vQ.y)) * (.12 + .55 * a + .35 * b);
   vec3 c = mix(vec3(.34, .40, .46), vec3(.52, .40, .52) + vec3(.5, .26, .10) * exp(-length(uApex - vP) / 70.), uEve) * (.7 + .6 * b);
-  float a = clamp(body, 0., .92) * mix(1. - smoothstep(17., 23., length(vP - uHome - vec3(0., 6., 0.))), 1., uOpen); gl_FragColor = vec4(air(c, vP) * a, a);
+  float al = clamp(body, 0., .92) * mix(1. - smoothstep(17., 23., length(vP - uHome - vec3(0., 6., 0.))), 1., uOpen); gl_FragColor = vec4(air(c, vP) * al, al);
 }`
 export const LAMP_V = `varying vec2 vQ; uniform float uSize; void main(){ vQ = position.xy; vec4 p = modelViewMatrix * vec4(0., 0., 0., 1.); p.xy += position.xy * uSize; gl_Position = projectionMatrix * p; }`
 export const LAMP_F = `varying vec2 vQ; uniform float uOn, uBeat, uOpen;

@@ -1,5 +1,6 @@
 // All the light of the glass balls: the sky painted on the inside of a ball, the glass in front of it, the small far balls, and the dark between them.
-export const NEAR = 7
+import {HER} from "./night-her.js"
+export const NEAR = 7, SCALE = 20 // one of the ball's own measures is so many metres in the sea: the ball is 40 m across
 // The ground in every ball, the same in JS (night-globe-street.js) and here
 export const GROUND = `
 float ground(int k,vec2 p){
@@ -44,18 +45,18 @@ varying vec3 vRay,vO; varying vec2 vTurn; varying float vLit,vFar; flat varying 
 vec3 spin(vec3 p){ return vec3(vTurn.x*p.x-vTurn.y*p.z,p.y,vTurn.y*p.x+vTurn.x*p.z); } // from the room into the ball
 `
 export const WALL_FRAG = HELP + GROUND + SKY + RAY + `
-uniform float uSlide;
+uniform float uSlide,uOwn,uOpen;
 void main(){
   vec3 d=normalize(vRay); float b=dot(vO,d),e2=dot(vO,vO)-b*b; if(e2>1.) discard;
-  vec3 p=vO+d*(-b+sqrt(1.-e2)), q=spin(p); if(q.y<ground(vK,q.xz)-.09){ gl_FragColor=vec4(0.,0.,0.,1.); return; } // the ground lies before it
+  vec3 p=vO+d*(-b+sqrt(1.-e2)), q=spin(p); if(q.y<ground(vK,q.xz)-.09){ gl_FragColor=vec4(0.,0.,0.,vK==0?1.:uOpen); return; } // the ground lies before it
   vec3 c=sky(vK,q);
   if(vK==0){ // what somebody with careful eyes may see from inside: a pale reflection slides over the curved sky
     float a=atan(p.x,-p.z)-uSlide, y=p.y; float arc=y-.40+1.1*a*a; float pane=smoothstep(-.10,-.04,arc)*(1.-smoothstep(.05,.11,arc))*smoothstep(-.34,-.24,a)*(1.-smoothstep(.20,.32,a))*(1.-.7*exp(-pow(abs((a+.02)/.012),2.)));
     c+=vec3(.026,.034,.062)*pane*(.5+noise(vec2(a*3.,y*7.))); }
-  gl_FragColor=vec4(c*vLit,1.);
+  float a=vK==0?1.:uOpen; gl_FragColor=vec4(c*vLit*mix(.72,1.,vK==0?uOwn:1.)*a,a); // from the sea its sky is darker, and the other balls are not there until its sky has closed
 }`
-export const GLASS_FRAG = HELP + GROUND + RAY + `
-uniform vec4 uBall[${NEAR}]; uniform vec3 uHue[${NEAR}]; uniform float uLit[${NEAR}]; uniform float uRing,uT,uGrow;
+export const GLASS_FRAG = HELP + GROUND + RAY + HER + `
+uniform vec4 uBall[${NEAR}]; uniform vec3 uHue[${NEAR}],uShe; uniform float uLit[${NEAR}]; uniform float uRing,uT,uGrow,uOwn,uOpen; uniform vec2 uRipple;
 // what the curved glass shows of the others: every near ball, small and bent, its sky below and its ground above
 vec3 others(vec3 from,vec3 r,float flip){ vec3 c=vec3(0.);
   for(int i=0;i<${NEAR};i++){ if(i==vK) continue; vec3 to=uBall[i].xyz-from; float d=length(to),s=uBall[i].w/d*1.9; to/=d; float k=dot(r,to); vec3 off=(r-to*k)/s; float e=length(off); if(k<0.||e>1.1) continue;
@@ -81,36 +82,40 @@ void main(){
   add+=hue*.20*exp(-pow(abs((e-.90)/.045),2.))*max(sin(a-2.9),0.)*in_; // light that went through and gathers at the other side
   float bow=exp(-pow(abs((e-.835)/.040),2.))*(1.-smoothstep(.25,.50,abs(a-2.25))); add+=vec3(1.5,1.6,1.75)*bow*.55; // one soft highlight
   vec3 c=soil*under*in_+add*in_+(vec3(.5,.7,1.)*.10+hue*.16)*halo*(1.-in_)*vLit; float alpha=max(under*in_,dark*in_);
-  float near=smoothstep(1.,1.5,vFar); gl_FragColor=vec4(c*mix(.35,1.,vLit)*near,alpha*in_*near); /* the pane we pass through comes up softly */
+  if(vK==0){ // her light on the glass, light in the gate from the sea, and the glass giving way where she goes through: a ring runs out from her
+    c+=her(n,n)*vec3(.55,.48,.42)*in_; c+=vec3(.55,.32,.13)*pow(max(dot(n,normalize(vec3(0.,.035,1.))),0.),24.)*(1.-uOwn)*in_;
+    float ang=acos(clamp(dot(n,normalize(uShe)),-1.,1.)), rd=(ang-uRipple.x)/.045, ring=exp(-rd*rd)*uRipple.y;
+    c+=vec3(.55,.75,1.)*ring*.8*in_; alpha*=1.-.85*uRipple.y*exp(-ang*ang/.015); }
+  float near=smoothstep(1.,1.5,vFar), al=vK==0?1.:uOpen; gl_FragColor=vec4(c*mix(.35,1.,vLit)*near*al,alpha*in_*near*al); /* the pane we pass through comes up softly */
 }`
 // The many: one card each, a small painted picture under glass
 export const MANY_VERT = `
 attribute vec4 aBall; attribute vec4 aLook; uniform float uWave,uPx,uT,uPulse; varying vec2 v; varying vec3 vLook; varying float vLit,vFog,vSize;
 void main(){
   vec3 at=aBall.xyz; at.x+=.05*aBall.w*sin(uT*.5+aLook.y*40.); vec4 m=viewMatrix*vec4(at,1.); float s=aBall.w*projectionMatrix[1][1]/max(-m.z,.1)/uPx, big=max(s,1.6); vSize=s;
-  vLit=smoothstep(0.,1.,(uWave-aLook.z)/.5)*(.78+.5*exp(-pow(abs((uPulse-aLook.z*.9)/.22),2.)))*min(1.,s*s/(big*big)*1.6); vFog=1.-exp(-max(-m.z-12.,0.)*.0125); v=position.xy*1.25; vLook=aLook.xyw; m.xy+=v*aBall.w*big/s; gl_Position=projectionMatrix*m;
+  vLit=smoothstep(0.,1.,(uWave-aLook.z)/.5)*(.78+.5*exp(-pow(abs((uPulse-aLook.z*.9)/.22),2.)))*min(1.,s*s/(big*big)*1.6); vFog=1.-exp(-max(-m.z/${SCALE}.-12.,0.)*.0125); v=position.xy*1.25; vLook=aLook.xyw; m.xy+=v*aBall.w*big/s; gl_Position=projectionMatrix*m;
 }`
 export const MANY_FRAG = HELP + SKY + `
-uniform vec3 uFog; varying vec2 v; varying vec3 vLook; varying float vLit,vFog,vSize;
+uniform vec3 uFog;uniform float uOpen;varying vec2 v;varying vec3 vLook;varying float vLit,vFog,vSize;
 void main(){
-  float e=length(v),px=1./max(vSize,1.); int k=int(vLook.x+.5); float s=vLook.y; float in_=1.-smoothstep(1.-px*1.6,1.,e);
-  float h=sqrt(max(1.-e*e,0.)); vec2 w=v*(.62+.38*(1.-h)); vec3 p=normalize(vec3(w.x,w.y+.06,-.75)); vec3 c,hue; for(int i=0;i<2;i++){ vec3 one=sky(k,i==0?p:vec3(0.,.15,-.98)); if(i==0) c=one; else hue=one; }
-  float land=-.20+.10*sin(w.x*3.+s*20.)+.05*sin(w.x*8.+s*50.), sharp=max(px,.012); // a hill, and on it a tree, a tower or a small house
-  float x=w.x-(s-.5)*.5, foot=-.20+.10*sin((s-.5)*1.5+s*20.)+.05*sin((s-.5)*4.+s*50.); float y=w.y-foot; vec3 lit=k==0?vec3(.20,.20,.40):k==1?vec3(.15,.24,.05):k==2?vec3(.02,.07,.09):k==3?vec3(.62,.25,.07):k==4?vec3(.44,.11,.02):k==5?vec3(.36,.16,.28):vec3(.13,.28,.38);
-  vec3 dark=lit*.18; float thing=0.; vec3 tc=dark;
-  if(k==1||k==4||k==5){ float crown=length(vec2(x,y-.34)*vec2(1.,1.12))-.17-.055*noise(vec2(x,y)*16.+s*30.); thing=1.-smoothstep(-sharp,sharp,min(crown,max(abs(x)-.018,abs(y-.1)-.12))); tc=mix(lit*.7,(k==5?vec3(1.1,.50,.62):k==4?vec3(1.25,.34,.05):vec3(.26,.36,.06)),smoothstep(-.1,.2,y-.30+x*.4)); }
-  else { float wide=k==2?.045:.13,tall=k==2?.52:.17; float body=max(abs(x)-wide*(1.-.25*y),abs(y-tall*.5)-tall*.5), roof=max(abs(x)*1.5+(y-tall)-wide*1.9,tall-y); if(k!=3&&k!=6) thing=1.-smoothstep(-sharp,sharp,min(body,roof)); tc=vec3(.03,.03,.06); float win=max(abs(x)-.022,abs(y-tall*.72)-.03); tc=mix(tc,vec3(3.2,1.6,.5),1.-smoothstep(-sharp,sharp,win)); if(k!=3&&k!=6) c+=vec3(.8,.38,.12)*exp(-length(vec2(x,y-tall*.72))*7.)*.5; }
-  c=mix(c,tc,thing); c=mix(c,mix(lit,dark,smoothstep(0.,.5,land-w.y)),1.-smoothstep(-sharp,sharp,w.y-land));
-  c*=1.-.72*smoothstep(.55,1.,e); hue=lit*.8+hue*.6;
-  float a=atan(v.y,v.x); c+=(vec3(.35,.5,.7)*.5+hue*.7)*smoothstep(.86,.97,e)*(.6+.4*sin(a+.6)); c+=vec3(1.2,1.3,1.4)*exp(-pow(abs((e-.78)/.07),2.))*(1.-smoothstep(.2,.5,abs(a-2.25)))*.6;
-  c*=mix(1.5,.80,smoothstep(3.,16.,vSize)); // what is only a point shines a little more
-  float glow=exp(-max(e-1.,0.)*16.)*(1.-smoothstep(1.,1.25,e)); vec3 off=vec3(.012,.022,.034)*(.4+smoothstep(.8,1.,e)*5.)+vec3(.12,.15,.19)*exp(-pow(abs((e-.78)/.07),2.))*(1.-smoothstep(.2,.5,abs(a-2.25)));
+  float e=length(v),px=1./max(vSize,1.);int k=int(vLook.x+.5);float s=vLook.y;float in_=1.-smoothstep(1.-px*1.6,1.,e);
+  float h=sqrt(max(1.-e*e,0.));vec2 w=v*(.62+.38*(1.-h));vec3 p=normalize(vec3(w.x,w.y+.06,-.75));vec3 c,hue;for(int i=0;i<2;i++){ vec3 one=sky(k,i==0?p:vec3(0.,.15,-.98));if(i==0) c=one;else hue=one;}
+  float land=-.20+.10*sin(w.x*3.+s*20.)+.05*sin(w.x*8.+s*50.),sharp=max(px,.012);// a hill, and on it a tree, a tower or a small house
+  float x=w.x-(s-.5)*.5,foot=-.20+.10*sin((s-.5)*1.5+s*20.)+.05*sin((s-.5)*4.+s*50.);float y=w.y-foot;vec3 lit=k==0?vec3(.20,.20,.40):k==1?vec3(.15,.24,.05):k==2?vec3(.02,.07,.09):k==3?vec3(.62,.25,.07):k==4?vec3(.44,.11,.02):k==5?vec3(.36,.16,.28):vec3(.13,.28,.38);
+  vec3 dark=lit*.18;float thing=0.;vec3 tc=dark;
+  if(k==1||k==4||k==5){ float crown=length(vec2(x,y-.34)*vec2(1.,1.12))-.17-.055*noise(vec2(x,y)*16.+s*30.);thing=1.-smoothstep(-sharp,sharp,min(crown,max(abs(x)-.018,abs(y-.1)-.12)));tc=mix(lit*.7,(k==5?vec3(1.1,.50,.62):k==4?vec3(1.25,.34,.05):vec3(.26,.36,.06)),smoothstep(-.1,.2,y-.30+x*.4));}
+  else { float wide=k==2?.045:.13,tall=k==2?.52:.17;float body=max(abs(x)-wide*(1.-.25*y),abs(y-tall*.5)-tall*.5),roof=max(abs(x)*1.5+(y-tall)-wide*1.9,tall-y);if(k!=3&&k!=6) thing=1.-smoothstep(-sharp,sharp,min(body,roof));tc=vec3(.03,.03,.06);float win=max(abs(x)-.022,abs(y-tall*.72)-.03);tc=mix(tc,vec3(3.2,1.6,.5),1.-smoothstep(-sharp,sharp,win));if(k!=3&&k!=6) c+=vec3(.8,.38,.12)*exp(-length(vec2(x,y-tall*.72))*7.)*.5;}
+  c=mix(c,tc,thing);c=mix(c,mix(lit,dark,smoothstep(0.,.5,land-w.y)),1.-smoothstep(-sharp,sharp,w.y-land));
+  c*=1.-.72*smoothstep(.55,1.,e);hue=lit*.8+hue*.6;
+  float a=atan(v.y,v.x);c+=(vec3(.35,.5,.7)*.5+hue*.7)*smoothstep(.86,.97,e)*(.6+.4*sin(a+.6));c+=vec3(1.2,1.3,1.4)*exp(-pow(abs((e-.78)/.07),2.))*(1.-smoothstep(.2,.5,abs(a-2.25)))*.6;
+  c*=mix(1.5,.80,smoothstep(3.,16.,vSize));// what is only a point shines a little more
+  float glow=exp(-max(e-1.,0.)*16.)*(1.-smoothstep(1.,1.25,e));vec3 off=vec3(.012,.022,.034)*(.4+smoothstep(.8,1.,e)*5.)+vec3(.12,.15,.19)*exp(-pow(abs((e-.78)/.07),2.))*(1.-smoothstep(.2,.5,abs(a-2.25)));
   vec3 o=mix(off,c,vLit)*in_*(1.-vFog*.55)+uFog*vFog*.5*in_+hue*glow*(1.-in_)*.26*vLit*(1.-vFog*.5);
-  gl_FragColor=vec4(o,in_);
+  gl_FragColor=vec4(o,in_)*uOpen;
 }`
 export const DARK_VERT = `varying vec3 vRay; void main(){ vRay=transpose(mat3(viewMatrix))*vec3(position.x/projectionMatrix[0][0],position.y/projectionMatrix[1][1],-1.); gl_Position=vec4(position.xy,.99999,1.); }`
 export const DARK_FRAG = HELP + `
-uniform vec3 uCore,uFog; uniform float uT,uWave; varying vec3 vRay;
+uniform vec3 uCore,uFog; uniform float uT,uWave,uOpen; varying vec3 vRay;
 void main(){ vec3 d=normalize(vRay); float k=dot(d,uCore); vec3 o=d-uCore*k; float r=length(o*vec3(1.25,.85,1.)); float n=fbm(d.xy*5.+vec2(uT*.006,0.));
   float m=noise(d.xy*vec2(9.,4.)+n*2.); vec3 c=vec3(.0035,.0070,.016)+vec3(.045,.135,.155)*1.5*exp(-r*r*10.)*(.35+2.*n*m)+vec3(.085,.030,.090)*exp(-pow(abs((r-.42)/.20),2.))*(.15+1.3*n*m); c*=1.-.65*smoothstep(.05,.65,-d.y);
-  gl_FragColor=vec4(c*(.35+.65*smoothstep(0.,2.4,uWave))+(h2(gl_FragCoord.xy)-.5)*.0015,1.); }`
+  gl_FragColor=vec4(c*(.35+.65*smoothstep(0.,2.4,uWave))+(h2(gl_FragCoord.xy)-.5)*.0015,1.)*uOpen; }` // its sky, only as it closes

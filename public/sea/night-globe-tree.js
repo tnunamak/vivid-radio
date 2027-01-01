@@ -1,3 +1,5 @@
+import {SCALE} from "./night-globe-glass.js"
+import {HER} from "./night-her.js"
 // The huge bare tree: limbs that divide five times, and where the many balls hang on it. Everything is laid out in the picture of the great moment:
 // place(x, y, far) is the point that stands there x and y half picture-heights from the middle, so many units from the eye.
 export function* grow(random, place, near) {
@@ -37,9 +39,9 @@ export function* bark(tree, balls) {
     out[i * 4] = r; out[i * 4 + 1] = g; out[i * 4 + 2] = b; out[i * 4 + 3] = when / sum }
   return out
 }
-export const TREE_VERT = `attribute vec4 aLight; uniform float uWave; varying vec3 vN,vW,vL,vB; varying float vFar; void main(){ vB=position; vN=normal; vW=position-cameraPosition; vL=aLight.rgb*smoothstep(0.,.6,uWave-aLight.a); vec4 m=viewMatrix*vec4(position,1.); vFar=-m.z; gl_Position=projectionMatrix*m; }`
-export const TREE_FRAG = `uniform vec3 uFog; uniform float uWave; varying vec3 vN,vW,vL,vB; varying float vFar;
+export const TREE_VERT = `attribute vec4 aLight; uniform float uWave; varying vec3 vN,vW,vL,vB; varying float vFar; void main(){ vB=position/${SCALE}.; vN=normal; vW=position-cameraPosition; vL=aLight.rgb*smoothstep(0.,.6,uWave-aLight.a); vec4 m=viewMatrix*vec4(position,1.); vFar=-m.z/${SCALE}.; gl_Position=projectionMatrix*m; }`
+export const TREE_FRAG = HER + `uniform vec3 uFog; uniform float uWave,uOpen; varying vec3 vN,vW,vL,vB; varying float vFar;
 float h2(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
 float noise(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h2(i),h2(i+vec2(1.,0.)),f.x),mix(h2(i+vec2(0.,1.)),h2(i+vec2(1.,1.)),f.x),f.y); }
 vec3 bark(vec2 q){ return vec3(noise(q)+.5*noise(q*2.3),noise(q+.3)-noise(q-.3),noise(q+vec2(0.,.4))-noise(q-vec2(0.,.4))); }
-void main(){ vec3 V=-normalize(vW); vec2 q0=vec2(vB.x+vB.z*.7,vB.y); vec3 b0=vFar<14.?bark(q0*vec2(4.,26.)):vec3(0.), b1=vFar>10.?bark(q0*vec2(2.2,.35)):vec3(0.), b=mix(b0,b1,smoothstep(10.,14.,vFar)); float g=b.x; vec3 N=normalize(vN+.9*vec3(b.yz,0.)); float f=1.-max(dot(N,V),0.); vec3 c=(vec3(.0075,.009,.016)*(.6+.4*N.y)+vL*vec3(.40,.30,.27))*(.35+.8*g)+vec3(.05,.10,.14)*f*f*(.25+.75*max(N.y,0.)); float k=1.-exp(-max(vFar-14.,0.)*.0060); c=mix(c,uFog*.55,k*.50)*(.55+.62*g)*(.35+.65*smoothstep(0.,2.4,uWave)); gl_FragColor=vec4(c,1.); }`
+void main(){ if(uOpen<.01) discard; vec3 V=-normalize(vW); vec2 q0=vec2(vB.x+vB.z*.7,vB.y); vec3 b0=vFar<14.?bark(q0*vec2(4.,26.)):vec3(0.), b1=vFar>10.?bark(q0*vec2(2.2,.35)):vec3(0.), b=mix(b0,b1,smoothstep(10.,14.,vFar)); float g=b.x; vec3 N=normalize(vN+.9*vec3(b.yz,0.)); float f=1.-max(dot(N,V),0.); vec3 c=(vec3(.0075,.009,.016)*(.6+.4*N.y)+vL*vec3(.40,.30,.27)+her(vB,N)*vec3(.30,.26,.22))*(.35+.8*g)+vec3(.05,.10,.14)*f*f*(.25+.75*max(N.y,0.)); float k=1.-exp(-max(vFar-14.,0.)*.0060); c=mix(c,uFog*.55,k*.50)*(.55+.62*g)*(.35+.65*smoothstep(0.,2.4,uWave)); gl_FragColor=vec4(c,1.)*uOpen; }`

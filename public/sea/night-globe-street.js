@@ -1,5 +1,6 @@
 // What stands in the seven near balls: the snowy street with its crooked houses, lamp and sweeper, and six other small places. One mesh for all; each vertex knows its ball.
-import {GROUND, NEAR} from "./night-globe-glass.js"
+import {GROUND, NEAR, SCALE} from "./night-globe-glass.js"
+import {HER} from "./night-her.js"
 import {Numbers} from "./night-pieces.js"
 const cl = x => x > 0 ? x < 1 ? x : 1 : 0, sm = x => { const k = cl(x); return k * k * (3 - 2 * k) }
 export function ground(k, x, z) { // the same as GROUND
@@ -94,8 +95,8 @@ void main(){
   vQ=p; if(i==0) p=PIN+(p-PIN)*uGrow; vP=p; vN=spun(i,n); vC=color; vGlow=aux.y*(aux.z>0.?smoothstep(0.,.6,uWake-aux.z):1.); if(aux.z>0.&&aux.y>1.) vC=mix(vec3(.045,.05,.11),color,smoothstep(0.,.6,uWake-aux.z)); vLit=uLit[i];
   vec3 w=uBall[i].xyz+uBall[i].w*spun(i,p); float D=length(uBall[i].xyz-cameraPosition)/uBall[i].w; vFog=clamp((length(w-cameraPosition)/uBall[i].w-max(D-1.,0.))*.5,0.,1.); gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);
 }`
-export const SCENE_FRAG = GROUND + `
-uniform vec3 uSunD[${NEAR}],uSunC[${NEAR}],uAmb[${NEAR}],uAir[${NEAR}],uPt[${NEAR}],uPtC[${NEAR}],uFoot; uniform vec2 uTurn[${NEAR}]; uniform float uT,uGrow;
+export const SCENE_FRAG = GROUND + HER + `
+uniform vec3 uSunD[${NEAR}],uSunC[${NEAR}],uAmb[${NEAR}],uAir[${NEAR}],uPt[${NEAR}],uPtC[${NEAR}],uFoot; uniform vec2 uTurn[${NEAR}]; uniform float uT,uGrow,uOwn,uOpen;
 varying vec3 vP,vQ,vN,vC; varying float vGlow,vSoil,vFog,vLit; flat varying int vK;
 float h2(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
 float noise(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h2(i),h2(i+vec2(1.,0.)),f.x),mix(h2(i+vec2(0.,1.)),h2(i+vec2(1.,1.)),f.x),f.y); }
@@ -105,21 +106,23 @@ void main(){
   else base*=.72+.5*noise(vec2(vQ.x+vQ.z,vQ.y*3.)*46.);
   vec3 to=uPt[vK]-vQ; float r2=dot(to,to); to=vec3(t.x*to.x+t.y*to.z,to.y,-t.y*to.x+t.x*to.z); to/=sqrt(r2+1e-5);
   float wrap=clamp(dot(N,to)*.75+.25,0.,1.); vec3 lamp=uPtC[vK]*wrap/(1.+r2*55.);
+  if(vK==0) lamp*=herShade(vQ,normalize(uPt[0]-vQ)); // she stands between the lamp and the snow
   if(vK==0&&vSoil>.5){ vec2 a=vQ.xz-uFoot.xz, d=normalize(uFoot.xz-uPt[0].xz); float l=dot(a,d),s=abs(dot(a,vec2(-d.y,d.x))); lamp*=1.-.8*(1.-smoothstep(.006+.05*max(l,0.),.016+.10*max(l,0.),s))*smoothstep(-.006,.004,l)*(1.-smoothstep(.05,.22,l)); }
   vec3 c=base*(uAmb[vK]*(.55+.45*N.y)+uSunC[vK]*clamp(dot(N,uSunD[vK])*.85+.15,0.,1.)+lamp);
   if(vK==0&&vSoil>.5){ float g=h2(floor(vQ.xz*420.)); c+=(lamp*.9+vec3(.10,.11,.17))*step(.985,g)*(.5+.5*sin(uT*1.3+g*900.)); }
   if(vK==0) c*=mix(vec3(1.),vec3(.10,.13,.20),smoothstep(-.27,.16,vQ.z)*(1.-2.5*(uGrow-1.))); if(vK==0) c+=base*vec3(.07,.10,.21)*clamp(N.y*.8+N.z*.2,0.,1.)*(uGrow-1.)*3.; // behind our companion the snow lies in the dark
-  c=mix(c,uAir[vK],smoothstep(.25,1.,vFog)*(vK==0?.62:.35)); c+=vC*vGlow; gl_FragColor=vec4(c*vLit,1.);
+  if(vK==0){ vec3 ln=vec3(t.x*N.x-t.y*N.z,N.y,t.y*N.x+t.x*N.z); c+=base*her(vQ,ln)*vec3(1.,.88,.80); } // her light on the street and the houses
+  c=mix(c,uAir[vK],smoothstep(.25,1.,vFog)*(vK==0?.62*mix(.18,1.,uOwn):.35)); if(vK==0) c*=mix(.78,1.,uOwn); c+=vC*vGlow; float a=vK==0?1.:uOpen; gl_FragColor=vec4(c*vLit*a,a);
 }`
 // Snow, rain, leaves, petals, and the soft light round every lamp: round specks. aPlace: a place in the ball; aKind: ball, size, 0 halo or 1 falling, its own number
 export const SPECK_VERT = INTO + GROUND + `
-attribute vec3 color; attribute vec4 aKind; uniform float uFall,uSwirl,uT,uH,uWake,uPuff,uGrow; uniform vec3 uPt[${NEAR}],uPtC[${NEAR}]; varying vec3 vC; varying float vHalo,vRain;
+attribute vec3 color;attribute vec4 aKind;uniform float uFall,uSwirl,uT,uH,uWake,uPuff,uGrow,uOpen;uniform vec3 uPt[${NEAR}],uPtC[${NEAR}];varying vec3 vC;varying float vHalo,vRain;
 void main(){
-  int i=int(aKind.x+.5); vec3 p=position,c=color; float size=aKind.y,on=1.; vHalo=1.-aKind.z;
-  if(aKind.z>.5){ float s=aKind.w; if(i==0) size*=1.+1.9*(uGrow-1.)*3.; float speed=i==2?9.:i==4||i==5?.8:1.; p.y=1.-2.*fract((1.-p.y)*.5+uFall*speed*(.7+.6*s)); float q=i==0?uSwirl*(.6+.8*s):uT*.10; float a=q+.25*sin(uT*.5+s*40.)*(i==2?0.:1.); p.xz=mat2(cos(a),-sin(a),sin(a),cos(a))*p.xz; p.x+=.03*sin(uT*.9+s*60.)*(i==2?0.:1.); if(i==0) p.y+=uPuff*.35*sin(s*50.+a*2.)*(1.-p.y*p.y);
-    float r=length(p); on=(1.-smoothstep(.86,.97,r))*smoothstep(0.,.03,p.y-(i==0?PIN.y+(ground(0,PIN.xz+(p.xz-PIN.xz)/uGrow)-PIN.y)*uGrow:ground(i,p.xz))); vec3 d=uPt[i]-p; c*=1.+(i==0?uPtC[0]*2.6/(1.+dot(d,d)*55.):vec3(0.)); }
-  else { if(i==0){ p=PIN+(p-PIN)*uGrow; size*=uGrow; } on*=aKind.w>0.?smoothstep(0.,.6,uWake-aKind.w):1.; }
-  vec3 w=uBall[i].xyz+uBall[i].w*spun(i,p); vec4 m=viewMatrix*vec4(w,1.); float z=max(-m.z,.02); float px=uH*projectionMatrix[1][1]*uBall[i].w*size/z; on*=aKind.z>.5?smoothstep(.10,.30,z):1.; float big=max(px,1.3); on*=min(1.,px*px/(big*big)+.12); vRain=i==2&&aKind.z>.5?1.:0.; if(vRain>.5) big*=3.; float blur=aKind.z>.5?1./(1.+max(big-9.,0.)*.10):1.; vC=c*on*uLit[i]*blur; gl_PointSize=min(big,500.); gl_Position=projectionMatrix*m;
-  if(aKind.z<.5) gl_Position.z-=.0006*gl_Position.w; if(on<.004) gl_Position=vec4(2.,2.,2.,1.);
+  int i=int(aKind.x+.5);vec3 p=position,c=color;float size=aKind.y,on=1.;vHalo=1.-aKind.z;
+  if(aKind.z>.5){ float s=aKind.w;if(i==0) size*=1.+1.9*(uGrow-1.)*3.;float speed=i==2?9.:i==4||i==5?.8:1.;p.y=1.-2.*fract((1.-p.y)*.5+uFall*speed*(.7+.6*s));float q=i==0?uSwirl*(.6+.8*s):uT*.10;float a=q+.25*sin(uT*.5+s*40.)*(i==2?0.:1.);p.xz=mat2(cos(a),-sin(a),sin(a),cos(a))*p.xz;p.x+=.03*sin(uT*.9+s*60.)*(i==2?0.:1.);if(i==0) p.y+=uPuff*.35*sin(s*50.+a*2.)*(1.-p.y*p.y);
+    float r=length(p);on=(1.-smoothstep(.86,.97,r))*smoothstep(0.,.03,p.y-(i==0?PIN.y+(ground(0,PIN.xz+(p.xz-PIN.xz)/uGrow)-PIN.y)*uGrow:ground(i,p.xz)));vec3 d=uPt[i]-p;c*=1.+(i==0?uPtC[0]*2.6/(1.+dot(d,d)*55.):vec3(0.));}
+  else { if(i==0){ p=PIN+(p-PIN)*uGrow;size*=uGrow;} on*=aKind.w>0.?smoothstep(0.,.6,uWake-aKind.w):1.;}
+  vec3 w=uBall[i].xyz+uBall[i].w*spun(i,p);vec4 m=viewMatrix*vec4(w,1.);float z=max(-m.z,.02);float px=uH*projectionMatrix[1][1]*uBall[i].w*size/z;on*=(i==0?1.:uOpen)*(aKind.z>.5?smoothstep(.10,.30,z/${SCALE}.):1.);float big=max(px,1.3);on*=min(1.,px*px/(big*big)+.12);vRain=i==2&&aKind.z>.5?1.:0.;if(vRain>.5) big*=3.;float blur=aKind.z>.5?1./(1.+max(big-9.,0.)*.10):1.;vC=c*on*uLit[i]*blur;gl_PointSize=min(big,500.);gl_Position=projectionMatrix*m;
+  if(aKind.z<.5) gl_Position.z-=.0006*gl_Position.w;if(on<.004) gl_Position=vec4(2.,2.,2.,1.);
 }`
 export const SPECK_FRAG = `varying vec3 vC; varying float vHalo,vRain; void main(){ vec2 q=(gl_PointCoord-.5)*2.; if(vRain>.5) q.x*=7.; float r=length(q); if(r>1.) discard; float k=1.-r; gl_FragColor=vec4(vC*mix(smoothstep(0.,.9,k),k*k*k,vHalo),0.); }`
