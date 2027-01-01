@@ -1,247 +1,105 @@
-// A thread of gold sand falls through a violet desert dusk onto a low hill,
-// beside a tiny tent. On the release the falling river lights the truth:
-// the smooth sky is glass, and we stand in the lower bulb of an immense
-// hourglass, its neck high above and a second desert dim beyond it.
-// One light (the falling gold), two colours (gold and violet). The subject
-// lives in the upper half; the lower middle stays calm and dark for her.
+// A thread of gold sand falls through a violet evening without stars onto a low hill; beside it a tent with a lamp.
+// On the release a river bursts down, and its light climbs the walls: the sky was glass. We stand in the lower bulb
+// of an immense hourglass, and above its neck hangs a second desert with its own small lights.
+import {H, TOP, VERT, SKY_FRAG, GROUND_VERT, GROUND_FRAG, GLASS_VERT, GLASS_FRAG, UPPER_FRAG, FALL_VERT, FALL_FRAG, CLOUD_VERT, CLOUD_FRAG, CAMP_FRAG, GRAIN_VERT, DUST_VERT, POINT_FRAG} from "./night-hourglass-shaders.js"
 export const about = {name: "hourglass", says: "a thread of gold sand falls in a violet desert, and its light shows the sky was glass"}
 
-const sat = x => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0))
-const clamp = (x, a, b) => Math.max(a, Math.min(b, x))
-const lerp = (a, b, k) => a + (b - a) * k
+const sat = x => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0)), lerp = (a, b, k) => a + (b - a) * k
+const ease = (a, b, x) => { const k = sat((x - a) / (b - a)); return k * k * (3 - 2 * k) }
+const SEEN = 205 // our distance from the fall when the walls appear: the outline is made for the eye at this place
 
-import {VERT, SKY_FRAG, GROUND_FRAG, HILL_FRAG, COLUMN_FRAG, GLASS_FRAG, UPPER_FRAG, TENT_FRAG, POINT_VERT, DUST_VERT, POINT_FRAG} from "./night-hourglass-shaders.js"
+// The lower bulb, found backwards: first the outline we want to see, then the wall that draws it from where we stand inside.
+function bulb(THREE, rows, turns) {
+  const pos = [], turn = [], index = [], neck = H / SEEN
+  for (let i = 0; i <= rows; i++) {
+    const k = i / rows, look = neck * k * 1.0
+    const shoulder = .5 + .5 * Math.cos(Math.PI * Math.pow(k, 1.55)), foot = 1 - .20 * Math.pow(1 - Math.min(1, k / .26), 2)
+    const x = (.0425 + .172 * shoulder) * foot, phi = lerp(.413, 1.45, ease(.45, 1, k))
+    const r = x * SEEN / (Math.sin(phi) - x * Math.cos(phi)), y = i === rows ? H : Math.min(H, look * (SEEN + r * Math.cos(phi)))
+    for (let j = 0; j <= turns; j++) { const a = (j / turns * 2 - 1) * Math.PI; pos.push(Math.sin(a) * r, y, -Math.cos(a) * r); turn.push(phi) }
+  }
+  for (let i = 0; i < rows; i++) for (let j = 0; j < turns; j++) { const a = i * (turns + 1) + j, b = a + turns + 1; index.push(a, a + 1, b, b, a + 1, b + 1) }
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("aTurn", new THREE.Float32BufferAttribute(turn, 1)); g.setIndex(index); return g
+}
 
 export function create({THREE, quality, random, seed, width, height}) {
-  const scene = new THREE.Scene()
-  const eye = new THREE.PerspectiveCamera(54, width/Math.max(1,height), 0.1, 2200)
-  const detail = clamp(quality && Number.isFinite(quality.detail) ? quality.detail : 0.7, 0.4, 1)
-  let s = (seed*7919+104729)>>>0
-  const rng = typeof random === "function" ? random : () => {
-    s = s+0x6D2B79F5|0
-    let t = Math.imul(s^s>>>15, 1|s)
-    t = t+Math.imul(t^t>>>7, 61|t)^t
-    return ((t^t>>>14)>>>0)/4294967296
+  const scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(58, width / Math.max(1, height), .5, 2400), owned = []
+  const detail = Math.max(.5, Math.min(1, quality?.detail ?? .7)), u = {uSeed: {value: seed % 97 * .37}}
+  for (const k of ["uTime", "uFlow", "uRiver", "uFront", "uClimb", "uRest", "uUp", "uLow", "uKick", "uPhase", "uSlide", "uHill", "uWave", "uSwell", "uBurst", "uHush"]) u[k] = {value: 0}
+  const over = {transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor}
+  const add = (geometry, vertexShader, fragmentShader, order, options = {}, own = {}) => {
+    const m = new THREE.ShaderMaterial({uniforms: {...u, ...own}, vertexShader, fragmentShader, toneMapped: false, ...options}), mesh = new THREE.Mesh(geometry, m)
+    mesh.renderOrder = order; mesh.frustumCulled = false; scene.add(mesh); owned.push(geometry, m); return mesh
   }
-  const ph1 = rng()*6.28, ph2 = rng()*6.28, ph3 = rng()*6.28
-  const u = {
-    uTime:{value:0}, uFlow:{value:0.3}, uReveal:{value:0}, uLow:{value:0},
-    uKick:{value:0}, uPhase:{value:0}, uSlide:{value:0}, uSeed:{value:(seed%97)*0.37},
-  }
-  const resources = []
-  const mat = (fs, opts, extra) => {
-    const m = new THREE.ShaderMaterial(Object.assign(
-      {uniforms: extra ? Object.assign({}, u, extra) : u, vertexShader: VERT, fragmentShader: fs, toneMapped: false}, opts || {}))
-    resources.push(m)
-    return m
-  }
-  const add = (geo, material, order) => {
-    const mesh = new THREE.Mesh(geo, material)
-    mesh.renderOrder = order || 0
-    mesh.frustumCulled = false
-    scene.add(mesh)
-    resources.push(geo)
-    return mesh
-  }
+  const sky = add(new THREE.SphereGeometry(1900, 24, 16), VERT, SKY_FRAG, 1, {side: THREE.BackSide, depthWrite: false})
 
-  // The smooth violet sky, far beyond the glass.
-  add(new THREE.SphereGeometry(950, 40, 24),
-      mat(SKY_FRAG, {side: THREE.BackSide, depthWrite: false}), -2)
+  // The land: a net that is finest where the sand lands.
+  const cols = Math.round(110 + 50 * detail), rows = Math.round(140 + 60 * detail), land = new THREE.PlaneGeometry(2, 2, cols, rows), lp = land.attributes.position
+  for (let i = 0; i < lp.count; i++) { const a = lp.getX(i), b = lp.getY(i); lp.setXYZ(i, 260 * (.22 * a + .78 * a * a * a), 0, -(300 * (.34 * b + .66 * b * b * b)) + 0) }
+  add(land, GROUND_VERT, GROUND_FRAG, 0, {side: THREE.DoubleSide})
 
-  // The desert: one displaced plane, dunes flattening near the hill and
-  // along our path, rising a little toward the unseen wall.
-  const seg = Math.round(clamp(96*detail, 48, 112))
-  const groundGeo = new THREE.PlaneGeometry(500, 500, seg, seg)
-  groundGeo.rotateX(-Math.PI/2)
-  const gp = groundGeo.attributes.position
-  for (let i = 0; i < gp.count; i++) {
-    const x = gp.getX(i), z = gp.getZ(i)-160
-    const rd = Math.hypot(x, z+160)
-    let h = 2.3*Math.sin(x*0.021+ph1)*Math.sin(z*0.017+ph2)
-          + 1.15*Math.sin(x*0.052+z*0.031+ph3)
-          + 0.55*Math.sin(x*0.11-z*0.07+ph1)
-    const calm = clamp((rd-42)/70, 0, 1) * clamp((Math.abs(x)-16)/46, 0.25, 1)
-    h = h*calm + clamp((rd-185)/55, 0, 1)*7
-    gp.setY(i, h-0.4)
+  const glass = add(bulb(THREE, 84, Math.round(80 + 40 * detail)), GLASS_VERT, GLASS_FRAG, 3, {...over, side: THREE.DoubleSide})
+  const foot = [[8.7, H], [9.4, H + 4], [11.5, H + 10], [16, H + 18], [23, H + 27], [33, H + 38], [47, H + 50], [66, H + 63], [90, H + 76], [120, H + 88]].map(p => new THREE.Vector2(p[0], p[1]))
+  add(new THREE.LatheGeometry(new THREE.SplineCurve(foot).getPoints(48), Math.round(70 + 40 * detail)), VERT, UPPER_FRAG, 4, {...over, side: THREE.DoubleSide})
+
+  const strip = new THREE.PlaneGeometry(2, TOP, 2, 40); strip.translate(0, TOP / 2, 0)
+  add(strip, FALL_VERT, FALL_FRAG, 6, {...over, side: THREE.DoubleSide})
+  add(new THREE.PlaneGeometry(48, 26), CLOUD_VERT, CLOUD_FRAG, 7, {...over, side: THREE.DoubleSide, depthTest: false})
+
+  const camp = (x, y, z, size, flip, order) => {
+    const own = {uOn: {value: 1}, uWalk: {value: 0}, uBack: {value: new THREE.Vector3(.03, .014, .06)}}, g = new THREE.PlaneGeometry(20, 10); g.translate(0, 3.8, 0)
+    const mesh = add(g, VERT, CAMP_FRAG, order, {...over, side: THREE.DoubleSide}, own); mesh.position.set(x, y, z); mesh.scale.set(size, flip * size, size); return own
   }
-  groundGeo.computeVertexNormals()
-  const ground = add(groundGeo, mat(GROUND_FRAG), 0)
-  ground.position.set(0, 0, -160)
+  const here = camp(36, 4.2, 14, 1.45, 1, 8), there = camp(-26, TOP - 2, -62, 1.9, -1, 5)
 
-  // The hill the sand builds, a smooth lathe mound.
-  const hillPts = []
-  for (let i = 0; i <= 26; i++) {
-    const k = i/26, r = 30*(1-k)
-    hillPts.push(new THREE.Vector2(Math.max(r, 0.01), 15*Math.pow(1-(r/30)*(r/30), 0.8)))
+  const points = (geometry, vertexShader, size, tint) => {
+    const own = {uSize: {value: size}, uAlpha: {value: 0}, uTint: {value: new THREE.Vector3(...tint)}}
+    const m = new THREE.ShaderMaterial({uniforms: {...u, ...own}, vertexShader, fragmentShader: POINT_FRAG, toneMapped: false, ...over}), p = new THREE.Points(geometry, m)
+    p.frustumCulled = false; p.renderOrder = 9; scene.add(p); owned.push(geometry, m); return {p, own}
   }
-  const hill = add(new THREE.LatheGeometry(hillPts, Math.round(72*detail)+24), mat(HILL_FRAG), 0)
-  hill.position.set(0, 0, -160)
-
-  // The falling sand: a lit core and a soft additive halo around it.
-  const columnGeo = new THREE.CylinderGeometry(1, 1, 160, Math.round(40*detail)+16, 1, true)
-  const uRadius = {value: 0.35}
-  const core = add(columnGeo, mat(COLUMN_FRAG, {transparent: true, depthWrite: false, side: THREE.DoubleSide},
-                   {uRadius, uShell: {value: 0}}), 3)
-  core.position.set(0, 92, -160)
-  const halo = add(columnGeo, mat(COLUMN_FRAG,
-                   {transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending},
-                   {uRadius, uShell: {value: 1}}), 3)
-  halo.position.set(0, 92, -160)
-  resources.pop() // columnGeo is shared; dispose it once, via core's entry
-
-  // The glass: lower bulb, neck, upper bulb, one surface of revolution.
-  const glassPts = []
-  for (let i = 0; i <= 72; i++) {
-    const y = i/72*242
-    let r
-    if (y < 170) r = 9 + 231*Math.pow(Math.sin((1-y/170)*Math.PI/2), 1.35)
-    else r = 9 + 185*Math.pow(Math.sin((y-170)/72*Math.PI/2), 1.2)
-    glassPts.push(new THREE.Vector2(r, y))
-  }
-  const glassMat = mat(GLASS_FRAG, {transparent: true, depthWrite: false,
-                                    side: THREE.DoubleSide, blending: THREE.AdditiveBlending})
-  const glass = add(new THREE.LatheGeometry(glassPts, Math.round(80*detail)+24), glassMat, 5)
-  glass.position.set(0, 0, -160)
-  const neck = add(new THREE.TorusGeometry(10.5, 1.7, 12, 48), glassMat, 5)
-  neck.position.set(0, 170, -160)
-  neck.rotation.x = Math.PI/2
-
-  // The upper desert, a funnel underside draining into the neck. It is
-  // shown by the river's light on the release, so it fades with uReveal.
-  const upperPts = [[8,174],[34,182],[68,190],[102,197],[124,203]]
-    .map(p => new THREE.Vector2(p[0], p[1]))
-  const upper = add(new THREE.LatheGeometry(upperPts, Math.round(64*detail)+20),
-                    mat(UPPER_FRAG, {transparent: true, side: THREE.DoubleSide}), 2)
-  upper.position.set(0, 0, -160)
-
-  // Something tiny beside the hill: a tent, and its lamp.
-  const tent = add(new THREE.ConeGeometry(3.4, 2.8, 4, 1), mat(TENT_FRAG), 0)
-  tent.position.set(25+rng()*4, 1.2, -136-rng()*4)
-  tent.rotation.y = 0.6+rng()*0.4
-  tent.scale.set(1, 1, 1.5)
-
-  const pointMat = (size, tint, vert) => {
-    const m = new THREE.ShaderMaterial({
-      uniforms: Object.assign({}, u, {uSize:{value:size}, uAlpha:{value:0}, uTint:{value:new THREE.Vector3(tint[0],tint[1],tint[2])}}),
-      vertexShader: vert || POINT_VERT, fragmentShader: POINT_FRAG,
-      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false})
-    resources.push(m)
-    return m
-  }
-  const onePoint = (x, y, z) => {
-    const g = new THREE.BufferGeometry()
-    g.setAttribute("position", new THREE.Float32BufferAttribute([x,y,z], 3))
-    resources.push(g)
-    return g
-  }
-  const lampMat = pointMat(2.6, [2.6,1.35,0.45])
-  const lamp = new THREE.Points(onePoint(tent.position.x+3.4, 1.1, tent.position.z+1.5), lampMat)
-  lamp.frustumCulled = false
-  lamp.renderOrder = 4
-  scene.add(lamp)
-  // The single grain that hangs and falls while the song breathes in.
-  const grainMat = pointMat(3.4, [4.2,2.3,0.8])
-  const grain = new THREE.Points(onePoint(0, 158, -160), grainMat)
-  grain.frustumCulled = false
-  grain.renderOrder = 4
-  scene.add(grain)
-
-  // Dust motes drifting in the gold light around the fall.
-  const dustCount = Math.round(650*detail)
-  const dustPos = new Float32Array(dustCount*3), dustSeed = new Float32Array(dustCount)
-  for (let i = 0; i < dustCount; i++) {
-    const a = rng()*6.283, r = 3+Math.pow(rng(),1.6)*46
-    dustPos[i*3] = Math.cos(a)*r
-    dustPos[i*3+1] = 4+rng()*120
-    dustPos[i*3+2] = -160+Math.sin(a)*r
-    dustSeed[i] = rng()
-  }
-  const dustGeo = new THREE.BufferGeometry()
-  dustGeo.setAttribute("position", new THREE.BufferAttribute(dustPos, 3))
-  dustGeo.setAttribute("aSeed", new THREE.BufferAttribute(dustSeed, 1))
-  resources.push(dustGeo)
-  const dustMat = pointMat(1.5, [0.85,0.48,0.18], DUST_VERT)
-  const dust = new THREE.Points(dustGeo, dustMat)
-  dust.frustumCulled = false
-  dust.renderOrder = 4
-  scene.add(dust)
+  const one = new THREE.BufferGeometry(); one.setAttribute("position", new THREE.Float32BufferAttribute([0, 0, 0], 3))
+  const grain = points(one, GRAIN_VERT, 5, [3.6, 2.0, .7])
+  const many = Math.round(900 * detail), at = new Float32Array(many * 3), born = new Float32Array(many)
+  for (let i = 0; i < many; i++) { at[i * 3] = 3 + Math.pow(random(), 2.2) * 34; born[i] = random() }
+  const loose = new THREE.BufferGeometry(); loose.setAttribute("position", new THREE.BufferAttribute(at, 3)); loose.setAttribute("aSeed", new THREE.BufferAttribute(born, 1))
+  const dust = points(loose, DUST_VERT, 1.5, [1., .52, .17])
 
   const EMPTY = {}
-  let elapsed = 0, near = 0, reveal = 0, rise = 0, flow = 0.3, low = 0
-  let kick = 0, phase = 0, slide = 0, grown = 0.22, revealed = false
-
+  let time = 0, near = 0, flow = .3, river = 0, front = TOP, low = 0, kick = 0, phase = 0, slide = 0, hill = 14, wave = 0, swell = 0, burst = 0, hush = 0, since = -1, climb = 0, rest = 0, last = false
   return {
     scene, eye,
-    step(frame) {
-      const dt = clamp(Number.isFinite(frame && frame.dt) ? frame.dt : 0, 0, 0.05)
-      const m = (frame && frame.music) || EMPTY
-      elapsed += dt
-      const build = sat(m.build), gather = sat(m.gather), after = sat(m.after)
-      const release = sat(m.release), level = sat(m.level)
-      low += (sat(m.low)-low)*(1-Math.exp(-dt*2.2))
-      kick = Math.max(sat(m.hitKick), kick*Math.exp(-dt*3.2))
+    step({dt: given, music}) {
+      const dt = Math.min(.05, Math.max(0, Number.isFinite(given) ? given : 0)), m = music || EMPTY, toward = (a, b, rate) => a + (b - a) * (1 - Math.exp(-dt * rate))
+      const gather = sat(m.gather), after = sat(m.after), level = sat(m.level), on = sat(m.release) > .15
+      time += dt; low = toward(low, sat(m.low), 2.2); kick = Math.max(sat(m.hitKick), kick * Math.exp(-dt * 3.2))
+      if (on && !last && since < 0) { since = 0; front = 150; burst = 1 }
+      last = on; if (since >= 0) since += dt
+      // The fall: a thread, its last grain when the breath is drawn in, a river, and a thread again.
+      hush = toward(hush, since < 0 ? ease(.45, .95, gather) : 0, since < 0 ? 2.5 : 9)
+      flow = toward(flow, Math.max((.26 + .34 * low + .26 * level) * (1 - .75 * (since < 0 ? gather : 0)), after * .9), 1.5)
+      const full = since >= 0 ? Math.max(after, 1 - ease(5, 9, since)) : 0
+      river = toward(river, full, full > river ? 5 : .55); if (since >= 0) front = Math.max(-20, front - dt * (150 + 260 * since)) // it falls, ever faster
+      burst *= Math.exp(-dt * .5); swell = toward(swell, since > .5 ? .25 + .75 * full : 0, .8); wave += dt * (.9 + .8 * low)
+      phase += dt * (3.2 + 5.5 * river + 1.2 * low); slide += dt * (.25 + .9 * low * flow + 1.5 * kick + 1.1 * river)
+      hill = Math.min(since < 0 ? 15 : 23, hill + dt * (.05 + .95 * river))
+      // The light climbs the wall from the ground to the neck in three seconds, then finds what is above.
+      if (since > .35) climb = Math.min(3, climb + dt * .42)
+      rest = toward(rest, since > 8 ? 1 - after : 0, .9)
 
-      // The fall: a thread in the hush, pulsing in the verse, thinning to
-      // nothing as the breath is drawn in, a broad river on the release,
-      // a thread again at rest. Driven only by the music, never by t.
-      let flowGoal = 0.30+0.36*low+0.22*level
-      flowGoal *= 1-0.94*gather
-      flowGoal = Math.max(flowGoal, release, after*0.90)
-      const rate = flowGoal > flow ? (release > 0.05 ? 2.4 : 0.9) : 0.55
-      flow += (flowGoal-flow)*(1-Math.exp(-dt*rate))
-      phase += dt*(1.6+30*flow*flow)
-      slide += dt*(0.012+0.30*flow*after+0.10*kick*flow)
-      grown = Math.min(1, grown+dt*flow*0.010)
+      near = toward(near, since >= 0 ? 1 : Math.max(sat(m.build) * .8, gather), .42)
+      const rise = since < 0 ? 0 : ease(6.6, 14.5, since), push = since < 0 ? 0 : ease(0, 9, since)
+      const away = lerp(lerp(258, SEEN, near * near * (3 - 2 * near)) - 12 * push, 88, rise), turn = .05 * Math.sin(time * .05) * (1 - rise), tall = 10 + 28 * rise + .25 * Math.sin(time * .21)
+      eye.position.set(Math.sin(turn) * away, tall, Math.cos(turn) * away)
+      eye.rotation.set(lerp(.034, .43, rise), turn, 0, "YXZ"); glass.rotation.y = turn; sky.position.copy(eye.position)
 
-      // The revelation latches: once the walls are known they never fully
-      // vanish, even when the fall is only a thread again.
-      if (release > 0.12 || after > 0.55) revealed = true
-      const revealGoal = revealed ? Math.max(0.5, after) : 0
-      reveal += (revealGoal-reveal)*(1-Math.exp(-dt*0.34))
-      rise += (after*(0.30+0.70*reveal)-rise)*(1-Math.exp(-dt*0.26))
-
-      // We travel to it: far in the hush, nearer through the verse and the
-      // breath, close for the release, easing back a little at rest.
-      const nearGoal = Math.max(build*0.72, gather*0.92, after, reveal*0.85)
-      near += (nearGoal-near)*(1-Math.exp(-dt*0.30))
-      const nearEase = near*near*(3-2*near)
-      const dist = lerp(225, 82, nearEase)
-      const az = lerp(-0.10, 0.07, nearEase)+0.018*Math.sin(elapsed*0.06)
-      eye.position.set(Math.sin(az)*dist,
-                       2.4+nearEase*2.6+rise*17+0.15*Math.sin(elapsed*0.11),
-                       -160+Math.cos(az)*dist)
-      // On the release the camera rises along the falling sand and looks up
-      // to the neck, the river sliding a little left of her dark middle.
-      eye.lookAt(2*nearEase+7*rise, lerp(34,30,nearEase)+rise*66, -160)
-
-      const radius = 0.30+3.1*Math.pow(clamp((flow-0.42)/0.58,0,1), 1.6)
-      uRadius.value = radius
-      core.scale.set(radius, 1, radius)
-      halo.scale.set(radius*2.9, 1, radius*2.9)
-      const wave = after*0.028*Math.sin(elapsed*1.35)+kick*0.010
-      hill.scale.set(0.82+0.34*grown, 0.72+0.58*grown+wave, 0.82+0.34*grown)
-
-      // The single grain hangs, then falls, as the breath completes.
-      const gk = clamp((gather-0.45)/0.55, 0, 1)
-      grain.position.y = lerp(158, 17, Math.pow(gk, 2.4))-158
-      grainMat.uniforms.uAlpha.value = gather*(1-after)*0.95
-      lampMat.uniforms.uAlpha.value = 0.75+0.10*Math.sin(elapsed*2.3)+0.15*kick
-      dustMat.uniforms.uAlpha.value = 0.05+0.30*flow*reveal+0.10*flow
-
-      u.uTime.value = elapsed
-      u.uFlow.value = flow
-      u.uReveal.value = reveal
-      u.uLow.value = low
-      u.uKick.value = kick
-      u.uPhase.value = phase
-      u.uSlide.value = slide
+      const fallen = Math.pow(ease(.55, 1, gather), 2)
+      grain.p.position.y = lerp(104, hill + 1, fallen); grain.own.uAlpha.value = since < 0 ? hush * (1 - ease(.97, 1, fallen)) : 0
+      dust.own.uAlpha.value = (.04 + .16 * flow) * (1 - hush) + .55 * river
+      here.uWalk.value = 1.2 * Math.sin(time * .13); there.uWalk.value = 1.1 * Math.sin(time * .11 + 2); there.uOn.value = ease(1.5, 2.3, climb)
+      u.uTime.value = time; u.uFlow.value = flow; u.uRiver.value = river; u.uFront.value = front; u.uClimb.value = climb; u.uRest.value = rest; u.uUp.value = rise; u.uLow.value = low; u.uKick.value = kick
+      u.uPhase.value = phase; u.uSlide.value = slide; u.uHill.value = hill; u.uWave.value = wave; u.uSwell.value = swell; u.uBurst.value = burst; u.uHush.value = hush
     },
-    resize(w, h) {
-      eye.aspect = w/Math.max(1,h)
-      eye.updateProjectionMatrix()
-    },
-    dispose() {
-      for (const r of resources) r.dispose()
-    },
+    resize(w, h) { eye.aspect = w / Math.max(1, h); eye.updateProjectionMatrix() },
+    dispose() { for (const r of owned) r.dispose() },
   }
 }
