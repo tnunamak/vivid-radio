@@ -36,7 +36,7 @@ float s1=0.,s2=0.,wt=0.; for(int d=0;d<2;d++){vec2 q=v; float sg=d==0?1.:-1.; fo
 s1/=wt; s2/=wt; float hemp=smoothstep(.50,.62,s1), broad=smoothstep(.50,.66,s2);
 // axe cuts: short wedges, slanting, in the shade
 vec2 a=mat2(.80,.60,-.60,.80)*p*vec2(1.)/uPx; float cut=no(vec2(a.x/22.,a.y/4.6)+uSeed)*.65+no(vec2(a.x/9.,a.y/2.6)+uSeed+8.)*.35; cut=smoothstep(.54,.70,cut)*smoothstep(.34,.7,shade);
-float patchy=fb(p*vec2(6.,4.)+uSeed), wash=.10+.72*pow(shade,1.35)*(.6+.7*patchy)+.20*smoothstep(.5,1.,k.b)*patchy, ink=wash;
+float patchy=fb(p*vec2(6.,4.)+uSeed), wash=.10+.72*pow(max(shade,0.),1.35)*(.6+.7*patchy)+.20*smoothstep(.5,1.,k.b)*patchy, ink=wash;
 ink+=hemp*(.10+.30*shade)*smoothstep(.25,.6,patchy+.3*shade)+broad*.20*smoothstep(.3,.8,shade)+cut*.34;
 // the outline: wet and wide on the side away from the light, dry and broken on the other
 float right=1.-texture2D(tRock,v+vec2(4.,1.)*uTexel).g, left=1.-texture2D(tRock,v+vec2(-2.,1.)*uTexel).g, top=1.-texture2D(tRock,v+vec2(0.,2.5)*uTexel).g, wide=1.-texture2D(tRock,v+vec2(11.,2.)*uTexel).g;

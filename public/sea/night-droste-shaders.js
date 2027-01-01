@@ -63,7 +63,7 @@ const main = (pick, paint, alpha = "1.") => `
 float square(vec2 p,vec2 b){ vec2 d=abs(p)-b; return max(d.x,d.y); }
 void main(){
   vec2 q=vec2(v.x*uA,v.y)-F; q=vec2(q.x*uRoll.x-q.y*uRoll.y,q.x*uRoll.y+q.y*uRoll.x);
-  float L=floor(uDepth),first=max(L-2.,uHere),zoom=pow(G,uDepth-first); W=F+q*zoom; px=uPx*zoom; lev=first;
+  float L=floor(uDepth),first=max(L-2.,uHere),zoom=pow(max(G,0.),uDepth-first); W=F+q*zoom; px=uPx*zoom; lev=first;
   float d=0.;
   for(int i=0;i<8;i++){ d=square(W-P,uHalf); if(d>0.||px>.16) break; W=(W-P)/G; px/=G; lev+=1.; }
   float kind=mod(lev,5.),edge=max(d,0.); vec2 from=W-P;

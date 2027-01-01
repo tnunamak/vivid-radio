@@ -99,7 +99,7 @@ void main() {
     col = mix(col, eyeC * lift * (.26 + 1.45 * near), (1. - smoothstep(.99 - soft, .99 + soft, r)) * grow);
   }
   col += mix(vec3(.02, .16, .15), vec3(.50, .24, .06), near) * vState.z * .55 * (.25 + sheen) * gloss * e;
-  float glint = pow(.5 + .5 * sin(vPlane.y * 4. + vSelf.y * 60. + uT * .35), 6.);
+  float glint = pow(max(.5 + .5 * sin(vPlane.y * 4. + vSelf.y * 60. + uT * .35),0.), 6.);
   vec3 quill = mix(vec3(.045, .022, .009) * (.15 + 1.6 * glint) * (1.1 - vSelf.z) * (.2 + sky), vec3(.34, .17, .05) * (.05 + near) * (row < -.5 ? .12 : 1.) * smoothstep(-7., -1., y), e) + vec3(.9, .5, .18) * fall * .6;
   col = mix(col, quill, shaft * .8);
   // Far rows stand in golden air; the foot goes down into the dark

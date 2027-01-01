@@ -111,7 +111,7 @@ vec3 being(vec2 q,vec2 q2){
  c+=mix(vec3(.16,.48,.20),vec3(.02,.30,.36),smoothstep(3.,17.,x))*wing*((.36+.75*veil*veil*veil)*(.75+.25*sin(lead*.34-uT*1.7))+.55*exp(-max(lead,0.)*.28)+.26*exp(-trail*trail*.06));}
  // the tail: two long veils that trail behind
  float t=s-(LONG-20.);if(t>0.){float mid=t*.32+2.4*sin(t*.10-uT*1.1),half_=1.4+t*.125;float d=(av-mid)/half_;
-  c+=mix(vec3(.24,.56,.22),vec3(.02,.32,.36),smoothstep(0.,48.,t))*exp(-d*d*1.5)*smoothstep(0.,12.,t)*(1.-smoothstep(28.,74.,t))*(.30+.85*pow(noise(vec2(d*2.6+.9*sin(t*.09-uT*.6),t*.07-uT*.3)),2.));}
+  c+=mix(vec3(.24,.56,.22),vec3(.02,.32,.36),smoothstep(0.,48.,t))*exp(-d*d*1.5)*smoothstep(0.,12.,t)*(1.-smoothstep(28.,74.,t))*(.30+.85*pow(max(noise(vec2(d*2.6+.9*sin(t*.09-uT*.6),t*.07-uT*.3)),0.),2.));}
  float far=length(q-cameraPosition.xz);
  return c*alight(s)*uLight*(1.-uSink*.95)*(.26+.74*smoothstep(16.,60.,far));
 }
@@ -146,7 +146,7 @@ void fracture(vec2 p,float ang,float off,float bend,float phase,float tall,vec2 
 void main(){
  vec3 V=vP-cameraPosition;float dist=length(V);V/=dist;vec2 p=vP.xz;
  vec3 R=refract(V,vec3(0.,1.,0.),.763);vec2 r2=R.xz/max(.2,-R.y);
- float cosv=-V.y,fres=.025+.975*pow(1.-cosv,5.);
+ float cosv=-V.y,fres=.025+.975*pow(max(1.-cosv,0.),5.);
  gWide=(fwidth(p.x)+fwidth(p.y)*.5)*.6+.004;vec2 deep=p+r2*DEEP;
  float glow=pool(deep);gGlow=pool(p+r2*1.5);
  // black water under clear ice; the glow stands in it as in milk

@@ -150,8 +150,8 @@ export function* create({THREE, quality, random, seed, width, height}) {
         float crownAtt = exp(-length(vWorld - uCrownPos) * .040) * uCrownAmt, lampAtt = exp(-length(vWorld - uLampPos) * .125) * uLampAmt;
         float flood = uOpen * exp(-max(length(vWorld - uHeart) - 30., 0.) * .03);
         float through = .055 + .62 * crownAtt + .95 * lampAtt + .55 * flood + .10 * uKick * lampAtt + .05 * uLevel;
-        float veinA = pow(.5 + .5 * sin(vUv.x * 210. + sin(vUv.y * 8.) * 4. + vUv.y * 22.), 16.);
-        float veinB = pow(.5 + .5 * sin(vUv.x * 74. - vUv.y * 15. + sin(vUv.x * 31.) * 2.5), 20.);
+        float veinA = pow(max(.5 + .5 * sin(vUv.x * 210. + sin(vUv.y * 8.) * 4. + vUv.y * 22.),0.), 16.);
+        float veinB = pow(max(.5 + .5 * sin(vUv.x * 74. - vUv.y * 15. + sin(vUv.x * 31.) * 2.5),0.), 20.);
         float veins = clamp(veinA * .55 + veinB * .7 + exp(-abs(vUv.y) * 5.5) * .45, 0., 1.);
         vec3 cream = vec3(.60, .47, .30) * through * (1. - .34 * veins) + vec3(.34, .13, .03) * crownAtt * .8 + vec3(.42, .20, .05) * flood;
         cream += vec3(.20, .10, .03) * pow(abs(1. - abs(dot(n, v))), 2.5) * (crownAtt + lampAtt + flood);

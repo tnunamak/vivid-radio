@@ -90,7 +90,7 @@ export function* addEvening(THREE, {mat, add, scene, resources, fruits, drop}) {
     void main() {
       vec3 d = normalize(vDir), col = dusk(d);
       float g = max(dot(d, uAxis), 0.);
-      col += vec3(1.1, .42, .10) * pow(g, 14.) * uReveal * (1. - smoothstep(.06, .50, uOpen));   // the first light through the cracks
+      col += vec3(1.1, .42, .10) * pow(max(g,0.), 14.) * uReveal * (1. - smoothstep(.06, .50, uOpen));   // the first light through the cracks
       vec3 c = floor(d * 130.), f = fract(d * 130.) - .5;
       float star = step(.9965, hash1(c.x * 1.7 + c.y * 57.3 + c.z * 113.1)) * (1. - smoothstep(.05, .22, length(f)));
       col += vec3(.40, .46, .48) * star * smoothstep(.05, .35, dot(d, uUp)) * uOpen;
@@ -130,7 +130,7 @@ export function* addEvening(THREE, {mat, add, scene, resources, fruits, drop}) {
       void main() {
         vec3 n = normalize(vNorm), v = normalize(cameraPosition - vWorld); bool inside = dot(n, v) < 0.;
         vec3 air = dusk(-v), side = normalize(uGlow * -.25 - uUp * .55 + cross(uGlow, uUp) * .8);
-        float lit = pow(.5 + .5 * dot(n, side), 2.2), rim = pow(abs(1. - abs(dot(n, v))), 3.);
+        float lit = pow(max(.5 + .5 * dot(n, side),0.), 2.2), rim = pow(abs(1. - abs(dot(n, v))), 3.);
         vec3 col = vec3(.018, .016, .028) + vec3(.62, .185, .135) * lit + vec3(.30, .16, .12) * rim;
         col *= .94 + .06 * sin(vRest.x * 7. + 2. * sin(vRest.y * 5.)) * sin(vRest.z * 6. + vRest.y * 4.);
         if (inside) col = vec3(.72, .27, .14) * (.3 + .5 * uWide);
@@ -147,7 +147,7 @@ export function* addEvening(THREE, {mat, add, scene, resources, fruits, drop}) {
         vNorm = mat3(modelMatrix) * (a * normal.x + b * normal.z - d * normal.y); gl_Position = projectionMatrix * viewMatrix * w; }`, COMMON + `
       uniform float uWide, uHaze; varying vec3 vNorm, vWorld; varying float vHash;
       void main() { vec3 n = normalize(vNorm), v = normalize(cameraPosition - vWorld); float f = clamp(dot(n, v), 0., 1.);
-        vec3 col = mix(vec3(.10, .004, .010), vec3(.95, .12, .07), f * f) * (.25 + .75 * vHash) + vec3(.9, .30, .14) * pow(f, 18.) * (.35 + .6 * uLow);
+        vec3 col = mix(vec3(.10, .004, .010), vec3(.95, .12, .07), f * f) * (.25 + .75 * vHash) + vec3(.9, .30, .14) * pow(max(f,0.), 18.) * (.35 + .6 * uLow);
         gl_FragColor = vec4(mix(col * (.25 + .85 * uWide), dusk(-v), uHaze * .7), 1.); }`, null, extra)); many.visible = !!f.wide
     for (const m of [rind, core, many]) { m.position.copy(f.at); m.scale.setScalar(f.size); m.quaternion.copy(f.turn); m.frustumCulled = false; m.renderOrder = 1; scene.add(m) }
     made.push({...f, extra, parts: [rind, core, many], rest: f.turn.clone()})
