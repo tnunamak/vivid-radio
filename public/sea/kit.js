@@ -81,7 +81,7 @@ export function create(ctx) {
   // Past the lead: out of the far haze on one side, slowly across at its best distance, and away on the other
   const way = (g, L, x) => { const near = smooth(0, .2, x) * smooth(1, .8, x); place(to, g, L, across(g, x), g.high * (.4 + .6 * near), 62 + (g.near - 62) * near); return to }
   // How many metres it would have to go aside at p so that it does not stand between the eye and the lead. beside: where it is, seen from that line
-  const hides = (p, g, L) => { aim.copy(L).sub(camera.position); const away = aim.length(); if (away < 1) return 0; aim.divideScalar(away); beside.copy(p).sub(camera.position); const deep = beside.dot(aim); if (deep < 1 || deep > away) return 0; beside.addScaledVector(aim, -deep); return Math.max(0, g.wide * (.64 + .2 * g.open) + 1.1 * deep / away - beside.length()) }
+  const hides = (p, g, L) => { aim.copy(L).sub(camera.position); const away = aim.length(); if (away < 1) return 0; aim.divideScalar(away); beside.copy(p).sub(camera.position); const deep = beside.dot(aim); if (deep < 1 || deep > away && g.home !== "stand") return 0; beside.addScaledVector(aim, -deep); return Math.max(0, g.wide * (deep > away ? .35 /* what stands behind the lead must show its middle beside it; those that pass keep clear of it one by one */ : .64 + .2 * g.open) + 1.1 * deep / away - beside.length()) }
   // So far from the eye, in that direction, and never so near to the lead that it would have to swim round it
   const place = (p, g, L, a, high, far) => { p.copy(view.B).multiplyScalar(Math.cos(a)).addScaledVector(view.R, Math.sin(a)).addScaledVector(view.U, high).normalize(); const need = g.wide * .8 + 1.6; aim.copy(L).sub(camera.position); const past = aim.dot(p), free = need * need - aim.lengthSq() + past * past; if (free > 0) { const gap = Math.sqrt(free), front = past - gap, back = past + gap; if (far > front && far < back) { const behind = back <= far * (g.behind ? 2.1 : 1.6) || front < g.wide + 2; if (p === to) g.behind = behind; far = behind ? back : front } } /* before the lead or behind it, and never beside it: from there it would be pushed out of a phone's narrow picture. What is behind stays there longer */; p.multiplyScalar(far).add(camera.position); aim.copy(p).sub(L); const d = aim.length(); if (d < need) { if (d < .01) aim.copy(view.B); p.addScaledVector(aim.normalize(), need - d) }
     // In front of the lead it would hide it: so above or below, on the nearer side or where there is more room, and there it stays until that side has none left or the other is plainly nearer
@@ -100,16 +100,22 @@ export function create(ctx) {
   function listen(g, {dt, t, music: m}, L) {
     if (ctx.reduced) return; g.time += dt
     const hit = clamp(m.hitKick ?? 0), snare = clamp(m.hitSnare ?? 0), release = m.release ?? 0, r = g.dish.got.reach * g.size
-    // Thrown up, it stops short of the lead that swims above it. Settled at the hit, so that no throw is bent on its way
-    const upTo = by => { if (g.home === "lead" || g.home === "field") return by; aim.copy(L).sub(g.pos); const keep = g.wide * .45 + 1, aside = Math.hypot(aim.x, aim.z); return aim.y > 0 && aside < keep ? Math.min(by, Math.max(0, aim.y - Math.sqrt(keep * keep - aside * aside)) / r) : by }
+    // Thrown up, it stops short of the lead that swims above it, and the great leap also of the upper edge of the picture, for nobody would see the turn up there. Settled at the hit, so that no throw is bent on its way
+    const upTo = (most, seen = false) => { if (g.home === "lead" || g.home === "field") return most; const E = camera.matrixWorld.elements; aim.copy(g.pos).sub(camera.position); const deep = -aim.x * E[8] - aim.y * E[9] - aim.z * E[10], high = aim.x * E[4] + aim.y * E[5] + aim.z * E[6], room = deep * Math.tan(camera.fov * Math.PI / 360) - high - r * .6
+      const by = seen && deep > 1 ? Math.min(most, Math.max(.1, room / Math.max(.3, E[5]) / r)) : most; aim.copy(L).sub(g.pos); const keep = g.wide * .45 + 1, aside = Math.hypot(aim.x, aim.z); return aim.y > 0 && aside < keep ? Math.min(by, Math.max(0, aim.y - Math.sqrt(keep * keep - aside * aside)) / r) : by }
     if (m.beat && hit > .12 && g.time - g.kicks[1].at >= .43) g.kicks = [g.kicks[1], {at: g.time, by: upTo(.4 * (.5 + .5 * hit))}]
     if (snare > .35 && snare > g.snare + .1 && g.time - g.snares[1].at >= .3) g.snares = [g.snares[1], {at: g.time, by: (g.snares[1].by > 0 ? -1 : 1) * .2 * (.5 + .5 * snare)}]
     // music.release also rises a little where nothing great happens; water.cues knows which ones are great
-    const cues = water.cues, big = release > .08 && g.release <= .08 && (cues?.length ? cues.some(c => Math.abs(c.t - t) < 1) : true); if (big && g.time - g.leap.at >= 6) { g.leap = {at: g.time, by: upTo(.8)}; g.turns++ }
+    const cues = water.cues, big = release > .08 && g.release <= .08 && (cues?.length ? cues.some(c => Math.abs(c.t - t) < 1) : true); if (big && g.time - g.leap.at >= 6) { g.leap = {at: g.time, by: upTo(.8, true)}; g.turns++ }
     g.snare = snare; g.release = release; g.poise += ((g.time - g.kicks[1].at < 2.5 ? 1 : 0) - g.poise) * Math.min(1, dt * 2)
   }
   const hop = (g, late) => { const t = g.time - late, [a, b] = g.kicks; return Math.max(a.by * thrown(t - a.at, .14, .36), b.by * thrown(t - b.at, .14, .36), g.leap.by * thrown(t - g.leap.at, .22, .9)) - .07 * g.poise } // in its own reach
   const rock = (g, late) => { const t = g.time - late; let roll = g.side * TAU * (g.turns && g.turns - (1 - clamp((t - g.leap.at) / 2)) ** 3); for (const s of g.snares) roll += s.by * thrown(t - s.at, .09, .36); return roll }
+
+  // Few bodies lie round their own origin (a teapot, a tower, moons). Rocked and turned over, each keeps the middle of what one sees where it hangs, or it would
+  // swing about a point beside it. In the frame of kit-draw.js: forward c.dir, and up and right turned by the roll.
+  const midU = V(), midR = V(), keepMiddle = (c, g, by, k, f) => { const M = g.dish.got.middle, N = M[Math.min(k + 1, M.length - 1)], y = (M[k][0] * (1 - f) + N[0] * f) * c.size, z = (M[k][1] * (1 - f) + N[1] * f) * c.size, a = c.roll - by, b = c.roll; midR.crossVectors(c.dir, midU.set(0, 1, 0)).normalize(); midU.crossVectors(midR, c.dir)
+    c.pos.addScaledVector(midU, y * (Math.cos(a) - Math.cos(b)) + z * (Math.sin(b) - Math.sin(a))).addScaledVector(midR, y * (Math.sin(a) - Math.sin(b)) + z * (Math.cos(a) - Math.cos(b))) }
 
   function walk(g, frame) {
     const {dt, lead} = frame, L = lead.position, {d, got} = g.dish, C = got.company, A = d.answers, gone = g.state === "leaving", R = C.rows, n = C.n; // While something larger holds the picture, a guest that has not been seen yet waits: its time goes slowly
@@ -132,7 +138,7 @@ export function create(ctx) {
     side.crossVectors(dir, up.set(0, 1, 0)).normalize(); up.crossVectors(side, dir); sight.copy(camera.position).sub(L); const len = Math.max(.1, sight.length()); sight.divideScalar(len); const cell = 60, eye = camera.position, room = g.home === "lead" ? 0 : 1.8 + got.reach * g.size * .55
     for (const c of g.copies) {
       let px = 0, py = 0, pz = 0, size = 0, roll = 0, vx = 0, vy = 0, vz = 0; for (let q = 0; q < 2; q++) { const share = q ? f : 1 - f; if (share <= 0) continue; const base = (k + q) * R * n + c.i; for (let r = 0; r < R; r++) { const h = r + 1 >> 1, i = r & 1 ? r >> 1 : (r >> 1) - 1, o = (base + r * n) * 6, e = share * (r ? r & 1 ? cs[i] : trig[i] : 1), s = r ? share * h * (r & 1 ? -trig[i] : cs[i]) : 0; px += W[o] * e; py += W[o + 1] * e; pz += W[o + 2] * e; size += W[o + 3] * e; roll += W[o + 4] * e; vx += W[o] * s; vy += W[o + 1] * s; vz += W[o + 2] * s } }
-      const late = n > 1 ? .12 * c.i / (n - 1) : 0, high = ctx.reduced ? 0 : hop(g, late) * got.reach * Math.max(0, size) * g.size * swell; if (!ctx.reduced) roll += rock(g, late) // one after the other, like a wave
+      const late = n > 1 ? .12 * c.i / (n - 1) : 0, high = ctx.reduced ? 0 : hop(g, late) * got.reach * Math.max(0, size) * g.size * swell; const rocked = ctx.reduced ? 0 : rock(g, late); roll += rocked // one after the other, like a wave
       to.copy(g.pos).addScaledVector(dir, px).addScaledVector(up, py + high).addScaledVector(side, pz); let show = grown
       if (field) { // without end: each copy stands again and again, a cell apart, and we see the one next to us. It comes and goes only in the haze
         for (const a of ["x", "y", "z"]) to[a] = eye[a] + ((to[a] - eye[a] + cell / 2) % cell + cell) % cell - cell / 2
@@ -140,6 +146,7 @@ export function create(ctx) {
       else if (g.home === "pass") { old.copy(to).sub(L); const al = clamp(old.dot(sight), 0, len + 4); old.addScaledVector(sight, -al); const e = old.length(), space = al > 0 ? room : room + 1.2; if (e < space) to.addScaledVector(old, (space - e) / Math.max(.2, e)) } // never across the lead, never into the lens
       c.pos.copy(to); c.size = Math.max(0, size) * g.size * swell; c.roll = roll; c.show = show
       const face = d.company.face; if (face === "same") c.dir.copy(dir); else { if (face === "way") { const w = TAU / d.company.seconds; at.copy(dir).multiplyScalar(vx * w + (g.home === "pass" ? tx : 0)).addScaledVector(up, vy * w).addScaledVector(side, vz * w) } else at.copy(to).addScaledVector(up, -high).sub(g.pos).multiplyScalar(face === "in" ? -1 : 1); const m = at.length(); if (m > .02) { at.divideScalar(m); at.y = clamp(at.y, -.9, .9); c.dir.lerp(at, g.age <= dt * 2 ? 1 : Math.min(1, dt * 3)).normalize() } }
+      if (rocked) { const x = clamp(g.open) * 2, k = x < 1 ? 0 : 1; keepMiddle(c, g, rocked, k, x - k) }
     }
     if (Math.floor(g.age * 4) !== Math.floor((g.age - dt) * 4)) notice(g, L)
     g.slot.own.uGlow.value = clamp(hear(A.glow)); g.slot.own.uBeat.value = A.beat * (ctx.reduced ? .3 : 1) * 1.1
