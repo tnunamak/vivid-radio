@@ -11,18 +11,19 @@ export function create({THREE, quality, random, seed, width, height}) {
   const below = {...u, uMir: {value: -1}}, glowing = {blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, depthWrite: false, transparent: true}
   const add = (g, vertexShader, fragmentShader, order, opts = {}, uniforms = u) => { const m = new THREE.ShaderMaterial({uniforms, vertexShader, fragmentShader, toneMapped: false, ...opts}), x = new THREE.Mesh(g, m); x.renderOrder = order; x.frustumCulled = false; scene.add(x); res.push(g, m); return x }
   const dome = add(new THREE.SphereGeometry(1900, 40, 24), "varying vec3 vDir; void main(){ vDir=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }", SKY + "varying vec3 vDir; void main(){ gl_FragColor=vec4(sky(vDir),1.); }", 0, {side: THREE.BackSide, depthWrite: false})
+  // What is solid is drawn before the land, so that the cloth behind it costs nothing.
   // The land. Where there is water it lets through what was drawn upside down below it.
   const land = new THREE.PlaneGeometry(2600, 1900, 60, 100); land.rotateX(-Math.PI / 2); land.translate(0, 0, -830)
   add(land, GROUND_V, GROUND_F, 2, {blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor})
-  const wrap = new THREE.PlaneGeometry(2, 1, 30, 72); wrap.translate(0, .5, 0); const roll = add(wrap, ROLL_V, ROLL_F, 3, {side: THREE.DoubleSide})
+  const wrap = new THREE.PlaneGeometry(2, 1, 30, 72); wrap.translate(0, .5, 0); const roll = add(wrap, ROLL_V, ROLL_F, 1.8, {side: THREE.DoubleSide})
   const cap = new THREE.BufferGeometry(), cp = [], cs = []
   for (const side of [-1, 1]) for (let i = 0; i < 64; i++) { const a = i / 32 * Math.PI, b = (i + 1) / 32 * Math.PI; cp.push(0, 0, 0, Math.cos(a), Math.sin(a), 0, Math.cos(b), Math.sin(b), 0); cs.push(side, side, side) }
-  cap.setAttribute("position", new THREE.Float32BufferAttribute(cp, 3)); cap.setAttribute("aSide", new THREE.Float32BufferAttribute(cs, 1)); const caps = add(cap, CAP_V, CAP_F, 3, {side: THREE.DoubleSide})
+  cap.setAttribute("position", new THREE.Float32BufferAttribute(cp, 3)); cap.setAttribute("aSide", new THREE.Float32BufferAttribute(cs, 1)); const caps = add(cap, CAP_V, CAP_F, 1.8, {side: THREE.DoubleSide})
   // Someone sitting cross-legged in a cloak, and the lamp.
   const join = parts => { const p = [], n = []; for (const g of parts) { const f = g.index ? g.toNonIndexed() : g; p.push(...f.attributes.position.array); n.push(...f.attributes.normal.array); g.dispose(); if (f !== g) f.dispose() } const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(p, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(n, 3)); return g }
   const body = new THREE.LatheGeometry([[.50, 0], [.52, .10], [.40, .26], [.30, .48], [.27, .66], [.20, .78], [.08, .84], [.07, .90]].map(a => new THREE.Vector2(...a)), 18), head = new THREE.SphereGeometry(.135, 14, 10), knees = new THREE.SphereGeometry(.5, 16, 8), can = new THREE.CylinderGeometry(.10, .13, .1, 10)
   head.scale(.92, 1.12, 1); head.translate(-.05, .99, 0); knees.scale(1.3, .34, .8); knees.translate(-.16, .12, .05); can.translate(-.95, .05, 0)
-  add(join([body, head, knees, can]), SEATED_V, SEATED_F, 4)
+  add(join([body, head, knees, can]), SEATED_V, SEATED_F, 1.8)
   const quad = () => new THREE.PlaneGeometry(2, 2), flame = add(quad(), FLAME_V, FLAME_F, 9, glowing)
   // The garden that gets up. One slot of the avenue is 11 m, as it is woven.
   const cyp = [], blo = [], sparks = []
@@ -46,7 +47,7 @@ export function create({THREE, quality, random, seed, width, height}) {
     for (let p = 0; p < 5; p++) { const q = p / 5 * 2 * Math.PI; for (const [d, w] of [[.0, 0], [1, -.52], [1, .52]]) put(c, n, [Math.cos(q + w) * d * big, Math.sin(q + w) * d * big, turn], b) } }
   const bush = new THREE.BufferGeometry(); for (const [k, a, n] of [["position", bp, 3], ["normal", bn, 3], ["aTurn", bt, 3], ["aBloom", bb, 1]]) bush.setAttribute(k, new THREE.Float32BufferAttribute(a, n)); res.push(bush)
   const two = {side: THREE.DoubleSide}, trees = [add(planted(shape, cyp, avenue[0]), CYPRESS_V, CYPRESS_F, 1, two, below), add(planted(bush, blo, avenue[1]), BLOSSOM_V, BLOSSOM_F, 1, two, below), add(planted(quad(), sparks), SPARK_V, SPARK_F, 1.5, {...glowing, transparent: false}, below),
-    add(planted(shape, cyp), CYPRESS_V, CYPRESS_F, 4, two), add(planted(bush, blo), BLOSSOM_V, BLOSSOM_F, 4, two), add(planted(quad(), sparks), SPARK_V, SPARK_F, 8, glowing)]
+    add(planted(shape, cyp), CYPRESS_V, CYPRESS_F, 1.8, two), add(planted(bush, blo), BLOSSOM_V, BLOSSOM_F, 1.8, two), add(planted(quad(), sparks), SPARK_V, SPARK_F, 8, glowing)]
   const petals = add(planted(quad(), Array.from({length: Math.round(150 + 130 * detail)}, () => [random(), random(), random(), random()])), PETAL_V, PETAL_F, 7, {blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, depthWrite: false, transparent: true})
   const EMPTY = {}; let clock = 0, age = -1, last = false, build = 0, gather = 0, low = 0, kick = 0, full = 0, up = 0, rise = 1, dusk = .1, way = 0, pace = 0, rollZ = REST, rollS = 0, wound = 0
   const step = ({dt, music}) => {
@@ -63,6 +64,7 @@ export function create({THREE, quality, random, seed, width, height}) {
     // The garden gets up behind it, near to far, and lies down when the music rests.
     up = a > 2.1 ? up + dt * (34 + 16 * full) : 0; if (a > 7) rise = near(rise, sat((full - .35) / .45), 1.7)
     for (const t of trees) t.visible = up > 0
+    dome.renderOrder = up > 0 ? 0 : 5 // the water needs the sky below it; until there is water, only what the land leaves free is drawn
     u.uUp.value = up; u.uRise.value = rise; u.uAir.value = ease(3, 6, a) * (.25 + .75 * rise)
     dusk = near(dusk, gone ? .35 + .55 * (1 - full) * ease(5, 8, a) : .12 + .25 * gather, .5)
     // Whoever sits there stays by the lamp while the land grows from under them, and is found again at the pool.

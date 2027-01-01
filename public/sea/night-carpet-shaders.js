@@ -140,11 +140,11 @@ void main(){
   float nap=.82+.36*noise(q*vec2(.11,.045)+3.)+.16*sin(q.y*.5712)*(1.-smoothstep(2.,7.,F.y)); // each bed was brushed another way
   wool*=nap*(1.-fine*.5*smoothstep(.25,.5,max(abs(kn.x),abs(kn.y))));
   float up=smoothstep(0.,34.,uUp-(uEye.z*0.-p.y));
-  vec3 light=mix(vec3(.74,.50,.56),vec3(.46,.31,.40),uDusk)*(.24+.76*near)*(1.-.42*(1.-uRise))+vec3(.62,.26,.10)*glow*smoothstep(15.,160.,dist)*(1.-.35*uDusk)+vec3(1.5,.78,.28)*lamp*(3.0-1.6*uRise);
+  vec3 light=mix(vec3(.74,.50,.56),vec3(.46,.31,.40),uDusk)*(.24+.76*near)*(1.-(1.-uRise)*mix(.80,.34,near))+vec3(.62,.26,.10)*glow*smoothstep(15.,160.,dist)*(1.-.35*uDusk)+vec3(1.5,.78,.28)*lamp*(3.0-1.6*uRise);
   // little lamps on the bank every 22 m
   float zl,zc,major; plan(q,zl,zc,major); vec2 b=vec2(abs(q.x)-5.9,mod(zl+11.,22.)-11.); float rr=length(vec2(q.x,zc)); if(major>.5&&rr<36.)b=vec2(rr-23.2,(fract(atan(zc,q.x)*2.5465+.5)-.5)*9.1); light+=vec3(1.5,.72,.24)*up*uRise/(1.+dot(b,b)*.55);
   // shade under the trees of the avenue
-  col=wool*light; col*=1.-.35*up*smoothstep(3.6,.4,abs(abs(q.x)-8.1));
+  col=wool*light+vec3(.0045,.0030,.0120)*(1.-uRise); col*=1.-.35*up*smoothstep(3.6,.4,abs(abs(q.x)-8.1));
   float water=fillIn(wet,length(f0))*up*uRise;
   if(water>.001){ vec3 v=to/dist; float graze=pow(1.-abs(v.y),3.); vec2 w=p*vec2(.34,1.15)+vec2(0.,uT*.5);
    float r=noise(w)+.5*noise(w*2.3+uT*.3)-.75, soft=1./(1.+f0.y*.8); r*=soft;
