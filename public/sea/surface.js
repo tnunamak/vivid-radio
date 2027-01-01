@@ -638,7 +638,9 @@ mediump vec3 farLight(vec3 rd,float day){
 
 
 mediump vec3 seaFar(vec3 rd){
-  farAim(rd); mediump float day=smoothstep(0.,.85,uLife),pix=length(fwidth(rd))*.75; mediump vec3 water=seaScatter(rd),how=far_(M_far); mediump float pale=how.z,toward=dot(rd,uSun);
+  farAim(rd); mediump float day=smoothstep(0.,.85,uLife),pix=length(fwidth(rd))*.75; mediump vec3 water=seaScatter(rd),how=far_(M_far); mediump float pale=how.z,toward=dot(rd,uSun),flank=0.;
+  // No sun burns in a white world. Its light falls in from the side of the picture that lies toward the star, wherever the lens points, and the other side rests in deep blue and plum.
+  if(pale>.002){vec3 back=vec3(viewMatrix[0].z,viewMatrix[1].z,viewMatrix[2].z),across=uSun-back*dot(back,uSun); flank=smoothstep(-.35,.62,dot(rd,across)/max(length(across),.3)+.15*toward);}
   // Behind the lead the painting rests: less light on it, and a plain value set against the lead. In a pale medium that is a deeper blue.
   mediump float calm=exp(-pow(acos(clamp(dot(rd,normalize(uHeroPos-cameraPosition)),-1.,1.))/.36,2.));
   // The far slides a little as we travel, and breathes: a slow swell bends it, wider when the music swells.
@@ -681,9 +683,9 @@ mediump vec3 seaFar(vec3 rd){
   mediump float faces=smoothstep(-.35,.75,toward+.55*(m.r-.45)+.22*sin(dot(v,vec3(2.7,1.9,-3.1))+uFarSeed.z)),shaft=smoothstep(.55,.95,.5+.5*sin(atan(dot(v,cross(uSun,normalize(vec3(.31,.83,.47)))),dot(v,normalize(vec3(.31,.83,.47))))*9.+1.5*n3(v*3.+uTime*.02)))*smoothstep(-.3,.8,toward);
   wall*=mix(vec3(1.),mix(vec3(.24,.19,.56),vec3(.82,.70,.74),faces),pale); crest*=mix(vec3(1.),mix(vec3(.42,.36,.70),vec3(1.22,1.08,.90),faces)*(1.+.55*shaft),pale);
   mediump vec3 lit=crest*sun*m.r*beam*mix(sweep,.75+.25*sweep,pale)*(1.-.70*calm),shade=wall*fill*m.g*mix(.16+.90*m.g,.46+.54*m.g,pale)*(.5+.5*beam);
-  // Behind the white halls burns the light itself. Windows toward it blaze gold and pour over the wall round them; the others stand open on deep violet and blue.
+  // Behind the white halls burns the light itself. Windows on its side blaze gold and pour over the wall round them; the others stand open on deep violet and blue.
   if(pale>.002){ // elsewhere there are no white halls to light
-  mediump float burns=pale*smoothstep(-.12,.16,toward*.45+.9*(n3(v*1.7+uFarSeed.yzx)-.42)),open=smoothstep(.15,.75,1.-m.a);
+  mediump float burns=pale*smoothstep(-.12,.16,toward*.45+.9*(n3(v*1.7+uFarSeed.yzx)-.42))*smoothstep(.30,.70,flank),open=smoothstep(.15,.75,1.-m.a);
   water*=mix(vec3(1.),mix(vec3(.10,.16,.62),vec3(.34,.09,.52),.5+.5*sin(dot(v,vec3(1.9,-2.4,2.2))+uFarSeed.x)),pale*open*.9);
   mediump float fierce=burns*(.62+.30*day)*(.75+.40*uFarSong.y+.7*uFarBurst)*(1.-.75*calm); mediump vec3 blaze=mix(vec3(5.6,2.9,.62),vec3(11.,8.8,4.8),smoothstep(.40,.92,inside)*(.6+.4*n3(v*5.+uTime*.03)));
   water=mix(water,blaze*fierce,open*burns); mediump vec3 poured=vec3(3.6,1.75,.52)*fierce*pow(smoothstep(.02,.80,spill),1.7)*3.2; lit+=poured*wall*(.35+m.g+m.r)*m.a; }
@@ -705,7 +707,8 @@ mediump vec3 seaFar(vec3 rd){
   c+=st*(1.-pale)-c*(1.-st/max(most,1e-4)*.8)*min(most,1.)*pale*.6; // on white they are specks of colour
   c*=1.-.34*uFarSong.w*mix(1.,.35,pale);
   // A white world has no dark to rest in, so its far dissolves into its own light, and what is near and alive stands clear of it.
-  if(pale>.002){mediump vec3 mist=seaScatter(rd),eye=vec3(.3,.5,.2),shade=mix(vec3(.15,.21,.56),vec3(.34,.13,.47),.5+.5*sin(uFarSeed.x*2.3+1.4*v.y)); c=mix(c,mist*shade*(.45+.75*min(dot(c,eye)/(dot(mist,eye)+.01),1.6)),.85*(1.-smoothstep(.05,.90,toward))*(1.-.8*smoothstep(.05,.9,c.r-c.b))*pale);} // what glows warm goes on glowing
+  if(pale>.002){mediump vec3 mist=seaScatter(rd),eye=vec3(.3,.5,.2),shade=mix(vec3(.15,.21,.56),vec3(.34,.13,.47),.5+.5*sin(uFarSeed.x*2.3+1.4*v.y)); c=mix(c,mist*shade*(.08+1.15*min(dot(c,eye)/(dot(mist,eye)+.01),1.6)),.85*(1.-.7*smoothstep(.45,1.,flank))*(1.-.8*smoothstep(.05,.9,c.r-c.b))*pale); // what glows warm goes on glowing
+  mediump vec3 dusk=mix(vec3(.13,.15,.42),vec3(.27,.11,.34),.5+.5*sin(uFarSeed.y*2.1+1.7*v.x))*1.6; c*=mix(vec3(1.),mix(dusk,vec3(1.18,1.08,.98),smoothstep(0.,.85,flank)),pale); c+=vec3(1.30,1.02,.62)*(.7*pow(flank,4.)*(1.-.8*calm)*pale);}
   // The burning body is the one light of the picture. While it is in sight, what lies away from it goes dark, and its own side glows wide.
   mediump float facing=dot(rd,normalize(uFarLamp.xyz-cameraPosition)),lamp_=uFarLamp.w*(1.-pale); c*=1.-.80*lamp_*(1.-smoothstep(.10,.90,facing)); c+=far_(M_bright)*lamp_*(.20*pow(max(facing,0.),22.)+.04*pow(max(facing,0.),5.));
   return c+farLight(rd,day)*mix(1.,.16,pale);
