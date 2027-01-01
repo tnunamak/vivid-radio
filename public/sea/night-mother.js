@@ -41,7 +41,7 @@ export function create({THREE, renderer, quality, random, width, height}) {
   const ENDS = [[-.90, -1.3, 1.9, .17, 0], [1.00, -1.35, 1.7, .15, 0], [-.80, -1.0, 3.5, .25, .1], [.66, -1.2, 3.9, .25, .15], [-1.5, -.35, 2.9, .24, .1], [1.55, -.15, 3.2, .22, .1], [-.50, -.75, 7.2, .26, .8], [.36, -.62, 8.0, .28, .9]]
   const aim = (camera, target, high) => { const dy = target.y - camera.position.y, dz = camera.position.z - target.z; camera.rotation.set(Math.atan2(dy, dz) - Math.atan(high * Math.tan(camera.fov * Math.PI / 360)), 0, 0) }
   const lay = () => {
-    const aspect = width / Math.max(1, height), tan = Math.tan(FAR_FOV * Math.PI / 360), far = Math.max(1.13 / (tan * Math.min(aspect, .62)), 3.9)
+    const aspect = width / Math.max(1, height), tan = Math.tan(FAR_FOV * Math.PI / 360), far = Math.max(1.30 / (tan * Math.min(aspect, .62)), 3.9)
     C2.set(0, -far * Math.sin(ELEVATION), far * Math.cos(ELEVATION)); last.fov = FAR_FOV; last.aspect = aspect; last.position.copy(C2); aim(last, p.set(0, 0, 0), .46); last.updateMatrixWorld(); wide = Math.min(1, PHONE * 2.5 / aspect)
     u.uFrame.value.copy(last.matrixWorld); u.uSee.value.set(tan * Math.max(aspect, .4), tan); u.uAspect.value = aspect; u.uTall.value = height
     ENDS.forEach(([x, y, d, w, dim], i) => { const a = ways.uA.value[i], b = ways.uB.value[i], c = ways.uC.value[i], e = ways.uD.value[i], turn = Math.PI / 2 - Math.sign(x) * [.7, .8, 1.35, 1.25, 1.0, 1.1, 2.5, 2.4][i]
