@@ -30,8 +30,8 @@ vec3 way(float u,out float d,out float k,out vec3 n){ float e; vec3 m,c=built(u,
   vec2 o=a.xz-uWho.xz; float r=max(length(o),.02),b=uBell*sqrt(max(1.-sq(min(a.y/uBellTall,1.)),0.)); float r2=pow(pow(r,5.)+pow(b,5.)+1e-9,.2); a.xz=uWho.xz+o/r*r2;
   n=vec3(o/r,0.).xzy*sat((r2-r)/max(uBell,.1)*2.5); d=39.-a.y; d=mix(d,e,k); n=mix(n,m,k); c.y*=uHigh; return mix(a,c,k); }
 void main(){ float u=position.y,d,d2,k,k2; vec3 n,n2,p=way(u,d,k,n),q; vec3 v=uEye-p; float far=length(v);
-  // rain too far off to be seen in the quiet, or wholly behind us, is not drawn
-  float seen=mix(1.-ss(38.,56.,far),1.,k); if(seen<=0.||(fall.w>0.&&fall.y>uEye.z+1.&&stand.y>uEye.z+12.)){gl_Position=vec4(2.,2.,2.,1.);return;}
+  // rain too far off to be seen in the quiet, or wholly behind us, is not drawn: one answer for a whole thread
+  float seen=max(fall.w<0.?1.:1.-ss(36.,54.,uEye.z-fall.y),ss(0.,.25,uOpen)); if(seen<=0.||(fall.w>0.&&fall.y>uEye.z+1.&&stand.y>uEye.z+12.)){gl_Position=vec4(2.,2.,2.,1.);return;}
   if(k<=0.&&distance(p.xz,uWho.xz)>2.5*uBell+.5)q=p+vec3(0.,u<.5?-1.:1.,0.);else q=way(u<.5?u+.012:u-.012,d2,k2,n2); vec3 T=u<.5?q-p:p-q; if(dot(T,T)<1e-9)T=vec3(0.,-1.,0.);
   v/=max(far,.01); vec3 side=cross(normalize(T),v); side/=max(length(side),.05);
   float web=step(.5,more.x)*(1.-step(2.5,more.x)),wide=mix(abs(fall.w),mix(.10,.30,more.w)*mix(.50,1.05,k),web);
