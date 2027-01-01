@@ -11,7 +11,7 @@ export const stages = [
     how:'The programmer gives sounds quoted from the request a turn before optional combinations. A blend requested in every song stays together. In a private station, two sounds the listener explicitly asks to alternate can take turns for the full run. On a return it can keep the musical idea and change the arrangement.',
     trace:t=>[['Selected direction',t.route],['Vocal role',t.vocalRole]]},
   {id:'write', group:'Make', name:'Write', makes:'Edited song', aliases:['writing'],
-    how:'The regular writer tries three hooks. One starts freely. Two explore a different motive or moment, if it fits. A second songwriter can suggest a stanza for a local vocal draft when enabled. The studio remembers recent ideas from this tuning. Each private station remembers its own completed songs. The writer can use a hook or start again. An editor checks the draft before recording. When a private station calls for different narrators, the studio can choose who has something at stake before writing. The editor reads the lyrics without seeing that choice and can point to lines that reveal the speaker.',
+    how:'The regular writer tries three hooks. One starts freely. Two explore a different motive or moment, if it fits. A second songwriter can suggest a stanza for a local vocal draft when enabled. The studio remembers recent ideas from this tuning. Each private station remembers its own completed songs. The writer can use a hook or start again. At its highest effort, the local writer sets aside about half the reply for the song itself. An editor checks the draft before recording. When a private station calls for different narrators, the studio can choose who has something at stake before writing. The editor reads the lyrics without seeing that choice and can point to lines that reveal the speaker.',
     trace:t=>[['Writer model',t.writerModel],['Lyric sketch',t.lyricSketch?.status==='offered' ?
       t.lyricSketch.model+' · '+t.lyricSketch.matched+' distinct lines also in the final lyrics' :
       t.lyricSketch ? 'Regular writer only · '+t.lyricSketch.status : null],['Written lyrics',t.lyrics]]},
@@ -53,6 +53,7 @@ function timingReport(stats) {
 
 export const notes = [
   ['Air','A break for the studio','When the studio rests, the station plays on from every public recording, and a song that aired lately waits its turn. Requests are kept and made afterwards, in order.'],
+  ['Writing','Room for the song','The local writer could run out of room halfway through a song. At its highest effort it now limits planning when reading the request, writing the song and checking the words.'],
   ['Writing','The regular writer','The station now starts with the optional lyric sketch off. Older recordings keep their original writing credits.'],
   ['The sea','Swimming with the beat','The station saves a beat map against the finished master when it can find one. Nothing changes in the recording itself.'],
   ['Writing','Hosted shifts','During a hosted shift, the public writer uses OpenRouter with zero data retention required. Private stations keep using the local gateway.'],
