@@ -7,7 +7,7 @@ const {abs, cos, sin, max, min, hypot} = Math, AT = [0, .2, .4, .6, .8, 1]
 
 export function createSight(own, water) {
   const ball = new THREE.Sphere(), lens = new THREE.Frustum(), eye = new THREE.Vector3(), p = new THREE.Vector3(), q = new THREE.Vector3(), low = new THREE.Vector3(), high = new THREE.Vector3(), mid = new THREE.Vector3(), half = new THREE.Vector3()
-  const curve = (a, side, v, out) => { const L = side > 0 ? a.R : a.L, k = a.land - a.lift, x = a.lift + k * v, d = a.crown - L * (cos(a.lift) - cos(x)) / k, o = side * L * (sin(x) - sin(a.lift)) / k, C = cos(a.roll), S = sin(a.roll), r = d * S + o * C; return out.set(a.px - a.s * r, a.py + d * C - o * S, a.pz + a.c * r) }
+  const curve = (a, side, v, out) => { const L = side > 0 ? a.R : a.L, k = a.land - a.lift, x = a.lift + k * v, d = a.crown - L * (cos(a.lift) - cos(x)) / k, o = side * L * (sin(x) - sin(a.lift)) / k, C = cos(a.roll), S = sin(a.roll), r = d * S + o * C; return out.set(a.px - a.hs * r, a.py + d * C - o * S, a.pz + a.hc * r) } // hc, hs: the way it faces now, also in the flight
   const round = (a, side, from, to) => { for (const v of AT) { curve(a, side, from + (to - from) * v, p); low.min(p); high.max(p) } }
   const boxed = more => { ball.center.addVectors(low, high).multiplyScalar(.5); ball.radius = low.distanceTo(high) * .5 + more; return true }
 
@@ -35,14 +35,15 @@ export function createSight(own, water) {
     if (name === "lamp") { // side = how far across, from = how far down its thread
       const s = min(1, max(0, (set - .3) / .6)), g = s * s * (3 - 2 * s); if (!g) return false
       curve(a, 1, 0, ball.center); const C = cos(a.roll), S = sin(a.roll), down = from * g + .2, across = side * C - down * S, sways = .036 * from + .02
-      ball.center.x += a.c * b2 - a.s * across; ball.center.y -= side * S + down * C; ball.center.z += a.s * b2 + a.c * across
+      ball.center.x += a.hc * b2 - a.hs * across; ball.center.y -= side * S + down * C; ball.center.z += a.hs * b2 + a.hc * across
       ball.radius = sways + max(b0, ball.center.distanceTo(eye) * .0017) * 1.8; return !none(ball.center, sways) }
     ball.radius = 1e9; return true }
   return {
     place, ball,
     look(camera, sight) { lens.setFromProjectionMatrix(sight); eye.copy(camera.position) },
     /** Can this piece show in the picture? */
-    shows(a, x) { if (!place(a, x)) return false; for (let i = 0; i < 4; i++) if (lens.planes[i].distanceToPoint(ball.center) < -ball.radius) return false
+    shows(a, x) { if (!place(a, x)) return false; let out = 0; for (let i = 0; i < 4; i++) out = max(out, -ball.radius - lens.planes[i].distanceToPoint(ball.center))
+      if (out > 0) { if (out > 14) return false; const d = ball.center.distanceTo(water.uniforms.uHeroPos.value); if (out > (water.pulse?.reach(max(0, d - ball.radius), d + ball.radius) ?? 0)) return false } // the drums may carry it in (pulse.js)
       return ball.center.distanceTo(eye) + ball.radius > own.uGive.value * .95 && lead(ball.center, ball.radius) >= .99 }, // else all of it melted, or is wholly in the way (yield1)
     /** Can it throw a shadow into this picture of the light? */
     casts: (a, x, sees) => place(a, x, true) && sees(ball.center, ball.radius),

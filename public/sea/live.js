@@ -3,7 +3,7 @@
 // It hears the recording's stored score, never the audio itself, so listening stays out of Web Audio.
 // The whole song is turned into the same 60 rows a second that the films were made from (scripts/sea/plan.test.mjs).
 import {openSea, SILENCE} from "./sea.js"
-import {createScoreRows, alignScore} from "./score-rows.js"
+import {createScoreRows, alignScore, audioRunning} from "./score-rows.js"
 import {createSlowOpening} from "./slow-opening.js"
 import {createAhead} from "./ahead.js"
 import {nameOf} from "./warm.js"
@@ -72,18 +72,19 @@ export function createPictureQueue(finished, firm = () => false) {
       while (waiting.length) {
         const done = ready(waiting[0].mark)
         if (!done && (firm() || now - waiting[0].at <= 2000)) break
-        const {mark, at, pixels, behind} = waiting.shift(), ms = behind && previous !== null ? now - previous : now - at
+        const {mark, at, pixels, behind, dark} = waiting.shift(), ms = behind && previous !== null ? now - previous : now - at
         // We poll after flushing and before adding the new mark. Only a still-pending
         // predecessor rules out a gap waiting for the page to submit this picture.
-        if (done) finished?.(pixels, behind && signalled && ms > 0 && ms <= 2000 ? ms : null)
-        signalled = done
-        drop(mark); previous = now
+        if (done) finished?.(pixels, !dark && behind && signalled && ms > 0 && ms <= 2000 ? ms : null)
+        signalled = done && !dark
+        drop(mark); previous = dark ? null : now
         // Two signals first seen together do not tell us their spacing, and no card draws for two seconds: the whole page stood still.
-        if (ms > 0 && ms <= 2000) card = ms
+        if (!dark && ms > 0 && ms <= 2000) card = ms
       }
       return card
     },
-    clear(drop) { for (const {mark} of waiting) drop(mark); waiting.length = 0; previous = null }
+    rest() { for (const entry of waiting) entry.dark = true; previous = null; signalled = false },
+    clear(drop) { for (const {mark} of waiting) drop(mark); waiting.length = 0; previous = null; signalled = false }
   }
 }
 
@@ -276,7 +277,7 @@ export async function adapterOf(gpu) {
  * `point` hears where the finger or the mouse is, from the moment it goes down; null when it has left.
  * @param {{over: (e: Event) => boolean, hand: () => object | null, tap?: (e: Event) => void, used?: (what: string, pointer?: string) => void, fly?: (at: {x: number, y: number} | null, from?: {x: number, y: number}) => void}} to over: did this start on the picture? */
 export function listenToHands(page, {over, hand, tap = () => {}, used = () => {}, fly = null, swims = () => !!fly, follow = null, point = () => {}}) {
-  const down = new Map(), keys = new Set(); let holding = 0, swimmer = null, gap = 0, moved = 0, began = 0, vx = 0, vy = 0, last = 0
+  const down = new Map(), keys = new Set(); let holding = 0, swimmer = null, heldHand = null, gap = 0, moved = 0, began = 0, vx = 0, vy = 0, last = 0
   const per = () => 3.4 / Math.max(280, Math.min(900, page.innerWidth, page.innerHeight)) // radians for a pixel: across a phone is half way round
   const lookers = () => [...down.keys()].filter(id => id !== swimmer).map(id => down.get(id)), spread = () => { const [a, b] = lookers(); return Math.hypot(a.x - b.x, a.y - b.y) }
   const again = () => { gap = lookers().length > 1 ? spread() : 0; vx = vy = 0 }
@@ -288,7 +289,7 @@ export function listenToHands(page, {over, hand, tap = () => {}, used = () => {}
     const wasSwimmer = swimmer === e.pointerId; down.delete(e.pointerId); clearTimeout(holding)
     if (wasSwimmer) { swimmer = null; if (leads()) follow(false); else fly?.(null); again(); return }
     if (lookers().length) { again(); return }
-    const rested = e.timeStamp - last > 80; hand()?.release(rested ? 0 : vx, rested ? 0 : vy)
+    const rested = e.timeStamp - last > 80; (heldHand ?? hand())?.release(rested ? 0 : vx, rested ? 0 : vy); heldHand = null
     if (e.type === "pointerup" && moved < 10 && e.timeStamp - began < 400) tap(e)
   }
   page.addEventListener("pointerdown", e => {
@@ -296,6 +297,7 @@ export function listenToHands(page, {over, hand, tap = () => {}, used = () => {}
     hand()?.touch?.()
     const at = {x: e.clientX, y: e.clientY, turns}; down.set(e.pointerId, at)
     if (leads() && swimmer !== null) { swimmer = null; follow(false) } // a second finger: now both turn the view
+    if (leads() && down.size > 1) for (const a of down.values()) a.looked = true
     if (down.size === 1 && !turns) point(e, true); else point(null, false)
     const n = lookers().length; if (n === 1) { moved = swimmer === null ? 0 : 99; vx = vy = 0; began = last = e.timeStamp } else moved = 99
     gap = n > 1 ? spread() : 0
@@ -310,7 +312,7 @@ export function listenToHands(page, {over, hand, tap = () => {}, used = () => {}
     moved += Math.hypot(dx, dy); if (moved < 6) return
     if (leads() && !at.turns && !at.looked && lookers().length === 1) { lead(e.pointerId, e.pointerType); return }
     const h = hand(); if (!h) return
-    if (!h.held) h.hold()
+    if (!h.held) h.hold(); heldHand = h
     for (const a of down.values()) a.looked = true // the finger that stays after a pinch goes on turning the view
     if (before < 6) used("look", e.pointerType)
     const n = lookers().length, share = per() / n, turn = -dx * share, tilt = dy * share, dt = Math.max(4, e.timeStamp - last) / 1000; last = e.timeStamp
@@ -338,7 +340,7 @@ export function listenToHands(page, {over, hand, tap = () => {}, used = () => {}
   })
   page.addEventListener("keyup", e => { if (keys.delete(e.code)) press() })
   // A finger or key that is let go while nobody looks is never told.
-  const drop = () => { const was = keys.size; keys.clear(); if (was) press(); clearTimeout(holding); if (swimmer !== null) { if (leads()) follow(false); else fly?.(null) } swimmer = null; point(null, false); down.clear(); hand()?.release() }
+  const drop = () => { const was = keys.size; keys.clear(); if (was) press(); clearTimeout(holding); if (swimmer !== null) { if (leads()) follow(false); else fly?.(null) } swimmer = null; point(null, false); down.clear(); (heldHand ?? hand())?.release(); heldHand = null }
   if (follow) page.addEventListener("contextmenu", e => { if (leads() && over(e)) e.preventDefault() })
   page.addEventListener("blur", drop); page.document.addEventListener?.("visibilitychange", drop)
 }
@@ -700,7 +702,7 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
     if (calm) { unlit += elapsed * HZ / 1000 - steps; const light = Math.max(0, Math.floor(unlit)); unlit -= light; world.uncover(light) } else unlit = 0 // a step ahead of the clock is a debt, not nothing: else a fast screen would light the world too soon
     since0 += elapsed; owed ||= steps > 0 || move.speed < 1
     if (steps) {
-      const playing = !audio.paused && !audio.seeking && !!rows, a = place(); river?.hear(id, rows, a, !audio.paused, bands)
+      const sounding = audioRunning(audio), playing = sounding && !!rows, a = place(); river?.hear(id, rows, a, sounding, bands)
       if (changed && (playing || !rows && attempt)) { resetRows(); report.work("song"); world.next(since(a), [seen.today(), ...seen.read(store)]); offset = a - world.frame.t; changed = false; fresh = true } // another song: the world goes on. One whose score did not come gets an empty plan: it must not play the moments of the song before
       else if (playing) offset = alignScore(a, world.frame.t, offset, world.shift) // a pause, a stall or a seek moves the releases, it is not a new song
       if (playing) scoreRows.begin(rows, Math.round(a * HZ)); else resetRows()
@@ -743,7 +745,7 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
   }
   function wake() { if (!frameId && !lost && !building && !document.hidden) frameId = requestAnimationFrame(frame) }
   const prepares = () => { if (!missing()) world?.wakePreparation(!document.hidden) }
-  document.addEventListener("visibilitychange", () => { if (webgpu?.on && !webgpu.awake) webgpu.wakes().then(prepares, () => {}); else prepares(); if (document.hidden) { report.work("hidden"); report.send(); if (id && shown === id && world?.record) seen.keep(store, world.record.next) } endOpening(); resetMotionClock(); resetRows(); if (world?.pace.rest()) { scale = world.pace.scale; cut = true } since0 = 0; ticks = 0; pictured = false; wake() })
+  document.addEventListener("visibilitychange", () => { if (webgpu?.on && !webgpu.awake) webgpu.wakes().then(prepares, () => {}); else prepares(); if (document.hidden) { report.work("hidden"); report.send(); if (id && shown === id && world?.record) seen.keep(store, world.record.next) } endOpening(); resetMotionClock(); resetRows(); pictures.rest(); card = 0; sample = null; if (world?.pace.rest()) { scale = world.pace.scale; cut = true } since0 = 0; ticks = 0; pictured = false; wake() })
   addEventListener("jam:world-wake", wake)
   try { await new Promise((ok, no) => { opened = () => { opening = false; ok() }; barred = no; build().catch(error => world ? fall() : no(error)) }) }
   catch (error) { stop(false); throw error }
@@ -756,7 +758,7 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
   window.jamFilmReady = true; tell(); wake()
   window.__sea = {useOriginal: () => stop(), get arriving() { return arriving }, get frame() { return world?.frame }, get cues() { return world?.water.cues }, get pictureMs() { return world?.pace.mean ?? 0 }, get memory() { return world && {...world.renderer.info.memory, programs: world.renderer.info.programs.length} }, get heard() { return {id, rows: rows?.length ?? 0, full} }, get size() { return [canvas.width, canvas.height, weak, scale] }}
   // Last Light rests the picture but still hears the same score at the audio clock.
-  const out = kit.blank(), now = () => !audio.paused && read && id === recordingOf(audio) ? read(place() * 1000, out) : null
+  const out = kit.blank(), now = () => audioRunning(audio) && read && id === recordingOf(audio) ? read(place() * 1000, out) : null
   return {followAudio: follow,
     lowPulse() { const low = !reduced.matches && now()?.low; return low?.since >= 0 ? Math.exp(-6 * low.since) : 0 },
     lift() { const lift = now()?.lift; return lift ? {since: lift.since, until: lift.until} : null }}

@@ -24,7 +24,10 @@ test("the stair keeps its flowers and casts from behind the light, even outside 
   // A loud song moves stone several metres after it is placed. What it can bring into the picture is drawn, and quiet lets go of it again.
   const standing = () => { stairs.choose(lens, frustum); return near.geometry.instanceCount + far.geometry.instanceCount }
   song = 8; const loud = standing(); assert.ok(loud > stone && loud <= blooming, `${stone} lengths, ${loud} with the song`)
-  song = 0; assert.equal(standing(), stone); song = 1e3 // and the light, which the song leaves alone, still sifts below
+  song = 0; assert.equal(standing(), stone)
+  // Which lengths stand is told to the card when it changes, not in every picture.
+  const told = () => [near, far, flowers, farFlowers].map(m => m.geometry.attributes.turn.version), before = told()
+  standing(); standing(); assert.deepEqual(told(), before, "the same lengths were sent again"); song = 8; standing(); assert.notDeepEqual(told(), before); song = 0; standing(); song = 1e3 // and the light, which the song leaves alone, still sifts below
   // Everyone stands behind this light. The shader clamps depth, so all 24 still cast.
   const light = new THREE.OrthographicCamera(-40, 40, 40, -40, 0, 100)
   light.position.z = -40; light.updateMatrixWorld()

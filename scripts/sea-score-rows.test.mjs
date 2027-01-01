@@ -138,3 +138,14 @@ test("actual clock drops backlog during irregular stalls but bounded separated p
   assert.equal(edges,releaseRows.length)
   assert.equal(beats,beatRows.length)
 })
+
+test("music that plays keeps the sea going whatever the browser says of its buffer, and a row that comes twice strikes once",async()=>{
+  const score=await import("../public/sea/score-rows.js")
+  const media={paused:false,seeking:false,ended:false,readyState:2}
+  assert.equal(score.audioRunning(media),true,"an iPhone may say 2 while the song plays");media.seeking=true;assert.equal(score.audioRunning(media),false);media.seeking=false
+  media.ended=true;assert.equal(score.audioRunning(media),false)
+  const rows=rowsOf(6,{2:{beat:false,hitKick:.9,hitSnare:.6,hitSwell:.5,release:.7}})
+  const heard=createScoreRows(silence);heard.begin(rows,2);assert.equal(heard.take(2),rows[2])
+  for(const i of [2,1]){const r=heard.take(i);assert.equal(r.hitKick,0);assert.equal(r.hitSnare,0);assert.equal(r.hitSwell,0);assert.equal(r.release,.7)}
+  assert.equal(heard.take(3),rows[3])
+})

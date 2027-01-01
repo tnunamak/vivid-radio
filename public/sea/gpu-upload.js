@@ -16,6 +16,18 @@ export function sizePicture(target, w, h) {
   target.setSize(w, h); target.depthTexture.dispose(); Object.assign(target.depthTexture.image, {width: w, height: h})
 }
 
+/** A list that is laid out anew for every picture, four numbers to a place, mostly with what stood there before. lay writes one place,
+ *  send gives the card the first n places, and only if one of them changed. A change that three.js has not sent yet, because nobody saw the mesh, keeps waiting. */
+export function lay(list, i, x, y, z, w) {
+  const d = list.array, a = d[i], b = d[i + 1], c = d[i + 2], e = d[i + 3]; d[i] = x; d[i + 1] = y; d[i + 2] = z; d[i + 3] = w
+  if (d[i] !== a || d[i + 1] !== b || d[i + 2] !== c || d[i + 3] !== e) list.changed = true
+}
+export function send(list, n) {
+  if (!list.changed) return
+  const waits = list.updateRanges.reduce((most, r) => Math.max(most, r.start + r.count), 0)
+  list.changed = false; list.clearUpdateRanges(); list.addUpdateRange(0, Math.max(waits, n * 4)); list.needsUpdate = true
+}
+
 export function meshUpload({THREE, renderer, pace}, source) {
   const gl = renderer.getContext(), target = gl.COPY_WRITE_BUFFER
   const attributes = []

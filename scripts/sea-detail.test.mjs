@@ -74,7 +74,7 @@ test("the light draws an animal as coarse as its shadow is, and only where it st
 test("animal uploads after allocation contain only the drawn rows", () => {
   const g=new THREE.InstancedBufferGeometry(), all=forms([g],new THREE.ShaderMaterial(),8,[])
   const camera=new THREE.PerspectiveCamera(50,.55);look({renderer:{domElement:{height:819}}},camera)
-  const put=x=>{all.begin();for(let i=0;i<2;i++)all.put({},x+i,0,-20,1,2,3,1,0,0,0,0,0,0,0);all.end()}
+  const put=x=>{all.begin();for(let i=0;i<2;i++)all.put({},x+i,0,-20,1,2,3,1,0,0,0,1,0,0,0);all.end()}
   put(0)
   const attrs=["iPos","iDir","iMove"].map(k=>g.attributes[k])
   assert.ok(attrs.every(a=>a.updateRanges.length===1&&a.updateRanges[0].start===0&&a.updateRanges[0].count===8))
