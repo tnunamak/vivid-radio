@@ -71,23 +71,23 @@ function tube(S, pts, sides, more, fold = 0) {
     }
   }
 }
-function crown(S, random, sides) { // branches that grow from the back of the head
+function crown(S, random, sides, fine) { // branches that grow from the back of the head
   const mark = S => S.way.push(0, 0, 0, 1)
   const grow = (x, y, z, dx, dy, dz, long, r, deep) => {
-    const pts = [[x, y, z, r, r]], n = deep > 1 ? 5 : 4, bx = (random() - .5) * .22, by = .10 + random() * .10, turns = []
+    const pts = [[x, y, z, r, r]], n = deep > 1 ? 5 : fine ? 4 : 2, bx = (random() - .5) * .22, by = .10 + random() * .10, turns = []
     for (let i = 1; i <= n; i++) { dx += bx * .5 - .05; dy += by * (deep > 1 ? 1 : .6); dz += (random() - .5) * .16; const l = Math.hypot(dx, dy, dz); dx /= l; dy /= l; dz /= l; x += dx * long / n; y += dy * long / n; z += dz * long / n; const q = mix(r, r * .42, i / n); pts.push([x, y, z, q, q]); turns.push([x, y, z, dx, dy, dz, q]) }
     if (!deep) pts[n][3] = pts[n][4] = .03
     tube(S, pts, sides, mark)
-    if (!deep) { const r = .13 + .24 * random() ** 2; tube(S, [[x, y - r, z, .02, .02], [x, y - r * .5, z, r * .85, r * .85], [x, y + r * .5, z, r * .85, r * .85], [x, y + r, z, .02, .02]], 5, S => S.way.push(0, 0, 0, 2)); return }
+    if (!deep) { const r = .13 + .24 * random() ** 2; tube(S, [[x, y - r, z, .02, .02], [x, y - r * .5, z, r * .85, r * .85], [x, y + r * .5, z, r * .85, r * .85], [x, y + r, z, .02, .02]], fine ? 4 : 3, S => S.way.push(0, 0, 0, 2)); return }
     const out = Math.sign(z) || 1
-    for (const [i, s] of deep > 1 ? [[1, 1], [2, -1], [3, 1], [n - 1, -1], [n - 1, .6]] : [[1, 1], [n - 1, -1], [n - 1, .7]]) { const q = turns[i], w = .55 + random() * .35; grow(q[0], q[1], q[2], q[3] - .1, q[4] + s * w * .75, q[5] + s * w * .8 * out, long * (.5 + random() * .2), q[6] * .8, deep - 1) }
+    for (const [i, s] of deep > 1 ? [[1, 1], [2, -1], [3, 1], [n - 1, -1], [n - 1, .6]] : fine ? [[1, 1], [n - 1, -1], [n - 1, .7]] : [[0, 1], [n - 1, -1]]) { const q = turns[i], w = .55 + random() * .35; grow(q[0], q[1], q[2], q[3] - .1, q[4] + s * w * .75, q[5] + s * w * .8 * out, long * (.5 + random() * .2), q[6] * .8, deep - 1) }
   }
   for (const s of [1, -1]) { grow(-1.5, 99, 1.2 * s, -.80, .05, .60 * s, 12.5, .62, 2); grow(-1.7, 95.5, .6 * s, -.95, -.25, .2 * s, 8.5, .42, 1) }
 }
-function shawl(S, random, n, sides) { // long threads that hang from the shoulders, like a willow
+function shawl(S, random, n, sides, steps) { // long threads that hang from the shoulders, like a willow
   for (let i = 0; i < n; i++) {
     const w = (i + random() * .8) / n * Math.PI * 2, c = Math.cos(w), s = Math.sin(w), long = 24 + 20 * random(), top = 83 - 9 * random() ** 2, pts = []
-    for (let j = 0; j <= 7; j++) { const h = j / 7, out = .55 + .48 * Math.sqrt(h) + .22 * h, q = mix(.95, .05, h * h); pts.push([-1.6 + c * (4.6 * out + .6), top - long * h, s * (6.4 * out + .9), q * .6, q]) }
+    for (let j = 0; j <= steps; j++) { const h = j / steps, out = .55 + .48 * Math.sqrt(h) + .22 * h, q = mix(.95, .05, h * h); pts.push([-1.6 + c * (4.6 * out + .6), top - long * h, s * (6.4 * out + .9), q * .6, q]) }
     const dim = .45 + .5 * random(); tube(S, pts, sides, S => S.way.push(0, 0, 1, dim))
   }
 }
@@ -95,7 +95,7 @@ function geometry(THREE, S, extra) {
   const g = new THREE.InstancedBufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(S.pos, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(S.nor, 3))
   for (const [k, n] of extra) g.setAttribute(k, new THREE.Float32BufferAttribute(S[k], n)); g.setIndex(S.idx); return g
 }
-export function giantGeometry(THREE, random, fine) { const S = fine ? skin(.72, 1.35, .72) : skin(1.3, 3, 1.3); crown(S, random, fine ? 6 : 3); shawl(S, random, fine ? 64 : 22, 3); return geometry(THREE, S, [["way", 4]]) }
+export function giantGeometry(THREE, random, fine) { const S = fine ? skin(.78, 1.5, .78) : skin(1.4, 3.6, 1.4); crown(S, random, fine ? 5 : 3, fine); shawl(S, random, fine ? 58 : 14, 3, fine ? 6 : 3); return geometry(THREE, S, [["way", 4]]) }
 // The bearers. paint: colour, then the part: 0 cloth, 1 and 2 legs, 3 wheel, 4 lantern, 5 window. x forward, about 5 high.
 const NIGHT = [.20, .22, .34], PALE = [.42, .40, .46], WOOD = [.20, .13, .09]
 const paint = (c, part) => (S, p, along, round) => { S.paint.push(c[0], c[1], c[2], part); S.grain.push(along, round) }
@@ -106,7 +106,7 @@ function lantern(S, x, y, z, r, fine) {
 }
 const LAMPS = {walker: [2.35, 4.75, .25], low: [1.75, 1.95, -.75], house: [2.9, 3.35, 0], heron: [2.35, 4.45, 0]}
 function bearer(kind, fine) {
-  const S = empty(), a = fine ? 18 : 8, b = fine ? 8 : 4, L = LAMPS[kind], v = (x, y, z, r, q = r) => [x, y, z, r, q], stick = (...p) => tube(S, p, fine ? 5 : 3, paint(WOOD, 0))
+  const S = empty(), a = fine ? 16 : 8, b = fine ? 8 : 4, L = LAMPS[kind], v = (x, y, z, r, q = r) => [x, y, z, r, q], stick = (...p) => tube(S, p, fine ? 5 : 3, paint(WOOD, 0))
   if (kind === "walker" || kind === "low") {
     const c = kind === "low" ? PALE : NIGHT
     tube(S, [v(-.25, .1, 0, 1.15, 1.02), v(-.2, .7, 0, 1.0, .9), v(-.12, 1.5, 0, .82, .76), v(-.02, 2.4, 0, .62, .64), v(.02, 3.2, 0, .50, .62), v(.08, 3.7, 0, .40, .56), v(.16, 4.0, 0, .27, .34), v(.27, 4.25, 0, .31, .29), v(.34, 4.55, 0, .33, .28), v(.26, 4.85, 0, .24, .20), v(.04, 5.15, 0, .11, .10), v(-.22, 5.35, 0, .015)], a, paint(c, 0), .10)
