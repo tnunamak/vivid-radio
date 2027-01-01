@@ -15,7 +15,7 @@ function phone({reduced = false} = {}) {
   let n = 9; const random = () => (n = n * 16807 % 2147483647) / 2147483647, frame = {t: 0, dt: 1 / 60, n: 0, life: .5, dial: .5, camera, lead: {position: new THREE.Vector3(), velocity: new THREE.Vector3(), forward: new THREE.Vector3(0, 1, 0), pulse: 0, squeeze: 0}}
   frame.music = {kick: 0, low: 0, air: 0, pres: 0, beat: false, hitKick: 0, hitSnare: 0, hitSwell: 0, build: 0, after: 0, level: 0, intimacy: 0, harmonic: 0, spark: 0, airy: 0, gather: 0, release: 0, hush: 0}
   const director = createDirector({THREE, water, camera, random, seed: 5, reduced}), part = handed.create({camera, water, reduced}), answers = createAnswers({camera, water, random, reduced}), hand = part.hand
-  listenToHands(page, {over: e => e.target === "sea", hand: () => hand, swims: () => !reduced, used: what => used.push(what), follow: on => hand.follow(on), point: (at, down) => at ? hand.point(at.clientX / W * 2 - 1, 1 - at.clientY / H * 2, down, at.pointerType === "touch" ? .14 : 0) : hand.unpoint()})
+  listenToHands(page, {over: e => e.target === "sea", hand: () => hand, swims: () => !reduced, used: what => used.push(what), follow: on => hand.follow(on), point: (at, down) => at ? hand.point(at.clientX / W * 2 - 1, 1 - at.clientY / H * 2, down, at.pointerType === "touch" ? .21 : 0) : hand.unpoint()})
   const send = (type, x, y, more = {}) => on[type]({type, pointerId: 1, clientX: x, clientY: y, timeStamp: frame.t * 1000, target: "sea", button: 0, pointerType: "touch", preventDefault() {}, ...more})
   const run = (seconds, each) => { for (let i = 0; i < seconds * 60; i++) { frame.n++; frame.t = frame.n / 60; director.step(frame); part.step(frame); answers.step(frame); answers.draw(frame); each?.() } }
   const shown = () => { camera.updateMatrixWorld(); return frame.lead.position.clone().project(camera) } // where the jellyfish stands in the picture
@@ -29,7 +29,7 @@ test("the jellyfish follows a dragged finger, and the ride comes back by itself 
     for (let i = 1; i <= 15; i++) { p.send("pointermove", 224 + (x - 224) * i / 15, 600 - 10 * i); p.run(1 / 60, () => { const now = p.shown(); most = Math.max(most, Math.hypot(now.x - last.x, now.y - last.y)); last = now }) }
     assert.ok(p.hand.follows, "the first drag leads it"); assert.deepEqual(p.used, ["swim"])
     p.run(1.8, () => { const now = p.shown(); most = Math.max(most, Math.hypot(now.x - last.x, now.y - last.y)); last = now })
-    const at = p.shown(), finger = {x: Math.max(-.51, Math.min(.51, x / W * 2 - 1)), y: 1 - 450 / H * 2 + .14}
+    const at = p.shown(), finger = {x: Math.max(-.51, Math.min(.51, x / W * 2 - 1)), y: 1 - 450 / H * 2 + .21}
     assert.ok(Math.abs(at.x - finger.x) < .15 && Math.abs(at.y - finger.y) < .12, `it stands at ${at.x.toFixed(2)} ${at.y.toFixed(2)}, the finger asks for ${finger.x.toFixed(2)} ${finger.y.toFixed(2)}`)
     assert.ok(most < .06, `it glides and never jumps: ${most} of half a picture in one picture`)
     const before = p.camera.getWorldDirection(new THREE.Vector3()); p.run(1); assert.ok(before.cross(p.camera.getWorldDirection(new THREE.Vector3())).y * side < -.1, "and led to the edge, it turns the world that way")

@@ -30,7 +30,7 @@ export function create({camera, water, random, reduced}) {
   mesh.frustumCulled = false; mesh.renderOrder = 60; mesh.userData.shadow = false
   const V = () => new THREE.Vector3(), R = V(), U = V(), B = V(), ray = V(), here = V(), to = V(), drop = () => ({p: V(), v: V(), age: 9, life: 1, size: 0, power: 0})
   const rings = Array.from({length: RINGS}, drop), sparks = Array.from({length: SPARKS}, drop)
-  let presses = 0, ring = 0, spark = 0, run = 0, glow = 0, left = 0, awake = false, nx = 0, ny = 0, last = 0, far = 9, drawn = 0
+  let presses = 0, ring = 0, spark = 0, run = 0, gap = .3, glow = 0, left = 0, awake = false, nx = 0, ny = 0, last = 0, far = 9, drawn = 0
   // Where the finger is in the water: as far as the lead, or in front of what stands nearer.
   const place = frame => { const f = water.finger, t = Math.tan(camera.fov * Math.PI / 360); R.set(1, 0, 0).applyQuaternion(camera.quaternion); U.set(0, 1, 0).applyQuaternion(camera.quaternion); B.set(0, 0, -1).applyQuaternion(camera.quaternion)
     const deep = Math.max(2.5, to.copy(frame.lead.position).sub(camera.position).dot(B)); ray.copy(B).addScaledVector(R, f.x * t * camera.aspect).addScaledVector(U, f.y * t); far = deep
@@ -49,7 +49,7 @@ export function create({camera, water, random, reduced}) {
         const unit = far / 9
         if (pressed) { run = 0; last = frame.t; cast(rings[ring++ % RINGS], 1.5 * unit, 1.15, 1); for (let k = 0; k < 7; k++) cast(sparks[spark++ % SPARKS], (.07 + .06 * random()) * unit, 1 + .5 * random(), .9, (.5 + .5 * random()) * unit) }
         if (f.on) run += Math.hypot((f.x - nx) * camera.aspect, f.y - ny) * 4.2 // metres, as if the lead were nine away
-        for (let k = 0; k < 3 && run > .3; k++) { run -= .3; cast(sparks[spark++ % SPARKS], (.05 + .08 * random()) * unit, 1.1 + .7 * random(), .45 + .5 * f.on, .25 * unit) } run = Math.min(run, .3)
+        for (let k = 0; k < 3 && run > gap; k++) { run -= gap; gap = .12 + .4 * random(); const d = sparks[spark++ % SPARKS]; cast(d, (.04 + .1 * random() ** 2) * unit, .9 + 1.1 * random(), .45 + .5 * f.on, .3 * unit); d.p.addScaledVector(d.v, .7 * random()) } // loose, as what a hand stirs up, and not a row of beads run = Math.min(run, gap)
         if (f.down && f.still > .6 && frame.t - last > 1.5) { last = frame.t; cast(rings[ring++ % RINGS], .8 * unit, 1.4, .45) } // it rests: the water goes on answering, softly
       }
       nx = f.x; ny = f.y

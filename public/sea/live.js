@@ -582,7 +582,7 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
   if ($("seaQuiet")) $("seaQuiet").onclick = event => { report.stop(); event.target.replaceWith("Stopped.") }
   // The jellyfish in the listener's hand: holding anywhere on the picture swims, so nothing lies on it but the way back while the ride waits.
   // Before that, one finger on it, or the mouse held down, leads the jellyfish, and the ride comes back by itself.
-  const REACH = 70, ABOVE = 64 /* dots over a fingertip, where it can be seen */, back = document.createElement("button")
+  const REACH = 70, ABOVE = 96 /* dots over a fingertip, where it can be seen */, back = document.createElement("button")
   const glass = "position:fixed;z-index:2;color:var(--foam);background:rgba(8,16,30,.42);border:1px solid rgba(214,234,240,.45);touch-action:none;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;transition:opacity .4s;opacity:0;pointer-events:none;"
   back.type = "button"; back.id = "seaBack"; back.textContent = "Back to the ride"; back.style.cssText = glass + "left:50%;transform:translateX(-50%);height:44px;padding:0 18px;border-radius:22px;font:600 14px var(--font)"
   const acts = {swim: "fly", home: "reset", look: "orbit", zoom: "lens"}
@@ -623,7 +623,7 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
   // What the hand can do, until it has done it once. And that the page notes its pace, once, in the open and before the first number leaves.
   const kept = key => { try { return !!store?.getItem(key) } catch { return false } }
   const tell = () => {
-    const lines = [!kept("jj-sea-hand3") && [!games && !mine() ? "Drag to look around." : touch ? games ? "Hold to swim. Drag to look around." : "Touch the water. The jellyfish follows your finger." : games ? "Hold the mouse button to swim. Drag to look around." : "Hold the mouse button. The jellyfish follows.", ""],
+    const lines = [!kept("jj-sea-hand3") && [!games && !mine() ? "Drag to look around." : touch ? games ? "Hold to swim. Drag to look around." : "Touch the water. The jellyfish follows your finger." : games ? "Hold the mouse button to swim. Drag to look around." : "Hold the mouse button. The jellyfish follows.", "font-size:clamp(15px,1.5vw,21px)"],
       !kept("jj-sea-told") && !report.quiet && ["This page notes how fast pictures appear here, without names. You can stop that in the settings.", "font-size:13px;font-weight:450;max-width:19em;margin:.6em auto 0"]]
     if (!lines[1]) report.open()
     if (!lines.some(Boolean)) return
