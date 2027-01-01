@@ -12,7 +12,7 @@ export function create({THREE, quality, random, seed, width, height}) {
   const add = (g, vertexShader, fragmentShader, order, opts = {}, uniforms = u) => { const m = new THREE.ShaderMaterial({uniforms, vertexShader, fragmentShader, toneMapped: false, ...opts}), x = new THREE.Mesh(g, m); x.renderOrder = order; x.frustumCulled = false; scene.add(x); res.push(g, m); return x }
   const dome = add(new THREE.SphereGeometry(1900, 40, 24), "varying vec3 vDir; void main(){ vDir=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }", SKY + "varying vec3 vDir; void main(){ gl_FragColor=vec4(sky(vDir),1.); }", 0, {side: THREE.BackSide, depthWrite: false})
   // The land. Where there is water it lets through what was drawn upside down below it.
-  const land = new THREE.PlaneGeometry(2600, 1900, 90, 90); land.rotateX(-Math.PI / 2); land.translate(0, 0, -830)
+  const land = new THREE.PlaneGeometry(2600, 1900, 60, 100); land.rotateX(-Math.PI / 2); land.translate(0, 0, -830)
   add(land, GROUND_V, GROUND_F, 2, {blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor})
   const wrap = new THREE.PlaneGeometry(2, 1, 30, 72); wrap.translate(0, .5, 0); const roll = add(wrap, ROLL_V, ROLL_F, 3, {side: THREE.DoubleSide})
   const cap = new THREE.BufferGeometry(), cp = [], cs = []
@@ -30,18 +30,18 @@ export function create({THREE, quality, random, seed, width, height}) {
     const z = CROSS + k * STEP + (i + 1) * 11 - .6; if (z > -8) continue
     if (i % 2) sparks.push([sx * 5.9, .75, z + .6, 1.5])
     if (k === 0 && i === 1 && sx > 0) continue
-    (i % 2 ? blo : cyp).push([sx * 8.1, i % 2 ? 8.6 + random() * 1.6 : 15 + random() * 4.5, z, i % 2 ? 1 : 1.5 + random() * .25, random(), 1])
+    (i % 2 ? blo : cyp).push([sx * 8.1, i % 2 ? 8.6 + random() * 1.6 : 18 + random() * 7, z, i % 2 ? 1 : 1.5 + random() * .25, random(), 1])
   }
   const avenue = [cyp.length, blo.length]
   for (let k = -3; k <= 1; k++) for (let j = 0; j < 3; j++) for (let i = 0; i < 2; i++) for (const sx of [-1, 1]) { const z = CROSS + k * STEP + 22 + j * 22 + 2, x = sx * (22 + i * 22); if (z > -30) continue; (i + j) % 2 ? blo.push([x, 8 + random() * 2, z, 1, random(), 0]) : cyp.push([x, 12 + random() * 5, z, 1.5, random(), 0]) }
   const planted = (g, list, n = list.length) => { const i = new THREE.InstancedBufferGeometry(); i.index = g.index; for (const k in g.attributes) i.setAttribute(k, g.attributes[k]); i.instanceCount = n; i.setAttribute("aAt", new THREE.InstancedBufferAttribute(new Float32Array(list.flatMap(a => a.slice(0, 4))), 4)); if (list[0].length > 4) i.setAttribute("aKind", new THREE.InstancedBufferAttribute(new Float32Array(list.flatMap(a => a.slice(4, 6))), 2)); return i }
-  const shape = new THREE.LatheGeometry(Array.from({length: 17}, (_, i) => { const t = i / 16; return new THREE.Vector2(i === 16 ? 0 : t < .05 ? .16 : Math.pow(Math.sin(Math.PI * Math.pow(t, .55)), .75) * (1 - .25 * t) * (1 + (i % 2 ? .05 : -.05)), t) }), 11); res.push(shape)
+  const shape = new THREE.LatheGeometry(Array.from({length: 17}, (_, i) => { const t = i / 16; return new THREE.Vector2(i === 16 ? 0 : t < .05 ? .16 : Math.pow(Math.sin(Math.PI * Math.pow(t, .62)), .62) * (1 - .30 * t) * (1 + (i % 2 ? .05 : -.05)), t) }), 11); res.push(shape)
   // A blossom tree: a trunk that divides, and flowers of five petals knotted to the ends.
   const bp = [], bn = [], bt = [], bb = [], put = (p, n, t, b) => { bp.push(...p); bn.push(...n); bt.push(...t); bb.push(b) }
   const limb = (a, b, r0, r1) => { for (let s = 0; s < 5; s++) { const v = [s, s + 1].map(k => [Math.cos(k / 5 * 2 * Math.PI), Math.sin(k / 5 * 2 * Math.PI)]), at = (e, r, c) => [e[0] + c[0] * r, e[1], e[2] + c[1] * r]; for (const [e, r, c] of [[a, r0, v[0]], [a, r0, v[1]], [b, r1, v[1]], [a, r0, v[0]], [b, r1, v[1]], [b, r1, v[0]]]) put(at(e, r, c), [c[0], 0, c[1]], [0, 0, 0], -1) } }
-  const flowers = Math.round(70 + 60 * detail); limb([0, 0, 0], [.18, .24, 0], .24, .18); limb([.18, .24, 0], [-.05, .46, .05], .18, .12); limb([-.05, .46, .05], [.1, .8, 0], .12, .05)
+  const flowers = Math.round(85 + 75 * detail); limb([0, 0, 0], [.18, .24, 0], .24, .18); limb([.18, .24, 0], [-.05, .46, .05], .18, .12); limb([-.05, .46, .05], [.1, .8, 0], .12, .05)
   for (let i = 0; i < 9; i++) { const a = i * 2.4, h = .30 + .05 * i; limb([.05, h, 0], [Math.cos(a) * (2.5 - .16 * i), h + .17, Math.sin(a) * (2.5 - .16 * i)], .09, .03) }
-  for (let i = 0; i < flowers; i++) { const a = i * 2.39996, t = (i + .5) / flowers, h = 1 - t * 1.25, r = Math.sqrt(Math.max(0, 1 - h * h)) * (.72 + .33 * random()), c = [Math.cos(a) * r * 3.1, .67 + h * .33 + .05 * (random() - .5), Math.sin(a) * r * 3.1], n = [Math.cos(a) * r, h * .6, Math.sin(a) * r], turn = random() * 6.28, big = .42 + .30 * random(), b = random()
+  for (let i = 0; i < flowers; i++) { const a = i * 2.39996, t = (i + .5) / flowers, h = 1 - t * 1.25, r = Math.sqrt(Math.max(0, 1 - h * h)) * (.72 + .33 * random()), c = [Math.cos(a) * r * 3.1, .67 + h * .33 + .05 * (random() - .5), Math.sin(a) * r * 3.1], n = [Math.cos(a) * r, h * .6, Math.sin(a) * r], turn = random() * 6.28, big = .27 + .24 * random(), b = random()
     for (let p = 0; p < 5; p++) { const q = p / 5 * 2 * Math.PI; for (const [d, w] of [[.0, 0], [1, -.52], [1, .52]]) put(c, n, [Math.cos(q + w) * d * big, Math.sin(q + w) * d * big, turn], b) } }
   const bush = new THREE.BufferGeometry(); for (const [k, a, n] of [["position", bp, 3], ["normal", bn, 3], ["aTurn", bt, 3], ["aBloom", bb, 1]]) bush.setAttribute(k, new THREE.Float32BufferAttribute(a, n)); res.push(bush)
   const two = {side: THREE.DoubleSide}, trees = [add(planted(shape, cyp, avenue[0]), CYPRESS_V, CYPRESS_F, 1, two, below), add(planted(bush, blo, avenue[1]), BLOSSOM_V, BLOSSOM_F, 1, two, below), add(planted(quad(), sparks), SPARK_V, SPARK_F, 1.5, {...glowing, transparent: false}, below),
@@ -52,7 +52,7 @@ export function create({THREE, quality, random, seed, width, height}) {
     dt = Math.min(.05, Math.max(0, Number.isFinite(dt) ? dt : 0)); clock += dt; const m = music || EMPTY, on = sat(m.release) > .15, near = (v, goal, rate) => v + (goal - v) * (1 - Math.exp(-dt * rate))
     if (on && !last && age < 0) age = 0; last = on; if (age >= 0) age += dt
     build = near(build, sat(m.build), .9); gather = near(gather, sat(m.gather), 2); low = near(low, sat(m.low), 2.2); kick = near(kick, sat(m.hitKick), 9); full = near(full, sat(m.after), 1.2)
-    const gone = age >= 0, a = Math.max(0, age), run = Math.pow(sat(a / 3.1), 1.9), was = rollZ
+    const gone = age >= 0, a = Math.max(0, age), run = Math.pow(sat(a / 3.1), 1.65), was = rollZ
     // The roll: it gathers itself, turns to face us, comes and passes beneath.
     rollZ = REST - .7 * gather * (gone ? Math.exp(-a * 3) : 1) + 62 * run
     const big = ease(.15, 2.2, a), hl = mix(6, HW, Math.pow(ease(.95, 2.7, a), 1.6)), R = mix(3, 4.5, big)
@@ -60,7 +60,7 @@ export function create({THREE, quality, random, seed, width, height}) {
     u.uRollZ.value = rollZ; u.uRollX.value = mix(-2.2, 0, ease(.9, 1.8, a)); u.uHl.value = hl; u.uR.value = R; u.uRollS.value = gone ? rollS : 0; u.uSpin.value = -(rollZ - REST) / (R * 6.283); u.uYaw.value = .56 * (1 - ease(0, .9, a)) + .012 * Math.sin(clock * 1.9) * low * (gone ? 0 : 1)
     u.uBack.value = gone ? REST - 1 - 1500 * ease(.3, 2.3, a) : 999; u.uSpread.value = ease(.3, 2.2, a); roll.visible = caps.visible = rollZ < 22
     // The garden gets up behind it, near to far, and lies down when the music rests.
-    up = a > 2.1 ? up + dt * (34 + 16 * full) : 0; if (a > 7) rise = near(rise, sat((full - .12) / .5), 1.1)
+    up = a > 2.1 ? up + dt * (34 + 16 * full) : 0; if (a > 7) rise = near(rise, sat((full - .35) / .45), 1.7)
     for (const t of trees) t.visible = up > 0
     u.uUp.value = up; u.uRise.value = rise; u.uAir.value = ease(3, 6, a) * (.25 + .75 * rise)
     dusk = near(dusk, gone ? .35 + .55 * (1 - full) * ease(5, 8, a) : .12 + .25 * gather, .5)
@@ -68,7 +68,7 @@ export function create({THREE, quality, random, seed, width, height}) {
     const grow = ease(1.15, 2.35, a); u.uSeat.value.set(mix(4.75, 6.5, grow), 0, mix(-32.4, POOL + 16.4, grow)); u.uLamp.value.copy(u.uSeat.value); u.uLamp.value.x -= 1.16
     u.uLampK.value = (.92 + .05 * Math.sin(clock * 5.3) + .03 * Math.sin(clock * 11.7)) * (1 + .25 * kick)
     pace = near(pace, a > 2.2 ? 7.6 * (.55 + .45 * full) : 0, .8); way += pace * dt
-    const high = mix(mix(2.5 + .25 * build, 14, ease(.45, 2.3, a)), 8.2, ease(2.7, 6.5, a)), x = mix(.9 - .5 * build, -.35 + .5 * Math.sin(clock * .17), ease(.8, 3, a)), z = mix(3, 0, sat(build)) - 1.5 * gather * (gone ? Math.exp(-a) : 1) - way
+    const high = mix(mix(2.5 + .25 * build, 14, ease(.45, 2.3, a)), 8.2, ease(2.7, 6.5, a)), x = mix(.9 - .5 * build, -.35 + .5 * Math.sin(clock * .17), ease(.8, 3, a)), z = mix(9, 0, sat(build)) - 1.5 * gather * (gone ? Math.exp(-a) : 1) - way
     eye.position.set(x, high, z); eye.lookAt(x - .1 + .3 * Math.sin(clock * .11), high - 4.6 - 1.1 * Math.sin(Math.PI * ease(.6, 4, a)), z - 64)
     u.uT.value = clock; u.uStar.value = ease(1.2, 2.6, a) * (.92 + .08 * Math.sin(clock * 1.3)); u.uDusk.value = dusk; u.uLow.value = low; u.uKick.value = kick; u.uThread.value = gone ? Math.exp(-a * 2.5) * build * (1 - gather) : build * (1 - .8 * gather); u.uNear.value = mix(44, 70, ease(1, 3, a)); u.uEye.value.copy(eye.position); dome.position.copy(eye.position)
   }
