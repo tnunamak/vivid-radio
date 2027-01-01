@@ -1,6 +1,6 @@
 // The plan of the great window, and the three small drawings made from it once: its panes with their lead, its stone, and the unevenness of hand-made glass.
 // Lengths are parts of the window's radius. Up is away from the heart.
-export const TEAR = {r: .675, big: .150, foot: .472, small: .042}, DROP = {r: .332, big: .064, foot: .205, small: .026}, DISC = {r: .868, big: .078}, HEART = {r: 0, big: .135}, BEAD = {r: .921, big: .030}
+export const TEAR = {r: .675, big: .150, foot: .472, small: .042}, DROP = {r: .332, big: .064, foot: .205, small: .026}, DISC = {r: .868, big: .078}, HEART = {r: 0, big: .135}, BEAD = {r: .921, big: .030}, BUD = {r: .475, big: .036}
 // The place of each kind in the drawing of the panes: middle, half width, half height. Order: heart, drop, tear, disc
 export const CELLS = [[0, .19, .19], [.2855, .125, .165], [.6265, .20, .25], [.868, .135, .135]]
 const RANGE = .05, STONE = 1.2, sat = x => Math.max(0, Math.min(1, x)), byte = x => Math.round(255 * sat(x))
@@ -12,7 +12,7 @@ export const shape = [(x, y) => disc(x, y, 0, HEART.big), (x, y) => tear(x, y, D
 const turn = (x, y, a) => [x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a)], SIXTH = Math.PI / 6
 /** How far a place of the stone is from the nearest opening */
 export function stone(a, r) { const x = Math.sin(a) * r, y = Math.cos(a) * r, [x2, y2] = turn(x, y, SIXTH / 2), [x3, y3] = turn(x, y, SIXTH), [x4, y4] = turn(x, y, -SIXTH / 2)
-  return Math.min(shape[0](x, y), shape[1](x, y), shape[2](x, y), shape[1](x3, y3), shape[2](x3, y3), shape[3](x2, y2), shape[3](x4, y4), disc(x, y, BEAD.r, BEAD.big)) }
+  return Math.min(shape[0](x, y), shape[1](x, y), shape[2](x, y), shape[1](x3, y3), shape[2](x3, y3), shape[3](x2, y2), shape[3](x4, y4), disc(x, y, BEAD.r, BEAD.big), disc(x2, y2, BUD.r, BUD.big), disc(x4, y4, BUD.r, BUD.big)) }
 
 /** The pieces of one pane: [how far the lead is, the piece's own tone, its colour: 0 blue, .5 ruby, 1 gold]. A dark border of short pieces round a clear field, in which a few bows follow the heart */
 const JOINTS = [[], [-2.5, -1.35, -.5, .55, 1.3, 2.45], [-2.62, -2.0, -1.3, -.62, -.1, .5, 1.22, 1.9, 2.58], [-2.5, -1.2, .1, 1.3, 2.4]], BORDER = [0, .016, .033, .024], MIDDLE = [0, .30, .635, .868], GRID = [0, .052, .066, .060]
@@ -39,9 +39,24 @@ export function* wheel(THREE, W = 64, H = 512) {
   const out = new Uint8Array(W * H * 4); for (let j = 0; j < H; j++) { for (let i = 0; i < W; i++) { const k = (j * W + i) * 4, r = (j + .5) / H * STONE; out[k] = byte(.5 + .5 * stone((i + .5) / W * SIXTH / 2, r) / RANGE); out[k + 3] = 255 } if (j % 16 === 15) yield "stone" }
   return picture(THREE, out, W, H, false)
 }
+const lattice = (random, n, m) => { const g = Array.from({length: n * m}, random); return (x, y) => { x *= n; y *= m; const i = Math.floor(x), j = Math.floor(y); let f = x - i, h = y - j; f = f * f * (3 - 2 * f); h = h * h * (3 - 2 * h); const at = (a, b) => g[((b % m) + m) % m * n + ((a % n) + n) % n]; return (at(i, j) * (1 - f) + at(i + 1, j) * f) * (1 - h) + (at(i, j + 1) * (1 - f) + at(i + 1, j + 1) * f) * h } }
+/** A piece of the old floor, SLABS metres square, that goes on at its edges: how far the joint is, the slab's own tone, and which way the worn stone leans */
+export const SLABS = 12.8
+export function* slabs(THREE, random, N = 512) {
+  const deep = [1.5, 1.05, 1.95, 1.3, 1.75, 1.15, 1.65, 1.4, 1.05], rows = deep.map(() => { const w = Array.from({length: 5}, () => .7 + random() * random() * 2.2), all = w.reduce((a, b) => a + b); let x = random() * 2; return w.map(v => { const s = {x, w: v / all * SLABS, tone: random(), lx: random() - .5, ly: random() - .5, worn: .5 + random()}; x += s.w; return s }) })
+  const big = lattice(random, 7, 7), mid = lattice(random, 23, 23), fine = lattice(random, 64, 64), out = new Uint8Array(N * N * 4); yield "slabs"
+  const rough = (x, y) => mid(x, y) + .35 * fine(x, y)
+  for (let j = 0; j < N; j++) { for (let i = 0; i < N; i++) { const u = (i + .5) / N, v = (j + .5) / N, k = (j * N + i) * 4, c = mid(u, v) - .5, x = u * SLABS + .10 * c + .16 * (big(v, u) - .5), y = ((v * SLABS + .10 * (mid(v, u) - .5) + .14 * (big(u, v) - .5)) % SLABS + SLABS) % SLABS
+    let r = 0, top = 0; while (r < deep.length - 1 && y >= top + deep[r]) top += deep[r++]; let s = rows[r][0], a = 0; for (const t of rows[r]) { a = ((x - t.x) % SLABS + SLABS) % SLABS; if (a < t.w) { s = t; break } }
+    const b = y - top, px = a / s.w * 2 - 1, py = b / deep[r] * 2 - 1, e = .012, here = rough(u, v)
+    out[k] = byte(Math.min(a, s.w - a, b, deep[r] - b) / .25); out[k + 1] = byte(.62 * s.tone + .38 * here / 1.35)
+    out[k + 2] = byte(.5 + .10 * s.lx - .085 * s.worn * px * Math.abs(px) + .30 * (here - rough(u + e, v))); out[k + 3] = byte(.5 + .10 * s.ly - .085 * s.worn * py * Math.abs(py) + .30 * (here - rough(u, v + e)))
+    if (i % 128 === 127) yield "slabs" } }
+  const t = picture(THREE, out, N, N, true); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; return t
+}
 /** Clouds, streaks and bubbles; it goes on at its edges */
 export function* uneven(THREE, random, N = 128) {
-  const grid = (n, m) => { const g = Array.from({length: n * m}, random); return (x, y) => { x *= n; y *= m; const i = Math.floor(x), j = Math.floor(y); let f = x - i, h = y - j; f = f * f * (3 - 2 * f); h = h * h * (3 - 2 * h); const at = (a, b) => g[(b % m) * n + a % n]; return (at(i, j) * (1 - f) + at(i + 1, j) * f) * (1 - h) + (at(i, j + 1) * (1 - f) + at(i + 1, j + 1) * f) * h } }
+  const grid = (n, m) => lattice(random, n, m)
   const a = grid(4, 4), b = grid(9, 9), c = grid(21, 21), s1 = grid(14, 3), s2 = grid(37, 4), s3 = grid(61, 61), out = new Uint8Array(N * N * 4), drops = Array.from({length: 46}, () => [random(), random(), .008 + .014 * random() * random()])
   for (let j = 0; j < N; j++) { for (let i = 0; i < N; i++) { const x = (i + .5) / N, y = (j + .5) / N, k = (j * N + i) * 4; let d = 0; for (const [u, v, r] of drops) { const e = x - u - Math.round(x - u), f = y - v - Math.round(y - v), q = e * e + f * f; if (q < r * r * 4) d = Math.max(d, 1 - Math.sqrt(q) / r / 2) }
     out[k] = byte(.5 * a(x, y) + .3 * b(x, y) + .2 * c(x, y)); out[k + 1] = byte(.55 * s1(x + .05 * a(y, x), y) + .45 * s2(x + .04 * a(x, y), y)); out[k + 2] = byte(d); out[k + 3] = byte(s3(x, y)); if (j < 2 && i % 32 === 31) yield "clouds" } if (j < 12 || j % 3 === 2) yield "clouds" }
