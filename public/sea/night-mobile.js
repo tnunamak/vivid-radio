@@ -46,7 +46,7 @@ export function create({THREE, quality, random, width, height}) {
   const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), P = new THREE.Vector3(), S = new THREE.Vector3(), look = new THREE.Vector3(), from = new THREE.Vector3()
   let clock = 0, turn = 0, open = 0, fired = false, since = 0, going = 0, rest = false, full = false, airS = 0, gatherS = 0, kickS = 0, beatS = 0, levelS = 0, slow = 0, hx = 0, hy = 0, hz = 0, tipS = 0
   const tilt = r => { // how far the left arm is down now: a slow sway, and after the release one great swing that runs down the tiers
-    const own = r.amp * (.35 + .9 * open) * Math.sin(turn * r.pace + r.phase), a = since - .15 * r.depth; return own + (a > 0 ? .30 * (r.depth % 2 ? 1 : -1) * Math.exp(-a / 7) * (1 - Math.exp(-a * 1.2)) * Math.sin(a * .95) : 0) }
+    const own = r.amp * (.35 + .9 * open) * Math.sin(turn * r.pace + r.phase), a = since - .15 * r.depth; return own + (a > 0 ? .36 * (r.depth % 2 ? 1 : -1) * Math.exp(-a / 7) * (1 - Math.exp(-a * 1.2)) * Math.sin(a * .95) : 0) }
   const hangLeaf = (l, x, y, z, lean) => {
     if (l.home) { hx = x; hy = y - KNOT; hz = z; return }
     const R = 6 * l.size, top = y - l.drop, yaw = l.turn + turn * .05; E.set(0, yaw, lean * .35, "ZYX"); Q.setFromEuler(E); P.set(x, top - R * 1.1, z); S.setScalar(l.size); M.compose(P, Q, S); kinds[l.kind].setMatrixAt(l.at, M)
@@ -72,7 +72,7 @@ export function create({THREE, quality, random, width, height}) {
       if (fired) since += dt; if (since > 3 && m.after > .7) full = true; if (full && m.after < .45 || since > 40) rest = true
       going = sat(going + dt * (rest ? -1 / 7 : fired ? 1 / 2.7 : 0)); open = ease(going); if (open > .999) slow += dt
       const mistGone = rest ? ease(going * 1.15) : ease(since / 2.1)
-      u.uT.value = clock; u.uAir.value = airS + .5 * beatS; u.uEve.value = mistGone; u.uLevel.value = mix(190, -230, mistGone); u.uNear.value = 29 + 5 * airS - 4 * gatherS + 260 * open; u.uGleam.value = .16 + .9 * gatherS + .45 * kickS * (1 - open) + .25 * beatS
+      u.uT.value = clock; u.uAir.value = airS + .5 * beatS; u.uEve.value = mistGone; u.uLevel.value = mix(190, -230, mistGone); u.uNear.value = 29 + 5 * airS - 4 * gatherS + 260 * open; u.uGleam.value = .16 + 1.2 * gatherS + .45 * kickS * (1 - open) + .25 * beatS
       nLine = nFall = 0; const top = u.uApex.value
       line(top.x, top.y, top.z, top.x, 32, top.z, .16, 0, .6, .1)
       for (const b of beams) hangRod(b.rod, STEM.x, b.y, STEM.z)
@@ -86,7 +86,7 @@ export function create({THREE, quality, random, width, height}) {
       for (const a of [lines.aA, lines.aB, lines.aS, falls.aA, falls.aS]) a.needsUpdate = true; lines.g.instanceCount = nLine; falls.g.instanceCount = nFall; for (const k of kinds) k.instanceMatrix.needsUpdate = true
       const lm = lamp.material.uniforms; lm.uOn.value = mistGone; lm.uBeat.value = beatS
       // we: at the garden's near edge; then out and back until the whole mobile is there, and slowly on round it
-      const wide = eye.aspect > 1 ? .8 : 1, far = Math.exp(mix(Math.log(20.5), Math.log((136 + Math.min(22, slow * 1.5)) * wide), open)), round = .05 * Math.sin(clock * .12) * (1 - open) - open * (.10 + slow * .012), high = mix(4.2, 13, open)
+      const wide = eye.aspect > 1 ? .8 : 1, far = Math.exp(mix(Math.log(20.5), Math.log((128 + Math.min(22, slow * 1.5)) * wide), open)), round = .05 * Math.sin(clock * .12) * (1 - open) - open * (.10 + slow * .012), high = mix(4.2, 13, open)
       const keepX = mix(hx, hx * .45, open), keepY = mix(hy, hy * .35, open), aimX = mix(.5, 3, open)
       from.set(keepX + aimX + Math.sin(round) * far, keepY + 1.6 + high, hz * (1 - open) + Math.cos(round) * far - 5); look.set(keepX + aimX, keepY + mix(1.3, -5, open), hz * (1 - open) - 5)
       eye.position.copy(from); eye.fov = mix(60, 50, open); eye.updateProjectionMatrix(); eye.lookAt(look); eye.rotateZ(.006 * Math.sin(clock * .23)); sky.position.copy(from)

@@ -87,18 +87,19 @@ export function garden(THREE, random) {
   for (const x of [-5.7, -4.7, -1.5, -.5]) k.blob([x, 1.3, -2.5], [.75, .6, .55], [.1, .22, .1]).blob([x + .1, 1.75, -2.4], [.45, .3, .4], x < -3 ? [.72, .34, .42] : [.7, .56, .3], {sway: .2})
   // one old blossoming tree at the right
   const X = 5, Z = -5.6; k.post([X, 3, Z], .62, 5, WOOD, {turn: [0, 0, .1]}); k.post([X - 1.5, 6, Z + .3], .3, 4, WOOD, {turn: [0, 0, .85]}); k.post([X + 1.2, 6, Z], .3, 4, WOOD, {turn: [0, 0, -.7]})
-  for (let i = 0; i < 74; i++) { const a = i * 2.4, r = 3.9 * Math.sqrt(i / 74), s = .8 + .55 * hash(i * 1.9), up = hash(i * 5.3); k.blob([X + Math.cos(a) * r, 7.2 + up * (3.2 - r * .5) - r * .18, Z + Math.sin(a) * r * .85], [s * 1.15, s * .7, s], [.42 + .36 * up, .2 + .3 * up, .27 + .25 * up], {rough: .3, round: true, sway: .25}) }
+  for (let i = 0; i < 74; i++) { const a = i * 2.4, r = 3.9 * Math.sqrt(i / 74), s = .8 + .55 * hash(i * 1.9), up = hash(i * 5.3) * (1 - r * .12); k.blob([X + Math.cos(a) * r, 7.2 + up * 3 - r * .18, Z + Math.sin(a) * r * .85], [s * 1.15, s * .7, s], [.5 + .32 * up, .27 + .3 * up, .34 + .27 * up], {rough: .3, round: true, sway: .25}) }
   for (let i = 0; i < 16; i++) { const a = i * 2.4, r = 3.5 * Math.sqrt(i / 16); k.strew([X + Math.cos(a) * r, 8.9 - r * .55 + (i % 3) * .4, Z + Math.sin(a) * r * .85], [1.9, 1.35, 1.7], 210, .12, [.56, .31, .38], [.9, .64, .63]) }
   // the bridge that ends in the air
   for (let i = 0; i < 17; i++) { const z = -11.5 - i * .75, y = .95 + 1.5 * Math.sin(i / 22 * Math.PI); k.box([1.1, y, z], [2.5, .16, .6], [.3, .17, .1]); if (i % 3 === 0) for (const s of [-1, 1]) k.box([1.1 + s * 1.2, y + .7, z], [.13, 1.5, .13], [.24, .13, .08]); for (const s of [-1, 1]) k.box([1.1 + s * 1.2, y + 1.35, z], [.12, .12, .82], [.32, .18, .1], {turn: [(i - 11) * .025, 0, 0]}) }
   k.box([-.1, 2.9, -11.5], [.42, .5, .42], LAMP, {glow: 2.4})
+  k.box([2.3, 3.9, -23.3], [.42, .5, .42], LAMP, {glow: 3.4}); k.post([2.3, 2.9, -23.3], .07, 1.8, WOOD)
   // stepping stones to the door and to the bridge
   for (let i = 0; i < 12; i++) { const t = i / 11, x = 1.6 * Math.sin(t * 3.4) + t * .6, z = 12 - t * 22; k.add(new THREE.CylinderGeometry(1, 1.08, 1, 9), [x, top(x, z) + .03, z], [.5 + .22 * hash(i), .12, .34 + .1 * hash(i * 3)], [.2, .215, .21], {turn: [0, i * 1.3, 0]}) }
   // grass, flowers
   for (let i = 0; i < 1900; i++) { const a = random() * 6.283, r = Math.sqrt(random()) * 15, x = Math.cos(a) * r, z = Math.sin(a) * r; if (Math.abs(x - .4) < 1.9 || x < .6 && x > -7.6 && z < -2.6 && z > -8.4) continue; const h = .3 + random() * random() * 1, f = random(), y = top(x, z); k.cone([x, y + h * .42, z], .06, h, [.07 + f * .09, .17 + f * .13, .08], {sides: 3, turn: [(random() - .5) * .5, random() * 3, (random() - .5) * .5], sway: (px, py) => Math.max(0, py - y) * .5}); if (f < .14) k.blob([x, y + h, z], [.11, .1, .11], f < .05 ? [.86, .7, .34] : f < .1 ? [.8, .76, .78] : [.66, .36, .6], {fine: 0, sway: .4 * h}) }
   // the washing line
   const LY = 4.1, LZ = -2.6; k.post([-1.1, 2.5, LZ], .09, 3.5, WOOD); k.post([5.4, 2.5, LZ], .09, 3.5, WOOD); k.box([2.15, LY, LZ], [6.5, .035, .035], [.5, .46, .4])
-  const cloth = [[-.25, 1.15, 1.9, [.72, .74, .74]], [1.05, 1.15, 1.45, [.78, .62, .3]], [3.5, .95, 1.5, [.36, .5, .62]], [4.65, 1.1, 1.95, [.76, .74, .7]]]
+  const cloth = [[-.25, 1.15, 1.9, [.72, .74, .74]], [3.45, 1.05, 1.5, [.8, .6, .26]], [4.65, 1.1, 1.95, [.76, .74, .7]]]
   for (const [x, w, h, c] of cloth) k.add(new THREE.PlaneGeometry(1, 1, 5, 6), [x + .05, LY - h / 2, LZ], [w, h, 1], c, {sway: (px, py) => 10 + (LY - py) * .5}).add(new THREE.PlaneGeometry(1, 1, 5, 6), [x + .05, LY - h / 2, LZ - .02], [w, h, 1], c, {turn: [0, Math.PI, 0], sway: (px, py) => 10 + (LY - py) * .5})
   return k.build()
 }

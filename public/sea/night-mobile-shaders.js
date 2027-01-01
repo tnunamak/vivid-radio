@@ -7,10 +7,10 @@ float soft(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); 
 vec3 evening(vec3 d){
   float y = d.y;
   vec3 c = mix(vec3(.006, .010, .040), vec3(.026, .024, .096), smoothstep(-.50, -.16, y));
-  c = mix(c, vec3(.092, .038, .140), smoothstep(-.22, .06, y));
-  c = mix(c, vec3(.070, .030, .125), smoothstep(.02, .36, y));
+  c = mix(c, vec3(.060, .030, .128), smoothstep(-.24, .06, y));
+  c = mix(c, vec3(.082, .028, .104), smoothstep(.0, .34, y));
   float a = max(dot(d, normalize(uApex - cameraPosition)), 0.);
-  c += vec3(.190, .062, .034) * pow(a, 11.) + vec3(.34, .155, .050) * pow(a, 70.);
+  c += vec3(.165, .058, .030) * pow(a, 22.) + vec3(.36, .165, .052) * pow(a, 90.);
   return c;
 }
 vec3 morning(vec3 d){
@@ -27,7 +27,7 @@ float mist(vec3 p, float far){ // how much mist lies between us and p; its upper
 }
 vec3 air(vec3 col, vec3 p){
   vec3 v = p - cameraPosition; float far = length(v); vec3 d = v / max(far, .001);
-  float f = 1. - exp(-pow(max(far - 90., 0.) / 130., 1.2) - 1.1 * (1. - smoothstep(-85., -8., p.y)));
+  float f = 1. - exp(-pow(max(far - 118., 0.) / 105., 1.15) - 1.1 * (1. - smoothstep(-85., -8., p.y)));
   col = mix(col, evening(d), clamp(f, 0., .9) * uEve);
   return mix(col, morning(d), mist(p, far));
 }
@@ -35,12 +35,12 @@ vec3 lit(vec3 c, vec3 n, vec3 p, float glow){
   vec3 day = mix(vec3(.10, .14, .19), vec3(.30, .37, .42), .5 + .5 * n.y) + vec3(.26, .24, .19) * max(dot(n, normalize(vec3(.35, .75, .3))), 0.);
   vec3 to = uApex - p; float l = length(to); to /= l;
   float w = clamp((dot(n, to) + .25) / 1.25, 0., 1.);
-  vec3 eve = mix(vec3(.060, .050, .170), vec3(.280, .170, .270), .5 + .5 * n.y) + vec3(2.10, 1.08, .48) * w * w * (.25 + .9 * exp(-l / 75.));
+  vec3 eve = mix(vec3(.060, .050, .170), vec3(.280, .170, .270), .5 + .5 * n.y) + vec3(2.30, 1.16, .50) * w * w * (.28 + .95 * exp(-l / 75.));
   vec3 v = normalize(cameraPosition - p); float rim = pow(1. - max(dot(n, v), 0.), 3.);
   eve += vec3(.50, .22, .20) * rim * smoothstep(-.5, .6, n.y);
   vec3 wet = mix(vec3(dot(c, vec3(.3, .55, .15))) * vec3(.92, 1., 1.06), c, mix(.62, .9, uEve));
   day *= mix(.55, 1., smoothstep(5., 19., length(cameraPosition - p)));
-  return wet * mix(day, eve, uEve) + c * glow * mix(.8, 2., uEve);
+  return wet * mix(day, eve, uEve) + c * glow * mix(.8, 2.6, uEve);
 }`
 export const SKY_V = `varying vec3 vD; void main(){ vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`
 export const SKY_F = AIR + `varying vec3 vD;
@@ -84,7 +84,7 @@ void main(){
   gold = mix(gold * .8, gold, vRod);
   float run = abs(fract(vL * .5 - uT * .16 + vSeed) - .5); // a gleam that runs along
   gold += vec3(1.5, .95, .45) * (1. - smoothstep(0., .07, run)) * uGleam;
-  vec3 day = morning(normalize(vP - cameraPosition)) * 1.06 + vec3(1.2, .95, .6) * (1. - smoothstep(0., .12, run)) * uGleam;
+  vec3 day = morning(normalize(vP - cameraPosition)) * 1.06 + vec3(1.1, .85, .5) * (1. - smoothstep(0., .12, run)) * uGleam + vec3(.9, .6, .28) * max(0., uGleam - .55);
   gl_FragColor = vec4(air(mix(day, gold, uEve), vP), 1.);
 }`
 // Falling water: a strip that leans with the swing and frays into spray.
