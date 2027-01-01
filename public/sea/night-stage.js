@@ -64,6 +64,7 @@ export const WORLDS = [
   {name: "giantshadow", load: () => import("./night-giantshadow.js"), tint: [1, .60, .26], heart: [.18, .30], light: music => ({r: 1.14, g: .84, b: .74, power: .65 * (music.after ?? 0)})}, // somebody carries a small lamp past a jug and a pear; their shadows on the wall join and are somebody huge, who bends over the light
   {name: "ink", load: () => import("./night-ink.js"), tint: [1, .80, .58], heart: [-.15, .28], light: music => ({r: 1.12, g: .86, b: .84, power: .65 * (music.after ?? 0)})}, // somebody paints one long stroke and the ink will not dry; it is a horse as big as the sky, leaping before a red sun
   {name: "blossom", load: () => import("./night-blossom.js"), tint: [1, .72, .76], heart: [-.12, .19], light: music => ({r: 1.10, g: .82, b: .96, power: .65 * (music.after ?? 0)})}, // a lamp beside one bud on a dark bough, and the bough is a twig of a tree as large as the sky
+  {name: "rain", load: () => import("./night-rain.js"), tint: [.72, .80, 1], heart: [.03, .15], light: music => ({r: .92, g: .92, b: 1.10, power: .65 * (music.after ?? 0)})}, // somebody small walks through silver threads of rain, and the same threads bend into the vaults of a cathedral as high as the sky
 ]
 export const ON = true // false: no other world at all, and nothing of this part is made
 export const EVERY = 2 // one song in so many has one
