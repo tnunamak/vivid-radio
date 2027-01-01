@@ -7,7 +7,7 @@ varying vec3 vRay;
 uniform sampler2D tThread,tCloud;
 uniform float uPhase,uSeed,uOpen,uFan,uLength,uShine,uShort,uGather,uRest,uStar,uTurned,uLow,uKick,uKnot,uPeaks,uLit,uEyeY,uWave,uWaveAmp,uBreath,uMeteorP,uMeteorAmp,uTravel,uSize;
 uniform vec2 uHead,uAxis,uMeteorA,uMeteorB,uHut;
-const vec3 GOLD=vec3(1.,.70,.36),BLUE=vec3(.20,.44,1.);
+const vec3 BLUE=vec3(.20,.44,1.);
 float hash(vec2 p){p=fract(p*vec2(.1031,.1030)+uSeed);p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x*7.13);}
 float gauss(float x){return exp(-x*x);}
 // One sheet of stars: most are faint, a few are bright, each with its own tint.
