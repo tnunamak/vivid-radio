@@ -52,7 +52,7 @@ export function addRind(THREE, {mat, add, at, edge, R}) {
         col = vec3(.060, .012, .016) * (.25 + reach * wrap) * grain + dusk(reflect(-v, n)) * (.10 + .5 * rim);
       } else {
         // the torn edge: cream, and the light comes through it
-        float skin = smoothstep(.72, .98, vInfo.w) * step(.5, 1.);
+        float skin = smoothstep(.72, .98, vInfo.w);
         col = mix(vec3(.74, .44, .25), vec3(.36, .06, .05), skin * .7) * grain * (.05 + 1.15 * reach * (.35 + .65 * wrap));
         col += vec3(.55, .20, .06) * reach * pow(1. - abs(dot(n, v)), 2.);
       }

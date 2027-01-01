@@ -64,7 +64,8 @@ export function addSeeds(THREE, o) {
       if (aGoal.w > 0.) {
         float late = aInfo.x * .34;
         k = smoothstep(0., 1., clamp((uFly - late) / (1. - late), 0., 1.));
-        vec3 goal = aGoal.xyz + (aGoal.xyz - uHeart) * uDrift * (.35 + .5 * aInfo.x);
+        vec3 off = aGoal.xyz - uHeart; off -= uAxis * dot(off, uAxis) * .92;      // outward past the eye, never into it
+        vec3 goal = aGoal.xyz + off * uDrift * (.7 + aInfo.x);
         goal += vec3(sin(uT * .37 + aInfo.x * 63.), sin(uT * .5 + aInfo.x * 40.), cos(uT * .31 + aInfo.x * 21.)) * .55;
         center = mix(center, goal, k);
         size = mix(size, aGoal.w, k);
