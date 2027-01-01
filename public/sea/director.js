@@ -5,6 +5,7 @@
 // gather is a 2 s ramp whose height says how big the coming moment is. release starts exactly on the downbeat.
 // hitSwell stays on through a whole chorus, so it is no use as a trigger.
 
+import {createArc} from "./arc.js"
 import {createAlmanac, openingsIn} from "./almanac.js"
 import {createMoment} from "./moment.js"
 const TAU = Math.PI * 2
@@ -299,6 +300,7 @@ export function create(ctx) {
   // The route. One great wonder at a time is chosen early; what we pass on the way there is chosen because it lies on the way.
   let next = null, wide = 0, passed = false, looks = 0, building = 0, gathering = 0, opened = 0; const scan = [], been = [], wonders = [], plan = water.plan = []
   // Another part may take the camera and the lead for a while (water.dive). What it writes is never read back: this is where we really are.
+  const film = createArc({water}) // the arc of the whole song: how much of everything there is now
   const own = {p: V(), v: V(), f: V(0, 1, 0), c: V(), q: new THREE.Quaternion(), fov: camera.fov, kept: false}
   let bold = 0, cuesOf = null // the dial as everyone should see it: -1 wide, slow, few; 0 the song as it is; 1 close, quick, overflowing
   let grip = 0, idle = 99, pull = 0, piloted = false; const hand = {x: 0, y: 0, zoom: 0}, reach = spring(0), comes = spring(0); water.free = 0
@@ -594,6 +596,7 @@ export function create(ctx) {
         }
         cuesOf = water.cues
       }
+      film.step(t, dt, Math.max(pull, taken() ? 1 : 0))
       // Life
       volume.step(m, dt, t); water.loud = volume.value; water.rose = volume.rose; const loudNow = volume.on
       const drawn0 = ear.energy * (1 - .4 * ear.inhale), goal0 = mix(drawn0 * .5, Math.max(drawn0, .7), volume.value); breathing = breathing < 0 ? goal0 : breathing + clamp(goal0 - breathing, -.5 * dt, 1.6 * dt) // the held breath before a section opens, and all of it within half a second when it does
