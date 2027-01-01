@@ -43,11 +43,12 @@ const RAY = `
 varying vec3 vRay,vO; varying vec2 vTurn; varying float vLit,vFar; flat varying int vK;
 vec3 spin(vec3 p){ return vec3(vTurn.x*p.x-vTurn.y*p.z,p.y,vTurn.y*p.x+vTurn.x*p.z); } // from the room into the ball
 `
-export const WALL_FRAG = HELP + SKY + RAY + `
+export const WALL_FRAG = HELP + GROUND + SKY + RAY + `
 uniform float uSlide;
 void main(){
   vec3 d=normalize(vRay); float b=dot(vO,d),e2=dot(vO,vO)-b*b; if(e2>1.) discard;
-  vec3 p=vO+d*(-b+sqrt(1.-e2)), q=spin(p); vec3 c=sky(vK,q);
+  vec3 p=vO+d*(-b+sqrt(1.-e2)), q=spin(p); if(q.y<ground(vK,q.xz)-.09){ gl_FragColor=vec4(0.,0.,0.,1.); return; } // the ground lies before it
+  vec3 c=sky(vK,q);
   if(vK==0){ // what somebody with careful eyes may see from inside: a pale reflection slides over the curved sky
     float a=atan(p.x,-p.z)-uSlide, y=p.y; float arc=y-.40+1.1*a*a; float pane=smoothstep(-.10,-.04,arc)*(1.-smoothstep(.05,.11,arc))*smoothstep(-.34,-.24,a)*(1.-smoothstep(.20,.32,a))*(1.-.7*exp(-pow((a+.02)/.012,2.)));
     c+=vec3(.026,.034,.062)*pane*(.5+noise(vec2(a*3.,y*7.))); }
@@ -111,5 +112,5 @@ export const DARK_VERT = `varying vec3 vRay; void main(){ vRay=transpose(mat3(vi
 export const DARK_FRAG = HELP + `
 uniform vec3 uCore,uFog; uniform float uT,uWave; varying vec3 vRay;
 void main(){ vec3 d=normalize(vRay); float k=dot(d,uCore); vec3 o=d-uCore*k; float r=length(o*vec3(1.25,.85,1.)); float n=fbm(d.xy*5.+vec2(uT*.006,0.));
-  float m=fbm(d.xy*vec2(9.,4.)+n*2.); vec3 c=vec3(.0035,.0070,.016)+vec3(.045,.135,.155)*1.5*exp(-r*r*10.)*(.35+2.*n*m)+vec3(.085,.030,.090)*exp(-pow((r-.42)/.20,2.))*(.15+1.3*n*m); c*=1.-.65*smoothstep(.05,.65,-d.y);
+  float m=noise(d.xy*vec2(9.,4.)+n*2.); vec3 c=vec3(.0035,.0070,.016)+vec3(.045,.135,.155)*1.5*exp(-r*r*10.)*(.35+2.*n*m)+vec3(.085,.030,.090)*exp(-pow((r-.42)/.20,2.))*(.15+1.3*n*m); c*=1.-.65*smoothstep(.05,.65,-d.y);
   gl_FragColor=vec4(c*(.35+.65*smoothstep(0.,2.4,uWave))+(h2(gl_FragCoord.xy)-.5)*.0015,1.); }`
