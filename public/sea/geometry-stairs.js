@@ -213,7 +213,8 @@ void main(){ float g=turn,t=floor(g/${HEADS}.),k=mod(g,${HEADS}.),slope; vec3 T;
   if (phone && patient !== undefined) { for (let i = 0; i < PARTS; i++) { const m = new THREE.Mesh(body.geometry, stone); m.frustumCulled = false; m.userData.shadow = false; parts.push(m); object.add(m) } divide(body.geometry) }
 
   const centre = new THREE.Vector3(), spin = new THREE.Quaternion(), ask = own.uAsk.value, inverse = new THREE.Matrix4(), one = new THREE.Vector3(1, 1, 1), v = new THREE.Vector3(), eye = own.uEye.value, from = new THREE.Vector3()
-  let climb = 0, wanted = 0, count = 0, free = 0, out = false
+  let climb = 0, wanted = 0, count = 0, free = 0, out = false, share = 1
+  const stands = () => { ask.compose(centre, spin, one); inverse.copy(ask).invert(); if (share < 1) ask.compose(centre, spin, v.copy(one).multiplyScalar(max(.01, share))) } // what is solid keeps its size
   const SPOTS = COUNT * 4, spot = Float32Array.from({length: SPOTS * 5}), o = [0, 0, 0, 0, 0, 0]; for (let i = 0; i < SPOTS; i++) { path((i + .5) / SPOTS, o); spot.set(o.slice(0, 5), i * 5) }
   const slide = u => { const turn = min(COUNT - 1, floor(u * COUNT)), g = floor(turn / GROUP), k = (g + .5) * GROUP / COUNT; return 1 - own.uTrue.value.x * (k + (u - k) * .6 - .5) + own.uTrue.value.y * own.uBroke.value[g] }
   for (const o of [flowers, body, ...parts]) expect?.(o, () => arrival(centre, 60)) // the near forms
@@ -233,10 +234,12 @@ void main(){ float g=turn,t=floor(g/${HEADS}.),k=mod(g,${HEADS}.),slope; vec3 T;
       fine = solidLength(r.value, FULL[1]).geometry; return done = true },
     place(x, y, z, q) { centre.set(x, y, z); spin.copy(q) },
     // Its shape depends on where one stands. Whoever plans a flight round it says so first: from then on clear() measures the stair that will be seen from there.
-    stand(at) { ask.compose(centre, spin, one); inverse.copy(ask).invert(); eye.copy(at) },
+    stand(at) { stands(); eye.copy(at) },
+    // 0..1: how far it is unfolded (geometry.js). Its lamps are lit one after another.
+    show(k) { share = k; spark.instanceCount = Math.round(LAMPS * k); lamps.visible = spark.instanceCount > 0 },
     // camera = where the picture is taken. Near, the eye point stops following and the secret comes out.
     step({camera, dt, beat, life, pulse}) { ticks++
-      ask.compose(centre, spin, one); inverse.copy(ask).invert(); const far = v.subVectors(camera, centre).length()
+      stands(); const far = v.subVectors(camera, centre).length()
       out = far < (out ? 60 : 44); if (!out && free === 0) eye.copy(camera); free = out ? min(1, free + dt / 9) : max(0, free - dt / 12)
       const k = free * free * (3 - 2 * free); own.uTrue.value.set(k * .62, k); own.uWake.value = life; own.uPulse.value = pulse
       if (beat) { wanted += TREAD; count = 0 } count += dt; if (count > 1.9) { wanted += TREAD; count = 0 } climb += (wanted - climb) * (1 - Math.exp(-dt * 7)); own.uClimb.value = climb % (L * COUNT) }, choose,
