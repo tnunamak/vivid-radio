@@ -34,11 +34,11 @@ export function* create({THREE, quality, random, width, height}) {
   const lay = () => {
     aspect = width / Math.max(1, height); P5 = 1 / TAN; P0 = P5 / aspect; aside = Math.min(1, .69 / aspect)
     const from = V3(0, .8, NEAR), sx = -.25 * aside, sy = -P5 * .8 / NEAR
-    put(farSmoke, .56 * aside, .50, 230, from, sx, sy); put(overTree, .42 * aside, .60, 90, from, sx, sy)
-    sheet = Math.min(.74 * TAN * 90 * aspect, .5 * TAN * 90); u.uLoose.value = .62 * sheet / 13
-    u.uSpan.value = Math.min(1.56 * TAN * AWAY * aspect, .95 * TAN * AWAY)
+    put(farSmoke, .44 * aside, .60, 215, from, sx, sy); put(overTree, .34 * aside, .70, 90, from, sx, sy)
+    sheet = Math.min(.66 * TAN * 90 * aspect, .46 * TAN * 90); u.uLoose.value = .62 * sheet / 13
+    u.uSpan.value = Math.min(1.56 * TAN * AWAY * aspect, 1.14 * TAN * AWAY)
     lastX = -P0 * last.x / FAR + .58 * aside; lastY = -P5 * last.y / FAR + .16
-    const r = u.uRiver.value; put(r[1], .52 * aside, -.04, 74, last, lastX, lastY); put(r[2], -1.05 * aside, .26, 100, last, lastX, lastY)
+    const r = u.uRiver.value; put(r[1], .40 * aside, -.04, 74, last, lastX, lastY); put(r[2], -1.05 * aside, .26, 100, last, lastX, lastY)
   }
   lay()
 

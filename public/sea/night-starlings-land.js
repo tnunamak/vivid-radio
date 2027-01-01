@@ -79,7 +79,7 @@ export function* tree(THREE, foot) {
       for (let j = 0; j < sides; j++) { const q = j / sides * Math.PI * 2, c = Math.cos(q), e = Math.sin(q); at.push(...line[i]); normal.push(s[0] * c + t[0] * e, s[1] * c + t[1] * e, s[2] * c + t[2] * e); thick.push(radii[i] * (sides > 6 ? .84 + .32 * Math.abs(Math.sin(j * 2.1 + i * .9)) : 1)) } }
     for (let i = 0; i < line.length - 1; i++) for (let j = 0; j < sides; j++) { const a = first + i * sides + j, b = first + i * sides + (j + 1) % sides; index.push(a, b, a + sides, b, b + sides, a + sides) }
   }
-  const STEPS = [9, 7, 5, 4, 3, 2], SIDES = [9, 7, 5, 4, 3, 3], MANY = [4, 4, 3, 3, 3, 0], LONG = [2.3, 2.5, 1.5, .90, .52, .30]
+  const STEPS = [9, 7, 5, 4, 3, 2], SIDES = [9, 7, 5, 4, 3, 3], MANY = [4, 4, 3, 3, 3, 0], LONG = [2.0, 2.2, 1.15, .74, .46, .28]
   const limb = function* (p, d, r, level) {
     const n = STEPS[level], long = LONG[level] * (.82 + .36 * random()), line = [p], radii = [r * (level ? 1 : 1.35)], ways = [d], w = level ? .42 : .22; let q = p, e = d
     for (let i = 0; i < n; i++) { e = unit([e[0] + (level ? .05 : .13) + (random() - .5) * w, e[1] + (random() - .5) * w + .05, e[2] + (random() - .5) * w * .7]); q = [q[0] + e[0] * long / n, q[1] + e[1] * long / n, q[2] + e[2] * long / n]; line.push(q); ways.push(e); radii.push(r * (1 - .52 * (i + 1) / n)) }
