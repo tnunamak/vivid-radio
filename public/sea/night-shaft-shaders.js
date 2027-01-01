@@ -14,8 +14,11 @@ const HOURS = `
 uniform float uBase;
 float hourOf(float n){
   float y=n*${STOREY}+2.7, m=n-uBase, q=min(1.,far(y)), k=heavy((uLoose-.1-.7*(1.-q))/mix(4.6,2.7,q));
-  float was=3.-ease(.2,2.,m)-ease(9.2,11.2,m)-ease(12.5,14.5,m), then=6.-ease(3.2,5.,m)-ease(5.6,7.8,m)-.8*ease(13.,18.,m);
+  float was=3.-ease(.2,2.,m)-ease(10.2,12.4,m)-ease(13.8,16.,m), then=6.-ease(3.2,5.,m)-ease(5.6,7.8,m)-.8*ease(13.,18.,m);
+  then+=min(.95,6.-then)*heavy((uLoose-6.6-1.6*q)/6.5);
   return mix(was,then,k);
+}
+float hushOf(float n){ float y=n*${STOREY}+2.7, q=min(1.,far(y)), k=clamp((uLoose-.1-.7*(1.-q))/mix(4.6,2.7,q),0.,1.); return 1.-.62*sin(3.14159*k)*(1.-ease(.25,.6,q));
 }
 vec3 pick(float p, vec3 a, vec3 b, vec3 c, vec3 d){
   p=mod(p,4.); float i=floor(p), f=ease(.22,.78,p-i);
@@ -68,7 +71,7 @@ void main(){
   float course=abs(fract(v*1.35)-.5)*2.; c*=1.-.13*ease(1.-px*3.-.06,1.,course)*(1.-frame);
   c+=low*stone*.9*exp(-max(d,0.)*1.9)*(1.-night);
   // through the arch: the thickness of the wall, then the sky of that hour
-  float in1=ease(px*.6,-px*.6,d);
+  float in1=ease(px*.6,-px*.6,d)*mix(1.,.55,ease(45.,95.,l));
   if(in1>0.){
     float hit=1.; for(int i=1;i<=7;i++){ float k=float(i)/7.; if(arch(q+slope*.85*k)>0.){ hit=k-.07; break; } }
     vec2 o=q+slope*.85; float e=clamp((q.y+slope.y*.85-.5)/3.6,0.,1.2);
@@ -79,7 +82,7 @@ void main(){
     s=mix(s,mix(low*1.35,high*1.1,.35),cl*.75*(1.-night*.6));
     vec2 st=far2*3.2; vec2 sc=floor(st); float sh=hash(sc+17.); vec2 so=fract(st)-vec2(.3+.4*hash(sc+3.),.3+.4*hash(sc+9.));
     float dim=ease(.6,1.5,mod(p,4.))*(1.-ease(2.3,2.8,mod(p,4.)));
-    s+=vec3(.9,.95,1.2)*step(.55,sh)*ease(.06+px*1.5,.01,length(so))*dim*(.6+.5*sin(uTime*1.7+sh*40.));
+    s+=vec3(.9,.95,1.2)*step(.66,sh)*ease(.06+px*1.5,.01,length(so))*dim*(.6+.5*sin(uTime*1.7+sh*40.));
     vec2 sun=vec2(az*9.,(q.y-1.35+slope.y*.1)); float sd=length(sun);
     s+=vec3(2.6,1.35,.42)*(ease(.46,.40,sd)+.35*exp(-sd*1.5))*(1.-dim);
     // at night some are windows with somebody at home
@@ -94,7 +97,7 @@ void main(){
   float turns=vP.y/30.-ph/6.2831853, g=(fract(turns)-1.)*30., sS=vP.y/${RISE};
   c*=1.-.62*ease(-3.4,-.7,g)*(1.-ease(.0,.35,freeOf(sS)));
   c+=lampOn(vP,-er)*(.24+stone*1.3)*(.7+.5*grain)*(1.-in1*.6);
-  gl_FragColor=vec4(air(c,vP,stone,1.),1.);
+  gl_FragColor=vec4(air(c*hushOf(n),vP,stone*hushOf(n),1.),1.);
 }`
 
 // Cornices and half columns
@@ -113,7 +116,7 @@ void main(){
   li*=.9+.2*noise(vec2(vU*50.,vP.y*3.));
   vec3 c=stone*li*1.22+low*stone*.25*max(0.,-N.y)*(1.-nightOf(p));
   c+=lampOn(vP,N)*(.20+stone*1.2);
-  gl_FragColor=vec4(air(c,vP,stone,1.),1.);
+  gl_FragColor=vec4(air(c*hushOf(n),vP,stone*hushOf(n),1.),1.);
 }`
 
 // The stair: one slab for each step, with a sloping underside, so that together they are one smooth stone band
@@ -128,7 +131,7 @@ void main(){
   vec3 A=vec3(cos(a0),0.,sin(a0))*9.2, B=vec3(cos(a1),0.,sin(a1))*9.2, C=mix(A,B,f); C.y=uYC+(s-uSC)*${RISE * .68}+2.2*sin(3.14159*f);
   float low=step(u,0.), w=uAzC-1.28+u*6.2831853; C=mix(C,vec3(cos(w)*9.1,uYC+(s-uSC)*${RISE * .68},sin(w)*9.1),low);
   at=mix(at,C,f2); t=normalize(mix(t,mix(normalize(B-A),vec3(-sin(w),0.,cos(w)),low),f2)+1e-4);
-  float run=mix(mix(${(R * .91 * Math.PI * 2 / TURN + .05).toFixed(3)},.74,f1),mix(.42,.93,low),f2), slope=mix(.51,mix((.319+.108*cos(3.14159*f))/.273,.35,low),f2)*(1.-fl), wide=mix(mix(1.3,2.,f1),1.8,f2), thick=mix(.30,.20,f1);
+  float run=mix(mix(${(R * .91 * Math.PI * 2 / TURN + .10).toFixed(3)},.74,f1),mix(.285,1.,low),f2), slope=mix(.51,mix((.319+.108*cos(3.14159*f))/.273,.35,low),f2)*(1.-fl), wide=mix(mix(1.15,1.9,f1),1.7,f2), thick=mix(.30,.20,f1);
   vec3 q=position; q.x*=run; q.z*=wide;
   q.y=position.y>0.?0.:-thick-.17*(1.-fl)+q.x*slope;
   float roll=(h-.5)*.35*fl+.5*sin(3.14159*x1)*(1.-f1), tip=(fract(h*7.)-.5)*.25*fl;
@@ -147,10 +150,10 @@ void main(){
   vec3 c=white*li+low*stone*.5*max(0.,-N.y);
   // loose from the wall it is cool and dark below, against the light, and white where it faces the axis
   float gone=clamp(freeOf(vSt),0.,1.)*(1.-ease(.7,1.,clamp(joinOf(vSt),0.,1.))*(1.-vBridge)); gone=gone*gone*(3.-2.*gone);
-  vec3 own=mix(vec3(.030,.027,.060),vec3(.50,.40,.34),clamp(1.3*inward+1.2*max(0.,N.y),0.,1.)); c=mix(c,own*mix(.55,1.,ease(14.,34.,length(vP-uEye))),gone*.88);
+  vec3 own=mix(vec3(.030,.027,.060),vec3(.50,.40,.34),mix(clamp(1.3*inward+1.2*max(0.,N.y),0.,1.),mix(1.,.66,ease(.2,.5,abs(N.y)))*(.86+.14*ease(-.5,.5,vL.z)),clamp(joinOf(vSt),0.,1.)*vBridge)); c=mix(c,own*mix(.55,1.,ease(14.,34.,length(vP-uEye))),gone*.88);
   c+=vec3(1.3,.85,.45)*vFree*.16*pow(1.-max(0.,dot(N,V)),2.);
   c+=lampOn(vP,N)*(.16+white*.8);
-  gl_FragColor=vec4(air(c,vP,stone,1.-.72*gone),1.);
+  gl_FragColor=vec4(air(c,vP,stone,mix(.55,.28,gone)),1.);
 }`
 
 // Somebody in a long coat with a lamp on a staff, drawn upright for the eye
@@ -166,7 +169,7 @@ void main(){
   d=min(d,seg(p,vec2(.05,.70),vec2(.30,.62))-.028);
   vec2 L=vec2(.46,.98+.012*s); d=min(d,seg(p,vec2(.27,.28),vec2(.34,1.10))-.012); d=min(d,seg(p,vec2(.34,1.10),vec2(.46,1.08))-.011);
   float px=fwidth(v.y)*.7, body=ease(px,-px,d), q=length(v-L);
-  vec3 lamp=vec3(5.5,3.7,1.7)*ease(.085+px,.05,q)+vec3(1.,.48,.14)*(.55*exp(-q*2.9)+1.5*exp(-q*9.));
+  vec3 lamp=vec3(5.5,3.7,1.7)*ease(.115+px,.06,q)+vec3(1.,.48,.14)*(.55*exp(-q*2.9)+1.5*exp(-q*9.));
   vec3 rim=vec3(1.,.5,.17)*.55*ease(-.06,.0,d)*ease(-.1,.2,p.x+.06);
   float fade=ease(1.5,.9,length(v-L));
   gl_FragColor=vec4((vec3(.006,.005,.010)+rim)*body+lamp*fade*(1.-body*.7)*uLampI,body);

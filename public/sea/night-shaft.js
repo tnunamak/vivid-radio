@@ -38,7 +38,7 @@ export function create({THREE, random, seed, width, height}) {
   const quad = new THREE.PlaneGeometry(4, 4); quad.translate(.3, .8, 0)
   const walker = add(quad, WALKER_VERT, WALKER_FRAG, {transparent: true, depthTest: false, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor}); walker.renderOrder = 5
 
-  let time = 0, s = 200 + (seed % 7) * 9 + random() * 4, loose = -1, lift = 41, off = .64, pull = 5.2, tilt = 65, glow = .8, lamp = 1, az = s * ANGLE + off, spin = 0, joined = false, turn = 0
+  let time = 0, s = 200 + (seed % 7) * 9 + random() * 4, loose = -1, lift = 39, off = .64, pull = 5.2, tilt = 65, glow = .8, lamp = 1, az = s * ANGLE + off, spin = 0, joined = false, turn = 0
   // the night ring is to stand behind the companion when the release comes
   u.uBase.value = (s * RISE - lift) / STOREY + 1.2
   const at = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3(), look = new THREE.Vector3()
@@ -61,13 +61,13 @@ export function create({THREE, random, seed, width, height}) {
       if (loose >= 0) loose += dt
       const gather = loose < 0 ? sat(m.gather) : 0, open = heavy(loose / 3), joinNow = heavy((loose - 7) / 3.5)
       s += dt * (.62 + .22 * sat(m.build) - .5 * gather + .9 * joinNow) * (loose >= 0 && loose < .8 ? .35 : 1)
-      spin += dt * .10 * open * (1 - joinNow)
+      spin += dt * .17 * open * (1 - joinNow)
       u.uLoose.value = loose
       const i = Math.floor(s), f = s - i, go = f * f * (3 - 2 * f), fl = place(i, a); place(i + 1, b); at.lerpVectors(a, b, go); at.y += .9 * fl * Math.sin(Math.PI * go) + .12 * Math.sin(Math.PI * go)
       // we rise with the walker; in the spiral we come nearer to the axis and to them
-      const wantLift = mix(mix(41 - 3 * sat(m.build), 35, open), 30, joinNow); lift += (wantLift - lift) * ease(.9)
-      const wantY = s * RISE - 41 + (41 - lift) * .9 - open * 1; u.uCam.value = u.uCam.value ? u.uCam.value + (wantY - u.uCam.value) * ease(.8) : wantY
-      if (!joined) { const walk = Math.atan2(at.z, at.x) + off; turn = Math.atan2(Math.sin(walk - az), Math.cos(walk - az)) * .8 } else turn += (.018 - turn) * ease(.5)
+      const wantLift = mix(mix(39 - 2 * sat(m.build), 34, open), 30, joinNow); lift += (wantLift - lift) * ease(.9)
+      const wantY = s * RISE - 39 + (39 - lift) * .9 - open * 1; u.uCam.value = u.uCam.value ? u.uCam.value + (wantY - u.uCam.value) * ease(.8) : wantY
+      if (!joined) { const walk = Math.atan2(at.z, at.x) + mix(off, -.1, heavy(loose / 8)); turn = Math.atan2(Math.sin(walk - az), Math.cos(walk - az)) * .8 } else turn += (.018 - turn) * ease(.5)
       az += turn * dt
       if (!joined && loose > 6.3) { joined = true; u.uSC.value = s; u.uAzC.value = az; u.uYC.value = at.y - 3 }
       pull += ((loose < 0 ? 5.2 - .8 * sat(m.build) : mix(3.4, 4.2, joinNow)) - pull) * ease(.45)
