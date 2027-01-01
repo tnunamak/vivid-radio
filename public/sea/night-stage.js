@@ -345,7 +345,7 @@ export function create(ctx) {
     const own = night.state === "stays" ? 1 - smooth(0, OUT, age) : 0, cut = all > 0 ? null : [l, d, Math.max(1, Math.ceil((x1 + 1) / 2 * w) - l), Math.max(1, Math.ceil((y1 + 1) / 2 * h) - d)]
     guest.draw(to, pays(to, cut), null, {clear: 0, eye: () => see(own, all)})
     const far = Math.max(D, camera.position.distanceTo(lead.position) + 7), v = site.u; v.uPicture.value = to.texture; v.uSize.value.set(whole.w, whole.h); v.uBox.value.set(x0, y0, x1, y1); v.uDepth.value = clamp(camera.far / (camera.far - camera.near) * (1 - camera.near / far))
-    const lamp = night.state === "stays" ? 0 : smooth(0, 1, show) * (1 - all) * (.30 + .45 * smooth(25, 90, D)); v.uTint.value.setRGB(...row.tint).multiply(tint.setRGB(1, .8, .55)); v.uGlow.value.set(look.x, look.y, 7 / D / Math.tan(camera.fov * Math.PI / 360), lamp)
+    const lamp = night.state === "stays" ? 0 : smooth(0, 1, show) * (1 - all) * .75 * smooth(40, 90, D) * (place.glow ?? 1) /* far off it shows the way. Near by the gate has its own light, and this would hang before it like mist */; v.uTint.value.setRGB(...row.tint).multiply(tint.setRGB(1, .8, .55)); v.uGlow.value.set(look.x, look.y, 7 / D / Math.tan(camera.fov * Math.PI / 360), lamp)
     const plane = water.uniforms.uPlane.value; v.uSide.value = water.uniforms.uPlaneOn.value > 0 && a.copy(camera.position).dot(plane) + plane.w < 0 ? 1 : 0
     v.uSolid.value = smooth(0, .4, show) /* out of the haze: first it hides what is behind it, then it has its own light */; v.uClear.value = smooth(0, 1, show) * mix(clear(D), 1, Math.max(all, night.state === "stays" ? 1 - smooth(OUT, OUT + 14, age) : 0)); site.sheet.visible = true
   }
