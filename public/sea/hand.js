@@ -152,8 +152,8 @@ export function create({camera, water, reduced}) {
       if (!hand.taken && k > 0) k = Math.max(0, k - dt / HOME)
       if (!hand.taken && k === 0) {
         camera.position.copy(P).addScaledVector(dir, ride); const way = water.lensWay
-        if (way) { way.more = ride - d; if (plunge > 0) way.settle(camera.position); else { way.carry(camera.position, dt) // never through what is solid (lens-way.js). She stays where she was in the picture
-          if (way.held > 1e-4) camera.quaternion.premultiply(turn.setFromUnitVectors(to.copy(dir).negate(), seen.subVectors(P, camera.position).normalize())) } }
+        if (way) { way.more = ride - d; way.carry(camera.position, dt, plunge > 0) // never through what is solid (lens-way.js). She stays where she was in the picture
+          if (way.held > 1e-4) camera.quaternion.premultiply(turn.setFromUnitVectors(to.copy(dir).negate(), seen.subVectors(P, camera.position).normalize())) }
       }
       // The swimmer on the welcome is this pose at a 50 degree field of
       // view, before the song takes the lens. Hold through the dissolve.

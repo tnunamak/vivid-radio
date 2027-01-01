@@ -372,7 +372,7 @@ export function create(ctx) {
   // THE ORDINARY FILMING. Most of an evening is neither an opening nor a gate, and then the lens goes like a swimmer at ease: a shot is held, and what moves it is the song.
   // tide = the one slow change of distance: back as a chorus opens, near in a whisper. ebb = a small swing from side to side and back, which goes on while the song does and comes
   // to rest with it. easy = this shot is an ordinary one: it comes about slowly. owed = we have turned to another world, and the next ordinary shot is due to it.
-  const tide = spring(0), roams = spring(.42); let easy = false, owed = false, ebb = 0, sways = 0, looked = 0; const cuts = [0, 0, 0], trails = {A: 0, el: 0, v: 0, u: 0} /* where round her the lens stands while it follows, and how fast it goes round */
+  const tide = spring(0), roams = spring(.42); let easy = false, owed = false, ebb = 0, sways = 0, looked = 0, widest = 1; const cuts = [0, 0, 0], trails = {A: 0, el: 0, v: 0, u: 0} /* where round her the lens stands while it follows, and how fast it goes round */
   const follow = {p: V(), v: V()}, shove = {p: V(), v: V()}, guard = {p: V(), v: V()}
 
   // How well the burning body of this place stands in a picture taken from here, looking along (dx,dy,dz). 0 when there is none.
@@ -918,7 +918,7 @@ export function create(ctx) {
 
       // Portrait: width is what runs out, so stand further back when close and hardly more when wide.
       const open = Math.tan(camera.fov * Math.PI / 360), shot = IDEAS[idea]
-      let d = Math.exp(away.x + dolly.x); d *= bold < 0 ? mix(1, 1.6, -bold) : mix(1, .92, bold); if (!act && !dived) d *= now.far; d = mix(d, 4.6 + d * .86, tall); if (comes.x > 1e-3) d = mix(d, Math.max(2.4, 6.4 * Math.exp(-reach.x * .95)), comes.x)
+      let d = Math.exp(away.x + dolly.x); d *= bold < 0 ? mix(1, 1.6, -bold) : mix(1, .92, bold); widest = fresh0 ? (act || dived ? 0 : 1) : widest + ((act || dived ? 0 : 1) - widest) * dt * .8; d *= mix(1, now.far, widest); /* eased: at the end of an opening and of a dive the lens once sprang a metre or two in one step */ d = mix(d, 4.6 + d * .86, tall); if (comes.x > 1e-3) d = mix(d, Math.max(2.4, 6.4 * Math.exp(-reach.x * .95)), comes.x)
       { const song = smooth(.12, .62, breathing), ours = !act && !dived ? 1 : 0
         tide.step(ours * (reduced ? .4 : 1) * mix(-.14, .2, song), waveAge >= 0 && waveAge < 5 ? .75 : .34, dt); d *= Math.exp(tide.x * (tide.x > 0 ? 1 - smooth(13, 22, d) : 1))
         ebb += dt * mix(.02, .3, song); sways += ((reduced ? 0 : ours) - sways) * dt * .5; roams.step(easy || age > 9 && ours ? mix(.075, .15, song) : .42, easy ? .8 : 2, dt) } // how fast it may go round: an ordinary shot takes its time, and more of it while the music rests
