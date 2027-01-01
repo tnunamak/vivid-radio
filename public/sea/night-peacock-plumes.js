@@ -2,7 +2,8 @@
 // standing wheel. Everything is laid out on one plane in units of half the picture's height; each feather is then pushed away along the line of sight
 // (vFar), so that only a small drift of the camera tells near from far. The feather itself is grown, not cut out: every spot asks which barb it lies on
 // (barbs leave the shaft obliquely and stand up at its end), and each barb has its own length, so the edge is hair.
-// Drawn twice: first the closed hearts, near before far, which hide what is behind them; then the loose hair, mixed softly.
+// Drawn twice: first the closed hearts, near before far, which hide what is behind them; then the loose hair, mixed softly. The hair
+// must lie strictly nearer than what is there, so no heart is reckoned twice.
 export const ROWS = 8, FIRST = .52, GROW = 1.29, EYE = .113, CENTRE = -.84
 
 const VERT = /* glsl */ `
@@ -25,12 +26,12 @@ void main() {
   dir += breath * mix(.010, .010, e) + sin(uT * 23. + rnd * 90.) * (.0035 * uGather * uGather * (1. - e) + .006 * wave * e);
   bend += sin(uT * .5 + rnd * 70.) * .03 + sin(uT * 19. + rnd * 50.) * .022 * uGather * uGather * (1. - e) + .10 * wave * sin(uT * 9. + rnd * 30.);
   if (row < -.5) { w = 0.; root = uBough.xy; dir = uBough.z; bend = uBough.w; len = uBoughMore.x; w = uBoughMore.y; roll = 1.; far = .9; lit = 0.; e = uOpen; }
-  float along = mix(1.75, -len / w, position.y), s = (len + along * w) / len; 
+  float along = mix(1.66, -len / w, position.y), s = (len + along * w) / len; 
   bend += bend < 0. ? -.002 : .002;
   float a = dir + bend * s;
   vec2 up = vec2(sin(a), cos(a)), out2 = vec2(up.y, -up.x);
-  vec2 p = root + len / bend * vec2(cos(dir) - cos(a), sin(a) - sin(dir)) + out2 * position.x * 1.5 * w * roll;
-  vRoot = along + len / w; vAt = vec2(position.x * 1.5, along); vPlane = p; vUp = up; vSelf = vec4(row, rnd, rank, w); vState = vec3(e, lit, wave);
+  vec2 p = root + len / bend * vec2(cos(dir) - cos(a), sin(a) - sin(dir)) + out2 * position.x * 1.27 * w * roll;
+  vRoot = along + len / w; vAt = vec2(position.x * 1.27, along); vPlane = p; vUp = up; vSelf = vec4(row, rnd, rank, w); vState = vec3(e, lit, wave);
   gl_Position = projectionMatrix * viewMatrix * vec4(vec3(p, -1.921) * far, 1.);
   gl_Position.z = (rank * 1.8 - .9) * gl_Position.w;
 }`
@@ -125,7 +126,7 @@ export function createPlumes({THREE, uniforms, random}) {
   const geo = new THREE.InstancedBufferGeometry()
   geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(pos), 3)); geo.setIndex(index); geo.instanceCount = total
   for (const [name, a] of [["aOpen", open], ["aFold", fold], ["aMore", more]]) geo.setAttribute(name, new THREE.InstancedBufferAttribute(a, 4))
-  const made = hair => new THREE.ShaderMaterial({uniforms: {...uniforms, uHair: {value: hair}}, vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide, transparent: !!hair, depthWrite: !hair, extensions: {derivatives: true}})
+  const made = hair => new THREE.ShaderMaterial({uniforms: {...uniforms, uHair: {value: hair}}, vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide, transparent: !!hair, depthWrite: !hair, depthFunc: hair ? THREE.LessDepth : THREE.LessEqualDepth, extensions: {derivatives: true}})
   const mats = [made(0), made(1)], meshes = mats.map((mat, i) => { const mesh = new THREE.Mesh(geo, mat); mesh.frustumCulled = false; mesh.renderOrder = 1 + i; return mesh })
   return {meshes, dispose() { geo.dispose(); for (const m of mats) m.dispose() }}
 }

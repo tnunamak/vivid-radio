@@ -50,7 +50,7 @@ export function create({THREE, random, width, height}) {
   const u = {uT: v(0), uOpen: v(0), uGather: v(0), uAfter: v(0), uTurn: v(0), uSpread: v(.8), uWide: v(1), uLamp: v(new THREE.Vector2()), uLampPow: v(1), uStep: v(0), uLook: v(new THREE.Vector2()),
     uSize: v(6), uFlow: v(0), uBough: v(new THREE.Vector4()), uBoughMore: v(new THREE.Vector3(2.6, .15, 0)), uRing: v(new THREE.Vector3(-9, -9, -9)), uRingPow: v(new THREE.Vector3())}
   const plumes = createPlumes({THREE, uniforms: u, random}); scene.add(...plumes.meshes)
-  const plane = new THREE.PlaneGeometry(14, 8), backMat = new THREE.ShaderMaterial({uniforms: u, vertexShader: PLAIN, fragmentShader: BACK, depthWrite: false}), back = new THREE.Mesh(plane, backMat); back.frustumCulled = false; back.renderOrder = 0; scene.add(back)
+  const plane = new THREE.PlaneGeometry(14, 8), backMat = new THREE.ShaderMaterial({uniforms: u, vertexShader: PLAIN, fragmentShader: BACK, depthWrite: false}), back = new THREE.Mesh(plane, backMat); back.frustumCulled = false; back.renderOrder = 1.5; scene.add(back)
   const quad = new THREE.PlaneGeometry(4, 4), manMat = new THREE.ShaderMaterial({uniforms: u, vertexShader: "varying vec2 vUv2; void main() { vUv2 = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); gl_Position.z = -.95 * gl_Position.w; }", fragmentShader: SOMEBODY,
     transparent: true, depthWrite: false, depthTest: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor}), man = new THREE.Mesh(quad, manMat); man.frustumCulled = false; man.renderOrder = 5; scene.add(man)
 
