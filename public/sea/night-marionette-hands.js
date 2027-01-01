@@ -63,7 +63,7 @@ float melt(float a,float b,float k){ float h=max(k-abs(a-b),0.)/k; return min(a,
 float swell;
 float field(vec3 p){ float palm=cap(p,uPalm[4],uPalm[5]),d; for(int i=0;i<4;i++) palm=melt(palm,cap(p,uPalm[i],uJoint[5+i*5]),.20);
   d=palm-swell*.07; for(int f=0;f<5;f++){ float g=9.; for(int s=0;s<4;s++) g=min(g,cap(p,uJoint[f*5+s],uJoint[f*5+s+1])); d=melt(d,g-swell*.018,f==0?.16:.10); } return d; }
-void main(){ swell=texture2D(uPuff,q*.145+vec2(uSide*.31,uTime*.006)).g*2.-1.; float z=.72,near=9.,d=9.; vec3 p,at=vec3(q,0.); for(int i=0;i<20;i++){ p=vec3(q,z); d=field(p); if(d<near){ near=d; at=p; } if(d<.008||z<-1.25)break; z-=max(d,.012); }
+void main(){ swell=texture2D(uPuff,q*.145+vec2(uSide*.31,uTime*.006)).g*2.-1.; float z=.72,near=9.,d=9.; vec3 p,at=vec3(q,0.); for(int i=0;i<26;i++){ p=vec3(q,z); d=field(p); if(d<near){ near=d; at=p; } if(d<.012||z<-1.25)break; z-=max(d,.018); }
   if(near<.34){ p=at; d=near; if(d<.03) for(int i=1;i<6;i++) near=min(near,field(vec3(q,z-.055*float(i)))); vec2 e=vec2(.050,0.); vec3 n; for(int i=0;i<3;i++){ vec3 o=i==0?e.xyy:i==1?e.yxy:e.yyx; n[i]=field(p+o)-field(p-o); } n/=max(length(n),1e-5);
     vec3 L=normalize(vec3(-uSide*.25,-.80,.50)); float s=1.; for(int i=1;i<4;i++){ float r=.15*float(i); s=min(s,sat(.62+(field(p+n*.06+L*r)-max(d,0.))/r*.95)); }
     gl_FragColor=vec4(n.xy,-near,s); }
@@ -74,19 +74,20 @@ export const LAY_VERT = `uniform vec4 uCloth; uniform vec3 uMiddle; uniform floa
 export const LAY_FRAG = SUMS + /* glsl */`uniform sampler2D uField,uPuff; uniform vec4 uBox; uniform vec2 uBase[2]; uniform float uTop,uTime,uShow,uGlow,uReach,uGone; varying vec2 s;
 float both(float a,float b,float k){ float h=max(k-abs(a-b),0.)/k; return max(a,b)+h*h*k*.25; }
 void main(){ vec2 wind=vec2(uTime*.010,uTime*.004); float slow=texture2D(uPuff,s*.075+wind*.5).g,soft=texture2D(uPuff,s*.19-wind*.7+.3).g,wisp=texture2D(uPuff,s*vec2(.16,.40)+vec2(slow,-slow)*.5-vec2(uTime*.016,uTime*-.006)).g;
+  float thread=texture2D(uPuff,s*vec2(.30,.46)+vec2(wisp-slow,soft-wisp)*.75-vec2(uTime*.024,uTime*-.010)).g;
   vec2 at=s*.31+vec2(slow,soft)*.16-wind*.35,e=vec2(.030,0.); float puff=texture2D(uPuff,at).r; vec2 round1=vec2(texture2D(uPuff,at+e).r-texture2D(uPuff,at-e).r,texture2D(uPuff,at+e.yx).r-texture2D(uPuff,at-e.yx).r);
   // the bank: a long slow line, hanging lower where the arms come down
   float line=uTop+(slow-.5)*1.5+(soft-.5)*.9,D=s.y-line+(puff-.45)*.95,light=1.; vec2 n=vec2((slow-.5)*.9,-.55+(soft-.5)*1.6);
   float arms=-9.,hand=-9.; vec2 nh=vec2(0.),na=vec2(0.); float shade=1.;
-  for(int i=0;i<2;i++){ vec2 q=s-uBase[i],top=vec2(float(i*2-1)*.55,uTop+1.6-uBase[i].y); float h=sat(dot(q,top)/dot(top,top)),r=mix(.19,.95,h*(.45+.55*h))+(soft-.5)*mix(.16,.80,h); vec2 o=q-top*h; float l=length(o),a=r-l;
+  for(int i=0;i<2;i++){ vec2 q=s-uBase[i],top=vec2(float(i*2-1)*.55,uTop+1.6-uBase[i].y); float h=sat(dot(q,top)/dot(top,top)),r=mix(.19,.95,h*(.45+.55*h))+(soft-.5)*mix(.10,.80,h)+(puff-.5)*mix(.06,.50,h); vec2 o=q-top*h; float l=length(o),a=r-l;
     if(a>arms){ arms=a; na=o/max(r,.05)*.9; }
-    vec2 v=(q-uBox.xy)/uBox.zw; if(abs(v.x)<1.&&abs(v.y)<1.){ vec4 f=texture2D(uField,vec2((clamp(v.x*.5+.5,.004,.996)+float(i))*.5,v.y*.5+.5)); float b=f.z-.8*ss(.72,1.,v.y)-.6*ss(.84,1.,max(abs(v.x),-v.y)); if(b>hand){ hand=b; nh=f.xy; shade=f.w; } } }
-  float k=ss(-.12,.12,hand-arms); vec2 m=mix(na,nh,k); float body=both(hand,arms,.22)-uGone*(.25+1.3*wisp); light=mix(1.,shade,k);
+    vec2 v=(q-uBox.xy)/uBox.zw; if(abs(v.x)<1.&&abs(v.y)<1.){ vec4 f=vec4(0.); for(int t=0;t<5;t++){ vec2 o=t==0?vec2(0.):t==1?vec2(.026,.012):t==2?vec2(-.012,.026):t==3?vec2(-.026,-.012):vec2(.012,-.026); vec2 x=clamp((v+o*1.25/uBox.zw)*.5+.5,.004,.996); f+=texture2D(uField,vec2((x.x+float(i))*.5,x.y)); } f*=.2; float b=f.z-.8*ss(.72,1.,v.y)-.6*ss(.84,1.,max(abs(v.x),-v.y)); if(b>hand){ hand=b; nh=f.xy; shade=f.w; } } }
+  float k=ss(-.12,.12,hand-arms); vec2 m=mix(na,nh,k); float body=both(hand,arms,.22)-uGone*(.10+.55*thread); light=mix(1.,shade,k);
   float kb=ss(-.35,.45,D-body); m=mix(m,n,kb); light=mix(light,1.,kb); D=both(D*.55,body,.45);
-  float fray=(puff-.5)*.085+(wisp-.5)*.17,wide=mix(.075,.42,kb),al=ss(-wide,wide,D+fray),veil=ss(.44,.72,wisp)*exp(min(D,0.)*mix(5.,2.,kb))*.38;
+  float fray=(puff-.5)*.085+(wisp-.5)*.10+(thread-.5)*.13,wide=mix(.075+.40*uGone,.42,kb),al=ss(-wide,wide,D+fray),veil=ss(.44,.80,thread*.65+wisp*.35)*exp(min(D,0.)*mix(3.4,2.,kb))*.46*(1.-uGone*(1.-kb));
   float far=length(s),near=exp(-max(far-1.,0.)*.58),reach=ss(-.5,.5,uReach-far); vec3 N=vec3(m,sqrt(max(1.-dot(m,m),0.))),to=normalize(vec3(-s,1.0)); N=normalize(vec3(m*.86,.30+N.z*.8)-vec3(round1*mix(.85,1.3,kb),0.));
   float key=sat(dot(N,to)*.66+.34),lit=key*key*light*mix(1.,.8*key,kb),thin=1.-ss(-.02,.16,D),sky=sat(N.y*.65+.35)*(1.-key);
   vec3 c=(vec3(.018,.029,.078)*(.5+.9*soft)+vec3(.038,.060,.135)*sky*(.6+.8*slow))*(.65+.6*puff);
   c+=mix(vec3(.46,.165,.225),vec3(1.10,.76,.46),sat(lit*1.25*near+.05))*lit*(near*1.05+.045)*(.72+.50*puff)+vec3(1.,.60,.42)*thin*near*(.04+.18*key);
-  al*=mix(.80+.28*min(puff+.2,.72),1.,kb); float a=max(al,veil*(1.-al)); gl_FragColor=vec4(c*mix(.12,1.,reach)*uGlow*a,a)*uShow;
+  al*=mix((.80+.28*min(puff+.2,.72))*(1.-ss(.25,1.,uGone+(thread-.5)*2.*uGone*(1.-uGone))),1.,kb); float a=max(al,veil*(1.-al)); gl_FragColor=vec4(c*mix(.12,1.,reach)*uGlow*a,a)*uShow;
 }`

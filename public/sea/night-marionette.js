@@ -85,7 +85,7 @@ export function* create({THREE, renderer, random, width, height, kept = []}) {
     if (free > .25) { spin += (1.55 + .5 * level - spin) * near(.8); base = Math.round((turn + spin * .9) / TAU) * TAU }
     else { const to = base + .62 * Math.sin(phase * .83) * (1 - .6 * gather); spin += ((to - turn) * 1.5 - 2.3 * spin) * dt }
     turn += spin * dt; tw1 += (turn - tw1) * near(5.5); tw2 += (tw1 - tw2) * near(4.2); u.uTwist.value.set(turn, tw1, tw2)
-    round += dt * .50 * free; const stretch = mix(1, 1 / SIN, k), ring = .66 * free, px = at.x, pz = at.z
+    round += dt * .50 * free; const stretch = mix(1, 1 / SIN, k), ring = .58 * free, px = at.x, pz = at.z
     at.set(Math.sin(round) * ring + .11 * Math.sin(phase * .61) * (1 - free), 0, Math.cos(round) * ring * stretch + .07 * Math.sin(phase * .47 + 1) * (1 - free)); u.uAt.value.copy(at); u.uStretch.value = stretch
     fly += (sat(.06 + .16 * level + .22 * build + .30 * gather + .72 * free + .12 * sat(m.hitSwell) - .10 * hush) - fly) * near(1.5); u.uFly.value = fly; u.uFlare.value = mix(.45, .92, fly) + .26 * free * ease(6, 13, since); u.uLift.value = lift
     // the hem is a weight on a spring: it stays behind, and swings on
@@ -121,7 +121,7 @@ export function* create({THREE, renderer, random, width, height, kept = []}) {
     for (let j = 0; j < 2; j++) { const h = hands[j], J = h.own.uJoint.value
       for (let i = 0; i < 5; i++) { const o = j * 5 + i, t = played[o]; h.play[i] = .05 * Math.sin(age * (.55 + .06 * o) + o * 1.9) * (1 + .7 * low) * (1 - still) + .20 * ease(0, .32, t) * (1 - ease(.35, 1.5, t)) * (1 - still) + cup * (.035 * breath + .025 * Math.sin(age * .5 + o)) }
       H.pose(h.pose, h.side, h.open, cup, h.play, J, h.own.uPalm.value)
-      W[j * 2] = h.side * (mix(apart + .22 * open, 1.36, cup) + .03 * Math.sin(age * .31 + j) + .03 * breath); W[j * 2 + 1] = mix((j ? 3.50 : 3.28) + .12 * open, j ? 2.02 : 1.86, cup) + .05 * Math.sin(age * .43 + j * 1.3) + .03 * breath
+      W[j * 2] = h.side * (mix(apart + .22 * open, 1.54, cup) + .03 * Math.sin(age * .31 + j) + .03 * breath); W[j * 2 + 1] = mix((j ? 3.50 : 3.28) + .12 * open, j ? 2.02 : 1.86, cup) + .05 * Math.sin(age * .43 + j * 1.3) + .03 * breath
       for (let i = 0; i < 5; i++) { if (fall > i * .26 + j * .14) continue; const n = (i * 5 + 4) * 4, x = (W[j * 2] + J[n]) * size, y = (W[j * 2 + 1] + J[n + 1]) * size, T = u.uTip.value[j * 5 + i], f = i / 4 - .5
         T.set(M.x + E[0] * x + E[4] * y, M.y + E[1] * x + E[5] * y, M.z + E[2] * x + E[6] * y); p.set(h.side * (1.15 + 1.5 * f), 13, -.4); T.lerp(p, 1 - held) } }
     cloud.visible = u.uShow.value > .003
