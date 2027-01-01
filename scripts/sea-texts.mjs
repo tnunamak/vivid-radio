@@ -51,7 +51,7 @@ async function costs(programs) {
 }
 
 /** The visits that the record keeps (scripts/sea-texts.json): a phone's card, one that smooths exact shadow maps, and a computer's stronger picture.
- * They reach what an ordinary visit builds in its first 100 seconds. They do not reach the games and their doors, guests that a maker sent, a listener's history, or WebGPU. */
+ * They reach what an ordinary visit builds in its first 100 seconds. They do not reach the games and their doors, guests that a maker sent, or a listener's history. */
 export const VISITS = [[SEEDS[0], "half"], [SEEDS[1], "half"], [SEEDS[1], "exact"], [SEEDS[0], "strong"], [SEEDS[1], "strong"]]
 export async function namesNow(root = here, visits = VISITS) {
   const work = mkdtempSync(join(tmpdir(), "sea-texts-"))

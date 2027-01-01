@@ -66,6 +66,7 @@ export const WORLDS = [
   {name: "blossom", load: () => import("./night-blossom.js"), tint: [1, .72, .76], heart: [-.12, .19], light: music => ({r: 1.10, g: .82, b: .96, power: .65 * (music.after ?? 0)})}, // a lamp beside one bud on a dark bough, and the bough is a twig of a tree as large as the sky
   {name: "rain", load: () => import("./night-rain.js"), tint: [.72, .80, 1], heart: [.03, .15], light: music => ({r: .92, g: .92, b: 1.10, power: .65 * (music.after ?? 0)})}, // somebody small walks through silver threads of rain, and the same threads bend into the vaults of a cathedral as high as the sky
   {name: "organ", load: () => import("./night-organ.js"), tint: [1, .78, .62], heart: [.03, .16], light: music => ({r: 1.12, g: .88, b: .86, power: .65 * (music.after ?? 0)})}, // somebody with a lantern follows a narrow street, and it is the mouth of the greatest pipe of an organ as big as a mountain
+  {name: "shell", load: () => import("./night-shell.js"), tint: [1, .80, .82], heart: [-.14, .03], light: music => ({r: 1.02, g: .92, b: 1.04, power: .65 * (music.after ?? 0)})}, // a child with a candle goes up a worn stair beside a pearl wall, and it is one room of a shell as large as the night
 ]
 export const ON = true // false: no other world at all, and nothing of this part is made
 export const EVERY = 2 // one song in so many has one
@@ -77,7 +78,7 @@ const LIVE = .7 // of the picture's size, while it is seen through the opening: 
 const EARLY = 3 // seconds before its time from when on a free line to it is looked for; where free lines are rare the first one is taken, and the way there is so much longer
 const ASK = 25, LOSE = 17 // seconds before the moment: from when to when this asks to be the picture of it (water.arc)
 const SWALLOW = 2.5 // seconds after she is inside in which what still floats before the lens is taken in, one after the other
-const RISE = 2, ROUND = 30, CLEAR = 1.5 // and after she is home, in which the small things round her come back, from the glass outwards to so many metres; then, in so many seconds, what is further off comes out of the haze
+const RISE = 2, ROUND = 30, CLEAR = 1.2 // and after she is home, in which the small things round her come back, from the glass outwards to so many metres; then, in so many seconds, what is further off comes out of the haze
 const SMALL = 6.5, RADIUS = 10.5, NEAR = 21 // metres: how large it is far off and close by, and from where it fills the picture
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), mix = (a, b, k) => a + (b - a) * k, smooth = (a, b, x) => { const k = clamp((x - a) / (b - a)); return k * k * (3 - 2 * k) }
 
@@ -93,7 +94,7 @@ export function create(ctx) {
   const hole = createHole(THREE, water), dim = createDim(THREE, renderer), object = new THREE.Group(), u = hole.u; object.add(hole.sheet, hole.plug); const river = createRiver({THREE, quality}); object.add(river.object)
   const some = reduced ? WORLDS.filter(w => !w.whirls) : WORLDS // whoever has asked for less motion is spared the worlds that turn over whole
   const phase = Math.floor(random() * EVERY), turn = Math.floor(random() * 997), way = reduced ? WAY + 6 : WAY
-  const night = water.night = {state: "away", name: null, at: null, k: 0, guest: null, bare: false /* for a measurement: the plain sea at this moment */, paid: 0, spared: 0 /* and the pixels of this picture drawn for the opening alone, and those of the sea left out behind it */,
+  const night = water.night = {state: "away", name: null, at: null, k: 0, guest: null, veil: 0 /* 1 as she comes home, 0 twelve seconds later: how much of the sea's large forms is still dark water */, bare: false /* for a measurement: the plain sea at this moment */, paid: 0, spared: 0 /* and the pixels of this picture drawn for the opening alone, and those of the sea left out behind it */,
     /** An opening is due within half a minute, or overdue: no other part that takes the whole picture is to begin now, for it would still have it then. */
     get soon() { return night.state === "away" && night.at !== null && !guest?.failed && t > night.at - 32 }}
   const at = V(), along = V(0, 0, -1), a = V(), b = V(), c = V(), up = V(0, 1, 0), q = new THREE.Quaternion(), q2 = new THREE.Quaternion(), m4 = new THREE.Matrix4()
@@ -211,7 +212,7 @@ export function create(ctx) {
   function step(frame) {
     back()
     const {dt} = frame; t = frame.t; lead = frame.lead; river.step(dt, lead, whole.h, camera); river.object.visible = false; scene = object.parent ?? scene; hook(); plan(); age += dt; night.k = 0; const m = conduct(frame.music)
-    veil = night.state === "home" ? 1 : Math.max(0, veil - dt / 12)
+    veil = night.state === "home" ? 1 : Math.max(0, veil - dt / 12); night.veil = smooth(0, 1, veil)
     if (ownDark && night.state === "away" && veil < .6) ownAgain()
     if (rising >= 0 && (rising += dt) > RISE + CLEAR || night.state !== "away") rising = -1
     if (waking) { u_.uDawn.value = u_.uDawn.value * 1.0062 + .01; if (u_.uDawn.value > 260) { u_.uDawn.value = 1e4; waking = false } } // home, the sea's forms come out of the dark as she swims on

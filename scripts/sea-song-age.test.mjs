@@ -48,3 +48,13 @@ test("the director describes the opening as a visit opening, not every song",()=
   assert.match(text,/The first song of a visit begins with one of five moves; later songs are swum to/)
   assert.doesNotMatch(text,/Every song begins with one of five moves/)
 })
+test("no arch of the song's building stands there suddenly beside the lens, and far ones still answer the kick at once", async () => {
+  const {N} = await import("../public/sea/song-form.js"); let near = 0, far = 0
+  for (const seed of [3, 7, 11]) { const plan = songOf(70, seed), sea = createSea({canvas: card(), width: 412, height: 860, quality: "phone", seed, plan, only: ["song"]}); sea.water.clear ??= () => 60
+    try { let score; sea.scene.traverse(o => { score ??= o.material?.uniforms?.uScore?.value.image.data }); assert.ok(score); const was = new Float32Array(N), who = new Float32Array(N * 3)
+      for (const row of plan) { sea.step(row); const c = sea.camera.position
+        for (let i = 0; i < N; i++) { const at = [0, 1, 2].map(k => score[i * 4 + k]), size = Math.max(score[(N * 2 + i) * 4], score[(N * 2 + i) * 4 + 1]), same = Math.hypot(...at.map((x, k) => x - who[i * 3 + k])) < .5, d = Math.hypot(at[0] - c.x, at[1] - c.y, at[2] - c.z)
+          if (same && size > was[i]) { const v = (size - was[i]) / Math.max(d, 9); if (d < 30) near = Math.max(near, v); else far = Math.max(far, v) } was[i] = size; who.set(at, i * 3) } }
+    } finally { sea.dispose() } }
+  assert.ok(near < .15, `near the lens an arch grows by ${near.toFixed(3)} of its distance in one step`); assert.ok(far > .02, `far off they still spring open: ${far.toFixed(3)}`)
+})
