@@ -47,3 +47,8 @@ test("less motion: nothing hops, taps or leaps", () => {
   const seen = run({kick: kicks, snare: snares, cues: [{t: 15, size: 1}], reduced: true}); assert.ok(seen.every(x => x.high === 0 && x.tap === 0 && x.crown === 0 && x.boat === 0)); assert.ok(seen.at(-1).storm > .3)
 })
 test("the same song gives the same cup", () => { const how = {kick: kicks, snare: snares, cues: [{t: 15, size: 1}]}; assert.deepEqual(run(how), run(how)) })
+test("the cloud is never wound so tight that its billows are drawn out into streaks", () => {
+  const cup = createCup({THREE, water: {glsl: "", uniforms: {}, cues: []}, quality: {detail: .55}, random: () => .5}, {uAside: {value: 0}}), text = cup.object.children[2].material.fragmentShader, rule = text.match(/if\(anew\)\{ float t=([^;]+);/)[1].replace(/(\d)\.(?!\d)/g, "$1"), wound = Function("h", "uTurn", "const sin = Math.sin; return " + rule)
+  for (let turn = 0; turn < 60; turn += .1) assert.ok(Math.abs(wound(1, turn) - wound(0, turn)) < 2, `after ${turn.toFixed(1)} rad its top is ${(wound(1, turn) - wound(0, turn)).toFixed(1)} rad ahead of its foot`)
+  cup.dispose()
+})
