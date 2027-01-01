@@ -8,18 +8,18 @@ float fb(float m,float s){ float a=.5,r=0.; for(int i=0;i<5;i++){ r+=a*no(v*m,ve
 void main(){ vec2 w=v+.01*vec2(no(v*9.,vec2(9.),3.),no(v*9.,vec2(9.),6.)); float fib=.5*no(w*vec2(18.,120.),vec2(18.,120.),5.)+.5*no(w.yx*vec2(14.,90.),vec2(14.,90.),9.); float hair=.55*no(v*vec2(48.,5.),vec2(48.,5.),21.)+.45*no(v*vec2(110.,9.),vec2(110.,9.),27.);
  gl_FragColor=vec4(fib,clamp((fb(5.,11.)-.5)*1.7+.5,0.,1.),no(v*128.,vec2(128.),40.),hair); }`
 export const PAPER_VERT = SQUARE
-export const PAPER_FRAG = `varying vec2 v; uniform sampler2D tI,tDrawn,tV,tGrain; uniform vec4 uView,uLamp; uniform vec2 uLow,uSize; uniform float uSim,uGreat,uWarp,uDawn,uRise; uniform vec4 uDisc;
+export const PAPER_FRAG = `varying vec2 v; uniform sampler2D tI,tDrawn,tV,tGrain; uniform vec4 uView,uLamp; uniform vec2 uLow,uSize; uniform float uSim,uGreat,uWarp,uDawn,uRise; uniform vec4 uDisc,uMan;
 void main(){ vec2 w=uView.xy+(v*2.-1.)*uView.zw, q=(w-uLow)/uSize; vec4 n=texture2D(tGrain,w*.55), m=texture2D(tGrain,w*2.3+.3);
  // evening on the paper: clear above, blue shade below, one warm pool round the lantern
  float up=smoothstep(.22,.78,v.y), side=abs(v.x-.5)*2.; vec3 dusk=mix(vec3(.042,.036,.046),vec3(.36,.295,.225),up)*(1.-.30*side*side*up); dusk=mix(dusk,dusk*1.35+vec3(.05,.02,.0),uGreat*up);
- vec2 l=w-uLamp.xy; l.y*=l.y<0.?2.1:1.; float pool=uLamp.z*exp(-dot(l,l)/uLamp.w); vec3 c=dusk+pool*vec3(.50,.30,.13);
+ vec2 l=w-uLamp.xy; l.y*=l.y<0.?2.1:1.; float pool=uLamp.z*exp(-dot(l,l)/uLamp.w); vec2 z=w-uMan.xy; z.y+=z.x*.16; pool*=1.-.85*smoothstep(.02,.12,z.x)*exp(-abs(z.y+.012)/(.02+.10*max(z.x,0.)))*exp(-max(z.x,0.)*1.6); vec3 c=dusk+pool*vec3(.50,.30,.13);
  c*=.94+.07*(n.r-.5)+.06*(m.r-.5)+.20*(n.g-.5)+.05*(m.b-.5);
  // the land: washes of old ink, ridge behind ridge, that stand up out of the sheet when we are far enough away to see them
  for(int i=0;i<3;i++){ float f=float(i), x=w.x*(.20+.05*f)+f*.37, h=mix(-1.3,.30-.20*f+(.17-.03*f)*(texture2D(tGrain,vec2(x,.13+f*.3)).g*2.-1.)+.05*(texture2D(tGrain,vec2(x*4.,.6+f*.1)).g-.5)+.10*smoothstep(.25,1.,abs(w.x-.15)),uRise), d=h-w.y, e=uView.w*.003;
   float a=smoothstep(-e,e,d)*(.20+.80*exp(-max(d,0.)*(5.-f))); c=mix(c,vec3(.085,.080,.095)*(1.-.26*f),a*(.34+.17*f)); }
  vec2 in2=step(0.,q)*step(q,vec2(1.)); float inside=in2.x*in2.y; vec2 flow=uSim*texture2D(tV,q).xy; vec4 D=texture2D(tDrawn,q-flow*uWarp)*inside; vec4 I=texture2D(tI,q)*inside*uSim;
  float th=.14*(m.g-.5)+.10*(m.b-.5), red, wash, ink;
- if(uSim>.5){ float e=max(fwidth(I.b),.02); red=smoothstep(.5-e,.5+e,I.b+th*.5); e=max(fwidth(I.g),.02); wash=smoothstep(.30-e,.30+e,I.g+th); e=max(fwidth(I.r),.03); ink=smoothstep(.5-e,.5+e,I.r+th*.6); }
+ if(uSim>.5){ float e=max(fwidth(I.b),.02); red=smoothstep(.5-e,.5+e,I.b+th*.5); e=max(fwidth(I.g),.02); wash=smoothstep(.30-e,.30+e,I.g+th); e=max(fwidth(I.r),.03); ink=smoothstep(.5-e,.5+e,I.r+th*.6)*(1.-D.g); }
  else { red=1.-smoothstep(-.004,.004,length(w-uDisc.xy)-uDisc.z*(1.+.05*(n.g-.5))); wash=0.; ink=0.; }
  vec3 sun=vec3(.50,.036,.020)*(.90+.40*(n.g-.5)+.20*(texture2D(tGrain,vec2(length(w-uDisc.xy)*.9,atan(w.y-uDisc.y,w.x-uDisc.x+1e-5)*.159155)).a-.5))*(.70+.30*up); c=mix(c,sun,red*.97);
  c=mix(c,c*vec3(.50,.55,.66),wash*.55); 

@@ -30,14 +30,16 @@ export function create({THREE, renderer, random, width, height}) {
       const quiet = since < 0; stay = quiet ? 0 : 1 - soft(0, 1, home); gather = quiet ? soft(0, 1, m.gather) : 0; const build = quiet ? sat(m.build) : 0
       level += ((m.level ?? 0) - level) * Math.min(1, dt * .9); lowNote += ((m.low ?? 0) - lowNote) * Math.min(1, dt * 3); if (m.hitKick > .5 && wasKick <= .5) kick = 1; wasKick = m.hitKick; kick *= Math.exp(-dt * 5)
       clock += dt * (.6 + level); idle += dt; run += dt * (.10 + .10 * level) * (quiet ? 0 : 1); wind += dt * (.8 + 1.1 * level); if (quiet) run = .50
-      view = quiet ? 0 : soft(-.2, 2.9, since) * stay; place()
+      view = quiet ? 0 : soft(-.5, 2.6, since) * stay; place()
       u.uRise.value = ease(.05, .95, view); u.uGreat.value = stay * ease(0, 2, quiet ? 0 : since); u.uWritten.value = quiet ? 0 : Math.min(since, DONE) * (1 - ease(.02, .72, home)); u.uFirst.value = quiet ? 1 - ease(.25, .95, gather) : ease(.55, 1, home)
-      w.uHold.value = quiet ? 3 * (1 - gather) : 9; w.uMid.value = quiet ? mix(.62, .46, gather) - .08 * build : .5; w.uDry.value = quiet ? .22 + .2 * gather : mix(.3, .9, stay * ease(.6, 2.4, since)); w.uClean.value = quiet ? 0 : 1.6 * stay * ease(.5, 2, since); w.uWander.value = mix(.35 + .5 * level + .5 * build, .25, stay); w.uCurl.value = 7; w.uClock.value = clock + own
-      const pull = quiet ? gather : 1 - ease(.3, 1.2, since); w.uPull.value.set(.02, 1.10, 3.2 * pull, 3. * pull)
+      w.uHold.value = quiet ? 3 * (1 - gather) : 9; w.uMid.value = quiet ? mix(.62, .44, ease(0, .3, gather)) - .08 * build : .5; w.uDry.value = quiet ? .22 * (1 - gather) : mix(.3, .9, stay * ease(.6, 2.4, since)); w.uClean.value = quiet ? 0 : 1.6 * stay * ease(.5, 2, since); w.uWander.value = mix(.35 + .5 * level + .5 * build, .25, stay); w.uCurl.value = 7; w.uClock.value = clock + own
+      const pull = quiet ? gather : 1 - ease(.3, 1.2, since); w.uPull.value.set(.02, 1.10, 1.9 * pull, 4.2 * pull)
       const sun = quiet ? 0 : ease(.25, 2.3, since) * (1 - ease(.05, .8, home)); w.uSun.value.set(.06, 1.22, .80 * sun - .06 * (1 - sun), own)
       // the heads of wandering ink, and what stirs the water
       const near = quiet ? 1 - gather : ease(.6, 1, home), s = .10 + .10 * Math.sin(age * .5), tx = on(0, s), ty = on(1, s); w.uDrop.value[0].set(tx, ty, .016, near > .5 ? 1 : 0); w.uPush.value[0].set(tx, ty, .9 * near, .35 * near); w.uReach.value[0] = .01
       for (let i = 1; i < 4; i++) { const a = clock * (.33 + .05 * i) + i * 2.1 + own, b = clock * (.27 + .04 * i) + i * 1.3, x = -.20 + .48 * Math.sin(a), y = .88 + .30 * Math.sin(b), live = quiet ? ease(.02, .30, build * .8 + .10 * (i === 1)) * (1 - ease(0, .4, gather)) : 0; w.uDrop.value[i].set(x, y, (.010 + .016 * build) * live, live > .05 ? 1 : 0); w.uPush.value[i].set(x, y, 1.1 * Math.cos(a) * live, .9 * Math.cos(b) * live); w.uReach.value[i] = .012 }
+      if (quiet && gather > .01) { const a = clock * 2.6, r = .16 * (1 - gather); w.uDrop.value[1].set(.02 + Math.cos(a) * r, 1.10 + Math.sin(a) * r, .02 + .085 * gather, 1) } else if (!quiet) w.uDrop.value[1].w = 0
+      u.uWarp.value = quiet ? .06 : mix(.34, .05, ease(.2, 2.2, since)) + .4 * ease(.02, .5, home)
       const c = u.uView.value; w.uPush.value[4].set(c.x, c.y - c.w * .10, 0, 3.2 * kick * (1 - stay) + .15); w.uReach.value[4] = .10; w.uPush.value[5].set(-.62, 1.0, -1.0 * stay, .3 * stay); w.uReach.value[5] = .10
       const q = u.uMan.value; q.z = mix(.30, .25, view); q.w = quiet ? 0 : ease(.9, 2.6, since) * stay; const up = ease(.9, 2.6, quiet ? 0 : since) * stay; u.uTip.value.set(mix((tx - q.x) / q.z, .42, up), mix((ty - q.y) / q.z, 1.55, up)); u.uTurn.value = up; u.uGlow.value = .92 + .05 * Math.sin(age * 5.1) + .04 * Math.sin(age * 8.7)
     },

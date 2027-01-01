@@ -15,14 +15,16 @@ export function horse(pen, x, y, size, lean, turns, wind, lift) {
     limb(ox, oy, kx, ky, .088, .038, t, t + .35); limb(kx, ky, fx, fy, .034, .024, t + .3, t + .55); limb(fx, fy, ex, ey, .026, .040, t + .5, t + .7) }
   const hind = (phase, far, t) => { const a = turn(HIND, phase, 0), b = turn(HIND, phase, 1), c = turn(HIND, phase, 2), ox = hx + far * .05, oy = hy - .05, kx = ox + .05 + Math.sin(a) * .26, ky = oy - Math.cos(a) * .26, fx = kx + Math.sin(b) * .30, fy = ky - Math.cos(b) * .30, gx = fx + Math.sin(c) * .24, gy = fy - Math.cos(c) * .24, ex = gx + Math.sin(c + .5) * .08, ey = gy - Math.cos(c + .5) * .08
     limb(ox, oy, kx, ky, .17, .088, t, t + .35); limb(kx, ky, fx, fy, .085, .036, t + .25, t + .55); limb(fx, fy, gx, gy, .034, .025, t + .5, t + .75); limb(gx, gy, ex, ey, .027, .040, t + .7, t + .9) }
-  fore(run + .16, 1, 1.0); hind(run + .14, 1, 1.0)
+  fore(run + .16, 1, 1.0); hind(run + .20, 1, 1.0)
   // trunk
-  bow(hx - .02, hy + .03, -.15, .07, .12, .02, sx + .02, sy + .03, .185, .20, 0, .15, .8, .25); bow(hx + .02, hy - .04, -.12, -.12, .12, -.17, sx, sy - .06, .15, .17, 0, .1, .7, 0)
+  bow(hx - .02, hy + .03, -.15, .07, .12, .02, sx + .02, sy + .03, .195, .205, 0, .15, .8, 0); bow(hx + .02, hy - .04, -.12, -.12, .12, -.17, sx, sy - .06, .15, .17, 0, .1, .7, 0)
   // neck and head
   const px = mix(.80, .74, lift), py = mix(.34, .50, lift) + rock, nod = -.62 - .25 * (1 - lift) + rock, mx = px + Math.cos(nod) * .33, my = py + Math.sin(nod) * .33
   bow(sx + .02, sy + .04, sx + .12, sy + .20, px - .18, py - .06, px - .01, py - .02, .185, .072, 0, .6, 1.15, 0); limb(px, py - .015, mix(px, mx, .45), mix(py, my, .45) - .012, .078, .062, 1.0, 1.3); limb(mix(px, mx, .35), mix(py, my, .35), mx, my, .062, .038, 1.15, 1.45)
   for (let i = 0; i < 2; i++) bow(px - .03 + i * .045, py + .05, px - .05 + i * .045, py + .10, px - .03 + i * .05, py + .14, px + i * .05, py + .18, .026, .02, 1, 1.3, 1.5, 0)
   hind(run, 0, .7); fore(run, 0, .8)
+  // where the brush ran dry: paper and sun shine through
+  bow(hx - .10, hy + .13, -.18, .185, .10, .13, sx - .04, sy + .17, .040, .022, 3, 1.0, 1.7, .80); bow(sx + .13, sy + .08, sx + .22, sy + .20, px - .10, py - .13, px - .01, py - .06, .030, .016, 3, 1.2, 1.8, .85); bow(hx + .16, hy - .14, -.08, -.20, .10, -.235, sx - .10, sy - .16, .030, .020, 3, 1.1, 1.8, .85)
   // mane and tail: long loose hairs of ink
   for (let i = 0; i < 15; i++) { const k = i / 14, cx = mix(px - .02, sx - .02, k), cy = mix(py + .06, sy + .20, k) + .05 * Math.sin(k * 3.1), L = (.30 + .30 * Math.sin(i * 2.4) ** 2), w = Math.sin(wind * 1.5 - i * .5), z = Math.sin(wind * 2.1 - i * .7 - 1.3)
     bow(cx, cy, cx - L * .3, cy + .10 + .03 * w, cx - L * .7, cy + .08 + .08 * w, cx - L, cy + .02 + .15 * z, .050, .028, 1, 1.2 + k * .5, 1.9 + k * .6, .5) }
