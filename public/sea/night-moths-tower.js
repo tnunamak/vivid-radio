@@ -13,12 +13,12 @@ export function towerGeometry(THREE, around = 32) { const p = [], n = [], w = []
   const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(p, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(n, 3)); g.setAttribute("aWhat", new THREE.Float32BufferAttribute(w, 3)); g.setIndex(f); return g }
 export const TOWER_V = `attribute vec3 aWhat; varying vec3 vP, vN, vW; void main(){ vP=position; vN=normal; float l=length(position.xz), eave=smoothstep(1.2,1.5,l/(1.42-.86*clamp((position.y+14.)/41.8,0.,1.)))*step(1.5,aWhat.x), corner=pow(abs(cos(aWhat.z*4.)),6.); vP.xz*=1.+.14*corner*eave; vP.y+=.17*corner*eave; vW=aWhat; gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.); }`
 export const TOWER_F = COMMON + LIGHT + `varying vec3 vP, vN, vW;
-void main(){ vec3 N=normalize(vN), V=normalize(uEyeAt-vP); float st=floor((vP.y+14.)/1.9), lit=uBare*ease(0.,1.,(uFly-.35)*1.5-abs(vP.y-uLampAt.y)*.055)*(.85+.15*sin(uTime*.9+st*2.1))*(1.+.10*uKick+.12*uLow), v=vW.y, a=vW.z; vec3 c;
+void main(){ vec3 N=normalize(vN), V=normalize(uEyeAt-vP); float st=floor((vP.y+14.)/1.9), lit=uBare*ease(0.,1.,(uFly-.35)*1.5-abs(vP.y-uLampAt.y)*.055)*(.80+.34*pow(.5+.5*sin(uTime*1.5-st*.55),3.))*(1.+.10*uKick+.12*uLow), v=vW.y, a=vW.z; vec3 c;
   float moon=max(0.,dot(N,uMoon)), face=max(0.,dot(N,V));
   if(vW.x<.5){ c=vec3(.05,.03,.05)+vec3(.30,.38,.6)*.10*moon; float rail=step(.5,fract(a*24./PI)); c+=lit*vec3(1.,.42,.10)*(.14+.25*rail)*step(abs(N.y),.5); }
   else if(vW.x<1.5){ float n=10., q=a*n/(2.*PI)+st*.5, i=floor(q), x=fract(q)-.5, px=fwidth(q), ph=h1(i+st*13.); float rib=1.-smoothstep(.03,.03+px*1.5+.02,.5-abs(x));
     float arch=v<.58?abs(x)-.27:length(vec2(x,(v-.58)*.85))-.27; arch=max(arch,.12-v); float win=1.-smoothstep(-.02,.02+px,arch), bar=(1.-smoothstep(.0,.02+px,abs(x)))+(1.-smoothstep(.0,.03,abs(v-.45)));
-    vec3 paper=mix(vec3(.80,.10,.020),vec3(1.,.34,.065),ease(.0,.5,v)*(1.-.7*ease(.5,1.,v))); c=paper*(.10+.42*face*face)*lit; c=mix(c,mix(vec3(1.,.45,.10),vec3(1.,.66,.25),ph)*(.55+1.5*ph*ph)*(.25+.75*face)*lit,win); c*=1.-.72*max(rib,win*min(1.,bar)*.8); c+=vec3(.02,.014,.03); }
+    vec3 paper=mix(vec3(.80,.10,.020),vec3(1.,.34,.065),ease(.0,.5,v)*(1.-.7*ease(.5,1.,v))); c=paper*(.10+.42*face*face)*lit; c=mix(c,mix(vec3(1.,.36,.06),vec3(1.,.58,.17),ph)*(.50+1.5*ph*ph)*(.25+.75*face)*lit,win); c*=1.-.72*max(rib,win*min(1.,bar)*.8); c+=vec3(.02,.014,.03); }
   else if(vW.x<2.5){ float ray=.6+.4*cos(a*20.); c=vec3(1.,.27,.045)*lit*(.62-.52*v)*ray+vec3(.016,.012,.028); }
   else { float tile=.75+.25*cos(a*40.); c=(vec3(.022,.014,.030)+vec3(.45,.62,.75)*.20*moon)*tile; float bead=v<.1?1.:0.; float q=abs(fract(a*16./(2.*PI))-.5); c+=bead*lit*vec3(1.,.55,.16)*(.35+2.6*(1.-smoothstep(.06,.20,q))); }
   float deep=ease(-13.,2.,vP.y); c=mix(uHaze*.8,c,.10+.90*deep); gl_FragColor=vec4(c,1.); }`
@@ -29,7 +29,7 @@ export function stairGeometry(THREE, count) { const box = (w, h, d, x, y, z) => 
   const g = new THREE.InstancedBufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(p, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(n, 3)); g.setIndex(f); g.setAttribute("aStep", new THREE.InstancedBufferAttribute(Float32Array.from({length: count}, (_, i) => i), 1)); g.instanceCount = count; return g }
 export const STAIR_V = COMMON + `attribute float aStep; uniform float uStair, uSteps, uTurn; varying vec3 vP, vN; varying float vIn;
 void main(){ float gap=HH/uSteps, y=mod(aStep*gap-uSink-Y0,HH)+Y0, th=K*y+uTurn, tr=(1.42-.86*clamp((y+14.)/41.8,0.,1.))*1.36+.34, r=mix(4.62*(1.+.26*(1.-ease(-11.,7.,y))),tr,uStair);
-  vec3 er=vec3(sin(th),0.,cos(th)), et=vec3(cos(th),0.,-sin(th)); vec3 q=position; q.x*=mix(1.,.62,uStair); q.y+=q.x*mix(.52,1.15,uStair)*step(.1,position.y); vP=er*(r+q.z)+et*q.x+vec3(0.,y+q.y,0.); vN=er*normal.z+et*normal.x+vec3(0.,normal.y,0.); vIn=q.z;
+  vec3 er=vec3(sin(th),0.,cos(th)), et=vec3(cos(th),0.,-sin(th)); vec3 q=position; q.x*=mix(1.,.62,uStair); q*=1.-uStair*ease(24.5,26.,y); q.y+=q.x*mix(.52,1.15,uStair)*step(.1,position.y); vP=er*(r+q.z)+et*q.x+vec3(0.,y+q.y,0.); vN=er*normal.z+et*normal.x+vec3(0.,normal.y,0.); vIn=q.z;
   gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.); }`
 export const STAIR_F = COMMON + LIGHT + `varying vec3 vP, vN; varying float vIn;
 void main(){ vec3 N=normalize(vN); vec3 c=barkLit(vec3(.26,.20,.16),N,vP,.8); float in1=max(0.,dot(N,normalize(vec3(-vP.x,-.3,-vP.z)))); c+=uBare*vec3(1.,.44,.12)*(.10+.5*in1); gl_FragColor=vec4(mix(uHaze*.8,c,.15+.85*ease(-13.,2.,vP.y)),1.); }`
@@ -39,5 +39,5 @@ export const WHO_V = `uniform vec3 uAt; uniform float uSize; varying vec2 v; voi
 export const WHO_F = `uniform float uTime, uWalk, uRaise; varying vec2 v;
 float seg(vec2 p,vec2 a,vec2 b){ vec2 d=b-a; return length(p-a-d*clamp(dot(p-a,d)/dot(d,d),0.,1.)); }
 void main(){ vec2 p=v; p.y-=.02*abs(sin(uWalk)); float k=clamp((p.y+.62)/.95,0.,1.), cloak=max(abs(p.x+.04*sin(uWalk)*(1.-k))-mix(.30,.10,k),max(-p.y-.62,p.y-.34)), head=length((p-vec2(.02,.42))*vec2(1.,.82))-.135;
-  float leg=min(seg(p,vec2(-.08,-.55),vec2(-.10+.10*sin(uWalk),-.88)),seg(p,vec2(.08,-.55),vec2(.10-.10*sin(uWalk),-.88)))-.045; vec2 hand=mix(vec2(.42,.10),vec2(.36,.62),uRaise); float arm=seg(p,vec2(.05,.20),hand)-.040, d=min(min(cloak,head),min(leg,arm)), e=fwidth(d);
-  float al=1.-smoothstep(-e,e,d); if(al<.05) discard; vec3 c=vec3(.42,.36,.30)*(vec3(.10,.13,.16)+vec3(1.,.50,.18)*2.6*exp(-length(p-hand)*2.6))*(1.-.6*smoothstep(-.02,.10,-p.x)); gl_FragColor=vec4(c,al); }`
+  float leg=min(seg(p,vec2(-.08,-.55),vec2(-.10+.10*sin(uWalk),-.88)),seg(p,vec2(.08,-.55),vec2(.10-.10*sin(uWalk),-.88)))-.045; vec2 hand=mix(vec2(.50,.16),vec2(.38,.64),uRaise); float arm=seg(p,vec2(.05,.20),hand)-.040, d=min(min(cloak,head),min(leg,arm)), e=fwidth(d);
+  float al=1.-smoothstep(-e,e,d); if(al<.05) discard; vec3 c=vec3(.010,.010,.018)+vec3(1.,.44,.13)*2.2*exp(-length(p-hand)*3.4)*smoothstep(-.085,.0,d)*smoothstep(-.06,.14,p.x); gl_FragColor=vec4(c,al); }`
