@@ -22,8 +22,9 @@ export function* each(n, f, some = 1) {
 
 /** Before a world draws a picture for itself: the shaders for it are built while the sea goes on (renderer.compile, and then a look once a picture), not in the draw, which would wait. */
 export function* built(renderer, scene, eye, target) {
-  const was = renderer.getRenderTarget(); renderer.setRenderTarget(target); renderer.compile(scene, eye); renderer.setRenderTarget(was)
-  const all = new Set(); scene.traverse(o => { if (o.material) for (const m of [o.material].flat()) all.add(m) }); const waits = () => [...all].some(m => { const p = renderer.properties.get(m).currentProgram; return p && !p.isReady() })
+  const all = new Set(), things = []; scene.traverse(o => { if (!o.material) return; const own = [o.material].flat(); if (own.some(m => !all.has(m))) things.push(o); for (const m of own) all.add(m) })
+  for (const o of things) { yield "a shader"; const was = renderer.getRenderTarget(); renderer.setRenderTarget(target); renderer.compile({traverse: f => f(o), traverseVisible() {}}, eye, scene); renderer.setRenderTarget(was) }
+  const waits = () => [...all].some(m => { const p = renderer.properties.get(m).currentProgram; return p && !p.isReady() })
   yield "asked for shaders"; for (let n = 0; n < 600 && waits(); n++) yield false
 }
 

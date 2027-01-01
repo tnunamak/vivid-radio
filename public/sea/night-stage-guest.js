@@ -1,7 +1,7 @@
 // One other world behind the scenes: fetched, made, its shaders built one at a time, tried once, and thrown away again.
 // A world is public/sea/night-NAME.js: create({THREE, renderer, quality, random, seed, width, height, plan}) -> {scene, eye, step, draw?, resize, dispose}.
 // No world may stop the picture while it is made, so create may hand over its work in pieces: function* create(...) yields between them and returns the world (night-pieces.js
-// helps). `yield false` says that there is nothing to do before the next picture; a word, as in yield "stones", only names the piece that ends there, for the tools. Three rules:
+// helps). `yield false` says that there is nothing to do before the next picture, `yield "a shader"` that the next piece asks for one; another word, as in yield "stones", only names the piece that ends there, for the tools. Three rules:
 // the random numbers come in the same order as in one piece; where it yields, the renderer has the target it had before; and whatever it draws with or into before its last yield
 // (targets, geometries, materials) also goes into the list `kept` that it is given, for a song can go on without it, and then that is freed here. scripts/night/same.mjs proves all three.
 // Whatever goes wrong in it is caught here. `failed` says so, and from then on it is never asked again.
@@ -9,6 +9,19 @@ import {createWarm} from "./warm.js"
 
 const LONG = 90
 const SPARE = 3 // thousandths of a second of each picture, for making a world
+// Most Android phones draw nothing while they build a shader, however early it was asked for. There each is a stop of its own: one at a time, APART seconds and more between two of them
+// (and after any other stop), where the picture turns least, and none in the last HUSH seconds before the opening. What is not done by then waits for the next great moment.
+const APART = 1, HUSH = 10
+/** When the next shader may be built. turned: how far the lens has turned since the last picture. left: seconds to the opening. many: so many shaders are still to come. */
+export function createTurns(now) {
+  let last = now(), stopped = last, own = last, usual = 0, calm = false
+  return {
+    picture(turned) { const t = now(), dt = t - last; last = t; if (dt > .08) { stopped = t; calm = false } else if (dt > 0) { const speed = turned / dt; usual += (speed - usual) * Math.min(1, dt / 3); calm = speed <= Math.max(.02, usual * .7) } },
+    // A calm moment, if one comes before this shader's share of the time is over
+    may(left, many) { return left > HUSH && last - own >= APART && (calm && last - stopped >= APART || last - own >= Math.min(4, (left - HUSH) / Math.max(1, many))) },
+    built() { own = stopped = now() },
+  }
+}
 const ramp = (a, b, x) => { const k = Math.min(1, Math.max(0, (x - a) / (b - a))); return k * k * (3 - 2 * k) }
 /** What is known of the song when a world is made: its great moment, `at` seconds after the first picture. The real music comes with every step and may differ. */
 export const foretold = (at, n) => { const t = n / 60, gather = t < at ? ramp(at - 4, at - .4, t) : 0, after = t < at ? 0 : 1 - ramp(at + 10, at + 16, t)
@@ -25,7 +38,9 @@ export function createGuest(ctx, {name, load}, {seed, release, likeTarget, whole
   const colour = new THREE.Color(), stream = (s => () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296 })(seed)
   // A disc nearer than everything, unseen: where the opening home covers the world already, nothing of the world is painted.
   const lid = new THREE.Mesh(new THREE.CircleGeometry(1, 48), new THREE.ShaderMaterial({uniforms: {uAt: {value: new THREE.Vector4()}}, colorWrite: false, depthFunc: THREE.AlwaysDepth, vertexShader: "uniform vec4 uAt; void main(){ gl_Position=vec4(uAt.xy+position.xy*uAt.zw,-1.,1.); }", fragmentShader: "void main(){ gl_FragColor=vec4(0.); }"})), lids = new THREE.Scene(); lid.frustumCulled = false; lids.add(lid)
-  const kept = []; let work = null
+  const kept = []; let work = null, asks = false
+  const turns = gl.getExtension("KHR_parallel_shader_compile") ? null : createTurns(() => ctx.water.uniforms.uTime.value), looked = new THREE.Quaternion(), count = () => renderer.info.programs?.length ?? 0, known = new Set()
+  const fresh = o => { const key = [o.material].flat().map(m => [!!o.isInstancedMesh, !!o.instanceColor, m.side, m.transparent, m.blending, m.alphaTest, m.vertexColors, m.fog, JSON.stringify(m.defines ?? ""), m.isShaderMaterial ? m.vertexShader + m.fragmentShader : m.uuid].join()).join(); return known.has(key) ? null : key }
   function* make() {
     const plan = [], {w: width, h: height} = whole; for (let n = 0; n < LONG * 60; n++) { plan.push(foretold(release, n)); if (n % 600 === 599) yield }
     size = width + "x" + height; const made = module.create({THREE, renderer, quality, random: stream, seed, width, height, plan, kept}); world = typeof made?.next === "function" ? yield* made : made; yield
@@ -33,21 +48,24 @@ export function createGuest(ctx, {name, load}, {seed, release, likeTarget, whole
   }
   const fits = (w, h) => { const now = w + "x" + h; if (size !== now) { size = now; world.resize?.(w, h) } }
   const guest = {
-    name, failed: false, get ready() { return state === "ready" && !guest.failed }, get state() { return state }, get age() { return age / 60 }, get light() { return world?.light },
-    /** A little more of what has to be done before its first picture. Once a picture, never in a step. */
-    prepare() {
+    name, failed: false, dear: !!turns /* on a phone that stops for each of its shaders: made once, it is kept until it is seen */, missed: 0, get ready() { return state === "ready" && !guest.failed }, get state() { return state }, get age() { return age / 60 }, get light() { return world?.light },
+    /** A little more of what has to be done before its first picture. Once a picture, never in a step. left: seconds to the opening; without it there is no regard for a phone that stops, and everything comes at once, as the tools want it. */
+    prepare(left = null) {
       if (gone || guest.failed || state === "loading" || state === "ready") return
+      const slow = left !== null && turns; if (slow) { turns.picture(looked.angleTo(ctx.camera.quaternion)); looked.copy(ctx.camera.quaternion) }
       if (state === "fetched") { work = make(); state = "making" }
       if (state === "making") return safely(() => { // at least one piece, and another only if one as long as those before it still fits
-        const began = performance.now(); let n = 0, spent = 0; while (!n || spent + spent / n < SPARE) { const r = work.next(); if (r.done) { work = null; state = "building" } if (r.done || r.value === false) return; n++; spent = performance.now() - began } })
+        if (asks && slow && !slow.may(left, 12)) return
+        const began = performance.now(); let n = 0, spent = 0; while (!n || spent + spent / n < SPARE) { const had = count(), r = work.next(); if (slow && count() > had) slow.built(); asks = r.value === "a shader"; if (asks && slow) return; if (r.done) { work = null; state = "building" } if (r.done || r.value === false) return; n++; spent = performance.now() - began } })
       if (state === "building") return safely(() => {
         const o = todo[0]; if (!o) { state = "trying"; return }
-        const all = [o.material].flat(), programs = () => all.map(m => renderer.properties.get(m).currentProgram)
+        const key = slow && fresh(o); if (key && !slow.may(left, new Set(todo.map(fresh).filter(Boolean)).size)) return
+        const had = count(), all = [o.material].flat(), programs = () => all.map(m => renderer.properties.get(m).currentProgram)
         if (!waits) { renderer.setRenderTarget(post.scene); renderer.compile({traverse: f => f(o), traverseVisible() {}}, world.eye, world.scene) }
         if (programs().some(p => p && !p.isReady()) && ++waits < 600) return
         waits = 0; for (const p of programs()) if (p && gl.getProgramParameter(p.program, gl.LINK_STATUS) === false) throw Error("Its program does not link")
-        todo.shift(); if (!Array.isArray(o.material) && warm.cold(o, post.scene)) warm.draw(o, world.eye, post.scene) })
-      if (state === "trying") safely(() => { // the whole of it once, small and unseen, with all it draws for itself
+        todo.shift(); if (!Array.isArray(o.material) && warm.cold(o, post.scene)) warm.draw(o, world.eye, post.scene); if (slow) { if (count() > had) slow.built(); known.add(key) } })
+      if (state === "trying" && (!slow || slow.may(left, 1))) safely(() => { // the whole of it once, small and unseen, with all it draws for itself
         while (gl.getError()) if (++waits > 9) break // somebody else's
         waits = 0; world.step({t: 0, dt: 1 / 60, n: 0, age: 0, music: foretold(99, 0)}); guest.draw(likeTarget(.1), null, [0, 0, .1, .1]); const error = gl.getError(); if (error) throw Error("GL error " + error); state = "ready" })
     },
