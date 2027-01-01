@@ -37,7 +37,7 @@ void main(){ float u=position.y,d; vec3 n,t;
   vec3 p=mix(a,c,k); d=mix(39.-y,d,k); n=mix(na,n,k); vec3 T=mix(ta*drop,t,k)+vec3(c.x-a.x,0.,c.z-a.z)*6.*x*(1.-x)*.34; T/=max(length(T),1e-4);
   vec3 v=uEye-p; float far=length(v); v/=max(far,.01); vec3 side=cross(T,v); side/=max(length(side),.05);
   float web=step(.5,more.x)*(1.-step(2.5,more.x)),wide=mix(abs(fall.w),mix(.10,.30,more.w)*mix(.50,1.05,k),web);
-  float blur=uFocus*abs(1./max(far,.6)-1./13.)*far*.055*(1.-step(13.,far)),w=max(wide+blur,uPixel*far*mix(.62,1.2,web)); vPower=more.w*wide/w*seen*mix(1.,ss(0.,.42,u),step(.72,abs(cos(stand.w)))*step(stand.y,uEye.z)*k)*(fall.w<0.?mix((1.-ss(.6*ROOM,ROOM,abs(beside)))*(1.-.85*ss(.45*ROOM,ROOM,abs(fall.x))),1.,k):1.); vWide=w/(uPixel*far);
+  float blur=uFocus*abs(1./max(far,.6)-1./13.)*far*.055*(1.-step(13.,far)),w=max(wide+blur,uPixel*far*mix(.62,1.05,web)); vPower=more.w*wide/w*seen*mix(1.,ss(0.,.42,u),step(.72,abs(cos(stand.w)))*step(stand.y,uEye.z)*k)*(fall.w<0.?mix((1.-ss(.6*ROOM,ROOM,abs(beside)))*(1.-.85*ss(.45*ROOM,ROOM,abs(fall.x))),1.,k):1.); vWide=w/(uPixel*far);
   vX=position.x; vD=d; vK=k; vOwn=fall.z; vKind=web; vShaft=ss(.50,.64,u)*(1.-step(1.5,more.x)); vFar=far; vN=n; vP=p; vY=u; gl_Position=projectionMatrix*viewMatrix*vec4(p+side*position.x*w,1.); }`
 
 export const RAIN_FRAG = NOISE + /* glsl */`
@@ -63,7 +63,7 @@ void main(){ float x=vX; float one=exp(-x*x*3.5)-.03;
   gl_FragColor=vec4(col,line*vPower*near*foot*.5*mist); }`
 
 /** Strips, one for each thread: `n` pieces along, and three lists of four numbers for each. They are given from far to near. */
-export function* threads(THREE, list, n = 18) {
+export function* threads(THREE, list, n = 16) {
   const g = new THREE.InstancedBufferGeometry(), at = new Float32Array((n + 1) * 6), ix = new Uint16Array(n * 6), N = list.length, fall = new Float32Array(N * 4), stand = new Float32Array(N * 4), more = new Float32Array(N * 4)
   for (let j = 0; j <= n; j++) at.set([-1, j / n, 0, 1, j / n, 0], j * 6)
   for (let j = 0; j < n; j++) ix.set([j * 2, j * 2 + 1, j * 2 + 2, j * 2 + 1, j * 2 + 3, j * 2 + 2], j * 6)
@@ -76,16 +76,16 @@ export function* plot(random) {
   const list = [], {BAYS, NEAR} = HALL, diagonal = Math.atan2(B / 2, W), reach = f => Math.min(W / Math.max(Math.abs(Math.cos(f)), 1e-3), B / 2 / Math.max(Math.abs(Math.sin(f)), 1e-3))
   // the choir: pillars in a half circle, their ribs meet in one point, and slender shafts stand between them
   const end = NEAR - BAYS * B, apse = (a, kind, r, power, fat) => { const x = Math.sin(a) * W, z = end - Math.cos(a) * W; list.push({fall: [x * 2.2 + (random() - .5) * 9, z - random() * 9, random(), fat], stand: [x, z, W, Math.atan2(-x, end - z)], more: [kind, r, 0, power]}) }
-  for (let i = 0; i < 44; i++) apse((i + .5) / 44 * Math.PI - Math.PI / 2, 0, 0, .28 + .2 * random(), .02)
+  for (let i = 0; i < 28; i++) apse((i + .5) / 28 * Math.PI - Math.PI / 2, 0, 0, .28 + .2 * random(), .02)
   for (let j = -2; j <= 2; j++) for (let i = 0; i < 12; i++) apse(j * Math.PI / 6 + (random() - .5) * .07, 0, .1 * random(), .6 + .5 * random(), .03)
   for (let b = BAYS; b >= 0; b--) { const z = NEAR - b * B, far = b / BAYS
     for (const s of [-1, 1]) {
       const x = s * W, head = f => Math.atan2(-s * Math.cos(f), Math.sin(f)) // f 0 over the nave, a quarter turn along the wall
       const put = (f, kind, r, q, power, fat) => { const at = kind === 0 && far < .7 && random() < .42 ? null : [s * random() * 2.1 * W * (random() < .25 ? 1.9 : 1), z + (random() - .5) * B]; list.push({fall: at ? [...at, random(), fat] : [(random() * 2 - 1) * 2.3, random() * 40, random(), -fat * .8], stand: [x, z, reach(f), head(f)], more: [kind, r, q, power]}) }
-      const last = b === BAYS, n = far > .6 ? 9 : 12
-      for (const f of [0, diagonal, -diagonal, Math.PI / 2, -Math.PI / 2]) { const strong = f === 0 ? 1.25 : 1; if (last && f < 0) continue; for (let i = 0; i < n * strong; i++) { const a = random() * 2 - 1; put(f + a * .075, 0, .52 + .09 * random(), 0, (.3 + .8 * random() ** 2) * (f === 0 ? 1.15 : .9), .011 + .020 * random() ** 3) } }
-      for (let i = 0; i < 38; i++) { const f = (i + random()) / 38 * Math.PI - Math.PI / 2; if (!last || f > 0) put(f, 1, .50, 0, .34 + .24 * random(), .02) }
-      for (let i = 0; i < 20; i++) { const q = ((i >> 1) + .5 * random() + .25) / 10 * B / 2; put(i % 2 ? Math.PI / 2 : -Math.PI / 2, 2, .36, q, .20 + .14 * random(), .02) }
+      const last = b === BAYS, distant = far > .55, n = distant ? 6 : 11, more = distant ? 1.45 : 1.08
+      for (const f of [0, diagonal, -diagonal, Math.PI / 2, -Math.PI / 2]) { const strong = f === 0 ? 1.25 : 1; if (last && f < 0) continue; for (let i = 0; i < n * strong; i++) { const a = random() * 2 - 1; put(f + a * .075, 0, .52 + .09 * random(), 0, (.3 + .8 * random() ** 2) * (f === 0 ? 1.15 : .9) * more, .011 + .020 * random() ** 3) } }
+      for (let i = 0, N = distant ? 16 : 27; i < N; i++) { const f = (i + random()) / N * Math.PI - Math.PI / 2; if (!last || f > 0) put(f, 1, .50, 0, .46 + .30 * random(), .02) }
+      for (let i = 0, N = distant ? 8 : 14; i < N; i++) { const q = ((i >> 1) + .5 * random() + .25) / (N / 2) * B / 2; put(i % 2 ? Math.PI / 2 : -Math.PI / 2, 2, .36, q, .28 + .18 * random(), .02) }
     } yield "bay" }
   return list
 }

@@ -14,7 +14,7 @@ export function* create({THREE, random, width, height, kept = []}) {
   const quad = new THREE.PlaneGeometry(2, 2)
   add(quad, R.ROOM_VERT, R.ROOM_FRAG, 0, false); yield "room"
   const list = yield* plot(random), rain = function* (some, n, order) { const g = yield* threads(THREE, list.filter(some), n); add(g, RAIN_VERT, RAIN_FRAG, order); yield "rain" }
-  yield* rain(t => t.fall[3] > 0, 18, 1); const bell = add(quad, R.WHO_VERT, R.WHO_FRAG, 2, true, {uPart: {value: 0}}); yield* rain(t => t.fall[3] < 0, 38, 3); add(quad, R.WHO_VERT, R.WHO_FRAG, 4, true, {uPart: {value: 1}})
+  yield* rain(t => t.fall[3] > 0, 16, 1); const bell = add(quad, R.WHO_VERT, R.WHO_FRAG, 2, true, {uPart: {value: 0}}); yield* rain(t => t.fall[3] < 0, 30, 3); add(quad, R.WHO_VERT, R.WHO_FRAG, 4, true, {uPart: {value: 1}})
 
   const p = V3(), lamp = V3(); let lampSize = 7, since = -1, home = 0, was = 0, walk = 0, low = 0, level = 0, wave = 99, wasKick = 0, rise = 0, fov = 46, deep = 42
   const lens = () => { eye.fov = fov; eye.updateProjectionMatrix(); eye.projectionMatrix.elements[9] = -rise; eye.projectionMatrixInverse.copy(eye.projectionMatrix).invert(); eye.updateMatrixWorld()
