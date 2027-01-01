@@ -29,7 +29,7 @@ void outside(vec3 N,vec3 V,float seam){
 void main(){
  // the nearer half draws back along the lines in which it has grown, from the mouth to the middle; where it has gone, the cut is to be seen
  float gone=vRoom.y-uCut; if(vHalf<0.?gone>0.:vInfo.x>1.5&&vInfo.x<2.6&&gone<0.)discard;
- float seam=vHalf<0.?exp(-gone*gone*14.)*step(uCut,5.9):0.;
+ float seam=vHalf<0.?exp(-gone*gone*260.)*(1.-smoothstep(3.,6.4,uCut))*.6:0.;
  vec3 V=normalize(uEye-vP),N=normalize(vN); if(vInfo.x<.5&&gl_FrontFacing==(vHalf<0.)){ outside(-N,V,seam); return; } if(dot(N,V)<0.)N=-N;
  if(vInfo.x<.5){ vec3 T=normalize(vec3(-vP.y,vP.x,0.)+1e-5); float g=vRoom.y*6.2832+.35*sin(vInfo.z*9.); N=normalize(N+T*(.030*cos(g*9.)*(1.-.7*uFar)*(1.-.8*uWarm)+.045*cos(g*3.)*(1.-.5*uWarm)+.008*cos(g*23.)*(1.-uFar))); }
  float S=vRoom.x,kind=vInfo.x; bool back=kind<.5,sept=kind>.5&&kind<1.5,edge=kind>1.5&&kind<2.9,stair=kind>2.9;

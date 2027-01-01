@@ -39,7 +39,7 @@ export function* create({THREE, random, width, height}) {
     hull.visible = mine.cut > WIDE + .5; others.visible = mine.cut > -1.5; tubes.geometry.instanceCount = shut && own >= 1 ? 9 : INWARD + OUTWARD + 1; walls.geometry.instanceCount = shut ? 3 : INWARD + 2; steps.geometry.instanceCount = shut ? 6 : OUTWARD + 17; for (const l of lives) l.visible = u.uRun.value > .01
   }
   const mouth = -F.SIZE * Math.exp(F.B * (OUTWARD + 1) * F.D), gate = V3(0, mouth + 5, 3.5).applyQuaternion(turn); gate.x -= 2.4 /* nearer to whoever climbs, so that they are seen from the gate on */
-  const site = {gate: gate.toArray(), box: [-24, mouth - 1, -24, 24, 17.5, 18], stay: false, see(e, own, open, she) { if (!mine) return; inside = own > 0; look(e, own, open, she) }}
+  const site = {gate: gate.toArray(), box: [-24, mouth - 1, -24, 24, 17.5, 18], stay: false, see(e, own, open, she) { if (!mine) return; if (she) inside = own > 0; /* without her it is only laid back after a picture */ look(e, own, open, she) }}
   return {scene, eye, place: site,
     step({dt, age, music: m, her: h}) {
       if (m.release > .05 && was <= .05 && since < 0) { since = 0; home = 0 } was = m.release
