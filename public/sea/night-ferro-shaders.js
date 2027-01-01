@@ -11,9 +11,9 @@ vec3 sky(vec3 d,float soft,float line){ // soft: how much of the sky one pixel s
  float w=line,wide=w+soft*.8;
  c+=vec3(1.75,.60,.155)*exp(-y/wide)*(w/wide)*az*uGlow;
  if(toward>0.){
-  vec2 p=vec2(d.x/max(.2,-d.z),abs(d.y)); p.y+=.004+.040*(1.-uSun); float r=length(p),e=.0016+soft;
-  c+=vec3(8.5,4.9,1.9)*(1.-smoothstep(.034-e,.034+e,r))*min(1.,uSun*3.)*min(1.,.03/(.03+soft));
-  c+=(vec3(1.9,.80,.24)*exp(-r*30.)+vec3(.13,.050,.030)*exp(-r*6.5))*uSun;
+  vec2 p=vec2(d.x/max(.2,-d.z),abs(d.y)); p.y+=.0115+.026*(1.-uSun); float r=length(p),e=.0016+soft;
+  c+=vec3(16.,10.5,5.2)*(1.-smoothstep(.0215-e,.0235+e,r))*min(1.,uSun*3.)*min(1.,.03/(.03+soft));
+  c+=(vec3(3.4,1.45,.42)*exp(-r*34.)+vec3(.13,.050,.030)*exp(-r*6.5))*uSun;
  }
  return c;
 }`
@@ -71,10 +71,10 @@ void main(){
  float open=smoothstep(.0,.62,(own.x+.02)/(vOwn.x+.02)); // deep between the spires the sky is hidden by the neighbours
  float deep=mix(1.,.16+.84*open,min(1.,vOwn.x*.25));
  soft+=.045*pow(1.-nv,4.); vec3 c=sky(R,soft,.022);
- c*=mix(1.,mix(.85,.34,min(1.,vOwn.x*.3)),smoothstep(.10,.55,R.y)); c+=vec3(.030,.078,.158)*smoothstep(.09-soft,.19+soft,R.y)*exp(-max(0.,R.y-.17)*8.)*(.14+.86*smoothstep(-.6,.8,R.x)); // the last cold light of the sky behind the eye
+ c*=mix(1.,mix(.85,.34,min(1.,vOwn.x*.3)),smoothstep(.10,.55,R.y)); c+=vec3(.026,.067,.136)*smoothstep(.09-soft,.19+soft,R.y)*exp(-max(0.,R.y-.17)*8.)*(.14+.86*smoothstep(-.6,.8,R.x)); // the last cold light of the sky behind the eye
  c*=mix(.34,1.,smoothstep(-.05-soft,.0,R.y)); // it sees the dark pool there
  c=c*fres*deep+vec3(.0012,.0020,.0052);
- c+=vec3(1.25,.47,.16)*pow(1.-nv,4.5)*uSun*deep*max(0.,-R.z)*exp(-abs(vW.y-5.)*.13)*.8;
+ c+=vec3(1.25,.47,.16)*pow(1.-nv,4.5)*(.42+.58*uSun)*deep*max(0.,-R.z)*exp(-abs(vW.y-5.)*.13)*.8;
  float alpha=smoothstep(.03,.33,h); if(alpha<.03) discard; // what lies flat is the pool itself
 #if FLIP
  c=mix(vec3(.004,.004,.011),c,smoothstep(-.02,.05,side)); vec3 D=normalize(vW-vEye); c*=.30+.70*pow(1.-min(1.,abs(D.y)),5.);
@@ -100,7 +100,7 @@ void main(){
   R.y*=mix(1.,.45,uSun*exp(-abs(R.x)*12.)); c=sky(R,px*.5+.002,.0078)*(.30+.70*pow(1.-min(1.,-d.y),5.))*.92;
  }
  // the far shore: a low dark line that gives the fire something to stand on
- if(abs(d.y)<.02){ float a=atan(d.x,-d.z),land=.0032+.0024*sin(a*7.+1.)+.0016*sin(a*19.+uSeed)+.0008*sin(a*53.); c*=mix(.05,1.,smoothstep(land-px,land+px,abs(d.y))); }
+ if(abs(d.y)<.02){ float a=atan(d.x,-d.z),land=.0032+.0024*sin(a*7.+1.)+.0016*sin(a*19.+uSeed)+.0008*sin(a*53.); c=mix(min(c*.05,vec3(.045,.018,.014)),c,smoothstep(land-px,land+px,abs(d.y))); }
  gl_FragColor=vec4(c,1.);
 }`
 // The post on the far shore with its lamp, and both again in the pool, on one small card.

@@ -50,7 +50,7 @@ export function create({THREE, seed, width, height}) {
     pull = toward(pull, age < 0 ? smooth(build * 1.2) : 1, .8, dt)
     for (let i = 0; i < COUNT; i++) {
       const r = at[i].r / WIDE, shape = .085 + .915 * Math.exp(-r * r * 4.4), wave = beats[(k - Math.round(r * 62)) & 255]
-      const up = age < 0 ? points * (1.25 - .7 * r) : smooth((age - r * .55) / .5) * TALL * shape * (.93 + .16 * wave + .10 * low) * (1 - smooth((rest * 1.5 - (1 - r) * .5)))
+      const up = age < 0 ? points * (1.25 - .7 * r) : Math.max(points * (1.25 - .7 * r), smooth((age - r * .55) / .5) * TALL * shape * (.93 + .16 * wave + .10 * low) * (1 - smooth(rest * 1.5 - (1 - r) * .5)))
       const stiff = done ? 1.7 : 4.6, damp = done ? 1.9 : 2 * stiff * .46
       speed[i] += (stiff * stiff * (up - size[i]) - damp * speed[i]) * dt; size[i] = Math.max(0, size[i] + speed[i] * dt); u.uSpire.value[i].z = size[i]
     }
