@@ -1,6 +1,7 @@
 // Orrery kit: the night air, the brass and the small worlds, as shaders; and the swept ring with its bevels and teeth.
 export const AIR = `
 uniform vec3 uLamp; uniform float uT,uFront,uOpen,uFire,uSeed;
+float sq(float x){return x*x;}
 float hash(vec2 p){p=fract(p*vec2(123.34,456.21)+uSeed*.017);p+=dot(p,p+45.32);return fract(p.x*p.y);}
 float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+vec2(1.,1.)),f.x),f.y);}
 // The air of the night without its stars: every far thing fades into exactly this.
@@ -66,8 +67,8 @@ void main(){
   float q=abs(vFace.x),w=vFace.y,fine=1.-smoothstep(.5,1.6,px/(uArc*.16));
   N=normalize(N+B*vFace.x*.42); // the bar is a little arched, so the light runs along it in one long streak
   // raised rims and the two grooves beside them
-  float rim=smoothstep(.80,.84,q),g1=exp(-pow((q-.80)*w/(px*.6+w*.014),2.)),g2=exp(-pow((q-.30)*w/(px*.6+w*.010),2.));
-  N=normalize(N+B*sign(vFace.x)*(exp(-pow((q-.835)/.02,2.))*-.55));
+  float rim=smoothstep(.80,.84,q),g1=exp(-sq((q-.80)*w/(px*.6+w*.014))),g2=exp(-sq((q-.30)*w/(px*.6+w*.010)));
+  N=normalize(N+B*sign(vFace.x)*(exp(-sq((q-.835)/.02))*-.55));
   float cut=max(g1,g2*.8);
   // the scale: a short line each division, a longer one each fifth, the longest each tenth
   float side=vFace.x,near1=abs(fract(s+.5)-.5)*uArc,near5=abs(fract(s/5.+.5)-.5)*uArc*5.,near10=abs(fract(s/10.+.5)-.5)*uArc*10.;
@@ -84,7 +85,7 @@ void main(){
   vec2 rv=vec2((fract(s/5.)-.5)*uArc*5.,(q-.91)*w);float rr=min(w*.052,uArc*.9),rd=length(rv)/rr;
   float riv=(1.-smoothstep(.85,1.,rd))*(1.-smoothstep(.4,1.,px/rr));
   N=normalize(mix(N,normalize(N*.75+(T*rv.x+B*rv.y*sign(vFace.x))/rr*.95),riv));
-  float pit=exp(-pow((rd-1.12)/.16,2.))*(1.-smoothstep(.4,1.,px/rr));
+  float pit=exp(-sq((rd-1.12)/.16))*(1.-smoothstep(.4,1.,px/rr));
   dirt=mix(dirt,1.,clamp(max(cut,pit*.8),0.,1.)*.93);dirt*=1.-rim*.6*(1.-pit);polish=max(polish,rim);
   dirt=mix(dirt,dirt*.5+.28,smoothstep(.30,.27,q)*.7);
  }else if(vFace.z>1.5&&vFace.z<2.5){polish=1.;dirt*=.15;}
@@ -103,7 +104,7 @@ attribute float aMoon; varying vec3 vP,vN,vO; varying float vMoon;
 void main(){vO=position;vMoon=aMoon;mat4 m=modelMatrix*instanceMatrix;vec4 w=m*vec4(position,1.);vP=w.xyz;vN=mat3(m)*(normal/vec3(dot(m[0].xyz,m[0].xyz),dot(m[1].xyz,m[1].xyz),dot(m[2].xyz,m[2].xyz)));gl_Position=projectionMatrix*viewMatrix*w;}`
 export const PART_FRAG = AIR + METAL + `
 varying vec3 vP,vN,vO; varying float vMoon;
-void main(){vec3 V=normalize(cameraPosition-vP),N=normalize(vN);float e=-V.y,on=reached(e,.17);if(on<.004)discard;vec3 mist=air(-V);
+void main(){vec3 V=normalize(cameraPosition-vP),N=normalize(vN);float e=-V.y,on=reached(e,.17);if(on<.004)discard;N=normalize(mix(N,normalize(V+vec3(0.,-.35,0.)),smoothstep(.06,.42,length(fwidth(N)))));vec3 mist=air(-V);
  vec3 c=metal(vP,N,V,.95,.14+.3*smoothstep(.5,.9,noise(vO.yz*6.+3.)));
  if(vMoon>.5){vec3 l=normalize(uLamp-vP+vec3(0.,-60.,0.));float k=smoothstep(-.08,.75,dot(N,l)),g=noise(vO.xy*4.+vO.z*3.)*.6+noise(vO.yz*9.)*.4;c=vec3(.52,.47,.42)*(.55+.7*g)*(k*vec3(1.15,.80,.50)+vec3(.010,.018,.045));}
  c+=vec3(1.6,.74,.22)*burning(e)*.5;
@@ -127,20 +128,20 @@ void main(){
   float b1=.5+.5*sin(y*18.+.9),b2=.5+.5*sin(y*41.+1.3),b3=.5+.5*sin(y*97.+2.);
   a=mix(vec3(.84,.70,.52),vec3(.42,.19,.095),smoothstep(.45,.95,b1)*.88);a=mix(a,vec3(.93,.85,.72),smoothstep(.55,1.,b2)*.55);a=mix(a,vec3(.30,.13,.075),smoothstep(.62,1.,b3)*.30);
   a*=.66+.40*curl+.34*shear;
-  float eye=smoothstep(.31,.22,r+(curl-.5)*.05);a=mix(a,mix(vec3(.50,.155,.065),vec3(.74,.40,.22),fbm(vec3(r*19.,atan(sp.y,sp.x)*.6+r*3.,2.))),eye*.92);a=mix(a,vec3(.92,.84,.70),exp(-pow((r-.35)/.045,2.))*.5);
+  float eye=smoothstep(.31,.22,r+(curl-.5)*.05);a=mix(a,mix(vec3(.50,.155,.065),vec3(.74,.40,.22),fbm(vec3(r*19.,atan(sp.y,sp.x)*.6+r*3.,2.))),eye*.92);a=mix(a,vec3(.92,.84,.70),exp(-sq((r-.35)/.045))*.5);
   a*=mix(1.,.50,smoothstep(.66,1.,abs(o.y)));
  }else if(uKind<1.5){ // blue with cloud
   float land=fbm(o*2.6+4.),cl=fbm(vec3(o.x*3.,o.y*6.,o.z*3.)+fbm(o*4.)*1.3);a=mix(vec3(.030,.13,.34),vec3(.06,.27,.46),land);gloss=.5;
-  float k=smoothstep(.50,.68,cl);a=mix(a,vec3(.90,.92,.95),k);gloss*=1.-k;
+  float k=smoothstep(.44,.74,cl)*.9;a=mix(a,vec3(.90,.92,.95),k);gloss*=1.-k;
  }else if(uKind<2.5){ // grey and cratered
   a=vec3(.46,.44,.43)*(.55+.8*fbm(o*3.));
   for(int i=0;i<3;i++){float f=3.+float(i)*3.4;vec3 g=o*f,c=floor(g),m=fract(g)-.5;vec3 j=vec3(hash(c.xy+c.z*7.1),hash(c.yz+c.x*3.3),hash(c.zx+c.y*5.7))-.5;vec3 q=m-j*.45;float d=length(q),R=.20+.16*j.x;
-   float bowl=smoothstep(R,R*.55,d),rim=exp(-pow((d-R)/.05,2.));N=normalize(N+(q/max(d,.01))*(bowl*(d/R))*.75);a*=1.-.28*bowl;a+=.10*rim;}
+   float bowl=smoothstep(R,R*.55,d),rim=exp(-sq((d-R)/.05));N=normalize(N+(q/max(d,.01))*(bowl*(d/R))*.75);a*=1.-.28*bowl;a+=.10*rim;}
  }else{ // pale gold with quiet bands
   float y=o.y+(fbm(vec3(o.x*2.,o.y*9.,o.z*2.))-.5)*.07;a=mix(vec3(.80,.63,.38),vec3(.60,.42,.22),.5+.5*sin(y*17.));a=mix(a,vec3(.92,.80,.58),smoothstep(.5,1.,sin(y*41.))*.4);
-  float h=dot(N,uRingN);float band=exp(-pow((dot(N,uRingN)-.30)/.055,2.));a*=1.-.62*band*step(0.,h); // the shadow its ring lays on it
+  float h=dot(N,uRingN);float band=exp(-sq((dot(N,uRingN)-.30)/.055));a*=1.-.62*band*step(0.,h); // the shadow its ring lays on it
  }
- float q=dot(N,L)-(1.-smoothstep(.1,1.,uLit))*1.25*(1.-uEbb),day=smoothstep(-.06,.95,q),dusk=exp(-pow((q-.02)/.11,2.))*max(uEbb,smoothstep(.1,.3,uLit)),rim=pow(1.-max(dot(normalize(vN),V),0.),3.2);
+ float q=dot(N,L)-(1.-smoothstep(.1,1.,uLit))*1.25*(1.-uEbb),day=smoothstep(-.06,.95,q),dusk=exp(-sq((q-.02)/.11))*max(uEbb,smoothstep(.1,.3,uLit)),rim=pow(1.-max(dot(normalize(vN),V),0.),3.2);
  vec3 sun=vec3(1.02,.74,.49);
  vec3 c=a*(day*sun+dusk*vec3(.15,.045,.014)+vec3(.007,.014,.038)*(1.+max(N.y,0.)));
  c+=sun*gloss*pow(max(dot(reflect(-V,N),L),0.),26.)*.8;
@@ -151,8 +152,8 @@ export const DUST_FRAG = AIR + `
 varying vec3 vP,vN,vO; uniform vec3 uCentre,uLight; uniform float uBall,uLit;
 void main(){vec3 V=normalize(cameraPosition-vP);float r=length(vO.xy),on=smoothstep(.1,.9,uLit),w=fwidth(r)+.004;
  float a=smoothstep(1.28,1.34,r)*(1.-smoothstep(2.28,2.36,r));
- a*=.34+.66*noise(vec2(r*17.,1.))*(.72+.5*noise(vec2(r*61.,4.))*(1.-smoothstep(.01,.05,w)));
- a*=1.-.90*exp(-pow((r-1.93)/.028,2.))-.45*exp(-pow((r-1.52)/.02,2.));
+ a*=.34+.66*noise(vec2(r*17.,1.))*(.72+.5*noise(vec2(r*61.,4.))*(1.-smoothstep(.01,.05,w))*1.);a=mix(a,.62*smoothstep(1.28-w,1.34+w,r)*(1.-smoothstep(2.28-w,2.36+w,r)),smoothstep(.02,.12,w));
+ float gw=.028+w*.9;a*=1.-.90*.028/gw*exp(-sq((r-1.93)/gw))-.45*.02/gw*exp(-sq((r-1.52)/gw));
  vec3 q=vP-uCentre;float along=dot(q,uLight);float off=length(q-uLight*along)/uBall;
  float shade=along<0.?smoothstep(.90,1.06,off):1.; // the shadow of the ball lies across it
  vec3 c=mix(vec3(.80,.56,.32),vec3(.95,.82,.62),noise(vec2(r*9.,8.)))*vec3(1.1,.80,.52)*(.03+.80*shade);

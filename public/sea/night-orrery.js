@@ -24,7 +24,7 @@ const FAN_VERT = `varying vec2 vQ; uniform vec3 uLamp; uniform float uLean; void
  vec3 a=right*cos(uLean)+up*sin(-uLean),b=up*cos(uLean)+right*sin(uLean);gl_Position=projectionMatrix*viewMatrix*vec4(uLamp+a*q.x+b*q.y,1.);}`
 const FAN_FRAG = AIR + `varying vec2 vQ; uniform float uSlit;
 void main(){float y=vQ.y+4.5,r=length(vec2(vQ.x,y)),a=atan(vQ.x,y),wide=.10+.30*smoothstep(0.,1.,uOpen);
- float core=exp(-pow(a/wide,2.)),soft=exp(-pow(a/(wide*1.75),2.));
+ float core=exp(-sq(a/wide)),soft=exp(-sq(a/(wide*1.75)));
  float ray=.62+.38*noise(vec2(a*11.+uT*.035,uT*.06))+.22*(noise(vec2(a*37.-uT*.05,3.+uT*.04))-.5);
  float mist=.55+.9*noise(vec2(vQ.x*.030+uT*.03,vQ.y*.022-uT*.10))*noise(vec2(vQ.x*.011-uT*.02,vQ.y*.013-uT*.045)+5.);
  float fall=1.25*exp(-r/7.5)+.32*exp(-r/36.)+.050*exp(-r/140.);

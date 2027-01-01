@@ -45,11 +45,11 @@ void main(){vec3 V=normalize(cameraPosition-vP),N=normalize(vN);float far=length
   const doorShape = new THREE.Shape(); doorShape.moveTo(-.82, 1.25); doorShape.lineTo(.82, 1.25); doorShape.lineTo(.82, 4.1); doorShape.absarc(0, 4.1, .82, 0, Math.PI, false); parts.push([new THREE.ShapeGeometry(doorShape, 10).translate(0, 0, 5.72), 3])
   const WALL = AIR + `varying vec3 vP,vN,vO; varying float vKind; uniform vec4 uLights[5]; uniform float uGap,uBlink;
 void main(){vec3 N=normalize(vN),V=normalize(cameraPosition-vP);float up=N.y*.5+.5;
- if(vKind>2.5){float y=(vO.y-1.25)/3.6;gl_FragColor=vec4(vec3(3.1,1.50,.46)*(.55+.75*exp(-pow((y-.62)/.32,2.))+.10*sin(vO.x*3.+1.))*uBlink,1.);return;}
+ if(vKind>2.5){float y=(vO.y-1.25)/3.6;gl_FragColor=vec4(vec3(3.1,1.50,.46)*(.55+.75*exp(-sq((y-.62)/.32))+.10*sin(vO.x*3.+1.))*uBlink,1.);return;}
  float a=atan(vO.x,vO.z)*5.4,row=floor(vO.y/.52),course=abs(fract(vO.y/.52)-.5),joint=abs(fract(a/1.3+mod(row,2.)*.5)-.5);
  float stone=.72+.5*hash(vec2(row,floor(a/1.3+mod(row,2.)*.5)));stone*=1.-.35*smoothstep(.43,.49,max(course,joint));
  vec3 base=vKind<.5?vec3(.40,.40,.42)*stone:vKind<1.5?vec3(.22,.20,.19):vec3(.34,.32,.33);
- vec3 c=base*(vec3(.018,.036,.092)*(.35+.9*up)+vec3(.012,.028,.075)*pow(1.-max(dot(N,V),0.),2.)*2.);
+ vec3 c=base*(vec3(.018,.036,.092)*(.35+.9*up)+vec3(.012,.028,.075)*sq(1.-max(dot(N,V),0.))*2.);
  for(int i=0;i<5;i++){vec3 l=uLights[i].xyz-vP;float d=dot(l,l);c+=base*vec3(1.,.50,.165)*uLights[i].w*max(dot(N,l)/sqrt(d)+.15,0.)/(1.6+d)*.8;}
  vec3 l=uLamp-vP;float d=dot(l,l);c+=base*vec3(1.,.50,.17)*uOpen*(max(dot(N,l)/sqrt(d),0.)+.12)*9./(6.+d)*step(5.3,vO.y);
  gl_FragColor=vec4(c,1.);}`
@@ -67,19 +67,19 @@ void main(){vec3 N=normalize(vN),V=normalize(cameraPosition-vP);bool in_=dot(N,V
  c*=1.-.45*seam*(1.-smoothstep(.0,.3,fwidth(a*3.8)));
  float warm=min(1.,uOpen+uGap*.12);
  if(in_)c=vec3(.95,.44,.14)*(.30+.9*max(q,0.))*warm*1.15*(.7+.3*rib)*mix(1.,.45,h);
- else c+=copper*vec3(1.,.5,.2)*uOpen*.10*pow(1.-max(dot(N,V),0.),2.);
+ else c+=copper*vec3(1.,.5,.2)*uOpen*.10*sq(1.-max(dot(N,V),0.));
  if(abs(vKind)>1.5){c=vec3(.10,.07,.05)*(vec3(.05,.09,.2)+.02)+vec3(1.,.56,.20)*warm*(.16+1.5*max(-sign(vO.x)*normalize(vN).x,0.))*uBlink;}
  gl_FragColor=vec4(c,1.);}`, at, {side: THREE.DoubleSide}); dome.position.y = 5.7
   // --- the telescope in the gap, and the lamp behind it ---
   const scope = mesh(join(THREE, [[new THREE.CylinderGeometry(.62, .62, 5.2, 20).translate(0, 1.5, 0), 0], [new THREE.CylinderGeometry(.80, .80, .6, 20).translate(0, 4.2, 0), 1], [new THREE.CylinderGeometry(.74, .74, .22, 20).translate(0, 1.2, 0), 1], [new THREE.CylinderGeometry(.36, .40, 1.3, 14).translate(0, -1.6, 0), 1]]), KINDS, AIR + `varying vec3 vP,vN,vO; varying float vKind;
-void main(){vec3 N=normalize(vN),V=normalize(cameraPosition-vP),r=reflect(-V,N);float rim=pow(1.-max(dot(N,V),0.),2.);vec3 c=vec3(.05,.03,.015)*(vKind>.5?2.:1.)*(.15+uOpen)+vec3(1.,.55,.2)*uOpen*(rim*1.5+.25*smoothstep(.1,-.8,N.y)+.5*pow(max(-r.y,0.),6.));gl_FragColor=vec4(c,1.);}`, at); scope.position.y = 6.0
+void main(){vec3 N=normalize(vN),V=normalize(cameraPosition-vP),r=reflect(-V,N);float rim=sq(1.-max(dot(N,V),0.));vec3 c=vec3(.05,.03,.015)*(vKind>.5?2.:1.)*(.15+uOpen)+vec3(1.,.55,.2)*uOpen*(rim*1.5+.25*smoothstep(.1,-.8,N.y)+.5*pow(max(-r.y,0.),6.));gl_FragColor=vec4(c,1.);}`, at); scope.position.y = 6.0
   const lampAt = new THREE.Vector3(0, 7.2, -.6).applyAxisAngle(new THREE.Vector3(0, 1, 0), at.rotation.y).add(at.position)
   // --- three lamps on posts, and the walker; the glows of all small lights are one set of points ---
   const posts = [], zs = [-98, -68, -39], glow = new Float32Array(15)
   zs.forEach((z, i) => { const x = pathX(z) + 1.7, y = hillY(x, z); lights[i].set(x, y + 2.75, z, 2.9); posts.push([new THREE.CylinderGeometry(.055, .10, 2.6, 7).translate(x, y + 1.3, z), 0], [new THREE.ConeGeometry(.34, .26, 8).translate(x, y + 3.12, z), 0], [new THREE.SphereGeometry(.19, 10, 8).translate(x, y + 2.8, z), 1]) })
   lights[3].set(DOOR.x - .6 + Math.sin(.3) * 1.5, at.position.y + 2.6, -122.6, 7)
   const LIT = AIR + `varying vec3 vP,vN,vO; varying float vKind; uniform float uBlink; uniform vec4 uLights[5];
-void main(){if(vKind>.5){gl_FragColor=vec4(vec3(4.4,2.3,.72)*uBlink,1.);return;}vec3 N=normalize(vN),V=normalize(cameraPosition-vP);vec3 c=vec3(.004,.007,.018)+vec3(.012,.022,.05)*pow(1.-max(dot(N,V),0.),2.);
+void main(){if(vKind>.5){gl_FragColor=vec4(vec3(4.4,2.3,.72)*uBlink,1.);return;}vec3 N=normalize(vN),V=normalize(cameraPosition-vP);vec3 c=vec3(.004,.007,.018)+vec3(.012,.022,.05)*sq(1.-max(dot(N,V),0.));
  for(int i=0;i<5;i++){vec3 l=uLights[i].xyz-vP;float d=dot(l,l);c+=vec3(.16,.07,.025)*uLights[i].w*max(dot(N,l)/sqrt(d),0.)/(.5+d);}gl_FragColor=vec4(c,1.);}`
   mesh(join(THREE, posts), KINDS, LIT)
   const cloak = new THREE.LatheGeometry([[.01, 1.34], [.13, 1.32], [.20, 1.18], [.27, .8], [.40, .12], [.36, .08]].reverse().map(([x, y]) => new THREE.Vector2(x, y)), 14)
