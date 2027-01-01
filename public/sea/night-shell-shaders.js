@@ -11,7 +11,8 @@ attribute vec3 info; attribute vec4 place; // place: angle, size, number, which 
 varying vec3 vP,vN,vInfo,vLamp; varying vec4 vRoom; varying float vHalf; // vRoom: size, number, lamp, wave
 void main(){ float c=cos(place.x),s=sin(place.x); mat2 R=mat2(c,s,-s,c); vec3 p=position; p.xy=R*p.xy; p*=place.y; p.z*=place.w; vP=p; vN=vec3(R*normal.xy,normal.z*place.w); vInfo=info; vHalf=place.w;
  float hall=place.z>.5?2.3-place.z:0.,a=place.x+hall*${f(D)}+${f(D*.30)},k=place.y*exp(hall*${f(B*D)}); // the great room at the mouth has one lamp
- vLamp=vec3(cos(a)*.87,sin(a)*.87,-.13)*k; float here=place.z+info.y*(info.x<.5?1.:0.);
+ vLamp=vec3(cos(a)*.87,sin(a)*.87,-.13)*k; float here=place.z+info.y*(info.x<.5?1.:info.x>2.6&&info.x<2.8?1.4:0.); // the lip too goes from its upper end to its lower
+
  vRoom=vec4(k,here,lampOf(place.z>.5?2.3:place.z)*(place.z>.5?.8:.35+.65*smoothstep(-28.,-12.,place.z)),waveOf(here));
  gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.); }`
 export const SHELL_FRAG = `precision highp float;
@@ -29,7 +30,7 @@ void outside(vec3 N,vec3 V,float seam){
 void main(){
  // the nearer half draws back along the lines in which it has grown, from the mouth to the middle; where it has gone, the cut is to be seen
  float gone=vRoom.y-uCut; if(vHalf<0.?gone>0.:vInfo.x>1.5&&vInfo.x<2.6&&gone<0.)discard;
- float seam=vHalf<0.?exp(-gone*gone*260.)*(1.-smoothstep(3.,6.4,uCut))*.6:0.;
+ float seam=vHalf<0.?exp(-gone*gone*900.)*(1.-smoothstep(3.,6.4,uCut))*.5:0.;
  vec3 V=normalize(uEye-vP),N=normalize(vN); if(vInfo.x<.5&&gl_FrontFacing==(vHalf<0.)){ outside(-N,V,seam); return; } if(dot(N,V)<0.)N=-N;
  if(vInfo.x<.5){ vec3 T=normalize(vec3(-vP.y,vP.x,0.)+1e-5); float g=vRoom.y*6.2832+.35*sin(vInfo.z*9.); N=normalize(N+T*(.030*cos(g*9.)*(1.-.7*uFar)*(1.-.8*uWarm)+.045*cos(g*3.)*(1.-.5*uWarm)+.008*cos(g*23.)*(1.-uFar))); }
  float S=vRoom.x,kind=vInfo.x; bool back=kind<.5,sept=kind>.5&&kind<1.5,edge=kind>1.5&&kind<2.9,stair=kind>2.9;
@@ -58,13 +59,13 @@ void main(){ vec3 d=normalize(uRay*vec3(v,1.)); float near=1.-dot(d,-normalize(u
  for(int i=0;i<2;i++){ vec2 g=p*(i==0?15.:26.)+float(i)*7.3,id=floor(g); float h=hash(id); vec2 o=vec2(hash(id+3.1),hash(id+8.7))*.7+.15; float r=length(fract(g)-o),tw=sin(uTime*.7+h*90.); col+=step(.86,h)*(i==0?.9:.5)*vec3(.7,.82,1.)*(1.-smoothstep(.0,.09,r))*(.4+.6*tw*tw)*fract(h*37.); }
  gl_FragColor=vec4(col,1.)*uOpen; }`
 export const GLOW_VERT = `${COMMON}
-attribute vec4 place,spot; uniform vec3 uCandle; uniform float uCandleLight,uHeart,uClimb,uHome,uTime,uFar; varying vec2 v; varying vec3 vC;
+attribute vec4 place,spot; uniform vec3 uCandle; uniform float uCandleLight,uHeart,uClimb,uHome,uTime,uFar,uOpen; varying vec2 v; varying vec3 vC;
 #define D ${f(D)}
 #define BB ${f(B)}
  // spot: where in the chamber, how large; place.w: 0 lamp, 1 candle, 2 the middle
 void main(){ float c=cos(place.x),s=sin(place.x); vec3 p=vec3(mat2(c,s,-s,c)*spot.xy,spot.z)*place.y; float r=spot.w*place.y; vC=vec3(1.,.50,.16)*(.55*lampOf(place.z)+1.0*waveOf(place.z));
  if(place.w>1.8){p=vec3(0.,0.,.1);r=spot.w;vC=vec3(1.,.82,.62)*uHeart;} else if(place.w>.5&&place.w<1.2){p=uCandle+vec3(0.,0.,mix(-.45,1.,smoothstep(.8,1.,uFar)));r=spot.w*(1.+1.3*uFar);vC=vec3(1.,.57,.22)*uCandleLight*(.8+.7*uFar);}
- else if(place.w>1.2){ float i=mod(place.z-uClimb+32.,46.)-32.,far=max(i-4.6,0.),a=uHome+i*D,k=${f(SIZE)}*exp(BB*i*D); p=vec3(vec2(cos(a),sin(a))*(.945+.16*far*(spot.x-.5)),-.09-.25*far*(spot.y-.5))*k; r=spot.w*(.35+.0325*k); vC=vec3(1.,.66,.30)*smoothstep(0.,7.,uRun-abs(i))*(.9+.5*sin(spot.z*40.+uTime*2.))*smoothstep(-32.,-26.,i)*(1.-smoothstep(9.,14.,i)); }
+ else if(place.w>1.2){ float i=mod(place.z-uClimb+32.,46.)-32.,far=max(i-4.6,0.),a=uHome+i*D,k=${f(SIZE)}*exp(BB*i*D); p=vec3(vec2(cos(a),sin(a))*(.945+.16*far*(spot.x-.5)),-.09-.25*far*(spot.y-.5))*k; r=spot.w*(.35+.0325*k); vC=vec3(1.,.66,.30)*smoothstep(0.,7.,uRun-abs(i))*(.9+.5*sin(spot.z*40.+uTime*2.))*smoothstep(-32.,-26.,i)*(1.-smoothstep(9.,14.,i))*mix(1.-smoothstep(4.6,5.6,i),1.,uOpen); } // among the sea they do not fly beyond the mouth
  v=position.xy; vec4 e=modelViewMatrix*vec4(p,1.); e.xy+=position.xy*r; gl_Position=projectionMatrix*e; }`
 export const GLOW_FRAG = `precision highp float; varying vec2 v; varying vec3 vC; void main(){ float d=dot(v,v); if(d>1.)discard; float k=1.-d; gl_FragColor=vec4(vC*(.03*k*k+.17*k*k*exp(-d*10.)+4.5*exp(-d*300.)),0.); }`
 const LIT = `vec3 lit(vec3 tint,vec3 N,vec3 V,vec3 to,vec3 light,float reach){ float d=length(to)+1e-4,x=d/reach,nl=max(dot(N,to/d)*.8+.2,0.); float rim=max(1.-abs(dot(N,V)),0.); rim*=rim*rim; return tint*(light*nl/(1.+x*x)+vec3(.035,.050,.10))+rim*(light*.16/(1.+x*x)+vec3(.012,.018,.04)); }`
