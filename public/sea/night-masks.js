@@ -4,7 +4,7 @@ import {MOUTH, face, half, mask, picture} from "./night-masks-face.js"
 import * as L from "./night-masks-light.js"
 export const about = {name: "masks", says: "somebody small with a lamp walks along a moonlit wall of sleeping porcelain faces: they turn round, hold the evening sky in their hollows, and are together one sleeping face"}
 const sat = x => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0)), ease = (a, b, x) => { const k = sat((x - a) / (b - a)); return k * k * (3 - 2 * k) }, soft = (a, b, x) => { const k = sat((x - a) / (b - a)); return k * k * k * (k * (k * 6 - 15) + 10) }, mix = (a, b, k) => a + (b - a) * k
-const {GREAT, UP} = L, ACROSS = 1.50, ROWS = 1.70, LANES = 7, ALONG = 32, FOV = 46
+const {GREAT, UP} = L, ACROSS = 1.50, ROWS = 1.70, LANES = 9, ALONG = 36, FOV = 46
 
 export function create({THREE, random, width, height}) {
   const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(FOV, width / Math.max(1, height), .1, 400), owned = []
@@ -16,8 +16,9 @@ export function create({THREE, random, width, height}) {
 
   // the wall: every face knows its place on the great one
   const near = [], far = []
-  for (let j = -5; j <= 11; j++) for (let i = -9; i <= 9; i++) {
-    const x = (i + (j & 1 ? .5 : 0)) * ACROSS, y = 1.02 + j * ROWS, gx = x / GREAT, gy = (y - UP) / GREAT; if (Math.abs(gy) > .985) continue; const r = Math.hypot(gx / half(gy), gy); if (r > .985) continue
+  for (let j = -6; j <= 12; j++) for (let i = -9; i <= 9; i++) {
+    let x = (i + (j & 1 ? .5 : 0)) * ACROSS, y = 1.02 + j * ROWS, gx = x / GREAT, gy = (y - UP) / GREAT; if (Math.abs(gy) > 1.08) continue; const r = Math.hypot(gx / half(gy), gy); if (r > 1.05) continue
+    if (r > .93) { gx *= .93 / r; gy *= .93 / r; x = gx * GREAT; y = gy * GREAT + UP } /* the rim is a clean line */
     const e = .03, q = Math.min(1, .95 / Math.max(r, .01)), sx = (face(gx * q + e, gy * q) - face(gx * q - e, gy * q)) / (2 * e), sy = (face(gx * q, gy * q + e) - face(gx * q, gy * q - e)) / (2 * e), d = Math.hypot(x, y - .4)
     const one = {at: [x, y, face(gx, gy) * GREAT * .8, .985], how: [Math.atan(-sx), Math.atan(-sy), random(), .05 + .52 * Math.log(1 + d * .9) + .12 * random()], hair: [0, 0, 0, 0]}; (Math.hypot(x + 1.5, y - .8) < 4.6 ? near : far).push(one) }
   const lip = face(0, -UP / GREAT) * GREAT * .8; for (const o of [...near, ...far]) o.at[2] -= lip /* the path stays where it is when the great face swells */
@@ -41,13 +42,13 @@ export function create({THREE, random, width, height}) {
       u.uTime.value = age; u.uSince.value = since < 0 ? -9 : since; u.uStay.value = stay; u.uRelief.value = mix(.10, 1, go); u.uBreath.value = .6 + .6 * level; u.uGather.value = gather
       u.uPulse.value = beat * 9; u.uPulseGlow.value = ease(0, .4, beat) * (1 - ease(1.4, 2.8, beat)) * ease(2.5, 4, since) * stay
       u.uMoon.value = (.42 + .08 * low + .05 * build) * (1 - .25 * gather); u.uLamp.value = (.9 + .08 * Math.sin(age * 3.1) + .06 * Math.sin(age * 7.3)) * (1 + .5 * gather); u.uGreat.value = ease(.25, .95, go); u.uLit.value = mix(.55, .85 + .12 * level, go); u.uSeep.value = .25 * gather + .1 * build
-      u.uManAt.value.set(walk, 0, 1.05); u.uManSize.value = .36; u.uGo.value = sat(pace / .2); u.uStep.value = steps; u.uLift.value = gather; u.uGlow.value = 1 - ease(.5, .9, go)
+      u.uManAt.value.set(walk, -.5 * go, 1.05 + .9 * go); u.uManSize.value = mix(.36, .95, ease(.3, 1, go)); u.uGo.value = sat(pace / .2); u.uStep.value = steps; u.uLift.value = gather; u.uGlow.value = 1
       u.uLampAt.value.set(walk + .13, .15 + .07 * gather, 1.1); u.uPath.value = 1 - ease(.25, .6, go); road.visible = u.uPath.value > .001; locks.visible = go > .01; man.visible = u.uGlow.value > .001
 
       const aspect = width / Math.max(1, height), D = Math.exp(mix(Math.log(5.3 - .35 * build + .25 * gather), Math.log(60 + 3 * ease(3, 15, since)), go))
       const turn = mix(.06 * Math.sin(age * .11), .13 * Math.sin(age * .16 + .6), go), lift = mix(-.10, -.06, go), k = soft(.15, 1, go)
       aim.set(mix(walk - .15, 0, k), mix(1.02, UP, k), mix(0, 4, go)); p.set(aim.x + Math.sin(turn) * Math.cos(lift) * D, aim.y + Math.sin(lift) * D, aim.z + Math.cos(turn) * Math.cos(lift) * D)
-      eye.position.copy(p); eye.aspect = aspect; eye.fov = FOV; eye.lookAt(aim); eye.updateProjectionMatrix(); const rise = mix(.34, .30, k); eye.projectionMatrix.elements[9] = -rise; eye.projectionMatrixInverse.copy(eye.projectionMatrix).invert(); eye.updateMatrixWorld()
+      eye.position.copy(p); eye.aspect = aspect; eye.fov = FOV; eye.lookAt(aim); eye.rotateZ(.17 * soft(.1, 1, go) + .03 * ease(3, 15, since) * stay /* the great head lies to one side, as sleepers do */); eye.updateProjectionMatrix(); const rise = mix(.34, .30, k); eye.projectionMatrix.elements[9] = -rise; eye.projectionMatrixInverse.copy(eye.projectionMatrix).invert(); eye.updateMatrixWorld()
       u.uEye.value.copy(p); q.copy(u.uLampAt.value).project(eye); u.uGleam.value.set(q.x, q.y); u.uAspect.value = aspect; u.uHeadAt.value.set(0, rise); u.uHeadSize.value = GREAT / (Math.tan(FOV * Math.PI / 360) * D)
     },
     resize(w, h) { width = w; height = h; eye.aspect = w / Math.max(1, h); eye.updateProjectionMatrix() },

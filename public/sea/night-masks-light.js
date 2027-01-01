@@ -9,9 +9,10 @@ varying vec2 vFace; varying vec3 vMoon, vLamp, vSee, vWorld; varying float vOwn,
 mat3 turnY(float a) { float c = cos(a), s = sin(a); return mat3(c, 0., -s, 0., 1., 0., s, 0., c); }
 mat3 turnX(float a) { float c = cos(a), s = sin(a); return mat3(1., 0., 0., 0., c, s, 0., -s, c); }
 mat3 turnZ(float a) { float c = cos(a), s = sin(a); return mat3(c, s, 0., -s, c, 0., 0., 0., 1.); }
-vec2 strand(float s, float lane, float side) {
-  float R = mix(.97, 1.42, lane), turn = s / (12.6 * R), a = min(turn, 1.45), fall = max(0., turn - 1.45) * 12.6 * R, wave = sin(fall * .30 - uTime * .30 + lane * 2.6) * (1. - exp(-fall * .12)) * (1. + lane);
-  return vec2(side * (sin(a) * GREAT * .80 * R + wave + fall * .10 * lane), UP + cos(a) * GREAT * R - fall); }
+vec2 strand(float s, float lane, float side) { // from the parting over the temple, then out into the night in long waves
+  float right = step(0., side), R = mix(.86, mix(1.24, 1.36, right * smoothstep(0., 14., s)), lane), L = GREAT * R, turn = (s - 2.5) / L, a = min(turn, mix(1.5, 1.7, right)), f = max(0., turn - a) * L, grow = 1. - exp(-f * .16);
+  float wave = sin(f * .30 - uTime * .28 + lane * 1.8 + side * .8) * grow * (1.5 + 1.3 * lane) + (.35 + .5 * lane) * sin(s * .48 - uTime * .22 + lane * 7.) * smoothstep(3., 9., s);
+  return vec2(side * (sin(a) * .80 * L + wave + f * mix(.02 + .08 * lane, .04 + .34 * lane, right)) - .9 * cos(a) * step(0., 1.57 - a), UP + cos(a) * L - f * (.98 - .22 * lane * right)); }
 void main() {
   float own = aHow.z, when = aHow.w, w = clamp((uSince - when) / .95, 0., 1.); w = w * w * (3. - 2. * w) * uStay;
   // going home they turn back one after the other, from the rim to the lamp
@@ -22,9 +23,9 @@ void main() {
   c.z += uBreath * .25 * sin(far * .25 - uTime * .9) * uRelief + w * (1. - w) * 1.2; size *= 1. + .09 * w;
   vHair = aHair.w;
   if (aHair.w > .5) { // the hair: faces that flow from the parting round the head and down, one over the other like scales
-    float side = aHair.x, lane = aHair.z, k = fract(aHair.y + uTime * .006), s = k * 48., grow = smoothstep(k * .8 + .7, k * .8 + 2., uSince) * uStay;
-    vec2 o = strand(s, lane, side), e = strand(s + .4, lane, side) - o; c.xy = o; c.z = mix(-1.2, -6., lane) - .10 * s + .7 * sin(s * .3 + lane * 5.) ;
-    size = mix(1.15, .55, k * k) * smoothstep(0., .05, k) * (1. - smoothstep(.80, 1., k)) * grow; yaw = 3.14159 + .35 * side; pitch = -.25; roll = atan(-e.x, e.y + 1e-5) + 3.14159; w = 1.; vFar = s;
+    float side = aHair.x, lane = aHair.z, k = fract(aHair.y + uTime * .006), s = k * 50., grow = smoothstep(k * .8 + .7, k * .8 + 2., uSince) * uStay;
+    vec2 o = strand(s, lane, side), e = strand(s + .4, lane, side) - o; c.xy = o; c.z = mix(2.2, -3.5, lane) * (1. - .5 * smoothstep(0., 20., s)) - .10 * s + .7 * sin(s * .3 + lane * 5.); c.xy += (fract(own * vec2(17.3, 31.7)) - .5) * (.3 + 3.5 * smoothstep(.55, 1., k));
+    size = mix(1.12, .5, k * k) * smoothstep(0., .05, k) * (1. - smoothstep(.80, 1., k)) * grow; yaw = 3.14159 + .35 * side; pitch = -.25; roll = atan(-e.x, e.y + 1e-5) + 3.14159; w = 1.; vFar = s;
   }
   mat3 m = turnZ(roll) * turnY(yaw) * turnX(pitch); vec3 p = c + m * position * size;
   vFace = position.xy; vWorld = p; vOwn = own; vTurn = w; if (aHair.w < .5) vFar = ring; else vOwn = aHair.z * aHair.x;
@@ -37,14 +38,14 @@ export const SKY = /* glsl */`
 float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float soft(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(hash(i), hash(i + vec2(1., 0.)), f.x), mix(hash(i + vec2(0., 1.)), hash(i + vec2(1., 1.)), f.x), f.y); }
 vec3 evening(float k) { // from the night over plum and rose to gold
-  vec3 c = mix(vec3(.012, .006, .040), vec3(.090, .012, .075), smoothstep(.0, .25, k)); c = mix(c, vec3(.46, .060, .100), smoothstep(.2, .5, k));
-  c = mix(c, vec3(.86, .270, .130), smoothstep(.45, .75, k)); return mix(c, vec3(1.25, .72, .30), smoothstep(.7, 1.05, k)); }`
+  vec3 c = mix(vec3(.016, .012, .070), vec3(.075, .018, .125), smoothstep(.0, .22, k)); c = mix(c, vec3(.42, .070, .155), smoothstep(.18, .46, k));
+  c = mix(c, vec3(.80, .29, .19), smoothstep(.42, .70, k)); return mix(c, vec3(1.15, .74, .36), smoothstep(.64, 1.02, k)); }`
 export const MASK_FRAG = /* glsl */`
 precision highp float;
 uniform sampler2D uPicture; uniform float uTime, uMoon, uLamp, uLit, uGreat, uSeep, uTwinkle;
 varying vec2 vFace; varying vec3 vMoon, vLamp, vSee, vWorld; varying float vOwn, vTurn, vHair, vFar;
 ${SKY}
-float lash(vec2 p, float w) { float e = (abs(p.x) - .315) / .205, y = .030 - .062 * (1. - e * e); return (1. - smoothstep(w * .4, w, abs(p.y - y))) * (1. - smoothstep(.75, 1.05, abs(e))); }
+float lash(vec2 p, float w) { float e = (abs(p.x) - .315) / .205; w *= 1.1 - .6 * min(e * e, 1.); float y = .030 - .062 * (1. - e * e); return (1. - smoothstep(w * .4, w, abs(p.y - y))) * (1. - smoothstep(.75, 1.05, abs(e))); }
 void main() {
   vec4 t = texture2D(uPicture, vFace * .5 + .5); float side = gl_FrontFacing ? 1. : -1.; vec3 n = normalize(vec3(-t.xy, 1.)) * side, see = normalize(vSee + vec3(0., 0., 1e-4));
   float fine = fwidth(vFace.y), line = lash(vFace, max(.016, fine * 1.3)) * (1. - smoothstep(.02, .06, fine)), rim = length(vec2(vFace.x / .76, vFace.y));
@@ -59,10 +60,13 @@ void main() {
     vec2 g = (vWorld.xy - vec2(0., UP)) / GREAT; vec4 T = texture2D(uPicture, g * .5 + .5); vec3 N = normalize(vec3(-T.xy, 1.));
     float mac = max(dot(N, normalize(vec3(-.45, .55, .62))) * .8 + .2, 0.) * mix(.35, 1., T.z) * T.w;
     float mic = dot(n, normalize(vMoon)) * .5 + .5, cloud = soft(vec2(g.x * 3. + n.x * .3 - uTime * .02, g.y * 11. + n.y * .6 + g.x * 2.)) ;
-    vec2 q = vec2((abs(g.x) - .315) / .25, (g.y - .06) / .15); float lid = exp(-dot(q, q));
-    float k = .02 + .74 * mac * mac - .16 * g.y - .16 * g.x - .20 * lid + (mic - .55) * .55 + (cloud - .5) * .20 + vFar * .16; if (vHair > .5) { float a = vFar / 48.; k = .11 + .30 * exp(-pow(abs(a - .17 - .05 * vOwn) * 9., 2.)) * (vOwn < 0. ? 1.3 : .6) + .16 * sin(vFar * .3 + vOwn * 9. - uTime * .3) * smoothstep(.3, .6, a) + (mic - .5) * .3; k *= 1. - .6 * smoothstep(.45, .9, a); }
-    c = evening(k) * mix(.75, 1., t.w); c *= 1. - .6 * edge; c += vec3(1.6, .8, .28) * line * (vHair > .5 ? .25 : .5) * k;
-    if (vHair < .5) c += vec3(2.4, 1.25, .45) * lash(g, .036) * uGreat;
+    vec2 q = vec2((abs(g.x) - .315) / .20, (g.y - .065) / .085); float lid = exp(-dot(q, q));
+    float k = .05 + .68 * mac * mix(mac, 1., .25) - .25 * (g.y + .1) - .16 * g.x + .20 * lid * (1. - .8 * mac) + (mic - .55) * .55 + (cloud - .5) * .20 + vFar * .16; if (vHair > .5) { // one light over all the hair, and every lock its own shine
+      float a = vFar / 50., lock = fract(abs(vOwn) * 7. * .5 + .25) > .5 ? 1. : 0.; vec2 o = normalize(vWorld.xy - vec2(0., UP - 3.));
+      k = .035 + .33 * pow(max(dot(o, vec2(-.72, .69)), 0.), 3.) + .10 * lock + .13 * sin(vFar * .42 + vOwn * 5. - uTime * .3) * smoothstep(.06, .3, a) + (mic - .5) * .3; k *= 1. - .5 * smoothstep(.45, .95, a); }
+    c = evening(k) * mix(.75, 1., t.w); c *= 1. - .42 * edge; c += vec3(1.6, .8, .28) * line * (vHair > .5 ? .25 : .5) * k;
+    if (vHair < .5) c = mix(c, vec3(.050, .008, .060), lash(g, .030) * uGreat * .9);
+    vec2 st = vWorld.xy * 2.6, si = floor(st); float sh = hash(si); c += vec3(1., .85, .9) * step(.80, sh) * (1. - smoothstep(.05, .20, length(fract(st) - .5))) * uGreat * (1. - smoothstep(.16, .36, k)) * (.5 + .4 * sin(uTime * 1.3 + sh * 200.)) * (vHair > .5 ? .5 : 1.);
     c *= uLit;
   }
   gl_FragColor = vec4(max(c, 0.), 1.);
@@ -77,7 +81,7 @@ void main() {
   vec3 night = mix(vec3(.010, .006, .034), vec3(.020, .016, .085), smoothstep(-1., 1., vAt.y)), c = mix(vec3(.003, .004, .010), night, uGreat);
   c += vec3(.20, .03, .10) * exp(-r * r * .8) * uGreat * .5;
   vec2 s = vec2(vAt.x * uAspect, vAt.y) * 26., i = floor(s), f = fract(s) - .5; float h = hash(i); c += vec3(.8, .75, 1.) * step(.86, h) * (1. - smoothstep(.02, .09, length(f - (vec2(hash(i + 7.), hash(i + 3.)) - .5) * .7))) * uGreat * (.35 + .25 * sin(uTime + h * 90.));
-  vec2 b = (vAt - uGleam) * vec2(uAspect, 1.); c += vec3(.9, .36, .12) * uSeep * (1. - uGreat) * exp(-dot(b, b) * 5.);
+  vec2 b = (vAt - uGleam) * vec2(uAspect, 1.); c += vec3(.9, .36, .12) * uSeep * (1. - uGreat) * exp(-dot(b, b) * 8.);
   gl_FragColor = vec4(c, 1.);
 }`
 // the path along the wall
