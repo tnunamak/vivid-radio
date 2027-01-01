@@ -39,12 +39,12 @@ void main(){
   float grain=.94+.12*h1(floor(vB.xz*90.)); vec3 bone=vec3(.86,.80,.72)*grain;
   vec3 L=uLampAt-vP; float d=length(L); L/=max(d,.01); float lamp=sat(dot(M,L)*.85+.15)*uLamp*mix(1.,.72,uBloom)/(1.+d*d*mix(.8,.045,uBloom))*(1.-uBloom*(.74*exp(-d*d*.07)-.60*exp(-d*d*.8)));
   float calm=mix(.34+.66*(1.-ss(.8,4.8,vB.z)),1.,uBloom); vec3 moon=normalize(vec3(.86,.38,-.35)); vec3 col=bone*(vec3(.34,.44,.86)*uMoon*calm*(sat(dot(M,moon))*1.25+.16*(.5+.5*M.y))*ao+mix(vec3(1.,.60,.29),vec3(1.,.68,.42),uBloom)*lamp*ao);
-  if(uDawn>.003){ float s=shade(vP+N*.1),f=sat(dot(M,uSun)*.9+.1),n=1.-sat(dot(N,V)),rim=pow(n,2.6)*sat(.35-dot(V,uSun)*1.1); col+=bone*uDawn*(vec3(1.,.50,.40)*f*s*1.08*ao+vec3(1.,.40,.33)*rim*1.25+vec3(.105,.088,.20)*ao*ao*(.5+.5*dot(M,normalize(vec3(.8,.3,.5))))); }
+  if(uDawn>.003){ float s=shade(vP+N*.1),f=sat(dot(M,uSun)*.9+.1),n=1.-sat(dot(N,V)),rim=pow(max(n,0.),2.6)*sat(.35-dot(V,uSun)*1.1); col+=bone*uDawn*(vec3(1.,.50,.40)*f*s*1.08*ao+vec3(1.,.40,.33)*rim*1.25+vec3(.105,.088,.20)*ao*ao*(.5+.5*dot(M,normalize(vec3(.8,.3,.5))))); }
   { float q=length(vB-uLampBind)-uWave; col+=bone*vec3(1.,.50,.26)*uWaveGlow*.60*(1.-ss(1.5,5.,vB.z))*exp(-q*q*.55)*(.35+.65*ss(-.2,.9,wave)*clear)*ao; }
   gl_FragColor=vec4(haze(col,vP),1.); }`
 export const STONE_VERT = NOISE + /* glsl */`varying vec3 vP,vN; void main(){ vec4 p=modelMatrix*vec4(position,1.); vP=p.xyz; vN=normalize(mat3(modelMatrix)*normal); gl_Position=projectionMatrix*viewMatrix*p; }`
 export const STONE_FRAG = NOISE + LIGHT + /* glsl */`varying vec3 vP,vN;
-void main(){ vec3 N=normalize(vN),V=normalize(uEye-vP),L=uLampAt-vP; float d=length(L); L/=max(d,.01); float n=vn(vP.xy*5.)*.5+vn(vP.zy*13.)*.5; vec3 bone=vec3(.11,.12,.16)*(.6+.8*n); float rim=pow(1.-sat(dot(N,V)),3.);
+void main(){ vec3 N=normalize(vN),V=normalize(uEye-vP),L=uLampAt-vP; float d=length(L); L/=max(d,.01); float n=vn(vP.xy*5.)*.5+vn(vP.zy*13.)*.5; vec3 bone=vec3(.11,.12,.16)*(.6+.8*n); float rim=pow(max(1.-sat(dot(N,V)),0.),3.);
   vec3 c=bone*(vec3(.3,.42,.9)*uMoon*(1.6*sat(dot(N,normalize(vec3(.86,.38,-.35))))+.2)+vec3(1.,.55,.2)*uLamp*1.3*sat(dot(N,L))/(1.+d*d*.8))+rim*(vec3(.3,.42,.9)*uMoon*.25+vec3(1.,.5,.42)*uDawn*.45)+uDawn*(vec3(.030,.034,.080)*(.35+.65*ss(-.2,1.,N.y))*(.7+.6*n)+vec3(.50,.20,.15)*.30*pow(sat(dot(N,uSun)*.8+.2),2.)); gl_FragColor=vec4(haze(c,vP),1.); }`
 export const AIR_VERT = "varying vec2 v; void main(){ v=position.xy*.5+.5; gl_Position=vec4(position.xy,.9999,1.); }"
 export const AIR_FRAG = NOISE + /* glsl */`uniform float uDawn,uTime,uAspect; uniform vec2 uGlow; varying vec2 v;

@@ -20,8 +20,8 @@ vec3 dusk(vec3 d) {
   vec3 c = mix(vec3(.016, .078, .088), vec3(.003, .022, .038), smoothstep(.06, .46, h));
   c = mix(c, vec3(.088, .026, .046), (1.-smoothstep(-.17,.20, h)));
   c = mix(c, vec3(.012, .004, .012), (1.-smoothstep(-.42,-.08, h)));
-  c += vec3(.170, .052, .050) * pow(g, 70.);
-  c += vec3(.56, .235, .105) * pow(g, 700.);
+  c += vec3(.170, .052, .050) * pow(max(g,0.), 70.);
+  c += vec3(.56, .235, .105) * pow(max(g,0.), 700.);
   return c;
 }
 `
@@ -106,13 +106,13 @@ export function* addSeeds(THREE, o) {
       vec3 wall = albedo * (.10 + .10 * uLevel);
       wall += albedo * vec3(1.15, .32, .30) * crownAtt * (transC * 1.5 + diffC * .35);
       wall += albedo * vec3(1.20, .55, .25) * lampAtt * (diffL * 1.25 + transL * .5);
-      float wave = pow(.5 + .5 * sin(vInfo.z * 11. - uT * .8 + vInfo.x * .9), 5.);                    // light runs slowly out along the rows
+      float wave = pow(max(.5 + .5 * sin(vInfo.z * 11. - uT * .8 + vInfo.x * .9),0.), 5.);                    // light runs slowly out along the rows
       wall += vec3(.85, .16, .07) * (kernel * .5 + .07) * wave * (.16 + .5 * uLow) * (1. - .6 * uGather) * (1. - .6 * uOpen);
       // opened: the evening comes in over the torn tips and runs along the rows
       vec3 lg = uHeart - vWorld; float gd = length(lg); lg /= max(gd, .001);
       float reach = exp(-max(gd - 28., 0.) * .038) * uOpen;
       wall += albedo * vec3(3.1, .55, .62) * reach * (.22 + .95 * pow(abs(.5 + .5 * dot(n, lg)), 2.));
-      wall *= mix(.30, 1., pow(ndv, 1.35));
+      wall *= mix(.30, 1., pow(max(ndv,0.), 1.35));
       wall += vec3(.62, .44, .28) * kernel * ndv * (.02 + .34 * crownAtt * transC + .30 * lampAtt + reach * (.30 + .5 * uLow));
       wall += vec3(1.6, .40, .07) * vSeam * uSeam * (.05 + .5 * pow(abs(1. - ndv), 2.));
       wall += vec3(1.7, 1.05, .50) * pow(max(dot(n, normalize(ll + v)), 0.), 90.) * lampAtt * (2. + 1.2 * uKick);
@@ -131,7 +131,7 @@ export function* addSeeds(THREE, o) {
         gem += vec3(.16, .005, .012) * (.25 + .75 * ndv) * .5;
         float pip = smoothstep(.16, .86, kernel);                 // a pale kernel with an edge, lit from the glow's side, and its light in the flesh
         gem += vec3(.60, .03, .035) * kernel * (.35 + .7 * uLow);
-        gem = mix(gem, vec3(1.20, .47, .25) * (.30 + .9 * uLow) * (.45 + .75 * pow(.5 + .5 * dot(n, normalize(uUp - v * .4)), 1.5)), pip * .86);
+        gem = mix(gem, vec3(1.20, .47, .25) * (.30 + .9 * uLow) * (.45 + .75 * pow(max(.5 + .5 * dot(n, normalize(uUp - v * .4)),0.), 1.5)), pip * .86);
         gem += vec3(1., .22, .12) * lampAtt * diffL * .35;
         gem *= mix(.07, 1., smoothstep(.06, .50, ndv));           // the dark rim
         gem += dusk(reflect(-v, n)) * pow(abs(1. - ndv), 4.) * .9;

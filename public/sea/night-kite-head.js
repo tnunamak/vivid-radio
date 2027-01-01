@@ -96,7 +96,7 @@ void main(){
    c=mix(c,ver,lid); glow=mix(glow,.9,lid); c=mix(c,gold,ln(arch-.03,.045)); }
  }
  // a lamp inside carved, oiled paper: full where the wall faces us, deep in the folds, with a breath of evening on top
- float h=mix(.30,1.,vHide); vec3 L=c*(.10+.80*pow(f,1.6)+.16*up)*h*h*h*glow; L+=c*c*.10*(1.-h); L+=vec3(.05,.07,.12)*pow(1.-f,3.)*up;
+ float h=mix(.30,1.,vHide); vec3 L=c*(.10+.80*pow(max(f,0.),1.6)+.16*up)*h*h*h*glow; L+=c*c*.10*(1.-h); L+=vec3(.05,.07,.12)*pow(max(1.-f,0.),3.)*up;
  gl_FragColor=vec4(L*1.12*(.9+.2*uBreath),uSeen);
 }`}))); face.renderOrder = 8; face.frustumCulled = false; group.add(face)
   // mane, beard and the two long whiskers: silk ribbons that stream back

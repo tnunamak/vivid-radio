@@ -8,7 +8,7 @@ float hash(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return 
 float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
 // When a book leaves: the far end first, then a wave toward us that climbs a little.
 float leaves(float z,float h,float r){return .45+.058*(z+54.)+.022*h+1.3*r;}
-vec3 lampOn(vec3 p){float d=distance(p,LAMP);return vec3(1.,.50,.16)*uLamp*2.9/(1.+pow(d/(5.+9.*uReach),1.75))*(.12+.88*exp(-max(0.,p.y-7.)/13.));}
+vec3 lampOn(vec3 p){float d=distance(p,LAMP);return vec3(1.,.50,.16)*uLamp*2.9/(1.+pow(max(d/(5.+9.*uReach),0.),1.75))*(.12+.88*exp(-max(0.,p.y-7.)/13.));}
 // The light of the flock runs along the shelves with it, and stays as pale gold from the open roof.
 vec3 waveOn(vec3 p){float e=(p.z+54.-uFront)/10.;return vec3(1.,.56,.22)*.55*exp(-e*e)*smoothstep(.6,2.2,uF)*(1.-smoothstep(6.,10.,uF))*(.35+.65*exp(-abs(p.y-9.)/14.));}
 vec3 goldOn(vec3 p){return vec3(1.,.56,.20)*uOpen*.58*smoothstep(6.,58.,p.y)*(.45+.55*(1.-smoothstep(-30.,12.,p.z)));}
@@ -36,7 +36,7 @@ void main(){
  float go=step(.44,hash(vec2(c,rs+77.)))*step(.30,hs),when=leaves(z,h,hash(vec2(c,rs+5.))),gone=go*smoothstep(0.,.35,uF-when)*(1.-smoothstep(hash(vec2(c,rs+61.))-.04,hash(vec2(c,rs+61.))+.04,uRest*.53-.04));
  float goneFar=.40*smoothstep(0.,1.2,uF-leaves(z,h,.5))*(1.-uRest*.45);gone=mix(gone,goneFar,far);
  float book=(1.-smoothstep(top-dv,top+dv,y))*(1.-gone);
- float round=mix(.30+1.05*pow(sin(3.14159*clamp(f,0.,1.)),.7)*(.72+.5*f),.92,far);
+ float round=mix(.30+1.05*pow(max(sin(3.14159*clamp(f,0.,1.)),0.),.7)*(.72+.5*f),.92,far);
  float gilt=step(.55,ht)*(band(y,top-.13,.014,dv)+band(y,top-.19,.008,dv)+band(y,.20,.014,dv))*(1.-.6*far);
  vec3 p=vec3(vP.x,h,z),lamp=lampOn(p),wave=waveOn(p),gold=goldOn(p);
  // Grazing light: every post and every gallery throws its long shadow away from the lamp.
@@ -79,7 +79,7 @@ vec3 heaven(vec3 d){
  float gate=smoothstep(0.,.42,uOpen)*exp(-r*r*mix(34.,5.2,smoothstep(.1,1.,uOpen)));
  float g=clamp(gate*(.80+.45*veil),0.,1.);col*=1.-.25*uOpen;col=mix(col*(1.-.8*smoothstep(0.,.30,g)),mix(vec3(.34,.110,.014),vec3(1.05,.60,.19),smoothstep(.15,.95,g)),smoothstep(.03,.85,g));col+=vec3(.60,.45,.22)*uOpen*exp(-r*r*30.)*.8;
  return col;}
-vec3 stars(vec3 d){vec2 g=vec2(atan(d.x,-d.z),asin(clamp(d.y,-1.,1.)))*64.,i=floor(g),f=fract(g);float k=hash(i+uSeed),s=length(f-.25-.5*vec2(hash(i+3.1),hash(i+7.7)));return vec3(.55,.68,1.)*smoothstep(.05+.11*hash(i+1.7),.0,s)*step(.86,k)*(.12+1.1*pow(hash(i+1.7),3.))*(.8+.2*sin(uT*(.5+k)+k*40.))*(1.-.8*uOpen*smoothstep(.2,.8,d.y));}
+vec3 stars(vec3 d){vec2 g=vec2(atan(d.x,-d.z),asin(clamp(d.y,-1.,1.)))*64.,i=floor(g),f=fract(g);float k=hash(i+uSeed),s=length(f-.25-.5*vec2(hash(i+3.1),hash(i+7.7)));return vec3(.55,.68,1.)*smoothstep(.05+.11*hash(i+1.7),.0,s)*step(.86,k)*(.12+1.1*pow(max(hash(i+1.7),0.),3.))*(.8+.2*sin(uT*(.5+k)+k*40.))*(1.-.8*uOpen*smoothstep(.2,.8,d.y));}
 `
 const SKY = SKYLIGHT + `varying vec3 vP;void main(){vec3 d=normalize(vP-cameraPosition);gl_FragColor=vec4(heaven(d)+stars(d)*smoothstep(.03,.12,d.y),1.);}`
 // The street mirrors: the same walls, softened, the slit of sky, and the lamp as one thin line.
@@ -90,7 +90,7 @@ void main(){vec3 p=vP,v=normalize(p-cameraPosition),r=vec3(v.x,-v.y,v.z);float w
  else{vec3 q=vec3(sign(r.x)*W,h,z);float b=.5+.5*cos(6.28318*h/ROW),far=smoothstep(8.,50.,t);b=mix(.35+.65*b,.62,far);
   float reach=.085*max(0.,z-LAMP.z),post=smoothstep(reach-.4,reach+.4,mod(z+54.,BAY));
   m=vec3(.105,.060,.048)*b*1.5*(lampOn(q)*(.2+.8*post)+waveOn(q)+goldOn(q)+vec3(.06,.11,.30)*.7);m=air(m,q,t+vD);}
- float fres=.10+.75*pow(1.-max(0.,-v.y),4.);
+ float fres=.10+.75*pow(max(1.-max(0.,-v.y),0.),4.);
  vec2 tile=vec2(p.x/2.2,p.z/2.2),e=abs(fract(tile)-.5),aw=fwidth(tile);float seam=max(smoothstep(.5-.006-aw.x,.5,e.x)*min(1.,.02/aw.x),smoothstep(.5-.006-aw.y,.5,e.y)*min(1.,.02/aw.y));
  vec3 col=vec3(.0050,.0095,.027)*(1.+.25*(hash(floor(tile+.5))-.5))*(1.-.4*seam)+m*fres;
  // One thin reflection of the lamp, drawn long by the polish.

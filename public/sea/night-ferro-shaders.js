@@ -22,7 +22,7 @@ uniform vec4 uRing[5]; // radius, strength
 vec2 ringSlope(vec2 p){ float r=length(p)+1e-4,s=0.; for(int i=0;i<5;i++){ float x=r-uRing[i].x; if(uRing[i].y<.0005||abs(x)>7.) continue; s+=uRing[i].y*exp(-x*x*.16)*sin(x*1.9); } return p/r*s; }`
 const PROFILE = `
 // One spire: a wide hollow cone with a small round tip. It ends without an edge, so neighbours meet in a smooth saddle. Gives height and slope by distance.
-vec2 spire(float d,float reach){ float s=d/reach,t=sqrt(s*s+.0011),k=max(0.,1.033-t); float a=pow(k,.85); return vec2(a*k,-1.85*a*s/t/reach); }
+vec2 spire(float d,float reach){ float s=d/reach,t=sqrt(s*s+.0011),k=max(0.,1.033-t); float a=pow(max(k,0.),.85); return vec2(a*k,-1.85*a*s/t/reach); }
 uniform float uDome;
 vec3 mound(vec2 p){ float k=max(0.,1.-dot(p,p)/196.); return vec3(uDome*k*k*k,-uDome*6.*k*k*p/196.); }
 const float SPLAY=.021; // the spires follow the lines of force and lean outward`
@@ -76,7 +76,7 @@ void main(){
  c+=vec3(1.25,.47,.16)*pow(abs(1.-nv),4.5)*(.42+.58*uSun)*(1.-smoothstep(.80,.985,N.y))*deep*max(0.,-R.z)*exp(-abs(vW.y-5.)*.13)*.8;
  float alpha=smoothstep(.03,.33,h); if(alpha<.03) discard; // what lies flat is the pool itself
 #if FLIP
- c=mix(vec3(.004,.004,.011),c,smoothstep(-.02,.05,side)); vec3 D=normalize(vW-vEye); c*=.30+.70*pow(1.-min(1.,abs(D.y)),5.);
+ c=mix(vec3(.004,.004,.011),c,smoothstep(-.02,.05,side)); vec3 D=normalize(vW-vEye); c*=.30+.70*pow(max(1.-min(1.,abs(D.y)),0.),5.);
 #endif
  gl_FragColor=vec4(c,alpha);
 }`
@@ -96,7 +96,7 @@ void main(){
   float t=cameraPosition.y/max(1e-4,-d.y); vec2 p=cameraPosition.xz+d.xz*t; float near=1./(1.+t*.012);
   vec2 s=ringSlope(p)*near+vec2(0.,.0011*sin(p.y*.33+uT*.5+.8*sin(p.x*.11+uT*.17)))*near;
   vec3 R=normalize(vec3(d.x-.6*s.x,max(.0004,-d.y+2.*dot(s,normalize(d.xz+1e-5))),d.z));
-  R.y*=mix(1.,.45,uSun*exp(-abs(R.x)*12.)); c=sky(R,px*.5+.002,.0078)*(.30+.70*pow(1.-min(1.,-d.y),5.))*.92;
+  R.y*=mix(1.,.45,uSun*exp(-abs(R.x)*12.)); c=sky(R,px*.5+.002,.0078)*(.30+.70*pow(max(1.-min(1.,-d.y),0.),5.))*.92;
  }
  // the far shore: a low dark line that gives the fire something to stand on
  if(abs(d.y)<.02){ float a=atan(d.x,-d.z),land=.0032+.0024*sin(a*7.+1.)+.0016*sin(a*19.+uSeed)+.0008*sin(a*53.); c=mix(min(c*.05,vec3(.045,.018,.014)),c,smoothstep(land-px,land+px,abs(d.y))); }

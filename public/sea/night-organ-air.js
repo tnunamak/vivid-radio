@@ -32,7 +32,7 @@ export const GROUND_FRAG = COMMON + CROWN + /* glsl */`varying vec3 vP,vC;
 vec3 mirror(vec3 R,vec3 to,float tight){vec3 l=to-vP;float d=length(l)+.01;return vec3(1.,.58,.24)*pow(max(dot(R,l/d),0.),tight)/(1.+.05*d);}
 void main(){ vec3 V=normalize(uEye-vP); vec2 p=vP.xz*vec2(1.25,.80); p.x+=.5*mod(floor(p.y),2.); vec2 f=abs(fract(p)-.5); float far=max(1.25*fwidth(vP.x),.80*fwidth(vP.z)),keep=1.-ss(.10,.55,far);
   float joint=ss(.44,.49,max(f.x,f.y))*keep,tone=mix(.5,hash(floor(p)),keep),wet=vn(vP.xz*.9)*.6+vn(vP.xz*2.7)*.4; vec2 bend=(vec2(vn(vP.xz*3.1),vn(vP.xz*3.1+17.))-.5)*.10+(vec2(tone,fract(tone*7.3))-.5)*.05*keep;
-  vec3 n=normalize(vec3(bend.x,1.,bend.y)),R=reflect(-V,n); float fres=.05+.60*pow(1.-sat(dot(V,n)),4.);
+  vec3 n=normalize(vec3(bend.x,1.,bend.y)),R=reflect(-V,n); float fres=.05+.60*pow(max(1.-sat(dot(V,n)),0.),4.);
   vec3 c=vec3(.020,.026,.042)*(.7+.6*tone)*(1.-.6*joint)+night(6.)*fres*(.5+wet)*(1.-.5*joint);
   c+=lantern(vP,n)*vec3(.50,.42,.36)*(.6+.5*tone)*(1.-.55*joint); c+=mirror(R,uLampAt,42.)*uLamp*.34*(.4+wet);
   float ax=abs(vP.x-(${real(GATE)})),along=(vP.z-(${real(FIRST)}))/${real(PACE)},near=abs(fract(along+.5)-.5)*${real(PACE)},inside=ss(-41.,-37.,vP.z)*(1.-ss(-5.2,-4.,vP.z))*(1.-ss(${real(STREET - .7)},${real(STREET + .2)},ax));

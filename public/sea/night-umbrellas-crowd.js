@@ -40,7 +40,7 @@ void main(){ float lit=vMood.x,s=vMood.w,r=vQ.x; vec3 col=vLook.rgb,V=normalize(
  // lit through from below: the silk glows, more toward the rim, and the panels are deeper in colour beside the ribs
  float thin=(.46+.54*smoothstep(0.,.9,r))*(.62+.50*smoothstep(0.,.75,pf)); vec3 silk=mix(col,col*col*1.25,.45*(1.-pf)); vec3 side=normalize(vec3(0.,0.,0.)-vW*vec3(1.,0.,1.)+vec3(.01)); float toward=.5+.5*dot(normalize(n*vec3(1.,.25,1.)+vec3(.001)),side); thin*=mix(.55,1.35,toward)*(.80+.35*r); vec3 glow=silk*thin*(over?.60:.95);
  vec3 thread=mix(col*1.5+vec3(.10,.06,.03),vec3(.95,.62,.32),.35); glow=mix(glow,mix(glow*.34,thread*thin*.72,step(.5,fract(s*7.3))),pat*.48); glow*=1.-.58*ribs; glow*=1.-.5*(1.-smoothstep(.03,.10,r));
- glow+=vec3(1.,.55,.25)*pow(1.-clamp(dot(n,V),0.,1.),3.)*.16;
+ glow+=vec3(1.,.55,.25)*pow(max(1.-clamp(dot(n,V),0.,1.),0.),3.)*.16;
  vec3 c=mix(dark,glow,lit); float bead=smoothstep(.93,.97,r)*pow(max(0.,.5+.5*cos(vQ.y*6.28318*40.)),8.)*clamp(.03/aa,0.,1.); c+=mix(vec3(.10,.13,.20),vec3(1.1,.85,.62),lit)*bead*.8;
  gl_FragColor=vec4(airy(c,vW),1.); }`
 
@@ -72,7 +72,7 @@ export const PERSON_F = NEAR + /* glsl */`varying vec3 vN,vW; varying vec4 vMood
 void main(){ float s=vMood.w,hang=vMood.z; vec3 n=normalize(vN),V=normalize(cameraPosition-vW); if(dot(n,V)<0.) n=-n; bool red=vWho>3.5;
  float w=fract(s*5.7); vec3 b=w<.25?vec3(.040,.050,.105):w<.45?vec3(.16,.045,.055):w<.65?vec3(.20,.125,.060):w<.82?vec3(.035,.090,.095):vec3(.15,.13,.125); b*=mix(.55,1.2,hang); if(vPart==1.) b=vec3(.42,.25,.17); if(vPart==2.) b=fract(s*3.3)>.5?vec3(.03,.018,.014):vec3(.016,.018,.03); if(vPart==3.) b=vec3(.014,.014,.024); if(vPart==5.) b=mix(vLook.rgb,vec3(.5,.3,.12),.3)*.8; if(vPart==6.) b=vec3(.055,.022,.016);
  if(red){ if(vPart==0.||vPart==4.||vPart==7.) b=vec3(.30,.25,.22); if(vPart==5.) b=vec3(.75,.03,.035); if(vPart==2.) b=vec3(.05,.022,.014); }
- float below=clamp(.45-.75*n.y,0.,1.),sky=clamp(.5+.5*n.y,0.,1.),rim=pow(1.-clamp(dot(n,V),0.,1.),2.5);
+ float below=clamp(.45-.75*n.y,0.,1.),sky=clamp(.5+.5*n.y,0.,1.),rim=pow(max(1.-clamp(dot(n,V),0.,1.),0.),2.5);
  vec3 c=b*(vec3(.20,.26,.46)*sky*.9+vec3(1.,.56,.24)*(.16+below*mix(.35,1.25,hang)))*mix(1.,.42+1.0*clamp((-.55-vY)/1.1,0.,1.),hang); c+=mix(vec3(.05,.06,.10),vec3(.62,.30,.42),hang)*rim*.42; gl_FragColor=vec4(airy(c,vW),1.); }`
 
 export function dogGeometry(THREE) {

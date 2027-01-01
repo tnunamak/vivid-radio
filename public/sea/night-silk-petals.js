@@ -5,7 +5,7 @@ float hash(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return 
 float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+vec2(1.,1.)),f.x),f.y);}
 `
 /** How wide a petal is along its length (0..1): narrow where it grows, widest past the middle, and a fine point. */
-const WIDTH = /* glsl */`float wide(float s){float e=clamp((s-.42)/.58,0.,1.);return (.26+.74*smoothstep(0.,.58,s))*pow(max(1.-pow(e,2.1),0.),.72);}`
+const WIDTH = /* glsl */`float wide(float s){float e=clamp((s-.42)/.58,0.,1.);return (.26+.74*smoothstep(0.,.58,s))*pow(max(1.-pow(max(e,0.),2.1),0.),.72);}`
 
 // where: angle, length, half width, 0 white .. 1 outer blade.  bend: how far it opens at the root and at the tip, its turn in the opening 0..1, a number of its own.  root: radius, height, angles to the two petals that lie over it
 export const PETAL_VERT = NOISE + WIDTH + /* glsl */`
@@ -25,7 +25,7 @@ void main(){
   float L=where.y*(shelf>.5?uShelf:1.),r=root.x-.42*outer*(1.-shelf)*smoothstep(0.,1.,k),y=root.y,th=0.,du=s/12.;
   for(int i=0;i<12;i++){th=turn((float(i)+.5)*du,k);r+=sin(th)*du*L;y+=cos(th)*du*L;}
   th=turn(s,k);
-  float kk=smoothstep(0.,1.,k),W=max(where.z*mix(mix(wide(s),.72*pow(max(1.-pow(s,5.),0.),.6),outer*(1.-shelf)),wide(s),kk),.004)*(shelf>.5?uShelf:1.),x=w*W;
+  float kk=smoothstep(0.,1.,k),W=max(where.z*mix(mix(wide(s),.72*pow(max(1.-pow(max(s,0.),5.),0.),.6),outer*(1.-shelf)),wide(s),kk),.004)*(shelf>.5?uShelf:1.),x=w*W;
   // across: a shallow channel, a lazy wave along the edge, and while it is closed one edge lies over the neighbour
   float wave=sin(s*9.+bend.w*40.+uTime*.525)*.5+sin(s*17.-bend.w*23.-uTime*.405)*.28,edge=w*w*w;
   float cup=mix(mix(-.42,.34,kk)*mix(1.,.6,outer),.05,shelf),lean=mix(.24,0.,kk)*(1.-shelf),plea=.075*(1.-kk)*outer*(1.-shelf)*(.6+.4*sin(s*6.+bend.w*9.))+.022*kk;
@@ -82,7 +82,7 @@ void main(){
   float front=ss(0.,1.5,vP.z);
   c+=mix(vec3(1.,.62,.48)*(.3+skin),vec3(1.,.62,.52)*.34,vKind.z)*uInside*(1.-vK*(1.-vKind.z))*outer*front*(.085*exp(-abs(vP.x)*1.1)+.24*exp(-abs(vP.x)*5.))*(.55+.45*ribs)*(1.-ss(4.5,8.5,vP.y)*.8);
   // before it opens: somebody is awake inside
-  float shut=1.-vK; c+=mix(mix(vec3(1.,.66,.50),vec3(1.,.91,.72),exp(-sq((vP.y-5.)/2.4)))*uInside*(.75+.45*l1)*(.55+.45*ss(-.9,.6,w))*exp(-sq((vP.y-5.)/3.2))*1.5*mix(mix(.02,1.,front*exp(-sq(vP.x/.95))),1.,uBloom),vec3(.95,.25,.16)*uInside*.10*(pow(thin,3.)+.12*ss(-.2,.5,l1+l2))*(1.-ss(.55,.95,s)),outer)*shut;
+  float shut=1.-vK; c+=mix(mix(vec3(1.,.66,.50),vec3(1.,.91,.72),exp(-sq((vP.y-5.)/2.4)))*uInside*(.75+.45*l1)*(.55+.45*ss(-.9,.6,w))*exp(-sq((vP.y-5.)/3.2))*1.5*mix(mix(.02,1.,front*exp(-sq(vP.x/.95))),1.,uBloom),vec3(.95,.25,.16)*uInside*.10*(pow(max(thin,0.),3.)+.12*ss(-.2,.5,l1+l2))*(1.-ss(.55,.95,s)),outer)*shut;
   // while it is closed each blade sinks away under the next
   float by=front*exp(-abs(vP.x)*1.6); c*=mix(1.,mix(mix(.16,.85,by),1.,ss(-.95,-.1,w))*mix(.55,1.,1.-ss(.8,1.,w)),shut*outer);
   // a low note runs outward through the cloth

@@ -31,7 +31,7 @@ vec3 theatre(){
   // the curtain, drawn aside, lit from below
   float sidex=abs(w.x), hem=.305+.030*cos(w.y*5.)+.05*(1.-smoothstep(-.2,.35,w.y)), sway=.010*sin(uT*.6+w.y*4.);
   float ph=(sidex+sway*(1.-smoothstep(-.2,.7,w.y)))*(74.-10.*w.y)+sin(w.y*6.+sign(w.x))*.5, fold=mix(.5,.5+.5*sin(ph),fine(13.,aa)), crease=mix(.5,.5+.5*sin(ph+1.1),fine(13.,aa));
-  float glow=exp(-up*1.75); vec3 velvet=vec3(.62,.035,.040)*(.05+.95*fold*fold)*(.10+.95*glow)+vec3(1.,.28,.10)*pow(crease,9.)*glow*.34;
+  float glow=exp(-up*1.75); vec3 velvet=vec3(.62,.035,.040)*(.05+.95*fold*fold)*(.10+.95*glow)+vec3(1.,.28,.10)*pow(max(crease,0.),9.)*glow*.34;
   col=mix(col,velvet,smoothstep(hem-aa,hem+aa,sidex)*step(foot,w.y));
   // three swags over it
   for(int i=0;i<2;i++){ float o=float(i), sp=.31, sx=(mod(w.x+.5*o*sp+.5*sp,sp)-.5*sp)/(.5*sp), sag=1.-sx*sx, hemy=.845-.055*o-.135*sag, top=1.06, t=(w.y-hemy)/(top-hemy); if(t<-.05) continue;

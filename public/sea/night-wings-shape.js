@@ -41,10 +41,10 @@ void main(){
   vec3 h=hills(q),up=upOf(h); float rise=(.035+.08*uLift)*lie.w*v*v+.016*u*(.3+v)+.02-(kind>4.5?.5:0.); vec3 A=vec3(q.x,h.x,q.y)+up*rise,An=normalize(up+vec3(0.,0.,.05-.35*uLift)*v+vec3(-.05+u*.06,0.,0.));
   // as a wing: it grows from the arm, and the arm is one bent line
   float i=1.-s; vec3 R=i*i*i*uBone[0]+3.*i*i*s*uBone[1]+3.*i*s*s*uBone[2]+s*s*s*uBone[3],T=normalize(i*i*(uBone[1]-uBone[0])+2.*i*s*(uBone[2]-uBone[1])+s*s*(uBone[3]-uBone[2]));
-  vec3 C=normalize(uChord-T*dot(uChord,T)),M=normalize(cross(C,T)); float beta=mix(1.85,.06,pow(s,1.1))+.05*(own-.5);
+  vec3 C=normalize(uChord-T*dot(uChord,T)),M=normalize(cross(C,T)); float beta=mix(1.85,.06,pow(max(s,0.),1.1))+.05*(own-.5);
   if(kind>4.5){ R=vec3(0.,.02,2.5); T=vec3(1.,0.,0.); C=normalize(vec3(0.,-.12,1.)); M=normalize(cross(C,T)); beta=1.5708-(s-.5)*1.15; }
   if(kind>5.5){ float z=mix(-1.7,2.75,s),k=z-.2,f=k<0.?.085:.057,r=1.-f*k*k,l=-1.7*f*k,a=fly.z; vec3 O=vec3(sin(a),cos(a),0.); R=vec3(0.,.16,z)+O*r; T=vec3(cos(a),-sin(a),0.); C=normalize(vec3(O.xy*l,1.)); M=normalize(cross(C,T)); beta=1.5708; }
-  vec3 D=cos(beta)*T+sin(beta)*C,X=normalize(cross(M,D)); float e2=max(v-.5,0.)/.5,w=mix(.42,1.,ss(0.,.45,v))*pow(max(1.-pow(e2,2.1),0.),.68),L=fly.y,W=fly.x;
+  vec3 D=cos(beta)*T+sin(beta)*C,X=normalize(cross(M,D)); float e2=max(v-.5,0.)/.5,w=mix(.42,1.,ss(0.,.45,v))*pow(max(1.-pow(max(e2,0.),2.1),0.),.68),L=fly.y,W=fly.x;
   float bend=(-.10+uFlex*s)*v*v*L+.02*L*sin(uTime*1.7+own*6.28+s*9.)*v*v*s;
   vec3 F=R+D*(v*L)+X*(u*W*w)+M*((kind>5.5?.02+.11*v*L:fly.z)+bend+.13*u*W-.10*W*u*u),Fn=normalize(M-D*(2.*bend/L)+X*(.20*u-.13));
   if(kind>5.5)Fn=normalize(M+X*.10*u+D*.10*v);

@@ -155,7 +155,7 @@ void main(){
  } else {
   float a=p.y*3.1+p.x*.55+2.2*noise(p*.16)+1.1*sin(p.x*.23), ff=3.1*f0.y+.5*f0.x, keep=1./(1.+ff*ff*1.2), rip=sin(a)*keep, swell=noise(p*vec2(.03,.055)+9.);
   vec3 base=mix(vec3(.052,.027,.062),vec3(.120,.054,.078),.25+.75*swell); col=base*(.66+.50*smoothstep(-.3,1.,rip)+.18*rip);
-  col+=vec3(.34,.13,.055)*glow*(.18+.5*pow(.5+.5*rip,3.))*smoothstep(10.,120.,dist)*(1.-.4*uDusk);
+  col+=vec3(.34,.13,.055)*glow*(.18+.5*pow(max(.5+.5*rip,0.),3.))*smoothstep(10.,120.,dist)*(1.-.4*uDusk);
   col*=.30+.70*near; col+=vec3(.95,.43,.13)*lamp*(.26+.26*rip)*.9;
   // the shade the roll throws toward us, and the garden's plan, traced in gold thread before it comes
   float c=cos(uYaw),s=sin(uYaw); vec2 o=vec2(p.x-uRollX,p.y-uRollZ); vec2 rl=vec2(o.x*c+o.y*s,-o.x*s+o.y*c); float along=max(0.,abs(rl.x)-uHl);
@@ -175,7 +175,7 @@ void main(){ float a=position.y*6.2831853, th=3.1415927+a, x=position.x, r=uR*(1
 const LIT = `
 uniform vec3 uEye,uLamp; uniform float uLampK;
 vec3 litBy(vec3 w,vec3 n){ vec3 l=uLamp+vec3(0.,.25,0.)-w; float d2=dot(l,l); vec3 v=normalize(uEye-w);
- float back=pow(1.-max(0.,dot(n,v)),3.)*max(0.,n.y*.8+.35)*(1.-smoothstep(-1.,.3,n.z-n.y*.9));
+ float back=pow(max(1.-max(0.,dot(n,v)),0.),3.)*max(0.,n.y*.8+.35)*(1.-smoothstep(-1.,.3,n.z-n.y*.9));
  return mix(vec3(.66,.38,.50),vec3(.44,.25,.38),uDusk)*(.12+.88*pow(max(0.,n.y*.5+.5),2.))+vec3(1.9,.78,.34)*back*.95+vec3(6.,2.9,1.0)*uLampK*(.15+.85*max(0.,dot(n,l)/sqrt(d2)))/(1.+d2*.20); }`
 export const ROLL_F = SKY + CLOTH + LIT + `
 uniform float uHl,uR,uRollS; varying vec2 vP; varying vec3 vN,vW; varying float vA;
@@ -231,6 +231,6 @@ void main(){ vec3 b=vec3(44.,17.,90.), q=aAt.xyz*b+vec3(uT*.9+1.6*sin(uT*.5+aAt.
  vec4 v=viewMatrix*vec4(w,1.); float a=uT*(1.+aAt.w*2.)+aAt.w*50.; vec2 c=position.xy*vec2(1.,.35+.65*abs(sin(a*.7)))*.15; v.xy+=mat2(cos(a),sin(a),-sin(a),cos(a))*c*min(1.,-v.z*.045); vQ=position.xy; vK=uAir*smoothstep(4.,18.,-v.z)*(.5+.5*aAt.w)*smoothstep(.3,2.5,w.y)*(1.-smoothstep(14.5,17.3,w.y))*(1.-smoothstep(17.,22.,abs(w.x-uEye.x)))*(1.-smoothstep(70.,92.,-v.z)); gl_Position=projectionMatrix*v; }`
 export const PETAL_F = `uniform float uDusk; varying float vK; varying vec2 vQ; void main(){ float y=vQ.y*.5+.5, w=.95*sqrt(y)*sqrt(max(0.,1.06-y))*1.5; if(abs(vQ.x)>w||y>.93-.22*(1.-min(1.,abs(vQ.x)*3.)))discard; gl_FragColor=vec4(mix(vec3(.40,.12,.12),vec3(.62,.29,.23),y)*(1.-.4*uDusk)*vK,vK); }`
 export const SEATED_V = `uniform vec3 uSeat; varying vec3 vN,vW; void main(){ vN=normal; vW=position*1.22+uSeat; gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.); }`
-export const SEATED_F = SKY + LIT + `varying vec3 vN,vW; void main(){ vec3 n=normalize(vN); vec3 c=vec3(.10,.055,.070)*litBy(vW,n); vec3 v=normalize(uEye-vW); c+=vec3(.30,.12,.05)*pow(1.-max(0.,dot(n,v)),3.); gl_FragColor=vec4(c,1.); }`
+export const SEATED_F = SKY + LIT + `varying vec3 vN,vW; void main(){ vec3 n=normalize(vN); vec3 c=vec3(.10,.055,.070)*litBy(vW,n); vec3 v=normalize(uEye-vW); c+=vec3(.30,.12,.05)*pow(max(1.-max(0.,dot(n,v)),0.),3.); gl_FragColor=vec4(c,1.); }`
 export const FLAME_V = `uniform vec3 uLamp,uEye; varying vec2 vQ; varying float vD; void main(){ vQ=position.xy; vec4 v=viewMatrix*vec4(uLamp+vec3(0.,.28,0.),1.); vD=max(1.,-v.z/34.); v.xy+=position.xy*2.3*mix(1.,vD,.5); v.z+=.4; gl_Position=projectionMatrix*v; }`
 export const FLAME_F = `uniform float uLampK,uT; varying vec2 vQ; varying float vD; void main(){ float r=dot(vQ,vQ); if(r>1.)discard; vec2 q=vQ*vec2(1.25,1.); float k=exp(-dot(q,q)*210.)*6.+exp(-r*5.)*.16*(1.-r); gl_FragColor=vec4(vec3(1.5,.76,.27)*k*uLampK,0.); }`
