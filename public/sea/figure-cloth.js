@@ -20,8 +20,8 @@ void corners(vec3 i,out vec4 a,out vec4 b){ivec3 c=ivec3(i)+${N / 2}; a=texelFet
 float noise3(vec3 p){vec3 i=floor(p),f=p-i; f=f*f*(3.-2.*f); vec4 a,b; corners(i,a,b); a=mix(a,b,f.z); a.xy=mix(a.xy,a.zw,f.y); return mix(a.x,a.y,f.x);}
 `
 const NOISE = /* glsl */`
-uniform float uLift,uFade,uAside; uniform float uSize,uBreath,uHeart1,uOpen1,uGiftGlow; uniform vec3 uGift; uniform mat3 uTo,uOwn,uRotOwn; uniform mat4 uRootI;
-const vec3 HEART=vec3(-1.55,-1.95,-1.05),KEY=vec3(.757,.547,.357); // where its own light comes from, low over the brow
+uniform float uLift,uFade,uAside; uniform float uSize,uBreath,uHeart1,uOpen1,uGiftGlow,uRun; uniform vec2 uBloom; uniform vec3 uGift; uniform mat3 uTo,uOwn,uRotOwn; uniform mat4 uRootI;
+const vec3 HEART=vec3(-1.55,-1.95,-1.05),KEY=vec3(.757,.547,.357),PALM=vec3(1.35,-1.05,.55); // where its own light comes from, low over the brow
 float relief(vec3 d){float a=noise3(d*2.3+4.),b=noise3(d*5.1),c=noise3(d*12.); return .055*smoothstep(.40,.62,a)+.035*b*b+.008*c;}
 `
 export const CLOTH = COMPUTED + NOISE + /* glsl */`
@@ -40,7 +40,6 @@ vec3 sheet(float u,float v,int part,float t,out vec4 c){
   float f1=crease(x*1.55+1.2*s2),f2=crease(x*2.9+g*.6+2.6*s2),f3=crease(x*7.1-g*1.1+4.*s2),calm=smoothstep(1.02,1.7,E),f=.60*f1+mix(.24,.27*f2*(.5+f1*.6)+.13*f3,calm);
   float hill=.34*exp(-dot((p-vec2(-.1,-2.5))*vec2(.62,.50),(p-vec2(-.1,-2.5))*vec2(.62,.50)))+.20*exp(-dot((p-vec2(1.3,-1.35))*1.5,(p-vec2(1.3,-1.35))*1.5))-.085*r*r+.55*s1*smoothstep(.8,2.2,r);
   float z=mix(ring,.02+hill,smoothstep(1.,2.3,E))+(f-.55)*mix(.13,.62,smoothstep(.9,2.6,r))*(1.-.45*smoothstep(1.5,1.,E));
-  z+=(.045*uBreath-.02)*exp(-dot(p-vec2(0.,-2.3),p-vec2(0.,-2.3))*.35);                       // breath
   vec2 b=p-vec2(1.62,-1.72); float sink=exp(-dot(b,b)*2.2); z=mix(z,min(z,.10),sink*.9);                // the hand has pressed a hollow for itself
   vec2 k=p-vec2(-1.55,-2.0); k=vec2(k.x*.88+k.y*.47,k.y*.88-k.x*.47)/vec2(.40,.84); float R=length(k)-.34*s2-.10*sin(atan(k.x,k.y)*7.),hole=(R-1.)*.42; z+=.09*exp(-max(hole,0.)*7.); // a long rent, its lips turned up
   z=mix(-.75,z,smoothstep(.84,1.04,E));
@@ -52,7 +51,10 @@ vec3 sheetNormal(float u,float v,int part,float t){
   vec3 n=cross(b,a); return dot(n,n)>1e-16?normalize(n):vec3(0.,1.,0.);
 }
 `
+// The breath and the heart are not kept in the corners: they move with the song, in every picture (figure-place.js).
 export const CLOTH_CORNERS = /* glsl */`
+float swell(vec2 p){p-=vec2(0.,-2.3); return uBreath*exp(-dot(p,p)*.35);}
+vec3 leaning(vec3 n,vec2 p){n.xy+=n.z*.7*(p-vec2(0.,-2.3))*swell(p); return normalize(n);} // the surface leans as the ground rises
 #ifdef CLOTH_CACHED
 uniform highp sampler2D uClothShape,uClothNormal,uClothShapeNext,uClothNormalNext;
 uniform float uClothMix;
@@ -61,25 +63,24 @@ vec3 drawSheet(float u,float v,int part,out vec4 c){
   ivec2 at=clothCorner(); vec4 s=texelFetch(uClothShape,at,0);
   if(part==0)s=mix(s,texelFetch(uClothShapeNext,at,0),uClothMix);
   c=vec4(s.yzw,0.); where=clothXY(vec2(u,v));
-  return vec3(part==1?where*(.97-.10*c.y):where,s.x);
+  return part==1?vec3(where*(.97-.10*c.y),s.x):vec3(where,s.x+swell(where));
 }
 vec3 drawSheetNormal(float u,float v,int part){
   ivec2 at=clothCorner(); vec3 n=texelFetch(uClothNormal,at,0).xyz;
-  return part==1?n:mix(n,texelFetch(uClothNormalNext,at,0).xyz,uClothMix);
+  return part==1?n:leaning(mix(n,texelFetch(uClothNormalNext,at,0).xyz,uClothMix),clothXY(vec2(u,v)));
 }
 #else
-vec3 drawSheet(float u,float v,int part,out vec4 c){return sheet(u,v,part,uTime,c);}
-vec3 drawSheetNormal(float u,float v,int part){return sheetNormal(u,v,part,uTime);}
+vec3 drawSheet(float u,float v,int part,out vec4 c){vec3 p=sheet(u,v,part,uTime,c); if(part==0)p.z+=swell(p.xy); return p;}
+vec3 drawSheetNormal(float u,float v,int part){vec3 n=sheetNormal(u,v,part,uTime); return part==0?leaning(n,clothXY(vec2(u,v))):n;}
 #endif
 `
 
 // One texel per corner of the grid actually drawn. The depth, whole surface and translucent edge
 // must read exactly the same height, or a seam opens where two folds cross.
-export const breathAt = t => .5 + .5 * Math.sin(t * .30)
-const CLOTH_TICKS = 8 // the folds drift in minutes and the breath takes twenty seconds
+const CLOTH_TICKS = 8 // the folds drift in minutes
 export function clothCorners({THREE, renderer, camera, early}) {
   if (!renderer.extensions.has("EXT_color_buffer_float")) return null
-  const targets = new Map(), uniforms = {uClothTime: {value: 0}, uBreath: {value: 0}, uGrid: {value: new THREE.Vector2()}, uClothPart: {value: 0}}
+  const targets = new Map(), uniforms = {uClothTime: {value: 0}, uGrid: {value: new THREE.Vector2()}, uClothPart: {value: 0}}
   const material = new THREE.ShaderMaterial({
     glslVersion: THREE.GLSL3, depthTest: false, depthWrite: false, uniforms,
     vertexShader: "void main(){gl_Position=vec4(position.xy,0.,1.);}",
@@ -101,7 +102,7 @@ void main(){
   const fill = (sample, tick, part, w, h) => {
     if (sample.tick === tick) return
     const t = tick / 60
-    uniforms.uClothTime.value = t; uniforms.uBreath.value = breathAt(t)
+    uniforms.uClothTime.value = t
     uniforms.uGrid.value.set(w, h); uniforms.uClothPart.value = part
     const before = renderer.getRenderTarget()
     renderer.setRenderTarget(sample.target); renderer.render(quad, camera); renderer.setRenderTarget(before)
@@ -236,7 +237,8 @@ vec4 land(vec3 P,vec3 l,vec3 h,vec3 N,vec3 V,float L,float ao,float thin){
   // Its years are written on it: fine rings follow the form as they do in a petal or a shell, every fifth one stronger. They are drawn
   // to the width of the picture's own points, so the skin holds a clean line however near one comes, and thin out before they crowd.
   float age=dot(l,vec3(.35,1.05,.62))*13.+a.x*7.+b.x*1.6,wide=max(fwidth(age),1e-4),ring=abs(fract(age)-.5)/wide,year=abs(fract(age*.2)-.5)*5./wide,room=smoothstep(.42,.10,wide),line=max(smoothstep(1.25,.35,.5/wide-ring)*.62*room,smoothstep(1.9,.6,2.5/wide-year)*smoothstep(1.6,.4,wide));
-  line*=(1.-hair*.7)*(1.-.6*wood.x); float pulse=pow(.5+.5*sin(age*.42-uTime*1.5),6.);
+  line*=(1.-hair*.7)*(1.-.6*wood.x); float pulse=pow(.5+.5*sin(age*.42-uRun),6.); // it runs on with every kick
+  float ahead=(distance(h,PALM)-uBloom.x)*1.5,bloom=uBloom.y*exp(-ahead*ahead); // the light that the opening hand sends out over all of it
   // It feels the lead go by: behind it and under it the skin deepens to night and the rings there wake, so a red bell never swims on red skin.
   vec3 toLead=uHeroPos-cameraPosition; float reach=length(toLead),aside=acos(clamp(dot(-V,toLead/reach),-1.,1.)),feel=max(exp(-pow(aside*reach/2.6,2.))*smoothstep(-.3,1.2,L-reach),exp(-dot(P-uHeroPos,P-uHeroPos)/7.));
   skin=mix(skin,vec3(.05,.07,.34)+skin*vec3(.10,.10,.30),feel*.86);
@@ -251,11 +253,11 @@ vec4 land(vec3 P,vec3 l,vec3 h,vec3 N,vec3 V,float L,float ao,float thin){
   return vec4(farFog(vec3(.5)*(max(dot(N0,uSun),0.)*1.4+.25*ao),P),keep*uFade);
 #endif
   vec3 col=lit(skin,N,V,P,.25+.7*thin,ao);
-  float wake=.30+.70*smoothstep(-.35,.35,sin(h.y*1.3+h.x*.7-uTime*.22))*uLife+.5*uOpen1,town=clamp(smoothstep(.10,.42,hollow)*.85*smoothstep(.25,.6,noise3(l*4.1+19.)+.12)+river*.60+hair*.22*smoothstep(.45,.6,b.x),0.,.85)*(1.-wood.x*.5);
+  float wake=.30+.70*smoothstep(-.35,.35,sin(h.y*1.3+h.x*.7-uTime*.22))*uLife+.5*uOpen1+1.6*bloom,town=clamp(smoothstep(.10,.42,hollow)*.85*smoothstep(.25,.6,noise3(l*4.1+19.)+.12)+river*.60+hair*.22*smoothstep(.45,.6,b.x),0.,.85)*(1.-wood.x*.5);
   vec3 way=windows(q,normalize(NL),town,L); col+=way*wake*(.30+.75*uLife)*(.8+1.4*smoothstep(30.,90.,L));
   col+=skin*vec3(1.,.45,.18)*town*wake*.16*(.3+uLife);                                             // and their warmth on the walls
   col+=skin*mix(vec3(.10,.10,.30),vec3(.24,.30,.52),uLife)*pow(1.-max(dot(N,V),0.),2.5)*ao*smoothstep(-.5,.5,dot(nh,KEY));
-  col+=vec3(1.,.55,.30)*line*(pulse*(.25+1.1*uLow+.9*uOpen1)+.35*smoothstep(.1,.5,hollow)+.8*feel)*(.35+.65*uLife); // the song runs along them as light
+  col+=vec3(1.,.55,.30)*line*(pulse*(.25+1.1*uLow+.9*uOpen1)+.35*smoothstep(.1,.5,hollow)+.8*feel+1.5*bloom)*(.35+.65*uLife); // the song runs along them as light
   col=farFog(col,P); vec3 air=seaScatter(-V)*1.25+uSunColor*.05*uLife;
   // cloud lies in the valleys and wanders over the slopes
   float bank=noise3(h*2.1+vec3(uTime*.02,-uTime*.012,uTime*.015))*.62+noise3(h*5.3-vec3(uTime*.03,0.,uTime*.02))*.38,mist=clamp(smoothstep(.50,.80,bank+.42*smoothstep(.15,.7,hollow))*(PART<2?.42:.12),0.,1.)*smoothstep(5.,30.,L)+(1.-exp(-L*.0035)); mist=mix(mist,1.,uAside*.72); way*=1.-.85*uAside; // while we look at another wonder it goes back into the weather
@@ -339,8 +341,8 @@ function patchBounds(fromX, toX, fromY, toY, bowl) {
   const [u, v] = squares(left - .25, right - .25), [s, t] = squares(bottom + .75, top + .75)
   const hoodMin = .15 - .05 * (right - .06) / .545, hoodMax = .61 - .05 * (left - .06) / .545
   const hillMin = .02 - .085 * (v + t) - .275, hillMax = .56 - .085 * (u + s) + .275
-  // The fold, breath and rent together can move the rest of the surface down by .365 or up by .43.
-  return [left, right, bottom, top, Math.min(-.75, Math.min(hoodMin, hillMin) - .365), Math.max(-.75, Math.max(hoodMax, hillMax) + .43)]
+  // The fold, breath, heart and rent together can move the rest of the surface down by .81 or up by .535.
+  return [left, right, bottom, top, Math.min(-.75, Math.min(hoodMin, hillMin) - .81), Math.max(-.75, Math.max(hoodMax, hillMax) + .535)]
 }
 
 // What a square of a sheet can ever show, by there() and by the rent: 1 whole cloth, 2 soft edge, 0 nothing at all, for beyond its edge the

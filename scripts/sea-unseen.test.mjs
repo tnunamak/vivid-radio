@@ -3,7 +3,7 @@ import assert from "node:assert/strict"
 import test from "node:test"
 import {open} from "./sea-calm-kit.mjs"
 
-const THREE = await import("three"), {carved} = await import("../public/sea/figure-form.js"), {skinVisibility} = await import("../public/sea/figure-parts.js")
+const THREE = await import("three"), {carved, FIST, WIDE_OPEN, PAST} = await import("../public/sea/figure-form.js"), {skinVisibility} = await import("../public/sea/figure-parts.js")
 const mix = (a, b, x) => a + (b - a) * x, smooth = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x) }
 
 test("of the giant's head the card gets what faces the lens and is in the picture, and little else", () => {
@@ -55,4 +55,10 @@ test("the walls of the house of four dimensions are the same walls when only tho
   const near = sent(20, 24); assert.ok(near.drawRange.count > 0 && near.drawRange.count < all.length * .9, `${near.drawRange.count} of ${all.length}`)
   for (let i = 0; i < near.drawRange.count; i += 3) assert.ok(own.has(near.index.array[i] + "," + near.index.array[i + 1] + "," + near.index.array[i + 2]), "a triangle that the wall does not have")
   rooms.dispose()
+})
+
+test("the giant's fingers never bend farther than its skin was measured for, also on the big moments of a loud song", async () => {
+  const {sleep} = await import("../public/sea/figure-place.js"), it = sleep(), low = WIDE_OPEN.map(() => 9), high = WIDE_OPEN.map(() => -9), cues = [9, 21, 26, 40].map(t => ({t, size: 1}))
+  for (let n = 0; n < 3000; n++) { const t = n / 60; it.step({t, dt: 1 / 60, life: 1, music: {beat: n % 29 === 0, hitKick: n % 29 === 0 ? 1 : 0, hitSnare: n % 29 === 14 ? 1 : 0, release: cues.some(c => t >= c.t && t < c.t + 1) ? 1 : 0, level: 1}, cues}); it.curls.forEach((c, f) => { low[f] = Math.min(low[f], c); high[f] = Math.max(high[f], c) }) }
+  low.forEach((c, f) => { assert.ok(c >= WIDE_OPEN[f] - PAST && high[f] <= FIST[f] + .04, `finger ${f}: ${c.toFixed(3)} to ${high[f].toFixed(3)}`); assert.ok(high[f] - c > .5, "it does clench and open") })
 })

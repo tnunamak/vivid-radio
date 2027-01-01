@@ -177,9 +177,10 @@ export function grip(x, y, z, out, o) {
   for (let f = 0; f < 5; f++) { const d = finger(f, x, y, z); if (d < best) { best = d; const {p, d: v, l} = FINGERS[f]; who = f; along = ((x - p[0]) * v[0] + (y - p[1]) * v[1] + (z - p[2]) * v[2]) / l } }
   out[o] = who; out[o + 1] = along
 }
-// How far each finger curls when the hand is `open` from 0 to 1 (figure.js poses it, and stirs two of them by as much as .03 more).
-export const curl = (f, open) => (.56 - .32 * open) * [.80, .95, 1.1, 1.3, .45][f]
-const CURLS = [0, .25, .5, .75, 1], BENDS = [.77, .46, 0]
+// How far each finger curls when the hand is a fist and when it springs wide open (figure-place.js poses it, and may swing past the second by a little).
+export const FIST = [1.16, 1.22, 1.24, 1.26, .74], WIDE_OPEN = [.03, .02, .04, .07, -.08], PAST = .15
+const CURLS = Array.from({length: 15}, (_, i) => i / 14), BENDS = [.77, .46, 0]
+const curl = (f, k) => WIDE_OPEN[f] - PAST + (FIST[f] + .04 - WIDE_OPEN[f] + PAST) * k
 // The same turn of the joints as in the hand's own shader.
 function curled(p, who, along, open) {
   const {p: root, d, l} = FINGERS[who]; let ax = who === 4 ? [.35, .45, -1] : [1, 0, 0]; { const n = hypot(...ax); ax = ax.map(v => v / n); const k = ax[0] * d[0] + ax[1] * d[1] + ax[2] * d[2]; ax = ax.map((v, i) => v - d[i] * k); const m = hypot(...ax); ax = ax.map(v => v / m) }
