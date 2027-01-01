@@ -1,3 +1,4 @@
+import {readFileSync} from "node:fs"
 // The building that the song leaves behind the jellyfish: one kick throws one arch open, a hard kick a large one, and its flight strikes on the great moment.
 import test from "node:test"
 import assert from "node:assert/strict"
@@ -57,4 +58,11 @@ test("the flight gathers where nothing stands between it and the lens", () => {
     camera.getWorldDirection(wall).multiplyScalar(30).add(camera.position); if (n / 60 < CUE - .6 || n / 60 > CUE) return
     const way = line.set(song.x, song.y, song.z).sub(camera.position).normalize().clone(), to = wall.clone().sub(camera.position), off = to.sub(way.multiplyScalar(to.dot(way))).length(); assert.ok(off > 3, `the line to it passes ${off} m from the middle of a ball of 3 m`); checked++ }})
   assert.ok(checked > 20)
+})
+
+// GLSL leaves pow() of a negative number open. Many cards answer with no number, and the whole rib but its foot was gone on them.
+const risky = text => [...text.matchAll(/pow\(\(?[a-z][\w.]*\s*-[^;]{0,40}/g)].map(x => x[0])
+test("no form of the building takes a power of a difference that can be negative", () => {
+  assert.equal(risky("exp(-pow((v-.36)*26.,2.))").length, 1); assert.equal(risky("pow(1.-x,2.)").length, 0)
+  assert.deepEqual(risky(readFileSync(new URL("../public/sea/song-form.js", import.meta.url), "utf8")), [])
 })

@@ -198,8 +198,8 @@ export function create(ctx) {
       const behind = travel - a.arc, age = t - a.birth, wave = beatAt(t - behind / 48) * (1 + .65 * (water.bold ?? 0)), D = a.i * 4
       const own = a.open === null ? -1 : t - a.open, filled = a.filled === null ? 0 : ss(0, .45, t - a.filled), late = a.dressed ? ss(5, 11, t - a.joined) : 0 // no snare: it fills by itself
       const spread = a.bare ? ss(1, 13, behind) * ss(.05, 2.6, age) : own <= 0 ? 0 : a.soft ? ss(0, 2.6, own) : thrown(own)
-      a.grow = a.away ? 0 /* out of a game's way: calm.js */ : spread; a.stone = a.bare ? ss(14, 26, age) : own <= 0 ? 0 : a.soft ? ss(.3, 4, own) : ss(0, .42, own)
-      a.set = a.bare ? a.stone : max(filled, late) * a.stone; a.stair = a.bare ? a.grow : a.dressed ? ss(0, 1.2, t - a.joined) : 0; a.glow = wave * (.35 + .75 * a.hit) + (own > 0 && !a.soft && !a.bare ? .7 * a.hit * exp(-own * 2.6) : 0)
+      a.grow = a.away ? 0 /* out of a game's way: calm.js */ : spread; a.swell = own > 0 && !a.soft && !a.bare ? (.5 + 1.7 * a.hit) * exp(-own * 3) : 0; a.stone = a.bare ? ss(14, 26, age) : own <= 0 ? 0 : a.soft ? ss(.3, 4, own) : ss(0, .25, own)
+      a.set = a.bare ? a.stone : max(filled, late) * a.stone; a.stair = a.bare ? a.grow : a.dressed ? ss(0, 1.2, t - a.joined) : 0; a.glow = wave * (.35 + .75 * a.hit) + .45 * a.swell
       const fly = flight && a.id <= flight.to ? open : 0, breath = (.010 + .012 * a.e) * wave + .012 * sin(t * .5 - behind * .03) + .05 * opened * ss(0, 20, behind) * (1 - fly)
       a.px = a.x; a.py = a.y; a.pz = a.z; let lift = a.lift1, land = a.land1, r = a.roll0
       let hc = a.c, hs = a.s, R0 = a.R0, L0 = a.L0; a.wing = 0
@@ -231,14 +231,14 @@ export function create(ctx) {
       const apparent = scale / max(far, .1), fade = 1 - a.gone
       a.ribLevel = level(a.ribLevel, apparent, [1 / cap]); a.bloomLevel = level(a.bloomLevel, apparent, [1 / (cap * .6)])
       const near = a.ribLevel === 0
-      for (const x of a.items) { let name = x[0], w = fade
-        if (name === "rib") { name = near ? "rib" : "ribFar"; if (a.id % 3) w *= 1 - .72 * a.wing }
+      for (const x of a.items) { let name = x[0], w = fade, swell = 0 /* struck, it is thick and settles */
+        if (name === "rib") { swell = a.swell; name = near ? "rib" : "ribFar"; if (a.id % 3) w *= 1 - .72 * a.wing }
         else if (name === "lace") { if (a.set < .3 || far > cap + 14) continue; w *= 1 - ss(cap, cap + 12, far) }
         else if (name === "spire") { if (a.set < .4) continue; name = near ? "spire" : "spireFar"; if (x[4] < 0) w *= 1 - a.wing; else w *= 1 - a.wing * (x[3] > 0 ? 1 : .2); if (w < .02) continue }
         else if (name === "lamp") { if (far > 110) continue; w *= (1 - ss(85, 108, far)) * (1 - a.wing) }
         else if (name === "stair") w *= 1 - a.wing
         else if (name === "bloom") { if (a.set < .5 || far > cap * 2.6) continue; w *= 1 - ss(cap * 2, cap * 2.6, far); name = a.bloomLevel === 0 ? "bloom" : "bloomFar" }
-        if (w < .02) continue; forms.put(name, x[1], x[2], x[3], x[4], x[5], x[6], x[7], w) }
+        if (w < .02) continue; forms.put(name, x[1], x[2], x[3], x[4], x[5] + swell, x[6], x[7], w) }
       if (a.wing > .05 && a.miss && k + 1 < arches.length && arches[k + 1].wing > .05) for (const [side, from, to] of a.miss) forms.put("wall", a.i, side, from, to, 3, a.h, .03, a.wing * fade) }
     forms.end()
   }
