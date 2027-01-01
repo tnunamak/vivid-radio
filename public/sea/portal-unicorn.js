@@ -51,9 +51,9 @@ export function createRider({THREE, water, camera, reduced = false}) {
         judge(lead, clear, v.side); if (n % 30 === 0 && dueAt === null && t - leapt > LEAP) { const i = best(); if (marks[i] > marks[v.i] + 1.2) v.i = i }
         if (!v.dodge && v.deep === 1) { v.h += (PLACES[v.i].high - v.h) * ease; v.d += (PLACES[v.i].far - v.d) * ease } 
         if (n & 1) { // what stands a second ahead it passes above, below, before or behind, wherever there is most room
-          const room = (h, d) => { seat(to, Math.min(x + .10, .34) * v.side, v.h + h, v.d * d); let c = clear(to.x, to.y, to.z); seat(to, (x + .04) * v.side, v.h + h, v.d * d); return Math.min(c, clear(to.x, to.y, to.z)) }, free = v.size * .85, here = room(0, 1)
-          if (here < free) { let most = here + .3, h = 0, d = 1; for (const [a, b] of [[.07, 1], [-.07, 1], [0, 1.14], [0, .87]]) { const c = Math.min(free, room(a, b)) - Math.abs(v.h + a) * 1.5; if (c > most) { most = c; h = a; d = b } } v.dodge = h; v.deep = d } else { v.dodge = 0; v.deep = 1 } }
-        v.up += (v.dodge * 1.6 - v.up) * Math.min(1, dt * 4); v.in += ((v.deep - 1) * .9 - v.in) * Math.min(1, dt * 4); v.h = clamp(v.h + v.up * dt, -.34, .31); v.d = clamp(v.d * (1 + v.in * dt), 28, 70)
+          const soars = t < v.T ? left < 1.6 ? .09 : 0 : t - leapt < LEAP * .6 ? .09 : 0 /* also where it will be at the top of its leap */, room = (h, d) => { seat(to, Math.min(x + .10, .34) * v.side, v.h + h + soars, v.d * d); let c = clear(to.x, to.y, to.z); seat(to, (x + .03) * v.side, v.h + h + soars * .7, v.d * d); return Math.min(c, clear(to.x, to.y, to.z)) }, free = v.size * .85, here = room(0, 1)
+          if (here < free) { let most = here + .1, h = 0, d = 1; for (const [a, b] of [[.10, 1], [-.10, 1], [0, 1.22], [0, .80]]) { const c = Math.min(free, room(a, b)) - Math.abs(v.h + a) * 1.5; if (c > most) { most = c; h = a; d = b } } v.dodge = h; v.deep = d } else { v.dodge = 0; v.deep = 1 } }
+        v.up += (v.dodge * 1.3 - v.up) * Math.min(1, dt * 4); v.in += ((v.deep - 1) * .9 - v.in) * Math.min(1, dt * 4); v.h = clamp(v.h + v.up * dt, -.34, .31); v.d = clamp(v.d * (1 + v.in * dt), 28, 70)
         seat(at, x * v.side, v.h, v.d); way.copy(R).multiplyScalar(v.side).addScaledVector(B, -.30); way.y *= .5; way.normalize(); size = v.size
         if (x > edge() + .17 && !shown(at, size)) { visit = null; unseen = 0; over = true } }
 
