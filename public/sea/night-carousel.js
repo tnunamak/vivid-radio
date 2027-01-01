@@ -109,7 +109,7 @@ export function* create({THREE, quality, random, seed, width, height}) {
   const api = {scene, eye, step({dt, music}) {
     dt = Math.min(.05, Math.max(0, Number.isFinite(dt) ? dt : 0)); now += dt; const m = music || EMPTY, gather = sat(m.gather), build = sat(m.build), ease = s => 1 - Math.exp(-dt * s), on = sat(m.release) > .05
     if (on && !last && since < 0) { since = 0; home = 0; flow = 0; for (const h of herd) h.extra = null } last = on
-    if (since >= 0) { since += dt; if (since > 4) { const back = 1 - (x => x * x * (3 - 2 * x))(sat((sat(m.after) - .02) / .92)); home += Math.max(0, Math.min(back - home, dt / 7.5)); if (home > .995 && sat(m.after) < .01) { since = -1; near = .6 } } }
+    if (since >= 0) { since += dt; if (since > 4) { const back = 1 - (x => x * x * (3 - 2 * x))(sat((sat(m.after) - .02) / .92)); home += Math.max(0, Math.min(back - home, dt / 7.5)); if (home > .995 && sat(m.after) < .01) { since = -1; home = 0 } } }
     const stay = since < 0 ? 0 : 1 - soft(home), lift = since < 0 ? 0 : soft(since / 2.7) * stay, late = since < 0 ? 0 : smooth((since - 3) / 9) * stay
     low += (sat(m.low) - low) * ease(1.6); gate += (gather - gate) * ease(1.8); if (since < 0 || home > .5) near += (Math.max(build, gather) * (since < 0 ? 1.04 : 0) - near) * ease(.55); near = Math.min(1, near)
     pace += ((since < 0 ? .16 + .22 * low - .15 * gate : .26) - pace) * ease(.9); spin += pace * dt; carousel.group.rotation.y = -spin
@@ -120,7 +120,7 @@ export function* create({THREE, quality, random, seed, width, height}) {
     eye.lookAt(sway * .6, eye.position.y + mix(.2, 2.0, lift), 0); sky.position.copy(eye.position); u.uCar.value.set(0, 5.5, 0).sub(eye.position).normalize()
 
     flow += dt * (since < 0 ? 0 : (.012 + .016 * low) * smooth((since - 2) / 1.5) + .10 * smooth(home * 2)); go += ((since < 0 ? .34 : mix(.34, 1, stay)) - go) * ease(2); beat += dt * (since < 0 ? pace * .35 : mix(pace * .35, mix(1.5, .72, smooth(since / 4)) + .25 * low, stay)); hair.set(beat * TAU, mix(.45, 1, go)); for (let i = 0; i < 8; i++) gallop(kinds[0], beat + i / 8, go, four[i], backs[i])
-    const leaving = smooth(home * 1.9), standing = since < 0 ? 1 : smooth(home * 2 - 1)
+    const leaving = smooth(home * 2.05), standing = since < 0 ? 1 : smooth(home * 2 - 1)
     for (const troop of troops) { const [A, T, L] = troop.rows.map(r => r[1].array); troop.who.forEach((h, n) => {
       const j = n * 4, pole = spin + h.slot, k = since < 0 ? 0 : 1 - Math.pow(1 - sat((since - h.leave) / (3.0 - h.leave)), 2.2); let p = h.p * mix(k, k * k, .35) + flow * k; while (p > TOP) p -= TOP - LOW
       let angle = turnAt(p), x, y, z, size, grow = smooth((p - LOW) / .05) * smooth((TOP - p) / .09) * (1 - leaving), lay = 1, R = wideAt(p, fit)

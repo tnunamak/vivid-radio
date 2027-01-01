@@ -36,7 +36,7 @@ export function* create({THREE, quality, random, seed, width, height}) {
   function step({dt, music}) {
     dt = Math.min(.05, Math.max(0, Number.isFinite(dt) ? dt : 0)); T += dt; const m = music || EMPTY, on = sat(m.release) > .05
     if (on && !last && since < 0) { since = 0; homing = 0 } last = on
-    if (since >= 0) { since += dt; if (since > 4) { const back = 1 - smooth(.02, .94, sat(m.after)); homing += Math.max(0, Math.min(back - homing, dt / 7.5)); if (homing > .995 && sat(m.after) < .01) { since = -1; near = 1 } } }
+    if (since >= 0) { since += dt; if (since > 4) { const back = 1 - smooth(.02, .94, sat(m.after)); homing += Math.max(0, Math.min(back - homing, dt / 7.5)); if (homing > .995 && sat(m.after) < .01) { since = -1; homing = 0 } } }
     const stay = since < 0 ? 0 : 1 - soft(homing), after = since < 0 ? 0 : smooth(0, 2.5, since) * stay
     low = ease(low, sat(m.low), 1.4, dt); level = ease(level, sat(m.level), 1.2, dt); build = ease(build, sat(m.build), .8, dt); gather = ease(gather, sat(m.gather), 1.6, dt)
     wind = ease(wind, (.30 + .40 * build + .45 * after) * (1 - .6 * gather), .9, dt); loose = ease(loose, gather * .8 + .2 * (1 - wind), 1.1, dt); near = Math.min(1, near + dt * (.022 + .05 * build))

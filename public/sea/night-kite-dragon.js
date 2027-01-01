@@ -4,7 +4,7 @@ import {drawFace, FACE} from "./night-kite-head.js"
 import {BODY_V, BODY_F, SILK_V, SILK_F, FACE_V, FACE_F, PUFF_V, PUFF_F} from "./night-kite-silk.js"
 const RINGS = 170, FINE = 360, ROUND = 22, SIDE = .2405 // half the width of an upright phone
 // from the tip of the tail, far away, to the back of the head: across (1 is the edge of a phone), height, distance
-const WAY = [[.66, .548, 900], [.56, .520, 890], [.42, .545, 870], [.20, .592, 830], [-.22, .612, 750], [-.66, .578, 670], [-.84, .508, 610], [-.62, .440, 560], [-.16, .425, 500], [.30, .440, 440], [.70, .400, 395], [.84, .310, 355], [.66, .228, 330], [.42, .218, 315], [.22, .262, 305], [.06, .300, 300]]
+const WAY = [[.66, .478, 900], [.50, .552, 870], [.20, .596, 830], [-.22, .612, 750], [-.66, .578, 670], [-.84, .508, 610], [-.62, .440, 560], [-.16, .425, 500], [.30, .440, 440], [.70, .400, 395], [.84, .310, 355], [.66, .228, 330], [.42, .218, 315], [.22, .262, 305], [.06, .300, 300]]
 const sat = x => Math.max(0, Math.min(1, x)), ramp = (a, b, x) => { x = sat((x - a) / (b - a)); return x * x * (3 - 2 * x) }, soft = x => { x = sat(x); return x * x * x * (x * (x * 6 - 15) + 10) }
 export const CHEST = .80 // where the lantern hangs, as a part of the length
 export function* createDragon({THREE, scene, u, random, eye0}) {
@@ -12,7 +12,7 @@ export function* createDragon({THREE, scene, u, random, eye0}) {
   // the way begins in the glowing cloud, goes to where the tail will lie, and then along the whole S
   const at = s => { const k = sat(s) * FINE, i = Math.min(FINE - 1, Math.floor(k)), f = k - i, o = i * 3; for (let j = 0; j < 3; j++) here[j] = way[o + j] + (way[o + 3 + j] - way[o + j]) * f }
   function lay(spread) {
-    const wide = 1 + (spread - 1) * .8, fat = 1 + (spread - 1) * .18, V = (x, y, d) => new THREE.Vector3(x, y, Math.log(d) * .12), all = [V(.060 * spread, .345, 1100), V(.085 * wide, .420, 1000), V(.145 * wide, .500, 940), ...WAY.map(([x, y, d]) => V(x * SIDE * wide, y, d))]
+    const wide = 1 + (spread - 1) * .8, fat = 1 + (spread - 1) * .18, V = (x, y, d) => new THREE.Vector3(x, y, Math.log(d) * .12), all = [V(.060 * spread, .345, 1100), V(.110 * wide, .352, 1030), V(.150 * wide, .400, 960), ...WAY.map(([x, y, d]) => V(x * SIDE * wide, y, d))]
     const curve = new THREE.CatmullRomCurve3(all, false, "centripetal"), p = new THREE.Vector3(); curve.arcLengthDivisions = 600; const lengths = curve.getLengths(); pre = lengths[Math.round(600 * 3 / (all.length - 1))] / lengths[600]
     for (let i = 0; i <= FINE; i++) { curve.getPointAt(i / FINE, p); way[i * 3] = p.x; way[i * 3 + 1] = p.y; way[i * 3 + 2] = Math.exp(p.z / .12) }
     let sum = 0, x = 0, y = 0; for (let i = 0; i <= RINGS; i++) { const s = i / RINGS; at(pre + s * (1 - pre)); const r = fat * (.0035 + .019 * ramp(0, .22, s) + .014 * ramp(.25, .60, s) + .016 * ramp(.55, .82, s) - .018 * ramp(.84, 1, s)); if (i) sum += Math.hypot(here[0] - x, here[1] - y) / r; x = here[0]; y = here[1]; thick[i] = r * Math.pow(here[2] / 300, .75); long[i] = sum }
