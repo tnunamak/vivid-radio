@@ -1,4 +1,5 @@
 // The long dark hill of the orrery: path, three lamps, somebody small with a lantern, and the observatory whose copper dome slides apart.
+import {share} from "./night-join.js"
 import {AIR} from "./night-orrery-kit.js"
 import {Numbers, normals} from "./night-pieces.js"
 export const DOOR = {x: -19, z: -122}
@@ -54,7 +55,7 @@ void main(){vec3 N=normalize(vN),V=normalize(cameraPosition-vP);float up=N.y*.5+
  for(int i=0;i<5;i++){vec3 l=uLights[i].xyz-vP;float d=dot(l,l);c+=base*vec3(1.,.50,.165)*uLights[i].w*max(dot(N,l)/sqrt(d)+.15,0.)/(1.6+d)*.8;}
  vec3 l=uLamp-vP;float d=dot(l,l);c+=base*vec3(1.,.50,.17)*uOpen*(max(dot(N,l)/sqrt(d),0.)+.12)*9./(6.+d)*step(5.3,vO.y);
  gl_FragColor=vec4(c,1.);}`
-  mesh(yield* join(THREE, parts), KINDS, WALL, at)
+  const house = mesh(yield* join(THREE, parts), KINDS, WALL, at)
   // --- the dome: two halves with a deep cut edge, one mesh; the shader slides them apart ---
   yield "observatory"; const halves = []
   for (const s of [-1, 1]) { const g = new THREE.SphereGeometry(5.55, 40, 22, 0, Math.PI, 0, Math.PI / 2).rotateY(s > 0 ? Math.PI / 2 : -Math.PI / 2); halves.push([g, s]); halves.push([new THREE.TorusGeometry(5.5, .24, 8, 40, Math.PI).rotateY(Math.PI / 2).translate(s * .2, 0, 0), s * 2]) }
@@ -82,9 +83,10 @@ void main(){vec3 N=normalize(vN),V=normalize(cameraPosition-vP),r=reflect(-V,N);
   yield "lamps"; const LIT = AIR + `varying vec3 vP,vN,vO; varying float vKind; uniform float uBlink; uniform vec4 uLights[5];
 void main(){if(vKind>.5){gl_FragColor=vec4(vec3(4.4,2.3,.72)*uBlink,1.);return;}vec3 N=normalize(vN),V=normalize(cameraPosition-vP);vec3 c=vec3(.004,.007,.018)+vec3(.012,.022,.05)*sq(1.-max(dot(N,V),0.));
  for(int i=0;i<5;i++){vec3 l=uLights[i].xyz-vP;float d=dot(l,l);c+=vec3(.16,.07,.025)*uLights[i].w*max(dot(N,l)/sqrt(d),0.)/(.5+d);}gl_FragColor=vec4(c,1.);}`
-  mesh(yield* join(THREE, posts), KINDS, LIT)
+  const poles = mesh(yield* join(THREE, posts), KINDS, LIT)
   const cloak = new THREE.LatheGeometry([[.01, 1.34], [.13, 1.32], [.20, 1.18], [.27, .8], [.40, .12], [.36, .08]].reverse().map(([x, y]) => new THREE.Vector2(x, y)), 14)
   const walker = mesh(yield* join(THREE, [[cloak, 0], [new THREE.SphereGeometry(.155, 12, 10).translate(0, 1.50, .03), 0], [new THREE.ConeGeometry(.19, .30, 12).translate(0, 1.68, 0), 0], [new THREE.CylinderGeometry(.03, .03, .5, 6).rotateX(1.3).translate(.24, 1.08, .24), 0], [new THREE.SphereGeometry(.085, 8, 8).translate(.24, .82, .48), 1]]), KINDS, LIT); walker.scale.setScalar(1.18)
+  share([house, scope, poles, walker].map(x => x.material)) // one shader for these, for most phones stop for every one
   const points = new THREE.BufferGeometry(); points.setAttribute("position", new THREE.BufferAttribute(glow, 3)); points.setAttribute("aSize", new THREE.Float32BufferAttribute([5.0, 5.0, 5.0, 6.5, 2.2], 1))
   const halo = new THREE.Points(points, new THREE.ShaderMaterial({uniforms: hu, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexShader: `attribute float aSize; uniform float uTall; void main(){vec4 v=modelViewMatrix*vec4(position,1.);gl_PointSize=clamp(aSize*uTall*projectionMatrix[1][1]/-v.z*.5,4.,uTall*.3);v.z+=.8;gl_Position=projectionMatrix*v;}`,
     fragmentShader: `uniform float uBlink; void main(){float r=length(gl_PointCoord-.5)*2.;float a=max(0.,1.-r);gl_FragColor=vec4(vec3(1.,.47,.14)*(a*a*a*.34+a*a*.05)*uBlink,1.);}`})); halo.frustumCulled = false; halo.renderOrder = 7; scene.add(halo); made.push(points, halo.material)

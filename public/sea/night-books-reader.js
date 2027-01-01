@@ -1,5 +1,6 @@
 // Somebody who reads: a wing chair, a round table, a lamp with a shade, small at the far end of the street.
 // Flat dark shapes with one warm edge toward the lamp; from so far away that is all an eye can see.
+import {share} from "./night-join.js"
 import {COMMON, END} from "./night-books-shelves.js"
 export function* createReader({THREE, scene, u}) {
   const owned = [], group = new THREE.Group(), S = 2.05; group.position.set(-.1, 0, END + 1.5); group.scale.setScalar(S); scene.add(group)
@@ -31,6 +32,7 @@ export function* createReader({THREE, scene, u}) {
   // Warm air around the lamp, behind everything and a little in front.
   yield; const airy = (w, h, gain, z, order) => { const g = new THREE.PlaneGeometry(w, h), m = new THREE.ShaderMaterial({uniforms: u, transparent: true, depthWrite: false, depthTest: order < 3, blending: THREE.AdditiveBlending, toneMapped: false, vertexShader: "varying vec2 v;void main(){v=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}", fragmentShader: `varying vec2 v;uniform float uLamp;void main(){float d=length(v);gl_FragColor=vec4(vec3(1.,.44,.125)*${gain}*uLamp*(exp(-d*d*9.)+.35*exp(-d*3.2))*(1.-smoothstep(.6,1.,d)),0.);}`}); owned.push(g, m); const a = new THREE.Mesh(g, m); a.position.set(.52, 1.4, z); a.renderOrder = order; group.add(a); return a }
   airy(7.5, 7.5, ".62", -.4, 1); airy(5, 5, ".16", .5, 4)
+  share(owned.filter(m => m.isShaderMaterial && m.transparent)) // one shader for both, for most phones stop for every one
   return {step(turn, look, t) { head.rotation.z = .02 * Math.sin(t * .5) - .24 + .78 * look; head.position.x = -.80 - .05 * look; book.rotation.z = -.5 * look; book.position.y = .97 - .10 * look + .006 * Math.sin(t * .8); book.scale.x = 1 - .5 * turn },
     dispose() { for (const x of owned) x.dispose() }}
 }

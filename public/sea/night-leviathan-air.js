@@ -22,7 +22,7 @@ float cloud(vec2 p){float w=fb(p+.3,4.);vec2 q=p+vec2(w,-w)*.06;float s=0.,a=.5,
 // called from one place only: a phone builds all that a shader calls once for every call
 float H(vec2 p){return uKind<.5?rock(p):uKind<1.5?stones(p):cloud(p);}
 void main(){float e=1./512.,h=0.;vec2 g=vec2(0.);for(int i=0;i<5;i++){vec2 o=i==0?vec2(0.):i==1?vec2(e,0.):i==2?-vec2(e,0.):i==3?vec2(0.,e):-vec2(0.,e);float x=H(v+o);if(i==0)h=x;else if(i==1)g.x=x;else if(i==2)g.x-=x;else if(i==3)g.y=x;else g.y-=x;}g/=2.*e;gl_FragColor=vec4(h,clamp(g/36.+.5,0.,1.),uKind<.5||uKind>1.5?clamp(.5+fb(v+.5,6.)*1.25,0.,1.):h2(floor(v*14.),vec2(14.)).x);}`
-export const bakeMaterial = (THREE, kind, seed) => new THREE.ShaderMaterial({uniforms: {uKind: {value: kind}, uSeed: {value: seed % 61}}, vertexShader: "varying vec2 v;void main(){v=position.xy*.5+.5;gl_Position=vec4(position.xy,0.,1.);}", fragmentShader: BAKE, depthTest: false})
+export const bakeMaterial = (THREE, seed) => new THREE.ShaderMaterial({uniforms: {uKind: {value: 0}, uSeed: {value: seed % 61}}, vertexShader: "varying vec2 v;void main(){v=position.xy*.5+.5;gl_Position=vec4(position.xy,0.,1.);}", fragmentShader: BAKE, depthTest: false})
 export const SKY_VERT = `varying vec3 vD;void main(){vD=position;gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*position,1.);gl_Position.z=gl_Position.w*.99999;}`
 // Banks of cloud, one behind the other: each has its own height, and the nearer, the darker and the more violet.
 export const SKY_FRAG = AIR + `varying vec3 vD;uniform sampler2D uCloud;uniform float uDrift,uT;

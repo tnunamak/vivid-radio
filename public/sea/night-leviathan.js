@@ -2,6 +2,7 @@
 // The cliff breathes. On the release its lid lifts: an old, kind eye, as high as a house, with the whole sunset in it, finds us. Then the eye draws back, and the hill
 // spreads two pairs of wings the sun shines through, and carries its woods and lamps away. The shape is in night-leviathan-body.js, the light in -skin.js and -air.js.
 import {EYE_X, EYE_Y, bake, bodyGeometry, grid, ground, houses, many, pathZ, skin, treePicture, underAt, widthAt, woods} from "./night-leviathan-body.js"
+import {share} from "./night-join.js"
 import * as K from "./night-leviathan-skin.js"
 import {MIST_FRAG, MIST_VERT, PUFF_FRAG, PUFF_VERT, SKY_FRAG, SKY_VERT, bakeMaterial} from "./night-leviathan-air.js"
 export const about = {name: "leviathan", says: "the wooded island in the dusk is alive: it opens an old kind eye, then spreads its wings and carries its lit windows away"}
@@ -12,7 +13,7 @@ const SUMS = "float sq(float x){return x*x;}float six(float x){x*=x;return x*x*x
 export function* create({THREE, renderer, quality, random, seed, width, height, kept}) {
   const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(48, width / Math.max(1, height), .5, 4000), being = new THREE.Group(), detail = sat(quality?.detail ?? .7)
   being.rotation.order = "YXZ"; scene.add(being)
-  const plane = () => new THREE.PlaneGeometry(2, 2), pictures = []; for (const k of [0, 1, 2]) pictures.push(yield* bake(THREE, renderer, plane(), bakeMaterial(THREE, k, seed), 512, 512, true, kept)); const trees = yield* treePicture(THREE, renderer, random, kept), E = V3(EYE_X, EYE_Y, skin(EYE_X, Math.asin(EYE_Y / 8.2))[2])
+  const plane = () => new THREE.PlaneGeometry(2, 2), pictures = [], stamp = bakeMaterial(THREE, seed); for (const k of [0, 1, 2]) { stamp.uniforms.uKind.value = k; pictures.push(yield* bake(THREE, renderer, plane(), stamp, 512, 512, true, kept)) } stamp.dispose(); const trees = yield* treePicture(THREE, renderer, random, kept), E = V3(EYE_X, EYE_Y, skin(EYE_X, Math.asin(EYE_Y / 8.2))[2])
   const v = value => ({value}), u = {uT: v(0), uBreath: v(0), uSwim: v(0), uPhase: v(0), uFly: v(0), uWind: v(0), uDrift: v(seed % 83 * .037), uTurn: v(new THREE.Matrix3()), uRock: v(pictures[0].texture), uStones: v(pictures[1].texture), uCloud: v(pictures[2].texture), uTrees: v(trees.texture), uBeat: v(0), uMist: v(0), uOpen: v(0), uPupil: v(.5), uGaze: v(new THREE.Vector2()), uE: v(E), uCam: v(V3()), uFold: v(0), uFlap: v(0), uGlow: v(1), uLamp: v(V3()), uUp: v(V3(0, 1, 0)), uFall: v(-1), uPour: v(0)}
   const made = [], add = (geometry, vertexShader, fragmentShader, order, {more = {}, parent = being, ...extra} = {}) => { const m = new THREE.Mesh(geometry, new THREE.ShaderMaterial({uniforms: {...u, ...more}, vertexShader: SUMS + vertexShader, fragmentShader: SUMS + fragmentShader, toneMapped: false, ...extra})); m.frustumCulled = false; m.renderOrder = order; parent.add(m); made.push(m); return m }
   const veil = {transparent: true, depthWrite: false}, both = {side: THREE.DoubleSide}, unit = () => { const g = new THREE.PlaneGeometry(1, 1); g.translate(.5, .5, 0); return g }, free = {parent: scene}
@@ -37,6 +38,8 @@ export function* create({THREE, renderer, quality, random, seed, width, height, 
   add(many(THREE, plane(), mist, {aAt: 3, aMist: 4}), MIST_VERT, MIST_FRAG, 17, veil)
   const puffs = [[-120, -70, -260, 190, 60, .8], [150, -48, -230, 170, 52, .7], [-20, -120, -160, 210, 62, .4], [120, 86, -300, 150, 30, .9], [-130, 60, -340, 140, 26, 1], [-95, -96, 30, 120, 40, .18], [95, -110, 60, 130, 44, .15], [0, -150, 90, 150, 46, .05], [-70, -60, 190, 60, 20, .12], [80, -72, 210, 64, 20, .1]].map(([x, y, z, w, h, l]) => [x + between(-20, 20), y + between(-6, 6), z, w, h, random(), l]).sort((a, b) => a[2] - b[2])
   add(many(THREE, plane(), puffs, {aAt: 3, aPuff: 4}), PUFF_VERT, PUFF_FRAG, 6, {...free, ...veil})
+  // Two shaders for the six small things of these: most phones stop for every one
+  const of = (...texts) => texts.map(f => made.find(m => m.material.fragmentShader === SUMS + f).material); yield "small things"; share(of(K.GLOW_FRAG, K.DROP_FRAG, MIST_FRAG, PUFF_FRAG)); share(of(K.HANG_FRAG, K.LASH_FRAG)); yield "small things"
   // the way we go
   const at = V3(), to = V3(), eyeNow = V3(), body = V3(), dir = V3(), tmp = V3(), inverse = new THREE.Matrix4(), MIDDLE = V3(20, 1, 0), HOME = V3(-12, 4.5, 5)
   let clock = 0, k = 0, drift = 0, age = -1, was = false, beat = 0, breath = 0, flap = 0, swim = 0, walk = 3, way = 1, low = 0, wide = 1, tide = 0, calm = 0

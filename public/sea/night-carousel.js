@@ -2,6 +2,7 @@
 // striped roof opens like a flower and the carved animals leave their poles, gallop up round its axis in a rising
 // circle until they are as large as clouds, and stay in the sky as constellations over the empty carousel.
 // One light, the carousel's own amber, which the mist soon swallows; everything else is deep blue night.
+import {share} from "./night-join.js"
 import {Numbers} from "./night-pieces.js"
 import {SKIN, makeKinds, gallop} from "./night-carousel-animals.js"
 import {buildCarousel} from "./night-carousel-build.js"
@@ -84,6 +85,7 @@ export function* create({THREE, quality, random, seed, width, height}) {
     return {o, k, kind, holder, lines: b, slot: i / 6 * TAU, leave: .20 + i * .40, turns: null, angle: 0, phase: i * .37, go: 0, wing: 0}
   })
 
+  const glows = []; scene.traverse(o => { if (o.material?.blending === THREE.AdditiveBlending) glows.push(o.material) }); yield "glows"; share(glows); yield "glows" // one shader for all that only glows, for most phones stop for every one
   const EMPTY = {}; let now = 0, spin = 0, pace = .1, bulb = .6, low = 0, near = 0, since = -1, full = 0, rest = 0, lift = 0, wait = 0, gate = 0
   const fit = () => Math.max(1, Math.min(2.4, eye.aspect / .462))
   const api = {scene, eye, step({dt, music}) {
