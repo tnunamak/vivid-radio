@@ -47,6 +47,7 @@ void main(){
   vec3 D=cos(beta)*T+sin(beta)*C,X=normalize(cross(M,D)); float e2=max(v-.5,0.)/.5,w=mix(.42,1.,ss(0.,.45,v))*pow(max(1.-pow(e2,2.1),0.),.68),L=fly.y,W=fly.x;
   float bend=(-.10+uFlex*s)*v*v*L+.02*L*sin(uTime*1.7+own*6.28+s*9.)*v*v*s;
   vec3 F=R+D*(v*L)+X*(u*W*w)+M*((kind>5.5?.02+.11*v*L:fly.z)+bend+.13*u*W-.10*W*u*u),Fn=normalize(M-D*(2.*bend/L)+X*(.20*u-.13));
+  if(kind>5.5)Fn=normalize(M+X*.10*u+D*.10*v);
   if(kind!=5.){F.x*=side;Fn.x*=side;D.x*=side;}
   float arc=o*(1.-o); vec3 mid=vec3(side*1.6,2.0,-1.)*arc*(.6+.8*s);
   vP=mix(A,F,o)+mid; vN=normalize(mix(An,Fn,o)); vD=D; vUV=vec2(u,v); vWho=who; vO=o;

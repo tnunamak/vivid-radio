@@ -40,7 +40,7 @@ export function create({THREE, random, width, height}) {
   const small = new THREE.InstancedBufferGeometry(); small.setAttribute("position", new THREE.Float32BufferAttribute([0, 0, .5, 0, 0, -.5, 1, 0, .35, 0, 0, .5, 0, 0, -.5, -1, 0, .35], 3)); small.setAttribute("what", new THREE.InstancedBufferAttribute(four(FLOCK, 3, i => { const n = Math.ceil(i / 2); return [(i % 2 ? 1 : -1) * n * (.9 + .2 * random()), n * (.9 + .2 * random()), random()] }), 3)); small.instanceCount = FLOCK
   const flock = add(small, S.FLOCK_VERT, F.FLOCK_FRAG, 3.5, true)
 
-  const p = V3(), aim = V3(), side = V3(), up = V3(); let since = -1, home = 0, was = 0, low = 0, level = 0, walk = 14, stroke = 0, going = 1, flown = 0
+  const p = V3(), aim = V3(), side = V3(), up = V3(); let since = -1, home = 0, was = 0, low = 0, level = 0, walk = 9, stroke = 0, going = 1, flown = 0
   const bone = (i, x, y, z) => u.uBone.value[i].set(x, y, z)
   // the lens, with the picture moved up in it. Also resize() must set it: the stage calls that between two steps
   let shift = .30; const lens = () => { eye.aspect = width / Math.max(1, height); eye.fov = FOV; eye.updateProjectionMatrix(); eye.projectionMatrix.elements[9] = -shift; eye.projectionMatrixInverse.copy(eye.projectionMatrix).invert() }
@@ -56,7 +56,7 @@ export function create({THREE, random, width, height}) {
       // a wide picture: wider hills, and arms that reach to the sides
       const aspect = width / Math.max(1, height), broad = ease(.6, 1.7, aspect); u.uWide.value = 1 + 1.5 * broad; for (let i = 0; i < HILL.length; i++) { u.uHill.value[i].x = HILL[i][0] * u.uWide.value; u.uHill.value[i].z = HILL[i][2] * u.uWide.value }
       // the person goes on, step by step, and stands still when the land moves
-      going += ((since < 0 && walk < PRINTS - 3 ? 1 - .8 * gather : 0) - going) * Math.min(1, dt * 2.5); walk += dt * 1.7 * going; { const n = Math.min(PRINTS - 2, Math.floor(walk)); u.uWalk.value = mix(way[n], way[n + 1], walk - n) } u.uStep.value = walk * Math.PI; u.uGoing.value = going
+      going += ((since < 0 && walk < PRINTS - 3 ? 1 - .8 * gather : 0) - going) * Math.min(1, dt * 2.5); walk += dt * (1.15 + 1.2 * build) * going; { const n = Math.min(PRINTS - 2, Math.floor(walk)); u.uWalk.value = mix(way[n], way[n + 1], walk - n) } u.uStep.value = walk * Math.PI; u.uGoing.value = going
 
       // the strokes: a long breath each
       const fly = since < 0 ? 0 : ease(2.3, 4.5, since); stroke += dt * fly * (.85 + .35 * level); const beat = .5 + .5 * Math.cos(stroke), late = .5 + .5 * Math.cos(stroke - .7), a = mix(.42, .92 - .34 * broad, beat), b = mix(.45 - .15 * broad, 1.25 - .62 * broad, .5 * beat + .5 * late), c = mix(.35 - .25 * broad, 1.62 - .95 * broad, late)
@@ -71,7 +71,7 @@ export function create({THREE, random, width, height}) {
       const e = eye.matrixWorld.elements, tan = Math.tan(FOV * Math.PI / 360), off = eye.projectionMatrix.elements[9]; side.set(e[0], e[1], e[2]); up.set(e[4], e[5], e[6]); u.uRight.value.copy(side).multiplyScalar(tan * aspect); u.uUp.value.copy(up).multiplyScalar(tan); u.uRay.value.set(-e[8], -e[9], -e[10]).addScaledVector(up, tan * off)
       { const go = since < 0 ? 0 : since - 4.2; u.uFlock.value = ease(0, 1.4, go) * stay; u.uFlockAt.value.set(mix(-5.5, 3.4, sat(go / 13)), mix(5.3, 6.6, sat(go / 13)), -9 - .7 * go); flock.visible = u.uFlock.value > .001 }
       u.uTall.value = height; u.uPowder.value = since < 0 ? 0 : 1 - .75 * ease(2.6, 8, since)
-      aim.set(-.2, 6.3, -22).project(eye); u.uGlowAt.value.set(aim.x, aim.y); u.uManSize.value = mix(.34, .60, k)
+      aim.set(-.2, 6.3, -22).project(eye); u.uGlowAt.value.set(aim.x, aim.y); u.uManSize.value = mix(.34, .70, k)
       u.uEye.value.copy(p); u.uAspect.value = aspect
     },
     resize(w, h) { width = w; height = h; lens() },
