@@ -7,17 +7,19 @@
 //   stay             set here: after its great moment it holds its last picture, and does not go back to its first
 //   see(eye, own, open, she)  the eye it is drawn with now. own: 1 as the world itself wants it, 0 as the sea's lens stands. open: 0 only its walls, 1 its ground and its sky too. she: where the jellyfish is in the world, by the sea's measure. Called before and after each picture
 // This file knows where the two stand to each other, and lays the picture of the one over the other.
+import {AIR_IN} from "./water.js"
 export const STOP = 12, WIDEN = 36, IN = 4.5, OUT = 7 // metres from the gate to the lens where she is in, and where its ground and sky begin to grow; seconds from the sea's lens to the world's own, and back
 
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), smooth = (a, b, x) => { const k = clamp((x - a) / (b - a)); return k * k * (3 - 2 * k) }
 /** How much of it the haze leaves, at so many metres. */
 export const clear = d => .34 + .66 * smooth(150, 38, d)
 
-export function createPlace(THREE) {
-  const V = () => new THREE.Vector3(), u = {uPicture: {value: null}, uSize: {value: new THREE.Vector2(1, 1)}, uBox: {value: new THREE.Vector4(-1, -1, 1, 1)}, uClear: {value: 1}, uGlow: {value: new THREE.Vector4(0, 0, 1, 0)}, uTint: {value: new THREE.Color()}, uDepth: {value: .5}}
+export function createPlace(THREE, water = null) {
+  const V = () => new THREE.Vector3(), u = {uPicture: {value: null}, uSize: {value: new THREE.Vector2(1, 1)}, uBox: {value: new THREE.Vector4(-1, -1, 1, 1)}, uClear: {value: 1}, uSolid: {value: 1}, uSide: {value: 0}, uAirMap: water?.uniforms.uAirMap ?? {value: null}, uGlow: {value: new THREE.Vector4(0, 0, 1, 0)}, uTint: {value: new THREE.Color()}, uDepth: {value: .5}}
   const sheet = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({uniforms: u, transparent: true, depthFunc: THREE.LessEqualDepth, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
-    vertexShader: "uniform vec4 uBox; uniform float uDepth; void main(){ gl_Position=vec4(mix(uBox.xy,uBox.zw,position.xy*.5+.5),uDepth*2.-1.,1.); }",
-    fragmentShader: "uniform sampler2D uPicture; uniform vec2 uSize; uniform float uClear; uniform vec4 uGlow; uniform vec3 uTint; void main(){ vec2 v=gl_FragCoord.xy/uSize; vec4 c=texture2D(uPicture,v)*uClear; vec2 g=(v*2.-1.-uGlow.xy)*vec2(uSize.x/uSize.y,1.)/uGlow.z; float r=dot(g,g); c.rgb+=uTint*uGlow.w*(.34*exp(-r*3.)+.55*exp(-sqrt(r+.02)*2.6)); if(c.a+c.r+c.g+c.b<.003)discard; gl_FragColor=c; }"}))
+    vertexShader: "uniform vec4 uBox; uniform float uDepth; varying vec3 vRay; void main(){ vec2 e=mix(uBox.xy,uBox.zw,position.xy*.5+.5); vRay=(vec4((e+vec2(projectionMatrix[2][0],projectionMatrix[2][1]))/vec2(projectionMatrix[0][0],projectionMatrix[1][1]),-1.,0.)*viewMatrix).xyz; gl_Position=vec4(e,uDepth*2.-1.,1.); }",
+    // What the water takes of its light the water gives back in its own colour (scatterOf in water.js). It is never see-through for being far: what stands behind it stays hidden.
+    fragmentShader: "#define AIR_IN "+AIR_IN+"\nuniform sampler2D uPicture; uniform highp sampler2D uAirMap; varying vec3 vRay; uniform float uSolid,uSide; uniform vec2 uSize; uniform float uClear; uniform vec4 uGlow; uniform vec3 uTint; void main(){ vec2 v=gl_FragCoord.xy/uSize; vec4 c=texture2D(uPicture,v); vec3 a=vRay/(abs(vRay.x)+abs(vRay.y)+abs(vRay.z)); vec2 e=a.y>=0.?a.xz:(1.-abs(a.zx))*vec2(a.x<0.?-1.:1.,a.z<0.?-1.:1.); c=vec4(c.rgb*uClear+textureLod(uAirMap,vec2((e.x*AIR_IN+.5+uSide)*.5,e.y*AIR_IN+.5),0.).rgb*c.a*(uSolid-uClear),c.a*uSolid); vec2 g=(v*2.-1.-uGlow.xy)*vec2(uSize.x/uSize.y,1.)/uGlow.z; float r=dot(g,g); c.rgb+=uTint*uGlow.w*(.34*exp(-r*3.)+.55*exp(-sqrt(r+.02)*2.6)); if(c.a+c.r+c.g+c.b<.003)discard; gl_FragColor=c; }"}))
   sheet.renderOrder = -31; sheet.frustumCulled = sheet.visible = false; sheet.userData.shadow = false
   const corner = Array.from({length: 8}, V), gate = V(), at = V(), turn = new THREE.Quaternion(), back = new THREE.Quaternion(), up = V().set(0, 1, 0), a = V(), b = V(), q = new THREE.Quaternion(), own = {p: V(), q: new THREE.Quaternion(), m: new THREE.Matrix4(), i: new THREE.Matrix4(), w: new THREE.Matrix4()}
   const now = V(), last = V(), speed = V(), from = V(), dash = V(); let known = false

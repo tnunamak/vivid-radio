@@ -103,7 +103,7 @@ export function chooseCue(cues, ends, t, lead = WAY + BEFORE + PREPARE) {
 export function create(ctx) {
   if (!ON) return {object: new ctx.THREE.Group(), step() {}, draw() {}, dispose() {}}
   const {THREE, renderer, camera, water, post, quality, random, reduced, seed} = ctx, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z)
-  const hole = createHole(THREE, water), dim = createDim(THREE, renderer), object = new THREE.Group(), u = hole.u; const site = createPlace(THREE), pair = createPair(THREE); object.add(hole.sheet, hole.plug, site.sheet); const river = createRiver({THREE, quality}); object.add(river.object)
+  const hole = createHole(THREE, water), dim = createDim(THREE, renderer), object = new THREE.Group(), u = hole.u; const site = createPlace(THREE, water), pair = createPair(THREE); object.add(hole.sheet, hole.plug, site.sheet); const river = createRiver({THREE, quality}); object.add(river.object)
   const some = reduced ? WORLDS.filter(w => !w.whirls) : WORLDS // whoever has asked for less motion is spared the worlds that turn over whole
   const phase = Math.floor(random() * EVERY), turn = Math.floor(random() * 997), way = reduced ? WAY + 6 : WAY
   const night = water.night = {state: "away", name: null, at: null, k: 0, guest: null, veil: 0 /* 1 as she comes home, 0 twelve seconds later: how much of the sea's large forms is still dark water */, bare: false /* for a measurement: the plain sea at this moment */, paid: 0, spared: 0 /* and the pixels of this picture drawn for the opening alone, and those of the sea left out behind it */,
@@ -346,7 +346,8 @@ export function create(ctx) {
     guest.draw(to, pays(to, cut), null, {clear: 0, eye: () => see(own, all)})
     const far = Math.max(D, camera.position.distanceTo(lead.position) + 7), v = site.u; v.uPicture.value = to.texture; v.uSize.value.set(whole.w, whole.h); v.uBox.value.set(x0, y0, x1, y1); v.uDepth.value = clamp(camera.far / (camera.far - camera.near) * (1 - camera.near / far))
     const lamp = night.state === "stays" ? 0 : smooth(0, 1, show) * (1 - all) * (.30 + .45 * smooth(25, 90, D)); v.uTint.value.setRGB(...row.tint).multiply(tint.setRGB(1, .8, .55)); v.uGlow.value.set(look.x, look.y, 7 / D / Math.tan(camera.fov * Math.PI / 360), lamp)
-    v.uClear.value = smooth(0, 1, show) * mix(clear(D), 1, Math.max(all, night.state === "stays" ? 1 - smooth(OUT, OUT + 14, age) : 0)); site.sheet.visible = true
+    const plane = water.uniforms.uPlane.value; v.uSide.value = water.uniforms.uPlaneOn.value > 0 && a.copy(camera.position).dot(plane) + plane.w < 0 ? 1 : 0
+    v.uSolid.value = smooth(0, .4, show) /* out of the haze: first it hides what is behind it, then it has its own light */; v.uClear.value = smooth(0, 1, show) * mix(clear(D), 1, Math.max(all, night.state === "stays" ? 1 - smooth(OUT, OUT + 14, age) : 0)); site.sheet.visible = true
   }
   const see = (own, open, t = null) => { const eye = guest.eye, undo = site.look(eye, camera, own, t); place.see(eye, own, open, site.where(lead.position)); return () => { undo(); place.see(eye, 1, 1) } }
   const findWarmth = () => { let found = null; scene.children.find(o => o.userData.lead)?.traverse(o => { found ??= o.material?.uniforms?.uWarm ?? null }); return found }

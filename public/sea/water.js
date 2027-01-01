@@ -63,7 +63,7 @@ export function createWater() {
   // {...water.uniforms} does not take it, and three.js does not send it once for each program that draws.
   Object.defineProperty(u, "uMedium", {value: {value: Array.from({length: COUNT * 2}, () => new THREE.Vector3())}})
   const glsl = /* glsl */`
-#define AIR_IN ${(.5 - 2 / AIR).toFixed(6)}
+#define AIR_IN ${AIR_IN}
 // Places, times and directions are exact. Colours, shares and what the music says are half as fine (mediump): a phone's card has room for few
 // exact numbers at once, and spills the rest to its slow memory. The distance alone waited 100 cycles a dot for it.
 uniform highp float uDawn,uTime,uSurfaceY; uniform mediump float uLife,uWaveFade,uHaze,uPale,uPlaneOn,uKick,uLow,uAir,uPres,uSwell;
@@ -278,6 +278,7 @@ export function createMedium(renderer, water) {
 
 // The colour of the open medium in every direction, for scatterOf. Two points beyond each edge of the square belong to the other side of the fold, so it can be read softly up to the edge.
 const AIR = 96
+export const AIR_IN = (.5 - 2 / AIR).toFixed(6)
 export function createAir(renderer, water) {
   const target = new THREE.WebGLRenderTarget(AIR * 2, AIR, {type: THREE.HalfFloatType, depthBuffer: false, generateMipmaps: false}), blank = new THREE.DataTexture(new Uint8Array(4), 1, 1); blank.needsUpdate = true
   const mat = new THREE.ShaderMaterial({depthTest: false, depthWrite: false, uniforms: {...water.uniforms, uAirMap: {value: blank}}, vertexShader: "void main(){gl_Position=vec4(position.xy*2.,0.,1.);}",
