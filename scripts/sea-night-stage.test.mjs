@@ -22,7 +22,8 @@ async function visit({seed = 5, breaks, force = null, until = LONG, load, arc} =
       if (s !== "away" && (water.dive?.active || water.temple?.on || water.plane?.active || water.portal?.lead)) log.clash++
       if (n % 30 === 0) { sea.draw(); await pause() }
     }
-    log.asked = water.arc?.asked; log.after = {match: water.match, sky: scene.children[0].visible, sheet: sheet().visible, hooked: scene.onBeforeRender === before.hook, apart: post.grade.uApart.value, was: before.grade.uApart}
+    log.asked = water.arc?.asked.filter(a => a.name === "trial"); // the far goal asks too
+     log.after = {match: water.match, sky: scene.children[0].visible, sheet: sheet().visible, hooked: scene.onBeforeRender === before.hook, apart: post.grade.uApart.value, was: before.grade.uApart}
   } catch (e) { log.error = e } finally { TEST.at = null; WORLDS.splice(0, 9, ...kept); sea.dispose(); console.warn = warn; console.error = error }
   if (log.error) throw log.error; return log
 }
