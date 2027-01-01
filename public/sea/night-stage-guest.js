@@ -17,7 +17,7 @@ export function createTurns(now) {
   let last = now(), stopped = last, own = last, usual = 0, calm = false, one = 1 / 30 // usual: how fast the lens turns as a rule; one: how long a picture takes as a rule
   return {
     picture(turned) { const t = now(), dt = t - last; last = t; if (!(dt > 0)) return
-      const stop = dt > Math.max(.08, one * 2.5); one += (Math.min(dt, one * 3) - one) * .1 // where every picture is slow, a slow picture is no stop
+      const stop = dt > Math.max(.12, one * 2.5); one += (Math.min(dt, one * 3) - one) * .1 // a tenth of a second now and then is no stop, nor is a slow picture where all are slow
       if (stop || turned === null) { if (stop) stopped = t; calm = false; return }
       const speed = turned / dt; usual += (speed - usual) * Math.min(1, dt / 3); calm = speed <= Math.max(.02, usual * .85) },
     // A calm moment, if one comes before this shader's share of the time is over. Two shares more than shaders: one for the first look at the whole, and one to spare
