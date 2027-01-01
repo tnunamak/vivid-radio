@@ -75,18 +75,18 @@ export function figure(THREE, fine) { const pos = [], nor = [], J = [], P = [], 
   ball(fine ? [[-.118, .018, .020, .050], [-.100, .040, .045, .036], [-.06, .058, .070, .016], [-.01, .070, .088, .006], [.04, .074, .094, 0], [.09, .062, .080, -.006], [.122, .03, .04, -.008]] : [[-.11, .03, .03, .03], [-.03, .068, .084, .008], [.06, .072, .09, 0], [.12, .03, .04, 0]], 0, 0)
   if (fine) ball([[-.038, .010, .012, .098], [-.026, .012, .018, .100], [.008, .006, .010, .088]], 0, 0, 5)
   ball(fine ? [[-.07, .050, .040, -.055], [-.02, .078, .062, -.045], [.03, .084, .085, -.022], [.075, .080, .094, -.010], [.112, .060, .072, -.010], [.138, .024, .03, -.012]] : [[-.05, .06, .05, -.05], [.04, .084, .09, -.02], [.135, .03, .03, -.01]], 1, 0)
-  ball([[.085, .018, .018, -.10], [.11, .044, .044, -.105], [.15, .050, .050, -.10], [.185, .022, .022, -.10]], 1, bit.bun, fine ? 8 : 4)
-  ball([[.03, .085, .06, -.055], [-.05, .090, .048, -.066], [-.14, .088, .040, -.068], [-.23, .070, .030, -.060], [-.28, .03, .016, -.055]], 1, bit.long, fine ? 9 : 5)
-  ball([[.066, .135, .145, 0], [.074, .130, .140, 0], [.078, .084, .096, -.006], [.15, .080, .088, -.006], [.168, .05, .06, -.006]], 4, bit.hat, fine ? 12 : 6)
-  // things in the right hand; they stand upright in the room (next: -4) or reach from the hand to a place (-5)
+  if (fine) ball([[.085, .018, .018, -.10], [.11, .044, .044, -.105], [.15, .050, .050, -.10], [.185, .022, .022, -.10]], 1, bit.bun, fine ? 8 : 4)
+  ball(fine ? [[.03, .085, .06, -.055], [-.05, .090, .048, -.066], [-.14, .088, .040, -.068], [-.23, .070, .030, -.060], [-.28, .03, .016, -.055]] : [[.03, .085, .06, -.055], [-.26, .06, .03, -.06]], 1, bit.long, fine ? 9 : 5)
+  ball(fine ? [[.066, .135, .145, 0], [.074, .130, .140, 0], [.078, .084, .096, -.006], [.15, .080, .088, -.006], [.168, .05, .06, -.006]] : [[.07, .13, .14, 0], [.08, .084, .096, 0], [.16, .07, .08, 0]], 4, bit.hat, fine ? 12 : 6)
+  if (fine) { // things in the right hand; they stand upright in the room (next: -4) or reach from the hand to a place (-5)
   tube([[10, 10, 0, -4, .030, .030, 0, .0, -.045], [10, 10, 0, -4, .038, .038, 0, 0, -.02], [10, 10, 0, -4, .044, .044, 0, 0, .05], [10, 10, 0, -4, .036, .036, 0, 0, .05]], fine ? 9 : 4, 5, bit.cup)
   tube([[10, 24, -.12, -1, .007], [10, 24, 1, -1, .006]], 4, 5, bit.rod)
-  tube([[10, 10, 0, -4, .10, .055, 0, 0, -.10], [10, 10, 0, -4, .09, .045, 0, 0, -.06], [10, 10, 0, -4, .02, .02, 0, 0, -.04], [10, 10, 0, -4, .016, .016, 0, 0, .0]], 6, 5, bit.iron)
+  tube([[10, 10, 0, -4, .10, .055, 0, 0, -.10], [10, 10, 0, -4, .09, .045, 0, 0, -.06], [10, 10, 0, -4, .02, .02, 0, 0, -.04], [10, 10, 0, -4, .016, .016, 0, 0, .0]], 6, 5, bit.iron) }
   const g = new THREE.InstancedBufferGeometry(), f = (n, l, s) => g.setAttribute(n, new THREE.BufferAttribute(new Float32Array(l), s)); f("position", pos, 3); f("normal", nor, 3); f("aJ", J, 4); f("aPart", P, 2); g.setIndex(ix); return g }
 
 // ---- the dance. b counts beats; everybody does the same figure of eight beats, each with a body of their own
 const ease = x => { x = sat(x); return x * x * x * (x * (x * 6 - 15) + 10) }
-const sway = b => { const k = Math.floor(b), f = b - k, s = k & 1 ? -1 : 1; return s * (1 - 2 * ease((f - .22) / .78)) } // the weight: on one foot at each beat, over to the other before the next
+export const sway = b => { const k = Math.floor(b), f = b - k, s = k & 1 ? -1 : 1; return s * (1 - 2 * ease((f - .22) / .78)) } // the weight: on one foot at each beat, over to the other before the next
 const feet = (p, b, x, z, yaw, wide, lift) => { const k = Math.floor(b), f = b - k, s = k & 1 ? -1 : 1 // going from side s to side -s: the far foot steps out first, the near one is drawn after
   for (const r of [0, 1]) { const q = r ? -1 : 1, out = q === s ? 0 : 1, go = out ? ease((f - .16) / .5) : ease((f - .46) / .54), from = q * .095 + s * wide * (q === s ? 1 : .62), to = q * .095 - s * wide * (q === s ? .62 : 1), up = sin(PI * go) * lift * (out ? 1 : .7)
     foot(p, r, mix(from, to, go), (out ? .03 : -.03) * sin(PI * go), up, x, z, yaw); p[r ? RTOE : LTOE] = .5 * sin(PI * go) + (out ? (1 - go) * .45 : go * .45); p[(r ? RFX : LFX) + 1] += (out ? 1 - go : go) * .045 * p[SIZE] } }
