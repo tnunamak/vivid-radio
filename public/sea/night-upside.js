@@ -28,8 +28,8 @@ export function create({THREE, random, width, height}) {
   add("LineSegments", lines, LINE_V, LINE_F, {}, light, 4); add("Points", points, SPARK_V, SPARK_F, {}, light, 5); add("Mesh", halo, HALO_V, HALO_F, {}, light, 6)
   // What the two polished planes show. First comes the lacquer, then the ceiling.
   const shown = [-10, 10].map(y => { const uFlip = {value: y}, uDim = {value: 0}, own = {uFlip, uDim}; return {uDim, parts: [add("Mesh", some, FRAME_V, FRAME_F, own, light, 3), add("Points", points, SPARK_V, SPARK_F, own, light, 3), add("Mesh", halo, HALO_V, HALO_F, own, light, 3)]} })
-  const white = walker(THREE), person = (dim, flat) => { const o = add("Mesh", white, WALKER_V, WALKER_F, {uDim: {value: dim}}, {side: THREE.DoubleSide, ...flat}, 2); o.scale.setScalar(TALL); return o }
-  const one = person(1), image = person(.3), other = person(0)
+  const white = walker(THREE), person = (dim, flat) => { const o = add("Mesh", white, WALKER_V, WALKER_F, {uDim: {value: dim}, uShow: {value: 1}}, {side: THREE.DoubleSide, ...flat}, 2); o.scale.setScalar(TALL); return o }
+  const one = person(1), faint = {transparent: true}, image = person(.3, faint), other = person(.24, faint)
   const drops = add("Mesh", cards(THREE, Array.from({length: 110}, () => { const a = random() * 6.283, r = 1.2 + 8 * Math.sqrt(random()); return {at: [Math.cos(a) * r, Math.sin(a) * r, -10 - random() * 36], more: [.13 + .30 * random() ** 2.2, random() * 6.283, random()]} })), DROP_V, DROP_F, {}, {transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor}, 7)
 
   const fit = (w, h) => { eye.aspect = w / Math.max(1, h); eye.setViewOffset(w, h, 0, (.5 - VANISH) * h, w, h); eye.updateProjectionMatrix(); u.uPx.value = h * .5 * eye.projectionMatrix.elements[5] }; fit(width, height)
@@ -43,7 +43,7 @@ export function create({THREE, random, width, height}) {
     dt = Math.min(.05, Math.max(0, dt || 0)); time += dt
     const after = clamp(m.after), gather = clamp(m.gather)
     if (since < 0 && (clamp(m.release) > .1 || after > .4)) { since = 0; drop(rings, next++, 0, at, 1) }
-    if (since >= 0) since += dt
+    if (since >= 0) { if (since < .85 && since + dt >= .85) drop(rings, next++, 0, at, 1); since += dt }
     const turned = since < 0 ? 0 : since
     build += (clamp(m.build) - build) * (1 - Math.exp(-dt)); rest += ((turned > 5 ? clamp(m.hush) : 0) - rest) * (1 - Math.exp(-dt * .6))
     // In the breath the room leans back a little, like something heavy before it swings.
@@ -57,18 +57,18 @@ export function create({THREE, random, width, height}) {
     pace += (want - pace) * (1 - Math.exp(-dt * 1.6)); z -= pace * dt
     eye.position.set(Math.sin(time * .11) * .55, Math.sin(time * .083) * .35, z); eye.rotation.set(0, Math.sin(time * .07) * .008, roll)
     // The one in white keeps their place in our picture: the room goes round them.
-    const going = since < 0 ? 0 : ease((turned - 1.1) / 1.4) * (1 - .96 * rest); walk += (going - walk) * (1 - Math.exp(-dt * 3))
+    const going = since < 0 ? 0 : ease((turned - .35) / 1.1) * (1 - .96 * rest); walk += (going - walk) * (1 - Math.exp(-dt * 3))
     const was = Math.floor(steps); steps += dt * 1.18 * walk; at -= dt * 1.35 * walk
     const side = Math.sin(roll), up = Math.cos(roll), bob = Math.abs(Math.sin(steps * Math.PI)) * .05 * walk, high = 9.98 - bob, x = Math.sin(steps * .22) * .5
     one.position.set(-side * high + up * x, up * high + side * x, at); one.rotation.set(0, 0, roll + Math.PI); one.rotateY(-.35 + Math.sin(time * .2) * .2 * (1 - walk) + (Math.PI + .35) * ease((turned - .2) / 2))
-    image.position.set(one.position.x, -20 - one.position.y, at); image.quaternion.copy(one.quaternion); image.scale.set(TALL, -TALL, TALL); image.visible = moved > .97
+    image.position.set(one.position.x, -20 - one.position.y, at); image.quaternion.copy(one.quaternion); image.scale.set(TALL, -TALL, TALL); image.visible = turned > 1.9; image.material.uniforms.uShow.value = ease((turned - 1.9) / 1.2)
     if (Math.floor(steps) > was) drop(rings, next++, one.position.x + (was % 2 ? .35 : -.35), at, 1)
     look += ((turned > 4.6 && turned < 10.5 ? 2.25 : 0) - look) * (1 - Math.exp(-dt * 1.3))
     // In the quiet a ring runs over the lacquer now and then, and one in the breath before the release.
     if (since < 0) { calm -= dt; if (gather > .35 && !breath) { breath = true; calm = 0 } if (calm <= 0) { calm = 4.5 + 2 * random(); drop(rings, next++, (random() - .5) * 7, z - 34 - 12 * random(), .5) } }
     // And later: somebody in the floor under us, on our left, at our own pace.
-    seen += ((turned > 7 ? 1 : 0) * (1 - .5 * rest) - seen) * (1 - Math.exp(-dt * .9)); const beside = steps + .5; other.visible = seen > .004; other.material.uniforms.uDim.value = .24 * seen
-    other.position.set(3.9, 10, z - 30); other.rotation.set(0, Math.PI, 0); if (seen > .1 && Math.floor(beside) > Math.floor(beside - dt * 1.18 * walk)) drop(under, nextUnder++, 3.9, z - 30, .34 * seen)
+    seen += ((turned > 7 ? 1 : 0) * (1 - .5 * rest) - seen) * (1 - Math.exp(-dt * .9)); const beside = steps + .5; other.visible = seen > .004; other.material.uniforms.uShow.value = seen
+    other.position.set(3.9, 10, z - 30); other.rotation.set(0, Math.PI, 0); if (seen > .15 && Math.floor(beside) > Math.floor(beside - dt * 1.18 * walk)) drop(under, nextUnder++, 3.9, z - 30, .34 * Math.max(.6, seen))
     spread(rings, u.uRings.value, dt, since < 0 ? 4 : 5.4, since < 0 ? 6.5 : 5.6); spread(under, u.uUnder.value, dt, 3, 3.6)
     glow += (.42 + .20 * build - .14 * gather + .42 * after * moved - .34 * rest - glow) * (1 - Math.exp(-dt * 1.1)); sway += ((.14 + 1.15 * ease((turned - 1.5) / 3) * (1 - .6 * rest)) * (1 - .8 * gather) - sway) * (1 - Math.exp(-dt * 1.2))
     u.uTime.value = time; u.uGlow.value = glow; u.uSway.value = sway; u.uUp.value.set(Math.cos(candles.x), Math.sin(candles.x)); u.uSwing.value.set(Math.cos(crystals.x), Math.sin(crystals.x)); u.uLean.value = Math.max(-.6, Math.min(.6, (roll - candles.x) * 1.6))

@@ -115,10 +115,10 @@ void main(){
   p.x+=sin(s)*.018*uWalk*(p.y); vec4 w=modelMatrix*vec4(p,1.); vec4 mv=viewMatrix*w; vD=-mv.z; vN=mat3(viewMatrix)*mat3(modelMatrix)*n; gl_Position=projectionMatrix*mv;
 }`
 export const WALKER_F = HALL + `
-uniform float uGlow,uDim; varying vec3 vN; varying float vPart,vH,vFold,vD;
+uniform float uGlow,uDim,uShow; varying vec3 vN; varying float vPart,vH,vFold,vD;
 void main(){
   vec3 n=normalize(vN); if(!gl_FrontFacing) n=-n; float warm=.5+.5*dot(n,normalize(vec3(-.55,-.35,.6))), cold=max(0.,dot(n,normalize(vec3(.7,.5,.15)))), rim=1.-clamp(abs(n.z),0.,1.);
   vec3 base=vPart<1.5?vec3(.92,.84,.74):(vPart<2.5?vec3(.80,.52,.36):vec3(.055,.030,.022));
   vec3 c=base*(vec3(.92,.66,.42)*warm*warm*(.50+.42*uGlow)+vec3(.10,.19,.42)*cold+vec3(.05,.06,.09)); if(vPart<.5) c*=.80+.22*vFold*(1.-vH); c+=vec3(.9,.55,.25)*rim*rim*rim*.22*(vPart>2.5?.3:1.);
-  gl_FragColor=vec4(c*exp(-max(0.,vD-45.)*.006)*uDim,1.);
+  gl_FragColor=vec4(c*exp(-max(0.,vD-45.)*.006)*uDim,uShow);
 }`
