@@ -37,16 +37,16 @@ vec3 sky(vec2 q,float px,float soft){
  float veil=smoothstep(-.10,.16,k)*exp(-pow(max(k-.16,0.)/.74,1.7));
  float bands=.30+.95*gauss((k-.17)/.13)+.72*gauss((k-.52)/.15)+.50*gauss((k-.94)/.19);
  float edge=smoothstep(.2,1.3,k);
- float grain=mix(1.,.10+1.9*fine*fine*fine+.85*mid,(.62+.36*edge)*(1.-.55*soft));
+ float grain=mix(1.,.10+1.9*fine*fine*fine+.85*mid,(.48+.50*edge)*(1.-.55*soft));
  float reach=1.-smoothstep(uLength*.50,uLength,r+.22*uLength*(cloud-.5));
  float fall=exp(-r/(.20+.34*uLength))/(.10+3.6*r);
  float veilWide=smoothstep(-.35,.3,k)*exp(-pow(max(k-.1,0.)/1.25,1.6))*reach*fall*smoothstep(-.01,.06,s)*.16;
  float dust=veil*bands*grain*(.55+.9*cloud)*reach*fall*smoothstep(-.006,.022,s);
- vec3 dustCol=mix(vec3(1.,.88,.70),mix(vec3(1.,.70,.42),vec3(1.,.56,.24),uRest),smoothstep(0.,.34,r+.05*k));
+ vec3 dustCol=mix(vec3(1.,.88,.70),mix(vec3(1.,.68,.38),vec3(1.,.53,.20),uRest),smoothstep(0.,.34,r+.05*k));
  dustCol=mix(dustCol,vec3(.86,.50,.52),.55*smoothstep(.55,1.5,k)*(1.-.6*uRest));
- float glowTail=dust*uShine+veilWide*uShine;
+ float glowTail=(dust+veilWide)*uShine*(1.-.38*soft);
  // Ion tail: straight and thin, a few strands, knots of light going out along it.
- float vb=v+.0035*sin(s*17.-uPhase*.5)*run*3.,wb=.0036+.030*run;
+ float vb=v+.0035*sin(s*17.-uPhase*.5)*run*3.,wb=.0034+.019*run;
  float strand=texture2D(tThread,vec2(vb/wb*.045+.7,s*.3-uKnot*.5),soft*3.).g;
  float knot=texture2D(tCloud,vec2(s*.95-uKnot,.77)).g;knot=smoothstep(.42,.80,knot);
  float ion=(gauss(vb/wb)*.45+gauss(vb/(wb*.30))*.75)*(.30+1.0*strand)*(.40+1.5*knot);
@@ -57,9 +57,9 @@ vec3 sky(vec2 q,float px,float soft){
  vec2 m=mat2(.80,.60,-.60,.80)*w;float across=m.y+.52;
  float milkA=texture2D(tCloud,m*1.1).r,milkB=texture2D(tCloud,m*3.1+.3).g;
  float river=gauss((across+.10*(milkA-.5))/.13);
- float lane=smoothstep(.38,.66,milkA*.55+milkB*.45+.25*gauss((across+.02)/.035));
+ float lane=smoothstep(.30,.80,milkA*.55+milkB*.45+.25*gauss((across+.02)/.035));
  float air=smoothstep(.0,.20,h),night=uStar*air*(1.-.55*uOpen)*(1.-.75*over)*(1.-.5*uGather*exp(-r*5.));
- col+=(vec3(.040,.054,.094)*river*(.35+1.1*milkB)*(1.-.72*lane)+vec3(.05,.03,.035)*gauss(across/.05)*milkB*(1.-lane)*.5)*night;
+ col+=(vec3(.036,.049,.088)*river*(.55+.7*milkB)*(1.-.72*lane)+vec3(.05,.03,.035)*gauss(across/.05)*milkB*(1.-lane)*.5)*night;
  vec3 pin=stars(w,11.,.50,px*1.2,tall)*1.5+stars(w+3.1,37.,.55-.3*river,px,tall)*.5;
  if(soft<.5)pin+=stars(w+7.7,83.,.62-.5*river,px,1.)*.20;
  col+=pin*night*(1.-.55*soft);
@@ -68,12 +68,13 @@ vec3 sky(vec2 q,float px,float soft){
   float trail=exp(-max(uMeteorP-along,0.)*6.5)*(1.-smoothstep(uMeteorP-.012,uMeteorP+.004,along))*step(0.,along);
   col+=vec3(.72,.84,1.)*trail*gauss(off/(px*(.8+.5*soft)))*uMeteorAmp*(1.-.5*soft);
  }
+ col*=1.-vec3(.20,.42,.62)*min(over*1.3,1.);
  col+=dustCol*glowTail+BLUE*ion*uShine*1.25*(1.-.45*uRest);
  s/=uSize;v/=uSize;r/=uSize;
  // The head: a fine drop, blunt toward the sun that is gone, drawn out into the tail.
  float hood=max(r-.80*s,0.);
- float drop=exp(-(v*v*1.25+s*s*(s>0.?.42:1.35))/(.0000125*(1.+.9*uOpen)*(1.+2.5*soft)+px*px*.35));
- float coma=1./(1.+hood*hood/(.00016*(1.+.9*uOpen)*(1.+1.2*soft)))*exp(-r*mix(34.,26.,uOpen));
+ float drop=exp(-(v*v*1.25+s*s*(s>0.?.42:1.35))/(.0000125*(1.+.9*uOpen)*(1.+.8*soft)+px*px*.35));
+ float coma=1./(1.+hood*hood/(.00016*(1.+.9*uOpen)*(1.-.35*soft)))*exp(-r*mix(34.,26.,uOpen));
  col+=vec3(1.,.90,.74)*drop*(1.5+3.6*uOpen+.5*uGather+.25*uKick)*(1.-.62*soft);
  col+=mix(vec3(.62,.74,.80),vec3(1.,.80,.54),.35+.5*uOpen)*coma*(.11+.10*uShort+.30*uOpen+.10*uGather+.05*uKick)*(1.-.45*soft);
  col+=mix(vec3(.10,.17,.27),vec3(.30,.19,.10),.4+.5*uRest)*exp(-r*6.5)*(.05+.05*uShort+.20*uOpen);
@@ -82,8 +83,8 @@ vec3 sky(vec2 q,float px,float soft){
   float light=uPeaks*smoothstep(0.,.35,uPeaks*1.5-abs(q.x-uHead.x)*.9);
   for(int i=0;i<2;i++){
    float fi=float(i),k0=fi*.37+.05,x=q.x*(1.+.35*fi)+.31,H=(.070-.030*fi)*ridge(x,k0)+.002;
-   vec2 at=vec2(x*1.9+h*3.,h*5.+k0);float fold=texture2D(tCloud,at).g;
-   float face=.5+.5*clamp((fold-texture2D(tCloud,at+vec2(.035,.012)*clamp((uHead.x-q.x)*9.,-1.,1.)).g)*5.,-1.,1.);
+   vec2 at=vec2(x*2.3+h*1.6,h*6.5+k0);float fold=texture2D(tCloud,at).g;
+   float face=.5+.5*clamp((fold-texture2D(tCloud,at+vec2(.035,.012)*clamp((uHead.x-q.x)*9.,-1.,1.)).g)*3.,-1.,1.);
    vec3 rock=mix(vec3(.010,.022,.052),vec3(.006,.014,.036),fi);
    rock+=mix(vec3(.050,.062,.105),vec3(.270,.165,.095),face)*(.5+.6*fold)*(.30+.70*face)*uLit*(.35+.65*gauss((q.x-uHead.x)*1.5));
    rock=mix(rock,col,.30*(1.-fi)+.55*exp(-h*75.));

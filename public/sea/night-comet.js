@@ -24,7 +24,7 @@ export function create({THREE, random, seed, width, height}) {
     part(box, wall, 0, 1.95, 0, 2.5, 1.35, 2); part(roofShape, wall, 0, 3.05, 0, 2.15, 1.05, 2.5); part(box, wall, 0, 1.25, .2, 3.5, .12, 2.7);
     for (const x of [-1.2, -.4, .4, 1.2]) part(box, wall, x, .6, .9, .1, 1.2, .1)
     part(box, lamp, 0, 2.1, 1.3, .8, .8, .05); lamps.push([lamp, lamp.color.clone()])
-    g.position.set(HUT.x, 0, HUT.z); g.scale.set(1.25, under ? -1.25 : 1.25, 1.25); scene.add(g)
+    g.position.set(HUT.x, 0, HUT.z); g.scale.set(.95, under ? -.95 : .95, .95); scene.add(g)
   }
   hutOf(true); hutOf(false)
   // Three slow shooting stars for the full song, one at a time, on the side the tails leave free.
@@ -37,9 +37,9 @@ export function create({THREE, random, seed, width, height}) {
     const lean = mix(1.27, 1.02, wide) - .20 * rest + .035 * Math.sin(phase * .17) * open
     u.uHead.value.set(x, y); u.uAxis.value.set(Math.cos(lean), Math.sin(lean))
     u.uPhase.value = phase; u.uOpen.value = open; u.uGather.value = gather; u.uRest.value = rest; u.uShort.value = short; u.uLow.value = low; u.uKick.value = kick; u.uKnot.value = knot; u.uTurned.value = turned
-    u.uLength.value = (.035 + .075 * short * (1 - .55 * gather) + 1.05 * sat(opened * 1.15) ** 1.6) * (1 + .35 * wide + .25 * rest + .05 * Math.sin(phase * .41) * full)
+    u.uLength.value = (.035 + .15 * short * (1 - .45 * gather) + 1.05 * sat(opened * 1.15) ** 1.6) * (1 + .35 * wide + .25 * rest + .05 * Math.sin(phase * .41) * full)
     u.uFan.value = .16 + .84 * ease(sat(opened * 1.25 - .25)) + .18 * rest; u.uBreath.value = .07 * Math.sin(phase * .47) * open
-    u.uShine.value = .03 + .075 * short + .24 * open * (1 - .2 * rest) + .02 * kick * open
+    u.uShine.value = .03 + .075 * short + .31 * open * (1 - .2 * rest) + .02 * kick * open
     u.uStar.value = .55 + .55 * air; u.uPeaks.value = peaks; u.uLit.value = peaks * (.55 + .45 * after)
     const p = u.uMeteorP; p.value = -1
     for (const f of falls) { const k = (since - f.at) / f.lasts; if (released && k >= 0 && k <= 1.5) { p.value = k; u.uMeteorA.value.set(f.x * (1 + 2 * wide), f.y); u.uMeteorB.value.set((f.x + f.dx) * (1 + 2 * wide), f.y + f.dy); u.uMeteorAmp.value = .55 * sat(k * 6) * sat((1.5 - k) * 1.6) } }
