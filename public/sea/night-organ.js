@@ -47,7 +47,7 @@ export function create({THREE, random, width, height}) {
       since += dt; if (going && since > 4 && m.after < .85) going = false
       way = going ? Math.min(1, way + dt / 2.85) : Math.max(0, way - dt / 7.6)
       glow = going ? Math.min(1, glow + dt / 2) : Math.max(0, glow - dt / 7.4)
-      rise = going ? Math.min(1, rise + (since < 3 ? dt / 4.2 : dt / 30)) : Math.max(0, rise - dt / 7)
+      rise = going ? Math.min(1, rise + (since < 3 ? dt / 5 : dt / 16)) : Math.max(0, rise - dt / 7)
       wave = going ? Math.min(WAVE, wave + dt * 1.18) : Math.max(0, wave - dt * .50) // from the middle to both sides, and the same way in again
       late += ((going && since > 2.4 ? 1 : 0) - late) * Math.min(1, dt * (going ? .13 : .45))
       const k = soft(0, 1, way), bloom = ease(0, 1, glow)
@@ -77,9 +77,9 @@ export function create({THREE, random, width, height}) {
 
       // the eye: behind the person in the street; then back through the gate under the towers, and up before the whole organ. It climbs only where nothing stands over it
       // The organ fills the upper half: its foot lies just over the middle of the picture, where our companion begins
-      const reach = Math.max(TALL / .80, (WIDE + 6.5) / aspect) * (1 - .05 * late), FAR = reach / FOV_FAR, UP = 24
+      const reach = Math.max(TALL / .80, (WIDE + 6.5) / aspect) * (1 - .05 * late), FAR = reach / FOV_FAR, UP = 24 + 5 * late
       follow += (mz + BEHIND - follow) * Math.min(1, dt * .35); const here = BEHIND - .9 * lean, start = follow - BEHIND, D = here * Math.pow((FAR - start) / here, k), z = start + D
-      const free = ease(1, FAR * .92, z); p.set(mix(GATE + .25 + .10 * Math.sin(age * .13), 5 * Math.sin(age * .085), free), mix(1.15 + .03 * Math.sin(age * .31), UP, free), z); eye.position.copy(p)
+      const free = ease(1, FAR * .92, z); p.set(mix(GATE + .25 + .10 * Math.sin(age * .13), (2 + 8 * late) * Math.sin(age * .12), free), mix(1.15 + .03 * Math.sin(age * .31), UP, free), z); eye.position.copy(p)
       eye.rotation.set(mix(.07, 0, k), Math.atan2(p.x, FAR) * k, .006 * Math.sin(age * .07) * (1 - k))
       half = mix(FOV_NEAR, FOV_FAR, k); shift = mix(-.27, .01 - UP / reach, k); lens(); eye.updateMatrixWorld()
       u.uEye.value.copy(p); u.uPixel.value = half * 2 / Math.max(1, height); u.uHaze.value = .018 * Math.pow(BEHIND / Math.max(D, 1), 1.2)
