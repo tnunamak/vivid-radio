@@ -35,7 +35,7 @@ vec3 skin(float u,float v){
   float a=u*TAU,ca=cos(a),sa=sin(a); vec2 out2=vec2(ca,sa); float rim=rimAt(a),b=v*TAU; look=vec4(0.);
 #if KIND==0
   float s=u*30.,f=fract(s),d=min(f,1.-f),h=hh(vec3(floor(s),3.,uGateSeed)); float flare=pow(abs(2.*f-1.),2.6);
-  float r=.60+.40*flare-.34*exp(-d*d*1700.)+.05*sin(b*3.+h*6.); float up=pow(max(cos(b-.0),0.),3.); r+=up*.42*exp(-pow((f-.5)*4.6,2.)); r+=.16*pow(abs(sin(b)),4.)*exp(-pow((f-.5)*5.,2.));
+  float r=.60+.40*flare-.34*exp(-d*d*1700.)+.05*sin(b*3.+h*6.); float up=pow(max(cos(b-.0),0.),3.); r+=up*.42*exp(-pow(abs((f-.5)*4.6),2.)); r+=.16*pow(abs(sin(b)),4.)*exp(-pow(abs((f-.5)*5.),2.));
   vec3 q=vec3(out2*(rim+.52+r*cos(b)),r*1.06*sin(b)); r=vn(q*2.3+h*5.); q+=vec3(out2*cos(b),sin(b))*(r-.5)*.10; look=vec4(d,f,h,up);
 #elif KIND==1
   float k=iStrand,ph=k*TAU/6.+.7*sin(a*2.+k*2.3+uGateSeed),w=a*(k<3.?5.:-4.)+ph,wide=.62+.24*sin(a*3.+k*1.9+uGateSeed),thick=(.34+.16*hh(vec3(k,1.,floor(uGateSeed))))*(1.+.28*sin(a*4.+k*2.7))*(1.12-.22*sa);

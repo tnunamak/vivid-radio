@@ -162,7 +162,7 @@ vec3 trace(vec3 o,vec3 rd,out float T){
     if(nu.x<1e5){ vec3 p=q-cc+rr*nu.x,m=normalize(p); float knots=smoothstep(.34,.72,ns(p*13./r+h*20.)*.6+ns(p*31./r)*.4),mm=clamp(dot(m,-rr),0.,1.);
       vec3 seed=mix(uDark+uMid*.20,mix(uMid*1.1,uLamp,.18),knots*.8)*(.35+.8*max(dot(m,key),0.))+uLit*.35*pow(1.-mm,2.); c=mix(c,seed,exp(-max(nu.x,0.)*.8)*smoothstep(0.,.35,mm)); }
     c*=mix(.22+.78*ao,1.,f); c+=hue*f*(.22+.75*near)*(.4+.6*ao)+vec3(1.,.9,.8)*pow(max(dot(N,normalize(key-rd)),0.),36.)*.16*(.4+gleam);
-    c+=(hue*.22+c*.38)*g; // and the light of the way on goes with it
+    c+=(hue*.22+c*.38)*g*smoothstep(1.,6.,t); // and the light of the way on goes with it. A cell close to the eye only swells: it is half the picture, which would flash
     c=mix(bg,c,exp(-max(t-1.,0.)/(R*.75+4.)));
   }
   // The cell that holds the way on. Its wall is only a film, and we pass through it.
@@ -221,7 +221,7 @@ vec3 trace(vec3 o,vec3 rd,out float T){
   float px=t*.0013; vec3 moon=normalize(vec3(-.5,.75,.35)),L=-q; float dl=length(L); L/=dl;
   float bark=fbm(vec3(ang*5.*a.z,q.y*.55,h*30.)),hair=ns(vec3(ang*34.*a.z,q.y*1.3,h*9.)),moss=smoothstep(.45,.7,fbm(q*.45+h*3.));
   vec3 skin=mix(uDark*4.+uMid*.35,mix(uMid*1.2,uLit*.42,moss),bark*.9)*(.55+.75*hair);
-  float high=smoothstep(-26.,14.,q.y),key=max(dot(N,moon)*.75+.25,0.),town=exp(-pow((q.y-ty)/3.4,2.))*step(uTowns,h);
+  float high=smoothstep(-26.,14.,q.y),key=max(dot(N,moon)*.75+.25,0.),town=exp(-pow(abs((q.y-ty)/3.4),2.))*step(uTowns,h);
   c=skin*(key*(.25+1.0*high)*ao+.06)+uLit*f*.30*high*ao;
   c+=skin*uLamp*(.55+.45*max(dot(N,L),0.))*max(dot(N,L)+.25,0.)*60./(18.+dl*dl)*ao;                // the lamp lights what stands round it
   c+=skin*uLamp*town*.55*(.4+.6*max(-N.y,0.))*ao;                                                  // and each town its own trunk
@@ -250,7 +250,7 @@ float cloud(vec3 n,int fine){
   vec3 u=normalize(cross(uAxis,vec3(.31,.2,.9))),w=cross(uAxis,u); float arm=.5+.5*cos(atan(dot(m,w),dot(m,u))*3.);
   float x=max(f+reach*(.10+.20*arm)-mix(.43,.33,reach),0.)/.5,h=x*x*1.5/(.45+x*x+.25*x); // never quite flat on top: a level top shows as a painted patch
   h+=reach*.45*arm*f*f*1.6; float r=rho/.26;
-  return h+1.25*exp(-pow((r-1.35)/.36,2.))*(.35+1.1*f);
+  return h+1.25*exp(-pow(abs((r-1.35)/.36),2.))*(.35+1.1*f);
 }
 float well(vec3 n){float ax=dot(n,uAxis); return ax>0.?smoothstep(.33,.17,length(n-uAxis*ax)):0.;}
 float over=0.; // the height of the cloud where map() last looked

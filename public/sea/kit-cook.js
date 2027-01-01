@@ -17,8 +17,8 @@ export function createKitchen(patient) {
     /** then(dish) on the spot in a film, or when the worker has it. It is always told, if only that it cannot be. */
     cook(raw, fine, passed, marks, then) {
       if (over) return; if (!patient) return then(cook(raw, fine, passed, marks))
-      try { if (!worker) { worker = new Worker(new URL("./kit-cook.js", import.meta.url), {type: "module"}); worker.onmessage = ({data}) => answer(data.id, data.dish); worker.onerror = () => { for (const id of [...open.keys()]) answer(id, {wrong: ["the worker stopped"]}) } }
-        const id = ++n; open.set(id, then); worker.postMessage({id, raw, fine, passed, marks: passed ? null : marks}) } catch { then({wrong: ["there is no worker here"]}) } },
+      let id; try { if (!worker) { worker = new Worker(new URL("./kit-cook.js", import.meta.url), {type: "module"}); worker.onmessage = ({data}) => answer(data.id, data.dish); worker.onerror = () => { for (const id of [...open.keys()]) answer(id, {wrong: ["the worker stopped"]}) } }
+        id = ++n; open.set(id, then); worker.postMessage({id, raw, fine, passed, marks: passed ? null : marks}) } catch { const wrong = {wrong: ["there is no worker here"]}; if (open.has(id)) answer(id, wrong); else then(wrong) } },
     dispose() { over = true; open.clear(); worker?.terminate(); worker = null },
   }
 }

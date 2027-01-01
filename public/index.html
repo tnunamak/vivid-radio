@@ -310,7 +310,7 @@ if (["new", "play"].includes(new URLSearchParams(location.search).get("sea"))) {
   { const k = Math.min(devicePixelRatio || 1, Math.sqrt(560000 / (innerWidth * innerHeight))), more = {seed: Number(dawn.dataset.seed), reduced: matchMedia("(prefers-reduced-motion:reduce)").matches, width: Math.round(innerWidth * k), height: Math.round(innerHeight * k)};
     const heard = e => { if (e.data === "drawn") { window.__seaSketch.drawn = true; setTimeout(() => dawn.querySelector("i")?.remove(), 700) } }, here = () => { const canvas = document.createElement("canvas"); dawn.lastChild.replaceWith(canvas); /* a browser that cannot do it beside the page does it on the page */
       const sketch = window.__seaSketch = {onmessage: heard, postMessage(m) { ready.then(hear => hear(m), () => {}) }, terminate() { this.postMessage({word: "end"}) }}, ready = import("/sea/sketch.js").then(m => m.serve(word => sketch.onmessage({data: word}))); sketch.postMessage({word: "begin", more: {...more, canvas}}) };
-    try { const still = canvas.transferControlToOffscreen(), sketch = window.__seaSketch = new Worker("/sea/sketch.js", {type: "module"}); sketch.onmessage = heard; sketch.onerror = e => { e.preventDefault(); if (!sketch.drawn) here() }; sketch.postMessage({word: "begin", more: {...more, canvas: still}}, [still]) } catch { here() } }
+    try { const still = canvas.transferControlToOffscreen(), sketch = window.__seaSketch = new Worker("/sea/sketch.js", {type: "module"}); sketch.onmessage = heard; sketch.onerror = e => { e.preventDefault(); if (window.__seaSketch === sketch && !sketch.drawn) { sketch.terminate(); here() } }; sketch.postMessage({word: "begin", more: {...more, canvas: still}}, [still]) } catch { window.__seaSketch?.terminate?.(); here() } }
   document.head.append(Object.assign(document.createElement("script"), {src: "/sea/early.js", async: true}));
 }
 </script>
@@ -3400,7 +3400,7 @@ async function startWorld(host) {
   // ?sea=new opens the new sea. If it cannot start, or loses the graphics card, the usual world takes its place.
   if (["new", "play"].includes(new URLSearchParams(location.search).get("sea"))) {
     try { rig = await (await import("/sea/live.js")).mountSea(player, host, async () => { rig = await mountWorld(player, host); }); }
-    catch (error) { document.getElementById("seaDawn")?.remove(); console.warn("[jam] the new sea could not open", error); }
+    catch (error) { window.__seaSketch?.terminate?.(); delete window.__seaSketch; document.getElementById("seaDawn")?.remove(); console.warn("[jam] the new sea could not open", error); }
   }
   rig ??= await mountWorld(player, host);
   // A shared sea opens on the game.

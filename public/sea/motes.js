@@ -4,5 +4,5 @@ import {createDust} from "./motes-dust.js"
 
 export function create(ctx) {
   const dust = createDust(ctx), shafts = createShafts(ctx); dust.object.userData.once = true
-  return {object: dust.object, step: dust.step, after: shafts.draw, dispose() { dust.dispose(); shafts.dispose() }}
+  return {object: dust.object, step: dust.step, draw: dust.draw, after: shafts.draw, dispose() { dust.dispose(); shafts.dispose() }}
 }

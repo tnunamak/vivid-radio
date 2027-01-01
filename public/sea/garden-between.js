@@ -22,12 +22,16 @@ void main(){
   float beat=sin(uTime*(3.2+.8*fract(seat.y*7.))+seat.y*9.)*.16*smoothstep(-.4,.6,sin(uTime*.6+seat.y*3.))-.62*uFlightStroke.x,w=abs(position.x),size=.46*floor(c.w)*.01;
   vec3 q=position; q.y+=w*w*beat*.8; vN=normalize(y-x*sign(position.x)*beat*w); q*=size; vP=a+x*q.x+y*q.y+z*q.z; vBody=mix(c.rgb,c.rgb*.35,w); vGlow=vec3(0.); vNear=.6; vForm=normalize(a-h.xyz);
   gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.); }`, fragmentShader: glsl + skin + FRAGMENT})
-  const mesh = new THREE.Mesh(g, material); mesh.frustumCulled = false; mesh.renderOrder = 4; const size = new Float32Array(FLIGHTS)
-  return {mesh, step(worlds, dt, colourOf, played) { // worlds: colossal ones that are up, nearest first
+  const mesh = new THREE.Mesh(g, material); mesh.frustumCulled = false; mesh.renderOrder = 4; const size = new Float32Array(FLIGHTS), at = new THREE.Vector3(), lens = new THREE.Frustum(), sight = new THREE.Matrix4()
+  // Each flight is a long loose skein on its way round a world: no lens sees it from the other side, and then the call gives no dot.
+  const some = (time, sees) => { for (let i = 0; i < FLIGHTS; i++) { const h = home[i], grown = Math.floor(tint[i].w); if (!held[i] || grown <= 0) continue; const turn = (tint[i].w - grown) * 6.28, wide = Math.max(h.w * 1.25, 1)
+    for (let n = 0; n < BIRDS; n += 8) { const s = (time * 3.6 - (n + 4) * .52 * 1.15) / wide + turn, r = h.w * 1.22 + 2 + h.w * (.1 * Math.sin(s * 2 + turn) + .06 * stroke[0] + .05 * stroke[2]), side = (n + 4) * .2; if (sees(at.set(h.x + Math.cos(s) * r, h.y + h.w * (.1 + .34 * Math.sin(s + turn * 2) + .055 * stroke[1] + .12 * stroke[2]), h.z + Math.sin(s) * r), side + 8)) return true } } return false }
+  mesh.userData.sift = sees => some(shared.uTime.value, sees)
+  return {mesh, look(camera) { if (!mesh.userData.up) return; lens.setFromProjectionMatrix(sight.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); const seen = some(shared.uTime.value, (p, r) => { for (let i = 0; i < 4; i++) if (lens.planes[i].distanceToPoint(p) < -r) return false; return true }); mesh.visible = seen || !mesh.layers.mask; mesh.userData.casting = !mesh.visible }, step(worlds, dt, colourOf, played) { // worlds: colossal ones that are up, nearest first
     if(played) stroke.set(played); else stroke.fill(0)
     for (let i = 0; i < FLIGHTS; i++) if (held[i] && (!worlds.includes(held[i]) || worlds.indexOf(held[i]) >= FLIGHTS + 1)) { size[i] = Math.max(0, size[i] - dt * .5); if (!size[i]) held[i] = null } else if (held[i]) size[i] = Math.min(1, size[i] + dt * .4)
     for (const w of worlds.slice(0, FLIGHTS)) if (!held.includes(w)) { const i = held.indexOf(null); if (i < 0) break; held[i] = w; size[i] = dt > 1 ? 1 : 0 }
-    held.forEach((w, i) => { if (w) { home[i].set(w.x, w.y, w.z, w.R); tint[i].set(...colourOf(w), Math.floor(size[i] * 100) + hash(w.seed, 77) * .98) } else tint[i].w = 0 }); mesh.visible = held.some(Boolean) },
+    held.forEach((w, i) => { if (w) { home[i].set(w.x, w.y, w.z, w.R); tint[i].set(...colourOf(w), Math.floor(size[i] * 100) + hash(w.seed, 77) * .98) } else tint[i].w = 0 }); mesh.userData.up = mesh.visible = held.some(Boolean); if (!mesh.visible) mesh.userData.casting = false },
   dispose() { g.dispose(); material.dispose() }}
 }
 

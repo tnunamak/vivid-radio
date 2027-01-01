@@ -56,7 +56,7 @@ vec3 whiteShade(vec3 P,vec3 n,float L){ // L: how far into the room. The middle 
   float g=dot(a,vec3(.33)); return max(mix(vec3(g),a,1.+1.6*uRoomBurst),0.)*(.62+.42*up)*mix(vec3(1.),vec3(.69,.775,.85),smoothstep(22.,120.,L)); }
 // The plaster: raised lines round the opening, and one of three hands. How far it stands out, in metres.
 float plaster(vec2 p,vec2 h,float dh,float hand,float u){ // u: how large the hand works here
-  vec2 e=(h-abs(p))/u; float d=dh/u,border=smoothstep(.6,2.2,min(e.x,e.y)),away=smoothstep(2.6,3.6,d); float g=.30*exp(-pow((d-1.2)/.26,2.))+.16*exp(-pow((d-1.95)/.15,2.))+.09*exp(-pow((d-2.4)/.09,2.));
+  vec2 e=(h-abs(p))/u; float d=dh/u,border=smoothstep(.6,2.2,min(e.x,e.y)),away=smoothstep(2.6,3.6,d); float g=.30*exp(-pow(abs((d-1.2)/.26),2.))+.16*exp(-pow(abs((d-1.95)/.15),2.))+.09*exp(-pow(abs((d-2.4)/.09),2.));
   if(hand<.36){vec2 n=max(floor(h/(1.7*u)+.5),1.),s=h/n,q=(s-abs(mod(p+h,2.*s)-s))/u; float m=min(q.x,q.y); g-=(.34*smoothstep(.24,.46,m)+.24*smoothstep(.70,.86,m))*away*border;} // sunk squares within squares
   else if(hand<.70)g+=.40*(abs(sin(atan(p.y/h.y,p.x/h.x)*40.))-.5)*away*border; // a shell that opens outward
   else{float k=max(d-2.6,0.)/1.5,f=fract(k); g+=(floor(k)+smoothstep(.70,1.,f))*.36*step(2.6,d);} // steps that climb away from it

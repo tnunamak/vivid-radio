@@ -396,3 +396,20 @@ test("only a real compiler error rules out the sea, and a lost picture cancels i
     if (["reset", "empty", "shader", "after"].includes(fault)) assert.deepEqual(failures, [fault !== "shader"], label)
   }
 })
+
+test("failed opening retires the sketch before the ordinary world starts", async () => {
+  for(const raw of [true,false]){
+    const page=raw?html:player.playerPage({originalUrl:"/"})
+    const from=page.lastIndexOf(raw?'  if (["new", "play"].includes':'  if (trySea)'), to=page.indexOf("  // A shared sea opens on the game.",from)
+    assert.ok(from>=0&&to>from)
+    const tail=page.slice(from,to).replace('await import("/sea/live.js")','await request')
+    let terminated=0,removed=0,mounted=0
+    const window={__seaSketch:{terminate(){terminated++}}}
+    const result=await runInNewContext('(async()=>{let rig;\n'+tail+'\nreturn rig})()',{
+      trySea:true,URLSearchParams,location:{search:"?sea=new"},window,document:{getElementById:()=>({remove(){removed++}})},console:{warn(){}},
+      player:{},host:{},request:raw?Promise.reject(Error("module missing")):null,openPicture:async()=>{throw Error("module missing")},
+      mountWorld:async()=>{mounted++;return "usual"}
+    })
+    assert.equal(result,"usual");assert.equal(terminated,1);assert.equal(removed,1);assert.equal(mounted,1)
+  }
+})

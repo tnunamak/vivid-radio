@@ -3,6 +3,7 @@
 // the foot. So one rule gives a pointed nave, a round shell, a broad canopy and, unrolled, a wing.
 import * as THREE from "/vendor/three-160.module.js"
 import {lay, send} from "./gpu-upload.js"
+import {createSight} from "./song-sight.js"
 export const N = 256, ROWS = 6
 const {sin, cos, PI, abs, hypot, floor} = Math
 
@@ -82,12 +83,13 @@ function grain() { // two seamless noises, made here
   const t = new THREE.DataTexture(d, S, S); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; return t }
 
 export function createForms({water, quality}, score) {
-  const phone = quality.name === "phone", own = {uScore: {value: score}, uGrain: {value: grain()}, uBeat: {value: 0}, uStage: {value: new THREE.Vector4()}, uTrail: {value: new THREE.Vector3()}, uGive: {value: 24}, uBack: {value: 45}, uStageOn: {value: 0}, uSoft: {value: 0}}, uniforms = {...water.uniforms, ...own}, group = new THREE.Group(), sets = {}
+  const phone = quality.name === "phone", own = {uScore: {value: score}, uGrain: {value: grain()}, uBeat: {value: 0}, uStage: {value: new THREE.Vector4()}, uTrail: {value: new THREE.Vector3()}, uGive: {value: 24}, uBack: {value: 45}, uStageOn: {value: 0}, uSoft: {value: 0}}, uniforms = {...water.uniforms, ...own}, group = new THREE.Group(), sets = {}, sight = createSight(own, water)
   const add = (name, geometry, most, vertex, fragment, shadow = true) => {
     const A = new THREE.InstancedBufferAttribute(new Float32Array(most * 4), 4).setUsage(THREE.DynamicDrawUsage), B = new THREE.InstancedBufferAttribute(new Float32Array(most * 4), 4).setUsage(THREE.DynamicDrawUsage)
     geometry.setAttribute("a", A); geometry.setAttribute("b", B); geometry.instanceCount = 0
     const mesh = new THREE.Mesh(geometry, new THREE.ShaderMaterial({uniforms, side: THREE.DoubleSide, vertexShader: water.glsl + WAY + PLACE + vertex, fragmentShader: water.glsl + WAY + HASH + LOOK + fragment}))
-    mesh.frustumCulled = false; mesh.visible = false; mesh.userData.shadow = shadow; group.add(mesh); sets[name] = {mesh, A, B, n: 0, most} }
+    mesh.frustumCulled = false; mesh.visible = false; mesh.userData.shadow = shadow; group.add(mesh); const s = sets[name] = {mesh, A, B, n: 0, most, seen: false, of: []}
+    mesh.userData.sift = sees => { for (let i = 0; i < s.of.length; i += 2) if (!s.of[i + 1] || sight.casts(s.of[i], s.of[i + 1], sees)) return true; return false } }
 
   // THE RIB. A thread of light first; stone climbs it from the foot, with a glowing edge where it sets.
   const RIB = [/* glsl */`varying vec3 p,n; varying vec4 u,m; varying float hot,inn;
@@ -160,9 +162,10 @@ void main(){ Arch s=arch(int(a.x)); vec3 t,o; vec3 at=curve(s,a.y,a.z,t,o); o*=b
 void main(){ yield1(p); vec3 V=normalize(cameraPosition-p),N=normalize(n); if(dot(N,V)<0.)N=-N; float set=floor(m.x+.5),x=clamp(u.x,0.,1.); vec3 A=paint(set,5),B=paint(set,6); if(fract(m.z*5.)>.72){A=paint(set,4)*.34;B=mix(B,vec3(1.),.4);} vec3 alb=mix(A*A,mix(A,B,x*x),.35+.65*x)*(.86+.14*cos(u.y*(15.-7.*x))); vec3 c=seaLight(alb,N,V,p,.75,.55+.45*x)+B*A*pow(1.-x,2.)*(.3+1.1*uLife+m.y)+alb*.10; gl_FragColor=vec4(farFog(c,p),1.); }`]
   add("bloom", blossom(12, phone ? 2 : 4, phone ? 3 : 5), 400, ...FLOWER); add("bloomFar", blossom(9, 2, 2), 1024, ...FLOWER)
 
-  return {group, own, sets,
-    begin() { for (const k in sets) sets[k].n = 0 },
+  return {group, own, sets, sight,
+    begin() { for (const k in sets) { const s = sets[k]; s.n = s.of.length = 0; s.seen = false } },
+    see(name, a, x) { const s = sets[name]; s.of.push(a, x); s.seen = s.seen || !x || sight.shows(a, x) }, // x = null: surely
     put(name, a0, a1, a2, a3, b0, b1, b2, b3) { const s = sets[name], e = s.n * 4; if (s.n >= s.most) return; s.n++; lay(s.A, e, a0, a1, a2, a3); lay(s.B, e, b0, b1, b2, b3) },
-    end() { for (const k in sets) { const s = sets[k]; s.mesh.visible = s.n > 0; s.mesh.geometry.instanceCount = s.n; if (s.n) { send(s.A, s.n); send(s.B, s.n) } } },
+    end() { for (const k in sets) { const s = sets[k]; s.mesh.visible = s.n > 0 && (s.seen || !s.mesh.layers.mask) /* while its shader waits it stands by, so that its turn comes */; s.mesh.userData.casting = s.n > 0 && !s.mesh.visible; s.mesh.geometry.instanceCount = s.n; if (s.n) { send(s.A, s.n); send(s.B, s.n) } } },
     dispose() { for (const k in sets) { sets[k].mesh.geometry.dispose(); sets[k].mesh.material.dispose() } own.uGrain.value.dispose() }}
 }
