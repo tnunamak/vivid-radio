@@ -8,6 +8,7 @@
 // The music's values drive everything; the clocks are sums of dt.
 import {LONG, path, WORLD_VERT, SKY_FRAG, MOUNTAIN_FRAG, LAND_FRAG, WINDOW_FRAG, ICE_FRAG, VEIL_VERT, VEIL_FRAG, GRAIN_VERT, GRAIN_FRAG} from "./night-frost-shaders.js"
 import {createMountains, createCape} from "./night-frost-land.js"
+import {createClock} from "./night-clock.js"
 export const about = {name: "frost", says: "a kind being of light, long as a river, swims away under the frozen lake, and mountains appear"}
 const sat = x => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0)), ramp = (a, b, x) => { const k = sat((x - a) / (b - a)); return k * k * (3 - 2 * k) }
 
@@ -38,12 +39,13 @@ export function* create({THREE, quality, random, seed, width, height}) {
 
   const EMPTY = {}, want = new THREE.Vector3()
   let clock = 0, near = 0, dark = 0, since = -1, was = false, travel = 0, rise = 0, turn = 0, kick = 0, pitch = .155
+  const song = createClock()
   const ease = (now, goal, dt, up, down = up) => now + (goal - now) * (1 - Math.exp(-dt * (goal > now ? up : down)))
   return {scene, eye, step({dt, music}) {
     dt = Math.min(.05, Math.max(0, Number.isFinite(dt) ? dt : 0)); const m = music || EMPTY, level = sat(m.level), after = sat(m.after), gather = sat(m.gather), on = sat(m.release) > .15
     clock += dt * (.62 + .45 * level + .25 * after); u.uT.value = clock
     if (since < 0 && (on && !was || after > .55)) since = 0; was = on
-    if (since >= 0) since += dt * (.82 + .26 * Math.max(after, level))
+    if (since >= 0) since = song.step(since, dt * (.82 + .26 * Math.max(after, level)), m) // the song was taken back: this clock runs back too, and waits at 0 for the next release
     const t = Math.max(0, since), out = since >= 0
     kick = Math.max(sat(m.hitKick), kick * Math.exp(-dt * 5)); u.uKick.value = kick
 
@@ -58,7 +60,7 @@ export function* create({THREE, quality, random, seed, width, height}) {
     u.uRun.value = travel + 20 + 190 * ramp(11.6, 14.4, t) + 260 * ramp(12.6, 15.4, t); u.uRunGlow.value = ramp(11.6, 12.6, t) * (1 - .55 * ramp(15, 20, t))
 
     // we glide after it, low, and rise to see it whole
-    travel = Math.min(120, travel + dt * (.55 + .5 * level + 4.2 * ramp(.5, 4, t) * (1 - ramp(9, 15, t)))); rise = ramp(.1, 5.5, t) * (1 - .72 * ramp(10.5, 16, t))
+    travel = Math.min(120, travel + dt * (.55 + .5 * level + song.tempo * 4.2 * ramp(.5, 4, t) * (1 - ramp(9, 15, t)))); rise = ramp(.1, 5.5, t) * (1 - .72 * ramp(10.5, 16, t))
     pitch = ease(pitch, .150 + .115 * rise, dt, .9); const a = travel, x = out ? path(a + 46) * .30 : 0; turn = ease(turn, x, dt, .5)
     eye.position.set(turn + .8 * Math.sin(clock * .08), 2.5 + 16 * rise + .14 * Math.sin(clock * .21), -a); want.set(turn * 1.5 + 1.2 * Math.sin(clock * .05), eye.position.y - 60 * pitch, -a - 60); eye.lookAt(want); sky.position.set(eye.position.x, 0, eye.position.z)
     const mid = u.uHead.value - 24; u.uGoes.value.x = Math.atan2(path(mid) - eye.position.x, Math.max(20, mid - a)); u.uFoot.value.set(path(mid) + 90, 2, -Math.min(430, 250 + mid * .6))

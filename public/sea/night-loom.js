@@ -5,6 +5,7 @@
 // to side, each pass faster, and behind it a land is woven: hills, a river, a
 // great moon. Then it lives: the moon climbs from thread to thread, the river
 // runs, and the birds leave the cloth, each pulling a thread along.
+import {ahead as comes} from "./night-clock.js"
 import {BG_VERT, BG_FRAG, WARP_VERT, WARP_FRAG, CLOTH_VERT, CLOTH_FRAG} from "./night-loom-shaders.js"
 import {
   CARD_VERT, LAMP_FRAG, WEAVER_FRAG, SHUTTLE_FRAG, WEFT_VERT, WEFT_FRAG,
@@ -105,7 +106,7 @@ export function* create({THREE, quality, random, seed, width, height}) {
 
   yield; const EMPTY = {}, look = new THREE.Vector3(), hands = [0, 0]
   let age = -1, was = false, open = 0, low = 0, level = 0, gather = 0, build = 0, full = 0, near = 0, fresh = 0, swing = 0
-  let pass = -1, passT = 0, passLong = 1, from = BOTTOM, to = BOTTOM, wait = 0, heard = false, turn = 0, sincePluck = 0, next = Math.floor(random() * 97), raise = 0, kick = 0
+  let pass = -1, passT = 0, passLong = 1, from = BOTTOM, to = BOTTOM, wait = 0, heard = false, turn = 0, sincePluck = 0, next = Math.floor(random() * 97), raise = 0, kick = 0, taken = true
 
   const begin = (height, long) => { pass++; passT = 0; passLong = long; from = to; to = height; u.uShDir.value = pass % 2 ? -1 : 1 }
   function step(frame) {
@@ -116,14 +117,15 @@ export function* create({THREE, quality, random, seed, width, height}) {
     u.uT.value += dt * (.7 + .6 * level)
 
     const on = clamp(m.release) > .15
-    if (on && !was && age < 0) { age = 0; pass = -1; from = to = BOTTOM; u.uLive.value = 0; u.uFly.value = 0 }
+    if (on && !was && age < 0) { age = 0; taken = false; pass = -1; from = to = BOTTOM; u.uLive.value = 0; u.uFly.value = 0 }
     was = on
     if (age >= 0) age += dt
-    const held = age >= 0 && (age < 3.5 || after > .45)
-    open = clamp(open + (held ? dt / .95 : -dt / 3.2)); if (!held && open <= 0) { age = -1; to = from = BOTTOM }
+    const ahead = age >= 0 && comes(m, age) // the song was taken back: the land goes sooner, to be woven anew
+    const held = age >= 0 && !ahead && (age < 3.5 || after > .45); if (!held) taken = true // once the cloth is being taken back, it only comes again as the threads open
+    open = clamp(open + (held ? dt / .95 : -dt / (ahead ? 2.4 : 3.2))); if (!held && open <= 0) { age = -1; to = from = BOTTOM }
     u.uOpen.value = ease(open)
     full += ((held ? 1 : 0) * ease((age - 1.2) / 1.6) - full) * toward(3); u.uFull.value = full
-    u.uDim.value = held ? 1 : ease(open * 1.15)
+    u.uDim.value = !taken ? 1 : ease(open * 1.15)
 
     // The passes: six quick ones build the land, then a slow one now and then.
     if (held) {
@@ -134,7 +136,7 @@ export function* create({THREE, quality, random, seed, width, height}) {
     if (pass >= 0) passT = Math.min(1, passT + dt / passLong)
     const reach = u.uHalf.value * 1.2 + 6, dir = u.uShDir.value, run = passT * passT * (3 - 2 * passT) * .35 + passT * .65
     // At rest the cloth is taken back row by row while it withdraws.
-    const kept = held ? 1 : ease(open * 1.1)
+    const kept = !taken ? 1 : ease(open * 1.1)
     u.uFellA.value = lerp(-9, from, kept); u.uFellB.value = lerp(-9, to, kept)
     u.uShX.value = pass < 0 ? -reach : dir * lerp(-reach, reach * 1.25, run)
     const sx = u.uShX.value, e = sx / u.uHalf.value, mouth = Math.sin(Math.PI * clamp(passT * 1.05))
@@ -142,14 +144,14 @@ export function* create({THREE, quality, random, seed, width, height}) {
     u.uGap.value = u.uOpen.value * ((pass < 0 ? 0 : mouth * (1.6 + 1.4 * first)) + 9 * first * ease(age / .5))
     u.uShuttle.value.set(sx, lerp(Math.max(from, -8), Math.max(to, -7), .5) + 2.5 * e * e + 1.5 + .5 * mouth, -62 + 13 * e * e)
     shTilt.value = dir * (.05 + .04 * Math.sin(passT * 3.1)) + 5 * e / u.uHalf.value * .6
-    const flying = held && pass >= 0 && passT < .995
+    const flying = (held || ahead) && pass >= 0 && passT < .995
     shuttle.visible = weft.visible = flying; u.uShow.value = flying ? ease(passT * 9) * ease((1 - passT) * 9) : 0
     u.uSwift.value = clamp(1.2 - passLong)
     fresh += ((flying ? 1 : .22) * (held ? 1 : 0) - fresh) * toward(5); u.uFresh.value = fresh
     cloth.visible = open > .001 && to > BOTTOM
 
     // It lives: everything after the moment moves by the music's fullness.
-    const live = ease((age - 2.4) / 1.5) * (held ? 1 : 0)
+    const live = ease((age - 2.4) / 1.5) * (!taken ? 1 : held || ahead ? ease(open) : 0)
     u.uLive.value += dt * live * (.8 + .7 * level)
     if (age >= 0) u.uFly.value += dt
     u.uMoonY.value = 7.4 + 4.6 * (1 - Math.exp(-u.uLive.value * .16)); u.uBreath.value = live * (.5 + low)
