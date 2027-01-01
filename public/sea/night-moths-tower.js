@@ -24,13 +24,13 @@ void main(){ vec3 N=normalize(vN), V=normalize(uEyeAt-vP); float st=floor((vP.y+
   else { float tile=.75+.25*cos(a*40.); c=(vec3(.022,.014,.030)+vec3(.45,.62,.75)*.20*moon)*tile; float bead=v<.1?1.:0.; float q=abs(fract(a*16./(2.*PI))-.5); c+=bead*lit*vec3(1.,.55,.16)*(.35+2.6*(1.-smoothstep(.06,.20,q))); }
   c+=her(vP*S,N)*(vW.x>2.5?.10:.22); gl_FragColor=vec4(c,1.); }`
 
-// one tread with its post, many times along the winding
+// one tread with its post, many times along the winding; and its piece of the two beams below and of the rail (1 wide here: each goes on to where the next begins)
 export function stairGeometry(THREE, count) { const box = (w, h, d, x, y, z) => { const g = new THREE.BoxGeometry(w, h, d); g.translate(x, y, z); return g }, p = [], n = [], f = []
-  for (const g of [box(.24, .05, .62, 0, 0, 0), box(.022, .52, .022, 0, .27, .29), box(.27, .022, .022, 0, .53, .29)]) { const from = p.length / 3; p.push(...g.attributes.position.array); n.push(...g.attributes.normal.array); for (const i of g.index.array) f.push(i + from); g.dispose() }
+  for (const g of [box(.24, .05, .62, 0, 0, 0), box(.022, .52, .022, 0, .27, .29), box(1, .024, .024, 0, .53, .29), box(1, .09, .05, 0, -.06, .25), box(1, .09, .05, 0, -.06, -.25)]) { const from = p.length / 3; p.push(...g.attributes.position.array); n.push(...g.attributes.normal.array); for (const i of g.index.array) f.push(i + from); g.dispose() }
   const g = new THREE.InstancedBufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(p, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(n, 3)); g.setIndex(f); g.setAttribute("aStep", new THREE.InstancedBufferAttribute(Float32Array.from({length: count}, (_, i) => i), 1)); g.instanceCount = count; return g }
 export const STAIR_V = COMMON + `attribute float aStep; uniform float uStair, uSteps, uTurn; varying vec3 vP, vN; varying float vIn;
-void main(){ float gap=HH/uSteps, y=aStep*gap+Y0, th=K*y+uTurn, tr=(1.62-1.*clamp((y+11.)/36.1,0.,1.))*1.36+.34, r=mix(4.62*(1.+.26*(1.-ease(-11.,7.,y))),tr,uStair);
-  vec3 er=vec3(sin(th),0.,cos(th)), et=vec3(cos(th),0.,-sin(th)); vec3 q=position; q.x*=mix(1.,.62,uStair); q*=1.-mix(ease(12.,16.,y),ease(22.5,24.,y),uStair); q.y+=q.x*mix(.52,1.15,uStair)*step(.1,position.y); vP=er*(r+q.z)+et*q.x+vec3(0.,y+q.y,0.); vN=er*normal.z+et*normal.x+vec3(0.,normal.y,0.); vIn=q.z;
+void main(){ float gap=HH/uSteps, beam=step(.3,abs(position.x)), y=(aStep+beam*position.x)*gap+Y0, th=K*y+uTurn, tr=(1.62-1.*clamp((y+11.)/36.1,0.,1.))*1.36+.34, r=mix(4.62*(1.+.26*(1.-ease(-11.,7.,y))),tr,uStair);
+  vec3 er=vec3(sin(th),0.,cos(th)), et=vec3(cos(th),0.,-sin(th)); vec3 q=position; q.x*=1.-beam; q.x*=mix(1.,.62,uStair); q*=1.-mix(ease(12.,16.,y),ease(22.5,24.,y),uStair); q.y+=q.x*mix(.52,1.15,uStair)*step(.1,position.y); vP=er*(r+q.z)+et*q.x+vec3(0.,y+q.y,0.); vN=er*normal.z+et*normal.x+vec3(0.,normal.y,0.); vIn=q.z;
   gl_Position=projectionMatrix*viewMatrix*vec4(vP*S,1.); }`
 export const STAIR_F = COMMON + LIGHT + `varying vec3 vP, vN; varying float vIn;
 void main(){ vec3 N=normalize(vN); vec3 c=barkLit(vec3(.26,.20,.16),N,vP,.8); float in1=max(0.,dot(N,normalize(vec3(-vP.x,-.3,-vP.z)))); c+=uBare*vec3(1.,.44,.12)*(.10+.5*in1); gl_FragColor=vec4(c,1.); }`

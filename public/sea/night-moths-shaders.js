@@ -7,7 +7,8 @@ export const COMMON = `
 const float S=${S.toFixed(3)}, K=.41887902, HH=45., Y0=-11., PI=3.14159265; uniform float uOwn, uOpen, uEmber, uTime, uFly, uBuild, uGather, uLevel, uLow, uKick, uBare, uRest; uniform vec3 uLampAt, uLampP, uEyeAt; uniform sampler2D uBark;
 float h1(float n){ return fract(sin(n*91.345)*47453.5); }
 #define ease smoothstep
-#define LAND (1.-.63*ease(.1,1.,uRest))
+// how much is left of the court on this side (1: all of it). As she leaves it becomes a small island, a broken piece of earth with bays
+float land(float a){ float k=ease(.1,1.,uRest); return (1.-.63*k)*(1.-k*(.15+.08*sin(a*2.+.7)+.05*sin(a*5.+2.)+.02*sin(a*13.))); }
 `
 export const BAKE_V = `varying vec2 v; void main(){ v=uv; gl_Position=vec4(position.xy,0.,1.); }`
 // r deep cracks, g slow tone, b rings of knots, a grain; repeats in both directions
@@ -62,9 +63,9 @@ void main(){
   float cx=a*wide*cos(an), cz=a*wide*sin(an)+mix(.03+.22*(.5-.5*b)+.07*(1.-a*a),.02,o), cy=b*mix(.98+.42*A.w,1.,o)-.16*(1.-o)+o*a*.10*slow;
   vec3 L=vec3(s*cx,cy,cz), nl=normalize(vec3(-s*sin(an)+s*a*.16*a*(1.-o),.10*(1.-o),cos(an)));
   if(body>.5){ float fat=b>.9?.05:b>-.1?.115:.03; L=vec3(s*a*fat,(b*.5+.0)*.9,.05+(1.-a)*.13+.12*(1.-o)*(.5-.5*b)); nl=normalize(vec3(s*a,.0,.8)); if(a<.001) L.x=0.; }
-  P+=(X*L.x+F*L.y+N*L.z)*size; vec3 Nw=normalize(X*nl.x+F*nl.y+N*nl.z); if(dot(Nw,see)<0.) Nw=-Nw;
+  P+=(X*L.x+F*L.y+N*L.z)*size; float under=max(-10.97+.05*rn2-P.y,0.); P.y+=under; P+=er*(aHome.w<-.5?-.8:.8)*under; /* what would hang through the floor lies on it, like the foot of a root */ vec3 Nw=normalize(X*nl.x+F*nl.y+N*nl.z); if(dot(Nw,see)<0.) Nw=-Nw;
   vUv=vec4(a,b,aLook.x,body); vLife=vec2(o,rnd); vBark=vec2((aSeat.x*mix(1.,5.5,ring)+(s*a*.5*(1.-body))*size/3.6)/PI,(aSeat.y+b*.8*size)/22.5); vOwn=vec4(.35+.5*A.y,A.z*.5,.60+.65*A.w,step(.62,A.x));
-  vLit=barkLight(Nw,P)*(.30+.70*(aFly.x-2.*ring)); float edge=1.-abs(dot(er,see)); vLit+=vec3(.9,1.5,1.9)*edge*edge*(1.-uOwn); vHer=her(P*S,Nw)*2.6; vGlow=vec2(uEmber*max(aHome.w,0.),(.10*uBuild+.46*uGather)*exp(-.018*(P.y-uLampAt.y)*(P.y-uLampAt.y))); vGlow.x+=shiver*.30;
+  float foot=.30+.70*ease(-11.2,-9.2,P.y); vLit=barkLight(Nw,P)*(.30+.70*(aFly.x-2.*ring))*foot; float edge=1.-abs(dot(er,see)); vLit+=vec3(.9,1.5,1.9)*edge*edge*(1.-uOwn); vHer=her(P*S,Nw)*2.6; vGlow=vec2(uEmber*max(aHome.w,0.)*foot,(.10*uBuild+.46*uGather)*exp(-.018*(P.y-uLampAt.y)*(P.y-uLampAt.y))); vGlow.x+=shiver*.30;
   // open: the lantern shines on the wings and through them
   float glow=uBare*1.9*exp(-max(0.,R-3.5)*.16), inw=dot(Nw,-er), toward=max(0.,inw), g=(.50+.75*A.z)*(.45+.75*abs(dot(Nw,see)))*(1.+.9*ease(.1,.45,o)*(1.-ease(.5,.98,o)));
   float hazy=clamp((length(P-uEyeAt)-30.)*.022,0.,.85)*uOwn, dim=E*max(aLook.y,.75*(1.-ease(-7.,5.,Y))); vec3 dark=mix(vec3(1.),vec3(.30,.18,.42),dim)*(1.-hazy);
@@ -91,22 +92,24 @@ void main(){ float rnd=vLife.y, o=vLife.x, a=vUv.x, b=vUv.y, k=floor(vUv.z+.5); 
 
 // aSkin: angle, height, slant of the bark, 0 for the tower under its moths, 1 for the ring round the court, 2 for the root under the floor that closes it
 export const SKIN_V = COMMON + `attribute vec4 aSkin; varying vec3 vP, vN; varying vec2 vB; varying vec4 vS;
-void main(){ float th=aSkin.x; vec3 er=vec3(sin(th),0.,cos(th)), et=vec3(cos(th),0.,-sin(th)); vP=position; if(aSkin.w>1.5) vP.xz*=LAND; vN=normalize(er-et*aSkin.z-vec3(0.,step(1.5,aSkin.w)*.8,0.)); vS=aSkin; vB=vec2(th*mix(1.,5.5,step(.5,aSkin.w))/PI,vP.y/22.5); gl_Position=projectionMatrix*viewMatrix*vec4(vP*S,1.); }`
+void main(){ float th=aSkin.x; vec3 er=vec3(sin(th),0.,cos(th)), et=vec3(cos(th),0.,-sin(th)); vP=position; if(aSkin.w>1.5) vP.xz*=land(th); vN=normalize(er-et*aSkin.z-vec3(0.,step(1.5,aSkin.w)*.8,0.)); vS=aSkin; vB=vec2(th*mix(1.,5.5,step(.5,aSkin.w))/PI,vP.y/22.5); gl_Position=projectionMatrix*viewMatrix*vec4(vP*S,1.); }`
 export const SKIN_F = COMMON + LIGHT + HER + `varying vec3 vP, vN; varying vec2 vB; varying vec4 vS;
 void main(){ vec4 t=texture2D(uBark,vB); float ring=step(.5,vS.w), root=step(1.5,vS.w), wall=ring-root; t.ba*=1.-root; vec2 g=vec2(vS.x*10.26,max(vS.y+11.,0.)/5.7), d=vec2((vS.x-.16)*3.4,vS.y+2.2); g*=g; g.y*=g.y; float way=sqrt(g.x+g.y); // below 1 is the gate
-  float gone=ease(.15,.75,uFly-mix(1.95*(1.-exp(-length(d)*.115)),.20+.40*abs(vS.x),ring))*(1.-root); if(t.g*.7+t.a*.1+.15<gone||wall>.5&&way+.16*(t.g-.5)<1.) discard;
-  vec3 N=normalize(vN); if(!gl_FrontFacing) N=-N; vec3 tone=barkTone(t)*mix(.35,.75,ring), c=tone*(barkLight(N,vP)*.6+her(vP*S,N)*2.)*(1.-root*(.35+.6*ease(11.,20.,-vS.y))); float warm=wall*uEmber*exp(-max(way-1.,0.)*4.5);
-  c+=vec3(1.,.46,.13)*(((.10*uBuild+.55*uGather)*(.4+.6*exp(-.02*d.y*d.y))+1.6*warm)*t.r*t.r+warm*(.02+.62*t.g*t.g*t.g)); gl_FragColor=vec4(c,1.); }`
+  float gone=ease(.15,.75,uFly-mix(1.95*(1.-exp(-length(d)*.115)),.20+.40*abs(vS.x),ring))*(1.-root); float torn=way-1.-max(0.,.34*(.6-t.g)+.22*(t.r-.2)); /* only torn away: no scrap is left standing in the opening */ if(t.g*.7+t.a*.1+.15<gone||wall>.5&&torn<0.) discard;
+  vec3 N=normalize(vN); if(!gl_FrontFacing) N=-N; vec3 tone=barkTone(t)*mix(.35,.75,ring), c=tone*(barkLight(N,vP)*.6+her(vP*S,N)*2.)*(1.-root*(.35+.6*ease(11.,20.,-vS.y)))*mix(.25+.75*ease(-11.,-9.,vS.y),1.,root); float warm=wall*uEmber*exp(-max(way-1.,0.)*4.5);
+  c+=vec3(1.,.46,.13)*(((.10*uBuild+.55*uGather)*(.4+.6*exp(-.02*d.y*d.y))+1.6*warm)*t.r*t.r+warm*(.02+.75*t.g*t.g*t.g*(1.-.8*t.b)*(1.-.65*ease(0.,.25,torn)))); c*=mix(1.,.10+.90*ease(0.,.10,torn),wall)*mix(1.,.35+.65*ease(-11.,-9.6,vS.y),wall); /* its lip is charred, and its feet stand in the dark */ gl_FragColor=vec4(c,1.); }`
 
 // The floor of the court: old earth and roots, in which the lamp and the lantern lie. It ends at the ring, and grows out to all sides as the sea gives way
 export const GROUND_V = COMMON + `varying vec3 vP; void main(){ vP=vec3(position.x,-11.,position.y); gl_Position=projectionMatrix*viewMatrix*vec4(vP*S,1.); }`
 export const GROUND_F = COMMON + LIGHT + HER + `varying vec3 vP;
-void main(){ float l=length(vP.xz), far=length(vP-uEyeAt); float edge=20.2+230.*uOpen*uOpen*uOpen, a=l<20.2*LAND?1.:uOpen*(1.-smoothstep(edge*.4,edge,l)); if(a<.01||uEyeAt.y<-11.) discard;
-  vec4 t=texture2D(uBark,vP.xz*.045), w=texture2D(uBark,vP.zx*.013+.3); vec3 V=(uEyeAt-vP)/far, N=normalize(vec3((t.r-.35)*.5,1.,(t.g-.5)*.6)); float wet=w.g*w.g*1.6;
+void main(){ float l=length(vP.xz), far=length(vP-uEyeAt); float edge=20.2+230.*uOpen*uOpen*uOpen, rim=20.2*land(atan(vP.x,vP.z)); vec4 t=texture2D(uBark,vP.xz*.045); float a=l+(t.g-.5)*.5*(1.-uOpen)<rim?1.:uOpen*(1.-smoothstep(edge*.4,edge,l)); if(a<.01||uEyeAt.y<-11.) discard;
+  vec4 w=texture2D(uBark,vP.zx*.013+.3); vec3 V=(uEyeAt-vP)/far, N=normalize(vec3((t.r-.35)*.5,1.,(t.g-.5)*.6)); float wet=w.g*w.g*1.6;
   vec3 c=mix(vec3(.030,.032,.036),vec3(.085,.080,.078),t.g)*(1.-.75*t.r); vec3 o=barkLit(c*1.6,N,vP,.55)+(c*3.+.05*wet)*her(vP*S,N)*mix(1.,.5,uBare);
   vec2 g=vec2(vP.x,vP.z-13.)*vec2(.16,.11); o+=c*vec3(1.,.44,.13)*uEmber*3.2*exp(-dot(g,g))*(.5+.9*t.g); // the embers of the gate shine in on the floor
   vec3 to=vec3(0.,0.,0.)-vec3(vP.x,0.,vP.z); float ax=abs(vP.x*V.z-vP.z*V.x)/max(length(V.xz),.05), before=step(0.,dot(vP.xz,V.xz)); // the lantern stands in the wet floor as a long streak of gold
   o+=uBare*(c*vec3(1.,.42,.12)*9.*exp(-max(l-1.5,0.)*.20)+vec3(1.,.40,.10)*.20*wet*before*exp(-ax*ax*.22)*exp(-l*.055)*(.6+.8*t.g));
+  // bark stands in its own shade: round the tower and along the ring, but not across the sill of the gate. And the earth falls away to its rim
+  float f=max(l-4.4,0.), q=l-19.9, sill=ease(3.,5.5,abs(vP.x)+20.*step(vP.z,0.)); o*=1.-(1.-ease(.4,1.8,uFly))*max(.80*exp(-f*f*.7),.70*sill*exp(-q*q*.8)); o*=mix(.12,1.,max(uOpen,ease(0.,.22,1.-l/rim)));
   float mist=(1.-exp(-max(far-12.,0.)*.030))*uOwn; o=mix(o,mix(vec3(.010,.022,.030),vec3(.030,.016,.030),uBare),mist); gl_FragColor=vec4(o,1.)*a; }`
 
 export const SKY_V = `varying vec3 vD; void main(){ vec3 d=vec3((position.x+projectionMatrix[2].x)/projectionMatrix[0].x,(position.y+projectionMatrix[2].y)/projectionMatrix[1].y,-1.); vD=d*mat3(viewMatrix); gl_Position=vec4(position.xy,.9999,1.); }`
