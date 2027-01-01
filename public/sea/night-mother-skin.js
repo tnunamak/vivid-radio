@@ -28,10 +28,10 @@ void main(){ float s=mix(.004,1.,position.x),a=position.y*6.2831853; vec3 p=bell
   vP=p; vN=normalize(cross(pa,ps)); vAround=normalize(pa); vSA=vec2(s,a); vQ=profile(s).z; gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.); }`
 
 export const SKIN_FRAG = SUMS + /* glsl */`
-uniform sampler2D uBake; uniform float uAlive,uTime,uHeart,uHeartGlow,uGlow,uNear,uDusk; uniform vec3 uEye,uRun,uRunGlow,uRunAt;
+uniform sampler2D uBake; uniform float uAlive,uTime,uHeart,uHeartGlow,uGlow,uNear,uDusk,uCrown; uniform vec3 uEye,uRun,uRunGlow,uRunAt;
 varying vec3 vP,vN,vAround; varying vec2 vSA; varying float vQ;
 void main(){
-  float s=vSA.x,a=vSA.y,u=fract(a*2.5464791)*2.-1.,alive=ss(0.,1.,uAlive*1.7-s*.7);
+  float s=vSA.x,a=vSA.y,u=fract(a*2.5464791)*2.-1.,alive=uNear>.5?ss(0.,1.,uAlive*1.7-s*.7):1.;
   vec4 t=texture2D(uBake,vec2(a*.63661977,s));
   vec3 V=normalize(uEye-vP),N=normalize(vN);float facing=dot(N,V);if(facing<0.)N=-N;facing=abs(facing);
   float r=max(length(vP.xz),.02),far=(1.-abs(u))*.196*r;                                      // how far to the next rib, in the measure of the body
@@ -40,14 +40,16 @@ void main(){
 
   // the vault
   vec3 O=normalize(vec3(vP.x,vP.y*.7+.25,vP.z));float day=ss(-.75,1.,dot(O,normalize(vec3(-.55,.25,-.75))));
-  vec3 dusk=mix(vec3(.020,.011,.060),vec3(.115,.125,.34),day)+vec3(.16,.055,.13)*sq(ss(.25,1.,dot(O,normalize(vec3(.75,.0,-.65)))));
+  vec3 dusk=mix(vec3(.016,.014,.055),vec3(.105,.155,.33),day)+vec3(.15,.045,.12)*sq(ss(.25,1.,dot(O,normalize(vec3(.75,.0,-.65)))));
   float cloud=.35+1.25*t.b;
-  float tier=sat((vP.y+.75)*.62);vec3 pane=dusk*cloud*cloud*(.62+.7*t.a)*(1.-.60*t.g)*uDusk*mix(.46,.24,tier)*(.55+.9*day);
-  float mould=ss(.30,.75,t.r);
+  vec3 pane=dusk*cloud*cloud*(.62+.7*t.a)*(1.-.26*t.g)*(1.+.35*t.r)*uDusk*(.085+.44*exp(-sq((s-.40)/.17)))*(.55+.9*day);
+  float mould=ss(.30,.75,t.r),bow=.15*pow(1.-abs(u),.62),tiers=s+bow-.47;tiers=min(abs(tiers),min(abs(tiers-.235),abs(tiers-.47)));
+  float arch=1.-ss(.0045,.0075,tiers),sill=exp(-sq((tiers-.011)/.007)),round2=.55+.45*sat(dot(N,V));
+  pane*=(1.-.55*sill)*round2*(.70+.55*exp(-sq(u/.55)));
   pane*=.55+.45*ss(.0,.10,far);
-  vec3 up=normalize(vec3(0.,.60,0.)-vP);float warm=sat(dot(Nr,up)*.6+.4)/(1.+7.*dot(vP-vec3(0.,.70,0.),vP-vec3(0.,.70,0.)));
+  vec3 up=normalize(vec3(0.,uCrown-.12,0.)-vP);float warm=sat(dot(Nr,up)*.6+.4)/(1.+7.*dot(vP-vec3(0.,uCrown-.05,0.),vP-vec3(0.,uCrown-.05,0.)));
   vec3 stone=vec3(.030,.026,.060)*(.5+1.1*sat(dot(Nr,normalize(vec3(-.6,.3,-.5)))))+vec3(.27,.145,.085)*warm*(.55+.7*uHeartGlow)+dusk*.5*pow(1.-sat(dot(Nr,V)),3.);
-  vec3 vault=mix(mix(pane,stone*1.25+dusk*.10,mould*.9),stone,rib)+vec3(.20,.17,.30)*lip*(.10+.28*day)*.5*uDusk;
+  vec3 vault=mix(mix(mix(pane,stone*1.1+dusk*.10,mould*.55),stone*1.5+dusk*.16,arch),stone*(.22+1.05*sq(cos(1.35*round1))+.62*exp(-sq((round1-.66)/.085))-.25*exp(-sq((round1-.45)/.07)))*(1.-.40*exp(-sq((fract(s*30.)-.5)/.045))*ss(.16,.3,s)),rib)+vec3(.20,.17,.30)*lip*(.10+.28*day)*.5*uDusk;
   float beat=exp(-sq((s-uHeart)/.11))*uHeartGlow;
   vault+=vec3(1.,.46,.20)*beat*(.15*rib+.12*t.r+.012+.10*lip);
 
@@ -55,7 +57,7 @@ void main(){
   float warmth=1./(1.+5.5*dot(vP-vec3(0.,.28,0.),vP-vec3(0.,.28,0.)));
   vec3 light=mix(vec3(.95,.16,.42),vec3(1.,.47,.18),ss(.12,.75,warmth));light=mix(light,vec3(.24,.36,1.),ss(.62,1.,s)*.75);
   vec3 stripe=mix(vec3(.10,.025,.26),vec3(.030,.055,.34),ss(.3,1.,s));
-  float flesh=.45+.9*t.b,thin=pow(1.-facing,2.5);
+  float flesh=.45+.9*t.b,thin=pow(sat(1.-facing),2.5);
   vec3 body=mix(light*(.38+.75*warmth),stripe*(.50+.8*warmth),t.a*.95)*flesh;
   float brim=abs(t.a-.5)*2.;body+=vec3(1.,.42,.52)*(1.-brim*brim)*.20*(.4+warmth);
   vec3 runs=uRunGlow*exp(-vec3(sq((s-uRun.x)/.075),sq((s-uRun.y)/.075),sq((s-uRun.z)/.075)))*(.25+.75*smoothstep(vec3(.2),vec3(1.),.5+.5*cos(vec3(a)-uRunAt)));
@@ -66,5 +68,5 @@ void main(){
   float hem=ss(.955,.995,s);body+=vec3(.75,.72,1.)*hem*.55;
   body*=uGlow;
   float solid=(mix(.50,.66,t.a)+.30*thin)*mix(.45,1.,ss(.16,.42,s))+.25*t.r+.2*hem;solid=mix(solid,.80,uNear);
-  vec3 c=mix(vault,body,alive);float k=mix(.985,sat(solid),alive);
+  vec3 c=mix(vault,body,alive);float k=mix(.985,sat(solid),alive)*(uNear>.5?1.:ss(.12,.75,uAlive)*mix(ss(.02,.40,facing),1.,ss(.6,1.,uAlive)));
   gl_FragColor=vec4(c,k); }`

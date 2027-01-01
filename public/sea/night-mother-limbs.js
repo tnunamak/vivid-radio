@@ -11,8 +11,8 @@ void main(){ vec3 p=at(position.x,position.y,position.z),a=at(position.x+.004,po
 export const ORGAN_FRAG = SUMS + /* glsl */`uniform float uAlive,uHeartGlow,uGlow,uHeart; uniform vec3 uEye; varying vec3 vP,vN; varying vec2 vT;
 void main(){ vec3 N=normalize(vN),V=normalize(uEye-vP); if(dot(N,V)<0.)N=-N; float f=dot(N,V),ring=.5+.5*sin(vT.x*150.);
   float heart=uHeartGlow*exp(-sq((uHeart-.08)/.16));
-  vec3 stone=vec3(.10,.075,.12)*(.35+.65*f)+vec3(.13,.13,.27)*pow(1.-f,2.)+vec3(.9,.42,.18)*(.05+heart*.75)*(.5+.5*f);
-  vec3 live=(mix(vec3(1.,.50,.30),vec3(1.,.84,.62),f)*(.55+.45*ring*f)+vec3(.5,.25,.5)*pow(1.-f,2.))*2.1*uGlow;
+  vec3 stone=(vec3(.085,.060,.10)*(.2+.8*f*f)*(.55+.45*ring)+vec3(.10,.10,.23)*pow(sat(1.-f),2.5))+vec3(.9,.42,.18)*(.05+heart*.75)*(.5+.5*f);
+  vec3 live=(mix(vec3(1.,.50,.30),vec3(1.,.84,.62),f)*(.55+.45*ring*f)+vec3(.5,.25,.5)*sq(1.-f))*2.1*uGlow;
   gl_FragColor=vec4(mix(stone,live,uAlive),1.); }`
 
 // An arm runs along a curve of four points; u goes across it. It is furled to nothing in the vault and pours down when she lifts.
@@ -35,12 +35,12 @@ void main(){ int i=int(position.z+.5); vec4 arm=uArm[i]; float w=position.x*uPou
 export const ARM_FRAG = SUMS + /* glsl */`uniform sampler2D uBake; uniform float uGlow,uRing,uRingGlow,uPour,uTime; uniform vec3 uRunGlow; varying vec3 vP; varying vec2 vU; varying float vFold,vLong,vSeed,vFar;
 void main(){ float e=abs(vU.x),w=vU.y*uPour; vec2 q=vec2(vU.x*.42+vSeed,vLong*.16); vec4 t=texture2D(uBake,vec2(q.x,.72+.22*sin(q.y*2.)));
   vec4 m=texture2D(uBake,vec2(q.x*1.7+.3,.5+.3*cos(q.y*1.3+1.)));
-  float lace=max(t.g,.8*m.g),hem=ss(.80,.99,e),spine=exp(-sq(vU.x/.16)),hole=ss(.35,.62,m.b+.25*e);
+  float lace=max(ss(.1,.9,t.g),.8*m.g),hem=ss(.74,1.,e),spine=exp(-sq(vU.x/.16)),hole=ss(.35,.62,m.b+.25*e);
   vec3 hue=mix(vec3(1.,.50,.26),vec3(.90,.22,.50),ss(0.,.28,w));hue=mix(hue,vec3(.34,.26,.95),ss(.30,.95,w+.15*e));
-  float flow=pow(.5+.5*sin(w*26.-uTime*2.1+vSeed*9.),6.),ring=uRingGlow*exp(-sq((w-uRing)/.07));
-  vec3 c=hue*(.10+.34*vFold*vFold+.50*lace*(.35+.65*vFold)+.28*spine+.30*spine*flow)+mix(vec3(1.,.72,.62),vec3(.62,.70,1.),w)*hem*(.12+.5*vFold*vFold);
+  float flow=pow(sat(.5+.5*sin(w*26.-uTime*2.1+vSeed*9.)),6.),ring=uRingGlow*exp(-sq((w-uRing)/.07));
+  vec3 c=hue*(.07+.30*vFold*vFold+.62*lace*(.35+.65*vFold)+.20*spine+.30*spine*flow)+mix(vec3(1.,.72,.62),vec3(.62,.70,1.),w)*hem*(.07+.36*vFold*vFold);
   c*=1.+1.3*ring+.5*uRunGlow.y; c+=vec3(1.,.66,.36)*.5*exp(-w*14.);
-  float a=(.20+.42*vFold*(1.-.6*hole)+.45*lace+.5*hem+.35*spine),out1=ss(1.,.80,vU.y);
+  float a=(.20+.42*vFold*(1.-.6*hole)+.45*lace+.5*hem+.35*spine),out1=ss(1.,.80,vU.y)*ss(.02,.30,uPour);
   a=sat(a)*out1;c*=out1*uGlow*mix(1.,.30,vFar);c=mix(c,c*vec3(.5,.7,1.25),vFar);
   gl_FragColor=vec4(c*sat(a+.25),a*.85); }`
 
@@ -48,9 +48,9 @@ void main(){ float e=abs(vU.x),w=vU.y*uPour; vec2 q=vec2(vU.x*.42+vSeed,vLong*.1
 export const THREAD_VERT = BELL + /* glsl */`uniform vec3 uEye; uniform float uPixel,uPour,uCrown; varying float vV,vU,vSeed,vWide;
 vec3 hang(float v,float i,float h,float g){ float a=(floor(i/3.)+(mod(i,3.)*.27-.27)*uPour)*.39269908,ring1=mod(i,3.),near=.30+.235*ring1; vec3 root=bell(mix(near,.985,uPour),a);
   float L=mix(.13+.20*ring1,1.7+2.9*g*g,uPour); vec3 o=vec3(cos(a),0.,sin(a));
-  vec3 p=root-vec3(0.,L*v,0.); float k=v*v*uPour; p+=o*(.25*sin(v*2.2)*uPour*(.4+g)); p+=vec3(sin(v*6.-uTime*.8+h*20.),0.,cos(v*5.-uTime*.7+g*20.))*(.010+.12*k); return p; }
-void main(){ float v=1.-pow(1.-position.x,mix(2.6,1.,uPour)),i=position.z,h=hash(vec2(i,3.)),g=hash(vec2(i,8.)); vec3 p=hang(v,i,h,g),T=normalize(hang(v+.02,i,h,g)-p),E=uEye-p; float d=length(E); vec3 S=normalize(cross(T,E));
-  float ball=clamp((v-.93)/.07,0.,1.)*2.-1.,lamp=ss(.12,.0,uPour)*sqrt(max(0.,1.-ball*ball))*.0050,w=mix(.0016,.0065*(1.-.7*v),uPour)+lamp,least=uPixel*d*.62; vWide=min(1.,w/least); w=max(w,least);
+  vec3 p=root-vec3(0.,L*v,0.); float k=v*v*uPour; p+=o*(.25*sin(v*2.2)*uPour*(.4+g)); p+=vec3(sin(v*6.-uTime*.8+h*20.),0.,cos(v*5.-uTime*.7+g*20.))*(.003+.12*k); return p; }
+void main(){ float v=1.-pow(sat(1.-position.x),mix(2.6,1.,uPour)),i=position.z,h=hash(vec2(i,3.)),g=hash(vec2(i,8.)); vec3 p=hang(v,i,h,g),T=normalize(hang(v+.02,i,h,g)-p),E=uEye-p; float d=length(E); vec3 S=normalize(cross(T,E));
+  float ball=clamp((v-.93)/.07,0.,1.)*2.-1.,lamp=ss(.12,.0,uPour)*sqrt(max(0.,1.-ball*ball))*.0042,w=mix(.0016,.0065*(1.-.7*v),uPour)+lamp,least=uPixel*d*.62; vWide=min(1.,w/least)*mix(1.,ss(.25,1.3,d),uPour); w=max(w,least);
   p+=S*(position.y*2.-1.)*w; vV=v;vU=position.y*2.-1.;vSeed=h; gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.); }`
 export const THREAD_FRAG = SUMS + /* glsl */`uniform float uPour,uGlow,uHeartGlow,uTime; uniform vec3 uRunGlow,uRun; varying float vV,vU,vSeed,vWide;
 void main(){ float lamp=ss(.93,.95,vV)*(1.-vU*vU)*ss(.12,.0,uPour); vec3 still=vec3(.085,.075,.15)+vec3(3.2,1.5,.5)*lamp*(.55+.9*uHeartGlow+.15*sin(uTime*.7+vSeed*40.));
