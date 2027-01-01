@@ -92,8 +92,8 @@ void main(){ vec3 p=position,n=normal; float ph=stride(), part=paint.w, go=.25+.
 void main(){ vec3 N=normalize(vN),V=normalize(cameraPosition-vW); if(dot(N,V)<0.)N=-N; float part=vPaint.w, d=length(vL), edge=pow(1.-clamp(dot(N,V),0.,1.),3.); vec3 L=vL/max(d,.01), c;
  if(part>3.5&&part<4.5){ float rib=.5+.5*cos(vG.x*3.14159*18.), heart=pow(clamp(dot(N,V),0.,1.),1.3)*.75+.25; c=mix(vec3(1.15,.34,.055),vec3(2.9,1.35,.40),heart*(.55+.45*rib))*(.72+.28*rib)*uGlow; }
  else { vec3 a=vPaint.xyz*(.8+.4*vS);
-  float fall=1./(1.+d*d*.30), lit=pow(clamp(dot(N,L)*.62+.38,0.,1.),1.5);
-  c=a*vec3(2.5,.98,.26)*lit*fall*uGlow+a*vec3(.030,.050,.135)*(.55+.45*N.y)+vec3(.030,.055,.135)*edge*smoothstep(-.3,.6,-N.x);
+  float fall=1./(1.+d*d*.30), lit=pow(clamp(dot(N,L)*.80+.20,0.,1.),1.5);
+  c=a*vec3(2.5,.98,.26)*lit*fall*uGlow+a*vec3(.055,.100,.300)*(.55+.45*N.y)+vec3(.030,.055,.135)*edge*smoothstep(-.3,.6,-N.x);
   if(part>6.5){ vec2 g=vec2(fract(vG.y*4.)*3.,(vP.y-1.45)/1.35); vec2 f=vec2(fract(g.x),g.y); float w=step(.2,f.x)*step(f.x,.8)*step(.0,f.y)*step(f.y,.62+.3*sqrt(max(0.,1.-pow((f.x-.5)/.3,2.)))); float bar=step(.06,abs(f.x-.5))*step(.05,abs(f.y-.48)); c=mix(c,vec3(2.1,.80,.19)*uGlow*(.6+.4*hash(floor(g+vS*31.))),w*bar); } }
  gl_FragColor=vec4(mist(c,vW),1.); }`}
 // Light of the lamps: the glow in the air, its long trace in the wet ground, and the pool under each bearer.
@@ -101,10 +101,10 @@ const LIGHT = ROAD + `attribute vec3 iLamp; varying vec2 v; varying float vD,vK;
 const lightFrag = body => AIR + `uniform float uGlow,uRound; varying vec2 v; varying float vD,vK; varying vec3 vW; void main(){ float r=dot(v,v); if(r>1.&&uRound>.5)discard; float a; ${body} vec3 m=mist(vec3(1.),vW)-mist(vec3(0.),vW); gl_FragColor=vec4(vec3(1.,.44,.115)*a*uGlow*vK*mix(1.,clamp(m.x,0.,1.),.75),1.); }`
 export const HALO = {vertex: LIGHT + `void main(){ v=position.xy; vec2 f; vec3 w=stand(swing(iLamp,stride()),way(iWho.x-uWalk),f); vW=w; vec4 e=viewMatrix*vec4(w,1.); vD=-e.z; float s=1.1+vD*.0062; vK=1.; e.xy+=position.xy*s; e.z+=.5; gl_Position=projectionMatrix*e; }`,
   fragment: lightFrag("float q=1.-r; a=q*q*q*.16+exp(-r*mix(90.,26.,clamp(vD/260.,0.,1.)))*mix(.0,2.6,smoothstep(70.,240.,vD));")}
-export const TRACE = {vertex: LIGHT + `void main(){ v=position.xy; vec2 f; vec3 w=stand(swing(iLamp,stride()),way(iWho.x-uWalk),f); w.y*=-(1.35+1.25*position.y); vW=w; vec4 e=viewMatrix*vec4(w,1.); vD=-e.z; vK=1.; e.x+=position.x*(.62+vD*.0045); gl_Position=projectionMatrix*e; }`,
+export const TRACE = {vertex: LIGHT + `void main(){ v=position.xy; vec2 f; vec3 w=stand(swing(iLamp,stride()),way(iWho.x-uWalk),f); w.y*=-(1.35+1.25*position.y); vW=w; vec4 e=viewMatrix*vec4(w,1.); vD=-e.z; vK=1.; e.x+=position.x*(.85+vD*.0045); gl_Position=projectionMatrix*e; }`,
   fragment: lightFrag("float q=1.-v.x*v.x, up=v.y+.28, l=(1.-v.y*v.y)*exp(-up*up*3.2); a=q*q*q*l*1.15*(.62+.38*noise(vec2(vW.x*.4,vW.y*2.6+uT*.5)));")}
-export const POOL = {vertex: LIGHT + `void main(){ v=position.xy; vec2 f; vec3 l=iLamp; l.y=0.; vec3 w=stand(l+vec3(position.x*13.,0.,position.y*13.),way(iWho.x-uWalk),f); w.y=.03; vW=w; vD=distance(w,cameraPosition); vK=1.; gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); }`,
-  fragment: lightFrag("float q=1.-r; a=q*q*q*q*.085*(.6+.8*noise(vW.xz*vec2(.5,.9)));")}
+export const POOL = {vertex: LIGHT + `void main(){ v=position.xy; vec2 f; vec3 l=iLamp; l.y=0.; vec3 w=stand(l+vec3(position.x*5.2,0.,position.y*5.2),way(iWho.x-uWalk),f); w.y=.03; vW=w; vD=distance(w,cameraPosition); vK=1.; gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); }`,
+  fragment: lightFrag("float q=1.-r; a=q*q*q*.17*(.6+.8*noise(vW.xz*vec2(.5,.9)));")}
 export const VEIL = {vertex: `attribute vec4 iVeil; varying vec2 v; varying vec3 vW; varying float vS; void main(){ v=position.xy; vS=iVeil.w; vec3 w=vec3(position.x*iVeil.x,iVeil.y*(position.y+.55),iVeil.z); vW=w; gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); }`,
   fragment: AIR + `varying vec2 v; varying vec3 vW; varying float vS;
 void main(){ vec2 q=vec2(vW.x*.012+uT*.014*(.6+vS)+vS*9.,vW.y*.030+vS*5.); float n=noise(q)*.6+noise(q*vec2(2.3,2.)+3.)*.4, h=(v.y+.55)/1.55; float a=smoothstep(.22,.78,n)*smoothstep(1.,.25,h)*smoothstep(-.03,.10,vW.y/60.)*.62; vec3 d=normalize(vW-cameraPosition); d.y=abs(d.y)*.3; gl_FragColor=vec4(heaven(normalize(d))*1.06,a); }`}

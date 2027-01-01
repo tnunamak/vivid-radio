@@ -5,7 +5,7 @@ import {BEARER, GIANT, GROUND, HALO, POOL, SKY, TRACE, VEIL} from "./night-proce
 export const about = {name: "procession", says: "a line of lanterns walks through a forest of pillars, and the pillars are the legs of giants who bow to it"}
 const clamp = x => x > 0 ? x < 1 ? x : 1 : 0, mix = (a, b, k) => a + (b - a) * k, soft = x => { x = clamp(x); return x * x * (3 - 2 * x) }
 //               x     z    looks along x, z   size bow  steps after (s)
-const GIANTS = [[36, -138, -.80, .60, 2.4, 1, 8.5], [-84, -285, .62, .78, 2.3, .72, 5], [62, -345, -.55, .84, 2.5, .8, 3.5], [-78, -500, .5, .87, 2.45, .6, 7],
+const GIANTS = [[36, -138, -.80, .60, 2.4, 1, 8.5], [-112, -330, .62, .78, 2.3, .72, 5], [62, -345, -.55, .84, 2.5, .8, 3.5], [-78, -500, .5, .87, 2.45, .6, 7],
   [112, -660, -.45, .89, 2.7, .7, 2.5], [-20, -860, .3, .95, 2.6, .5, 5], [-215, -700, .6, .8, 2.7, .6, 3], [235, -860, -.6, .8, 2.8, .7, 6], [160, -300, -.8, .6, 2.4, .7, 4], [-175, -340, .8, .6, 2.5, .8, 6]]
 const FINE = 4, EVERY = 8.5
 export function create({THREE, random, seed, width, height}) {

@@ -12,7 +12,7 @@ function cone(x, y, z, a, b) { // a limb between two points [x,y,z,r]
 }
 // The giant stands upright here, x is forward, y up; 100 is about its height. Its bow and its step are bent in by the shader.
 //             y   half depth, half breadth, where the middle lies
-const TRUNK = [[41, 1.2, 2.2, -.2], [47, 3.4, 4.9, -.6], [55, 4.9, 6.5, -1.3], [66, 5.0, 6.4, -2.1], [75, 4.9, 6.3, -2.3], [82, 3.8, 4.7, -1.4], [89, 2.1, 2.3, -.1], [94, 2.5, 2.5, 0], [98.5, 3.15, 2.85, 0], [103, 2.75, 2.45, .2], [107, 1.6, 1.5, .5], [110, .3, .3, .7]]
+const TRUNK = [[41, 1.2, 2.2, -.2], [47, 3.4, 4.9, -.6], [55, 4.9, 6.5, -1.3], [66, 5.0, 6.4, -2.1], [75, 4.9, 6.3, -2.3], [82, 3.8, 4.7, -1.4], [89, 2.1, 2.3, -.1], [94, 2.5, 2.5, 0], [98.5, 3.15, 2.85, 0], [102.5, 2.75, 2.45, .2], [106, 1.6, 1.5, .5], [108.6, .3, .3, .7]]
 const LEGS = [[[7.5, -1, 3.9, 2.1], [8.1, 7, 4, 1.35], [8.3, 27, 4.2, 1.8], [1.2, 52, 3.1, 3.1]], [[-7.5, -1, -3.9, 2.1], [-6, 7, -4, 1.35], [-.6, 27, -4.2, 1.8], [-1, 52, -3.1, 3.1]]]
 const SLEEVES = [1, -1].map(s => [[-.6, 79, 4.6 * s, 1.9], [2.6, 63, 8.6 * s, 1.35], [6.2, 46, 9.2 * s, 1.15], [8.4, 30, 8.2 * s, .22]])
 const limb = (x, y, z, p) => melt(melt(cone(x, y, z, p[0], p[1]), cone(x, y, z, p[1], p[2]), 1.6), cone(x, y, z, p[2], p[3]), 2.2)
@@ -20,7 +20,7 @@ function trunk(x, y, z) {
   const [a, b, c] = curve(TRUNK, y), dx = (x - c) / a, dz = z / b, l = Math.hypot(dx, dz), turn = Math.atan2(dz, dx), low = 1 - soft(40, 84, y)
   const fold = 1 + low * (.075 * Math.sin(turn * 9 + y * .03) + .06 * Math.sin(turn * 5 - y * .04 + 1))
   const side = (l - fold) * Math.min(a, b) * .86, hem = 41.5 - y
-  return -melt(-side, -Math.max(hem, y - 110.1), 1.4)
+  return -melt(-side, -Math.max(hem, y - 108.7), 1.4)
 }
 const field = (x, y, z) => { const l = Math.min(limb(x, y, z, LEGS[0]), limb(x, y, z, LEGS[1])), s = z > 0 ? limb(x, y, z, SLEEVES[0]) : limb(x, y, z, SLEEVES[1]); return melt(melt(trunk(x, y, z), l, 6), s, 1.6) }
 // A skin over the field: one point in each cell that the surface crosses, neighbours joined.
@@ -86,8 +86,8 @@ function crown(S, random, sides) { // branches that grow from the back of the he
 }
 function shawl(S, random, n, sides) { // long threads that hang from the shoulders, like a willow
   for (let i = 0; i < n; i++) {
-    const w = (i + random() * .8) / n * Math.PI * 2, c = Math.cos(w), s = Math.sin(w), long = 16 + 22 * random() * (.6 + .4 * Math.abs(s)), top = 79 - 2 * random(), pts = []
-    for (let j = 0; j <= 7; j++) { const h = j / 7, out = .55 + .45 * Math.sqrt(h) + .10 * h, q = mix(.75, .05, h * h); pts.push([-1.6 + c * (4.6 * out + .6), top - long * h, s * (6.4 * out + .9), q * .6, q]) }
+    const w = (i + random() * .8) / n * Math.PI * 2, c = Math.cos(w), s = Math.sin(w), long = 24 + 20 * random(), top = 79 - 2 * random(), pts = []
+    for (let j = 0; j <= 7; j++) { const h = j / 7, out = .55 + .48 * Math.sqrt(h) + .22 * h, q = mix(.95, .05, h * h); pts.push([-1.6 + c * (4.6 * out + .6), top - long * h, s * (6.4 * out + .9), q * .6, q]) }
     tube(S, pts, sides, S => S.way.push(0, 0, 1, .35))
   }
 }
@@ -95,7 +95,7 @@ function geometry(THREE, S, extra) {
   const g = new THREE.InstancedBufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(S.pos, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(S.nor, 3))
   for (const [k, n] of extra) g.setAttribute(k, new THREE.Float32BufferAttribute(S[k], n)); g.setIndex(S.idx); return g
 }
-export function giantGeometry(THREE, random, fine) { const S = fine ? skin(.72, 1.35, .72) : skin(1.3, 3, 1.3); crown(S, random, fine ? 6 : 3); shawl(S, random, fine ? 38 : 16, 3); return geometry(THREE, S, [["way", 4]]) }
+export function giantGeometry(THREE, random, fine) { const S = fine ? skin(.72, 1.35, .72) : skin(1.3, 3, 1.3); crown(S, random, fine ? 6 : 3); shawl(S, random, fine ? 64 : 22, 3); return geometry(THREE, S, [["way", 4]]) }
 // The bearers. paint: colour, then the part: 0 cloth, 1 and 2 legs, 3 wheel, 4 lantern, 5 window. x forward, about 5 high.
 const NIGHT = [.20, .22, .34], PALE = [.42, .40, .46], WOOD = [.20, .13, .09]
 const paint = (c, part) => (S, p, along, round) => { S.paint.push(c[0], c[1], c[2], part); S.grain.push(along, round) }
