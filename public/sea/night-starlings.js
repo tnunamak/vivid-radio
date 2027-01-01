@@ -34,9 +34,9 @@ export function* create({THREE, quality, random, width, height}) {
   const lay = () => {
     aspect = width / Math.max(1, height); P5 = 1 / TAN; P0 = P5 / aspect; aside = Math.min(1, .69 / aspect)
     const from = V3(0, .8, NEAR), sx = -.25 * aside, sy = -P5 * .8 / NEAR
-    put(farSmoke, .30 * aside, .52, 250, from, sx, sy); put(overTree, .10 * aside, .64, 90, from, sx, sy)
+    put(farSmoke, .56 * aside, .50, 230, from, sx, sy); put(overTree, .30 * aside, .62, 90, from, sx, sy)
     sheet = Math.min(.74 * TAN * 90 * aspect, .5 * TAN * 90); u.uLoose.value = .62 * sheet / 13
-    u.uSpan.value = Math.min(1.62 * TAN * AWAY * aspect, .95 * TAN * AWAY)
+    u.uSpan.value = Math.min(1.56 * TAN * AWAY * aspect, .95 * TAN * AWAY)
     lastX = -P0 * last.x / FAR + .58 * aside; lastY = -P5 * last.y / FAR + .16
     const r = u.uRiver.value; put(r[1], .95 * aside, -.02, 74, last, lastX, lastY); put(r[2], -1.15 * aside, .30, 100, last, lastX, lastY)
   }

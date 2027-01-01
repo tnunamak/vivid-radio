@@ -10,30 +10,30 @@ uniform float uTime,uBloom,uAspect,uPixel,uHold,uLate; uniform vec2 uAt; varying
 void main(){
   float y=vQ.y,up=max(y,0.); vec2 s=vQ-SUN; float d=length(s),sunny=exp(-sq(s.x)*18.);
   // amber over the hills, rose above it, and the night that waits at the top
-  vec3 c=mix(vec3(.72,.29,.105),vec3(.44,.175,.165),ss(0.,.10,up)); c=mix(c,vec3(.185,.095,.205),ss(.06,.22,up)); c=mix(c,vec3(.050,.048,.150),ss(.17,.38,up)); c=mix(c,vec3(.016,.022,.075),ss(.34,.56,up));
+  vec3 c=mix(vec3(.50,.175,.062),vec3(.36,.135,.135),ss(0.,.11,up)); c=mix(c,vec3(.185,.095,.205),ss(.06,.22,up)); c=mix(c,vec3(.050,.048,.150),ss(.17,.38,up)); c=mix(c,vec3(.016,.022,.075),ss(.34,.56,up));
   // high thin clouds, combed by the wind and lit from below
   vec2 w=vec2(vQ.x*3.4+y*2.6+uTime*.0035,y*15.-vQ.x*3.2); float m=0.,f=.52; for(int i=0;i<4;i++){ m+=f*vn(w); w=w*vec2(2.1,1.9)+vec2(3.7,8.1); f*=.5; }
   float veil=ss(.05,.13,y)*(1.-ss(.30,.60,y)),lit=ss(.47,.74,m); c*=1.-.28*(1.-ss(.26,.50,m))*veil; c+=mix(vec3(.50,.17,.085),vec3(.25,.085,.15),ss(.10,.34,y))*lit*veil*(.55+.55*uBloom)*(.55+.45*sunny);
   // the one light, soft and hot
-  float low=1.-.22*uHold-.45*uLate; c+=WARM*(.85*exp(-d*13.)+.26*exp(-d*4.))*low;
+  float low=1.-.22*uHold-.45*uLate; c+=WARM*(1.5*exp(-d*24.)+.50*exp(-d*7.)+.10*exp(-d*2.5))*low;
   // and what of it comes through the great bird: long rays, and a warmth behind its wings
   float q=atan(s.x,max(s.y,.001)),ray=vn(vec2(q*7.+uTime*.05,1.))*.6+vn(vec2(q*17.-uTime*.07,7.))*.4; c+=WARM*vec3(.9,.8,1.)*.42*ss(.42,.85,ray)*exp(-d*3.)*ss(.02,.10,d)*ss(-.02,.05,s.y)*uBloom;
   vec2 e=(v-uAt)*vec2(uAspect,1.); c+=vec3(.30,.115,.065)*exp(-dot(e,e)*4.)*uBloom*(1.+.35*uLate);
-  c=mix(c,vec3(1.9,.95,.36)*1.7,1.-ss(.026,.0285+uPixel,d));
+  c=mix(c,vec3(4.4,2.5,1.05)*(1.-.45*ss(.0,.028,d)),1.-ss(.0235,.0295+uPixel,d));
   // the valley: five ranges in the mist, the nearer the darker, and far down in it a river that holds the light
   float pw=uPixel*1.2+.0006;
   for(int i=0;i<5;i++){ float k=float(i),n=k/4.,base=.010-.012*k-.0085*k*k,fr=10.-1.5*k,h=vn(vec2(vQ.x*fr+k*7.3+2.,k*3.1))*.65+vn(vec2(vQ.x*fr*3.1+k*5.,k+9.))*.25+vn(vec2(vQ.x*fr*9.,k+4.))*.10;
-    float r=base+(h-.45)*(.030+.018*k),below=max(r-y,0.); vec3 top=mix(vec3(.40,.155,.135),vec3(.030,.020,.060),sqrt(n)),mist=mix(vec3(.66,.27,.13),vec3(.105,.060,.130),n); mist=mix(mist,mist*vec3(1.5,1.2,.95),sunny);
+    float r=base+(h-.45)*(.030+.018*k),below=max(r-y,0.); vec3 top=mix(vec3(.33,.125,.115),vec3(.028,.020,.060),sqrt(n)),mist=mix(vec3(.50,.19,.095),vec3(.090,.052,.130),sqrt(n)); mist=mix(mist,mist*vec3(1.5,1.2,.95),sunny);
     vec3 land=mix(mist,top,exp(-below*(70.-9.*k))); land+=WARM*.16*(1.-n)*sunny*exp(-below*160.);
     c=mix(c,land,1.-ss(r-pw,r+pw,y));
-    if(i==2){ float deep=max(.008-y,.002),bend=SUN.x+.030+.10*sin(deep*52.+.5)*ss(.015,.07,deep)+.035*sin(deep*118.); float wide=.0022+.16*deep*deep*5.,shore=1.-ss(wide*.6,wide+pw*2.,abs(vQ.x-bend)); c=mix(c,vec3(1.55,.68,.24)*(.55+.45*vn(vec2(vQ.x*60.,y*900.+uTime*.6))),shore*ss(.014,.030,deep)*.9*(1.-.3*uLate)); } }
+    if(i==2){ float deep=max(.008-y,.002),bend=.215+.085*sin(deep*62.+1.6)+.030*sin(deep*131.+2.); float wide=.0022+.16*deep*deep*5.,shore=1.-ss(wide*.6,wide+pw*2.,abs(vQ.x-bend)); c=mix(c,vec3(1.75,.80,.29)*(.55+.45*vn(vec2(vQ.x*60.,y*900.+uTime*.6))),shore*ss(.014,.030,deep)*.9*(1.-.3*uLate)); } }
   // it is darker where our jellyfish swims
   c*=1.-.72*ss(.10,.34,-y); vec2 j=vec2(v.x*uAspect/.22,(v.y+.24)/.24); c*=1.-(.18+.30*uBloom)*exp(-dot(j,j));
   gl_FragColor=vec4(max(c*(1.-.10*uHold)+(hash(gl_FragCoord.xy)-.5)*.003,vec3(0.)),1.);
 }`
 
 /** The height of the hill; its crest is the place of the person, 0. */
-export function hill(x, z) { const r = x * x * .64 + z * z, far = r / (r + 30), e = Math.max(0, x - .9 + .05 * z); return -9 * r / (r + 484) - 8.5 * e * e / (e * e + 60) + .16 * Math.sin(x * .35 + 1) * Math.sin(z * .30 + .4) * far + .10 * Math.sin(x * 1.1 + 2) * far }
+export function hill(x, z) { const r = x * x * .64 + z * z, far = r / (r + 30), e = Math.max(0, x - .9 + .05 * z); return -9 * r / (r + 484) - 8.5 * e * e / (e * e + 60) - .5 * Math.max(0, e - 5) - .25 * Math.max(0, -z - 5) + .16 * Math.sin(x * .35 + 1) * Math.sin(z * .30 + .4) * far + .10 * Math.sin(x * 1.1 + 2) * far }
 export function* ground(THREE, nx = 72, nz = 64) {
   const at = [], normal = [], index = [], way = (i, n, size) => { const k = i / n * 2 - 1; return size * (.11 * k + .89 * k * k * k) }
   for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) { const x = way(i, nx, 130), z = way(j, nz, 90), e = .05, a = hill(x - e, z) - hill(x + e, z), b = hill(x, z - e) - hill(x, z + e), l = Math.hypot(a, 2 * e, b); at.push(x, hill(x, z), z); normal.push(a / l, 2 * e / l, b / l); if (i === nx && j % 8 === 7) yield "the hill" }
@@ -48,7 +48,7 @@ void main(){
   vec3 N=normalize(vN+vec3(comb-.5,0.,wide-.5)*.3); float graze=1.-sat(dot(N,V)),crest=exp(-sq(vP.x)*.010-sq(vP.z)*.020);
   // the side that looks at us has only the light of the sky above; over the crest comes the evening
   vec3 c=vec3(.060,.045,.110)*(.35+.95*comb)*(.45+.9*wide)+vec3(.050,.022,.040)*wind*(.4+comb)*(.3+.7*crest);
-  c+=WARM*.42*sq(sq(graze))*(.2+.8*comb)*crest; c*=1.-.35*uBloom; c*=.45+.55*exp(-max(vP.z-3.,0.)*.11);
+  c+=WARM*.42*sq(sq(graze))*(.2+.8*comb)*crest; c*=1.-.35*uBloom; c*=.34+.50*exp(-max(vP.z-2.,0.)*.16);
   gl_FragColor=vec4(c,1.);
 }`
 
