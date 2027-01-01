@@ -5,7 +5,7 @@ import * as S from "./night-cello-shaders.js"
 export const about = {name: "cello", says: "inside a cello as large as a cathedral, the dust stands up as sound and the lid opens to the evening"}
 const sat = x => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0)), mix = (a, b, k) => a + (b - a) * k, ramp = (a, b, x) => { const k = sat((x - a) / (b - a)); return k * k * (3 - 2 * k) }
 const LOW = HIGH + TILT * (TAIL - F_MID) // how high the belly lies over the tail: it leans, so that the f-holes look at us
-const angle = (w, h) => 78 - 14 * ramp(.7, 1.4, w / h) // a wide window comes closer
+const angle = (w, h) => 78 - 7 * ramp(.7, 1.4, w / h) // a wide window comes closer
 const MODES = [[2, 5], [3, 4], [1, 6], [4, 5], [3, 7], [2, 3]]
 
 export function create({THREE, quality, random, seed, width, height}) {
@@ -44,7 +44,7 @@ export function create({THREE, quality, random, seed, width, height}) {
   const dust = new THREE.Points(grains, paint(S.DUST_VS, S.DUST_FS, {...air, depthTest: false})); dust.frustumCulled = false; dust.renderOrder = 7; scene.add(dust)
   const heart = add(quad, paint(S.GLOW_VS, S.GLOW_FS, {...air, depthTest: false}, {uWide: val(24), uAt: u.uStar, uColor: val(new THREE.Color())}), 5)
 
-  let t = 0, low = .2, build = 0, gather = 0, full = 0, kick = 0, since = -1, shut = 0, way = 0, shape = 0, form = 0, lift = 0, wave = 0, was = 0
+  let t = 0, low = .2, build = 0, gather = 0, full = 0, kick = 0, since = -1, shut = 0, way = 0, shape = 0, form = 0, lift = 0, wave = 0, near = 0
   const look = v3(), m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p3 = v3(), s3 = v3(), pivot = v3()
   const camera = () => { eye.updateMatrixWorld(); u.uCam.value.copy(eye.position); u.uUnproject.value.multiplyMatrices(eye.matrixWorld, eye.projectionMatrixInverse); u.uCamL.value.copy(eye.position).applyMatrix4(u.uLidInv.value) }
   return {scene, eye,
@@ -70,8 +70,8 @@ export function create({THREE, quality, random, seed, width, height}) {
       others.visible = swing > .01; if (others.visible) { for (let i = 0; i < 7; i++) { const [x, y, z, size, ry, rz, o] = PLACES[i]; e.set(.10 * Math.sin(t * .11 + o), ry + .10 * Math.sin(t * .09 + o), rz + .07 * Math.sin(t * .13 + o)); q.setFromEuler(e); p3.set(x + 5 * Math.sin(t * .1 + o), y + 30 * (1 - ramp(.5, 5, since)) + 4 * Math.sin(t * .17 + o), z); s3.setScalar(size); others.setMatrixAt(i, m.compose(p3, q, s3)) } others.instanceMatrix.needsUpdate = true }
 
       const sway = Math.sin(t * .9) * .25; u.uLamp.value.set(14.7 + sway, 2.3 + .12 * Math.sin(t * 1.8), -56.8 + .3 * Math.sin(t * .6)); flame.position.copy(u.uLamp.value)
-      const near = ramp(0, 1, build * .75 + .25 * gather) * (since < 0 ? 1 : on), w = on * ramp(.3, 3.4, since)
-      eye.position.set(Math.sin(t * .13) * .9, 9 + .6 * Math.sin(t * .17) + 2 * w + 12 * on * ramp(3, 15, since), 8 + 4.5 - 10 * near - Math.min(4, way * 8) + 5 * w); look.set(Math.sin(t * .11) * .8, eye.position.y + mix(42, 47, w), eye.position.z - 90); eye.lookAt(look); camera()
+      near += ((since < 0 ? ramp(0, 1, build * .75 + .25 * gather) : on) - near) * k(2); const w = on * ramp(.3, 3.4, since)
+      eye.position.set(Math.sin(t * .13) * .9, 9 + .6 * Math.sin(t * .17) + 2 * w + 12 * on * ramp(3, 15, since), 8 + 4.5 - 10 * near - Math.min(4, way * 8) + 9 * w); look.set(Math.sin(t * .11) * .8, eye.position.y + mix(42, 47, w), eye.position.z - 90); eye.lookAt(look); camera()
     },
     resize(w, h) { eye.fov = angle(w, h); eye.aspect = w / h; eye.updateProjectionMatrix(); u.uPixel.value = h; camera() },
     dispose() { for (const x of owned) x.dispose(); others.dispose() }}
