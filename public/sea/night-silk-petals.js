@@ -27,7 +27,7 @@ void main(){
   th=turn(s,k);
   float kk=smoothstep(0.,1.,k),W=max(where.z*mix(mix(wide(s),.72*pow(max(1.-pow(s,5.),0.),.6),outer*(1.-shelf)),wide(s),kk),.004)*(shelf>.5?uShelf:1.),x=w*W;
   // across: a shallow channel, a lazy wave along the edge, and while it is closed one edge lies over the neighbour
-  float wave=sin(s*9.+bend.w*40.+uTime*.35*uSway)*.5+sin(s*17.-bend.w*23.-uTime*.27*uSway)*.28,edge=w*w*w;
+  float wave=sin(s*9.+bend.w*40.+uTime*.525)*.5+sin(s*17.-bend.w*23.-uTime*.405)*.28,edge=w*w*w;
   float cup=mix(mix(-.42,.34,kk)*mix(1.,.6,outer),.05,shelf),lean=mix(.24,0.,kk)*(1.-shelf),plea=.075*(1.-kk)*outer*(1.-shelf)*(.6+.4*sin(s*6.+bend.w*9.))+.022*kk;
   float h=cup*w*w*W+.24*W*edge*wave*kk*smoothstep(.1,.5,s)+lean*x+plea*W*sin(w*7.5+bend.w*30.)-.05*W*kk*exp(-w*w*60.);
   float slope=2.*cup*w+.72*w*w*wave*kk*smoothstep(.1,.5,s)+lean+plea*7.5*cos(w*7.5+bend.w*30.)+6.*w*kk*.05*exp(-w*w*60.);

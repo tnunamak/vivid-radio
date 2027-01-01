@@ -34,14 +34,15 @@ export function create({THREE, random, width, height}) {
 
   // where the person stands at the end: on the petal that lies nearest before us
   const ground = V3(); { let b = 0, best = 9; for (let i = 0; i < 16; i++) { const a = Math.abs(Math.atan2(Math.sin(list[i].a - .12), Math.cos(list[i].a - .12))); if (a < best) { best = a; b = i } } const q = list[b]; let r = q.r, y = q.y; for (let i = 0; i < 12; i++) { const v = (i + .5) / 12 * .66, e = v * v * (3 - 2 * v), th = mix(q.from, q.to, e) + .25 * .55 * v ** 4; r += Math.sin(th) * q.L * .66 / 12; y += Math.cos(th) * q.L * .66 / 12 } ground.set(Math.sin(q.a) * r, y - .03, Math.cos(q.a) * r) }
-  const p = V3(), aim = V3(); let since = -1, home = 0, was = 0, wasKick = 0, beat = 9, low = 0, slow = 0, level = 0
+  const p = V3(), aim = V3(); let since = -1, home = 0, was = 0, wasKick = 0, beat = 9, low = 0, slow = 0, level = 0, held = 0
   return {scene, eye,
     step({dt, age, music: m}) {
-      if (m.release > .05 && was <= .05) { since = 0; home = 0 } was = m.release
+      if (m.release > .05 && was <= .05 && since < 0) { since = 0; home = 0 } was = m.release
       if (since >= 0) { since += dt; if (since > 4) { const back = 1 - ease(.02, .94, m.after); home += Math.max(0, Math.min(back - home, dt / 7.5)) /* slowly: a flower this large that closes in a moment is a blow */; if (home > .995 && m.after < .01) since = -1 } }
-      const stay = since < 0 ? 0 : 1 - soft(0, 1, home), open = since < 0 ? 0 : ease(-.25, 2.9, since) * stay, lit = since < 0 ? 0 : ease(0, 1.9, since) * stay, gather = since < 0 ? soft(0, 1, m.gather) : 1 - ease(0, 1, since), build = since < 0 ? sat(m.build) : 0
+      const stay = since < 0 ? 0 : 1 - soft(0, 1, home), open = since < 0 ? 0 : ease(-.25, 2.9, since) * stay, lit = since < 0 ? 0 : ease(0, 1.9, since) * stay, gather = since < 0 ? soft(0, 1, m.gather) : 1 - ease(0, 1, since)
+      const build = since < 0 ? (held = sat(m.build)) : held * (1 - ease(0, 1, since))
       low += ((m.low ?? 0) - low) * Math.min(1, dt * 2.5); level += ((m.level ?? 0) - level) * Math.min(1, dt * .9); slow += dt * (.5 + level)
-      const kick = m.hitKick > .5 && wasKick <= .5; wasKick = m.hitKick; beat += dt; if (kick && beat > 1.9 || beat > 4.5) beat = 0
+      const kick = m.hitKick > .5 && wasKick <= .5; wasKick = m.hitKick; beat += dt; if (kick && beat > 3 || beat > 4.5) beat = 0 // the ring of light runs out to the tips first
 
       u.uTime.value = age; u.uOpen.value = open; u.uBreath.value = Math.sin(age * .8) * (.5 + low) + low; u.uSway.value = 1.5 * ease(.3, .95, open)
       u.uGap.value = .248 + .008 * Math.sin(age * .8) * (.4 + low) + .018 * build + .050 * gather + .25 * lit
@@ -53,7 +54,7 @@ export function create({THREE, random, width, height}) {
 
       // the person waits on a small leaf, goes in when the folds part, and stands at the end among the golden stems
       const inside = since > 1.6 && home < .5, go = since < 0 ? soft(.25, 1, m.gather) : home < .5 ? 1 : 0; if (!inside) { u.uManAt.value.set(.05 * Math.sin(age * .3), mix(4.60, 4.44, go), mix(3.75, 2.3, go) - 1.3 * (since < 0 || home > .5 ? 0 : ease(0, .7, since))); u.uManSize.value = .42 * (since < 0 ? 1 : Math.max(1 - ease(.35, .8, since), ease(.72, 1, home))) } else { u.uManAt.value.copy(ground); u.uManSize.value = .62 * ease(1.8, 2.8, since) * (1 - ease(.02, .4, home)) }
-      u.uLampAt.value.copy(u.uManAt.value); u.uLampAt.value.x += .1; u.uLampAt.value.y += .2; u.uLampAt.value.z += .12; u.uLamp.value = (.75 + .1 * Math.sin(age * 3.1) + .1 * Math.sin(age * 7.3)) * (u.uManSize.value > .01 ? 1 : 0)
+      u.uLampAt.value.copy(u.uManAt.value); u.uLampAt.value.x += .1; u.uLampAt.value.y += .2; u.uLampAt.value.z += .12; u.uLamp.value = (.75 + .1 * Math.sin(age * 3.1) + .1 * Math.sin(age * 7.3)) * ease(0, .2, u.uManSize.value)
 
       // the eye: before the folds, then back and up over the open flower
       const aspect = width / Math.max(1, height), k = since < 0 ? 0 : soft(-.3, 2.9, since) * stay, late = since > 0 ? ease(2, 15, since) * stay : 0, broad = ease(.7, 1.6, aspect) /* a wide picture: nearer, so that the folds fill it */

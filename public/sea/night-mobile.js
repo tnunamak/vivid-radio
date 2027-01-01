@@ -5,7 +5,7 @@ import {FALL_F, FALL_V, LAMP_F, LAMP_V, LAND_F, LAND_V, LINE_F, LINE_V, MOTE_F, 
 export const about = {name: "mobile", says: "a garden in the mist is one of fifty islands that hang in balance on one mobile"}
 const sat = x => x > 0 ? x < 1 ? x : 1 : 0, ease = x => { x = sat(x); return x * x * x * (x * (x * 6 - 15) + 10) }, mix = (a, b, k) => a + (b - a) * k
 // The stem everything hangs on, from the light down; heights are above the garden.
-const STEM = {x: 10, z: -9}, APEX = 53, KNOT = 15, LINES = 640, FALLS = 20
+const STEM = {x: 10, z: -9}, APEX = 53, KNOT = 15, LINES = 640, FALLS = 106 /* every island could have one, and the garden's own comes last */
 
 export function create({THREE, quality, random, width, height}) {
   const scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(60, width / Math.max(1, height), .5, 1200), gone = [], keep = x => (gone.push(x), x)
@@ -45,7 +45,7 @@ export function create({THREE, quality, random, width, height}) {
 
   // one step of the balance
   const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), P = new THREE.Vector3(), S = new THREE.Vector3(), look = new THREE.Vector3(), from = new THREE.Vector3()
-  let clock = 0, turn = 0, open = 0, fired = false, since = 0, going = 0, rest = false, full = false, airS = 0, gatherS = 0, kickS = 0, beatS = 0, levelS = 0, slow = 0, hx = 0, hy = 0, hz = 0, tipS = 0
+  let clock = 0, turn = 0, open = 0, fired = false, since = 0, begun = 0, veil = 0, going = 0, rest = false, full = false, airS = 0, gatherS = 0, kickS = 0, beatS = 0, levelS = 0, slow = 0, hx = 0, hy = 0, hz = 0, tipS = 0
   const tilt = r => { // how far the left arm is down now: a slow sway, and after the release one great swing that runs down the tiers
     const own = r.amp * (.35 + .9 * open) * Math.sin(turn * r.pace + r.phase), a = since - .15 * r.depth; return own + (a > 0 ? (r.depth === 1 ? .36 : .44) * r.way * Math.exp(-a / 11) * (1 - Math.exp(-a * 1.2)) * Math.sin(a * (r.depth === 1 ? .58 : .8)) : 0) }
   const hangLeaf = (l, x, y, z, lean) => {
@@ -69,10 +69,10 @@ export function create({THREE, quality, random, width, height}) {
       dt = Math.min(.05, Math.max(0, dt || 0)); clock += dt; const near = (a, b, s) => a + (b - a) * (1 - Math.exp(-dt / s))
       airS = near(airS, sat(m.air), 1); gatherS = near(gatherS, sat(m.gather), .5); kickS = near(kickS, sat(m.hitKick), .12); beatS = near(beatS, sat(m.hitSwell) + .4 * sat(m.hitKick), .25); levelS = near(levelS, sat(m.level), 1.2)
       turn += dt * (.55 + .9 * levelS) * (1 - .5 * gatherS) * (1 + .5 * open)
-      if (!fired && m.release > .02) fired = true
-      if (fired) since += dt; if (since > 3 && m.after > .7) full = true; if (full && m.after < .45 || since > 40) rest = true
+      if (m.release > .02 && (!fired || rest)) { fired = true; rest = full = false; begun = since } // also after a seek back
+      if (fired) since += dt; if (since - begun > 3 && m.after > .7) full = true; if (full && m.after < .45 || since - begun > 40) rest = true
       going = sat(going + dt * (rest ? -1 / 7 : fired ? 1 / 2.7 : 0)); open = ease(going); if (open > .999) slow += dt
-      const mistGone = rest ? ease(going * 1.15) : ease(since / 2.1)
+      veil = sat(rest ? Math.min(veil, going * 1.15) : fired ? veil + dt / 2.1 : 0); const mistGone = ease(veil)
       u.uT.value = clock; u.uAir.value = airS + .5 * beatS; u.uEve.value = mistGone; u.uLevel.value = mix(190, -230, mistGone); u.uNear.value = 29 + 5 * airS - 4 * gatherS + 260 * open; u.uGleam.value = .16 + 1.2 * gatherS + .45 * kickS * (1 - open) + .25 * beatS
       nLine = nFall = 0; const top = u.uApex.value
       line(top.x, top.y, top.z, top.x, 32, top.z, .16, 0, .6, .1)
