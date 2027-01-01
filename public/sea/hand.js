@@ -147,6 +147,7 @@ export function create({camera, water, reduced}) {
       // The ride, seen from further back. In a doorway the lens keeps to the director's line, or it would come through beside the opening.
       // It lets a moment pass before it goes back out: else that would take the lens through the opening again, and that would call it near again.
       within = water.portal?.lead || water.portal?.cam || water.door?.stage ? 2 : Math.max(0, within - dt)
+      water.apart = Math.exp(hand.wide - WIDE) // how much further back than usual the listener wants to be: whoever borrows the lens asks it
       dir.subVectors(camera.position, P); const d = dir.length(); if (d < .5) return
       dir.divideScalar(d); const far = clamp(d * Math.exp(hand.wide * (1 - plunge)), Math.min(d, NEAR), Math.max(d, FAR)), ride = his.at(P, dir, d, far, dt, within > 0, frame.lead.velocity)
       if (!hand.taken && k > 0) k = Math.max(0, k - dt / HOME)
