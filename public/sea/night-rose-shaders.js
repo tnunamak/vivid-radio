@@ -39,7 +39,7 @@ void main(){ vec2 p=vP.xz; vec4 s=texture2D(uUneven,p*.021),t=texture2D(uSlabs,p
  vec3 h=normalize(uEye-vP)+normalize(vec3(-uFall.x,1.,-uFall.z)); vec2 lean=(t.ba-.5)*mix(.25,1.,far)-h.xz/max(h.y,.1); float wet=exp(-dot(lean,lean)*38.)*(.25+.75*gap)*(.35+1.1*n.g)*(.5+s.r);
  c+=mix(vec3(.060,.074,.100),vec3(.10,.11,.14),uLit)*wet*(.12+.88*exp(-dot(o*vec2(.19,.10),o*vec2(.19,.10))));
  // the shadow that the high light throws, towards us: skirt, shoulders, head; and the broom
- vec2 l=vec2(o.x-uFall.x*o.y/uFall.z,o.y/uFall.z); float wide=mix(.36,.15,sat(l.y/1.25)),sh=(1.-ss(wide-.10,wide+.14+.06*l.y,abs(l.x-mix(.26,0.,uUp)*sq(sat(l.y/1.3)))))*ss(-.16,.06,l.y)*(1.-ss(1.35,1.75,l.y)); float w=uSweep*(1.-uUp); sh=max(sh,.75*(1.-ss(.02,.13,line(l,mix(vec2(1.02+.24*w,0.),vec2(.42,0.),uUp),mix(vec2(.46,1.2),vec2(.40,1.6),uUp)))));
+ vec2 l=vec2(uFall.x*o.y/uFall.z-o.x,o.y/uFall.z); float wide=mix(.36,.15,sat(l.y/1.25)),sh=(1.-ss(wide-.10,wide+.14+.06*l.y,abs(l.x-mix(.26,0.,uUp)*sq(sat(l.y/1.3)))))*ss(-.16,.06,l.y)*(1.-ss(1.35,1.75,l.y)); float w=uSweep*(1.-uUp); sh=max(sh,.75*(1.-ss(.02,.13,line(l,mix(vec2(1.02+.24*w,0.),vec2(.42,0.),uUp),mix(vec2(.46,1.2),vec2(.40,1.6),uUp)))));
  gl_FragColor=vec4(c*(1.-.86*sh),1.); }`
 
 export const PATCH_VERT = BASE + POSE + /* glsl */`varying vec2 vUv; varying vec4 vA; varying vec2 vF; void main(){ vec3 c=cell(); vec2 l=position.xy; vec3 P=down(pose(vec2(l.x*c.y*a.w,mix(c.x,b.x,step(a.w,.9))+l.y*c.z*a.w),0.,loose()*.2)); vUv=(vec2(mod(a.y,2.),floor(a.y*.5))+l*.495+.5)*.5; vA=a; vF=P.xz; gl_Position=projectionMatrix*viewMatrix*vec4(P,1.); }`
@@ -77,7 +77,7 @@ export const DUST_VERT = BASE + POSE + /* glsl */`uniform float uWide,uTall,uDus
 export const DUST_FRAG = /* glsl */`varying vec2 v; varying vec3 vC; void main(){ float r=max(1.-dot(v,v),0.); gl_FragColor=vec4(vC*r*r,0.); }`
 
 // Somebody in a long apron, in metres. uUp 0: sweeps, 1: stands still and looks up
-export const WHO_VERT = /* glsl */`uniform vec3 uWho; varying vec2 v; void main(){ v=vec2(position.x*1.30+.34,position.y*1.05+.98); vec4 q=viewMatrix*vec4(uWho,1.); q.xy+=v; gl_Position=projectionMatrix*q; }`
+export const WHO_VERT = /* glsl */`uniform vec3 uWho; varying vec2 v; void main(){ v=vec2(position.x*1.30+.34,position.y*1.05+.98); vec4 q=viewMatrix*vec4(uWho,1.); q.xy+=vec2(-v.x,v.y); gl_Position=projectionMatrix*q; }`
 export const WHO_FRAG = BASE + /* glsl */`uniform float uSweep,uUp,uStride; uniform vec3 uTint; varying vec2 v;
 float seg(vec2 p,vec2 a,vec2 b,float r,float R){vec2 d=b-a;float h=sat(dot(p-a,d)/dot(d,d));return length(p-a-d*h)-mix(r,R,h);}
 float smin(float a,float b,float k){float h=sat(.5+.5*(b-a)/k);return mix(b,a,h)-k*h*(1.-h);}

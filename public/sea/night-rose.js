@@ -4,7 +4,7 @@ import {BEAD, BUD, DISC, DROP, TEAR, panes, rim, shape, slabs, uneven, wheel} fr
 import * as G from "./night-rose-shaders.js"
 export const about = {name: "rose", says: "somebody sweeps a dark stone floor on which pale petals of colour lie: they are the light of a rose window as large as the sky, and it opens, a flower of glass"}
 const sat = x => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0)), ease = (a, b, x) => { const k = sat((x - a) / (b - a)); return k * k * (3 - 2 * k) }, soft = (a, b, x) => { const k = sat((x - a) / (b - a)); return k * k * k * (k * (k * 6 - 15) + 10) }, mix = (a, b, k) => a + (b - a) * k
-const R = 17, MID = [0, 26, 0], FALL = [-.13, -1, 1.4], HEARTS = [MID[1] * FALL[0], MID[1] * FALL[2]] /* where the light of the heart falls */, SIXTH = Math.PI / 6
+const R = 17, MID = [0, 26, 0], FALL = [.14, -1, 1.4] /* to the right: in the first seconds the jellyfish trails her arms to the left */, HEARTS = [MID[1] * FALL[0], MID[1] * FALL[2]] /* where the light of the heart falls */, SIXTH = Math.PI / 6
 
 export function* create({THREE, renderer, random, width, height, kept = []}) {
   const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(46, width / Math.max(1, height), .5, 400), owned = []
@@ -49,12 +49,12 @@ export function* create({THREE, renderer, random, width, height, kept = []}) {
       const calm = on ? 1 - ease(.8, 1, home) : gather; sweep += dt * 2.1 * (1 - calm); walk += dt * .17 * (1 - calm)
       const broad = ease(.7, 1.6, aspect), swing = on ? ease(5, 9.3, since) * (1 - ease(10.6, 16, since)) * stay : 0 // the look from the side
       const open = g => (on ? soft(3.7 + g * .75, 6.6 + g * .75, since) * (1 - ease(0, .7, home)) : 0) * (.86 + .22 * low + .20 * late + .05 * Math.sin(age * .8 + g)); u.uOpens.value.set(open(2.4), open(1.6), open(.7), open(0)); u.uHaze.value = sat(u.uOpens.value.z)
-      u.uLean.value.set(-mix(.44, .26, broad) * swing, .13 * swing)
+      u.uLean.value.set(mix(.44, .26, broad) * swing, .13 * swing)
       // sweeps among the petals; at the release three steps into the great beam, and looks up
-      const go = on ? ease(.1, 2.3, since) * (1 - ease(.55, 1, home)) : 0, wx = mix(HEARTS[0] + 1.2 + 1.5 * Math.sin(walk), HEARTS[0] + .25, go), wz = mix(HEARTS[1] + 5.4 + .5 * Math.sin(walk * .7), HEARTS[1] + 2.5, go); u.uWho.value.set(wx, 0, wz); u.uSweep.value = Math.sin(sweep); u.uStride.value = Math.sin(sweep * .5) * (1 - calm) + Math.sin(go * 14) * 4 * go * (1 - go); u.uUp.value = on ? ease(.9, 2.6, since) * (1 - ease(.6, .95, home)) : 0
+      const go = on ? ease(.1, 2.3, since) * (1 - ease(.55, 1, home)) : 0, wx = mix(HEARTS[0] - 1.2 - 1.5 * Math.sin(walk), HEARTS[0] - .25, go), wz = mix(HEARTS[1] + 5.4 + .5 * Math.sin(walk * .7), HEARTS[1] + 2.5, go); u.uWho.value.set(wx, 0, wz); u.uSweep.value = Math.sin(sweep); u.uStride.value = Math.sin(sweep * .5) * (1 - calm) + Math.sin(go * 14) * 4 * go * (1 - go); u.uUp.value = on ? ease(.9, 2.6, since) * (1 - ease(.6, .95, home)) : 0
       const warm = .55 * build + .45 * gather, c = lightAt(wx, wz), lamp = mix(.5 + .7 * warm, 1.5, lit); u.uTint.value.set(c[0] * lamp + .75 * lit, c[1] * lamp + .52 * lit, c[2] * lamp + .36 * lit)
       u.uTime.value = age; u.uLit.value = lit * (1 + .08 * swell); u.uMoon.value = mix(1, .5, lit); u.uPatch.value = mix(5 + 5 * warm, 17, lit); u.uBeam.value = mix(.085 + .085 * warm, .36 + .10 * swell, lit); u.uDust.value = mix(.10 + .2 * warm, .8, lit); u.uSun.value.set(mix(-5, 0, lit), mix(4, 27, on ? soft(.4, 3.4, since) * stay : 0), 0)
-      const a = mix(0, 1.2, k) + mix(2.2, 21, broad) * swing + .8 * late * Math.sin(age * .13), camera = [HEARTS[0] + .55 * (wx - HEARTS[0]) + .2, HEARTS[1] + 5.4 + 14 - 1.2 * build]
+      const a = mix(0, -.5, k) - mix(1.6, 21, broad) * swing + .8 * late * Math.sin(age * .13), camera = [HEARTS[0] + .55 * (wx - HEARTS[0]) - .9, HEARTS[1] + 5.4 + 14 - 1.2 * build]
       fov = mix(40, 57.5, k); p.set(mix(camera[0], a, k), mix(8.1 - .5 * build, 12 - 3.2 * swing, k) + 7 * 4 * k * (1 - k) * (home > 0 ? .3 : 1), mix(camera[1], 66 - 2 * late - 4 * broad * swing, k)); pitch = mix(-.525, -.035 + .03 * swing, tilt); yaw = mix(0, Math.atan2(a, p.z) * mix(1.25, 1.1, broad), k)
       eye.position.copy(p); eye.aspect = aspect; eye.rotation.order = "YXZ"; eye.rotation.set(pitch, yaw, 0); lens(); u.uEye.value.copy(p); u.uTall.value = height; u.uGlare.value = (on ? ease(1.5, 3, since) * stay * lit : 0) * (.8 + .35 * swell + .2 * low); sun.visible = lit > .003
     },
