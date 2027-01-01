@@ -20,7 +20,7 @@ export function* create({THREE, quality, random, width, height}) {
   const quad = new THREE.PlaneGeometry(2, 2)
   add(quad, L.SKY_VERT, L.SKY_FRAG, 0, false, false); yield "the sky"
   add(yield* L.ground(THREE), L.HILL_VERT, L.HILL_FRAG, 1)
-  add(yield* L.tree(THREE, random, [-2.5, L.hill(-2.5, -.6) - .08, -.6]), L.TREE_VERT, L.TREE_FRAG, 2)
+  add(yield* L.tree(THREE, [-2.5, L.hill(-2.5, -.6) - .08, -.6]), L.TREE_VERT, L.TREE_FRAG, 2)
   add(yield* L.grass(THREE, random), L.GRASS_VERT, L.GRASS_FRAG, 3)
   const smoke = add(yield* flock(THREE, 1500, random, true), FLOCK_VERT, FLOCK_FRAG, 4, true)
   add(yield* flock(THREE, count, random), smoke.material, null, 4.1, true)

@@ -74,7 +74,7 @@ const WRIST = .40
 const front = s => s < WRIST ? .10 + .13 * Math.sin(s / WRIST * Math.PI / 2) : .23 - .47 * ((s - WRIST) / (1 - WRIST)) ** 1.55
 const rear = s => s < WRIST ? -.15 + .05 * Math.sin(s / WRIST * Math.PI / 2) : -.10 - .15 * ((s - WRIST) / (1 - WRIST)) ** .9
 /** Half the width of the body, y -.34 (root of the tail) .. .45 (point of the beak): a full breast, a short neck that flows out of it, a small head. */
-const girth = y => y > .262 ? .040 * (1 - sat((y - .262) / .066)) ** 2.4 + .003 : .024 + .072 * Math.exp(-(((y - .03) / (y > .03 ? .135 : .20)) ** 2)) + .020 * Math.exp(-(((y - .238) / .026) ** 2))
+const girth = y => y > .262 ? .040 * (1 - sat((y - .262) / .066)) ** 2.4 + .003 : .024 + .074 * Math.exp(-(((y - .03) / (y > .03 ? .135 : .27)) ** 2)) + .020 * Math.exp(-(((y - .238) / .026) ** 2))
 
 /** One place in the great bird and in the cloth: [sheet 4, spot 4, own 4]. */
 function place(random, part) {
@@ -83,7 +83,7 @@ function place(random, part) {
   if (part < .19) { for (let n = 0; n < 40; n++) { y = some(-.36, .33); if (random() * .100 < girth(y) * (y > .15 ? 2.2 : 1)) break } const w = girth(y); x = (random() * 2 - 1 + .3 * bell()) * w * .96; z = bell() * w * .8; a = bell() * .5; b = some(-.8, .8); thin = .10 * smooth(.6, 1, Math.abs(x) / w); close = y > .2 ? 1 : 1.3; if (y > .13) size *= .62
   } else if (part < .30) { // the tail: short in the middle, and two long outer feathers that end in smoke
     c = -2; let v = 0, w = 0, long = 0, n1 = 0; for (let n = 0; n < 60; n++) { v = random() * 1.12; w = random() * 2 - 1; long = .20 + .52 * Math.abs(w) ** 2.6; n1 = noise(w * 7 + 9, v * 2 + long); if (random() < (1 - .75 * smooth(.3, 1.1, v) * (1 - n1)) * (.45 + .55 * Math.abs(w)) * (v > 1 ? .3 : 1)) break }
-    y = -.28 - long * v; x = Math.sign(w) * (Math.abs(w) ** 1.1 * (.035 + .25 * (long * v) ** .85)) + .006 * bell(); z = .012 * bell() + .05 * v * v; thin = smooth(.25, 1, v) * (.55 + .45 * (1 - n1)); close = (1 - .8 * v) * .8; late = .30 + .25 * v; a = bell() * .7; b = -1 + 1.2 * random()
+    y = -.28 - long * v; x = Math.sign(w) * (Math.abs(w) ** 1.1 * (.055 + .25 * (long * v) ** .85)) + .006 * bell(); z = .012 * bell() + .05 * v * v; thin = smooth(.25, 1, v) * (.55 + .45 * (1 - n1)); close = (1 - .75 * v) * .45; late = .30 + .25 * v; a = bell() * .7; b = -1 + 1.2 * random()
   } else { // a wing: close at the front edge, thinner and thinner towards the rear one, and behind it some that stream after
     let s = 0, n1 = 0, deep = 0; for (let n = 0; n < 80; n++) { s = random(); deep = front(s) - rear(s); if (random() * .36 > deep) continue; c = random() ** 1.35 * 1.45; n1 = .65 * noise(s * 17 - c * 3.2 * s + 3, c * 1.6 + s * 2) + .35 * noise(s * 41 - c * 6 * s, c * 3 + 7)
       const keep = (1 - smooth(.18, 1, c) * (1 - smooth(.30, .68, n1)) * .95) * (1 - .45 * smooth(.3, 1, c)) * (c > 1 ? .55 * Math.exp(-(c - 1) * 6) : 1); if (random() < keep) break }

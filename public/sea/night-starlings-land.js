@@ -67,8 +67,11 @@ void main(){ float s=root.w,y=position.y,far=length(uEye-root.xyz),h=(.10+.34*s*
   float sunny=exp(-abs(root.x-.9)*.20); vC=mix(vec3(.018,.012,.030)+vec3(.95,.40,.13)*.62*y*y*sunny*(.35+.65*s),vec3(.016,.012,.030)+vec3(.085,.045,.085)*y*(.25+gust)*exp(-root.z*.10),front)*(1.-.3*uBloom*front); gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }`
 export const GRASS_FRAG = /* glsl */`varying vec3 vC; void main(){ gl_FragColor=vec4(vC,1.); }`
 
+/** Numbers by chance that are the same in every song: the tree was chosen by eye among many. */
+const chosen = s => () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296 }
 /** The bare tree: one trunk that divides five times. position is the middle of the branch there, thick its radius. */
-export function* tree(THREE, random, foot) {
+export function* tree(THREE, foot) {
+  const random = chosen(17)
   const at = [], normal = [], thick = [], index = [], unit = v => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l] }, cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
   const tube = (line, radii, sides) => {
     const first = at.length / 3
@@ -91,7 +94,7 @@ export function* tree(THREE, random, foot) {
 export const TREE_VERT = KIT + /* glsl */`attribute float thick; uniform vec3 uEye; uniform float uTime,uPixel,uWind; varying vec3 vP,vN;
 void main(){ vec3 p=position; float up=max(p.y-1.5,0.); p.x+=up*up*.0022*(.5+uWind)*sin(uTime*.7+p.x*.3)+.012*sin(uTime*1.7+p.x*3.+p.y*2.)*ss(3.,6.,p.y); p+=normal*max(thick,uPixel*length(uEye-p)*.36); vP=p; vN=normal; gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }`
 export const TREE_FRAG = KIT + LIGHT + /* glsl */`uniform vec3 uEye; varying vec3 vP,vN;
-void main(){ vec3 N=normalize(vN),V=normalize(uEye-vP); float edge=pow(1.-sat(abs(dot(N,V))),3.),bark=vn(vec2(vP.x*14.+vP.z*9.,vP.y*2.5));
+void main(){ vec3 N=normalize(vN),V=normalize(uEye-vP); float edge=sq(1.-sat(abs(dot(N,V)))),bark=vn(vec2(vP.x*14.+vP.z*9.,vP.y*2.5));
   vec3 c=vec3(.016,.011,.026)*(.6+.8*bark)+vec3(.030,.026,.055)*sat(N.y)*.5; c+=WARM*.42*edge*sat(N.x*.7+.3)*(.5+.5*bark)*exp(-max(vP.y-1.,0.)*.22); gl_FragColor=vec4(c,1.); }`
 
 const SEG = /* glsl */`float seg(vec2 p,vec2 a,vec2 b,float r,float R){ vec2 d=b-a; float h=sat(dot(p-a,d)/max(dot(d,d),1e-5)); return length(p-a-d*h)-mix(r,R,h); }\n`
