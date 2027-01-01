@@ -3,6 +3,7 @@
 import {sharing} from "./night-join.js"
 import {Numbers} from "./night-pieces.js"
 import {HW, STEP, CROSS, SKY, GROUND_V, GROUND_F, ROLL_V, ROLL_F, CAP_V, CAP_F, CYPRESS_V, CYPRESS_F, BLOSSOM_V, BLOSSOM_F, SPARK_V, SPARK_F, PETAL_V, PETAL_F, SEATED_V, SEATED_F, FLAME_V, FLAME_F} from "./night-carpet-shaders.js"
+import {createClock} from "./night-clock.js"
 export const about = {name: "carpet", says: "a carpet unrolls across the desert and its pattern gets up as a garden"}
 const sat = x => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0)), ease = (a, b, x) => { const k = sat((x - a) / (b - a)); return k * k * (3 - 2 * k) }, mix = (a, b, k) => a + (b - a) * k
 const REST = -38, POOL = CROSS
@@ -75,27 +76,29 @@ export function* create({THREE, quality, random, seed, width, height}) {
   const of = (...texts) => [...trees, caps, seated, flame, petals].map(x => x.material).filter(m => texts.includes(m.fragmentShader)); yield "small things"; yield* sharing(of(CYPRESS_F, BLOSSOM_F, CAP_F, SEATED_F), THREE.DoubleSide); yield* sharing(of(SPARK_F, FLAME_F, PETAL_F)); yield "small things"
   yield "petals"
   const EMPTY = {}; let clock = 0, age = -1, last = false, build = 0, gather = 0, low = 0, kick = 0, full = 0, up = 0, rise = 1, dusk = .1, way = 0, pace = 0, rollZ = REST, rollS = 0, wound = 0
+  const song = createClock()
   const step = ({dt, music}) => {
     dt = Math.min(.05, Math.max(0, Number.isFinite(dt) ? dt : 0)); clock += dt; const m = music || EMPTY, on = sat(m.release) > .15, near = (v, goal, rate) => v + (goal - v) * (1 - Math.exp(-dt * rate))
-    if (on && !last && age < 0) { age = 0; wound = .05 * clock } last = on; if (age >= 0) age += dt
-    build = near(build, sat(m.build), .9); gather = near(gather, sat(m.gather), 2); low = near(low, sat(m.low), 2.2); kick = near(kick, sat(m.hitKick), 9); full = near(full, sat(m.after), 1.2)
+    if (on && !last && age < 0) { age = 0; wound = .05 * clock } last = on; const old = age
+    if (age >= 0) age = song.step(age, dt, m); const tempo = song.tempo // the song was taken back: its clock runs back too, and waits at 0 for the next release
+    build = near(build, age < 0 ? sat(m.build) : 0, age < 0 ? .9 : .9 * ease(0, 1.2, age)); gather = near(gather, age < 0 ? sat(m.gather) : 0, age < 0 ? 2 : 2 * ease(0, .6, age)) /* they let go softly: the eye hangs on them */; low = near(low, sat(m.low), 2.2); kick = near(kick, sat(m.hitKick), 9); full = near(full, sat(m.after), 1.2)
     const gone = age >= 0, a = Math.max(0, age), run = Math.pow(sat(a / 3.1), 1.65), was = rollZ
     // The roll: it gathers itself, turns to face us, comes and passes beneath.
     rollZ = REST - .7 * gather * (gone ? Math.exp(-a * 3) : 1) + 62 * run
     const big = ease(.15, 2.2, a), hl = mix(6, HW, Math.pow(ease(.95, 2.7, a), 1.6)), R = mix(3, 4.5, big)
     rollS += (rollZ - was) * HW / hl
-    u.uRollZ.value = rollZ; u.uRollX.value = mix(-2.2, 0, ease(.9, 1.8, a)); u.uHl.value = hl; u.uR.value = R; u.uRollS.value = rollS; u.uSpin.value = -(rollZ - REST) / (R * 6.283) - .05 * clock * (gone ? 0 : 1) - (gone ? wound : 0); u.uYaw.value = .56 * (1 - ease(0, .9, a)) + .012 * Math.sin(clock * 1.9) * low * (gone ? 0 : 1)
+    u.uRollZ.value = rollZ; u.uRollX.value = mix(-2.2, 0, ease(.9, 1.8, a)); u.uHl.value = hl; u.uR.value = R; u.uRollS.value = rollS; u.uSpin.value = -(rollZ - REST) / (R * 6.283) - .05 * clock * (gone ? 0 : 1) - (gone ? wound : 0); u.uYaw.value = .56 * (1 - ease(0, .9, a)) + .012 * Math.sin(clock * 1.9) * low * (gone ? Math.exp(-a * 3) : 1)
     u.uBack.value = gone ? REST - 1 - 1500 * ease(.3, 2.3, a) : 999; u.uSpread.value = ease(.3, 2.2, a); roll.visible = caps.visible = rollZ < 22
     // The garden gets up behind it, near to far, and lies down when the music rests.
-    up = a > 2.1 ? up + dt * (34 + 16 * full) : 0; if (a > 7) rise = near(rise, sat((full - .35) / .45), 1.7)
+    up = a <= 2.1 ? 0 : tempo < 0 ? up * Math.min(1, (a - 2.1) / (old - 2.1)) : up + dt * tempo * (34 + 16 * full); rise = near(rise, a > 7 ? sat((full - .35) / .45) : 1, 1.7)
     for (const t of trees) t.visible = up > 0
     dome.renderOrder = up > 0 ? 0 : 5 // the water needs the sky below it; until there is water, only what the land leaves free is drawn
     u.uUp.value = up; u.uRise.value = rise; u.uAir.value = ease(3, 6, a) * (.25 + .75 * rise)
     dusk = near(dusk, gone ? .35 + .55 * (1 - full) * ease(5, 8, a) : .12 + .25 * gather, .5)
     // Whoever sits there stays by the lamp while the land grows from under them, and is found again at the pool.
     const grow = ease(1.15, 2.35, a); u.uSeat.value.set(mix(4.75, 6.3, grow), 0, mix(-32.4, POOL + 22.6, grow)); u.uLamp.value.copy(u.uSeat.value); u.uLamp.value.x -= 1.16
-    u.uLampK.value = ((gone ? 1 : .72 + .5 * build) + .05 * Math.sin(clock * 5.3) + .03 * Math.sin(clock * 11.7)) * (1 + .25 * kick)
-    pace = near(pace, a > 2.2 ? 7. * (.55 + .45 * full) : 0, .8); way += pace * dt
+    u.uLampK.value = ((gone ? mix(1, .72 + .5 * build, Math.exp(-a * 4)) : .72 + .5 * build) + .05 * Math.sin(clock * 5.3) + .03 * Math.sin(clock * 11.7)) * (1 + .25 * kick)
+    pace = near(pace, a > 2.2 ? 7. * (.55 + .45 * full) : 0, .8); way = tempo < 0 ? way * (old > 0 ? a / old : 0) : way + pace * dt * tempo
     const high = mix(mix(2.5 + .25 * build, 14, ease(.45, 2.3, a)), 8.2, ease(2.7, 6.5, a)), x = mix(.9 - .5 * build, -.35 + .5 * Math.sin(clock * .17), ease(.8, 3, a)), z = mix(9, 0, sat(build)) - 1.5 * gather * (gone ? Math.exp(-a) : 1) - way
     eye.position.set(x, high, z); eye.lookAt(x - .1 + .3 * Math.sin(clock * .11), high - 4.6 - 1.1 * Math.sin(Math.PI * ease(.6, 4, a)), z - 64)
     u.uT.value = clock; u.uStar.value = ease(1.2, 2.6, a) * (.92 + .08 * Math.sin(clock * 1.3)); u.uDusk.value = dusk; u.uLow.value = low; u.uKick.value = kick; u.uThread.value = build * (1 - .8 * gather) * (gone ? 1 - ease(0, .5, a) : 1); u.uNear.value = mix(44, 70, ease(1, 3, a)); u.uEye.value.copy(eye.position); dome.position.copy(eye.position)

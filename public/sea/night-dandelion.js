@@ -2,6 +2,7 @@
 // exactly behind it. On a blade beside it somebody with a hat and a small bag waits, as for a train. On the release one long breath of wind comes, the clock
 // leans and opens, and its two hundred seeds sail off, each a silver parasol with a basket and a passenger; the one who waited catches a stalk, and we rise with them.
 import {QUAD_VERT, SKY_FRAG, BLADE_VERT, BLADE_FRAG, STEM_VERT, STEM_FRAG, CARD_VERT, HEAD_FRAG, FAR_VERT, FAR_FRAG, SEED_VERT, SEED_FRAG, WHO_FRAG, BEETLE_FRAG, SPARK_VERT, SPARK_FRAG} from "./night-dandelion-shaders.js"
+import {createClock} from "./night-clock.js"
 export const about = {name: "dandelion", says: "a dandelion clock as high as a tower lets its passengers go into the morning"}
 const sat = x => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0)), mix = (a, b, k) => a + (b - a) * k, ease = x => { x = sat(x); return x * x * x * (x * (x * 6 - 15) + 10) }
 const N = 210, STAY = 4, HIGH = 62, GLOBE = 10
@@ -54,6 +55,7 @@ export function* create({THREE, random, width, height}) {
   yield; const dust = new THREE.BufferGeometry(), slots = [], motes = []; for (let i = 0; i < 420; i++) { slots.push(random(), random(), random(), random()); motes.push(i < 90 ? 1 : 0) } dust.setAttribute("position", new THREE.Float32BufferAttribute(new Float32Array(420 * 3), 3)); dust.setAttribute("aSlot", new THREE.Float32BufferAttribute(slots, 4)); dust.setAttribute("aMote", new THREE.Float32BufferAttribute(motes, 1)); dust.isPoints = true; put(dust, paint(SPARK_VERT, SPARK_FRAG), 6)
 
   let now = 0, fly = -1, near_ = 0, low = 0, gust = 0, lean = 0, breath = 0, kick = 0, glow = 1, was = false
+  const song = createClock(2.5)
   const P = u.uCam.value, F = u.uF.value, R = u.uR.value, U = u.uU.value, SUN = u.uSun.value, H = u.uHead.value, at = v3(), perch = v3(), grip = v3(), ground = v3(), look = v3()
   const blade = (b, s, out) => { const w = (Math.sin(now * .62 + b.x * .06 + b.n * 6) * .020 + Math.sin(now * 1.27 + b.z * .05 + b.n * 17) * .008) * (1 + low) - gust * (.20 + .05 * Math.sin(now * 3.1 + b.x * .11 + b.n * 9)); return out.set(b.x + (b.lean + w * b.h) * s * s, -2 + b.h * (s - .3 * b.droop * s * s * s) - Math.abs(w) * b.h * .25 * s * s, b.z) }
   function place() {
@@ -99,14 +101,15 @@ export function* create({THREE, random, width, height}) {
     who.own.uRight.value.copy(R); who.own.uUp.value.copy(U)
     head.own.uAt.value.copy(H); head.own.uRight.value.copy(R); head.own.uUp.value.copy(U)
     // the ladybird goes past, from right to left, between us and the clock
-    const b = (now * .085 + .1) % 1.6, d = 66; at.copy(P).addScaledVector(F, d).addScaledVector(R, (1.25 - 2.5 * b) * d * tan * Math.min(eye.aspect, 1.1)).addScaledVector(U, (.02 + .10 * Math.sin(b * 7) + .16 * b) * d * tan); beetle.own.uAt.value.copy(at); beetle.own.uRight.value.copy(R).multiplyScalar(-1); beetle.own.uUp.value.copy(U); beetle.visible = b < 1 && fly < .5
+    const b = (now * .085 + .1) % 1.6, d = 66; at.copy(P).addScaledVector(F, d).addScaledVector(R, (1.25 - 2.5 * b) * d * tan * Math.min(eye.aspect, 1.1)).addScaledVector(U, (.02 + .10 * Math.sin(b * 7) + .16 * b) * d * tan); beetle.own.uAt.value.copy(at); beetle.own.uRight.value.copy(R).multiplyScalar(-1); beetle.own.uUp.value.copy(U); beetle.visible = b < 1 && fly < .5 && (beetle.visible || b < .02)
   }
   const resize = (w, h) => { eye.aspect = w / h; eye.fov = w > h ? 37 : 50; tan = Math.tan(eye.fov * Math.PI / 360); u.uLens.value = w > h ? .5 : 1; eye.updateProjectionMatrix(); u.uTan.value.set(tan * w / h, tan); u.uSpread.value.set(tan * w / h, tan); u.uScale.value = h / (2 * tan) }
   const show = () => { const rest = place(), low_ = u.uRise.value < .96; for (const m of meadow) m.visible = low_; seeds(rest); people(rest) }
   yield; resize(width, height); show()
   return {scene, eye, resize,
     step({dt, music: m}) {
-      dt = Math.min(.05, Math.max(0, dt || 0)); now += dt; const on = m.release > .15; if (fly < 0 && (on && !was || m.after > .6)) fly = 0; was = on; if (fly >= 0) fly += dt
+      dt = Math.min(.05, Math.max(0, dt || 0)); now += dt; const on = m.release > .15; if (fly < 0 && (on && !was || m.after > .6)) fly = 0; was = on
+      if (fly >= 0) fly = song.step(fly, dt, m) // the song was taken back: this clock runs back too, and waits at 0 for the next release
       const follow = (v, goal, speed) => v + (goal - v) * (1 - Math.exp(-dt * speed))
       if (fly < 0) near_ = Math.min(1, near_ + dt * (.014 + .030 * sat(m.build)))
       low = follow(low, sat(m.low), 2); kick = follow(kick, sat(m.hitKick), 9); breath = follow(breath, fly < 0 ? sat(m.gather) : 0, fly < 0 ? 2.2 : 3.5)

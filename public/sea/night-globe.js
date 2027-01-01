@@ -48,20 +48,20 @@ export function* create({THREE, random, width, height}) {
     if (own) pane = set[3]; else others.push(...set)
   }
 
-  let age = 0, out = 0, going = 0, since = 0, lean = 0, swirl = .1, puff = 0, sweep = 0, turn = 0, wake = 0, stroll = 1, path = 0, home = 0, still = 0
+  let age = 0, out = 0, going = 0, since = 0, lean = 0, swirl = .1, puff = 0, sweep = 0, turn = 0, wake = 0, stroll = 1, path = 0, home = 0, still = 0, went = 0
   const resize = (w, h) => { eye.aspect = w / Math.max(1, h); eye.updateProjectionMatrix(); u.uH.value = h / 2; u.uPx.value = 2 / Math.max(1, h) }; resize(width, height); eye.rotation.order = "YXZ"
   return {
     scene, eye, resize,
     step({dt, music: m}) {
       age += dt; u.uT.value = age; const go = m.release > .05 || m.after > .5
-      if (go && !going) { going = 1; since = 0 } if (!go && m.after < .35) going = 0; home = going ? 0 : Math.min(1, home + dt / 2.5)
+      if (go && !going) { going = 1; if (!out) went = 0; for (since = 0; since < 2.9 && ease(0, 2.9, since + .12) < out;) since += .005 /* a second release finds us on the way home: on from there */ } if (!go && m.after < .35) going = 0; home = going ? 0 : Math.min(1, home + dt / 2.5)
       // out: 0 in the street, 1 before the tree. Away at once and then softly; home slowly
       since += dt; const want = going ? ease(0, 2.9, since + .12) : 0; out += (want - out) * (going ? Math.min(1, dt * 9) : 0); if (!going) out = Math.max(0, out - dt * (.045 + .85 * Math.min(out, .32)) * ease(0, 1, home))
       lean += ((going ? 0 : .35 * sat(m.build) + .65 * sat(m.gather)) - lean) * Math.min(1, dt * 1.6)
-      const k = out, drift = k * ease(1.6, 5, since) * (1 - Math.exp(-Math.max(0, since - 1.6) / 7)), way = Math.pow(k, 1.9), z0 = mix(IN.z, CLOSE.z, lean), breathe = 1 - ease(0, .5, k)
+      const k = out, far = ease(1.6, 5, since), slow = 1 - Math.exp(-Math.max(0, since - 1.6) / 7), drift = (went = Math.max(far * slow, went - dt * .15)) > far * slow ? k * went : k * far * slow, way = Math.pow(k, 1.9), z0 = mix(IN.z, CLOSE.z, lean), breathe = 1 - ease(0, .5, k)
       eye.position.set(mix(mix(IN.x, CLOSE.x, lean), OUT.x, ease(0, 1, k)) + .010 * Math.sin(age * .21) * breathe + .95 * drift, mix(mix(IN.y, CLOSE.y, lean), OUT.y, ease(.1, 1, k)) + .006 * Math.sin(age * .17) * breathe + .05 * drift, mix(z0, OUT.z, way) + 1.9 * drift)
       eye.rotation.set(mix(mix(IN.pitch, CLOSE.pitch, lean), OUT.pitch, ease(.05, 1, k)), .018 * Math.sin(age * .13) * breathe + .10 * drift, 0)
-      wake = going ? Math.max(since, Math.min(wake, 4.3) - dt * 2.2) : Math.max(0, Math.min(wake, 4.3) - dt * .55); u.uWave.value = wake; u.uWake.value = wake
+      wake = going ? Math.max(Math.min(since, wake + dt * 3), Math.min(wake, 4.3) - dt * 2.2) : Math.max(0, Math.min(wake, 4.3) - dt * .55); u.uWave.value = wake; u.uWake.value = wake
       for (let i = 0; i < G.NEAR; i++) u.uLit.value[i] = i ? mix(.035, NEAR[i][1] < -.3 ? .78 : 1, ease(0, .7, wake - ON[i])) * (1 + .10 * sat(m.hitSwell)) : 1 + .10 * sat(m.level)
       // the ball turns; its street looks at us again when we come home
       turn += ((going ? -.24 * Math.sin(Math.max(0, since - 1.2) * .30) : 0) - turn) * Math.min(1, dt * (going ? 1.2 : .8))

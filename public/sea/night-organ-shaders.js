@@ -1,7 +1,8 @@
 // The light of the organ: pewter that mirrors a cold sky and a golden breath, and arched mouths with an upper and a lower lip. What is air, ground or a person stands in night-organ-air.js.
 
-export const COMMON = /* glsl */`
-uniform vec3 uEye,uLampAt; uniform float uBloom,uHaze,uTime,uLamp,uCool,uSeam; uniform vec2 uGate;
+import {HER} from "./night-her.js"
+export const COMMON = HER + /* glsl */`
+uniform vec3 uEye,uLampAt; uniform float uOwn,uBloom,uHaze,uTime,uLamp,uCool,uSeam; uniform vec2 uGate;
 float sat(float x){return clamp(x,0.,1.);} float ss(float a,float b,float x){return smoothstep(a,b,x);} float sq(float x){return x*x;}
 float hash(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
 float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+vec2(1.,1.)),f.x),f.y);}
@@ -10,7 +11,7 @@ float haze(vec3 P){return 1.-exp(-length(P-uEye)*uHaze*(1.+2.5*exp(-max(P.y,0.)*
 vec3 veil(vec3 c,vec3 P){c=mix(c,night(P.y),haze(P));float m=uBloom*.55*exp(-max(P.y,0.)/2.)*exp(-sq((P.z-2.)/16.))*(.35+.8*vn(P.xz*.22+vec2(uTime*.05,0.)));c=mix(c,vec3(.120,.072,.070),sat(m));
   // seen from afar the street is full of golden air
   float s=uBloom*ss(20.,70.,length(uEye-P))*(1.-ss(2.6,3.6,abs(P.x)))*(1.-exp(min(P.z-1.,0.)*.045))*(1.-ss(-3.,1.,P.z))*(1.-ss(8.,15.,P.y)); return mix(c,vec3(1.,.58,.24)*1.5,.74*s); }
-float calm(vec3 C){vec2 q=(C.xy/max(C.z,.001)-vec2(0.,-.24))/vec2(.56,.36);float r=dot(q,q);return 1.-.74*uBloom*exp(-r*r);}
+float calm(vec3 C){vec2 q=(C.xy/max(C.z,.001)-vec2(0.,-.24))/vec2(.56,.36);float r=dot(q,q);return 1.-.74*uBloom*uOwn*exp(-r*r);}
 vec3 metal(vec3 n,vec3 V){vec3 R=reflect(-V,n);
   vec3 c=vec3(.50,.66,1.)*uCool*(pow(max(dot(R,vec3(-.10,.20,-.975)),0.),3.)+.16*(.6+.4*R.y)+.20*pow(max(dot(R,vec3(-.55,.35,.758)),0.),4.));
   c+=uBloom*(vec3(.62,.70,.95)*.42*pow(max(dot(R,vec3(-.74,.15,.656)),0.),5.)+vec3(1.,.56,.30)*.24*pow(max(dot(R,vec3(.86,-.20,.469)),0.),4.)+vec3(.050,.058,.105));
@@ -50,7 +51,7 @@ void main(){ vec2 l=normalize(vA); float ang=atan(l.x,l.y),r=vM.y,on=vS.x,hit=vS
   float crease=mix(.30,1.,ss(-.35,.60,l.y)),down=1.-.34*exp(-max(vP.y-vM.x+2.5*r,0.)*.9)*step(1.,vM.x);
   vec3 c=metal(n,V)*(.72+.56*brushed)*crease*down*mix(mix(1.,.42,ss(3.,24.,vP.y)),1.,uBloom)*(.86+.28*own);
   c=mix(c,(dot(c,vec3(.4))+.03)*vec3(1.9,1.02,.40),gild*.75); if(great)c+=vec3(1.,.56,.22)*.34*uBloom*leaf*ss(.02,.10,d)*(1.-ss(1.6,3.3,q.y));
-  c+=lantern(vP,n)*vec3(.62,.60,.62)*(.8+.4*brushed);
+  c+=(lantern(vP,n)+her(vP,n))*vec3(.62,.60,.62)*(.8+.4*brushed);
   // its own breath lights the pipe over the mouth; a loud note lights it far up
   float up=max(q.y-.7,0.),front=sat(l.y*.9+.1); c+=vec3(1.,.60,.26)*on*front*(mix(.24,.07,ss(1.2,1.7,r)*uBloom)*exp(-up/2.6)+hit*.55*exp(-up/6.5)); c+=vec3(1.,.60,.26)*on*rim*.30;
   if(great)c*=1.-.62*(1.-.9*gild)*uBloom*(1.-ss(1.5,7.,q.y)); // dark round the gate, so that the street stands bright in it
