@@ -56,7 +56,7 @@ void main(){
   // air between us and the far cloth
   col = mix(col, vec3(.010, .006, .020) + uGlow * vec3(.016, .006, .010), 1. - exp(-dist / 190.));
   // calm where our companion will be
-  vec2 c = (gl_FragCoord.xy / uRes - vec2(.5, .27)) * vec2(1., .92); col *= mix(.34, 1., smoothstep(.12, .52, length(c)));
+  vec2 c = (gl_FragCoord.xy / uRes - vec2(.5, .27)) * vec2(1., .92); col *= mix(.26, 1., smoothstep(.13, .56, length(c)));
   gl_FragColor = vec4(col, 1.);
 }`
 // What passes outside in the dusk, seen through the silk: sheets that lie on the cloth itself and darken it (cranes) or let it shine (other balloons).
@@ -71,7 +71,7 @@ void main(){ float beat = sin(uPhase * 2.3 + vWho * 1.9), d = seg(v, vec2(-.16, 
 export const MOON_FRAG = `varying vec2 v; varying float vWho, vShow; uniform float uPhase;
 void main(){ vec2 p = v * 1.55 - vec2(0., .18); float low = smoothstep(0., 1.15, -p.y), w = p.y > 0. ? sqrt(max(0., 1. - p.y * p.y)) : mix(1., .30, pow(low, 1.9)), body = smoothstep(.0, -.16, abs(p.x) - w) * smoothstep(-1.17, -1.10, p.y) * step(p.y, 1.), k = clamp(p.x / max(w, .05), -1., 1.), rib = .80 + .20 * abs(cos(asin(k) * 5.));
   vec2 b = p - vec2(0., -1.36); float basket = smoothstep(.10, .06, max(abs(b.x), abs(b.y) * 1.2)), halo = exp(-dot(v, v) * 3.) * smoothstep(1., .5, length(v)), breath = .88 + .12 * sin(uPhase * .8 + vWho * 2.);
-  gl_FragColor = vec4(vec3(1.5, 1.20, 1.0) * (body * rib * (1.15 - .95 * p.y * (1. - .3 * p.y)) * (1. - .25 * k * k) * 1.3 * breath + halo * .55) * (1. - basket) * vShow, 1.); }`
+  gl_FragColor = vec4(vec3(1.5, 1.20, 1.0) * (body * rib * (1.15 - .95 * p.y * (1. - .3 * p.y)) * (1. - .25 * k * k) * 1.05 * breath + halo * .40) * (1. - basket) * vShow, 1.); }`
 // The crown: a ring of rope and leather, its flap of silk, and above it the evening.
 export const PLAIN_VERT = `varying vec2 v; void main(){ v = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`
 export const CROWN_FRAG = `varying vec2 v; uniform float uOpen, uGlow, uLampOn, uPhase, uDrift; uniform vec3 uFlap;
