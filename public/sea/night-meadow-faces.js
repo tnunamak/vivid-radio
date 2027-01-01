@@ -45,8 +45,8 @@ function* head(who, fill) {
   const turn = ([x, y, w]) => [x * ca + y * sa, -x * sa + y * ca, w], edge = line(H.profile, 8); let touch = [-9, 0]; for (const p of edge) { const q = turn(p); if (q[0] > touch[0] && p[1] > .6) touch = q }
   const drop = [0, -.035][who], put = p => { const q = turn(p); return [dir * (q[0] - touch[0]) * S, (q[1] - touch[1]) * S + drop, (p[2] ?? 0) * S] }
   const back = (x, y) => { const a = dir * x / S + touch[0], b = (y - drop) / S + touch[1]; return [a * ca - b * sa, a * sa + b * ca] } // from the picture to the head's own place
-  const C = [{light: hex(0xfff0d8), skin: hex(0xf6c9a0), rose: hex(0xe8825f), shade: hex(0xa83a3c), lip: hex(0xd8231f), dark: hex(0x3c0a1c), hair: [0x4a0c26, 0x6e1230, 0x8f1f3a, 0x35081f, 0xb4393f].map(hex)},
-    {light: hex(0xf7f8ff), skin: hex(0xc3cdf4), rose: hex(0x9a86dc), shade: hex(0x4b47a8), lip: hex(0x7a3fc0), dark: hex(0x0b0f3c), hair: [0x10195a, 0x1a2a80, 0x2b46a8, 0x0b1040, 0x4f74cf].map(hex)}][who]
+  const C = [{light: hex(0xfff0d8), skin: hex(0xf6c9a0), rose: hex(0xe8825f), shade: hex(0xa83a3c), lip: hex(0xd8231f), dark: hex(0x3c0a1c), hair: [0x3d0c26, 0x5a1430, 0x7c2240, 0x2a071c, 0xd98468].map(hex)},
+    {light: hex(0xf7f8ff), skin: hex(0xc3cdf4), rose: hex(0x9a86dc), shade: hex(0x4b47a8), lip: hex(0x7a3fc0), dark: hex(0x0b0f3c), hair: [0x0e174c, 0x18296e, 0x294594, 0x090d36, 0x93aee8].map(hex)}][who]
   // the neck first, then the face over it
   const skin = (x, y) => { const [a, b] = back(x, y), c = C.skin.slice()
     const to = (t, k) => { for (let i = 0; i < 3; i++) c[i] = mix(c[i], t[i], k) }, spot = (u, v, r, s = r) => Math.exp(-((a - u) ** 2 / r / r + (b - v) ** 2 / s / s))

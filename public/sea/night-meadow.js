@@ -8,7 +8,7 @@ const linear = h => [h >> 16 & 255, h >> 8 & 255, h & 255].map(v => Math.pow(v /
 
 export function* create({THREE, random, width, height}) {
   const scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(FOV, width / Math.max(1, height), .1, 2500), owned = [], V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z)
-  const u = Object.fromEntries(Object.entries({uTime: 0, uTall: height, uLit: 0, uPool: 1.5, uLampOn: 1, uWind: 0, uGust: 0, uGap: 2.2, uBreath: 0, uFront: 0, uWarm: 0, uTop: 0, uTrail: 1, uDusk: 1, uEye: V3(), uLamp: V3(), uRight: V3(1, 0, 0), uAspect: 1, uHorizon: 0, uTan: TAN, uNear: .22, uMelt: 0, uStep: 0, uHalo: 1, uPicture: null, uMap: new THREE.Vector4()}).map(([k, value]) => [k, {value}]))
+  const u = Object.fromEntries(Object.entries({uTime: 0, uTall: height, uLit: 0, uPool: 1.5, uLampOn: 1, uWind: 0, uGust: 0, uGap: 2.2, uBreath: 0, uFront: 0, uWarm: 0, uTop: 0, uTrail: 1, uDusk: 1, uEye: V3(), uLamp: V3(), uRight: V3(1, 0, 0), uAspect: 1, uHorizon: 0, uTan: TAN, uNear: .22, uMelt: 0, uStep: 0, uHalo: 1, uLoose: 0, uRise: 0, uPicture: null, uMap: new THREE.Vector4()}).map(([k, value]) => [k, {value}]))
   const add = (geometry, vertexShader, fragmentShader, order, own = {}, light = true, Kind = THREE.Mesh) => { const material = new THREE.ShaderMaterial({vertexShader, fragmentShader, uniforms: {...u, ...own}, side: THREE.DoubleSide, transparent: light, depthTest: false, depthWrite: false, ...(light ? {blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor} : {})})
     const mesh = new Kind(geometry, material); mesh.frustumCulled = false; mesh.renderOrder = order; scene.add(mesh); owned.push(geometry, material); return mesh }
   const quad = new THREE.PlaneGeometry(2, 2)
@@ -21,8 +21,9 @@ export function* create({THREE, random, width, height}) {
   const LEVELS = [[.80, 1e9], [.45, 44], [.27, 20]]
   for (let z0 = far; z0 < near; z0 += .8) for (const [gap, reach] of LEVELS) for (let z1 = z0; z1 < z0 + .8 - .01; z1 += gap) { const half = Math.min(SPAN * W / 2, Math.sqrt(Math.max(0, reach * reach - z1 * z1))); if (half < gap) continue
     for (let x0 = -half; x0 < half; x0 += gap) { const x = x0 + (random() - .5) * gap, z = z1 + (random() - .5) * gap, id = random(), dice = random(), shade = random()
-      look(x, z, c); const grown = c[3], inside = Math.abs(x) < STRIP[0] && z > STRIP[1] && z < STRIP[2]; if (grown < .35 ? dice > .22 : dice > .97) continue
-      const bright = grown < .35 ? .8 + shade : (.80 + .34 * shade) * (shade > .93 ? 1.18 : 1); let r = c[0], g = c[1], b = c[2]; if (grown < .35) { const t = x < 0 ? [.34, .12, .13] : [.13, .17, .36], k = shade > .8 ? 1 : .15; r = mix(.05, t[0], k); g = mix(.13, t[1], k); b = mix(.15, t[2], k) }
+      look(x, z, c); const edge = ease(.52, .84, Math.max(Math.abs(x) / W, Math.abs(z / W / DEEP + MID))), grown = c[3], inside = Math.abs(x) < STRIP[0] && z > STRIP[1] && z < STRIP[2]; if (grown < .35 ? dice > .20 * (1 - edge) : dice > .97) continue
+      const bright = grown < .35 ? .8 + shade : (.80 + .34 * shade) * (shade > .93 ? 1.18 : 1); let r = c[0], g = c[1], b = c[2]; if (grown < .35) { const t = x < 0 ? [.34, .12, .13] : [.13, .17, .36], k = shade > .84 ? .75 : .12; r = mix(.05, t[0], k); g = mix(.13, t[1], k); b = mix(.15, t[2], k) }
+      if (grown > .6 && grown < .9 && shade > .972 && random() < .8) { const t = x < 0 ? [1, .66, .48] : [.72, .76, 1]; r = t[0]; g = t[1]; b = t[2] }
       A.push(x, z, .55 + .4 * id, inside ? -gap : gap); B.push(Math.min(1, r * bright), Math.min(1, g * bright), Math.min(1, b * bright), id); if (++work % 700 === 0) yield "dots" } }
   const dots = new THREE.BufferGeometry(); dots.setAttribute("position", new THREE.BufferAttribute(new Float32Array(A.length / 4 * 3), 3)); yield; dots.setAttribute("a", new THREE.BufferAttribute(new Float32Array(A), 4)); yield; dots.setAttribute("b", new THREE.BufferAttribute(new Float32Array(B), 4)); yield
   // the flowers near us, one by one
@@ -39,8 +40,9 @@ export function* create({THREE, random, width, height}) {
   const back = {value: new THREE.Vector2(-1e3, 0)}, front = {value: new THREE.Vector2(0, 1e3)}
   const sky = add(quad, G.SKY_VERT, G.SKY_FRAG, 0, {}, false); add(quad, G.GROUND_VERT, G.GROUND_FRAG, 1); add(dots, G.DOT_VERT, G.DOT_FRAG, 2, {}, true, THREE.Points)
   const f1 = add(bloom, G.FLOWER_VERT, G.FLOWER_FRAG, 3, {uSlice: back}), walker = add(quad, G.WALK_VERT, G.WALK_FRAG, 4), f2 = add(bloom, G.FLOWER_VERT, G.FLOWER_FRAG, 5, {uSlice: front}), halo = add(quad, G.HALO_VERT, G.HALO_FRAG, 6)
+  const loose = new Float32Array(520 * 4).map(() => random()), petals = new THREE.BufferGeometry(); petals.setAttribute("position", new THREE.BufferAttribute(new Float32Array(520 * 3), 3)); petals.setAttribute("a", new THREE.BufferAttribute(loose, 4)); const blown = add(petals, G.PETAL_VERT, G.PETAL_FRAG, 7, {}, true, THREE.Points)
 
-  let since = -1, home = 0, was = 0, build = 0, low = 0, level = 0, swell = 0, wind = 0, dist = 14, at = 6.5, stepped = 0, gap = 2.2
+  let since = -1, home = 0, was = 0, build = 0, low = 0, level = 0, swell = 0, wind = 0, dist = 14, at = 6.5, stepped = 0, gap = 2.2, rise = 0, free = 0
   return {scene, eye,
     step({dt, age, music: m}) {
       if (m.release > .05 && was <= .05 && since < 0) { since = 0; home = 0 } was = m.release
@@ -60,7 +62,8 @@ export function* create({THREE, random, width, height}) {
       u.uEye.value.copy(eye.position); u.uAspect.value = aspect; u.uTall.value = height; u.uTime.value = age; u.uTop.value = top; u.uHorizon.value = Math.tan(pitch) / TAN; sky.visible = u.uHorizon.value < 1.1
       u.uWind.value = wind; u.uGust.value = mix(.15 + .25 * build + .6 * gather, .5 + .5 * swell, top); u.uGap.value = gap * ease(.25, 1, top); u.uBreath.value = (Math.sin(age * .9) * .6 + low) * top
       u.uLit.value = since < 0 ? 0 : ease(.5, 2.8, since) * stay * (.86 + .14 * level); u.uWarm.value = nearer; u.uFront.value = since < 0 ? 0 : Math.max(0, since - 4.6) * 13
-      u.uLamp.value.set(.46, 1.02, at); u.uLampOn.value = (.9 + .05 * Math.sin(age * 3.1) + .05 * Math.sin(age * 7.3)) * (1 + .25 * gather); u.uPool.value = mix(1.25 + .5 * build + .6 * gather, 5.5, top); u.uTrail.value = mix(.5 + .5 * build, .8, top); u.uMelt.value = ease(26, 88, D); u.uHalo.value = Math.max(1.1, D * .05); u.uStep.value = stepped * Math.PI
+      u.uLamp.value.set(.46, 1.02, at); u.uLampOn.value = (.9 + .05 * Math.sin(age * 3.1) + .05 * Math.sin(age * 7.3)) * (1 + .25 * gather); u.uPool.value = mix(1.25 + .5 * build + .6 * gather, 5.5, top); u.uTrail.value = mix(.5 + .5 * build, .8, top); u.uMelt.value = ease(26, 88, D); u.uHalo.value = Math.max(1.1, D * .038); u.uStep.value = stepped * Math.PI
+      free += ((since < 0 ? .10 * gather : (.10 + .12 * swell + .50 * ease(0, .5, since) * (1 - ease(1.2, 3.4, since))) * stay) - free) * Math.min(1, dt * 2.5); rise += dt * (since < 0 ? .03 : .04 + .75 * ease(0, .8, since) * (1 - ease(1.8, 4, since))); u.uLoose.value = free; u.uRise.value = rise; blown.visible = free > .002
       back.value.y = front.value.x = at + .02; f1.visible = f2.visible = D < 90; walker.visible = D < 220
     },
     resize(w, h) { width = w; height = h; eye.aspect = w / Math.max(1, h); eye.updateProjectionMatrix() },
