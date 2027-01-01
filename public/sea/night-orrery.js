@@ -41,7 +41,7 @@ export function create({THREE, quality, random, seed, width, height}) {
   const detail = Math.max(.5, Math.min(1, quality?.detail ?? .7)), scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(62, width / Math.max(1, height), 9, 3400), made = [], V3 = THREE.Vector3
   const u = {uT: {value: 0}, uFront: {value: -.2}, uOpen: {value: 0}, uFire: {value: 0}, uSeed: {value: seed % 97}, uLamp: {value: new V3()}, uLow: {value: 0}, uTall: {value: height}, uShell: {value: new THREE.Matrix3()}, uLean: {value: .16}, uSlit: {value: 0}, uEbb: {value: 0}}
   const mesh = (g, vertexShader, fragmentShader, {own = {}, parent = scene, order = 0, ...more} = {}) => { const m = new THREE.ShaderMaterial({uniforms: {...u, ...own}, vertexShader, fragmentShader, ...more}), x = new THREE.Mesh(g, m); x.frustumCulled = false; x.renderOrder = order; parent.add(x); made.push(g, m); return x }
-  const dome = mesh(new THREE.SphereGeometry(3000, 32, 20), `varying vec3 vO; void main(){vO=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`, SKY, {side: THREE.BackSide, depthWrite: false, order: -5})
+  const dome = mesh(new THREE.SphereGeometry(3000, 32, 20), `varying vec3 vO; void main(){vO=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`, SKY, {side: THREE.BackSide, depthWrite: false, order: 2})
   const hill = createHill({THREE, scene, u, detail}); u.uLamp.value.copy(hill.lampAt)
   const machine = new THREE.Group(); scene.add(machine); machine.visible = false // nothing of it is there until the light finds it
   // --- the rings ---
@@ -51,7 +51,7 @@ export function create({THREE, quality, random, seed, width, height}) {
   // The road of brass: the circle through three places, a far foot behind the observatory, a height, and a place nearly over us.
   const A = new V3(-120, -6, -980), B = new V3(-10, 178, -470), C = new V3(38, 152, -150), ab = B.clone().sub(A), ac = C.clone().sub(A), nn = ab.clone().cross(ac), centre = nn.clone().cross(ab).multiplyScalar(ac.lengthSq()).add(ac.clone().cross(nn).multiplyScalar(ab.lengthSq())).divideScalar(2 * nn.lengthSq()).add(A), axis = nn.clone().normalize(), ex = A.clone().sub(centre).normalize()
   const R = A.distanceTo(centre), face = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(ex, axis.clone().cross(ex), axis)), roadCount = Math.round(Math.PI * 2 * R / 7.2 / 10) * 10
-  const road = ring({at: centre, turn: face, radius: R, tall: 46, deep: 9, segments: Math.round(420 * detail), teeth: roadCount, tooth: 4.2, count: roadCount, speed: .0022, haze: .00042})
+  const road = ring({at: centre, turn: face, radius: R, tall: 46, deep: 9, segments: Math.round(420 * detail), teeth: roadCount, tooth: 4.2, count: roadCount, speed: .0022, haze: .00042}); road.body.renderOrder = -1 // near things first, the sky last: what is hidden costs nothing
   const q = (x, y, z) => new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z)), seg = Math.round(190 * detail)
   ring({at: HUB, turn: q(1.15, .32, 0), radius: 250, tall: 9, deep: 34, segments: seg, teeth: 150, tooth: 7, onRim: true, count: 300, speed: -.060, late: .03, leanSpeed: .075})
   ring({at: HUB, turn: q(.35, .95, 0), radius: 345, tall: 36, deep: 10, segments: seg, teeth: 0, count: 360, speed: .042, late: .05, leanSpeed: -.055})
@@ -72,7 +72,7 @@ export function create({THREE, quality, random, seed, width, height}) {
   const starAt = new Float32Array(12), starLit = new Float32Array(4)
   for (const w of worlds) { w.arm = new V3(...w.at).sub(HUB); w.far = w.arm.length(); w.axis = w.arm.clone().cross(new V3(...w.go).normalize()).normalize(); w.home = w.arm.clone(); w.angle = 0; w.pos = new V3(); w.uSpin = {value: 0}
     w.own = {uKind: {value: w.kind}, uSpin: w.uSpin, uHaze: {value: w.haze}, uLit: w.uLit = {value: 0}, uLight: {value: new V3(...w.light).normalize()}, uRingN: {value: new V3(.34, .88, .32).normalize()}}
-    w.body = mesh(sphere, WORLD_VERT, WORLD_FRAG, {own: w.own, parent: machine}); w.body.scale.setScalar(w.size); w.body.rotation.set(.12, 0, w.kind === 0 ? -.30 : .22) }
+    w.body = mesh(sphere, WORLD_VERT, WORLD_FRAG, {own: w.own, parent: machine, order: -2}); w.body.scale.setScalar(w.size); w.body.rotation.set(.12, 0, w.kind === 0 ? -.30 : .22) }
   const gold = worlds[1], dust = mesh(new THREE.RingGeometry(1.25, 2.4, Math.round(120 * detail), 1), WORLD_VERT, DUST_FRAG, {parent: machine, own: {uCentre: {value: gold.pos}, uLight: gold.own.uLight, uBall: {value: gold.size}, uLit: gold.uLit}, transparent: true, depthWrite: false, side: THREE.DoubleSide, order: 3})
   dust.scale.setScalar(gold.size); dust.quaternion.setFromUnitVectors(new V3(0, 0, 1), gold.own.uRingN.value)
   const moons = [[0, 1.55, .15, .42, 0], [0, 2.05, .095, -.27, 2.4], [1, 2.95, .13, .22, 1.1], [2, 1.9, .22, .50, 4.0], [2, 2.7, .13, -.33, .6], [3, 2.3, .26, .6, 2.]].map(([world, reach, size, speed, phase]) => ({w: worlds[world], reach, size, speed, phase: phase + random() * .6, tilt: 1.15 + random() * .35}))

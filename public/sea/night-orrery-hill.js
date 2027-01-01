@@ -16,7 +16,7 @@ function join(THREE, parts) {
 }
 export function createHill({THREE, scene, u, detail}) {
   const made = [], lights = Array.from({length: 5}, () => new THREE.Vector4()), hu = {...u, uLights: {value: lights}, uGap: {value: 0}, uBlink: {value: 1}}
-  const mesh = (g, vertexShader, fragmentShader, parent = scene, more = {}) => { const m = new THREE.ShaderMaterial({uniforms: hu, vertexShader, fragmentShader, ...more}), x = new THREE.Mesh(g, m); x.frustumCulled = false; parent.add(x); made.push(g, m); return x }
+  const mesh = (g, vertexShader, fragmentShader, parent = scene, more = {}) => { const m = new THREE.ShaderMaterial({uniforms: hu, vertexShader, fragmentShader, ...more}), x = new THREE.Mesh(g, m); x.frustumCulled = false; x.renderOrder = -3; parent.add(x); made.push(g, m); return x }
   // --- the ground ---
   const ground = new THREE.PlaneGeometry(700, 330, Math.round(90 * detail), Math.round(100 * detail)); ground.rotateX(-Math.PI / 2); ground.translate(0, 0, -150)
   { const p = ground.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, hillY(p.getX(i), p.getZ(i))); ground.computeVertexNormals() }
