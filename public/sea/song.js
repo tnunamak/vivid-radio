@@ -48,13 +48,12 @@ export function create(ctx) {
   const calmly = reduced ? 2.4 : 1, hits = [], eye = new THREE.Vector3(), turned = new THREE.Quaternion()
   const ear = {level: .4, low: .3, air: .2, pres: .2, kick: .3, hush: 0, intimacy: .4, harmonic: .5, airy: .5, spark: .3}, slow = {...ear}
   let takeoff, flown = false, landed = -99, fallAt = null
-  // What dive.js means to do: its next fall, and a second one on the greatest other moment a minute away. Unknown yet, the largest moment is taken to be a fall.
-  const largest = cues => cues.reduce((a, c) => c.size > a.size ? c : a), falls = cues => { const big = water.dive?.next ?? null; if (big === null) return [largest(cues).t]
-    const other = cues.filter(c => c.size > .8 && abs(c.t - big) > 60).sort((a, b) => b.size - a.size)[0]; return other ? [big, other.t] : [big] }
+  // What dive.js means to do. Unknown yet, the largest moment is taken to be a fall.
+  const largest = cues => cues.reduce((a, c) => c.size > a.size ? c : a), falls = cues => { const plan = water.dive?.plan ?? []; return plan.length ? plan : [largest(cues).t] }
   // again = its moment was lost to a room, a temple or a building too small: it takes the next
   function book(cues, t, again = false) {
     const open = max(again ? t + LEAD + 1 : began + 40, landed + AWAY.after), plane = water.plane?.at ?? null, rest = max(t + (again ? 15 : 45), landed + AWAY.after)
-    return ownMoment(cues, {falls: falls(cues), open, plane}) ?? {get t() { let x = max(largest(cues).t + 22, rest); if (water.dive?.next != null) for (const d of falls(cues).sort((a, b) => a - b)) if (x > d - AWAY.before && x < d + AWAY.after) x = d + AWAY.after; return x }}
+    return ownMoment(cues, {falls: falls(cues), open, plane}) ?? {get t() { let x = max(largest(cues).t + 22, rest); if (water.dive?.next != null) for (const d of falls(cues)) if (x > d - AWAY.before && x < d + AWAY.after) x = d + AWAY.after; return x }}
   }
   const pub = water.song = {get next() { return takeoff?.t }, x: 0, y: 0, z: 0, radius: 30, ready: 0, flying: 0, from: {x: 0, y: 0, z: 0}, seen: false, arches, pose}
 
