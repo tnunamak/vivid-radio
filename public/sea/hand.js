@@ -20,7 +20,7 @@ const calm = (v, still) => Math.sign(v) * Math.max(0, Math.abs(v) - still) / (1 
 export function createHand() {
   const look = {yaw: 0, pitch: 0}, coast = {yaw: 0, pitch: 0}, stick = {x: 0, y: 0}; let held = false, taken = false, fresh = false, swims = false, swum = false, quick = false, thrust = 0, idle = 0, want = WIDE, wide = WIDE
   const over = () => Math.cos(look.pitch) < 0 ? -1 : 1 // upside down, left is still left on the screen
-  let touched = false, follows = false, leads = false, urge = 1, paddles = false; const push = {x: 0, y: 1, much: 0}; const helm = {x: 0, y: 0}
+  let touched = false, follows = false, leads = false, urge = 1, paddles = false, going = false; const push = {x: 0, y: 1, much: 0}; const helm = {x: 0, y: 0}
   // Where a finger, a mouse or the invitation points: x, y from -1 to 1 across the picture, y up. on: how much it counts. still: seconds it has stayed there. presses: how many there have been.
   const finger = {x: 0, y: 0, down: false, on: 0, still: 0, presses: 0, above: 0, ghost: 0, age: 99}; let fromX = 0, fromY = 0, inviting = -1
   const uninvite = () => { inviting = -1; finger.ghost = 0 }
@@ -38,24 +38,26 @@ export function createHand() {
     /** @param {number} turn @param {number} tilt how fast the finger was going, in radians a second: a flick glides on a little */
     release(turn = 0, tilt = 0) { if (!held) return; held = false; idle = 0; coast.yaw = clamp(turn, -5, 5) * over(); coast.pitch = -clamp(tilt, -4, 4) },
     /** Swim where the lens looks. x to the right and y up steer it, -1..1. Null: the lead rests where it is. */
-    swim(at, fast = false) { if (!at) { if (swims) idle = 0; swims = false; stick.x = stick.y = 0; return } take(); coast.yaw = coast.pitch = 0; follows = leads = paddles = false; swims = swum = true; quick = fast; stick.x = clamp(at.x, -1, 1); stick.y = clamp(at.y, -1, 1) },
+    swim(at, fast = false) { if (!at) { if (swims) idle = 0; swims = false; stick.x = stick.y = 0; return } take(); coast.yaw = coast.pitch = 0; follows = leads = paddles = going = false; swims = swum = true; quick = fast; stick.x = clamp(at.x, -1, 1); stick.y = clamp(at.y, -1, 1) },
     /** The thumb's stick, -1..1: y up is away from the lens, x to the right. The view stays as it is. Null: the thumb has left. */
-    stick(at) { if (!at) { if (paddles) { if (swims) idle = 0; swims = false; push.much = 0 } return } take(); follows = leads = false; paddles = swims = swum = true; stick.x = stick.y = 0; const l = Math.hypot(at.x, at.y); push.much = Math.min(1, l); if (l > .01) { push.x = at.x / l; push.y = at.y / l } },
+    stick(at) { going = false; if (!at) { if (paddles) { if (swims) idle = 0; swims = false; push.much = 0 } return } take(); follows = leads = false; paddles = swims = swum = true; stick.x = stick.y = 0; const l = Math.hypot(at.x, at.y); push.much = Math.min(1, l); if (l > .01) { push.x = at.x / l; push.y = at.y / l } },
     get paddles() { return paddles }, push,
+    /** The thumb leaves and the lead swims on, straight where the lens looks, until the stick is touched again. Nobody looks round for LONG: the ride goes on. */
+    go() { if (!paddles || !swims) return; going = true; idle = 0; push.x = 0; push.y = push.much = 1 }, get going() { return going },
     finger, get follows() { return follows }, get leads() { return leads }, set urge(x) { urge = x }, get inviting() { return inviting >= 0 },
     /** A finger or the mouse is at x, y of the picture. above: how far over it the lead should stay, so that a fingertip does not hide it. */
     point(x, y, down, above = 0) { uninvite(); if (down && !finger.down) { touch(); finger.presses++; finger.age = 0; finger.still = 0; fromX = x; fromY = y } Object.assign(finger, {x: clamp(x, -1, 1), y: clamp(y, -1, 1), down, above, on: down ? 1 : .4}) },
     unpoint() { if (inviting < 0) { finger.down = false; finger.on = 0 } },
     /** The lead comes to the finger and goes where it goes. false: the finger has left. */
-    follow(on = true) { if (!on) { if (follows) idle = 0; follows = swims = false; return } if (!follows) { take(); coast.yaw = coast.pitch = 0; stick.x = stick.y = 0; quick = false } paddles = false; follows = leads = swims = swum = true },
+    follow(on = true) { if (!on) { if (follows) idle = 0; follows = swims = false; return } if (!follows) { take(); coast.yaw = coast.pitch = 0; stick.x = stick.y = 0; quick = false } paddles = going = false; follows = leads = swims = swum = true },
     /** Shows it to somebody who has not touched anything yet: a light wanders through the water, and the lead turns to it. */
     invite() { if (!taken && !finger.down && finger.on < .5 && inviting < 0) { inviting = 0; finger.ghost = 1; finger.still = 0 } },
     /** Turn without swimming, for as long as a key is down. */
     steer(x, y) { if (x || y) { take(); leads = follows = false } stick.x = x; stick.y = y },
-    home() { held = taken = fresh = swims = swum = follows = leads = paddles = false; push.much = 0; helm.x = helm.y = 0; stick.x = stick.y = 0 },
+    home() { held = taken = fresh = swims = swum = follows = leads = paddles = going = false; push.much = 0; helm.x = helm.y = 0; stick.x = stick.y = 0 },
     get nearing() { return want < wide - .01 }, // fingers or a wheel are bringing the lens nearer now
     step(dt) {
-      wide += (want - wide) * (1 - Math.exp(-dt * 12)); thrust += ((swims ? follows ? urge : paddles ? 1.2 * push.much : quick ? 1.7 : 1 : 0) - thrust) * (1 - Math.exp(-dt * (leads && !swims ? GLIDE : 3)))
+      wide += (want - wide) * (1 - Math.exp(-dt * 12)); thrust += ((swims ? follows ? urge : going ? 2.6 : paddles ? 1.2 * push.much : quick ? 1.7 : 1 : 0) - thrust) * (1 - Math.exp(-dt * (leads && !swims ? GLIDE : going ? .7 /* it gathers speed */ : 3)))
       finger.age += dt
       if (inviting >= 0) { // five seconds: in from below, a slow bow past the lead, and it waits a moment
         const s = inviting += dt, a = smooth(s / 3.6); finger.on = .85 * smooth(s / .6) * (1 - smooth((s - 4.7) / .8)); finger.x = .62 * Math.sin(a * 4.4 - .55); finger.y = -.5 + .62 * a + .1 * Math.sin(a * 6); finger.above = 0
@@ -64,7 +66,7 @@ export function createHand() {
       if (Math.hypot(finger.x - fromX, finger.y - fromY) > .07) { fromX = finger.x; fromY = finger.y; finger.still = 0 } else if (finger.on) finger.still += dt
       if (inviting < 0 && !finger.down && finger.on && finger.still > 2) finger.on = Math.max(0, finger.on - dt * .5) // a mouse that only lies there is not pointing at anything
       if (!taken) return
-      idle = held || swims || stick.x || stick.y ? 0 : idle + dt; if (idle > (leads ? REST : paddles ? SOON : LONG)) { this.home(); return }
+      idle = held || swims && !going || stick.x || stick.y ? 0 : idle + dt; if (idle > (leads ? REST : paddles && !going ? SOON : LONG)) { this.home(); return }
       if (leads) { // The view turns after the lead with weight too, and glides out when the finger leaves
         const k = 1 - Math.exp(-dt * (follows ? 2.6 : 1.5)); helm.x += ((follows ? calm(finger.x, .16) : 0) - helm.x) * k; helm.y += ((follows ? calm(finger.y + finger.above * .5, .34) : 0) - helm.y) * k
         const steep = Math.sin(look.pitch); look.yaw -= bend(helm.x) * TURN * .5 * dt * over(); if (steep * helm.y < .75 * Math.abs(helm.y)) look.pitch += bend(helm.y) * TIP * .55 * dt
@@ -184,7 +186,7 @@ export function create({camera, water, reduced}) {
           hand.urge = .34 + .66 * Math.min(1, Math.hypot(wanted.x - plane.x, wanted.y - plane.y) / (.45 * t)) + .3 * Math.min(1, Math.hypot(f.x, f.y))
           course.setFromUnitVectors(to.set(0, 0, -1), glance.set(drift.x * own.far, drift.y * own.far, -Math.max(2.5, .25 + 9.5 * hand.thrust)).normalize()).premultiply(own.q); pilot.q = course
         } else { drift.x = drift.y = 0; pilot.q = hand.paddles ? course.setFromAxisAngle(to.set(0, 1, 0), Math.atan2(-hand.push.x, hand.push.y)).premultiply(own.q) : own.q }
-        if (hand.swum && !hand.leads) { own.rel.lerp(to.set(0, hand.paddles ? -.05 : -.17, -1).normalize(), 1 - Math.exp(-dt * 1.6)).normalize(); own.far += ((hand.paddles ? 14 : 9) /* a thumb steers to all sides, so it sees more of the way */ - own.far) * (1 - Math.exp(-dt * .9)) } // whoever swims has the lead before them, a little low
+        if (hand.swum && !hand.leads) { own.rel.lerp(to.set(0, hand.paddles ? -.05 : -.17, -1).normalize(), 1 - Math.exp(-dt * 1.6)).normalize(); own.far += ((hand.paddles ? 14 + 3 * Math.max(0, hand.thrust - 1.2) /* fast: more of the way ahead */ : 9) /* a thumb steers to all sides, so it sees more of the way */ - own.far) * (1 - Math.exp(-dt * .9)) } // whoever swims has the lead before them, a little low
         own.q.setFromEuler(angles.set(hand.look.pitch, hand.look.yaw, own.roll, "YXZ")); to.copy(own.rel).applyQuaternion(own.q).negate()
         own.p.copy(own_).addScaledVector(to, hers.at(own_, to, clamp(own.far * Math.exp(hand.wide - own.zoom), NEAR, FAR), dt, hand.nearing))
         const s = smooth(k) * (1 - plunge)

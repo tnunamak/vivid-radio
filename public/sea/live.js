@@ -277,11 +277,11 @@ export async function adapterOf(gpu) {
  * With `stick` each thumb has one job: a finger that lands on the left half is a stick that stands where it landed, any other turns the view. Two that land together are a pinch.
  * `point` hears where the finger or the mouse is, from the moment it goes down; null when it has left.
  * @param {{over: (e: Event) => boolean, hand: () => object | null, tap?: (e: Event) => void, used?: (what: string, pointer?: string) => void, fly?: (at: {x: number, y: number} | null, from?: {x: number, y: number}) => void}} to over: did this start on the picture? */
-export function listenToHands(page, {over, hand, tap = () => {}, used = () => {}, fly = null, swims = () => !!fly, follow = null, stick = null, point = () => {}}) {
+export function listenToHands(page, {over, hand, tap = () => {}, used = () => {}, fly = null, swims = () => !!fly, follow = null, stick = null, go = () => {}, point = () => {}}) {
   const down = new Map(), keys = new Set(); let holding = 0, swimmer = null, heldHand = null, gap = 0, moved = 0, began = 0, vx = 0, vy = 0, last = 0
   const per = () => 3.4 / Math.max(280, Math.min(900, page.innerWidth, page.innerHeight)) // radians for a pixel: across a phone is half way round
-  const thumbs = e => !!stick && e.pointerType === "touch" && swims(), ROUND = 64, DEAD = 7, TOGETHER = 250 // dots from the middle to a full push, dots that are only a tremble, and milliseconds within which two fingers are one pinch
-  const pushed = at => { const dx = at.x - at.from.x, dy = at.y - at.from.y, l = Math.hypot(dx, dy); if (l > ROUND) { at.from.x += dx * (1 - ROUND / l); at.from.y += dy * (1 - ROUND / l) } const k = l ? Math.max(0, Math.min(l, ROUND) - DEAD) / (ROUND - DEAD) / l : 0; stick({x: dx * k, y: -dy * k}, at.from, at) }
+  const thumbs = e => !!stick && e.pointerType === "touch" && swims(), ROUND = 64, DEAD = 7, TOGETHER = 250, ON = 140 // dots from the middle to a full push, dots that are only a tremble, milliseconds within which two fingers are one pinch, and dots up from where the thumb landed to where the lead swims on by itself
+  const pushed = at => { const dx = at.x - at.from.x, dy = at.y - at.from.y, l = Math.hypot(dx, dy); if (l > ROUND) { at.from.x += dx * (1 - ROUND / l); at.from.y += dy * (1 - ROUND / l) } const k = l ? Math.max(0, Math.min(l, ROUND) - DEAD) / (ROUND - DEAD) / l : 0; const up = at.start.y - at.y, top = Math.max(80, Math.min(ON, at.start.y - 40)), ahead = up > 30 && Math.abs(at.x - at.start.x) < up * .6; at.on = ahead && up >= top - 14; stick({x: dx * k, y: -dy * k}, at.from, at, false, ahead ? {x: at.start.x, y: at.start.y - top, on: at.on} : null) }
   const grips = (id, at) => { clearTimeout(holding); if (!hand()) return; swimmer = id; point(null, false); used("swim", "touch"); pushed(at) }
   const lookers = () => [...down.keys()].filter(id => id !== swimmer && !down.get(id).thumb).map(id => down.get(id)), spread = () => { const [a, b] = lookers(); return Math.hypot(a.x - b.x, a.y - b.y) }
   const again = () => { gap = lookers().length > 1 ? spread() : 0; vx = vy = 0 }
@@ -289,7 +289,7 @@ export function listenToHands(page, {over, hand, tap = () => {}, used = () => {}
   const leads = () => !!follow && swims(), lead = (id, pointer) => { clearTimeout(holding); if (!hand()) return; swimmer = id; follow(true); used("swim", pointer) }
   const end = e => {
     if (!down.has(e.pointerId)) return
-    const own = down.get(e.pointerId); if (own.thumb) { down.delete(e.pointerId); clearTimeout(holding); stick(null); if (!down.size) point(null, false); if (swimmer === e.pointerId) swimmer = null; else if (e.type === "pointerup" && e.timeStamp - own.began < 400) tap(e); return }
+    const own = down.get(e.pointerId); if (own.thumb) { down.delete(e.pointerId); clearTimeout(holding); if (own.on && swimmer === e.pointerId && e.type === "pointerup") go(); else stick(null); if (!down.size) point(null, false); if (swimmer === e.pointerId) swimmer = null; else if (e.type === "pointerup" && e.timeStamp - own.began < 400) tap(e); return }
     if (down.size === 1) point(e.pointerType === "mouse" && e.type === "pointerup" ? e : null, false)
     const wasSwimmer = swimmer === e.pointerId; down.delete(e.pointerId); clearTimeout(holding)
     if (wasSwimmer) { swimmer = null; if (leads()) follow(false); else fly?.(null); again(); return }
@@ -303,8 +303,8 @@ export function listenToHands(page, {over, hand, tap = () => {}, used = () => {}
     const at = {x: e.clientX, y: e.clientY, turns, began: e.timeStamp}
     if (thumbs(e)) {
       const others = [...down.values()], waits = others.find(a => a.thumb && swimmer === null), alone = others.every(a => a.looked || a.thumb || e.timeStamp - a.began > TOGETHER)
-      if (waits && e.timeStamp - waits.began < TOGETHER) { clearTimeout(holding); waits.thumb = false; stick(null) } // both landed together: a pinch
-      else if (swimmer === null && !waits && alone && e.clientX < page.innerWidth / 2) { at.thumb = true; at.from = {x: at.x, y: at.y}; down.set(e.pointerId, at); if (down.size === 1) point(e, true); stick({x: 0, y: 0}, at.from, at, true); clearTimeout(holding); holding = setTimeout(() => { if (down.get(e.pointerId) === at && at.thumb) grips(e.pointerId, at) }, 160); return }
+      if (waits && e.timeStamp - waits.began < TOGETHER) { clearTimeout(holding); waits.thumb = false; stick(null, null, null, true) } // both landed together: a pinch
+      else if (swimmer === null && !waits && alone && e.clientX < page.innerWidth / 2) { at.thumb = true; at.from = {x: at.x, y: at.y}; at.start = {x: at.x, y: at.y}; down.set(e.pointerId, at); if (down.size === 1) point(e, true); stick({x: 0, y: 0}, at.from, at, true); clearTimeout(holding); holding = setTimeout(() => { if (down.get(e.pointerId) === at && at.thumb) grips(e.pointerId, at) }, 160); return }
     }
     down.set(e.pointerId, at)
     if (leads() && swimmer !== null && !down.get(swimmer)?.thumb) { swimmer = null; follow(false) } // a second finger: now both turn the view
@@ -630,13 +630,22 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
   const ring = document.createElement("div"), knob = document.createElement("div"); ring.id = "seaStick"; ring.setAttribute("aria-hidden", "true"); ring.append(knob)
   ring.style.cssText = "position:fixed;left:0;top:0;z-index:2;width:128px;height:128px;margin:-64px 0 0 -64px;border-radius:50%;border:1.5px solid rgba(214,234,240,.5);background:radial-gradient(rgba(8,16,30,.05),rgba(8,16,30,.28));pointer-events:none;opacity:0;transition:opacity .2s"
   knob.style.cssText = "position:absolute;left:50%;top:50%;width:46px;height:46px;margin:-23px 0 0 -23px;border-radius:50%;background:rgba(214,234,240,.42)"; document.body.appendChild(ring)
-  const thumb = (at, from, to, waits) => {
-    const h = world?.hand; if (!at || building || lost || host.playing?.() || driving?.() || river?.on) { ring.style.opacity = "0"; h?.stick(null); return }
+  // Above it, while the thumb pushes ahead: bring it here and let go, and the jellyfish swims on by itself. It stays, faint, for as long as that lasts.
+  const onward = document.createElement("div"), word = document.createElement("div"); onward.id = "seaAhead"; onward.setAttribute("aria-hidden", "true"); onward.textContent = "↑"; onward.append(word); let quiet = 0
+  onward.style.cssText = "position:fixed;left:0;top:0;z-index:2;width:52px;height:52px;margin:-26px 0 0 -26px;border-radius:50%;border:1.5px solid rgba(214,234,240,.6);background:rgba(8,16,30,.3);color:#eef6f8;font:600 24px/50px system-ui,sans-serif;text-align:center;pointer-events:none;opacity:0;transition:opacity .25s,background .15s"
+  word.style.cssText = "position:absolute;left:50%;top:56px;width:120px;margin-left:-60px;font:600 13px/1.3 system-ui,sans-serif;text-shadow:0 1px 6px #04080f;transition:opacity .4s"; document.body.appendChild(onward)
+  const sign = (at, going = false) => { clearTimeout(quiet); if (!at && !going) { onward.style.opacity = "0"; return }
+    if (at) onward.style.transform = `translate(${Math.max(64, at.x)}px,${at.y}px)`; const on = going || at.on; onward.style.background = on ? "rgba(120,205,220,.55)" : "rgba(8,16,30,.3)"; onward.style.opacity = going ? ".7" : on ? "1" : ".6"
+    word.textContent = going ? "Touch to stop" : on ? "Let go: swims on" : "Swim on"; word.style.opacity = "1"; if (going) quiet = setTimeout(() => { word.style.opacity = "0" }, 4000) }
+  const thumb = (at, from, to, waits, on) => {
+    const h = world?.hand; if (!at || building || lost || host.playing?.() || driving?.() || river?.on) { ring.style.opacity = "0"; if (at || !waits) { h?.stick(null); sign(null) } return }
     ring.style.transform = `translate(${from.x}px,${from.y}px)`; const dx = to.x - from.x, dy = to.y - from.y, k = Math.min(1, 64 / Math.max(1, Math.hypot(dx, dy))); knob.style.transform = `translate(${dx * k}px,${dy * k}px)`; ring.style.opacity = waits ? ".35" : ".8"
-    if (!waits) { h?.stick(at); wake() } }
+    if (!waits) { h?.stick(at); sign(on); wake() } }
+  const goes = () => { ring.style.opacity = "0"; const h = world?.hand; h?.go(); sign(null, !!h?.going); onwards = !!h?.going }; let onwards = false
   let laid = 0
   const controls = now => { // the way back stands under the top bar, wherever that ends
     if (now - laid < 250) return; laid = now
+    if (onwards && (!world?.hand?.going || host.playing?.() || driving?.() || river?.on)) { onwards = false; if (world?.hand?.going) world.hand.stick(null); if (!world?.hand?.paddles || !world.hand.swims) sign(null) } // the ride or a match took over
     const joined = $("tune")?.style.display === "none", covered = !!document.querySelector("dialog[open]") || !$("console").hidden || !$("sheet").hidden || ["drive", "atDoor"].some(name => document.body.classList.contains(name)), hidden = document.body.classList.contains("immersive"), box = name => hidden ? null : document.querySelector(name)?.getBoundingClientRect(), bar = box(".brandbar")
     show(back, joined && !covered && !!world?.hand?.taken && !world.hand.leads && !doors?.inside)
     back.style.top = Math.max(14, Math.min(innerHeight * .3, (bar?.height ? bar.bottom : 0) + 10)) + "px"
@@ -653,7 +662,7 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
     fly: games ? at => { const steer = games.steerTo(at, canvas.getBoundingClientRect()); if (world) world.frame.steer = steer }
       : (at, from) => { if (reduced.matches || at && river?.on) return // less motion: the lead keeps its own slow way. And in a match it is not theirs
         const x = at ? (at.x - from.x) / REACH : 0, y = at ? (from.y - at.y) / REACH : 0, l = Math.max(1, Math.hypot(x, y)); world?.hand?.swim(at && {x: x / l, y: y / l}); },
-    follow: games ? null : on => world?.hand?.follow(on && !river?.on), stick: games ? null : thumb,
+    follow: games ? null : on => world?.hand?.follow(on && !river?.on), stick: games ? null : thumb, go: goes,
     point: (at, down) => { const h = world?.hand; if (!h || games) return; if (!at || building || lost || host.playing?.() || driving?.() || river?.on) { h.unpoint(); return }
       const box = canvas.getBoundingClientRect(); h.point((at.clientX - box.left) / box.width * 2 - 1, 1 - (at.clientY - box.top) / box.height * 2, down, at.pointerType === "touch" ? ABOVE / box.height * 2 : 0); if (down) wake() },
     used: (what, pointer) => { answer(acts[what], pointer); const half = hint?.querySelector(`[data-hand="${what === "zoom" ? "look" : what}"]`); if (half && hint.querySelectorAll("[data-hand]").length > 1) { half.removeAttribute("data-hand"); half.style.opacity = "0"; return } hint?.firstChild.remove(); hint = null; if (what === "home") return; try { store?.setItem("jj-sea-hand4", "1") } catch { /* told again next time */ } }})
