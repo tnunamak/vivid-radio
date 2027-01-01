@@ -10,8 +10,8 @@ function window_() {
   const element = kind => { const one = {kind, style: {}, kids: [], classList: {add() {}, remove() {}, contains: () => false}, append(...k) { one.kids.push(...k) }, after() {}, remove() {}, setAttribute() {}, setPointerCapture() {}, contains: () => false, addEventListener() {}, getBoundingClientRect: () => ({left: 0, top: 0, width: W, height: H})}; return one }
   return {localStorage: {getItem: () => null, setItem() {}, removeItem() {}}, location: {pathname: "/"}, history: {state: null, pushState() {}, back() {}}, addEventListener() {}, removeEventListener() {}, matchMedia: () => ({matches: false}), document: {hidden: false, createElement: element, head: element("head"), body: element("body"), getElementById: () => null, querySelector: () => null, addEventListener() {}, removeEventListener() {}}}
 }
-// A listener in such a sea for so many seconds, thirty pictures in each. breaks(it): what goes wrong. early: the match joins before the sea has come to rest. Gives back what they saw.
-async function listener(breaks, {early = false, seconds = 30, none = false} = {}) {
+// A listener in such a sea for so many seconds, thirty pictures in each: 45, for a crossing may hold the picture for its first half minute, and nobody is asked before. breaks(it): what goes wrong. early: the match joins before the sea has come to rest. Gives back what they saw.
+async function listener(breaks, {early = false, seconds = 45, none = false} = {}) {
   const canvas = Object.assign(card(), {style: {}, getBoundingClientRect: () => ({left: 0, top: 0, width: W, height: H})}), gl = canvas.getContext("webgl2"), texts = new Map(), of = new Map(), text = p => (of.get(p) ?? []).map(s => texts.get(s)).join("\n"), it = {parts: {calm, river}, half: x => x, bad: null, failed: null, hearts: 0, path: [], warned: [], over: false}
   Object.assign(gl, {createShader: () => ({}), createProgram: () => ({}), shaderSource: (s, x) => texts.set(s, x), attachShader: (p, s) => of.set(p, [...of.get(p) ?? [], s])}); const said = gl.getProgramParameter; gl.getProgramParameter = (p, k) => k === "LINK_STATUS" ? !it.bad?.test(text(p)) : said(p, k)
   const {warn, error} = console; console.warn = (...x) => it.warned.push(x.join(" ")); console.error = () => {}
@@ -30,7 +30,7 @@ const compile = (it, wrong) => { const {renderer} = it.sea, had = renderer.compi
 const draws = (it, wrong) => { const {renderer} = it.sea, had = renderer.render; renderer.render = (scene, lens) => { scene.traverse(x => { if (x.layers.mask && x.visible && wrong.test(x.material?.vertexShader + x.material?.fragmentShader)) throw Error("the card has no room") }); return had.call(renderer, scene, lens) } }
 const broken = (part, more) => ({...part, create: ctx => ({...part.create(ctx), ...more})})
 
-test("with nothing wrong the heart comes in such a sea", async () => { const it = await listener(undefined, {seconds: 45}); /* a crossing may hold the picture for its first half minute */ assert.equal(it.hearts, 1); assert.deepEqual(it.warned, []) })
+test("with nothing wrong the heart comes in such a sea", async () => { const it = await listener(); assert.equal(it.hearts, 1); assert.deepEqual(it.warned, []) })
 const FAULTS = {
   "cannot be made": it => { it.parts.river = {create() { throw Error("no memory") }} },
   "fails in its first step": it => { it.parts.river = broken(river, {step() { throw Error("no") }}) },
@@ -43,6 +43,6 @@ for (const name of ["hear", "picture"]) test(`the page's half of the match fails
   let times = 0; alone ??= (await listener(null, {none: true})).path; const it = await listener(it => { it.half = half => Object.create(half, {[name]: {value() { times++; throw Error("fault") }}}) }); assert.equal(times, 1, "it is not asked again"); assert.equal(it.hearts, 0); assert.equal(it.warned.length, 1); assert.equal(it.failed, null); assert.deepEqual(it.path, alone)
 })
 for (const early of [false, true]) for (const [what, breaks] of Object.entries(FAULTS)) test(`a match that ${what}, ${early ? "while the sea makes itself ready" : "after the sea has come to rest"}: the sea goes on, and no heart comes`, async () => {
-  alone ??= (await listener(null, {none: true})).path; const it = await listener(breaks, {early}); assert.equal(it.hearts, 0, "a heart that nobody could take"); assert.ok(it.warned.length, "nothing went wrong at all"); assert.equal(it.failed, null); assert.equal(it.path.length, 30)
+  alone ??= (await listener(null, {none: true})).path; const it = await listener(breaks, {early}); assert.equal(it.hearts, 0, "a heart that nobody could take"); assert.ok(it.warned.length, "nothing went wrong at all"); assert.equal(it.failed, null); assert.equal(it.path.length, 45)
   if (!it.asked) assert.deepEqual(it.path, alone)
 })

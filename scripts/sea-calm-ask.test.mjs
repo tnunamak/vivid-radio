@@ -1,7 +1,7 @@
 // Asking for open water (public/sea/calm.js). How: sea-calm-kit.mjs. All seas, before a release: SEA_CALM=all node --test scripts/sea-calm*.test.mjs
 import assert from "node:assert/strict"
 import test from "node:test"
-import {calm, ALL, V, open, start, player, look, sight, bring, pushed} from "./sea-calm-kit.mjs"
+import {clearAhead, calm, ALL, V, open, start, player, look, sight, bring, pushed} from "./sea-calm-kit.mjs"
 
 test("the same sea asked at the same moment lends the same stretch, and a longer loan goes straight on", async () => {
   const seed = 10, one = open(seed), two = open(seed), other = open(seed); one.run(start(seed)); two.run(start(seed)); other.run(start(seed) + 3); await look(one, 60); await look(two, 60); await look(other, 60)
@@ -26,7 +26,7 @@ test("the water waits for whoever still thinks: the start stays with the lead, a
 })
 
 test("the start goes along with the lead only as far as the whole way and 240 m more are known", async () => {
-  const {by, doors} = pushed(), it = open(12, {doors}); it.run(start(12)); assert.ok(await look(it, 60)); const r = it.match.ready, way = V().copy(r.way), knows = () => assert.ok(it.match.sure >= r.length + 240, `${it.match.sure.toFixed()} m of ${r.length.toFixed()} are known`)
+  const seed = await clearAhead(), {by, doors} = pushed(), it = open(seed, {doors}); it.run(start(seed)); assert.ok(await look(it, 60)); const r = it.match.ready, way = V().copy(r.way), knows = () => assert.ok(it.match.sure >= r.length + 240, `${it.match.sure.toFixed()} m of ${r.length.toFixed()} are known`)
   knows(); assert.equal(it.match.ask({seconds: 120}), true); while (it.match.sure < r.length + 240) it.step(); assert.equal(it.match.state, "ready"); knows(); const from = V().copy(r.from), length = r.length; by.copy(way).multiplyScalar(90); it.step(); assert.equal(it.match.state, "ready"); assert.ok(from.distanceTo(V().copy(r.from)) > 80, "the start did not go along"); assert.equal(r.length, length); knows()
   by.setLength(135); it.step(); assert.equal(it.match.state, "looking", "it went further than anybody has looked"); it.sea.dispose()
 })

@@ -16,18 +16,18 @@ export function createShadow({THREE, renderer, camera, water, quality, pace}, sc
     const top = Math.ceil(Math.log2(WIDE * RES / (o.half * 2)) - (strong ? 0 : .5)) // the last copy shadeIn can ask for
     return {...o, target, cam, range, top, matrix: new THREE.Matrix4(), drawn: -1, capped: null}
   })
-  const own = {uLampOn: {value: 1}, uLampNow: {value: new THREE.Color()}, uShadeOn: {value: 1}, uShadeA: {value: maps[0].target.texture}, uShadeB: {value: maps[1].target.texture}, uShadeMA: {value: maps[0].matrix}, uShadeMB: {value: maps[1].matrix}}
+  const own = {uLampNow: {value: new THREE.Color()}, uShadeOn: {value: 1}, uShadeA: {value: maps[0].target.texture}, uShadeB: {value: maps[1].target.texture}, uShadeMA: {value: maps[0].matrix}, uShadeMB: {value: maps[1].matrix}}
   Object.assign(water.uniforms, own)
   const glsl = /* glsl */`
 uniform highp sampler2D uShadeA,uShadeB; uniform mat4 uShadeMA,uShadeMB; uniform float uShadeOn,uKeySoft;
 float shadeIn(highp sampler2D m,vec3 q,float size,float range,float bend){
-  float texel=size/${RES}.,look=log2(.7/texel),n=0.,g=0.;
+  float texel=size/${RES}.,look=log2(.7/texel); mediump float n=0.,g=0.;
   for(int i=0;i<${strong ? 7 : 4};i++){ // how far away are the casters round here?
     float a=float(i)*${strong ? "1.0471976" : "2.0943951"}; vec2 o=i==${strong ? 6 : 3}?vec2(0.):vec2(cos(a),sin(a))*1.1/size;
-    float d=(q.z-textureLod(m,q.xy+o,look).z)*range,w=clamp(d*2.-.1,0.,1.); n+=w; g+=w*d; }
+    float d=(q.z-textureLod(m,q.xy+o,look).z)*range; mediump float w=clamp(d*2.-.1,0.,1.); n+=w; g+=w*d; }
   // Each small patch answers for itself and the answers are averaged. One wide patch would call everything lit as soon as it
   // holds a single gap, because the depth behind the gap outweighs all the rest: whole steps of a stair then flip at once.
-  float r=clamp(g/max(n,1e-3)*${SOFT}*uKeySoft,texel,${WIDE}),lod=max(log2(r/texel)${strong ? "" : "-.5"},0.),t=exp(bend*(q.z-${FROM})),lit=0.; vec2 plain=vec2(0.);
+  mediump float r=clamp(g/max(n,1e-3)*${SOFT}*uKeySoft,texel,${WIDE}),lod=max(log2(r/texel)${strong ? "" : "-.5"},0.); float t=exp(bend*(q.z-${FROM})); mediump float lit=0.; vec2 plain=vec2(0.);
   for(int i=0;i<4;i++){ vec4 mo=textureLod(m,q.xy+(vec2(i&1,i>>1)-.5)*r/size,lod); plain+=mo.zw*.25; float v=max(mo.y-mo.x*mo.x,t*t*${LEAST}),d=t-mo.x; lit+=d<=0.?1.:smoothstep(.18,1.,v/(v+d*d)); }
   // And once by plain depth, over all four together: there a gap counts only for its size. The darker answer is the true one,
   // or a wide soft shadow is lost but for the coarse squares that lie wholly inside it.
@@ -40,16 +40,16 @@ float seaShadeAir(vec3 p){ // the same for a point in the open medium, in one lo
   return d<=0.||uShadeOn<.5?1.:mix(1.,smoothstep(.15,1.,v/(v+d*d)),smoothstep(.98,.8,max(f.x,f.y)));
 }
 // The lead is a lamp: a glowing bell about a metre across, so its light starts at its skin and wraps round what it passes.
-uniform vec3 uLampNow; uniform float uLampOn;
+uniform mediump vec3 uLampNow;
 mediump vec3 seaLamp(vec3 p,vec3 N){
   vec3 h=uHeroPos-p; float r=length(h),d=max(r-.9,0.),wrap=max((dot(N,h)/max(r,1e-3)+.35)/1.35,0.);
-  return uLampOn<.5?vec3(0.):uLampNow*wrap*wrap/(.45+d*d*.42)*smoothstep(26.,8.,r);
+  return uLampNow*(wrap*wrap/(.45+d*d*.42)*smoothstep(26.,8.,r));
 }
 mediump float seaShade(vec3 p,vec3 N){
   if(uShadeOn<.5) return 1.;
   p+=N*(.02+${(32 / RES * 2.2).toFixed(4)}*(1.-clamp(dot(N,uSun),0.,1.))); vec3 a=(uShadeMA*vec4(p+uSun*${strong ? ".05" : ".2"},1.)).xyz,b=(uShadeMB*vec4(p+uSun*.55+N*.1,1.)).xyz; // slack: a swimmer moves on before its picture is drawn again
   vec2 e=abs(a.xy-.5)*2.,f=abs(b.xy-.5)*2.;
-  float near=smoothstep(.98,.86,max(e.x,e.y)),far=smoothstep(.98,.8,max(f.x,f.y)); mediump float s=1.;
+  mediump float near=smoothstep(.98,.86,max(e.x,e.y)),far=smoothstep(.98,.8,max(f.x,f.y)); mediump float s=1.;
   if(near<1.&&far>0.) s=mix(1.,shadeIn(uShadeB,b,${maps[1].half * 2}.,${maps[1].range.toFixed(1)},${bend(maps[1].range).toFixed(2)}),far);
   if(near>0.) s=mix(s,shadeIn(uShadeA,a,${maps[0].half * 2}.,${maps[0].range.toFixed(1)},${bend(maps[0].range).toFixed(2)}),near);
   return s;

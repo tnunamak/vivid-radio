@@ -86,7 +86,7 @@ function* making({canvas, width, height, scale, steady, comparedMs, work, warmTi
   water.cues = plan ? cuesFrom(plan) : [] // [{t, size}] the song's releases, known from the start
   water.beats = doors && plan ? beatsFrom(plan) : []
   yield
-  const far = createFar(water, seed, q, renderer, patient, pace); owned.push(far)
+  const far = createFar(water, seed, q, renderer, patient, pace, reduced); owned.push(far)
   yield
   const sky = new THREE.Mesh(new THREE.BoxGeometry(200, 200, 200), new THREE.ShaderMaterial({side: THREE.BackSide, depthWrite: false, uniforms: far.uniforms,
     vertexShader: "varying vec3 d; void main(){d=position; gl_Position=(projectionMatrix*modelViewMatrix*vec4(position,1.)).xyww;}",
@@ -300,7 +300,7 @@ function* making({canvas, width, height, scale, steady, comparedMs, work, warmTi
   // One sixtieth of a second. Only a patient sea's first one stops on the way, where a part has much to build for the first picture.
   function* stepping(music) {
     uncover()
-    frame.music = music; frame.n++; frame.t = frame.n / 60; frame.songAge = frame.t - songStart; water.uniforms.uTime.value = frame.t
+    frame.music = music; frame.n++; frame.t = frame.n / 60; frame.songAge = frame.t - songStart; water.uniforms.uTime.value = frame.t; far.step(frame.t,frame.dt,music)
     const u = water.uniforms, ease = (a, b) => a + (b - a) * .25
     u.uKick.value = Math.max(u.uKick.value * .9, music.hitKick); u.uSwell.value = Math.max(u.uSwell.value * .96, music.hitSwell)
     u.uLow.value = ease(u.uLow.value, music.low); u.uAir.value = ease(u.uAir.value, music.air); u.uPres.value = ease(u.uPres.value, music.pres)

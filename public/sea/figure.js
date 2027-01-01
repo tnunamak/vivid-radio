@@ -239,7 +239,7 @@ void main(){ gl_FragColor=smallWorld(vP,vO,normalize(vR),normalize(vS),distance(
       // the sheet has two sides, and only in the rent can one see both
       v.copy(camera.position).applyMatrix4(own.uRootI.value); const at = sides(v), over = v.z > ground(v.x, v.y), near = at.near < 0, below = at.foot < 0
       ;(over ? above : under).forEach((o, i) => { o.renderOrder = -50 + .01 * i }) // before the lead, whose glass and threads show what lies behind them
-      const h = handGroup.position, wide = off(.1, -1.2, 0, 3.5); put(head, off(0, -.4, 0, 1.5), form.head, [28]); put(palm, off(h.x + .6, h.y - .4, h.z, 1.7), form.palm, [24])
+      const h = handGroup.position, wide = off(-.015, -1.263, -.579, 4.30); put(head, off(0, -.4, 0, 1.5), form.head, [28]); put(palm, off(h.x + .6, h.y - .4, h.z, 1.7), form.palm, [24])
       put(robe, over || near ? wide : -1, [robeGeo, robeFar, robeLast], [4, 45]); put(lining, !over || near ? wide : -1, [liningGeo, robeLast], [30])
       bowl.visible = wide >= 0 && !below; hull.visible = wide >= 0 && (below || !over); heart.visible = off(-1.55, -1.95, -1.05, .6) >= 0
       const solid = own.uFade.value > .998; // stepped aside it pales into the haze, but stays whole

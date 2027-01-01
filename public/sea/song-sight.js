@@ -14,15 +14,16 @@ export function createSight(own, water) {
   // The most that beside() in song-form.js can be anywhere within r of a place. 9 = it may be out of the way.
   const beside = (at, c, size, behind, r) => { q.subVectors(c, eye); const L = max(q.length(), .01); q.divideScalar(L); mid.subVectors(at, eye); const t = mid.dot(q); if (t - r <= 0 || t + r >= L + behind) return 9; return (mid.addScaledVector(q, -t).length() + r) / max(size * (t - r) / L, 1e-3) }
   const lead = (at, r) => { const hero = water.uniforms.uHeroPos.value, trail = own.uTrail.value, back = own.uBack.value; return min(beside(at, hero, 2, back, r), beside(at, trail, 2, back, r), beside(at, half.addVectors(hero, trail).multiplyScalar(.5), 2, back, r)) }
-  // room() is nought there: what hangs on this place has no size
-  const none = (at, r) => at.distanceTo(eye) + r < own.uGive.value * .9 - .01 || lead(at, r) < 1.34 || own.uStageOn.value >= 1 && beside(at, own.uStage.value, own.uStage.value.w, 0, r) < .99
+  // slim() is nought there, so a rib has no thickness; and room(), so what hangs on this place has no size
+  const thin = (at, r) => at.distanceTo(eye) + r < own.uGive.value * .9 - .01 || lead(at, r) < 1.34
+  const none = (at, r) => thin(at, r) || own.uStageOn.value >= 1 && beside(at, own.uStage.value, own.uStage.value.w, 0, r) < .99
 
   /** Puts the ball round the piece x of arch a (the lists that song.js makes). false = it has no size. light = for the light's picture:
    *  that shader throws nothing away (discard), so a wall that has not grown yet still casts its thin edge. */
   const place = (a, x, light) => {
     const [name, , side, from, to, b0, , b2] = x, b = a.next, L = side > 0 ? a.R : a.L
     low.setScalar(1e9); high.setScalar(-1e9); const set = a.set * (1 - a.gone), both = b ? min(set, b.set * (1 - b.gone)) : 0 // as song.js hands them to the card
-    if (name === "rib") { let all = true; for (let i = 0; all && i <= 12; i++) all = none(curve(a, side, -.012 + i / 12 * 1.047, ball.center), L * .045); if (all) return false; round(a, side, -.012, 1.035); return boxed(.6 + .02 * L + (.62 + .25 * b0) * 2.6) }
+    if (name === "rib") { let all = true; for (let i = 0; all && i <= 12; i++) all = thin(curve(a, side, -.012 + i / 12 * 1.047, ball.center), L * .045); if (all) return false; round(a, side, -.012, 1.035); return boxed(.6 + .02 * L + (.62 + .25 * (b0 + (a.swell ?? 0))) * 2.6) }
     if (name === "wall" || name === "lace") { if (name === "wall" ? !light && both * 1.35 - .12 <= from : both * 1.5 - .45 - (1 - to) * .3 <= .35) return false // not grown yet
       if (name === "wall") { curve(a, side, (from + to) / 2, ball.center); ball.center.add(curve(b, side, (from + to) / 2, p)).multiplyScalar(.5); if (lead(ball.center, .02) < 1.48) return false } // it folds away as a whole
       round(a, side, from - .14, to); round(b, side, from - .14, to); const wide = hypot(a.px - b.px, a.py - b.py, a.pz - b.pz) + abs(a.R - b.R) + abs(a.L - b.L) + abs(a.crown - b.crown); return boxed(.4 + .02 * L + abs(b2) * wide + (name === "lace" ? b0 * 3 : 0)) }

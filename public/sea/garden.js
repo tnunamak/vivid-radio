@@ -6,7 +6,8 @@
 // The wave's front is a place, so "how long ago did it pass me" is just distance. No plant needs a memory.
 import {FORMS as FIRST, buildForm, growPlants, hash} from "./garden-forms.js"
 import {crystal, mushroom, house, sapling} from "./garden-growth.js"
-import {book, candle, door, lamp} from "./garden-library.js"
+import {book, candle, door, lamp, bookDrums} from "./garden-library.js"
+import {createDistanceStroke} from "./far-beat.js"
 import {createCrossing, createFlights} from "./garden-between.js"
 import {createSkin, ROCK, POLYPS, VALLEYS, PORES} from "./garden-skin.js"
 import {createSower} from "./garden-sow.js"
@@ -216,6 +217,7 @@ mediump vec3 c1=mix(uBodyA,uBodyC,met)*.56,c2=mix(uTipB,uTipC,met)*.50; c2=mix(c
 }`.replace("wob_(big.x)", "big.x*1.2")
 
   // ---- the plants
+  const drum = bookDrums(), bookPlay = new THREE.Vector4()
   const plantVertex = water.glsl + WAKE + /* glsl */`
 attribute vec3 p0,p1; attribute vec4 n0,n1,n2,k,iPos,iTurn,iMeta;
 uniform float uBend,uWiggle,uReach,uLit,uPaper; uniform vec3 uBody[8],uTip[8],uLamp[8]; const int SHY[8]=int[8](4,2,2,6,4,2,6,4);
@@ -252,6 +254,8 @@ void main(){
   vK=vec4(t,k.y*2.55,k.z,k.w*mix(.16,1.,smoothstep(0.,.6,length(q*iPos.w)))); if(uPaper>.5&&t>.45&&t<.7)vK.z=.55; vW=vec3(flood,min(w,1.),s);
   gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.);
 }`
+  // Only the books' own text knows the drums: every other plant keeps the text that phones have already built.
+  const bookVertex = plantVertex.replace("void main(){", "uniform mediump vec4 uBookPlay;\nvoid main(){").replace("  vec3 e=vec3(2.*(o-.5)", "  o*=mix(1.,min(1.,.5+.6*(n0.w<.5?uBookPlay.x:uBookPlay.y)+.6*uBookPlay.z),uBookPlay.w); // the large book opens on the kick, the small one on the snare\n  vec3 e=vec3(2.*(o-.5)")
   const plantFragment = water.glsl + HEART + SKIN + /* glsl */`
 uniform float uLayer,uGrain,uRough,uDots,uLit,uPaper; varying vec2 vPage;
 varying vec3 vP,vN,vRest,vRestN; varying mediump vec3 vBody,vTip,vLamp; varying vec4 vK; varying mediump vec3 vW; flat varying vec4 vTurn; varying mediump float vSun; varying mediump vec3 vForm;
@@ -279,8 +283,8 @@ void main(){
 }`
   const colours = key => ({value: FAMILIES.map(f => new THREE.Vector3(...f[key]))}), uBody = colours("body"), uTip = colours("tip"), uLamp = colours("light")
   const beds = NAMES.map((name, i) => {
-    const kind = KINDS[name], material = new THREE.ShaderMaterial({side: THREE.DoubleSide, vertexShader: plantVertex, fragmentShader: plantFragment,
-      uniforms: {...shared, uBody, uTip, uLamp, uBend: {value: kind.bend}, uWiggle: {value: kind.wiggle}, uReach: {value: kind.reach}, uLayer: {value: kind.skin}, uGrain: {value: kind.grain}, uRough: {value: kind.rough}, uDots: {value: kind.dots}, uLit: {value: kind.lit ?? 0}, uPaper: {value: kind.paper ?? 0}}})
+    const kind = KINDS[name], material = new THREE.ShaderMaterial({side: THREE.DoubleSide, vertexShader: name === "book" ? bookVertex : plantVertex, fragmentShader: plantFragment,
+      uniforms: {...shared, uBody, uTip, uLamp, uBend: {value: kind.bend}, uWiggle: {value: kind.wiggle}, uReach: {value: kind.reach}, uLayer: {value: kind.skin}, uGrain: {value: kind.grain}, uRough: {value: kind.rough}, uDots: {value: kind.dots}, uLit: {value: kind.lit ?? 0}, uPaper: {value: kind.paper ?? 0}, ...(name === "book" && {uBookPlay: {value: bookPlay}})}})
     const looks = [0, 1].flatMap(v => [2, 1, 0].map(q => { const g = buildForm(THREE, FORMS[name], q, v * 3 + i % 3 + 1), mesh = new THREE.Mesh(g, material); mesh.frustumCulled = false; mesh.renderOrder = 2 - q; object.add(mesh)
       const look = {g, mesh, room: 0, n: 0, buffer: null, shadow: null, view: null}; growPlants(THREE, look, 1024)
       if (quality.name === "phone") {
@@ -379,7 +383,7 @@ void main(){
   }
 
 
-  const crossing = createCrossing(THREE, {shared, glsl: water.glsl, skin: SKIN}), flights = createFlights(THREE, {shared, glsl: water.glsl, skin: SKIN}); object.add(crossing.object, flights.mesh)
+  const betweenStroke=createDistanceStroke(ctx.reduced), crossing = createCrossing(THREE, {shared, glsl: water.glsl, skin: SKIN}), flights = createFlights(THREE, {shared, glsl: water.glsl, skin: SKIN}); object.add(crossing.object, flights.mesh)
   const glow = createGlow({THREE, water, camera, quality, seed}); object.add(glow.object); object.userData.glow = glow
   // ---- raising a world: a first rough form and its plants, then a fine form once it is near. A little of the work every step.
   reserve(2.6e6)
@@ -628,7 +632,7 @@ void main(){ if(fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583
   const word = {}, drums = ctx.reduced ? 0 : 1
   const settle = (frame, dt) => { // place every world for this moment
     const wave = water.uniforms.uWave.value, fade = water.uniforms.uWaveFade.value
-    if (frame.music) listen(frame, dt)
+    if (frame.music) { listen(frame, dt); crossing.step(betweenStroke.step(frame.t,frame.dt,frame.music,water.cues ?? [])) }
     for (const w of known) atlas.pose(w, frame.t)
     meeting()
     for (const w of slots) if (w) { atlas.pose(w, frame.t)
@@ -641,7 +645,7 @@ void main(){ if(fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583
       put(0, w.slot, w.at[0], w.at[1], w.at[2], shown); put(1, w.slot, ...w.turn); put(2, w.slot, w.R, w.form.fold ? (1 - w.open * mix(.35, 1, Math.min(1, w.front))) * .95 : 0, w.side ?? 0, w.catches ?? 0); put(3, w.slot, ...(w.pole ?? [0, 1, 0]), w.front); put(4, w.slot, w.sprout, w.keep, w.shy, w.haze); tint(w); if (w.mesh) w.mesh.visible = shown > 0 }
     slotSheet.needsUpdate = true }
 
-  const vast = [], soar = dt => { vast.length = 0; for (const w of slots) if (w?.vast && w.shown > .5) vast.push(w); vast.sort((a, b) => away(a, camera.position) - away(b, camera.position)); flights.step(vast, dt, w => FAMILIES[w.families[2]].tip) }
+  const vast = [], soar = dt => { vast.length = 0; for (const w of slots) if (w?.vast && w.shown > .5) vast.push(w); vast.sort((a, b) => away(a, camera.position) - away(b, camera.position)); flights.step(vast, dt, w => FAMILIES[w.families[2]].tip, betweenStroke.value) }
   const cull = () => { // nothing behind the lens, and the fine form only close by. What is near the lens stays, for the shadow it throws into the picture
     const p = camera.position; camera.getWorldDirection(eye); const half = Math.atan(Math.tan(camera.fov * Math.PI / 360) * Math.hypot(1, camera.aspect)) + .05, scale = detailScale(ctx); let storeys = null, close = 1e9, veiled = 0
     if (quality.name === "phone") lens.setFromProjectionMatrix(sight.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
@@ -678,7 +682,7 @@ void main(){ if(fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583
     object, beds, atlas,
     prepare(frame) { now = frame.t; look(camera.position); for (const w of known) w.open = ss(.08, .62, frame.life); prepared = waits = true; return [] }, // a page opens with the lead alone in the light: the helper raises the worlds meanwhile
     step(frame) {
-      now = frame.t; glow.step(frame); shared.uRoll.value += (frame.music.low * (.3 + .7 * frame.life) - shared.uRoll.value) * frame.dt * 1.6
+      now = frame.t; drum.step(frame, ctx.reduced, water.cues); bookPlay.set(drum.kick, drum.snare, drum.big, drum.on); glow.step(frame); shared.uRoll.value += (frame.music.low * (.3 + .7 * frame.life) - shared.uRoll.value) * frame.dt * 1.6
       const p = camera.position; lent = !!water.match?.on; if (atlas.changes !== changes) rearrange()
       if (first && !prepared) for (const _ of worldsFirst(frame)); else if (p.distanceTo(heldAt) > 6) { look(p); for (const w of slots) if (w && away(w, p) > AWAY(w) + 10 && !w.side) drop(w) }
       settle(frame, first ? 9 : frame.dt); soar(first ? 9 : frame.dt)

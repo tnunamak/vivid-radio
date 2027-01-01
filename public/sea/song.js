@@ -130,18 +130,23 @@ export function create(ctx) {
   const leap = go => 9 * (1 - exp(-1.8 * go)) // the strike throws it up
   const centre = (f, go, open) => { const run = 1.8 * go + .11 * go * go - f.body * .3, u = min(80, 15 * open + leap(go) + .2 * go * go); return {x: f.x + f.c * run - f.s * f.side * u * .5, y: f.y + u, z: f.z + f.s * run + f.c * f.side * u * .5} }
   // Where it gathers: a clear place in the picture, [across, up] in half frames and metres from the lens, that nothing hides. It heads away and to one side.
-  const SPOTS = [[.08, .12, 112], [-.08, .12, 112], [0, .26, 122], [.15, -.24, 116], [-.15, -.24, 116], [0, 0, 100], [.2, .4, 112], [-.2, .4, 112]], spotAt = ([x, y, d], camera) => { const h = Math.tan(camera.fov * PI / 360) * d; return eye.set(x * h * camera.aspect, y * h, -d).applyQuaternion(camera.quaternion).add(camera.position) }
+  const SPOTS = [[.08, .12, 112], [-.08, .12, 112], [0, .26, 122], [.15, -.24, 116], [-.15, -.24, 116], [0, 0, 100], [.2, .4, 112], [-.2, .4, 112], [0, .62, 120], [0, -.5, 120]], spotAt = ([x, y, d], camera) => { const h = Math.tan(camera.fov * PI / 360) * d; return eye.set(x * h * camera.aspect, y * h, -d).applyQuaternion(camera.quaternion).add(camera.position) }
+  // How much of what stands at q is hidden from e by the large things between, 0 = nothing. A gate counts as full: another place shows in it.
+  const solids = [], hides = (n, e, x, y, z) => { const dx = x - e.x, dy = y - e.y, dz = z - e.z, far = hypot(dx, dy, dz); let sum = 0
+    for (let i = 0; i < n; i++) { const o = solids[i], r = o.radius, ox = o.x - e.x, oy = o.y - e.y, oz = o.z - e.z, along = (ox * dx + oy * dy + oz * dz) / far; if (along > 3 && along < far - r * .5) sum += ss(r * 1.2, r * .6, sqrt(max(0, ox * ox + oy * oy + oz * oz - along * along))) * min(1, 3 * r / along) }
+    return sum }
   function place(f, camera, dt, go = 0) { // go = seconds since the strike
-    if (!go && f.age - f.asked > .5 || !f.spot) { f.asked = f.age; let most = -1e9, to = null; for (const spot of SPOTS) for (const side of [1, -1]) { const q = spotAt(spot, camera), e = camera.position, stage = water.stage; let score = (f.spot === spot && f.side === side ? 30 : 0) - SPOTS.indexOf(spot)
-        score += min(30, water.clear?.(q.x, q.y, q.z) ?? 30) * 2; for (const k of [.25, .45, .65, .85]) { const x = mix(e.x, q.x, k), y = mix(e.y, q.y, k), z = mix(e.z, q.z, k); score += min(6, water.clear?.(x, y, z) ?? 6) * 4; if (stage && stage.id !== "song" && stage.focus !== "lead") score -= 30 * ss(stage.radius * 1.3, stage.radius * .7, hypot(x - stage.x, y - stage.y, z - stage.z)) }
-        const way = heading(camera) + side * .95; score += min(30, water.clear?.(q.x + 30 * cos(way), q.y + 20, q.z + 30 * sin(way)) ?? 30) * .5; if (score > most) { most = score; to = {spot, side} } } Object.assign(f, to) }
+    if (!go && f.age - f.asked > .5 || !f.spot) { f.asked = f.age; const e = camera.position, n = water.places?.(e.x, e.y, e.z, 105, solids) ?? 0; let most = -1e9, to = null
+      for (const spot of SPOTS) for (const side of [1, -1]) { const q = spotAt(spot, camera), way = heading(camera) + side * .95, x = cos(way) * f.body * .4, z = sin(way) * f.body * .4; let score = (f.spot === spot && f.side === side ? 30 : 0) - 2 * SPOTS.indexOf(spot)
+        score += min(20, water.clear?.(q.x, q.y, q.z) ?? 20) * 2 - 50 * hides(n, e, q.x, q.y, q.z) - 30 * hides(n, e, q.x + x, q.y, q.z + z) - 30 * hides(n, e, q.x - x, q.y, q.z - z)
+        score += min(30, water.clear?.(q.x + 30 * cos(way), q.y + 20, q.z + 30 * sin(way)) ?? 30) * .5; if (score > most) { most = score; to = {spot, side} } } Object.assign(f, to) }
     const k = dt ? 1 - exp(-dt * 3 * (1 - ss(.3, 1.6, go))) : 1, want = heading(camera) + f.side * .95, now = atan2(f.s, f.c), turn = atan2(sin(want - now), cos(want - now)) * k; f.c = cos(now + turn); f.s = sin(now + turn)
     const q = spotAt(f.spot, camera), o = centre(f, 0, 1); f.x += (q.x - o.x) * k; f.y += (q.y - o.y) * k; f.z += (q.z - o.z) * k
   }
   const heading = camera => { at.set(0, 0, -1).applyQuaternion(camera.quaternion); return atan2(at.z, at.x) }
   // How high the wings are held at a time, 1 = raised, -1 = struck down. A stroke falls in half a second and is drawn up again slowly, then held.
   const wings = (f, x) => { let k = 0; while (k < f.strokes.length - 1 && f.strokes[k] > x) k++; const d = f.strokes[k]; if (d === undefined || d > x) return 1.45 * ss(f.t + .6, f.ready, x) // drawn up for the moment, higher than ever after
-    const y = (x - d) / calmly, first = k === f.strokes.length - 1 && f.whole, top = first ? 1.45 : 1, low = first ? -1.3 : -.9; return mix(mix(top, low, ss(0, .5, y)), 1, ss(.65, REST - .1, y)) }
+    const y = (x - d) / calmly, first = k === f.strokes.length - 1 && f.whole, top = first ? 1.45 : 1, low = first ? -1.3 : -.9; return mix(mix(top, low, first ? 1 - (1 - clamp(y / .5)) ** 2 /* the great one falls at once: a soft start is seen late */ : ss(0, .5, y)), 1, ss(.65, REST - .1, y)) }
   const beatAt = x => { let g = 0; for (const b of beats) { const d = x - b.t; if (d > 0 && d < 1.6) g = max(g, min(1, d / .09) * exp(-d * 3.4) * b.k) } return g }
   // The upper median beat gap is under half a second exactly when a majority are that short.
   const fast = () => { let short = 0; for (const gap of gaps) if (gap < .5) short++; return short * 2 > gaps.length }
@@ -192,17 +197,17 @@ export function create(ctx) {
       const behind = travel - a.arc, age = t - a.birth, wave = beatAt(t - behind / 48) * (1 + .65 * (water.bold ?? 0)), D = a.i * 4
       const own = a.open === null ? -1 : t - a.open, filled = a.filled === null ? 0 : ss(0, .45, t - a.filled), late = a.dressed ? ss(5, 11, t - a.joined) : 0 // no snare: it fills by itself
       const spread = a.bare ? ss(1, 13, behind) * ss(.05, 2.6, age) : own <= 0 ? 0 : a.soft ? ss(0, 2.6, own) : thrown(own)
-      a.grow = a.away ? 0 /* out of a game's way: calm.js */ : spread; a.stone = a.bare ? ss(14, 26, age) : own <= 0 ? 0 : a.soft ? ss(.3, 4, own) : ss(0, .42, own)
-      a.set = a.bare ? a.stone : max(filled, late) * a.stone; a.stair = a.bare ? a.grow : a.dressed ? ss(0, 1.2, t - a.joined) : 0; a.glow = wave * (.35 + .75 * a.hit) + (own > 0 && !a.soft && !a.bare ? .7 * a.hit * exp(-own * 2.6) : 0)
+      a.grow = a.away ? 0 /* out of a game's way: calm.js */ : spread; a.swell = own > 0 && !a.soft && !a.bare ? (.5 + 1.7 * a.hit) * exp(-own * 3) : 0; a.stone = a.bare ? ss(14, 26, age) : own <= 0 ? 0 : a.soft ? ss(.3, 4, own) : ss(0, .25, own)
+      a.set = a.bare ? a.stone : max(filled, late) * a.stone; a.stair = a.bare ? a.grow : a.dressed ? ss(0, 1.2, t - a.joined) : 0; a.glow = wave * (.35 + .75 * a.hit) + .45 * a.swell
       const fly = flight && a.id <= flight.to ? open : 0, breath = (.010 + .012 * a.e) * wave + .012 * sin(t * .5 - behind * .03) + .05 * opened * ss(0, 20, behind) * (1 - fly)
       a.px = a.x; a.py = a.y; a.pz = a.z; let lift = a.lift1, land = a.land1, r = a.roll0
       let hc = a.c, hs = a.s, R0 = a.R0, L0 = a.L0; a.wing = 0
       if (fly) { // The ribs unroll from the crown, and the long building draws together into one body: head, two great wings, a tail.
-        const q = clamp((flight.arc - a.arc) / flight.long), k = fly * ss(0, 1, F / unroll * 1.8 - q * .8), s = q * .45, stroke = wings(flight, t - s), tip = wings(flight, t - s - .2), beat1 = -.06 - .46 * stroke * k, way = 1.8 * go + .11 * go * go, up1 = min(80, 15 * k + leap(go) + .2 * go * go), run = way - q * flight.body, K = k * k * (3 - 2 * k)
+        const q = clamp((flight.arc - a.arc) / flight.long), k = fly * ss(0, 1, F / unroll * 1.8 - q * .8), s = q * (.16 + .29 * ss(.6, 1.8, go)) /* the great stroke takes the whole body at once, later ones run down it */, stroke = wings(flight, t - s), tip = wings(flight, t - s - .2), beat1 = -.06 - .46 * stroke * k, way = 1.8 * go + .11 * go * go, up1 = min(80, 15 * k + leap(go) + .2 * go * go), run = way - q * flight.body, K = k * k * (3 - 2 * k)
         lift = mix(lift, beat1, k); land = mix(land, beat1 + .50 + .30 * clamp(stroke - tip, -1.2, 1), k); r = mix(r, 0, k)
         const span = (5 + 31 * pow(max(0, sin(PI * pow(min(1, q / .60), .62))), 1.15) + 13 * exp(-(((q - .91) / .07) ** 2))) * (1 + .04 * sin(a.id * 2.4)); R0 = mix(R0, span, k); L0 = mix(L0, span, k)
         a.px = mix(a.px, flight.x + flight.c * run, K) - flight.s * flight.side * up1 * .5; a.pz = mix(a.pz, flight.z + flight.s * run, K) + flight.c * flight.side * up1 * .5; a.py = mix(a.py, flight.y + 2.5 * sin(q * 5 - F * .5), K) + up1 - 2.6 * stroke * k * (1 - q * .5)
-        const turn = atan2(a.c * flight.s - a.s * flight.c, a.c * flight.c + a.s * flight.s) * k, C = cos(turn), S = sin(turn); hc = a.c * C - a.s * S; hs = a.s * C + a.c * S; a.glow += .3 * k; a.stone = max(a.stone, k); a.set = max(a.set, k); a.gone = ss(34, 45, F); a.wing = k }
+        const turn = atan2(a.c * flight.s - a.s * flight.c, a.c * flight.c + a.s * flight.s) * k, C = cos(turn), S = sin(turn); hc = a.c * C - a.s * S; hs = a.s * C + a.c * S; a.glow += (.3 + (go ? .7 * exp(-go * 2.5) : 0)) * k; a.stone = max(a.stone, k); a.set = max(a.set, k); a.gone = ss(34, 45, F); a.wing = k }
       a.lift = lift; a.land = max(land + breath * 1.2, lift + .06); a.roll = r; const g = a.grow * (1 - a.gone); a.R = max(.01, R0 * g * (1 + breath)); a.L = max(.01, L0 * g * (1 + breath)); a.crown = a.crown0 * g * (1 - a.wing)
       put(D, a.px, a.py, a.pz, a.birth); put(D + N * 4, hc, hs, a.roll, a.crown); put(D + N * 8, a.R, a.L, a.lift, a.land); put(D + N * 12, a.low, a.high, a.voice, a.e); put(D + N * 16, a.link, a.stone * (1 - a.gone), a.h, a.paint); put(D + N * 20, a.stair, a.set * (1 - a.gone), a.glow, a.wing)
     }
@@ -225,14 +230,14 @@ export function create(ctx) {
       const apparent = scale / max(far, .1), fade = 1 - a.gone
       a.ribLevel = level(a.ribLevel, apparent, [1 / cap]); a.bloomLevel = level(a.bloomLevel, apparent, [1 / (cap * .6)])
       const near = a.ribLevel === 0
-      for (const x of a.items) { let name = x[0], w = fade
-        if (name === "rib") { name = near ? "rib" : "ribFar"; if (a.id % 3) w *= 1 - .72 * a.wing }
+      for (const x of a.items) { let name = x[0], w = fade, swell = 0 /* struck, it is thick and settles */
+        if (name === "rib") { swell = a.swell; name = near ? "rib" : "ribFar"; if (a.id % 3) w *= 1 - .72 * a.wing }
         else if (name === "lace") { if (a.set < .3 || far > cap + 14) continue; w *= 1 - ss(cap, cap + 12, far) }
         else if (name === "spire") { if (a.set < .4) continue; name = near ? "spire" : "spireFar"; if (x[4] < 0) w *= 1 - a.wing; else w *= 1 - a.wing * (x[3] > 0 ? 1 : .2); if (w < .02) continue }
         else if (name === "lamp") { if (far > 110) continue; w *= (1 - ss(85, 108, far)) * (1 - a.wing) }
         else if (name === "stair") w *= 1 - a.wing
         else if (name === "bloom") { if (a.set < .5 || far > cap * 2.6) continue; w *= 1 - ss(cap * 2, cap * 2.6, far); name = a.bloomLevel === 0 ? "bloom" : "bloomFar" }
-        if (w < .02) continue; forms.put(name, x[1], x[2], x[3], x[4], x[5], x[6], x[7], w); forms.see(name, a, x) }
+        if (w < .02) continue; forms.put(name, x[1], x[2], x[3], x[4], x[5] + swell, x[6], x[7], w); forms.see(name, a, x) }
       if (a.wing > .05 && a.miss && k + 1 < arches.length && arches[k + 1].wing > .05) for (const [side, from, to] of a.miss) { forms.put("wall", a.i, side, from, to, 3, a.h, .03, a.wing * fade); forms.see("wall", a, null) } }
     forms.end()
   }
