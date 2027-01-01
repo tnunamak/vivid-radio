@@ -39,7 +39,7 @@ void main(){
   // the river: all of it follows the one that flew first, those nearest to the breast in front
   float late=spot.w,go=.04+1.02*late+.10*seed,travel=1.95-.70*late,x=sat((uWave-go)/travel),u=x*(1.6-.6*x),v=1.-u;
   vec3 line=uRiver[0]*v*v*v+3.*uRiver[1]*v*v*u+3.*uRiver[2]*v*u*u+uRiver[3]*u*u*u;
-  float wide=mix(.10,.085*uSpan,u*u); line+=wide*vec3(sheet.y+.3*sin(u*11.-t*2.),sheet.z+.3*cos(u*9.-t*2.),sheet.z*.8);
+  float wide=mix(.10,.085*uSpan,u*u)*(1.-.84*ss(.48,1.,u)); line+=wide*vec3(sheet.y+.3*sin(u*11.-t*2.),sheet.z+.3*cos(u*9.-t*2.),sheet.z*.8);
   float join=ss(-.42,.10,uWave-go),k=ss(.56,1.06,(uWave-go)/travel);
   // and back: no river, the cloth of the wings loosens where it is
   float back=sat(uBack*1.9-.9*(.5+.5*sin(a*3.1+sheet.y*2.3+1.))); back=back*back*(3.-2.*back);
@@ -56,7 +56,7 @@ void main(){
     float size=own.y*uSize*mix(mix(uLoose,uSpan*.031,is),.34,flow*(1.-u)),big=max(size,uPixel*far*1.5); // never finer than a point of the picture: paler in its place
     p+=(s2*position.x+d*position.y+n2*flap*abs(position.x))*big; alpha=.92*min(1.,sq(size/big)); gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); vQ=vec3(0.);
   } else {
-    float solid=step(-1.5,own.z)*step(own.z,-.5),size=mix(mix(uSheet*.075,uSpan*mix(.036*own.y,own.y,solid),is),mix(.28,uSpan*.060,u*u),flow); vec4 w=viewMatrix*vec4(p-uHeadWay*uSpan*.022*is*wing*(1.-ss(0.,.3,c)),1.); w.xy+=position.xy*size; gl_Position=projectionMatrix*w;
+    float solid=step(-1.5,own.z)*step(own.z,-.5),size=mix(mix(uSheet*.075,uSpan*mix(.036*own.y,own.y,solid),is),mix(.28,uSpan*.055,u*u)*(1.-.5*ss(.62,1.,u)),flow); vec4 w=viewMatrix*vec4(p-uHeadWay*uSpan*.022*is*wing*(1.-ss(0.,.3,c)),1.); w.xy+=position.xy*size; gl_Position=projectionMatrix*w;
     alpha=mix(mix(.085+.06*abs(sin(phi)),mix(.25*own.w*(1.-.5*sat(thin)),.55,solid),is),.12,flow); vQ=vec3(position.xy,1.+solid*is);
   }
   float haze=(1.-exp(-far*.0021))*(1.-.88*is);
