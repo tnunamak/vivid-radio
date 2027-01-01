@@ -5,9 +5,9 @@ import {open} from "./sea-calm-kit.mjs"
 
 const GAPS = [31, 24, 52, 31, 39, 28, 47, 26], kicks = [], snares = new Set(); for (let n = 20, i = 0; n < 6000; n += GAPS[i++ % GAPS.length]) { kicks.push(n); if (i % 8 === 3) snares.add(n + 26) } // the 52 is long enough for a snare of its own
 const row = (r, loud, kick, snare) => ({...r, beat: kick, hitKick: kick ? 1 : 0, hitSnare: snare ? 1 : 0, hitSwell: 0, kick: kick ? .9 : 0, low: loud, level: loud, pres: loud / 2, air: loud / 2, gather: 0, build: 0, hush: 0, release: 0, after: 0, intimacy: 0})
-function run({seed = 3, reduced = false, loud = .9, seconds = 14, drums = true} = {}) {
+function run({seed = 3, reduced = false, loud = .9, seconds = 14, drums = true, hats = 0} = {}) {
   const it = open(seed, {reduced}), {water, scene} = it.sea, garden = scene.children.find(o => o.userData.worlds), hits = new Set(kicks), said = []
-  for (let n = 0; n < seconds * 60; n++) { it.plan[n] = row(it.plan[n], loud, drums && hits.has(n), drums && snares.has(n)); it.step()
+  for (let n = 0; n < seconds * 60; n++) { it.plan[n] = row(it.plan[n], loud, drums && hits.has(n), drums && snares.has(n) || hats && n % hats === 0); it.step()
     const now = {...water.pulse.at(0)}, far = {...water.pulse.at(water.pulse.late(65))}
     said.push({now, far, worlds: garden.userData.worlds().filter(w => w.shown === 1).map(w => [w.id, w.drawn]), open: garden.userData.glow.slots.filter(g => g.live && !g.off && g.kind !== "fan").map(g => [g.index, g.own.uOpen.value - g.open])}) }
   it.sea.dispose?.(); return said
@@ -33,6 +33,10 @@ test("the snare has its own answer", () => {
   const said = run(); let n = 0
   for (const s of snares) if (s > 300 && s < 780) { n++; assert.ok(said[s + 6].now.snap > .8 && said[s + 6].now.bow < .1, `${said[s + 6].now.snap} ${said[s + 6].now.bow}`) }
   assert.ok(n > 0)
+})
+test("in a run of hats the fans still keep to the kick", () => {
+  const said = run({hats: 10}), plain = run()
+  for (const n of after) { assert.ok(said[n - 1].now.snap < -.1 && said[n + 6].now.snap > .8, `at ${n}: ${said[n - 1].now.snap} ${said[n + 6].now.snap}`); assert.equal(said[n + 6].now.bow, plain[n + 6].now.bow) }
 })
 test("a quiet song breathes slowly, and whoever wants less motion gets none of it", () => {
   const soft = run({loud: .2, drums: false}).slice(300).map(s => s.now.bow), step = Math.max(...soft.slice(1).map((x, i) => Math.abs(x - soft[i])))

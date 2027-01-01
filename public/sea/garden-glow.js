@@ -209,7 +209,7 @@ export function createGlow({THREE, water, camera, quality, seed}) {
         // The burst reaches the near ones first and the far ones up to half a second later.
         const b = past[(tick - 1 - floor(min(46, D * .8)) + past.length * 4) % past.length], want = rest || g.off ? .10 : mix(.16 + .20 * frame.life, 1, b)
         g.rush += ((want - g.open) * 26 - g.rush * 6.6) * dt; g.open += clamp(g.rush, -1.4, 1.7) * dt
-        // The drums: a kick springs one open, a snare the next, and each waits half shut for it.
+        // The drums: each waits half shut, and the kick springs it open. A fan answers a snare that stands alone as well.
         const hit = (water.pulse?.at?.(water.pulse.late(d), word)[g.kind === "fan" ? "snap" : "bow"] ?? 0) * (g.off ? 0 : 1), sprung = hit > 0 ? .42 * hit : .30 * hit
         const u = g.own; u.uTurn.value.set(g.turn.x, g.turn.y, g.turn.z, g.turn.w); u.uScale.value = g.size * (1 + .10 * hit) * ss(0, 1, g.grow) * ss(-.6, .6, room + g.size * .1); u.uOpen.value = clamp(g.open + sprung, 0, 1.1); u.uShine.value += (clamp(rest ? .16 : .30 + .16 * frame.life + .60 * b) - u.uShine.value) * (1 - Math.exp(-dt * 5))
         g.mesh.visible = g.halo.visible = !out && u.uScale.value > .02

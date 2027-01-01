@@ -9,7 +9,7 @@
 //   low notes   light the far, and give the lift its ground
 //   kick        the bow. All that stands waits wound up, is let go by the drum within a tenth of a second and settles in half a one: the
 //               worlds lift and lean (vertex, metres), plants bow outward (garden.js), worlds swell to their full size, great growths spring open (garden-glow.js)
-//   snare       the snap: the same for tips and fans, so that two drums can be told apart
+//   snare       the snap: fans spring with every kick, and with a snare that stands alone they spring by themselves. One in a run of hats does not count
 //   snare too   sparks edges, a different third of the place each time, never more than SNARE_GAP apart
 //   singing     opens things: wakeAt rises in patches, thin things let light through
 //   quiet       folds: wakeAt sinks, time slows
@@ -99,7 +99,7 @@ export function create(ctx) {
 
   const past = new Float32Array(LONG * 8), snaps = new Float32Array(LONG), weights = new Float32Array(LONG)
   let push = 0, mass = 0, sing = 0, spark = 0, sparkTo = 0, pick = 0, sinceSnare = 9, fold = 0, lo = .2, hi = .5, voice = .2, calm = .2 // the voices
-  const kick = createDrum(.2), snare = createDrum(.26), still = ctx.reduced ? 0 : 1; let bow = 0, snap = 0, loud = .5, quiet = 9, tide = 0                // the drums
+  const kick = createDrum(.2), snare = createDrum(.26), still = ctx.reduced ? 0 : 1; let bow = 0, snap = 0, loud = .5, quiet = 9, tide = 0, alone = 9                // the drums
   let heave = 0, heaveTo = 0, heaveV = 0, beats = 0, turn = 1                                            // the rocking
   let breath = 0, speed = 0, held = 0, lag = 0, rate = 1                                             // the breath and the clock
   let age = -1, power = 0, mine = -1                          // the wave of waking
@@ -121,7 +121,7 @@ export function create(ctx) {
       // The drums. Where none has been heard for a while, or the song is soft, everything breathes together instead, slowly.
       loud = loud + (m.level - loud) * near(1.5) || 0; quiet = m.hitKick > .45 || m.hitSnare > .6 ? 0 : quiet + dt; tide += dt * rate
       const lively = clamp((loud - .3) / .35) * (1 - smooth(1.2, 2.7, quiet)), swell = (1 - lively) * .4 * Math.sin(tide * 1.1)
-      bow = kick(m.hitKick, lively, dt) + swell; snap = snare(m.hitSnare > .6 ? m.hitSnare : 0, lively, dt) + swell
+      bow = kick(m.hitKick, lively, dt) + swell; snap = snare(Math.max(m.hitKick, m.hitSnare > .6 && alone > .33 ? m.hitSnare : 0), lively, dt) + swell; alone = m.hitSnare > .6 ? 0 : alone + dt
       // The snare
       sinceSnare += dt; if (m.hitSnare > .4 && sinceSnare > SNARE_GAP) { sinceSnare = 0; sparkTo = m.hitSnare * (.5 + .5 * life); pick = (pick + .381966) % 1; pulse.count++ }
       sparkTo *= Math.exp(-dt * 6.5); spark += (sparkTo - spark) * near(28)
