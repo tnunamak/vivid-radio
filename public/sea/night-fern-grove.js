@@ -15,7 +15,7 @@ export function curl(out, row, f, border, arch, tight, sway) {
 }
 // The hill they all grow out of, in metres: round it by t, s from the middle of its top (0) over the rim (.5) to its lowest end (1)
 const ramp = (a, b, x) => soft((x - a) / (b - a))
-const top = (x, z) => -11.5 + 5.5 * ramp(-14, -48, z) + 1.1 * Math.sin(x * .31 + z * .17) * Math.sin(z * .23 - x * .11) + .45 * Math.sin(x * .83 + 1) * Math.sin(z * .71) + 2 * Math.exp(-((Math.abs(x) - 12) ** 2 + (z + 15) ** 2) / 12)
+const top = (x, z) => -11.5 + 5.5 * ramp(-14, -48, z) + 1.1 * Math.sin(x * .31 + z * .17) * Math.sin(z * .23 - x * .11) + .45 * Math.sin(x * .83 + 1) * Math.sin(z * .71) + 3 * Math.exp(-((Math.abs(x) - 13.5) ** 2 + (z + 15) ** 2) / 14)
 export function hill(t, s) {
   const edge = 1 + .09 * Math.sin(3 * t + 1) + .05 * Math.sin(5 * t), k = sat(s * 2 - 1), r = s < .5 ? s * 2 : Math.pow(1 - k, .72) * (1 - .20 * Math.sqrt(k) * Math.abs(Math.sin(6.5 * t + 1.6 * Math.sin(3 * k + t)))) * (1 + .06 * Math.sin(9 * k + 2 * t))
   const X = 31 * edge * Math.cos(t), Z = 47 * edge * Math.sin(t), x = X * r, z = -51 + Z * r; return [x, s < .5 ? top(x, z) - 6 * Math.pow(r, 7) : top(X, -51 + Z) - 6 - 24 * Math.pow(k, .85) - 2 * k * Math.sin(4 * t), z] }
@@ -33,7 +33,7 @@ export function grove(rnd) {
   const far = [...side, ...deep].sort((a, b) => a.z - b.z)
   const all = [...far, ...mid.sort((a, b) => a.z - b.z), hero, ...near.sort((a, b) => a.z - b.z)]; all.forEach((f, i) => { f.row = i; f.seed = rnd(); f.far = i < far.length })
   // the foot: root coils and moss closing the group below and at the sides; they never unroll, and take no random numbers
-  for (let i = 0; i < 9; i++) { const m = i % 2 ? 1 : -1, f = frond(0, 0, 34 + (i * 37) % 52, 34 + (i * 13) % 14, m, {x: -44 + i * 11, y: -16 - (i * 7) % 5, stalk: .30, from: 1.25, to: 1.25, neck: .3, turn: 2.4, yaw: m * .35, yawOpen: m * .35, wait: 999, twist: .6, leaf: .55}); f.row = all.length; f.seed = .13 + i * .097; f.far = false; all.push(f) }
+  for (let i = 0; i < 9; i++) { const m = i % 2 ? 1 : -1, f = frond(0, 0, 34 + (i * 37) % 52, 34 + (i * 13) % 14, m, {x: i ? -44 + i * 11 : -33, y: -16 - (i * 7) % 5, stalk: .30, from: 1.25, to: 1.25, neck: .3, turn: 2.4, yaw: m * .35, yawOpen: m * .35, wait: 999, twist: .6, leaf: .55}); f.row = all.length; f.seed = .13 + i * .097; f.far = false; all.push(f) }
   // the gate: two that bend to each other over it, and part before her. They stand beside the lens that looks from inside
   const gate = [-1, 1].map(m => { const f = frond(0, 0, 30, m < 0 ? 106 : 96, m, {x: m * 24, y: -25, c: .19, stalk: .55, from: 1.5, neck: .16, turn: 1.7, yawOpen: m * .5, wait: .1, twist: .6, leaf: .5, arch: m < 0 ? .12 : .16}); f.row = all.length; f.seed = .31 + m * .2; f.far = false; all.push(f); return f })
   // and what hangs out of the hill below: thin roots, rolled at their ends for ever

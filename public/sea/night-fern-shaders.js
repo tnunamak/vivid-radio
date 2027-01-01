@@ -14,7 +14,7 @@ vec3 air(vec3 d){
  return c*mix(vec3(.40,.36,.62),vec3(1.),ss(-.42,-.02,d.y));}
 vec3 lampOn(vec3 p,float r){vec3 q=p-uLamp;r*=.5;return vec3(1.,.50,.15)*uLampOn/(1.+dot(q,q)/(r*r));}
 `, HERF = `uniform float uOwn,uRoom;uniform vec4 uHerAt,uHerLight;vec3 inner(vec3 P,vec3 n,vec3 o){vec3 q=vec3(0.,4.,-27.)+o-P;float r=dot(q,q);return vec3(1.,.56,.17)*(.25+.75*max(dot(n,q)*inversesqrt(r+1e-4),0.))/(1.+r*.0042);}vec3 herL(vec3 P,vec3 n){vec3 d=uHerAt.xyz-P;float r=dot(d,d),k=1./(1.+r*uHerLight.w);return uHerLight.rgb*max(dot(n,d)*inversesqrt(r+1e-4)+.08,0.)*k*sqrt(k);}`, FROND = `
-uniform highp sampler2D tCurl;uniform vec3 uAt;uniform float uOwn;float ground(vec3 P){vec2 r=vec2(P.x/31.,(P.z+51.)/47.);float q=min(dot(r,r),1.2);return P.y+11.5-5.5*ss(14.,48.,-P.z)+6.*q*q*q*sqrt(q);}attribute float iRow;
+uniform highp sampler2D tCurl;uniform vec3 uAt;uniform float uOwn;float ground(vec3 P){vec2 r=vec2(P.x/31.,(P.z+51.)/47.);float q=min(dot(r,r),1.2);vec2 g=vec2(abs(P.x)-13.5,P.z+15.);return P.y+11.5-5.5*ss(14.,48.,-P.z)+6.*q*q*q*sqrt(q)-3.*exp(-dot(g,g)/14.);}attribute float iRow;
 #define V(i) texelFetch(tCurl,ivec2(int(i),int(iRow)),0)
 struct Frond{vec3 at,R,B;float L,m,seed,twist;};
 Frond frond(){vec4 a=V(${N}),b=V(${N + 1});float y=a.w;vec3 R=vec3(cos(y),0.,-sin(y));return Frond(a.xyz+uAt*2.,R*sign(b.y),vec3(sin(y),0.,cos(y)),b.x,b.y,b.z,b.w);}
