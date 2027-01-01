@@ -10,7 +10,7 @@ const {join, share} = await import("../public/sea/night-join.js")
 const STOPS = 12 // each is a stop that a listener sees. There is no exception
 const LONGEST = 120, SUM = 250 // a shader of 120 stops a phone for a sixth to a third of a second (1.4 to 2.4 times its figure, seen with four shaders of the sea)
 // Dearer than that since before there was this rule. A figure here may only become smaller, and a world that has come under the limit leaves the list. None is to be added.
-const MORE = {longest: {}, sum: {leviathan: 366, droste: 331, carpet: 279, rollcity: 273, globe: 265}}
+const MORE = {longest: {}, sum: {droste: 331, carpet: 279, rollcity: 273, globe: 265}}
 const HOW = name => `node scripts/night/shaders.mjs ${name} --save (that file says what it needs)`
 const names = (await worldOf(HERE, "stage")).WORLDS.map(w => w.name), figures = table()
 
