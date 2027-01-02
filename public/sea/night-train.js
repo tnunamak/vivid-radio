@@ -121,7 +121,7 @@ export function* create({THREE, renderer, quality, random, seed, width, height, 
       // The way out, as the finished music box does it: left counts from when own first falls after the release, and the sea's lens is flown back
       // before the whole hall, held facing it for ten seconds and then let go, so from 18 s after the release it is never empty or beside the picture.
       if (own < 1 && leftS < 0) { if (gone && own < seenOwn - 1e-5 && seenOwn > .5) { leftS = 0; if (!departT) departT = 1e-4 } seenOwn = own }
-      const k = leftS < 0 ? 0 : ease2(.3, 3.8, leftS); u.uLeftK.value = k
+      const k = leftS < 0 ? 0 : ease2(.3, 3.3, leftS); u.uLeftK.value = k
       if (own < 1 && leftS >= 0) { const fly = soft(0, 5.6, leftS), hold = ease2(0, 3, leftS) * (1 - ease2(7.2, 10.4, leftS)), dx = -e.position.x * hold, dy = 7 * fly, dz = AWAY * fly
         e.position.x += dx; e.position.y += dy; e.position.z += dz; e.updateMatrixWorld(); for (let i = 0; i < 6; i++) site.box[i] = WIDE[i] - [dx, dy, dz][i % 3]
         if (she) { she.x += dx; she.y += dy; she.z += dz } }
