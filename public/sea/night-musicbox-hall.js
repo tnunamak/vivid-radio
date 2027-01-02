@@ -10,7 +10,7 @@ export function* hallGeometry(THREE) {
 export const HALL_V = `attribute vec4 aCell; uniform float uScroll; varying vec2 vP; varying vec3 vId; varying float vSide;
 void main(){ float k=aCell.x, R=aCell.z, go=uScroll*(mod(k,2.)<.5?-1.:1.)*(.75+.25*k), i=aCell.y+fract(go), id=aCell.y-floor(go), a=(i+position.x)*${CELL.toFixed(1)}/R, far=R+${EYE_Z.toFixed(1)}, x=sin(a)*R;
   float s=x/far; vec3 w=vec3(x,aCell.w+(position.y+.5)*${HIGH.toFixed(1)}+.95*s*s/(1.+5.*s*s)*far,-cos(a)*R); vP=vec2(position.x*${CELL.toFixed(1)},(position.y+.5)*${HIGH.toFixed(1)}); vId=vec3(k,id,a); vSide=s; gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); }`
-export const HALL_F = `precision highp float; varying vec2 vP; varying vec3 vId; varying float vSide; uniform sampler2D uShe; uniform float uTime,uWake,uLow,uPulse,uSeaOpen;
+export const HALL_F = `precision highp float; varying vec2 vP; varying vec3 vId; varying float vSide; uniform sampler2D uShe; uniform float uTime,uWake,uLow,uPulse,uHall;
 float arch(vec2 p){ return p.y<24.?max(abs(p.x)-9.2,1.2-p.y):length(vec2(p.x,(p.y-24.)*.82))-9.2; }
 void main(){ float k=floor(vId.x+.5), id=floor(vId.y+.5), flip=mod(id,2.)<.5?1.:-1., view=mod(id*1.+k*2.,4.); vec3 col=vec3(0.); float rem=1., dim=1.; vec2 c=vec2(0.,13.5), sh=vec2(vId.z*7.+.9*sin(id*2.4+k),.8); float px=fwidth(vP.y)*.7+.02;
   for(int j=0;j<2;j++){ float f=float(j), s=pow(.56,f); vec2 q=(vP-c-sh*f*.9)/s+c; float w=px/s, d=arch(q), o=smoothstep(-w,w,d);
@@ -22,7 +22,7 @@ void main(){ float k=floor(vId.x+.5), id=floor(vId.y+.5), flip=mod(id,2.)<.5?1.:
     vec3 tint=mix(vec3(1.),vec3(.42,.74,.80),.12+.30*f); col+=rem*she.rgb*tint*dim*1.15; rem*=1.-she.a; dim*=.80; }
   vec2 g=(vP-vec2(0.,11.))/vec2(8.,14.); col+=rem*mix(vec3(.002,.070,.095),vec3(.42,.085,.13),exp(-dot(g,g)*1.5))*dim;
   float far=clamp((k-1.)/6.,0.,1.); col=mix(col,vec3(.56,.19,.165),pow(max(far,0.),1.3)*.22); col*=mix(.36,.58,far)*(1.-.86*exp(-vSide*vSide*12.)*(1.-.5*far)); // quieter behind her
-  gl_FragColor=vec4(col*uWake*uSeaOpen,uSeaOpen); }`
+  gl_FragColor=vec4(col*uWake*uHall,uHall); }`
 // The dark inside of the box: the line of light under the lid, which opens into a wedge. o: how far
 export const COVER_V = `varying vec2 v; void main(){ v=position.xy; gl_Position=vec4(position.xy,.99999,1.); }`
 export const COVER_F = `precision highp float; varying vec2 v; uniform float uOpen,uLine,uTime,uAspect,uGlow,uWake,uSlit,uSeaOwn;
