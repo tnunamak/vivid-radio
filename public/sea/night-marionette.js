@@ -34,7 +34,8 @@ export function* create({THREE, renderer, random, width, height, kept = []}) {
     const mesh = new THREE.Mesh(geometry, material); mesh.frustumCulled = false; mesh.renderOrder = order; (more.into ?? scene).add(mesh); owned.push(geometry, material); return mesh }
   const quad = new THREE.PlaneGeometry(2, 2), solid = {write: true}
   const sky = add(quad, S.SKY_VERT, S.SKY_FRAG, 0, {test: false})
-  const theatre = add(yield* S.theatre(THREE), S.THEATRE_VERT, S.THEATRE_FRAG, 1, solid)
+  // While the house comes and goes it is one skin over the stage and the dancer, never its walls through each other: first only its depths are laid down, then its light
+  const theatre = add(yield* S.theatre(THREE), S.THEATRE_VERT, S.THEATRE_FRAG, 5, solid), depths = new THREE.Mesh(theatre.geometry, theatre.material.clone()); depths.material.uniforms = theatre.material.uniforms; depths.material.colorWrite = false; depths.frustumCulled = depths.visible = false; depths.renderOrder = 4.5; scene.add(depths); owned.push(depths.material)
   add(yield* S.net(THREE, 10, 144), S.STAGE_VERT, S.STAGE_FRAG, 2, solid)
   add(yield* S.net(THREE, 40, 176), S.SKIRT_VERT, S.SKIRT_FRAG, 3, solid)
   add(yield* S.net(THREE, 24, 14, 5), S.BODY_VERT, S.BODY_FRAG, 4, solid)
@@ -120,7 +121,7 @@ export function* create({THREE, renderer, random, width, height, kept = []}) {
     else if (fall === 0) { const A = u.uAnchor.value; along(A[0], 12, .97); along(A[1], 16, .97); own(A[2], -.10 + sway, 1.405 + lift, 0); own(A[3], .10 + sway, 1.405 + lift, 0); own(A[4], hx, hy + .005, hz); for (const a of A) a.multiplyScalar(S.S) } // anchors in metres, as the fingertips are
 
     u.uTime.value = age; u.uMoon.value = lit; u.uWarm.value = mix(.86 + .10 * level + .06 * build, .16, lit);
-    u.uShow.value = on ? ease(.35, 1.2, since) : 0; u.uAbove.value = on ? ease(.3, 1, home) : 0; u.uEdge.value = on ? ease(0, .22, home) : 0; u.uTheatre.value = Math.max(1 - ease(.10, .75, k), ease(0, .7, home)); theatre.visible = u.uTheatre.value > .004; theatre.material.depthWrite = u.uTheatre.value > .98; u.uGlow.value = .94 + .10 * level; u.uReach.value = on ? mix(-.4, 6.5, ease(.9, 2.9, since)) : -.4; u.uGone.value = on ? .55 * ease(.06, .46, home) * (1 - ease(.5, .95, home)) : 0; u.uRose.value = on ? ease(.7, 2.7, since) * seen : 0
+    u.uShow.value = on ? ease(.35, 1.2, since) : 0; u.uAbove.value = on ? ease(.3, 1, home) : 0; u.uEdge.value = on ? ease(0, .8, gone) : 0; u.uTheatre.value = Math.max(1 - ease(.10, .75, k), ease(0, .7, home)); theatre.visible = u.uTheatre.value > .004; depths.visible = theatre.visible && u.uTheatre.value < .998; u.uGlow.value = .94 + .10 * level; u.uReach.value = on ? mix(-.4, 6.5, ease(.9, 2.9, since)) : -.4; u.uGone.value = on ? .55 * ease(.06, .46, home) * (1 - ease(.5, .95, home)) : 0; u.uRose.value = on ? ease(.7, 2.7, since) * seen : 0
 
     // the eye: low before the stage, then back and up along the threads in one long breath, until it looks down over the hands
     const late = on ? ease(3, 17, since) * stay : 0, D = Math.exp(mix(Math.log(11.8 - 1.0 * build - .7 * gather), Math.log(FAR * (1 + .06 * late)), k)), up = mix(.25 + .015 * Math.sin(age * .13), UP, k), round1 = mix(.07 * Math.sin(age * .10), .035 * Math.sin(age * .08) * ease(3, 8, since), k)

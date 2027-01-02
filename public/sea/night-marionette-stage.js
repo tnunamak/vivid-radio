@@ -113,12 +113,12 @@ void main(){ float round1=sat(1.-vX*vX),on=1.-ss(uClimb-.14,uClimb+.01,vA),late=
 
 // The theatre she stands in, in metres: a small old opera house alone in the dark. A gilt arch with the red curtain drawn apart, two fluted columns under a round gable with lamps along its edge, a hall with lit windows
 // all round it, a slate dome with a lantern on top, and below it a gilt bowl: nothing of it ends in a cut. The gate is the curtain's opening, 5.2 m across between the folds and 9 m high under the valance, its middle at [0, 5.5, 29.2].
-// It thins into the dark as the eye climbs to the hands (uTheatre), and on the way back it stands again, hanging on their threads. The roof is only there for whoever is outside (uRoof).
+// It thins into the dark as the eye climbs to the hands (uTheatre), and on the way back it stands again, hanging on their threads. The roof and the front are only there for whoever is outside (uRoof): the eye draws back through them.
 export const ROOF = 31.6, HANG = [[-8.6, 20.6, 30], [8.6, 20.6, 30], [-9.5, 20.4, 3], [9.5, 20.4, 3], [0, 31, 11.6]] // its highest point, and where the threads hold it
 export const THEATRE_VERT = /* glsl */`uniform float uTime; attribute float aKind; attribute vec2 aUV; varying vec3 vP,vN; varying vec2 vUV; varying float vKind;
 void main(){ vec3 p=position; if(aKind>1.5&&aKind<3.5) p.z+=sin(uTime*.7+aUV.x*9.+aUV.y*2.)*.05*aUV.y; vP=p; vN=normal; vUV=aUV; vKind=aKind; gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }`
 export const THEATRE_FRAG = SUMS + HER + /* glsl */`uniform float uMoon,uWarm,uTheatre,uGlow,uRoof,uAbove; varying vec3 vP,vN; varying vec2 vUV; varying float vKind;
-void main(){ float k=floor(vKind+.5),a=uTheatre; if(a<.004||uRoof<.5&&(k==1.||k==8.||k==12.))discard;
+void main(){ float k=floor(vKind+.5),a=uTheatre; if(a<.004||uRoof<.5&&(vP.z>26.||vP.y>14.9))discard;
   vec3 P=vP,N=normalize(vN),V=normalize(cameraPosition-P),dx=dFdx(P),dy=dFdy(P); if(dot(N,V)<0.)N=-N; float fine=ss(.16,.02,length(dx)+length(dy)),w=uWarm*1.3; vec2 q=vUV;
   // what stands out of its surface, in metres, what it is made of, what shines by itself
   float h=0.,gold=0.; vec3 A=vec3(.36,.205,.195),E=vec3(0.);
