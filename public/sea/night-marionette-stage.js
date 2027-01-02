@@ -117,8 +117,8 @@ void main(){ float round1=sat(1.-vX*vX),on=1.-ss(uClimb-.14,uClimb+.01,vA),late=
 export const ROOF = 31.6, HANG = [[-8.6, 20.6, 30], [8.6, 20.6, 30], [-9.5, 20.4, 3], [9.5, 20.4, 3], [0, 31, 11.6]] // its highest point, and where the threads hold it
 export const THEATRE_VERT = /* glsl */`uniform float uTime; attribute float aKind; attribute vec2 aUV; varying vec3 vP,vN; varying vec2 vUV; varying float vKind;
 void main(){ vec3 p=position; if(aKind>1.5&&aKind<3.5) p.z+=sin(uTime*.7+aUV.x*9.+aUV.y*2.)*.05*aUV.y; vP=p; vN=normal; vUV=aUV; vKind=aKind; gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }`
-export const THEATRE_FRAG = SUMS + HER + /* glsl */`uniform float uMoon,uWarm,uTheatre,uGlow,uRoof,uAbove; varying vec3 vP,vN; varying vec2 vUV; varying float vKind;
-void main(){ float k=floor(vKind+.5),a=uTheatre; if(a<.004||uRoof<.5&&(vP.z>26.||vP.y>14.9))discard;
+export const THEATRE_FRAG = SUMS + HER + /* glsl */`uniform float uMoon,uWarm,uTheatre,uGlow,uRoof,uAbove,uBare; varying vec3 vP,vN; varying vec2 vUV; varying float vKind;
+void main(){ float k=floor(vKind+.5),a=uTheatre; if(a<.004||uRoof<.5&&(vP.z>26.||vP.y>14.9))discard; if(uBare>.5){ gl_FragColor=vec4(0.); return; } // only its depths are asked for
   vec3 P=vP,N=normalize(vN),V=normalize(cameraPosition-P),dx=dFdx(P),dy=dFdy(P); if(dot(N,V)<0.)N=-N; float fine=ss(.16,.02,length(dx)+length(dy)),w=uWarm*1.3; vec2 q=vUV;
   // what stands out of its surface, in metres, what it is made of, what shines by itself
   float h=0.,gold=0.; vec3 A=vec3(.36,.205,.195),E=vec3(0.);
@@ -134,7 +134,7 @@ void main(){ float k=floor(vKind+.5),a=uTheatre; if(a<.004||uRoof<.5&&(vP.z>26.|
   if(h!=0.||k==9.||k==1.||k==8.||k<.5){ vec3 r1=cross(dy,N),r2=cross(N,dx); float det=dot(dx,r1); N=normalize(abs(det)*N-sign(det)*(dFdx(h)*r1+dFdy(h)*r2)*mix(.35,1.,fine)+1e-9); }
   // the lamps: a lantern on each side of the curtain, the light that falls out of it, the row along the gable. Above them the night, and later the hands
   vec3 dif=vec3(.10,.12,.20)*(.30+.85*sat(dot(N,vec3(-.47,.57,.67))))+vec3(.30,.15,.17)*uAbove*sq(.5+.5*N.y),R=reflect(-V,N),shine=vec3(0.),warm=vec3(1.,.60,.28)*w;
-  for(int i=0;i<3;i++){ float j=float(i); vec3 d=(i==0?vec3(P.x<0.?-7.5:7.5,7.3,30.9):i==1?vec3(0.,3.,34.):vec3(0.,18.,35.))-P; float r=dot(d,d),s=1./(1.+r*(i==0?.14:i==1?.030:.045)); d*=inversesqrt(r+1e-4); dif+=warm*(i==0?2.6:i==1?.80:1.1)*s*sat(dot(N,d)*.85+.15); shine+=warm*(i==0?4.5:2.6)*s*pow(sat(dot(R,d)),i==0?26.:12.); }
+  if(k<1.5||k>7.5)for(int i=0;i<3;i++){ float j=float(i); vec3 d=(i==0?vec3(P.x<0.?-7.5:7.5,7.3,30.9):i==1?vec3(0.,3.,34.):vec3(0.,18.,35.))-P; float r=dot(d,d),s=1./(1.+r*(i==0?.14:i==1?.030:.045)); d*=inversesqrt(r+1e-4); dif+=warm*(i==0?2.6:i==1?.80:1.1)*s*sat(dot(N,d)*.85+.15); shine+=warm*(i==0?4.5:2.6)*s*pow(sat(dot(R,d)),i==0?26.:12.); }
   float f=sq(1.-sat(dot(N,V))); vec3 c=A*dif;
   vec3 mirror=mix(vec3(.030,.014,.012),vec3(.30,.19,.13),ss(-.35,.25,R.y)*ss(.95,.15,R.y))+vec3(.16,.19,.32)*ss(.45,.95,R.y)+vec3(.40,.19,.17)*uAbove*ss(.1,.9,R.y);
   c=mix(c,vec3(1.,.66,.27)*(dif*.17+shine*.75+mirror*(.50+1.1*f)),gold)+E;

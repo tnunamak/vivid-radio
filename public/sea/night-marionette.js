@@ -26,7 +26,7 @@ const PLUCK = [1, 7, 2, 6, 3, 8, 4, 9, 0, 5] // which finger plays next: 0 to 4 
 export function* create({THREE, renderer, random, width, height, kept = []}) {
   const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), many = n => Array.from({length: n}, () => V3()), scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(FOV, width / Math.max(1, height), .2, 600), owned = []
   const u = Object.fromEntries(Object.entries({uTime: 0, uMoon: 0, uWarm: 1, uRose: 0, uStretch: 1, uAt: V3(), uTwist: V3(), uSwing: V3(), uFlare: .45, uFly: 0, uLift: 0, uBone: many(20), uFront: V3(0, 0, 1),
-    uAnchor: many(5), uTip: many(10), uFall: 0, uPixel: .002, uClimb: -.3, uOn: 1, uRun: 2, uRunGlow: 0, uSize: 1, uShow: 0, uGlow: 0, uOpen: 1, uOwn: 1, uTheatre: 1, uReach: -3, uGone: 0, uRoof: 1, uAbove: 0, uEdge: 0, uTop: 3.55, uCloth: new THREE.Vector4(), uMiddle: V3(), uBase: new Float32Array(4), uField: null, uPuff: null, uBox: new THREE.Vector4(...H.BOX)}).map(([k, value]) => [k, {value}]))
+    uAnchor: many(5), uTip: many(10), uFall: 0, uPixel: .002, uClimb: -.3, uOn: 1, uRun: 2, uRunGlow: 0, uSize: 1, uShow: 0, uGlow: 0, uOpen: 1, uOwn: 1, uTheatre: 1, uReach: -3, uGone: 0, uRoof: 1, uBare: 0, uAbove: 0, uEdge: 0, uTop: 3.55, uCloth: new THREE.Vector4(), uMiddle: V3(), uBase: new Float32Array(4), uField: null, uPuff: null, uBox: new THREE.Vector4(...H.BOX)}).map(([k, value]) => [k, {value}]))
   const her = createHer(THREE, {by: V3(0, 5, 20), reach: 7}); Object.assign(u, her.u) // she hangs between the curtain and the dancer; her light falls on both
   const add = (geometry, vertexShader, fragmentShader, order, more = {}) => {
     const material = new THREE.ShaderMaterial({vertexShader, fragmentShader, uniforms: {...u, ...more.uniforms}, side: THREE.DoubleSide, transparent: true, depthTest: more.test ?? true, depthWrite: more.write ?? false, toneMapped: false,
@@ -35,7 +35,7 @@ export function* create({THREE, renderer, random, width, height, kept = []}) {
   const quad = new THREE.PlaneGeometry(2, 2), solid = {write: true}
   const sky = add(quad, S.SKY_VERT, S.SKY_FRAG, 0, {test: false})
   // While the house comes and goes it is one skin over the stage and the dancer, never its walls through each other: first only its depths are laid down, then its light
-  const theatre = add(yield* S.theatre(THREE), S.THEATRE_VERT, S.THEATRE_FRAG, 5, solid), depths = new THREE.Mesh(theatre.geometry, theatre.material.clone()); depths.material.uniforms = theatre.material.uniforms; depths.material.colorWrite = false; depths.frustumCulled = depths.visible = false; depths.renderOrder = 4.5; scene.add(depths); owned.push(depths.material)
+  const theatre = add(yield* S.theatre(THREE), S.THEATRE_VERT, S.THEATRE_FRAG, 5, solid), depths = new THREE.Mesh(theatre.geometry, theatre.material.clone()); depths.material.uniforms = {...theatre.material.uniforms, uBare: {value: 1}}; depths.material.colorWrite = false; depths.frustumCulled = depths.visible = false; depths.renderOrder = 4.5; scene.add(depths); owned.push(depths.material)
   add(yield* S.net(THREE, 10, 144), S.STAGE_VERT, S.STAGE_FRAG, 2, solid)
   add(yield* S.net(THREE, 40, 176), S.SKIRT_VERT, S.SKIRT_FRAG, 3, solid)
   add(yield* S.net(THREE, 24, 14, 5), S.BODY_VERT, S.BODY_FRAG, 4, solid)
@@ -140,9 +140,10 @@ export function* create({THREE, renderer, random, width, height, kept = []}) {
         T.set(M.x + E[0] * x + E[4] * y, M.y + E[1] * x + E[5] * y, M.z + E[2] * x + E[6] * y); p.set(h.side * (1.15 + 1.5 * f), 13, -.4).multiplyScalar(S.S); T.lerp(p, 1 - held) } }
     cloud.visible = u.uShow.value > .003; site.see(eye, 1, 1) // see() is not called while she is inside, so the step sets all the inside picture needs
   }
-  const cam = new THREE.Camera(); let turnOf = 2
+  const cam = new THREE.Camera(); let turnOf = 2, strip = 0; const held = hands.map(() => new Float32Array(100))
+  const moves = () => { let most = 0; hands.forEach((h, j) => { const J = h.own.uJoint.value, K = held[j]; for (let i = 0; i < 100; i++) { const d = Math.abs(J[i] - K[i]); if (d > most) most = d; K[i] = J[i] } }); return most > .002 } // more than an eighth of a dot of their small picture since the last one
   kept.push(...owned, quad); for (const h of hands) yield* built(renderer, h.into, cam, target)
-  const look = h => { const j = h.side < 0 ? 0 : 1; target.viewport.set(j * H.WIDE, 0, H.WIDE, H.TALL); target.scissor.copy(target.viewport); target.scissorTest = true; renderer.setRenderTarget(target); renderer.render(h.into, cam) }
+  const look = (h, part = 0, parts = 1) => { const j = h.side < 0 ? 0 : 1; target.viewport.set(j * H.WIDE, 0, H.WIDE, H.TALL); target.scissor.set(j * H.WIDE, part * H.TALL / parts, H.WIDE, H.TALL / parts); target.scissorTest = true; renderer.setRenderTarget(target); renderer.render(h.into, cam) }
   // The way out: the sea's lens turns aside after her, so for a while it is carried back with the whole theatre before it, hands and all, and then lets it go on the side on which she leaves it. The box goes the other way by as much.
   const AWAY = 118, SHUT = [-18, -13, -9, 18, 32.5, 37], WIDE = [-29, -13, -9, 29, 67, 37], CENTRE = V3(0, 24, 14), off = V3(), side = V3(); let past = 1
   const site = {gate: [0, 5.5, 29.2], box: SHUT.slice(), stay: false, glow: .2,
@@ -160,7 +161,8 @@ export function* create({THREE, renderer, random, width, height, kept = []}) {
     draw() {
       if (!cloud.visible) { turnOf = 2; return }
       const before = renderer.getRenderTarget(), auto = renderer.autoClear; renderer.autoClear = false
-      if (turnOf === 2) { look(hands[0]); look(hands[1]); turnOf = 0 } else { look(hands[turnOf]); turnOf = 1 - turnOf } // one of them in each picture: they move slowly
+      const quick = moves(); if (turnOf < 2 && gone >= 0 && !quick) { look(hands[strip & 1], strip >> 1, 4); strip = (strip + 1) % 8 } // on the way out they hardly move: a quarter of one of them in each picture
+      else if (turnOf === 2) { look(hands[0]); look(hands[1]); turnOf = 0 } else { look(hands[turnOf]); turnOf = 1 - turnOf } // one of them in each picture: they move slowly
       renderer.setRenderTarget(before); renderer.autoClear = auto
     },
     resize(w, h) { width = w; height = h; lay(); eye.aspect = aspect; eye.updateProjectionMatrix(); eye.projectionMatrix.elements[9] = -mix(LOW, HIGH, shift); eye.projectionMatrixInverse.copy(eye.projectionMatrix).invert() },
