@@ -37,17 +37,19 @@ export function create(ctx) {
     for (const c of cast.cues ?? []) if (c.size > .999 && c.t > t - dt && c.t <= t) cast.main = t
     // the director casts the picture: with cast.host low nothing of mine is near or in the middle, and what is there goes away
     const h = Math.min(1, Math.max(0, ctx.water.cast?.host ?? 1)); cast.low = h < (cast.low ? .38 : .3); host.part = h; host.room += ((crowd < .25 ? 9 : 0) - host.room) * dt * .5
+    // on the last minute of the way to a place its own pieces lead her there (way-heralds.js): the others make room, and nobody new comes
+    const led = ctx.water.night?.goal?.left < 60; cast.led = (cast.led ?? 0) + ((led ? 1 : 0) - (cast.led ?? 0)) * Math.min(1, dt * .25)
     const after = t - cast.main, hush = after > 3 && after < 24 && crowd < (cast.hush ? .25 : .2), sleep = life < .03
     if (hush && !cast.hush) cast.one = nearest(frame.lead.position); if (cast.hush && !hush) cast.back = 5; cast.hush = hush; cast.back = Math.max(0, cast.back - dt)
-    great.hold = hush || sleep || cast.low; great.leave = cast.low; drift.rest = hush || cast.low; if (cast.come && !great.hold) { cast.come = false; great.whale.come() } drift.dry = false; glow.uBurst.value = b; cast.far += (Math.max(0, Math.min(1, (hush ? .22 : .40 + .75 * b) * (.75 + .45 * bold))) - cast.far) * dt * (hush ? .5 : 2.5); if (t < .1) cast.far = .5 * (.75 + .45 * bold); host.want = cast.far * (.12 + .88 * h)
+    great.hold = hush || sleep || cast.low; great.leave = cast.low; drift.rest = hush || cast.low; if (cast.come && !great.hold) { cast.come = false; great.whale.come() } drift.dry = false; glow.uBurst.value = b; cast.far += (Math.max(0, Math.min(1, (hush ? .22 : .40 + .75 * b) * (.75 + .45 * bold))) - cast.far) * dt * (hush ? .5 : 2.5); if (t < .1) cast.far = .5 * (.75 + .45 * bold); host.want = cast.far * (.12 + .88 * h) * (1 - .75 * cast.led); host.led = cast.led
     if (hush) { schools.forEach(s => { s.hurry = true; s.on = false }); small.parties.forEach(p => { p.on = cast.one === p && !cast.low }); return }
     cast.swap -= dt; if (cast.swap <= 0) { cast.swap = 24 + 16 * random(); cast.turn++ }
     const T = cast.turn, kinds = small.kinds.length, big = small.kinds[(T * 2 + 1) % kinds].name === "petal" ? (T * 2 + 2) % kinds : (T * 2 + 1) % kinds, // a blossom is never the great one: flat and large it is a star
-      passing = ctx.water.passing = great.whale.out || great.rays.out, more = b > .5 && !passing && bold > -.5 && !cast.back
+      passing = ctx.water.passing = great.whale.out || great.rays.out, more = b > .5 && !passing && bold > -.5 && !cast.back && !led
     small.parties.forEach((p, i) => { const k = Math.floor(i / 3); p.on = !sleep && !cast.low && (i % 3 === 2 ? !passing && ctx.water.turn?.kind === "creature" && !cast.back && k === big : i % 3 === T % 2 ? k === (T * 2 + 3) % kinds : more && k === (T * 2 + 4) % kinds) })
     // the swarm of torn silk is for the loud: called by a burst, a while after the song began, soon gone, and never while a wonder arrives
-    const wonder = (ctx.water.stage?.id ?? -1) !== -1 && (ctx.water.stage.focus === "wonder" || ctx.water.stage.focus === "meet"), off = sleep || cast.back || wonder || cast.low
-    cast.swarm = off ? 0 : b > .5 && (frame.songAge ?? t) > 15 && bold > -.5 ? 11 : Math.max(0, (cast.swarm ?? 0) - dt); schools.forEach(s => { s.hurry = wonder || cast.low; s.on = cast.swarm > 0 })
+    const wonder = (ctx.water.stage?.id ?? -1) !== -1 && (ctx.water.stage.focus === "wonder" || ctx.water.stage.focus === "meet"), off = sleep || cast.back || wonder || cast.low || led
+    cast.swarm = off ? 0 : b > .5 && (frame.songAge ?? t) > 15 && bold > -.5 ? 11 : Math.max(0, (cast.swarm ?? 0) - dt); schools.forEach(s => { s.hurry = wonder || cast.low || led; s.on = cast.swarm > 0 })
   }
   // When the world falls to another place the lens is there from one step to the next. The company goes with it: each keeps its place in the picture,
   // and swims on from there. It asks the lens, which follows a step after the lead.
