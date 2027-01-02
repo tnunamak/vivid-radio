@@ -75,6 +75,8 @@ export function* create({THREE, random, width, height}) {
       const away = site.stay && mine.out > .5 ? sat(Math.max(1 - open, (1 - own) * .85)) : 0; u.uAway.value = away; cap.visible = !trunk.visible || away > .3
       // With nothing of the tree about, the houses and the snow go first and the sky inside the ball only where it shows between them. It lies at the end of sight (WALL_VERT), or it would cover the houses in the back
       const alone = own < 1 && !trunk.visible && open <= .01; wall.renderOrder = alone ? 8 : 7; house.renderOrder = alone ? 7 : 8; wall.material.depthTest = alone
+      // The tree hides the dark behind it: as long as it is quite solid it goes first, and the dark only where no branch stands
+      const solid = trunk.visible && Math.max(open, ease(0, .05, away)) > .9999; dark.renderOrder = solid ? 1.5 : 0; dark.material.depthTest = solid
       for (let i = 1; i < G.NEAR; i++) { const sh = ease(.74 - .16 * sat((NEAR[i][2] - 9) / 3.5), .94 - .16 * sat((NEAR[i][2] - 9) / 3.5), away); u.uBall.value[i].w = near[i][3] * S * mix(1, .02, sh); u.uSpark.value[i] = 3 * sh * sh * (1 - sh) }
       const dim = mix(1, .25, mine.out); u.uHerLight.value.set(herRGB.x * dim, herRGB.y * dim, herRGB.z * dim, 1) // a quarter of her strength in the great picture
       if (she) { const c = u.uHerAt.value, r = mix(1.15, her.radius, own) / S; c.set(mix(she.x, her.at.x, own) / S, mix(she.y, her.at.y, own) / S, mix(she.z, her.at.z, own) / S, r); u.uHerLight.value.w = 1 / (r * her.reach) ** 2; if (Math.hypot(she.x, she.y, she.z) > .2) u.uShe.value.set(she.x / S, she.y / S, she.z / S)
