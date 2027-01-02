@@ -15,7 +15,7 @@ const API = "/api/direction-v1/", RETRY = [4000, 15000, 30000, 60000], HZ = 60
 const heardIn = audio => { try { return new URL(audio.currentSrc || audio.src, location.href).pathname.match(/^\/(api\/private\/[a-f0-9]{16}\/)?audio\/([a-f0-9]{16})$/) } catch { return null } }
 const recordingOf = audio => heardIn(audio)?.[2] ?? ""
 // The song on the air, as the page last heard of it from the station. It names the worlds that suit it (night-choose.js).
-let onAir = null; addEventListener("jam:station-state", e => { onAir = e.detail?.current ?? null })
+let onAir = null; globalThis.addEventListener?.("jam:station-state", e => { onAir = e.detail?.current ?? null })
 const scoreOf = audio => { const [, own, song] = heardIn(audio) ?? []; return song ? (own ? "/" + own : "/api/") + "score/" + song : "" }
 
 // The parts were tuned on a measured spectrum. The score ranks each band within its song, so treble, voice and swell stand higher there:
