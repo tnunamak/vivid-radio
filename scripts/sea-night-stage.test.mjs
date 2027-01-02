@@ -79,9 +79,9 @@ test("a world of the list is made while the song plays, and not one is lost", as
 
 // A phone that draws nothing while it builds a shader. Exact: the sea's own time, and the shaders that this card is asked for. moments: when the song is at its greatest
 // song: when another song begins
-async function stops(moments, {until = 90, song = -1} = {}, name = "shaft", seed = 4) {
+async function stops(moments, {until = 90, song = -1, half = false} = {}, name = "shaft", seed = 4) {
   const {create} = await import(`../public/sea/night-${name}.js`), log = {made: 0, gone: 0, built: [], ready: null, first: null}; let clock = 0, guest = null; TEST.calm = true
-  try { const {seen} = await visit({seed, until, every: 3, arc: {get at() { return moments.find(x => x > clock) ?? Infinity }, gives: true}, load: async () => ({create(...a) { const w = create(...a), {dispose} = w; log.made++; w.dispose = () => { log.gone++; dispose.call(w) }; return w }}), watch(t, g, sea) { clock = t; if (t === 1 / 60) Object.defineProperty(sea.water, "ends", {get: () => 240, set() {}}); if (Math.abs(t - song) < .001) sea.water.cues = [...sea.water.cues ?? []]; if (g?.ready) log.ready ??= t
+  try { const {seen} = await visit({seed, until, every: 3, arc: {get at() { return moments.find(x => x > clock) ?? Infinity }, gives: true}, load: async () => ({*create(...a) { log.made++; let w = null; try { while (half) yield false; /* never gets further */ w = create(...a); if (w.next) { const pieces = w; w = null; w = yield* pieces } const {dispose} = w; w.dispose = () => { log.gone++; dispose.call(w) }; return w } finally { if (!w) log.gone++ } /* given up half made */ }}), watch(t, g, sea) { clock = t; if (t === 1 / 60) Object.defineProperty(sea.water, "ends", {get: () => 240, set() {}}); if (Math.abs(t - song) < .001) sea.water.cues = [...sea.water.cues ?? []]; if (g?.ready) log.ready ??= t
     if (!g || g === guest) return; guest = g; log.first ??= t; const {prepare} = g, count = () => sea.renderer.info.programs.length; g.prepare = left => { const had = count(); prepare.call(g, left); if (count() > had) log.built.push({t: clock, left, n: count() - had}) } }}); return {...log, seen} } finally { TEST.calm = null }
 }
 // The rule alone: 18 shaders, a lens that turns now faster and now slower, and a phone that often takes longer for a picture than it does as a rule
@@ -99,8 +99,9 @@ test("on a phone that stops for every shader they are built one at a time, a sec
 test("a song whose great moment comes too soon for that: nothing is hurried, and the same world comes with the great moment of the next song", async () => {
   const log = await stops([52, 104], {until: 98, song: 55}); if (process.env.NIGHT_SAY) console.log(JSON.stringify(log)); assert.ok(log.built.every(x => x.n === 1 && x.left > 10)); assert.equal(log.made, 1); assert.ok(log.ready > 11.5, `ready after ${log.ready} s`); assert.ok(log.seen.inside > 60 && log.seen.inside < 104, `inside at ${log.seen.inside} s`)
 })
-test("a world that is kept for a later moment is freed when the sea ends, whether it is ready or not", async () => {
+test("a world that is kept for a later moment is freed when the sea ends, whether it is ready, not yet ready or only half made", async () => {
   for (const until of [22, 40]) { const log = await stops([52], {until}); assert.equal(log.ready !== null, until === 40, `ready after ${log.ready} s`); assert.equal(log.seen.approach, undefined); assert.equal(log.made, 1); assert.equal(log.gone, 1, `the sea ended at ${until} s`) }
+  const log = await stops([52], {until: 22, half: true}); assert.equal(log.ready, null); assert.equal(log.made, 1); assert.equal(log.gone, 1, "the sea ended while the world was being made")
 })
 
 test("with somebody who says whose the great moment is: given to this world, she is inside before it", async () => {
