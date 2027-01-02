@@ -14,7 +14,14 @@ const KINDS = `attribute float aKind; varying vec3 vP,vN,vO; varying float vKind
 // Several simple bodies as one mesh; each keeps a number that says what it is made of.
 function* join(THREE, parts) {
   const p = new Numbers(), n = new Numbers(), k = new Numbers(); let some = 0
-  for (const [geometry, kind] of parts) { const g = geometry.index ? geometry.toNonIndexed() : geometry; for (const v of g.attributes.position.array) p.push(v); for (const v of g.attributes.normal.array) n.push(v); for (let i = 0; i < g.attributes.position.count; i++) k.push(kind); if (g !== geometry) g.dispose(); geometry.dispose(); if ((some += g.attributes.position.count) > 700) { some = 0; yield "parts" } }
+  for (const [geometry, kind] of parts) {
+    const g = geometry.index ? geometry.toNonIndexed() : geometry, pos = g.attributes.position.array, nor = g.attributes.normal.array
+    for (let i = 0; i < pos.length; i += 3) {
+      p.push(pos[i], pos[i + 1], pos[i + 2]); n.push(nor[i], nor[i + 1], nor[i + 2]); k.push(kind)
+      if (++some >= 700) { some = 0; yield "parts" }
+    }
+    if (g !== geometry) g.dispose(); geometry.dispose()
+  }
   const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(yield* p.array(), 3)); g.setAttribute("normal", new THREE.BufferAttribute(yield* n.array(), 3)); g.setAttribute("aKind", new THREE.BufferAttribute(yield* k.array(), 1)); yield "parts"; return g
 }
 export function* createHill({THREE, scene, u, detail}) {

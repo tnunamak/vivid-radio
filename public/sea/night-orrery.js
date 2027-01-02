@@ -3,6 +3,7 @@
 // As a place in the sea it stands at .35 of its own measure, no turn, inside the same copper dome made as large as a hill (night-orrery-hill.js):
 // she comes in by its slit, which stands open with light in it, and the halves slide apart and are gone as she enters.
 import {share} from "./night-join.js"
+import {built} from "./night-pieces.js"
 import {AIR, BODY_VERT, RING_FRAG, PART_VERT, PART_FRAG, WORLD_VERT, worldFrag, DUST_FRAG, ringGeometry, wheelGeometry} from "./night-orrery-kit.js"
 import {createHill} from "./night-orrery-hill.js"
 import {createHer} from "./night-her.js"
@@ -42,7 +43,7 @@ const MOTE_VERT = `attribute vec3 aSeed; uniform vec3 uLamp; uniform float uT,uO
 const MOTE_FRAG = `varying float vA; void main(){float a=max(0.,1.-length(gl_PointCoord-.5)*2.);gl_FragColor=vec4(vec3(1.,.62,.28)*a*vA*.9,0.);}`
 const STAR_VERT = `attribute float aSize; attribute vec4 aTint; attribute float aLit; uniform float uTall,uPlace; varying vec3 vC; varying float vS; void main(){vec4 v=viewMatrix*vec4(position*.35,1.);v.xyz*=1.-aTint.w*.3675/length(v.xyz);gl_Position=projectionMatrix*v;vS=aSize;gl_PointSize=uTall*aSize;vC=aTint.xyz*aLit*uPlace;}`
 const STAR_FRAG = `varying vec3 vC; void main(){vec2 p=(gl_PointCoord-.5)*2.;float r=length(p),e=max(0.,1.-r);gl_FragColor=vec4(vC*(exp(-r*r*190.)*2.6+exp(-r*9.)*.22*e+(exp(-abs(p.x)*60.-abs(p.y)*6.)+exp(-abs(p.y)*60.-abs(p.x)*6.))*.20*e),0.);}`
-export function* create({THREE, quality, random, seed, width, height}) {
+export function* create({THREE, renderer, quality, random, seed, width, height, kept = []}) {
   const detail = Math.max(.5, Math.min(.63, quality?.detail ?? .7)), scene = new THREE.Scene(), root = new THREE.Group(), eye = new THREE.PerspectiveCamera(62, width / Math.max(1, height), .3, 1250), made = [], V3 = THREE.Vector3
   root.scale.setScalar(.35); scene.add(root) // one scale round the whole of it, eye and lights included in step and see
   const u = {uT: {value: 0}, uFront: {value: -.2}, uOpen: {value: 0}, uFire: {value: 0}, uSeed: {value: seed % 97}, uLamp: {value: new V3()}, uLow: {value: 0}, uTall: {value: height}, uShell: {value: new THREE.Matrix3()}, uLean: {value: .16}, uSlit: {value: 0}, uEbb: {value: 0}, uOwn: {value: 1}, uPlace: {value: 1}, uShow: {value: 0}}
@@ -119,6 +120,36 @@ export function* create({THREE, quality, random, seed, width, height}) {
       else { u.uHerAt.value.set(her.at.x, her.at.y, her.at.z, her.radius * her.here); u.uHerLight.value.w = 1 / (Math.max(.01,her.radius) * her.reach) ** 2 } }}
   const hint = {t: 0, dt: 0, gap: 0, tip: 0, turn: 0, way: 0, pace: 0}
   eye.position.copy(startEye);eye.lookAt(look.copy(startEye).add(back));eye.updateMatrixWorld();site.see(eye,1,1)
+  // The road and copper shell each exceed the one-picture upload budget. Keep the real geometry, index,
+  // material and pass order intact; offer its attributes in two tiny unseen draws, one per picture.
+  if (renderer) {
+    const tiny = new THREE.WebGLRenderTarget(4, 4, {type: THREE.HalfFloatType, samples: 4}), stage = new THREE.Scene()
+    stage.matrixWorldAutoUpdate = false
+    kept.push(tiny, grain, road.body.geometry, road.body.material, hill.shell.geometry, hill.shell.material)
+    scene.updateMatrixWorld(true)
+    try {
+      for (const o of [road.body, hill.shell]) {
+        const g = o.geometry, all = g.attributes, {start, count} = g.drawRange
+        // Like warm.js, use the real object state but no children and no visibility/culling gate.
+        const one = Object.create(o, {children: {value: []}, visible: {value: true}, frustumCulled: {value: false}, layers: {value: new THREE.Layers()}})
+        one.layers.mask = eye.layers.mask; stage.children = [one]
+        yield* built(renderer, stage, eye, tiny)
+        for (const attributes of [{position: all.position, normal: all.normal}, all]) {
+          yield false
+          const was = renderer.getRenderTarget()
+          try {
+            g.attributes = attributes; g.setDrawRange(0, 3)
+            renderer.setRenderTarget(tiny); renderer.render(stage, eye)
+          } finally {
+            renderer.setRenderTarget(was); g.attributes = all; g.setDrawRange(start, count)
+          }
+        }
+        yield false
+      }
+    } finally {
+      stage.children = []; tiny.dispose(); kept.splice(kept.indexOf(tiny), 1)
+    }
+  }
   return {scene, eye, place: site,
     step({dt, music, her: h}) {
       dt = Math.min(.05, Math.max(0, Number.isFinite(dt) ? dt : 0)); time += dt
