@@ -97,14 +97,16 @@ void main(){ float rnd=vLife.y, o=vLife.x, a=vUv.x, b=vUv.y, k=floor(vUv.z+.5);
   vec3 w=texture2D(uWing,at).rgb; if(vUv.w>.5) w=mix(vec3(.10,.035,.03),vec3(.55,.30,.16),ramp(.2,1.,b)*(1.-a)); w*=mix(1.15,.55,ramp(.55,1.,a))*(.62+.38*ramp(0.,.22,a));
   gl_FragColor=vec4(mix(c,w*(vA+w*vB)+vC,smoothstep(0.,.25,o*1.35-.35*a-.05)),al); }`
 
-// aSkin: angle, height, slant of the bark, 0 for the tower under its moths, 1 for the ring round the court, 2 for the root under the floor that closes it
+// aSkin: angle, height, slant of the bark, 0 for the tower under its moths, 1 for the ring round the court, 2 to 3 for the root under the floor that closes it, from the floor down to its ends
 export const SKIN_V = COMMON + `attribute vec4 aSkin; varying vec3 vP, vN; varying vec2 vB; varying vec4 vS;
 void main(){ float th=aSkin.x; vec3 er=vec3(sin(th),0.,cos(th)), et=vec3(cos(th),0.,-sin(th)); vP=position; if(aSkin.w>1.5) vP.xz*=land(th); vN=normalize(er-et*aSkin.z-vec3(0.,step(1.5,aSkin.w)*.8,0.)); vS=aSkin; vB=vec2(th*mix(1.,5.5,step(.5,aSkin.w))/PI,vP.y/22.5); gl_Position=projectionMatrix*viewMatrix*vec4(vP*S,1.); }`
 export const SKIN_F = COMMON + LIGHT + HER + `varying vec3 vP, vN; varying vec2 vB; varying vec4 vS;
 void main(){ vec4 t=texture2D(uBark,vB); float ring=step(.5,vS.w), root=step(1.5,vS.w), wall=ring-root;
   if(root>.5){ t.ba=vec2(0.); vec3 N=normalize(vN); if(!gl_FrontFacing) N=-N; // the root under the floor: no gate, no embers, nothing torn away
-    vec3 c=barkTone(t)*.75*(barkLight(N,vP)*.6+her(vP*S,N)*2.)*(1.-(.35+.6*ease(11.,20.,-vS.y)));
-    c+=vec3(1.,.46,.13)*((.10*uBuild+.55*uGather)*(.4+.6*exp(-.02*(vS.y+2.2)*(vS.y+2.2))))*t.r*t.r; gl_FragColor=vec4(c,1.); return; } t.ba*=1.-root; vec2 g=vec2(vS.x*10.26,max(vS.y+11.,0.)/5.7), d=vec2((vS.x-.16)*3.4,vS.y+2.2); g*=g; g.y*=g.y; float way=sqrt(g.x+g.y); // below 1 is the gate
+    float down=vS.w-2., edge=1.-abs(dot(N,normalize(uEyeAt-vP))); edge*=edge;
+    vec3 c=barkTone(t)*((barkLight(N,vP)*.6+her(vP*S,N)*2.)*(1.-.5*down)+vec3(.10,.13,.20)+vec3(.9,1.5,1.9)*edge*.5*(1.-uOwn));
+    float a=(.95-.33*down-.30*edge)*(1.-ease(.7,1.,down)); if(a<.02) discard; // the water before it and round it takes it in, the more the deeper and at its sides: it has the water's own colour there, pale or dark
+    c+=vec3(1.,.46,.13)*((.10*uBuild+.55*uGather)*(.4+.6*exp(-.02*(vS.y+2.2)*(vS.y+2.2))))*t.r*t.r; gl_FragColor=vec4(c*a,a); return; } t.ba*=1.-root; vec2 g=vec2(vS.x*10.26,max(vS.y+11.,0.)/5.7), d=vec2((vS.x-.16)*3.4,vS.y+2.2); g*=g; g.y*=g.y; float way=sqrt(g.x+g.y); // below 1 is the gate
   float gone=ease(.15,.75,uFly-mix(1.95*(1.-exp(-length(d)*.115)),.20+.40*abs(vS.x),ring))*(1.-root); float torn=way-1.-max(0.,.34*(.6-t.g)+.22*(t.r-.2)); /* only torn away: no scrap is left standing in the opening */ if(t.g*.7+t.a*.1+.15<gone||wall>.5&&torn<0.) discard;
   vec3 N=normalize(vN); if(!gl_FrontFacing) N=-N; vec3 tone=barkTone(t)*mix(.35,.75,ring), c=tone*(barkLight(N,vP)*.6+her(vP*S,N)*2.)*(1.-root*(.35+.6*ease(11.,20.,-vS.y)))*mix(.25+.75*ease(-11.,-9.,vS.y),1.,root); float warm=wall*uEmber*exp(-max(way-1.,0.)*4.5);
   c+=vec3(1.,.46,.13)*(((.10*uBuild+.55*uGather)*(.4+.6*exp(-.02*d.y*d.y))+1.6*warm)*t.r*t.r+warm*(.02+.75*t.g*t.g*t.g*(1.-.8*t.b)*(1.-.65*ease(0.,.25,torn)))); c*=mix(1.,.10+.90*ease(0.,.10,torn),wall)*mix(1.,.35+.65*ease(-11.,-9.6,vS.y),wall); /* its lip is charred, and its feet stand in the dark */ gl_FragColor=vec4(c,1.); }`
@@ -119,14 +121,14 @@ void main(){ float l=length(vP.xz), far=length(vP-uEyeAt);
     vec3 c=mix(vec3(.030,.032,.036),vec3(.085,.080,.078),t.g)*(1.-.75*t.r); vec3 o=barkLit(c*1.6,N,vP,.55)+(c*3.+.05*wet)*her(vP*S,N)*mix(1.,.5,uBare);
     float ax=abs(vP.x*V.z-vP.z*V.x)/max(length(V.xz),.05), before=step(0.,dot(vP.xz,V.xz));
     o+=uBare*(c*vec3(1.,.42,.12)*9.*exp(-max(l-1.5,0.)*.20)+vec3(1.,.40,.10)*.20*wet*before*exp(-ax*ax*.22)*exp(-l*.055)*(.6+.8*t.g));
-    o*=mix(.12,1.,ease(0.,.22,1.-l/rim)); gl_FragColor=vec4(o,1.); return; } float edge=20.2+230.*uOpen*uOpen*uOpen, rim=20.2*land(atan(vP.x,vP.z)); vec4 t=texture2D(uBark,vP.xz*.045); float a=l+(t.g-.5)*.5*(1.-uOpen)<rim?1.:uOpen*(1.-smoothstep(edge*.4,edge,l)); if(a<.01||uEyeAt.y<-11.) discard;
+    float s=ease(0.,mix(.22,.18,uRest),1.-l/rim); gl_FragColor=vec4(o*mix(mix(.12,.6,uRest),1.,s),1.)*mix(1.,s,ease(0.,.3,uRest)); return; } float edge=20.2+230.*uOpen*uOpen*uOpen, rim=20.2*land(atan(vP.x,vP.z)); vec4 t=texture2D(uBark,vP.xz*.045); float a=l+(t.g-.5)*.5*(1.-uOpen)<rim?1.:uOpen*(1.-smoothstep(edge*.4,edge,l)); if(a<.01||uEyeAt.y<-11.) discard;
   vec4 w=texture2D(uBark,vP.zx*.013+.3); vec3 V=(uEyeAt-vP)/far, N=normalize(vec3((t.r-.35)*.5,1.,(t.g-.5)*.6)); float wet=w.g*w.g*1.6;
   vec3 c=mix(vec3(.030,.032,.036),vec3(.085,.080,.078),t.g)*(1.-.75*t.r); vec3 o=barkLit(c*1.6,N,vP,.55)+(c*3.+.05*wet)*her(vP*S,N)*mix(1.,.5,uBare);
   vec2 g=vec2(vP.x,vP.z-13.)*vec2(.16,.11); o+=c*vec3(1.,.44,.13)*uEmber*3.2*exp(-dot(g,g))*(.5+.9*t.g); // the embers of the gate shine in on the floor
   vec3 to=vec3(0.,0.,0.)-vec3(vP.x,0.,vP.z); float ax=abs(vP.x*V.z-vP.z*V.x)/max(length(V.xz),.05), before=step(0.,dot(vP.xz,V.xz)); // the lantern stands in the wet floor as a long streak of gold
   o+=uBare*(c*vec3(1.,.42,.12)*9.*exp(-max(l-1.5,0.)*.20)+vec3(1.,.40,.10)*.20*wet*before*exp(-ax*ax*.22)*exp(-l*.055)*(.6+.8*t.g));
   // bark stands in its own shade: round the tower and along the ring, but not across the sill of the gate. And the earth falls away to its rim
-  float f=max(l-4.4,0.), q=l-19.9, sill=ease(3.,5.5,abs(vP.x)+20.*step(vP.z,0.)); o*=1.-(1.-ease(.4,1.8,uFly))*max(.80*exp(-f*f*.7),.70*sill*exp(-q*q*.8)); o*=mix(.12,1.,max(uOpen,ease(0.,.22,1.-l/rim)));
+  float f=max(l-4.4,0.), q=l-19.9, sill=ease(3.,5.5,abs(vP.x)+20.*step(vP.z,0.)); o*=1.-(1.-ease(.4,1.8,uFly))*max(.80*exp(-f*f*.7),.70*sill*exp(-q*q*.8)); float s=max(uOpen,ease(0.,mix(.22,.18,uRest),1.-l/rim)); o*=mix(mix(.12,.6,uRest),1.,s); a*=mix(1.,s,ease(0.,.3,uRest)); // as she leaves, its rim is thin and lets the water through
   float mist=(1.-exp(-max(far-12.,0.)*.030))*uOwn; o=mix(o,mix(vec3(.010,.022,.030),vec3(.030,.016,.030),uBare),mist); gl_FragColor=vec4(o,1.)*a; }`
 
 export const SKY_V = `varying vec3 vD; void main(){ vec3 d=vec3((position.x+projectionMatrix[2].x)/projectionMatrix[0].x,(position.y+projectionMatrix[2].y)/projectionMatrix[1].y,-1.); vD=d*mat3(viewMatrix); gl_Position=vec4(position.xy,.9999,1.); }`
