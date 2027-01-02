@@ -155,7 +155,8 @@ export function* create({THREE,random,seed,width,height}) {
  const firstFarLamp=farPts.length;for(let i=1;i<routes.length;i++)farPts.push([0,0,0,.6,1.4,.75,.22]); const lamps=pointGeo(pts), stars=pointGeo(farPts);stars.visible=false;yield "lamps and stars"
  const exitMoon=pointGeo([[0,33,-48,2,1.1,.83,.48]]);exitMoon.visible=false;yield 'small moon';
  const dustPts=[];for(let i=0;i<72;i++){const y=3+random()*22,r=2.7*(1-y/29),a=random()*TAU;dustPts.push([Math.sin(a)*r,y,-24+Math.cos(a)*r,.1+random()*.16,.39,.21,.095])}const dust=pointGeo(dustPts,dustMat);dust.visible=false;yield "dust"
- const folk=yield* createFolk(THREE,{count:routes.length,seed,kinds:[0],glow:false});root.add(folk.group);folk.high.value=height/2;folk.uniforms.uHerAt=u.uHerAt;folk.uniforms.uHerLight=u.uHerLight;
+ const folk=yield* createFolk(THREE,{count:routes.length,seed,kinds:[0],glow:false,order:21}); // after the sky (20): while they fade in, the evening has to stand behind them
+ root.add(folk.group);folk.high.value=height/2;folk.uniforms.uHerAt=u.uHerAt;folk.uniforms.uHerLight=u.uHerLight;
  folk.uniforms.uColour.value.set(.16,.11,.08);folk.uniforms.uSky.value.set(.045,.05,.08);folk.uniforms.uRim.value.set(.95,.52,.25);
  const hand=(i,side)=>{const n=(i*FOLK_WIDE+3*(HAND+side))*4, d=folk.data, p=folk.people[i].now;
  const x=(side?1:-1)*FRAME[0].shx,y=FRAME[0].sh-FRAME[0].ua-FRAME[0].fa;
