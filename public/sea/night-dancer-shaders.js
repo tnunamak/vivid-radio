@@ -5,7 +5,7 @@ export const FOLDS = 9
 // The air, asked for by a direction. Sky, ground and cloth all end in it, so that there is no horizon.
 export const AIR = `
 const float TAU = 6.28318530718;
-const vec3 SUN = vec3(-.0262, .0185, -.99949);      // where the sun is seen
+const vec3 SUN = vec3(-.0262, .0550, -.99814);      // where the sun is seen
 const vec3 LIGHT = vec3(-.5250, .3000, -.7965);    // from where it models the folds
 const vec3 GOLD = vec3(1.62, .90, .22);
 vec3 haze(vec3 d) {
@@ -116,7 +116,7 @@ vec3 cloth(float s, float j, float hem, float wave, out vec4 where) {
   // the skirt: pleats that deepen toward the hem, and three slow lobes when it flies
   float pleat = .55 * c1 + .33 * cos(f * 2. + 1.1 + 1.5 * u) + .20 * cos(f * 3. + .6 - u);
   float y = mix(uHemH, uWaist.y, pow(max(1. - u,0.), mix(2.3, 1.05, uFly)));
-  y += (pleat * (.075 + .05 * uFly) * u * (.35 + .65 * u) + (.05 + .20 * uFly) * u * u * sin(3. * th + uPhase * .8) + chain(uHeave, u) * u * u) * (1. - land);
+  y += (pleat * (.16 + .08 * uFly) * u * (.35 + .65 * u) + (.05 + .20 * uFly) * u * u * sin(3. * th + uPhase * .8) + chain(uHeave, u) * u * u) * (1. - land);
   float rr = r * (1. + .055 * pleat * u * (1. - land));
   // the land: the same folds, grown in proportion, with a long back and a short front
   float pr = .5 + .5 * cos(f + .55 * sin(f) + .25 * sin(out1 * 2.1 + 1.)), prof = mix(pr, pr * pr * pr, .45);
@@ -195,7 +195,7 @@ void main() {
   float against = pow(max(dot(v, SUN), 0.), 3.);
   c += GOLD * (pow(clamp(fold, 0., 1.), 9.) * land * .30 * (.35 + against) + exp(-d * mix(45., 70., land)) * mix(.22, .5 * (1. - smoothstep(22., 60., dist)), land)) * (1. - dark);
   c *= mix(vec3(1.), vec3(.55, .48, .80), dark);
-  c *= mix(vec3(1.), mix(vec3(.50, .42, .66), vec3(1.), smoothstep(2., 27., vDown)), land * uAfter); // it grows dark toward us
+  c *= mix(vec3(1.), mix(vec3(.33, .27, .47), vec3(1.), smoothstep(2., 27., vDown)), land * uAfter); // it grows dark toward us
   float mist = exp(-pow(max(dist / uHaze,0.), 1.6));
   mist *= 1. - vStill * .92 * (1. - smoothstep(.02, .42, d)); // where two lands meet, mist lies over their hems
   c = mix(haze(v) * 1.08, c, mist) + (air(v) - haze(v)) * (1. - mist);
