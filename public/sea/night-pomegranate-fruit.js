@@ -70,10 +70,10 @@ export function* addRind(THREE, {mat, add, at, edge, R, segmentOf, C, AXIS, U, V
       vec3 dm = pm - vec3(0., -1.234, -15.127); float alpha = degrees(acos(clamp(normalize(dm).y, -1., 1.)));
       float halfW = 4.6 * pow(max(sin(3.14159 * clamp((alpha - 9.) / 101., 0., 1.)), 0.), .55);
       float burstD = abs(pm.x) - halfW;
-      if (vInfo.y < 1.5 && alpha > 9. && alpha < 110. && dm.z > 0. && burstD < 0.) discard;   // the burst, cut through both skins
+      if (vInfo.y < 2.5 && alpha > 9. && alpha < 110. && dm.z > 0. && burstD < 0.) discard;   // the burst, cut through both skins and the seams between
       float spill = exp(-max(burstD, 0.) * .55) * smoothstep(4., 14., alpha) * (1. - smoothstep(100., 128., alpha)) * smoothstep(0., 4., dm.z);
       vec3 lg = uHeart - vWorld; float gd = length(lg); lg /= max(gd, .001);
-      float reach = exp(-max(gd - 30., 0.) * .032) * smoothstep(0., .12, uOpen), wrap = .5 + .5 * dot(n, lg);
+      float reach = exp(-max(gd - 30., 0.) * mix(.014, .032, uOwn)) * smoothstep(0., .12, uOpen), wrap = .5 + .5 * dot(n, lg);
       float grain = .86 + .14 * sin(vRest.x * 1.9 + 2. * sin(vRest.y * 1.3)) * sin(vRest.z * 1.7 + vRest.y);
       vec3 col;
       if (vInfo.y < .5) {
@@ -84,6 +84,7 @@ export function* addRind(THREE, {mat, add, at, edge, R, segmentOf, C, AXIS, U, V
         col = mix(shut, wide, smoothstep(.0, .5, uOpen));
       } else if (vInfo.y < 1.5) {
         // leathery dark red skin, a soft shine, the dusk on its rim, her light, and the seeds' light round the burst
+        grain = .88 + .13 * sin(vRest.x * .33 + 2. * sin(vRest.y * .21 + vRest.z * .13)) * sin(vRest.z * .29 + 1.7 * sin(vRest.x * .17)) + .03 * sin(vRest.y * 2.3 + 3. * sin(vRest.x * .9)) * sin(vRest.x * 2.1 + vRest.z * 1.7);   // leather, clouded
         vec3 albedo = vec3(.21, .038, .045), key = normalize(vec3(-.35, .75, .55));
         col = albedo * (.20 + .60 * max(dot(n, key), 0.)) * grain + vec3(.30, .15, .11) * pow(max(dot(n, normalize(key + v)), 0.), 28.);
         col += dusk(reflect(-v, n)) * .14 + albedo * her(vWorld, n) + vec3(.50, .09, .04) * spill * .55;

@@ -88,7 +88,7 @@ export function* create({THREE, quality, random, seed, width, height}) {
       const offset = (ring % 2) * .5 + rnd() * .2
       for (let i = 0; i < n; i++) { if (i % 16 === 15) yield "seeds"
         const phi = (i + offset + (rnd() - .5) * .30) / n * Math.PI * 2, th = th0 + (rnd() - .5) * .16 * dia / R
-        at(th, phi, R + (rnd() - .5) * 2.8, pos)
+        at(th, phi, Math.min(R + (rnd() - .5) * 2.8, R + 5.8 - dia * .84), pos)   // none so far out that it comes through the skin
         const turn = rnd() * Math.PI * 2, hash = rnd(), wide = rnd()
         if (pos.distanceTo(home0) < 12) continue
         inward.copy(C).sub(pos).normalize(); q.setFromUnitVectors(UP, inward); q2.setFromAxisAngle(UP, turn); q.multiply(q2)
@@ -180,7 +180,7 @@ export function* create({THREE, quality, random, seed, width, height}) {
         float rim = 1. - smoothstep(.78, .99, abs(vUv.y) + .07 * sin(vUv.x * 41. + vUv.y * 5.));
         float ends = smoothstep(0., .10, vUv.x) * (1. - smoothstep(.90, 1., vUv.x));
         cream = cream * herShade(vWorld, normalize(uCrownPos - vWorld)) + vec3(.60, .47, .30) * her(vWorld, n) * vTone;
-        gl_FragColor = vec4(mix(cream * 1.7, cream, uOwn), mix(.90, .50, thin) * rim * ends * (1. - smoothstep(.1, .55, uOpen)));
+        gl_FragColor = vec4(mix(cream * 1.25, cream, uOwn), mix(.80, .34, thin) * rim * ends * (1. - smoothstep(.1, .55, uOpen)));
       }`, {side: THREE.DoubleSide, forceSinglePass: true, transparent: true, depthWrite: false}), 4)
   }
 
@@ -273,9 +273,9 @@ export function* create({THREE, quality, random, seed, width, height}) {
       const after = sat(m.after), asked = sstep(.02, .45, after)
       if (site.stay && asked > .5) held = true   // while it stays, the great picture is held and nothing goes back to the first
       if (!held || !site.stay) left = false
-      outT = left ? outT + dt : 0; away.set(0, -.16 * Math.max(0, outT - 3) ** 2, -7.5 * outT * outT / (outT + 2.5))   // the whole fruit draws back from her, open and lit, and sinks away behind her
+      outT = left ? outT + dt : 0; away.set(0, -.16 * Math.max(0, outT - 6) ** 2, -17 * outT * outT / (outT + 1.8))   // the whole fruit draws back from her, open and lit, and sinks away behind her
       root.position.copy(HUNG).add(away); root.updateMatrixWorld()
-      wide = ease(wide, held ? 1 : asked, (held ? 1 : asked) > wide ? 1.75 : .9, dt)
+      wide = ease(wide, held ? 1 - .3 * sstep(0, 6, outT) : asked, (held ? 1 : asked) > wide ? 1.75 : .9, dt)
       // Heavy: slow to start, quick in the middle, at rest within three seconds; it closes more slowly than it opened.
       const pull = asked > .5 ? 11 : 2, hold = asked > .5 ? 6.4 : 2.8
       openVel += ((wide - open) * pull - openVel * hold) * dt; open = clamp(open + openVel * dt, 0, 1.06)
@@ -324,7 +324,7 @@ export function* create({THREE, quality, random, seed, width, height}) {
       from.set(sway, -1 + 3.2 * build * (1 - o) - 1.2 * gather, 6 - 6.5 * build * (1 - o) + 1.6 * gather)
       lookFrom.set(sway * .35, 16 + 3.5 * build, -42)
       m4.lookAt(from, lookFrom, UP); q0.setFromRotationMatrix(m4)
-      eyeScene.lerpVectors(from, EYE1, far).addScaledVector(RIGHT, Math.sin(elapsed * .11) * 2.2 * o)
+      eyeScene.lerpVectors(from, EYE1, far).addScaledVector(RIGHT, Math.sin(elapsed * .11) * 2.2 * o).addScaledVector(LOOK1, -38 * (1 - Math.exp(-Math.max(0, since - 3) / 14)) * sstep(3, 9, since))   // and for as long as the great picture lasts it draws slowly back, so that more and more of the flower is seen
       look.copy(eyeScene).add(LOOK1); m4.lookAt(eyeScene, look, UP1); q1.setFromRotationMatrix(m4)
       toM(eyeScene, eye.position); qEye.slerpQuaternions(q0, q1, clamp(far, 0, 1)); eye.quaternion.copy(rootQ).multiply(qEye)
       crownGlow.quaternion.copy(qEye); halo.quaternion.copy(qEye); u.uEye.value.copy(eyeScene)

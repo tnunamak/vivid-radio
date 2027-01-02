@@ -103,7 +103,7 @@ export function* addSeeds(THREE, o) {
       float wave = pow(max(.5 + .5 * sin(vInfo.z * 11. - uT * .8 + vInfo.x * .9),0.), 5.);
       wall += vec3(.85, .16, .07) * (kernel * .5 + .07) * wave * (.16 + .5 * uLow) * (1. - .6 * uGather) * (1. - .6 * uOpen);
       vec3 lg = uHeart - vWorld; float gd = length(lg); lg /= max(gd, .001);
-      float reach = exp(-max(gd - 28., 0.) * .038) * uOpen;
+      float reach = exp(-max(gd - 28., 0.) * mix(.016, .038, uOwn)) * uOpen;
       wall += albedo * vec3(3.1, .55, .62) * reach * (.22 + .95 * pow(abs(.5 + .5 * dot(n, lg)), 2.));
       wall *= mix(.30, 1., pow(max(ndv,0.), 1.35));
       wall += vec3(.62, .44, .28) * kernel * ndv * (.02 + .34 * crownAtt * transC + .30 * lampAtt + reach * (.30 + .5 * uLow));
