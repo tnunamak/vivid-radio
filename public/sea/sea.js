@@ -44,6 +44,7 @@ import * as temple from "./temple.js"
 import * as answers from "./answers.js"
 import * as night from "./night-stage.js"
 import * as far_ from "./far-thing.js"
+import * as heralds from "./way-heralds.js"
 
 export const QUALITY = {
   strong: {name: "strong", samples: 4, glowMips: 7, amount: 1, shaftSteps: 24, detail: 1},
@@ -62,7 +63,7 @@ export async function openSea(options, breathe) {
   catch (error) { for (const thing of owned.reverse()) try { thing.dispose?.() } catch { /* the rest goes all the same */ } throw error } // nobody holds the half-made sea: its workers and pictures go with it
   return r.value
 }
-function* making({canvas, width, height, scale, steady, comparedMs, work, warmTime, idle, covered = () => false, quality = "strong", seed = 17, dial = .5, reduced = false, only, fixedLife, view, patient = false, plan, history = [], doors = null, owned = []}) {
+function* making({canvas, width, height, scale, steady, comparedMs, work, warmTime, idle, covered = () => false, quality = "strong", seed = 17, dial = .5, reduced = false, only, fixedLife, view, patient = false, plan, history = [], doors = null, owned = [], way = new URLSearchParams(globalThis.location?.search ?? "").get("way")}) {
   const q = QUALITY[quality], pace = createPace({phone: q.name === "phone", scale, steady, comparedMs})
   const renderer = new THREE.WebGLRenderer({canvas, antialias: false, powerPreference: "high-performance", preserveDrawingBuffer: !patient}) // films read the canvas later. A page does not, and keeping it costs a copy of every picture
   { const gl = renderer.getContext(), send = gl.shaderSource; gl.shaderSource = (shader, text) => send.call(gl, shader, bare(text)) }
@@ -128,7 +129,7 @@ function* making({canvas, width, height, scale, steady, comparedMs, work, warmTi
   owned.push({dispose: ctx.make.stop})
   const lit = !only || only.includes("light") ? light.create(ctx, scene) : null; if (lit) owned.push(lit) // before the parts: it adds its words to water.glsl
   const air = createAir(renderer, water); owned.push(air); ctx.aside(ctx.early, null, [air.material])
-  const names = {director, dive, hand, ...doors, pulse, hero, far: far_, garden, life, motes, figure, geometry, morph, portal, dream, goal, song, kit, temple, answers, night} // dive, the listener's hand and pulse run right after the director
+  const names = {director, dive, hand, ...doors, pulse, hero, far: far_, garden, life, motes, figure, geometry, morph, portal, dream, goal, song, kit, temple, answers, night, ...way === "none" ? {} : {heralds} /* on the way to a place (?way=none: without, to measure) */} // dive, the listener's hand and pulse run right after the director
   // Only names from the part list go to the page. A material or a guest can carry
   // a name from outside, and two parts can share the same material.
   const owners = new WeakMap([[sky, "sky"], [scene, "light"]])

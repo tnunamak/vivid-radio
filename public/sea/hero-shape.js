@@ -87,8 +87,8 @@ vec4 profile(float s,int row){
 float lobe(float a){return pow(abs(sin(a*8.))+1e-3,.5);}
 float scallop(float s,float a){return s*mix(1.,.91+.075*lobe(a)+.015*abs(sin(a*4.)),smoothstep(.74,1.,s));}
 float swell(float s,float a,float t){
-  float edge=smoothstep(.62,1.,s), l=lobe(a);
-  float d=-.014*pow(1.-l,2.)*smoothstep(.3,.8,s)+.03*(l-.55)*edge;                    // flutes, and each lappet a small cup
+  float edge=smoothstep(.62,1.,s), l=lobe(a), cleft=1.-l; // a hair below 0 in the middle of a lobe
+  float d=-.014*cleft*cleft*smoothstep(.3,.8,s)+.03*(l-.55)*edge;                    // flutes, and each lappet a small cup
   d+=edge*edge*(uFlick*.11*(.8+.2*sin(a*5.+1.))+.022*sin(a*3.+t*.8)+.016*sin(a*8.*2.+t*1.3+sin(a*5.)*2.)); // the late flick, the idle flutter
   return d+.012*sin(a*2.+t*.31)*s+.008*sin(a*5.-t*.23)*s;
 }
