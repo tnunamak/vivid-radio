@@ -43,7 +43,7 @@ float shape(float kind,vec2 p){
 }
 `
 // the far surface: a plaster wall in lamplight, then deep blue evening; the shadows, then the figure, drawn on it
-const WALL_VERT = /* glsl */`uniform float uIris; varying vec2 vW; void main(){if(uIris>=0.){vW=position.xy/vec2(32.,22.);gl_Position=vec4(vW,.999,1.);return;}vec4 w=modelMatrix*vec4(position,1.);vW=w.xy;w.xyz*=4.;gl_Position=projectionMatrix*viewMatrix*w;}`
+const WALL_VERT = /* glsl */`varying vec2 vW; void main(){vec4 w=modelMatrix*vec4(position,1.);vW=w.xy;w.xyz*=4.;gl_Position=projectionMatrix*viewMatrix*w;}`
 // the ledge: a worn top and its front, lit from the lamp and falling away into umber
 const LEDGE_VERT = /* glsl */`attribute float aFace; uniform float uBoard; varying vec3 vW; varying float vFace;
 void main(){ vec3 p=position; p.x*=mix(1.,.183,uBoard); vW=p; vFace=aFace; gl_Position=projectionMatrix*viewMatrix*vec4(p*4.,1.); }`
@@ -168,9 +168,10 @@ export function* create({THREE, random, width, height}) {
   const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), scene = new THREE.Scene()
   const eye = new THREE.PerspectiveCamera(FOV, width / Math.max(1, height), .2, 480), owned = []
   const u = {}
-  for (const [k, v] of Object.entries({uTime:0,uRoom:1,uDim:1,uIris:-1,uOut:0,uExtBand:0,uExtFade:0,uJoin: 0, uBreath: 0, uHand: 0, uKick: 0, uLampGlow: 1, uFlick: 0, uHalo: .5, uHaloSize: .85,
+  for (const [k, v] of Object.entries({uTime:0,uRoom:1,uOut:0,uExtBand:0,uExtFade:0,uRise:1,uDusk:0,uJoin: 0, uBreath: 0, uHand: 0, uKick: 0, uLampGlow: 1, uFlick: 0, uHalo: .5, uHaloSize: .85,
     uWalk: 0, uStride: 0, uCarry: 0, uFace: 1, uLook: 0, uTall: height})) u[k] = {value: v}
   u.uLampAt = {value: V3(.92, .115, .18)}; u.uManAt = {value: V3(-.4, .19, .30)}
+  u.uFrom={value:V3()};u.uFlame={value:V3()}
   u.uManSize = {value: new THREE.Vector2(.17, .19)}; u.uLampSize = {value: new THREE.Vector2(.085, .15)}
   u.uLampWall = {value: new THREE.Vector2(2, 1)};
   u.uK = {value: new Float32Array(COUNT)}; u.uOrg = {value: new THREE.Vector2()}; u.uLampF = {value: new THREE.Vector2(.30, .08)}
@@ -178,7 +179,7 @@ export function* create({THREE, random, width, height}) {
   const her=createHer(THREE,{tall:2});Object.assign(u,her.u)
   // All the old painting is in the same measure; its positions alone are scaled, not its lighting or shapes.
   const over={blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor}
-  const fade=(f,light)=>f.replace('void main(){','uniform float uRoom,uDim; void main(){').replace(/gl_FragColor\s*=\s*([^;]+);/g,light?'gl_FragColor=($1)*(uRoom*uDim);':'gl_FragColor=($1); gl_FragColor.rgb*=gl_FragColor.a; gl_FragColor*=uRoom; gl_FragColor.rgb*=uDim; if(gl_FragColor.a<.001)discard;')
+  const fade=(f,light)=>f.replace('void main(){','uniform float uRoom; void main(){').replace(/gl_FragColor\s*=\s*([^;]+);/g,light?'gl_FragColor=($1)*uRoom;':'gl_FragColor=($1); gl_FragColor.rgb*=gl_FragColor.a; gl_FragColor*=uRoom; if(gl_FragColor.a<.001)discard;')
   const add = (geometry, vertexShader, fragmentShader, order, more = {}, Kind = THREE.Mesh) => {
     const light = more.light ?? false
     const material = new THREE.ShaderMaterial({vertexShader, fragmentShader:more.outer?fragmentShader:fade(fragmentShader,light), uniforms: u, side: THREE.DoubleSide, transparent:true,
@@ -219,15 +220,15 @@ export function* create({THREE, random, width, height}) {
   // While the things outside fade, the nearest of them alone is seen at each place, not their far sides through them: first only their depth is laid down.
   const depthMat=new THREE.ShaderMaterial({vertexShader:M.vertexShader,fragmentShader:M.fragmentShader,uniforms:{...M.uniforms,uOut:{value:-1}},side:M.side,transparent:true,depthTest:true,depthWrite:true,colorWrite:false,extensions:{derivatives:true},...over}),depth=new THREE.Mesh(outside.geometry,depthMat)
   depth.visible=false;depth.renderOrder=6.9;depth.frustumCulled=false;scene.add(depth);owned.push(depthMat)
-  const shadowMat=new THREE.ShaderMaterial({vertexShader:bandMat.vertexShader,fragmentShader:bandMat.fragmentShader,uniforms:{...u,uExtBand:{value:1}},side:THREE.DoubleSide,transparent:true,depthTest:true,depthWrite:false,...over})
-  const shadow=new THREE.Mesh(bandGeo,shadowMat);shadow.visible=false;shadow.renderOrder=2.1;shadow.frustumCulled=false;scene.add(shadow);owned.push(shadowMat);yield "the still life and its shadow"
+  const shadowMat=new THREE.ShaderMaterial({vertexShader:bandMat.vertexShader,fragmentShader:bandMat.fragmentShader,uniforms:{...u,uExtBand:{value:0}},side:THREE.DoubleSide,transparent:true,depthTest:true,depthWrite:false,...over})
+  const shadow=new THREE.Mesh(bandGeo,shadowMat);shadow.visible=false;shadow.renderOrder=.95;shadow.frustumCulled=false;scene.add(shadow);owned.push(shadowMat);yield "the still life and its shadow"
   const aim = V3(), p = V3()
   let since = -1, home = 0, was = 0, wasKick = 0, px = -.4, face = 1, walk = 0, stride = 0, kick = 0, low = 0, level = 0, build = 0, glow = .9
   let shift = .20, ring = 9
   const lens = () => { eye.aspect = width / Math.max(1, height); eye.fov = FOV; eye.updateProjectionMatrix(); eye.projectionMatrix.elements[9] = -shift
     eye.projectionMatrixInverse.copy(eye.projectionMatrix).invert(); eye.updateMatrixWorld() }
   let gone=-1,seenOwn=0,ready=false
-  const WIDE=P.WIDE,BACK=98,viewAim=V3(0,9,23),before=V3(),corner=V3(),min=V3(),max=V3(),lit=V3(),seen=V3(),turn0=new THREE.Quaternion(),turn1=new THREE.Quaternion(),up=V3(0,1,0),matrix=new THREE.Matrix4()
+  const WIDE=P.WIDE,BACK=98,viewAim=V3(0,9,23),before=V3(),corner=V3(),min=V3(),max=V3(),lit=V3(),seen=V3(),FLAME=V3(-3.96,41.45,-.55),flame=V3(),glowAt=V3(),turn0=new THREE.Quaternion(),turn1=new THREE.Quaternion(),up=V3(0,1,0),matrix=new THREE.Matrix4()
   const site={gate:P.GATE.slice(),box:P.BOX.slice(),stay:false,glow:.20,
     see(e,own,open,she){if(!ready)return;const mine=own<1
       if(mine&&gone<0){if(since>=0&&own<seenOwn-1e-5&&seenOwn>.5)gone=0;seenOwn=own}
@@ -240,17 +241,18 @@ export function* create({THREE, random, width, height}) {
         turn1.copy(e.quaternion).invert();turn0.multiply(turn1);min.set(Infinity,Infinity,Infinity);max.set(-Infinity,-Infinity,-Infinity)
         for(let i=0;i<8;i++){corner.set(WIDE[i&1?3:0],WIDE[i&2?4:1],WIDE[i&4?5:2]).sub(e.position).applyQuaternion(turn0).add(before);min.min(corner);max.max(corner)}
         site.box[0]=min.x;site.box[1]=min.y;site.box[2]=min.z;site.box[3]=max.x;site.box[4]=max.y;site.box[5]=max.z}
-      const leaving=mine&&gone>=0, shelf=leaving&&gone>=.9
-      const close=leaving?ease(.3,3.8,gone):0
-      const k=leaving?(shelf?1:0):mine?1-ease(.10,.995,own):0,room=leaving?(shelf?0:1):ease(0,1,open)
-      // First dim the closed picture, never its coverage. At black switch to the closed still life.
-      // The same wall briefly is a black curtain behind the closed shelf and the closed woman; it goes evenly over the whole picture, so that no piece of it is left hanging.
-      const curtain=shelf&&gone<2.5?ease(.9,2.5,gone):-1
-      u.uOut.value=k;u.uRoom.value=room;u.uDim.value=leaving?(shelf?ease(.9,2.5,gone):1-ease(0,.9,gone)):1
-      u.uIris.value=curtain;u.uExtFade.value=shelf?1:close;outside.visible=k>.002
-      const whole=k>.995;outside.material.depthWrite=true;outside.renderOrder=shelf?1.7:whole?-1:7;bandMat.depthTest=whole;depth.visible=outside.visible&&!whole;shadow.visible=backMesh.visible=shelf
-      for(const o of inside){o.visible=room>.002;o.material.depthWrite=!!o.userData.insideWrite&&room>.995&&!whole}
-      if(curtain>=0){wall.visible=true;wall.material.depthWrite=false;u.uRoom.value=1}
+      // On the way out the giant stays lit in the blue night and goes up, flame in hand, to the place above the jug. Before the giant the still life grows out of the
+      // small lamp on the board, closed and in full colour; the board is then behind it. Only when it is whole does the night, one sheet, thin into the water.
+      const leaving=mine&&gone>=0,rise=leaving?ease(.1,1.75,gone):1,go=leaving?ease(.15,1.8,gone):0,dusk=leaving?ease(1.6,2.35,gone):0
+      const k=leaving?1:mine?1-ease(.10,.995,own):0,room=leaving?1-dusk:ease(0,1,open),whole=k>.995
+      u.uOut.value=k;u.uRoom.value=room;u.uRise.value=rise;u.uDusk.value=dusk;u.uExtFade.value=ease(.1,.6,gone);shadowMat.uniforms.uExtBand.value=go
+      if(leaving){ // the lamp seen from here, a little before the board; the flame in the hand, and its glow on the sky behind it
+        const t=(e.position.z-5)/(e.position.z-u.uLampAt.value.z*SCALE);u.uFrom.value.copy(u.uLampAt.value).multiplyScalar(SCALE).sub(e.position).multiplyScalar(t).add(e.position)
+        flame.set(glowAt.x*SCALE,glowAt.y*SCALE,-28).lerp(FLAME,go);u.uFlame.value.copy(flame).sub(FLAME)
+        flame.sub(e.position);flame.multiplyScalar((-28-e.position.z)/flame.z).add(e.position);u.uLampWall.value.set(flame.x/SCALE,flame.y/SCALE)}
+      outside.visible=k>.002&&rise>.002;outside.material.depthWrite=true;outside.renderOrder=whole?-1:7;bandMat.depthTest=whole;depth.visible=outside.visible&&!whole;shadow.visible=backMesh.visible=leaving
+      for(const o of inside){o.visible=room>.002&&(!leaving||rise<.97||o===wall);o.material.depthWrite=!!o.userData.insideWrite&&room>.995&&!whole}
+      if(leaving)bandMesh.visible=false
       const a=u.uHerAt.value,l=u.uHerLight.value;if(she){seen.copy(she);seen.x+=dx;seen.y+=dy;seen.z+=dz;seen.lerp(her.at,own)}else seen.copy(her.at);a.set(seen.x,seen.y,seen.z,mix(1.15,her.radius,own));l.set(lit.x,lit.y,lit.z,1/(Math.max(.05,a.w)*her.reach)**2)
     }}
   return {scene, eye, place:site,
@@ -296,6 +298,7 @@ export function* create({THREE, random, width, height}) {
       // where the lamp falls on the wall, and where the figure sits: its lamp is the real lamp
       const tLamp = (eyeZ + 7) / Math.max(eyeZ - .18, .5)
       u.uLampWall.value.set(eyeX + (lampX - eyeX) * tLamp, eyeY + (lampY - eyeY) * tLamp)
+      glowAt.set(u.uLampWall.value.x,u.uLampWall.value.y,0)
       const S = (FAR.z + 7) * Math.tan(FOV * Math.PI / 360) * .462, tf = (FAR.z + 7) / (FAR.z - .18)
       u.uS.value = S; u.uOrg.value.set(FAR.x + (STAND - .155 - FAR.x) * tf + .30 * S, FAR.y + (.175 - FAR.y) * tf - .08 * S)
       // every shadow sways with the lamp, and glides to its place in the figure, one after the other

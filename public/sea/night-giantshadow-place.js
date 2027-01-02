@@ -1,8 +1,10 @@
 // A single still life of clay, fruit and old wood in the sea. All in sea metres.
 import {HER} from "./night-her.js"
 export const GATE=[0,4,29], BOX=[-29,-3,2,29,37,43], WIDE=[-30,-3,-4,30,71,43]
-export const OUT_V=/* glsl */`attribute float aMat,aMotion; uniform float uTime,uJoin; varying vec3 vOuter,vN; varying vec2 vGrain; varying float vMat;
-void main(){vec3 p=position;p.x+=aMotion*.90*sin(uTime*.38)*(1.-uJoin);vOuter=p;vN=normal;vGrain=uv;vMat=aMat;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`
+export const OUT_V=/* glsl */`attribute float aMat,aMotion; uniform float uTime,uJoin,uRise,uDusk; uniform vec3 uFrom,uFlame; varying vec3 vOuter,vN; varying vec2 vGrain; varying float vMat;
+void main(){vec3 p=position;p.x+=aMotion*.90*sin(uTime*.38)*(1.-uJoin);vOuter=p;vN=normal;vGrain=uv;vMat=aMat;
+// on the way out the whole still life grows, closed, out of the small lamp on the board; the giant's flame goes up with the hand
+p=aMat>7.5?p+uFlame:aMat>6.5?p*step(1e-4,uDusk):mix(uFrom,p,uRise);gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`
 export const PLASTER=/* glsl */`float grHash(vec2 q){return fract(sin(dot(q,vec2(127.1,311.7)))*43758.5453);}
 float grNoise(vec2 q){vec2 i=floor(q),f=fract(q);f=f*f*(3.-2.*f);return mix(mix(grHash(i),grHash(i+vec2(1.,0.)),f.x),mix(grHash(i+vec2(0.,1.)),grHash(i+1.),f.x),f.y);}
 float grKeep(vec2 q){return 1.-smoothstep(.22,.50,max(length(dFdx(q)),length(dFdy(q))));}
@@ -18,16 +20,16 @@ float grLime(vec2 q,out float crack){
  crack=max(grCrack(q-vec2(-7.,20.5),vec2(.83,-.558),11.),grCrack(q-vec2(-1.1,16.3),vec2(.30,-.954),6.));
  return 1.+.42*(a-.5)+.20*(b-.5)+.09*fine+.13*brush;}
 `
-export const OUT_F=HER+/* glsl */`uniform float uOut,uTime,uJoin,uExtFade,uDim; varying vec3 vOuter,vN; varying vec2 vGrain; varying float vMat;
+export const OUT_F=HER+/* glsl */`uniform float uOut,uTime,uJoin,uExtFade,uDusk; varying vec3 vOuter,vN; varying vec2 vGrain; varying float vMat;
 ${PLASTER}
 float grOval(vec2 q,vec2 c,vec2 r){vec2 v=(q-c)/r;return exp(-dot(v,v)*2.);}
 void main(){if(uOut<0.){gl_FragColor=vec4(0.);return;} // only how far off things are
  vec3 p=vOuter,n=normalize(vN),light=vec3(-8.+.90*sin(uTime*.38)*(1.-uJoin),11.,21.)-p,V=normalize(cameraPosition-p);float r=dot(light,light),warm=max(.0,dot(n,normalize(light+.001)))/(1.+r*.009),side=max(0.,dot(n,normalize(vec3(-.8,.55,.48))));
  // Behind the giant the light is a soft pool, not a standing wall. It appears only when she leaves.
- if(vMat>6.5){vec2 q=(p.xy-vec2(0.,31.))/vec2(29.,37.);float a=(1.-smoothstep(.45,1.,length(q)))*uExtFade*uOut;
+ if(vMat>6.5){vec2 q=(p.xy-vec2(0.,31.))/vec2(29.,37.);float a=(1.-smoothstep(.45,1.,length(q)))*uDusk;
    vec2 f=p.xy-vec2(-4.,41.4);float halo=exp(-dot(f,f)*.013),core=exp(-dot(f,f)*.5);vec3 c=mix(vec3(.055,.039,.060),vec3(.20,.115,.065),halo)+vec3(.16,.065,.018)*core;
    if(vMat>7.5){float flame=1.-smoothstep(.48,1.,length(vGrain*2.-1.));a=flame*uExtFade; c=vec3(2.7,1.22,.31)*flame;}
-   if(a<.002)discard;gl_FragColor=vec4(c*a*uDim,a);return;}
+   if(a<.002)discard;gl_FragColor=vec4(c*a,a);return;}
  float mid=.5+.5*side,edge=1.-max(0.,dot(n,V));edge*=edge;vec3 base=vec3(.07,.032,.015),spec=vec3(0.);
  vec3 hers=vec3(.62,.40,.19);
  if(vMat<.5){ // old oak: long grain that bends round a knot, with rings inside it
@@ -63,7 +65,7 @@ void main(){if(uOut<0.){gl_FragColor=vec4(0.);return;} // only how far off thing
  else if(vMat<5.5){base=vec3(.25,.105,.018);spec=vec3(2.4,.88,.18);}
  else base=vec3(.040,.023,.032);
  vec3 c=base*(.12+.34*mid+2.5*warm)+spec+base*edge*.18+vec3(.009,.010,.018)*side;
- c+=her(p,n)*hers;float there=vMat>4.5&&vMat<5.5?uOut*uOut*uOut*uOut:uOut;gl_FragColor=vec4(c*there*uDim,there);}` // the flame does not outlast its lantern
+ c+=her(p,n)*hers;float there=vMat>4.5&&vMat<5.5?uOut*uOut*uOut*uOut:uOut;gl_FragColor=vec4(c*there,there);}` // the flame does not outlast its lantern
 export function* exterior(THREE){
  const at=[],nor=[],uv=[],kind=[],motion=[],ix=[],V=(x,y,z)=>new THREE.Vector3(x,y,z);
  let moves=0;const put=function*(g,k,x=0,y=0,z=0){const o=at.length/3,P=g.attributes.position,N=g.attributes.normal,U=g.attributes.uv;for(let i=0;i<P.count;i++){at.push(P.getX(i)+x,P.getY(i)+y,P.getZ(i)+z);nor.push(N.getX(i),N.getY(i),N.getZ(i));uv.push(U?U.getX(i):0,U?U.getY(i):0);kind.push(k);motion.push(moves);if(i%128===127)yield "still life corners"}if(g.index){let j=0;for(const i of g.index.array){ix.push(o+i);if(++j%1000===0)yield "still life indices"}}else for(let i=0;i<P.count;i++){ix.push(o+i);if(i%1000===999)yield "still life indices"}g.dispose()};
