@@ -300,7 +300,7 @@ export function* create({THREE, random, width, height}) {
       u.uS.value = S; u.uOrg.value.set(FAR.x + (STAND - .155 - FAR.x) * tf + .30 * S, FAR.y + (.175 - FAR.y) * tf - .08 * S)
       // every shadow sways with the lamp, and glides to its place in the figure, one after the other
       u.uManX.value = (px + .12) * 1.5; u.uGlide.value = (.92 - lampX) * .9; u.uGrow.value = .10 * gather + .25 * ease(0, 1.2, open) * stay
-      for (let i = 0; i < COUNT; i++) { const d = WHEN[i]; u.uK.value[i] = ease(d, d + 2.0, open) * (i ? stay : Math.pow(stay, .6)) }
+      for (let i = 0; i < COUNT; i++) { const d = WHEN[i]; u.uK.value[i] = (i > 0 && i < 4 ? ease(0, 1, 1 - Math.pow(1 - sat((open - d) / 3.2), 1.6)) /* breast, pin and head: nearly all of the head's turn lies in the last half of its way, so that half takes longest */ : ease(d, d + 2.0, open)) * (i ? stay : Math.pow(stay, .6)) }
       u.uBoard.value = ease(1.45, 2.95, open) * stay * stay * stay
       ring = hit && ring > 2.7 ? -.4 : Math.min(9, ring + dt * .62); u.uRing.value = ring; u.uAlive.value = ease(3, 5, open) * stay
       u.uTime.value = age; u.uJoin.value = join; u.uHand.value = hand
