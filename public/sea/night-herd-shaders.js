@@ -35,13 +35,13 @@ vec3 finish(vec3 c){ return mix(c,uAir,uFar); }
 `
 export const BEAST_FRAG = SUMS + SKY + GLASS + `varying vec3 vN,vRest,vV; varying float vThick; uniform float uSwell;
 void main(){ vec4 g=texture2D(uDust,vRest.xy*.9+vRest.z*.3); if(uShow*1.25-(.55*g.x+.45*g.y)<.12) discard;
- vec3 N=normalize(vN),V=normalize(cameraPosition-vP); float nv=clamp(dot(N,V),0.,1.),edge=1.-nv,f=edge*edge*edge; vec3 back=normalize(vec3(.05,.62,-.62)); float lit=ss(-.35,.75,dot(N,back)),top=ss(.1,1.,N.y);
- vec3 c=vec3(.0016,.0024,.0085)+inside(vRest,vV,.30+.70*nv)*uTint; c*=.55+.45*ss(0.,.55,vRest.y);
+ vec3 N=normalize(vN),V=normalize(cameraPosition-vP); float nv=clamp(dot(N,V),0.,1.),edge=1.-nv,f=edge*edge*edge; vec3 back=normalize(vec3(-.72,.64,-.42)); float lit=ss(-.35,.75,dot(N,back)),top=ss(.1,1.,N.y);
+ vec3 c=vec3(.0016,.0024,.0085)+inside(vRest,vV,.30+.70*nv)*uTint; c*=0.3+0.7*ss(.05,.85,vRest.y);
  // the rim: pearl where it looks to the light, violet where it does not
  vec3 R=reflect(-V,N); float sky=ss(.15,.95,dot(R,normalize(vec3(.1,.75,-.25)))); c+=vec3(.045,.060,.150)*sky*(.25+.75*edge);
- c+=mix(vec3(.10,.07,.30),vec3(1.30,1.10,1.02),lit)*(f*1.25+ss(.72,.98,edge)*.55*lit)*(.9+.35*uPulse); c+=vec3(.07,.10,.24)*top*edge*.9;
+ c+=mix(vec3(.025,.02,.09),vec3(1.20,1.16,1.22),lit)*(f*edge*edge*1.7+ss(.76,.98,edge)*1.0*lit)*(.9+.35*uPulse); c+=vec3(.07,.10,.24)*top*edge*.9;
  vec3 L=uLamp-vP; float r2=dot(L,L); L/=sqrt(r2+1e-5); float w=uLampOn/(1.+r2*uSoft); c+=vec3(1.05,.46,.15)*w*(.02+.55*sq(clamp(dot(N,L)*.6+.4,0.,1.))+.7*pow(clamp(dot(reflect(-L,N),V),0.,1.),24.));
- float raw=sq(1.-uSwell); c=mix(c,vec3(.16,.24,.62)*(.25+.5*g.x)+vec3(.9,1.,1.35)*f,raw);
+ float raw=sq(1.-uSwell); c=mix(c,vec3(.16,.24,.62)*(.25+.5*g.x)+vec3(1.9,1.75,1.7)*f,raw);
  gl_FragColor=vec4(finish(c),1.); }`
 // One feather, many times: it sits on the arm of the wing at aFeather.x and lies in row aFeather.y.
 export const WING_VERT = SUMS + `attribute vec4 aFeather; uniform float uOpen,uFlap,uSwell; varying vec3 vN,vP,vRest,vV; varying vec2 vQ; varying float vRow;
