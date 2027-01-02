@@ -22,7 +22,7 @@ void main(){
    c=vec3(.020,.018,.060)+vec3(.30,.115,.085)*exp(-d*d*.045)+vec3(.16,.06,.07)*exp(-abs(vW.y+.5)*.45)+vec3(.98,.62,.33)*(1.-smoothstep(1.8,2.2,d))*.74;white=vec3(0.);
  }else if(vKind>.5&&vKind<2.5||vKind>4.5&&vKind<5.5){
    float key=max(0.,dot(n,L)),rim=pow(max(1.-abs(dot(n,V)),0.),2.8);
-   c=vTint*(.34+.80*key)+(vKind>4.5?vec3(.20,.10,.05):vTint*vec3(.26,.20,.18))*rim;
+   c=vTint*(.34+.80*key)+(vKind>4.5?vec3(.20,.10,.05):vTint*vec3(.26,.20,.18)+vec3(.62,.36,.17)*(1.-smoothstep(.17,.25,vTint.r)))*rim;
  }else{
    float a=atan(vW.x,vW.z-12.),r=length(vW.xz-vec2(0.,12.)),fold,near,turned,q;
    if(vKind>5.5){ // rings of silk on the dark ground; they thin out into the dark
@@ -40,9 +40,9 @@ void main(){
  c+=white*her(vW,n)*.75;whole*=uOutside;gl_FragColor=vec4(c*whole,whole);
 }`
 const mix=(a,b,k)=>a+(b-a)*k
-const silk=[.80,0,0], sleeve=[.25,.28,.48], skin=[.53,.36,.29], hair=[.095,.071,.070]
+const silk=[.80,0,0], sleeve=[.25,.28,.48], skin=[.53,.36,.29], face=[.74,.54,.44], hair=[.17,.095,.062], band=[.80,.50,.20]
 const profile=[
- [-1.18,.02,.02,0],[-1.10,7.8,7.8,0],[-1.03,14.2,14.2,0],[-.84,19.1,19.1,0],[-.45,20.35,20.35,0],[.2,20.1,20.1,0],[1.1,19.7,19.7,0],[3.3,18.1,18.1,0],[6,16.1,16.1,0],[9,13.5,13.5,0],[12,11.0,11.0,0],[15,8.5,8.5,0],[18,6.2,6.2,0],[21.1,3.7,3.2,0],[23,2.35,1.65,0],[24.5,1.80,1.20,0],[26.3,2.08,1.36,.06],[28.5,2.72,1.47,.10],[30.4,3.10,1.36,.08],[31.5,2.55,1.17,.02],[32.35,1.13,.79,-.12],[33.3,.68,.64,-.25],[35.0,.64,.61,-.63],[35.65,.82,.71,-.80],[36.4,1.0,.83,-.87],[37.6,.98,.88,-1.0],[38.45,.76,.71,-1.18],[39.1,.52,.62,-1.43],[39.75,.22,.28,-1.64],[40.06,.015,.015,-1.7]
+ [-1.18,.02,.02,0],[-1.10,7.8,7.8,0],[-1.03,14.2,14.2,0],[-.84,19.1,19.1,0],[-.45,20.35,20.35,0],[.2,20.1,20.1,0],[1.1,19.7,19.7,0],[3.3,18.1,18.1,0],[6,16.1,16.1,0],[9,13.5,13.5,0],[12,11.0,11.0,0],[15,8.5,8.5,0],[18,6.2,6.2,0],[21.1,3.7,3.2,0],[23,2.35,1.65,0],[24.5,1.80,1.20,0],[26.3,2.08,1.36,.06],[28.5,2.72,1.47,.10],[30.4,3.10,1.36,.08],[31.5,2.55,1.17,.02],[32.35,1.13,.79,-.12],[33.3,.68,.64,-.25],[35.0,.64,.61,-.63],[35.65,.82,.71,-.80],[36.4,1.08,.90,-.87],[37.6,1.13,1.0,-1.0],[38.45,1.0,.93,-1.14],[39.0,.66,.70,-1.3],[39.25,.50,.52,-1.42],[39.65,.64,.62,-1.52],[40.15,.56,.55,-1.6],[40.5,.30,.30,-1.65],[40.62,.015,.015,-1.67]
 ]
 const cat=(a,b,c,d,t)=>.5*((2*b)+(-a+c)*t+(2*a-5*b+4*c-d)*t*t+(-a+3*b-3*c+d)*t*t*t)
 export function* exterior(THREE,scene,kept){const pos=[],tint=[],kind=[],ix=[],p=new THREE.Vector3(), C=new THREE.Color(), temp=new THREE.PerspectiveCamera(), her=createHer(THREE,{tall:2.2});const u={...her.u,uOutside:{value:1},uTurn:{value:0},uExit:{value:0},uIn:{value:0}}
@@ -68,7 +68,7 @@ export function* exterior(THREE,scene,kept){const pos=[],tint=[],kind=[],ix=[],p
  const seg=48,base=pos.length/3;
  for(let j=0;j<rows.length;j++){const [y,rx,rz,zo]=rows[j];
    for(let i=0;i<=seg;i++){const q=2*Math.PI*(i/seg-.25),bun=Math.pow(Math.max(0,-Math.cos(q)),5)*Math.exp(-Math.pow((y-38.6)/.8,2))*.39,nose=Math.pow(Math.max(0,Math.cos(q)),9)*Math.exp(-Math.pow((y-36.7)/.30,2))*.16;
-     put(Math.sin(q)*Math.max(.01,rx),y,Math.cos(q)*Math.max(.01,rz)+12+zo-bun+nose,y<32.4?silk:y>37.8||y>36.1&&Math.cos(q)<-.43?hair:skin,y<32.4?0:1);
+     put(Math.sin(q)*Math.max(.01,rx),y,Math.cos(q)*Math.max(.01,rz)+12+zo-bun+nose,y<32.4?silk:y>37.9&&y<38.1?band:y>37.8||y>36.1&&Math.cos(q)<-.43?hair:y>35.5?face:skin,y<32.4?0:1);
    }if(j%5===4)yield "her body";
  }grid(base,seg,rows.length-1);yield "continuous figure";
  // Curved lyre arms taper at elbows, then wrists and flattened, curved hands.
