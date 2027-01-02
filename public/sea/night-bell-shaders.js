@@ -35,10 +35,10 @@ vec3 air(vec3 c,vec3 p){ float d=distance(uEye,p); return mix(c,vec3(.010,.026,.
 `
 export const WALL_VERT = BASE + `
 attribute float aPart; varying vec3 vP,vN; varying float vPart,vAir;
-void main(){ vP=position; vN=normal; vPart=aPart; vAir=(1.-exp(-distance(uEye,position)*.0068*mix(.06,1.,uOwn)))*.62; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); } // air reckoned at the corners`
+void main(){ vP=position; vN=normal; vPart=aPart; if(aPart>12.9){ vAir=0.;gl_Position=vec4(position.xy,.99999,1.);return; } vAir=(1.-exp(-distance(uEye,position)*.0068*mix(.06,1.,uOwn)))*.62; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); } // air reckoned at the corners`
 // aPart: 0 wall between the ledges, 1 the lip, 2 the hollow under it, 3 its top, 4 the crown, 5 below the lowest ledge
 export const WALL_FRAG = COMMON + HER + `
-varying vec3 vP,vN; varying float vPart,vAir;
+varying vec3 vP,vN; varying float vPart,vAir; uniform float uInside,uLeave,uCover;
 const float H[6]=float[6](${LEDGE.map(l => f(l[0])).join(",")});
 // the wall behind the arch, in the light of the lantern that hangs on it
 vec3 lantern(vec3 p,vec3 N,vec3 b){ vec3 l=vec3(.15,-23.,-30.5)-p; float d=dot(l,l),k=max(dot(N,l)/sqrt(d),0.),o=clamp(uOut*.3-.3,0.,1.); return (b+.015)*(vec3(2.1,1.12,.46)*uLampI*(.14+.86*k)/(1.+d*.0062)+vec3(2.1,1.12,.46)*o*(.15+1.1*max(.5*N.y-dot(N,p)*.014,0.))); }
@@ -58,11 +58,14 @@ vec4 outside(vec3 p,vec3 N){
   col+=vec3(.06,.17,.20)*f*clamp(.45+.7*N.x,.3,1.)+(b+F*.25)*vec3(1.5,.78,.33)*uLampI*max(dot(N,l/sqrt(d)),0.)/(1.+d*.0016)+(b+.05)*hers;
   col*=clamp(.78+.45*N.y+.22*k*k,.45,1.); if(uOut>0.){ float q=max(0.,1.-(p.y+60.-uOut*26.)*(p.y+60.-uOut*26.)*.0025); col+=(b+F*.6)*vec3(1.3,.72,.30)*q*q+(b+F*.3)*vec3(1.5,.75,.28)*clamp(uOut*.3-.3,0.,1.)*max(-N.y,0.)*.6; } // one slow shiver of light
   float al=clamp(3.-p.y*.0256,0.,1.); return vec4(col*al*mix(uOut>0.?1.25:1.5,1.,uOwn),al); } // the sea takes some of it
+vec3 castInside(vec3 p){ return vec3(.008,.012,.020)+vec3(.028,.013,.004)*smoothstep(-46.,-25.,p.y)*(1.-smoothstep(-20.,55.,p.y)); }
 void main(){
-  vec3 N=normalize(vN),p=vP; if(!gl_FrontFacing) N=-N;
-  if(uOwn<.5&&vPart<5.5){ float e=max(uEye.z,52.),k=(e+42.)/max(e-48.,4.); if(p.z>-6.||abs(p.x)>11.*k+6.||abs(p.y+35.)>3.+13.*k) discard; } // from outside, seen only through the arch
+  vec3 N=normalize(vN),p=vP;
+  if(vPart>12.9){ if(uCover<=0.) discard; float r=length(p.xy*vec2(.72,1.)),a=(1.-smoothstep(1.45*uCover-.12,1.45*uCover+.12,r))*smoothstep(0.,.12,uCover); vec3 c=vec3(.004,.010,.020)*mix(.35,1.,smoothstep(.4,1.,uCover)); gl_FragColor=vec4(c*a,a);return; }
+  if(!gl_FrontFacing){ if(uOut<=0.||uInside>.5||vPart<5.5||vPart>6.95) discard; } // keep exactly the old fronts, except the dark inner side of the casting on exit
+  if(uOwn<.5&&uInside<.5&&vPart<5.5){ float e=max(uEye.z,52.),k=(e+42.)/max(e-48.,4.); if(p.z>-6.||abs(p.x)>11.*k+6.||abs(p.y+35.)>3.+13.*k) discard; } // from outside, seen only through the arch
   float gq=max(p.y-(${f(ARCH[1])}),0.)/${f(ARCH[2])},aw=${f(ARCH[0])}*sqrt(max(0.,1.-gq*gq)); if(vPart<6.95&&p.z>0.&&p.y<${f(ARCH[1]+ARCH[2])}&&p.y>-45.1&&abs(p.x)<aw) discard; // the arch, cut through wall and shell
-  if(vPart>5.5){ gl_FragColor=outside(p,N); return; }
+  if(vPart>5.5){ if(!gl_FrontFacing){gl_FragColor=vec4(castInside(p),1.);return;} gl_FragColor=outside(p,N); return; }
   vec3 hers=her(p,N);
   float pat,y0=0.,y1=1.; for(int i=0;i<5;i++) if(p.y>=H[i]-.01){ y0=H[i]; y1=H[i+1]; } float v=clamp((p.y-y0)/(y1-y0),0.,1.),ang=atan(p.z,p.x),lip=step(.5,vPart)*step(vPart,1.5),under=step(1.5,vPart)*step(vPart,2.5);
   if(vPart>4.5) v=1.; float beads=0.; vec3 T=vec3(-p.z,0.,p.x)/length(p.xz);
@@ -80,7 +83,7 @@ void main(){
   float r=ring(p); col+=(vec3(.95,.50,.155)*.12+mix(b,vec3(.24,.12,.055),pat)*vec3(2.2,1.45,.8)*(.35+.65*max(dot(N,normalize(vec3(0.,-20.,0.)-p)),0.)))*r*(vPart>2.5&&vPart<3.5?.4:1.);
   if(vPart>4.5) col+=lantern(p,N,b);
   if(gl_FrontFacing&&p.z<0.&&vPart<4.5) col+=b*vec3(4.2,2.1,.68)*uLampI*(1.-.7*uOwn)*(.10+.50*uGold)*exp(-p.x*p.x*.012)*smoothstep(-48.,-16.,p.y)*(1.-smoothstep(20.,44.,p.y)); // the far wall in the lamp's light
-  gl_FragColor=vec4(mix(col,vec3(.010,.026,.050)*(1.+uAir*.9),vAir)*(uOut>0.?uOpenP:1.),1.); }`
+  gl_FragColor=vec4(mix(mix(col,vec3(.010,.026,.050)*(1.+uAir*.9),vAir),castInside(p),smoothstep(0.,.5,uLeave)),1.); }`
 
 // --- the figures ---
 export const POINTS = 72
@@ -128,7 +131,7 @@ void main(){ bool lone=uLone>.5; int i=int(aAt.y+.5); vec2 b=B[i],c=B[i+1]; floa
   vN=normalize(T*normal.x+U*normal.y+I*normal.z/mix(.55,1.,min(g*4.,1.))); vP=q; vWake=g; vH=p.y; vOwn=aAt.w; vQ=vec3(position.x*70.+position.y*9.,aMove.x,step(1.5,aMove.w)*step(aMove.w,2.5)*step(.1,normal.z+.6)); gl_Position=projectionMatrix*modelViewMatrix*vec4(q,1.); }`
 // gold: what those who fly have on them. Those who stay in the wall never turn to gold, and their shader is built without it
 const figures = gold => COMMON + HER + `
-varying vec3 vP,vN,vQ; varying float vWake,vH,vOwn;
+varying vec3 vP,vN,vQ; varying float vWake,vH,vOwn; uniform float uMotionFade;
 ${gold ? `uniform float uLone;
 vec3 goldOf(vec3 N,vec3 V,vec3 hers){
     vec3 C=normalize(vec3(0.,60.,0.)-vP),R=normalize(vec3(-uEye.z,0.,uEye.x)),L=normalize(C*.62+V*.72-R*.62),K=normalize(V*.55-vec3(0.,.8,0.)+R*.5); float d=max(dot(N,L),0.),f=clamp(1.-dot(N,V),0.,1.),h=pow(max(dot(N,normalize(L+V)),0.),34.);
@@ -142,7 +145,7 @@ ${gold ? "  vec3 gold=vWake>0.?goldOf(N,V,hers):vec3(0.); if(vWake>=.55) col=gol
   col=b*(vec3(.34,.44,.58)*(m*m*4.6+.12)*mix(1.,.6,smoothstep(20.,60.,vP.y))+lampOn(vP,N)*1.3+hers)*(.45+.55*smoothstep(0.,.5,vH))+vec3(1.,.62,.24)*ring(vP)*.25*(1.-vWake);
 ${gold ? "  col=mix(col,gold,smoothstep(0.,.55,vWake)); }" : ""}
   col+=vec3(1.,.5,.16)*uLampI*(1.-.7*uOwn)*step(vP.z,0.)*(.15+.70*smoothstep(-48.,30.,vP.y))*exp(-vP.x*vP.x*.012);
-  gl_FragColor=vec4(air(col,vP)*(1.-smoothstep(0.,.9,uOut)),1.); }`
+  gl_FragColor=vec4(air(col,vP)*(1.-uMotionFade),1.); }`
 export const FIG_FRAG = figures(false), FREE_FRAG = figures(true)
 // shadows in the quiet, thrown along the wall by the lamp; after the stroke, the dark empty shapes of those who went
 export const SHADE_VERT = BASE + LAND + `
@@ -169,7 +172,7 @@ export const CLAP_VERT = BASE + `
 uniform mat4 uClap; varying vec3 vP,vN,vQ;
 void main(){ vec4 q=uClap*vec4(position,1.); vP=q.xyz; vN=mat3(uClap)*normal; vQ=position; gl_Position=projectionMatrix*modelViewMatrix*q; }`
 export const CLAP_FRAG = COMMON + `
-varying vec3 vP,vN,vQ; uniform float uLong;
+varying vec3 vP,vN,vQ; uniform float uLong,uMotionFade;
 void main(){ vec3 N=normalize(vN),V=normalize(uEye-vP); vec4 n=texture2D(uNoise,vec2(atan(vQ.z,vQ.x)/TAU*2.,vQ.y*.05)),m=texture2D(uNoise,vec2(atan(vQ.z,vQ.x)/TAU*5.,vQ.y*.21));
   N=normalize(N+(vec3(n.x,n.y,n.z)-.5)*.025+(vec3(m.x,m.y,m.z)-.5)*.018); vec3 R=reflect(-V,N); float e=asin(clamp(R.y,-1.,1.)),f=.35+.65*pow(clamp(1.-dot(N,V),0.,1.),3.);
   // what the metal sees: the pale mouth below, the ledges as bright lines round it, the dark crown above
@@ -180,7 +183,7 @@ void main(){ vec3 N=normalize(vN),V=normalize(uEye-vP); vec4 n=texture2D(uNoise,
   vec3 tint=mix(vec3(.62,.50,.42),vec3(1.),f); vec3 col=env*tint*(.55+.6*f)+vec3(.010,.011,.014);
   // the worn place, bare and bright from ten thousand strokes
   float w=down(2.9,.5,length((vQ-vec3(-3.1,-uLong,0.))*vec3(.6,1.,1.))+(m.x-.5)*.9); vec3 L=normalize(vec3(0.,-34.,0.)-vP); col=mix(col,vec3(.62,.34,.16)*(below(vP,N)*2.2+lampOn(vP,N)*1.2*(1.-.85*go)+warm*go*.06*max(dot(N,L),0.)),w*.8);
-  col+=vec3(1.,.6,.25)*ring(vP)*.12*f; gl_FragColor=vec4(air(col,vP),1.); }`
+  col+=vec3(1.,.6,.25)*ring(vP)*.12*f; gl_FragColor=vec4(mix(air(col,vP),vec3(.009,.014,.021),uMotionFade),1.); }`
 
 // --- dust: what falls off as patina, and what the low notes lay out in rings ---
 export const DUST_VERT = BASE + `
