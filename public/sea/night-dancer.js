@@ -124,7 +124,7 @@ export function* create({THREE, random, width, height}) {
     u.uTwist.value.set(twist.subarray(0, 5)); u.uHeave.value.set(heave.subarray(0, 5)); interiorSand = wide > .01; interiorWide = wide > .01 || others1 > .01
 
     // the eye: from afar, nearer and nearer until the breath; the wave lifts it; home again with the cloth
-    near.to = Math.max(build.x, gather.x, wide); rise.to = out ? soft(.25, 2.4, since) : sat(hem / span) * .8; look.to = out ? soft(2.2, 5.2, since) : 0
+    near.to = Math.max(build.x, gather.x, wide); rise.w = out ? 2.3 : 1.25 /* the running hem is as high as five metres and is under the lens two seconds after the release: by then the lens is above it */; rise.to = out ? soft(0, 1.7, since) : sat(hem / span) * .8; look.to = out ? soft(2.2, 5.2, since) : 0
     const r = rise.x, D = mix(mix(26, 17, sat(near.x)), 25, r), H = mix(mix(2.2, 1.3, sat(near.x)), 8.6 - 1.5 * look.x, r), side = mix(-.055, .030, sat(near.x)) + .08 * look.x * r + .035 * Math.sin(phase * .05)
     entry+=((entered||out||!site.stay?1:0)-entry)*Math.min(1,dt*.8); const camD=mix(26,D,entry), camSide=side*entry; eye.position.set(Math.sin(camSide)*camD,H,Math.cos(camSide)*camD)
     const down = Math.atan2(H - 1.1, D), high = mix(.125, .035 - .018 * look.x, r), pitch = -mix(down + high, Math.min(down + high,.275),soft(.25,.85,r)) // the dancer stands this angle above the middle
