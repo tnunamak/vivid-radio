@@ -33,11 +33,11 @@ export const SKY_FRAG = AIR + `varying vec3 vD;uniform sampler2D uCloud;uniform 
 void main(){vec3 d=normalize(vD);float az=atan(d.x,-d.z),e=d.y;vec3 c=air(d);float s=max(0.,dot(d,S));
  // thin veils above
  {vec4 t=texture2D(uCloud,vec2(az*.30+uDrift*.10,e*1.3+.2)),t2=texture2D(uCloud,vec2(az*.55+uDrift*.16+.4,e*3.6));float a=ss(.44,.90,t.w*.66+t2.w*.38)*ss(-.04,.12,e);vec3 lit=mix(vec3(.17,.056,.17),vec3(.60,.175,.150),exp(-abs(e-.04)*9.)*(.35+.65*s));c=mix(c,lit,a*.55);}
- for(int i=0;i<5;i++){float k=float(i),q=1.75-k*.30;float base=-.030-.062*k-.016*k*k;if(e>base+.17)continue;
-  float x=az*q+uDrift*(.10+.08*k)+k*2.37;vec4 w=texture2D(uCloud,vec2(x*.13,.13+.21*k)),t=texture2D(uCloud,vec2(x*.47,.61+.17*k+e*.25)),in1=texture2D(uCloud,vec2(x*.33,e*.95+.3*k));
+ for(int i=0;i<4;i++){float k=float(i),q=1.75-k*.30;float base=-.030-.062*k-.016*k*k;if(e>base+.17)continue;
+  float x=az*q+uDrift*(.10+.08*k)+k*2.37;vec4 w=texture2D(uCloud,vec2(x*.13,.13+.21*k)),t=texture2D(uCloud,vec2(x*.47,.61+.17*k+e*.25)),in1=t;
   float edge=base+(w.w-.5)*.20+(t.x-.5)*.045*(.5+w.w),h=edge-e;float a=ss(-.005-.004*k,.012+.012*k,h)*exp(-max(0.,h)*(5.-.5*k))*(.66+.5*in1.w)*.92;
   float lit=exp(-max(0.,h)*(20.-2.5*k))*(.45+.55*ss(.25,.75,w.w))+.16*(in1.w-.5);
-  vec3 dark=mix(vec3(.150,.048,.120),vec3(.016,.010,.046),pow(max(k/4.,0.),.6)),light=mix(vec3(.72,.215,.150),vec3(.072,.028,.098),pow(max(k/4.,0.),.55));
+  vec3 dark=mix(vec3(.150,.048,.120),vec3(.016,.010,.046),sqrt(max(k/4.,0.))),light=mix(vec3(.72,.215,.150),vec3(.072,.028,.098),sqrt(max(k/4.,0.)));
   c=mix(c,mix(dark,light,clamp(lit,0.,1.))*(.62+.38*s),min(a,.96));}
  gl_FragColor=vec4(c*uOpenSky,uOpenSky);}`
 // Near clouds that stand in space, so that we pass them. aPuff: width, height, a number, how much of the light it takes.
