@@ -80,7 +80,7 @@ export function* create({THREE, random, width, height}) {
       e.updateMatrixWorld();comp.copy(e.quaternion).invert().premultiply(beforeQ);lo.set(Infinity,Infinity,Infinity);hi.set(-Infinity,-Infinity,-Infinity);for(const q of corners){p.copy(q).sub(e.position).applyQuaternion(comp).add(from);lo.min(p);hi.max(p)}site.box.splice(0,6,...lo.toArray(),...hi.toArray());if(she){she.sub(from).applyQuaternion(comp.clone().invert()).add(e.position)}
     }
     const inner=left?1-k:ramp(.025,.80,own),outer=left?k:1-ramp(.32,.96,own),a=inner*(left?1-k:1),hall=left?0:1-ramp(.43,.97,own);u.uInside.value=a;u.uOuter.value=outer;u.uWake.value=k
-    for(const q of plumes.meshes){q.visible=a>.003;q.material.depthWrite=q===plumes.meshes[0]&&a>.985}back.visible=a*room>.002;down.visible=man.visible=a>.003;outside.set(k,outer,hall,left?0:1-ramp(.06,.72,open))
+    for(const q of plumes.meshes){q.visible=a>.003;q.material.depthWrite=q===plumes.meshes[0]&&a>.985}back.visible=a*room>.002;down.visible=man.visible=a>.003;outside.set(k,outer,hall,left?0:(1-ramp(.06,.72,open))*(1-ramp(.18,.66,own)))
     const c=u.uHerAt.value,l=u.uHerLight.value;if(she)c.set(mix(she.x,herAt.x,own),mix(she.y,herAt.y,own),mix(she.z,herAt.z,own),mix(1.15,herAt.w,own));else c.copy(herAt);l.copy(herLight);l.w=1/(Math.max(.05,c.w)*her.reach)**2
   }}
   return {scene,eye,place:site,
