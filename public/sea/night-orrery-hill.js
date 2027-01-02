@@ -24,7 +24,7 @@ function* join(THREE, parts) {
   const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(yield* p.array(), 3)); g.setAttribute("normal", new THREE.BufferAttribute(yield* n.array(), 3)); g.setAttribute("aKind", new THREE.BufferAttribute(yield* k.array(), 1)); yield "parts"; return g
 }
 export function* createHill({THREE, scene, u, detail}) {
-  const made = [], lights = Array.from({length: 5}, () => new THREE.Vector4()), hu = {...u, uLights: {value: lights}, uGap: {value: 0}, uShellGap: {value: .65}, uReturn:{value:0}, uOuter:{value:0}, uExit:{value:0}, uDeck:{value:0}, uBlink: {value: 1}}
+  const made = [], lights = Array.from({length: 5}, () => new THREE.Vector4()), hu = {...u, uLights: {value: lights}, uGap: {value: 0}, uShellGap: {value: .65}, uReturn:{value:0}, uOuter:{value:0}, uExit:{value:0}, uDeck:{value:0}, uBlink: {value: 1}, uCharge:{value:0}}
   const mesh = (g, vertexShader, fragmentShader, parent = scene, more = {}) => { const m = new THREE.ShaderMaterial({uniforms: hu, vertexShader, fragmentShader, transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, ...more}), x = new THREE.Mesh(g, m); x.frustumCulled = false; x.renderOrder = -3; parent.add(x); made.push(g, m); return x }
   // --- the ground ---
   const ground = new THREE.PlaneGeometry(700, 330, Math.round(90 * detail), Math.round(100 * detail))
@@ -51,7 +51,7 @@ void main(){vec3 P=nat(vP),V=normalize(nat(cameraPosition)-P),N=normalize(vN);fl
   const at=new THREE.Group();at.visible=false;scene.add(at)
   const box=(x,y,z,w,h,d)=>new THREE.BoxGeometry(w,h,d).translate(x,y,z)
   const dome = mesh(new THREE.BufferGeometry(), `attribute float aKind; uniform float uGap,uShellGap,uReturn,uT; varying vec3 vP,vN,vO; varying float vKind;
-void main(){vO=position;vKind=aKind;vec3 p=position,n=normal;if(abs(aKind)>2.5&&abs(aKind)<4.5){float a=-sign(aKind)*.48*uReturn,c=cos(a),s=sin(a);p.xy=vec2(c*p.x-s*p.y,s*p.x+c*p.y);n.xy=vec2(c*n.x-s*n.y,s*n.x+c*n.y);}p.x+=sign(aKind)*((abs(aKind)>2.5&&abs(aKind)<4.5)?uShellGap:abs(aKind)<2.5?uGap:0.);vec4 w=modelMatrix*vec4(p,1.);vP=w.xyz;vN=mat3(modelMatrix)*n;gl_Position=projectionMatrix*viewMatrix*w;}`, AIR + HER + `varying vec3 vP,vN,vO; varying float vKind; uniform float uGap,uBlink,uOuter,uExit,uDeck;
+void main(){vO=position;vKind=aKind;vec3 p=position,n=normal;if(abs(aKind)>2.5&&abs(aKind)<4.5){float a=-sign(aKind)*.48*uReturn,c=cos(a),s=sin(a);p.xy=vec2(c*p.x-s*p.y,s*p.x+c*p.y);n.xy=vec2(c*n.x-s*n.y,s*n.x+c*n.y);}p.x+=sign(aKind)*((abs(aKind)>2.5&&abs(aKind)<4.5)?uShellGap:abs(aKind)<2.5?uGap:0.);vec4 w=modelMatrix*vec4(p,1.);vP=w.xyz;vN=mat3(modelMatrix)*n;gl_Position=projectionMatrix*viewMatrix*w;}`, AIR + HER + `varying vec3 vP,vN,vO; varying float vKind; uniform float uGap,uBlink,uOuter,uExit,uDeck,uCharge;
 void main(){vec3 P=nat(vP),N=normalize(vN),V=normalize(nat(cameraPosition)-P);bool in_=dot(N,V)<0.;if(in_)N=-N;float a=atan(vO.z,abs(vO.x)),rib=abs(fract(a*24./6.2831853+.25)-.5)*2.,seam=smoothstep(.80,.97,rib),h=vO.y/5.55;
  if(vKind>4.5){float al2=uOuter;if(al2<.004)discard;vec3 c2;float up2=N.y*.5+.5,fres2=pow(max(1.-max(dot(N,V),0.),0.),2.);
   if(vKind<5.5)c2=vec3(.19,.15,.11)*(.28+.62*up2)+vec3(.4,.24,.12)*(.08+.28*fres2);
@@ -78,8 +78,16 @@ void main(){vec3 P=nat(vP),N=normalize(vN),V=normalize(nat(cameraPosition)-P);bo
    vec2 lamp=q-vec2(2.7,1.05);c2+=vec3(.58,.25,.055)/(1.+dot(lamp,lamp)*.49);
   }
   else if(vKind<23.5)c2=vec3(.12,.085,.05)*(.45+.55*up2)+vec3(.33,.21,.09)*fres2;
-  else c2=vec3(.55,.34,.23)*(.35+.64*up2)+vec3(.2,.09,.04)*fres2;
-  c2*=mix(1.,vKind>11.5&&vKind<12.5?1.:.16,uDeck);c2+=her(vP,N)*vec3(.45,.40,.34);gl_FragColor=vec4(c2*al2,al2);return;}
+  else if(vKind<24.5)c2=vec3(.55,.34,.23)*(.35+.64*up2)+vec3(.2,.09,.04)*fres2;
+  else if(vKind<26.5){
+   vec3 tube=vec3(0.,9.,-14.),from=vO-vec3(-1.6,2.1,1.5);
+   float pass=clamp(dot(from,tube)/dot(tube,tube),0.,1.),light=1.-smoothstep(uCharge-.055,uCharge+.075,pass);
+   c2=vec3(.26,.15,.065)*(.25+.75*up2)+vec3(.75,.40,.13)*fres2*.35;
+   c2+=vec3(.95,.50,.16)*light*(vKind>25.5?.75:.10)+vec3(.25,.13,.04)*(1.-uDeck)*(.4+.6*up2);
+  }else c2=vec3(2.8,1.38,.32);
+  c2*=mix(1.,vKind>26.5?1.:vKind>24.5?(.45+.55*uCharge):.16,uDeck);
+  if(vKind>10.5&&vKind<11.5||vKind>24.5&&vKind<26.5)c2+=vec3(.65,.32,.09)*fres2*fres2*fres2*.38*uDeck;
+  if(vKind>16.5&&vKind<17.5)c2+=vec3(.95,.55,.17)*uCharge*uDeck*.8;c2+=her(vP,N)*vec3(.45,.40,.34);gl_FragColor=vec4(c2*al2,al2);return;}
  float old=noise(vec2(a*9.,vO.y*.7))*.6+noise(vec2(a*31.,vO.y*.35))*.4;vec3 copper=mix(vec3(.46,.22,.12),vec3(.20,.34,.34),smoothstep(.35,.7,old));
  N=normalize(N+vec3(-sin(a)*sign(vO.x),0.,cos(a))*seam*(fract(a*3.8197+.25)>.5?.5:-.5));
  vec3 r=reflect(-V,N),l=uLamp-P;float d2=dot(l,l),q=dot(N,l)/sqrt(max(d2,1e-5));
@@ -93,36 +101,36 @@ void main(){vec3 P=nat(vP),N=normalize(vN),V=normalize(nat(cameraPosition)-P);bo
   float rivet=exp(-sq((min(min(length(cell-vec2(.11,.11)),length(cell-vec2(.89,.11))),min(length(cell-vec2(.11,.89)),length(cell-vec2(.89,.89))))-.045)/.028));
   float plateHash=hash(vec2(floor(pa),floor(h*7.)));vec3 plate=mix(vec3(.18,.34,.30),vec3(.44,.25,.13),plateHash*.75)*(.55+.65*old);
   float fres=pow(max(1.-max(dot(N,V),0.),0.),2.);float key=.3+.7*max(dot(N,normalize(vec3(-.7,.38,.48))),0.);float detail=1.-smoothstep(.22,.72,max(fwidth(pa),fwidth(h*7.)));vec3 lit=plate*(vec3(.09,.13,.20)*(.25+.75*max(N.y,0.))+.20*key)+vec3(1.,.68,.29)*(.26*fres*(.35+.65*max(N.y,0.))+.17*seamLine*detail*(.4+.6*fres)+.12*rivet*detail);
-  c=mix(c,lit,.93);c+=her(vP,N)*plate*1.5;} // riveted copper plates gone green, brass ribs and edges towards her light
+  c=mix(c,lit,.93);if(uExit>.5)c=max(c,vec3(.24,.34,.29));c+=her(vP,N)*plate*1.5;} // riveted copper plates gone green, brass ribs and edges towards her light
  c+=her(vP,N)*copper; float al=abs(vKind)>2.5?uOuter:uExit>.5?uPlace:vKind<.5?1.-uOwn:abs(vKind)>1.5?mix(.8,1.,uPlace):uPlace; if(al<.004)discard; gl_FragColor=vec4(c*al,al);}`, at, {side: THREE.DoubleSide}); dome.position.y = 5.7
   // the same dome as large as a hill, round the whole place: its slit is the gate, and it slides apart and is gone as she comes in. Kinds 3 and 4
   const shellParts = []
-  for (const s of [-1, 1]) { shellParts.push([new THREE.SphereGeometry(5.55, 56, 28, 0, Math.PI, 0, Math.PI / 2).rotateY(s > 0 ? Math.PI / 2 : -Math.PI / 2), s * 3]); shellParts.push([new THREE.TorusGeometry(5.5, .24, 8, 48, Math.PI).rotateY(Math.PI / 2).translate(s * .2, 0, 0), s * 4]) }
-  for(const s of [-1,1])for(let j=0;j<=14;j++){const a=j*Math.PI/14; shellParts.push([new THREE.SphereGeometry(.067,6,4).translate(s*.20,Math.sin(a)*5.53,Math.cos(a)*5.53),s*4]);if(j%4===3)yield "slit rivets"}
+  for (const s of [-1, 1]) { shellParts.push([new THREE.SphereGeometry(5.55, 56, 28, 0, Math.PI, 0, Math.PI / 2).rotateY(s > 0 ? Math.PI / 2 : -Math.PI / 2), s * 3]); yield "a dome half"; shellParts.push([new THREE.TorusGeometry(5.5, .24, 8, 48, Math.PI).rotateY(Math.PI / 2).translate(s * .2, 0, 0), s * 4]);yield "a slit edge" }
+  for(const s of [-1,1])for(let j=0;j<=14;j++){const a=j*Math.PI/14; shellParts.push([new THREE.SphereGeometry(.067,6,4).translate(s*.20,Math.sin(a)*5.53,Math.cos(a)*5.53),s*4]);if(j%2===1)yield "slit rivets"}
 
-  shellParts.push([new THREE.CylinderGeometry(5.68, 5.68, .38, 56, 1, true, .13, Math.PI * 2 - .26).translate(0, .12, 0), 5]) // ring gallery, gap at the slit
+  shellParts.push([new THREE.CylinderGeometry(5.68, 5.68, .38, 56, 1, true, .13, Math.PI * 2 - .26).translate(0, .12, 0), 5]);yield "ring gallery" // ring gallery, gap at the slit
   // Cut both rails away over the stairs so the landing reaches the dial.
-  for(const y of [.31,-.07])shellParts.push([new THREE.TorusGeometry(5.68,.07,6,56,Math.PI*2-.31).rotateZ(Math.PI/2+.155).rotateX(Math.PI/2).translate(0,y,0),5])
-  for (let i=0;i<10;i++){const th=(i+.5)/10*Math.PI*2, x=Math.sin(th),z=Math.cos(th);shellParts.push([new THREE.CircleGeometry(.145,20).rotateY(th).translate(x*5.50,.12,z*5.50),6],[new THREE.TorusGeometry(.16,.043,8,20).rotateY(th).translate(x*5.70,.12,z*5.70),10],[new THREE.CylinderGeometry(.145,.145,.20,20,1,true).rotateX(Math.PI/2).rotateY(th).translate(x*5.60,.12,z*5.60),10]) } // deep frames, recessed warm panes
-  shellParts.push([new THREE.CylinderGeometry(5.55, 5.72, .95, 56).translate(0, -.475, 0), 7]) // stone drum
-  const rock = new THREE.CylinderGeometry(5.5, 2.3, 1.55, 48, 3).translate(0, -1.675, 0)
+  for(const y of [.31,-.07]){shellParts.push([new THREE.TorusGeometry(5.68,.07,6,56,Math.PI*2-.31).rotateZ(Math.PI/2+.155).rotateX(Math.PI/2).translate(0,y,0),5]);yield "gallery rail"}
+  for (let i=0;i<10;i++){const th=(i+.5)/10*Math.PI*2, x=Math.sin(th),z=Math.cos(th);shellParts.push([new THREE.CircleGeometry(.145,20).rotateY(th).translate(x*5.50,.12,z*5.50),6],[new THREE.TorusGeometry(.16,.043,8,20).rotateY(th).translate(x*5.70,.12,z*5.70),10],[new THREE.CylinderGeometry(.145,.145,.20,20,1,true).rotateX(Math.PI/2).rotateY(th).translate(x*5.60,.12,z*5.60),10]);yield "a recessed pane" } // deep frames, recessed warm panes
+  shellParts.push([new THREE.CylinderGeometry(5.55, 5.72, .95, 56).translate(0, -.475, 0), 7]);yield "stone drum" // stone drum
+  const rock = new THREE.CylinderGeometry(5.5, 2.3, 1.55, 48, 3).translate(0, -1.675, 0);yield "rock body"
   { const rp = rock.attributes.position; for (let i = 0; i < rp.count; i++) { const x = rp.getX(i), y = rp.getY(i), z = rp.getZ(i), th = Math.atan2(z, x), k = 1 + (.055 * Math.sin(th * 7 + y * 3.1) + .04 * Math.sin(th * 13 - y * 5.)) * Math.min(1, Math.max(0, (-.9 - y) / 1.55)); rp.setX(i, x * k); rp.setZ(i, z * k) } }
-  shellParts.push([rock, 8]) // rock closing it from below
+  shellParts.push([rock, 8]);yield "rock shape" // rock closing it from below
   // Each stone runs back into the drum. The lowest course rests on a projecting plinth.
   for(let i=0;i<6;i++){
     const front=5.70+i*.165,top=.23-i*.165,base=-.94
     shellParts.push([box(0,(top+base)/2,(front+5.2)/2,1.62+.064*i,top-base,front-5.2),9])
-    shellParts.push([box(0,top-.025,front,1.64+.064*i,.05,.04),11]);if(i%2===1)yield "stone stair"
+    shellParts.push([box(0,top-.025,front,1.64+.064*i,.05,.04),11]);yield "stone stair"
   }
   shellParts.push([box(0,-1.02,5.16,2.10,.22,2.66),7],[box(0,-1.23,4.95,1.85,.26,2.30),8])
   yield "stone stair"
-  yield "shell"; const shell = new THREE.Mesh(yield* join(THREE, shellParts), dome.material); shell.frustumCulled = false; shell.renderOrder = 4; shell.position.set(0, -2.857, -51.429); shell.scale.setScalar(12.355); scene.add(shell); made.push(shell.geometry)
+  yield "shell"; const shell = new THREE.Mesh(yield* join(THREE, shellParts), dome.material); shell.name="closed copper dome";shell.frustumCulled = false; shell.renderOrder = 4; shell.position.set(0, -2.857, -51.429); shell.scale.setScalar(12.355); scene.add(shell); made.push(shell.geometry)
   // A small complete machine in the doorway and around the returning dome; it uses the same solid shell material.
   const preview=new THREE.Group();preview.scale.setScalar(1/.35);scene.add(preview);const addOutside=(g,parent=preview)=>{const x=new THREE.Mesh(g,dome.material);x.frustumCulled=false;x.renderOrder=5;parent.add(x);made.push(g);return x};
-  const tube=(a,b,r,s=r)=>{const A=new THREE.Vector3(...a),B=new THREE.Vector3(...b),dir=B.clone().sub(A),g=new THREE.CylinderGeometry(s,r,dir.length(),12);g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,1,0),dir.normalize()));g.translate(...A.add(B).multiplyScalar(.5).toArray());return g};
+  const tube=(a,b,r,s=r)=>{const A=new THREE.Vector3(...a),B=new THREE.Vector3(...b),dir=B.clone().sub(A),g=new THREE.CylinderGeometry(s,r,dir.length(),r>=.18?48:14);g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,1,0),dir.normalize()));g.translate(...A.add(B).multiplyScalar(.5).toArray());return g};
   // Sixteen metre brass refractor with a genuine fork, gear train and the observer's ladder, in sea metres.
-  const A=[-1.6,2.1,1.50],B=[-1.6,11.90,-11.10],along=t=>A.map((v,i)=>v+(B[i]-v)*t),pivot=along(.48),parts2=[[tube(A,B,.39,.78),11]]
-  for(const [t,r,h] of [[.03,.47,.035],[.16,.52,.025],[.36,.62,.026],[.55,.70,.024],[.78,.81,.026],[.96,.91,.035]])parts2.push([tube(along(Math.max(0,t-h)),along(Math.min(1,t+h)),r,r),11])
+  const A=[-1.6,2.1,1.50],B=[-1.6,11.10,-12.50],along=t=>A.map((v,i)=>v+(B[i]-v)*t),pivot=along(.48),parts2=[[tube(A,B,.39,.78),25]]
+  for(const [t,r,h] of [[.03,.47,.035],[.16,.52,.025],[.36,.62,.026],[.55,.70,.024],[.78,.81,.026],[.96,.91,.035]])parts2.push([tube(along(Math.max(0,t-h)),along(Math.min(1,t+h)),r,r),26])
   parts2.push([tube(along(-.055),along(.005),.20,.27),11],[tube(along(.977),B,.74,.74),17]); const refractor=parts2.splice(0)
   const foot=[pivot[0],.65,pivot[2]],forkY=pivot[1],crown=[pivot[0],forkY-.62,pivot[2]]
   parts2.push([tube(foot,crown,.70,.38),11],[box(pivot[0],.325,pivot[2],3.4,.65,3.1),9])
@@ -133,35 +141,55 @@ void main(){vec3 P=nat(vP),N=normalize(vN),V=normalize(nat(cameraPosition)-P);bo
       [tube([x,forkY-1.5,pivot[2]],[x,forkY+.05,pivot[2]],.24),11],
       [tube([x,forkY,pivot[2]],[pivot[0],forkY,pivot[2]],.16),11])
     yield "telescope fork"
-    parts2.push([new THREE.CylinderGeometry(1.1,1.1,.24,24).rotateZ(Math.PI/2).translate(x,forkY,pivot[2]),11])
-    for(let n=0;n<12;n++){const a=n*Math.PI/6;parts2.push([new THREE.BoxGeometry(.25,.21,.24).translate(0,1.16,0).rotateX(a).translate(x,forkY,pivot[2]),11]);if(n%4===3)yield "fork wheel"}
+    parts2.push([new THREE.CylinderGeometry(1.05,1.05,.24,48).rotateZ(Math.PI/2).translate(x,forkY,pivot[2]),11])
+    for(let n=0;n<28;n++){const a=n*Math.PI/14;parts2.push([new THREE.BoxGeometry(.24,.14,.16).translate(0,1.10,0).rotateX(a).translate(x,forkY,pivot[2]),11]);if(n%4===3)yield "fork wheel"}
   }
   // An almost human-sized ladder at the eyepiece, a coat, distinct legs, shoulders, head and hand at the brass rim.
   for(const side of [-1,1])parts2.push([tube([-3.1+side*.48,.0,1.85],[-2.52+side*.48,2.6,1.30],.055),19])
   for(let j=0;j<8;j++){const t=j/7;parts2.push([tube([-3.58+.58*t,2.6*t,1.85-.55*t],[-2.62+.58*t,2.6*t,1.85-.55*t],.048),19])}
-  parts2.push([tube([-2.65,.75,1.45],[-2.55,1.52,1.34],.105),18],[tube([-2.33,.88,1.46],[-2.42,1.52,1.34],.10),18],[tube([-2.49,1.45,1.35],[-2.42,2.07,1.30],.25,.19),18],[tube([-2.42,2.02,1.30],[-2.37,2.27,1.27],.09),24],[new THREE.SphereGeometry(.18,10,8).translate(-2.33,2.39,1.28),24],[tube([-2.24,1.96,1.20],[-1.82,2.10,1.5],.078,.055),18],[tube([-2.60,1.96,1.31],[-2.67,1.62,1.52],.080,.055),18]);yield "the observer"
+  parts2.push([tube([-2.65,.75,1.45],[-2.55,1.52,1.34],.105),18],[tube([-2.33,.88,1.46],[-2.42,1.52,1.34],.10),18],[tube([-2.49,1.45,1.35],[-2.42,2.07,1.30],.25,.19),18],[tube([-2.42,2.02,1.30],[-2.37,2.27,1.27],.09),24],[new THREE.SphereGeometry(.18,10,8).translate(-2.33,2.39,1.28),24],[tube([-2.60,1.96,1.31],[-2.67,1.62,1.52],.080,.055),18]);yield "the observer"
+  const scopeParts=parts2.splice(0)
   // Writing desk, legs and a folded chart; small brass lamp with a proper shade, amber core.
   for(const x of [1.2,2.9])for(const z of [-3.8,-2.05])parts2.push([box(x,.65,z,.12,1.3,.13),19])
   parts2.push([box(2.05,1.35,-2.9,2.2,.22,2.1),19],[box(1.88,1.49,-2.8,1.1,.035,1.08).rotateY(.12),20],[tube([2.70,1.5,-3.45],[2.70,2.28,-3.45],.075),11],[new THREE.CylinderGeometry(.18,.31,.24,16).translate(2.7,2.32,-3.45),11],[new THREE.SphereGeometry(.115,10,8).translate(2.70,2.17,-3.45),12]);yield "charts"
   // One level deck carries the telescope, the observer and the writing table.
-  parts2.unshift([new THREE.CylinderGeometry(24,24,1.06,64).translate(0,-.53,-18),21])
+  const floorPart=[new THREE.CylinderGeometry(24,24,1.06,64).translate(0,-.53,-18),21]
   yield "observing floor"
   for(const [x,z] of [[-1.65,2.65],[1.52,-6.2]]){parts2.push([tube([x,0,z],[x,1.7,z],.065),23],[new THREE.CylinderGeometry(.15,.23,.22,12).translate(x,1.74,z),23],[new THREE.SphereGeometry(.11,10,8).translate(x,1.66,z),12]);yield "path lantern"}
-  const deck=addOutside(yield* join(THREE,parts2));yield "the gate";
+  const deck=addOutside(yield* join(THREE,[floorPart]));yield "the gate";
   deck.material=dome.material.clone();deck.material.uniforms={...hu,uOuter:{value:1},uDeck:{value:0}};made.push(deck.material)
-  const axle=new THREE.Group();axle.position.set(...pivot);preview.add(axle)
-  const barrel=addOutside(yield* join(THREE,refractor),axle);barrel.material=deck.material;barrel.position.set(-pivot[0],-pivot[1],-pivot[2]);yield "refractor"
+  const furniture=new THREE.Group();furniture.name="far dim charts and path lamps";preview.add(furniture);const furnitureMesh=addOutside(yield* join(THREE,parts2),furniture);furnitureMesh.material=deck.material;yield "far furnishings"
+  const scope=new THREE.Group();scope.name="complete telescope and astronomer";preview.add(scope)
+  const stand=addOutside(yield* join(THREE,scopeParts),scope);stand.material=deck.material;yield "telescope mount"
+  const axle=new THREE.Group();axle.position.set(...pivot);scope.add(axle)
+  const barrel=addOutside(yield* join(THREE,refractor),axle);barrel.name="charged refractor";barrel.material=deck.material;barrel.position.set(-pivot[0],-pivot[1],-pivot[2]);yield "refractor"
+  const shoulder=new THREE.Vector3(-2.24,1.96,1.20),hand=new THREE.Vector3(),down=new THREE.Vector3(-2.65,1.58,1.60),raised=new THREE.Vector3(-1.82,2.10,1.5),armDir=new THREE.Vector3(),up=new THREE.Vector3(0,1,0)
+  const arm=addOutside(yield* join(THREE,[[new THREE.CylinderGeometry(.058,.080,1,16),18]]),scope);arm.material=deck.material
+  const lantern=new THREE.Group();lantern.name="astronomer's lamp";scope.add(lantern)
+  const lanternMesh=addOutside(yield* join(THREE,[[new THREE.CylinderGeometry(.14,.18,.09,16).translate(0,-.17,0),11],[new THREE.SphereGeometry(.16,20,12),27],[new THREE.CylinderGeometry(.20,.11,.08,16).translate(0,.16,0),11],[new THREE.TorusGeometry(.15,.027,8,20,Math.PI).translate(0,.19,0),11]]),lantern);lanternMesh.material=deck.material
+  const pivotV=new THREE.Vector3(...pivot),lensAt=new THREE.Vector3(...B),tubeDir=new THREE.Vector3(B[0]-A[0],B[1]-A[1],B[2]-A[2]).normalize(),lensDir=new THREE.Vector3()
+  let seat=0,charge=0
   const first=new THREE.Group();first.position.set(1.8,12,-24);preview.add(first);addOutside(yield* join(THREE,[[new THREE.SphereGeometry(2.25,30,20),13]]),first);yield "the distant first world"
   preview.visible=false;
   const lampAt = new THREE.Vector3(2.7,2.17,-3.45).multiplyScalar(1/.35)
+  const smooth=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x)}
+  function poseLamp(own,inside,left,outer){
+    const slide=seat*(inside?(left?1-smooth((outer-.1)/.7):smooth(own)):0)
+    scope.position.set(-2.65*slide,0,-25*slide);furniture.position.set(1.2*slide,0,-25*slide)
+    hand.copy(down).lerp(raised,charge);armDir.subVectors(hand,shoulder);arm.position.copy(shoulder).addScaledVector(armDir,.5);arm.scale.y=armDir.length();arm.quaternion.setFromUnitVectors(up,armDir.normalize())
+    lantern.position.copy(hand).y+=.06
+    lampAt.copy(lantern.position).add(scope.position).multiplyScalar(1/.35);u.uLamp.value.copy(lampAt)
+    lensAt.set(...B).sub(pivotV).applyQuaternion(axle.quaternion).add(pivotV).add(scope.position).multiplyScalar(1/.35);lensDir.copy(tubeDir).applyQuaternion(axle.quaternion)
+    u.uLens.value.copy(lensAt);u.uBeamDir.value.copy(lensDir)
+  }
   const outside=[shell]; preview.traverse(o=>{if(o.isMesh)outside.push(o)})
   return {lampAt, shell, hu,outside, exterior(own,open,k,scale,T,outer=1-own,left=false){const inside=open>.002;hu.uOuter.value=outer;hu.uExit.value=left?1:0
     // While the chamber is in front, lay the hill over the sky without masking the dial.
     groundM.material.depthWrite = left || own >= .998
     groundM.renderOrder = left || own >= .998 ? -3 : 2.5
-    at.visible=false;groundM.visible=inside;hu.uReturn.value=0;preview.visible=outer>.002||inside;preview.scale.setScalar(scale/.35);deck.material.uniforms.uOuter.value=Math.max(outer,inside?1:0);deck.material.uniforms.uDeck.value=left?1-outer:own;axle.rotation.x=.06*own*Math.sin(T*.35);first.visible=outer>.002;first.rotation.y=T*.14;first.position.x=1.8+.32*Math.sin(T*.17);first.position.y=12+.22*Math.sin(T*.12);shell.position.set(0,-2.857*scale,-51.429*scale);shell.scale.setScalar(12.355*scale);},
-    step({t,gap}) {
-      hu.uGap.value=gap;hu.uBlink.value=.96+.025*Math.sin(t*5.3)*Math.sin(t*2.1)+.015*Math.sin(t*9.7)
+    at.visible=false;groundM.visible=inside;hu.uReturn.value=0;preview.visible=outer>.002||inside;preview.scale.setScalar(scale/.35);deck.material.uniforms.uOuter.value=Math.max(outer,inside?1:0);deck.material.uniforms.uDeck.value=left?1-outer:own;axle.rotation.x=.06*own*Math.sin(T*.35);first.visible=outer>.002&&(left||own<.85);first.rotation.y=T*.14;first.position.x=1.8+.32*Math.sin(T*.17);first.position.y=12+.22*Math.sin(T*.12);shell.position.set(0,-2.857*scale,-51.429*scale);shell.scale.setScalar(12.355*scale);poseLamp(own,inside,left,outer);},
+    step({t,gap,seat:atSeat,charge:charged,liftLamp}) {
+      seat=atSeat;charge=liftLamp;hu.uCharge.value=charged;hu.uGap.value=gap;hu.uBlink.value=.96+.025*Math.sin(t*5.3)*Math.sin(t*2.1)+.015*Math.sin(t*9.7)
     },
     dispose() { for (const m of made) m.dispose() }}
 }

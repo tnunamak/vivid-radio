@@ -13,9 +13,9 @@ const row = n => { const t = n / 60, on = n % 36, full = ramp(RELEASE, RELEASE +
 const plan = Array.from({length: LONG * 60}, (_, n) => row(n))
 // A world that does as it is told, or breaks at a given step.
 const world = (log, breaks = Infinity) => ({create({THREE}) { log.made++; let n = 0; return {scene: new THREE.Scene(), eye: new THREE.PerspectiveCamera(), step(f) { if (++n > breaks) throw Error("broken on purpose"); log.steps++; log.ages.push(f.age); if (f.music.release > .9) log.release ??= f.age; if (f.music.release > .02) log.let.add(Math.floor(f.age / 3)) }, draw() { log.drawn++ }, resize() {}, dispose() { log.gone++ }} }})
-async function visit({seed = 5, breaks, force = null, until = LONG, load, arc, real, watch, every = 30} = {}) {
+async function visit({seed = 5, breaks, force = null, until = LONG, load, arc, real, watch, every = 30, width=412, height=860} = {}) {
   const log = {let: new Set(), made: 0, steps: 0, drawn: 0, gone: 0, ages: [], release: null, states: [], seen: {}, clash: 0, far: null, near: 1e9, error: null}, {warn, error} = console; console.warn = console.error = () => {}
-  const kept = WORLDS.splice(0, WORLDS.length, {name: "trial", load: load ?? (async () => world(log, breaks)), tint: [1, 1, 1]}); TEST.at = force; const sea = createSea({canvas: card(), width: 412, height: 860, quality: "phone", seed, plan}), {water, post, scene} = sea, sheet = () => scene.children.find(o => o.children[0]?.renderOrder === -31).children[0]
+  const kept = WORLDS.splice(0, WORLDS.length, {name: "trial", load: load ?? (async () => world(log, breaks)), tint: [1, 1, 1]}); TEST.at = force; const sea = createSea({canvas: card(), width, height, quality: "phone", seed, plan}), {water, post, scene} = sea, sheet = () => scene.children.find(o => o.children[0]?.renderOrder === -31).children[0]
   post.draw = (d => function (n) { log.grade = ["uApart", "uRank"].map(k => this.grade[k].value); return d.call(this, n) })(post.draw)
   try {
     await sea.step(plan[0]); if (!sea.water.night) await sea.join({night: stage}); const before = {hook: scene.onBeforeRender, match: water.match, grade: {...Object.fromEntries(Object.entries(post.grade).map(([k, v]) => [k, v.value]))}}
@@ -24,7 +24,7 @@ async function visit({seed = 5, breaks, force = null, until = LONG, load, arc, r
       sea.step(plan[n]); const s = water.night.state, t = n / 60; watch?.(t, water.night.guest, sea); if (log.states.at(-1) !== s) { if (log.states.at(-1) === "home") log.back = {river: sheet().parent.children.some(o => o.isPoints && o.visible), veil: water.night.veil}; log.states.push(s); log.seen[s] = t; } if (s === "approach") { const {position} = sheet(); if (position.lengthSq()) log.far ??= position.distanceTo(sea.camera.position) }
       if (s !== "away" && (water.dive?.active || water.temple?.on || water.plane?.active || water.portal?.lead)) log.clash++
       if (real && n % 6 === 0) (log.film ??= []).push({t, state: s, winner: water.arc.winner?.name ?? null, exposure: post.grade.uExposure.value, vignette: post.grade.uVignette.value, fov: sea.camera.fov, wide: water.arc.wide})
-      if (n % every === 0) { sea.draw(); await pause() }
+      if (n % (typeof every==="function"?every(s):every) === 0) { sea.draw(); await pause() }
     }
     log.asked = water.arc?.asked?.filter(a => a.name === "trial"); // the far goal asks too
      log.after = {match: water.match, sky: scene.children[0].visible, sheet: sheet().visible, hooked: scene.onBeforeRender === before.hook, apart: post.grade.uApart.value, was: before.grade.uApart}
@@ -159,4 +159,48 @@ test("where a place leaves the picture free, the water does not go out as she en
   const at = film.findIndex(x => x.state === "inside"), way = film.slice(at - 30); assert.ok(at > 30, "she goes in"); assert.ok(film.slice(0, at).every(x => Math.abs(x.light - 1) < 1e-6), "before that the sea is there")
   way.forEach((x, i) => { if (i) { assert.ok(Math.abs(x.light - way[i - 1].light) < .02, `${(x.t - inside).toFixed(2)} s after she is in the water goes from ${way[i - 1].light} to ${x.light} in one picture`); assert.ok(x.light <= way[i - 1].light + .004, "it does not come back"); assert.ok(x.laid - way[i - 1].laid < .05, `what swims in it goes from ${1 - way[i - 1].laid} to ${1 - x.laid} in one picture`) } })
   assert.ok(way.find(x => x.t > inside + 1).light > .4, "after a second it is still there"); assert.equal(way.at(-1).light, 0, "and then that world has its own dark"); assert.ok(way.some(x => x.laid > .99))
+})
+
+
+// A complete telescope, not a foreground gear, in the real stage's own
+// interior draw; the physical copper dome remains closed on its way back.
+test("orrery's actual stage lens leaves the great view clear and returns the whole dome", async () => {
+  const mod=await import("../public/sea/night-orrery.js"),v=new THREE.Vector3(),p=new THREE.Vector3(),her=new THREE.Vector3(),records=[],exterior=[]
+  let state="",now=0,exit=null,sceneRef=null,last=null
+  const load=async()=>({*create(ctx){
+    const w=yield* mod.create(ctx),scope=w.scene.getObjectByName("complete telescope and astronomer"),furniture=w.scene.getObjectByName("far dim charts and path lamps"),shell=w.scene.getObjectByName("closed copper dome"),before=w.scene.onBeforeRender
+    function bounds(group,eye,shift=false){const b=[Infinity,Infinity,-Infinity,-Infinity];let d=Infinity
+      group.traverseVisible(o=>{if(!o.geometry)return;const at=o.geometry.attributes.position,k=o.geometry.attributes.aKind,u=o.material.uniforms
+        for(let i=0;i<at.count;i++){v.fromBufferAttribute(at,i);if(shift&&Math.abs(k.getX(i))>2.5&&Math.abs(k.getX(i))<4.5)v.x+=Math.sign(k.getX(i))*u.uShellGap.value
+          v.applyMatrix4(o.matrixWorld);p.copy(v).applyMatrix4(eye.matrixWorldInverse);d=Math.min(d,-p.z);v.project(eye)
+          b[0]=Math.min(b[0],v.x);b[1]=Math.min(b[1],v.y);b[2]=Math.max(b[2],v.x);b[3]=Math.max(b[3],v.y)}
+      });return {b,d}
+    }
+    w.scene.onBeforeRender=(renderer,scene,eye,target)=>{
+      before?.(renderer,scene,eye,target);const t=now-RELEASE
+      if(state==="inside"&&t>=-6&&t<=16){
+        const u=scope.children[0].material.uniforms.uHerAt.value;her.set(u.x,u.y,u.z).applyMatrix4(eye.matrixWorldInverse)
+        records.push({t,scope:bounds(scope,eye),furniture:bounds(furniture,eye),her:-her.z})
+      }else if(state==="stays"&&exit!==null&&now-exit>=3.5&&now-exit<=8.2&&shell.visible){
+        exterior.push({g:now-exit,b:bounds(shell,eye,true).b})
+      }
+    };return w
+  }})
+  TEST.calm=false
+  try {
+    const log=await visit({width:412,height:892,seed:2,arc:{at:RELEASE,gives:true},until:90,load,every:s=>s==="away"?2:s==="inside"||s==="stays"?6:30,
+      watch(t,g,sea){now=t;state=sea.water.night.state;sceneRef=sea.scene;if(state==="stays"&&exit===null)exit=t
+        if(exterior.length&&last!==exterior.at(-1)){last=exterior.at(-1);let sheet;sceneRef.traverse(o=>{if(o.material?.uniforms?.uBox&&o.material.uniforms.uSolid)sheet=o});last.cut=sheet?.material.uniforms.uBox.value.toArray()}}})
+    assert.ok(log.states.includes("inside")&&log.states.includes("stays"),"a real physical visit")
+    assert.ok(records.length>160,"the actual interior scene was drawn all through the great view")
+    for(const x of records){const b=x.scope.b
+      assert.ok(b[0]>-.99&&b[2]<-.13&&b[1]>-.98&&b[3]<.90&&(b[3]-b[1])<1.3,`actual telescope at ${x.t}: ${b}`)
+      assert.ok(x.scope.d>x.her-.1&&x.furniture.d>x.her-.1,`foreground at ${x.t}: ${x.scope.d}, ${x.furniture.d}, ${x.her}`)
+    }
+    assert.ok(exterior.length>30,"actual returning copper shell is drawn")
+    for(const x of exterior){const b=x.b;assert.ok(b.every(Number.isFinite)&&b[0]>-.99&&b[2]<.99&&b[1]>-.99&&b[3]<.99,`dome at ${x.g}: ${b}`)
+      assert.ok(x.cut&&b[0]>=x.cut[0]-.12&&b[1]>=x.cut[1]-.12&&b[2]<=x.cut[2]+.12&&b[3]<=x.cut[3]+.12,`compositor at ${x.g}: ${b}, ${x.cut}`)}
+    const all=rows=>rows.reduce((a,b)=>[Math.min(a[0],b[0]),Math.min(a[1],b[1]),Math.max(a[2],b[2]),Math.max(a[3],b[3])],[Infinity,Infinity,-Infinity,-Infinity])
+    console.log("orrery stage",records.length,"scope bounds",all(records.map(x=>x.scope.b)),"exit",exterior.length,"dome bounds",all(exterior.map(x=>x.b)))
+  }finally{TEST.calm=null}
 })

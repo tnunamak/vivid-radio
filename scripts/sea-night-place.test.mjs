@@ -173,3 +173,53 @@ test("orrery keeps the observing deck and lights its planet before it appears", 
   }
   w.dispose()
 })
+
+test("orrery has a whole telescope, two truly meshed wheels and a rising planet transit", async () => {
+  const {create}=await import("../public/sea/night-orrery.js"),made=create({THREE,random:()=>.5,seed:17,quality:{detail:.55},width:412,height:892})
+  let r;do r=made.next();while(!r.done);const w=r.value
+  try {
+    const scope=w.scene.getObjectByName("complete telescope and astronomer"),furniture=w.scene.getObjectByName("far dim charts and path lamps"),road=w.scene.getObjectByName("near pierced bronze wheel"),second=w.scene.getObjectByName("second meshing blue wheel"),third=w.scene.getObjectByName("far mist wheel"),P=w.scene.getObjectByName("great rose planet"),S=w.scene.getObjectByName("ringed travelling planet")
+    assert.ok(scope&&road&&second&&third&&P&&S,"the scope and three separate toothed wheels are real geometry")
+    const mats=new Map();w.scene.traverse(o=>{if(o.material)mats.set(o.material,[o.material.side,o.material.version])})
+    const v=new THREE.Vector3(),p=new THREE.Vector3(),q=new THREE.Vector3(),her=new THREE.Vector3(),ray=new THREE.Raycaster(),ndc=new THREE.Vector2()
+    const bound=o=>{let b=[Infinity,Infinity,-Infinity,-Infinity],d=Infinity;o.traverseVisible(x=>{if(!x.geometry)return;const at=x.geometry.attributes.position;for(let i=0;i<at.count;i++){v.fromBufferAttribute(at,i).applyMatrix4(x.matrixWorld);p.copy(v).applyMatrix4(w.eye.matrixWorldInverse);d=Math.min(d,-p.z);v.project(w.eye);b[0]=Math.min(b[0],v.x);b[1]=Math.min(b[1],v.y);b[2]=Math.max(b[2],v.x);b[3]=Math.max(b[3],v.y)}});return {b,d}}
+    w.place.stay=true;let max=0,programs=0,lowY=0,highY=0,shadow=false,holes=false,occludedP=false,occludedS=false,firstRot=0,firstSecond=0,d0=0
+    const times=new Set([-7,-6,-5,-3,-1,0,1,2,2.5,5,8,9,10,11,12,16])
+    for(let n=0;n<=60*53.5;n++){
+      const t=n/60-37.5,m={...SILENCE,low:.4,build:t<0?Math.max(0,(t+17)/17):0,gather:t<0?Math.max(0,(t+3)/3):0,release:t>=0&&t<1.2?1-t/1.2:0,after:t>=0?1:0}
+      w.step({dt:1/60,music:m})
+      if(t>=-10.5&&t<-6){const e=w.eye.clone();w.place.see(e,.9,1);w.place.see(w.eye,1,1)}
+      let tris=0,keys=new Set();w.scene.traverseVisible(o=>{if(o.geometry&&o.material){if(o.isMesh)tris+=(o.geometry.index?.count??o.geometry.attributes.position.count)/3;keys.add(o.material.vertexShader+o.material.fragmentShader)}})
+      max=Math.max(max,tris);programs=Math.max(programs,keys.size)
+      if(!times.has(t))continue
+      w.scene.updateMatrixWorld(true);w.eye.updateMatrixWorld()
+      const {b,d}=bound(scope),u=P.material.uniforms,charge=scope.children[0].material.uniforms.uCharge.value
+      her.set(u.uHerAt.value.x,u.uHerAt.value.y,u.uHerAt.value.z).applyMatrix4(w.eye.matrixWorldInverse)
+      assert.ok(b[0]>-.98&&b[2]<-.20&&b[1]>-.95&&b[3]<.85&&(b[3]-b[1])<1.25,`complete scope at ${t}: ${b}`)
+      assert.ok(d>-her.z-.05,`the telescope is behind her at ${t}: ${d}, ${-her.z}`)
+      if(t>=-6)assert.ok(bound(furniture).d>-her.z-.05,"the little lamps and charts do not stand in front of her")
+      if(t===-5)assert.ok(charge>.05&&charge<.5,"the light has not reached the far barrel")
+      if(t===-1)assert.ok(charge>.95,"the charge reaches its lens before the opening")
+      if(t===1)assert.ok(road.material.uniforms.uShow.value>second.material.uniforms.uShow.value&&third.material.uniforms.uShow.value<.1,"near teeth emerge first")
+      if(t===2.5){assert.ok([road,second,third].every(o=>o.material.uniforms.uShow.value>.99),"the three wheels have appeared by 2.5")
+        const a=P.getWorldPosition(p).project(w.eye),b=S.getWorldPosition(q).project(w.eye)
+        assert.ok(Math.hypot((a.x-b.x)*w.eye.aspect,a.y-b.y)>.20,"the ringed planet starts separately from the great one")}
+      if(t===8||t===10||t===11)for(const planet of [P,S]){
+        const b=bound(planet).b;let total=0,masked=0
+        for(let iy=1;iy<5;iy++)for(let ix=1;ix<5;ix++){ndc.set(b[0]+(b[2]-b[0])*ix/5,b[1]+(b[3]-b[1])*iy/5);ray.setFromCamera(ndc,w.eye);const ball=ray.intersectObject(planet,false)[0];if(!ball)continue;total++;const metal=ray.intersectObjects([road,second],false)[0];if(metal&&metal.distance<ball.distance)masked++}
+        if(masked>0&&masked<total){if(planet===P)occludedP=true;else occludedS=true}
+      }
+      if(t===2){lowY=P.getWorldPosition(q).project(w.eye).y;firstRot=road.rotation.z;firstSecond=second.rotation.z;d0=road.getWorldPosition(q).distanceTo(second.getWorldPosition(p))}
+      if(t===9){highY=P.getWorldPosition(q).project(w.eye).y;assert.ok(highY-lowY>.40&&highY>.42,"the planet travels from low rim into upper third")
+        assert.ok(Math.abs((road.rotation.z-firstRot)*72+(second.rotation.z-firstSecond)*96)<1e-4,"opposed pitch travel stays tooth in tooth")
+        assert.ok(Math.abs(d0-Math.hypot(662,20)*.35)<.01,"real wheel pitch circle spacing")}
+      if(t===5){let seen=0,gap=false,had=false;for(let y=.02;y<.9;y+=.015){ndc.set(0,y);ray.setFromCamera(ndc,w.eye);const hit=ray.intersectObject(road,false).length>0;if(hit){seen++;if(gap)holes=true;had=true}else if(had)gap=true}assert.ok(seen>=12&&holes,"a broad solid rim, with an actual hole in it")}
+      if(t===10||t===11){const delta=q.copy(S.position).sub(P.position),L=u.uLight.value,along=delta.dot(L),off=delta.addScaledVector(L,-along).length()
+        const a=P.getWorldPosition(p).project(w.eye),b=S.getWorldPosition(v).project(w.eye)
+        if(along>0&&off<S.scale.x&&Math.abs(a.x-b.x)<.45&&Math.abs(a.y-b.y)<.12)shadow=true}
+    }
+    assert.ok(shadow&&holes&&occludedP&&occludedS&&max<120000&&programs<=8,"wheel teeth pass before both planets but do not mask them whole")
+    for(const [m,before] of mats)assert.deepEqual([m.side,m.version],before,"material sides and versions do not change during the ride")
+    console.log("orrery CPU peak",max,"program keys",programs,"planet rise",lowY.toFixed(3),highY.toFixed(3))
+  }finally{w.dispose()}
+})
