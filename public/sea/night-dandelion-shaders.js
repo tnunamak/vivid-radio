@@ -117,12 +117,12 @@ export const HEAD_FRAG = COMMON + HER + `
 varying vec2 q; varying vec3 vP;
 void main(){vec3 look=vP-uCam; float d=length(look),px=d*.0011; look/=d; float f=ahead(look);
  // the gold heart: a glow that falls off with depth, and from outside a bright skin at the rim of the sphere, where one looks along more hairs
- float r=length(q)/62.; float skin=exp(-pow(abs((r-.96)/.045),2.)),full=(1.-smoothstep(.90,1.03,r));
+ float r=length(q)/62.; float side=dot(q/62.,vec2(-.57,.82)),skin=exp(-pow(abs((r-.96)/mix(mix(.018,.15*step(r,.96)+.022*step(.96,r),smoothstep(-.1,1.,side)),.045,uOwn)),2.))*mix(smoothstep(-.55,.95,side)*1.5,1.,uOwn),full=(1.-smoothstep(.90,1.03,r)); // one light, from above and the left: the other side of the ball lies in the dark
  float tight=mix(30.,7.,uOwn); // from outside the warm light falls only at the heart, on the inner ends of the rays, never as a flat patch over the lower front
  tight=mix(tight,26.,uRise*uOwn); // high above it, among the seeds, its light is a small thing below and no haze over the land
  vec3 glow=(vec3(.85,.52,.18)*exp(-r*r*tight)*.55+vec3(1.,.72,.34)*exp(-r*r*38.)*.9+mix(vec3(.75,.85,1.1),vec3(1.1,.85,.55),f)*skin*.34*(1.-uOwn))*uGlow*(.9+.25*uLow);
  float veil=min(1.,(exp(-r*r*tight)*.34+exp(-r*r*38.)*.5+skin*.42*(1.-uOwn))*mix(1.,.22,uOwn));
- veil=max(veil,.74*full*(1.-uOwn)*(1.-uOpen)); glow+=vec3(.010,.014,.034)*full*(1.-uOwn)*(1.-uOpen); // from outside its own dark air stands between the rays: what swims behind it does not show through
+ veil=max(veil,.74*full*(1.-uOwn)*(1.-uOpen)); glow+=vec3(.010,.014,.034)*mix(.10,5.,smoothstep(-.8,.95,side))*full*(1.-uOwn)*(1.-uOpen); // from outside its own dark air stands between the rays: what swims behind it does not show through
  // the cushion, with its pits, and the broad leaves folded back under it, one of them a perch
  vec2 p=q+vec2(0.,.4); float dome=length(p*vec2(1.,1.18))-6.8; float a=(1.-smoothstep(-px,px,dome));
  vec2 g=p*.62; g.x+=mod(floor(g.y),2.)*.5; float pit=(1.-smoothstep(.18,.34,length(fract(g)-.5)));
@@ -144,7 +144,7 @@ void main(){
   if(aPart<1.5){q=vec2(position.x*.55,position.y); p=iA.xyz+side*q.x-ax*L*q.y;}
   else{float w=.16*sin(uT*1.1+iC.w*19.)*iC.y; vec2 o=vec2(position.x*3.4,-position.y*6.2+.4); q=o; o=vec2(o.x*cos(w)-o.y*sin(w),o.x*sin(w)+o.y*cos(w)); p=iA.xyz-ax*L+(side*o.x+ax*o.y)*iC.y;}
  }
- float facing=dot(ax,-look); vLit=mix(.15,.64,smoothstep(-.9,.15,facing))*(1.+2.6*(1.-smoothstep(.0,.55,abs(facing)))); vPart=aPart; vD=length(p-uCam); vFade=iC.z*mix(1.,aPart<1.5?smoothstep(1.8,4.,distance(iA.xyz,uCam)/R):smoothstep(12.,26.,vD/max(iC.y,.01)),smoothstep(0.,.6,uFly)); /* in the gust none of them flies through the lens: it would cover all of the picture at a stroke */ vL=L; vBasket=iC.y; vId=iC.w; vSoft=.30*max(0.,1.-vD/uFocus)+.04*max(0.,min(vD/uFocus-1.,2.)); vSoft/=aPart<.5?R:1.; vP=p;
+ float facing=dot(ax,-look); vLit=mix(.15,.64,smoothstep(-.9,.15,facing))*(1.+2.6*(1.-smoothstep(.0,.55,abs(facing)))); float turned=mix(mix(.04,1.75,smoothstep(-.55,.9,dot(ax,vec3(-.56,.68,.46)))),1.,max(uOwn,iC.y)); vLit=aPart<.5?vLit*turned:turned; vPart=aPart; vD=length(p-uCam); vFade=iC.z*mix(1.,aPart<1.5?smoothstep(1.8,4.,distance(iA.xyz,uCam)/R):smoothstep(12.,26.,vD/max(iC.y,.01)),smoothstep(0.,.6,uFly)); /* in the gust none of them flies through the lens: it would cover all of the picture at a stroke */ vL=L; vBasket=iC.y; vId=iC.w; vSoft=.30*max(0.,1.-vD/uFocus)+.04*max(0.,min(vD/uFocus-1.,2.)); vSoft/=aPart<.5?R:1.; vP=p;
  gl_Position=projectionMatrix*viewMatrix*vec4(p*S,1.); if(aPart>1.5&&iC.y<.01) gl_Position=vec4(2.,2.,2.,1.);
 }`
 const PEOPLE = `
@@ -191,6 +191,7 @@ void main(){
   c=mix(silver*(.50+.9*f),vec3(.070,.040,.016)+vec3(1.4,.85,.32)*smoothstep(-.12,0.,ds)*(.06+.6*f),seed);
    c*=mix(1.,.16+1.05*q.y*q.y,night*(1.-seed)); a_=mix(1.,smoothstep(5.,62.,vD)*(.45+.55*q.y),night)*mix(1.,.22+.78*smoothstep(50.,110.,vD),uRise*uOwn*(1.-vBasket));
   c=mix(c,vec3(.95,.58,.22)*(.35+.65*f),smoothstep(.70,1.,q.y)*(1.-vBasket)*.55*(1.-seed)); // the heart's warm light on the inner end of the ray
+  a_*=mix(min(vLit,1.),1.,q.y*q.y); // on the dark side of the ball it is lost towards its star
   a=max(line*a_,seed);
  }else{
   float e=px+vSoft*.55; vec2 p=q/1.6; a=0.; c=vec3(0.);
