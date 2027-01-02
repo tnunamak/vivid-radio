@@ -47,7 +47,7 @@ void main(){vec2 q=(v*2.-1.)*1.03; float r=length(q); if(r>.995)q*=.995/r; vec3 
 
 export const SKY_VERT = `varying vec3 vDir; uniform mat4 uBack; void main(){vec4 p=uBack*vec4(position.xy,1.,1.); vDir=p.xyz/p.w-cameraPosition; gl_Position=vec4(position.xy,.99999,1.);}`
 export const SKY = `varying vec3 vDir;
-uniform sampler2D uCloth,uMoon; uniform float uT,uOpen,uWarm,uShow,uLow,uFar; uniform vec4 uAt; uniform vec2 uTilt;
+uniform sampler2D uCloth,uMoon; uniform float uT,uOpen,uWarm,uShow,uLow,uFar,uIn; uniform vec4 uAt; uniform vec2 uTilt;
 float dot2(vec2 p){return dot(p,p);}
 // One bank of cloud: how thick it is here. The bank hangs from above to a torn lower edge, and parts round the moon.
 float bank(vec2 p,float edge,float size,float pace,float off,float gone){
@@ -79,17 +79,17 @@ void main(){vec3 d=normalize(vDir); float dz=max(.02,-d.z); vec2 p=d.xy/dz*uFar;
   float a=smoothstep(.0,.52,here); float shade=exp(-max(0.,near)*1.15)+.9*clamp((here-near)*1.5,-.25,.8), thin=exp(-max(0.,here)*1.5);
   vec3 c=vec3(.011,.023,.060)+vec3(.016,.030,.068)*shade+ivory*vec3(1.02,.97,.92)*(glow*(.14+.52*max(0.,shade))*(.58+.16*f+.10*uLow)+wide*.20*thin*(.5+uShow));
   col=mix(col,c,a*(.97-.25*gone));}
- gl_FragColor=vec4(max(col,0.),1.);}`
+ gl_FragColor=vec4(max(col,0.)*uIn,uIn);}`
 
 // The two threads: one clean curve each, from the ends of the seat to the horns, with a sheen that runs down them.
 export const THREAD_VERT = `attribute vec3 aT; uniform vec4 uSeat,uHorns,uAt; uniform vec2 uLean; uniform float uPix,uPlane,uStand; varying float vS,vSide; varying vec2 vP;
 vec2 line(float s,float k){vec2 a=uSeat.xy+k*uSeat.zw,b=k<0.?uHorns.xy:uHorns.zw; float w=s*(1.-s); return vec2(mix(a.x,b.x,s),mix(a.y,b.y,s))+uLean*w-vec2((b.x-a.x)*(.20*w+.70*s*exp(-s*7.)*(1.-.75*uStand)),0.);}
 void main(){vec2 c=line(aT.x,aT.y),n=normalize(line(min(1.,aT.x+.01),aT.y)-line(max(0.,aT.x-.01),aT.y)); vS=aT.x; vSide=aT.z; vP=c;
  c+=vec2(-n.y,n.x)*aT.z*uPix*1.7; gl_Position=projectionMatrix*viewMatrix*vec4(c.x,c.y+cameraPosition.y,uPlane,1.);}`
-export const THREAD = `varying float vS,vSide; varying vec2 vP; uniform vec4 uAt; uniform vec2 uTilt; uniform float uT,uOpen,uShow,uWarm,uLow,uRun;
+export const THREAD = `varying float vS,vSide; varying vec2 vP; uniform vec4 uAt; uniform vec2 uTilt; uniform float uT,uOpen,uShow,uWarm,uLow,uRun,uIn;
 void main(){vec2 m=vP-uAt.xy,q=vec2(m.x*uTilt.x-m.y*uTilt.y,m.x*uTilt.y+m.y*uTilt.x)/uAt.z; float over=(1.-smoothstep(.97,1.,length(q)))*(1.-smoothstep(-.35,-.05,q.y))*uShow;
  float run=fract(vS*1.1+uRun),sheen=exp(-pow(abs((run-.5)*9.),2.)); vec3 c=mix(vec3(.30,.36,.48),vec3(.52,.44,.33),uWarm)*(.62+.5*uShow)+vec3(.85,.80,.68)*sheen*(.35+.65*uLow);
- c=mix(c,vec3(.02,.03,.06),over); float a=exp(-vSide*vSide*4.5)*(1.-vSide*vSide)*.95; a*=mix(1.-smoothstep(9.,16.5,vP.y),1.,smoothstep(.25,.8,uOpen)); gl_FragColor=vec4(c,a);}`
+ c=mix(c,vec3(.02,.03,.06),over); float a=exp(-vSide*vSide*4.5)*(1.-vSide*vSide)*.95; a*=mix(1.-smoothstep(9.,16.5,vP.y),1.,smoothstep(.25,.8,uOpen))*uIn; gl_FragColor=vec4(c,a);}`
 
 // The child, as a shape worked out from a few bones: on the seat in profile with flying hair and bare feet, or standing in the grass, head back.
 const BODY = `uniform float uStand,uKick,uHair,uT;
@@ -110,11 +110,11 @@ float child(vec2 p){float k=uKick,s=uStand; p.x*=mix(1.,-1.,smoothstep(.35,.65,s
 float seat(vec2 p){p.y+=.035; return max(abs(p.x)-.66,abs(p.y)-.045);}`
 export const CHILD_VERT = `uniform vec3 uPlace; uniform float uRoll,uPlane,uSize; varying vec2 vP; void main(){vP=position.xy*1.9+vec2(0.,.75); vec2 p=vP*uSize; float c=cos(uRoll),s=sin(uRoll); p=vec2(c*p.x-s*p.y,s*p.x+c*p.y)+uPlace.xy;
  gl_Position=projectionMatrix*viewMatrix*vec4(p.x,p.y+cameraPosition.y,uPlane,1.);}`
-export const CHILD = `varying vec2 vP; uniform vec3 uPlace; uniform float uPix,uSize,uShow,uWarm,uBoard;` + BODY + `
+export const CHILD = `varying vec2 vP; uniform vec3 uPlace; uniform float uPix,uSize,uShow,uWarm,uBoard,uIn;` + BODY + `
 float shape(vec2 p){return mix(seat(p),child(p),step(uBoard,.5));}
 void main(){float w=uPix/uSize*.75,d=shape(vP); float a=1.-smoothstep(-w,w,d); if(a<.01)discard; float top=shape(vP+vec2(0.,.085));
- vec3 c=vec3(.0035,.006,.016)+mix(vec3(.50,.58,.72),vec3(.85,.66,.42),uWarm)*smoothstep(-.01,.08,top)*(.16+.62*uShow); gl_FragColor=vec4(c,a*uPlace.z);}`
+ vec3 c=vec3(.0035,.006,.016)+mix(vec3(.50,.58,.72),vec3(.85,.66,.42),uWarm)*smoothstep(-.01,.08,top)*(.16+.62*uShow); gl_FragColor=vec4(c,a*uPlace.z*uIn);}`
 export const CHILD_SHADE = `varying vec2 vP; uniform vec3 uPlace; uniform float uBoard;` + BODY + `void main(){float d=min(child(vP)+(1.-uPlace.z),seat(vP)); gl_FragColor=vec4(1.-smoothstep(-.02,.05,d));}`
 
 export const DUST_VERT = `attribute vec2 aLife; uniform float uPix,uPx; varying float vA; void main(){vA=aLife.x; vec4 m=viewMatrix*vec4(position.x,position.y+cameraPosition.y,position.z,1.); gl_Position=projectionMatrix*m; gl_PointSize=max(3.,aLife.y*uPx/320.);}`
-export const DUST = `varying float vA; uniform float uWarm; void main(){vec2 p=gl_PointCoord*2.-1.; float g=(exp(-dot(p,p)*14.)*1.1+.22*exp(-dot(p,p)*3.5))*(1.-smoothstep(.7,1.,length(p))); gl_FragColor=vec4(mix(vec3(1.,.93,.80),vec3(1.1,.80,.48),uWarm)*g*vA*1.5,1.);}`
+export const DUST = `varying float vA; uniform float uWarm,uIn; void main(){vec2 p=gl_PointCoord*2.-1.; float g=(exp(-dot(p,p)*14.)*1.1+.22*exp(-dot(p,p)*3.5))*(1.-smoothstep(.7,1.,length(p))); gl_FragColor=vec4(mix(vec3(1.,.93,.80),vec3(1.1,.80,.48),uWarm)*g*vA*1.5*uIn,1.);}`
