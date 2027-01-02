@@ -20,7 +20,7 @@ export function* create({THREE, random, width, height}) {
   const quad = g => { g.setAttribute("position", new THREE.BufferAttribute(new Float32Array([-1, -.1, 0, 1, -.1, 0, 1, 1.6, 0, -1, 1.6, 0]), 3)); g.setIndex([0, 1, 2, 0, 2, 3]); return g }
   const dots = (names, n) => { const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(n * 3), 3)); for (const [k, size, list] of names) g.setAttribute(k, new THREE.BufferAttribute(new Float32Array(list), size)); return g }
 
-  yield; const ball = keep(new THREE.SphereGeometry(900, 96, 48)); yield; const skyMesh = put(keep(new THREE.SphereGeometry(900, 48, 32)), shade(SKY, null, SOLID)) // denser balls: sky cloud and shaft streaks are worked out at their corners
+  yield; const ball = keep(new THREE.SphereGeometry(900, 96, 48)); yield; const skyMesh = put(keep(new THREE.SphereGeometry(900, 48, 32)), shade(SKY, null, {...SOLID, blending: THREE.NoBlending /* nothing is there before it */})) // denser balls: sky cloud and shaft streaks are worked out at their corners
   yield; const ground = shade(SKY, {uHill: {value: 1}}, {depthTest: true, depthWrite: true, side: THREE.FrontSide}), hillMesh = (() => { const A = 72, S = 44, p = [], ix = []; for (let j = 0; j <= S; j++) for (let i = 0; i <= A; i++) p.push(...hill(i % A / A * 2 * Math.PI, j / S)); for (let j = 0; j < S; j++) for (let i = 0; i < A; i++) { const a = j * (A + 1) + i, b = a + A + 1; ix.push(a, a + 1, b, b, a + 1, b + 1) }
     const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(p), 3)); g.setIndex(ix); return put(g, ground) })()
   yield; hillMesh.geometry.computeVertexNormals()

@@ -40,7 +40,8 @@ void main(){vec3 d=normalize(vD),q=d-uSun;if(q.y>.10)discard;float r=length(q),a
 export const STEM = [`${AIR}${FROND}${HERF}varying vec3 vP,vW,vF,vAir,vIn,vHer,vLamp;varying vec4 vS;varying float vPix,vG,vH;
 void main(){Frond f=frond();float s=position.z;vec4 q=V(position.x);
  vec3 c=f.at+f.R*q.x+vec3(0.,q.y,0.),T=normalize(f.R*cos(q.z)+vec3(0.,sin(q.z),0.)),F=normalize(cameraPosition*2.-c),W=cross(T,F);W/=max(length(W),.25);
- float r=thick(s,q.w)*f.L;if(position.x<.5)c-=T*(T.y<0.?8.:mix(clamp(ground(c*.5-uAt)*2.+4.,1.,24.)/max(T.y,.4),420.,ss(.5,1.,uOwn)*ss(.5,1.,uOwn)));vH=T.y<0.?9.:ground(c*.5-uAt);r*=1.+.5*(1.-uOwn)*(1.-ss(0.,4.,vH));vP=(c+W*r*position.y)*.5;vW=W;vF=F;vS=vec4(s*f.L,position.y,s,r);vG=q.w;vPix=r*uPx/max(1.,distance(cameraPosition*2.,c));float xx=clamp(position.y,-1.,1.);vec3 n=normalize(W*xx+F*sqrt(max(0.,1.-xx*xx)));vAir=air(normalize(vP-cameraPosition));vIn=uOwn<.999?inner(vP,n,uAt):vec3(0.);vHer=herL(vP,n);vLamp=lampOn(vP,3.6)*(.30+.70*max(0.,dot(n,normalize(uLamp-vP+F*1.5))));gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.);}`, `${AIR}uniform vec3 uAt;uniform float uHaze,uFade,uOwn,uRoom;varying vec3 vP,vW,vF,vAir,vIn,vHer,vLamp;varying vec4 vS;varying float vPix,vG,vH;
+ float r=thick(s,q.w)*f.L,y=position.y*mix(1.,.88,q.w); // where it is open the down is short
+ if(position.x<.5)c-=T*(T.y<0.?8.:mix(clamp(ground(c*.5-uAt)*2.+4.,1.,24.)/max(T.y,.4),420.,ss(.5,1.,uOwn)*ss(.5,1.,uOwn)));vH=T.y<0.?9.:ground(c*.5-uAt);r*=1.+.5*(1.-uOwn)*(1.-ss(0.,4.,vH));vP=(c+W*r*y)*.5;vW=W;vF=F;vS=vec4(s*f.L,y,s,r);vG=q.w;vPix=r*uPx/max(1.,distance(cameraPosition*2.,c));float xx=clamp(y,-1.,1.);vec3 n=normalize(W*xx+F*sqrt(max(0.,1.-xx*xx)));vAir=air(normalize(vP-cameraPosition));vIn=uOwn<.999?inner(vP,n,uAt):vec3(0.);vHer=herL(vP,n);vLamp=lampOn(vP,3.6)*(.30+.70*max(0.,dot(n,normalize(uLamp-vP+F*1.5))));gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.);}`, `${AIR}uniform vec3 uAt;uniform float uHaze,uFade,uOwn,uRoom;varying vec3 vP,vW,vF,vAir,vIn,vHer,vLamp;varying vec4 vS;varying float vPix,vG,vH;
 void main(){float x=vS.y,ax=abs(x),inside=clamp((1.-ax)*vPix+.5,0.,1.);vec3 to=vP-cameraPosition;float far=length(to);vec3 d=to/far,A=vAir;
  float q=vS.x*7.+(ax-1.)*3.,fq=fwidth(q),alpha=inside;if(inside<1.){ // the down stands out at the edge only
  float id=floor(q),hr=h1(id+(x>0.?57.:3.)),spike=1.-abs(fract(q)-.5)*2.,hair=ss(0.,.5,(.10+.34*hr)*(1.-.6*vG)-max(ax-1.,0.)-(1.-spike)*.16);
@@ -78,12 +79,12 @@ void main(){float t=vS.x,w=vS.y,aw=abs(w),lay=vS.z;vec3 A=vAir;
 float a=t*24.+aw*1.05,f=abs(fract(a)-.5),h=.47*sqrt(max(0.,1.-aw*aw*aw)),fw=max(fwidth(a),.001),cut=clamp((h-f)/fw+.5,0.,1.);
 cut=mix(cut,min(1.,1.9*h),ss(.40,1.,fw));float edge=clamp((1.-aw)*max(vK.z,.5)+.3,0.,1.),rib=1.-ss(.045,.10,aw);
 float al=mix(edge,max(cut,rib),ss(.25,.8,lay))*min(1.,edge+.2);if(al<.004)discard;
-float sh=1.-ss(.15,.5,fw),mid=(1.-ss(.02,.07,f))*sh,vein=ss(.30,.5,abs(fract(aw*6.+f*3.5)-.5))*sh,rimL=ss(h-.13,h,f)*sh;
+float mid=0.,vein=0.,rimL=0.;if(fw<.5){float sh=1.-ss(.15,.5,fw);mid=(1.-ss(.02,.07,f))*sh;vein=ss(.30,.5,abs(fract(aw*6.+f*3.5)-.5))*sh;rimL=ss(h-.13,h,f)*sh;} // only where they are wide enough to be seen
 vec3 lf=mix(vec3(.040,.215,.060),vec3(.29,.49,.075),fract(vS.w*3.7)*.6+.4*t);
 vec3 o=lf*vTh*(1.-.42*mid-.25*vein)*(1.+.55*rimL)+lf*.012;o=mix(o,lf*.45*vTh,rib*.8);
-vec3 cl=mix(vec3(.50,.25,.09),vec3(.20,.30,.08),.45)*(A*(.25+1.5*aw*aw*aw)+.020);
-vec3 L=vLamp;o+=lf*(L*1.3*(1.-.5*mid)+vHer+(1.-uOwn)*vIn*1.5);cl+=(1.-uOwn)*vec3(.50,.25,.09)*vIn*(.2+.6*aw)+vec3(.42,.42,.10)*L*(.4+.6*aw);
-vec3 c=mix(cl,o,ss(.15,.7,lay));c=mix(c*mix(1.7,1.,uOwn),A,vVeil);al=min(1.,al*vThin);al*=1.-.14*lay*uOwn;al=mix(al,min(1.,al*2.2),1.-uOwn)*uFade;gl_FragColor=vec4(c*al,al);}`]
+vec3 L=vLamp;o+=lf*(L*1.3*(1.-.5*mid)+vHer+(1.-uOwn)*vIn*1.5);
+vec3 c=o;if(lay<.7){vec3 cl=mix(vec3(.50,.25,.09),vec3(.20,.30,.08),.45)*(A*(.25+1.5*aw*aw*aw)+.020);cl+=(1.-uOwn)*vec3(.50,.25,.09)*vIn*(.2+.6*aw)+vec3(.42,.42,.10)*L*(.4+.6*aw);c=mix(cl,o,ss(.15,.7,lay));} // still rolled up
+c=mix(c*mix(1.7,1.,uOwn),A,vVeil);al=min(1.,al*vThin);al*=1.-.14*lay*uOwn;al=mix(al,min(1.,al*2.2),1.-uOwn)*uFade;gl_FragColor=vec4(c*al,al);}`]
 // Somebody tiny with a lamp on a stick, drawn flat: they are never more than a few steps high
 export const BODY = [`uniform vec3 uWho;uniform float uTall;varying vec2 vU;void main(){vU=position.xy;vec3 R=vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0]);vec3 p=uWho+(R*position.x+vec3(0.,position.y,0.))*uTall;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`, `${AIR}uniform float uTall,uWalk,uFace,uOwn;uniform vec3 uWho;uniform vec2 uHold;varying vec2 vU;
 float seg(vec2 p,vec2 a,vec2 b,float r){vec2 q=p-a,e=b-a;return length(q-e*clamp(dot(q,e)/dot(e,e),0.,1.))-r;}
