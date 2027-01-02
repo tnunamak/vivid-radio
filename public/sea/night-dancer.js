@@ -36,10 +36,10 @@ export function* create({THREE, random, width, height}) {
   const tube = v3(32), body = v3(4), armA = v3(4), armB = v3(4)
   const u = Object.fromEntries(Object.entries({uPhase: 0, uAfter: 0, uThere: 0, uHaze: 62, uHem: 2, uWave: 0, uSkirtR: 2, uSkirt: 2, uHemH: .2, uHemY: .2, uFly: 0, uWind: 0, uFar: 0, uGlow: 0, uStill: 0, uTall: height, uPlaceOpen: 1}).map(([k, value]) => [k, {value}]))
   Object.assign(u, {uWaist: {value: new THREE.Vector3(0, 1, 0)}, uTwist: {value: new Float32Array(5)}, uHeave: {value: new Float32Array(5)}, uTube: {value: tube}, uFront: {value: new THREE.Vector3(0, 0, 1)}, uBody: {value: body}, uArmA: {value: armA}, uArmB: {value: armB}})
-  const add = (geo, vertexShader, fragmentShader, more = {}, Kind = THREE.Mesh) => { const isSand=Kind===THREE.Points; fragmentShader="uniform float uPlaceOpen;\n"+fragmentShader.replace(/gl_FragColor = vec4\(c, 1\.\);/g,"if(uPlaceOpen<.002) discard; gl_FragColor=vec4(c*uPlaceOpen,uPlaceOpen);").replace("vFade * .42);","vFade * .42*uPlaceOpen);"); const mat = new THREE.ShaderMaterial({uniforms: u, vertexShader, fragmentShader, ...(isSand?{}:{transparent:true,blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor}), ...more}), it = new Kind(geo, mat); it.frustumCulled = false; scene.add(it); kept.push(geo, mat); return it }
+  const add = (geo, vertexShader, fragmentShader, more = {}, Kind = THREE.Mesh) => { const isSand=Kind===THREE.Points; fragmentShader="uniform float uPlaceOpen;\n"+fragmentShader.replace(/gl_FragColor = vec4\(c, 1\.\);/g,"if(uPlaceOpen<.002) discard; gl_FragColor=vec4(c*uPlaceOpen,uPlaceOpen);").replace("vFade * .42);","vFade * .42*uPlaceOpen);"); const mat = new THREE.ShaderMaterial({uniforms: u, vertexShader, fragmentShader, ...(isSand?{}:{transparent:true,blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor}), ...more, forceSinglePass: more.side===THREE.DoubleSide}), it = new Kind(geo, mat); it.frustumCulled = false; scene.add(it); kept.push(geo, mat); return it }
   const shape = ({pos, ix}, Kind = THREE.BufferGeometry) => { const g = new Kind(); g.setAttribute("position", new THREE.BufferAttribute(pos, 3)); g.setIndex(ix); return g }
 
-  yield; const sky=add(new THREE.SphereGeometry(10, 24, 16), SKY_VERT, SKY_FRAG, {side: THREE.BackSide, depthWrite: false}); sky.renderOrder = 9
+  yield; const sky=add(new THREE.SphereGeometry(10, 24, 16), SKY_VERT, SKY_FRAG, {side: THREE.BackSide, depthWrite: false}); sky.renderOrder = -1
   const ground = add(new THREE.CircleGeometry(900, 48).rotateX(-Math.PI / 2), GROUND_VERT, GROUND_FRAG); ground.renderOrder = 5
   yield; const clothMesh=add(shape(yield* net(THREE, 132, FOLDS * 18)), CLOTH_VERT, CLOTH_FRAG, {side: THREE.DoubleSide}); clothMesh.renderOrder=2
   yield; const bodyMesh=add(shape(tubes(18, 12)), BODY_VERT, BODY_FRAG, {side: THREE.DoubleSide}); bodyMesh.renderOrder=1
@@ -55,7 +55,7 @@ export function* create({THREE, random, width, height}) {
   const sand = add(sandGeo, SAND_VERT, SAND_FRAG, {transparent: true, depthWrite: false, blending: THREE.AdditiveBlending}, THREE.Points); sand.renderOrder = 10
 
   const world=yield* exterior(THREE,scene,kept), site=world.site, outerSee=site.see; let entry=0, entered=false, interiorWide=false, interiorSand=false
-  site.see=(e,own,open,she)=>{ if(own<1&&own>.85)entered=true; outerSee(e,own,open,she); const alpha=world.gone>=0?Math.min(open,1-soft(0,3.7,world.gone)):open; u.uPlaceOpen.value=alpha; sky.visible=ground.visible=clothMesh.visible=bodyMesh.visible=alpha>.002; others[0].visible=others[1].visible=alpha>.002&&interiorWide; sand.visible=alpha>.002&&interiorSand }
+  site.see=(e,own,open,she)=>{ if(own<1&&own>.85)entered=true; outerSee(e,own,open,she); const alpha=world.gone>=0?Math.min(open,1-soft(0,3.7,world.gone)):open*soft(.10,.86,own); u.uPlaceOpen.value=alpha;ground.material.depthWrite=alpha>.998; sky.visible=ground.visible=clothMesh.visible=bodyMesh.visible=alpha>.002; others[0].visible=others[1].visible=alpha>.002&&interiorWide; sand.visible=alpha>.002&&interiorSand }
 
   // Everything that moves follows its goal as a weight on a spring does, so nothing ever starts or stops at once.
   yield; const springs = [], spring = (x, w, damp = 1) => { const s = {x, v: 0, w, damp, to: x}; springs.push(s); return s }
