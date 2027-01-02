@@ -41,7 +41,7 @@ export function* create({THREE, quality, random, seed, width, height}) {
   const lamp = new THREE.Vector3(3.1, 1.5, -60), feet = new THREE.Vector3(0, -3.5, -58)
   const WEAVER = 4.7, by = new THREE.Vector3(0,-2,-22), her = createHer(THREE,{by})
   const u = {
-    uInside: {value: 1}, uOutside: {value: 0}, uSky: {value: 1}, uFinish: {value: 0}, ...her.u,
+    uInside: {value: 1}, uOutside: {value: 0}, uSky: {value: 1}, uBack: {value: 0}, uFinish: {value: 0}, ...her.u,
     uT: {value: 0}, uOpen: {value: 0}, uHalf: {value: 15}, uFellA: {value: BOTTOM}, uFellB: {value: BOTTOM},
     uShX: {value: -40}, uShDir: {value: 1}, uGap: {value: 0}, uBreath: {value: 0}, uPoint: {value: new THREE.Vector3(4.2, 1.9, -78)},
     uPx: {value: 800}, uWave: {value: 0}, uGather: {value: 0}, uLow: {value: 0}, uLevel: {value: 0}, uLamp: {value: 1},
@@ -121,7 +121,7 @@ export function* create({THREE, quality, random, seed, width, height}) {
     yield; yield* sharing([birds.material, trails.material]) // a phone stops for every shader it builds: these two are one
   }
 
-  yield; const inside = scene.children.slice(), body = yield* loomBody(THREE,u,random); scene.add(body); made.push(body.geometry,body.material); yield;
+  yield; const inside = scene.children.slice(), body = yield* loomBody(THREE,u,random), bodySky={value:1}; body.material.uniforms={...u,uSky:bodySky}; scene.add(body); made.push(body.geometry,body.material); yield;
   const EMPTY = {}, look = new THREE.Vector3(), hands = [0, 0], lit = new THREE.Vector4(); let leaving = false, siteReady = false, gone = -1, seenOwn = 0; const shown = new Map()
   let age = -1, was = false, open = 0, low = 0, level = 0, gather = 0, build = 0, full = 0, near = 0, fresh = 0, swing = 0
   let pass = -1, passT = 0, passLong = 1, from = BOTTOM, to = BOTTOM, wait = 0, heard = false, turn = 0, sincePluck = 0, next = Math.floor(random() * 97), raise = 0, kick = 0, taken = true
@@ -131,7 +131,7 @@ export function* create({THREE, quality, random, seed, width, height}) {
     see(e, own, open, she) {
       if (!siteReady) return; const mine=own<1;
       if(mine&&gone<0){if(age>=0&&own<seenOwn-1e-5&&seenOwn>.5){gone=0;leaving=true}seenOwn=own}
-      const k=gone<0?0:ease((gone-.3)/2.6), draw=mine&&gone>=0?k:0, size=1
+      const k=gone<0?0:ease((gone-.3)/2.6), size=1
       body.scale.setScalar(size)
       if(mine&&gone>=0){
         // The stage's eye is put back after the draw. Fly it backwards and keep the loom before it until she has seen it whole.
@@ -152,10 +152,23 @@ export function* create({THREE, quality, random, seed, width, height}) {
         for(let i=0;i<6;i++)site.box[i]=bounds[i]
         if(she)she.add(e.position).sub(fromEye)
       }
-      const sea=mine&&gone>=0?1-draw:1
-      u.uOutside.value=mine?Math.max(1-ease(own),draw):0; u.uSky.value=ease(open)*sea; u.uInside.value=ease(own)*sea;
-      body.visible=u.uOutside.value>.002; body.material.depthWrite=own<.05||draw>.999;
-      for(const o of inside) o.visible=(shown.get(o) ?? true) && (o===sky?u.uSky.value:u.uInside.value)>.002;
+      // The room is an opaque picture until the outside has taken its place; only one backing opens at a time.
+      const out=mine&&gone>=0, soon=mine&&age>=0&&own>.5;
+      const shell=out?ease((gone-1.2)/.6):0, room=out?1-ease((gone-1.8)/.6):soon?1:ease(own)
+      u.uOutside.value=mine?Math.max(1-ease(own),shell):0;
+      u.uSky.value=out?1-ease((gone-2.4)/.6):soon?1:ease(open/.75);
+      u.uInside.value=room; u.uBack.value=out?0:clamp((open-.75)/.25); bodySky.value=ease(open)*(out?1-k:1) // preserve the weaver's scale
+      sky.position.copy(e.position) // a sphere centred at this lens fills every ray, also on a borrowed lens
+      body.visible=u.uOutside.value>.002; body.material.depthWrite=own<.05||shell>=.999;
+      if(body.visible){
+        // The rear night must project to the front aperture, not leave pale strips like a small plate behind it.
+        // Its four existing corners follow the rays through the posts and beams, with the soft edge behind the wood.
+        const P=body.geometry.attributes.position,z=e.position.z,d=Math.max(.5,z-9),scale=lerp(1,Math.min(4,(z+15.6)/d),ease((z-9)/3)); let changed=false
+        for(let i=0;i<4;i++){const x=e.position.x+((i===0||i===3?-20.25:20.25)-e.position.x)*scale,y=e.position.y+((i<2?-14.3:26.5)-e.position.y)*scale;
+          if(P.getX(i)!==Math.fround(x)||P.getY(i)!==Math.fround(y)){P.setXYZ(i,x,y,-15.6);changed=true}}
+        if(changed){P.clearUpdateRanges();P.addUpdateRange(0,12);P.needsUpdate=true}
+      }
+      for(const o of inside) o.visible=(shown.get(o) ?? true) && (o===sky?u.uSky.value:u.uInside.value)>0;
       const c=u.uHerAt.value,l=u.uHerLight.value; if (she) c.set(lerp(she.x,her.at.x,own),lerp(she.y,her.at.y,own),lerp(she.z,her.at.z,own),lerp(1.15,her.radius,own)); else c.set(her.at.x,her.at.y,her.at.z,her.radius*her.here);
       l.copy(lit); l.w=1/(Math.max(.05,c.w)*her.reach)**2;
     }}
