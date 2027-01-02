@@ -129,7 +129,7 @@ function* making({canvas, width, height, scale, steady, comparedMs, work, warmTi
   owned.push({dispose: ctx.make.stop})
   const lit = !only || only.includes("light") ? light.create(ctx, scene) : null; if (lit) owned.push(lit) // before the parts: it adds its words to water.glsl
   const air = createAir(renderer, water); owned.push(air); ctx.aside(ctx.early, null, [air.material])
-  const names = {director, dive, hand, ...doors, pulse, hero, far: far_, garden, life, motes, figure, geometry, morph, portal, dream, goal, song, kit, temple, answers, night, ...way === "heralds" ? {heralds} : {} /* on the way to a place (?way=heralds) */} // dive, the listener's hand and pulse run right after the director
+  const names = {director, dive, hand, ...doors, pulse, hero, far: far_, garden, life, motes, figure, geometry, morph, portal, dream, goal, song, kit, temple, answers, night, ...way === "none" ? {} : {heralds} /* on the way to a place (?way=none: without, to measure) */} // dive, the listener's hand and pulse run right after the director
   // Only names from the part list go to the page. A material or a guest can carry
   // a name from outside, and two parts can share the same material.
   const owners = new WeakMap([[sky, "sky"], [scene, "light"]])
