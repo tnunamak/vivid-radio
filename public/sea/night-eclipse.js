@@ -7,8 +7,8 @@ export const about = {name:"eclipse", says:"the last sunlight thins into a white
 const sat = x => Math.max(0,Math.min(1,Number.isFinite(x)?x:0))
 const SKY = `
 uniform float uT,uCover,uTotal,uFull,uSeed,uApproach,uShadow,uDiamond,uSun;
-const vec3 SUN=vec3(-.069,.113,-.99120);
-const float R=.050;
+const vec3 SUN=vec3(-.069,.168,-.98337); // at its largest it stands a quarter of its width above the silk
+const float R=.072;
 float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7))+uSeed)*43758.5453);}
 float cloudNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+vec2(1.,1.)),f.x),f.y);}
 float plume(float a,float r,float axis,float bend,float reach,float phase){
@@ -47,10 +47,9 @@ vec3 sky(vec3 d){
    float strandB=pow(max(.5+.5*cos(a*39.+outer*5.9*sin(a*5.-.9)),0.),8.);
    float strandC=pow(max(.5+.5*cos(a*73.-outer*9.3*sin(a*6.+.2)),0.),15.);
    float wing=(.26+.74*pow(max(.5+.5*cos(a*2.-.38),0.),1.35))*(.65+.35*sin(a*3.1+.8*sin(a*2.)));
-   float fine=pow(max(.5+.5*cos(a*87.+outer*7.*sin(a*5.+.9)),0.),15.);
    // Short filaments emerge from a smooth continuous glow, not a comb across the sky.
    float stream=plume(a,outer,.28,.48,1.65+.33*uFull,.5)*.13+plume(a,outer,2.12,-.54,1.35+.25*uFull,2.5)*.095+plume(a,outer,-1.44,.64,1.12,4.2)*.056;
-   float corona=exp(-outer*2.25)*(strandA*.63+strandB*.27+strandC*.17+fine*.09+.13)*wing+exp(-outer*2.4)*.11+stream*.84;
+   float corona=exp(-outer*2.25)*(strandA*.63+strandB*.27+strandC*.17+.17)*wing+exp(-outer*2.4)*.11+stream*.84;
    float inner=exp(-abs(r-rad)*70.)*.58;
    float mask=smoothstep(rad-.0008,rad+.0018,r);
    col+=vec3(.69,.79,.88)*corona*mask*(.025+2.75*uTotal);
@@ -107,21 +106,21 @@ export function* create({THREE,seed,width,height,quality,random}){
  const sun=yield* createExterior({THREE,scene,u,resources});
  const EMPTY={};let elapsed=0,cover=0,total=0,full=0,low=0,hold=0,approach=0,shadow=0,diamond=0,travel=0,stand=0,returnAge=-1,fullSeen=false,last=false,released=-1,gone=-1,seenOwn=0;
  eye.position.set(0,2.15,8);eye.lookAt(-1.8,4.3,-64);
- const SHUT=[-27,-16,-27,27,39,27],WIDE=SHUT.slice(),AWAY=100,oldP=new THREE.Vector3(),oldQ=new THREE.Quaternion(),q=new THREE.Quaternion(),back=new THREE.Quaternion(),aim=new THREE.Vector3(),corner=new THREE.Vector3(),box=new Float64Array(6);
+ const SHUT=[-29,-18,-29,29,41,29],WIDE=SHUT.slice(),AWAY=100,oldP=new THREE.Vector3(),oldQ=new THREE.Quaternion(),q=new THREE.Quaternion(),back=new THREE.Quaternion(),aim=new THREE.Vector3(),corner=new THREE.Vector3(),box=new Float64Array(6);
  const site={gate:[0,2.5,15.5],box:SHUT.slice(),stay:false,glow:.14,
    see(e,own,open,she){const mine=own<1;if(mine&&gone<0){if(released>=0&&own<seenOwn-1e-5&&seenOwn>.5)gone=0;seenOwn=own}
      const k=mine&&gone>=0?ease((gone-.3)/3.5):0,scale=mix(1,.65,k);sun.scale.setScalar(scale);u.uScale.value=scale;
-     if(mine&&gone>=0){oldP.copy(e.position);oldQ.copy(e.quaternion);const fly=soft(gone/5.6),hold=ease(gone/3)*(1-ease((gone-7.2)/3.2)),face=ease(gone/3)*(1-ease((gone-9)/2.2));
+     if(mine&&gone>=0){oldP.copy(e.position);oldQ.copy(e.quaternion);const fly=soft(gone/5.6)*(1-soft((gone-9.3)/2.5)),hold=ease(gone/3)*(1-ease((gone-7.2)/3.2)),face=ease(gone/3)*(1-ease((gone-9)/2.2));
        e.position.x-=e.position.x*hold;e.position.y+=5*fly;e.position.z+=AWAY*fly;
        // Keep the whole crown in the portrait lens even when the sea follows her sideways.
        const tan=1/Math.abs(e.projectionMatrix.elements[0]),fit=WIDE[5]*scale+(WIDE[3]*scale+Math.abs(e.position.x)*.2)/(Math.max(.06,tan)*.74);e.position.z+=Math.max(0,fit-e.position.z)*k*face;
        q.copy(e.quaternion);{const z=e.position.z-60,w=Math.sqrt(z*z+400);aim.set(0,11.5*scale-4,(z-w)/2)} /* at first the sun in the sea stands behind the lens: till that has passed it, it looks straight on, or it would whip round */e.lookAt(aim);e.quaternion.slerp(q,1-face);e.updateMatrixWorld();
-       back.copy(e.quaternion).invert();box.set([Infinity,Infinity,Infinity,-Infinity,-Infinity,-Infinity]);for(let i=0;i<8;i++){corner.set(WIDE[i&1?3:0]*scale,WIDE[i&2?4:1]*scale,WIDE[i&4?5:2]*scale).sub(e.position).applyQuaternion(back).applyQuaternion(oldQ).add(oldP);for(let j=0;j<3;j++){const x=corner.getComponent(j);box[j]=Math.min(box[j],x);box[j+3]=Math.max(box[j+3],x)}}for(let i=0;i<6;i++)site.box[i]=box[i];
+       back.copy(e.quaternion).invert();box.set([Infinity,Infinity,Infinity,-Infinity,-Infinity,-Infinity]);for(let i=0;i<8;i++){corner.set(WIDE[i&1?3:0]*scale,WIDE[i&2?4:1]*scale,WIDE[i&4?5:2]*scale).sub(e.position).applyQuaternion(back).applyQuaternion(oldQ).add(oldP);for(let j=0;j<3;j++){const x=corner.getComponent(j);box[j]=Math.min(box[j],x);box[j+3]=Math.max(box[j+3],x)}}for(let i=0;i<6;i++)site.box[i]=box[i]+(i<3?-2.5:2.5);
        if(she)she.add(e.position).sub(oldP);
      }
      // There is only one black sun: the one over the plain is gone before the one she leaves is there.
      const leaves=mine&&gone>=0;u.uSun.value=leaves?1-ease(gone/1.7):1;
-     u.uOutside.value=mine?Math.max(1-ease(own),leaves?ease((gone-1.1)/2.7):0):0;u.uInside.value=ease(own)*ease(open)*(1-k);u.uSky.value=ease(open)*(1-k);
+     u.uOutside.value=mine?Math.max(1-ease(own),leaves?ease((gone-1.1)/2.7):0):0;const interior=leaves?1-ease(gone/3):1;u.uInside.value=ease(own)*ease(open)*interior;u.uSky.value=ease(open)*interior;
      sun.visible=u.uOutside.value>.002;for(const x of sun.children)if(x.renderOrder<5)x.material.depthWrite=u.uOutside.value>.998;sun.userData.fading(u.uOutside.value<=.998);
      dome.visible=u.uSky.value>.002;ground.cloth.visible=ground.kin.visible=u.uInside.value>.002;
      // One ground, drawn over the sky. It cannot write an opaque near edge or come up through the borrowed lens.

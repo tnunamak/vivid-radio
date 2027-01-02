@@ -116,7 +116,7 @@ export function* createGround({THREE,scene,u,sky,detail=.7,random}){
  // a loose line that begins at the right, bends, and ends under the sun
  const N=11,pos=[],home=[],kind=[],kx=[]
  const quad=[[-1,-1],[1,-1],[1,1],[-1,1]]
- for(let i=0;i<N;i++){const s=i/(N-1),z=-34-Math.pow(s,1.7)*330,x=12.5*Math.pow(1-s,1.1)+Math.sin(s*7)*3.2*(1+s*2)-s*24+(random()-.5)*2,y=2.0+random()*1.2,size=1.25+random()*.7+s*1.1
+ for(let i=0;i<N;i++){const s=i/(N-1),z=-34-Math.pow(s,1.7)*330,x=12.5*Math.pow(1-s,1.1)+Math.sin(s*7)*3.2*(1+s*2)-s*24+(random()-.5)*(3+s*4),y=1.7+random()*(2.5+s*1.8),size=1.35+random()*.75+s*1.1
   for(const sign of [-1,1]){const b=pos.length/3;for(const q of quad){pos.push(q[0],q[1],0);home.push(x,y,z,i+random()*.01);kind.push(sign,size)}kx.push(b,b+1,b+2,b,b+2,b+3)}}
  const kg=new THREE.BufferGeometry();kg.setAttribute("position",new THREE.Float32BufferAttribute(pos,3));kg.setAttribute("aHome",new THREE.Float32BufferAttribute(home,4));kg.setAttribute("aKind",new THREE.Float32BufferAttribute(kind,2));kg.setIndex(kx)
  const km=new THREE.ShaderMaterial({uniforms:u,vertexShader:FOLD+KIN_V,fragmentShader:KIN_F,transparent:true,forceSinglePass:true,depthWrite:false,blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor,side:THREE.DoubleSide,toneMapped:false})

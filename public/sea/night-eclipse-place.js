@@ -42,7 +42,7 @@ void main(){
    float crest=.62+.20*sin(u)+.08*sin(u*2.3+p.y*.5)+.055*sin(grain)*detail;
    float rim=pow(max(1.-abs(dot(n,view)),0.),3.2),lit=.28+.72*max(dot(n,normalize(vec3(-.6,.45,.47))),0.);
    float earth=pow(max(dot(n,normalize(vec3(-.55,.30,.76))),0.),.75);
-   c=vec3(.014,.020,.040)*crest*lit+vec3(.047,.036,.062)*rim+vec3(.008,.021,.053)*earth;
+   c=vec3(.014,.020,.040)*crest*lit+vec3(.100,.076,.120)*rim+vec3(.027,.032,.065)*earth;
    // Evening behind the slit is light on the inner skin, not a second floor floating in the sea.
    if(!gl_FrontFacing)c+=vec3(.075,.034,.060)*exp(-abs(p.y-1.)*.20)+vec3(.045,.060,.090)*pow(max(.5+.5*sin(p.x*.35+p.y*.64),0.),2.)*exp(-abs(p.y)*.10);
  }else{
@@ -52,11 +52,11 @@ void main(){
    float sheen=.55+.26*sin(fold)+.14*sin(t*31.-k*6.)+.045*sin(grain)*(1.-smoothstep(1.5,3.14159,fwidth(grain)));
    float edge=exp(-t*15.)*(.42+.33*sin(k*13.+uT*.24)+.18*sin(k*27.+2.));
    float back=pow(max(.5+.5*sin(k*7.+t*10.),0.),2.)*exp(-t*4.);
-   c=vec3(.020,.026,.056)*lit*sheen+vec3(.065,.047,.091)*sheen*back;
-   c+=vec3(.40,.14,.26)*edge+vec3(.31,.34,.46)*edge*edge;
+   c=vec3(.020,.026,.056)*lit*sheen+vec3(.20,.085,.040)*sheen*back;
+   c+=vec3(.20,.09,.15)*edge+vec3(.24,.27,.37)*edge*edge;
    // close to the lens the folds show: a soft light along each crest, lost upward and outward
    float crest=.5+.5*sin(t*17.+k*2.+.27*sin(uT*.38+k*4.)),pleat=.5+.5*sin(t*52.+2.4*sin(k*3.+t*5.)+.5*sin(uT*.3+k*5.));crest*=crest;pleat*=pleat*pleat;
-   c+=(vec3(.060,.040,.090)*crest*crest+vec3(.105,.062,.135)*pleat*(.35+.65*crest))*(1.-.55*t)*(1.-.6*k)*smoothstep(36.,18.,length(cameraPosition-vP));
+   c+=(vec3(.030,.020,.045)*crest*crest+vec3(.074,.046,.105)*pleat*(.35+.65*crest))*(1.-.55*t)*(1.-.6*k)*smoothstep(36.,18.,length(cameraPosition-vP));
  }
  c+=her(vP,n)*vec3(.24,.20,.29);
  gl_FragColor=vec4(c*uOutside,uOutside);
