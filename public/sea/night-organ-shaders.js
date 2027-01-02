@@ -8,13 +8,14 @@ float hash(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return 
 float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+vec2(1.,1.)),f.x),f.y);}
 vec3 night(float y){return mix(mix(vec3(.034,.052,.092),vec3(.007,.011,.028),ss(0.,26.,y)),mix(vec3(.050,.046,.066),vec3(.012,.018,.050),ss(0.,34.,y)),uBloom);}
 float haze(vec3 P){return 1.-exp(-length(P-uEye)*uHaze*(1.+2.5*exp(-max(P.y,0.)*.35)));}
-vec3 veil(vec3 c,vec3 P){c=mix(c,night(P.y),haze(P));float m=uBloom*.55*exp(-max(P.y,0.)/2.)*exp(-sq((P.z-2.)/16.))*(.35+.8*vn(P.xz*.22+vec2(uTime*.05,0.)));c=mix(c,vec3(.120,.072,.070),sat(m));
+vec3 veil(vec3 c,vec3 P){c=mix(c,night(P.y),haze(P));if(P.y<16.){float m=uBloom*.55*exp(-max(P.y,0.)/2.)*exp(-sq((P.z-2.)/16.))*(.35+.8*vn(P.xz*.22+vec2(uTime*.05,0.)));c=mix(c,vec3(.120,.072,.070),sat(m));}
   // seen from afar the street is full of golden air
-  float s=uBloom*ss(20.,70.,length(uEye-P))*(1.-ss(2.6,3.6,abs(P.x)))*(1.-exp(min(P.z-1.,0.)*.045))*(1.-ss(-3.,1.,P.z))*(1.-ss(8.,15.,P.y)); return mix(c,vec3(1.,.58,.24)*1.5,.74*s); }
+  if(abs(P.x)>=3.6||P.z>=1.)return c; float s=uBloom*ss(20.,70.,length(uEye-P))*(1.-ss(2.6,3.6,abs(P.x)))*(1.-exp(min(P.z-1.,0.)*.045))*(1.-ss(-3.,1.,P.z))*(1.-ss(8.,15.,P.y)); return mix(c,vec3(1.,.58,.24)*1.5,.74*s); }
 float calm(vec3 C){vec2 q=(C.xy/max(C.z,.001)-vec2(0.,-.24))/vec2(.56,.36);float r=dot(q,q);return 1.-.74*uBloom*uOwn*exp(-r*r);}
+float p3(float x){x=max(x,0.);return x*x*x;} float p4(float x){x=max(x,0.);return sq(x*x);} float p5(float x){x=max(x,0.);return x*sq(x*x);}
 vec3 metal(vec3 n,vec3 V){vec3 R=reflect(-V,n);
-  vec3 c=vec3(.50,.66,1.)*uCool*(pow(max(dot(R,vec3(-.10,.20,-.975)),0.),3.)+.16*(.6+.4*R.y)+.20*pow(max(dot(R,vec3(-.55,.35,.758)),0.),4.));
-  c+=uBloom*(vec3(.62,.70,.95)*.42*pow(max(dot(R,vec3(-.74,.15,.656)),0.),5.)+vec3(1.,.56,.30)*.24*pow(max(dot(R,vec3(.86,-.20,.469)),0.),4.)+vec3(.050,.058,.105));
+  vec3 c=vec3(.50,.66,1.)*uCool*(p3(dot(R,vec3(-.10,.20,-.975)))+.16*(.6+.4*R.y)+.20*p4(dot(R,vec3(-.55,.35,.758))));
+  c+=uBloom*(vec3(.62,.70,.95)*.42*p5(dot(R,vec3(-.74,.15,.656)))+vec3(1.,.56,.30)*.24*p4(dot(R,vec3(.86,-.20,.469)))+vec3(.050,.058,.105));
   return c*vec3(.74,.78,.86);}
 // what passes close to the eye on the way back comes out of the dark
 float close1(vec3 P){return 1.-sat(uBloom*6.)*.94*(1.-ss(3.5,15.,length(P-uEye)));}
@@ -38,16 +39,20 @@ float arch(vec2 q){return max(length(vec2(q.x,max(q.y-1.05,0.)*.72))-.44,-q.y);}
 void main(){ vec2 l=normalize(vA); float ang=atan(l.x,l.y),r=vM.y,on=vS.x,hit=vS.y,own=vS.z;
   vec3 N0=vec3(l.x*vF.y+l.y*vF.x,0.,l.y*vF.y-l.x*vF.x),T=vec3(N0.z,0.,-N0.x),M=vec3(vF.x,0.,vF.y),V=normalize(uEye-vP),Y=vec3(0.,1.,0.);
   vec2 q=vec2(ang,(vP.y-vM.x)/r);
-  bool great=r>3.2; if(great)q*=vec2(.75,.85); float d=arch(q); if(great&&d<0.)discard; // the greatest pipe: the street lies in its mouth
+#ifdef GREAT
+  const bool great=true; q*=vec2(.75,.85); float d=arch(q); if(d<0.)discard; // the greatest pipe: the street lies in its mouth
+#else
+  const bool great=false; float d=arch(q); // no discard here, so what stands behind a pipe is never reckoned
+#endif
   float e=clamp(fwidth(d),.004,.35),soft1=calm(vC);
   // the lips: a raised rim round the mouth, and over it the pipe is pressed flat in the form of a long leaf
-  float leaf=(1.-ss(-.06,.05,abs(q.x)-.50*(1.-ss(1.0,3.6,q.y))))*step(0.,q.y)*(1.-ss(2.6,3.4,q.y)); vec3 n=normalize(mix(N0,M,.70*leaf)+vec3(0.,-.10*leaf,0.));
-  vec2 g=q.y<0.?vec2(0.,-1.):normalize(vec2(q.x,max(q.y-1.05,0.)*.5)+vec2(1e-4,0.)); float rim=ss(-.01,.02,d)*(1.-ss(.10,.17,d)); n=normalize(n+(T*g.x+Y*g.y)*mix(-1.,1.,ss(.02,.14,d))*rim*.9);
+  float leaf=(1.-ss(-.06,.05,abs(q.x)-.50*(1.-ss(1.0,3.6,q.y))))*step(0.,q.y)*(1.-ss(2.6,3.4,q.y)); vec3 n=N0; vec2 g=vec2(0.,-1.); float rim=0.;
+  if(leaf>0.||d<max(.17,e)){ n=normalize(mix(N0,M,.70*leaf)+vec3(0.,-.10*leaf,0.)); if(q.y>=0.)g=normalize(vec2(q.x,max(q.y-1.05,0.)*.5)+vec2(1e-4,0.)); rim=ss(-.01,.02,d)*(1.-ss(.10,.17,d)); n=normalize(n+(T*g.x+Y*g.y)*mix(-1.,1.,ss(.02,.14,d))*rim*.9); }
   float gild=uBloom*leaf*ss(.02,.10,d);
   // the great show pipes are beaten in a net of diamonds, as the old masters did it
   float show=uBloom*ss(1.35,1.6,r)*ss(3.6,4.4,q.y)*(1.-ss(-1.25,-.95,(vP.y-vS.w)/r)); if(show>.001){ float m=ang*1.273,w=(vP.y-vM.x)/r*.46; vec2 z=vec2(m+w,m-w),f=fract(z)-.5; float fine=1.-ss(.25,.8,max(fwidth(z.x),fwidth(z.y)));
     vec2 s=clamp(f*7.,-1.,1.); n=normalize(n+(T*(s.x+s.y)+Y*(s.x-s.y))*.15*show*fine); gild=max(gild,show*fine*.6*(1.-ss(.02,.05,.5-max(abs(f.x),abs(f.y))))); }
-  float brushed=vn(vec2(ang*11.+own*50.,vP.y*.30+own*9.))*.6+vn(vec2(ang*29.+own*80.,vP.y*.8))*.4; brushed=mix(brushed,.5,ss(.15,.7,fwidth(ang)*11.));
+  float brushed=.5,plain=ss(.15,.7,fwidth(ang)*11.); if(plain<1.)brushed=mix(vn(vec2(ang*11.+own*50.,vP.y*.30+own*9.))*.6+vn(vec2(ang*29.+own*80.,vP.y*.8))*.4,.5,plain);
   float crease=mix(.30,1.,ss(-.35,.60,l.y)),down=1.-.34*exp(-max(vP.y-vM.x+2.5*r,0.)*.9)*step(1.,vM.x);
   vec3 c=metal(n,V)*(.72+.56*brushed)*crease*down*mix(mix(1.,.42,ss(3.,24.,vP.y)),1.,uBloom)*(.86+.28*own);
   c=mix(c,(dot(c,vec3(.4))+.03)*vec3(1.9,1.02,.40),gild*.75); if(great)c+=vec3(1.,.56,.22)*.34*uBloom*leaf*ss(.02,.10,d)*(1.-ss(1.6,3.3,q.y));
@@ -58,12 +63,13 @@ void main(){ vec2 l=normalize(vA); float ang=atan(l.x,l.y),r=vM.y,on=vS.x,hit=vS
   float under=(vS.w-vP.y)/r; c+=vec3(1.,.62,.34)*on*.34*exp(-sq((under-.13)/.12))*(.35+.65*l.y); c*=1.-.45*exp(-sq((under-.40)/.10)); c+=vec3(1.,.55,.40)*uBloom*.16*exp(-max(under,0.)*1.1)*(.4+.6*abs(l.x));
   c=mix(c,vec3(.010,.012,.022)+vec3(1.,.56,.34)*.22*on,vCap.x);
   // the mouth is a real hollow: we look past the thickness of the metal at what lies behind
+  float mouth=(1.-ss(-e,e,d))*step(0.,l.y)*(1.-vCap.x); if(mouth>0.){
   float deep=max(dot(V,N0),.22); vec2 b=q-clamp(vec2(dot(V,T),V.y)*.34/deep,vec2(-.55),vec2(.55)); float in1=arch(b),back=1.-ss(-e-.01,e+.01,in1);
   float seam=(exp(-max(b.y,0.)*13.)+.28*exp(-abs(in1)*26.))*(uSeam+2.2*hit),boards=.75+.25*ss(.0,.10,abs(fract(b.x*3.4+.5)-.5));
   vec3 door=(vec3(.012,.016,.030)+lantern(vP,N0)*vec3(.50,.34,.24))*boards+vec3(1.,.60,.24)*seam;
   vec3 breath=mix(vec3(1.,.70,.34),vec3(1.,.46,.16),sat(b.y/1.66))*(2.3-1.05*sat(b.y/1.5))*(1.+1.1*hit)*(.86+.14*sin(uTime*.9+own*40.));
   vec3 jamb=vec3(.018,.022,.036)+lantern(vP,-g.x*T+.4*N0)*.6+vec3(1.,.60,.26)*(.55*on+.16*seam); vec3 hole=mix(jamb,mix(door,breath,on),back);
-  c=mix(c,hole,(1.-ss(-e,e,d))*step(0.,l.y)*(1.-vCap.x)); // far rows stand in the air between them; over the tops of the row before hangs its breath; the wings sink into the night
+  c=mix(c,hole,mouth); } // far rows stand in the air between them; over the tops of the row before hangs its breath; the wings sink into the night
   float row=vCap.y,feet=row>.5?exp(-max(vP.y-vM.x+1.2*r,0.)/(3.+1.5*row)):0.; c*=mix(1.,mix(1.15,.34,ss(5.,24.,abs(vP.x))),uBloom);
   c=mix(c,vec3(.075,.062,.135),uBloom*.17*row); c=mix(c,vec3(.25,.110,.135)*mix(1.,.35,ss(6.,25.,abs(vP.x))),uBloom*.42*feet*on);
   gl_FragColor=vec4(veil(c*soft1,vP)*close1(vP)*mix(1.,gate1(vP),step(.5,vF.y)),1.); }`
