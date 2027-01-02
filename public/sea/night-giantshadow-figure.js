@@ -58,7 +58,7 @@ export function* bands(THREE) {
     const B = to.map(r => line(r, N)).map(r => r.map(([x, y]) => [-x, y])), base = a.length / 2
     const hand = ([l, r]) => { let q = 0; for (let k = 1; k <= N; k++) q += (r[k][0] - l[k][0]) * (l[k][1] - l[k - 1][1]) - (r[k][1] - l[k][1]) * (l[k][0] - l[k - 1][0]); return q }
     let A = from.map(r => line(r, N)); if (name === "lap") A = A.map(r => r.slice().reverse()); if (hand(A) * hand(B) < 0) A.reverse() // a shadow never turns inside out on its way
-    for (let row = -1; row <= N + 1; row++) { if (row % 30 === 29) yield "bands"; const k = Math.max(0, Math.min(N, row)), end = row < 0 || row > N
+    for (let row = -1; row <= N + 1; row++) { if (row % 6 === 5) yield "bands"; const k = Math.max(0, Math.min(N, row)), end = row < 0 || row > N
       for (const [s, dir, e] of COLS) { const r = s < .5 ? 0 : 1
         for (const [R, pos, nor] of [[A, a, an], [B, b, bn]]) {
           pos.push(R[0][k][0] + (R[1][k][0] - R[0][k][0]) * s, R[0][k][1] + (R[1][k][1] - R[0][k][1]) * s)
@@ -69,7 +69,8 @@ export function* bands(THREE) {
     for (let row = 0; row < N + 2; row++) for (let c = 0; c < COLS.length - 1; c++) { const o = base + row * COLS.length + c, w = COLS.length; index.push(o, o + 1, o + w, o + 1, o + w + 1, o + w) } }
   yield "bands"
   const g = new THREE.BufferGeometry(), put = (n, list, size) => g.setAttribute(n, new THREE.Float32BufferAttribute(list, size))
-  put("position", a.flatMap((x, i) => i % 2 ? [x, 0] : [x]), 3); put("aNa", an, 2); put("aB", b, 2); put("aNb", bn, 2); put("aM", m, 4); put("aEnd", ends, 2); put("aKind", kind, 2); g.setIndex(index); return g
+  const positions=new Float32Array(a.length/2*3);for(let i=0;i<a.length/2;i++){positions[i*3]=a[i*2];positions[i*3+1]=a[i*2+1];if(i%600===599)yield "band positions"}
+  put("position",positions,3);yield "band positions";put("aNa",an,2);put("aB",b,2);yield "band rails";put("aNb",bn,2);put("aM",m,4);yield "band rails";put("aEnd",ends,2);put("aKind",kind,2);yield "band ends";g.setIndex(index);return g
 }
 // the wall in lamplight and the evening it gives way to; the shadows need the same wall
 export const ROOM = /* glsl */`
@@ -85,19 +86,25 @@ float evening(vec2 p){ float far=length((p-uLampWall)/uS); return ss(0.,.45,uJoi
 export const WALL_FRAG = /* glsl */`varying vec2 vW;
 void main(){
   vec2 p=vW, f=(p-uOrg)/uS;
-  vec3 sky=mix(vec3(.046,.088,.170),vec3(.006,.014,.050),ss(-.1,2.2,f.y));
+  float dusk=evening(p); vec3 sky=vec3(0.),lime=vec3(0.); // before the release there is no sky yet, and after it no wall: only what is there is reckoned
+  if(dusk>0.){
+  sky=mix(vec3(.046,.088,.170),vec3(.006,.014,.050),ss(-.1,2.2,f.y));
   sky*=.92+.16*vn(vec2(f.x*1.3,f.y*5.-uTime*.01));
   vec2 g=f*7.; vec2 cell=floor(g); float has=step(.90,hash(cell)); vec2 at=vec2(hash(cell+7.3),hash(cell+3.1))*.6+.2;
   float star=has*exp(-sq(length(g-cell-at)/.055))*(.6+.4*sin(uTime*.7+hash(cell+1.7)*40.));
   sky+=vec3(.50,.58,.80)*star*.6*ss(.4,1.4,f.y);
   sky*=mix(.22,1.,ss(-1.3,-.1,f.y));
   float far=length((p-uLampWall)/uS);
-  sky+=vec3(1.,.50,.17)*.085*exp(-far*2.6)*uLampGlow;
-  gl_FragColor=vec4(mix(wallAt(p),sky,evening(p)),1.);
+  sky+=vec3(1.,.50,.17)*.085*exp(-far*2.6)*uLampGlow; }
+  if(dusk<1.){ // lime plaster: soft patches, and brush marks that run another way from place to place
+  vec2 q=p*2.4; float a=vn(q*.27),w=ss(.34,.66,vn(q*.31+9.1)); vec2 s1=vec2(.91*q.x+.42*q.y,.91*q.y-.42*q.x)*vec2(.62,2.9),s2=vec2(.62*q.x-.78*q.y,.78*q.x+.62*q.y)*vec2(.66,3.2);
+  float keep=1.-ss(.22,.50,max(length(dFdx(s2)),length(dFdy(s2))));
+  lime=wallAt(p)*(1.+.34*(a-.5)+.30*(mix(vn(s1),vn(s2),w)-.5)*keep)*mix(vec3(1.12,1.10,1.04),vec3(.69,.73,.81),ss(1.,10.,p.y)); }
+  gl_FragColor=vec4(mix(lime,sky,dusk),1.);
 }`
 export const BAND_VERT = /* glsl */`
 attribute vec2 aNa,aB,aNb,aEnd; attribute vec4 aM; attribute vec2 aKind;
-uniform float uK[${COUNT}]; uniform float uManX,uS,uGlide,uGrow,uBreath,uHand,uJoin; uniform vec2 uOrg; varying vec4 vM; varying vec2 vT,vP; varying float vKind,vJ;
+uniform float uK[${COUNT}]; uniform float uExtBand; uniform float uManX,uS,uGlide,uGrow,uBreath,uHand,uJoin; uniform vec2 uOrg; varying vec4 vM; varying vec2 vT,vP; varying float vKind,vJ;
 void main(){
   float k=uK[int(aKind.x+.5)]; vec2 a=position.xy; vJ=k; vM=aM; vM.w=mix(aEnd.x,aEnd.y,k); vKind=aKind.y; vT=vec2(-aB.x,aB.y);
   a.y=a.y*(1.+uGrow); a.x+=step(8.5,aKind.x)*(1.-step(9.5,aKind.x))*uManX; a.x+=uGlide*(.25+.16*max(a.y,0.)); a+=aNa*mix(.10+.022*clamp(a.y,0.,6.),.05,k);
@@ -107,11 +114,11 @@ void main(){
   b=mix(b,vec2(-.60,-.20)+mat2(c,-s,s,c)*r,step(.001,w));                                                     // the hand comes round the light
   b+=n*(.008+.006*smoothstep(0.,1.8,b.y));
   vec2 p=mix(a,uOrg+b*uS,k); p.y+=sin(k*3.14159)*.5;
-  vP=p; gl_Position=projectionMatrix*viewMatrix*vec4(p,-7.,1.);
+  vP=p; vec3 world=vec3(p*4.,-28.); if(uExtBand>.5)world=vec3((b+n*.045)*13.2+vec2(0.,40.5),-.80); gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
 }`
 const H = HEAD, cs = Math.cos(H.turn).toFixed(5), sn = Math.sin(H.turn).toFixed(5)
 export const BAND_FRAG = /* glsl */`
-varying vec4 vM; varying vec2 vT,vP; varying float vKind,vJ; uniform vec2 uLampF; uniform float uAlive,uRing,uLook;
+varying vec4 vM; varying vec2 vT,vP; varying float vKind,vJ; uniform vec2 uLampF; uniform float uAlive,uRing,uLook,uExtBand,uExtFade,uOut,uRoom;
 const vec3 AMBER=vec3(1.,.47,.15), SKIN=vec3(.020,.014,.022);
 float fold(float d,float w){return 1.-ss(0.,w,abs(d));}
 void main(){
@@ -155,5 +162,5 @@ void main(){
   c+=mix(vec3(.10,.15,.30),AMBER,sat(fall*1.6))*dot1*cloth*(.16+.10*sin(uTime*.6+h*30.)+1.1*wave*uAlive)*(.25+.75*uAlive)*mix(1.,.35,(1.-ss(-1.6,-.6,t.y)));
   c+=AMBER*lit*fall*.66*uLampGlow;
   vec3 shade=wallAt(vP)*vec3(.32,.27,.24)+vec3(.0015,.002,.006);
-  gl_FragColor=vec4(mix(shade,c,max(ss(.45,1.,vJ),evening(vP)*ss(.1,.6,vJ))),a);
+  vec3 colour=mix(shade,c,max(ss(.45,1.,vJ),evening(vP)*ss(.1,.6,vJ))); if(uExtBand>.5){ colour=mix(vec3(.0065,.007,.014),c,.17);a*=uExtFade*uOut; }else a*=uRoom; if(a<.003) discard; gl_FragColor=vec4(colour*a,a);
 }`.replace("HX", H.x.toFixed(3)).replace("HY", H.y.toFixed(3)).replace("HS", H.size.toFixed(3)).replace(/\bCS\b/g, cs).replace(/\bSN\b/g, sn)
