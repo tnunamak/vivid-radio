@@ -77,7 +77,7 @@ void main() {
   float r = length(dp) * .05, seam = uSeal - r * (1. + .035 * sin(vFace.x * 7. + vFace.y * 5.)); if (seam < 0.) discard;
   vec4 t = texture2D(uPicture, vFace * .5 + .5);
   vec3 n = normalize(vec3(-.8 * t.x, -.8 * t.y + .20, 1.)); if (vKind > .5 && vKind < 1.5) n = -n;
-  float moon = max(dot(n, moonDir) * .85 + .15, 0.) * mix(.30, 1., t.z);
+  float moon = max(dot(n, moonDir) * 1.0, 0.) * mix(.26, 1., t.z);
   if (vKind > 1.5) { // the thickness of the porcelain: gold at the break, warm within, as if somebody had a light in there
     float deep = clamp((9.6 - vWorld.z) / 2.8, 0., 1.);
     c = mix(vec3(.95, .62, .22), vec3(.42, .20, .08), deep) * (.42 + .8 * moon) + vec3(.10, .16, .34) * (1. - deep) * .3;
@@ -87,8 +87,8 @@ void main() {
   } else { // porcelain: white where the moon lies on her, cool in the shadow side
     float fine = fwidth(vFace.y), shine = pow(max(dot(n, normalize(moonDir + see)), 0.), 18.) * t.z, rim = 1. - abs(dot(n, see)); rim *= rim * rim;
     float glaze = .97 + .03 * sin(vFace.y * 2.7 + vFace.x * 1.9) + .02 * sin(vFace.x * 5.3 - vFace.y * 3.7);
-    vec3 porc = mix(vec3(.30, .40, .64), vec3(.97, .96, .98), clamp(moon * 1.2, 0., 1.));
-    c = porc * (moon * uMoon * 1.45 + .045) * t.w * glaze + vec3(1., .97, .92) * shine * uMoon * .55 + vec3(.34, .44, .70) * rim * .30;
+    vec3 porc = mix(vec3(.13, .20, .42), vec3(.97, .96, .98), clamp(moon * 1.2, 0., 1.));
+    c = porc * (moon * uMoon * 1.75 + .028) * t.w * glaze + vec3(1., .97, .92) * shine * uMoon * .55 + vec3(.34, .44, .70) * rim * .30;
     float ax = abs(vFace.x), lipY = (vFace.y + .47 - .75 * ax * ax) / .055, lx = (ax - .315) / .16, ly = (vFace.y - .02) / .07, rose = exp(-lipY * lipY) * (1. - smoothstep(.10, .20, ax)) * .55 + exp(-lx * lx - ly * ly) * .32; // a little rose in lips and lids
     c = mix(c, c * vec3(1.10, .70, .76) + vec3(.05, .008, .015), clamp(rose, 0., .7) * clamp(moon + .25, 0., 1.));
     // the cap: scales of gold leaf, each with its own light, and under it a band with a row of pearls. It comes down to a point over her nose

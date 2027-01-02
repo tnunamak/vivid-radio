@@ -19,6 +19,8 @@ void main() {
   // going home they turn back one after the other, from the rim to the lamp
   float d = aAt.w, far = length(aAt.xy), ring = uPulseGlow * exp(-pow(abs(far - uPulse) / 2.2, 2.));
   vec3 c = vec3(aAt.xy, aAt.z * uRelief + (fract(own * 13.73) - .5) * .8 * (1. - .7 * uGreat) - 1.5 * fract(own * 29.3) * smoothstep(3., 6., length(aAt.xy + vec2(3., -1.))) * (1. - uGreat)); // some nearer, some further: through the door they stand in depth, not in a flat grid; they settle as they become one face
+  // In the quiet they stand as a crowd stands: some step forward, as large as houses, others lie deep in the blue. As they become one face they come back into line
+  float crowd = 1. - uGreat, near_ = length(aAt.xy - vec2(-2.7, 1.)), step_ = near_ < .9 ? .8 : fract(own * 29.3); if (aAt.y > -1.6 && aAt.y < .1) step_ = min(step_, .57); /* the row under the ledge stays behind it */ c.z += crowd * (step_ > .58 ? .55 * step_ : -3.6 * (1. - step_)); d *= 1. + crowd * (step_ > .58 ? .34 * step_ : .10);
   float size = d, yaw, pitch, roll = (own - .5) * .05;
   yaw = aHow.x * uRelief * .75 + (fract(own * 7.3) - .5) * .10 * (1. - uRelief) + w * 3.14159265 + .03 * sin(uTime * .5 + own * 40.) + ring * .22;
   pitch = -aHow.y * uRelief * .75 + .02 * sin(uTime * .37 + own * 60.) - uGather * .05 * exp(-far * .3);
@@ -57,22 +59,22 @@ void main() {
   float edge = smoothstep(.86, 1., rim); vec3 c;
   float low = mix((.10 + .90 * smoothstep(-2.3, .9, vWorld.y)), 1., uGreat);
   if (side > 0.) {
-    float moon = max(dot(n, vMoon) * .85 + .15, 0.) * mix(.25, 1., t.z); vec3 l = vLamp; float dl = length(l) + 1e-3, warm = max(dot(n, l / dl) * .55 + .45, 0.) / (1. + 5. * dl * dl + 3. * dl * dl * dl * dl) * uLamp;
+    float moon = max(dot(n, vMoon) * 1.02 - .02, 0.) * mix(.22, 1., t.z); vec3 l = vLamp; float dl = length(l) + 1e-3, warm = max(dot(n, l / dl) * .55 + .45, 0.) / (1. + 3.2 * dl * dl + 1.1 * dl * dl * dl * dl) * uLamp * mix(.55, 1., uGreat);
     float shine = pow(max(dot(n, normalize(vMoon + see)), 0.), 20.) * t.z;
     // porcelain, as on the great face: white in the moonlight, a cool shadow side, rose in lips and lids, fine grain that fades before it is two dots
     // some are gilded, some of red lacquer over carved wood, most of them white, and many wear a cap of gold leaf with a bright hem
     float of = fract(vOwn * 5.37), gilt = step(.70, of) * step(of, .86), wood = step(.86, of), up = vFace.y - .52 - .30 * vFace.x * vFace.x, on = step(.35, fract(vOwn * 3.91)), band = smoothstep(-fine, fine, up) * on, hem = (1. - smoothstep(.016, .016 + fine, abs(up - .035))) * on * (1. - smoothstep(.02, .06, fine));
     gilt = max(gilt, band); wood *= 1. - band; float ring = .94 + .06 * sin(vFace.y * 46. + 7. * vFace.x * vFace.x + 3. * sin(vFace.x * 6. + vOwn * 40.)) * (1. - smoothstep(.01, .03, fine));
-    vec3 porc = mix(vec3(.28, .38, .62), vec3(.97, .96, .98), clamp(moon * 1.25, 0., 1.)); porc = mix(porc, mix(vec3(.42, .17, .10), vec3(1.10, .74, .30), clamp(moon * 1.3, 0., 1.)), gilt); porc = mix(porc, mix(vec3(.13, .02, .09), vec3(.62, .07, .10), clamp(moon * 1.2, 0., 1.)) * ring, wood); porc = mix(porc, vec3(1.25, 1.12, .95) * (.3 + .7 * moon), hem);
+    vec3 porc = mix(vec3(.12, .19, .42), vec3(.97, .96, .98), clamp(moon * 1.25, 0., 1.)); porc = mix(porc, mix(vec3(.42, .17, .10), vec3(1.10, .74, .30), clamp(moon * 1.3, 0., 1.)), gilt); porc = mix(porc, mix(vec3(.13, .02, .09), vec3(.62, .07, .10), clamp(moon * 1.2, 0., 1.)) * ring, wood); porc = mix(porc, vec3(1.25, 1.12, .95) * (.3 + .7 * moon), hem);
     porc *= 1. - band * .22 * smoothstep(.1, .5, abs(fract(vFace.x * 7. / (.35 + .9 * max(1. - vFace.y, 0.))) - .5) * 2.) * (1. - smoothstep(.015, .05, fine)); // the cap is ribbed like a shell
     float grain = fract(sin(dot(floor(vFace * 160.), vec2(12.9898, 78.233))) * 43758.5453) - .5;
-    c = porc * (moon * uMoon * 1.30 + .035) * t.w * (1. + grain * .04 * (1. - smoothstep(.01, .04, fine))) + mix(vec3(1., .97, .92), vec3(1.3, .82, .34), gilt) * shine * uMoon * (.5 + .5 * gilt);
+    c = porc * (moon * uMoon * 1.62 + .020) * t.w * (1. + grain * .04 * (1. - smoothstep(.01, .04, fine))) + mix(vec3(1., .97, .92), vec3(1.3, .82, .34), gilt) * shine * uMoon * (.5 + .5 * gilt);
     float lipY = -.47 + .75 * vFace.x * vFace.x, rose = exp(-pow(abs(vFace.y - lipY) / .06, 2.)) * (1. - smoothstep(.10, .20, abs(vFace.x))) * .5
       + exp(-pow(abs(abs(vFace.x) - .315) / .16, 2.) - pow(abs(vFace.y - .02) / .08, 2.)) * .30;
     c = mix(c, c * vec3(1.10, .70, .76) + vec3(.04, .006, .012), clamp(rose, 0., .65) * clamp(moon + .25, 0., 1.));
     c += vec3(1., .47, .17) * warm * t.w * 1.5; c += her(vWorld, normalize(vec3(n.xy * .6, 1.))) * vec3(.70, .76, .92);
     if (vHair < .5) { c *= .88 + .24 * fract(vOwn * 7.31); // every face its own depth of moonlight
-      float fog = (1. - uOwn) * (1. - exp(-length(vSee) * .028)) * .65; c = mix(c, vec3(.06, .11, .28) * (.4 + moon), fog); } // seen through the door, the further faces go blue and deep
+      float way = length(vSee), fog = max((1. - uOwn) * (1. - exp(-way * .028)) * .65, (1. - uGreat) * uOwn * (1. - exp(-max(way - 5.4, 0.) * .42)) * .92); c = mix(c, vec3(.045, .095, .27) * (.22 + .75 * moon), fog); } // seen through the door, the further faces go blue and deep
     c *= (1. - .75 * line) * (1. - .55 * edge) * low;
   } else {
     vec2 g = (vWorld.xy - vec2(0., UP)) / GREAT; vec4 T = texture2D(uPicture, g * .5 + .5); vec3 N = normalize(vec3(-T.xy, 1.));
@@ -107,7 +109,10 @@ void main() {
 export const PATH_VERT = /* glsl */`uniform float uRelief, uGreat; varying vec3 vAt; varying float vTop; attribute float aTop; void main() { vec3 p = position; p.z = p.z + 0. ; vAt = p; vTop = aTop; gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.); }`
 export const PATH_FRAG = /* glsl */`
 precision highp float; varying vec3 vAt; varying float vTop; uniform vec3 uLampAt; uniform float uMoon, uLamp, uPath;
-void main() { float d = length(vAt - uLampAt); vec3 c = mix(vec3(.006, .009, .02), vec3(.10, .14, .24) * uMoon * 1.4, vTop) + vec3(1., .45, .15) * uLamp * mix(.10, .5, vTop) / (1. + 9. * d * d); gl_FragColor = vec4(c, 1.) * uPath; }`
+void main() { float d = length(vAt - uLampAt), fine = fwidth(vAt.x) * 1.6, front = step(.2, vTop) * step(vTop, .6), cell = abs(fract(vAt.x * 1.6) - .5) * 2.; // a ledge of carved wood along the wall: brackets below, a rim of gold, boards on top
+  float bracket = smoothstep(.55, .75 + fine, cell + (vAt.y + .09) * 3.) * front, rim = smoothstep(-.030, -.018, vAt.y) * front, board = (1. - vTop * .10 * smoothstep(.90, .98, abs(fract(vAt.x * 3.2) - .5) * 2.) * (1. - smoothstep(.3, .8, fine)));
+  vec3 wood = mix(vec3(.020, .018, .034), vec3(.10, .13, .22) * uMoon * 1.5, step(.6, vTop)) * board * mix(1., .35, bracket) + vec3(.34, .22, .09) * rim * uMoon * .9;
+  vec3 c = wood + mix(vec3(1., .45, .15), vec3(1., .62, .25), rim) * uLamp * (mix(.16, .55, step(.6, vTop)) * mix(1., .4, bracket) + .35 * rim) / (1. + 5. * d * d); gl_FragColor = vec4(c, 1.) * uPath; }`
 // somebody small in a long coat, with a lamp
 export const MAN_VERT = /* glsl */`uniform vec3 uManAt; uniform float uManSize; varying vec2 vAt; void main() { vAt = position.xy * 1.6; vec4 p = viewMatrix * vec4(uManAt, 1.); p.xy += vAt * uManSize; gl_Position = projectionMatrix * p; }`
 export const MAN_FRAG = /* glsl */`
