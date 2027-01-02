@@ -17,7 +17,7 @@ export function* geometryOf(THREE, parts) { const g = new THREE.BufferGeometry()
 export function* plate(THREE, nx, ny, y, rise, over) {
   const position = [], aUv = [], index = []
   for (let j = 0; j <= ny; j++) { const s = .5 - .5 * Math.cos(Math.PI * (j / ny * .96 + .02)), ss = (s - .00099) / .99802, w = widthAt(Math.min(.9999, Math.max(.0001, ss))) + over / LONG
-    for (let i = 0; i <= nx; i++) { const k = i / nx * 2 - 1, x = k * w, e = edgeAt(Math.min(1, Math.abs(k)) * (w - over / LONG), ss); position.push(x * LONG, y + rise * arch(e), NEAR - (ss * (1 + 2 * over / LONG) - over / LONG) * LONG); aUv.push(k, ss, e * LONG) } if (j % 2 === 1) yield "a plate" }
+    for (let i = 0; i <= nx; i++) { const k = i / nx * 2 - 1, x = k * w, e = edgeAt(Math.min(1, Math.abs(k)) * (w - over / LONG), ss); position.push(x * LONG, y + rise * arch(e), NEAR - (ss * (1 + 2 * over / LONG) - over / LONG) * LONG); aUv.push(k, ss, e * LONG); if(i%18===17)yield "a plate" } yield "a plate" }
   for (let j = 0; j < ny; j++) { for (let i = 0; i < nx; i++) { const a = j * (nx + 1) + i; index.push(a, a + nx + 1, a + 1, a + 1, a + nx + 1, a + nx + 2) } if(j%16===15) yield "plate indices" }
   return yield* geometryOf(THREE, {position, aUv, index})
 }
@@ -55,7 +55,7 @@ export function* fTexture(THREE) {
     for (let k = 1; k < line.length; k++) { const a = line[k - 1], b = line[k], bx = b[0] - a[0], by = b[1] - a[1], h = Math.max(0, Math.min(1, ((x - a[0]) * bx + (y - a[1]) * by) / (bx * bx + by * by))), d = Math.hypot(x - a[0] - bx * h, y - a[1] - by * h) - a[2] - (b[2] - a[2]) * h; if (d < best) best = d }
     for (const e of eyes) best = Math.min(best, Math.hypot(x - e[0], y - e[1]) - e[2])
     best = Math.min(best, Math.max((Math.abs(x) * .5 + Math.abs(y) * 1.6 - .95) / 1.68, Math.abs(x) - 1.95)) // the two small nicks that show where the bridge stands
-    data[j * W + i] = Math.round(Math.max(0, Math.min(1, best / F_FAR * .5 + .5)) * 255) } }
+    data[j * W + i] = Math.round(Math.max(0, Math.min(1, best / F_FAR * .5 + .5)) * 255); if(i%36===35)yield "the f" } }
   const t = new THREE.DataTexture(data, W, D, THREE.RedFormat, THREE.UnsignedByteType); t.magFilter = t.minFilter = THREE.LinearFilter; t.unpackAlignment = 1; t.needsUpdate = true; return t
 }
 // A whole instrument, one long with its body, neck up: for the ones that drift outside like clouds. aUv: across, along (0 to 1 on the body), kind: 0 wood, 1 front, 2 black wood.

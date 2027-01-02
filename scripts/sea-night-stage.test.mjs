@@ -13,9 +13,9 @@ const row = n => { const t = n / 60, on = n % 36, full = ramp(RELEASE, RELEASE +
 const plan = Array.from({length: LONG * 60}, (_, n) => row(n))
 // A world that does as it is told, or breaks at a given step.
 const world = (log, breaks = Infinity) => ({create({THREE}) { log.made++; let n = 0; return {scene: new THREE.Scene(), eye: new THREE.PerspectiveCamera(), step(f) { if (++n > breaks) throw Error("broken on purpose"); log.steps++; log.ages.push(f.age); if (f.music.release > .9) log.release ??= f.age; if (f.music.release > .02) log.let.add(Math.floor(f.age / 3)) }, draw() { log.drawn++ }, resize() {}, dispose() { log.gone++ }} }})
-async function visit({seed = 5, breaks, force = null, until = LONG, load, arc, real, watch, every = 30} = {}) {
+async function visit({seed = 5, breaks, force = null, until = LONG, load, arc, real, watch, every = 30, width=412, height=860} = {}) {
   const log = {let: new Set(), made: 0, steps: 0, drawn: 0, gone: 0, ages: [], release: null, states: [], seen: {}, clash: 0, far: null, near: 1e9, error: null}, {warn, error} = console; console.warn = console.error = () => {}
-  const kept = WORLDS.splice(0, WORLDS.length, {name: "trial", load: load ?? (async () => world(log, breaks)), tint: [1, 1, 1]}); TEST.at = force; const sea = createSea({canvas: card(), width: 412, height: 860, quality: "phone", seed, plan}), {water, post, scene} = sea, sheet = () => scene.children.find(o => o.children[0]?.renderOrder === -31).children[0]
+  const kept = WORLDS.splice(0, WORLDS.length, {name: "trial", load: load ?? (async () => world(log, breaks)), tint: [1, 1, 1]}); TEST.at = force; const sea = createSea({canvas: card(), width, height, quality: "phone", seed, plan}), {water, post, scene} = sea, sheet = () => scene.children.find(o => o.children[0]?.renderOrder === -31).children[0]
   post.draw = (d => function (n) { log.grade = ["uApart", "uRank"].map(k => this.grade[k].value); return d.call(this, n) })(post.draw)
   try {
     await sea.step(plan[0]); if (!sea.water.night) await sea.join({night: stage}); const before = {hook: scene.onBeforeRender, match: water.match, grade: {...Object.fromEntries(Object.entries(post.grade).map(([k, v]) => [k, v.value]))}}
@@ -24,7 +24,7 @@ async function visit({seed = 5, breaks, force = null, until = LONG, load, arc, r
       sea.step(plan[n]); const s = water.night.state, t = n / 60; watch?.(t, water.night.guest, sea); if (log.states.at(-1) !== s) { if (log.states.at(-1) === "home") log.back = {river: sheet().parent.children.some(o => o.isPoints && o.visible), veil: water.night.veil}; log.states.push(s); log.seen[s] = t; } if (s === "approach") { const {position} = sheet(); if (position.lengthSq()) log.far ??= position.distanceTo(sea.camera.position) }
       if (s !== "away" && (water.dive?.active || water.temple?.on || water.plane?.active || water.portal?.lead)) log.clash++
       if (real && n % 6 === 0) (log.film ??= []).push({t, state: s, winner: water.arc.winner?.name ?? null, exposure: post.grade.uExposure.value, vignette: post.grade.uVignette.value, fov: sea.camera.fov, wide: water.arc.wide})
-      if (n % every === 0) { sea.draw(); await pause() }
+      if (n % (typeof every==="function"?every(s):every) === 0) { sea.draw(); await pause() }
     }
     log.asked = water.arc?.asked?.filter(a => a.name === "trial"); // the far goal asks too
      log.after = {match: water.match, sky: scene.children[0].visible, sheet: sheet().visible, hooked: scene.onBeforeRender === before.hook, apart: post.grade.uApart.value, was: before.grade.uApart}
@@ -159,4 +159,51 @@ test("where a place leaves the picture free, the water does not go out as she en
   const at = film.findIndex(x => x.state === "inside"), way = film.slice(at - 30); assert.ok(at > 30, "she goes in"); assert.ok(film.slice(0, at).every(x => Math.abs(x.light - 1) < 1e-6), "before that the sea is there")
   way.forEach((x, i) => { if (i) { assert.ok(Math.abs(x.light - way[i - 1].light) < .02, `${(x.t - inside).toFixed(2)} s after she is in the water goes from ${way[i - 1].light} to ${x.light} in one picture`); assert.ok(x.light <= way[i - 1].light + .004, "it does not come back"); assert.ok(x.laid - way[i - 1].laid < .05, `what swims in it goes from ${1 - way[i - 1].laid} to ${1 - x.laid} in one picture`) } })
   assert.ok(way.find(x => x.t > inside + 1).light > .4, "after a second it is still there"); assert.equal(way.at(-1).light, 0, "and then that world has its own dark"); assert.ok(way.some(x => x.laid > .99))
+})
+
+
+// A physical place stays, rather than taking the "home" path for a picture.
+// Observe the real stage's borrowed camera, not a free-standing world eye.
+test("cello stays whole beside her in both the portrait and wide borrowed stage lens", async () => {
+  const mod=await import("../public/sea/night-cello.js")
+  for(const [width,height] of [[412,892],[1280,720]]){
+    let now=0,state="",exit=null,records=[],last=null,seaRef=null
+    const v=new THREE.Vector3()
+    const load=async()=>({*create(ctx){
+      const w=yield* mod.create(ctx),see=w.place.see,shell=w.scene.getObjectByName("whole cello exterior")
+      w.place.see=(e,own,open,she)=>{
+        see(e,own,open,she);if(state!=="stays"||own>=1)return
+        const b=[Infinity,Infinity,-Infinity,-Infinity]
+        w.scene.updateMatrixWorld(true);e.updateMatrixWorld()
+        if(shell?.visible)shell.traverseVisible(o=>{
+          if(!o.geometry?.attributes.aUv||!o.isMesh)return
+          const pos=o.geometry.attributes.position,uv=o.geometry.attributes.aUv
+          for(let i=0;i<pos.count;i++){
+            const k=uv.getZ(i);if(k>16.5&&k<18.5||k>20.5)continue // not the ray, painted windows, nor the clear sheet
+            v.fromBufferAttribute(pos,i).applyMatrix4(o.matrixWorld).project(e)
+            b[0]=Math.min(b[0],v.x);b[1]=Math.min(b[1],v.y);b[2]=Math.max(b[2],v.x);b[3]=Math.max(b[3],v.y)
+          }
+        })
+        records.push({g:now-exit,b,eye:e.position.toArray()})
+      };return w
+    }})
+    TEST.calm=false
+    try{
+      const log=await visit({width,height,seed:2,arc:{at:RELEASE,gives:true},until:90,load,every:s=>s==="away"?2:s==="stays"?6:30,
+        watch(t,g,sea){now=t;state=sea.water.night.state;seaRef=sea;if(state==="stays"&&exit===null)exit=t
+          if(records.length&&last!==records.at(-1)){last=records.at(-1);let sheet;seaRef.scene.traverse(o=>{if(o.material?.uniforms?.uBox&&o.material.uniforms.uSolid)sheet=o});last.cut=sheet?.material.uniforms.uBox.value.toArray()}}
+      })
+      assert.ok(log.states.includes("stays"),"a whole actual visit")
+      const seen=records.filter(x=>x.g>=1.7&&x.g<=8.2)
+      assert.ok(seen.length>=50,"the whole farewell is drawn, not merely its first frame")
+      for(const x of seen){const b=x.b
+        assert.ok(b.every(Number.isFinite)&&b[0]>-.95&&b[2]<.95&&b[1]>-.95&&b[3]<.95,`whole ${width}x${height} at ${x.g}: ${b}`)
+        assert.ok((b[0]+b[2])/2<-.10,"the cello is a little left of centre")
+        assert.ok(x.cut,"the actual stage compositor box was observed");assert.ok(b[0]>=x.cut[0]-.07&&b[1]>=x.cut[1]-.07&&b[2]<=x.cut[2]+.07&&b[3]<=x.cut[3]+.07,`stage compositor cut at ${x.g}: ${b}, ${x.cut}`)
+      }
+      assert.ok(seen.some(x=>x.g>6.5&&x.cut&&x.cut[2]<.95),"the real cut has narrowed after the room opens")
+      const b=seen.reduce((a,x)=>[Math.min(a[0],x.b[0]),Math.min(a[1],x.b[1]),Math.max(a[2],x.b[2]),Math.max(a[3],x.b[3])],[Infinity,Infinity,-Infinity,-Infinity])
+      console.log("cello stage",width,height,"frames",seen.length,"bounds",b.map(x=>x.toFixed(3)))
+    }finally{TEST.calm=null}
+  }
 })

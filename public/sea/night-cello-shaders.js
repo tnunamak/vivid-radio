@@ -73,11 +73,12 @@ void main(){
  col+=vec3(.16,.08,.12)*(.40+.60*uFlood)*pow(abs(1.-abs(dot(N,V))),2.)*(.7+.5*flame);
  col+=vec3(.88,.64,.42)*sand*(light*.65+.035);
  gl_FragColor=vec4(col,1.);}`
-export const RIB_VS = `attribute vec3 aUv; varying vec3 vP,vN,vUv; varying float vUp; uniform float uT,uKick; ` + MOVE + `
+export const RIB_VS = `attribute vec3 aUv,aOpen,aOpenN;uniform float uRibOpen; varying vec3 vP,vN,vUv; varying float vUp; uniform float uT,uKick; ` + MOVE + `
 void main(){vec3 p=position;vUp=p.y;vUv=aUv;
+ if(aUv.z>2.5&&aUv.z<3.5){p=mix(p,aOpen,uRibOpen);vP=p;vN=normalize(mix(normal,aOpenN,uRibOpen));gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);return;}
  if(aUv.z>9.5){ if(aUv.z>15.5&&aUv.z<16.5){float wave=sin(aUv.x*3.14159)*(.009+.065*uKick+.014*uWave);p.x+=wave*sin(uT*12.+aUv.x*18.+position.x*3.);p.z+=wave*.3*cos(uT*10.+aUv.x*13.);} vec4 w=modelMatrix*vec4(p,1.); vP=w.xyz; vN=mat3(modelMatrix)*normal; gl_Position=projectionMatrix*viewMatrix*w; return; }
  float up=clamp(p.y/${n(HIGH)},0.,1.);p.x*=1.+uSwing*.07*up;p.x+=sign(p.x)*sin(p.z*.15-uWaveT*4.2)*uWave*1.1*up*smoothstep(0.,6.,abs(p.x));p.y*=mix(1.,lean(p.z),up);vP=p;vN=normal;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`
-export const RIB_FS = COMMON + LIT + `varying vec3 vP,vN,vUv; varying float vUp;
+export const RIB_FS = COMMON + LIT + `uniform float uRibOpen;varying vec3 vP,vN,vUv; varying float vUp;
 
 // Behind the f: the hall as she will find it. Six beams bent to arches one behind the other, each at its own depth and narrower than the one before, so that they are seen from far off through so small a hole;
 // at their end the evening in the two f, and between them one ray of light with dust in it. Only the dots in the two holes pay for it.
@@ -126,9 +127,12 @@ void main(){
  if(vUv.z>9.5){gl_FragColor=shellCol(N,V,hers);return;}
  if(vP.z>-12.&&dot(vP.xz-uCam.xz,vP.xz+vec2(0.,12.))<0.)discard; // the near end of the great room hides nothing from her who comes in by it
 if(vUv.z>2.5&&vUv.z<3.5){
-  float haze=smoothstep(16.,90.,-vP.z),rim=1.-abs(dot(N,V));
-  vec3 wood=mix(vec3(.10,.035,.051),vec3(.32,.13,.19),haze);
-  gl_FragColor=vec4(wood*(.75+.45*max(dot(N,vec3(.1,.6,.8)),0.))+vec3(.62,.26,.21)*rim*rim*(.26+.30*uEve),1.);return;}
+  float haze=smoothstep(14.,94.,-vP.z),litSide=max(dot(N,vec3(-.267,.819,-.494)),0.);
+  float grain=.5+.5*sin(vUv.x*71.+vUv.y*5.+1.7*sin(vUv.x*8.+vP.z*.13));
+  vec3 oak=mix(vec3(.12,.036,.018),vec3(.49,.226,.083),(.23+.77*litSide)*(.75+.25*grain));
+  vec3 wood=oak*(.43+.65*uEve*(.25+.75*litSide))*(.55+.45*smoothstep(0.,8.,vP.y));
+  wood+=vec3(.36,.14,.046)*litSide*litSide*.30;
+  gl_FragColor=vec4(mix(wood,vec3(.24,.105,.070),haze*.63)*mix(1.,.45,uRibOpen),1.);return;}
 float w=vUv.x,y=vUp;
  vec3 side=normalize(vec3(N.z,0.,-N.x));float look=dot(V,side);
  float ph=w*1.9+noise(vec2(w*.21,y*.06))*9.+noise(vec2(w*.9,y*.16))*2.6,flame=.5+.5*sin(ph+look*7.),flame2=noise(vec2(w*.55+look*3.,y*.10));
@@ -163,23 +167,23 @@ void main(){
  vec3 air=sky(V)*.62;float mist=noise(vec2(vP.x*.022+uT*.03,vP.y*.045))*.65+noise(vec2(vP.x*.06-uT*.02,vP.y*.11))*.35;
  float haze=1.-exp(-far*.0023);haze=max(haze,smoothstep(.45,.95,mist+.75*(1.-smoothstep(-1.15,-.35,vL.y))));
  gl_FragColor=vec4(mix(c,air,haze),1.);}`
-export const DUST_VS = `attribute vec4 aSeed; uniform float uPixel,uTurn,uStarK,uSize; uniform vec2 uForm; varying vec3 vC; ` + COMMON + `
+export const DUST_VS = `attribute vec4 aSeed; uniform float uPixel,uTurn,uStarK,uSize,uLand; uniform vec2 uForm; varying vec3 vC; ` + COMMON + `
 vec3 folds(float f,float a,float r,float j){
- float c=cos(a),s=sin(a),rad;
- if(f<.5)return vec3((r*2.-1.)*1.13,.43*sin(r*18.85+j*.45)+.19*s,(j-.5)*.88);
- if(f<1.5){rad=.34+.29*floor(r*3.);return vec3(c*rad,s*rad,(j-.5)*.28);}
- if(f<2.5){rad=.68+.26*cos(a*6.);return vec3(c*rad,s*rad,(r-.5)*.32);}
- rad=.94+(r-.5)*.09;return vec3(c*rad,s*rad,(j-.5)*.17);}
+ float c=cos(a),s=sin(a),rad,band=(r-.5)*.34,deep=(j-.5)*.24;
+ // A thick ribbon, not outlines; most grains lie on its main band.
+ if(f<.5){rad=.65+.13*cos(a*2.)+band;return vec3(c*rad,.55*s+.30*sin(a*2.)+band*s*.7,-s*.45+deep+.12*cos(a*3.));}
+ if(f<1.5){rad=.65+.24*cos(a*6.)+band;return vec3(c*rad,.79*s*rad+band*s*.25,-.30*sin(a+.8)+.16*cos(a*6.)+deep);}
+ rad=.88+band;return vec3(c*rad,mix(.64*s*rad,deep*.10,uLand),mix(-.42*s+deep,-s*rad+deep*.15,uLand));}
 void main(){
  vec2 g=position.xz;for(int i=0;i<2;i++){float f=figure(g);vec2 d=vec2(figure(g+vec2(.3,0.))-f,figure(g+vec2(0.,.3))-f)/.3;g-=clamp(f*d/max(dot(d,d),.0006),-2.2,2.2);}
  g+=(aSeed.xy-.5)*(.5+uKick*aSeed.z);vec3 lie=vec3(g.x,position.y+.1,g.y);
- float a=aSeed.x*6.28318+uTurn,r=aSeed.y,j=aSeed.w;
+ float a=aSeed.x*6.28318+uTurn,r=.5+(aSeed.y-.5)*(.65+.35*step(.84,aSeed.z)),j=aSeed.w;
  vec3 s=mix(folds(uForm.x,a,r,j),folds(uForm.y,a,r,j),uStarK)*uSize;
- s+=(aSeed.xyz-.5)*.45;
+ s+=(aSeed.xyz-.5)*.30;
  float up=smoothstep(aSeed.z*.22,.68+aSeed.z*.22,uLift);vec3 p=mix(lie,uStar+s,up);
- vec4 m=viewMatrix*vec4(p,1.);gl_Position=projectionMatrix*m;float q=uPixel*(.75+.6*aSeed.x)*.09/max(1.,-m.z);gl_PointSize=clamp(q,1.15,4.);
- vec3 gold=mix(vec3(.95,.40,.14),vec3(1.4,1.02,.66),aSeed.y);
- vC=smoothstep(.05,.55,uOwnSea)*mix(vec3(.9,.52,.22)*(.10+.8*beam(lie)*uEve)*uDust*.48,gold*(.35+.18*uLow)*(.65+.35*aSeed.w),up)*max(min(1.,q*q/1.44),.20);}
+ vec4 m=viewMatrix*vec4(p,1.);gl_Position=projectionMatrix*m;float q=uPixel*(.75+.60*aSeed.x)*mix(.09,.145,up)/max(1.,-m.z);gl_PointSize=clamp(q,1.15,4.4);
+ float side=.42+.58*(.5+.5*cos(a+.75));vec3 gold=mix(vec3(.74,.25,.09),vec3(1.48,.98,.48),side);
+ vC=smoothstep(.05,.55,uOwnSea)*mix(vec3(.9,.52,.22)*(.10+.8*beam(lie)*uEve)*uDust*.48,gold*(.42+.16*uLow)*(.70+.30*aSeed.w),up)*max(min(1.,q*q/1.44),.20);}
 `
 export const DUST_FS = `varying vec3 vC; void main(){vec2 q=gl_PointCoord-.5;gl_FragColor=vec4(vC*max(0.,1.-dot(q,q)*4.),0.);}`
 export const GLOW_VS = `uniform float uWide; uniform vec3 uAt; varying vec2 v; void main(){v=position.xy;vec4 m=viewMatrix*vec4(uAt,1.);m.xy+=v*uWide;gl_Position=projectionMatrix*m;}`

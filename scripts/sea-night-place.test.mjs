@@ -148,3 +148,46 @@ test("eclipse fades one nearest frame, not its back and its room in a second pic
     console.log("partial entry/exit frames",entry,exit,"maximum alpha step",maxStep.toFixed(5),"distinct source programs",programs.size)
   } finally { w.dispose() }
 })
+
+test("cello's carved ribs leave the sky and its last dust ring lands without vanishing", async () => {
+  const {create}=await import("../public/sea/night-cello.js"),gen=create({THREE,random:(()=>{let n=17;return()=>{n=(Math.imul(n,1664525)+1013904223)>>>0;return n/4294967296}})(),seed:17,quality:{detail:.55},width:412,height:892})
+  let r;do r=gen.next();while(!r.done);const w=r.value
+  try{
+    const ribs=w.scene.getObjectByName("carved vault ribs"),dust=w.scene.getObjectByName("fold of gold dust")
+    assert.ok(ribs?.geometry.attributes.aOpen,"the vault is rounded carved wood with a lower side-rail target")
+    const p=ribs.geometry.attributes.position,q=ribs.geometry.attributes.aOpen
+    assert.ok(p.count>=7*2*49*9,"at least 48 smooth segments on each half")
+    let x0=Infinity,x1=-Infinity,low=Infinity,high=-Infinity,inner=Infinity
+    for(let i=0;i<13;i++){x0=Math.min(x0,p.getX(i));x1=Math.max(x1,p.getX(i))}
+    assert.ok(x1-x0>7.5,"rounded rib foot is much broader than the old wire")
+    for(let i=0;i<q.count;i++){low=Math.min(low,q.getY(i));high=Math.max(high,q.getY(i));inner=Math.min(inner,Math.abs(q.getX(i)))}
+    assert.ok(low>=0&&high<8&&inner>4,"both opened rails lie low and well to the sides")
+    const materialState=new Map();w.scene.traverse(o=>{if(o.material)materialState.set(o.material,[o.material.side,o.material.version])})
+    w.place.stay=true;let peak=0,programs=0,landed=false,v=new THREE.Vector3()
+    const u=dust.material.uniforms,shape=u.uForm.value,star=u.uStar.value
+    const checks=new Set([2.5,5,8,10,12,14,15,16])
+    for(let n=0;n<=60*23;n++){
+      const t=n/60-7,m={...SILENCE,low:.4,level:.7,release:t>=0&&t<1.2?1-t/1.2:0,after:t>=0?1:0}
+      w.step({dt:1/60,music:m,her:{}})
+      let tris=0,keys=new Set();w.scene.traverseVisible(o=>{if(o.geometry&&o.material){if(o.isMesh)tris+=(o.geometry.index?.count??o.geometry.attributes.position.count)/3;keys.add(o.material.vertexShader+o.material.fragmentShader)}})
+      peak=Math.max(peak,tris);programs=Math.max(programs,keys.size)
+      if(!checks.has(t))continue
+      assert.ok(ribs.material.uniforms.uRibOpen.value>.999,"ribs no longer bridge the evening sky")
+      assert.ok(u.uLift.value>.99,"all three shapes retain their grains rather than dispersing halfway")
+      if(t===5)assert.equal(shape.x,1);if(t===10)assert.equal(shape.x,2)
+      if(t===14||t===15||t===16){
+        // CPU counterpart of the final ring's GLSL coordinates, using sampled
+        // real seeded grains, the actual world eye and actual uniforms.
+        const a=dust.geometry.attributes.aSeed,land=u.uLand.value,size=u.uSize.value,turn=u.uTurn.value;let shown=0,total=0,ymin=Infinity
+        for(let i=0;i<a.count;i+=17){const ang=a.getX(i)*Math.PI*2+turn,c=Math.cos(ang),s=Math.sin(ang),rad=.88+(a.getY(i)-.5)*(.65+.35*Number(a.getZ(i)>=.84))*.34,d=(a.getW(i)-.5)*.24
+          v.set(c*rad, .64*s*rad*(1-land)+d*.10*land,(-.42*s+d)*(1-land)+(-s*rad+d*.15)*land).multiplyScalar(size).add(star)
+          ymin=Math.min(ymin,v.y);v.project(w.eye);shown+=Number(Math.abs(v.x)<1&&Math.abs(v.y)<1&&v.z<1);total++}
+        assert.ok(shown/total>.55,`ring has body in the picture at ${t}: ${shown}/${total}`)
+        if(t===16){assert.ok(land>.999&&ymin<0,"ring reaches the floor only at the end");landed=true}else assert.ok(ymin>0,"the ring still hangs above the floor at "+t)
+      }
+    }
+    assert.ok(landed&&peak<120000&&programs<=8)
+    for(const [m,before] of materialState)assert.deepEqual([m.side,m.version],before,"no material side or rebuild changes during the ride")
+    console.log("cello geometry",p.count,"peak triangles",peak,"visible source program keys",programs)
+  }finally{w.dispose()}
+})
