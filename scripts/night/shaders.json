@@ -1,6 +1,6 @@
 {
   "balloon": {"stops":7,"longest":74,"sum":249,"print":"117b1e64"},
-  "bell": {"stops":10,"longest":49,"sum":226,"print":"094d02e4"},
+  "bell": {"stops":7,"longest":60,"sum":213,"print":"f55b42f4"},
   "blossom": {"stops":9,"longest":43,"sum":246,"print":"b45340f9"},
   "books": {"stops":12,"longest":45,"sum":209,"print":"a016f63d"},
   "carousel": {"stops":7,"longest":44,"sum":138,"print":"db8544a0"},
