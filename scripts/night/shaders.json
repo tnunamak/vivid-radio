@@ -32,7 +32,7 @@
   "moths": {"stops":10,"longest":70,"sum":209,"print":"1e7ed960"},
   "mountain": {"stops":8,"longest":59,"sum":171,"print":"725bbf24"},
   "musicbox": {"stops":9,"longest":40,"sum":190,"print":"58fe8cd3"},
-  "octa": {"stops":7,"longest":46,"sum":171,"print":"ff882d8f"},
+  "octa": {"stops":7,"longest":46,"sum":172,"print":"daed078b"},
   "organ": {"stops":8,"longest":54,"sum":236,"print":"3fe6d9f6"},
   "orrery": {"stops":8,"longest":50,"sum":239,"print":"d8f7e651"},
   "paper": {"stops":11,"longest":54,"sum":196,"print":"5aeafbfa"},
