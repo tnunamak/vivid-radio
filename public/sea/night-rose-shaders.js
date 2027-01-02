@@ -28,7 +28,7 @@ void main(){ if(uIn<.99&&(abs(vP.x)>28.||vP.y>46.))discard; vec2 p=(vP.xy-uMid.x
  float ring=(ss(1.02,1.045,r)-ss(1.052,1.075,r))+.7*(ss(1.10,1.125,r)-ss(1.13,1.15,r)); wall+=vec3(.016,.021,.034)*ring*(.3+uLit)*(.3+1.2*n.r)*(.55-.45*p.y);
  // blind arches at its foot
  float x=(fract(vP.x/3.2+.5)-.5)*3.2,y=vP.y-4.2,arch=(y>0.?length(vec2(abs(x)+.75,y))-2.0:abs(x)-1.25),low=1.-ss(6.6,6.8,vP.y); wall*=mix(1.,.35+.65*ss(-.1,.1,arch),low); float jamb=sat(.5+.5*x/1.25); wall+=vec3(.010,.014,.025)*(.45*uMoon+uLit)*low*((1.-ss(.0,.5,-arch))*step(arch,0.)*jamb*1.3+exp(-sq((arch-.16)/.13))*.45)*(.4+1.1*n.r); wall+=vec3(.012,.016,.028)*(.35*uMoon+uLit)*(ss(6.7,7.1,vP.y)-ss(7.1,7.16,vP.y));
- wall*=exp(-sq(p.x*.5)); gl_FragColor=vec4(mix(wall,sky,hole)*mix(.3,1.,uOpen),1.); }`
+ wall+=vec3(.030,.038,.058)*stone*uMoon*(1.-sat(uLit))*(.35+.65*inner); wall*=exp(-sq(p.x*.5)); gl_FragColor=vec4(mix(wall,sky,hole)*mix(.3,1.,uOpen),1.); }`
 
 export const FLOOR_VERT = /* glsl */`varying vec3 vP; void main(){ vP=vec3(position.x*90.,0.,position.y*45.+45.); gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.); }`
 export const FLOOR_FRAG = BASE + HER + /* glsl */`uniform vec3 uWho,uFall; uniform float uUp,uSweep,uIn,uOpen; varying vec3 vP;
@@ -104,29 +104,35 @@ void main(){ float e=max(fwidth(v.y),.002)*1.1; vec2 p=v; float w=uSweep*(1.-uUp
 export const PILLAR_VERT = /* glsl */`attribute vec4 a; varying vec3 vP,vN; varying float vS; void main(){ vS=a.w;
  if(a.w>.5){ vP=position; vN=vec3(0.,0.,1.); } else { float base=1.+.2*(1.-smoothstep(.0,.03,position.y)); vec2 s=position.xz*(1.+.10*cos(atan(position.z,position.x+1e-4)*8.))*base; vP=vec3(a.x+s.x*1.9,position.y*(a.z>0.?a.z:46.),a.y+s.y*1.9); vN=vec3(position.x,0.,position.z); }
  gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.); }`
-export const PILLAR_FRAG = BASE + HER + /* glsl */`varying vec3 vP,vN; varying float vS;
-// The nave from outside, in the pillars' own program: a stone front with a black rose window over the door, lancets along the sides, a slate roof, and a back to close it
-float arch(vec2 p,vec2 c,float w,float h){ vec2 q=p-c; return max(abs(q.x)-w,q.y>h-w?length(vec2(q.x,q.y-(h-w)))-w:q.y-h); }
+export const PILLAR_FRAG=BASE+HER+/*glsl*/`varying vec3 vP,vN;varying float vS;
+// Outside: moonlit edges, candle in the door, window in embers, then burning
+float arch(vec2 p,vec2 c,float w,float h){vec2 q=p-c;return max(max(abs(q.x)-w,-q.y),q.y>h-w?length(vec2(q.x,q.y-(h-w)))-w:q.y-h);}
 void main(){
  if(vS>.5){
-  vec3 N=normalize(cross(dFdx(vP),dFdy(vP))); if(dot(N,uEye-vP)<0.)N=-N;
-  float front=step(70.,vP.z)*step(.7,N.z), back=step(vP.z,-5.)*step(.7,-N.z), side=step(.7,abs(N.x)), roof=step(.25,N.y)*step(33.,vP.y);
-  if((vP.z>70.||vP.z<-5.)&&vP.y>46.-12.*abs(vP.x)/28.)discard;
-  if(vP.z>70.&&abs(vP.x)<3.&&vP.y>0.&&vP.y<4.+sqrt(max(0.,9.-vP.x*vP.x)))discard;
-  vec4 n=texture2D(uUneven,vP.xy*.045+vP.zy*.031),m=texture2D(uUneven,(vP.xy+vP.zy)*.17);
-  float course=abs(fract(vP.y/1.3)-.5),stone=.45+.8*n.r+.35*(m.a-.5)-.25*ss(.46,.5,course);
-  vec3 c=vec3(.0030,.0040,.0070)*stone*(uMoon*.9+uLit*1.2); float glow=0.;
-  if(front>.5){ float d=arch(vec2(abs(vP.x),vP.y),vec2(14.,8.),1.2,12.); glow=max(glow,ss(.15,-.15,d)*step(8.,vP.y));
-   vec2 q=vP.xy-vec2(0.,27.); float r=length(q),g=atan(q.x,q.y),petal=ss(11.,10.6,r)*ss(2.6,3.2,r);
-   vec3 dye=mix(vec3(.004,.010,.060),vec3(.060,.004,.008),.5+.5*sin(g*6.))+vec3(.05,.03,.008)*ss(5.,2.6,r);
-   c=mix(c,dye*(.35+1.6*uLit)+vec3(.001,.0015,.003),petal);
-   float tracery=ss(.45,.25,abs(r-11.))+ss(.35,.18,abs(r-8.6))+ss(.30,.15,abs(r-3.))+ss(.16,.07,abs(sin(g*6.))*r)*step(3.,r)*step(r,11.);
-   c+=vec3(.014,.018,.030)*sat(tracery)*(.4+uMoon+uLit)*(.4+1.1*n.r);
-   c+=vec3(.16,.085,.030)*exp(-sq(max(abs(vP.x)-3.,0.)/2.2))*exp(-max(vP.y-7.,0.)*.16)*step(0.,vP.y)*(.35+.65*uMoon+1.3*uLit); }
-  if(side>.5){ float d=arch(vec2(mod(vP.z-5.,11.)-5.5,vP.y),vec2(0.,10.),1.2,14.); glow=max(glow,ss(.15,-.15,d)*step(10.,vP.y)); }
-  if(back>.5){ float r=length(vP.xy-vec2(0.,27.)); c=mix(c,vec3(.001,.002,.006),ss(8.,7.6,r)); c+=vec3(.012,.016,.026)*ss(.4,.2,abs(r-8.))*(.4+uMoon); }
-  c+=vec3(.010,.030,.090)*glow*(.25+.75*uMoon+2.2*uLit)+vec3(.10,.055,.018)*glow*uLit;
-  if(roof>.5)c=vec3(.0022,.0032,.0060)*stone*(uMoon*.8+uLit)+vec3(.006,.009,.018)*ss(.46,.5,abs(fract((vP.x+vP.z)/2.6)-.5));
-  c+=her(vP,N)*vec3(.50,.47,.50)*stone; gl_FragColor=vec4(c,1.); return; }
- vec3 L=vec3(0.,24.,2.)-vP; float d=length(L.xz),n=texture2D(uUneven,vec2(vP.x+vP.z,vP.y)*.07).r,f=sat(dot(vN.xz,L.xz)/max(d,1e-3)),flute=.7+.3*cos(atan(vN.z,vN.x+1e-4)*8.); vec3 c=vec3(.0032,.0042,.0075)*(.4+uMoon)+vec3(.030,.060,.155)*uLit*sq(f)*flute*exp(-d/34.)*exp(-sq((vP.y-20.)/22.))*1.4; c+=vec3(.010,.013,.020)*uMoon*f*flute*exp(-vP.y*.12);
- c+=her(vP,normalize(vN+vec3(0.,0.,.001)))*vec3(.45,.42,.45); gl_FragColor=vec4(c*(.45+1.1*n),1.); }`
+  if(vP.z>74.4&&vP.z<75.6&&abs(vP.x)<3.2&&vP.y<7.6+(3.2-abs(vP.x))*1.06)discard;
+  vec3 N=normalize(cross(dFdx(vP),dFdy(vP)));if(dot(N,uEye-vP)<0.)N=-N;
+  vec4 n=texture2D(uUneven,vP.xy*.045+vP.zy*.031);
+  float stone=.55+.7*n.r-.3*ss(.46,.5,abs(fract(vP.y/1.3)-.5));
+  vec3 moon=normalize(vec3(-.42,.72,.55));float dif=sat(dot(N,moon)),rim=sq(sat(1.-abs(dot(N,normalize(uEye-vP))))),ext=ss(68.,84.,uEye.z);
+  vec3 c=(vec3(.050,.062,.090)*stone*(.30+1.1*dif)+vec3(.16,.20,.30)*rim*(.30+.70*dif))*mix(.16,1.,ext)*(.55+.45*uMoon);
+  if(N.y>.22&&vP.y>30.){c*=.55;c+=vec3(.05,.065,.10)*exp(-sq((mod(vP.z-5.,11.)-5.5)/.55))*(1.-sat(uLit))*uMoon*(1.-ext);}
+  if(vP.y<-2.05)c=mix(c,vec3(.032,.040,.058)*stone*(.25+.95*dif)*uMoon*(.8+.4*sin(vP.y*2.1+n.r*5.))+vec3(.13,.16,.24)*rim*dif*uMoon,ss(-2.05,-2.6,vP.y));
+  float flick=.92+.08*sin(uTime*13.);vec3 cd=vec3(0.,2.3,75.9)-vP;c+=vec3(.60,.32,.11)/(1.+dot(cd,cd)*.05)*sat(dot(N,normalize(cd))+.30)*flick;
+  if(vP.z>70.&&N.z>.55){
+   vec2 q=vP.xy-vec2(0.,26.);float r=length(q),g=atan(q.x,q.y),petal=ss(10.9,10.5,r);
+   vec3 ember=mix(vec3(.002,.006,.032),vec3(.012,.05,.17),.5+.5*sin(g*6.+1.2))*(.85+.5*sin(g*12.+r*1.1));
+   vec3 burn=mix(vec3(.03,.17,.78),vec3(.68,.05,.03),.5+.5*sin(g*6.+1.57))*(.7+.5*sin(r*1.25-g*3.));
+   float trac=sat(ss(.5,.22,abs(r-10.5))+ss(.38,.16,abs(r-8.2))+ss(.34,.14,abs(r-5.6))+ss(.17,.06,abs(sin(g*6.))*r)*step(3.,r)*step(r,10.5));
+   c=mix(c,mix(ember,burn,sat(uLit)),petal*(1.-.85*trac));
+   c+=vec3(.12,.15,.22)*(trac+ss(.6,.25,abs(r-11.15)))*(.35+.65*dif)*uMoon*(1.-.5*sat(uLit));
+   float d=min(arch(vec2(abs(vP.x)-19.,vP.y),vec2(0.,13.),1.15,13.),arch(vec2(abs(vP.x)-19.,vP.y),vec2(0.,34.),.95,9.));
+   c=mix(c,vec3(.004,.013,.055)+vec3(.02,.06,.14)*sat(uLit),ss(.12,-.12,d));c+=vec3(.10,.13,.19)*exp(-sq(d/.28))*(.3+.7*dif)*uMoon;
+}
+  if(abs(N.x)>.55){float d=arch(vec2(mod(vP.z-5.,11.)-5.5,vP.y),vec2(0.,10.),1.2,14.);c=mix(c,vec3(.004,.014,.06)+vec3(.02,.06,.15)*sat(uLit),ss(.12,-.12,d)*step(10.,vP.y));}
+  if(vP.z<-5.)c=mix(c,vec3(.001,.002,.006),ss(8.,7.6,length(vP.xy-vec2(0.,26.))));
+  if(vP.y<.1&&vP.z>74.&&N.y>.5)c+=mix(vec3(.03,.16,.72),vec3(.65,.05,.03),.5+.5*sin(vP.x*.85))*sat(uLit)*.48*exp(-abs(vP.x)*.07)*ss(86.,77.,vP.z);
+  if(abs(vP.x)<.3&&vP.y>1.1&&vP.y<2.2&&vP.z>74.4&&vP.z<75.)c=vec3(1.25,.64,.22)*flick*(1.-abs(vP.x)*2.4)*(.35+.65*ss(1.1,1.6,vP.y));
+  if(vP.y<-1.9&&N.y>.9)c*=.3;c+=her(vP,N)*vec3(.50,.47,.50)*stone;gl_FragColor=vec4(c,1.);return;}
+ vec3 L=vec3(0.,24.,2.)-vP;float d=length(L.xz),n=texture2D(uUneven,vec2(vP.x+vP.z,vP.y)*.07).r,f=sat(dot(vN.xz,L.xz)/max(d,1e-3)),flute=.7+.3*cos(atan(vN.z,vN.x+1e-4)*8.);vec3 c=vec3(.0032,.0042,.0075)*(.4+uMoon)+vec3(.030,.060,.155)*uLit*sq(f)*flute*exp(-d/34.)*exp(-sq((vP.y-20.)/22.))*1.4;c+=vec3(.010,.013,.020)*uMoon*f*flute*exp(-vP.y*.12);
+ c+=vec3(.075,.095,.15)*uMoon*(1.-sat(uLit))*f*flute*(.45+.55*exp(-max(vP.y-16.,0.)*.045));
+ c+=her(vP,normalize(vN+vec3(0.,0.,.001)))*vec3(.45,.42,.45);gl_FragColor=vec4(c*(.45+1.1*n),1.);}`

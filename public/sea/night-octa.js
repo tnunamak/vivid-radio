@@ -19,73 +19,19 @@ const ease = x => { const k = clamp01(x); return k * k * (3 - 2 * k) }
 const mix = (a, b, k) => a + (b - a) * k
 
 // The analytic sky, shared by the dome and by every mirror face that reflects it.
-const SKY=/*glsl*/`uniform float uT,uOpen,uGather,uSeed,uLevel;
-vec3 sky(vec3 d){
-d=normalize(d);
-float h=d.y;
-vec3 col=mix(vec3(.105,.085,.115),vec3(.018,.038,.095),smoothstep(0.,.18,h));
-col=mix(col,vec3(.004,.010,.034),smoothstep(.14,.65,h));
-vec2 az=d.xz/max(length(d.xz),1e-5);
-float toward=pow(max(dot(az,normalize(vec2(-.18,-1.))),0.),3.);
-float band=exp(-abs(h-.015)*9.);
-col+=(vec3(.30,.11,.09)+vec3(.30,.15,.06))*band
-*(.25+.75*toward)*(1.-.35*uGather)*(.85+.30*uLevel);
-col+=vec3(.45,.16,.28)*exp(-abs(h-.09)*7.)*toward*.16;
-if(h<0.){
-  vec3 desert=mix(vec3(.13,.10,.10),vec3(.035,.035,.06),smoothstep(0.,.25,-h));
-  desert+=vec3(.30,.12,.08)*band*toward;
-  col=mix(col,desert,1.-smoothstep(-.02,.01,h));
-}
-col=mix(col,vec3(.11,.095,.13),exp(-abs(h)*14.)*.35);
-col+=vec3(.22,.05,.10)*uOpen
-*pow(max(dot(d,normalize(vec3(0.,.25,-1.))),0.),18.);
-return col;
-}`
+const SKY=/*glsl*/`uniform float uT,uOpen,uGather,uSeed,uLevel;vec3 sky(vec3 d){d=normalize(d);float h=d.y;vec3 col=mix(vec3(.11,.09,.12),vec3(.02,.04,.1),smoothstep(0.,.18,h));col=mix(col,vec3(.004,.01,.034),smoothstep(.14,.65,h));vec2 az=normalize(d.xz+vec2(1e-5,0.));float toward=pow(max(dot(az,vec2(-.177,-.984)),0.),3.);float band=exp(-abs(h-.02)*9.);col+=vec3(.6,.26,.15)*band*(.25+.75*toward)*(1.-.35*uGather)*(.85+.30*uLevel);col+=vec3(.45,.16,.28)*exp(-abs(h-.09)*7.)*toward*.16;if(h<0.){vec3 desert=mix(vec3(.13,.1,.1),vec3(.035,.035,.06),smoothstep(0.,.25,-h));desert+=vec3(.30,.12,.08)*band*toward;col=mix(col,desert,1.-smoothstep(-.02,.01,h));}col=mix(col,vec3(.11,.095,.13),exp(-abs(h)*14.)*.35);col+=vec3(.22,.05,.10)*uOpen*pow(max(dot(d,vec3(0.,.242,-.97)),0.),18.);return col;}`
 
 const PETAL_VERT = `
-attribute vec4 aMeta;attribute vec3 aN;attribute vec3 aBary;attribute float aHalf;attribute float aTip;
-uniform vec4 uStages,uRings;uniform float uScale,uPart,uClose;
-varying vec3 vWorld,vN,vBary,vLocal;varying vec4 vMeta;varying float vHalf;
-float pick(vec4 a,float i){return i<.5?a.x:i<1.5?a.y:i<2.5?a.z:a.w;}
-void main(){
- float ring=aMeta.x,side=aMeta.z,k=pick(uStages,ring),turn=pick(uRings,ring);
- float pitch=ring<.5?(side>0.?1.93:1.97):ring<1.5?1.39:ring<2.5?1.68:1.55;
- float theta=side*(-pitch)*k;vec3 p=position,n=aN;
- float root=ring<.5?.7071:ring<1.5?.57:ring<2.5?.42:.30;
- float tip=ring<.5?1.:ring<1.5?.79:ring<2.5?.55:.32;
- if(aTip>.5){vec3 h=vec3(0.,-root*.64,tip*.64*side);float fold=-side*.65*k;float cc=cos(fold),ss=sin(fold);p-=h;p.yz=mat2(cc,ss,-ss,cc)*p.yz;n.yz=mat2(cc,ss,-ss,cc)*n.yz;p+=h;}
- vec3 axis=normalize(vec3(0.,-root,tip*side));float f=aHalf*k*(ring<.5?.075:.10+.028*ring);
- float fc=cos(f),fs=sin(f);p=p*fc+cross(axis,p)*fs+axis*dot(axis,p)*(1.-fc);n=n*fc+cross(axis,n)*fs+axis*dot(axis,n)*(1.-fc);
- float c=cos(theta),s=sin(theta);p.yz=mat2(c,s,-s,c)*p.yz;n.yz=mat2(c,s,-s,c)*n.yz;
- p.y+=root;
- if(ring>.5){float q=aMeta.w*.16;p.x+=aHalf*(12.-aMeta.w*2.)/uScale*smoothstep(q,q+.55,uPart)*(1.-smoothstep(q,q+.55,uClose));}
- p.z+=k*(ring<.5?-.045*side:ring<1.5?.085:ring<2.5?.25:.43);
- float phi=aMeta.y+turn*k+(ring<.5&&side<0. ? .785398*k : 0.);
- c=cos(phi);s=sin(phi);
- p.xy=mat2(c,s,-s,c)*p.xy;n.xy=mat2(c,s,-s,c)*n.xy;
- vec4 w=modelMatrix*vec4(p,1.);vWorld=w.xyz/uScale;vN=normalize(mat3(modelMatrix)*n);vMeta=aMeta;vBary=aBary;vHalf=aHalf;vLocal=p;gl_Position=projectionMatrix*viewMatrix*w;
+attribute vec4 aMeta;attribute vec3 aN;attribute vec3 aBary;attribute float aHalf;attribute float aTip;uniform vec4 uStages,uRings;uniform float uScale,uPart,uClose;
+varying vec3 vWorld,vN,vBary,vLocal;varying vec4 vMeta;float pick(vec4 a,float i){return i<.5?a.x:i<1.5?a.y:i<2.5?a.z:a.w;}void main(){float ring=aMeta.x,side=aMeta.z,k=pick(uStages,ring),turn=pick(uRings,ring);
+float pitch=ring<.5?(side>0.?1.93:1.97):ring<1.5?1.39:ring<2.5?1.68:1.55;float theta=side*(-pitch)*k;vec3 p=position,n=aN;float root=ring<.5?.7071:ring<1.5?.57:ring<2.5?.42:.30;
+float tip=ring<.5?1.:ring<1.5?.79:ring<2.5?.55:.32;if(aTip>.5){vec3 h=vec3(0.,-root*.64,tip*.64*side);float fold=-side*.65*k;float cc=cos(fold),ss=sin(fold);p-=h;p.yz=mat2(cc,ss,-ss,cc)*p.yz;n.yz=mat2(cc,ss,-ss,cc)*n.yz;p+=h;}
+vec3 axis=normalize(vec3(0.,-root,tip*side));float f=aHalf*k*(ring<.5?.075:.10+.028*ring);float fc=cos(f),fs=sin(f);p=p*fc+cross(axis,p)*fs+axis*dot(axis,p)*(1.-fc);n=n*fc+cross(axis,n)*fs+axis*dot(axis,n)*(1.-fc);
+float c=cos(theta),s=sin(theta);p.yz=mat2(c,s,-s,c)*p.yz;n.yz=mat2(c,s,-s,c)*n.yz;p.y+=root;if(ring>.5){float q=aMeta.w*.16;p.x+=aHalf*((12.-2.*aMeta.w)*smoothstep(q,q+.55,min(uPart,1.))+max(uPart-1.,0.)*(aMeta.w>3.5?7.:3.))/uScale*(1.-smoothstep(q,q+.55,uClose));}
+p.z+=k*(ring<.5?-.045*side:ring<1.5?.085:ring<2.5?.25:.43);float phi=aMeta.y+turn*k+(ring<.5&&side<0. ? .785398*k : 0.);c=cos(phi);s=sin(phi);p.xy=mat2(c,s,-s,c)*p.xy;n.xy=mat2(c,s,-s,c)*n.xy;
+vec4 w=modelMatrix*vec4(p,1.);vWorld=w.xyz/uScale;vN=normalize(mat3(modelMatrix)*n);vMeta=aMeta;vBary=aBary;vLocal=p;gl_Position=projectionMatrix*viewMatrix*w;
 }`
-const PETAL_FRAG = HER+SKY+`
-uniform float uHair,uHaze,uHeart;uniform vec3 uCenter,uCam;
-varying vec3 vWorld,vN,vBary,vLocal;varying vec4 vMeta;varying float vHalf;
-void main(){vec3 N=normalize(vN);if(!gl_FrontFacing)N=-N;vec3 V=normalize(uCam-vWorld),R=reflect(-V,N);
- float nv=clamp(dot(N,V),0.,1.),f=pow(abs(1.-nv),2.7);vec3 rfl=sky(R);
- vec3 col=vec3(.003,.006,.014)+rfl*vec3(.28,.43,.81)*(.46+1.04*f+.58*uOpen);
- float br=smoothstep(.55,1.8,length(vLocal.xy));col+=mix(vec3(.006,.014,.035),vec3(.030,.068,.142),br)*(.22+.31*f)*uOpen*(1.-step(.5,vMeta.x));
- float gl=pow(max(dot(R,normalize(vec3(-.18,.12,-1.))),0.),48.);
- col+=vec3(.38,.49,.68)*gl*.24; vec3 H=uCenter-vWorld;float d=length(H),nl=dot(N,H/max(d,.001));
- float ring=vMeta.x,ot=step(.5,ring);float inn=pow(clamp((nl+.22)/1.22,0.,1.),.80);float tr=max(0.,-nl)*(.028+.054*ring);
- col+=vec3(.014,.030,.062)*ot*(.55+.45*max(N.y,0.));
- float e=min(min(vBary.x,vBary.y),vBary.z);col+=vec3(.95,.52,.18)*(1.-smoothstep(0.,fwidth(e)*1.4+1e-4,e))*mix(.10*(1.-.65*uOpen),.30,ot);
- float a=atan(H.y,H.x+.0001),sh=.58+.42*smoothstep(-.65,.75,cos(a*8.+ring*.83+uT*.06));
- vec3 wm=mix(vec3(.62,.16,.18),vec3(1.0,.48,.23),clamp(ring/3.,0.,1.));
- col+=wm*(inn+tr)*sh*uOpen*uHeart*(.42+.23*ring)/(1.+d*d*.00059);
- col+=vec3(.12,.020,.052)*inn*uOpen*.26;
- if(vMeta.w>1.5){col+=vec3(.013,.025,.047)+vec3(.16,.075,.045)*inn*uOpen;col+=vec3(.09,.035,.018)*uHair*(1.-uOpen)*(1.-step(.5,ring));}
- col+=her(vWorld,N)*vec3(.55,.50,.55);
- col=mix(col,vec3(.075,.075,.105),(1.-exp(-length(uCam-vWorld)*uHaze))*.33);
- gl_FragColor=vec4(col,1.);
-}`
+const PETAL_FRAG = HER+SKY+`uniform float uHair,uHaze,uHeart;uniform vec3 uCenter,uCam;varying vec3 vWorld,vN,vBary,vLocal;varying vec4 vMeta;void main(){vec3 N=normalize(vN);if(!gl_FrontFacing)N=-N;vec3 V=normalize(uCam-vWorld),R=reflect(-V,N);float rg=vMeta.x,ot=step(.5,rg),nv=max(dot(N,V),0.),f=pow(1.-nv,2.7);vec3 col=vec3(.003,.006,.014)+sky(R)*vec3(.28,.43,.81)*(.46+1.04*f+.58*uOpen);float br=smoothstep(.55,1.8,length(vLocal.xy));col+=(vec3(.006,.014,.035)+vec3(.024,.054,.107)*br)*(.22+.31*f)*uOpen*(1.-ot);col+=vec3(.091,.118,.163)*pow(max(dot(R,vec3(-.175,.117,-.977)),0.),48.);vec3 H=uCenter-vWorld;float d=length(H),nl=dot(N,H/max(d,.001)),inn=pow(max(nl+.22,0.)/1.22,.8),tr=max(0.,-nl)*(.028+.054*rg);col+=vec3(.008,.017,.034)*ot*(1.+.82*max(N.y,0.));float dm=length(uCam-vWorld)*.35,nr=ot*clamp(1.6-dm*.02,0.,1.),a=atan(H.y,H.x+.001),sh=.58+.42*smoothstep(-.65,.75,cos(a*8.+rg*.83+uT*.06));col+=nr*(vec3(.028,.011,.006)*sh*sh*(1.-f*.7)-col*.38*(1.-f));float e=min(min(vBary.x,vBary.y),vBary.z);col+=vec3(.95,.52,.18)*(1.-smoothstep(0.,fwidth(e)*(1.4+1.2*nr)+1e-4,e))*mix(.1*(1.-.65*uOpen),mix(.3,.85,nr),ot);col+=uOpen*((vec3(.62,.16,.18)+vec3(.38,.32,.05)*rg/3.)*(inn+tr)*sh*uHeart*(.42+.23*rg)/(1.+d*d*.0006)+vec3(.12,.02,.052)*inn*.26);if(vMeta.w>1.5)col+=vec3(.013,.025,.047)+vec3(.16,.075,.045)*inn*uOpen+vec3(.09,.035,.018)*uHair*(1.-uOpen)*(1.-ot);vec3 hd=uHerAt.xyz-vWorld;float hl=length(hd);col+=her(vWorld,N)*(vec3(.55,.5,.55)+vec3(.4,.35,.25)*nr)+vec3(1.,.62,.34)*pow(max(dot(N,normalize(hd/max(hl,.001)+V)),0.),28.)*.55*nr/(1.+hl*hl*.00035);col=mix(col,vec3(.075,.075,.11),(1.-exp(-dm/.35*uHaze))*.33);gl_FragColor=vec4(col,1.);}`
 function* createOcta({THREE,u}){
  const group=new THREE.Group(),P=[],N=[],B=[],M=[],HALF=[],TIP=[];
  const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],sub=(a,b)=>a.map((x,i)=>x-b[i]),norm=a=>{const l=Math.hypot(...a)||1;return a.map(x=>x/l)};
@@ -363,7 +309,7 @@ export function* create({THREE, quality, random, seed, width, height}) {
     uCenter: {value: new THREE.Vector3(0, 72, -252)},
     uTurn: {value: 0}, uKick: {value: 0}, uCalm: {value: 0},
     uApproach: {value: 0}, uLamp: {value: lampPos},
-    uBloom: {value: 0}, uFlow: {value: 0}, uSpin: {value: 0}, uWave: {value: 9}, uWaveOn: {value: 0}, uAxis: {value: new THREE.Vector3(0, 0, -1)},
+    uBloom: {value: 0}, uWake: {value: 0}, uFlow: {value: 0}, uSpin: {value: 0}, uWave: {value: 9}, uWaveOn: {value: 0}, uAxis: {value: new THREE.Vector3(0, 0, -1)},
     uRoom: {value: 1}, uOwn: {value: 1}, uPart: {value: 0}, uClose: {value: 0}, uGateGlow: {value: 0}, uScale: {value: S}, uCam: {value: new THREE.Vector3(0, 7, 0)},
     uHerPulse: {value: 0}, uHerDir: {value: new THREE.Vector3(0, 0, -1)},
   }
@@ -443,12 +389,12 @@ export function* create({THREE, quality, random, seed, width, height}) {
   // As a place in the sea. Outside, only the stone stands there, its front panels open on the lamp; the desert, tents and far stone are not
   // drawn until she is near, and then only through the gap, for the panels hide the rest. Its own haze is almost nothing outside, for the
   // sea's lies before it. The hall is round the eye, so it is never drawn by the sea's lens.
-  const site = {gate: [0, 7, 4], box: [-25, -5, -40, 25, 39, 5], stay: false,
+  const site = {gate: [0, 7, 4], glow: 0, box: [-25, -5, -40, 25, 39, 5], stay: false,
     see(e, own, open, she) {
       if (!mine) return
       const room = open * (1 - ease((mine.retreat - .2) / .6)) // on the way back the desert gives way before the lens is out
       u.uOwn.value = own; u.uRoom.value = room; u.uCam.value.copy(e.position).divideScalar(S)
-      u.uPart.value = mine.retreat > 0 ? 1 : ease((own - .08) / .72); u.uClose.value = mine.retreat
+      u.uPart.value = mine.retreat > 0 ? 1 : ease((own - .08) / .72) + (own > .5 ? mine.slide || 0 : 0); u.uClose.value = mine.retreat
       u.uGateGlow.value = ease((e.position.z - 2) / 12); glow.visible = u.uGateGlow.value > .01 // the lamp in the gap, seen from outside it
       dome.visible = room > .01; for (const h of hazes) h.visible = room > .01
       tentMesh.visible = lamp.visible = (open > .01 || own > .01) && mine.retreat < .85
@@ -477,17 +423,17 @@ export function* create({THREE, quality, random, seed, width, height}) {
       // panel, the tents and lamp sink, the far stone closes and sinks, and the whole stone is left standing with gold in its gap.
       const retreat = site.stay && out ? ease((since - 7) / 9) : 0, bloom = bloomRaw * (1 - ease((retreat - .05) / .65))
       const part = (out ? ease((since - .05) / 1.1) * (1 - ease((home - .55) / .42)) : 0) * (1 - ease((retreat - .5) / .45))
-      turn += dt * (.013 + .012 * build); flow += dt * (.010 + .016 * level + .05 * swell) * bloom; spin += dt * (.014 + .02 * low) * bloom; wave += dt; if (wave > 4.2 && since > 3) wave = 0
+      turn += dt * (.013 + .012 * build); flow += dt * (.010 + .016 * level + .05 * swell) * bloom; spin += dt * (.038 + .02 * low) * bloom; wave += dt; if (wave > 4.2 && since > 3) wave = 0
       u.uStages.value.set(part, 0, 0, 0); u.uRings.value.set(.09 * Math.sin(elapsed * .1), 0, 0, 0); u.uOpen.value = part; u.uGather.value = gather; u.uLevel.value = level; u.uT.value = elapsed; u.uTurn.value = turn; u.uKick.value = sat(m.hitKick); u.uCalm.value = calm; u.uApproach.value = approach
       u.uHair.value = clamp01(build * .75 + gather * .42) * (1 - part); u.uHeart.value = .21 + .7 * part; const haze = mix(.0016, .00065, approach)
       const sink = ease((retreat - .45) / .5), size = 16 * (1 - .015 * gather) * (1 + .25 * part) * (1 - .3 * sink); octa.group.scale.setScalar(size); octa.group.position.set(0, 72 - 3 * approach - 42 * sink, -252 + 39 * approach); octa.group.rotation.set(.24 + .08 * Math.sin(elapsed * .11), .16 * Math.sin(turn), .10 * Math.sin(turn + 1.7)); octa.group.visible = bloom < .9; u.uCenter.value.copy(octa.group.position)
       baseEye.set(3.2 * Math.sin(elapsed * .05) * (.4 + approach) * S, (7 + 4 * approach) * S, -30 * approach * S)
       tentMesh.position.y = -9 * ease((retreat - .3) / .45); lamp.position.y = lampPos.y - 9 * ease((retreat - .35) / .45)
       eye.position.lerpVectors(baseEye, retreatEye, retreat); eye.lookAt(target.set(0, mix(32 * S, 16, retreat), mix(-240 * S, -18, retreat))); eye.updateMatrixWorld(); dome.position.copy(eye.position).divideScalar(S)
-      hall.visible = heart.visible = bloom > .002; u.uBloom.value = bloom; u.uFlow.value = flow; u.uSpin.value = spin; u.uWave.value = -3.4 + 1.15 * wave; u.uWaveOn.value = (.45 + .55 * low) * ease(wave / .6) * (1 - ease((wave - 3) / 1.2)) * bloom
+      hall.visible = heart.visible = bloom > .002; u.uBloom.value = bloom; u.uWake.value = out ? ease((since - 1) / 8.5) : 0; u.uFlow.value = flow; u.uSpin.value = spin; u.uWave.value = -3.4 + 1.15 * wave; u.uWaveOn.value = (.45 + .55 * low) * ease(wave / .6) * (1 - ease((wave - 3) / 1.2)) * bloom
       u.uAxis.value.copy(octa.group.position).multiplyScalar(S).applyMatrix4(eye.matrixWorldInverse).normalize()
       by.lerpVectors(quietBy, greatBy, bloomRaw); her.step(h, eye, dt)
-      mine = {haze, retreat, bloom, at: her.at.clone(), radius: her.radius, here: her.here, pulse: her.pulse, quarter: mix(1, .25, bloomRaw),
+      mine = {haze, retreat, bloom, slide: out ? 0 : ease((build - .62) / .31), at: her.at.clone(), radius: her.radius, here: her.here, pulse: her.pulse, quarter: mix(1, .25, bloomRaw),
         light: [u.uHerLight.value.x, u.uHerLight.value.y, u.uHerLight.value.z]}
       site.see(eye, 1, 1)
     },

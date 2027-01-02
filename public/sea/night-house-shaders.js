@@ -37,18 +37,19 @@ void main(){ float k=floor(vK+.5); vec3 n=normalize(vN), c; vec3 warm=flame(vSt.
 export const SHELL_OUT = [SHELL_VERT, HER + LIGHT + `
 varying vec3 vP,vN,vW,vWP; varying vec2 vC,vU; varying float vK,vD,vH; varying vec4 vSt,vLamp,vEdge,vSize; uniform float uT,uFar;
 void main(){ float k=floor(vK+.5); vec3 n=normalize(vN), c; vec3 warm=flame(vSt.z)*vSt.x; float px=max(fwidth(vU.x)+fwidth(vU.y),1e-4);
-  vec3 stone=vec3(.205,.212,.262)*(.84+.32*hash(vec2(vSt.w*91.,3.))); float h=noise(vU*3.1)*.6+noise(vU*11.)*.4, near=1.-ss(.02,.10,px); vec2 m=vec2(0.);
+  vec3 stone=vec3(.205,.212,.262)*(.85+.3*hash(vSt.ww)); float h=noise(vU*3.1)*.6+noise(vU*11.)*.4, near=1.-ss(.02,.10,px); vec2 m=vec2(0.);
   if(k==0.||k==7.||k>8.5){ float e=.035; m=vec2(noise((vU+vec2(e,0.))*14.)-noise((vU-vec2(e,0.))*14.),noise((vU+vec2(0.,e))*14.)-noise((vU-vec2(0.,e))*14.))*.35*near; stone*=.72+.56*h; if(vSize.z>.5){ vec2 b=vec2(vU.x/.75,vU.y/.4); b.x+=.5*mod(floor(b.y),2.); vec2 g=abs(fract(b)-.5)*vec2(.75,.4); float j=(1.-ss(0.,.026,min(.375-g.x,.2-g.y))); stone*=(1.-.55*j*near)*(.84+.32*hash(floor(b))); m.y+=(fract(b.y)-.5)*.22*near; }
-   float streak=noise(vec2(vU.x*7.,vU.y*.6)); stone*=1.-.35*ss(.55,.9,streak)*ss(-.9,.0,vP.y-vEdge.y); }
+ }
   if(k==2.) stone=vec3(.78,.80,.90); if(k==1.) stone*=1.38; if(k==6.){ stone*=.55+.35*h; if(vN.y>.5) stone=vec3(.70,.72,.82); if(vN.z<-.5) stone*=.7; }
   vec3 w=normalize(vW+vec3(-m.x,-m.y,0.)); float raking=clamp(dot(w,vec3(-.52,.66,.54)),0.,1.); vec3 cold=vec3(.25,.285,.39)*(.17+.95*raking*raking)+vec3(.030,.036,.062)*(.5+.5*w.y);
   c=stone*cold*(k==2.?.66:1.15);
   // its own window throws light on what stands out: reveal, sill and the snow there
   vec2 d2=max(vec2(abs(vP.x)-vEdge.x,max(vEdge.y-vP.y,vP.y-vEdge.z)),0.); float d=length(d2); vec3 spill=vec3(0.);
-  if(k==8.) spill=stone*(vec3(.30)+lamplight(vP,n,vLamp,vSt))*warm*1.5*max(ss(-.32,.05,-.05-vP.z),step(3.5,vH)*5.); else if(k==2.||k==1.) spill=mix(stone,vec3(.5),.3)*warm*(.27*exp(-d*2.8)*(vP.y<vEdge.y+.3?1.35:.55)+.0)*(.35+.65*clamp(1.-vN.y*.4,0.,1.)); else if(k==0.||k==7.||k>8.5) spill=stone*warm*.20*exp(-d*1.9)*(1.-uWide*.5);
-  c+=spill*(1.-.25*uWide); if(k==2.) c+=vec3(.9,1.,1.4)*.05*step(.985,hash(floor(vU*70.)))*near;
+  if(k==8.) spill=stone*(vec3(.30)+lamplight(vP,n,vLamp,vSt))*warm*1.5*max(ss(-.32,.05,-.05-vP.z),step(3.5,vH)*5.); else if(k==2.||k==1.) spill=mix(stone,vec3(.5),.3)*warm*.27*exp(-d*2.8)*(vP.y<vEdge.y+.3?1.35:.55)*(.6-.26*vN.y); else if(k==0.||k==7.||k>8.5) spill=stone*warm*.20*exp(-d*1.9)*(1.-uWide*.5);
+  c+=spill*(1.-.25*uWide);
  c+=her(vWP,normalize(vW))*mix(stone,vec3(.5),.35)*1.2;
- float alpha=1.-step(2.5,vH)*ss(.04,.5,uWide); if(vH>4.5) alpha*=1.-ss(30.,44.,length(vP.xz-vec2(3.,2.))); if(alpha<.01) discard;
+ float afar=1.-uOwn;c*=1.+afar*(vH>2.5?2.6:1.1);if(vH>2.5&&vP.z>10.)c+=stone*vec3(1.,.6,.28)*1.4*(exp(-.55*length(vP-vec3(-3.5,6.3,19.2)))+exp(-.55*length(vP-vec3(9.5,6.3,19.2)))); // moonlit stone outside, arch lanterns on the piers; own=1 unchanged
+ float alpha=1.-step(2.5,vH)*ss(.04,.5,uWide); if(alpha<.01) discard;
  gl_FragColor=vec4(finish(c,vD,vC,uFar)*alpha,alpha); }`]
 // wings of the windows, their glass with ice on it
 const WING = BASE + `attribute vec3 aHook; attribute float iR; varying vec2 vC,vQ; varying float vD,vIce; varying vec4 vSt; varying vec3 vP;

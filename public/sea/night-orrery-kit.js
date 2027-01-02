@@ -42,8 +42,8 @@ vec3 metal(vec3 P,vec3 N,vec3 V,float polish,float dirt){
  return mix(c,c*vec3(.13,.15,.24)+vec3(.0012,.0030,.0075),dirt);
 }`
 export const RING_FRAG = AIR + METAL + `
-varying vec3 vP,vN,vTan; varying vec4 vFace; // across -1..1, half width, kind (0 plain, 1 engraved, 2 polished edge, 3 tooth), angle
-uniform float uCount,uArc,uLate,uHaze,uNear; // divisions, length of one of them, how late it takes fire, haze, richness
+varying vec3 vP,vN,vTan; varying vec4 vFace; // across, half width, kind, angle
+uniform float uCount,uArc,uLate,uHaze,uNear,uShow;
 float seg(vec2 p,vec2 a,vec2 b){vec2 q=p-a,e=b-a;return length(q-e*clamp(dot(q,e)/(dot(e,e)+1e-4),0.,1.));}
 vec2 nine(float i){return vec2(mod(i,3.)-1.,floor(i/3.)-1.)*vec2(.58,.80);}
 // a sign nobody can read
@@ -54,7 +54,7 @@ float sign_(vec2 p,float k){
 }
 void main(){
  vec3 V=normalize(cameraPosition-vP),N=normalize(vN),T=normalize(vTan),B=cross(N,T);
- float e=-V.y+uLate,on=reached(e,.17),far=length(cameraPosition-vP)*2.8571;
+ float e=-V.y+uLate,on=max(reached(e,.17),uShow),far=length(cameraPosition-vP)*2.8571;
  vec3 mist=air(-V);
  if(on<.004)discard;
  float s=vFace.w*uCount/6.2831853,across=vFace.x*vFace.y; // in divisions, in lengths
@@ -96,31 +96,31 @@ void main(){
  c+=vec3(1.,.74,.38)*gl*lampPower(nat(vP),V)*(.30+.20*polish)*(1.-dirt*.93)*(vFace.z<.5?.4:vFace.z>2.5?.5:1.);
  c+=vec3(1.9,.86,.24)*burning(e)*(vFace.z>1.5?1.6:.34)*(1.-dirt*.7);
  float haze=1.-exp(-far*uHaze);haze=max(haze,1.-smoothstep(-.01,.085,-V.y));
- gl_FragColor=vec4(mix(mist,mix(c,mist+vec3(.030,.016,.006)*uOpen,haze),on)*uPlace,uPlace);
+ float vis=max(uPlace,uShow);gl_FragColor=vec4(mix(mist,mix(c,mist+vec3(.030,.016,.006)*uOpen,haze),on)*vis,vis);
 }`
 // Arms, little wheels, counterweights and moons: one mesh of copies each.
 export const PART_VERT = `
 attribute float aMoon; varying vec3 vP,vN,vO; varying float vMoon;
 void main(){vO=position;vMoon=aMoon;mat4 m=modelMatrix*instanceMatrix;vec4 w=m*vec4(position,1.);vP=w.xyz;vN=mat3(m)*(normal/vec3(dot(m[0].xyz,m[0].xyz),dot(m[1].xyz,m[1].xyz),dot(m[2].xyz,m[2].xyz)));gl_Position=projectionMatrix*viewMatrix*w;}`
 export const PART_FRAG = AIR + METAL + `
-varying vec3 vP,vN,vO; varying float vMoon;
-void main(){vec3 V=normalize(cameraPosition-vP),N=normalize(vN);float e=-V.y,on=reached(e,.17);if(on<.004)discard;float thin=smoothstep(.06,.42,length(fwidth(N)));N=normalize(mix(N,normalize(V+vec3(0.,-.35,0.)),thin));vec3 mist=air(-V);
+varying vec3 vP,vN,vO; varying float vMoon; uniform float uShow;
+void main(){vec3 V=normalize(cameraPosition-vP),N=normalize(vN);float e=-V.y,on=max(reached(e,.17),uShow);if(max(uPlace,uShow)<.004)discard;float thin=smoothstep(.06,.42,length(fwidth(N)));N=normalize(mix(N,normalize(V+vec3(0.,-.35,0.)),thin));vec3 mist=air(-V);
  vec3 c=metal(nat(vP),N,V,.95,.14+.3*smoothstep(.5,.9,noise(vO.yz*6.+3.)));c*=1.-.62*thin;
  if(vMoon>.5){vec3 l=normalize(uLamp-nat(vP)+vec3(0.,-60.,0.));float k=smoothstep(-.08,.75,dot(N,l)),g=noise(vO.xy*4.+vO.z*3.)*.6+noise(vO.yz*9.)*.4;c=vec3(.52,.47,.42)*(.55+.7*g)*(k*vec3(1.15,.80,.50)+vec3(.010,.018,.045));}
  c+=vec3(1.6,.74,.22)*burning(e)*.5;
- gl_FragColor=vec4(mix(mist,mix(c,mist,1.-exp(-length(cameraPosition-vP)*.00149)),on)*uPlace,uPlace);}`
+ float vis=max(uPlace,uShow);gl_FragColor=vec4(mix(mist,mix(c,mist,1.-exp(-length(cameraPosition-vP)*.00149)),on)*vis,vis);}`
 // Small worlds, each lit by the one lamp from below.
 export const WORLD_VERT = `
 varying vec3 vP,vN,vO; void main(){vO=position;vec4 w=modelMatrix*vec4(position,1.);vP=w.xyz;vN=mat3(modelMatrix)*normal;gl_Position=projectionMatrix*viewMatrix*w;}`
 /** One for each kind of planet: together in one shader they would hold a phone twice as long at a time. */
 export const worldFrag = kind => AIR + `
 const float uKind=${kind}.;
-varying vec3 vP,vN,vO; uniform float uSpin,uHaze,uLit,uEbb; uniform vec3 uLight,uRingN;
+varying vec3 vP,vN,vO; uniform float uSpin,uHaze,uLit,uEbb,uShow; uniform vec3 uLight,uRingN;
 float n3(vec3 p){return mix(noise(p.xy+floor(p.z)*17.3),noise(p.xy+(floor(p.z)+1.)*17.3),smoothstep(0.,1.,fract(p.z)));}
 float fbm(vec3 p){float s=0.;for(int i=0;i<3;i++)s+=n3(i==0?p:i==1?p*2.1+3.7:p*4.3+9.2)*(i==0?.53:i==1?.29:.18);return s;} // in a loop: a phone builds all that a shader calls once for every place where it is called
 void main(){
  vec3 V=normalize(cameraPosition-vP),N=normalize(vN),o=normalize(vO),L=uLight;vec3 mist=air(-V);
- float on=mix(smoothstep(0.,.35,uLit),uLit*uLit,uEbb);if(on<.004)discard;
+ float on=max(mix(smoothstep(0.,.35,uLit),uLit*uLit,uEbb),uShow);if(on<.004)discard;
  float cs=cos(uSpin),sn=sin(uSpin);o=vec3(cs*o.x-sn*o.z,o.y,sn*o.x+cs*o.z);
  vec3 a;float gloss=0.;
  if(uKind<.5){ // cream and rust, and one storm
@@ -148,10 +148,10 @@ void main(){
  vec3 c=a*(day*sun+dusk*vec3(.15,.045,.014)+vec3(.007,.014,.038)*(1.+max(N.y,0.)));
  c+=sun*gloss*pow(max(dot(reflect(-V,N),L),0.),26.)*.8;
  c+=rim*(vec3(.020,.040,.105)+(uKind>.5&&uKind<1.5?vec3(.10,.26,.55):vec3(.55,.32,.15))*day*.55);
- gl_FragColor=vec4(mix(mist,mix(c,mist,1.-exp(-length(cameraPosition-vP)*2.8571*uHaze)),on)*uPlace,uPlace);
+ float vis=max(uPlace,uShow);gl_FragColor=vec4(mix(mist,mix(c,mist,1.-exp(-length(cameraPosition-vP)*2.8571*uHaze)),on)*vis,vis);
 }`
 export const DUST_FRAG = AIR + `
-varying vec3 vP,vN,vO; uniform vec3 uCentre,uLight; uniform float uBall,uLit;
+varying vec3 vP,vN,vO; uniform vec3 uCentre,uLight; uniform float uBall,uLit,uShow;
 void main(){vec3 V=normalize(cameraPosition-vP);float r=length(vO.xy),on=smoothstep(.1,.9,uLit),w=fwidth(r)+.004;
  float a=smoothstep(1.28,1.34,r)*(1.-smoothstep(2.28,2.36,r));
  a*=.34+.66*noise(vec2(r*17.,1.))*(.72+.5*noise(vec2(r*61.,4.))*(1.-smoothstep(.01,.05,w))*1.);a=mix(a,.62*smoothstep(1.28-w,1.34+w,r)*(1.-smoothstep(2.28-w,2.36+w,r)),smoothstep(.02,.12,w));
@@ -159,7 +159,7 @@ void main(){vec3 V=normalize(cameraPosition-vP);float r=length(vO.xy),on=smooths
  vec3 q=nat(vP)-uCentre;float along=dot(q,uLight);float off=length(q-uLight*along)/uBall;
  float shade=along<0.?smoothstep(.90,1.06,off):1.; // the shadow of the ball lies across it
  vec3 c=mix(vec3(.80,.56,.32),vec3(.95,.82,.62),noise(vec2(r*9.,8.)))*vec3(1.1,.80,.52)*(.03+.80*shade);
- gl_FragColor=vec4(c,a*on*.90*exp(-length(cameraPosition-vP)*.00086)*uPlace);}`
+ gl_FragColor=vec4(c,a*max(on,uShow)*.90*exp(-length(cameraPosition-vP)*.00086)*max(uPlace,uShow));}`
 // A ring swept from a bevelled bar, its axis along z. tall = along the axis, deep = along the radius. The broad faces carry the engraving.
 export function* ringGeometry(THREE, {radius, tall, deep, segments, teeth = 0, tooth = 0, onRim = false}) {
   const b = Math.min(tall, deep) * .22, w = tall / 2, h = deep / 2, broad = tall > deep

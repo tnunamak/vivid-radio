@@ -62,8 +62,16 @@ void main(){vec3 P=nat(vP),N=normalize(vN),V=normalize(nat(cameraPosition)-P);fl
   yield "observatory"; const halves = []
   for (const s of [-1, 1]) { const g = new THREE.SphereGeometry(5.55, 40, 22, 0, Math.PI, 0, Math.PI / 2).rotateY(s > 0 ? Math.PI / 2 : -Math.PI / 2); halves.push([g, s]); halves.push([new THREE.TorusGeometry(5.5, .24, 8, 40, Math.PI).rotateY(Math.PI / 2).translate(s * .2, 0, 0), s * 2]) }
   const dome = mesh(yield* join(THREE, halves), `attribute float aKind; uniform float uGap,uShellGap; varying vec3 vP,vN,vO; varying float vKind;
-void main(){vO=position;vKind=aKind;vec3 p=position;p.x+=sign(aKind)*(abs(aKind)>2.5?uShellGap:uGap);vec4 w=modelMatrix*vec4(p,1.);vP=w.xyz;vN=mat3(modelMatrix)*normal;gl_Position=projectionMatrix*viewMatrix*w;}`, AIR + HER + `varying vec3 vP,vN,vO; varying float vKind; uniform float uGap,uBlink;
+void main(){vO=position;vKind=aKind;vec3 p=position;p.x+=sign(aKind)*((abs(aKind)>2.5&&abs(aKind)<4.5)?uShellGap:abs(aKind)<2.5?uGap:0.);vec4 w=modelMatrix*vec4(p,1.);vP=w.xyz;vN=mat3(modelMatrix)*normal;gl_Position=projectionMatrix*viewMatrix*w;}`, AIR + HER + `varying vec3 vP,vN,vO; varying float vKind; uniform float uGap,uBlink;
 void main(){vec3 P=nat(vP),N=normalize(vN),V=normalize(nat(cameraPosition)-P);bool in_=dot(N,V)<0.;if(in_)N=-N;float a=atan(vO.z,abs(vO.x)),rib=abs(fract(a*24./6.2831853+.25)-.5)*2.,seam=smoothstep(.80,.97,rib),h=vO.y/5.55;
+ if(vKind>4.5||vKind<.5){float al2=1.-uOwn;if(al2<.004)discard;vec3 c2;float up2=N.y*.5+.5,fres2=pow(max(1.-max(dot(N,V),0.),0.),2.);
+  if(vKind<.5)c2=vec3(.030,.038,.055)*(.5+.5*noise(vO.xz*3.))+vec3(.10,.05,.02)*exp(-dot(vO.xz,vO.xz)*.08); // the disc floor, dark: no pale square in the gate
+  else if(vKind<5.5)c2=mix(vec3(.10,.16,.15),vec3(.24,.20,.13),up2)*(.35+.65*up2)+vec3(1.,.68,.29)*(.06+.20*fres2); // gallery band, brass trim towards her light
+  else if(vKind<6.5)c2=vec3(1.55,.82,.32)*uBlink*(.82+.18*sin(uT*1.7+vO.x*9.+vO.z*7.)); // lit round windows at the dome foot
+  else if(vKind<7.5){float row2=floor((vO.y+1.)/.24),st2=.65+.55*hash(vec2(row2,floor(a*7.6+mod(row2,2.)*.5)));c2=vec3(.30,.30,.32)*st2*(vec3(.05,.09,.20)*(.3+.7*up2)+vec3(.04,.07,.16)*fres2);} // stone drum
+  else if(vKind<8.5)c2=vec3(.16,.19,.24)*(.35+.65*noise(vec2(a*13.,vO.y*2.6)))*(vec3(.04,.07,.16)*(.25+.75*up2)+vec3(.05,.08,.17)*fres2)*mix(.35,1.,smoothstep(-1.,0.,N.y)); // rock, dark underneath
+  else c2=vec3(.34,.33,.31)*(.7+.4*noise(vO.xz*4.))*(vec3(.05,.09,.20)*(.3+.7*up2)+vec3(.05,.08,.16)*fres2); // threshold steps
+  c2+=her(vP,N)*vec3(.45,.40,.34);gl_FragColor=vec4(c2*al2,al2);return;}
  float old=noise(vec2(a*9.,vO.y*.7))*.6+noise(vec2(a*31.,vO.y*.35))*.4;vec3 copper=mix(vec3(.46,.22,.12),vec3(.20,.34,.34),smoothstep(.35,.7,old));
  N=normalize(N+vec3(-sin(a)*sign(vO.x),0.,cos(a))*seam*(fract(a*3.8197+.25)>.5?.5:-.5));
  vec3 r=reflect(-V,N),l=uLamp-P;float d2=dot(l,l),q=dot(N,l)/sqrt(d2);
@@ -72,12 +80,25 @@ void main(){vec3 P=nat(vP),N=normalize(vN),V=normalize(nat(cameraPosition)-P);bo
  float warm=min(1.,max(uOpen+uGap*.12,abs(vKind)>2.5||vKind<.5?1.-uOwn:0.));
  if(in_)c=vec3(.95,.44,.14)*(.30+.9*max(q,0.))*warm*1.15*(.7+.3*rib)*mix(1.,.45,h);
  else c+=copper*vec3(1.,.5,.2)*uOpen*.10*sq(1.-max(dot(N,V),0.));
- if(abs(vKind)>1.5){c=vec3(.10,.07,.05)*(vec3(.05,.09,.2)+.02)+vec3(1.,.56,.20)*warm*(.16+1.5*max(-sign(vO.x)*normalize(vN).x,0.))*uBlink;}
+ if(abs(abs(vKind)-2.)<.5||abs(abs(vKind)-4.)<.5){c=vec3(.10,.07,.05)*(vec3(.05,.09,.2)+.02)+vec3(1.,.56,.20)*warm*(.16+1.5*max(-sign(vO.x)*normalize(vN).x,0.))*uBlink;} // cut edge: the tori only, never the shell halves
+ if(abs(vKind)>2.5&&abs(vKind)<3.5&&!in_){float pa=a*24./6.2831853;vec2 cell=vec2(fract(pa),fract(h*7.)),edge=min(cell,1.-cell);float seamLine=1.-smoothstep(.015,.055,min(edge.x,edge.y));
+  float rivet=exp(-sq((min(min(length(cell-vec2(.11,.11)),length(cell-vec2(.89,.11))),min(length(cell-vec2(.11,.89)),length(cell-vec2(.89,.89))))-.045)/.028));
+  float plateHash=hash(vec2(floor(pa),floor(h*7.)));vec3 plate=mix(vec3(.18,.34,.30),vec3(.44,.25,.13),plateHash*.75)*(.55+.65*old);
+  float fres=pow(max(1.-max(dot(N,V),0.),0.),2.);vec3 lit=plate*(vec3(.06,.10,.20)*(.3+.7*max(N.y,0.))+.12)+vec3(1.,.68,.29)*(.26*fres*(.35+.65*max(N.y,0.))+.20*seamLine*(.4+.6*fres)+.16*rivet);
+  c=mix(c,lit,.93);c+=her(vP,N)*plate*1.5;} // riveted copper plates gone green, brass ribs and edges towards her light
  c+=her(vP,N)*copper; float al=abs(vKind)>2.5||vKind<.5?1.-uOwn:abs(vKind)>1.5?mix(.8,1.,uPlace):uPlace; if(al<.004)discard; gl_FragColor=vec4(c*al,al);}`, at, {side: THREE.DoubleSide}); dome.position.y = 5.7
   // the same dome as large as a hill, round the whole place: its slit is the gate, and it slides apart and is gone as she comes in. Kinds 3 and 4, and 0 for the disc that closes it below
   const shellParts = []
   for (const s of [-1, 1]) { shellParts.push([new THREE.SphereGeometry(5.55, 56, 28, 0, Math.PI, 0, Math.PI / 2).rotateY(s > 0 ? Math.PI / 2 : -Math.PI / 2), s * 3]); shellParts.push([new THREE.TorusGeometry(5.5, .24, 8, 48, Math.PI).rotateY(Math.PI / 2).translate(s * .2, 0, 0), s * 4]) }
   shellParts.push([new THREE.CircleGeometry(5.55, 56).rotateX(Math.PI / 2), 0])
+  shellParts.push([new THREE.CylinderGeometry(5.68, 5.68, .38, 56, 1, true, .13, Math.PI * 2 - .26).translate(0, .12, 0), 5]) // ring gallery, gap at the slit
+  shellParts.push([new THREE.TorusGeometry(5.68, .07, 6, 56).rotateX(Math.PI / 2).translate(0, .31, 0), 5], [new THREE.TorusGeometry(5.68, .07, 6, 56).rotateX(Math.PI / 2).translate(0, -.07, 0), 5])
+  for (let i = 0; i < 10; i++) { const th = (i + .5) / 10 * Math.PI * 2; shellParts.push([new THREE.CircleGeometry(.14, 20).rotateY(th).translate(Math.sin(th) * 5.72, .12, Math.cos(th) * 5.72), 6]) } // ten lit round windows
+  shellParts.push([new THREE.CylinderGeometry(5.55, 5.72, .95, 56).translate(0, -.475, 0), 7]) // stone drum
+  const rock = new THREE.CylinderGeometry(5.5, 2.3, 1.55, 48, 3).translate(0, -1.675, 0)
+  { const rp = rock.attributes.position; for (let i = 0; i < rp.count; i++) { const x = rp.getX(i), y = rp.getY(i), z = rp.getZ(i), th = Math.atan2(z, x), k = 1 + (.055 * Math.sin(th * 7 + y * 3.1) + .04 * Math.sin(th * 13 - y * 5.)) * Math.min(1, Math.max(0, (-.9 - y) / 1.55)); rp.setX(i, x * k); rp.setZ(i, z * k) } }
+  shellParts.push([rock, 8]) // rock closing it from below
+  for (let i = 0; i < 4; i++) shellParts.push([box(0, -.20 - i * .25, 5.30 + i * .25, 1.30, .22, .34), 9]) // threshold steps under the slit
   yield "shell"; const shell = new THREE.Mesh(yield* join(THREE, shellParts), dome.material); shell.frustumCulled = false; shell.renderOrder = 4; shell.position.set(0, -2.857, -51.429); shell.scale.setScalar(12.355); scene.add(shell); made.push(shell.geometry)
   // --- the telescope in the gap, and the lamp behind it ---
   const scope = mesh(yield* join(THREE, [[new THREE.CylinderGeometry(.62, .62, 5.2, 20).translate(0, 1.5, 0), 0], [new THREE.CylinderGeometry(.80, .80, .6, 20).translate(0, 4.2, 0), 1], [new THREE.CylinderGeometry(.74, .74, .22, 20).translate(0, 1.2, 0), 1], [new THREE.CylinderGeometry(.36, .40, 1.3, 14).translate(0, -1.6, 0), 1]]), KINDS, AIR + `varying vec3 vP,vN,vO; varying float vKind;
@@ -96,7 +117,7 @@ void main(){if(vKind>.5){float a=mix(.8,1.,uPlace);gl_FragColor=vec4(vec3(4.4,2.
   yield "small things"; share([house, scope, poles, walker].map(x => x.material)); yield "small things" // one shader for these, for most phones stop for every one
   const points = new THREE.BufferGeometry(); points.setAttribute("position", new THREE.BufferAttribute(glow, 3)); points.setAttribute("aSize", new THREE.Float32BufferAttribute([5.0, 5.0, 5.0, 6.5, 2.2], 1))
   const halo = new THREE.Points(points, new THREE.ShaderMaterial({uniforms: hu, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexShader: `attribute float aSize; uniform float uTall; void main(){vec4 v=modelViewMatrix*vec4(position,1.);gl_PointSize=clamp(aSize*.35*uTall*projectionMatrix[1][1]/-v.z*.5,4.,uTall*.3);v.z+=.28;gl_Position=projectionMatrix*v;}`,
-    fragmentShader: `uniform float uBlink,uPlace; void main(){float r=length(gl_PointCoord-.5)*2.;float a=max(0.,1.-r);gl_FragColor=vec4(vec3(1.,.47,.14)*(a*a*a*.34+a*a*.05)*uBlink*mix(.45,1.,uPlace),1.);}`})); halo.frustumCulled = false; halo.renderOrder = 7; scene.add(halo); made.push(points, halo.material)
+    fragmentShader: `uniform float uBlink,uPlace; void main(){float r=length(gl_PointCoord-.5)*2.;float a=max(0.,1.-r);gl_FragColor=vec4(vec3(1.,.47,.14)*(a*a*a*.34+a*a*.05)*uBlink*mix(.45,1.,uPlace),0.);}`})); halo.frustumCulled = false; halo.renderOrder = 7; scene.add(halo); made.push(points, halo.material)
   for (let i = 0; i < 4; i++) { glow[i * 3] = lights[i].x; glow[i * 3 + 1] = lights[i].y; glow[i * 3 + 2] = lights[i].z }
   let stepping = 0
   return {lampAt, shell, hu, halo,

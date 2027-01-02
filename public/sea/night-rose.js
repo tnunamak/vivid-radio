@@ -32,9 +32,30 @@ export function* create({THREE, renderer, random, width, height, kept = []}) {
   const pane = kind => { const at = [], ix = [], n = 40, edge = rim(kind, n); edge.forEach(([x, y]) => at.push(x, y, 2, x, y, 3)); for (let i = 0; i < n; i++) { const p = i * 2, q = (i + 1) % n * 2; ix.push(p, q, p + 1, q, q + 1, p + 1) } const o = at.length / 3; for (let y = 0; y <= 8; y++) for (let x = 0; x <= 2; x++) at.push(x - 1, y / 4 - 1, 0); for (let y = 0; y < 8; y++) for (let x = 0; x < 2; x++) { const p = o + y * 3 + x; ix.push(p, p + 1, p + 3, p + 1, p + 4, p + 3) } const g = keep(new THREE.BufferGeometry()); g.setAttribute("position", new THREE.Float32BufferAttribute(at, 3)); g.setIndex(ix); return g }
   add(quad, G.FLOOR_VERT, G.FLOOR_FRAG, 0); add(many(quad, all.flatMap(k => k[1]), ["a", "b"]), G.PATCH_VERT, G.PATCH_FRAG, 1, "stone"); add(quad, G.WALL_VERT, G.WALL_FRAG, 2); const tube = keep(new THREE.CylinderGeometry(1, 1, 1, 24, 6, true)); tube.translate(0, .5, 0)
   const pillars = add(many(tube, [...Array.from({length: 10}, (_, i) => [i % 2 ? 25 : -25, 5 + 11 * (i >> 1), 0, 0]), [-24, 74, 46, 0], [24, 74, 46, 0], ...[5, 16, 27, 38, 49, 60, 71].flatMap(z => [[-28, z, 34, 0], [28, z, 34, 0]])], ["a"]), G.PILLAR_VERT, G.PILLAR_FRAG, 2.5); yield "rooms"
-  // the outside: front and back, sides, roof and a floor under it all, one mesh in the pillars' program (a.w 1: its places are already metres)
+  // the outside, one mesh in the pillars' program (a.w 1: its places are already metres): a cathedral front 55 m to the spire tips, two towers and a gable, a pointed door
+  // in four stepped arches with a candle in its slit, the round window over it, steps down a rock that closes the building below and at the sides; sides, roof and back as before
   const shellAt = [], panel = (a, b, c, d) => shellAt.push(...a, ...b, ...c, ...a, ...c, ...d)
-  panel([-28, -2, 74], [28, -2, 74], [28, 46, 74], [-28, 46, 74]); panel([28, -2, -6], [-28, -2, -6], [-28, 46, -6], [28, 46, -6])
+  const box = (x0, y0, z0, x1, y1, z1) => { panel([x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]); panel([x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0]); panel([x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0]); panel([x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1]); panel([x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0]); panel([x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1]) }
+  const beam = (x1, y1, x2, y2, w, z0, z1) => { const dx = x2 - x1, dy = y2 - y1, l = Math.hypot(dx, dy), ox = -dy / l * w / 2, oy = dx / l * w / 2, A = [x1 + ox, y1 + oy], B = [x2 + ox, y2 + oy], C = [x2 - ox, y2 - oy], D = [x1 - ox, y1 - oy]
+    panel([...A, z1], [...B, z1], [...C, z1], [...D, z1]); panel([...B, z0], [...A, z0], [...D, z0], [...C, z0]); panel([...A, z0], [...A, z1], [...B, z1], [...B, z0]); panel([...C, z0], [...C, z1], [...D, z1], [...D, z0]) }
+  panel([-13, -2, 75], [13, -2, 75], [13, 38, 75], [-13, 38, 75]) // the front wall, with the door cut in it by the shader
+  for (const s of [-1, 1]) {
+    panel([s * 13, -2, 74], [s * 28, -2, 74], [s * 28, 34, 74], [s * 13, 34, 74]) // aisle front behind the tower
+    box(Math.min(s * 13, s * 25), -2, 68, Math.max(s * 13, s * 25), 47, 79); box(Math.min(s * 12.4, s * 25.6), 47, 67.4, Math.max(s * 12.4, s * 25.6), 48.3, 79.6) // tower and its cornice
+    const apex = [s * 19, 55, 73.5], foot = [[13, 79], [25, 79], [25, 68], [13, 68]]; for (let i = 0; i < 4; i++) panel([s * foot[i][0], 48.3, foot[i][1]], [s * foot[(i + 1) % 4][0], 48.3, foot[(i + 1) % 4][1]], apex, apex) // the spire
+    for (const cx of [13.2, 24.8]) for (const [top, out] of [[18, 80.7], [32, 80.1], [44, 79.6]]) box(cx * s - 1, top - 16, 78.6, cx * s + 1, top, out) // stepped buttresses at the tower corners
+    for (const z of [8, 19, 30, 41, 52, 63]) { box(s > 0 ? 27.8 : -29.2, -2, z - 1.1, s > 0 ? 29.2 : -27.8, 25, z + 1.1); box(s > 0 ? 27.8 : -28.8, 25, z - .8, s > 0 ? 28.8 : -27.8, 31, z + .8) } // side buttresses between the lancets
+    box(s > 0 ? .7 : -3.35, 0, 74.55, s > 0 ? 3.35 : -.7, 10.8, 74.85) // a door leaf, ajar
+    panel([s * 6.9, .1, 74.8], [s * 10.9, -4.3, 83.4], [s * 10.9, -8.6, 79], [s * 6.9, -2, 74.8]) // cheek under the steps
+  }
+  panel([-13.5, 37, 76.5], [13.5, 37, 76.5], [0, 52, 76.5], [0, 52, 76.5]); panel([-13.5, 37, 68], [0, 52, 68], [0, 52, 76.5], [-13.5, 37, 76.5]); panel([13.5, 37, 76.5], [0, 52, 76.5], [0, 52, 68], [13.5, 37, 68]) // the gable
+  for (let i = 0; i < 4; i++) { const w = 3.65 + i * .85, spring = 7.6 + i * .8, top = 11.3 + i * .95, z0 = 75.1 + i * .55, z1 = z0 + .85 // four stepped arches, the wider the further out
+    for (const s of [-1, 1]) { box(s > 0 ? w - .55 : -w, 0, z0, s > 0 ? w : .55 - w, spring + .4, z1); beam(s * w, spring, 0, top, .62, z0, z1) } }
+  panel([-.22, 1.15, 74.9], [.22, 1.15, 74.9], [.22, 2.15, 74.9], [-.22, 2.15, 74.9]); box(-.3, 0, 74.6, .3, 1.15, 75) // the candle in the door
+  for (let i = 0; i < 6; i++) box(-6.8 - i * .75, -.85 * (i + 1), 75 + i * 1.35, 6.8 + i * .75, -.85 * i, 75 + (i + 1) * 1.35) // steps down from the door
+  panel([-28.5, -2, 82.5], [28.5, -2, 82.5], [20, -12, 77], [-20, -12, 77]); panel([28.5, -2, -7], [-28.5, -2, -7], [-20, -12, 0], [20, -12, 0])
+  panel([-28.5, -2, -7], [-28.5, -2, 82.5], [-20, -12, 77], [-20, -12, 0]); panel([28.5, -2, 82.5], [28.5, -2, -7], [20, -12, 0], [20, -12, 77]); panel([-20, -12, 0], [20, -12, 0], [20, -12, 77], [-20, -12, 77]) // the rock
+  panel([28, -2, -6], [-28, -2, -6], [-28, 46, -6], [28, 46, -6])
   panel([-28, -2, -6], [-28, -2, 74], [-28, 34, 74], [-28, 34, -6]); panel([28, -2, 74], [28, -2, -6], [28, 34, -6], [28, 34, 74])
   panel([-28, 34, -6], [-28, 34, 74], [0, 46, 74], [0, 46, -6]); panel([28, 34, 74], [28, 34, -6], [0, 46, -6], [0, 46, 74])
   panel([-28, -2, 74], [28, -2, 74], [28, -2, -6], [-28, -2, -6])
@@ -52,7 +73,7 @@ export function* create({THREE, renderer, random, width, height, kept = []}) {
   let since = -1, home = 0, was = 0, low = 0, level = 0, swell = 0, sweep = 0, walk = 0, turn = 0, run = 0, build = 0, pitch = 0, yaw = 0, fov = 46, placeMode = false, enteredAt = null, retreat = 0, lastAge = 0
   const p = V3(), lens = () => { eye.fov = fov; eye.updateProjectionMatrix(); eye.updateMatrixWorld() }
   // As a place in the sea: scale 1, no turn. The door is 6 m wide and 7 m high in the front at z 74, under the black window; the lit window is at the far end, as it always was
-  const site = {gate: [0, 3.5, 74], box: [-30, -2, -6, 30, 47, 76], stay: false,
+  const site = {gate: [0, 3.5, 74], box: [-30, -12, -7, 30, 56, 86], stay: false,
     see(e, own, open, she) {
       if (she !== undefined) { placeMode = true; if (enteredAt === null && own > 0 && own < 1 && open > .99) enteredAt = lastAge }
       u.uIn.value = own; u.uOpen.value = open; u.uEye.value.copy(e.position)
@@ -79,11 +100,11 @@ export function* create({THREE, renderer, random, width, height, kept = []}) {
       // in by the door: the eye begins just behind the gate looking along the nave, and goes up it to where it always stood; while it stays, it backs out of the door to the whole front
       const drift = enteredAt !== null ? soft(0, 9, age - enteredAt) : placeMode ? 0 : 1, ek = Math.max(drift, k)
       p.set(mix(0, p.x, ek), mix(3.5, p.y, ek), mix(70, p.z, ek)); pitch = mix(0, pitch, ek); yaw = mix(0, yaw, ek); fov = mix(40, fov, ek)
-      if (site.stay && since > 16) retreat = sat(retreat + dt / 14)
+      if (site.stay && since > 16) retreat = sat(retreat + dt / 16)
       if (retreat > 0) { const r = soft(0, 1, retreat), seg = (a, b, t) => mix(a, b, soft(0, 1, t))
-        if (retreat < .5) { const t = retreat * 2; p.set(seg(p.x, 0, t), seg(p.y, 3.5, t), seg(p.z, 70, t)) } else { const t = retreat * 2 - 1; p.set(seg(0, 0, t), seg(3.5, 13, t), seg(70, 118, t)) }
-        pitch = mix(pitch, .10, r); yaw = mix(yaw, 0, r); fov = mix(fov, 50, r) }
-      eye.position.copy(p); eye.aspect = aspect; eye.rotation.order = "YXZ"; eye.rotation.set(pitch, yaw, 0); lens(); her.by.set(2, mix(1.1, 4, k), mix(46, 30, k)); if (retreat > 0) { const r = soft(0, 1, retreat); her.by.set(mix(her.by.x, 0, r), mix(her.by.y, 6, r), mix(her.by.z, 92, r)) } her.reach = mix(3.2, 5, k); her.step(h, eye, dt)
+        if (retreat < .5) { const t = retreat * 2; p.set(seg(p.x, 0, t), seg(p.y, 3.5, t), seg(p.z, 70, t)) } else { const t = retreat * 2 - 1; p.set(seg(0, 0, t), seg(3.5, 16, t), seg(70, 205, t)) }
+        pitch = mix(pitch, .10, r); yaw = mix(yaw, 0, r); fov = mix(fov, 52, r) }
+      eye.position.copy(p); eye.aspect = aspect; eye.rotation.order = "YXZ"; eye.rotation.set(pitch, yaw, 0); lens(); her.by.set(2, mix(1.1, 4, k), mix(46, 30, k)); if (retreat > 0) { const r = soft(0, 1, retreat); her.by.set(mix(her.by.x, 0, r), mix(her.by.y, 9, r), mix(her.by.z, 179, r)) } her.reach = mix(3.2, 5, k); her.step(h, eye, dt)
       const quarter = mix(1, .25, k); u.uHerLight.value.x *= quarter; u.uHerLight.value.y *= quarter; u.uHerLight.value.z *= quarter; u.uIn.value = 1; u.uOpen.value = 1; u.uEye.value.copy(p); u.uTall.value = height; u.uGlare.value = (on ? ease(1.5, 3, since) * stay * lit : 0) * (.8 + .35 * swell + .2 * low); sun.visible = lit > .003
     },
     resize(w, h) { width = w; height = h; eye.aspect = w / Math.max(1, h); lens() },
