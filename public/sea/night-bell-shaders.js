@@ -94,7 +94,7 @@ vec3 pose(vec3 p,float ph,float live,float own){ float s=aMove.x,a=aMove.y,q=ph+
   if(k<.5||k>1.5) p.y+=.022*abs(cos(ph)); return p; }
 `
 const LAND = MOVE + `
-attribute vec4 aAt; attribute vec3 aGait; // aAt: place, ledge, size, own number; aGait: step reach, way, taken
+attribute vec4 aAt; attribute vec2 aGait; // aAt: place, ledge, size, own number; aGait: step reach, way. Only those in the picture come here (inPicture in night-bell.js)
 uniform float uWay,uAge,uStand;
 const vec2 B[6]=vec2[6](${LEDGE.map(l => `vec2(${f(l[0])},${f(l[1])})`).join(",")});
 // when the first ring comes to a place
@@ -104,12 +104,12 @@ float back(){ return smoothstep(0.,.42,uStand*1.45-fract(aAt.w*7.3)*.45); }
 // those who stay in the wall: at the stroke they sink into it
 export const FIG_VERT = BASE + LAND + `
 varying vec3 vP,vN,vQ; varying float vWake,vH,vOwn;
-void main(){ int i=int(aAt.y+.5); vec2 b=B[i],c=B[i+1]; if(uOwn<.5){ float e=max(uEye.z,52.),k=(e+42.)/max(e-48.,4.); if(sin(aAt.x)*b.y>-6.||abs(cos(aAt.x)*b.y)>11.*k+6.||b.x>13.*k-26.){ gl_Position=vec4(2.,2.,2.,1.); return; } }
+void main(){ int i=int(aAt.y+.5); vec2 b=B[i],c=B[i+1];
   float S=aAt.z,w=smoothstep(.1,1.,uAge-late(b))*back(); vec3 p=pose(position,aAt.w*40.,0.,aAt.w);
   float wear=.03*fract(aAt.w*13.7)-.035,z=(p.z*.55-wear-w*.5)*S,h=p.y*S+.9,k=clamp(h/(c.x-b.x),0.,1.),R=mix(b.y,c.y,k),ang=aAt.x+aGait.y*p.x*S/R; vec2 e=normalize(vec2(c.y-b.y,c.x-b.x));
   vec3 rad=vec3(cos(ang),0.,sin(ang)),T=vec3(-rad.z,0.,rad.x)*aGait.y,U=rad*e.x+vec3(0.,e.y,0.),I=-rad*e.y+vec3(0.,e.x,0.);
   vec3 q=rad*b.y+vec3(0.,b.x,0.)+U*(h/e.y)+I*z; vN=normalize(T*normal.x+U*normal.y+I*normal.z/.55); vP=q; vWake=0.; vH=p.y; vOwn=aAt.w; vQ=vec3(position.x*70.+position.y*9.,aMove.x,step(1.5,aMove.w)*step(aMove.w,2.5)*step(.1,normal.z+.6));
-  gl_Position=aGait.z>.5||w>.99?vec4(2.,2.,2.,1.):projectionMatrix*modelViewMatrix*vec4(q,1.); }`
+  gl_Position=w>.99?vec4(2.,2.,2.,1.):projectionMatrix*modelViewMatrix*vec4(q,1.); }`
 // those who leave it: out of the relief, through the air, and onto the winding way of light that leads up into the crown. uLone 1: the one with the lamp, who walks free on a ledge (uFeet where, uPace the step) and goes along when it is time (uGo)
 export const FREE_VERT = BASE + LAND + `
 attribute vec2 aSlot;
@@ -146,7 +146,7 @@ export const FIG_FRAG = figures(false), FREE_FRAG = figures(true)
 // shadows in the quiet, thrown along the wall by the lamp; after the stroke, the dark empty shapes of those who went
 export const SHADE_VERT = BASE + LAND + `
 varying float vK,vV;
-void main(){ int i=int(aAt.y+.5); vec2 b=B[i],c=B[i+1]; if(uOwn<.5){ float e=max(uEye.z,52.),k=(e+42.)/max(e-48.,4.); if(sin(aAt.x)*b.y>-6.||abs(cos(aAt.x)*b.y)>11.*k+6.||b.x>13.*k-26.){ gl_Position=vec4(2.,2.,2.,1.); return; } }
+void main(){ int i=int(aAt.y+.5); vec2 b=B[i],c=B[i+1];
   float S=aAt.z,w=smoothstep(.1,.9,uAge-late(b))*back(),band=c.x-b.x; vec3 p=pose(position,aAt.w*40.,0.,aAt.w);
   float h=p.y*S+.9,x=p.x*S*aGait.y; vec2 l=vec2(turnTo(aAt.x-atan(uLamp.z,uLamp.x))*b.y+x,b.x+h-uLamp.y); float d=length(l); vec2 t=l/max(d,.01)*min(d*.42,5.5)*(.12+p.y*.8)*(1.-w); h+=t.y; x+=t.x;
   float R=mix(b.y,c.y,clamp(h/band,0.,1.)),ang=aAt.x+x/R; vec2 e=normalize(vec2(c.y-b.y,band)); vec3 rad=vec3(cos(ang),0.,sin(ang)),U=rad*e.x+vec3(0.,e.y,0.),I=-rad*e.y+vec3(0.,e.x,0.);

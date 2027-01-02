@@ -6,9 +6,9 @@
 // As a place in the sea it is a great old bell on a chain that loses itself above: dark bronze, green in its folds, worn bright at its edges, a procession cast round it.
 // She swims in by an arch through its lip, towards somebody with a lantern on the wall inside. When the sea comes back round her, the bell lifts off over her:
 // its mouth passes overhead, full of light, and it hangs whole before her, still swinging, until the chain draws it up.
-import {ROOM, FIT, REACH, figure} from "./night-bell-relief.js"
+import {ROOM, FIT, REACH, figure, around} from "./night-bell-relief.js"
 import {Numbers} from "./night-pieces.js"
-import {LEDGE, PROFILE, LIP, ARCH, LANTERN, radiusAt, WALL_VERT, WALL_FRAG, POINTS, FIG_VERT, FREE_VERT, FIG_FRAG, FREE_FRAG, WAY_VERT, WAY_FRAG, SHADE_VERT, SHADE_FRAG, CLAP_VERT, CLAP_FRAG, DUST_VERT, DUST_FRAG, GLOW_VERT, GLOW_FRAG} from "./night-bell-shaders.js"
+import {SPEED, LEDGE, PROFILE, LIP, ARCH, LANTERN, radiusAt, WALL_VERT, WALL_FRAG, POINTS, FIG_VERT, FREE_VERT, FIG_FRAG, FREE_FRAG, WAY_VERT, WAY_FRAG, SHADE_VERT, SHADE_FRAG, CLAP_VERT, CLAP_FRAG, DUST_VERT, DUST_FRAG, GLOW_VERT, GLOW_FRAG} from "./night-bell-shaders.js"
 import {createHer} from "./night-her.js"
 import {sharing} from "./night-join.js"
 
@@ -67,17 +67,17 @@ export function* create({THREE, random, width, height, plan}) {
     for (let i = 0; i < BOW.length - 1; i++) for (let k = 0; k < 8; k++) { const a = BOW[Math.max(0, i - 1)], b = BOW[i], c = BOW[i + 1], d = BOW[Math.min(BOW.length - 1, i + 2)], f = k / 8; fineR.push([0, 1].map(q => .5 * (2 * b[q] + (c[q] - a[q]) * f + (2 * a[q] - 5 * b[q] + 4 * c[q] - d[q]) * f * f + (3 * b[q] - a[q] - 3 * c[q] + d[q]) * f * f * f))) }
     fineR.push(BOW[BOW.length - 1]); const CORDS = [[-40, .8], [-20.2, 1], [15.5, 1], [35, .8], [55, .5]], hill = (y, b, w) => Math.exp(-(((y - b) / w) ** 2)), cords = y => CORDS.reduce((s, [b, k]) => s + k * (hill(y, b, .85) + .45 * hill(y, b - 2, .5) + .45 * hill(y, b + 2, .5)), 0)
     const bare = y => { if (y <= fineR[0][1]) return fineR[0][0]; for (let i = 1; i < fineR.length; i++) if (y <= fineR[i][1]) { const a = fineR[i - 1], b = fineR[i]; return a[0] + (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) } return 7.2 }, outerR = y => bare(y) + 1.15 * cords(y)
-    const pos = new Numbers(), nor = new Numbers(), part = new Numbers(), idx = new Numbers(), N = 96, count = () => pos.length / 3
+    const pos = new Numbers(), nor = new Numbers(), part = new Numbers(), idx = new Numbers(), high = new Numbers(), round = [], N = 96, count = () => pos.length / 3 // idx: what can be seen from inside too; high: the outer side and the chain; round: who goes round it, one by one
     const turned = function* (pts, kind, N) { const base = count()
       for (let i = 0; i < pts.length; i++) { if (i % 4 === 3) yield "outside"; const [r, y, e] = pts[i], a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)], dr = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dr, dy) || 1
         for (let j = 0; j <= N; j++) { const g = j / N * TAU, c = Math.cos(g), s = Math.sin(g); pos.push(c * r, y, s * r); nor.push(c * dy / l, -dr / l, s * dy / l); part.push(kind + e)
-          if (i && j) { const n = base + i * (N + 1) + j; idx.push(n, n - N - 1, n - 1, n - 1, n - N - 1, n - N - 2) } } } }
+          if (i && j) { const n = base + i * (N + 1) + j, to = kind === 6 && y > -40 ? high : idx; to.push(n, n - N - 1, n - 1, n - 1, n - N - 1, n - N - 2) } } } }
     const ys = []; for (let y = -44; y < 64.4; y += y > 46 ? 1.5 : 3.1) ys.push(y); for (const [b] of CORDS) for (let d = -3; d <= 3; d += .5) ys.push(b + d); ys.sort((a, b) => a - b)
     yield* turned([[47.1, -45.9, .1], [47.5, -47.6, .3], [48.8, -49.4, .6], [50.6, -50.2, .8], [52.5, -49.6, .8], [53.9, -47.9, .7], [54.2, -46, .5], ...ys.filter((y, i) => !i || y - ys[i - 1] > .12).map(y => [outerR(y), y, Math.min(.9, .08 + .8 * cords(y))]), [6.8, 65.4, .5], [5, 66.2, .4], [.05, 66.6, .3]], 6, N); yield "outside"
     // a closed ring, drawn long: the loop and the links of the chain, every other one turned
     const link = (y0, half, R, T, across) => { const base = count(), A = 28, B = 8; for (let i = 0; i <= A; i++) { const a = i / A * TAU, ca = Math.cos(a), sa = Math.sin(a), up = Math.sign(sa) * half
       for (let j = 0; j <= B; j++) { const b = j / B * TAU, r = R + T * Math.cos(b), x = ca * r, z = T * Math.sin(b), nx = ca * Math.cos(b), nz = Math.sin(b); pos.push(across ? z : x, y0 + up + sa * r, across ? x : z); nor.push(across ? nz : nx, sa * Math.cos(b), across ? nx : nz); part.push(9.35)
-        if (i && j) { const n = base + i * (B + 1) + j; if (across) idx.push(n, n - 1, n - B - 1, n - 1, n - B - 2, n - B - 1); else idx.push(n, n - B - 1, n - 1, n - 1, n - B - 1, n - B - 2) } } } } // a turned link is mirrored: its winding turns with it
+        if (i && j) { const n = base + i * (B + 1) + j; if (across) high.push(n, n - 1, n - B - 1, n - 1, n - B - 2, n - B - 1); else high.push(n, n - B - 1, n - 1, n - 1, n - B - 1, n - B - 2) } } } } // a turned link is mirrored: its winding turns with it
     link(70.4, 0, 4.6, 1.5, false); for (let k = 0; k < 5; k++) { yield "outside"; link(79.6 + k * 10.6, 3, 3, 1.15, k % 2 === 0) }
     // the arch: its edge, how deep it goes, and the raised frame round it
     const edge = []; for (let i = 0; i <= 5; i++) edge.push([-ARCH[0], -45 + i * (ARCH[1] + 45) / 5, -1, 0]); for (let i = 1; i < 24; i++) { const a = Math.PI * (1 - i / 24), c = Math.cos(a), s = Math.sin(a), l = Math.hypot(c / ARCH[0], s / ARCH[2]); edge.push([ARCH[0] * c, ARCH[1] + ARCH[2] * s, c / ARCH[0] / l, s / ARCH[2] / l]) } for (let i = 5; i >= 0; i--) edge.push([ARCH[0], -45 + i * (ARCH[1] + 45) / 5, 1, 0])
@@ -94,19 +94,21 @@ export function* create({THREE, random, width, height, plan}) {
     // who goes round it: [kind, where], feet at y, drawn flat against a turned wall; out: 1 on the outside, -1 inside
     const relief = function* (kinds, mid, y0, S, R, out, flat, kind) { let all = 0; const wide = kinds.map(k => (ROOM[k] ?? 1) * (FIT[k] ?? 1)); for (const w of wide) all += w
       let a = mid - (wide[0] / 2) / all * TAU; for (let k = 0; k < kinds.length; k++) { yield "outside"; const s = S * (FIT[kinds[k]] ?? 1), at = a + wide[k] / 2 / all * TAU; a += wide[k] / all * TAU; if (out < 0 && Math.sin(at) > .80) continue // none before the arch
-        const g = figure(THREE, kinds[k], 1.35).body, P = g.attributes.position.array, M = g.attributes.normal.array, base = count(), mr = R(y0 + S * .5), slope = (R(y0 + S) - R(y0)) / S; yield "outside"
+        const g = figure(THREE, kinds[k], 1.35).body, P = g.attributes.position.array, M = g.attributes.normal.array, base = count(), mr = R(y0 + S * .5), slope = (R(y0 + S) - R(y0)) / S, faces = out > 0 ? new Numbers() : idx; if (out > 0) round.push({at, wide: wide[k] / 2 / all * TAU, faces}); yield "outside"
         for (let i = 0; i < P.length; i += 3) { const y = y0 + P[i + 1] * s, ang = at - P[i] * s / mr * out, c = Math.cos(ang), q = Math.sin(ang), r = R(y) + out * (P[i + 2] * s * flat + .15); pos.push(c * r, y, q * r)
           const nx = -M[i] * out, nz = M[i + 2] / flat * .6 * out, ny = M[i + 1] - slope * M[i + 2] * out, l = Math.hypot(nx, ny, nz) || 1; nor.push((-q * nx + c * nz) / l, ny / l, (c * nx + q * nz) / l); part.push(kind) }
         yield "outside"; for (let t = 0; t < g.index.array.length; t += 3) { const [a, b, c] = [g.index.array[t], g.index.array[t + 1], g.index.array[t + 2]], u = [P[b * 3] - P[a * 3], P[b * 3 + 1] - P[a * 3 + 1], P[b * 3 + 2] - P[a * 3 + 2]], v = [P[c * 3] - P[a * 3], P[c * 3 + 1] - P[a * 3 + 1], P[c * 3 + 2] - P[a * 3 + 2]]
-          const f = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]; if (f[0] * (M[a * 3] + M[b * 3] + M[c * 3]) + f[1] * (M[a * 3 + 1] + M[b * 3 + 1] + M[c * 3 + 1]) + f[2] * (M[a * 3 + 2] + M[b * 3 + 2] + M[c * 3 + 2]) < 0) idx.push(base + a, base + c, base + b); else idx.push(base + a, base + b, base + c) } g.dispose() } } // every face wound with its normal, so turned-away faces can be culled
+          const f = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]; if (f[0] * (M[a * 3] + M[b * 3] + M[c * 3]) + f[1] * (M[a * 3 + 1] + M[b * 3 + 1] + M[c * 3 + 1]) + f[2] * (M[a * 3 + 2] + M[b * 3 + 2] + M[c * 3 + 2]) < 0) faces.push(base + a, base + c, base + b); else faces.push(base + a, base + b, base + c) } g.dispose() } } // every face wound with its normal, so turned-away faces can be culled
     yield* relief(["lamp", "deer", "staff", "giraffe", "child", "horn", "rider", "banner", "sun", "elephant"], Math.PI / 2 + .16, -18.6, 16.5, bare, 1, .5, 7.4)
     yield* relief(["lamp", "elephant", "child", "deer", "staff", "giraffe", "sun", "rider", "dog", "horn"], -Math.PI / 2 - .18, -38.4, 15.5, radiusAt, -1, .5, 10.3)
     // the lantern itself, hung on the wall beside the one who leads, and the water
     { const base = count(), g = new THREE.SphereGeometry(.75, 10, 8), P = g.attributes.position.array, M = g.attributes.normal.array; for (let i = 0; i < P.length; i += 3) { pos.push(P[i] + LANTERN[0], P[i + 1] * 1.4 + LANTERN[1], P[i + 2] + LANTERN[2]); nor.push(M[i], M[i + 1], M[i + 2]); part.push(11.5) } for (const i of g.index.array) idx.push(base + i); g.dispose() }
     yield "outside"; yield* turned([[47.2, -45.4, .5], [36, -45.4, .5], [24, -45.4, .5], [12, -45.4, .5], [.1, -45.4, .5]], 12, 48) // the water faces up, where it is seen from
     const small = function* (n) { const all = yield* n.array(), out = new Int8Array(all.length / 3 * 4); for (let i = 0; i < all.length / 3; i++) { if (i % 8192 === 8191) yield "outside"; const x = all[i * 3], y = all[i * 3 + 1], z = all[i * 3 + 2], k = 127 / (Math.hypot(x, y, z) || 1); out[i * 4] = Math.round(x * k); out[i * 4 + 1] = Math.round(y * k); out[i * 4 + 2] = Math.round(z * k) } return out } // a direction needs no more than four bytes
+    const off = a => Math.abs(Math.atan2(Math.cos(a), Math.sin(a))); round.sort((a, b) => off(a.at) - off(b.at)) // how far from the gate
+    const within = idx.length, outer = within + high.length; let all = outer; const upTo = round.map(r => all += r.faces.length), Kind = count() > 65535 ? Uint32Array : Uint16Array, order = new Kind(all); let put = 0; for (const part of [idx, high, ...round.map(r => r.faces)]) { order.set(yield* part.array(Kind), put); put += part.length; yield "outside" }
     const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(yield* pos.array(), 3)); yield "outside"; g.setAttribute("normal", new THREE.BufferAttribute(yield* small(nor), 4, true)); yield "outside"; g.setAttribute("aPart", new THREE.BufferAttribute(yield* part.array(), 1)); yield "outside"
-    g.setIndex(new THREE.BufferAttribute(yield* idx.array(count() > 65535 ? Uint32Array : Uint16Array), 1)); shell = add(g, WALL_VERT, WALL_FRAG, -1, {side: THREE.FrontSide}) // first, so that what it hides is never painted; turned-away faces are culled
+    g.setIndex(new THREE.BufferAttribute(order, 1)); shell = add(g, WALL_VERT, WALL_FRAG, -1, {side: THREE.FrontSide}); Object.assign(shell.userData, {within, outer, round: round.map(({at, wide}, i) => ({at, wide, end: upTo[i]}))}) // first, so that what it hides is never painted; turned-away faces are culled
   }
 
   // the processions: who goes on which ledge, drawn by lot, the great ones not side by side
@@ -123,20 +125,21 @@ export function* create({THREE, random, width, height, plan}) {
   const many = (base, more, count) => { const g = new THREE.InstancedBufferGeometry(); g.index = base.index; for (const k in base.attributes) g.setAttribute(k, base.attributes[k]); for (const k in more) g.setAttribute(k, more[k]); g.instanceCount = count; return g }
   // a shadow never lights anything and two of them are no darker than one: the darker of wall and shadow stays
   const least = {blending: THREE.CustomBlending, blendEquation: THREE.MinEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, depthWrite: false}
-  const wallOf = {}, sunk = []
-  for (const name in going) { yield "figures"; const {body, flat} = figure(THREE, name), list = going[name], n = list.length / 4, gait = []; for (let i = 0; i < n; i++) gait.push(REACH[name], way(list[i * 4 + 1]), 0)
-    const more = {aAt: fixed(list, 4), aGait: fixed(gait, 3)}; wallOf[name] = more; sunk.push(add(many(body, more, n), FIG_VERT, FIG_FRAG, 1)); within.push(add(many(flat, more, n), SHADE_VERT, SHADE_FRAG, 3, least)) }
+  // crowd: all of one kind, and the order in which the card has them: first those to be drawn. Most of a round wall is beside or behind the lens (inPicture, below)
+  const wallOf = {}, sunk = [], crowd = (more, n, size) => ({n, size, key: -1, order: new Uint8Array(n), parts: Object.values(more).map(to => ({to, all: to.array.slice()}))})
+  for (const name in going) { yield "figures"; const {body, flat} = figure(THREE, name), list = going[name], n = list.length / 4, gait = []; for (let i = 0; i < n; i++) gait.push(REACH[name], way(list[i * 4 + 1]))
+    const more = {aAt: fixed(list, 4), aGait: fixed(gait, 2)}, body1 = add(many(body, more, n), FIG_VERT, FIG_FRAG, 1), flat1 = add(many(flat, more, n), SHADE_VERT, SHADE_FRAG, 3, least); wallOf[name] = {...crowd(more, n, around(body)), list, taken: new Uint8Array(n), body: body1.geometry, flat: flat1.geometry}; sunk.push(body1); within.push(flat1) }
 
   // the procession in the air, from the one beside us: who walks ahead, up to the crown, and who comes after. The lamp goes among them
   const ahead = ["rider", "staff", "child", "deer", "sun", "lamp", "horn", "elephant", "tree", "banner", "giraffe", "drum", "staff", "moon", "dog", "sun", "rider", "horn", "deer", "child", "tree", "elephant", "staff", "banner", "sun"], behind = ["banner", "dog", "moon", "horn", "deer", "tree", "giraffe", "drum", "sun", "elephant", "rider"]
   const wide = k => (ROOM[k] ?? 1) * (FIT[k] ?? 1) * LOFT + .75, slots = [], put = (k, s) => slots.push({kind: k, s, size: (FIT[k] ?? 1) * LOFT, at: 0, from: [0, 0, 1, 0]})
   { let s = 0; for (const k of ahead) { put(k, s + (s ? wide(k) / 2 : 0)); s += s ? wide(k) : wide(k) / 2 } s = -wide(ahead[0]) / 2; for (const k of behind) { put(k, s - wide(k) / 2); s -= wide(k) } }
   const loose = {}; for (const o of slots) if (o.kind !== "lamp") { const l = loose[o.kind] ??= {list: []}; o.at = l.list.push(o) - 1 }
-  for (const k in loose) { yield "figures"; const l = loose[k], n = l.list.length; l.at = fixed(new Float32Array(n * 4), 4); l.gait = fixed(new Float32Array(n * 3), 3); l.slot = fixed(new Float32Array(n * 2), 2); l.mesh = add(many(figure(THREE, k, 1.35).body, {aAt: l.at, aGait: l.gait, aSlot: l.slot}, n), FREE_VERT, FREE_FRAG, 1); l.mesh.visible = false }
+  for (const k in loose) { yield "figures"; const l = loose[k], n = l.list.length; const {body} = figure(THREE, k, 1.35), more = {aAt: fixed(new Float32Array(n * 4), 4), aGait: fixed(new Float32Array(n * 2), 2), aSlot: fixed(new Float32Array(n * 2), 2)}; Object.assign(l, crowd(more, n, around(body))); l.mesh = add(many(body, more, n), FREE_VERT, FREE_FRAG, 1); l.mesh.visible = false }
 
   // the one with the lamp: a body of the same kind, dark against its own light
   yield "figures"; const walker = figure(THREE, "lamp", 1.35).body, TALL = 5.4, lampU = {...u}
-  const one = {aAt: fixed([0, PATH, TALL, .31], 4), aGait: fixed([REACH.lamp, way(PATH), 0], 3), aSlot: fixed([0, LOFT], 2)}
+  const one = {aAt: fixed([0, PATH, TALL, .31], 4), aGait: fixed([REACH.lamp, way(PATH)], 2), aSlot: fixed([0, LOFT], 2)}
   Object.assign(lampU, {uLone: value(1), uFeet: value(0), uPace: value(0), uGo: value(0)}) // one shader with those who fly
   add(many(walker, one, 1), FREE_VERT, FREE_FRAG, 1, {uniforms: lampU})
   // the way of light: the veil past .75 of its width is under a hundredth of light, so the ribbon ends there
@@ -179,19 +182,50 @@ export function* create({THREE, random, width, height, plan}) {
     u.uStep1.value = long / (POINTS - 1); u.uLong1.value = long; u.uUp.value.copy(Up).multiplyScalar(.85).add(at.set(0, .25, 0)).normalize(); return sum[NEAR * FINE]
   }
   const walkOn = (s, to) => { const t = s / u.uStep1.value, i = Math.max(0, Math.min(POINTS - 2, Math.floor(t))); return to.copy(P[i]).addScaledVector(along.subVectors(P[i + 1], P[i]), t - i) }
-  const stand1 = o => { const l = loose[o.kind], b = o.from[1]; l.at.setXYZW(o.at, o.from[0], b, size[b] * (FIT[o.kind] ?? 1), o.from[3]); l.gait.setXYZ(o.at, REACH[o.kind], way(b), 0); l.at.needsUpdate = l.gait.needsUpdate = true }
+  const stand1 = o => { const l = loose[o.kind], b = o.from[1], [at, gait, slot] = l.parts; at.all.set([o.from[0], b, size[b] * (FIT[o.kind] ?? 1), o.from[3]], o.at * 4); gait.all.set([REACH[o.kind], way(b)], o.at * 2); slot.all.set([o.place, o.size], o.at * 2); l.key = -1 }
   let lampAt = 0
   const leave = () => { // each place on the way is taken by the nearest of its kind that we see
     const near = lay(); for (const o of slots) { if (o.kind === "lamp") { lampAt = near + o.s * SCALE; one.aSlot.setX(0, lampAt); one.aSlot.needsUpdate = true; continue }
-      const list = going[o.kind], gait = wallOf[o.kind].aGait; let best = -1, least = 1e9
-      for (let i = 0; i * 4 < list.length; i++) { if (gait.getZ(i) > .5) continue; const d = Math.abs(Math.atan2(Math.sin(list[i * 4] - az), Math.cos(list[i * 4] - az))) + Math.abs(list[i * 4 + 1] - 2) * .06; if (d < least) { least = d; best = i } }
-      const l = loose[o.kind]; if (best < 0) { o.from = [az + Math.PI, 0, 1, .5] } else { o.from = list.slice(best * 4, best * 4 + 4); gait.setZ(best, 1); gait.needsUpdate = true }
-      stand1(o); l.slot.setXY(o.at, near + o.s * SCALE, o.size); l.slot.needsUpdate = true; l.mesh.visible = true }
+      const {list, taken} = wallOf[o.kind]; let best = -1, least = 1e9
+      for (let i = 0; i * 4 < list.length; i++) { if (taken[i]) continue; const d = Math.abs(Math.atan2(Math.sin(list[i * 4] - az), Math.cos(list[i * 4] - az))) + Math.abs(list[i * 4 + 1] - 2) * .06; if (d < least) { least = d; best = i } }
+      const l = loose[o.kind]; if (best < 0) { o.from = [az + Math.PI, 0, 1, .5] } else { o.from = list.slice(best * 4, best * 4 + 4); taken[best] = 1 }
+      o.place = near + o.s * SCALE; stand1(o); l.mesh.visible = true }
     road.visible = true }
   let moved = false
   // while they are all in the air their places in the wall change hands, so that they step back in another order. Nobody in the air may show it: each keeps the number that says where they are in their step,
   // and changes only with those who go round the same way, or the whole procession would take another step, and some of it turn about, in one picture
   const shuffle = () => { moved = true; for (const side of [0, 1]) { const l = slots.filter(o => o.kind !== "lamp" && o.from[1] % 2 === side), from = l.map(o => o.from); l.forEach((o, i) => { o.from = [...from[(i + 5) % l.length].slice(0, 3), o.from[3]]; stand1(o) }) } }
+
+  // Who is in the picture? Asked right before each one, for the lens it is drawn with; only they are given to the card. A figure counts as a ball that holds it in every step it takes, so nobody is missed at the edge.
+  const toBell = new THREE.Matrix4(), sides = new THREE.Frustum(), onWall = new THREE.Vector3(), inAir = new THREE.Vector3(), fract = x => x - Math.floor(x), E = u.uEye.value
+  const wallSpot = (a, b, tall, S) => { const [y, r] = LEDGE[b], [y1, r1] = LEDGE[b + 1], h = tall * S / 2 + .9, R = r + (r1 - r) * h / (y1 - y); return onWall.set(Math.cos(a) * R, y + h, Math.sin(a) * R) }
+  // From outside one looks in only by the mouth, at y = -46, and by the arch, which lies in the box HOLE; the bronze hides the rest
+  const HOLE = [["x", -ARCH[0] - 1, ARCH[0] + 1], ["y", -47, ARCH[1] + ARCH[2] + 1], ["z", 43, 55]]
+  let outer = false; const shut = (p, r) => { if (!outer || p.y < -44 || Math.hypot(p.x, p.z) > radiusAt(p.y) + 1) return false
+    if (E.y < -44) { const f = (-46 - E.y) / (p.y - E.y); if (Math.hypot(E.x + (p.x - E.x) * f, E.z + (p.z - E.z) * f) < 49 + (f > 0 ? 1.2 * r * f * p.distanceTo(E) / (p.y - E.y) : r)) return false } // as large as the ball is there, seen from the lens
+    let t0 = 0, t1 = 1; for (const [q, lo, hi] of HOLE) { const d = p[q] - E[q] || 1e-9, a = (lo - r - E[q]) / d, b = (hi + r - E[q]) / d; t0 = Math.max(t0, Math.min(a, b)); t1 = Math.min(t1, Math.max(a, b)) } return t0 > t1 } // the look to p passes beside the arch
+  const sees = (p, r) => { for (const side of sides.planes) if (side.distanceToPoint(p) < -r) return false; return !shut(p, r) }
+  const deal = (c, key) => { if (key === c.key) return; c.key = key; for (const {to, all} of c.parts) { const k = to.itemSize; for (let i = 0; i < c.n; i++) for (let j = 0; j < k; j++) to.array[i * k + j] = all[c.order[i] * k + j]; to.needsUpdate = true } }
+  scene.onBeforeRender = (_, __, lens) => {
+    sides.setFromProjectionMatrix(toBell.multiplyMatrices(lens.projectionMatrix, lens.matrixWorldInverse).multiply(bell.matrixWorld))
+    const off = Math.hypot(E.x, E.z); outer = shell.visible && (off > 58 || E.y < -52)
+    { const {within, outer: bare, round} = shell.userData, in1 = E.y > -44 ? E.y < 50 && off < radiusAt(E.y) - 1 : off < 46 && u.uOwn.value >= .5 /* right under the mouth its lip hides them, as long as the wall inside is drawn */, turn = Math.atan2(E.z, E.x); let end = in1 ? within : bare // from inside, nothing of the outer side; from outside, nobody who goes round behind it: one who stands out 4 from a wall of 40 is gone .47 past its edge
+      if (!in1) { const edge = Math.acos(Math.min(1, 40 / off)) + .47; for (const r of round) if (off < 58 || Math.abs(Math.atan2(Math.sin(r.at - turn), Math.cos(r.at - turn))) < edge + r.wide) end = r.end }
+      shell.geometry.setDrawRange(0, end) }
+    const far = u.uOwn.value < .5, e = Math.max(E.z, 52), k = (e + 42) / Math.max(e - 48, 4), stand = u.uStand.value * 1.45, age = u.uAge.value, ring = rings[0]
+    const late = (a, b) => Math.hypot(Math.atan2(Math.sin(a - ring.x), Math.cos(a - ring.x)) * (LEDGE[b][1] * .9 + 1), LEDGE[b][0] + 3 - ring.y) / SPEED, back = own => { const x = sat((stand - fract(own * 7.3) * .45) / .42); return x * x * (3 - 2 * x) } // as the shaders have them
+    for (const name in wallOf) { const c = wallOf[name], {list, taken, order, size: {tall, wide}} = c; let key = 0, n = 0, body = 0
+      for (const shape of [2, 1, 0]) { for (let i = 0; i < c.n; i++) { const a = list[i * 4], b = list[i * 4 + 1], S = list[i * 4 + 2], r = LEDGE[b][1] // 2 the figure itself, 1 only its shadow, which the lamp may throw far: those who left and those who are sunk into the wall have only that
+          const hid = far && (Math.sin(a) * r > -6 || Math.abs(Math.cos(a) * r) > 11 * k + 6 || LEDGE[b][0] > 13 * k - 26), p = wallSpot(a, b, tall, S), sunk = taken[i] || age - late(a, b) > 1.01 && back(list[i * 4 + 3]) > .9999
+          const is = hid ? 0 : !sunk && sees(p, wide * S) ? 2 : sees(p, wide * S + 5.5 * (.12 + tall * .8)) ? 1 : 0
+          if (shape === 2) key = key * 3 + is; if (is === shape) order[n++] = i }
+        if (shape === 2) body = n; else if (shape === 1) c.flat.instanceCount = u.uOpenP.value < .5 ? 0 : n }
+      deal(c, key); c.body.instanceCount = body }
+    for (const kind in loose) { const c = loose[kind], {size: {tall, wide}, order} = c, [at, , slot] = c.parts; if (!c.mesh.visible) continue; let key = 0, n = 0, last = c.n
+      for (let i = 0; i < c.n; i++) { const a = at.all[i * 4], b = at.all[i * 4 + 1], S0 = at.all[i * 4 + 2], S1 = slot.all[i * 2 + 1], s = slot.all[i * 2] + u.uWay.value, x = sat((age - Math.min(late(a, b), 1.35) - .05) / 1.45), g = x * x * (3 - 2 * x) * back(at.all[i * 4 + 3]), p = wallSpot(a, b, tall, S0)
+        if (g > 0) { walkOn(s + .63, F); walkOn(s - .63, Rt); F.sub(Rt).normalize(); Up.copy(u.uUp.value).addScaledVector(F, -F.dot(u.uUp.value)).normalize(); p.lerp(walkOn(s, inAir).addScaledVector(Up, tall / 2 * S1 * SCALE).applyMatrix4(u.uFree.value), g) }
+        const turning = 4 * g * (1 - g), is = !(g > .9999 && s >= u.uLong1.value) && sees(p, wide * Math.max(S0, g > 0 ? S1 : 0) + turning * (2.5 + .35 * tall * S1)); key = key * 2 + +is; order[is ? n++ : --last] = i } // past the end of the way they are as small as nothing
+      deal(c, key); c.mesh.geometry.instanceCount = n } }
 
   // As a place in the sea. From outside only the bell: no sky of its own, no dust, no glow, no shadows, and its haze almost nothing. Her light is reckoned in bell-metres, as all its shaders are
   const site = {gate: [0, 3, 21.2], box: [...BOX], glow: 0, stay: false, // the arch has its own lamplight

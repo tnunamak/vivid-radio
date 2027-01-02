@@ -99,6 +99,10 @@ export const ROOM = {staff: .85, child: 1.05, rider: 1.75, deer: 1.45, elephant:
 export const FIT = {elephant: .86, rider: .88, deer: .95, moon: .92, giraffe: .73}
 export const REACH = {staff: .17, child: .17, rider: .2, deer: .2, elephant: .16, dog: .14, horn: .17, moon: .16, tree: .17, sun: .17, drum: .17, banner: .17, giraffe: .24, lamp: .17}
 
+/** How high a figure is, and how far it reaches from its middle in any step it takes, on the steepest wall: a ball that always holds it. In its own heights. */
+export function around({attributes: {position: {array: p}}}) {
+  let tall = 0, wide = 0; for (let i = 1; i < p.length; i += 3) tall = Math.max(tall, p[i]); for (let i = 0; i < p.length; i += 3) wide = Math.max(wide, Math.hypot(p[i], p[i + 1] - tall / 2, p[i + 2])); return {tall, wide: wide * 1.22 + .34} // the wall leans: 1.22; a leg swings by .31
+}
 export function figure(THREE, name, fine = 1) {
   const p = pen(fine); KINDS[name](p)
   const make = from => { const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(from.pos), 3)); g.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(from.nor), 3)); g.setAttribute("aMove", new THREE.BufferAttribute(new Float32Array(from.move), 4)); g.setIndex(from.idx); return g }
