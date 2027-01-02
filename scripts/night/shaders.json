@@ -20,7 +20,7 @@
   "house": {"stops":10,"longest":51,"sum":189,"print":"936c49d6"},
   "ink": {"stops":10,"longest":26,"sum":92,"print":"4d7d66ae"},
   "kite": {"stops":10,"longest":28,"sum":160,"print":"63557f97"},
-  "leviathan": {"stops":8,"longest":63,"sum":248,"print":"aa059948"},
+  "leviathan": {"stops":8,"longest":64,"sum":248,"print":"3420ba0b"},
   "loom": {"stops":10,"longest":54,"sum":184,"print":"ce9d130e"},
   "marionette": {"stops":8,"longest":45,"sum":182,"print":"ca2f8bf0"},
   "masks": {"stops":5,"longest":45,"sum":67,"print":"7caace1c"},

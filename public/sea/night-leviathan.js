@@ -13,7 +13,7 @@ import {createClock} from "./night-clock.js"
 export const about = {name: "leviathan", says: "the wooded island in the dusk is alive: it opens an old kind eye, then spreads its wings and carries its lit windows away"}
 const sat = x => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0)), ease = (a, b, x) => { const k = sat((x - a) / (b - a)); return k * k * (3 - 2 * k) }, soft = (a, b, x) => { const k = sat((x - a) / (b - a)); return k * k * k * (k * (k * 6 - 15) + 10) }, mix = (a, b, k) => a + (b - a) * k
 const S = .42, GATE = [RING.x * S, RING.y * S, RING.z * S] // metres of the sea: the middle of the ring
-const SHUT = [-21, -14, -9, 29, 14, 18], WIDE = [-21, -13, -36, 54, 36, 38], MIDDLE = [3, 4, 0], AWAY = 92 // what is seen from outside: asleep, and awake with its wings spread; what the lens looks at as she leaves, and from how far
+const SHUT = [-21, -14, -9, 29, 14, 18], WIDE = [-25, -17, -43, 61, 43, 43], MIDDLE = [3, 4, 0], AWAY = 92 // what is seen from outside: asleep, and awake with its wings spread; what the lens looks at as she leaves, and from how far
 // Plain arithmetic for all shaders: a power of a negative number, or a step from high to low, is left open by the language, and real chips answer with nothing at all.
 const SUMS = "float sq(float x){return x*x;}float six(float x){x*=x;return x*x*x;}float ss(float a,float b,float x){x=clamp((x-a)/(b-a),0.,1.);return x*x*(3.-2.*x);}\n"
 export function* create({THREE, renderer, quality, random, seed, width, height, kept}) {
@@ -50,7 +50,7 @@ export function* create({THREE, renderer, quality, random, seed, width, height, 
   // It holds there, living slowly, however long she stays; only when she leaves (see called with own < 1 after the release) does it settle, wings half spread.
   const at = V3(), to = V3(), eyeNow = V3(), dir = V3(), side = V3(), tmp = V3(), inverse = new THREE.Matrix4(), LEFT = {release: 0, after: 1, build: 0}, of3 = ([x, y, z]) => V3(x, y, z).multiplyScalar(S)
   // in the being's own measure: through the ring and up the street; on the release between ring and slope along its side to the eye; then far back
-  const WAY = new THREE.CatmullRomCurve3([[.3, 11.4, 30], [-6, 11.6, 26.5], [-14, 10.4, 26], [-26, 7, 29], [-36, 5, 28], [-39, 4.7, 25.6]].map(of3), false, "centripetal"), STREET_TO = of3([.1, 16.6, 13]), BACK = of3([-142, 47, 175]), BACK_TO = of3([10, -12, 0])
+  const WAY = new THREE.CatmullRomCurve3([[.3, 11.4, 30], [-6, 11.6, 26.5], [-14, 10.4, 26], [-26, 7, 29], [-36, 5, 28], [-39, 4.7, 25.6]].map(of3), false, "centripetal"), STREET_TO = of3([.1, 16.6, 13]), BACK = of3([-170, 54, 210]), BACK_TO = of3([10, -12, 0])
   const near = () => 1 - .25 * ease(.5, 1.4, eye.aspect) // a wide picture has room for the whole of it from nearer by
   let clock = 0, k = 0, age = -1, was = false, beat = 0, breath = 0, flap = 0, swim = 0, walk = 3, way = 1, low = 0, tide = 0, calm = 0, gone = -1 /* seconds since she left */, past = 1, leaving = false, ready = false
   const song = createClock()
@@ -81,7 +81,7 @@ export function* create({THREE, renderer, quality, random, seed, width, height, 
     const want = age >= 0 ? 1 : sat(.60 * sat(m.build) + .46 * sat(m.gather)); k += (want - k) * (1 - Math.exp(-dt * (age >= 0 ? 4 : 2.6)))
     low += (sat(m.low) - low) * (1 - Math.exp(-dt * 2)); beat = Math.max(sat(m.hitKick), beat * Math.exp(-dt * 3.5)); calm += ((age > 9 ? sat(1 - (m.after || 0)) : 0) - calm) * (1 - Math.exp(-dt * .5))
     tide += dt * mix(1.05, .8, k); breath = Math.sin(tide); u.uBreath.value = breath * mix(.5, 1.25, k)
-    const open = age < 0 ? 0 : ease(1.1, 3.0, age), back = age < 0 ? 0 : soft(3.7, 9.6, age), wings = age < 0 ? 0 : ease(4.6, 8.4, age), fly = (age < 0 ? 0 : ease(5.5, 11, age))
+    const open = age < 0 ? 0 : ease(1.3, 3.35, age), back = age < 0 ? 0 : soft(3.7, 9.6, age), wings = age < 0 ? 0 : ease(4.6, 8.4, age), fly = (age < 0 ? 0 : ease(5.5, 11, age))
     const asleep = age < 0 ? 1 : 1 - soft(1.0, 4.4, age); u.uSleep.value = asleep
     flap += dt * wings * (.62 + .25 * low) * (1 - .25 * calm); swim += dt * (.3 + .6 * fly)
     u.uT.value = clock; u.uDrift.value += dt * (.0035 + .012 * fly); u.uSwim.value = mix(.06, .62, fly); u.uPhase.value = swim; u.uFly.value = fly; u.uWind.value = fly; u.uBeat.value = beat
@@ -96,8 +96,8 @@ export function* create({THREE, renderer, quality, random, seed, width, height, 
     const find = age < 0 ? 0 : soft(-.15, 2.7, age), look = age < 0 ? 0 : soft(0, 2.3, age)
     WAY.getPointAt(find, at); at.lerp(tmp.copy(BACK).sub(BACK_TO).multiplyScalar(near()).add(BACK_TO), back); at.z -= .5 * k * (1 - find)
     at.x += .10 * Math.sin(clock * .23) + back * 2.2 * Math.sin(clock * .045); at.y += .07 * Math.sin(clock * .31) + back * .8 * Math.sin(clock * .06 + 1)
-    to.copy(STREET_TO).lerp(eyeNow, look).lerp(BACK_TO, back)
-    const fov = mix(mix(60, 48, find), 50, back); if (Math.abs(fov - eye.fov) > 1e-4) { eye.fov = fov; eye.updateProjectionMatrix() }
+    to.copy(STREET_TO).lerp(eyeNow, look * .94).lerp(BACK_TO, back)
+    const fov = mix(mix(60, 48, find), 52, back); if (Math.abs(fov - eye.fov) > 1e-4) { eye.fov = fov; eye.updateProjectionMatrix() }
     eye.position.copy(at); eye.lookAt(to); eye.updateMatrixWorld()
     by.copy(at).lerp(to, .45); her.reach = mix(6, 9, back); her.step(h, eye, dt)
     // the eye: it looks up into the air, finds us, and its pupil narrows
