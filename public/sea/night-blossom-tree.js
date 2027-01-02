@@ -5,7 +5,7 @@ import {Numbers} from "./night-pieces.js"
 export const SEAT = [-23, 5, 34]
 // x y z radius, from the thick end
 const S = SEAT, LIMBS = {
-  trunk: {at: [[20, -128, 0, 24], [15, -96, 0, 14.5], [7, -62, 1, 11], [-4, -36, 1, 9.4], [-7, -13, 0, 8.2], [1, 7, -2, 6.4], [10, 23, -3, 5.0], [8, 41, -4, 3.8], [-3, 56, -4, 2.8], [-6, 70, -3, 1.8], [1, 84, -2, .7]], ring: 16, step: 2.2},
+  trunk: {at: [[-3.4, -42, 1, 15], [-3.8, -36, 1, 12.6], [-4.6, -30, 1, 10.4], [-5.8, -22, .6, 9.0], [-7, -13, 0, 8.2], /* its foot stands in the ground of the island */ [1, 7, -2, 6.4], [10, 23, -3, 5.0], [8, 41, -4, 3.8], [-3, 56, -4, 2.8], [-6, 70, -3, 1.8], [1, 84, -2, .7]], ring: 16, step: 2.2},
   a: {from: "trunk", at: [[-7, -13, 0, 4.0], [-16, -3, 4, 3.2], [-27, 0, 8, 2.7], [-36, 9, 10, 2.1], [-48, 11, 10, 1.5], [-58, 18, 8, .7]]},
   b: {from: "trunk", at: [[1, 5, -2, 3.8], [14, 9, 4, 3.0], [26, 6, 8, 2.5], [36, 14, 8, 1.9], [47, 16, 6, 1.3], [58, 24, 4, .6]]},
   c: {from: "trunk", at: [[11, 25, -3, 3.2], [-3, 31, 2, 2.6], [-16, 29, 5, 2.1], [-26, 37, 5, 1.6], [-38, 41, 3, 1.1], [-47, 50, 2, .5]]},
@@ -14,7 +14,7 @@ const S = SEAT, LIMBS = {
   f: {from: "trunk", at: [[-6, 67, -3, 1.4], [6, 70, -5, 1.0], [17, 69, -5, .7], [25, 75, -4, .35]]},
   twig: {from: "trunk", ring: 22, step: .4, at: [[-3, -27, 2, 4.2], [-6.5, -20, 9, 2.9], [-10.5, -12.5, 17, 2.1], [-14.2, -5.2, 25.5, 1.55], [-18.2, .9, 31.5, 1.14], [S[0] + 2.1, S[1] - 1.5, 33.7, .96], [S[0], S[1] - .86, 34, .86], [S[0] - 2.1, S[1] - .52, 34, .66], [-28.6, 7.3, 33.8, .5], [-34, 7.0, 33, .34], [-39, 10, 32, .12]]}}
 // the clouds: x y z, half width, half height, the limb that bears it
-const CLOUDS = [[4, 88, -2, 17, 8.5, "trunk"], [-13, 77, 3, 12, 6, "trunk"], [3, 60, 6, 12, 5.5, "trunk"], [-34, 73, -6, 16, 8, "e"], [-19, 62, -2, 10, 4.6, "e"], [29, 78, -4, 16, 7.6, "f"], [14, 72, 2, 9, 4.4, "f"],
+export const CLOUDS = [[4, 88, -2, 17, 8.5, "trunk"], [-13, 77, 3, 12, 6, "trunk"], [3, 60, 6, 12, 5.5, "trunk"], [-34, 73, -6, 16, 8, "e"], [-19, 62, -2, 10, 4.6, "e"], [29, 78, -4, 16, 7.6, "f"], [14, 72, 2, 9, 4.4, "f"],
   [54, 60, -4, 17, 8, "d"], [35, 52, 2, 13, 6, "d"], [21, 46, 5, 8, 3.8, "d"], [-50, 53, 2, 17, 8, "c"], [-32, 43, 7, 14, 6.4, "c"], [-13, 36, 10, 10, 4.6, "c"],
   [62, 30, 4, 18, 8, "b"], [45, 21, 10, 15, 6.6, "b"], [25, 14, 14, 11, 4.8, "b"], [-64, 27, 6, 17, 8, "a"], [-47, 18, 10, 14, 6, "a"], [15, 31, 8, 9, 4, "trunk"], [-38, 10.5, 32, 5, 2.3, "twig"], [-32, 7.2, 33, 3, 1.3, "twig"]]
 
@@ -69,5 +69,5 @@ export function* tree(THREE, random) {
   yield* put("position", at, 3); yield* put("normal", normal, 3); yield* put("how", how, 4)
   const corners = new (points > 65535 ? Uint32Array : Uint16Array)(ix.length); for (let i = 0; i < ix.blocks.length; i++) { corners.set(ix.blocks[i].subarray(0, ix.length - i * 8192), i * 8192); yield "a list" } // from long numbers to short ones is slow
   g.setIndex(new THREE.BufferAttribute(corners, 1)); yield "the order of the wood"
-  return {wood: g, grains: order, flowers}
+  return {wood: g, grains: order, flowers, trunk: limb.trunk.l, twig: limb.twig.l, foot: far.trunk(0) - 20} // foot: how far the first bud is from where the roots begin
 }
