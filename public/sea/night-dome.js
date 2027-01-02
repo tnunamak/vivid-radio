@@ -1,0 +1,133 @@
+// The old observatory: one turns the brass wheel, and the sky comes down to look at the books.
+import {createHer, HER, ALONE} from "./night-her.js"
+import {createFolk, folkBones, BONES} from "./night-folk.js"
+export const about={name:"dome",says:"an old observatory opens like a flower and the stars look in"}
+const sat=x=>Math.max(0,Math.min(1,Number.isFinite(x)?x:0)),mix=(a,b,k)=>a+(b-a)*k,ease=(a,b,x)=>{const k=sat((x-a)/(b-a));return k*k*(3-2*k)},soft=(a,b,x)=>{const k=sat((x-a)/(b-a));return k*k*k*(10+k*(-15+6*k))}
+const TAU=2*Math.PI, SHUT=[-18,-4,-17,18,40,20], WIDE=[-21,-4,-21,21,42,21], R=13.7, FLOOR=1.45, CORNICE=12.45
+const VERT=`attribute float aKind; varying vec3 vP,vN,vC;varying float vK;varying vec2 vUv;void main(){vec4 w=modelMatrix*vec4(position,1.);vP=w.xyz;vN=normalize(mat3(modelMatrix)*normal);vC=color;vK=aKind;vUv=uv;gl_Position=projectionMatrix*viewMatrix*w;}`
+const STONE=HER+`uniform vec3 uLamp,uPlanet;uniform float uBloom,uPulse;varying vec3 vP,vN,vC;varying float vK;varying vec2 vUv;
+void main(){vec3 n=normalize(vN),e=normalize(cameraPosition-vP),d=uLamp-vP,l=normalize(d+vec3(.0001));float r=dot(d,d),warm=1./(1.+r*.025),rim=pow(max(1.-max(dot(n,e),0.),0.),2.);
+ vec3 cool=normalize(uPlanet-vP+vec3(.001));float lit=.18+.82*max(dot(n,l),0.), blue=.25+.75*max(dot(n,cool),0.);vec3 c=vC;
+ if(vK<.5){float y=vP.y*.57,x=atan(vP.z,vP.x)*13.+.5*floor(y);float grout=smoothstep(.43,.49,max(abs(fract(x)-.5),abs(fract(y)-.5)));float wear=.87+.13*sin(x*2.6+sin(y*7.));c*=wear*(1.-.42*grout);}
+ else if(vK<1.5){float seam=smoothstep(.44,.5,abs(vUv.x-.5)),wet=.80+.20*sin(vUv.y*19.+sin(vUv.x*7.)*2.);
+ float riv=1.-smoothstep(.20,.40,length(vec2((min(vUv.x,1.-vUv.x)-.065)*24.,fract(vUv.y*18.)-.5)));c*=wet*(1.-.34*seam)+riv*.65;}
+ else if(vK<2.5){float stripe=.90+.10*sin(vUv.y*27.+2.*sin(vUv.x*6.));c*=stripe;}
+ else if(vK<3.5){c*=.86+.14*sin(vP.y*11.+sin(vP.x*4.));}
+ if(vK>4.5&&vK<5.5){gl_FragColor=vec4(c*(.85+.08*uPulse),1.);return;}
+ vec3 h=normalize(l+e+vec3(.0001));float glint=vK>1.5&&vK<2.5?pow(max(dot(h,n),0.),32.)*.72:pow(max(dot(h,n),0.),15.)*.12;
+ c=c*(vec3(.13,.18,.25)+vec3(1.,.72,.38)*lit*warm*1.45+vec3(.74,.83,1.)*blue*uBloom*.70+her(vP,n))+vec3(.8,.65,.38)*glint*warm+c*rim*.14;
+ gl_FragColor=vec4(c,1.);}`
+const PLANET=`uniform float uT,uWorld;varying vec3 vP,vN,vC;varying float vK;varying vec2 vUv;
+void main(){vec3 n=normalize(vN),e=normalize(cameraPosition-vP);float day=.5+.5*dot(n,normalize(vec3(-.65,.45,.63))),edge=pow(max(1.-max(dot(n,e),0.),0.),2.3);
+ float lat=n.y+.046*sin(n.x*8.+n.z*5.+uT*.022)+.022*sin(n.z*16.+sin(n.x*11.));float w=.5+.5*sin(lat*22.+.85*sin(n.x*5.+uT*.018+n.z*3.));float a=smoothstep(.13,.84,w),b=.5+.5*sin(lat*9.+1.6);
+ vec3 c=mix(mix(vec3(.45,.55,.74),vec3(.88,.56,.54),b),vec3(.94,.88,.72),a*.85);
+ c*=.88+.12*sin(lat*74.+sin(n.z*9.)*2.+sin(n.x*4.+n.y*7.));c=mix(c,vec3(.59,.65,.73),step(8.5,vK)*.8);
+ c*=mix(.19,1.1,smoothstep(.12,.77,day));c+=vec3(.40,.60,.84)*edge*day*.72;gl_FragColor=vec4(c*uWorld,1.);}`
+const SKY=`uniform float uOpen,uBloom;varying vec3 vP,vN,vC;varying float vK;varying vec2 vUv;void main(){if(uOpen<.002)discard;vec3 r=normalize(vP-cameraPosition);float a=uOpen,h=max(r.y,0.);float stars=step(.9991,fract(sin(dot(floor(r*130.),vec3(123.1,72.7,47.3)))*43758.54));vec3 c=mix(vec3(.013,.021,.036),vec3(.006,.011,.025),h)+vec3(.08,.12,.22)*uBloom*exp(-abs(r.y-.28)*3.)+stars*vec3(.34,.45,.62)*uBloom;gl_FragColor=vec4(c*a,a);}`
+const EARTH=HER+`uniform float uOpen,uBloom;uniform vec3 uPlanet;varying vec3 vP,vN,vC;varying float vK;varying vec2 vUv;void main(){float a=uOpen*(1.-smoothstep(78.,110.,length(vP.xz)));if(a<.002)discard;vec2 x=vP.xz;float m=.85+.15*sin(x.x*1.4+sin(x.y*2.5));float k=1./(1.+dot(uPlanet-vP,uPlanet-vP)*.001);vec3 c=mix(vec3(.045,.058,.075),vec3(.095,.117,.15),uBloom)*m*(.55+.45*k);c+=c*her(vP,vec3(0,1,0));gl_FragColor=vec4(c*a,a);}`
+export function* create({THREE,random,seed=1,width,height}){
+ const scene=new THREE.Scene(),eye=new THREE.PerspectiveCamera(50,width/Math.max(1,height),.2,600),V=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z),v=value=>({value}),owned=[];
+ const her=createHer(THREE,{tall:1.35,reach:6}),u={...her.u,uLamp:v(V(0,7,-4)),uPlanet:v(V(0,35,-44)),uBloom:v(0),uT:v(0),uPulse:v(0),uWorld:v(1),uOpen:v(1)};
+ const stone=[.62,.62,.55],limestone=[.77,.74,.64],copper=[.20,.46,.40],seam=[.13,.29,.25],brass=[.72,.45,.14],wood=[.25,.135,.073],rock=[.11,.13,.16],light=[1.3,.76,.25],lunar=[.80,.80,.76];
+ const mat=(fs=STONE,uniforms=u,opts={})=>{const m=new THREE.ShaderMaterial({vertexShader:VERT,fragmentShader:fs,uniforms,vertexColors:true,toneMapped:false,side:THREE.FrontSide,...opts});owned.push(m);return m;};
+ const solid=mat(),worldMat=mat(PLANET),farMat=mat(PLANET,{...u,uWorld:v(.73)}),over={transparent:true,depthWrite:false,blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor},skyMat=mat(SKY,u,{...over,side:THREE.BackSide}),landMat=mat(EARTH,u,{...over,depthWrite:true});
+ const color=(g,c,k)=>{const n=g.attributes.position.count,cs=new Float32Array(n*3),ks=new Float32Array(n);for(let i=0;i<n;i++){cs.set(c,i*3);ks[i]=k;}g.setAttribute("color",new THREE.BufferAttribute(cs,3));g.setAttribute("aKind",new THREE.BufferAttribute(ks,1));return g;};
+ const mesh=(g,c,k=0,m=solid,parent=scene)=>{if(!g.attributes.color)color(g,c,k);const a=new THREE.Mesh(g,m);a.frustumCulled=false;parent.add(a);owned.push(g);return a;};
+ const lathe=(rows,c,k=0,parent=scene,n=36)=>mesh(new THREE.LatheGeometry(rows.map(([r,y])=>new THREE.Vector2(r,y)),n),c,k,solid,parent);
+ const sphere=(r,x,y,z,c,k=0,m=solid,parent=scene,n=24)=>{const a=mesh(new THREE.SphereGeometry(r,n,16),c,k,m,parent);a.position.set(x,y,z);return a;};
+ const box=(w,h,d,x,y,z,c,k=0,parent=scene)=>{const a=mesh(new THREE.BoxGeometry(w,h,d),c,k,solid,parent);a.position.set(x,y,z);return a;};
+ const tor=(r,t,y,c,k=2,parent=scene)=>{const a=mesh(new THREE.TorusGeometry(r,t,8,56),c,k,solid,parent);a.position.y=y;return a;};
+ const beam=(a,b,r1,r2,c,k=2,parent=scene,n=12)=>{const A=V(...a),B=V(...b),d=B.clone().sub(A),o=mesh(new THREE.CylinderGeometry(r2,r1,d.length(),n,1),c,k,solid,parent);o.position.copy(A.add(B).multiplyScalar(.5));o.quaternion.setFromUnitVectors(V(0,1,0),d.normalize());return o;};
+ // Bake rigid parts in their parent frame. No instances of different shader programs.
+ function* merge(group,name="fittings"){const p=[],n=[],cs=[],ks=[],uv=[],ix=[],P=V(),N=V(),nm=new THREE.Matrix3();let count=0;
+  for(const o of [...group.children]){if(!o.isMesh)continue;o.updateMatrix();nm.getNormalMatrix(o.matrix);const g=o.geometry,a=g.attributes.position,b=g.attributes.normal,c=g.attributes.color,k=g.attributes.aKind,t=g.attributes.uv,at=p.length/3;
+   for(let i=0;i<a.count;i++){P.fromBufferAttribute(a,i).applyMatrix4(o.matrix);N.fromBufferAttribute(b,i).applyMatrix3(nm).normalize();p.push(P.x,P.y,P.z);n.push(N.x,N.y,N.z);cs.push(c.getX(i),c.getY(i),c.getZ(i));ks.push(k.getX(i));uv.push(t?.getX(i)??0,t?.getY(i)??0);}
+   for(let i=0;i<g.index.count;i++)ix.push(at+g.index.getX(i));group.remove(o);if(++count%2===0)yield name;}
+  if(!ix.length)return;const g=new THREE.BufferGeometry();for(const [a,b,d] of [["position",p,3],["normal",n,3],["color",cs,3],["aKind",ks,1],["uv",uv,2]]){g.setAttribute(a,new THREE.Float32BufferAttribute(b,d));yield name;}g.setIndex(ix);mesh(g,stone,0,solid,group);yield name;}
+ const polar=(r,y,a)=>V(r*Math.sin(a),y,r*Math.cos(a));
+ // Closed curved masonry blocks. A real arched door and individual recessed tall window apertures.
+ function* wall(){const g=new THREE.Group();scene.add(g);g.name="stone";
+ const p=[],n=[],uv=[],cs=[],ks=[],ix=[];const add=(a,b,c,d,col,kind)=>{const normal=b.clone().sub(a).cross(c.clone().sub(a)).normalize(),at=p.length/3;for(const [i,t] of [a,b,c,d].entries()){p.push(t.x,t.y,t.z);n.push(normal.x,normal.y,normal.z);cs.push(...col);ks.push(kind);uv.push(i===1||i===2?1:0,i>=2?1:0);}ix.push(at,at+1,at+2,at,at+2,at+3);};
+ const A=112;for(let i=0;i<A;i++){const a=(i/A-.5)*TAU,b=((i+1)/A-.5)*TAU,mid=(a+b)/2,x=R*Math.sin(mid),front=Math.abs(mid)<.275;
+ const arch=front?7.7+3.7*Math.sqrt(Math.max(0,1-x*x/(3.55*3.55))):0,win=!front&&Math.abs(Math.sin((mid+.08)*5))<.46;
+ const ranges=front?[[arch,CORNICE]]:win?[[FLOOR,4.9],[10.5,CORNICE]]:[[FLOOR,CORNICE]];
+ for(const [l,h] of ranges){const o0=polar(R,l,a),o1=polar(R,l,b),o2=polar(R,h,b),o3=polar(R,h,a),i0=polar(R-.85,l,a),i1=polar(R-.85,l,b),i2=polar(R-.85,h,b),i3=polar(R-.85,h,a),col=i%7===0?limestone:stone;
+ add(o0,o1,o2,o3,col,0);add(i1,i0,i3,i2,col,0);add(i0,o0,o3,i3,col,0);add(o1,i1,i2,o2,col,0);add(i0,i1,o1,o0,col,0);add(o3,o2,i2,i3,col,0);}
+ if(win){const t0=polar(R-.88,4.9,a),t1=polar(R-.88,4.9,b),t2=polar(R-.88,10.5,b),t3=polar(R-.88,10.5,a);add(t0,t1,t2,t3,[.75,.43,.16],5);add(t1,t0,t3,t2,[.37,.24,.11],5);}
+ if(i%6===5)yield "stone blocks";}
+ const geo=new THREE.BufferGeometry();for(const [a,b,d] of [["position",p,3],["normal",n,3],["color",cs,3],["aKind",ks,1],["uv",uv,2]])geo.setAttribute(a,new THREE.Float32BufferAttribute(b,d));geo.setIndex(ix);mesh(geo,stone,0,solid,g);return g;}
+ yield "materials";
+ const island=lathe([[.03,-3.7],[6.5,-3.65],[11,-3],[16.8,-1.4],[16.3,-.3],[14.6,.5],[.02,.5]],rock,6);island.name="rock";yield "rock";
+ const floor=lathe([[.02,.48],[13.8,.48],[14.7,.8],[14.25,1.25],[13.7,FLOOR],[.01,FLOOR]],stone);floor.name="floor";yield "floor";
+ const building=yield* wall();yield "wall";
+ const ledges=new THREE.Group();scene.add(ledges);for(const [r,y,t] of [[14,1.5,.25],[14,4.5,.18],[14,11.6,.27],[14.1,12.35,.37]]){const o=tor(r,t,y,limestone,0,ledges);o.rotation.x=Math.PI/2;}yield* merge(ledges,"mouldings");
+ const entry=new THREE.Group();scene.add(entry);entry.name="portal";
+ for(let i=0;i<6;i++)box(7.8-.12*i,.23*(i+1),.7,0,.115*(i+1),18.4-.72*i,limestone,0,entry);
+ // The tall bronze portal's arch follows the actual gap in the masonry.
+ for(const side of [-1,1]){box(.46,6.25,1,side*3.55,4.575,13.2,brass,2,entry);for(let j=0;j<16;j++){const a=j*Math.PI/16,b=(j+1)*Math.PI/16;const p=[3.55*Math.cos(a),7.7+3.7*Math.sin(a),13.2],q=[3.55*Math.cos(b),7.7+3.7*Math.sin(b),13.2];if(side===1)beam(p,q,.24,.24,brass,2,entry,8);}
+ const door=new THREE.Group();door.position.set(side*3.55,1.45,13.6);door.rotation.y=side*.92;entry.add(door);box(3.35,6.9,.21,side*1.67,3.45,.0,seam,1,door);for(const y of [1,3.2,5.2])box(3.2,.15,.32,side*1.67,y,0,brass,2,door);yield* merge(door,"bronze door");}
+ yield* merge(entry,"steps and portal");
+ // The dome has a real slit along +z and -z; each cast copper plate has an inside and outside.
+ const plates=[];for(let i=0;i<12;i++){const a=i*TAU/12+.025,b=(i+1)*TAU/12-.025;let lo=a,hi=b;if(i===0||i===6)lo+=.15;if(i===5||i===11)hi-=.15;const mid=(lo+hi)*.5,pivot=new THREE.Group();pivot.position.copy(polar(R,CORNICE,mid));scene.add(pivot);pivot.name="copper";
+ const P=[],N=[],U=[],C=[],K=[],I=[],nu=10,nv=12;const f=(s,t,inset=0)=>polar((R-inset)*Math.cos(t*Math.PI/2),CORNICE+(25.8-inset)*Math.sin(t*Math.PI/2),mix(lo,hi,s)).sub(pivot.position);
+ const quad=(a,b,c,d,uv,col)=>{const n=b.clone().sub(a).cross(c.clone().sub(a)).normalize(),at=P.length/3;for(let j=0;j<4;j++){const q=[a,b,c,d][j];P.push(...q.toArray());N.push(...n.toArray());U.push(...uv[j]);C.push(...col);K.push(1);}I.push(at,at+1,at+2,at,at+2,at+3);};
+ for(let y=0;y<nv;y++)for(let x=0;x<nu;x++){const a=x/nu,b=(x+1)/nu,c=y/nv,d=(y+1)/nv,uv=[[a,c],[b,c],[b,d],[a,d]];quad(f(a,c),f(b,c),f(b,d),f(a,d),uv,copper);quad(f(a,d,.28),f(b,d,.28),f(b,c,.28),f(a,c,.28),uv,seam);
+ if(x===0)quad(f(a,d),f(a,c),f(a,c,.28),f(a,d,.28),uv,brass);if(x===nu-1)quad(f(b,c),f(b,d),f(b,d,.28),f(b,c,.28),uv,brass);if(y===0)quad(f(a,c),f(b,c),f(b,c,.28),f(a,c,.28),uv,brass);if(x===nu-1&&y%3===2)yield "plate rows";}
+ const g=new THREE.BufferGeometry();for(const [a,b,c] of [["position",P,3],["normal",N,3],["uv",U,2],["color",C,3],["aKind",K,1]])g.setAttribute(a,new THREE.Float32BufferAttribute(b,c));g.setIndex(I);mesh(g,copper,1,solid,pivot);plates.push({pivot,axis:V(Math.cos(mid),0,-Math.sin(mid)),mid});yield "copper plate";}
+ // Lit telescope socket and moving tube: thick rings, brass and dark blue glass.
+ const socket=new THREE.Group();scene.add(socket);socket.name="telescope foot";socket.position.set(.8,0,-4.7);
+ lathe([[.02,FLOOR],[2.0,FLOOR],[2.05,1.85],[1.52,2.2],[1.0,4.2],[.77,5.1],[.01,5.1]],brass,2,socket);for(const x of [-1,1])beam([x*1.8,1.48,0],[x*.48,4.8,0],.18,.15,seam,1,socket);const footlight=tor(.96,.14,3.8,light,5,socket);footlight.rotation.x=Math.PI/2;yield* merge(socket,"telescope socket");
+ const scope=new THREE.Group();scope.position.set(.8,4.8,-4.7);scene.add(scope);scope.name="telescope";
+ beam([0,0,0],[0,33.0,0],1.15,.85,brass,2,scope,24);beam([0,7,0],[0,16,0],1.32,1.22,[.34,.23,.095],2,scope,24);for(const y of [0.6,5,7.2,12,16.3,23,28.9]){const o=tor(y<16?1.26:1.01,.15,y,brass,2,scope);o.rotation.x=Math.PI/2;yield "brass collar";}
+ const glass=mesh(new THREE.CylinderGeometry(.82,.82,.15,24),[.28,.53,.64],5,solid,scope);glass.position.y=29.2;yield* merge(scope,"scope");
+ const wheel=new THREE.Group();wheel.name="wheel";wheel.position.set(-.80,4.29,-2.5);wheel.rotation.y=.77;scene.add(wheel);tor(.48,.055,0,brass,2,wheel);for(let i=0;i<6;i++){const a=i*TAU/6;beam([0,0,0],[Math.cos(a)*.44,Math.sin(a)*.44,0],.045,.045,brass,2,wheel,7);}sphere(.19,0,0,0,seam,1,solid,wheel,12);yield* merge(wheel,"wheel");
+ const wheelStand=new THREE.Group();scene.add(wheelStand);beam([-.80,1.45,-2.5],[-.80,4.29,-2.5],.22,.17,wood,3,wheelStand);beam([-.80,4.29,-2.55],[.8,4.8,-4.7],.12,.12,brass,2,wheelStand);box(2.5,1.45,2.4,-1,2.175,-1.45,limestone,0,wheelStand);yield* merge(wheelStand,"wheel stand");
+ // A band of actual books, rail and steps in the high gallery. Near shelves frame the telephone picture.
+ const gallery=new THREE.Group();gallery.name="books";scene.add(gallery);
+ for(let j=0;j<15;j++){const a=(j+.5)*TAU/15;if(Math.abs(Math.atan2(Math.sin(a),Math.cos(a)))<.32)continue;const g=new THREE.Group();g.position.copy(polar(11.7,0,a));g.rotation.y=a;gallery.add(g);
+ for(const y of [5.6,7.5,9.4,11])box(4.2,.16,.78,0,y,0,wood,3,g);
+ for(const x of [-2.05,2.05])box(.18,5.6,.84,x,8.35,0,wood,3,g);
+ for(let row=0;row<3;row++)for(let i=0;i<9;i++){const hh=.85+.45*random();box(.32+.06*random(),hh,.47,-1.7+.42*i,5.7+1.88*row+hh/2,-.07,[.22+.23*random(),.15+.18*random(),.11+.18*random()],4,g);}
+ yield* merge(g,"gallery shelf");g.updateMatrix();for(const o of [...g.children]){o.applyMatrix4(g.matrix);gallery.add(o);}gallery.remove(g);}
+ yield* merge(gallery,"gallery assembly");
+ const nearShelf=new THREE.Group();nearShelf.name="near shelf";nearShelf.position.set(2.0,1.45,-.5);nearShelf.rotation.y=-.24;scene.add(nearShelf);for(const y of [.1,1.4,2.7,4])box(1.85,.13,.7,0,y,0,wood,3,nearShelf);for(const x of [-.9,.9])box(.16,4.05,.76,x,2,0,wood,3,nearShelf);
+ for(let row=0;row<3;row++)for(let j=0;j<5;j++){const h=.68+.28*random();box(.27,h,.46,-.66+.33*j,.22+1.3*row+h*.5,0,[.31+.15*random(),.15+.18*random(),.10+.14*random()],4,nearShelf);}yield* merge(nearShelf,"near books");
+ const stairs=new THREE.Group();stairs.name="stair";scene.add(stairs);for(let i=0;i<22;i++){const a=2.03+i*.085,o=box(1.8,.16,.72,0,0,0,limestone,0,stairs);o.position.copy(polar(10.75,1.55+i*.25,a));o.rotation.y=a; if(i%6===5)yield "stair";}yield* merge(stairs,"stair");
+ // One small group for the immense planet, edge-on rings and its three moons. All fade before a compact version is lit.
+ const planet=sphere(8.6,0,35,-44,lunar,8,worldMat,scene,40);planet.name="planet";yield "planet";
+ const rings=new THREE.Group();rings.name="ring";scene.add(rings);for(const [rr,w,c] of [[11.6,.12,[.77,.72,.62]],[12.2,.20,[.91,.87,.75]],[12.8,.08,[.64,.74,.86]]]){const o=tor(rr,w,0,c,5,rings);o.rotation.x=-1.04;o.rotation.z=.19;}yield* merge(rings,"planet rings");
+ const moons=[];for(let i=0;i<3;i++){const m=sphere(.8+i*.14,0,0,0,lunar,9,worldMat,scene,16);m.name="moon "+(i+1);moons.push(m);yield "small moon";}
+ const sky=mesh(new THREE.SphereGeometry(210,28,18),rock,0,skyMat);sky.name="sky";sky.renderOrder=12;const land=mesh(new THREE.CircleGeometry(110,64),rock,6,landMat);land.rotation.x=-Math.PI/2;land.position.y=-1.8;land.renderOrder=3;land.name="land";yield "surrounding night";
+ const far=new THREE.Group();far.name="far observatories";scene.add(far);const farAt=[],farGroups=[];for(let i=0;i<3;i++){const x=[-14,18,28][i],z=[-75,-80,-115][i],y=[47,47,72][i];farAt.push([x,z,y]);const g=new THREE.Group();g.name="far "+(i+1);g.position.set(x,y,z);far.add(g);farGroups.push(g);
+ lathe([[.01,-.8],[2.1,-.8],[4.7,0],[4.5,.7],[.01,.7]],rock,6,g,18);lathe([[.01,.7],[3.2,.7],[3.2,3.8],[.01,3.8]],stone,0,g,18);for(let j=0;j<5;j++){const a=j*TAU/5;const o=sphere(1.25,Math.sin(a)*2.6,4.2,Math.cos(a)*2.6,copper,1,solid,g,10);o.scale.set(1,.28,1.9);o.rotation.y=a;}sphere(.45,0,5,0,light,5,solid,g,10);yield* merge(g,"little observatory");}
+ // One shared short-coat folk group for the wheel operator and the waving people far away.
+ const folk=yield* createFolk(THREE,{count:4,seed,kinds:[4],glow:false});scene.add(folk.group);folk.group.name="folk";folk.uniforms.uHerAt.value=her.u.uHerAt.value;folk.uniforms.uHerLight.value=her.u.uHerLight.value;folk.uniforms.uSide.value.set(.4,.8,-.7);folk.uniforms.uColour.value.set(.82,.73,.55);folk.uniforms.uSky.value.set(.21,.27,.38);folk.uniforms.uRim.value.set(.38,.49,.65);
+ const pose0=new Float32Array(folk.people[0].pose.length),bon={bones:new Float32Array(BONES*12),lamp:new Float32Array(3)},root={x:0,y:0,z:0,turn:0,tall:1.75,lamp:0,props:null,away:null,whirl:0,time:0};const personAt=[-1.33,2.90,-1.95];
+ folk.set(0,{at:personAt,turn:2.37,tall:1.75,act:"stand",coat:[.64,.60,.48],pixels:130,show:1});for(let i=0;i<3;i++)folk.set(i+1,{at:[farAt[i][0],farAt[i][2]+.72,farAt[i][1]+3.8],turn:0,tall:1.75,act:"wave",pixels:20,show:0});folk.step(0);yield "observer";
+ let T=0,release=-1,gone=-1,seenOwn=0,bloom=0,close=0,pulse=0,frameHer=ALONE,wheelTurn=0;const target=V(0,17,0),before=V(),oq=new THREE.Quaternion(),inv=new THREE.Quaternion(),corner=V(),saved=new THREE.Quaternion();
+ const site={gate:[0,5.0,13.7],box:SHUT.slice(),stay:false,glow:.26,see(e,own,open,she){
+  if(release>=0&&gone<0&&own<seenOwn-1e-5&&seenOwn>.5)gone=0;seenOwn=own;
+  const inside=open*(1-ease(.2,3.0,gone));u.uOpen.value=inside;sky.visible=land.visible=inside>.002;gallery.visible=nearShelf.visible=stairs.visible=inside>.002;far.visible=inside>.01&&bloom>.05&&gone<1.05;for(const g of farGroups)g.scale.setScalar(Math.max(.001,ease(.3,3.2,release)*(1-ease(.15,1.05,gone))));folk.group.visible=own>.3&&gone<3;
+  if(own<1&&gone>=0){before.copy(e.position);oq.copy(e.quaternion);const fly=soft(0,5.3,gone),hold=ease(0,3,gone)*(1-ease(7.2,10.4,gone));e.position.z+=98*fly;e.position.y+=7*fly;e.position.x*=1-hold;saved.copy(e.quaternion);e.lookAt(target);e.quaternion.slerp(saved,1-ease(0,3,gone)*(1-ease(9.2,10.8,gone)));e.updateMatrixWorld();inv.copy(e.quaternion).invert();const box=site.box;for(let k=0;k<3;k++){box[k]=Infinity;box[k+3]=-Infinity;}
+   for(let i=0;i<8;i++){corner.set(WIDE[i&1?3:0],WIDE[i&2?4:1],WIDE[i&4?5:2]).sub(e.position).applyQuaternion(inv).applyQuaternion(oq).add(before);for(let k=0;k<3;k++){const x=corner.getComponent(k);box[k]=Math.min(box[k],x);box[k+3]=Math.max(box[k+3],x);}}}
+  else if(gone<0)for(let i=0;i<6;i++)site.box[i]=mix(SHUT[i],WIDE[i],bloom);
+  compose(inside,own);her.step(frameHer,e,0);
+ }};
+ function compose(inside,own){
+  const big=bloom*(1-close),down=ease(.15,1.15,gone),small=ease(1.20,2.65,gone);
+  const compact=gone>1.15,scale=compact?.35*small:big*(1-down),r=Math.max(.001,scale);planet.position.set(0,compact?27:35,compact?-2:-44);planet.scale.setScalar(r);u.uWorld.value=compact?small:1-down;u.uPlanet.value.copy(planet.position);planet.visible=r>.004&&(inside>.002||compact);rings.visible=planet.visible;rings.position.copy(planet.position);rings.scale.setScalar(r);
+  for(let i=0;i<3;i++){const a=planet.position;moons[i].position.set(a.x+[-9.5,9.6,12.2][i]*r,a.y+[8.7,-4,5.2][i]*r,a.z+[-6,-7,-10][i]*r);moons[i].scale.setScalar(r);moons[i].visible=planet.visible;}
+ }
+ function pose(){bloom=ease(.15,5.2,release);close=ease(.2,2.75,gone);u.uBloom.value=bloom;u.uT.value=T;u.uPulse.value=pulse;
+  for(let i=0;i<plates.length;i++){const o=plates[i],k=ease(.15+i*.12,3.5+i*.12,release),a=k*mix(1.40,.62,close)+.018*pulse*(1-k)*Math.sin(T*.6+i*.7);o.pivot.quaternion.setFromAxisAngle(o.axis,a);}
+  scope.quaternion.setFromUnitVectors(V(0,1,0),V(-mix(1.05,.58,close)*bloom,1,.29*(1-.6*bloom)-.40*bloom*(1-close)).normalize());wheel.rotation.z=wheelTurn;
+  const look=bloom*(1-close);eye.position.set(mix(-.55,0,look),mix(2.6,3.15,look),mix(8.4,11.9,look));const angle=Math.atan2(35-eye.position.y,eye.position.z+44)-Math.atan(.48*Math.tan(25*Math.PI/180));eye.lookAt(mix(-.1,0,look),eye.position.y+Math.tan(mix(.045,angle,look))*48,eye.position.z-48);eye.updateMatrixWorld();
+ }
+ function hands(){const f=folk.people[0],a=f.now,p=pose0,k=1-ease(.3,2.4,release);p.set(f.pose);
+ // Roll the two hands around the actual wheel. The common engine supplies shoulders, IK, body and coat.
+ for(let i=0;i<2;i++){const ph=wheelTurn+i*Math.PI;const x=.22*Math.cos(ph),y=.79+.22*Math.sin(ph),z=.35;p[12+3*i]=mix(p[12+3*i],x,k);p[13+3*i]=mix(p[13+3*i],y,k);p[14+3*i]=mix(p[14+3*i],z,k);p[18+3*i]=mix(p[18+3*i],i?.7:-.7,k);p[19+3*i]=mix(p[19+3*i],-.45,k);p[20+3*i]=mix(p[20+3*i],-.7,k);}
+ Object.assign(root,{x:a.x,y:a.y,z:a.z,turn:f.turn,tall:a.tall,lamp:0,props:f.props,away:f.away,whirl:f.whirl,time:T});folkBones(p,f.kind,root,bon);folk.data.set(bon.bones,0);}
+ pose();site.see(eye,1,1);hands();yield "ready";
+ return {scene,eye,place:site,step({dt,music:m={},her:h}){dt=Math.min(.05,Math.max(0,dt||0));T+=dt;pulse+=(sat(m.hitKick)-pulse)*Math.min(1,dt*4);if(release<0&&(m.release>.15||m.after>.5))release=0;if(release>=0)release+=dt;if(gone>=0)gone+=dt;wheelTurn+=dt*.32*(1-ease(.1,2,release));frameHer=h??ALONE;pose();site.see(eye,1,1);her.step(h,eye,dt);
+ folk.set(0,{act:release>.4?"look up":"stand",show:1});for(let i=0;i<3;i++)folk.set(i+1,{show:ease(3.0,4.1,release)*(1-ease(.15,1.05,gone))});folk.step(T);hands();},resize(w,h){eye.aspect=w/Math.max(1,h);eye.updateProjectionMatrix();folk.high.value=h*.5;},dispose(){folk.dispose();for(const o of owned)o.dispose();}};
+}

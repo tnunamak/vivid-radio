@@ -1,5 +1,7 @@
 // A travelling circus asleep on its island. At the release its canopy lifts like a flower and the high wire continues into the evening.
 import {createHer, HER} from "./night-her.js"
+import {createFolk, WIDE as FOLK_WIDE} from "./night-folk.js"
+import {HAND, FRAME} from "./night-folk-pose.js"
 export const about = {name: "circus", says: "a striped tent on an island opens to an evening of tightrope walkers, each with a light, walking between the stars"}
 const sat = v => Math.max(0, Math.min(1, Number.isFinite(v) ? v : 0)), mix = (a,b,k) => a+(b-a)*k, ease = (a,b,v) => {const k=sat((v-a)/(b-a)); return k*k*(3-2*k)}, soft = (a,b,v) => {const k=sat((v-a)/(b-a));return k*k*k*(k*(k*6-15)+10)}
 const TAU=2*Math.PI, GATE=[0,5,0], CLOSED=[-26,-4,-50,26,34.5,2], WIDE=[-29,-4,-53,29,35,5], MID=[0,14,-24]
@@ -17,10 +19,18 @@ uniform float uGlow;
 void main(){vec3 n=normalize(vN); if(!gl_FrontFacing)n=-n;
  vec3 lamp=vec3(0.,12.,-20.)-vP; float d=dot(lamp,lamp);
  float warm=max(dot(n,normalize(lamp)),0.)/(1.+d*.016);
- float side=.15+.46*max(dot(n,normalize(vec3(-.5,.7,.27))),0.);
+ float side=.10+.42*max(dot(n,normalize(vec3(-.5,.7,.27))),0.);
+ if(vP.y<.5&&length(vP.xz-vec2(0.,-24.))<15.1) side*=.16+.84*exp(-dot(vP.xz-vec2(0.,-24.),vP.xz-vec2(0.,-24.))*.055);
  vec3 c=vC*(side+vec3(1.,.62,.25)*(warm*1.7+.12*uGlow))+vC*her(vP,n)*1.35;
  c+=max(vC-vec3(.85),0.)*1.9;
  gl_FragColor=vec4(c,1.); }`
+const CLOTH_F=HER+`
+varying vec3 vP,vN,vC; uniform float uGlow,uBloom;
+void main(){vec3 n=normalize(vN),l=normalize(vec3(-.5,.7,.27));if(!gl_FrontFacing)n=-n;
+ float d=length(vP-vec3(0.,9.,-19.)), warm=1./(1.+d*d*.008);
+ float eave=1.-.36*exp(-abs(vP.y-11.)*.55);
+ vec3 c=vC*(.16+.44*max(dot(n,l),0.))*eave+vC*vec3(1.,.59,.22)*warm*(.3+.5*uGlow)+vC*her(vP,n);
+ c=mix(c,vC*vec3(.82,.48,.26)*(.7+.3*max(dot(n,l),0.)),uBloom);gl_FragColor=vec4(c,1.);}`
 const CLOTH_V=`
 attribute vec3 aBloom,aBloomNormal,aTint; attribute vec2 aFold;
 uniform float uBloom,uT; varying vec3 vP,vN,vC;
@@ -55,13 +65,13 @@ export function* create({THREE,random,seed,width,height}) {
  const root=new THREE.Group();scene.add(root);
  const u={...her.u,uBloom:{value:0},uT:{value:0},uGlow:{value:0},uRoom:{value:1},uPix:{value:height*.8}}, owned=[], color=(r,g,b)=>new THREE.Color().setRGB(r,g,b)
  const mat=(vertexShader,fragmentShader,more={})=>{const m=new THREE.ShaderMaterial({vertexShader,fragmentShader,uniforms:u,toneMapped:false,...more});owned.push(m);return m}
- const solid=mat(SOLID_V,LIT), clothMat=mat(CLOTH_V,LIT,{side:THREE.DoubleSide});yield "materials";const additive={transparent:true,depthWrite:false,blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor}
+ const solid=mat(SOLID_V,LIT), clothMat=mat(CLOTH_V,CLOTH_F,{side:THREE.DoubleSide});yield "materials";const additive={transparent:true,depthWrite:false,blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor}
  const skyMat=mat(SKY_V,SKY_F,{...additive,side:THREE.BackSide}), beamMat=mat(BEAM_V,BEAM_F,{...additive,side:THREE.DoubleSide}), pointMat=mat(POINT_V,POINT_F,additive)
  const add=(g,m,order=0)=>{const o=new THREE.Mesh(g,m);o.renderOrder=order;o.frustumCulled=false;root.add(o);owned.push(g);return o}
  const M=new THREE.Matrix4(), Q=new THREE.Quaternion(), P=V(), S=V(), UP=V(0,1,0), D=V(), I=new THREE.Quaternion()
  const colors={red:color(.52,.076,.065),cream:color(.91,.63,.33),wood:color(.27,.116,.057),gold:color(.85,.44,.12),lamp:color(1.18,.86,.36),grass:color(.16,.24,.12),earth:color(.15,.12,.095),sand:color(.64,.39,.18),bench:color(.16,.095,.07),skin:color(.89,.52,.27),coat:color(.26,.09,.1),trouser:color(.17,.16,.19),rope:color(.94,.57,.25),star:color(1.25,.94,.52)}
  const shape=(g,n)=>{const o=new THREE.InstancedMesh(g,solid,n);o.instanceColor=new THREE.InstancedBufferAttribute(new Float32Array(n*3).fill(1),3);o.count=0;o.frustumCulled=false;root.add(o);owned.push(g);return o}
- const balls=shape(new THREE.SphereGeometry(1,12,8),440);yield "spheres";const sticks=shape(new THREE.CylinderGeometry(1,1,1,8,1),770);yield "rods";const taper=shape(new THREE.CylinderGeometry(.39,.62,1,10,1),64);yield "tapers";const blocks=shape(new THREE.BoxGeometry(1,1,1),150);yield "boxes";const rounds=shape(new THREE.CylinderGeometry(1,1,1,48,1),24);yield "rings";
+ const balls=shape(new THREE.SphereGeometry(1,12,8),440);yield "spheres";const sticks=shape(new THREE.CylinderGeometry(1,1,1,8,1),770);yield "rods";const taper=shape(new THREE.CylinderGeometry(0,.62,1,10,1),64);yield "tapers";const blocks=shape(new THREE.BoxGeometry(1,1,1),150);yield "boxes";const rounds=shape(new THREE.CylinderGeometry(1,1,1,48,1),24);yield "rings";
  const sizes=[balls,sticks,taper,blocks,rounds]
  const ins=(o,p,q,s,c)=>{const i=o.count++;M.compose(p,q,s);o.setMatrixAt(i,M);o.setColorAt(i,c)}
  const ball=(p,s,c)=>ins(balls,V(...p),I,V(...s),c)
@@ -71,27 +81,28 @@ export function* create({THREE,random,seed,width,height}) {
  const pts=[], point=(x,y,z,size,r=1.2,g=.65,b=.25)=>pts.push([x,y,z,size,r,g,b])
  // The island is thick, grass above and dark rounded earth below. A real sand floor shows between the curtains.
  round([0,-1.5,-24],[24.8,2.5,24.8],colors.earth);round([0,-.15,-24],[24.9,.35,24.9],colors.grass);round([0,.09,-24],[15,.18,15],colors.sand);block([0,.10,-5.15],[7.5,.19,10.1],0,colors.sand);yield "island"
- for(let i=0;i<30;i++){const a=TAU*i/30, r=24.7; if(Math.cos(a)>.98)continue;ball([r*Math.sin(a),-.35,r*Math.cos(a)-24],[.9,.6,.9],colors.grass);if(i%10===9)yield "grass"}
+ for(let i=0;i<30;i++){const a=TAU*i/30, r=24.7; ball([r*Math.sin(a),-.35,r*Math.cos(a)-24],[.9,.6,.9],colors.grass);if(i%10===9)yield "grass"}
  const pole=(x,z,h)=>{rod([x,.1,z],[x,h,z],.23,colors.wood);ball([x,h,z],[.26,.26,.26],colors.lamp)}
  for(let i=0;i<32;i++) {const a=TAU*i/32,x=23.5*Math.sin(a),z=-24+23.5*Math.cos(a);if(Math.abs(x)>4.3||z<-10)pole(x,z,11);if(i%8===7)yield "stakes"}
  for(const x of [-10,10]){pole(x,-24,32);rod([x,31,-24],[x,34,-24],.11,colors.gold);yield "peaks"}
  // Back benches are low dark curved rings, leaving a quiet opening behind the listener.
- for(let ring=0;ring<3;ring++){const r=16+ring*2.1;for(let i=0;i<28;i++){const a=.36+(TAU-.72)*i/27;block([r*Math.sin(a),.55+ring*.55,-24+r*Math.cos(a)],[r*.185,.35,1.3],a,colors.bench)}yield "benches"}
+ for(let ring=0;ring<3;ring++){const r=12.4+ring*3.2;for(let i=0;i<28;i++){const a=.36+(TAU-.72)*i/27;block([r*Math.sin(a),.6+ring*1.6,-24+r*Math.cos(a)],[r*.185,.85,2.0],a,colors.bench)}yield "benches"}
+ for(const sign of [-1,1]){const x=sign*2.9,z=-13.5;rod([x,0,z],[x,18,z],.25,colors.wood);for(let i=0;i<32;i++){const a=i*TAU/12,b=(i+1)*TAU/12;rod([x+.43*Math.cos(a),3.4+i*.035,z+.43*Math.sin(a)],[x+.43*Math.cos(b),3.4+(i+1)*.035,z+.43*Math.sin(b)],.055,colors.rope)}yield 'coiled rope'}
  let base=sizes.map(o=>o.count)
  // A stitched canopy with actual curved striped walls. Each part has a second position raised and turned outward.
  const cp=[], bp=[], tint=[], folds=[], indices=[]
  const grid=(a,b,rows,cols,fn,shade)=>{const n=cp.length/3;for(let i=0;i<=rows;i++)for(let j=0;j<=cols;j++){const f=i/rows,s=j/cols,t=mix(a,b,s),[p,q]=fn(t,f,s);cp.push(...p);bp.push(...q);folds.push(s,f);const k=.91+.09*Math.cos(s*TAU);tint.push(shade.r*k,shade.g*k,shade.b*k)}
  for(let i=0;i<rows;i++)for(let j=0;j<cols;j++){const k=n+i*(cols+1)+j;indices.push(k,k+1,k+cols+1,k+1,k+cols+2,k+cols+1)}}
  const stripe=i=>i%2?colors.cream:colors.red
- for(let i=0;i<32;i++){const a=TAU*i/32,b=TAU*(i+1)/32;grid(a,b,12,4,(t,f,s)=>{const x=Math.sin(t),z=Math.cos(t),r=24-.38*Math.sin(Math.PI*s)*Math.sin(Math.PI*f),ridge=10*x,hh=28+3.5*Math.abs(x),rr=mix(r,27,f);
- const p=[mix(r*x,ridge,f),mix(11,hh,f)+1.4*Math.sin(Math.PI*f)*Math.sin(Math.PI*s),-24+r*z*(1-f)];
- const q=[rr*x,mix(11,29.2+1.5*Math.abs(x),f)+.8*Math.sin(Math.PI*s)*Math.sin(Math.PI*f),-24+rr*z];return [p,q]},stripe(i));yield "roof"}
+ for(let i=0;i<32;i++){const a=TAU*i/32,b=TAU*(i+1)/32;grid(a,b,12,4,(t,f,s)=>{const x=Math.sin(t),z=Math.cos(t),r=24-1.1*Math.sin(Math.PI*s)*Math.sin(Math.PI*f),ridge=10*x,hh=28+3.5*Math.abs(x),rr=mix(r,27,f);
+ const p=[mix(r*x,ridge,f),mix(11,hh,f)-1.15*Math.sin(Math.PI*f)*Math.sin(Math.PI*s),-24+r*z*(1-f)];
+ const q=[Math.sign(Math.sin((a+b)/2))*(26+mix(36,85,f)*Math.abs(x)),mix(30,82,f)+.8*Math.sin(Math.PI*s)*Math.sin(Math.PI*f),-24+mix(36,85,f)*z];return [p,q]},stripe(i));yield "roof"}
  // Wall gap is eight metres wide, and remains unobstructed. No protruding arch.
  const gap=Math.asin(4.4/24)
- for(let i=0;i<32;i++){const a=mix(gap,TAU-gap,i/32),b=mix(gap,TAU-gap,(i+1)/32);grid(a,b,9,4,(t,f,s)=>{const x=Math.sin(t),z=Math.cos(t),r=24-.62*Math.sin(Math.PI*s)*Math.sin(Math.PI*f);
- return [[r*x,11*f,-24+r*z],[(r+2.4*(1-f))*x,11+7*(1-f),-24+(r+2.4*(1-f))*z]]},stripe(i));yield "walls"}
+ for(let i=0;i<32;i++){const a=mix(gap,TAU-gap,i/32),b=mix(gap,TAU-gap,(i+1)/32);grid(a,b,9,4,(t,f,s)=>{const x=Math.sin(t),z=Math.cos(t),r=24-1.35*Math.sin(Math.PI*s)*Math.sin(Math.PI*f);
+ return [[r*x,11*f,-24+r*z],[Math.sign(Math.sin((a+b)/2))*(26+mix(54,36,f)*Math.abs(x)),mix(47,30,f),-24+mix(54,36,f)*z]]},stripe(i));yield "walls"}
  // Heavy gathered curtains on both actual sides of the gap, striped ivory fringe.
- for(const sign of [-1,1]){grid(0,1,12,8,(t,f,s)=>{const x=sign*(4.4-1.2*f-.54*Math.sin(s*TAU*3)*Math.sin(f*Math.PI)+1.1*s),y=10.4*f,z=-.62-.7*s+.13*Math.cos(s*TAU*4);return[[x,y,z],[x+sign*2.7*(1-f),y+11*(1-f),z-2.1*(1-f)]]},colors.red);yield "curtains"
+ for(const sign of [-1,1]){grid(0,1,12,8,(t,f,s)=>{const x=sign*(4.4-1.2*f-.54*Math.sin(s*TAU*3)*Math.sin(f*Math.PI)+1.1*s),y=10.4*f,z=-.62-.7*s+.13*Math.cos(s*TAU*4);return[[x,y,z],[x+sign*mix(30,40,f),y+35,z-20]]},colors.red);yield "curtains"
  rod([sign*4.6,0,-.4],[sign*4.6,10.5,-.4],.14,colors.gold);point(sign*4.6,6.5,-.7,.35); }
  for(const sign of [-1,1]){grid(0,1,5,8,(t,f,s)=>{const x=sign*10+sign*4.3*s,y=33.8-f*.65-.52*s+.28*Math.sin(s*TAU),z=-24+.6*Math.sin(s*Math.PI)*f;return[[x,y,z],[x,y,z]]},colors.red);yield "flags"}
  const clothG=new THREE.BufferGeometry();clothG.setAttribute("position",new THREE.Float32BufferAttribute(cp,3));clothG.setAttribute("aBloom",new THREE.Float32BufferAttribute(bp,3));clothG.setAttribute("aTint",new THREE.Float32BufferAttribute(tint,3));clothG.setAttribute("aFold",new THREE.Float32BufferAttribute(folds,2));clothG.setIndex(indices);yield "cloth arrays";// Compute both normals in bounded slices. The second set makes the opened silk catch light on its real curvature.
@@ -100,7 +111,7 @@ export function* create({THREE,random,seed,width,height}) {
  // Lamps hang from the hem and the two upright edges of the doorway. Solid bulb + small soft halo.
  for(let i=0;i<88;i++){const a=TAU*i/88,x=23.9*Math.sin(a),z=-24+23.9*Math.cos(a);point(x,10.75,z,.7);if(i%8===7)yield "lamps"}
  for(const x of [-4.65,4.65])for(let i=0;i<10;i++)point(x,.9+i,-.65,.62)
- const lampMove=[];for(let i=0;i<16;i++){const a=TAU*i/16,x=Math.sin(a),z=Math.cos(a),h=28+3.5*Math.abs(x);for(let j=1;j<7;j++){const f=j/7,p=[mix(24*x,10*x,f),mix(11,h,f)+.08,-24+24*z*(1-f)],q=[mix(24,27,f)*x,mix(11,29.2+1.5*Math.abs(x),f)+.08,-24+mix(24,27,f)*z];lampMove.push({i:pts.length,p,q});point(...p,.38)}if(i%4===3)yield "seam lamps"}
+ const lampMove=[];for(let i=0;i<16;i++){const a=TAU*i/16,x=Math.sin(a),z=Math.cos(a),h=28+3.5*Math.abs(x);for(let j=1;j<7;j++){const f=j/7,p=[mix(24*x,10*x,f),mix(11,h,f)+.08,-24+24*z*(1-f)],q=[Math.sign(x||1)*(26+mix(36,85,f)*Math.abs(x)),mix(30,82,f)+.08,-24+mix(36,85,f)*z];lampMove.push({i:pts.length,p,q});point(...p,.38)}if(i%4===3)yield "seam lamps"}
  base=sizes.map(o=>o.count)
  const sky=add(new THREE.SphereGeometry(300,16,12),skyMat,20);sky.visible=false;yield "evening"
  const iv=[],iuv=[],ii=[]; // broad tapering translucent curtains of light, not a flat triangle
@@ -112,51 +123,54 @@ export function* create({THREE,random,seed,width,height}) {
  const farPts=[];for(let i=0;i<110;i++){const x=(random()-.5)*180,y=12+random()*100,z=-65-random()*140;farPts.push([x,y,z,.25+random()*.5,.78,.52,.31]);if(i%20===19)yield "stars"}
  // The wires actually join the lights. Beyond the canopy the landscape is full of smaller tents, not just points.
  const routes=[{a:[-19,14,-24],b:[19,14,-24],hero:true}]
- const ways=[[-19,14,-24,-49,34,-85],[-49,34,-85,13,63,-154],[19,14,-24,48,41,-91],[48,41,-91,13,63,-154],[-38,21,-70,32,35,-100],[-70,43,-108,-8,58,-162],[38,30,-65,72,52,-135],[-42,25,-48,0,34,-76],[5,35,-90,57,44,-123]]
+ const ways=[[-19,14,-24,-49,34,-85],[-49,34,-85,13,63,-154],[19,14,-24,48,41,-91],[48,41,-91,13,63,-154],[-38,21,-70,32,35,-100],[-70,43,-108,-8,58,-162],[38,30,-65,72,52,-135],[-42,25,-48,0,34,-76],[5,35,-90,57,44,-123],[-38,20,-58,29,27,-61],[-41,30,-90,39,40,-108],[-52,42,-121,57,52,-139],[-29,15,-62,34,20,-77]]
  for(const w of ways){const a=w.slice(0,3),b=w.slice(3);routes.push({a,b});farPts.push([...a,1.2,1.1,.74,.3],[...b,1.1,1.1,.74,.3])}
- const moon=[13,63,-154];farPts.push([...moon,7,1.2,.86,.54])
+ const moon=[0,40,-100];farPts.push([...moon,7,1.2,.86,.54])
  const pointGeo=(list)=>{const g=new THREE.BufferGeometry();g.setAttribute("position",new THREE.Float32BufferAttribute(list.flatMap(p=>p.slice(0,3)),3));g.setAttribute("aSize",new THREE.Float32BufferAttribute(list.map(p=>p[3]),1));g.setAttribute("aTint",new THREE.Float32BufferAttribute(list.flatMap(p=>p.slice(4,7)),3));const p=new THREE.Points(g,pointMat);p.frustumCulled=false;p.renderOrder=30;root.add(p);owned.push(g);return p}
  const lamps=pointGeo(pts), stars=pointGeo(farPts);stars.visible=false;yield "lamps and stars"
+ const exitMoon=pointGeo([[0,33,-48,2,1.1,.83,.48]]);exitMoon.visible=false;yield 'small moon';
  const dustPts=[];for(let i=0;i<72;i++){const y=3+random()*22,r=2.7*(1-y/29),a=random()*TAU;dustPts.push([Math.sin(a)*r,y,-24+Math.cos(a)*r,.1+random()*.16,.39,.21,.095])}const dust=pointGeo(dustPts);dust.visible=false;yield "dust"
- const peopleLights=pointGeo(Array.from({length:routes.length},()=>[0,0,0,.75,1.1,.62,.3]));peopleLights.visible=false
- const person=(a,b,t,scale,phase,lights,i)=>{const x=mix(a[0],b[0],t), y=mix(a[1],b[1],t),z=mix(a[2],b[2],t),side=Math.sin(phase),lift=Math.abs(side)*.17*scale,tilt=.07*side*scale;
- const h=y+2.0*scale,hip=y+.91*scale,shoulder=y+1.58*scale,p=[x+tilt,shoulder,z];rod([x,hip,z],p,.6*scale,colors.coat,taper);rod(p,[x+tilt,h-.21*scale,z],.11*scale,colors.skin);ball([x+tilt,h,z],[.20*scale,.25*scale,.19*scale],colors.skin);
- for(const s of [-1,1]){const foot=[x+s*.17*scale+s*.29*side*scale,y+(s*side>0?lift:0),z+s*.07*scale],knee=[x+s*.15*scale+.12*side*scale,y+.43*scale,z+.08*scale];rod([x+s*.16*scale,hip,z],knee,.12*scale,colors.trouser);rod(knee,foot,.095*scale,colors.trouser);
- const arm=[x+tilt+s*.57*scale,shoulder-.12*scale,z+.09*scale];ball([x+tilt+s*.22*scale,shoulder,z],[.21*scale,.18*scale,.20*scale],colors.coat);rod([x+tilt+s*.25*scale,shoulder,z],arm,.10*scale,colors.coat);ball(arm,[.085*scale,.085*scale,.085*scale],colors.skin)}
- rod([x-2.25*scale,shoulder-.18*scale-side*.12*scale,z+.11*scale],[x+2.25*scale,shoulder-.18*scale+side*.12*scale,z+.11*scale],.045*scale,colors.gold);ball([x+.65*scale,shoulder-.18*scale,z+.13*scale],[.10*scale,.12*scale,.10*scale],colors.lamp);
- lights.setXYZ(i,x+.65*scale,shoulder-.18*scale,z+.13*scale)}
- let T=0,clock=-1, gone=-1, seenOwn=0, bloom=0, beat=0, was=0, room=1, wave=0, localCounts=base.slice(), fullCounts=base.slice();const lights=peopleLights.geometry.attributes.position
- const compact=()=>mix(1,.67,ease(.3,3.8,gone)), bound=()=>WIDE.map((v,i)=>MID[i%3]+(v-MID[i%3])*compact()), resizeForm=()=>{const k=compact();root.scale.setScalar(k);root.position.set(...MID).multiplyScalar(1-k);root.updateMatrixWorld(true)}
+ const folk=yield* createFolk(THREE,{count:routes.length,seed,kinds:[0]});root.add(folk.group);folk.high.value=height/2;folk.uniforms.uHerAt=u.uHerAt;folk.uniforms.uHerLight=u.uHerLight;
+ folk.uniforms.uColour.value.set(.16,.11,.08);folk.uniforms.uSky.value.set(.045,.05,.08);folk.uniforms.uRim.value.set(.95,.52,.25);
+ const hand=(i,side)=>{const n=(i*FOLK_WIDE+3*(HAND+side))*4, d=folk.data, p=folk.people[i].now;
+ const x=(side?1:-1)*FRAME[0].shx,y=FRAME[0].sh-FRAME[0].ua-FRAME[0].fa;
+ return V(d[n]*x+d[n+1]*y+d[n+3],d[n+4]*x+d[n+5]*y+d[n+7],d[n+8]*x+d[n+9]*y+d[n+11])}
+ let T=0,clock=-1, gone=-1, seenOwn=0, bloom=0, beat=0, was=0, room=1, wave=0, localCounts=base.slice(), fullCounts=base.slice()
+ const compact=()=>mix(1,.67,ease(.3,2.8,gone)), bound=()=>WIDE.map((v,i)=>MID[i%3]+(v-MID[i%3])*compact()), resizeForm=()=>{const k=compact();root.scale.setScalar(k);root.position.set(...MID).multiplyScalar(1-k);root.updateMatrixWorld(true)}
  const site={gate:GATE,box:CLOSED.slice(),stay:false,glow:.2,see(e,own,open,she){
  // The stage's restore calls see(eye,1,1); do not undo the compensated box or reset the exit clock there.
  if(clock>=0&&gone<0&&own<seenOwn-1e-5&&seenOwn>.5){gone=0} if(own<1||gone<0)seenOwn=own;
- if(own<1&&gone>=0){const fly=soft(0,5.6,gone),hold=ease(0,3,gone)*(1-ease(7.2,10.4,gone)),dx=-e.position.x*hold,dy=(14-e.position.y)*fly;
+ if(own<1&&gone>=0){const fly=soft(0,5.6,gone)*(1-ease(9,12,gone)),hold=ease(0,3,gone)*(1-ease(7.2,10.4,gone)),dx=-e.position.x*hold,dy=(14-e.position.y)*fly;
  const ext=bound(),original=e.position.clone(), oldQ=e.quaternion.clone(), dz=100*fly; e.position.x+=dx;e.position.y+=dy;e.position.z+=dz;
  // Fit the actual portrait lens conservatively as it finishes the pullback; the outside form is only 58 m wide.
- {const want=ext[5]+((ext[3]+1)*e.projectionMatrix.elements[0])*1.12;e.position.z=Math.max(e.position.z,mix(original.z,want,ease(.25,3.8,gone)));}
- e.lookAt(...MID);e.quaternion.copy(oldQ.clone().slerp(e.quaternion,ease(0,3.8,gone)));e.updateMatrixWorld();
+ {const want=ext[5]+((ext[3]+1)*e.projectionMatrix.elements[0])*1.12;e.position.z=Math.max(e.position.z,mix(original.z,want,ease(.25,3.8,gone)*(1-ease(9,12,gone))));}
+ e.lookAt(...MID);e.quaternion.copy(oldQ.clone().slerp(e.quaternion,ease(0,3.8,gone)*(1-ease(9,12,gone))));e.updateMatrixWorld();
  // Express the moved view's bounds in the original lens's coordinates: for translation alone this is WIDE minus the same displacement.
  const inverse=e.quaternion.clone().invert();for(let i=0;i<6;i++)site.box[i]=i<3?Infinity:-Infinity;for(let i=0;i<8;i++){const p=V(ext[i&1?3:0],ext[i&2?4:1],ext[i&4?5:2]).sub(e.position).applyQuaternion(inverse).applyQuaternion(oldQ).add(original);for(let j=0;j<3;j++){const v=p.getComponent(j);site.box[j]=Math.min(site.box[j],v);site.box[j+3]=Math.max(site.box[j+3],v)}}
  }else if(gone<0){for(let i=0;i<6;i++)site.box[i]=mix(CLOSED[i],WIDE[i],bloom)}
  room=gone<0?open:Math.min(open,1-ease(.2,3.8,gone));showRoom();if(she){const v=u.uHerAt.value;v.set(mix(she.x,her.at.x,own),mix(she.y,her.at.y,own),mix(she.z,her.at.z,own),mix(1.15,her.radius,own));u.uHerLight.value.w=1/(Math.max(.01,v.w)*her.reach)**2}
  }}
- const showRoom=()=>{u.uRoom.value=room;sky.visible=room>.001;cone.visible=room>.001&&bloom<.998;dust.visible=room>.003&&bloom<.998;const far=room>.003&&bloom>.01;stars.visible=afterBeams.visible=far;peopleLights.geometry.setDrawRange(0,far?routes.length:1);for(let i=0;i<sizes.length;i++){sizes[i].count=(far?fullCounts:localCounts)[i];sizes[i].visible=sizes[i].count>0}}
- const resize=(w,h)=>{eye.aspect=w/Math.max(1,h);eye.updateProjectionMatrix();u.uPix.value=h*.8}
+ const showRoom=()=>{exitMoon.visible=gone>=2.8;u.uRoom.value=room;sky.visible=room>.001;cone.visible=room>.001&&bloom<.998;dust.visible=room>.003&&bloom<.998;const far=room>.003&&bloom>.01;stars.visible=afterBeams.visible=far;folk.group.visible=room>.003;for(let i=0;i<sizes.length;i++){sizes[i].count=(far?fullCounts:localCounts)[i];sizes[i].visible=sizes[i].count>0}}
+ const resize=(w,h)=>{eye.aspect=w/Math.max(1,h);eye.updateProjectionMatrix();u.uPix.value=h*.8;folk.high.value=h/2}
  resize(width,height);eye.position.set(0,5,-5);eye.lookAt(0,11,-25);eye.updateMatrixWorld()
  function step({dt,music:m={},her:h}){dt=Math.max(0,Math.min(.05,dt||0));T+=dt;u.uT.value=T;const kick=sat(Math.max(m.hitKick??0,m.beat?1:0));if(kick>.5&&was<=.5)beat++;was=kick;wave+=(beat-wave)*Math.min(1,dt*6);if(clock<0&&(m.release>.15||m.after>.5))clock=0;if(clock>=0)clock+=dt;if(gone>=0)gone+=dt;resizeForm();
- bloom=ease(0,3.7,clock);u.uBloom.value=bloom;const lap=lamps.geometry.attributes.position;for(const a of lampMove)lap.setXYZ(a.i,mix(a.p[0],a.q[0],bloom),mix(a.p[1],a.q[1],bloom),mix(a.p[2],a.q[2],bloom));lap.needsUpdate=true;u.uGlow.value+=((.2+.6*bloom+.1*sat(m.after))-u.uGlow.value)*Math.min(1,dt*2);
- if(gone<0){eye.position.set(0,5+1.6*bloom,-5+2.4*bloom);eye.lookAt(0,11.5+7*bloom,-27-10*bloom);eye.updateMatrixWorld();room=1}else room=1-ease(.2,3.8,gone);
+ bloom=ease(0,3.7,clock)*(1-ease(.2,2.8,gone));u.uBloom.value=bloom;const lap=lamps.geometry.attributes.position;for(const a of lampMove)lap.setXYZ(a.i,mix(a.p[0],a.q[0],bloom),mix(a.p[1],a.q[1],bloom),mix(a.p[2],a.q[2],bloom));lap.needsUpdate=true;u.uGlow.value+=((.2+.6*bloom+.1*sat(m.after))-u.uGlow.value)*Math.min(1,dt*2);
+ if(gone<0){eye.position.set(0,5+1.6*bloom,-5+2.4*bloom);eye.lookAt(0,12+5*bloom,-27-10*bloom);eye.updateMatrixWorld();room=1}else room=1-ease(.2,3.8,gone);
  // Keep the inside picture alive until the stage really leaves, then draw only the changed solid tent.
  for(let i=0;i<sizes.length;i++)sizes[i].count=base[i]
- const farOn=bloom>.01&&room>.003;rod(routes[0].a,routes[0].b,.07,colors.rope);const mainT=.5+.36*Math.sin((wave+T*.24)*.04);person(routes[0].a,routes[0].b,mainT,1,wave*Math.PI,lights,0);localCounts=sizes.map(o=>o.count);
- if(farOn){ball(moon,[3,3,3],colors.star);for(let i=1;i<routes.length;i++){const o=routes[i];rod(o.a,o.b,.065,colors.rope)}
- for(let i=0;i<12;i++){const x=(i%4-1.5)*25,z=-70-Math.floor(i/4)*26,y=-4+Math.sin(i*1.1)*1.8;round([x,y,z],[3.5,2,3.5],colors.red);rod([x,y+1,z],[x,y+6,z],4,colors.cream,taper);ball([x,y+1,z+3.35],[.6,.7,.2],colors.lamp)}}
- for(let i=1;i<(farOn?routes.length:1);i++){const o=routes[i],t=.5+.36*Math.sin((wave+T*.24)*.04+i*1.9);person(o.a,o.b,t,.78,wave*Math.PI+i*.8,lights,i)}fullCounts=sizes.map(o=>o.count);
- peopleLights.geometry.setDrawRange(0,farOn?routes.length:1);lights.needsUpdate=true;peopleLights.visible=true;
+ const farOn=bloom>.01&&room>.003;rod(routes[0].a,routes[0].b,.07,colors.rope);
+ const heroX=.33+1.05*Math.sin(wave*.15), heroTall=mix(2.55,4.8,bloom), heroY=14,heroZ=-24;
+ folk.set(0,{at:[heroX,heroY,heroZ],turn:Math.PI/2,tall:heroTall,act:"walk",pace:.6,phase:wave*.5,pixels:mix(94,150,bloom),show:room,coat:[.07,.035,.035]});
+ if(farOn){ball(moon,[13,13,13],colors.star);for(let i=1;i<routes.length;i++){const o=routes[i];rod(o.a,o.b,.065,colors.rope)}
+ rod([-19,14,-24],[-59,22,-56],.07,colors.rope);rod([19,14,-24],[57,22,-56],.07,colors.rope);
+ for(let i=0;i<12;i++){const x=(i%4-1.5)*25,z=-70-Math.floor(i/4)*26,y=-4+Math.sin(i*1.1)*1.8;round([x,y,z],[3.5,2,3.5],colors.red);rod([x,y+1,z],[x,y+7,z],5.5,colors.cream,taper);ball([x,y+1,z+3.35],[.6,.7,.2],colors.lamp)}}
+ for(let i=1;i<routes.length;i++){const o=routes[i],t=.5+.12*Math.sin(wave*.15+i*1.9);folk.set(i,{at:o.a.map((v,j)=>mix(v,o.b[j],t)),turn:Math.atan2(o.b[0]-o.a[0],o.b[2]-o.a[2]),tall:2.1,act:"walk",pace:.6,phase:wave*.5+i*.13,lamp:1,pixels:32,show:farOn?bloom:0})}
+ folk.step(T);if(room>.003){const a=hand(0,0),b=hand(0,1),d=b.clone().sub(a).normalize();rod(a.clone().addScaledVector(d,-2.1*heroTall).toArray(),b.clone().addScaledVector(d,2.1*heroTall).toArray(),.065,colors.gold)}
+ fullCounts=sizes.map(o=>o.count);localCounts=farOn?base.slice():fullCounts.slice();
  for(const o of sizes){o.instanceMatrix.needsUpdate=true;if(o.instanceColor)o.instanceColor.needsUpdate=true;o.visible=o.count>0}
  // The inside draw does not call see; ensure it has its own sky, light and camera each step.
  her.step(h,eye,dt);showRoom();if(gone<0){for(let i=0;i<6;i++)site.box[i]=mix(CLOSED[i],WIDE[i],bloom)}
  // The exterior stays solid. A closing curtain never returns to its pre-release shape.
  }
- yield "ready";return {scene,eye,place:site,step,resize,dispose(){for(const o of owned)o.dispose()}}
+ yield "ready";return {scene,eye,place:site,step,resize,dispose(){folk.dispose();for(const o of owned)o.dispose()}}
 }
