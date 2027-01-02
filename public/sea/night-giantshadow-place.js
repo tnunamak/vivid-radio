@@ -8,15 +8,19 @@ float grHash(vec2 q){return fract(sin(dot(q,vec2(127.1,311.7)))*43758.5453);}
 float grNoise(vec2 q){vec2 i=floor(q),f=fract(q);f=f*f*(3.-2.*f);return mix(mix(grHash(i),grHash(i+vec2(1.,0.)),f.x),mix(grHash(i+vec2(0.,1.)),grHash(i+1.),f.x),f.y);}
 float grKeep(vec2 q){return 1.-smoothstep(.22,.50,max(length(dFdx(q)),length(dFdy(q))));}
 float grDetail(vec2 q){return (grNoise(q)-.5)*grKeep(q);}
-// lime plaster: soft patches, brush marks that run another way from place to place, and a few hair cracks
+// one hair crack from the corner of q along d, so long; it wanders, and is finest at its end
+float grCrack(vec2 q,vec2 d,float far){float t=dot(q,d),s=dot(q,vec2(-d.y,d.x))+.30*sin(t*1.1)+.15*sin(t*2.7+1.)+.07*sin(t*6.9+2.);
+ float w=mix(.055,.014,clamp(t/far,0.,1.)),e=fwidth(s);return (1.-smoothstep(w,w+max(e,.02)*1.3,abs(s)))*smoothstep(0.,.5,t)*(1.-smoothstep(far*.7,far,t))*min(1.,.05/max(e,1e-4));}
+// lime plaster: soft patches, brush marks that run another way from place to place, and two hair cracks
 float grLime(vec2 q,out float crack){
  float a=grNoise(q*.23),b=grNoise(q*.61+3.7),w=smoothstep(.34,.66,grNoise(q*.31+9.1)),v=smoothstep(.42,.70,a);
  float m=mix(grDetail(vec2(.91*q.x+.42*q.y,.91*q.y-.42*q.x)*vec2(.62,2.9)),grDetail(vec2(.62*q.x-.78*q.y,.78*q.x+.62*q.y)*vec2(.66,3.2)),w);
  m=mix(m,grDetail(vec2(.17*q.x+.985*q.y,.17*q.y-.985*q.x)*vec2(.58,2.6)),v);
- float c=a*.55+b*.45,f=fwidth(c);crack=(1.-smoothstep(.5,1.5,abs(c-.47)/max(f,1e-4)))*smoothstep(.55,.95,w)*(1.-smoothstep(.012,.035,f));
- return 1.+.56*(a-.5)+.38*(b-.5)+.44*m;}
+ crack=max(grCrack(q-vec2(-7.,20.5),vec2(.83,-.558),11.),grCrack(q-vec2(-1.1,16.3),vec2(.30,-.954),6.));
+ return 1.+.60*(a-.5)+.44*(b-.5)+.34*m;}
 float grOval(vec2 q,vec2 c,vec2 r){vec2 v=(q-c)/r;return exp(-dot(v,v)*2.);}
-void main(){vec3 p=vOuter,n=normalize(vN),light=vec3(-8.+.90*sin(uTime*.38)*(1.-uJoin),11.,21.)-p,V=normalize(cameraPosition-p);float r=dot(light,light),warm=max(.0,dot(n,normalize(light+.001)))/(1.+r*.009),side=max(0.,dot(n,normalize(vec3(-.8,.55,.48))));
+void main(){if(uOut<0.){gl_FragColor=vec4(0.);return;} // only how far off things are
+ vec3 p=vOuter,n=normalize(vN),light=vec3(-8.+.90*sin(uTime*.38)*(1.-uJoin),11.,21.)-p,V=normalize(cameraPosition-p);float r=dot(light,light),warm=max(.0,dot(n,normalize(light+.001)))/(1.+r*.009),side=max(0.,dot(n,normalize(vec3(-.8,.55,.48))));
  // Behind the giant the light is a soft pool, not a standing wall. It appears only when she leaves.
  if(vMat>6.5){vec2 q=(p.xy-vec2(0.,31.))/vec2(29.,37.);float a=(1.-smoothstep(.45,1.,length(q)))*uExtFade*uOut;
    vec2 f=p.xy-vec2(-4.,41.4);float halo=exp(-dot(f,f)*.013),core=exp(-dot(f,f)*.5);vec3 c=mix(vec3(.055,.039,.060),vec3(.20,.115,.065),halo)+vec3(.16,.065,.018)*core;
@@ -52,12 +56,12 @@ void main(){vec3 p=vOuter,n=normalize(vN),light=vec3(-8.+.90*sin(uTime*.38)*(1.-
  else if(vMat<3.5){base=vMat<3.1?vec3(.71,.64,.53):vMat<3.3?vec3(.52,.28,.12):vec3(.68,.55,.36);base*=1.+.06*grDetail(vec2(p.x*20.,p.y*17.));spec=vec3(.09,.061,.034)*warm*edge;}
  else if(vMat<4.5){if(vMat>4.25){float vein=1.-smoothstep(.025,.075,abs(vGrain.y-.5));base=mix(vec3(.16,.063,.022),vec3(.32,.18,.061),vein*.55);base*=.8+.20*sin(vGrain.x*15.+vGrain.y*6.);}
    else if(vMat>4.1){base=vec3(.14,.064,.024)*(1.+.09*grDetail(p.xy*7.));}
-   else {float crack,lime=grLime(p.xy,crack);vec2 f=p.xy-vec2(.5,2.4);float pool=exp(-dot(f,f)*.012);
-     base=mix(vec3(.205,.175,.150),vec3(.315,.215,.120),pool)*lime*(1.-.50*crack)*mix(1.,.30,smoothstep(6.,32.,p.y));base+=vec3(.10,.045,.012)*warm*pool;hers=base;}}
+   else {float crack,lime=grLime(p.xy,crack);vec2 f=p.xy-vec2(.5,2.4);float pool=exp(-dot(f,f)*.0085);
+     base=mix(vec3(.190,.165,.150),vec3(.385,.235,.108),pool)*lime*(1.-.42*crack)*mix(1.,.30,smoothstep(6.,32.,p.y));base+=vec3(.10,.045,.012)*warm*pool;hers=base;}}
  else if(vMat<5.5){base=vec3(.25,.105,.018);spec=vec3(2.4,.88,.18);}
  else base=vec3(.040,.023,.032);
  vec3 c=base*(.12+.34*mid+2.5*warm)+spec+base*edge*.18+vec3(.009,.010,.018)*side;
- c+=her(p,n)*hers;gl_FragColor=vec4(c*uOut,uOut);}`
+ c+=her(p,n)*hers;float there=vMat>4.5&&vMat<5.5?uOut*uOut*uOut*uOut:uOut;gl_FragColor=vec4(c*there,there);}` // the flame does not outlast its lantern
 export function* exterior(THREE){
  const at=[],nor=[],uv=[],kind=[],motion=[],ix=[],V=(x,y,z)=>new THREE.Vector3(x,y,z);
  let moves=0;const put=function*(g,k,x=0,y=0,z=0){const o=at.length/3,P=g.attributes.position,N=g.attributes.normal,U=g.attributes.uv;for(let i=0;i<P.count;i++){at.push(P.getX(i)+x,P.getY(i)+y,P.getZ(i)+z);nor.push(N.getX(i),N.getY(i),N.getZ(i));uv.push(U?U.getX(i):0,U?U.getY(i):0);kind.push(k);motion.push(moves);if(i%128===127)yield "still life corners"}if(g.index){let j=0;for(const i of g.index.array){ix.push(o+i);if(++j%1000===0)yield "still life indices"}}else for(let i=0;i<P.count;i++){ix.push(o+i);if(i%1000===999)yield "still life indices"}g.dispose()};

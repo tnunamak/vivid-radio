@@ -216,6 +216,9 @@ export function* create({THREE, random, width, height}) {
   const inside=scene.children.slice(), outside=add(yield* P.exterior(THREE),P.OUT_V,P.OUT_F,1.7,{outer:true})
   outside.visible=false;yield 'the outside'
   const M=outside.material,backMat=new THREE.ShaderMaterial({vertexShader:M.vertexShader,fragmentShader:M.fragmentShader,uniforms:M.uniforms,side:M.side,transparent:true,depthTest:true,depthWrite:false,extensions:{derivatives:true},...over}) /* the same shader, but it hides nothing */, backMesh=new THREE.Mesh(yield* P.backdrop(THREE),backMat);owned.push(backMat);backMesh.visible=false;backMesh.renderOrder=.9;backMesh.frustumCulled=false;scene.add(backMesh);owned.push(backMesh.geometry);yield "the giant\'s light"
+  // While the things outside fade, the nearest of them alone is seen at each place, not their far sides through them: first only their depth is laid down.
+  const depthMat=new THREE.ShaderMaterial({vertexShader:M.vertexShader,fragmentShader:M.fragmentShader,uniforms:{...M.uniforms,uOut:{value:-1}},side:M.side,transparent:true,depthTest:true,depthWrite:true,colorWrite:false,extensions:{derivatives:true},...over}),depth=new THREE.Mesh(outside.geometry,depthMat)
+  depth.visible=false;depth.renderOrder=6.9;depth.frustumCulled=false;scene.add(depth);owned.push(depthMat)
   const shadowMat=new THREE.ShaderMaterial({vertexShader:bandMat.vertexShader,fragmentShader:bandMat.fragmentShader,uniforms:{...u,uExtBand:{value:1}},side:THREE.DoubleSide,transparent:true,depthTest:true,depthWrite:false,...over})
   const shadow=new THREE.Mesh(bandGeo,shadowMat);shadow.visible=false;shadow.renderOrder=2.1;shadow.frustumCulled=false;scene.add(shadow);owned.push(shadowMat);yield "the still life and its shadow"
   const aim = V3(), p = V3()
@@ -241,7 +244,7 @@ export function* create({THREE, random, width, height}) {
       u.uOut.value=k;u.uRoom.value=room;u.uExtFade.value=close;outside.visible=k>.002
       // The things outside hide each other for as long as they are there, also while they fade: else all that is behind them shows through at once. While they are whole they come first, and what they cover of the room is not painted;
       // while they fade they come last, over the room.
-      const whole=k>.995;outside.material.depthWrite=true;outside.renderOrder=whole?-1:7;bandMat.depthTest=whole;shadow.visible=backMesh.visible=mine&&close>.002
+      const whole=k>.995;outside.material.depthWrite=true;outside.renderOrder=whole?-1:7;bandMat.depthTest=whole;depth.visible=outside.visible&&!whole;shadow.visible=backMesh.visible=mine&&close>.002
       for(const o of inside){o.visible=room>.002;o.material.depthWrite=!!o.userData.insideWrite&&room>.995&&!whole}
       const a=u.uHerAt.value,l=u.uHerLight.value;if(she){seen.copy(she);seen.x+=dx;seen.y+=dy;seen.z+=dz;seen.lerp(her.at,own)}else seen.copy(her.at);a.set(seen.x,seen.y,seen.z,mix(1.15,her.radius,own));l.set(lit.x,lit.y,lit.z,1/(Math.max(.05,a.w)*her.reach)**2)
     }}
