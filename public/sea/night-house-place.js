@@ -1,9 +1,9 @@
 // A narrow old winter townhouse, in sea metres. Real open door, steps, recessed windows and a stepped snow gable.
 import {HER} from "./night-her.js"
 export const X=1.56,GATE=[X,1.56,8.84],BOX=[X-12,-5,-10,X+12,45,13.8],SNOW_BOX=[X-12,-5,-10,X+12,45,22]
-export const TOWN_V=`attribute float aKind,aId;uniform float uTownT;varying vec3 vP,vN;varying vec2 vG;varying float vKind,vId;
-void main(){vec3 p=position;if(aKind>6.5&&aKind<7.5){p.x+=.34*sin(uTownT*.37+aId*2.);p.z+=.21*sin(uTownT*.24+aId);}vP=p;vN=normal;vG=uv;vKind=aKind;vId=aId;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`
-export const TOWN_F=HER+`uniform float uTown,uTownReturn,uTownT,uOpen;varying vec3 vP,vN;varying vec2 vG;varying float vKind,vId;
+export const TOWN_V=`attribute float aKind,aId;uniform float uTownT;uniform vec3 uTownShift;varying vec3 vP,vN;varying vec2 vG;varying float vKind,vId;
+void main(){vec3 p=position;if(aKind>6.5&&aKind<7.5){p.x+=.34*sin(uTownT*.37+aId*2.);p.z+=.21*sin(uTownT*.24+aId);}vP=p;vN=normal;vG=uv;vKind=aKind;vId=aId;gl_Position=projectionMatrix*viewMatrix*vec4(p+uTownShift,1.);}`
+export const TOWN_F=HER+`uniform float uTown,uTownReturn,uTownT,uOpen;uniform vec3 uTownShift;varying vec3 vP,vN;varying vec2 vG;varying float vKind,vId;
 float hsh(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float gr(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);float a=max(length(dFdx(p)),length(dFdy(p)));return (mix(mix(hsh(i),hsh(i+vec2(1.,0.)),f.x),mix(hsh(i+vec2(0.,1.)),hsh(i+1.),f.x),f.y)-.5)*(1.-smoothstep(.25,.55,a));}
 float seg(vec2 p,vec2 a,vec2 b,float r){vec2 d=b-a;return length(p-a-d*clamp(dot(p-a,d)/max(dot(d,d),.001),0.,1.))-r;}
@@ -11,15 +11,14 @@ float seg(vec2 p,vec2 a,vec2 b,float r){vec2 d=b-a;return length(p-a-d*clamp(dot
 float human(vec2 p,float lean,vec2 A,vec2 B){p.x-=lean*(p.y+.45);vec2 N=vec2(0.,.22);float y=clamp((p.y+.30)/.52,0.,1.),d=min(length((p-vec2(0.,.34))*vec2(1.,.9))-.085,length(p-vec2(-.045,.37))-.062);
  d=min(d,max(abs(p.x)-mix(.175,.085,y)+.03*sin(y*3.14),max(p.y-.24,-.34-p.y)));d=min(d,min(seg(p,vec2(-.06,-.3),vec2(-.075,-.49),.032),seg(p,vec2(.06,-.3),vec2(.085,-.49),.032)));
  return 1.-smoothstep(-.01,.014,min(d,min(seg(p,N+vec2(-.06,-.03),A,.036),seg(p,N+vec2(.06,-.03),B,.036))));}
-void main(){vec3 p=vP,n=normalize(vN),V=normalize(cameraPosition-p);float side=max(0.,dot(n,normalize(vec3(-.55,.65,.65)))),edge=pow(max(1.-max(0.,dot(n,V)),0.),2.);vec3 d=vec3(1.56,2.7,5.)-p;float warm=max(.08,dot(n,normalize(d+.001)))/(1.+dot(d,d)*.055);vec3 c=vec3(.08,.061,.05);float a=1.;
- // it is built from the ground, each stone at its moment, each window as a whole
- if(uTown<.999&&(p.y+5.)/50.+.10*hsh(vKind>2.5&&vKind<3.5?vec2(vId,3.):floor(p.xy/vec2(.66,.33)))>uTown*1.12)discard;
+void main(){vec3 p=vP,n=normalize(vN),V=normalize(cameraPosition-uTownShift-p);float side=max(0.,dot(n,normalize(vec3(-.55,.65,.65)))),edge=pow(max(1.-max(0.,dot(n,V)),0.),2.);vec3 d=vec3(1.56,2.7,5.)-p;float warm=max(.08,dot(n,normalize(d+.001)))/(1.+dot(d,d)*.055);vec3 c=vec3(.08,.061,.05);float a=1.;
+ // On return it is one solid whole from the first picture; only its windows brighten.
  // its sides and its back stand where the yard opens: behind the front nobody sees them go
  if(uOpen>.004&&uTownReturn<.5&&vKind<1.5&&p.z<7.&&p.y<31.)discard;
  if(vKind<.5){vec2 q=vec2(abs(n.x)>.5?p.z:p.x,p.y);vec2 b=q/vec2(.66,.33);b.x+=.5*mod(floor(b.y),2.);vec2 g=abs(fract(b)-.5);float px=max(fwidth(b.x),fwidth(b.y));float mortar=smoothstep(.43,.49,max(g.x,g.y))*(1.-smoothstep(.18,.72,px));float fine=gr(q*11.);float id=hsh(floor(b)),tone=hsh(floor(b)+vec2(19.,7.));vec3 brick=mix(vec3(.22,.098,.061),vec3(.43,.255,.161),id*.78+.10)*(.82+.32*tone);float soot=0.;if(n.z>.5){float off=abs(p.x-1.56),win=min(abs(off-6.2),off),dY=mod(p.y-9.3,7.8);soot=(1.-smoothstep(1.15,2.0,win))*max(smoothstep(6.3,7.8,dY),1.-smoothstep(.0,.85,abs(p.y+.95)))*.38;}c=mix(brick*(1.+.20*fine),vec3(.12,.116,.118),mortar*.86)*(.28+.75*side+1.75*warm)*(1.-soot);}
  else if(vKind<1.5){c=vec3(.43,.38,.31)*(.31+.65*side+1.2*warm)*(.90+.18*gr(p.xy*4.));c+=vec3(.09,.06,.035)*edge;}
  else if(vKind<2.5){c=vec3(.74,.80,.87)*(.32+.72*side+1.15*warm)*(.92+.10*gr(p.xz*6.));}
- else if(vKind<3.5){vec2 q=vG*2.-1.;float hue=fract(vId*.618),lit=.62+.36*hsh(vec2(vId,2.));lit=mix(lit,1.,uTownReturn);vec3 glow=mix(vec3(.95,.44,.14),vec3(1.08,.71,.38),hue)*lit;
+ else if(vKind<3.5){vec2 q=vG*2.-1.;float hue=fract(vId*.618),lit=.62+.36*hsh(vec2(vId,2.));float wait=abs(vId-3.)<.5?.76:.30+.20*fract(vId*.618);lit=mix(lit,.12+.88*smoothstep(wait,1.,uTown),uTownReturn);vec3 glow=mix(vec3(.95,.44,.14),vec3(1.08,.71,.38),hue)*lit;
    float pool=exp(-dot(q*vec2(.75,1.15),q*vec2(.75,1.15))*1.4);c=glow*(.50+.85*pool);
    float cloth=smoothstep(.56+.075*sin(q.y*4.+vId),.84,abs(q.x)),fold=.62+.38*sin(q.x*31.+q.y*2.+vId*4.);c=mix(c,mix(vec3(.20,.047,.03),vec3(.35,.21,.10),hue)*glow*(.5+.5*fold),cloth);
    float k=uTownT*.9+vId*2.1,aside=(hsh(vec2(vId,7.))-.5)*.34;vec2 m=vec2(q.x*1.45/3.-aside,(q.y*2.65+1.16)/3.);/* in the measure of a person, who stands on the floor of the room */float w=sin(k*.3),st=mod(floor(vId*1.71),4.),t=uTownReturn;vec2 A=st<.5?vec2(.13,.06+.03*w):st<1.5?vec2(-.14,-.06):st<2.5?vec2(-.15,.02):vec2(.05,.40),B=st<.5?vec2(.17,.06+.03*w):st<1.5?vec2(.26,.12+.05*w):st<2.5?vec2(.10,.33+.02*w):vec2(.16,-.08);
@@ -36,7 +35,7 @@ void main(){vec3 p=vP,n=normalize(vN),V=normalize(cameraPosition-p);float side=m
  else if(vKind>11.5){ // a fir with snow on its boughs
   float s=smoothstep(.35,.75,gr(vec2(atan(p.z-12.,abs(p.x-1.56)-9.4)*3.,p.y*2.2))+.55+.35*vG.y*-1.+.25*n.y);c=mix(vec3(.030,.075,.062),vec3(.62,.70,.84),s)*(.30+.75*side+1.3*warm);}
  else {c=vec3(.36,.58,.72)*(.20+.8*side)+vec3(.20,.32,.44)*edge+vec3(.17,.10,.045)*warm;}
- c+=her(p,n)*vec3(.54,.37,.23);if(a<.002)discard;gl_FragColor=vec4(c*a,a);}`
+ c+=her(p+uTownShift,n)*vec3(.54,.37,.23);c*=mix(1.,.42+.58*uTown,uTownReturn);if(a<.002)discard;gl_FragColor=vec4(c*a,a);}`
 export function* town(THREE){
  const at=[],nn=[],uv=[],kind=[],ids=[],ix=[],V=(x,y,z)=>new THREE.Vector3(x,y,z)
  const put=function*(g,k,x=0,y=0,z=0,id=0){const o=at.length/3,P=g.attributes.position,N=g.attributes.normal,U=g.attributes.uv;for(let i=0;i<P.count;i++){at.push(P.getX(i)+X+x,P.getY(i)+y,P.getZ(i)+z);nn.push(N.getX(i),N.getY(i),N.getZ(i));uv.push(U?U.getX(i):0,U?U.getY(i):0);kind.push(k);ids.push(id);if(i%160===159)yield "house corners"}if(g.index){for(const q of g.index.array)ix.push(q+o)}else for(let i=0;i<P.count;i++)ix.push(o+i);g.dispose()}
