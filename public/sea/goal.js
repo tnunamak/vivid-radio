@@ -40,7 +40,7 @@ export function create(ctx) {
   const blank = empty(), body = new THREE.Mesh(blank, look.body), glow = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), look.light); for (const m of [body, glow]) { m.frustumCulled = false; m.userData.shadow = false; object.add(m) } object.visible = false; glow.renderOrder = 1
   const ready = ctx.prepare?.(object, () => it || next ? 1 : 2, () => {})
   // one stands (it), and the next one is made while it stands
-  let it = null, next = null, count = 0, n = 0, unseen = 0, arrived = 0, burst = 0, was = false, wave = 999, loud = .4, seen = false, yields = 0, steered = 1e9, always = false
+  let it = null, next = null, count = 0, n = 0, unseen = 0, arrived = 0, burst = 0, was = false, wave = 999, loud = .4, seen = false, yields = 0, lit = 1, steered = 1e9, always = false
   const spot = {x: 0, y: 0, z: 0, radius: 1}, at = V(), to = V(), right = V(), up = V(), v = V(), heart = V(), back = new THREE.Quaternion(), lens = new THREE.Frustum(), sight = new THREE.Matrix4(), ball = new THREE.Sphere(), spots = []
   const inLens = () => lens.planes.slice(0, 4).every(p => p.distanceToPoint(ball.center) >= -ball.radius) // right, left, bottom, top: what lies beyond the far plane is drawn in
   const geometryOf = a => { const g = new THREE.BufferGeometry(); for (const [name, size] of [["position", 3], ["normal", 3], ["go", 3], ["tag", 4]]) g.setAttribute(name, new THREE.BufferAttribute(a[name], size)); g.setIndex(new THREE.BufferAttribute(a.index, 1)); g.boundingSphere = new THREE.Sphere(V(), a.facts[0]); return g }
@@ -85,6 +85,7 @@ export function create(ctx) {
     object,
     step(frame) {
       const {dt, music, lead} = frame, P = lead.position; n++
+      lit = clamp(lit + (water.night?.covers ? -frame.dt : frame.dt) / 1.5) /* a world that closes round her (night-stage.js) hides all that is further off at once: its light is gone by then, and comes back softly */
       if (!next && (!it || it.done > 1)) next = make()
       grow(it); grow(next)
       const fast = lead.velocity.length() > 7, d = it ? heart.distanceTo(P) : 1e9, other = (water.night?.state ?? "away") !== "away" /* another world has this moment */, quiet = !elsewhere() && !other && !water.match?.on && !((water.dive?.k ?? 0) > 0)
@@ -120,7 +121,7 @@ export function create(ctx) {
       if (!object.visible) return
       const g = it.fine && d < FINE && (!it.up || it.up.ready) ? it.fine : it.far; if (body.geometry !== g) body.geometry = g
       const k = own.uRise.value; look.body.transparent = k < 1; own.uNear.value = smooth(NEAR, 70, d - it.size * .4); own.uDot.value = 2 * Math.tan(camera.fov * Math.PI / 360) / (ctx.post?.scene?.height ?? 800) / SCALE
-      own.uClose.value = smooth(1.1, 5, e / it.glow); own.uVeil.value = smooth(90, 240, e); glow.visible = own.uClose.value > 0
+      own.uClose.value = smooth(1.1, 5, e / it.glow) * smooth(0, 1, lit); own.uVeil.value = smooth(90, 240, e); glow.visible = own.uClose.value > 0
     },
     dispose() { drop(it); drop(next); blank.dispose(); glow.geometry.dispose(); look.dispose(); if (clear) water.clear = clear; if (places) water.places = places; delete water.goal },
   }
