@@ -61,7 +61,7 @@ export const WORLDS = [
   {name: "moths", load: () => import("./night-moths.js"), tint: [1, .66, .36], heart: [.06, .44], light: music => ({r: 1.16, g: .84, b: .80, power: .65 * (music.after ?? 0)})}, // the old grey tower: its bark is thousands of sleeping moths, and under them stands a lantern as high as the sky
   {name: "musicbox", load: () => import("./night-musicbox.js"), tint: [1, .76, .46], heart: [-.08, .22], light: music => ({r: 1.14, g: .82, b: .78, power: .65 * (music.after ?? 0)})}, // old brass in the dark, somebody walks on a great drum: the lid of the music box opens, and a dancer as tall as a tower rises among her mirror images
   {name: "mobile", load: () => import("./night-mobile.js"), tint: [.86, .94, 1], heart: [.10, .26], light: music => ({r: 1.12, g: .84, b: .88, power: .65 * (music.after ?? 0)})}, // a garden in the morning mist, somebody hangs out washing: the mist sinks, and it is one of many islands on a mobile as large as the evening sky
-  {name: "silk", load: () => import("./night-silk.js"), tint: [1, .84, .80], heart: [.02, .30], light: music => ({r: 1.10, g: .92, b: .92, power: .65 * (music.after ?? 0)})}, // somebody with a lamp before a dark curtain with light behind it: the curtain is a flower as large as a cathedral, and it opens for one night
+  {name: "silk", load: () => import("./night-silk.js"), tint: [.74, .38, .22], heart: [.02, .30], light: music => ({r: 1.10, g: .92, b: .92, power: .65 * (music.after ?? 0)})}, // a closed flower as tall as a cathedral with one seam of light: inside is a hall of silk in coloured twilight, and it opens and stays open
   {name: "masks", load: () => import("./night-masks.js"), tint: [.74, .80, 1], heart: [0, .32], light: music => ({r: 1.16, g: .80, b: .74, power: .65 * (music.after ?? 0)})}, // a wall of sleeping porcelain faces by moonlight, somebody walks by with a lamp: they all turn round, and together they are one sleeping woman
   {name: "sand", load: () => import("./night-sand.js"), tint: [1, .70, .42], heart: [.08, .44], light: music => ({r: 1.14, g: .82, b: .84, power: .65 * (music.after ?? 0)})}, // a raked garden at night, somebody draws the lines by a lamp: the garden lies in the palm of an open hand as large as a valley, and it closes gently
   {name: "mountain", load: () => import("./night-mountain.js"), tint: [1, .68, .42], heart: [.04, .20], light: music => ({r: 1.16, g: .84, b: .70, power: .65 * (music.after ?? 0)})}, // somebody lets one paper lantern go; thousands rise, and in their light the dark mountain is a seated figure that holds them in its hands
@@ -106,7 +106,7 @@ export function create(ctx) {
   const hole = createHole(THREE, water), dim = createDim(THREE, renderer), object = new THREE.Group(), u = hole.u; const site = createPlace(THREE, water), pair = createPair(THREE); object.add(hole.sheet, hole.plug, site.sheet); const river = createRiver({THREE, quality}); object.add(river.object)
   const some = reduced ? WORLDS.filter(w => !w.whirls) : WORLDS // whoever has asked for less motion is spared the worlds that turn over whole
   const phase = Math.floor(random() * EVERY), turn = Math.floor(random() * 997), way = reduced ? WAY + 6 : WAY
-  const night = water.night = {state: "away", name: null, at: null, k: 0, guest: null, veil: 0 /* 1 as she comes home, 0 twelve seconds later: how much of the sea's large forms is still dark water */, bare: false /* for a measurement: the plain sea at this moment */, paid: 0, spared: 0 /* and the pixels of this picture drawn for the opening alone, and those of the sea left out behind it */,
+  const night = water.night = {state: "away", name: null, at: null, k: 0, guest: null, covers: false /* a place hides what is further off than itself, or is about to */, veil: 0 /* 1 as she comes home, 0 twelve seconds later: how much of the sea's large forms is still dark water */, bare: false /* for a measurement: the plain sea at this moment */, paid: 0, spared: 0 /* and the pixels of this picture drawn for the opening alone, and those of the sea left out behind it */,
     /** An opening is due within half a minute, or overdue: no other part that takes the whole picture is to begin now, for it would still have it then. */
     get soon() { return night.state === "away" && night.at !== null && !guest?.failed && t > night.at - 32 }}
   const at = V(), along = V(0, 0, -1), a = V(), b = V(), c = V(), up = V(0, 1, 0), q = new THREE.Quaternion()
@@ -244,7 +244,7 @@ export function create(ctx) {
 
   function step(frame) {
     back()
-    const {dt} = frame; t = frame.t; lead = frame.lead; river.step(dt, lead, whole.h, camera); river.object.visible = false; scene = object.parent ?? scene; hook(); plan(); age += dt; night.k = 0; const m = conduct(frame.music)
+    const {dt} = frame; t = frame.t; lead = frame.lead; river.step(dt, lead, whole.h, camera); river.object.visible = false; scene = object.parent ?? scene; hook(); plan(); age += dt; night.k = 0; night.covers = false; const m = conduct(frame.music)
     veil = night.state === "home" ? 1 : Math.max(0, veil - dt / 12); night.veil = smooth(0, 1, veil)
     if (ownDark && (night.state === "away" || night.state === "stays") && veil < .6) ownAgain()
     if (rising >= 0 && (rising += dt) > RISE + CLEAR || night.state !== "away" && night.state !== "stays") rising = -1
@@ -293,7 +293,7 @@ export function create(ctx) {
     lens(dt, lead); stood.copy(camera.position); if (night.state === "stays") blind = site.bounds(camera) ? 0 : blind + dt /* by the lens one looks through, not by the sea's own */; measure(); stand(guest.front); guest.step(m, seeHer(dt)); light(dt, m)
     // Its edge shades what is behind it, up to the corners of the picture. That goes before it is the whole picture, and not with it
     if (place) { // its ground and its sky grow as the lens comes near, or when it is time. Outside again they give way
-      const D = camera.position.distanceTo(at); if (night.state === "approach") all = Math.min(1, Math.max(all, Math.min(all + dt / 1.5, Math.max(smooth(WIDEN, STOP, D), due < 1 ? 1 : 0)))); else if (night.state === "stays") all = 1 - smooth(.3, OUT - 1, age)
+      const D = camera.position.distanceTo(at); if (night.state === "approach") all = Math.min(1, Math.max(all, Math.min(all + dt / 1.5, Math.max(smooth(WIDEN, STOP, D), due < 1 ? 1 : 0)))); else if (night.state === "stays") all = 1 - smooth(.3, OUT - 1, age); night.covers = all > 0 || night.state === "approach" && (D < WIDEN + 12 || due < 3) // its ground and sky hide what is further off, or are about to
       site.step(camera, dt)
     } else if (night.state !== "inside" && look.full > (reduced ? .30 : .85)) all = clamp(all + dt / (reduced ? 3.5 : 1.3))
     const full = all >= 1
@@ -344,8 +344,8 @@ export function create(ctx) {
     const to = target("place", LIVE), [x0, y0, x1, y1] = all > 0 ? [-1, -1, 1, 1] : b, w = to.width, h = to.height, l = Math.floor((x0 + 1) / 2 * w), d = Math.floor((y0 + 1) / 2 * h), D = Math.max(1, a.subVectors(at, camera.position).dot(c.set(0, 0, -1).applyQuaternion(camera.quaternion)))
     const own = night.state === "stays" ? 1 - smooth(0, OUT, age) : 0, cut = all > 0 ? null : [l, d, Math.max(1, Math.ceil((x1 + 1) / 2 * w) - l), Math.max(1, Math.ceil((y1 + 1) / 2 * h) - d)]
     guest.draw(to, pays(to, cut), null, {clear: 0, eye: () => see(own, all)})
-    const far = Math.max(D, camera.position.distanceTo(lead.position) + 7), v = site.u; v.uPicture.value = to.texture; v.uSize.value.set(whole.w, whole.h); v.uBox.value.set(x0, y0, x1, y1); v.uDepth.value = clamp(camera.far / (camera.far - camera.near) * (1 - camera.near / far))
-    const lamp = night.state === "stays" ? 0 : smooth(0, 1, show) * (1 - all) * (.30 + .45 * smooth(25, 90, D)); v.uTint.value.setRGB(...row.tint).multiply(tint.setRGB(1, .8, .55)); v.uGlow.value.set(look.x, look.y, 7 / D / Math.tan(camera.fov * Math.PI / 360), lamp)
+    const near = Math.max(D, camera.position.distanceTo(lead.position) + 7), far = night.state === "stays" ? 1 / mix(1 / camera.far, 1 / near, smooth(0, OUT, age)) : near /* inside it stood at the end of sight, and the sea grades light by distance: in one picture its colours would leap */, v = site.u; v.uPicture.value = to.texture; v.uSize.value.set(whole.w, whole.h); v.uBox.value.set(x0, y0, x1, y1); v.uDepth.value = clamp(camera.far / (camera.far - camera.near) * (1 - camera.near / far))
+    const lamp = night.state === "stays" ? 0 : smooth(0, 1, show) * (1 - all) * .75 * smooth(40, 90, D) * (place.glow ?? 1) /* far off it shows the way. Near by the gate has its own light, and this would hang before it like mist */; v.uTint.value.setRGB(...row.tint).multiply(tint.setRGB(1, .8, .55)); v.uGlow.value.set(look.x, look.y, 7 / D / Math.tan(camera.fov * Math.PI / 360), lamp)
     const plane = water.uniforms.uPlane.value; v.uSide.value = water.uniforms.uPlaneOn.value > 0 && a.copy(camera.position).dot(plane) + plane.w < 0 ? 1 : 0
     v.uSolid.value = smooth(0, .4, show) /* out of the haze: first it hides what is behind it, then it has its own light */; v.uClear.value = smooth(0, 1, show) * mix(clear(D), 1, Math.max(all, night.state === "stays" ? 1 - smooth(OUT, OUT + 14, age) : 0)); site.sheet.visible = true
   }

@@ -12,10 +12,11 @@ export function* towerGeometry(THREE, around = 24) { const p = [], n = [], w = [
   for (let s = 0; s < STOREYS; s++) { if (s % 6 === 5) yield "the tower"; const y = FOOT + s * STOREY, r = towerRadius(y + 1); for (const [a, b, c, d, what, v0 = 0, v1 = 1] of PROFILE) strip(a * r, y + b * .76, c * r, y + d * .76, what, v0, v1) }
   const r = towerRadius(TOP); strip(r, TOP, r * 1.5, TOP + .1, 2, 0, 1); strip(r * 1.5, TOP + .1, .34, TOP + 1.3, 3, 0, 1); strip(.34, TOP + 1.3, .05, TOP + 4, 3, .6, 1)
   yield "the tower"; const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(p, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(n, 3)); g.setAttribute("aWhat", new THREE.Float32BufferAttribute(w, 3)); g.setIndex(f); return g }
-export const TOWER_V = `attribute vec3 aWhat; varying vec3 vP, vN, vW; void main(){ vP=position; vN=normal; float l=length(position.xz), eave=smoothstep(1.2,1.5,l/(1.62-1.*clamp((position.y+11.)/36.1,0.,1.)))*step(1.5,aWhat.x), corner=pow(abs(cos(aWhat.z*4.)),6.); vP.xz*=1.+.14*corner*eave; vP.y+=.17*corner*eave; vW=aWhat; gl_Position=projectionMatrix*viewMatrix*vec4(vP*${S.toFixed(2)},1.); }`
-export const TOWER_F = COMMON + LIGHT + HER + `varying vec3 vP, vN, vW;
-void main(){ vec3 N=normalize(vN), V=normalize(uEyeAt-vP); float st=floor((vP.y+11.)/1.9), lit=uBare*ease(0.,1.,(uFly-.35)*1.5-abs(vP.y-uLampAt.y)*.055)*(.80+.34*pow(max(.5+.5*sin(uTime*1.5-st*.55),0.),3.))*(1.+.10*uKick+.12*uLow), v=vW.y, a=vW.z; vec3 c;
-  float moon=max(0.,dot(N,uMoon)), face=max(0.,dot(N,V));
+export const TOWER_V = COMMON + LIGHT + `attribute vec3 aWhat; varying vec3 vP, vN, vW, vL; void main(){ vP=position; vN=normal; float l=length(position.xz), eave=smoothstep(1.2,1.5,l/(1.62-1.*clamp((position.y+11.)/36.1,0.,1.)))*step(1.5,aWhat.x), corner=pow(abs(cos(aWhat.z*4.)),6.); vP.xz*=1.+.14*corner*eave; vP.y+=.17*corner*eave; vW=aWhat; float st=floor((vP.y+11.)/1.9); vL=vec3(uBare*ease(0.,1.,(uFly-.35)*1.5-abs(vP.y-uLampAt.y)*.055)*(.80+.34*pow(max(.5+.5*sin(uTime*1.5-st*.55),0.),3.))*(1.+.10*uKick+.12*uLow),max(0.,dot(normal,normalize(uEyeAt-vP))),max(0.,dot(normal,uMoon)));
+  gl_Position=projectionMatrix*viewMatrix*vec4(vP*${S.toFixed(2)},1.); }`
+export const TOWER_F = COMMON + LIGHT + HER + `varying vec3 vP, vN, vW, vL;
+void main(){ vec3 N=normalize(vN); float st=floor((vP.y+11.)/1.9), lit=vL.x, v=vW.y, a=vW.z; vec3 c;
+  float moon=vL.z, face=vL.y;
   if(vW.x<.5){ c=vec3(.05,.03,.05)+vec3(.30,.38,.6)*.10*moon; float rail=step(.5,fract(a*24./PI)); c+=lit*vec3(1.,.42,.10)*(.14+.25*rail)*step(abs(N.y),.5); }
   else if(vW.x<1.5){ float n=10., q=a*n/(2.*PI)+st*.5, i=floor(q), x=fract(q)-.5, px=fwidth(q), ph=h1(i+st*13.); float rib=1.-smoothstep(.03,.03+px*1.5+.02,.5-abs(x));
     float arch=v<.58?abs(x)-.27:length(vec2(x,(v-.58)*.85))-.27; arch=max(arch,.12-v); float win=1.-smoothstep(-.02,.02+px,arch), bar=(1.-smoothstep(.0,.02+px,abs(x)))+(1.-smoothstep(.0,.03,abs(v-.45)));
@@ -30,7 +31,10 @@ export function stairGeometry(THREE, count) { const box = (w, h, d, x, y, z) => 
   const g = new THREE.InstancedBufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(p, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(n, 3)); g.setIndex(f); g.setAttribute("aStep", new THREE.InstancedBufferAttribute(Float32Array.from({length: count}, (_, i) => i), 1)); g.instanceCount = count; return g }
 export const STAIR_V = COMMON + `attribute float aStep; uniform float uStair, uSteps, uTurn; varying vec3 vP, vN; varying float vIn;
 void main(){ float gap=HH/uSteps, beam=step(.3,abs(position.x)), y=(aStep+beam*position.x)*gap+Y0, th=K*y+uTurn, tr=(1.62-1.*clamp((y+11.)/36.1,0.,1.))*1.36+.34, r=mix(4.62*(1.+.26*(1.-ease(-11.,7.,y))),tr,uStair);
-  vec3 er=vec3(sin(th),0.,cos(th)), et=vec3(cos(th),0.,-sin(th)); vec3 q=position; q.x*=1.-beam; q.x*=mix(1.,.62,uStair); q*=1.-mix(ease(12.,16.,y),ease(22.5,24.,y),uStair); q.y+=q.x*mix(.52,1.15,uStair)*step(.1,position.y); vP=er*(r+q.z)+et*q.x+vec3(0.,y+q.y,0.); vN=er*normal.z+et*normal.x+vec3(0.,normal.y,0.); vIn=q.z;
+  vec3 er=vec3(sin(th),0.,cos(th)), et=vec3(cos(th),0.,-sin(th));
+  vec3 C=er*r+vec3(0.,y,0.); vec2 d=C.xz-uEyeAt.xz; float t=-dot(uEyeAt.xz,d)/max(dot(d,d),.001); // behind the lantern, or behind the lens: not drawn
+  if(uStair>.99&&t>0.&&t<1.&&length(uEyeAt.xz+d*t)<(1.62-1.*clamp((y+11.)/36.1,0.,1.))-.25||dot(C-uEyeAt,-vec3(viewMatrix[0][2],viewMatrix[1][2],viewMatrix[2][2]))<-.5){ gl_Position=vec4(2.,2.,2.,1.); vP=C; vN=er; vIn=0.; return; }
+  vec3 q=position; q.x*=1.-beam; q.x*=mix(1.,.62,uStair); q*=1.-mix(ease(12.,16.,y),ease(22.5,24.,y),uStair); q.y+=q.x*mix(.52,1.15,uStair)*step(.1,position.y); vP=er*(r+q.z)+et*q.x+vec3(0.,y+q.y,0.); vN=er*normal.z+et*normal.x+vec3(0.,normal.y,0.); vIn=q.z;
   gl_Position=projectionMatrix*viewMatrix*vec4(vP*S,1.); }`
 export const STAIR_F = COMMON + LIGHT + `varying vec3 vP, vN; varying float vIn;
 void main(){ vec3 N=normalize(vN); vec3 c=barkLit(vec3(.26,.20,.16),N,vP,.8); float in1=max(0.,dot(N,normalize(vec3(-vP.x,-.3,-vP.z)))); c+=uBare*vec3(1.,.44,.12)*(.10+.5*in1); gl_FragColor=vec4(c,1.); }`

@@ -4,6 +4,7 @@
 // A world offers it with `place`:
 //   gate             [x, y, z] in its own metres: the middle of its gate, which faces +z. One of its metres is one of ours
 //   box              [x0, y0, z0, x1, y1, z1]: what of it is seen from outside
+//   glow             how much of the light over its gate it wants from far off: 1 when nothing is said, 0 none. It is gone 40 m before the gate
 //   stay             set here: after its great moment it holds its last picture, and does not go back to its first
 //   see(eye, own, open, she)  the eye it is drawn with now. own: 1 as the world itself wants it, 0 as the sea's lens stands. open: 0 only its walls, 1 its ground and its sky too. she: where the jellyfish is in the world, by the sea's measure. Called before and after each picture
 // This file knows where the two stand to each other, and lays the picture of the one over the other.
