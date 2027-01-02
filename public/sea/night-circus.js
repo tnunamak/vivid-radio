@@ -1,5 +1,7 @@
 // A travelling circus asleep on its island. At the release its canopy lifts like a flower and the high wire continues into the evening.
 import {createHer, HER} from "./night-her.js"
+import {createLeave, leaving} from "./night-leave.js"
+import {sharing} from "./night-join.js"
 import {createFolk, WIDE as FOLK_WIDE} from "./night-folk.js"
 import {HAND, FRAME, BONES, folkBones} from "./night-folk-pose.js"
 export const about = {name: "circus", says: "a striped tent on an island opens to an evening of tightrope walkers, each with a light, walking between the stars"}
@@ -70,16 +72,16 @@ export function* create({THREE,random,seed,width,height}) {
  let rng=(seed|0)||17; random??=()=>{rng=Math.imul(rng,1664525)+1013904223|0;return (rng>>>0)/4294967296}
  const V=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z), scene=new THREE.Scene(), eye=new THREE.PerspectiveCamera(64,width/Math.max(1,height),.15,450), her=createHer(THREE,{tall:2.1,reach:5})
  const root=new THREE.Group();scene.add(root);
- const u={...her.u,uBloom:{value:0},uT:{value:0},uGlow:{value:0},uRoom:{value:1},uPix:{value:height*.8}}, owned=[], color=(r,g,b)=>new THREE.Color().setRGB(r,g,b)
+ const u={...her.u,uBloom:{value:0},uT:{value:0},uGlow:{value:0},uRoom:{value:1},uPix:{value:height*.8}}, roomBloom={value:0}, owned=[], color=(r,g,b)=>new THREE.Color().setRGB(r,g,b)
  const mat=(vertexShader,fragmentShader,more={})=>{const m=new THREE.ShaderMaterial({vertexShader,fragmentShader,uniforms:u,toneMapped:false,...more});owned.push(m);return m}
- const solid=mat(SOLID_V,LIT), clothMat=mat(CLOTH_V,CLOTH_F,{side:THREE.DoubleSide});yield "materials";const additive={transparent:true,depthWrite:false,blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor}
- const skyMat=mat(SKY_V,SKY_F,{...additive,side:THREE.BackSide}), beamMat=mat(BEAM_V,BEAM_F,{...additive,side:THREE.DoubleSide}), pointMat=mat(POINT_V,POINT_F,additive)
+ const opaque={blending:THREE.NoBlending},solid=mat(SOLID_V,LIT,opaque), clothMat=mat(CLOTH_V,CLOTH_F,{...opaque,side:THREE.DoubleSide,forceSinglePass:true});yield "materials";const additive={transparent:true,depthWrite:false,blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor}
+ const skyMat=mat(SKY_V,SKY_F,{...additive,side:THREE.BackSide}), beamMat=mat(BEAM_V,BEAM_F,{...additive,side:THREE.DoubleSide}), pointMat=mat(POINT_V,POINT_F,additive);skyMat.uniforms={...u,uBloom:roomBloom};beamMat.uniforms={...u,uBloom:roomBloom}
  const add=(g,m,order=0)=>{const o=new THREE.Mesh(g,m);o.renderOrder=order;o.frustumCulled=false;root.add(o);owned.push(g);return o}
  const M=new THREE.Matrix4(), Q=new THREE.Quaternion(), P=V(), S=V(), UP=V(0,1,0), D=V(), I=new THREE.Quaternion()
  const colors={red:color(.52,.076,.065),cream:color(.91,.63,.33),wood:color(.27,.116,.057),gold:color(.85,.44,.12),lamp:color(1.18,.86,.36),grass:color(.16,.24,.12),earth:color(.15,.12,.095),sand:color(.32,.21,.12),bench:color(.16,.095,.07),skin:color(.89,.52,.27),coat:color(.26,.09,.1),trouser:color(.17,.16,.19),rope:color(.94,.57,.25),star:color(1.25,.94,.52)}
  const shape=(g,n)=>{const o=new THREE.InstancedMesh(g,solid,n);o.instanceColor=new THREE.InstancedBufferAttribute(new Float32Array(n*3).fill(1),3);o.count=0;o.frustumCulled=false;root.add(o);owned.push(g);return o}
  const balls=shape(new THREE.SphereGeometry(1,12,8),440);yield "spheres";const sticks=shape(new THREE.CylinderGeometry(1,1,1,8,1),770);yield "rods";const taper=shape(new THREE.CylinderGeometry(0,.62,1,16,1),64);yield "tapers";const blocks=shape(new THREE.BoxGeometry(1,1,1),150);yield "boxes";const rounds=shape(new THREE.CylinderGeometry(1,1,1,96,1),24);yield "rings";
- const sizes=[balls,sticks,taper,blocks,rounds]
+ const sizes=[balls,sticks,taper,blocks,rounds], roomWires=new THREE.InstancedMesh(sticks.geometry,solid,32),wireColor=new THREE.Color();roomWires.instanceColor=new THREE.InstancedBufferAttribute(new Float32Array(32*3).fill(1),3);roomWires.count=0;roomWires.visible=roomWires.frustumCulled=false;root.add(roomWires)
  const ins=(o,p,q,s,c)=>{const i=o.count++;M.compose(p,q,s);o.setMatrixAt(i,M);o.setColorAt(i,c)}
  const ball=(p,s,c)=>ins(balls,V(...p),I,V(...s),c)
  const block=(p,s,a,c)=>{Q.setFromAxisAngle(UP,a);ins(blocks,V(...p),Q,V(...s),c)}
@@ -131,7 +133,7 @@ export function* create({THREE,random,seed,width,height}) {
  for(let i=0;i<12;i++){const row=Math.floor(i/6),x=(i%6-2.5)*8.8,z=-82-row*44,y=groundY(x,row),k=[.72,1.0,1.24][i%3]*(row?.83:1),R=3.1*k,H=2.9*k,roof=5.2*k,red=row?[.20,.24,.63]:[.51,.087,.079],pale=row?[.36,.52,.90]:[.79,.54,.29],dark=row?[.11,.16,.39]:[.25,.093,.09],lit=row?[1.05,.73,.38]:[1.65,.91,.35],point=(a,r,h)=>[x+Math.sin(a)*r,y+h,z+Math.cos(a)*r];
  for(let j=0;j<24;j++){const a=(j-.5)*TAU/24,b=(j+.5)*TAU/24,c=Math.floor(j/2)%2?pale:red;if(j!==0&&j!==1&&j!==23)quad(point(a,R,0),point(b,R,0),point(b,R,H),point(a,R,H),c);quad(point(a,R,H),point(b,R,H),point(b,R*.58,H+roof*.43),point(a,R*.58,H+roof*.43),c);triangle(point(a,R*.58,H+roof*.43),point(b,R*.58,H+roof*.43),[x,y+H+roof,z],c)}
  const w=R*.38,front=z+R*.78,doorH=H*.71;quad([x-w,y,front],[x+w,y,front],[x+w*.78,y+doorH,front],[x-w*.78,y+doorH,front],lit,[1.25,.66,.18]);quad([x-w,groundY(x-w,row)+.08,front],[x+w,groundY(x+w,row)+.08,front],[x+w*1.55,groundY(x+w*1.55,row)+.08,z+R*1.62],[x-w*1.55,groundY(x-w*1.55,row)+.08,z+R*1.62],lit,dark);yield "striped far tent"}
- const farG=new THREE.BufferGeometry();farG.setAttribute("position",new THREE.Float32BufferAttribute(fp,3));farG.setAttribute("aBloom",new THREE.Float32BufferAttribute(fp,3));farG.setAttribute("aTint",new THREE.Float32BufferAttribute(fc,3));farG.setAttribute("aFold",new THREE.Float32BufferAttribute(ff,2));farG.setIndex(fi);farG.computeVertexNormals();farG.setAttribute("aBloomNormal",farG.attributes.normal);const farTents=add(farG,clothMat);farTents.name="striped far tents";farTents.visible=false;yield "distant tents"
+ const farG=new THREE.BufferGeometry();farG.setAttribute("position",new THREE.Float32BufferAttribute(fp,3));farG.setAttribute("aBloom",new THREE.Float32BufferAttribute(fp,3));farG.setAttribute("aTint",new THREE.Float32BufferAttribute(fc,3));farG.setAttribute("aFold",new THREE.Float32BufferAttribute(ff,2));farG.setIndex(fi);farG.computeVertexNormals();farG.setAttribute("aBloomNormal",farG.attributes.normal);const farMat=clothMat.clone();farMat.uniforms={...u,uBloom:roomBloom};owned.push(farMat);const farTents=add(farG,farMat);farTents.name="striped far tents";farTents.visible=false;yield "distant tents"
  const sky=add(new THREE.SphereGeometry(300,16,12),skyMat,20);sky.visible=false;yield "evening"
  const iv=[],iuv=[],ii=[]; // broad tapering translucent curtains of light, not a flat triangle
  const beam=(a,b,wa,wb,axis=V(0,0,1))=>{const A=V(...a),B=V(...b),side=V().crossVectors(B.clone().sub(A),axis).normalize(),at=iv.length/3;
@@ -154,7 +156,9 @@ export function* create({THREE,random,seed,width,height}) {
  const hand=(i,side)=>{const n=(i*FOLK_WIDE+3*(HAND+side))*4, d=folk.data, p=folk.people[i].now;
  const x=(side?1:-1)*FRAME[0].shx,y=FRAME[0].sh-FRAME[0].ua-FRAME[0].fa;
  return V(d[n]*x+d[n+1]*y+d[n+3],d[n+4]*x+d[n+5]*y+d[n+7],d[n+8]*x+d[n+9]*y+d[n+11])}
- let T=0,clock=-1, gone=-1, seenOwn=0, bloom=0, beat=0, was=0, room=1, wave=0, localCounts=base.slice(), fullCounts=base.slice()
+ // The tent and its island never cease to be solid; only the evening beyond them is a room.
+  const leave=createLeave(THREE,scene,{outside:[...sizes,cloth,lamps,exitMoon],solid:[],like:beamMat});leave.veil.material.forceSinglePass=true;yield* sharing([beamMat,leave.veil.material]);leave.ready();yield "the way out"
+  let T=0,clock=-1, gone=-1, seenOwn=0, bloom=0, beat=0, was=0, room=1, wave=0, localCounts=base.slice(), fullCounts=base.slice(),outerCounts=base.slice()
  const grip={bones:new Float32Array(BONES*12),lamp:new Float32Array(3)}, gripPose=new Float32Array(folk.people[0].pose.length); const compact=()=>mix(1,.67,ease(.3,2.8,gone)), bound=()=>WIDE.map((v,i)=>MID[i%3]+(v-MID[i%3])*compact()), resizeForm=()=>{const k=compact();root.scale.setScalar(k);root.position.set(...MID).multiplyScalar(1-k);root.updateMatrixWorld(true)}
  const site={gate:GATE,box:CLOSED.slice(),stay:false,glow:.2,see(e,own,open,she){
  // The stage's restore calls see(eye,1,1); do not undo the compensated box or reset the exit clock there.
@@ -167,30 +171,32 @@ export function* create({THREE,random,seed,width,height}) {
  // Express the moved view's bounds in the original lens's coordinates: for translation alone this is WIDE minus the same displacement.
  const inverse=e.quaternion.clone().invert();for(let i=0;i<6;i++)site.box[i]=i<3?Infinity:-Infinity;for(let i=0;i<8;i++){const p=V(ext[i&1?3:0],ext[i&2?4:1],ext[i&4?5:2]).sub(e.position).applyQuaternion(inverse).applyQuaternion(oldQ).add(original);for(let j=0;j<3;j++){const v=p.getComponent(j);site.box[j]=Math.min(site.box[j],v);site.box[j+3]=Math.max(site.box[j+3],v)}} for(let j=0;j<3;j++){site.box[j]-=2.5;site.box[j+3]+=2.5}
  }else if(gone<0){for(let i=0;i<6;i++)site.box[i]=mix(CLOSED[i],WIDE[i],bloom)}
- room=gone<0?open:Math.min(open,1-ease(.2,2.8,gone));showRoom();if(she){const v=u.uHerAt.value;v.set(mix(she.x,her.at.x,own),mix(she.y,her.at.y,own),mix(she.z,her.at.z,own),mix(1.15,her.radius,own));u.uHerLight.value.w=1/(Math.max(.01,v.w)*her.reach)**2}
+ room=gone<0?open:leaving(gone).room>.003?1:0;showRoom(own);if(she){const v=u.uHerAt.value;v.set(mix(she.x,her.at.x,own),mix(she.y,her.at.y,own),mix(she.z,her.at.z,own),mix(1.15,her.radius,own));u.uHerLight.value.w=1/(Math.max(.01,v.w)*her.reach)**2}
  }}
- const showRoom=()=>{exitMoon.visible=gone>=2.8;u.uRoom.value=room;sky.visible=room>.001;cone.visible=room>.001&&bloom<.998;dust.visible=room>.003&&bloom<.998;const far=room>.003&&bloom>.01;stars.visible=afterBeams.visible=farTents.visible=far;folk.group.visible=room>.003;for(let i=0;i<sizes.length;i++){sizes[i].count=(far?fullCounts:localCounts)[i];sizes[i].visible=sizes[i].count>0}}
+ const showRoom=(own=1)=>{const go=leaving(gone),left=gone>=0&&own<1,veiled=left&&room>.002&&(go.room<.998||go.light<.998),far=room>.003&&(gone>=0||bloom>.01);const moonK=ease(2.95,3.3,gone);exitMoon.visible=room<.002&&moonK>.001;if(exitMoon.visible){const a=exitMoon.geometry.attributes.aTint;a.setXYZ(0,1.1*moonK,.83*moonK,.48*moonK);a.needsUpdate=true}u.uRoom.value=room;sky.visible=room>.001;cone.visible=room>.001&&roomBloom.value<.998;dust.visible=room>.003&&roomBloom.value<.998;stars.visible=afterBeams.visible=farTents.visible=far;folk.group.visible=room>.003;roomWires.visible=veiled&&roomWires.count>0;
+    for(let i=0;i<sizes.length;i++){sizes[i].count=(veiled||left&&room<=.002?outerCounts:far?fullCounts:localCounts)[i];sizes[i].visible=sizes[i].count>0}
+    if(veiled)leave.on(go.room,go.light,go.out);else{leave.off();solid.transparent=clothMat.transparent=false}}
  const resize=(w,h)=>{eye.aspect=w/Math.max(1,h);eye.updateProjectionMatrix();u.uPix.value=h*.8;folk.high.value=h/2}
  resize(width,height);eye.position.set(0,5,-5);eye.lookAt(0,11,-25);eye.updateMatrixWorld()
  function step({dt,music:m={},her:h}){dt=Math.max(0,Math.min(.05,dt||0));T+=dt;u.uT.value=T;const kick=sat(Math.max(m.hitKick??0,m.beat?1:0));if(kick>.5&&was<=.5)beat++;was=kick;wave+=(beat-wave)*Math.min(1,dt*6);if(clock<0&&(m.release>.15||m.after>.5))clock=0;if(clock>=0)clock+=dt;if(gone>=0)gone+=dt;resizeForm();
- bloom=ease(0,3.7,clock)*(1-ease(.2,2.8,gone));u.uBloom.value=bloom;const lap=lamps.geometry.attributes.position;for(const a of lampMove)lap.setXYZ(a.i,mix(a.p[0],a.q[0],bloom),mix(a.p[1],a.q[1],bloom),mix(a.p[2],a.q[2],bloom));lap.needsUpdate=true;u.uGlow.value+=((.2+.6*bloom+.1*sat(m.after))-u.uGlow.value)*Math.min(1,dt*2);
- if(gone<0){eye.position.set(0,5+1.6*bloom,-5+2.4*bloom);eye.lookAt(0,12+5*bloom,-27-10*bloom);eye.updateMatrixWorld();room=1}else room=1-ease(.2,2.8,gone);
+ bloom=ease(0,3.7,clock)*(1-leaving(gone).out);u.uBloom.value=bloom;roomBloom.value=gone>=0?1:bloom;const lap=lamps.geometry.attributes.position;for(const a of lampMove)lap.setXYZ(a.i,mix(a.p[0],a.q[0],bloom),mix(a.p[1],a.q[1],bloom),mix(a.p[2],a.q[2],bloom));lap.needsUpdate=true;u.uGlow.value+=((.2+.6*bloom+.1*sat(m.after))-u.uGlow.value)*Math.min(1,dt*2);
+ if(gone<0){eye.position.set(0,5+1.6*bloom,-5+2.4*bloom);eye.lookAt(0,12+5*bloom,-27-10*bloom);eye.updateMatrixWorld();room=1}else room=leaving(gone).room>.003?1:0;
  // Keep the inside picture alive until the stage really leaves, then draw only the changed solid tent.
  for(let i=0;i<sizes.length;i++)sizes[i].count=base[i]
- const farOn=bloom>.01&&room>.003;rod(routes[0].a,routes[0].b,.07,colors.rope);
- const heroX=.33+1.95*Math.sin(T*.22), heroTall=mix(2.55,4.8,bloom), heroY=14,heroZ=-24;
- folk.set(0,{at:[heroX,heroY,heroZ],turn:Math.PI/2,tall:heroTall,act:"walk",pace:.6,pixels:mix(94,150,bloom),show:room,coat:[.07,.035,.035]});
+ const farOn=(gone>=0||bloom>.01)&&room>.003;rod(routes[0].a,routes[0].b,.07,colors.rope);outerCounts=sizes.map(o=>o.count);
+ const heroX=.33+1.95*Math.sin(T*.22), heroTall=mix(2.55,4.8,roomBloom.value), heroY=14,heroZ=-24;
+ folk.set(0,{at:[heroX,heroY,heroZ],turn:Math.PI/2,tall:heroTall,act:"walk",pace:.6,pixels:mix(94,150,roomBloom.value),show:room,coat:[.07,.035,.035]});
  if(farOn){for(let i=1;i<routes.length;i++){const o=routes[i];rod(o.a,o.b,.065,colors.rope)}
  rod([-19,14,-24],[-59,22,-56],.07,colors.rope);rod([19,14,-24],[57,22,-56],.07,colors.rope);
  }
- for(let i=1;i<routes.length;i++){const o=routes[i],t=.5+.11*Math.sin(T*.13+i*1.9);const z=mix(o.a[2],o.b[2],t), tall=(29+(i%3)*5)*(-z)/714;folk.set(i,{at:o.a.map((v,j)=>mix(v,o.b[j],t)),turn:Math.atan2(o.b[0]-o.a[0],o.b[2]-o.a[2]),tall,act:"walk",pace:.6,lamp:1,pixels:32,show:farOn?bloom:0,coat:[.035,.025,.035],skin:[.09,.055,.045]})}
+ for(let i=1;i<routes.length;i++){const o=routes[i],t=.5+.11*Math.sin(T*.13+i*1.9);const z=mix(o.a[2],o.b[2],t), tall=(29+(i%3)*5)*(-z)/714;folk.set(i,{at:o.a.map((v,j)=>mix(v,o.b[j],t)),turn:Math.atan2(o.b[0]-o.a[0],o.b[2]-o.a[2]),tall,act:"walk",pace:.6,lamp:1,pixels:32,show:farOn?roomBloom.value:0,coat:[.035,.025,.035],skin:[.09,.055,.045]})}
  folk.step(T);if(farOn){const p=stars.geometry.attributes.position,s=stars.geometry.attributes.aSize;for(let i=1;i<routes.length;i++){const n=(i*FOLK_WIDE+BONES*3+6)*4;p.setXYZ(firstFarLamp+i-1,folk.data[n],folk.data[n+1],folk.data[n+2]);s.setX(firstFarLamp+i-1,5*Math.abs(folk.data[n+2]-eye.position.z)/(height*.8))}p.needsUpdate=s.needsUpdate=true}if(room>.003){const f=folk.people[0],a=f.now, tilt=.045*Math.sin(f.phase*TAU);gripPose.set(f.pose);gripPose[7]=Math.PI/2;for(let i=0;i<2;i++){const sign=i?1:-1,k=12+i*3;gripPose[k]=.12;gripPose[k+1]=.69+sign*.13*tilt;gripPose[k+2]=-sign*.13;gripPose[18+i*3]=0;gripPose[19+i*3]=-1;gripPose[20+i*3]=-sign}folkBones(gripPose,0,{x:a.x,y:a.y,z:a.z,turn:f.turn,tall:a.tall,lamp:0,props:f.props,away:f.away,whirl:f.whirl,time:T},grip);folk.data.set(grip.bones,0);
  const l=hand(0,0),r=hand(0,1),middle=l.clone().add(r).multiplyScalar(.5),d=r.clone().sub(l).normalize(),end=j=>middle.clone().addScaledVector(d,j).add(V(0,-.12*(j/2.5)**4,0)).toArray();for(let j=-2.5;j<2.49;j+=.5)rod(end(j),end(j+.5),.040,colors.gold)}
- fullCounts=sizes.map(o=>o.count);localCounts=farOn?base.slice():fullCounts.slice();
+ fullCounts=sizes.map(o=>o.count);localCounts=farOn?base.slice():fullCounts.slice();roomWires.count=0;if(room>.003){for(let i=outerCounts[1];i<fullCounts[1];i++){sticks.getMatrixAt(i,M);sticks.getColorAt(i,wireColor);roomWires.setMatrixAt(roomWires.count,M);roomWires.setColorAt(roomWires.count++,wireColor)}roomWires.instanceMatrix.needsUpdate=roomWires.instanceColor.needsUpdate=true}
  for(const o of sizes){o.instanceMatrix.needsUpdate=true;if(o.instanceColor)o.instanceColor.needsUpdate=true;o.visible=o.count>0}
  // The inside draw does not call see; ensure it has its own sky, light and camera each step.
  her.step(h,eye,dt);showRoom();if(gone<0){for(let i=0;i<6;i++)site.box[i]=mix(CLOSED[i],WIDE[i],bloom)}
  // The exterior stays solid. A closing curtain never returns to its pre-release shape.
  }
- yield "ready";return {scene,eye,place:site,step,resize,dispose(){folk.dispose();for(const o of owned)o.dispose()}}
+ yield "ready";return {scene,eye,place:site,step,resize,dispose(){leave.dispose();roomWires.dispose();folk.dispose();for(const o of owned)o.dispose()}}
 }
