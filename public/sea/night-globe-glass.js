@@ -22,8 +22,8 @@ float stars(vec2 q,float few){vec2 i=floor(q),f=fract(q)-.5;float r=h2(i+3.7);ve
 // Stars for three, and one more look at the noise
 vec3 sky(int k,vec3 p){
   float az=atan(p.x,-p.z),y=p.y;vec2 q=vec2(az,y);float cl=0.,one=0.; if(k<3||k==4) cl=fbm(k==0?q*vec2(2.2,5.)+vec2(uT*.008,0.):k==1?q*vec2(3.,8.)+2.:k==2?q*vec2(2.6,6.)+vec2(uT*.03,0.):q*vec2(2.5,5.));
-  if(k==0||k>5) one=noise(k==0?vec2(az*9.,2.):vec2(az*22.,uT*.3));
-  float star=k==0||k==3||k>5?stars(q*(k==0?26.:k==3?20.:22.),k==0?.93:k==3?.88:.90):0.;
+  if(k==0?y>-.03&&y<.21:k>5) one=noise(k==0?vec2(az*9.,2.):vec2(az*22.,uT*.3));
+  float star=k==0&&y>.3||k==3||k>5?stars(q*(k==0?26.:k==3?20.:22.),k==0?.93:k==3?.88:.90):0.;
   vec3 c=tri(k==0?vec3(.34,.12,.16):k==1?vec3(.95,.46,.16):k==2?vec3(.10,.24,.26):k==3?vec3(.52,.19,.07):k==4?vec3(1.0,.42,.09):k==5?vec3(.95,.46,.42):vec3(.045,.10,.17),k==0?vec3(.090,.048,.150):k==1?vec3(.36,.30,.34):k==2?vec3(.030,.095,.13):k==3?vec3(.10,.085,.17):k==4?vec3(.50,.10,.055):k==5?vec3(.40,.20,.44):vec3(.014,.032,.10),k==0?vec3(.014,.020,.085):k==1?vec3(.035,.10,.26):k==2?vec3(.008,.022,.045):k==3?vec3(.008,.030,.085):k==4?vec3(.11,.018,.055):k==5?vec3(.085,.07,.27):vec3(.006,.008,.045),y); // colours chosen, tri once
   if(k==0){ // a night that is full of snow: rose below, plum and deep blue above
     c*=.62+.85*smoothstep(.25,.8,cl); c+=vec3(.5,.45,.6)*star*smoothstep(.3,.5,y)*(1.-smoothstep(.4,.6,cl));
@@ -81,10 +81,10 @@ export const WALL_FRAG = HELP + GROUND + SKY + RAY + `
 uniform float uSlide,uOwn,uOpen,uAway;
 void main(){
   vec3 d=normalize(vRay); float b=dot(vO,d),e2=dot(vO,vO)-b*b; if(e2>1.) discard;
-  vec3 p=vO+d*(-b+sqrt(1.-e2)), q=spin(p); float gy=ground(vK,q.xz)-.09, at_=atan(p.x,-p.z)-uSlide, grain=noise(q.y<gy?q.xz*24.:vec2(at_*3.,p.y*7.)); if(q.y<gy){ float deep=gy-q.y; vec3 snow=(vec3(.13,.15,.26)+vec3(.20,.10,.03)*exp(-length(q.xz-vec2(.09,-.30))*3.))*(.35+.65*exp(-deep*2.2))*(.8+.4*grain); float a=vK==0?1.:max(uOpen,smoothstep(0.,.05,uAway)); gl_FragColor=vec4(vK==0?snow*(1.-uOwn)*a:vec3(0.),a); return; } // the snow runs on under the lens
+  vec3 p=vO+d*(-b+sqrt(1.-e2)), q=spin(p); float gy=ground(vK,q.xz)-.09, at_=atan(p.x,-p.z)-uSlide, arc=p.y-.40+1.1*at_*at_; bool under=q.y<gy; float grain=under||vK==0&&abs(arc)<.12&&abs(at_)<.35?noise(under?q.xz*24.:vec2(at_*3.,p.y*7.)):0.; if(under){ float deep=gy-q.y; vec3 snow=(vec3(.13,.15,.26)+vec3(.20,.10,.03)*exp(-length(q.xz-vec2(.09,-.30))*3.))*(.35+.65*exp(-deep*2.2))*(.8+.4*grain); float a=vK==0?1.:max(uOpen,smoothstep(0.,.05,uAway)); gl_FragColor=vec4(vK==0?snow*(1.-uOwn)*a:vec3(0.),a); return; } // the snow runs on under the lens
   vec3 c=sky(vK,q);
   if(vK==0){ // what somebody with careful eyes may see from inside: a pale reflection slides over the curved sky
-    float a=at_, y=p.y; float arc=y-.40+1.1*a*a; float pane=smoothstep(-.10,-.04,arc)*(1.-smoothstep(.05,.11,arc))*smoothstep(-.34,-.24,a)*(1.-smoothstep(.20,.32,a))*(1.-.7*exp(-pow(abs((a+.02)/.012),2.)));
+    float a=at_; float pane=smoothstep(-.10,-.04,arc)*(1.-smoothstep(.05,.11,arc))*smoothstep(-.34,-.24,a)*(1.-smoothstep(.20,.32,a))*(1.-.7*exp(-pow(abs((a+.02)/.012),2.)));
     c+=vec3(.026,.034,.062)*pane*(.5+grain); }
   float a=vK==0?1.:max(uOpen,smoothstep(0.,.05,uAway)); gl_FragColor=vec4(c*vLit*mix(.88,1.,vK==0?uOwn:1.)*a,a); // from the sea its sky is darker, and the other balls are not there until its sky has closed
 }`
