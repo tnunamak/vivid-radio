@@ -29,24 +29,31 @@ function solid(x, y, z) {
   return d
 }
 // A skin over the solid: one point in every cell that the surface crosses.
-function* skin() {
-  const h = .058, X = 23, Y = 45, Z = 56, x0 = -.029, y0 = -1.24, z0 = -1.12, f = new Float32Array((X + 1) * (Y + 1) * (Z + 1)), id = (i, j, k) => (i * (Y + 1) + j) * (Z + 1) + k
-  for (let i = 0; i <= X; i++) for (let j = 0; j <= Y; j++) { if (j % 15 === 14) yield "distances"; for (let k = 0; k <= Z; k++) f[id(i, j, k)] = solid(x0 + i * h, y0 + j * h, z0 + k * h) }
+// The house-sized face uses the very same carving, but a through-cut instead of a painted mouth floor.
+function outerSolid(x,y,z) {
+  // Leave a band of paper all the way round the opening, including behind the jaw.
+  const tunnel = (Math.hypot(x / .64, (y + .43) / .234) - 1) * .234
+  const cheek = limb(Math.abs(x), y, z, .68, -.20, .38, .47, -.71, .80, .26, .19)
+  return cut(join(solid(x, y, z), cheek, .13), tunnel, .028)
+}
+export function* skin(outside=false) {
+  const field=outside?outerSolid:solid, h = outside?.078:.058, X = outside?18:23, Y = outside?34:45, Z = outside?42:56, x0 = -h/2, y0 = -1.24, z0 = -1.12, f = new Float32Array((X + 1) * (Y + 1) * (Z + 1)), id = (i, j, k) => (i * (Y + 1) + j) * (Z + 1) + k
+  for (let i = 0; i <= X; i++) for (let j = 0; j <= Y; j++) { if (j % 3 === 2) yield "distances"; for (let k = 0; k <= Z; k++) f[id(i, j, k)] = field(x0 + i * h, y0 + j * h, z0 + k * h) }
   const P = [], N = [], A = [], I = [], cell = new Int32Array((X + 1) * (Y + 1) * (Z + 1)).fill(-1), E = [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]], v = new Float32Array(8)
-  for (let i = 0; i < X; i++) for (let j = 0; j < Y; j++) { if (j % 15 === 14) yield "points"; for (let k = 0; k < Z; k++) {
+  for (let i = 0; i < X; i++) for (let j = 0; j < Y; j++) { if (j % 3 === 2) yield "points"; for (let k = 0; k < Z; k++) {
     let inside = 0; for (let c = 0; c < 8; c++) { v[c] = f[id(i + (c >> 2), j + (c >> 1 & 1), k + (c & 1))]; if (v[c] < 0) inside++ } if (!inside || inside === 8) continue
     let x = 0, y = 0, z = 0, n = 0; for (const [a, b] of E) if (v[a] < 0 !== v[b] < 0) { const t = v[a] / (v[a] - v[b]); x += mix(a >> 2, b >> 2, t); y += mix(a >> 1 & 1, b >> 1 & 1, t); z += mix(a & 1, b & 1, t); n++ }
-    x = x0 + (i + x / n) * h; y = y0 + (j + y / n) * h; z = z0 + (k + z / n) * h; const e = .012, gx = solid(x + e, y, z) - solid(x - e, y, z), gy = solid(x, y + e, z) - solid(x, y - e, z), gz = solid(x, y, z + e) - solid(x, y, z - e), g = len(gx, gy, gz) || 1
-    const ao = cl(.25 + 2.1 * solid(x + gx / g * .16, y + gy / g * .16, z + gz / g * .16) / .16 * .36 + 1.1 * solid(x + gx / g * .42, y + gy / g * .42, z + gz / g * .42) / .42 * .36)
-    cell[id(i, j, k)] = P.length / 3; P.push(x, y, z); N.push(gx / g, gy / g, gz / g); A.push(ao); if (A.length % 100 === 99) yield "points"
+    x = x0 + (i + x / n) * h; y = y0 + (j + y / n) * h; z = z0 + (k + z / n) * h; const e = .012, gx = field(x + e, y, z) - field(x - e, y, z), gy = field(x, y + e, z) - field(x, y - e, z), gz = field(x, y, z + e) - field(x, y, z - e), g = len(gx, gy, gz) || 1
+    const ao = cl(.25 + 2.1 * field(x + gx / g * .16, y + gy / g * .16, z + gz / g * .16) / .16 * .36 + 1.1 * field(x + gx / g * .42, y + gy / g * .42, z + gz / g * .42) / .42 * .36)
+    cell[id(i, j, k)] = P.length / 3; P.push(x, y, z); N.push(gx / g, gy / g, gz / g); A.push(ao); if (A.length % 30 === 29) yield "points"
   } }
   const face = (a, b, c, d, turn) => { if (a < 0 || b < 0 || c < 0 || d < 0) return; turn ? I.push(a, c, b, b, c, d) : I.push(a, b, c, b, d, c) }
-  yield "points"; for (let i = 0; i < X; i++) { if (i % 4 === 3) yield "skin"; for (let j = 0; j < Y; j++) for (let k = 0; k < Z; k++) { const a = f[id(i, j, k)] < 0
+  yield "points"; for (let i = 0; i < X; i++) { if (i % 1 === 0) yield "skin"; for (let j = 0; j < Y; j++) for (let k = 0; k < Z; k++) { const a = f[id(i, j, k)] < 0
     if (j && k && a !== f[id(i + 1, j, k)] < 0) face(cell[id(i, j - 1, k - 1)], cell[id(i, j, k - 1)], cell[id(i, j - 1, k)], cell[id(i, j, k)], !a)
     if (i && k && a !== f[id(i, j + 1, k)] < 0) face(cell[id(i - 1, j, k - 1)], cell[id(i, j, k - 1)], cell[id(i - 1, j, k)], cell[id(i, j, k)], a)
     if (i && j && a !== f[id(i, j, k + 1)] < 0) face(cell[id(i - 1, j - 1, k)], cell[id(i, j - 1, k)], cell[id(i - 1, j, k)], cell[id(i, j, k)], !a) } }
   yield "skin"; const n = P.length / 3, m = I.length // and its other half
-  for (let i = 0; i < n; i++) { P.push(-P[i * 3], P[i * 3 + 1], P[i * 3 + 2]); N.push(-N[i * 3], N[i * 3 + 1], N[i * 3 + 2]); A.push(A[i]) } for (let i = 0; i < m; i += 3) I.push(I[i] + n, I[i + 2] + n, I[i + 1] + n)
+  for (let i = 0; i < n; i++) { if(i%1000===999)yield "mirror"; P.push(-P[i * 3], P[i * 3 + 1], P[i * 3 + 2]); N.push(-N[i * 3], N[i * 3 + 1], N[i * 3 + 2]); A.push(A[i]) } for (let i = 0; i < m; i += 3) {if(i%6000===5997)yield "mirror indices"; I.push(I[i] + n, I[i + 2] + n, I[i + 1] + n)}
   return {P, N, A, I}
 }
 export function* carve({THREE, u, random, keep, scene}) {
