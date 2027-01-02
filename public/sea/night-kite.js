@@ -44,7 +44,7 @@ export function* create({THREE, quality, random, seed, width, height}) {
   const face=faces.find(o=>o.material.vertexShader.includes("attribute float aHide,aPart")), mane=faces.find(o=>o.material.vertexShader.includes("attribute vec4 aGo,aBe"))
   if(face&&mane)share(face,mane,branch(face.material.vertexShader,mane.material.vertexShader),branch(face.material.fragmentShader,mane.material.fragmentShader.replace("uniform float uSeen;","")))
   const inside = scene.children.slice(), native = inside.map(x => x.visible), materials = new Map(), openU = {value: 1}; u.uPlaceOpen = openU
-  for(const root of inside)root.traverse(o=>{ if(o.material && !materials.has(o.material)){const m=o.material; materials.set(m,m.depthWrite); m.uniforms.uPlaceOpen=openU; m.fragmentShader=m.fragmentShader.replace("void main()", "void oldMain()")+"\nuniform float uPlaceOpen; void main(){oldMain();gl_FragColor.a*=uPlaceOpen;if(gl_FragColor.a<.003)discard;}";m.transparent=true} })
+  for(const root of inside)root.traverse(o=>{ if(o.material && !materials.has(o.material)){const m=o.material; materials.set(m,m.depthWrite); m.uniforms.uPlaceOpen=openU; m.fragmentShader=m.fragmentShader.replace("void main()", "void oldMain()")+"\nuniform float uPlaceOpen; void main(){oldMain();gl_FragColor.a*=uPlaceOpen;if(gl_FragColor.a<.003)discard;gl_FragColor.rgb*=gl_FragColor.a;}";m.transparent=true;m.premultipliedAlpha=true} })
   const her=createHer(THREE,{tall:1.2}), lantern=yield* makeLantern({THREE,scene,keep,her}); let gone=-1,seenOwn=0,ready=false
   const mix=(a,b,k)=>a+(b-a)*k, soft=(a,b,t)=>smooth(a,b,t), AWAY=124, aim=new THREE.Vector3(), orient=new THREE.Quaternion(), baseRot=new THREE.Quaternion(), fromPos=new THREE.Vector3(), point=new THREE.Vector3(), correction=new THREE.Quaternion(), angles=new THREE.Matrix4(), delta=new THREE.Vector3()
   const site={gate:GATE.slice(),box:BOX.slice(),stay:false,glow:.18,see(e,own,open,she){
@@ -52,7 +52,7 @@ export function* create({THREE, quality, random, seed, width, height}) {
     const k=gone<0?0:smooth(.3,3.8,gone), visibleInside=Math.max(0,Math.min(1,open))*(mine?(gone<0?smooth(.12,.72,own):1-k):1)
     if(mine&&gone>=0){const fly=soft(0,5.6,gone),hold=smooth(0,3,gone)*(1-smooth(7.2,10.4,gone));fromPos.copy(e.position);baseRot.copy(e.quaternion);delta.set(-e.position.x*hold,9*fly,AWAY*fly);e.position.add(delta)
       // A fixed look for the brief backward flight, then release to the stage. Compensate bounds in the unshifted lens too.
-      aim.set(0,12,-1);angles.lookAt(e.position,aim,e.up);orient.setFromRotationMatrix(angles);e.quaternion.slerp(orient,smooth(0,3,gone)*(1-smooth(9,10.4,gone)));e.updateMatrixWorld(); correction.copy(baseRot).multiply(e.quaternion.clone().invert())
+      aim.set(0,14,-5);angles.lookAt(e.position,aim,e.up);orient.setFromRotationMatrix(angles);e.quaternion.slerp(orient,smooth(0,3,gone)*(1-smooth(9,10.4,gone)));e.updateMatrixWorld(); correction.copy(baseRot).multiply(e.quaternion.clone().invert())
       site.box.fill(0);for(let i=0;i<3;i++){site.box[i]=Infinity;site.box[i+3]=-Infinity}for(let i=0;i<8;i++){point.set(BOX[i&1?3:0],BOX[i&2?4:1],BOX[i&4?5:2]).sub(e.position).applyQuaternion(correction).add(fromPos);for(let j=0;j<3;j++){const v=point.getComponent(j);site.box[j]=Math.min(site.box[j],v);site.box[j+3]=Math.max(site.box[j+3],v)}}if(she)she.add(delta)
     }
     openU.value=visibleInside; for(let i=0;i<inside.length;i++)inside[i].visible=native[i]&&visibleInside>.002; for(const [m,write] of materials)m.depthWrite=write&&visibleInside>.995
@@ -72,7 +72,7 @@ export function* create({THREE, quality, random, seed, width, height}) {
     low = ease(low, sat(m.low), 1.4, dt); level = ease(level, sat(m.level), 1.2, dt); build = ease(build, sat(m.build), .8, dt); after = ease(after, sat(m.after), 1, dt); gather = ease(gather, sat(m.gather), 1.6, dt)
     rest = ease(rest, shown && (!site.stay || gone>=0) && sat(m.after) < .6 ? 1 : 0, .8, dt); greet = ease(greet, shown && rest > .5 ? 1 : 0, 1.5, dt)
     wind = ease(wind, (.30 + .40 * build + .55 * after) * (1 - .75 * gather), .9, dt); loose = ease(loose, gather * .8 + .2 * (1 - wind), 1.1, dt)
-    glow = ease(glow, (.46 + .26 * build + .50 * low + .20 * gather) * (1 - .62 * sat(dragon.out * 1.3)), .9, dt); near = Math.min(1, near + dt * (.022 + .05 * Math.max(build, after)))
+    glow = ease(glow, (.46 + .26 * build + .50 * low + .20 * gather) * (1 - .62 * sat(dragon.out * 1.3)), .9, dt); if(seenOwn>.95||shown)near = Math.min(1, near + dt * (.022 + .05 * Math.max(build, after)))
     const go = smooth(0, 1, near), up = smooth(0, 1, dragon.out * 1.6); held = ease(held, up, .5, dt)
     eye.position.set(.5 * Math.sin(T * .09) + .35 * Math.sin(T * .053), eye0.y + .12 * Math.sin(T * .17), 13 * (1 - go) - .8 * held)
     look.set(eye.position.x * .6 + .35 * Math.sin(T * .07), eye.position.y + 100 * (.030 + .052 * held), eye.position.z - 100); eye.lookAt(look); dome.position.copy(eye.position)
