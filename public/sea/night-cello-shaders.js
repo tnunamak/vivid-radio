@@ -67,7 +67,7 @@ void main(){
  col=mix(col,out_*(1.-.62*min(s,1.)*(1.-uOpen))*mix(bow(vL.xz),1.,uOpen)*(.55+.6*uEve)*(.2+.8*side),in1);
  // Opened, the evening burns along the edge
  col+=vec3(1.5,.62,.34)*uOpen*exp(-vUv.z*1.6)*.55;
- float al=smoothstep(.12,.72,uOwnSea);gl_FragColor=vec4(col*al,al);}`
+ gl_FragColor=vec4(col,1.);}`
 export const BACK_FS = COMMON + LIT + `varying vec3 vP,vN,vUv,vL;
 void main(){
  vec3 N=normalize(vN),V=normalize(vP-uCam);vec2 p=vL.xz;float a=abs(p.x);
@@ -82,7 +82,7 @@ void main(){
  float sand=exp(-d*d/(.12+foot*foot*.5))+.16*exp(-d*.7);sand*=(.55+.75*hash(floor(p*7.)))*smoothstep(1.,6.,vUv.z)*uDust*(1.-uLift);
  col+=vec3(.046,.036,.125)*uFlood*pow(abs(1.-abs(dot(N,V))),2.)*(.7+.5*flame);
  col+=vec3(.80,.62,.42)*sand*(light*.62+.022);
- float al=smoothstep(.12,.72,uOwnSea);gl_FragColor=vec4(col*al,al);}`
+ gl_FragColor=vec4(col,1.);}`
 export const RIB_VS = `attribute vec3 aUv; varying vec3 vP,vN,vUv; varying float vUp; uniform float uT,uKick; ` + MOVE + `
 void main(){vec3 p=position;vUp=p.y;vUv=aUv;
  if(aUv.z>9.5){ if(aUv.z>15.5&&aUv.z<16.5){float wave=sin(aUv.x*3.14159)*(.009+.065*uKick+.014*uWave);p.x+=wave*sin(uT*12.+aUv.x*18.+position.x*3.);p.z+=wave*.3*cos(uT*10.+aUv.x*13.);} vec4 w=modelMatrix*vec4(p,1.); vP=w.xyz; vN=mat3(modelMatrix)*normal; gl_Position=projectionMatrix*viewMatrix*w; return; }
@@ -110,6 +110,7 @@ vec4 shellCol(vec3 N,vec3 V,vec3 hers){
  if(kind>16.5&&kind<17.5){ // little grains in the warm ray, not a wide bright cone
    float cell=hash(floor(vP.xy*2.6)+floor(vP.z*1.1-uT*.55)*vec2(7.,13.)),spark=step(.96,cell)*(.5+.5*sin(uT*1.7+cell*60.));
    float a=(1.-vUv.y)*(1.-vUv.y)*(.016+.10*spark)*(.40+.60*uEve)*mix(.65,1.1,uOut)*al;return vec4(vec3(.9,.39,.12)*a,a);}
+ if(kind>20.5)return vec4(0.);
  if(kind>19.5){float a=al*uOut;if(a<.003)discard;return vec4(vec3(.62,.24,.064)*a,a);} // warm seam where lid stands open
  // A single soft, long light from high left. A dark side with only a thin cool reflected edge.
  vec3 L=normalize(vec3(-.58,.65,.50)),H=normalize(L-V);float dif=pow(max(dot(N,L),0.),.9),rim=pow(max(0.,1.-abs(dot(N,V))),3.5);
@@ -132,7 +133,9 @@ vec4 shellCol(vec3 N,vec3 V,vec3 hers){
  col+=old*hers*.85;col=min(col,kind>18.5?vec3(1.05,.66,.34):vec3(.66,.46,.26));if(al<.003)discard;return vec4(col*al,al);}
 void main(){
  vec3 N=normalize(vN),V=normalize(vP-(vUv.z>9.5?cameraPosition:uCam));if(dot(N,V)>0.)N=-N;vec3 hers=her(vP,N);
- if(vUv.z>9.5){gl_FragColor=shellCol(N,V,hers);return;}float w=vUv.x,y=vUp;
+ if(vUv.z>9.5){gl_FragColor=shellCol(N,V,hers);return;}
+ if(vP.z>-12.&&dot(vP.xz-uCam.xz,vP.xz+vec2(0.,12.))<0.)discard; // the near end of the great room hides nothing from her who comes in by it
+float w=vUv.x,y=vUp;
  vec3 side=normalize(vec3(N.z,0.,-N.x));float look=dot(V,side);
  float ph=w*1.9+noise(vec2(w*.21,y*.06))*9.+noise(vec2(w*.9,y*.16))*2.6,flame=.5+.5*sin(ph+look*7.),flame2=noise(vec2(w*.55+look*3.,y*.10));
  vec3 wood=vec3(.32,.145,.085)*(.58+.22*flame+.40*flame2)*(.92+.16*noise(vec2(w*5.,y*.4)));
@@ -141,7 +144,7 @@ void main(){
  vec3 col=wood*(lit(vP,N,hers)+lamp(vP,N)*1.25);
  col+=vec3(.032,.024,.080)*uFlood*(.4+.6*pow(abs(1.-abs(dot(N,V))),2.));
  col+=vec3(1.3,.6,.34)*smoothstep(${n(HIGH - .9)},${n(HIGH - .1)},y)*uFlood*.35*step(vUv.z,1.5);
- float al=smoothstep(.12,.72,uOwnSea);gl_FragColor=vec4(col*al,al);}`
+ gl_FragColor=vec4(col,1.);}`
 export const SHAFT_VS = `uniform mat4 uLid; uniform float uReach; varying vec3 vQ;
 void main(){vec3 p=position;float h=p.y*uReach;vQ=vec3(p.x+.10*h,${n(HIGH)}-h,p.z-.66*h);gl_Position=projectionMatrix*viewMatrix*uLid*vec4(vQ,1.);}`
 export const SHAFT_FS = COMMON + `uniform vec3 uCamL; uniform float uReach; varying vec3 vQ;
@@ -155,7 +158,7 @@ void main(){
  vec3 c=mix(vec3(1.,.56,.34),vec3(.80,.50,.66),(1.-smoothstep(0.,25.,o.y+r.y*(t0+t1)*.5))*.6);
  gl_FragColor=vec4(c*sum*dt*(.020+.008*uLow)*uEve*mix(.86+.64*s,.34,uOpen)*smoothstep(.05,.55,uOwnSea),0.);}`
 export const SKY_VS = `varying vec3 vD; uniform mat4 uUnproject; void main(){vec4 p=uUnproject*vec4(position.xy,1.,1.);vD=p.xyz/p.w;gl_Position=vec4(position.xy,.99999,1.);}`
-export const SKY_FS = COMMON + SKY + `varying vec3 vD; void main(){vec3 d=normalize(vD-uCam);vec2 q=vec2(d.x/(.3+abs(d.z))*150.,d.y*190.);vec2 c=floor(q);float h=hash(c),s=step(.993,h)*(1.-smoothstep(0.,.32,length(fract(q)-.5)))*smoothstep(.55,.85,d.y)*(.5+.5*sin(uT*1.3+h*900.));float al=smoothstep(.3,.85,uOwnSea)*uSeaOpen;gl_FragColor=vec4((sky(d)*.62+vec3(.7,.8,1.1)*s)*al,al);}`
+export const SKY_FS = COMMON + SKY + `varying vec3 vD; void main(){vec3 d=normalize(vD-uCam);vec2 q=vec2(d.x/(.3+abs(d.z))*150.,d.y*190.);vec2 c=floor(q);float h=hash(c),s=step(.993,h)*(1.-smoothstep(0.,.32,length(fract(q)-.5)))*smoothstep(.55,.85,d.y)*(.5+.5*sin(uT*1.3+h*900.));float al=uSeaOpen;gl_FragColor=vec4((sky(d)*.62+vec3(.7,.8,1.1)*s)*al,al);}`
 export const FAR_VS = `attribute vec3 aUv; varying vec3 vP,vN,vUv,vL; void main(){vUv=aUv;vL=position;vec4 w=instanceMatrix*vec4(position,1.);vP=w.xyz;vN=mat3(instanceMatrix)*normal;gl_Position=projectionMatrix*viewMatrix*w;}`
 export const FAR_FS = COMMON + SKY + `varying vec3 vP,vN,vUv,vL;
 void main(){
@@ -165,7 +168,7 @@ void main(){
  vec3 c=wood*(vec3(.24,.27,.66)*(.6+.4*N.y)+vec3(2.0,1.0,.72)*pow(max(dot(N,normalize(vec3(.6,-.45,.45))),0.),2.2)*(.75+.5*noise(vL.xy*vec2(26.,5.))))+vec3(1.1,.46,.34)*rim*max(dot(N,sun)*.5+.6,0.)*.5;
  vec3 air=sky(V)*.62;float mist=noise(vec2(vP.x*.022+uT*.03,vP.y*.045))*.65+noise(vec2(vP.x*.06-uT*.02,vP.y*.11))*.35;
  float haze=1.-exp(-far*.0023);haze=max(haze,smoothstep(.45,.95,mist+.75*(1.-smoothstep(-1.15,-.35,vL.y))));
- float al=smoothstep(.35,.8,uOwnSea);gl_FragColor=vec4(mix(c,air,haze)*al,al);}`
+ gl_FragColor=vec4(mix(c,air,haze),1.);}`
 export const DUST_VS = `attribute vec4 aSeed; attribute vec3 aDir; uniform float uPixel,uTurn,uStarK,uSize; uniform vec2 uForm; varying vec3 vC; ` + COMMON + `
 float lobe(vec3 v,float k){v=abs(v);vec3 a=v*v;a*=a;
  if(k<.5)return pow(max(a.x*a.x+a.y*a.y+a.z*a.z,0.),1.7)+.60*pow(max(v.x*v.y*v.z*5.196,0.),5.);

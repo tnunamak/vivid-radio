@@ -49,57 +49,66 @@ export function* create({THREE, quality, random, seed, width, height}) {
   const PLACES = [[-82, 236, -215, 150, .55, -.34], [96, 300, -250, 170, -.60, .46], [-70, 560, -330, 175, .40, 1.00], [122, 150, -330, 150, -.4, -.25], [-176, 190, -520, 190, .6, .30], [130, 640, -430, 190, -.45, -.70], [-190, 560, -640, 190, .4, .35]].map(p => [...p, random() * 6])
 
   // Light in the dusty air, and the dust itself
-  const boxes = [-1, 1].map(s => [new THREE.BoxGeometry(16, 1, 40), at(s * F_SIDE, .5, F_MID)]), shafts = add(yield* join(THREE, boxes), paint(S.SHAFT_VS, S.SHAFT_FS, {...air, depthTest: false, side: THREE.BackSide}), 4)
+  const boxes = [-1, 1].map(s => [new THREE.BoxGeometry(16, 1, 40), at(s * F_SIDE, .5, F_MID)]), shafts = add(yield* join(THREE, boxes), paint(S.SHAFT_VS, S.SHAFT_FS, {...air, depthTest: false, side: THREE.BackSide}, {uOwnSea: val(1)}), 4)
   const COUNT = Math.round(46000 * detail), pos = new Float32Array(COUNT * 3), dir = new Float32Array(COUNT * 3), seeds = new Uint16Array(COUNT * 4) /* lots from 0 to 1 */, d = v3(), side = v3(), PLANES = [[1, 0, 0], [0, 1, 0], [0, 0, 1], [1, 1, 0], [1, -1, 0], [0, 1, 1], [0, 1, -1], [1, 0, 1], [1, 0, -1]].map(p => v3(...p).normalize())
   for (let i = 0; i < COUNT; i++) { if (i % 1200 === 0) yield "dust"; const s = .08 + .86 * random(), w = widthAt(s) * .9; pos.set([(random() * 2 - 1) * w * LONG, -3.2, NEAR - s * LONG], i * 3)
     do d.set(random() * 2 - 1, random() * 2 - 1, random() * 2 - 1); while (d.lengthSq() > 1 || d.lengthSq() < .01); const a = i * 2.399963 + random() * .01, pl = PLANES[i % 9]; if (i % 10 < 8) { d.set(pl.y - pl.z + .3, pl.z - pl.x, pl.x - pl.y + .1).cross(pl).normalize(); side.crossVectors(pl, d); d.multiplyScalar(Math.cos(a)).addScaledVector(side, Math.sin(a)) } d.normalize(); dir.set([d.x, d.y, d.z], i * 3); for (let k = 0; k < 4; k++) seeds[i * 4 + k] = random() * 65535 }
   const grains = keep(new THREE.BufferGeometry()); grains.setAttribute("position", new THREE.BufferAttribute(pos, 3)); grains.setAttribute("aDir", new THREE.BufferAttribute(dir, 3)); grains.setAttribute("aSeed", new THREE.BufferAttribute(seeds, 4, true))
-  const dust = new THREE.Points(grains, paint(S.DUST_VS, S.DUST_FS, {...air, depthTest: false})); dust.frustumCulled = false; dust.renderOrder = 7; scene.add(dust)
+  const dust = new THREE.Points(grains, paint(S.DUST_VS, S.DUST_FS, {...air, depthTest: false}, {uOwnSea: val(1)})); dust.frustumCulled = false; dust.renderOrder = 7; scene.add(dust)
   const heart = add(quad, paint(S.GLOW_VS, S.GLOW_FS, {...air, depthTest: false}, {uWide: val(14), uAt: u.uStar, uColor: val(new THREE.Color())}), 5)
 
   // The cello in the sea, leaning a little, drawn first so what it hides costs nothing; through its f-hole the lit chamber is seen
   const shell = new THREE.Group(); shell.position.set(0, 9, 17.6); shell.rotation.set(-.05, 0, .035); scene.add(shell)
-  const [bellyGeo, restGeo, beamGeo, windowGeo] = yield* outer(THREE)
-  const shellBelly = add(bellyGeo, rib, -2, shell), shellRest = add(restGeo, rib, -2, shell)
+  const [bellyGeo, restGeo, beamGeo, windowGeo, rimGeo] = yield* outer(THREE), apart = (x = 1) => ({uOwnSea: val(x)}) // the cello, its windows, the light and the air each have their own measure of how much of them is there
+  const wood = paint(S.RIB_VS, S.RIB_FS, solid, apart(0))
+  const shellBelly = add(bellyGeo, wood, -2, shell), shellRest = add(restGeo, wood, -2, shell)
   shellBelly.position.set(0, -9, -17.6); shellRest.position.set(0, -9, -17.6)
-  const gateGlow = add(quad, paint(S.GLOW_VS, S.GLOW_FS, air, {uWide: val(3.2), uAt: val(v3(0, 9, 15.6)), uColor: val(new THREE.Color())}), 3)
-  const beam = add(beamGeo, paint(S.RIB_VS, S.RIB_FS, {...solid, depthWrite: false}), 3) // dust in the light that falls out of the gate hole
-  const windows = add(windowGeo, beam.material, -1.5, shellBelly) // it goes with the belly as that opens, and hides nothing of the inside that comes up over it
+  const clear = add(rimGeo, paint(S.RIB_VS, S.RIB_FS, {...solid, blendDst: THREE.ZeroFactor}, apart(0)), -1.8, shell), dusk = add(quad, paint(S.SKY_VS, S.SKY_FS, {depthWrite: false, ...solid}, {uSeaOpen: val(0), uCam: val(v3())}), -1.9); clear.position.set(0, -9, -17.6)
+  const gateGlow = add(quad, paint(S.GLOW_VS, S.GLOW_FS, air, {uWide: val(3.2), uAt: val(v3(0, 9, 15.6)), uColor: val(new THREE.Color())}), 9)
+  const beam = add(beamGeo, paint(S.RIB_VS, S.RIB_FS, {...solid, depthWrite: false}, apart()), 9) // dust in the light that falls out of the gate hole
+  const windows = add(windowGeo, paint(S.RIB_VS, S.RIB_FS, {...solid, depthWrite: false}, apart()), 8, shellBelly) // it goes with the belly as that opens, and lies over the room behind it
   share([flame.material, halo.material, heart.material, gateGlow.material, dust.material]) // the glows and the dust are one program: eight for the whole place
 
   let t = 0, low = .2, build = 0, gather = 0, full = 0, kick = 0, since = -1, shut = 0, way = 0, shape = 0, form = 0, lift = 0, wave = 0, near = 0, left = false, out = 0, ready = false, swingVal = 0, alone = 0 /* seconds since the sea last looked in */, turned = 0, beside = 0, gone = -1 /* seconds since she left */, seenOwn = 0
   const song = createClock()
   const look = v3(), m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p3 = v3(), s3 = v3(), pivot = v3()
-  const camera = () => { eye.updateMatrixWorld(); u.uCam.value.copy(eye.position); u.uUnproject.value.multiplyMatrices(eye.matrixWorld, eye.projectionMatrixInverse); u.uCamL.value.copy(eye.position).applyMatrix4(u.uLidInv.value) }
+  const camera = (e = eye) => { e.updateMatrixWorld(); u.uCam.value.copy(e.position); u.uUnproject.value.multiplyMatrices(e.matrixWorld, e.projectionMatrixInverse); u.uCamL.value.copy(e.position).applyMatrix4(u.uLidInv.value) }
   // As a place in the sea: the right f-hole is the gate, the eye begins just behind it; the great picture is not touched by the
   // clock, only by her leaving, and then the belly stands a hand open with the light falling out
   const AWAY = 76, SHUT_BOX = [-16, -10, 9, 8, 44, 27], WIDE = [-16, -10, 9, 8, 44, 28] // metres back; what is seen of it, shut and on the way out
-  const oldEye=v3(), oldRot=new THREE.Quaternion(), lookRot=new THREE.Quaternion(), undoRot=new THREE.Quaternion(), correction=new THREE.Quaternion(), exitAim=v3(-4,17,16), exitMatrix=new THREE.Matrix4(), corner=v3()
+  const oldEye=v3(), oldRot=new THREE.Quaternion(), lookRot=new THREE.Quaternion(), undoRot=new THREE.Quaternion(), correction=new THREE.Quaternion(), exitAim=v3(), exitMatrix=new THREE.Matrix4(), corner=v3()
   const site = {gate: [0, 9, 17.6], box: SHUT_BOX.slice(), stay: false, glow: .35,
     see(e, own, openSea, she) {
       if (!ready) return
       if (own < 1) alone = 0
       if (own < 1 && gone < 0 && since >= 0) { if (own < seenOwn - 1e-5 && seenOwn > .5) gone = 0; seenOwn = own } // she is leaving, after the release: only now may it draw itself together
       if (own < .99 && since >= 0) left = true
-      const k = gone < 0 ? 0 : ramp(.3, 3.8, gone), ownEff = own * (1 - k) // by gone 4 s it stands whole, solid and lit, its sky and ground gone, however slowly own falls
-      if (own < 1 && gone >= 0) { // the sea's lens goes sideways with her: for a while the cello stays before it, then it lets it go
-        const fly = soft(0, 5.6, gone), hold = ramp(0, 3, gone) * (1 - ramp(7.2, 10.4, gone)), dx = -e.position.x * hold, dy = 4 * fly, dz = AWAY * fly
-        oldEye.copy(e.position); oldRot.copy(e.quaternion); e.position.x += dx; e.position.y += dy; e.position.z += dz
-        // The same pull-back, but keep the taller shifted cello centred during the still picture; then return the lens to the sea.
+      if (own < 1 && gone >= 0) { // She leaves as she came, by the f-hole: back and down to it, out through the middle of it, and then the lens lets the whole cello come into the picture. Later it goes sideways with her: for a while the cello stays before it, then it lets it go
+        const fly = soft(.2, 6.4, gone), hold = ramp(0, 3, gone) * (1 - ramp(7.2, 10.4, gone)), through = ramp(0, 1.3, gone) * (1 - ramp(2.2, 4.6, gone))
+        oldEye.copy(e.position); oldRot.copy(e.quaternion); e.position.set(mix(e.position.x * (1 - hold), 0, through), mix(e.position.y + 4 * fly, 9, through), e.position.z + AWAY * fly)
+        // It looks straight in while it passes the wood, and turns to the middle of the cello only when that is far enough; then back to the sea.
+        const far = ramp(22, 62, e.position.z); exitAim.set(-4 * far, mix(9, 17, far), mix(-70, 16, far))
         exitMatrix.lookAt(e.position,exitAim,e.up);lookRot.setFromRotationMatrix(exitMatrix);e.quaternion.slerp(lookRot,ramp(0,3,gone)*(1-ramp(9,10.4,gone)));e.updateMatrixWorld()
         // The stage clips by its unshifted lens. Transform the eight bounds into that lens (ordinary subtraction if not turned).
         correction.copy(oldRot).multiply(undoRot.copy(e.quaternion).invert());for(let i=0;i<3;i++){site.box[i]=Infinity;site.box[i+3]=-Infinity}
         for(let i=0;i<8;i++){corner.set(WIDE[i&1?3:0],WIDE[i&2?4:1],WIDE[i&4?5:2]).sub(e.position).applyQuaternion(correction).add(oldEye);for(let k=0;k<3;k++){const v=corner.getComponent(k);site.box[k]=Math.min(site.box[k],v);site.box[k+3]=Math.max(site.box[k+3],v)}}
-        if (she) { she.x += dx; she.y += dy; she.z += dz } }
+        if (she) { she.x += e.position.x - oldEye.x; she.y += e.position.y - oldEye.y; she.z += e.position.z - oldEye.z } }
       else if (own < 1) for (let i = 0; i < 6; i++) site.box[i] = SHUT_BOX[i]
-      u.uOwnSea.value = ownEff; u.uSeaOpen.value = openSea; u.uOut.value = ramp(0, 1, out)
-      shell.visible = gateGlow.visible = beam.visible = ownEff < .98
+      camera(e)
+      // Nothing here is ever half there. The cello is solid. The hall painted in its holes lies over the true room, and where it covers that wholly the room is not drawn; beside the cello the room is never seen.
+      const z = e.position.z, painted = own >= 1 ? 0 : gone >= 0 ? (gone > 5.6 ? 1 : ramp(24, 50, z)) : own > 0 ? ramp(19.5, 27.5, z) : 1, room = painted < 1, outside = own < 1 && z > 12.5
+      const light = own >= 1 ? 1 : gone >= 0 ? 1 - ramp(0, 1.4, gone) : own > 0 ? ramp(17, 13.1, z) : 0 // glows lie over everything, so they come when she is past the wood, and go before
+      u.uOwnSea.value = 1; u.uSeaOpen.value = 1; u.uOut.value = ramp(0, 1, out)
+      shell.visible = gateGlow.visible = beam.visible = outside; clear.visible = outside && room; clear.material.colorWrite = gone >= 0; windows.visible = painted > 0
+      windows.material.uniforms.uOwnSea.value = mix(.86, .45, painted); beam.material.uniforms.uOwnSea.value = mix(.92, .35, ramp(18.5, 29, z))
+      dusk.visible = outside && gone < 0 && openSea > 0; dusk.material.uniforms.uSeaOpen.value = openSea; dusk.material.uniforms.uCam.value.copy(e.position).y -= 950 // the evening rises round the cello before she is in it, for the sea is not drawn then; the high blue of it, with the glow only far below
       shellBelly.position.z = -17.6 + .95 * ramp(0, 1, out); shellBelly.rotation.x = -.035 * ramp(0, 1, out)
       gateGlow.material.uniforms.uColor.value.setRGB(1, .55, .22).multiplyScalar((.02 + .03 * low + .12 * ramp(0, 1, out)) * (1 - own * .75))
-      halo.material.uniforms.uColor.value.setRGB(.75, .34, .10).multiplyScalar(ramp(.05, .55, ownEff)); flame.material.uniforms.uColor.value.setRGB(4.5, 2.3, .8).multiplyScalar(ramp(.05, .55, ownEff))
-      const inside = ownEff > .125 // each is drawn from where it begins to be seen: below this the wood inside is clear, and the light in its air a little before
-      lid.visible = backPlate.visible = ribMesh.visible = blockMesh.visible = man.visible = coat.visible = inside; flame.visible = halo.visible = shafts.visible = dust.visible = ownEff > .06; heart.visible = ownEff > .06 && lift > .01
-      sky.visible = ownEff > .31 && openSea > .02; others.visible = swingVal > .01 && ownEff > .4
+      halo.material.uniforms.uColor.value.setRGB(.75, .34, .10).multiplyScalar(light); flame.material.uniforms.uColor.value.setRGB(4.5, 2.3, .8).multiplyScalar(light)
+      heart.material.uniforms.uColor.value.setRGB(.62, .27, .08).multiplyScalar(light * lift * (.14 + .3 * low + .25 * kick))
+      shafts.material.uniforms.uOwnSea.value = .05 + .5 * light; dust.material.uniforms.uOwnSea.value = gone >= 0 ? 1 : .05 + .5 * light; dust.material.depthTest = own < 1 && gone >= 0
+      lid.visible = backPlate.visible = ribMesh.visible = blockMesh.visible = man.visible = coat.visible = sky.visible = room; flame.visible = halo.visible = shafts.visible = room && light > 0; dust.visible = room && (light > 0 || gone >= 0); heart.visible = room && light > 0 && lift > .01
+      others.visible = room && swingVal > .01
       const c = u.uHerAt.value
       if (she) c.set(mix(she.x, her.at.x, own), mix(she.y, her.at.y, own), mix(she.z, her.at.z, own), mix(1.15, her.radius, own))
       else c.set(her.at.x, her.at.y, her.at.z, her.radius * her.here)
@@ -122,7 +131,6 @@ export function* create({THREE, quality, random, seed, width, height}) {
       u.uWave.value = wave + .035 * low; u.uWaveT.value += dt * (.35 + .65 * wave); u.uBreathe.value = .16 * Math.sin(t * .55) + .30 * (low - .3) - .55 * gather + .9 * on * Math.sin(ramp(0, 1.6, since) * 3.14); u.uSwing.value = .25 * (low - .3) - .5 * gather + on * ramp(0, .9, since)
       const mi = Math.floor(shape) % 6, a = MODES[mi], b = MODES[(mi + 1) % 6]; u.uMode.value.set(a[0], a[1], b[0], b[1]); u.uShape.value = ramp(.45, 1, shape % 1)
       const fi = Math.floor(form) % 4; u.uForm.value.set(fi, (fi + 1) % 4); u.uStarK.value = ramp(.5, 1, form % 1); u.uTurn.value += dt * (.13 + .18 * low); u.uStar.value.set(0, 21 + on * (17 * ramp(1, 3, since) + 13 * ramp(3, 15, since)), -44); u.uSize.value = 11 + 6 * ramp(.8, 3, since)
-      heart.material.uniforms.uColor.value.setRGB(.62, .27, .08).multiplyScalar(lift * (.14 + .3 * low + .25 * kick)); heart.visible = lift > .01
 
       // The belly turns on its far edge until it stands against the evening
       pivot.set(0, LOW, TAIL); lid.matrix.makeRotationX(-Math.atan(TILT) - turn); p3.set(0, -HIGH, -TAIL).applyMatrix4(lid.matrix); lid.matrix.setPosition(p3.x, p3.y + pivot.y + away * .62, p3.z + pivot.z - away); lid.matrixWorldNeedsUpdate = true
