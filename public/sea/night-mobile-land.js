@@ -28,10 +28,10 @@ export class Kit {
       for (let j = 0; j < 3; j++) { const t = j * 2.094 + i * 1.9; this.pos.push(c[0] + Math.cos(t) * s, c[1] + Math.sin(t) * s * .8, c[2] + Math.sin(t * 2 + i) * s * .6); this.nor.push(...n); this.col.push(...v); this.more.push(0, sway) }
     } return this
   }
-  /** A skin over rows of points, each row a closed ring of the same number: rows[r][i] = [x, y, z]. tint(r, i) gives [colour, what it is made of]. */
-  skin(rows, tint) {
-    const n = rows[0].length, nor = rows.map((row, r) => row.map((p, i) => { const a = row[(i + n - 1) % n], b = row[(i + 1) % n], c = rows[Math.max(0, r - 1)][i], d = rows[Math.min(rows.length - 1, r + 1)][i], u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [d[0] - c[0], d[1] - c[1], d[2] - c[2]], q = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], l = Math.hypot(...q) || 1; return q.map(x => x / l) }))
-    for (let r = 0; r + 1 < rows.length; r++) for (let i = 0; i < n; i++) for (const [a, b] of [[r, i], [r, i + 1], [r + 1, i], [r, i + 1], [r + 1, i + 1], [r + 1, i]]) { const k = b % n, [c, m, sway = 0] = tint(a, k); this.pos.push(...rows[a][k]); this.nor.push(...nor[a][k]); this.col.push(...c); this.more.push(m, sway) }
+  /** A skin over rows of points, each row a closed ring of the same number: rows[r][i] = [x, y, z]. tint(r, i) gives [colour, what it is made of]. from, to: only the rows between these, for a great one that is made in pieces. */
+  skin(rows, tint, from = 0, to = rows.length - 1) {
+    const n = rows[0].length, nor = rows.map((row, r) => r < from || r > to ? null : row.map((p, i) => { const a = row[(i + n - 1) % n], b = row[(i + 1) % n], c = rows[Math.max(0, r - 1)][i], d = rows[Math.min(rows.length - 1, r + 1)][i], u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [d[0] - c[0], d[1] - c[1], d[2] - c[2]], q = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], l = Math.hypot(...q) || 1; return q.map(x => x / l) }))
+    for (let r = from; r < to; r++) for (let i = 0; i < n; i++) for (const [a, b] of [[r, i], [r, i + 1], [r + 1, i], [r, i + 1], [r + 1, i + 1], [r + 1, i]]) { const k = b % n, [c, m, sway = 0] = tint(a, k); this.pos.push(...rows[a][k]); this.nor.push(...nor[a][k]); this.col.push(...c); this.more.push(m, sway) }
     return this
   }
   /** A limb along points, round, from one thickness to another. */
@@ -87,7 +87,7 @@ function* homeland(kit, R, deep) {
   const drape = i => .35 + .8 * hash(i * 5.3) * hash(i * 1.9 + 4), lip = [flat(.985, R * .07 * .03), flat(1.018, -.10), ring((a, i) => { const r = 1.022 * R * rim(a); return [Math.cos(a) * r, -.18 - drape(i), Math.sin(a) * r] }), ring((a, i) => { const r = .955 * R * rim(a); return [Math.cos(a) * r, -.35 - drape(i) * .8, Math.sin(a) * r] }), ring(a => at(a, 0))]
   kit.skin(lip, r => r < 3 ? [r === 2 ? [.035, .070, .034] : turf, TURF] : [earth, ROCK]); yield "its edge"
   const rows = []; for (let j = 0; j <= 34; j++) { rows.push(ring(a => at(a, j / 34))); if (j % 9 === 8) yield "rock" }
-  kit.skin(rows, (r, i) => { const t = r / 34, v = .75 + .5 * hash(Math.floor(r / 3) * 7.1 + 2); return [[.215, .165, .160].map((c, k) => (c + (low[k] - c) * t) * v), ROCK] }); yield "rock"
+  for (let j = 0; j < 34; j += 9) { kit.skin(rows, (r, i) => { const t = r / 34, v = .75 + .5 * hash(Math.floor(r / 3) * 7.1 + 2); return [[.215, .165, .160].map((c, k) => (c + (low[k] - c) * t) * v), ROCK] }, j, Math.min(34, j + 9)); yield "rock" }
   // grass and moss hang over the edge, and from the ledges; the longest strands move
   for (let i = 0; i < 1900; i++) { const over = i < 1500, clump = soft3(i * 2.39996 % 6.2832 * 5, 3, 1), a = i * 2.39996, t = over ? 0 : .04 + .55 * hash(Math.floor(i / 9) * 3.1), a1 = over ? a : Math.floor(i / 9) * 2.39996 + .17 * hash(i * 7.7) ** 1.5, p = over ? (r => [Math.cos(a) * r, -.04 - .3 * hash(i * 6.1), Math.sin(a) * r])(1.026 * R * rim(a)) : at(a1, t), l = over ? .25 + (.3 + 1.9 * clump * clump) * hash(i * 1.7) : .3 + 1.5 * hash(i * 2.3) ** 2, g = .55 + .7 * hash(i * 9.1), o = [Math.cos(a1), Math.sin(a1)]
     p[0] += o[0] * (over ? 0 : .10); p[2] += o[1] * (over ? 0 : .10); kit.leaf(p, [p[0] + o[0] * .10 + .1 * (hash(i * 4.4) - .5), p[1] - l, p[2] + o[1] * .10], .030 + .035 * hash(i * 8.8), a1 + 1.57, [.040 * g, .078 * g, .038 * g], [.060 * g, .105 * g, .048 * g], l * .10, [o[0], .1, o[1]]); if (i % 300 === 299) yield "moss" }
