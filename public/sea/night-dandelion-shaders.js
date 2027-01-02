@@ -114,7 +114,7 @@ export const CARD_VERT = COMMON + `
 uniform vec3 uAt,uRight,uUp; uniform vec2 uSize,uMid; varying vec2 q; varying vec3 vP;
 void main(){q=uMid+position.xy*uSize; vP=uAt+uRight*q.x+uUp*q.y; gl_Position=projectionMatrix*viewMatrix*vec4(vP*S,1.);}`
 export const HEAD_FRAG = COMMON + HER + `
-varying vec2 q; varying vec3 vP;
+uniform float uSeal;varying vec2 q; varying vec3 vP;
 void main(){vec3 look=vP-uCam; float d=length(look),px=d*.0011; look/=d; float f=ahead(look);
  // the gold heart: a glow that falls off with depth, and from outside a bright skin at the rim of the sphere, where one looks along more hairs
  float r=length(q)/62.; float side=dot(q/62.,vec2(-.57,.82)),skin=exp(-pow(abs((r-.96)/mix(mix(.018,.15*step(r,.96)+.022*step(.96,r),smoothstep(-.1,1.,side)),.045,uOwn)),2.))*mix(smoothstep(-.55,.95,side)*1.5,1.,uOwn),full=(1.-smoothstep(.90,1.03,r)); // one light, from above and the left: the other side of the ball lies in the dark
@@ -122,7 +122,7 @@ void main(){vec3 look=vP-uCam; float d=length(look),px=d*.0011; look/=d; float f
  tight=mix(tight,26.,uRise*uOwn); // high above it, among the seeds, its light is a small thing below and no haze over the land
  vec3 glow=(vec3(.85,.52,.18)*exp(-r*r*tight)*.55+vec3(1.,.72,.34)*exp(-r*r*38.)*.9+mix(vec3(.75,.85,1.1),vec3(1.1,.85,.55),f)*skin*.34*(1.-uOwn))*uGlow*(.9+.25*uLow);
  float veil=min(1.,(exp(-r*r*tight)*.34+exp(-r*r*38.)*.5+skin*.42*(1.-uOwn))*mix(1.,.22,uOwn));
- veil=max(veil,.74*full*(1.-uOwn)*(1.-uOpen)); glow+=vec3(.010,.014,.034)*mix(.10,5.,smoothstep(-.8,.95,side))*full*(1.-uOwn)*(1.-uOpen); // from outside its own dark air stands between the rays: what swims behind it does not show through
+ veil=max(veil,full*uSeal);glow+=vec3(.010,.014,.034)*mix(.10,5.,smoothstep(-.8,.95,side))*full*(1.-uOwn)*(1.-uOpen); // from outside its own dark air stands between the rays: what swims behind it does not show through
  // the cushion, with its pits, and the broad leaves folded back under it, one of them a perch
  vec2 p=q+vec2(0.,.4); float dome=length(p*vec2(1.,1.18))-6.8; float a=(1.-smoothstep(-px,px,dome));
  vec2 g=p*.62; g.x+=mod(floor(g.y),2.)*.5; float pit=(1.-smoothstep(.18,.34,length(fract(g)-.5)));
