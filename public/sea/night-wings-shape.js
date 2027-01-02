@@ -79,54 +79,82 @@ export const MAN_VERT = NOISE + LAND + BACK + PATH + /* glsl */`
 uniform float uWalk,uManSize; varying vec2 vUV; varying float vO; varying vec3 vP;
 void main(){ vec3 P,N; back(vec2(way(uWalk),uWalk),P,N,vO); vP=P; vec4 p=viewMatrix*vec4((P+N*.01)*uScale,1.); p.xy+=vec2(position.x*1.3,position.y*1.0+.96)*uManSize*.5; vUV=vec2(position.x*1.3,position.y+.96); gl_Position=projectionMatrix*p; gl_Position.z-=.004*gl_Position.w; }`
 
-// The bird as she is met from the sea, in the sea's own metres: asleep, round as a snowy hill, neck laid back and head under the lifted wing,
-// the gate the warm dark place between her breast and that wing's edge. On the way back she glides, wings half open. Parts are told apart for the light.
+// The bird as she is met from the sea, in the sea's own metres, seen from her side and a little from the front: tail away to the left, breast and gate to the
+// right, neck laid back in one great S with the head resting on her back half under the folded near wing. The gate is the dark warm gap under that wing's
+// lifted front edge, arched by six large feathers, with the first rose light deep in it. On the way back she glides, wings half raised, neck up, gold
+// along the feather edges. Parts are told apart for the light; aMove says how a part travels on the way out (mode in w, turning point in xyz).
 export function* bird(THREE, random) {
-  const pos = [], nor = [], part = [], ix = []
-  const put = (g, kind, at, size, turn = [0, 0, 0], bend = null) => {
+  const pos = [], nor = [], part = [], uv = [], move = [], ix = []
+  const put = (g, kind, at, size, turn = [0, 0, 0], bend = null, mv = [0, 0, 0, 0]) => {
     const m = new THREE.Matrix4().compose(new THREE.Vector3(...at), new THREE.Quaternion().setFromEuler(new THREE.Euler(...turn)), new THREE.Vector3(...size))
     const nm = new THREE.Matrix3().getNormalMatrix(m), base = pos.length / 3, P = g.attributes.position, N = g.attributes.normal, v = new THREE.Vector3(), w = new THREE.Vector3()
-    for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(P, i); if (bend) bend(v); v.applyMatrix4(m); w.fromBufferAttribute(N, i).applyMatrix3(nm).normalize(); pos.push(v.x, v.y, v.z); nor.push(w.x, w.y, w.z); part.push(kind) }
+    for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(P, i); if (bend) bend(v); v.applyMatrix4(m); w.fromBufferAttribute(N, i).applyMatrix3(nm).normalize(); pos.push(v.x, v.y, v.z); nor.push(w.x, w.y, w.z); part.push(kind); uv.push(0, 0); move.push(...mv) }
     const index = g.index.array; for (let i = 0; i < index.length; i++) ix.push(base + index[i]); g.dispose() }
-  const ball = (kind, at, size, turn, w = 28, h = 18, bend = null) => put(new THREE.SphereGeometry(1, w, h), kind, at, size, turn, bend)
-  // the body, fuller at the breast, narrower to the tail, with a hollow where the gate goes in
-  ball(0, [0, 9, 8], [11, 9, 19], [0, 0, 0], 48, 32, v => { if (v.z < 0) { v.x *= 1 + .22 * v.z; v.y *= 1 + .18 * v.z } if (v.y < -.82) v.y = -.82 - (v.y + .82) * .35 })
-  yield; ball(0, [0, 8, 31], [4.7, 5.7, 1.7], [0, 0, 0], 32, 20) // the breast round the gate; the middle of it is the opening, cut by the light
-  // the folded wings, long soft rows over her sides; the right one lifted at its front edge, over the gate
-  ball(1, [-7, 13.5, 6], [6.5, 2.6, 16], [.04, -.08, .38], 36, 20); yield
-  ball(1, [7.5, 15, 12], [6.5, 2.8, 16], [-.06, .10, -.55], 36, 20)
-  ball(1, [6, 14.5, 26], [5, 2.2, 7], [-.2, .15, -.5], 28, 16); yield
-  for (let i = 0; i < 9; i++) { const a = (i / 8 - .5) * 1.5; ball(1, [Math.sin(a) * 9, 10.5 - Math.abs(a) * 2.2, -13 - Math.cos(a) * 3], [1.15, .38, 4.6], [.12, a, 0], 12, 8) } // tail feathers fanned behind
-  yield
-  // the neck laid back over her shoulder, and the head tucked under the wing
-  { const curve = [[1.5, 12, 24], [4, 16, 20], [7, 17.5, 15], [8.5, 15.5, 11]].map(p => new THREE.Vector3(...p)), cat = new THREE.CatmullRomCurve3(curve), seg = 24, rad = 14, base = pos.length / 3
-    for (let i = 0; i <= seg; i++) { const t = i / seg, c = cat.getPoint(t), tan = cat.getTangent(t), side = new THREE.Vector3().crossVectors(tan, new THREE.Vector3(0, 1, 0)).normalize(), up = new THREE.Vector3().crossVectors(side, tan), r = 2.4 - .7 * t
-      for (let j = 0; j <= rad; j++) { const a = j / rad * Math.PI * 2, d = side.clone().multiplyScalar(Math.cos(a)).addScaledVector(up, Math.sin(a)); pos.push(c.x + d.x * r, c.y + d.y * r, c.z + d.z * r); nor.push(d.x, d.y, d.z); part.push(2) } }
+  const ball = (kind, at, size, turn, w = 28, h = 18, bend = null, mv) => put(new THREE.SphereGeometry(1, w, h), kind, at, size, turn, bend, mv)
+  // one large feather: root at (x, y, z), tip along the angle (degrees, in the picture), cambered, its tip curving back
+  const feather = (kind, x, y, z, L, W, deg, mv = [0, 0, 0, 0], curl = 1) => {
+    const a = deg * Math.PI / 180, dx = Math.cos(a), dy = Math.sin(a), px = -dy, py = dx, nx = 6, ny = 12, base = pos.length / 3
+    for (let j = 0; j <= ny; j++) { const v = j / ny, prof = Math.pow(Math.sin(Math.PI * Math.min(.12 + v * .92, 1)), .65) * (1 - .18 * v)
+      for (let i = 0; i <= nx; i++) { const u = i / nx * 2 - 1, across = u * W * .5 * prof
+        pos.push(x + dx * v * L + px * across, y + dy * v * L + py * across, z + (1 - u * u) * .38 - v * v * 1.1 * curl)
+        const n = new THREE.Vector3(-px * u * .45, -py * u * .45, 1).normalize(); nor.push(n.x, n.y, n.z); part.push(kind); uv.push(u, v); move.push(...mv) } }
+    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const p = base + j * (nx + 1) + i; ix.push(p, p + 1, p + nx + 1, p + 1, p + nx + 2, p + nx + 1) } }
+  const NEAR = [2, 14, 34, 1], FAR = [0, 15, 20, 2], NECK = [4, 13, 28, 3], ARCH = [2, 14, 34, 4], TAIL = [-28, 9, 25, 5]
+  // the body, a hill of snow: fuller at the breast (right), narrowing and lifting a little to the tail (left), flat underneath
+  ball(0, [-13, 8.5, 25], [18, 8.5, 8.5], [0, 0, .03], 48, 32, v => { if (v.x < 0) { v.y *= 1 + .30 * v.x; v.z *= 1 + .22 * v.x; v.y -= .16 * v.x * v.x } if (v.y < -.78) v.y = -.78 - (v.y + .78) * .3 })
+  yield; ball(0, [1, 7.5, 28], [5.5, 7, 6], [0, 0, -.1], 32, 22) // the breast round the gate; the opening is cut in the light, the arch feathers stand over its rim
+  // the far wing, peeking over her back as a scalloped ridge of feather tips
+  for (let i = 0; i < 8; i++) { const s = i / 7; feather(11, 1 - 25 * s, 15.5 - 2.5 * s, 19.5, 8.5 - 1.5 * s, 3.1, 158 - 14 * s, FAR, .6); if (i % 4 === 3) yield }
+  // the folded near wing, one large clear shape in three rows, long feathers below, tips towards the tail
+  for (let i = 0; i < 10; i++) { const s = i / 9; feather(1, 2 - 26 * s, 15.8 - 2.8 * s, 33.2 + .5 * s, 7.5 + 1.5 * Math.sin(s * Math.PI), 3.3, 196 - 10 * s + 3 * (random() - .5), NEAR) } yield
+  for (let i = 0; i < 9; i++) { const s = i / 8; feather(1, -3 - 22 * s, 12.8 - 2.6 * s, 34 + .5 * s, 10.5 + 1.5 * Math.sin(s * Math.PI), 3.7, 199 - 9 * s + 3 * (random() - .5), NEAR) } yield
+  for (let i = 0; i < 8; i++) { const s = i / 7; feather(1, -6 - 15 * s, 9.6 - 3.4 * s, 34.7 + .4 * s, 14.5 - 2.5 * s, 3.1, 202 - 12 * s + 3 * (random() - .5), NEAR) } yield
+  // the tail, seven long feathers fanned behind her
+  for (let i = 0; i < 7; i++) { const s = i / 6 - .5; feather(10, -28, 9.5 + 2.2 * s, 25 + 5.5 * s, 10 - 1.6 * Math.abs(s), 2.7, 180 + 34 * s, TAIL, .5) } yield
+  // the neck laid back in one great S over her back, the head resting on it half under the near wing
+  { const curve = [[4, 12, 28], [6.5, 18, 27.5], [4, 23, 26.5], [-3, 24.5, 26], [-10, 21.5, 27], [-14.5, 18, 28.5]].map(p => new THREE.Vector3(...p)), cat = new THREE.CatmullRomCurve3(curve), seg = 36, rad = 14, base = pos.length / 3
+    for (let i = 0; i <= seg; i++) { const t = i / seg, c = cat.getPoint(t), tan = cat.getTangent(t), side = new THREE.Vector3().crossVectors(tan, new THREE.Vector3(0, 0, 1)).normalize(), up = new THREE.Vector3().crossVectors(side, tan), r = 2.7 - 1.05 * t
+      for (let j = 0; j <= rad; j++) { const a = j / rad * Math.PI * 2, d = side.clone().multiplyScalar(Math.cos(a)).addScaledVector(up, Math.sin(a)); pos.push(c.x + d.x * r, c.y + d.y * r, c.z + d.z * r); nor.push(d.x, d.y, d.z); part.push(2); uv.push(0, t); move.push(...NECK) } }
     for (let i = 0; i < seg; i++) for (let j = 0; j < rad; j++) { const a = base + i * (rad + 1) + j, b = a + rad + 1; ix.push(a, b, a + 1, a + 1, b, b + 1) } }
-  yield; ball(3, [8.8, 14.8, 9], [2.4, 2.2, 3.2], [.5, -.4, .15], 28, 18)
-  put(new THREE.ConeGeometry(.85, 3.4, 14), 9, [7.6, 13, 6.2], [1, 1, 1], [2.25, 0, .35]) // the beak, pointing down and back in her sleep
-  ball(9, [10.7, 15.7, 10.6], [.30, .22, .30], [0, 0, 0], 10, 8) // a shut eye
+  yield; ball(3, [-16, 17.6, 29], [3.6, 2.4, 2.4], [0, -.15, .32], 28, 18, null, NECK) // the head, laid along her back
+  put(new THREE.ConeGeometry(.95, 4.6, 14), 9, [-20.6, 16.2, 29.2], [1, 1, .72], [0, 0, 1.95], null, NECK) // the beak, pointing back and down along her back
+  ball(9, [-17.2, 18.6, 31.1], [.85, .16, .22], [0, 0, .25], 12, 8, null, NECK) // a shut eye, a dark line
   yield
-  // large soft feathers round the opening, tips outward
-  for (let i = 0; i < 30; i++) { const a = i / 30 * Math.PI * 2, x = Math.cos(a) * 4.3, y = 8 + Math.sin(a) * 5.3, l = 1.9 + .7 * random()
-    ball(4, [x, y, 33.2 - .5 * Math.abs(Math.cos(a))], [.85, l, .45], [-.28, 0, a - Math.PI / 2], 12, 9); if (i % 9 === 8) yield }
-  // the warm dark way in, narrowing behind the breast, with lit feathers deep in it
+  // the gate: six large feathers overlapping in a tall arch, 7 m wide and 9 m high, close to the breast; no disc, nothing round
+  feather(4, -5.1, 3.2, 34.6, 10.5, 3.4, 84, ARCH); feather(4, 5.1, 3.2, 34.9, 10.5, 3.4, 96, ARCH) // the jambs
+  feather(4, -4.6, 10.5, 35.1, 8, 3.6, 58, ARCH); feather(4, 4.6, 10.5, 35.3, 8, 3.6, 122, ARCH) // the shoulders, leaning in
+  feather(4, -3.4, 13.6, 35.5, 7.5, 3.4, 24, ARCH); feather(4, 3.4, 13.6, 35.7, 7.5, 3.4, 156, ARCH) // the crown, crossing over the top
+  yield
+  // the warm dark way in behind the arch, narrowing, with the first rose light standing deep in it and feather shapes against it
   { const rings = 5, seg = 36, base = pos.length / 3
-    for (let i = 0; i <= rings; i++) { const t = i / rings, z = 34 - 13 * t, rx = 3.5 - 1.1 * t, ry = 4.5 - 1.3 * t, cy = 8 - .4 * t
-      for (let j = 0; j <= seg; j++) { const a = j / seg * Math.PI * 2, x = Math.cos(a) * rx, y = cy + Math.sin(a) * ry; pos.push(x, y, z); nor.push(-Math.cos(a), -Math.sin(a), .25); part.push(5) } }
-    for (let i = 0; i < rings; i++) for (let j = 0; j < seg; j++) { const a = base + i * (seg + 1) + j, b = a + seg + 1; ix.push(a, a + 1, b, a + 1, b + 1, b) } }
-  yield; for (const [x, y, z] of [[-2.2, 6, 23], [2.2, 9.5, 23.5], [-1.8, 10, 24], [2.4, 5.8, 24.5], [0, 11, 25]]) ball(6, [x, y, z], [.7, 1.8, .4], [.2, 0, x * .12], 12, 9)
-  // somebody in a red coat, a dot on her back; and her feet tucked under her breast
-  ball(7, [-2, 18.4, 4], [.55, 1.05, .55], [0, 0, .06], 14, 10); ball(7, [-2.05, 19.85, 4], [.34, .38, .34], [0, 0, 0], 12, 9)
-  ball(8, [-3.2, .7, 18], [1.6, .42, 2.7], [.15, .2, 0], 16, 10); ball(8, [3.2, .7, 18], [1.6, .42, 2.7], [.15, -.2, 0], 16, 10); yield
-  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute("aPart", new THREE.Float32BufferAttribute(part, 1)); g.setIndex(ix); return g
+    for (let i = 0; i <= rings; i++) { const t = i / rings, z = 34.2 - 12 * t, rx = 3.5 - 1.15 * t, ry = 4.5 - 1.35 * t, cy = 8 - .3 * t
+      for (let j = 0; j <= seg; j++) { const a = j / seg * Math.PI * 2, x = Math.cos(a) * rx, y = cy + Math.sin(a) * ry; pos.push(x, y, z); nor.push(-Math.cos(a), -Math.sin(a), .25); part.push(5); uv.push(0, t); move.push(0, 0, 0, 0) } }
+    for (let i = 0; i < rings; i++) for (let j = 0; j < seg; j++) { const a = base + i * (seg + 1) + j, b = a + seg + 1; ix.push(a, a + 1, b, a + 1, b + 1, b) }
+    const cbase = pos.length / 3; pos.push(0, 7.7, 22.2); nor.push(0, 0, 1); part.push(6); uv.push(0, 0); move.push(0, 0, 0, 0)
+    for (let j = 0; j <= seg; j++) { const a = j / seg * Math.PI * 2; pos.push(Math.cos(a) * 2.35, 7.7 + Math.sin(a) * 3.15, 22.2); nor.push(0, 0, 1); part.push(6); uv.push(Math.cos(a), .5 + .5 * Math.sin(a)); move.push(0, 0, 0, 0) }
+    for (let j = 0; j < seg; j++) ix.push(cbase, cbase + 2 + j, cbase + 1 + j) }
+  yield; for (const [x, y, deg] of [[-2.4, 4.6, 78], [2.4, 4.8, 102], [-2.6, 10.6, 55], [2.6, 10.8, 125], [0, 11.4, 90]]) feather(6, x, y, 27.5, 4.6, 1.7, deg, [0, 0, 0, 0], .4)
+  // somebody in a red coat, very small, standing on her back: legs, a coat that hangs, shoulders, head, an arm
+  { const at = [-21, 15.1, 28.5]
+    ball(13, [at[0] - .16, at[1] + .32, at[2]], [.13, .34, .13], [0, 0, .08], 10, 8); ball(13, [at[0] + .17, at[1] + .32, at[2]], [.13, .34, .13], [0, 0, -.1], 10, 8)
+    put(new THREE.CylinderGeometry(.30, .52, 1.05, 14), 7, [at[0], at[1] + 1.05, at[2]], [1, 1, .78], [0, 0, .03])
+    ball(7, [at[0] + .42, at[1] + 1.18, at[2]], [.11, .42, .11], [0, 0, -.5], 10, 8); ball(7, [at[0] - .40, at[1] + 1.22, at[2]], [.11, .40, .11], [0, 0, .35], 10, 8)
+    ball(12, [at[0], at[1] + 1.82, at[2]], [.27, .31, .27], [0, 0, 0], 14, 10) }
+  ball(8, [2.5, .8, 30], [2.2, .5, 1.1], [.1, .25, 0], 16, 10); ball(8, [-3.5, .7, 29], [2, .45, 1], [.1, -.2, 0], 16, 10) // her feet tucked under her breast
+  yield
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3))
+  g.setAttribute("aPart", new THREE.Float32BufferAttribute(part, 1)); g.setAttribute("aUV", new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute("aMove", new THREE.Float32BufferAttribute(move, 4)); g.setIndex(ix); return g
 }
 export const BIRD_VERT = NOISE + /* glsl */`
-attribute float aPart; uniform float uTime,uLift;
-varying vec3 vP,vN,vLocal; varying float vPart;
-void main(){ vec3 P=position; vLocal=position; vPart=aPart; float k=uGoneK;
-  P.y+=sin(uTime*.55)*.12*ss(0.,18.,P.y)*(aPart<1.5?1.:.4); // she breathes in her sleep
-  if(aPart>0.5&&aPart<1.5){ if(P.x>0.)P.y+=uLift*.9*ss(20.,34.,P.z); float out_=max(abs(P.x)-4.,0.); P.x+=sign(P.x)*out_*.55*k; P.y+=(out_*.38+1.5)*k; P.z-=3.*k; } // the wings half open to glide
-  if(aPart>1.5&&aPart<3.5||aPart>8.5){ float f=ss(26.,10.,P.z); P.x*=1.-.55*k*f; P.y+=4.5*k*f; P.z+=7.*k*f; } // the neck rises and the head comes up
-  if(aPart>3.5&&aPart<4.5)P.xy=vec2(0.,8.)+(P.xy-vec2(0.,8.))*(1.+.25*k);
-  P.y+=1.2*k; vP=P; vN=normal; gl_Position=projectionMatrix*viewMatrix*vec4(P,1.); }`
+attribute float aPart; attribute vec2 aUV; attribute vec4 aMove; uniform float uTime,uLift;
+varying vec3 vP,vN,vLocal; varying float vPart; varying vec2 vUV;
+vec2 turn(vec2 p,vec2 c,float a){ float s=sin(a),q=cos(a); return c+mat2(q,-s,s,q)*(p-c); }
+void main(){ vec3 P=position; vLocal=position; vPart=aPart; vUV=aUV; float k=uGoneK;
+  float beat=sin(uTime*.85)*.055*k; // a slow beat, only once she is gliding
+  P.y+=sin(uTime*.55)*.10*ss(0.,18.,P.y)*(aPart<1.5?.7:.35); // she breathes in her sleep
+  if(aMove.w>.5&&aMove.w<1.5){ P.xy=turn(P.xy,aMove.xy,(-.46+beat)*k); P.z+=2.2*k*ss(30.,36.,P.z); } // the near wing half raised
+  else if(aMove.w>1.5&&aMove.w<2.5){ P.xy=turn(P.xy,aMove.xy,(-.38-beat)*k); P.z-=2.5*k; } // the far wing up over her back
+  else if(aMove.w>2.5&&aMove.w<3.5){ P.xy=turn(P.xy,aMove.xy,-.30*k); P.y+=1.1*k; } // the neck rises, the head comes up
+  else if(aMove.w>3.5&&aMove.w<4.5){ P.xy=turn(P.xy,aMove.xy,-.24*k); P.y+=uLift*.35*ss(10.,15.,P.y)*(1.-k); } // the arch is drawn into the wing; before that it lifts a little as she comes
+  else if(aMove.w>4.5){ P.y=aMove.y+(P.y-aMove.y)*(1.+.38*k); P.x=aMove.x+(P.x-aMove.x)*(1.+.06*k); } // the tail spreads
+  P.y+=1.1*k; vP=P; vN=normal; gl_Position=projectionMatrix*viewMatrix*vec4(P,1.); }`

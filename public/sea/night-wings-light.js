@@ -58,24 +58,38 @@ void main(){ float high=vS.y*.5+.5,skyA=uSeaOpen*ss(.35,.95,uSeaOwn); vec3 a=mix
   vec2 q2=q+vec2(.05,-.34); float n2=vn(q2*1.1)*.55+vn(q2*2.3+7.)*.3+vn(q2*4.9+3.)*.15,sunny=sat(.5+2.6*(n-mix(.5,n2,far)))*ss(.30,.62,n); c=mix(vec3(.018,.036,.11),vec3(.055,.095,.24),ss(.3,.7,n))+mix(vec3(.10,.13,.26),vec3(.46,.24,.30),exp(-sq(length(vS-uGlowAt)/.95)))*sunny*far*.62; vec2 g=(vS-uGlowAt)*vec2(uAspect,1.); float r=length(g*vec2(.62,1.)),disc=length(g); c+=ROSE*(.30*exp(-sq(r/.20))+.24*exp(-r/(.24+.05*uPulse)))*(.55+.8*n)*(.92+.20*uPulse)+ROSE*crest*far*.16*exp(-sq(r/.55))+vec3(.55,.33,.19)*exp(-sq(disc/.17))+vec3(.72,.55,.38)*(1.-ss(.085,.105,disc));
   c*=mix(.5,1.,ss(.1,.6,high)); gl_FragColor=vec4(mix(a,c,uLit)*skyA,skyA); }`
 
-// The sleeping bird from the sea: white feathers in long rows with blue shadows between them, morning light lying in the gate,
-// and on the way back a pale gold light along the edges of her half-open wings.
+// The sleeping bird from the sea: white feathers in three rows with blue shadow between them, a shaft and barbs on every large feather, down in soft
+// scallops on the body and neck, the first rose light in the gate, and on the way back pale gold along the edges of her half-raised wings.
 export const BIRD_FRAG = NOISE + HER + /* glsl */`
 uniform float uTime,uPulse,uLit;
-varying vec3 vP,vN,vLocal; varying float vPart;
+varying vec3 vP,vN,vLocal; varying float vPart; varying vec2 vUV;
 void main(){ vec3 N=normalize(vN),V=normalize(cameraPosition-vP); if(dot(N,V)<0.)N=-N;
-  if(vPart<.5&&length(vec2(vLocal.x/3.6,(vLocal.y-8.)/4.6))<1.)discard; // the opening itself, between breast and wing
-  float side=sat(.30+.70*dot(N,normalize(vec3(-.55,.62,.45)))),sky=.5+.5*N.y;
-  vec3 c=mix(vec3(.045,.075,.20),vec3(.52,.58,.68),.25*sky+.75*side*side);
-  float rows=.5+.5*sin(vLocal.z*1.9+abs(vLocal.x)*.35+vPart*2.1),fibre=vn(vLocal.xy*vec2(1.6,5.)+vLocal.z*.7);
-  c*=mix(.78,1.06,rows)*(.92+.14*fibre); // long rows of feathers, blue in the seams
-  if(vPart>0.5&&vPart<1.5)c*=mix(vec3(.72,.80,1.02),vec3(1.05),rows); // the folded wings keep their shadows
-  float gate=exp(-sq(length(vP-vec3(0.,8.,34.))/13.)); c+=vec3(.55,.34,.16)*gate*(.35+.25*uPulse); // a little morning light lies in the opening
-  float rim=pow(1.-max(dot(N,V),0.),2.); c+=rim*(vec3(.30,.38,.55)*.35+vec3(.95,.62,.28)*(.85*uGoneK+.30*uLit)); // gold along her edges as she glides
+  if(vPart<.5&&length(vec2(vLocal.x/3.6,(vLocal.y-8.)/4.6))<1.)discard; // the opening itself, under the arch of feathers
+  float side=sat(.28+.72*dot(N,normalize(vec3(-.52,.60,.62)))),sky=.5+.5*N.y;
+  vec3 c=mix(vec3(.040,.068,.185),vec3(.54,.60,.70),.22*sky+.78*side*side); // one cool main light from the upper left, dark blue the other side
+  float grain=vn(vLocal.xy*vec2(2.6,3.4)+vLocal.z*1.7),fine=vn(vLocal.xy*11.+vLocal.z*6.);
+  float fw=fwidth(vLocal.x+vLocal.y);
+  if(vPart<.5||(vPart>1.5&&vPart<3.5)){ // down: soft scallops that follow the form, warped so no two rows are alike, grain fading before two dots
+    vec2 q=vec2(vLocal.x*.55+1.6*vn(vLocal.xy*.16),vLocal.y*.85+1.2*vn(vLocal.yx*.13+7.));
+    float scallop=.5+.5*sin(q.y*3.1+1.8*sin(q.x*1.7));
+    c*=mix(.86,1.05,scallop)*(.94+.10*grain)*mix(1.,.96+.08*fine,1.-ss(.06,.16,fw)); }
+  if(vPart>.5&&vPart<1.5||vPart>3.5&&vPart<4.5||vPart>9.5){ // a large feather: shaft, barbs running out and down, root in shadow, tip pale
+    float u=vUV.x,v=vUV.y,au=abs(u);
+    float shaft=exp(-sq(u/.045))*(1.-ss(.82,1.,v));
+    float barb=.5+.5*sin((v*46.+au*30.)+3.*vn(vLocal.xy*.8));
+    c*=mix(.66,1.02,ss(0.,.55,v))*(.93+.11*barb*(1.-ss(.25,1.1,fwidth(v*46.+au*30.))));
+    c=mix(c,c*vec3(.82,.88,1.05)+vec3(.05,.045,.03),shaft*.8); // the shaft catches a little warm light
+    c*=1.-.30*ss(.72,1.,au)*(1.-v*.5); // blue shadow along the feather's edge, where the next lies over it
+    if(vPart>10.5)c*=vec3(.88,.93,1.06); } // the far wing stays in blue shadow until it rises
+  float gate=exp(-sq(length(vP-vec3(0.,8.,34.))/12.)); c+=vec3(.50,.26,.13)*gate*(.30+.22*uPulse)*(1.-.55*uGoneK); // rose light lies in the opening and on the feathers round it
+  float rim=pow(1.-max(dot(N,V),0.),2.2); c+=rim*(vec3(.28,.36,.54)*.32+vec3(.95,.62,.28)*(.9*uGoneK+.28*uLit)); // a thin lit edge, gold as she glides
   c+=her(vP/uScale,N)*vec3(.50,.55,.65);
   float a=1.-ss(.58,.97,uSeaOwn)*(1.-uGoneK);
-  if(vPart>4.5&&vPart<5.5){ c=mix(vec3(.16,.10,.10),vec3(.42,.24,.12),ss(21.,34.,vLocal.z))*(.8+.3*fibre); a*=1.-.85*uGoneK; } // the warm dark way in
-  if(vPart>5.5&&vPart<6.5){ c=vec3(.85,.48,.20)*(.75+.45*uPulse); a*=1.-.85*uGoneK; } // lit feathers deep inside
-  if(vPart>6.5&&vPart<7.5)c=mix(vec3(.55,.03,.025),vec3(.20,.01,.02),ss(-1.,1.,vLocal.x)); // the red coat on her back
-  if(vPart>7.5)c=mix(vec3(.30,.18,.10),vec3(.12,.05,.06),ss(8.,9.,vPart)); // feet, beak and the shut eye
+  if(vPart>4.5&&vPart<5.5){ c=mix(vec3(.13,.075,.075),vec3(.40,.20,.11),ss(22.,34.,vLocal.z))*(.82+.28*grain); a*=1.-.88*uGoneK; } // the warm dark way in
+  if(vPart>5.5&&vPart<6.5){ float deep=ss(30.,22.5,vLocal.z); c=mix(vec3(.34,.16,.13),vec3(.92,.44,.24),deep)*(.78+.42*uPulse); a*=1.-.88*uGoneK; } // rose light deep in it, feather shapes against it
+  if(vPart>6.5&&vPart<7.5)c=mix(vec3(.58,.035,.028),vec3(.20,.01,.02),ss(-22.,-20.,vLocal.x)); // the red coat on her back
+  if(vPart>7.5&&vPart<8.5)c=mix(vec3(.34,.20,.11),vec3(.14,.07,.06),ss(-4.,3.,vLocal.x)); // feet tucked under her breast
+  if(vPart>8.5&&vPart<9.5)c=mix(vec3(.16,.09,.07),vec3(.05,.03,.04),ss(17.5,18.8,vLocal.y)); // beak and the shut eye
+  if(vPart>11.5&&vPart<12.5)c=vec3(.42,.26,.18); // the small head over the red coat
+  if(vPart>12.5)c=vec3(.035,.04,.09); // dark legs under the coat
   if(a<.01)discard; gl_FragColor=vec4(c*a,a); }`

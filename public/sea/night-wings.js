@@ -52,12 +52,12 @@ export function* create({THREE, random, width, height}) {
   let shift = .30; const lens = () => { eye.aspect = width / Math.max(1, height); eye.fov = FOV; eye.updateProjectionMatrix(); eye.projectionMatrix.elements[9] = -shift; eye.projectionMatrixInverse.copy(eye.projectionMatrix).invert() }
   // As a place in the sea: the gate is the warm dark place between her breast and the lifted wing; the eye begins just behind it.
   // On the way back the lens flies back and she glides there awake, wings half open, gold along their edges.
-  const AWAY = 100, SHUT = [-16, -2, -12, 16, 22, 38], WIDE = [-30, -4, -16, 30, 28, 42]
+  const AWAY = 155, SHUT = [-39, -1, 15, 10, 27, 38], WIDE = [-40, 0, 15, 12, 32, 39] // asleep she is 42 m from tail tip to breast, gate at its right end; wide holds her gliding, wings half raised
   let gone = -1, seenOwn = 0
   const site = {gate: [0, 8, 34], box: SHUT.slice(), stay: false, glow: .2,
     see(e, own, open, she) {
       if (own < 1) { if (gone < 0 && since >= 0 && own < seenOwn - 1e-5 && seenOwn > .5) gone = 0; seenOwn = own }
-      if (own < 1 && gone >= 0) { const fly = soft(0, 5.6, gone), hold = ease(0, 3, gone) * (1 - ease(7.2, 10.4, gone)), dx = -e.position.x * hold, dy = 5 * fly, dz = AWAY * fly
+      if (own < 1 && gone >= 0) { const fly = soft(0, 5.6, gone), hold = ease(0, 3, gone) * (1 - ease(9.5, 13.5, gone)), dx = (-15 - e.position.x) * hold, dy = 8 * fly, dz = AWAY * fly // the lens draws back and aside to her middle, so the whole bird stands in the picture
         e.position.x += dx; e.position.y += dy; e.position.z += dz; e.updateMatrixWorld(); for (let i = 0; i < 6; i++) site.box[i] = WIDE[i] - [dx, dy, dz][i % 3]
         if (she) { she.x += dx; she.y += dy; she.z += dz } }
       else if (gone < 0) for (let i = 0; i < 6; i++) site.box[i] = SHUT[i]
