@@ -97,7 +97,7 @@ void main(){
   float rim=pow(clamp(1.-abs(dot(n,normalize(cameraPosition-vP))),0.,1.),2.),moon=max(dot(n,vec3(-.42,.62,.66)),0.);
   col+=(c*(vec3(.75,1.,1.5)*moon*moon*2.1+vec3(.16,.22,.36)*(.6-.4*n.y))+vec3(.030,.044,.070)*rim)*vHome*uOut;
   vec3 L=vec3(q.x<0.?-2.2:2.2,6.15,15.1)-q; float d2=dot(L,L); // the two lanterns of the gate light the wood they hang from, the grass, and the ledges below
-  col+=c*vec3(1.,.58,.27)*((.22+.78*max(dot(n,L/sqrt(d2)),0.))*(made>.5&&made<1.5?10.:5.2)/(1.+.07*d2)*(.94+.06*sin(uT*5.+q.x)))*vHome*max(uOut,uGateK)*(1.-.5*uEve);
+  col+=c*vec3(1.,.58,.27)*((.22+.78*max(dot(n,L/sqrt(d2)),0.))*(made>.5&&made<1.5?24.:5.2)/(1.+.07*d2)*(.94+.06*sin(uT*5.+q.x)))*vHome*max(uOut,uGateK)*(1.-.5*uEve);
   col+=c*her(vP,vec3(0.,1.,0.))*2.4*uGateK*vHome*step(.55,n.y)*(1.-smoothstep(2.,4.,q.y));
   if(vHome<.5)shown=uShow;
   gl_FragColor=vec4(air(col,vP)*a,a);
