@@ -6,6 +6,8 @@
 // great moon. Then it lives: the moon climbs from thread to thread, the river
 // runs, and the birds leave the cloth, each pulling a thread along.
 import {ahead as comes} from "./night-clock.js"
+import {createHer} from "./night-her.js"
+import {loomBody} from "./night-loom-place.js"
 import {BG_VERT, BG_FRAG, WARP_VERT, WARP_FRAG, CLOTH_VERT, CLOTH_FRAG} from "./night-loom-shaders.js"
 import {
   CARD_VERT, LAMP_FRAG, WEAVER_FRAG, SHUTTLE_FRAG, WEFT_VERT, WEFT_FRAG,
@@ -21,23 +23,34 @@ const BOTTOM = -18, TOP = 17.2
 // When each of the first passes begins, and how high the cloth stands after it.
 const STARTS = [.34, .98, 1.50, 1.94, 2.30, 2.62, 2.90], HEIGHTS = [-9, -3.5, 2.5, 8.5, 13.5, TOP]
 const PASSES = HEIGHTS.length
+// The cards share one program. All pictures are premultiplied when they are laid over the sea;
+// the lamp contributes light without covering the picture behind it.
+const CARD = (() => {
+  const bodies = [LAMP_FRAG, WEAVER_FRAG, SHUTTLE_FRAG].map((f, i) => f.replace(/^\s*(precision|varying|uniform) [^;]+;/gm, () => "").replace("void main()", "void card" + i + "()"))
+  // uLamp is shared by two of the declarations above.
+  const uniforms = ["precision highp float;", "varying vec2 vP;", "uniform vec4 uArm;", "uniform vec2 uLampAt;", "uniform float uLamp,uFull,uT,uLean,uOpen,uSwift,uShow,uDir,uCard;"]
+  return [...uniforms, ...bodies, "void main(){ if(uCard<.5) card0(); else if(uCard<1.5) card1(); else card2(); }"].join("\n")
+})()
+const faded = (f, mode) => f.replace("void main()", "void picture()") + "\nuniform float uInside,uSky;" + "\nvoid main(){ picture(); float a=gl_FragColor.a*" + (mode === "sky" ? "uSky" : "uInside") + "; gl_FragColor=vec4(gl_FragColor.rgb*a,a);" + (mode === "card" ? " if(uCard<.5)gl_FragColor.a=0.;" : "") + " }"
+
 
 export function* create({THREE, quality, random, seed, width, height}) {
   const detail = clamp(quality?.detail ?? .7, .3, 1)
   const scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(56, 1, .5, 900), made = []
   const lamp = new THREE.Vector3(3.1, 1.5, -60), feet = new THREE.Vector3(0, -3.5, -58)
-  const WEAVER = 4.7
+  const WEAVER = 4.7, by = new THREE.Vector3(0,-2,-22), her = createHer(THREE,{by})
   const u = {
+    uInside: {value: 1}, uOutside: {value: 0}, uSky: {value: 1}, uFinish: {value: 0}, ...her.u,
     uT: {value: 0}, uOpen: {value: 0}, uHalf: {value: 15}, uFellA: {value: BOTTOM}, uFellB: {value: BOTTOM},
     uShX: {value: -40}, uShDir: {value: 1}, uGap: {value: 0}, uBreath: {value: 0}, uPoint: {value: new THREE.Vector3(4.2, 1.9, -78)},
     uPx: {value: 800}, uWave: {value: 0}, uGather: {value: 0}, uLow: {value: 0}, uLevel: {value: 0}, uLamp: {value: 1},
     uLampPos: {value: lamp}, uLampDir: {value: new THREE.Vector3(0, 0, -1)}, uFresh: {value: 0}, uFull: {value: 0}, uDim: {value: 1},
-    uMoonX: {value: 3.6}, uMoonY: {value: 7.6}, uLive: {value: 0}, uSeed: {value: (seed % 997) * .013}, uFly: {value: 0},
+    uMoonX: {value: 3.6}, uMoonY: {value: 7.6}, uLive: {value: 0}, uSeed: {value: ((seed ?? 0) % 997) * .013}, uFly: {value: 0},
     uPluck: {value: [0, 1, 2].map(() => new THREE.Vector4(-9, 9, 0, 0))},
     uShuttle: {value: new THREE.Vector3()}, uShow: {value: 0}, uSwift: {value: 0},
   }
   const add = (geo, vertexShader, fragmentShader, order, opts = {}, own = null) => {
-    const m = new THREE.ShaderMaterial({uniforms: own ? {...u, ...own} : u, vertexShader, fragmentShader, toneMapped: false, transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide, ...opts})
+    const m = new THREE.ShaderMaterial({uniforms: own ? {...u, ...own} : u, vertexShader, fragmentShader: faded(fragmentShader, fragmentShader === BG_FRAG ? "sky" : fragmentShader === CARD ? "card" : "inside"), toneMapped: false, transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide, ...opts, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor})
     const mesh = new THREE.Mesh(geo, m)
     mesh.frustumCulled = false; mesh.renderOrder = order
     scene.add(mesh); made.push(geo, m)
@@ -56,7 +69,7 @@ export function* create({THREE, quality, random, seed, width, height}) {
     return g
   }
 
-  yield; const sky = add(new THREE.SphereGeometry(700, 32, 20), BG_VERT, BG_FRAG, 0, {transparent: false, side: THREE.BackSide})
+  yield; const sky = add(new THREE.SphereGeometry(700, 32, 20), BG_VERT, BG_FRAG, 0, {side: THREE.BackSide})
 
   // The warp. Six of ten threads are the upper layer that runs into the cloth.
   yield; const THREADS = Math.round(700 + 900 * detail), slots = []
@@ -67,21 +80,23 @@ export function* create({THREE, quality, random, seed, width, height}) {
       aTone[i] = random(); aPhase[i] = random(); aId[i] = i
       // Good strings to pluck: well in sight, not behind our companion.
       if (aR[i] < 20 && (aUp[i] > 0 ? Math.abs(aS[i]) < .8 : Math.abs(aS[i]) > .55)) slots.push(i)
+      if (i%256===255) yield;
     }
+    if (!slots.length) slots.push(0)
     add(many(ribbon(26), THREADS, {aS: [aS, 1], aUp: [aUp, 1], aR: [aR, 1], aTone: [aTone, 1], aPhase: [aPhase, 1], aId: [aId, 1]}), WARP_VERT, WARP_FRAG, 1)
   }
 
   yield; const card = new THREE.PlaneGeometry(1, 1); card.translate(.5, .5, 0)
-  const cloth = (() => {
-    const g = new THREE.PlaneGeometry(2, 1, 72, 56); g.translate(0, .5, 0)
+  yield; const cloth = (() => {
+    const g = new THREE.PlaneGeometry(2, 1, 56, 44); g.translate(0, .5, 0)
     return add(g, CLOTH_VERT, CLOTH_FRAG, 2)
   })()
   yield; const still = {uTilt: {value: 0}}
-  add(card, CARD_VERT, LAMP_FRAG, 3, {blending: THREE.AdditiveBlending}, {...still, uAt: {value: lamp}, uBox: {value: new THREE.Vector4(-6, -6, 6, 6)}, uSize: {value: 1}})
-  const shTilt = {value: 0}, shuttle = add(card, CARD_VERT, SHUTTLE_FRAG, 5, {}, {uTilt: shTilt, uAt: u.uShuttle, uBox: {value: new THREE.Vector4(-1.02, -.16, 1.02, .2)}, uSize: {value: 4.6}, uDir: u.uShDir})
+  add(card, CARD_VERT, CARD, 3, {}, {...still, uCard: {value: 0}, uAt: {value: lamp}, uBox: {value: new THREE.Vector4(-6, -6, 6, 6)}, uSize: {value: 1}})
+  const shTilt = {value: 0}, shuttle = add(card, CARD_VERT, CARD, 5, {}, {uCard: {value: 2}, uTilt: shTilt, uAt: u.uShuttle, uBox: {value: new THREE.Vector4(-1.02, -.16, 1.02, .2)}, uSize: {value: 4.6}, uDir: u.uShDir})
   yield; const weft = (() => { const s = ribbon(40), g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(s.pos, 3)); g.setIndex(s.idx); return add(g, WEFT_VERT, WEFT_FRAG, 4) })()
   const arms = new THREE.Vector4(-.2, .4, .2, .4), lean = {value: 0}
-  add(card, CARD_VERT, WEAVER_FRAG, 6, {}, {...still, uAt: {value: feet}, uBox: {value: new THREE.Vector4(-2.4, -.3, 2.4, 1.4)}, uSize: {value: WEAVER}, uArm: {value: arms}, uLean: lean,
+  add(card, CARD_VERT, CARD, 6, {}, {...still, uCard: {value: 1}, uAt: {value: feet}, uBox: {value: new THREE.Vector4(-2.4, -.3, 2.4, 1.4)}, uSize: {value: WEAVER}, uArm: {value: arms}, uLean: lean,
     uLampAt: {value: new THREE.Vector2((lamp.x - feet.x) / WEAVER, (lamp.y - feet.y) / WEAVER)}})
 
   // Eleven birds, woven to the left of the moon, leaving one after the other.
@@ -104,10 +119,19 @@ export function* create({THREE, quality, random, seed, width, height}) {
     add(many(ribbon(30), BIRDS, {aFrom: [from.slice(), 4], aLook: [look.slice(), 2]}), TRAIL_VERT, TRAIL_FRAG, 7)
   }
 
-  yield; const EMPTY = {}, look = new THREE.Vector3(), hands = [0, 0]
+  yield; const inside = scene.children.slice(), body = yield* loomBody(THREE,u,random); scene.add(body); made.push(body.geometry,body.material); yield;
+  const EMPTY = {}, look = new THREE.Vector3(), hands = [0, 0], lit = new THREE.Vector4(); let leaving = false, siteReady = false; const shown = new Map()
   let age = -1, was = false, open = 0, low = 0, level = 0, gather = 0, build = 0, full = 0, near = 0, fresh = 0, swing = 0
   let pass = -1, passT = 0, passLong = 1, from = BOTTOM, to = BOTTOM, wait = 0, heard = false, turn = 0, sincePluck = 0, next = Math.floor(random() * 97), raise = 0, kick = 0, taken = true
 
+  const site = {gate: [0,.8,12], box: [-23,-10,-18,23,31,15.8], stay: false, glow: .18,
+    see(e, own, open, she) { if (!siteReady) return; if(own<1 && age>5 && open<.999) leaving=true;
+      u.uOutside.value=1-ease(own); u.uSky.value=ease(open); u.uInside.value=ease(own);
+      body.visible=u.uOutside.value>.002; body.material.depthWrite=own<.05;
+      for(const o of inside) o.visible=(shown.get(o) ?? true) && (o===sky?u.uSky.value:u.uInside.value)>.002;
+      const c=u.uHerAt.value,l=u.uHerLight.value; if (she) c.set(lerp(she.x,her.at.x,own),lerp(she.y,her.at.y,own),lerp(she.z,her.at.z,own),lerp(1.15,her.radius,own)); else c.set(her.at.x,her.at.y,her.at.z,her.radius*her.here);
+      l.copy(lit); l.w=1/(Math.max(.05,c.w)*her.reach)**2;
+    }}
   const begin = (height, long) => { pass++; passT = 0; passLong = long; from = to; to = height; u.uShDir.value = pass % 2 ? -1 : 1 }
   function step(frame) {
     const dt = clamp(frame.dt, 0, .05), m = frame.music || EMPTY, toward = r => 1 - Math.exp(-dt * r)
@@ -117,11 +141,11 @@ export function* create({THREE, quality, random, seed, width, height}) {
     u.uT.value += dt * (.7 + .6 * level)
 
     const on = clamp(m.release) > .15
-    if (on && !was && age < 0) { age = 0; taken = false; pass = -1; from = to = BOTTOM; u.uLive.value = 0; u.uFly.value = 0 }
+    if (on && !was && age < 0) { age = 0; leaving = false; taken = false; pass = -1; from = to = BOTTOM; u.uLive.value = 0; u.uFly.value = 0 }
     was = on
     if (age >= 0) age += dt
-    const ahead = age >= 0 && comes(m, age) // the song was taken back: the land goes sooner, to be woven anew
-    const held = age >= 0 && !ahead && (age < 3.5 || after > .45); if (!held) taken = true // once the cloth is being taken back, it only comes again as the threads open
+    const ahead = age >= 0 && !site.stay && !leaving && comes(m, age) // the song was taken back: the land goes sooner, to be woven anew
+    const held = age >= 0 && !ahead && (site.stay || leaving || age < 3.5 || after > .45); if (!held) taken = true // once the cloth is being taken back, it only comes again as the threads open
     open = clamp(open + (held ? dt / .95 : -dt / (ahead ? 2.4 : 3.2))); if (!held && open <= 0) { age = -1; to = from = BOTTOM }
     u.uOpen.value = ease(open)
     full += ((held ? 1 : 0) * ease((age - 1.2) / 1.6) - full) * toward(3); u.uFull.value = full
@@ -154,7 +178,7 @@ export function* create({THREE, quality, random, seed, width, height}) {
     const live = ease((age - 2.4) / 1.5) * (!taken ? 1 : held || ahead ? ease(open) : 0)
     u.uLive.value += dt * live * (.8 + .7 * level)
     if (age >= 0) u.uFly.value += dt
-    u.uMoonY.value = 7.4 + 4.6 * (1 - Math.exp(-u.uLive.value * .16)); u.uBreath.value = live * (.5 + low)
+    u.uFinish.value = age < 0 ? 0 : ease((age-1.8)/2.3); u.uMoonY.value = 7.4 + 4.6 * (1 - Math.exp(-u.uLive.value * .16)); u.uBreath.value = live * (.5 + low)
 
     // Plucked threads: on the notes, or softly by themselves while it hushes.
     sincePluck += dt
@@ -189,10 +213,14 @@ export function* create({THREE, quality, random, seed, width, height}) {
     // then drift nearer to the cloth.
     near += (Math.max(build, full * .55) - near) * toward(.9)
     const back = u.uOpen.value, sway = Math.sin(t * .10)
-    eye.position.set(.9 * sway, .5 + .5 * Math.sin(t * .077), lerp(7, -3, near) + 2.2 * back * (1 - ease((age - 3) / 9)))
+    const Z=lerp(7,-3,near)+2.2*back*(1-ease((age-3)/9)); eye.position.set(.9*sway,.5+.5*Math.sin(t*.077),age<0?Math.max(4.6,Z):Z)
     look.set(.45 * sway, -5.6 + 1.0 * back, -62)
     eye.lookAt(look)
     sky.position.copy(eye.position); u.uLampDir.value.copy(lamp).sub(eye.position).normalize()
+    eye.updateMatrixWorld(); her.step(frame.her,eye,dt); lit.copy(u.uHerLight.value);
+    // The stage does not call see while inside. Restore its own desired drawing every step.
+    for(const o of inside) if(o!==cloth&&o!==shuttle&&o!==weft) o.visible=true;
+    for(const o of inside) shown.set(o,o.visible); siteReady=true; site.see(eye,1,1)
   }
   function resize(w, h) {
     eye.aspect = w / Math.max(1, h)
@@ -201,5 +229,5 @@ export function* create({THREE, quality, random, seed, width, height}) {
     u.uPx.value = h / (2 * tan); u.uHalf.value = Math.max(15, 64 * tan * eye.aspect)
   }
   yield; resize(width, height); step({dt: 0, music: EMPTY})
-  return {scene, eye, step, resize, dispose() { for (const r of new Set(made)) r.dispose() }}
+  return {scene, eye, place: site, step, resize, dispose() { for (const r of new Set(made)) r.dispose() }}
 }

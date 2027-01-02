@@ -2,42 +2,59 @@
 // tiny sits on its great ring with a lamp; far below the dancers go round. In the breath the crystals lean to one side, hang slantwise,
 // then outward: weight itself changes. On the release up becomes down. The hall turns over, and the drop opens: now it stands, a tree of
 // light, its arms spread like a crown, its crystals streaming upward; and over us, on what is the ceiling now, the dancers go round head
-// down, their skirts open towards us like flowers. At rest it closes, and the hall turns on until it hangs again.
-import {arms, candlePins, candles, card, crystals, dancers, dust, flames, frame, sitter, threads} from "./night-upside-geo.js"
-import {ARM_V, CANDLE_V, CRYSTAL_V, DANCER_F, DANCER_V, DUST_F, DUST_V, FLAME_F, FLAME_V, FRAME_V, GLOW_F, GLOW_V, GOLD, HALL_F, HALL_V, PLAIN_F, SITTER_V, THREAD_V} from "./night-upside-shaders.js"
+// down, their skirts open towards us like flowers. Only when she leaves does it hang again, all its candles lit.
+import {arms, candlePins, candles, card, crystals, dancers, dust, exterior, flames, frame, sitter, threads} from "./night-upside-geo.js"
+import {ARM_V, CANDLE_V, CRYSTAL_V, DANCER_F, DANCER_V, DUST_F, DUST_V, FLAME_F, FLAME_V, FRAME_V, GLOW_F, GLOW_V, GOLD, HALL_F, HALL_V, PLAIN_F, SITTER_V, THREAD_F, THREAD_V, OUT_V, OUT_F} from "./night-upside-shaders.js"
+import {createHer} from "./night-her.js"
+import {sharing} from "./night-join.js"
 export const about = {name: "upside", says: "a closed chandelier as large as a house hangs in a dark hall; the hall turns over, and it stands as a tree of light under a sky of dancers"}
 const clamp = x => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0)), ease = x => { const k = clamp(x); return k * k * (3 - 2 * k) }, smooth = x => { const k = clamp(x); return k * k * k * (k * (6 * k - 15) + 10) }, mix = (a, b, t) => a + (b - a) * t
-const ARMS = 12
+const ARMS = 12, S = 1.5, GATE = [0,-41.7,16.4], BOX = [-20,-48,-20,20,11,20]
 
 export function* create({THREE, random, width, height, plan}) {
   const told = plan?.findIndex(r => r.release > .1) ?? -1, due = told > 0 ? told / 60 : 20, scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(55, 1, .5, 400), owned = []
-  const u = {uTime: {value: 0}, uOpen: {value: 0}, uLean: {value: 0}, uOut: {value: 0}, uSpin: {value: 0}, uUp: {value: new THREE.Vector2(1, 0)}, uGlow: {value: .2}, uChime: {value: 0}, uLit: {value: 0}, uSlant: {value: 0}, uPx: {value: 800},
+  const her = createHer(THREE, {tall: 1.2}), u = {...her.u, uShell: {value: 1}, uCover: {value: 0}, uTime: {value: 0}, uOpen: {value: 0}, uLean: {value: 0}, uOut: {value: 0}, uSpin: {value: 0}, uUp: {value: new THREE.Vector2(1, 0)}, uGlow: {value: .2}, uChime: {value: 0}, uLit: {value: 0}, uSlant: {value: 0}, uPx: {value: 800},
     uRound: {value: 0}, uWaltz: {value: 0}, uBig: {value: 1}, uWide: {value: new THREE.Vector2(1, 0)}, uWarm: {value: .1}, uSeats: {value: Array.from({length: 13}, () => new THREE.Vector4())}}
-  const light = {transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor}
+  const light = {transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor}, over = {transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor}
   const add = (kind, geo, vertexShader, fragmentShader, order, how = {}, own = {}) => { const m = new THREE.ShaderMaterial({uniforms: {...u, ...own}, vertexShader, fragmentShader, toneMapped: false, ...how}), o = new THREE[kind](geo, m); o.frustumCulled = false; o.renderOrder = order; scene.add(o); owned.push(m, geo); return o }
   const pins = candlePins(ARMS), two = {side: THREE.DoubleSide}
   const seats = [...Array.from({length: 9}, (_, i) => [i / 9 * 6.2832, 11.2, [0, 1, 2, 0, 3, 1, 0, 2, 3][i], random()]), ...Array.from({length: 4}, (_, i) => [i / 4 * 6.2832 + .4, 4.4, [1, 0, 3, 0][i], random()])]
-  add("Mesh", card(THREE), HALL_V, HALL_F, 0, {depthTest: false, depthWrite: false}); yield "hall"
-  add("Mesh", yield* dancers(THREE, seats), DANCER_V, DANCER_F, 1, two); yield "dancers"
-  add("Mesh", yield* frame(THREE), FRAME_V, GOLD, 1, two); yield "frame"
-  add("Mesh", yield* arms(THREE, ARMS), ARM_V, GOLD, 1, two); yield "arms"
-  add("Mesh", yield* candles(THREE, pins), CANDLE_V, GOLD, 1, two); yield "candles"
+  const hall = add("Mesh", card(THREE), HALL_V, HALL_F, -1, {...over, transparent: false, depthTest: false}); yield "hall"
+  const danceCover={value:1}, dance = add("Mesh", yield* dancers(THREE, seats), DANCER_V, DANCER_F, 1, {...over,...two,transparent:false,depthWrite:true}, {uDanceCover:danceCover}); yield "dancers"
+  const body = add("Mesh", yield* frame(THREE), FRAME_V, GOLD, 1, two); yield "frame"
+  const ribs = add("Mesh", yield* arms(THREE, ARMS), ARM_V, GOLD, 1, two); yield "arms"
+  const lights = add("Mesh", yield* candles(THREE, pins), CANDLE_V, GOLD, 1, two); yield "candles"
+  const shell = add("Mesh", yield* exterior(THREE, random), OUT_V, OUT_F, 0, {...over, side: THREE.DoubleSide, forceSinglePass: true, depthWrite: true}); yield "the three tiers and curtains"
   add("Mesh", yield* crystals(THREE, random), CRYSTAL_V, PLAIN_F, 2, two); yield "crystals"
-  add("Mesh", yield* sitter(THREE), SITTER_V, DANCER_F, 1, two); yield "sitter"
-  add("LineSegments", yield* threads(THREE), THREAD_V, PLAIN_F, 3, light); yield "threads"
-  add("Points", flames(THREE, pins), FLAME_V, FLAME_F, 5, light); add("Points", yield* dust(THREE, 420, random), DUST_V, DUST_F, 5, light); yield "dust"
-  const glow = () => { const own = {uAt: {value: new THREE.Vector3()}, uSize: {value: new THREE.Vector3(1, 0, 0)}, uTint: {value: new THREE.Vector3()}}; add("Mesh", card(THREE), GLOW_V, GLOW_F, 4, {...light, depthTest: false}, own); return own }
+  const man = add("Mesh", yield* sitter(THREE), SITTER_V, DANCER_F, 1, {...over,...two,transparent:false,depthWrite:true}, {uDanceCover:{value:1}}); yield "sitter"
+  add("LineSegments", yield* threads(THREE), THREAD_V, THREAD_F, 3, light); yield "threads"
+  const flame = add("Points", flames(THREE, pins), FLAME_V, FLAME_F, 5, light), flecks = add("Points", yield* dust(THREE, 420, random), DUST_V, DUST_F, 5, light); yield "dust"
+  const halos = [], glow = () => { const own = {uAt: {value: new THREE.Vector3()}, uSize: {value: new THREE.Vector3(1, 0, 0)}, uTint: {value: new THREE.Vector3()}}; halos.push(add("Mesh", card(THREE), GLOW_V, GLOW_F, 4, {...light, depthTest: false}, own)); return own }
   const air = glow(), heart = glow(), lamp = glow()
-  let tall = height, broad = width; const fit = (w, h) => { tall = h; broad = w; eye.aspect = w / Math.max(1, h); eye.updateProjectionMatrix(); u.uPx.value = h * .5 * eye.projectionMatrix.elements[5] }; fit(width, height)
-  let time = 0, since = -1, back = 0, open = 0, glowNow = .2, rest = 0, spin = 0, round = 0, waltz = 0, lean = 0, out = 0, lull = 0, chime = 0, grav = {x: 0, v: 0}
+  // The eight programs: floor, dancers, brass, glass, shell, threads, points and halos.
+  yield* sharing([body.material,ribs.material,lights.material]); yield* sharing([dance.material,man.material]); yield* sharing([flame.material,flecks.material]); yield "the shared shaders"
+  let tall = height, broad = width; const fit = (w, h) => { tall = h; broad = w; eye.aspect = w / Math.max(1, h); eye.updateProjectionMatrix(); u.uPx.value = S*h * .5 * eye.projectionMatrix.elements[5] }; fit(width, height)
+  let time = 0, since = -1, back = 0, open = 0, glowNow = .2, rest = 0, spin = 0, round = 0, waltz = 0, lean = 0, out = 0, lull = 0, chime = 0, grav = {x: 0, v: 0}, lastOutside = -1, entry = 0, leftSea = false, entered = false
 
-  return {scene, eye, step({dt, music: m}) {
-    dt = Math.min(.05, Math.max(0, dt || 0)); time += dt; const after = clamp(m.after), gather = clamp(m.gather)
+  const show = (e, own, sky, she) => {
+    u.uCover.value = clamp(sky); hall.visible = sky > .001; u.uShell.value = ease(1-own); shell.visible = u.uShell.value > .001; shell.material.depthWrite = own < .01
+    dance.visible = sky > .001; danceCover.value=ease(sky); flecks.visible = sky > .02 && u.uOpen.value > .02; halos[0].visible = halos[1].visible = sky > .02; halos[2].visible = true
+    u.uPx.value = S*tall*.5*e.projectionMatrix.elements[5]
+    if(she){ const c=her.u.uHerAt.value; c.set(mix(she.x,her.at.x,own),mix(she.y,her.at.y,own),mix(she.z,her.at.z,own),mix(.85,her.radius,own)); her.u.uHerLight.value.w=1/(Math.max(.01,c.w)*her.reach)**2 }
+    else {her.u.uHerAt.value.set(her.at.x,her.at.y,her.at.z,her.radius*her.here);her.u.uHerLight.value.w=1/(Math.max(.01,her.radius)*her.reach)**2}
+  }
+  const place = {gate:GATE.slice(), box:BOX.slice(), stay:false, glow:.16, see(e,own,sky,she) {
+    if(own < .999) { lastOutside=time; if(entered && since>=0) leftSea=true }
+    show(e,own,sky,she)
+  }}
+  eye.position.set(GATE[0], GATE[1], GATE[2]-5); eye.lookAt(0,GATE[1],0); eye.updateMatrixWorld(); show(eye,1,1)
+  return {scene, eye, place, step({dt, music: m, her: h}) {
+    dt = Math.min(.05, Math.max(0, dt || 0)); time += dt; if(entered || time-lastOutside>.11) entry=Math.min(6,entry+dt); else entry=0; if(entry>.24) entered=true; const after = clamp(m.after), gather = clamp(m.gather)
     if (since < 0 && (clamp(m.release) > .1 || after > .4)) since = 0
     if (since >= 0) since += dt
     const turned = Math.max(0, since), left = Math.max(0, due - time)
-    if (back > 0 || turned > 6 && after < .2) back += dt // when the great moment is over the hall turns on, until the chandelier hangs again
-    const there = smooth(turned / 2.7), home = smooth(back / 7), q = there * (1 - home)
+    if (leftSea) back += dt // Only the sea taking her back may end the picture, never the elapsed time or a quiet second.
+    const there = smooth(turned / 2.7), home = smooth(back / 6), q = there * (1 - home), ready=since>=0 ? ease(turned/3.2) : 0
     lull += ((since < 0 ? gather : 0) - lull) * (1 - Math.exp(-dt * 3)) // one smoothed value: the next song may take the held breath away at once
     const roll = Math.PI * (there + home) + .05 * Math.sin(Math.PI * clamp((turned - 2.05) / 1.5)) * ease((turned - 2.05) / .5) + -.05 * ease(lull)
     rest += ((back > 0 ? 1 : 0) - rest) * (1 - Math.exp(-dt * .5))
@@ -47,15 +64,18 @@ export function* create({THREE, random, width, height, plan}) {
     open = ease(turned / 2.2) * (1 - home) + .05 * Math.sin(Math.max(0, turned - 2.3) * 1.5) * Math.exp(-Math.max(0, turned - 2.3) * .5) * (turned > 2.3 ? 1 : 0) * (1 - home)
     grav.v += ((roll - grav.x) * 60 - grav.v * 12) * dt; grav.x += grav.v * dt
     spin += dt * (.018 + .11 * q); round += dt * (.10 + .05 * q); waltz += dt * (.75 + .25 * q); chime = Math.max(chime * Math.exp(-dt * 3), clamp(m.hitKick) * .6, clamp(m.hitSnare) * .6, clamp(m.hitSwell))
-    glowNow += (.20 + .10 * clamp(m.build) + .66 * q - glowNow) * (1 - Math.exp(-dt * 2.2))
+    glowNow += (.20 + .10 * clamp(m.build) + .66 * ready - glowNow) * (1 - Math.exp(-dt * 2.2))
     // The way: from far, a little below the drop; in the turn we come close under its root and look up the whole tree.
     const far = 40 + 2.3 * left * left / (left + 8), z = mix(far, 26 - 1.6 * ease((turned - 3) / 12), q), y = mix(-17 + .3 * Math.sin(time * .2), -5, q), heart0 = mix(-13, -15, q), pitch = Math.atan2(y - heart0, z), at = mix(.27 + .145 * ease((left - 8) / 12), .42, q) // the heart of the chandelier stands at this height of the picture, and the hall turns round it
-    eye.position.set(Math.sin(time * .1) * .7, y, z); eye.rotation.set(-pitch, 0, 0); eye.rotateZ(roll); eye.fov = mix(55, 75, q); eye.setViewOffset(broad, tall, 0, (.5 - at) * tall, broad, tall); eye.updateProjectionMatrix(); u.uPx.value = tall * .5 * eye.projectionMatrix.elements[5]
-    u.uTime.value = time; u.uOpen.value = open; u.uLean.value = lean; u.uOut.value = out; u.uSpin.value = spin; u.uUp.value.set(Math.cos(grav.x), Math.sin(grav.x)); u.uSlant.value = Math.max(-.6, Math.min(.6, (roll - grav.x) * 1.5 + lean * .5)); u.uGlow.value = glowNow; u.uChime.value = chime; u.uLit.value = ease((turned - .8) / 1.6) * (1 - home)
-    u.uRound.value = round; u.uWaltz.value = waltz * 1.3; u.uBig.value = mix(1.05, 2.75, q); u.uWide.value.x = mix(.86, 1, q); u.uWarm.value = .10 + .90 * ease((turned - .5) / 2) * (1 - home)
+    // First own eye five metres behind the bead curtain, then the existing quiet close-up. The outward eye flies back about 90m in six seconds.
+    const arrive = smooth(entry / 6), retreat = 90 * smooth(back/6)
+    eye.position.set(mix(0,Math.sin(time*.1)*.7*S,arrive), mix(GATE[1],y*S,arrive)+home*9, mix(GATE[2]-5,z*S,arrive)+retreat)
+    eye.rotation.set(mix(0,-pitch,arrive),0,0); eye.rotateZ(roll); eye.fov=mix(55,75,q); eye.setViewOffset(broad,tall,0,(.5-mix(.5,at,arrive))*tall,broad,tall); eye.updateProjectionMatrix(); eye.updateMatrixWorld(); u.uPx.value=S*tall*.5*eye.projectionMatrix.elements[5]
+    u.uTime.value = time; u.uOpen.value = open; u.uLean.value = lean; u.uOut.value = out; u.uSpin.value = spin; u.uUp.value.set(Math.cos(grav.x), Math.sin(grav.x)); u.uSlant.value = Math.max(-.6, Math.min(.6, (roll - grav.x) * 1.5 + lean * .5)); u.uGlow.value = glowNow; u.uChime.value = chime; u.uLit.value = ease((turned - .8) / 1.6)
+    u.uRound.value = round; u.uWaltz.value = waltz * 1.3; u.uBig.value = mix(1.05, 2.75, q); u.uWide.value.x = mix(.86, 1, q); u.uWarm.value = .10 + .90 * ease((turned - .5) / 2)
     seats.forEach((s, i) => { const a = s[0] + round * (s[1] < .6 ? -1 : 1), r = s[1] * u.uWide.value.x; u.uSeats.value[i].set(Math.cos(a) * r, Math.sin(a) * r, 0, 0) })
     const k = Math.min(1, open), ra = 1.35 + spin, rr = mix(4.9, 6.4, k)
     air.uAt.value.set(0, -14, 0); air.uSize.value.x = mix(13, 21, k); air.uTint.value.set(.52, .235, .068).multiplyScalar(.10 + .10 * (glowNow - .2)); heart.uAt.value.set(0, mix(-13, -12, k), 0); heart.uSize.value.x = mix(6, 9, k); heart.uTint.value.set(.95, .50, .17).multiplyScalar(.05 + .20 * (glowNow - .2))
-    const cr = Math.cos(ra), sr = Math.sin(ra), hx = .88 * sr + .58 * cr, cg = Math.cos(grav.x), sg = Math.sin(grav.x); lamp.uAt.value.set(cr * rr + hx * cg - 1.32 * sg, -mix(12, 12.7, k) + hx * sg + 1.32 * cg, sr * rr - .88 * cr + .58 * sr); lamp.uSize.value.x = .85; lamp.uTint.value.set(1.5, .85, .32).multiplyScalar(.45)
+    const cr = Math.cos(ra), sr = Math.sin(ra), hx = .88 * sr + .58 * cr, cg = Math.cos(grav.x), sg = Math.sin(grav.x); lamp.uAt.value.set(cr * rr + hx * cg - 1.32 * sg, -mix(12, 12.7, k) + hx * sg + 1.32 * cg, sr * rr - .88 * cr + .58 * sr); lamp.uSize.value.x = .85; lamp.uTint.value.set(1.5, .85, .32).multiplyScalar(.45); her.step(h,eye,dt); show(eye,1,1)
   }, resize: fit, dispose() { for (const o of owned) o.dispose(); scene.clear() }}
 }

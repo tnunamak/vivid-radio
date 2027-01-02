@@ -1,8 +1,10 @@
 // Early evening, a bare tree on a soft hill over a valley of mist, and somebody small who holds up a hand on which one bird sits. Far off hangs a smoke, comes nearer, and is a flock that folds and turns.
-// Then the hand goes up, the bird flies, and the ten thousand pour together behind it into one bird as large as the sky. At rest it loosens into folds again, and one single bird comes back to the hand.
+// Then the hand goes up, the bird flies, and the ten thousand pour together behind it into one bird as large as the sky. On leaving, the flock gathers on the crown of the great tree in the sea.
 // The birds are in night-starlings-flock.js; the sky, the hill, the tree, the person and the first bird in night-starlings-land.js.
 import {FLOCK_FRAG, FLOCK_VERT, flock} from "./night-starlings-flock.js"
 import * as L from "./night-starlings-land.js"
+import * as P from "./night-starlings-place.js"
+import {createHer} from "./night-her.js"
 export const about = {name: "starlings", says: "somebody small under a bare tree holds up a hand with one bird on it; it flies, and the whole flock pours together behind it into a single bird as large as the sky"}
 const sat = x => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0)), ease = (a, b, x) => { const k = sat((x - a) / (b - a)); return k * k * (3 - 2 * k) }, soft = (a, b, x) => { const k = sat((x - a) / (b - a)); return k * k * k * (k * (k * 6 - 15) + 10) }, mix = (a, b, k) => a + (b - a) * k
 const FOV = 46, TAN = Math.tan(FOV * Math.PI / 360), NEAR = 23, FAR = 62, LOW = -2.0, WHOLE = 2.95, BIRD = .36, AWAY = 118
@@ -10,23 +12,26 @@ const YAW = .30, PITCH = .74, ROLL = .17 // how the great bird lies in the air: 
 
 export function* create({THREE, quality, random, width, height}) {
   const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(FOV, width / Math.max(1, height), .5, 700), owned = []
-  const u = Object.fromEntries(Object.entries({uTime: 0, uFold: 0, uTurn: 0, uSheet: 13, uLoose: .62, uSpan: 24, uWave: 0, uBack: 0, uSize: .34, uPixel: .001, uBloom: 0, uLate: 0, uHold: 0, uPulse: 0, uPulseGlow: 0, uWind: 0, uAspect: 1, uFly: 1, uBeat: 0, uFace: -1, uFirstSize: 0,
+  const u = Object.fromEntries(Object.entries({uTime: 0, uOpen: 1, uOut: 0, uReturn: 0, uSettle: 1, uFold: 0, uTurn: 0, uSheet: 13, uLoose: .62, uSpan: 24, uWave: 0, uBack: 0, uSize: .34, uPixel: .001, uBloom: 0, uLate: 0, uHold: 0, uPulse: 0, uPulseGlow: 0, uWind: 0, uAspect: 1, uFly: 1, uBeat: 0, uFace: -1, uFirstSize: 0,
     uRay: new THREE.Vector4(1, 1, 0, 0), uWing: new THREE.Vector4(0, 0, 0, 1), uLift: new THREE.Vector2(.52, -.08), uAt: new THREE.Vector2(0, .46), uHand: new THREE.Vector2(.5, 1.6), uEye: V3(), uFlock: V3(), uBirdAt: V3(), uWingWay: V3(1, 0, 0), uHeadWay: V3(0, 1, 0), uBackWay: V3(0, 0, -1), uFirst: V3(), uRiver: [V3(), V3(), V3(), V3()]}).map(([k, value]) => [k, {value}]))
+  const her = createHer(THREE, {tall: 2.3}); Object.assign(u, her.u)
   const add = (geometry, vertexShader, fragmentShader, order, light = false, write = !light) => {
-    const material = typeof vertexShader === "string" ? new THREE.ShaderMaterial({vertexShader, fragmentShader, uniforms: u, side: THREE.DoubleSide, transparent: light, depthWrite: write, toneMapped: false, ...(light ? {blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor} : {})}) : vertexShader
-    const mesh = new THREE.Mesh(geometry, material); mesh.frustumCulled = false; mesh.renderOrder = order; scene.add(mesh); owned.push(geometry, material); return mesh }
+    const fade = typeof fragmentShader === "string" ? fragmentShader.replace('void main(){', 'uniform float uOpen; void main(){').replace(/gl_FragColor\s*=\s*([^;]+);/g, 'gl_FragColor=($1)*uOpen; if(gl_FragColor.a<.001)discard;') : null
+    const material = typeof vertexShader === "string" ? new THREE.ShaderMaterial({vertexShader, fragmentShader: fade, uniforms: u, side: THREE.DoubleSide, transparent: true, depthWrite: write, toneMapped: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor}) : vertexShader
+    const mesh = new THREE.Mesh(geometry, material); mesh.userData.insideWrite=write; mesh.userData.insideLight=light; mesh.frustumCulled = false; mesh.renderOrder = order; scene.add(mesh); owned.push(geometry, material); return mesh }
 
-  const count = Math.round(7000 + 5000 * sat(quality?.detail ?? .6)); u.uSize.value = .34 * Math.sqrt(12000 / count) // fewer birds are larger ones: the cloth stays as close
+  const count = Math.round(5700 + 2800 * sat(quality?.detail ?? .6)); u.uSize.value = .34 * Math.sqrt(12000 / count) // fewer birds are larger ones: the cloth stays as close
   const quad = new THREE.PlaneGeometry(2, 2)
   add(quad, L.SKY_VERT, L.SKY_FRAG, 0, false, false); yield "the sky"
   add(yield* L.ground(THREE), L.HILL_VERT, L.HILL_FRAG, 1)
   add(yield* L.tree(THREE, [-2.5, L.hill(-2.5, -.6) - .08, -.6]), L.TREE_VERT, L.TREE_FRAG, 2)
-  add(yield* L.grass(THREE, random), L.GRASS_VERT, L.GRASS_FRAG, 3)
-  const smoke = add(yield* flock(THREE, 2400, random, true), FLOCK_VERT, FLOCK_FRAG, 4, true)
+  add(yield* L.grass(THREE, random, 3600), L.GRASS_VERT, L.GRASS_FRAG, 3)
+  const smoke = add(yield* flock(THREE, 1500, random, true), FLOCK_VERT, FLOCK_FRAG, 4, true)
   add(yield* flock(THREE, count, random), smoke.material, null, 4.1, true)
   add(quad, L.MAN_VERT, L.MAN_FRAG, 5, true)
   const first = add(quad, L.BIRD_VERT, L.BIRD_FRAG, 6, true)
 
+  const inside = scene.children.slice(), solid = new THREE.ShaderMaterial({uniforms:u, vertexShader:P.TREE_V, fragmentShader:P.TREE_F, side:THREE.DoubleSide, transparent:true, depthWrite:true, toneMapped:false, blending:THREE.CustomBlending, blendSrc:THREE.OneFactor, blendDst:THREE.OneMinusSrcAlphaFactor}), outside = new THREE.Mesh(yield* P.exterior(THREE, random), solid); outside.frustumCulled=false; outside.visible=false; outside.renderOrder=4.8; scene.add(outside); owned.push(outside.geometry,solid); yield "the tree in the sea"
   // The eye always looks level, and the picture is moved on its plate as in a view camera: the place where the person stands is pinned to a point of the picture, and all the rest follows from where the eye is.
   const farSmoke = V3(), overTree = V3(), last = V3(-L.SUN[0] * FAR, LOW, FAR) /* there the eye, the person and the sun are in one line */
   let P0 = 1, P5 = 1, aside = 1, aspect = 1, sheet = 13, lastX = 0, lastY = 0
@@ -44,10 +49,23 @@ export function* create({THREE, quality, random, width, height}) {
 
   const from = V3(), hand = V3(), head = V3(), seat = V3(), way = V3()
   let since = -1, home = 0, was = 0, wasKick = 0, near = 0, fold = 0, level = 0, low = 0, hold = 0, build = 0, pulse = 9, stroke = 0, push = 0, flutter = 0, restless = 0
-  return {scene, eye,
-    step({dt, age, music: m}) {
+  let returned=false, settle=0, ready=false; const lit=V3(), seen=V3()
+  const site={gate:P.GATE.slice(), box:P.BOX.slice(), stay:false, glow:.2,
+    see(e,own,open,she){
+      if(!ready)return
+      if(own<.999&&since>=0&&!returned){returned=true;settle=0;u.uSettle.value=0}
+      const k=1-ease(.10,.99,own), room=ease(0,1,open)
+      u.uOut.value=k; outside.visible=k>.002; outside.material.depthWrite=k>.995
+      u.uOpen.value=room
+      for(const o of inside){o.visible=room>.002&&(o!==first||u.uFirstSize.value>.002);o.material.depthWrite=o.userData.insideWrite&&room>.995;o.material.transparent=o.userData.insideLight||room<.995}
+      u.uEye.value.copy(e.position); const M=e.projectionMatrix.elements
+      u.uRay.value.set(M[0],M[5],M[8],M[9]); u.uPixel.value=2/M[5]/Math.max(1,height)
+      const a=u.uHerAt.value,l=u.uHerLight.value;if(she)seen.copy(she).lerp(her.at,own);else seen.copy(her.at);a.set(seen.x,seen.y,seen.z,mix(1.15,her.radius,own));l.set(lit.x,lit.y,lit.z,1/(Math.max(.05,a.w)*her.reach)**2)
+    }}
+  return {scene, eye, place:site,
+    step({dt, age, music: m, her:h}) {
       if (since < 0 && m.release > .05 && was <= .05) { since = 0; home = 0; stroke = .55 } was = sat(m.release)
-      if (since >= 0) { since += dt; if (since > 4) { const back = 1 - ease(.02, .94, sat(m.after)); home = sat(home + Math.max(-dt / 3, Math.min(back - home, dt / 7.5))); if (home > .995 && !(m.after > .01)) { since = -1; home = 0 } } }
+      if (since >= 0) since += dt; if(returned)settle+=dt; u.uSettle.value=returned?ease(0,6,settle):1; u.uReturn.value=ease(0,3,since); // the bird holds, then the flock settles on the crown in the sea
       const stay = since < 0 ? 0 : 1 - soft(0, 1, home), k = soft(0, 2.85, since) * stay, bloom = ease(.2, 2.7, since) * stay, late = ease(3, 15, since) * stay
       level += (sat(m.level) - level) * Math.min(1, dt * .9); low += (sat(m.low) - low) * Math.min(1, dt * 2.5); build += ((since < 0 ? sat(m.build) : 0) - build) * Math.min(1, dt * 1.2); hold += ((since < 0 ? soft(0, 1, m.gather) : 0) - hold) * Math.min(1, dt * 2.2)
       const kick = m.hitKick > .5 && wasKick <= .5; wasKick = sat(m.hitKick); push = Math.max(0, push - dt * .8); if (kick) push = Math.min(1, push + .25)
@@ -90,6 +108,7 @@ export function* create({THREE, quality, random, width, height}) {
       eye.position.set(x, y, far); eye.rotation.set(0, 0, 0); eye.fov = FOV; eye.aspect = aspect; eye.updateProjectionMatrix(); shift(sx, sy)
       u.uEye.value.copy(eye.position); u.uRay.value.set(P0, P5, sx, sy); u.uPixel.value = 2 * TAN / Math.max(1, height); u.uAspect.value = aspect; u.uTime.value = age
       const d = Math.max(1, far - u.uBirdAt.value.z); u.uAt.value.set(P0 * (u.uBirdAt.value.x - x) / d - sx, P5 * (u.uBirdAt.value.y - y) / d - sy)
+      her.step(h,eye,dt); lit.set(u.uHerLight.value.x,u.uHerLight.value.y,u.uHerLight.value.z); ready=true; site.see(eye,1,1)
     },
     resize(w, h) { width = w; height = h; lay(); eye.aspect = aspect; eye.updateProjectionMatrix(); shift(u.uRay.value.z, u.uRay.value.w) },
     dispose() { for (const o of new Set(owned)) o.dispose() }}

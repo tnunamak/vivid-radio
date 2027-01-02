@@ -1,3 +1,4 @@
+import {HER} from "./night-her.js"
 // The light of night-train.js. Two colours: the night's blue and the amber of the windows; the rose at the horizon is the one bridge between them.
 // Everything that shines is drawn a second time upside down (uFlip = -1) into a small picture, and the water reads that picture as its mirror.
 const NOISE = `
@@ -120,7 +121,26 @@ void main(){ float age = uT - aGo.x, k = age / aGo.y, steam = aGo.w; vec3 w = po
   gl_PointSize = live * clamp(mix(max(aGo.z * px, uPx * .0024), (aGo.z + age * 1.7) * px, steam), 0., 150.);
   vK = mix(vec3(2.3, 1.02, .31) * (1. - k * k), (vec3(.0016, .0022, .0045) + vec3(.060, .024, .007) * exp(-age * 1.5)) * smoothstep(0., .08, k) * (1. - k) * (1. - k), steam); }`,
   `varying vec3 vK; varying float vSoft; void main(){ float r = length(gl_PointCoord - .5) * 2., s = max(0., 1. - r); gl_FragColor = vec4(vK * mix(s, s * s * (3. - 2. * s), vSoft), 0.); }`]
-// The platform, its lamp and who waits there. aPart: 0 wood, 1 the lamp, 2 the one who waits
-export const PLACE = [`attribute float aPart; uniform float uFlip, uWait; varying vec3 vW, vN; varying float vPart; void main(){ vec4 w = modelMatrix * vec4(position, 1.); if (aPart > 1.5) w.xyz += vec3(0., -60., 0.) * step(uWait, .01); vW = w.xyz; vN = mat3(modelMatrix) * normal; vPart = aPart; ${SHOW} }`,
-  `varying vec3 vW, vN; varying float vPart; uniform vec3 uCam, uLamp; uniform float uRose, uLampOn; void main(){ if (vW.y < 0.) discard; vec3 N = normalize(vN), L = uLamp - vW, V = normalize(uCam - vW); float d = length(L), rim = pow(abs(1. - abs(dot(N, V))), 2.);
-  vec3 col = vec3(.0022, .0042, .0105) + vec3(.008, .016, .042) * max(N.y, 0.) + vec3(.05, .024, .030) * uRose * rim + vec3(2.4, 1.0, .27) * uLampOn * max(0., dot(N, L / d)) / (1. + d * d * .9) * .55; if (vPart > .5 && vPart < 1.5) col = vec3(4.6, 2.3, .78) * uLampOn; gl_FragColor = vec4(col, 1.); }`]
+// The platform and the station hall, their lamps and who waits there. aPart: 0 iron and dark wood, 1 a lamp, 2 somebody waiting, 3 glass, 4 stone, 5 a lit window, 6 the clock, 7 a rail, 8 the floor
+export const PLACE = [`attribute float aPart; uniform float uFlip, uWait; varying vec3 vW, vN, vL; varying float vPart; void main(){ vec4 w = modelMatrix * vec4(position, 1.); if (aPart > 1.5 && aPart < 2.5 && position.x > -8.) w.xyz += vec3(0., -60., 0.) * step(uWait, .01); vW = w.xyz; vL = position; vN = mat3(modelMatrix) * normal; vPart = aPart; ${SHOW} }`,
+  NOISE + HER + `varying vec3 vW, vN, vL; varying float vPart; uniform vec3 uCam, uLamp; uniform float uRose, uLampOn, uHallLit, uOwn, uT; void main(){ if (vW.y < -.4) discard; vec3 N = normalize(vN), V = normalize(uCam - vW); float rim = pow(abs(1. - abs(dot(N, V))), 2.);
+  vec3 L = uLamp - vW; float d = length(L);
+  vec3 col = vec3(.0022, .0042, .0105) + vec3(.008, .016, .042) * max(N.y, 0.) + vec3(.05, .024, .030) * uRose * rim + vec3(2.4, 1.0, .27) * uLampOn * max(0., dot(N, L / max(d, .01))) / (1. + d * d * .9) * .55;
+  col += her(vW, N) * vec3(.30, .22, .16); float alpha = 1.;
+  if (vPart > .5 && vPart < 1.5) col = vec3(4.6, 2.3, .78) * uLampOn * uHallLit;
+  else if (vPart > 2.5 && vPart < 3.5) { // glass: warm from within, weaker with depth, its panes and ribs catching the light; clearer from inside
+    float pane = smoothstep(.92, 1., abs(sin(vL.z * 1.01))) * .5 + smoothstep(.90, 1., abs(sin(atan(vL.x, max(vL.y - 7., .01)) * 22.))) * .5;
+    float deep = exp(-max(0., 10. - vL.z) * .035), warm = (.35 + .65 * deep) * uHallLit;
+    col = mix(vec3(.010, .026, .062), vec3(.85, .38, .10) * warm, .38 + .30 * rim) + vec3(.55, .24, .06) * pane * warm + her(vW, N) * vec3(.10, .07, .04);
+    alpha = mix(.68, .40, uOwn); }
+  else if (vPart > 3.5 && vPart < 4.5) { // stone in courses, lit from one side
+    float course = .82 + .18 * sin(vL.y * 6.28), joint = .75 + .25 * smoothstep(.06, .14, abs(fract(vL.z * .5 + floor(vL.y) * .5) - .5));
+    col = (vec3(.016, .020, .034) + vec3(.030, .038, .062) * max(N.y, 0.) + vec3(.10, .045, .018) * uHallLit * max(0., dot(N, normalize(vec3(.4, .3, .8))))) * course * joint + her(vW, N) * vec3(.22, .16, .11); }
+  else if (vPart > 4.5 && vPart < 5.5) { float mull = step(.08, abs(fract(vL.z * .43) - .5)) * step(.10, abs(fract(vL.y * .30) - .5));
+    col = vec3(1.9, .82, .22) * uHallLit * (.55 + .45 * mull) * (.85 + .15 * noise(vL.zy * 3.)); }
+  else if (vPart > 5.5 && vPart < 6.5) { vec2 c = vec2(vL.x, vL.y - 18.6); float r = length(c), a = atan(c.x, c.y);
+    float hand = (1. - smoothstep(.05, .10, abs(sin(a - 2.2)) * r)) * step(r, 1.05) * step(0., cos(a - 2.2)) + (1. - smoothstep(.04, .08, abs(sin(a + uT * .02)) * r)) * step(r, 1.42) * step(0., cos(a + uT * .02));
+    col = mix(vec3(1.55, 1.18, .72) * uHallLit, vec3(.05, .035, .02), clamp(hand, 0., 1.)) * (1. - .55 * smoothstep(1.45, 1.7, r)); }
+  else if (vPart > 6.5 && vPart < 7.5) col = vec3(.10, .14, .24) + vec3(.65, .28, .07) * uHallLit * pow(max(N.y, 0.), 2.) + her(vW, N) * vec3(.2);
+  else if (vPart > 7.5) { float slab = .8 + .2 * noise(floor(vL.xz * .5) * 7.); col = (vec3(.008, .012, .026) + vec3(.05, .026, .010) * uHallLit * exp(-abs(vL.x + 6.) * .12)) * slab + her(vW, N) * vec3(.18, .13, .09); }
+  gl_FragColor = vec4(col, alpha); }`]

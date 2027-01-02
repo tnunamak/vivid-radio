@@ -20,12 +20,17 @@ export function* engine(THREE) {
   for (const x of [-.95, .95]) for (const z of [-2.6, -.4, 1.8, 3.6]) list.push([tube(z > 3 ? .45 : .72, .16, undefined, 10), .2, [x, z > 3 ? .45 : .72, z], wheel])
   yield "engine"; return yield* join(THREE, list)
 }
+/** Somebody waiting: legs, a coat, shoulders, a head. Feet at y, facing +z. */
+function figure(THREE, x, y, z) {
+  const box = (w, h, d) => new THREE.BoxGeometry(w, h, d), tube = (a, b, h, n = 8) => new THREE.CylinderGeometry(a, b, h, n)
+  return [[tube(.07, .09, .78), 2, [x - .11, y + .39, z]], [tube(.07, .09, .78), 2, [x + .11, y + .39, z + .05]], [tube(.20, .34, .82, 10), 2, [x, y + 1.12, z]], [box(.52, .20, .30), 2, [x, y + 1.52, z]], [tube(.06, .08, .62), 2, [x - .32, y + 1.18, z], [0, 0, .18]], [tube(.06, .08, .62), 2, [x + .32, y + 1.18, z], [0, 0, -.18]], [tube(.09, .11, .22), 2, [x, y + 1.68, z]], [new THREE.SphereGeometry(.17, 10, 8), 2, [x, y + 1.90, z]], [tube(.24, .24, .05, 12), 2, [x, y + 2.02, z]]]
+}
 /** Deck at 0.8 m, the lamp at its left, one figure with a small case. Front is +z. */
 export const LAMP = [-2.1, 4.35, 0]
 export function* platform(THREE) {
   const box = (w, h, d) => new THREE.BoxGeometry(w, h, d), tube = (a, b, h, n = 8) => new THREE.CylinderGeometry(a, b, h, n), list = [[box(6.4, .2, 2.4), 0, [0, .8, 0]], [tube(.05, .08, 3.6), 0, [-2.1, 2.6, 0]], [tube(.05, .42, .26), 0, [-2.1, 4.62, 0]], [new THREE.SphereGeometry(.24, 12, 8), 1, LAMP]]
   for (const x of [-2.9, -1, 1, 2.9]) for (const z of [-.9, .9]) list.push([box(.16, .9, .16), 0, [x, .4, z]])
-  list.push([tube(.16, .33, 1.25, 10), 2, [-.35, 1.66, 0]], [tube(.10, .19, .26, 8), 2, [-.35, 2.36, 0]], [new THREE.SphereGeometry(.19, 10, 8), 2, [-.35, 2.62, 0]], [tube(.13, .30, .10, 10), 2, [-.35, 2.78, 0]], [box(.55, .40, .2), 2, [.28, 1.12, .1]])
+  list.push(...figure(THREE, -.35, .9, 0), [box(.55, .40, .2), 2, [.28, 1.12, .1]])
   yield "platform"; return yield* join(THREE, list)
 }
 /** A way through given points, measured out metre by metre: at(s, out) is where metre s lies, and rise(s) how high it will stand. */
@@ -40,4 +45,30 @@ export function* way(THREE, points, height = () => 0) {
 export function* strips(THREE, rows) {
   const g = new THREE.InstancedBufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute([0, -1, 0, 1, -1, 0, 1, 1, 0, 0, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3])
   for (const [name, [size, list]] of Object.entries(rows)) { g.setAttribute(name, new THREE.InstancedBufferAttribute(list.array ? yield* list.array() : new Float32Array(list), size)); g.instanceCount = list.length / size; yield "lines" } return g
+}
+
+/** The station hall she swims into: a half-round roof of iron ribs and glass over stone walls, a clock over its open end, and inside a platform, two tracks
+    and room for the waiting train. The gate is the arch in its near end (z = 10, 16 m wide, 16 m high); the far end (z = -28) is open the same way.
+    Parts for the PLACE shader: 0 iron and dark wood, 1 a lamp, 2 somebody waiting, 3 glass, 4 stone, 5 a lit window, 6 the clock, 7 a rail, 8 the floor. */
+export function* hall(THREE) {
+  const box = (w, h, d) => new THREE.BoxGeometry(w, h, d), tube = (a, b, h, n = 10) => new THREE.CylinderGeometry(a, b, h, n), list = []
+  const arc = (r, cy, n = 24) => Array.from({length: n + 1}, (_, i) => { const a = Math.PI - i / n * Math.PI; return [Math.cos(a) * r, cy + Math.sin(a) * r] })
+  const shape = pts => new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(x, y)))
+  const band = (r, cy, thick, depth) => { const g = new THREE.ExtrudeGeometry(shape([[-r, 0], ...arc(r, cy), [r, 0], [r - thick, 0], ...arc(r - thick, cy).reverse(), [-r + thick, 0]]), {depth, bevelEnabled: false}); g.deleteAttribute("uv"); return g }
+  const end = (r, cy, open, openY) => { const s = shape([[-r, 0], ...arc(r, cy), [r, 0]]), hole = new THREE.Path([[-open, 0], [-open, openY], ...arc(open, openY).slice(1, -1), [open, openY], [open, 0]].map(([x, y]) => new THREE.Vector2(x, y))); s.holes.push(hole); const g = new THREE.ExtrudeGeometry(s, {depth: .9, bevelEnabled: false}); g.deleteAttribute("uv"); return g }
+  list.push([band(16, 7, .5, 38), 3, [0, 0, -28]]) // the glass vault
+  for (let i = 0; i <= 6; i++) list.push([new THREE.TorusGeometry(16.05, .24, 6, 28, Math.PI), 0, [0, 7, 9.6 - i * 6.2]]) // its ribs
+  for (let i = 1; i < 12; i++) { const a = i / 12 * Math.PI; list.push([box(.20, .20, 38), 0, [Math.cos(a) * 16.05, 7 + Math.sin(a) * 16.05, -9], [0, 0, a]]) } // and the iron along it
+  for (const z of [9.1, -28.9]) { list.push([end(16, 7, 8, 8), 3, [0, 0, z]], [new THREE.TorusGeometry(8, .38, 8, 28, Math.PI), 0, [0, 8, z + (z > 0 ? .95 : -.05)]])
+    for (const x of [-8, 8]) list.push([box(.7, 8, .7), 0, [x, 4, z + .45]])
+    list.push([band(8.7, 8, .7, 2.6), 0, [0, 0, z > 0 ? 7.4 : -28]]) } // the arch, with depth to it, at either end
+  list.push([tube(1.7, 1.7, .35, 24), 6, [0, 18.6, 10.35], [Math.PI / 2, 0, 0]], [new THREE.TorusGeometry(1.7, .20, 8, 28), 0, [0, 18.6, 10.55]], [box(.5, 2.6, .5), 0, [0, 21.6, 9.8]], [new THREE.SphereGeometry(.42, 10, 8), 1, [0, 23.2, 9.8]]) // the clock over the gate, and a lamp on the crest
+  for (const side of [-1, 1]) { list.push([box(.9, 7, 38), 4, [side * 15.7, 3.5, -9]], [box(1.5, .7, 38), 4, [side * 15.7, 7.1, -9]], [box(1.7, .8, 38), 4, [side * 15.7, .4, -9]])
+    for (let i = 0; i < 6; i++) { const z = 5.5 - i * 6.2; list.push([box(.22, 3.4, 2.3), 5, [side * 16.2, 3.7, z]], [box(.5, 7, .9), 4, [side * 16.15, 3.5, z - 3.1]]) } } // stone walls, lit windows, buttresses
+  list.push([box(32.5, .35, 41), 8, [0, -.18, -9]], [box(5.6, .95, 35), 8, [-12.4, .48, -9]], [box(.35, .12, 35), 5, [-9.55, .99, -9]], [box(5.6, .95, 35), 8, [12.4, .48, -9]], [box(.35, .12, 35), 5, [9.55, .99, -9]]) // the floor, the platform, its lit edge
+  for (const cx of [0, -6.5]) { for (const dx of [-.8, .8]) list.push([box(.15, .20, 41), 7, [cx + dx, .16, -9]])
+    for (let z = 10; z > -29; z -= 2) list.push([box(2.7, .12, .55), 0, [cx, .03, z]]) } // two tracks, out through either arch
+  for (const z of [4, -9, -22]) for (const side of [-1, 1]) list.push([tube(.06, .10, 3.4), 0, [side * 10.6, 2.65, z]], [new THREE.SphereGeometry(.27, 12, 8), 1, [side * 10.6, 4.55, z]], [box(2.2, .14, .6), 0, [side * 13.6, 1.45, z + 2.4]], [box(2.2, .7, .14), 0, [side * 13.6, 1.85, z + 2.05]]) // platform lamps and benches
+  list.push(...figure(THREE, -11.2, .95, -1), [box(.55, .42, .22), 2, [-10.55, 1.18, -1]], ...figure(THREE, -12.1, .95, -16))
+  yield "the hall"; return yield* join(THREE, list)
 }
