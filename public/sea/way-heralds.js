@@ -28,7 +28,7 @@ export const PIECES = {
   organ: [SHEET, 1, FLOATS, 1.0, PAPER, [1.0, .88, .70]], books: [SHEET, 2, FLOATS, .95, PAPER, [1.0, .72, .42]], cello: [SHEET, 1, FLOATS, 1.0, [1.0, .62, .32], PAPER], droste: [SHEET, 3, FLOATS, .9, GOLD, [.95, .72, .40]],
   balloon: [SHEET, 0, FLOATS, 1.05, RED, [.62, .02, .07]], dancer: [SHEET, 0, FLOATS, 1.05, [1.0, .24, .14], [.66, .05, .12]], marionette: [SHEET, 0, FLOATS, .95, RED, [.80, .10, .05]], carpet: [SHEET, 3, FLOATS, .95, [.80, .09, .16], GOLD], loom: [SHEET, 2, FLOATS, .95, [.70, .20, .12], GOLD], mobile: [SHEET, 0, FLOATS, .95, [.80, .90, 1.0], [1.0, 1.0, .98]], kite: [SHEET, 3, FLOATS, .9, [1.0, .32, .14], GOLD],
   musicbox: [KEY, 0, TUMBLES, 1.0, GOLD, [1.0, .72, .32]], orrery: [KEY, 0, TUMBLES, .95, GOLD, [.85, .48, .20]],
-  fern: [LEAF, 1, QUILL, 1.15, [.12, .42, .09], [.58, .92, .28]], tea: [LEAF, 0, ROCKS, .8, [.10, .26, .08], [.50, .66, .24]], giantshadow: [LEAF, 0, ROCKS, .95, [.50, .18, .05], [1.0, .48, .14]],
+  fern: [LEAF, 1, QUILL, 1.15, [.12, .42, .09], [.58, .92, .28]], tea: [LEAF, 0, ROCKS, .8, [.10, .26, .08], [.50, .66, .24]], cage: [LEAF, 0, ROCKS, .8, [.16, .20, .12], [.86, .80, .44]], giantshadow: [LEAF, 0, ROCKS, .95, [.50, .18, .05], [1.0, .48, .14]],
 }
 const paper = tint => [SHEET, 4, FLOATS, .9, tint.map(x => x * .55), tint]
 
