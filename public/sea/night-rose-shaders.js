@@ -18,8 +18,8 @@ vec3 dye(float tone,float kind,float thin){ vec3 blue=mix(vec3(.004,.010,.085),v
  return mix(mix(blue,ruby,ss(.2,.4,kind)),gold,ss(.65,.85,kind))*(.20+1.3*thin); }
 `
 export const WALL_VERT = /* glsl */`varying vec3 vP; void main(){ vP=vec3(position.x*90.,position.y*45.+45.,0.); gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.); }`
-export const WALL_FRAG = BASE + /* glsl */`uniform vec3 uMid; uniform float uR,uTurn,uHaze,uIn,uOpen; varying vec3 vP;
-void main(){ if(uIn<.99&&(abs(vP.x)>28.||vP.y>46.))discard; vec2 p=(vP.xy-uMid.xy)/uR; float r=length(p),g=atan(p.x,p.y)-uTurn,f=abs(fract(g/.5235988+.5)-.5)*2.; float d=(texture2D(uWheel,vec2(f,r/1.2)).r-.5)*.1; vec4 n=texture2D(uUneven,vP.xy*.045),m=texture2D(uUneven,vP.xy*.17);
+export const WALL_FRAG = BASE + /* glsl */`uniform vec3 uMid; uniform float uR,uTurn,uHaze,uIn,uOpen,uBack; varying vec3 vP;
+void main(){ if(uBack<0.&&uIn<.99&&(abs(vP.x)>28.||vP.y>46.))discard; vec2 p=(vP.xy-uMid.xy)/uR; float r=length(p),g=atan(p.x,p.y)-uTurn,f=abs(fract(g/.5235988+.5)-.5)*2.; float d=(texture2D(uWheel,vec2(f,r/1.2)).r-.5)*.1; vec4 n=texture2D(uUneven,vP.xy*.045),m=texture2D(uUneven,vP.xy*.17);
  vec2 s=(vP.xy-uSun.xy)/uR; float sun=dot(s,s); vec3 sky=vec3(.006,.020,.085)*(.3+.7*uLit)+uLit*(vec3(.02,.07,.26)*exp(-sun*2.5)+vec3(.9,.55,.25)*exp(-sun*60.)*.8); sky*=(1.-.85*uHaze)*mix(.12,1.,uIn);
  float e=max(fwidth(d),.0008),hole=(1.-ss(-e,e,d))*(1.-ss(1.0,1.02,r)),inner=1.-ss(1.,1.03,r);
  // the stone stands black against the light; only the slope of each opening that looks to the sun has some of it
@@ -30,10 +30,10 @@ void main(){ if(uIn<.99&&(abs(vP.x)>28.||vP.y>46.))discard; vec2 p=(vP.xy-uMid.x
  float x=(fract(vP.x/3.2+.5)-.5)*3.2,y=vP.y-4.2,arch=(y>0.?length(vec2(abs(x)+.75,y))-2.0:abs(x)-1.25),low=1.-ss(6.6,6.8,vP.y); wall*=mix(1.,.35+.65*ss(-.1,.1,arch),low); float jamb=sat(.5+.5*x/1.25); wall+=vec3(.010,.014,.025)*(.45*uMoon+uLit)*low*((1.-ss(.0,.5,-arch))*step(arch,0.)*jamb*1.3+exp(-sq((arch-.16)/.13))*.45)*(.4+1.1*n.r); wall+=vec3(.012,.016,.028)*(.35*uMoon+uLit)*(ss(6.7,7.1,vP.y)-ss(7.1,7.16,vP.y));
  wall+=vec3(.030,.038,.058)*stone*uMoon*(1.-sat(uLit))*(.35+.65*inner); wall*=exp(-sq(p.x*.5)); if(uOpen<=.001)discard;gl_FragColor=vec4(mix(wall,sky,hole)*uOpen,uOpen); }`
 
-export const FLOOR_VERT = /* glsl */`varying vec3 vP; void main(){ vP=vec3(position.x*90.,0.,position.y*45.+45.); gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.); }`
-export const FLOOR_FRAG = BASE + HER + /* glsl */`uniform vec3 uWho,uFall; uniform float uUp,uSweep,uIn,uOpen; varying vec3 vP;
+export const FLOOR_VERT = /* glsl */`uniform float uBack; varying vec3 vPlane; void main(){ if(uBack>=0.){vPlane=(vec4((position.xy+vec2(projectionMatrix[2][0],projectionMatrix[2][1]))/vec2(projectionMatrix[0][0],projectionMatrix[1][1]),-1.,0.)*viewMatrix).xyz;gl_Position=vec4(position.xy,0.,1.);}else{vPlane=vec3(position.x*90.,0.,position.y*45.+45.);gl_Position=projectionMatrix*viewMatrix*vec4(vPlane,1.);} }`
+export const FLOOR_FRAG = BASE + HER + /* glsl */`uniform vec3 uWho,uFall; uniform float uUp,uSweep,uIn,uOpen,uBack; varying vec3 vPlane;
 float line(vec2 p,vec2 a,vec2 b){ vec2 d=b-a; return length(p-a-d*sat(dot(p-a,d)/max(dot(d,d),1e-4))); }
-void main(){ if(uIn<.99&&(abs(vP.x)>28.||vP.z>74.||vP.z<-6.))discard; vec2 p=vP.xz; vec4 s=texture2D(uUneven,p*.021),t=texture2D(uSlabs,p/${F(SLABS)}),n=texture2D(uUneven,p*.13); float far=exp(-length(uEye-vP)/46.),gap=ss(.02,.34,t.r),stone=mix(.55,.28+.95*t.g,far)*(.55+.9*s.r)*(.8+.4*n.r)*mix(1.,.20+.80*gap,far);
+void main(){ vec3 vP=vPlane;float alpha=uOpen,edge=1.;if(uBack>=0.){alpha=uBack;vP=uEye-vPlane*uEye.y/min(vPlane.y,-.0001);edge=(1.-ss(80.,90.,abs(vP.x)))*ss(0.,5.,vP.z)*(1.-ss(85.,90.,vP.z))*ss(.005,.05,-vPlane.y);if(uOpen<=.001||edge<=.001){gl_FragColor=vec4(vec3(.004,.006,.012)*alpha,alpha);return;}}else if(uIn<.99&&(abs(vP.x)>28.||vP.z>74.||vP.z<-6.))discard; vec2 p=vP.xz; vec4 s=texture2D(uUneven,p*.021),t=texture2D(uSlabs,p/${F(SLABS)}),n=texture2D(uUneven,p*.13); float far=exp(-length(uEye-vP)/46.),gap=ss(.02,.34,t.r),stone=mix(.55,.28+.95*t.g,far)*(.55+.9*s.r)*(.8+.4*n.r)*mix(1.,.20+.80*gap,far);
  vec2 o=p-uWho.xz; float pool=exp(-dot(o*vec2(.15,.085),o*vec2(.15,.085)));
  vec3 c=vec3(.0068,.0078,.0100)*stone*(.5+.9*uLit)+vec3(.021,.025,.033)*stone*pool*uMoon;
  // polished by feet, and damp: it gives back the high light where it leans the right way
@@ -44,7 +44,7 @@ void main(){ if(uIn<.99&&(abs(vP.x)>28.||vP.z>74.||vP.z<-6.))discard; vec2 p=vP.
  // the jellyfish stands in the high light, and has one of her own: on the stone below her, and again in its polish
  c*=(1.-.86*sh)*mix(1.,herShade(vP,normalize(vec3(-uFall.x,1.,-uFall.z))),.25+.75*uLit); h=normalize(uEye-vP)+normalize(uHerAt.xyz-vP); lean=(t.ba-.5)*mix(.25,1.,far)-h.xz/max(h.y,.1);
  c+=her(vP,normalize(vec3((t.b-.5)*.5,1.,(t.a-.5)*.5)))*mix(vec3(.58,.51,.51),vec3(.085,.090,.105),uLit)*stone*(1.-.3*sh)+her(vP,normalize(uHerAt.xyz-vP))*exp(-dot(lean,lean)*22.)*damp*mix(.55,.16,uLit);
- if(uOpen<=.001)discard; gl_FragColor=vec4(c*uOpen,uOpen); }`
+ if(alpha<=.001)discard; gl_FragColor=vec4(mix(vec3(.004,.006,.012)*alpha,c*uOpen,edge),alpha); }`
 
 export const PATCH_VERT = BASE + POSE + /* glsl */`varying vec2 vUv; varying vec4 vA; varying vec2 vF; void main(){ vec3 c=cell(); vec2 l=position.xy; vec3 P=down(pose(vec2(l.x*c.y*a.w,mix(c.x,b.x,step(a.w,.9))+l.y*c.z*a.w),0.,loose()*.2)); vUv=(vec2(mod(a.y,2.),floor(a.y*.5))+l*.495+.5)*.5; vA=a; vF=P.xz; gl_Position=projectionMatrix*viewMatrix*vec4(P,1.); }`
 export const PATCH_FRAG = BASE + HER + /* glsl */`uniform float uPatch,uOpen; uniform vec3 uWho,uFall; varying vec2 vUv,vF; varying vec4 vA;
@@ -104,7 +104,7 @@ void main(){ float e=max(fwidth(v.y),.002)*1.1; vec2 p=v; float w=uSweep*(1.-uUp
 export const PILLAR_VERT = /* glsl */`attribute vec4 a; varying vec3 vP,vN; varying float vS; void main(){ vS=a.w;
  if(a.w>.5){ vP=position; vN=vec3(0.,0.,1.); } else { float base=1.+.2*(1.-smoothstep(.0,.03,position.y)); vec2 s=position.xz*(1.+.10*cos(atan(position.z,position.x+1e-4)*8.))*base; vP=vec3(a.x+s.x*1.9,position.y*(a.z>0.?a.z:46.),a.y+s.y*1.9); vN=vec3(position.x,0.,position.z); }
  gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.); }`
-export const PILLAR_FRAG=BASE+HER+/*glsl*/`varying vec3 vP,vN;varying float vS; uniform float uExt,uTurn,uOpen; uniform vec4 uOpens;
+export const PILLAR_FRAG=BASE+HER+/*glsl*/`varying vec3 vP,vN;varying float vS; uniform float uExt,uTurn,uOpen,uBack; uniform vec4 uOpens;
 // Outside: moonlit edges, candle in the door, window in embers, then burning
 float arch(vec2 p,vec2 c,float w,float h){vec2 q=p-c;return max(max(abs(q.x)-w,-q.y),q.y>h-w?length(vec2(q.x,q.y-(h-w)))-w:q.y-h);}
 void main(){
@@ -118,7 +118,7 @@ void main(){
    vec2 uv=(vec2(mod(k,2.),floor(k*.5))+.5+.495*vec2(p.x/cell.y,(p.y-cell.x)/cell.z))*.5;vec4 t=texture2D(uPanes,uv);float fade=ss(.035,.12,fwidth(r)),lead=mix(ss(.03,.12,t.g),.74,fade),tone=mix(t.b,.64,fade);
    vec3 ruby=mix(vec3(.23,.003,.025),vec3(1.05,.05,.18),tone),blue=mix(vec3(.006,.035,.22),vec3(.13,.24,.95),tone),gold=mix(vec3(.45,.19,.025),vec3(1.35,.77,.20),tone);vec3 glass=k<.5?gold:k<1.5?ruby:k<2.5?mix(blue,ruby,.32+.26*sin(theta*19.+g*5.)):mix(gold,blue,.35+.35*sin(g*6.));
    glass*=lit*(.80+.85*exp(-r*r*2.4))*(.52+.72*lead);vec3 stone=vec3(.34,.25,.19)*(.42+.52*max(N.y,0.))+her(vP,N)*.36;
-   float opens=ss(.04,.8,uOpens.z),alpha=uExt*(1.-hole*opens*.90);gl_FragColor=vec4(mix(stone,glass,hole)*alpha,alpha);return;}
+   float opens=ss(.04,.8,uOpens.z),alpha=uExt*(1.-hole*opens*.90*step(uBack,-.5));gl_FragColor=vec4(mix(stone,glass,hole)*alpha,alpha);return;}
   vec3 moon=normalize(vec3(-.66,.67,.34));float dif=sat(dot(N,moon)),rim=sq(1.-abs(dot(N,E)));vec4 rock=texture2D(uUneven,vec2(vP.x+vP.z*.41,vP.y)*.043);
   // Each course has one stagger. Move the joint only at a mortar line.
   float yy=vP.y*.91,xx=(vP.x+vP.z*.75)*.45+.5*mod(floor(yy),2.);
