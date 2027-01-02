@@ -93,7 +93,13 @@ void main(){
 export function* createExterior({THREE,scene,u,resources}){
  const body=new THREE.Group();scene.add(body);
  const add=(g,frag,kind,more={})=>{const m=new THREE.ShaderMaterial({uniforms:{...u,uKind:{value:kind}},vertexShader:V,fragmentShader:frag,side:THREE.DoubleSide,transparent:true,forceSinglePass:true,toneMapped:false,depthWrite:true,blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor,...more}),x=new THREE.Mesh(g,m);x.frustumCulled=false;x.renderOrder=3;body.add(x);resources.push(g,m);return x};
- const skin=new THREE.SphereGeometry(18,48,32);skin.translate(0,11.5,0);add(skin,F,0);yield "the dark sun";
+ const skin=new THREE.SphereGeometry(18,48,32);skin.translate(0,11.5,0);
+ // While the sun fades it writes no depth, and its far wall would lie over its near wall in level stripes. So its triangles are there twice: as they are, and from the far side to the near one, for the fade.
+ const as=skin.index.array,at=skin.attributes.position.array,count=as.length,deep=new Float32Array(count/3),order=new Uint16Array(count/3),both=new Uint16Array(count*2);
+ for(let i=0;i<order.length;i++){order[i]=i;deep[i]=at[as[3*i]*3+2]+at[as[3*i+1]*3+2]+at[as[3*i+2]*3+2]}
+ order.sort((a,b)=>deep[a]-deep[b]);both.set(as);for(let i=0;i<order.length;i++)for(let j=0;j<3;j++)both[count+3*i+j]=as[3*order[i]+j];
+ skin.setIndex(new THREE.BufferAttribute(both,1));body.userData.fading=on=>skin.setDrawRange(on?count:0,count);body.userData.fading(false);yield "the dark sun in order";
+ add(skin,F,0);yield "the dark sun";
  // Two panels in a single mesh, gathered at the point above. Their outer edges
  // meet the cut sphere, their inner edges sway apart and sink back into the light.
  const pos=[],ix=[],nx=16,ny=28;

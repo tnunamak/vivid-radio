@@ -122,7 +122,7 @@ export function* create({THREE,seed,width,height,quality,random}){
      // There is only one black sun: the one over the plain is gone before the one she leaves is there.
      const leaves=mine&&gone>=0;u.uSun.value=leaves?1-ease(gone/1.7):1;
      u.uOutside.value=mine?Math.max(1-ease(own),leaves?ease((gone-1.1)/2.7):0):0;u.uInside.value=ease(own)*ease(open)*(1-k);u.uSky.value=ease(open)*(1-k);
-     sun.visible=u.uOutside.value>.002;for(const x of sun.children)if(x.renderOrder<5)x.material.depthWrite=u.uOutside.value>.998;
+     sun.visible=u.uOutside.value>.002;for(const x of sun.children)if(x.renderOrder<5)x.material.depthWrite=u.uOutside.value>.998;sun.userData.fading(u.uOutside.value<=.998);
      dome.visible=u.uSky.value>.002;ground.cloth.visible=ground.kin.visible=u.uInside.value>.002;
      // One ground, drawn over the sky. It cannot write an opaque near edge or come up through the borrowed lens.
      u.uFloorDrop.value=mine&&u.uInside.value>.002?Math.max(0,ground.height(e.position.x,e.position.z)+1.1-e.position.y):0;
