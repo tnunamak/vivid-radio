@@ -77,7 +77,7 @@ export function* instrument(THREE) {
 // The cello standing in the sea. Right f-hole in the same fixed gate plane as the stage, with open geometry a metre deep.
 // The body stands a little higher around the hole (the lower corner, not the narrowest part of the waist).
 // aUv: outer edge distance/height on the plates; part UVs on the fittings; kind 10 belly,11 back,12 maple,13 ebony,
-// 14 ribs/neck,16 strings,17 beam,18 the inner hall,19 light on the cut walls,20 the open lid seam.
+// 14 ribs/neck,16 strings,17 beam,18 the inner hall,19 light on the cut walls,20 the open lid seam,21 what is not cello.
 export const SHELL_X=-4.2, SHELL_TOP=28.8, SHELL_LONG=34
 const SHELL_W=1.12
 const merge=function* (THREE,geos){const position=[],normal=[],aUv=[],index=[] // corners that faces share stay shared
@@ -121,11 +121,14 @@ export function* outer(THREE){
   class Snail extends THREE.Curve{getPoint(t,o=new THREE.Vector3()){const a=t*Math.PI*4.0-1.05,r=1.58*(1-t*.87);return o.set(SHELL_X+Math.cos(a)*r,40.0+Math.sin(a)*r,15.85+.25*t)}}
   const scroll=new THREE.TubeGeometry(new Snail(),42,.28,6,false)
   const restParts=[[new THREE.CylinderGeometry(.86,1.43,10.5,12,4),at(SHELL_X,32.0,15.7,.12),14],[finger,at(SHELL_X,31.4,17.9,.055),13],[new THREE.BoxGeometry(2.5,4.4,1.6),at(SHELL_X,37.1,15.3,.16),14],[scroll,null,14],...[-1,1].flatMap(s=>[0,1].map(i=>[new THREE.CylinderGeometry(.20,.28,3.2,8),at(SHELL_X+s*.58,36.8+i*1.25,15.45,0,0,Math.PI/2),13])),
-    [new THREE.CylinderGeometry(.14,.09,3.4,7),at(SHELL_X,-6.6,14.9),13]]
+    [new THREE.CylinderGeometry(.14,.09,3.4,7),at(SHELL_X,-6.6,14.9),13], [new THREE.ShapeGeometry(new THREE.Shape(ring.filter(p=>p.y<1.9).map(p=>new THREE.Vector2(SHELL_X+(p.x-SHELL_X)*.97,p.y)))),at(0,0,14.2),13]] // dark wood before what lies under the floor of the great room
   const rest=yield* merge(THREE,[yield* skin([[1,16],[1.01,14.7],[1,13.4],[.94,13.8],[.94,15.8]],14),yield* skin([[.97,15.95],[.97,16.10]],20),yield* join(THREE,restParts)])
   const beam=yield* join(THREE,[[new THREE.CylinderGeometry(1.45,.65,8.1,16,1,true),at(0,9,21.35,Math.PI/2),17]])
   // What closes the two holes at the back of the cut wood is a window: the hall behind it is reckoned for each dot, as deep as it is (hall in night-cello-shaders.js)
   const position=[],normal=[],aUv=[],index=[];for(const hole of holes){const o=position.length/3;for(const q of hole){position.push(q.x,q.y,zOf(edgeOf(q,ring),true)-WALL+.06);normal.push(0,0,1);aUv.push(0,0,18)}for(const t of THREE.ShapeUtils.triangulateShape(hole,[]))index.push(o+t[0],o+t[1],o+t[2]);yield "a window"}
   const windows=yield* geometryOf(THREE,{position,normal,aUv,index})
-  return [belly,rest,beam,windows]
+  // All that is not cello: a wide sheet round its outline, clear. With it the great room is seen through the hole alone, and beside the cello stands the sea
+  const around=[],kinds=[],round=[];for(let i=0;i<=n;i++){const p=ring[i%n];for(const k of [1,90]){around.push(SHELL_X+(p.x-SHELL_X)*k,12+(p.y-12)*k,14);kinds.push(0,0,21)}if(i<n){const a=i*2;round.push(a,a+1,a+2,a+2,a+1,a+3)}}
+  const rim=yield* geometryOf(THREE,{position:around,aUv:kinds,index:round})
+  return [belly,rest,beam,windows,rim]
 }
