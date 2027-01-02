@@ -15,11 +15,12 @@ const BASE = `
 precision highp float;
 uniform float uTurn,uBloom,uT,uLow,uGold,uLampI,uWarm,uAir,uOwn,uOpenP,uOut; uniform vec3 uEye,uLamp; uniform vec4 uRing[3]; uniform sampler2D uNoise;
 const float TAU=6.2831853;
-float turnTo(float a){ return atan(sin(a),cos(a)); }
+float turnTo(float a){ return a-TAU*floor(a/TAU+.5); }
 `
+// a ring is past the whole bell after six seconds (r.z): its light is nothing then
 export const COMMON = BASE + `
 float down(float a,float b,float x){ return 1.-smoothstep(b,a,x); }
-float ring(vec3 p){ float s=0.,ang=atan(p.z,p.x),R=length(p.xz); for(int i=0;i<3;i++){ vec4 r=uRing[i]; if(r.w>.002){ vec2 d=vec2(turnTo(ang-r.x)*(R*.9+1.),p.y-r.y); float w=length(d)-r.z*${f(SPEED)}; if(abs(w)<20.){ float q=w/5.2,e=(w-1.5)/.8; s+=r.w*(exp(-q*q)*.55+exp(-e*e)*.55)*exp(-r.z*.30); } } } return s; }
+float ring(vec3 p){ float s=0.,ang=atan(p.z,p.x),R=length(p.xz); for(int i=0;i<3;i++){ vec4 r=uRing[i]; if(r.w>.002&&r.z<6.){ vec2 d=vec2(turnTo(ang-r.x)*(R*.9+1.),p.y-r.y); float w=length(d)-r.z*${f(SPEED)}; if(abs(w)<20.){ float q=w/5.2,e=(w-1.5)/.8; s+=r.w*(exp(-q*q)*.55+exp(-e*e)*.55)*exp(-r.z*.30); } } } return s; }
 vec3 bronze(vec3 p,vec3 N,float worn,out float pat){
   float a=atan(p.z,p.x)/TAU; vec2 q=vec2(a*3.,p.y*.019); vec4 n=texture2D(uNoise,q),m=texture2D(uNoise,q*3.1+n.xy*.12),o=texture2D(uNoise,vec2(a*14.,p.y*.05)+m.xy*.05);
   float run=texture2D(uNoise,vec2(a*9.,p.y*.0035)).z;
@@ -64,7 +65,7 @@ void main(){
   if(vPart>5.5){ gl_FragColor=outside(p,N); return; }
   vec3 hers=her(p,N);
   float pat,y0=0.,y1=1.; for(int i=0;i<5;i++) if(p.y>=H[i]-.01){ y0=H[i]; y1=H[i+1]; } float v=clamp((p.y-y0)/(y1-y0),0.,1.),ang=atan(p.z,p.x),lip=step(.5,vPart)*step(vPart,1.5),under=step(1.5,vPart)*step(vPart,2.5);
-  if(vPart>4.5) v=1.; float beads=0.; vec3 T=vec3(-sin(ang),0.,cos(ang));
+  if(vPart>4.5) v=1.; float beads=0.; vec3 T=vec3(-p.z,0.,p.x)/length(p.xz);
   if(vPart>1.5&&vPart<2.5){ float c=sin(ang*96.); beads=c; N=normalize(N+T*cos(ang*96.)*.55); }
   if(vPart>3.5&&vPart<4.5){ float c=abs(sin(ang*12.)); N=normalize(N+T*cos(ang*12.)*sign(sin(ang*12.))*.45); beads=-down(.16,.0,c)*1.4; }
   float cord=0.; if(vPart<.5){ float q=(v-.865)*62.; if(q>-6.&&q<9.){ cord=exp(-q*q)+exp(-(q-2.4)*(q-2.4)); N=normalize(N+vec3(0.,1.,0.)*(exp(-(q-.7)*(q-.7))-exp(-(q+.7)*(q+.7))+exp(-(q-3.1)*(q-3.1))-exp(-(q-1.7)*(q-1.7)))*.5); } }
@@ -75,7 +76,7 @@ void main(){
   if(vPart>4.5) col*=.35+.65*smoothstep(-30.,3.,p.y);
   if(far>0.){ float o1=texture2D(uNoise,vec2(ang*1.6,p.y*.05)).y,shim=.8+.2*texture2D(uNoise,vec2(ang*2.-uT*.01,p.y*.01)).x,sw=0.; if(lip>0.) sw=(.55+.95*texture2D(uNoise,vec2(ang*4.,p.y*.3)).y)*sweep(p); col+=vec3(.92,.44,.115)*far*flare*shim*(lip*(.50+.20*uLow)*(.30+1.05*max(dot(N,normalize(vec3(0.,-34.,0.)-p)),0.))*sw*mix(.36,1.,smoothstep(3.,30.,p.y))+(vPart<.5?.20*exp(-v*3.0)*(.5+.8*o1)*mix(.5,1.,smoothstep(3.,27.,p.y)):0.)+under*.05); }
   col=mix(col,col*vec3(.34,.50,.95)+vec3(.0015,.004,.012),far*(1.-lip)*smoothstep(.0,.55,v+under));
-  if(vPart>3.5&&vPart<4.5||(vPart<.5&&y0>47.)){ float R=length(p.xz)/14.,g=uBloom*1.5-R,rib=pow(abs(cos(ang*12.)),26.)+.55*pow(abs(cos(ang*24.)),40.)*step(.3,R),hoop=exp(-(R-.30)*(R-.30)*12346.); col+=vec3(.92,.42,.11)*(rib*down(mix(.50,.66,step(.5,fract(ang*12./TAU+.25))),.05,R)*.62+hoop*.18)*smoothstep(0.,.35,g)*uGold+vec3(.30,.10,.03)*exp(-R*3.2)*uBloom*uGold*1.1; }
+  if(vPart>3.5&&vPart<4.5||(vPart<.5&&y0>47.)){ float R=length(p.xz)/14.,g=uBloom*1.5-R,c=cos(ang*12.),rib=pow(abs(c),26.)+.55*pow(abs(2.*c*c-1.),40.)*step(.3,R),hoop=exp(-(R-.30)*(R-.30)*12346.); col+=vec3(.92,.42,.11)*(rib*down(mix(.50,.66,step(.5,fract(ang*12./TAU+.25))),.05,R)*.62+hoop*.18)*smoothstep(0.,.35,g)*uGold+vec3(.30,.10,.03)*exp(-R*3.2)*uBloom*uGold*1.1; }
   float r=ring(p); col+=(vec3(.95,.50,.155)*.12+mix(b,vec3(.24,.12,.055),pat)*vec3(2.2,1.45,.8)*(.35+.65*max(dot(N,normalize(vec3(0.,-20.,0.)-p)),0.)))*r*(vPart>2.5&&vPart<3.5?.4:1.);
   if(vPart>4.5) col+=lantern(p,N,b);
   if(gl_FrontFacing&&p.z<0.&&vPart<4.5) col+=b*vec3(4.2,2.1,.68)*uLampI*(1.-.7*uOwn)*(.17+.30*uGold)*exp(-p.x*p.x*.0035)*smoothstep(-48.,-16.,p.y)*(1.-smoothstep(20.,44.,p.y)); // the far wall in the lamp's light
