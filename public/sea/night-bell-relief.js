@@ -23,9 +23,9 @@ function pen(fine = 1) {
       for (let k = 0; k < sides; k++) { const a = k / sides * TAU, c = Math.cos(a), s = Math.sin(a), q = 1 / Math.hypot(1, lean)
         ring.push(put(body, [at[0] - dy * c * r, at[1] + dx * c * r, z + s * r * deep], [(-dy * c - dx * lean) * q, (dx * c - dy * lean) * q, s * q / Math.max(.5, deep)], m)) }
       rings.push(ring); ribbon.push([put(flat, [at[0] - dy * r, at[1] + dx * r, z], [0, 0, 1], m), put(flat, [at[0] + dy * r, at[1] - dx * r, z], [0, 0, 1], m)])
-      if (i === 0 || i === N - 1) { const e = i ? 1 : -1, tip = put(body, [at[0] + dx * e * r * .6, at[1] + dy * e * r * .6, z], [dx * e, dy * e, 0], m); for (let k = 0; k < sides; k++) body.idx.push(tip, ring[(k + 1) % sides], ring[k]) } // winding with the normals, so a turned-away face can be culled
+      if (i === 0 || i === N - 1) { const e = i ? 1 : -1, tip = put(body, [at[0] + dx * e * r * .6, at[1] + dy * e * r * .6, z], [dx * e, dy * e, 0], m); for (let k = 0; k < sides; k++) body.idx.push(tip, ring[k], ring[(k + 1) % sides]) }
     }
-    for (let i = 0; i + 1 < N; i++) { const a = rings[i], b = rings[i + 1]; for (let k = 0; k < sides; k++) { const j = (k + 1) % sides; body.idx.push(a[k], a[j], b[k], a[j], b[j], b[k]) }
+    for (let i = 0; i + 1 < N; i++) { const a = rings[i], b = rings[i + 1]; for (let k = 0; k < sides; k++) { const j = (k + 1) % sides; body.idx.push(a[k], b[k], a[j], a[j], b[k], b[j]) }
       flat.idx.push(ribbon[i][0], ribbon[i][1], ribbon[i + 1][0], ribbon[i + 1][0], ribbon[i][1], ribbon[i + 1][1]) }
   }
   return {body, flat, sweep}
@@ -99,10 +99,6 @@ export const ROOM = {staff: .85, child: 1.05, rider: 1.75, deer: 1.45, elephant:
 export const FIT = {elephant: .86, rider: .88, deer: .95, moon: .92, giraffe: .73}
 export const REACH = {staff: .17, child: .17, rider: .2, deer: .2, elephant: .16, dog: .14, horn: .17, moon: .16, tree: .17, sun: .17, drum: .17, banner: .17, giraffe: .24, lamp: .17}
 
-/** How high a figure is, and how far it reaches from its middle in any step it takes, on the steepest wall: a ball that always holds it. In its own heights. */
-export function around({attributes: {position: {array: p}}}) {
-  let tall = 0, wide = 0; for (let i = 1; i < p.length; i += 3) tall = Math.max(tall, p[i]); for (let i = 0; i < p.length; i += 3) wide = Math.max(wide, Math.hypot(p[i], p[i + 1] - tall / 2, p[i + 2])); return {tall, wide: wide * 1.22 + .34} // the wall leans: 1.22; a leg swings by .31
-}
 export function figure(THREE, name, fine = 1) {
   const p = pen(fine); KINDS[name](p)
   const make = from => { const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(from.pos), 3)); g.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(from.nor), 3)); g.setAttribute("aMove", new THREE.BufferAttribute(new Float32Array(from.move), 4)); g.setIndex(from.idx); return g }
