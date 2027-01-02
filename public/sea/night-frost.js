@@ -10,7 +10,7 @@
 // As a place in the sea it is a piece broken out of a glacier, 30 m wide and 40 m high, that hangs in the dark (createBlock). She goes in by a high cleft between two of its faces, and the lake
 // lies behind it. When she has left, the lake grows dark, and the block stands before us again, whole, with the being curled up in it, asleep and shining through the ice.
 // Built in metres, unturned: the eye begins 5 m behind the gate over the ice, looking along -z.
-import {path, WORLD_VERT, SKY_FRAG, MOUNTAIN_FRAG, LAND_FRAG, WINDOW_FRAG, ICE_FRAG, VEIL_VERT, VEIL_FRAG, GRAIN_VERT, GRAIN_FRAG, BLOCK_VERT, BLOCK_FRAG} from "./night-frost-shaders.js"
+import {path, WORLD_VERT, SKY_FRAG, MOUNTAIN_FRAG, LAND_FRAG, WINDOW_FRAG, ICE_FRAG, BEING_FRAG, VEIL_VERT, VEIL_FRAG, GRAIN_VERT, GRAIN_FRAG, BLOCK_VERT, BLOCK_FRAG} from "./night-frost-shaders.js"
 import {createMountains, createCape, createBlock} from "./night-frost-land.js"
 import {createHer} from "./night-her.js"
 import {share} from "./night-join.js"
@@ -39,12 +39,13 @@ export function* create({THREE, quality, random, seed, width, height}) {
   yield // out = ice + what lies mirrored below it * how much the ice mirrors
   const plane = new THREE.PlaneGeometry(1800, 1500); plane.rotateX(-Math.PI / 2); plane.translate(0, 0, -560)
   put(plane, material(WORLD_VERT, ICE_FRAG, {transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.SrcAlphaFactor}), 0)
+  const over = new THREE.PlaneGeometry(216, 216); over.rotateX(-Math.PI / 2); const being = put(over, material(WORLD_VERT, BEING_FRAG, light), 1) // the being under the ice
   const cloth = new THREE.PlaneGeometry(1, 1, 150, 7); cloth.translate(.5, .5, 0)
   for (const no of [0, 1]) { const m = material(VEIL_VERT, VEIL_FRAG, light); m.uniforms = {...u, uNo: {value: no}}; put(cloth, m, 6 + no, no === 0) }
   const many = Math.round(420 * Math.max(.5, quality?.detail ?? .7)), at = new Float32Array(many * 3); for (let i = 0; i < many; i++) { at[i * 3] = random() * 60; at[i * 3 + 1] = .2 + Math.pow(random(), 2.2) * 7; at[i * 3 + 2] = random() * 68 }
   const grains = new THREE.BufferGeometry(); grains.setAttribute("position", new THREE.BufferAttribute(at, 3)); used.push(grains)
   const air = new THREE.Points(grains, material(GRAIN_VERT, GRAIN_FRAG, light)); air.frustumCulled = false; air.renderOrder = 9; scene.add(air); inside.push(air)
-  share([windowPane.material, air.material], THREE.DoubleSide) // the lit window and the snow grains: one small program between them
+  share([windowPane.material, air.material, being.material], THREE.DoubleSide) // the lit window, the snow grains and the being: one program between them
   yield; const made = yield* createBlock({THREE}), solid = material(BLOCK_VERT, BLOCK_FRAG, {transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor}), block = new THREE.Group(); scene.add(block)
   for (const [i, {geometry, planes}] of [...made.shards, {geometry: made.cave, planes: made.shards[0].planes}].entries()) { const m = i ? solid.clone() : solid; m.uniforms = {...u, uPlane: {value: planes}, uShard: {value: i === 3 ? -1 : i}}; const mesh = new THREE.Mesh(geometry, m); mesh.frustumCulled = false; mesh.renderOrder = 3; block.add(mesh); used.push(geometry, m) }
 
@@ -69,6 +70,7 @@ export function* create({THREE, quality, random, seed, width, height}) {
         if (she) { she.x += way.x; she.y += way.y; she.z += way.z } }
       u.uOpen.value = openNow; u.uBlock.value = shut ? 1 - ramp(.55, 1, own) : own < 1 ? k : 0; u.uRest.value = shut ? 0 : 1
       for (const mesh of inside) mesh.visible = openNow > .004
+      if (u.uLight.value <= .002) being.visible = false
       block.visible = u.uBlock.value > .004; block.children[3].visible = shut || k > .5
       const c = u.uHerAt.value, l = u.uHerLight.value
       if (she) c.set(mix(she.x, her.at.x, own), mix(she.y, her.at.y, own), mix(she.z, her.at.z, own), mix(1.15, her.radius, own)); else c.set(her.at.x, her.at.y, her.at.z, her.radius * her.here)
@@ -100,6 +102,7 @@ export function* create({THREE, quality, random, seed, width, height}) {
     travel = Math.min(120, travel + dt * (.55 + .5 * level + song.tempo * 4.2 * ramp(.5, 4, t) * (1 - ramp(9, 15, t)))); rise = ramp(.1, 5.5, t)
     pitch = ease(pitch, .150 + .115 * rise, dt, .9); const a = travel, x = out ? path(a + 46) * .30 : 0; turn = ease(turn, x, dt, .5)
     eye.position.set(turn + .8 * Math.sin(clock * .08), 2.5 + 16 * rise + .14 * Math.sin(clock * .21), -a); want.set(turn * 1.5 + 1.2 * Math.sin(clock * .05), eye.position.y - 60 * pitch, -a - 60); eye.lookAt(want); sky.position.set(eye.position.x, 0, eye.position.z)
+    being.position.set(path(u.uHead.value - 81), 0, 81 - u.uHead.value)
     const mid = u.uHead.value - 24; u.uGoes.value.x = Math.atan2(path(mid) - eye.position.x, Math.max(20, mid - a)); u.uFoot.value.set(path(mid) + 90, 2, -Math.min(430, 250 + mid * .6))
     by.set(turn * .5, Math.max(2.2, eye.position.y - 1), eye.position.z - 18); her.step(herIn, eye, lastDt)
     site.see(eye, 1, 1) // see() is not called while she is inside, so the step sets all the inside picture needs
