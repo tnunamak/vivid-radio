@@ -116,8 +116,9 @@ float stick(vec2 p, vec2 a, vec2 b, float r, float q) { vec2 d = b - a; float h 
 void main() {
   vec2 p = vAt; float s = sin(uStep) * .13 * uGo, bob = abs(cos(uStep)) * .02 * uGo; vec2 hand = vec2(.30, .52 + .20 * uLift + bob), lamp = hand + vec2(.06, -.13);
   float d = min(stick(p, vec2(s, .03), vec2(.0, .3), .035, .05), stick(p, vec2(-s, .03), vec2(.0, .3), .035, .05));
-  float coat = stick(p, vec2(-.05 - .03 * s, .20), vec2(.01, .62 + bob), .19, .085), hood = min(length((p - vec2(.035, .80 + bob)) * vec2(1., .88)) - .10, stick(p, vec2(.03, .84 + bob), vec2(.0, 1.03 + bob), .075, .010)); // a long coat and a pointed hood
-  float h = clamp(.5 + .5 * (coat - hood) / .09, 0., 1.); d = min(d, mix(coat, hood, h) - .09 * h * (1. - h)); d = min(d, stick(p, vec2(.03, .62 + bob), hand, .055, .028)); d = min(d, stick(p, hand, lamp + vec2(0., .08), .008, .008));
+  float coat = stick(p, vec2(-.03 - .03 * s, .28), vec2(.01, .62 + bob), .15, .085), head = length((p - vec2(.03, .80 + bob)) * vec2(1., .9)) - .075; // a coat to the knees, a head, and a wide hat as pilgrims wear
+  d = min(d, min(coat, head)); d = min(d, stick(p, vec2(.01, .66 + bob), vec2(.03, .78 + bob), .035, .035)); d = min(d, stick(p, vec2(-.15, .855 + bob), vec2(.21, .855 + bob), .014, .014)); d = min(d, stick(p, vec2(.03, .87 + bob), vec2(.02, .96 + bob), .095, .02));
+  d = min(d, stick(p, vec2(.03, .62 + bob), hand, .05, .026)); d = min(d, stick(p, hand, lamp + vec2(0., .08), .008, .008));
   float w = fwidth(d) + 1e-4, a = 1. - smoothstep(-w, w, d), l = length(p - lamp), near = exp(-l * l * 9.);
   vec3 c = mix(vec3(.010, .011, .022), vec3(.9, .34, .10), smoothstep(-.06, .0, d) * near * .8) * a;
   float core = 1. - smoothstep(.055, .095, l); c = mix(c, vec3(6.5, 3.9, 1.7) * uLamp, core); a = max(a, core);
