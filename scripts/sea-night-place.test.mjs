@@ -148,3 +148,49 @@ test("eclipse fades one nearest frame, not its back and its room in a second pic
     console.log("partial entry/exit frames",entry,exit,"maximum alpha step",maxStep.toFixed(5),"distinct source programs",programs.size)
   } finally { w.dispose() }
 })
+
+test("circus opens its silk downwards, fills four depths with walkers, and keeps the changed lantern", async () => {
+  const {create} = await import("../public/sea/night-circus.js"), pieces=create({THREE,seed:17,width:412,height:892,random:()=>.42,quality:{detail:.55}})
+  let r; do {r=pieces.next()} while(!r.done)
+  const w=r.value,cloth=w.scene.children[0].children.find(o=>o.geometry?.attributes?.aBloom&&o.geometry.attributes.aFold),u=cloth.material.uniforms
+  const all=cloth.geometry.attributes.aBloom
+  let top=-Infinity;for(let i=0;i<all.count;i++)top=Math.max(top,all.getY(i))
+  assert.ok(top<20,"the petals sink away; they do not hang in the sky")
+  const sides=new Map();w.scene.traverse(o=>{if(o.material)sides.set(o.material,[o.material.side,o.material.version])})
+  const lens=new THREE.PerspectiveCamera(64,412/892,.15,450),she=new THREE.Vector3(),point=new THREE.Vector3()
+  let many=0,peak=0,programs=0,stopA,stopB,firstX,moonA,moonB,body=0,halo=0
+  const measure=()=>{let n=0,draws=new Set();body=0;w.scene.traverseVisible(o=>{const g=o.geometry,m=o.material;if(!g||!m)return
+    const count=g.index?.count??g.attributes.position.count;n+=o.isPoints?0:count/3*(o.isInstancedMesh?o.count:g.isInstancedBufferGeometry?g.instanceCount:1);if(g.attributes.aWho)body+=g.instanceCount
+    draws.add([m.vertexShader,m.fragmentShader,m.side,m.transparent,m.blending].join("|"))});peak=Math.max(peak,n);programs=Math.max(programs,draws.size);many=Math.max(many,body)}
+  try {
+    for(let i=0;i<37*60;i++)w.step({dt:1/60,music:{}})
+    for(let n=0;n<=17*60;n++){w.step({dt:1/60,music:{release:n===0?1:0,after:1}})
+      if(n===0){firstX=u.uWalker.value.x;moonA=u.uMoonY.value}
+      if(n===2*60){const walker=u.uWalker.value.clone().add(new THREE.Vector3(0,u.uWalkerTall.value*.60,0)).project(w.eye),moon=new THREE.Vector3(u.uMoonX.value,u.uMoonY.value,-105).project(w.eye);assert.ok(Math.hypot((walker.x-moon.x)*w.eye.aspect,walker.y-moon.y)<.25,"the near walker crosses the moon")}
+      if(n===5*60){const stars=w.scene.getObjectByName("walkers and night"),a=stars.geometry.attributes.aTint,pos=stars.geometry.attributes.position;stars.updateWorldMatrix(true,false);for(let i=48;i<a.count;i++)if(a.getX(i)>.02){point.fromBufferAttribute(pos,i).applyMatrix4(stars.matrixWorld).project(w.eye);if(Math.abs(point.x)<1&&Math.abs(point.y)<1)halo++}
+        assert.ok(halo>=30&&halo<=43);assert.ok(u.uWalker.value.x>firstX+2)
+        // At full bloom, check the actual lowered surface's silhouette, not an empty sky rectangle.
+        const geo=cloth.geometry.clone();geo.setAttribute("position",cloth.geometry.attributes.aBloom.clone());const mat=new THREE.MeshBasicMaterial({side:THREE.DoubleSide}),shell=new THREE.Mesh(geo,mat),ray=new THREE.Raycaster();cloth.updateWorldMatrix(true,false);shell.matrixAutoUpdate=false;shell.matrix.copy(cloth.matrixWorld);shell.updateMatrixWorld(true)
+        for(const p of [u.uWalker.value.clone().add(new THREE.Vector3(0,u.uWalkerTall.value*.60,0)),new THREE.Vector3(u.uMoonX.value,u.uMoonY.value,-105)]){ray.set(w.eye.position,p.clone().sub(w.eye.position).normalize());ray.far=p.distanceTo(w.eye.position)-.1;assert.equal(ray.intersectObject(shell).length,0,"the opened silk does not cover the walker or moon")}
+        geo.dispose();mat.dispose()
+      }
+      if(n===11*60)stopA=u.uWalker.value.x;if(n===12*60)stopB=u.uWalker.value.x;
+      if(n===14*60)moonB=u.uMoonY.value;if(n%30===0)measure()
+    }
+    assert.ok(many>=30&&many<=60,"a procession, not seven isolated figures")
+    assert.ok(Math.abs(stopA-stopB)<.12,"the near walker stands through the held moment")
+    assert.ok(moonB-moonA>10,"the moon climbs while the procession goes on")
+    // Borrow a fresh sideways lens at each step. The retained silk must fit once fully closed.
+    let fit=0
+    for(let n=1;n<=420;n++){w.step({dt:1/60,music:{after:1}});lens.position.copy(w.eye.position);lens.position.x+=.45*Math.sin(n/60);lens.position.z+=n/55;lens.quaternion.copy(w.eye.quaternion);lens.updateMatrixWorld();she.set(0,5,-2)
+      const k=Math.min(1,n/420),own=1-k*k*(3-2*k);w.place.see(lens,own,1,she);measure()
+      if(n>=240&&n<=390){assert.ok(u.uBloom.value<.003&&u.uReturn.value>.99);cloth.updateWorldMatrix(true,false);const a=cloth.geometry.attributes.position
+        for(let i=0;i<a.count;i++){point.fromBufferAttribute(a,i).applyMatrix4(cloth.matrixWorld).project(lens);fit=Math.max(fit,Math.abs(point.x))}}
+      const box=w.place.box.slice();w.place.see(w.eye,1,1);assert.deepEqual(w.place.box,box,"restoring the eye does not discard the exit crop")
+    }
+    assert.ok(fit<.98,"the closed lantern is within the portrait lens")
+    assert.ok(peak<120000&&programs<=8, "the world keeps its triangle and source-program budgets")
+    for(const [m,before] of sides)assert.deepEqual([m.side,m.version],before,"no rebuilt material during the ride")
+    console.log("circus peak",peak,"program keys",programs,"walkers",many+12,"exit x",fit.toFixed(3))
+  } finally {w.dispose()}
+})
