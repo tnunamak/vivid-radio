@@ -1,6 +1,7 @@
 // Early evening, a bare tree on a soft hill over a valley of mist, and somebody small who holds up a hand on which one bird sits. Far off hangs a smoke, comes nearer, and is a flock that folds and turns.
 // Then the hand goes up, the bird flies, and the ten thousand pour together behind it into one bird as large as the sky. On leaving, the flock gathers on the crown of the great tree in the sea.
 // The birds are in night-starlings-flock.js; the sky, the hill, the tree, the person and the first bird in night-starlings-land.js.
+import {createLeave, leaving} from "./night-leave.js"
 import {FLOCK_FRAG, FLOCK_VERT, flock} from "./night-starlings-flock.js"
 import * as L from "./night-starlings-land.js"
 import * as P from "./night-starlings-place.js"
@@ -30,9 +31,10 @@ export function* create({THREE, quality, random, width, height}) {
   const smoke = add(yield* flock(THREE, 1500, random, true), FLOCK_VERT, FLOCK_FRAG, 4, true)
   add(yield* flock(THREE, count, random), smoke.material, null, 4.1, true)
   const person=add(quad, L.MAN_VERT, L.MAN_FRAG, 5, true)
-  const first = add(quad, L.BIRD_VERT, L.BIRD_FRAG, 6, true); yield* sharing([person.material, first.material]) // one program, the same two silhouettes
+  const first = add(quad, L.BIRD_VERT, L.BIRD_FRAG, 6, true); // one program, the same two silhouettes
 
-  const inside = scene.children.slice(), solid = new THREE.ShaderMaterial({uniforms:u, vertexShader:P.TREE_V, fragmentShader:P.TREE_F, side:THREE.DoubleSide, transparent:true, depthWrite:true, toneMapped:false, blending:THREE.CustomBlending, blendSrc:THREE.OneFactor, blendDst:THREE.OneMinusSrcAlphaFactor}), outside = new THREE.Mesh(yield* P.exterior(THREE, random), [solid]); outside.frustumCulled=false; outside.visible=false; outside.renderOrder=4.8; scene.add(outside); owned.push(outside.geometry,solid); yield "the tree in the sea"
+  const inside = scene.children.slice(), onTree={value:0}, solid = new THREE.ShaderMaterial({uniforms:{...u,uOpen:onTree}, vertexShader:P.TREE_V, fragmentShader:P.TREE_F, side:THREE.DoubleSide, transparent:true, depthWrite:true, toneMapped:false, blending:THREE.CustomBlending, blendSrc:THREE.OneFactor, blendDst:THREE.OneMinusSrcAlphaFactor}), outside = new THREE.Mesh(yield* P.exterior(THREE, random), [solid]); outside.frustumCulled=false; outside.visible=false; outside.renderOrder=4.8; scene.add(outside); owned.push(outside.geometry,solid); yield "the tree in the sea"
+  const leave = createLeave(THREE, scene, {outside:[outside], like:person.material}); yield* sharing([person.material, first.material, leave.veil.material]); leave.ready(); yield "the way out"
   // The eye always looks level, and the picture is moved on its plate as in a view camera: the place where the person stands is pinned to a point of the picture, and all the rest follows from where the eye is.
   const farSmoke = V3(), overTree = V3(), last = V3(-L.SUN[0] * FAR, LOW, FAR) /* there the eye, the person and the sun are in one line */
   let P0 = 1, P5 = 1, aside = 1, aspect = 1, sheet = 13, lastX = 0, lastY = 0
@@ -74,9 +76,9 @@ export function* create({THREE, quality, random, width, height}) {
       const mine=own<1;if(mine&&gone<0){if(since>=0&&own<seenOwn-1e-5&&seenOwn>.5){gone=0;u.uSettle.value=0}seenOwn=own}
       // On the actual way back the bird stays whole until the sea is there, then the paper flock is on the tree.
       let dx=0,dy=0,dz=0;if(mine&&gone>=0)[dx,dy,dz]=pullBack(e)
-      const settle=mine&&gone>=0?ease(.3,3.8,gone):0,k=mine?Math.max(1-ease(.10,.99,own),settle):0,room=ease(0,1,open)*(1-settle)
-      u.uOut.value=k; outside.visible=k>.002; solid.depthWrite=k>.995; outside.geometry.groups=outside.geometry.userData[k>.995?'solid':'faint']
-      u.uOpen.value=room
+      const left=mine&&gone>=0,go=leaving(left?gone:-1),k=left?go.out:mine?1-ease(.10,.99,own):0,part=left?go.room:1-(1-ease(0,1,open))**2,veiled=mine&&part<.995&&part>.002||left&&part>.002,room=part>.002?1:0 // the room is always whole: what fades it, fades it as one picture
+      u.uOut.value=k; outside.visible=k>.002; solid.depthWrite=k>.995; outside.geometry.groups=outside.geometry.userData.solid
+      u.uOpen.value=room; onTree.value=left?1-k:ease(0,.7,part) /* the painted evening in the split is gone before the real one is clear: two suns otherwise */; if(veiled)leave.on(part,go.light,k);else leave.off()
       for(const o of inside){o.visible=room>.002&&(o!==first||u.uFirstSize.value>.002);o.material.depthWrite=o.userData.insideWrite&&room>.995;o.material.transparent=o.userData.insideLight||room<.995}
       u.uEye.value.copy(e.position); const M=e.projectionMatrix.elements
       u.uRay.value.set(M[0],M[5],M[8],M[9]); u.uPixel.value=2/M[5]/Math.max(1,height)
@@ -131,6 +133,6 @@ export function* create({THREE, quality, random, width, height}) {
       her.step(h,eye,dt); lit.set(u.uHerLight.value.x,u.uHerLight.value.y,u.uHerLight.value.z); ready=true; site.see(eye,1,1)
     },
     resize(w, h) { width = w; height = h; lay(); eye.aspect = aspect; eye.updateProjectionMatrix(); shift(u.uRay.value.z, u.uRay.value.w) },
-    dispose() { for (const o of new Set(owned)) o.dispose() }}
+    dispose() { leave.dispose(); for (const o of new Set(owned)) o.dispose() }}
   function shift(sx, sy) { eye.projectionMatrix.elements[8] = sx; eye.projectionMatrix.elements[9] = sy; eye.projectionMatrixInverse.copy(eye.projectionMatrix).invert(); eye.updateMatrixWorld() }
 }
