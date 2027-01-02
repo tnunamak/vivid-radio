@@ -1,10 +1,11 @@
 // How the faces are placed, turned and lit: porcelain under a cold moon on the one side, an evening sky on the other.
+import {HER} from "./night-her.js"
 export const GREAT = 12.6, UP = 5.95 // the great face: half its height, and where its middle lies above the path
 export const MASK_VERT = /* glsl */`
 #define GREAT ${GREAT.toFixed(3)}
 #define UP ${UP.toFixed(3)}
 attribute vec4 aAt; attribute vec4 aHow; attribute vec4 aHair;
-uniform float uSince, uRelief, uTime, uStay, uBreath, uGather, uPulse, uPulseGlow, uWide; uniform vec3 uMoonDir, uLampAt, uEye;
+uniform float uSince, uRelief, uTime, uStay, uBreath, uGather, uPulse, uPulseGlow, uWide, uGreat; uniform vec3 uMoonDir, uLampAt, uEye;
 varying vec2 vFace; varying vec3 vMoon, vLamp, vSee, vWorld; varying float vOwn, vTurn, vHair, vFar;
 mat3 turnY(float a) { float c = cos(a), s = sin(a); return mat3(c, 0., -s, 0., 1., 0., s, 0., c); }
 mat3 turnX(float a) { float c = cos(a), s = sin(a); return mat3(1., 0., 0., 0., c, s, 0., -s, c); }
@@ -17,7 +18,8 @@ void main() {
   float own = aHow.z, when = aHow.w, w = clamp((uSince - when) / .95, 0., 1.); w = w * w * (3. - 2. * w) * uStay;
   // going home they turn back one after the other, from the rim to the lamp
   float d = aAt.w, far = length(aAt.xy), ring = uPulseGlow * exp(-pow(abs(far - uPulse) / 2.2, 2.));
-  vec3 c = vec3(aAt.xy, aAt.z * uRelief); float size = d, yaw, pitch, roll = (own - .5) * .05;
+  vec3 c = vec3(aAt.xy, aAt.z * uRelief + (fract(own * 13.73) - .5) * .8 * (1. - .7 * uGreat) - 1.5 * fract(own * 29.3) * smoothstep(3., 6., length(aAt.xy + vec2(3., -1.))) * (1. - uGreat)); // some nearer, some further: through the door they stand in depth, not in a flat grid; they settle as they become one face
+  float size = d, yaw, pitch, roll = (own - .5) * .05;
   yaw = aHow.x * uRelief * .75 + (fract(own * 7.3) - .5) * .10 * (1. - uRelief) + w * 3.14159265 + .03 * sin(uTime * .5 + own * 40.) + ring * .22;
   pitch = -aHow.y * uRelief * .75 + .02 * sin(uTime * .37 + own * 60.) - uGather * .05 * exp(-far * .3);
   c.z += uBreath * .25 * sin(far * .25 - uTime * .9) * uRelief + w * (1. - w) * 1.2; size *= 1. + .09 * w;
@@ -42,19 +44,35 @@ vec3 evening(float k) { // from the night over plum and rose to gold
   c = mix(c, vec3(.80, .29, .19), smoothstep(.42, .70, k)); return mix(c, vec3(1.15, .74, .36), smoothstep(.64, 1.02, k)); }`
 export const MASK_FRAG = /* glsl */`
 precision highp float;
-uniform sampler2D uPicture; uniform float uTime, uMoon, uLamp, uLit, uGreat, uLate, uPulse, uPulseGlow;
+uniform sampler2D uPicture; uniform float uTime, uMoon, uLamp, uLit, uGreat, uLate, uPulse, uPulseGlow, uOwn, uDoor; uniform vec3 uEye;
 varying vec2 vFace; varying vec3 vMoon, vLamp, vSee, vWorld; varying float vOwn, vTurn, vHair, vFar;
 ${SKY}
+${HER}
 float lash(vec2 p, float w) { float e = (abs(p.x) - .315) / .205; w *= 1.1 - .6 * min(e * e, 1.); float y = .030 - .062 * (1. - e * e); return (1. - smoothstep(w * .4, w, abs(p.y - y))) * (1. - smoothstep(.75, 1.05, abs(e))); }
 void main() {
+  // Seen from the sea, the wall is drawn only where the line of sight goes through her door: what stands out beside her head would give it away
+  if (uDoor < 90. && uEye.z > 9.5) { vec3 d = uEye - vWorld; vec2 h = (vWorld.xy + d.xy * (9.4 - vWorld.z) / d.z - vec2(-3., 1.5)) / (vec2(4.2, 7.) * uDoor); if (dot(h, h) > 1.) discard; }
   vec4 t = texture2D(uPicture, vFace * .5 + .5); float side = gl_FrontFacing ? 1. : -1.; vec3 n = normalize(vec3(-t.xy, 1.)) * side, see = normalize(vSee + vec3(0., 0., 1e-4));
   float fine = fwidth(vFace.y), line = lash(vFace, max(.016, fine * 1.3)) * (1. - smoothstep(.02, .06, fine)), rim = length(vec2(vFace.x / .76, vFace.y));
   float edge = smoothstep(.86, 1., rim); vec3 c;
   float low = mix((.10 + .90 * smoothstep(-2.3, .9, vWorld.y)), 1., uGreat);
   if (side > 0.) {
     float moon = max(dot(n, vMoon) * .85 + .15, 0.) * mix(.25, 1., t.z); vec3 l = vLamp; float dl = length(l) + 1e-3, warm = max(dot(n, l / dl) * .55 + .45, 0.) / (1. + 5. * dl * dl + 3. * dl * dl * dl * dl) * uLamp;
-    float shine = pow(max(dot(n, normalize(vMoon + see)), 0.), 40.) * t.z;
-    c = vec3(.50, .62, .86) * (moon * uMoon + .018) * t.w + vec3(.30, .38, .55) * shine * uMoon * .5; c += vec3(1., .47, .17) * warm * t.w * 1.5;
+    float shine = pow(max(dot(n, normalize(vMoon + see)), 0.), 20.) * t.z;
+    // porcelain, as on the great face: white in the moonlight, a cool shadow side, rose in lips and lids, fine grain that fades before it is two dots
+    // some are gilded, some of red lacquer over carved wood, most of them white, and many wear a cap of gold leaf with a bright hem
+    float of = fract(vOwn * 5.37), gilt = step(.70, of) * step(of, .86), wood = step(.86, of), up = vFace.y - .52 - .30 * vFace.x * vFace.x, on = step(.35, fract(vOwn * 3.91)), band = smoothstep(-fine, fine, up) * on, hem = (1. - smoothstep(.016, .016 + fine, abs(up - .035))) * on * (1. - smoothstep(.02, .06, fine));
+    gilt = max(gilt, band); wood *= 1. - band; float ring = .94 + .06 * sin(vFace.y * 46. + 7. * vFace.x * vFace.x + 3. * sin(vFace.x * 6. + vOwn * 40.)) * (1. - smoothstep(.01, .03, fine));
+    vec3 porc = mix(vec3(.28, .38, .62), vec3(.97, .96, .98), clamp(moon * 1.25, 0., 1.)); porc = mix(porc, mix(vec3(.42, .17, .10), vec3(1.10, .74, .30), clamp(moon * 1.3, 0., 1.)), gilt); porc = mix(porc, mix(vec3(.13, .02, .09), vec3(.62, .07, .10), clamp(moon * 1.2, 0., 1.)) * ring, wood); porc = mix(porc, vec3(1.25, 1.12, .95) * (.3 + .7 * moon), hem);
+    porc *= 1. - band * .22 * smoothstep(.1, .5, abs(fract(vFace.x * 7. / (.35 + .9 * max(1. - vFace.y, 0.))) - .5) * 2.) * (1. - smoothstep(.015, .05, fine)); // the cap is ribbed like a shell
+    float grain = fract(sin(dot(floor(vFace * 160.), vec2(12.9898, 78.233))) * 43758.5453) - .5;
+    c = porc * (moon * uMoon * 1.30 + .035) * t.w * (1. + grain * .04 * (1. - smoothstep(.01, .04, fine))) + mix(vec3(1., .97, .92), vec3(1.3, .82, .34), gilt) * shine * uMoon * (.5 + .5 * gilt);
+    float lipY = -.47 + .75 * vFace.x * vFace.x, rose = exp(-pow(abs(vFace.y - lipY) / .06, 2.)) * (1. - smoothstep(.10, .20, abs(vFace.x))) * .5
+      + exp(-pow(abs(abs(vFace.x) - .315) / .16, 2.) - pow(abs(vFace.y - .02) / .08, 2.)) * .30;
+    c = mix(c, c * vec3(1.10, .70, .76) + vec3(.04, .006, .012), clamp(rose, 0., .65) * clamp(moon + .25, 0., 1.));
+    c += vec3(1., .47, .17) * warm * t.w * 1.5; c += her(vWorld, normalize(vec3(n.xy * .6, 1.))) * vec3(.70, .76, .92);
+    if (vHair < .5) { c *= .88 + .24 * fract(vOwn * 7.31); // every face its own depth of moonlight
+      float fog = (1. - uOwn) * (1. - exp(-length(vSee) * .028)) * .65; c = mix(c, vec3(.06, .11, .28) * (.4 + moon), fog); } // seen through the door, the further faces go blue and deep
     c *= (1. - .75 * line) * (1. - .55 * edge) * low;
   } else {
     vec2 g = (vWorld.xy - vec2(0., UP)) / GREAT; vec4 T = texture2D(uPicture, g * .5 + .5); vec3 N = normalize(vec3(-T.xy, 1.));
@@ -69,12 +87,13 @@ void main() {
     vec2 st = vWorld.xy * 2.6, si = floor(st); float sh = hash(si); c += vec3(1., .85, .9) * step(.80, sh) * (1. - smoothstep(.05, .20, length(fract(st) - .5))) * uGreat * (1. - smoothstep(.16, .36, k)) * (.5 + .4 * sin(uTime * 1.3 + sh * 200.)) * (vHair > .5 ? .5 : 1.);
     c *= uLit;
   }
-  gl_FragColor = vec4(max(c, 0.), 1.);
+  float a = vHair > .5 ? smoothstep(.5, .85, uOwn) : 1.; // her hair belongs to the great picture; it is gone before she stands whole again
+  gl_FragColor = vec4(max(c, 0.) * a, a);
 }`
 // behind everything: the dark, and later the evening round the great head
 export const BACK_VERT = /* glsl */`varying vec2 vAt; void main() { vAt = position.xy; gl_Position = vec4(position.xy, .9999, 1.); }`
 export const BACK_FRAG = /* glsl */`
-precision highp float; varying vec2 vAt; uniform float uGreat, uAspect, uSeep, uTime, uHeadSize; uniform vec2 uHeadAt, uGleam;
+precision highp float; varying vec2 vAt; uniform float uGreat, uAspect, uSeep, uTime, uHeadSize, uSkyA; uniform vec2 uHeadAt, uGleam;
 ${SKY}
 void main() {
   vec2 q = (vAt - uHeadAt) * vec2(uAspect, 1.); float r = length(q * vec2(1.25, 1.)) / max(uHeadSize, .01);
@@ -82,7 +101,7 @@ void main() {
   c += vec3(.20, .03, .10) * exp(-r * r * .8) * uGreat * .5;
   vec2 s = vec2(vAt.x * uAspect, vAt.y) * 26., i = floor(s), f = fract(s) - .5; float h = hash(i); c += vec3(.8, .75, 1.) * step(.86, h) * (1. - smoothstep(.02, .09, length(f - (vec2(hash(i + 7.), hash(i + 3.)) - .5) * .7))) * uGreat * (.35 + .25 * sin(uTime + h * 90.));
   vec2 b = (vAt - uGleam) * vec2(uAspect, 1.); c += vec3(.9, .36, .12) * uSeep * (1. - uGreat) * exp(-dot(b, b) * 8.);
-  gl_FragColor = vec4(c, 1.);
+  gl_FragColor = vec4(c * uSkyA, uSkyA); // no sky of her own while she is shut, seen from the sea
 }`
 // the path along the wall
 export const PATH_VERT = /* glsl */`uniform float uRelief, uGreat; varying vec3 vAt; varying float vTop; attribute float aTop; void main() { vec3 p = position; p.z = p.z + 0. ; vAt = p; vTop = aTop; gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.); }`
@@ -96,10 +115,12 @@ precision highp float; varying vec2 vAt; uniform float uStep, uGo, uLamp, uLift,
 float stick(vec2 p, vec2 a, vec2 b, float r, float q) { vec2 d = b - a; float h = clamp(dot(p - a, d) / dot(d, d), 0., 1.); return length(p - a - d * h) - mix(r, q, h); }
 void main() {
   vec2 p = vAt; float s = sin(uStep) * .13 * uGo, bob = abs(cos(uStep)) * .02 * uGo; vec2 hand = vec2(.30, .52 + .20 * uLift + bob), lamp = hand + vec2(.06, -.13);
-  float d = stick(p, vec2(s, .03), vec2(.0, .3), .035, .05); d = min(d, stick(p, vec2(-s, .03), vec2(.0, .3), .035, .05)); d = min(d, stick(p, vec2(-.02, .22), vec2(.0, .66 + bob), .17, .075)); d = min(d, length((p - vec2(.02, .84 + bob)) * vec2(1., .9)) - .095); d = min(d, stick(p, vec2(.02, .64 + bob), hand, .04, .025));
+  float d = min(stick(p, vec2(s, .03), vec2(.0, .3), .035, .05), stick(p, vec2(-s, .03), vec2(.0, .3), .035, .05));
+  float coat = stick(p, vec2(-.05 - .03 * s, .20), vec2(.01, .62 + bob), .19, .085), hood = min(length((p - vec2(.035, .80 + bob)) * vec2(1., .88)) - .10, stick(p, vec2(.03, .84 + bob), vec2(.0, 1.03 + bob), .075, .010)); // a long coat and a pointed hood
+  float h = clamp(.5 + .5 * (coat - hood) / .09, 0., 1.); d = min(d, mix(coat, hood, h) - .09 * h * (1. - h)); d = min(d, stick(p, vec2(.03, .62 + bob), hand, .055, .028)); d = min(d, stick(p, hand, lamp + vec2(0., .08), .008, .008));
   float w = fwidth(d) + 1e-4, a = 1. - smoothstep(-w, w, d), l = length(p - lamp), near = exp(-l * l * 9.);
   vec3 c = mix(vec3(.010, .011, .022), vec3(.9, .34, .10), smoothstep(-.06, .0, d) * near * .8) * a;
-  float core = 1. - smoothstep(.035, .075, l); c = mix(c, vec3(6.5, 3.9, 1.7) * uLamp, core); a = max(a, core);
-  c += vec3(1., .46, .15) * uLamp * (.6 * exp(-l * l * 18.) + .16 * exp(-l * l * 2.8)) * (1. - smoothstep(1.1, 1.6, length(p - lamp * .6))); 
+  float core = 1. - smoothstep(.055, .095, l); c = mix(c, vec3(6.5, 3.9, 1.7) * uLamp, core); a = max(a, core);
+  c += vec3(1., .46, .15) * uLamp * (.85 * exp(-l * l * 16.) + .20 * exp(-l * l * 2.8)) * (1. - smoothstep(1.1, 1.6, length(p - lamp * .6))); 
   gl_FragColor = vec4(c, a) * uGlow;
 }`
