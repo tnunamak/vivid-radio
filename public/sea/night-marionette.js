@@ -141,10 +141,14 @@ export function* create({THREE, renderer, random, width, height, kept = []}) {
     cloud.visible = u.uShow.value > .003; site.see(eye, 1, 1) // see() is not called while she is inside, so the step sets all the inside picture needs
   }
   const cam = new THREE.Camera(); let turnOf = 2, strip = 0; const held = hands.map(() => new Float32Array(100))
-  const moves = () => { let most = 0; hands.forEach((h, j) => { const J = h.own.uJoint.value, K = held[j]; for (let i = 0; i < 100; i++) { const d = Math.abs(J[i] - K[i]); if (d > most) most = d; K[i] = J[i] } }); return most > .002 } // more than an eighth of a dot of their small picture since the last one
+  // How far the hands moved since the last picture, and round which places of each (to the side, up): a finger that plucks a thread is quick, the rest of the hand is not
+  const quick = hands.map(() => [9, 9, -9, -9]), grown = (B, x, y) => { B[0] = Math.min(B[0], x); B[1] = Math.min(B[1], y); B[2] = Math.max(B[2], x); B[3] = Math.max(B[3], y) }
+  const moves = () => { let most = 0; hands.forEach((h, j) => { const J = h.own.uJoint.value, K = held[j]; for (let i = 0; i < 100; i += 4) { const d = Math.max(Math.abs(J[i] - K[i]), Math.abs(J[i + 1] - K[i + 1]), Math.abs(J[i + 2] - K[i + 2])); if (d > most) most = d; if (d > .0012) { grown(quick[j], J[i], J[i + 1]); grown(quick[j], K[i], K[i + 1]) } } K.set(J) }); return most > .002 } // more than an eighth of a dot of their small picture
   kept.push(...owned, quad); for (const h of hands) yield* built(renderer, h.into, cam, target)
-  const look = (h, part = 0, parts = 1) => { const j = h.side < 0 ? 0 : 1; target.viewport.set(j * H.WIDE, 0, H.WIDE, H.TALL); let x0 = 0, x1 = H.WIDE; if (parts > 1) { let a = 9, b = -9; for (const P of [h.own.uJoint.value, h.own.uPalm.value]) for (let i = 0; i < P.length; i += 4) { a = Math.min(a, P[i]); b = Math.max(b, P[i]) } const dot = x => Math.max(0, Math.min(H.WIDE, ((x - H.BOX[0]) / H.BOX[2] * .5 + .5) * H.WIDE)); x0 = Math.floor(dot(a - .55)); x1 = Math.ceil(dot(b + .55)) } // what is further from the hand is only how far it is, and that stays
-    target.scissor.set(j * H.WIDE + x0, part * H.TALL / parts, x1 - x0, H.TALL / parts); target.scissorTest = true; renderer.setRenderTarget(target); renderer.render(h.into, cam) }
+  // One hand into its half of the small picture, or only what lies between these places of it and a little round them
+  const look = (h, B = null, row = 0, rows = 1) => { const j = h.side < 0 ? 0 : 1, dot = (x, k, n) => Math.max(0, Math.min(n, ((x - H.BOX[k]) / H.BOX[k + 2] * .5 + .5) * n)), x0 = B ? Math.floor(dot(B[0] - .55, 0, H.WIDE)) : 0, x1 = B ? Math.ceil(dot(B[2] + .55, 0, H.WIDE)) : H.WIDE, y0 = Math.max(B ? Math.floor(dot(B[1] - .55, 1, H.TALL)) : 0, row * H.TALL / rows), y1 = Math.min(B ? Math.ceil(dot(B[3] + .55, 1, H.TALL)) : H.TALL, (row + 1) * H.TALL / rows)
+    if (x1 <= x0 || y1 <= y0) return; target.viewport.set(j * H.WIDE, 0, H.WIDE, H.TALL); target.scissor.set(j * H.WIDE + x0, y0, x1 - x0, y1 - y0); target.scissorTest = true; renderer.setRenderTarget(target); renderer.render(h.into, cam) }
+  const reach = h => { const B = [9, 9, -9, -9]; for (const P of [h.own.uJoint.value, h.own.uPalm.value]) for (let i = 0; i < P.length; i += 4) grown(B, P[i], P[i + 1]); return B } // what is further from the hand is only how far it is, and that stays
   // The way out: the sea's lens turns aside after her, so for a while it is carried back with the whole theatre before it, hands and all, and then lets it go on the side on which she leaves it. The box goes the other way by as much.
   const AWAY = 118, SHUT = [-18, -13, -9, 18, 32.5, 37], WIDE = [-29, -13, -9, 29, 67, 37], CENTRE = V3(0, 24, 14), off = V3(), side = V3(); let past = 1
   const site = {gate: [0, 5.5, 29.2], box: SHUT.slice(), stay: false, glow: .2,
@@ -162,7 +166,9 @@ export function* create({THREE, renderer, random, width, height, kept = []}) {
     draw() {
       if (!cloud.visible) { turnOf = 2; return }
       const before = renderer.getRenderTarget(), auto = renderer.autoClear; renderer.autoClear = false
-      const quick = moves(); if (turnOf < 2 && gone >= 0 && !quick) { look(hands[strip & 1], strip >> 1, 4); strip = (strip + 1) % 8 } // on the way out they hardly move: a quarter of one of them in each picture
+      const fast = moves()
+      if (turnOf < 2 && gone >= 0) { // on the way out the hands hardly move: a quarter of one of them in each picture, and of a finger that is quick all there is
+        if (fast) { look(hands[turnOf], quick[turnOf]); quick[turnOf] = [9, 9, -9, -9]; turnOf = 1 - turnOf } const h = hands[strip & 1]; look(h, reach(h), strip >> 1, 4); strip = (strip + 1) % 8 }
       else if (turnOf === 2) { look(hands[0]); look(hands[1]); turnOf = 0 } else { look(hands[turnOf]); turnOf = 1 - turnOf } // one of them in each picture: they move slowly
       renderer.setRenderTarget(before); renderer.autoClear = auto
     },
