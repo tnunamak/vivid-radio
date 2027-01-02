@@ -65,13 +65,14 @@ export const skyHue = t => {
     return c.map((v,i)=>v+mix([.08,.95,.48][i],[.50,.16,.80][i],sstep(0,.42,y-w))*glow*(.45+.75*one)+.8*star*sstep(.1,.3,y)) }) }
 // A ball near us: a card that always covers it, or the whole picture when the eye is inside it or close by
 const CARD = front => `
-attribute float aBall; uniform vec4 uBall[${NEAR}]; uniform vec2 uTurn[${NEAR}]; uniform float uLit[${NEAR}],uSpark[${NEAR}];
+attribute float aBall; uniform vec4 uBall[${NEAR}]; uniform vec2 uTurn[${NEAR}]; uniform float uLit[${NEAR}],uSpark[${NEAR}],uStamp;
 varying vec3 vRay,vO; varying vec2 vTurn; varying float vLit,vFar; flat varying int vK;
 void main(){
   int i=int(aBall+.5); vec4 b=uBall[i]; vec3 to=b.xyz-cameraPosition; float d=length(to); vK=i; vTurn=uTurn[i]; vLit=uLit[i]*(1.+uSpark[i]); vO=-to/b.w; vFar=d/b.w;
   mat3 back=transpose(mat3(viewMatrix));
-  if(d<b.w*1.5){ vRay=back*vec3(position.x/projectionMatrix[0][0],position.y/projectionMatrix[1][1],-1.); gl_Position=vec4(position.xy,${front ? "-.99" : ".9999"},1.); }
-  else { vec3 f=to/d,r=normalize(cross(f,vec3(0.,1.,0.))),u=cross(r,f); float s=b.w*d/sqrt(d*d-b.w*b.w)*1.05; vec3 w=(r*position.x+u*position.y)*s+to; ${front ? "w*=(d-b.w)/d;" : ""} vRay=w; gl_Position=projectionMatrix*viewMatrix*vec4(cameraPosition+w,1.); ${front ? "" : "if(i==0) gl_Position.z=.9999*gl_Position.w; "}}
+  if(d<b.w*1.5&&uStamp>.5) gl_Position=vec4(2.,2.,2.,1.);
+  else if(d<b.w*1.5){ vRay=back*vec3(position.x/projectionMatrix[0][0],position.y/projectionMatrix[1][1],-1.); gl_Position=vec4(position.xy,${front ? "-.99" : ".9999"},1.); }
+  else { vec3 f=to/d,r=normalize(cross(f,vec3(0.,1.,0.))),u=cross(r,f); float s=b.w*d/sqrt(d*d-b.w*b.w)*1.05; vec3 w=(r*position.x+u*position.y)*s+to; ${front ? "w*=(d-b.w)/d;" : ""} vRay=w; gl_Position=projectionMatrix*viewMatrix*vec4(cameraPosition+w,1.); ${front ? "" : "if(uStamp>.5) gl_Position=projectionMatrix*viewMatrix*vec4(cameraPosition+w*(d+b.w*1.02)/d,1.); else if(i==0) gl_Position.z=.9999*gl_Position.w; "}}
 }`
 export const WALL_VERT = CARD(false), GLASS_VERT = CARD(true)
 const RAY = `
@@ -79,9 +80,9 @@ varying vec3 vRay,vO; varying vec2 vTurn; varying float vLit,vFar; flat varying 
 vec3 spin(vec3 p){ return vec3(vTurn.x*p.x-vTurn.y*p.z,p.y,vTurn.y*p.x+vTurn.x*p.z); } // from the room into the ball
 `
 export const WALL_FRAG = HELP + GROUND + SKY + RAY + `
-uniform float uSlide,uOwn,uOpen,uAway;
+uniform float uSlide,uOwn,uOpen,uAway,uStamp;
 void main(){
-  vec3 d=normalize(vRay); float b=dot(vO,d),e2=dot(vO,vO)-b*b; if(e2>1.) discard;
+  vec3 d=normalize(vRay); float b=dot(vO,d),e2=dot(vO,vO)-b*b; if(e2>1.) discard; if(uStamp>.5){ gl_FragColor=vec4(0.); return; } // only its place, for what would be painted behind it
   vec3 p=vO+d*(-b+sqrt(1.-e2)), q=spin(p); float gy=ground(vK,q.xz)-.09, at_=atan(p.x,-p.z)-uSlide, arc=p.y-.40+1.1*at_*at_; bool under=q.y<gy; float grain=under||vK==0&&abs(arc)<.12&&abs(at_)<.35?noise(under?q.xz*24.:vec2(at_*3.,p.y*7.)):0.; if(under){ float deep=gy-q.y; vec3 snow=(vec3(.13,.15,.26)+vec3(.20,.10,.03)*exp(-length(q.xz-vec2(.09,-.30))*3.))*(.35+.65*exp(-deep*2.2))*(.8+.4*grain); float a=vK==0?1.:max(uOpen,smoothstep(0.,.05,uAway)); gl_FragColor=vec4(vK==0?snow*(1.-uOwn)*a:vec3(0.),a); return; } // the snow runs on under the lens
   vec3 c=sky(vK,q,999.);
   if(vK==0){ // what somebody with careful eyes may see from inside: a pale reflection slides over the curved sky
