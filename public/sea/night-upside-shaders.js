@@ -46,7 +46,7 @@ void main(){
   vec3 S=normalize(cross(T,vec3(cos(turn),.1,sin(turn)))), B=cross(T,S), n=normalize(S*normal.x-T*normal.y+B*normal.z);
   vec3 w=p+(S*position.x+B*position.z)*big*.62-T*position.y*big*1.75; vec4 mv=viewMatrix*vec4(w,1.); vec3 v=normalize((viewMatrix*vec4(p,1.)).xyz), m=mat3(viewMatrix)*n, r=reflect(v,m);
   float f=.5+.5*sin(r.x*9.+r.y*7.+aOn.w*30.), g=f*f; g*=g; g*=g; g*=g; g*=g*(.15+1.3*step(.45,fract(aOn.w*17.))); float cold=max(0.,r.y*.6-r.x*.5+.2), deep=.35+.65*smoothstep(-4.,5.,p.z);
-  float ring=uChime*step(.90,fract(aOn.w*91.+floor(uTime*1.3)*.37));
+  float beat=uTime*1.3, ring=uChime*sin(PI*fract(beat))*step(.90,fract(aOn.w*91.+floor(beat)*.37)); // dark where the others take over
   vec3 tint=aOn.w<.86?vec3(1.,.66,.30):vec3(.95,.55,.62);
   float wave=pow(max(.5+.5*sin(t*5.5-uTime*1.7+aOn.x*.9+.6*sin(aOn.z*3.)),0.),6.), open1=min(1.,uOpen), edge=smoothstep(.15,1.,t); vC=(tint*(.018+.10*f*f+(4.2+2.*edge)*g+2.8*ring)*(.07+.85*uGlow)*mix(1.,.80-.35*edge+1.0*g+1.5*wave,open1)+vec3(.10,.17,.42)*(cold*cold*.60+.045)*(1.-.45*open1))*deep; gl_Position=projectionMatrix*mv;
 }`
