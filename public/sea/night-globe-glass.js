@@ -124,7 +124,7 @@ void main(){
   float thru=vK==0?out_*(1.-smoothstep(1.25,1.9,vFar))*smoothstep(1.,1.10,vFar):0.; add+=vec3(.50,.64,.88)*thru*(.03+.34*smoothstep(.74,.98,e))*in_; // the glass she passes through is seen at its rim, the village stays clear
   vec3 c=soil*under*in_+add*in_+(vec3(.5,.7,1.)*.10+hue*.16)*halo*(1.-in_)*vLit; c*=1.-.5*below; float alpha=max(max(under*in_*mix(1.,smoothstep(1.02,2.2,vFar),out_*.75),dark*in_),below*.9);
   if(vK==0){ 
-    c+=her(n,n)*vec3(.55,.48,.42)*in_; c+=vec3(.55,.32,.13)*pow(max(dot(n,normalize(vec3(0.,.035,1.))),0.),24.)*(1.-uOwn)*(.10+.90*smoothstep(1.5,3.6,vFar))*in_; /* close by it would be a golden fog over the village */
+    c+=her(n,n)*vec3(.55,.48,.42)*(.07+.9*f)*in_; c+=vec3(.55,.32,.13)*pow(max(dot(n,normalize(vec3(0.,.035,1.))),0.),24.)*(1.-uOwn)*.45*smoothstep(1.7,5.,vFar)*in_; // her light lies on the rim, and the warm front only says from afar where the light is: from near both hid the village
     float ang=acos(clamp(dot(n,normalize(uShe)),-1.,1.)); vec3 rd=(ang-uRipple.x+vec3(0.,.10,.19))*vec3(22.2,31.25,38.5); float ring=dot(exp(-rd*rd),vec3(1.,.55,.3))*uRipple.y;
     ring*=mix(1.,.16,out_); c+=vec3(.55,.75,1.)*ring*1.15*in_; /* from the sea only a breath of it, or it would be a target */ alpha*=1.-.9*min(uRipple.y*1.4,1.)*exp(-ang*ang/.045); }
   float near=vK==0?mix(smoothstep(.99,1.10,vFar),smoothstep(1.,1.5,vFar),uOpen):smoothstep(1.,1.5,vFar), al=vK==0?1.:max(uOpen,smoothstep(0.,.05,uAway)); gl_FragColor=vec4(c*mix(.35,1.,vLit)*near*al,alpha*in_*near*al);
