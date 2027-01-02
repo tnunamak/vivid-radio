@@ -66,15 +66,16 @@ function* createOcta({THREE,u}){
 }
 
 const DOME_VERT = /* glsl */`
-varying vec3 vDir;
+varying vec3 vDir, vAt;
 void main(){
   vDir = position;
   gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
+  vAt = gl_Position.xyw;
 }`
 
 const DOME_FRAG = /* glsl */`
-uniform float uSky;
-varying vec3 vDir;
+uniform float uSky, uRim;
+varying vec3 vDir, vAt;
 float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7)) + uSeed) * 43758.5453); }
 void main(){
   vec3 d = normalize(vDir);
@@ -85,7 +86,9 @@ void main(){
   float star = 1. - smoothstep(.02, .08, length(f - mix(vec2(.2), vec2(.8), k)));
   col += vec3(.22, .30, .42) * star * step(.97, k.x)
     * smoothstep(.18, .45, d.y) * (.35 + .45 * uGather);
-  gl_FragColor = vec4(col, 1.) * uSky;
+  // on the way out (uRim counts from 0 to 1) the evening goes from the edges of the picture inwards
+  float rim = uRim * 1.6 - .6 * (1. - min(1., length(vAt.xy / vAt.z) * .7071));
+  gl_FragColor = vec4(col, 1.) * uSky * (1. - smoothstep(0., 1., rim));
 }`
 
 const GROUND_VERT = /* glsl */`
@@ -418,7 +421,7 @@ export function* create({THREE, quality, random, seed, width, height}) {
     uTurn: {value: 0}, uKick: {value: 0}, uCalm: {value: 0},
     uApproach: {value: 0}, uLamp: {value: lampPos},
     uBloom: {value: 0}, uWake: {value: 0}, uFlow: {value: 0}, uSpin: {value: 0}, uWave: {value: 9}, uWaveOn: {value: 0}, uAxis: {value: new THREE.Vector3(0, 0, -1)},
-    uRoom: {value: 1}, uSky: {value: 1}, uOwn: {value: 1}, uGone: {value: 0}, uFar: {value: 0}, uPart: {value: 0}, uClose: {value: 0}, uGateGlow: {value: 0}, uScale: {value: S}, uCam: {value: new THREE.Vector3(0, 7, 0)},
+    uRoom: {value: 1}, uSky: {value: 1}, uRim: {value: 0}, uOwn: {value: 1}, uGone: {value: 0}, uFar: {value: 0}, uPart: {value: 0}, uClose: {value: 0}, uGateGlow: {value: 0}, uScale: {value: S}, uCam: {value: new THREE.Vector3(0, 7, 0)},
     uHerPulse: {value: 0}, uHerDir: {value: new THREE.Vector3(0, 0, -1)},
   }
   const by = new THREE.Vector3(-2, 1.5, -28), her = createHer(THREE, {by, reach: 3}); Object.assign(u, her.u)
@@ -518,13 +521,19 @@ export function* create({THREE, quality, random, seed, width, height}) {
       // Screen-space barycentric gradients give a line width in real drawing-buffer dots; the far grade goes slowly between 66 and 23 m from the gate (ten seconds of her way), and never applies to the return.
       u.uFar.value = gone < 0 && since < 0 ? ease((e.position.distanceTo(gateAt)-23)/43)*(1-ease(own/.5)) : 0
       u.uGone.value = k
-      const room = open * (1 - ease((mine.retreat - .2) / .6)) * (1 - k) // on the way back the desert gives way before the lens is out
+      const room = open * (1 - ease((mine.retreat - .2) / .6)) * (1 - k) * (gone < 0 ? 1 : ease((open - .12) / .12)) // the ground is gone before even an early sky fade
       u.uOwn.value = own; u.uRoom.value = room; u.uCam.value.copy(e.position).divideScalar(S)
       u.uPart.value = mine.retreat > 0 ? 1 : gone >= 0 ? mix(ease((own - .08) / .72), .20, k) : ease((own - .08) / .72) + (own > .5 ? (mine.slide || 0) + 2.6 * (mine.part || 0) : 0) + 9 * ease((own - .42) / .5); u.uClose.value = mine.retreat // after the release the stone's halves part out of the picture as the hall opens, so no flat slabs stand in it; on the way out they stand half open
       u.uGateGlow.value = Math.max(1 - ease((own - .01) / .17), k, ease((mine.retreat - .55) / .35)); glow.visible = u.uGateGlow.value > .01 // the evening desert in the gap, seen from outside it, and the lamps in it on the way out
       stone.visible = own < .985 || mine.retreat > 0 || gone >= 0 // its halves are far out of the picture by then
       way.visible = own > .5 && mine.retreat < .85 && k < .85 && mine.bloom < .95; way.position.y = -16 * (1 - ease((own - .5) / .42)) - 14 * ease((mine.retreat - .3) / .45) // they rise from the sand while the stone parts
-      u.uSky.value = Math.max(room, .5 * open * ease((mine.retreat - .1) / .5) * (1 - k)); dome.visible = u.uSky.value > .01 // while the eye backs out, the evening stays dimly behind the stone
+      // The evening is a closed picture until the stone has closed (retreat reaches 1 at 16 s). Then uncover the sea, not two half pictures.
+      // If a song ends early, let the sky go before the stage starts clipping to the stone's bounds.
+      const sky = site.stay && since >= 0 && (gone >= 0 || own > .5)
+        ? gone < 0 ? 1 : ease(open / .12)
+        : Math.max(room, .5 * open * ease((mine.retreat - .1) / .5) * (1 - k))
+      const rim = site.stay && since >= 0 && gone >= 0 ? sat(Math.min(gone, since - 16) / 1.3) : 0 // softly, in 1.3 s
+      u.uSky.value = sky; u.uRim.value = rim; dome.visible = sky > (gone < 0 ? .01 : 0) && rim < 1
       for (const h of hazes) h.visible = room > .01
       tentMesh.visible = lamp.visible = (open > .01 || own > .01) && mine.retreat < .85 && k < .85
       octa.group.visible = mine.bloom < .9 && (open > .01 || own > .01) && k < .98
