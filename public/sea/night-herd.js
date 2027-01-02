@@ -127,6 +127,9 @@ export function* create({THREE, renderer, quality, random, seed, width, height, 
     asleep.push({at: own.map(s => carried(V3(), walk.bones, s.bone, s.x, s.y, s.z).applyMatrix4(m.matrixWorld).toArray()), links: lines.filter(l => own.includes(l.a) && own.includes(l.b)).map(l => [own.indexOf(l.a), own.indexOf(l.b)]), big: b.s * k}); yield "the herd asleep" }
   sheet = yield* atlas(THREE, renderer, {stag: beasts[0].m, bear: beasts[1].m, bull: beasts[2].m, horse: beasts[3].m, swan}, wings, stars, lines, detail > .5 ? 2040 : 1536)
   shell = yield* globe(THREE, u, random, sheet, asleep); scene.add(shell.root); shell.root.visible = false
+  // its parts go to the card one by one, drawn into a spot that nobody sees, and not all in the first picture of the globe
+  { const spot = new THREE.WebGLRenderTarget(4, 4), page = new THREE.Scene(), parts = shell.made.map(m => { const o = new THREE.Mesh(m.geometry, m.material); o.frustumCulled = o.visible = false; page.add(o); return o }); yield* built(renderer, page, eye, spot)
+    for (const o of parts) { o.visible = true; const was = renderer.getRenderTarget(); renderer.setRenderTarget(spot); renderer.render(page, eye); renderer.setRenderTarget(was); o.visible = false; yield false } spot.dispose() }
   const step = ({dt, music: m, her: h}) => {
     dt = Math.max(0, Math.min(.05, dt || 0)); clock += dt; for(let i=0;i<made.length;i++)made[i].visible=inside[i]
     const go = (m.release || 0) > .15; if (go && !was && age < 0) { age = 0 } was = go; if (age >= 0) age += dt; if(gone>=0)gone+=dt

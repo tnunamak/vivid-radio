@@ -26,7 +26,8 @@ export function* globe(THREE,u,random,atlas,asleep){
   // The constellations: an animal drawn in gold on the enamel, and on its own joints the stars, with threads from one to the next.
   const signs=new THREE.Group();signs.position.set(0,Y,Z);root.add(signs)
   const spots=SIGNS.map(([kind,yaw,lat,half,way])=>{const s=Math.PI/180,cy=Math.cos(yaw*s),sy=Math.sin(yaw*s),cl=Math.cos(lat*s),sl=Math.sin(lat*s);return {...atlas.drawn[kind],on(a,b,r){a*=half*s*way;b*=half*s;const far=Math.hypot(a,b)||1e-6,k=Math.sin(far)/far,x=a*k,y0=b*k,z0=Math.cos(far),y=y0*cl+z0*sl,z=z0*cl-y0*sl;return [r*(x*cy+z*sy),r*y,r*(z*cy-x*sy)]}}})
-  for(const s of spots){const N=18,at=(i,j)=>[i/N*2-1,j/N*2-1];for(let i=0;i<N;i++){for(let j=0;j<N;j++)for(const [di,dj] of [[0,0],[1,0],[1,1],[0,0],[1,1],[0,1]]){const q=at(i+di,j+dj);p.push(...s.on(...q,R+.07));n.push(...s.on(...q,1));c.push(...s.uv(...q),0)}if(i%3===2)yield "the drawings on the globe"}}
+  for(const s of spots){const N=16,net=[];for(let i=0;i<=N;i++)for(let j=0;j<=N;j++){const a=i/N*2-1,b=j/N*2-1;net.push([s.on(a,b,1),s.uv(a,b)])}yield "the drawings on the globe"
+    for(let i=0;i<N;i++){for(let j=0;j<N;j++)for(const o of [0,N+1,N+2,0,N+2,1]){const [d,[a,b]]=net[i*(N+1)+j+o];p.push(d[0]*(R+.07),d[1]*(R+.07),d[2]*(R+.07));n.push(d[0],d[1],d[2]);c.push(a,b,0)}if(i%8===7)yield "the drawings on the globe"}}
   const drawings=yield* mesh(7,signs,.03);yield "the drawings on the globe"
   for(const s of spots){for(const [i,j] of s.links){const A=s.at[i],B=s.at[j];for(let k=0;k<3;k++)yield* rod(s.on(mix(A[0],B[0],k/3),mix(A[1],B[1],k/3),R+.11),s.on(mix(A[0],B[0],(k+1)/3),mix(A[1],B[1],(k+1)/3),R+.11),.023,[-.95,.60,.18],5)}
     for(let i=0;i<s.at.length;i++)yield* chip(s.on(...s.at[i],R+.14),[.20,.10,.135][i%3],[1.7,1.25,.66]);yield "gold threads"}
