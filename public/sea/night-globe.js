@@ -9,7 +9,7 @@ import {createHer} from "./night-her.js"
 
 export const about = {name: "globe", says: "a quiet street in the snow; then we go back through its glass sky, and it hangs in a dark tree among hundreds of small worlds"}
 const sat = x => x > 0 ? x < 1 ? x : 1 : 0, ease = (a, b, x) => { const k = sat((x - a) / (b - a)); return k * k * (3 - 2 * k) }, mix = (a, b, k) => a + (b - a) * k
-const HALF = Math.tan(22.5 * Math.PI / 180), OUT = {x: 0, y: .30, z: 6.45, pitch: -.205}, IN = {x: -.012, y: .035, z: .86, pitch: -.118}, CLOSE = {x: .01, y: .005, z: .56, pitch: -.105}
+const HALF = Math.tan(22.5 * Math.PI / 180), OUT = {x: 0, y: .30, z: 6.45, pitch: -.205}, IN = {x: .17, y: .035, z: .74, pitch: -.15, yaw: .145}, CLOSE = {x: .13, y: .005, z: .52, pitch: -.125, yaw: .12}
 // where each near ball hangs in the great picture: x, y, how far, how large; its own colour; when it goes on
 const NEAR = [null, [-.47, -.60, 10.5, .66], [.385, -.11, 11, .84], [-.41, -.135, 9.0, .78], [-.375, .87, 10.4, .74], [.36, .885, 12.5, .80], [.455, -.64, 9.2, .78]], TURN = [0, .2, -.1, .25, -.2, .1, 0]
 const HUE = [[.34, .26, .52], [.55, .62, .26], [.16, .42, .48], [.85, .40, .16], [1.0, .30, .07], [.85, .42, .52], [.20, .62, .66]], ON = [0, .45, .75, 1.05, .6, .95, 1.3]
@@ -100,9 +100,9 @@ export function* create({THREE, random, width, height}) {
       lean += ((going ? 0 : .35 * sat(m.build) + .65 * sat(m.gather)) - lean) * Math.min(1, dt * 1.6)
       const k = out, far = ease(1.6, 5, since), slow = 1 - Math.exp(-Math.max(0, since - 1.6) / 7), drift = (went = Math.max(far * slow, went - dt * .15)) > far * slow ? k * went : k * far * slow, way = Math.pow(k, 1.9), z0 = mix(IN.z, CLOSE.z, lean), breathe = 1 - ease(0, .5, k)
       eye.position.set((mix(mix(IN.x, CLOSE.x, lean), OUT.x, ease(0, 1, k)) + .010 * Math.sin(age * .21) * breathe + .95 * drift) * S, (mix(mix(IN.y, CLOSE.y, lean), OUT.y, ease(.1, 1, k)) + .006 * Math.sin(age * .17) * breathe + .05 * drift) * S, (mix(z0, OUT.z, way) + 1.9 * drift) * S)
-      eye.rotation.set(mix(mix(IN.pitch, CLOSE.pitch, lean), OUT.pitch, ease(.05, 1, k)), .018 * Math.sin(age * .13) * breathe + .10 * drift, 0)
+      eye.rotation.set(mix(mix(IN.pitch, CLOSE.pitch, lean), OUT.pitch, ease(.05, 1, k)), mix(mix(IN.yaw, CLOSE.yaw, lean), 0, ease(.05, 1, k)) + .018 * Math.sin(age * .13) * breathe + .10 * drift, 0)
       wake = going ? Math.max(Math.min(since, wake + dt * 3), Math.min(wake, 4.3) - dt * 2.2) : Math.max(0, Math.min(wake, 4.3) - dt * .55); u.uWave.value = wake; u.uWake.value = wake
-      for (let i = 0; i < G.NEAR; i++) u.uLit.value[i] = i ? mix(.035, NEAR[i][1] < -.3 ? .78 : 1, ease(0, .7, wake - ON[i])) * (1 + .10 * sat(m.hitSwell)) : 1 + .10 * sat(m.level) + .18 * her.pulse * (1 - k) // her stroke wakes the windows
+      for (let i = 0; i < G.NEAR; i++) u.uLit.value[i] = i ? mix(.030, NEAR[i][1] < -.3 ? .42 : .55, ease(0, .7, wake - ON[i])) * (1 + .10 * sat(m.hitSwell)) : 1 + .10 * sat(m.level) + .18 * her.pulse * (1 - k) // her stroke wakes the windows
       // the ball turns; its street looks at us again when we come home
       turn += ((going ? -.24 * Math.sin(Math.max(0, since - 1.2) * .30) : 0) - turn) * Math.min(1, dt * (going ? 1.2 : .8))
       for (let i = 0; i < G.NEAR; i++) { const a = i ? TURN[i] + .35 * Math.sin(age * .07 + i * 2) : turn; u.uTurn.value[i].set(Math.cos(a), Math.sin(a)) }
