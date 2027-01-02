@@ -2,12 +2,12 @@
 // folds while slack, a dome three times as wide when full, and between the two a wave that runs up it with weight, a little too far and back. Full: half a ball above the belly, a long
 // cone below it. Slack: a shaft of curtains hung from the crown, gathered shut at the mouth so there is no open underside. Her light is the night-her.js her(), in the silk's metres.
 const shapeHead = `
-uniform float uT, uHold, uGather, uPhase, uSeed, uSkirt, uOutside; uniform vec3 uTop;
+uniform float uT, uHold, uGather, uPhase, uSeed, uSkirt, uOutside, uInhale; uniform vec3 uTop;
 const float TAU = 6.2831853;
 float fillAt(vec2 q){ float a = q.x * TAU, s = clamp(q.y, 0., 1.);
   float x = uT - .05 - .95 * s - .13 * (sin(a * 3. + uSeed) + .7 * sin(a * 7. + 2. * uSeed));
   float up = x <= 0. ? 0. : 1. - exp(-3.3 * x) * (cos(4.6 * x) + .72 * sin(4.6 * x));
-  return up * smoothstep(0., 1., uHold * 1.7 - .7 * (1. - s) - .08 * (1. - uHold) * sin(a * 5.)); }
+  return max(uInhale * smoothstep(.1,.8,s), up * smoothstep(0., 1., uHold * 1.7 - .7 * (1. - s) - .08 * (1. - uHold) * sin(a * 5.))); }
 float lobeAt(vec2 q, float slack){ float a = q.x * TAU; return abs(sin(a * 12. + slack * (.55 * sin(a * 2. + q.y * 7. + uSeed) + .22 * sin(uPhase * .5 + q.y * 9.)))); }
 float lobe;
 `
@@ -16,12 +16,12 @@ vec3 silkAt(vec2 q, float f, bool rough){
   float a = q.x * TAU, s = clamp(q.y, 0., 1.), slack = clamp(1. - f, 0., 1.); lobe = lobeAt(q, slack);
   float up = max(0., s - .5) * 2., dn = max(0., .5 - s) * 2., r1 = s > .5 ? 39. * cos(up * 1.428) : 7. + 32. * cos(dn * 1.5708), y1 = s > .5 ? 5. + (uTop.y - 5.) * sin(up * 1.428) / .9898 : 5. - 60. * dn;
   r1 += (1.5 * sqrt(lobe) + (1.9 * sin(a * 4. + s * 9. + uSeed + uPhase * .30) + .55 * sin(a * 9. - s * 21. + uPhase * .22)) * sin(s * 5. - uPhase * .17)) * (1.-smoothstep(.82,1., s)) * smoothstep(0., .3, s);
-  float low = (1.-smoothstep(.50,1., s)) * (.45 + .55 * smoothstep(0., .22, s)), deep = .62 + .38 * sin(a * 5. + uSeed + 1.2 * sin(s * 4.)), r0 = 5.6 + 8.2 * low - 3. * (1.-smoothstep(0.,.2, s)), y0 = mix(-52., uTop.y, s);
+  float low = (1.-smoothstep(.50,1., s)) * (.45 + .55 * smoothstep(0., .22, s)), deep = .62 + .38 * sin(a * 5. + uSeed + 1.2 * sin(s * 4.)), r0 = 5.6 + 8.2 * low - 3. * (1.-smoothstep(0.,.2, s)) + 16. * smoothstep(.25,.58,s) * (1.-smoothstep(.67,.94,s)) * (.75 + .25 * cos(a + uPhase * .17)), y0 = mix(-52., uTop.y, s);
   float fine = abs(sin(a * 31. + 2.1 * sin(a * 3. + s * 6. + uSeed) + .9 * sin(s * 11. + a * 9.))), bx = fract(q.x * 24.) - .5, swag = sin(s * 92. + bx * bx * 15. + 3. * sin(a * 7.));
   float fold = pow(max(lobe + .0004,0.), .75) * (.35 + 3.3 * low) * deep + (rough ? .6 * (.10 + .95 * low) * (.55 + .45 * sin(a * 4. + s * 8.)) : sqrt(fine + .0004) * (.10 + .95 * low) * (.55 + .45 * sin(a * 4. + s * 8.)) + swag * .15 * (.25 - bx * bx) * 4. * low) + low * 1.5 * sin(a * 3. + s * 5. - uPhase * .33 + uSeed);
   r0 -= fold; r0 *= (1. - .26 * uGather * low) * (.16 + .84 * smoothstep(0., .05, s)); y0 -= low * 1.3 * lobe;
   float neck = smoothstep(.90, .96, s) * (1. - uOutside); float sw = (s - .42) / .21, lb = (s - .986) / .0075; r0 += 1.4 * exp(-sw * sw) * (1. - neck); r0 = mix(r0, .34, neck); r0 = mix(r0, .13, smoothstep(.96, .975, s) * (1. - uOutside)); r0 += .80 * exp(-lb * lb) * (1. - uOutside); r0 *= 1. - .55 * smoothstep(.992, 1., s);
-  float lean = slack * low, wide = mix(r0, r1, f) + 1.5 * uOutside * smoothstep(.92, 1., s); return vec3(uTop.x * s + lean * 1.1 * sin(uPhase * .21 + s * 2.) + wide * sin(a), mix(y0, y1, f), uTop.z * s + wide * cos(a)); }
+  float lean = slack * low, wide = mix(r0, r1, f) + 1.5 * uOutside * smoothstep(.92, 1., s); return vec3(uTop.x * s + lean * 3.2 * sin(uPhase * .21 + s * 2.) + wide * sin(a), mix(y0, y1, f), uTop.z * s + wide * cos(a)); }
 `
 export const SILK_VERT = shapeHead + silkAt + `
 // the skirt: what hangs out of the gathered mouth. q.x 2 to 3 round it, q.y outward. It hangs as a tassel from afar and unrolls under her as she comes (uSkirt)
@@ -88,7 +88,7 @@ export const PLAIN_VERT = `varying vec2 v; varying float w; void main(){ v = pos
 // The crown ring and the ladder sheet are one program: uv.x is 0 on the crown, 1 on the ladder, and
 // each branch is the old text unchanged. Both are hidden while uOwn is 0, where their alpha is
 // exactly nothing, so from the sea neither is shaded at all.
-export const CROWN_LADDER_FRAG = `varying vec2 v; varying float w; uniform float uOpen, uGlow, uLampOn, uOutside, uOwn, uWind, uPhase, uSway; uniform vec3 uFlap; uniform vec4 uHerLight;
+export const CROWN_LADDER_FRAG = `varying vec2 v; varying float w; uniform float uOpen, uGlow, uLampOn, uOutside, uOwn, uWind, uPhase, uSway, uClimber; uniform vec3 uFlap; uniform vec4 uHerLight;
 float seg(vec2 p, vec2 a, vec2 b, float ra, float rb){ vec2 d = b - a; float h = clamp(dot(p - a, d) / dot(d, d), 0., 1.); return length(p - a - d * h) - mix(ra, rb, h); }
 float sm(float a, float b, float k){ float h = max(k - abs(a - b), 0.) / k; return min(a, b) - h * h * k * .25; }
 void main(){
@@ -103,7 +103,7 @@ void main(){
   col += uHerLight.rgb * .03; float ca = (1.-smoothstep(1. - 1.5 * ww,1., r)) * mix(1., max(fl, leather), uOutside) * uOwn; gl_FragColor = vec4(col * ca, ca); // in its own picture only; from the sea the silk hides it
   
   } else {
- vec2 p = v; float ww = .7 * length(vec2(dFdx(p.x), dFdy(p.y))) + .004, down = -p.y; p.x += uSway * .010 * down * down; vec2 o = p - vec2(0., -6.2); // o: from the rung they sit on
+ vec2 p = v; float ww = .7 * length(vec2(dFdx(p.x), dFdy(p.y))) + .004, down = -p.y; p.x += uSway * .010 * down * down; vec2 o = p - vec2(0., -6.2 + uClimber); // o: from the rung they sit on
   vec2 lamp = vec2(1.62, .62 + .05 * sin(uPhase * .9)); float warm = exp(-.16 * dot(o - lamp, o - lamp));
   float end = (1.-smoothstep(9.1,9.3, down)) * step(0., down), rope = abs(abs(p.x) - .50) - .045, lad = (1.-smoothstep(-ww,ww, min(rope, max(abs(mod(down + .625, 1.05) - .525) - .05, abs(p.x) - .58)))) * end;
   vec4 c = vec4(vec3(.26, .14, .07) * (.05 + 1.2 * warm * uLampOn + .10 * uGlow), 1.) * lad;
