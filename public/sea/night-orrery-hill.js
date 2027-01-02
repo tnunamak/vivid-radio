@@ -21,7 +21,11 @@ export function* createHill({THREE, scene, u, detail}) {
   const made = [], lights = Array.from({length: 5}, () => new THREE.Vector4()), hu = {...u, uLights: {value: lights}, uGap: {value: 0}, uShellGap: {value: .65}, uReturn:{value:0}, uBlink: {value: 1}}
   const mesh = (g, vertexShader, fragmentShader, parent = scene, more = {}) => { const m = new THREE.ShaderMaterial({uniforms: hu, vertexShader, fragmentShader, transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, ...more}), x = new THREE.Mesh(g, m); x.frustumCulled = false; x.renderOrder = -3; parent.add(x); made.push(g, m); return x }
   // --- the ground ---
-  const ground = new THREE.PlaneGeometry(700, 330, Math.round(90 * detail), Math.round(100 * detail)); ground.rotateX(-Math.PI / 2); ground.translate(0, 0, -150)
+  const ground = new THREE.PlaneGeometry(700, 330, Math.round(90 * detail), Math.round(100 * detail))
+  yield "hill grid"
+  ground.rotateX(-Math.PI / 2)
+  yield "hill slope"
+  ground.translate(0, 0, -150)
   { const p = ground.attributes.position; yield "hill"; for (let i = 0; i < p.count; i++) { p.setY(i, hillY(p.getX(i), p.getZ(i))); if (i % 2500 === 2499) yield "hill" } yield* normals(THREE, ground) }
   const groundM=mesh(ground, PLAIN, AIR + HER + `
 varying vec3 vP,vN,vO; uniform vec4 uLights[5]; uniform float uLow;
@@ -42,10 +46,12 @@ void main(){vec3 P=nat(vP),V=normalize(nat(cameraPosition)-P),N=normalize(vN);fl
   yield "hill" // --- the observatory ---
   const at = new THREE.Group(); at.position.set(DOOR.x - 1.5, hillY(DOOR.x, -130) + .5, -130); at.rotation.y = .30; scene.add(at)
   const cyl = (a, b, h, y, s = 48) => new THREE.CylinderGeometry(a, b, h, s, 1).translate(0, y, 0), box = (x, y, z, w, h, d) => new THREE.BoxGeometry(w, h, d).translate(x, y, z), parts = [[cyl(5.3, 5.5, 5.4, 2.7), 0], [cyl(6.1, 6.3, .7, .35), 0], [cyl(5.75, 5.45, .35, 5.2), 2], [cyl(5.9, 5.9, .30, 5.55), 1]]
+  yield "observatory walls"
   for (let i = 0; i < 12; i++) { const a = (i + .5) / 12 * Math.PI * 2; parts.push([new THREE.BoxGeometry(.5, 5, .35).translate(0, 2.6, 5.42).rotateY(a), 0]) }
   for (const s of [-1, 1]) parts.push([box(0, 5.60, s * 3.4, 15.6, .20, .26), 1], [box(s * 6.6, 5.0, s * 0, .22, 1.3, 6.9), 1]) // the rails the halves run out on
   for (let i = 0; i < 5; i++) parts.push([box(0, 1.15 - i * .28, 6.0 + i * .55, 2.5 + i * .30, .28, .75), 0])
   parts.push([box(-.95, 2.6, 5.62, .28, 3, .5), 0], [box(.95, 2.6, 5.62, .28, 3, .5), 0], [new THREE.TorusGeometry(.95, .17, 6, 16, Math.PI).translate(0, 4.1, 5.66), 0])
+  yield "door frame"
   const doorShape = new THREE.Shape(); doorShape.moveTo(-.82, 1.25); doorShape.lineTo(.82, 1.25); doorShape.lineTo(.82, 4.1); doorShape.absarc(0, 4.1, .82, 0, Math.PI, false); parts.push([new THREE.ShapeGeometry(doorShape, 10).translate(0, 0, 5.72), 3])
   const WALL = AIR + HER + `varying vec3 vP,vN,vO; varying float vKind; uniform vec4 uLights[5]; uniform float uGap,uBlink;
 void main(){vec3 P=nat(vP),N=normalize(vN),V=normalize(nat(cameraPosition)-P);float up=N.y*.5+.5;
@@ -137,7 +143,17 @@ void main(){vec3 P=nat(vP),N=normalize(vN),V=normalize(nat(cameraPosition)-P);bo
   parts2.push([tube(along(-.055),along(.005),.20,.27),11],[tube(along(.977),B,.74,.74),17])
   const foot=[pivot[0],.65,pivot[2]],forkY=pivot[1],crown=[pivot[0],forkY-.62,pivot[2]]
   parts2.push([tube(foot,crown,.70,.38),11],[box(pivot[0],.325,pivot[2],3.4,.65,3.1),9])
-  for(const side of [-1,1]){const x=pivot[0]+side*1.21;parts2.push([tube([pivot[0],forkY-2.5,pivot[2]],[x,forkY-1.5,pivot[2]],.26),11],[tube([x,forkY-1.5,pivot[2]],[x,forkY+.05,pivot[2]],.24),11],[tube([x,forkY,pivot[2]],[pivot[0],forkY,pivot[2]],.16),11],[wheelGeometry(THREE,24).scale(1.28,1.28,1.28).rotateY(Math.PI/2).translate(x,forkY,pivot[2]),11]);yield "fork wheel"}
+  yield "telescope"
+  for (const side of [-1, 1]) {
+    const x = pivot[0] + side * 1.21
+    parts2.push([tube([pivot[0],forkY-2.5,pivot[2]],[x,forkY-1.5,pivot[2]],.26),11],
+      [tube([x,forkY-1.5,pivot[2]],[x,forkY+.05,pivot[2]],.24),11],
+      [tube([x,forkY,pivot[2]],[pivot[0],forkY,pivot[2]],.16),11])
+    yield "telescope fork"
+    const wheel = wheelGeometry(THREE, 24)
+    yield "fork wheel"
+    parts2.push([wheel.scale(1.28,1.28,1.28).rotateY(Math.PI/2).translate(x,forkY,pivot[2]),11])
+  }
   // An almost human-sized ladder at the eyepiece, a coat, distinct legs, shoulders, head and hand at the brass rim.
   for(const side of [-1,1])parts2.push([tube([-3.1+side*.48,.0,1.85],[-2.52+side*.48,2.6,1.30],.055),19])
   for(let j=0;j<8;j++){const t=j/7;parts2.push([tube([-3.58+.58*t,2.6*t,1.85-.55*t],[-2.62+.58*t,2.6*t,1.85-.55*t],.048),19])}
