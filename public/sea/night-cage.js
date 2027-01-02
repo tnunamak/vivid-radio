@@ -49,7 +49,7 @@ vec3 heaven(vec3 r,vec3 o){float h=max(r.y,0.);vec3 d=uMoon-o;float len=inverses
  float halo=1./(1.+x/s*.55);halo*=halo;
  return c+uMoonLit*(vec3(.085,.10,.135)*halo*mix(.7,1.,uBloom)+vec3(.085,.060,.035)*exp(-x/s*.35))+band*uBloom*(vec3(.020,.028,.042)+uMoonLit*vec3(.10,.095,.095)*halo);}
 `
-const GROUND=HER+FACE+HEAVEN+`uniform float uOpen,uPond,uMeadow;uniform vec4 uTrunk,uWho; varying vec3 vP,vN,vC;
+const GROUND=HER+FACE+HEAVEN+`uniform float uOpen,uPond,uMeadow,uDay;uniform vec4 uTrunk,uWho; varying vec3 vP,vN,vC;
 // how much of a round post at p.xy, p.z thick and p.w high, stands in the way of the mirrored ray
 float post(vec4 p,vec3 r){vec2 d=p.xy-vP.xz;float l=inversesqrt(dot(r.xz,r.xz)+1e-5),go=dot(d,r.xz)*l,off=abs(d.x*r.z-d.y*r.x)*l,w=p.z*.25+.012*go;return step(.0,go)*(1.-smoothstep(p.z-w,p.z+w,off))*(1.-smoothstep(p.w*.8,p.w,go*l*r.y))*step(.001,p.z);}
 void main(){if(uOpen<.002) discard;vec2 q=vP.xz;float d=length(q);float a=uOpen;if(uPond<.5) a*=step(d,109.);if(a<.002)discard;
@@ -68,13 +68,13 @@ void main(){if(uOpen<.002) discard;vec2 q=vP.xz;float d=length(q);float a=uOpen;
   c=mix(stone,c,smoothstep(0.,1.,water));}
  // far off the water and the sky are one
  c=mix(c,heaven(normalize(vec3(ray.x,.012,ray.z)),vP),max(uBloom,uMeadow)*smoothstep(mix(14.,26.,uBloom),mix(60.,88.,uBloom),d));
- gl_FragColor=vec4(c*a,a);}
+ c=mix(vec3(.010,.014,.026),c,uDay);gl_FragColor=vec4(c*a,a);}
 `
-const SKY=HEAVEN+`uniform float uOpen; varying vec3 vP,vN,vC;
+const SKY=HEAVEN+`uniform float uOpen,uDay; varying vec3 vP,vN,vC;
 void main(){float a=uOpen;if(a<.002)discard;vec3 r=normalize(vP-cameraPosition),c=heaven(r,cameraPosition);
  vec2 p=r.xy/max(.12,-r.z)*26.,i=floor(p),f=p-i-.5;vec3 h=fract(sin(vec3(dot(i,vec2(127.1,311.7)),dot(i,vec2(269.5,183.3)),dot(i,vec2(419.2,71.9))))*43758.5);
  vec2 o=f-(h.xy-.5)*.7;float star=step(.62,h.z)*(1.-smoothstep(.02,.055+.05*(h.z-.62),length(o)))*(.35+.65*h.x)*(.8+.2*sin(uT*.9+h.y*30.))*smoothstep(.03,.22,r.y)*step(.12,-r.z);
- c+=star*vec3(.62,.68,.80)*mix(.5,1.,uBloom);gl_FragColor=vec4(c*a,a);}`
+ c+=star*vec3(.62,.68,.80)*mix(.5,1.,uBloom);c=mix(vec3(.010,.014,.026),c,uDay);gl_FragColor=vec4(c*a,a);}`
 // A hanging branch is a band that always turns to the lens; stem and leaves are drawn on it. Further off, where a leaf is finer than a dot, it is the mean of them: no dots, no shimmer.
 // aGo: side -1 or 1, how far down 0..1, leaves on it, a number of its own. aTan: its direction, and half its width.
 const THREAD=`
@@ -129,11 +129,11 @@ function* bark(THREE,sides=60,rings=34){
 }
 export function* create({THREE, random, seed=1, width, height}){
  const scene=new THREE.Scene(),eye=new THREE.PerspectiveCamera(50,width/Math.max(1,height),.2,600),V=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z),owned=[],v=value=>({value});
- const her=createHer(THREE,{tall:1.4,reach:7}),u={...her.u,uMoon:v(V(0,8,-2)),uMoonR:v(2.7),uMoonLit:v(1),uDot:v(.001),uFar:v(1),uTrunk:v(new THREE.Vector4(-1.6,-.7,0,34)),uWho:v(new THREE.Vector4(0,0,0,1.9)),uT:v(0),uMorph:v(0),uSway:v(0),uBloom:v(0),uOpen:v(1),uPond:v(0),uMeadow:v(0)};
+ const her=createHer(THREE,{tall:1.4,reach:7}),u={...her.u,uMoon:v(V(0,8,-2)),uMoonR:v(2.7),uMoonLit:v(1),uDot:v(.001),uFar:v(1),uTrunk:v(new THREE.Vector4(-1.6,-.7,0,34)),uWho:v(new THREE.Vector4(0,0,0,1.9)),uT:v(0),uMorph:v(0),uSway:v(0),uBloom:v(0),uOpen:v(1),uDay:v(1),uPond:v(0),uMeadow:v(0)};
  const gold=[.78,.45,.12],pale=[.92,.68,.27],dark=[.25,.13,.052],coat=[.085,.11,.14],skin=[.53,.36,.25];
  const mat=(fragment=SOLID,uniforms=u,more={})=>{const m=new THREE.ShaderMaterial({vertexShader:VERT,fragmentShader:fragment,uniforms,vertexColors:true,toneMapped:false,side:THREE.FrontSide,...more});owned.push(m);return m};
  const farLight=v(0),farMoonLight=v(0),solid=mat(),bend=mat(SOLID,u,{defines:{MORPH:1}}),moonMat=mat(MOON),farMoonMat=mat(MOON,{...u,uMoonLit:farMoonLight}),over={transparent:true,depthWrite:false,blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor};
- const thread=(uniforms)=>{const m=mat(LEAVES,uniforms,{...over,side:THREE.DoubleSide});m.vertexShader=THREAD;return m},threadMat=thread(u),farThread=thread({...u,uMorph:v(1),uFar:farLight}),groundOver={...over,depthWrite:true},groundMat=mat(GROUND,u,groundOver),meadowMat=mat(GROUND,{...u,uMeadow:v(1)},groundOver),pondMat=mat(GROUND,{...u,uPond:v(1)},groundOver),skyMat=mat(SKY,u,{...over,side:THREE.BackSide});
+ const thread=(uniforms)=>{const m=mat(LEAVES,uniforms,{...over,side:THREE.DoubleSide});m.vertexShader=THREAD;return m},hang=v(0),threadMat=thread({...u,uMorph:hang}),boughMat=thread(u),farThread=thread({...u,uMorph:v(1),uFar:farLight}),groundOver={...over,depthWrite:true},floorDay=v(1),groundMat=mat(GROUND,{...u,uDay:floorDay},groundOver),meadowMat=mat(GROUND,{...u,uMeadow:v(1)},groundOver),pondMat=mat(GROUND,{...u,uDay:floorDay,uPond:v(1)},groundOver),skyMat=mat(SKY,u,{...over,side:THREE.BackSide});
  const mesh=(g,c,m=solid,parent=scene)=>{if(!g.attributes.color){const a=new Float32Array(g.attributes.position.count*3);for(let i=0;i<a.length;i++)a[i]=c[i%3];g.setAttribute("color",new THREE.BufferAttribute(a,3));}const o=new THREE.Mesh(g,m);o.frustumCulled=false;parent.add(o);owned.push(g);return o};
  const lathe=(rows,c,parent=scene)=>mesh(new THREE.LatheGeometry(rows.map(([r,y])=>new THREE.Vector2(r,y)),Math.max(...rows.map(a=>a[0]))>=3?96:32),c,solid,parent);
  const torus=(r,t,y,c,parent=scene)=>{const a=mesh(new THREE.TorusGeometry(r,t,8,96),c,solid,parent);a.rotation.x=Math.PI/2;a.position.y=y;return a};
@@ -184,8 +184,8 @@ export function* create({THREE, random, seed=1, width, height}){
   const folded=s=>V(-1.6*.2+.18*Math.sin(i),33-.7*s,-.7+.2*Math.cos(i)),[c,c2]=LEAF[layer];list.push([folded,f,[.20,.22,.26][layer]*(.85+.3*own),c,Math.round([62,58,50][layer]*(1.1-.35*Y)),own,c2]);}
   const m=mesh(yield* threads(THREE,list,16),gold,threadMat);m.name="canopy";m.visible=false;m.renderOrder=13-layer;canopy.push(m);yield "curtain";}
  // And some from the boughs themselves: with them the cage is a tree from outside, too.
- {const list=[];for(let i=0;i<40;i++){const a=TAU*(i+.5*random())/40;if(Math.cos(a)>.30)continue;const own=random(),b=cleft(a)+.10,s0=.42+.30*random(),r=2+15.1*Math.sin(s0*1.6),y=34-34.5*s0+4*Math.sin(s0*Math.PI),low=y-5-9*random(),f=s=>polar(r+1.3*Math.sin(s*1.5),mix(y,Math.max(0,low),s),b+.02*Math.sin(s*3)),folded=s=>polar(13.1*Math.sin(s0*1.2),mix(y,y-.5,s),a);list.push([folded,f,.34,LEAF[0][1],15,own,LEAF[0][1]]);}
-  const m=mesh(yield* threads(THREE,list,8),gold,threadMat);m.name="bough leaves";m.visible=false;m.renderOrder=14;canopy.push(m);yield "bough leaves";}
+ {const list=[];for(let i=0;i<40;i++){const a=TAU*(i+.5*random())/40;if(Math.cos(a)>.30)continue;const own=random(),s0=.42+.30*random(),b=cleft(a)+.10*Math.sin(s0*Math.PI),r=2+15.1*Math.sin(s0*1.6),y=34-34.5*s0+4*Math.sin(s0*Math.PI),low=y-5-9*random(),f=s=>polar(r+.6*Math.sin(s*1.5),mix(y,Math.max(0,low),s),b+.02*Math.sin(s*3)),folded=s=>polar(13.1*Math.sin(s0*1.2),mix(y,y-.5,s),a);list.push([folded,f,.34,LEAF[0][0],15,own,LEAF[0][1]]);}
+  const m=mesh(yield* threads(THREE,list,8),gold,boughMat);m.name="bough leaves";m.visible=false;m.renderOrder=14;canopy.push(m);yield "bough leaves";}
  // Far willows, each with a moon of its own: the nearer large and clear, the further small and pale in the haze.
  const distant=new THREE.Group();scene.add(distant);distant.name="far trees";const farWires=[],farMoons=[];for(const [X,dist,size] of [[-.66,64,.92],[.93,74,.95],[-.24,112,.86],[.52,128,.9],[-.98,104,1],[.20,150,.85]]){
   const x=X*dist*.466*.462*1.02,z=18.3-dist,haze=sat((dist-45)/110),hue=(c,k)=>c.map((b,i)=>mix(b,[.10,.15,.22][i]*1.5,k)),top=15.5*size,my=top*.62-1.9;farMoons.push([x,my,z,size*.8]);
@@ -199,7 +199,8 @@ export function* create({THREE, random, seed=1, width, height}){
  let T=0,release=-1,gone=-1,seenOwn=0,bloom=0,pulse=0,close=0,frameHer=ALONE,interior=1;const target=V(0,18,0),before=V(),originalQ=new THREE.Quaternion(),delta=V(),corner=V(),inv=new THREE.Quaternion();
  const site={gate:[0,3.2,13.15],box:SHUT.slice(),stay:false,glow:.2,see(e,own,open,she){
   if(release>=0&&gone<0&&own<seenOwn-1e-5&&seenOwn>.5)gone=0;seenOwn=own;
-  const inside=open*(1-ease(.2,3.0,gone));u.uOpen.value=inside;tiles.visible=pond.visible=inside>.002;sky.visible=inside>.002;meadow.visible=inside>.002;canopy.forEach((m,i)=>m.visible=bloom>.03&&(i===3||inside>.01));farLight.value=ease(.6,3.7,release)*(1-ease(.15,1.1,gone));farMoonLight.value=.85;{const k=Math.max(.001,farLight.value);for(let i=0;i<farMoons.length;i++){const [x,y,z,r]=farMoons[i];dummy.position.set(x,y,z);dummy.rotation.set(0,0,0);dummy.scale.setScalar(r*k);dummy.updateMatrix();fm.setMatrixAt(i,dummy.matrix);}fm.instanceMatrix.needsUpdate=true;};distant.visible=inside>.01&&farLight.value>.002;
+  // In: first an even dark closes before the sea, then the light rises in it. Out: the willow goes home while the night still stands whole behind it, then the night grows dark, and only then it goes.
+  const out=gone>=0,inside=out?ease(0,.30,open)*(1-ease(2.3,4.4,gone)):ease(0,.36,open);u.uOpen.value=inside;u.uDay.value=out?1-ease(1.1,2.5,gone):ease(.34,1,open);floorDay.value=out?u.uDay.value:1;hang.value=bloom*(1-ease(.1,1.5,gone));tiles.visible=pond.visible=inside>.002;sky.visible=inside>.002;meadow.visible=inside>.002;canopy.forEach((m,i)=>m.visible=bloom>.03&&(i===3||inside>.01&&hang.value>.02));farLight.value=ease(.6,3.7,release)*(1-ease(.15,1.1,gone));farMoonLight.value=.85;{const k=Math.max(.001,farLight.value);for(let i=0;i<farMoons.length;i++){const [x,y,z,r]=farMoons[i];dummy.position.set(x,y,z);dummy.rotation.set(0,0,0);dummy.scale.setScalar(r*k);dummy.updateMatrix();fm.setMatrixAt(i,dummy.matrix);}fm.instanceMatrix.needsUpdate=true;};distant.visible=inside>.01&&farLight.value>.002;
   if(own<1&&gone>=0){before.copy(e.position);originalQ.copy(e.quaternion);const fly=.75*soft(0,3.6,gone)+.25*soft(0,5.6,gone),hold=ease(0,3,gone)*(1-ease(7.2,10.4,gone));e.position.z+=98*fly;e.position.y+=7*fly;e.position.x*=1-hold;const saved=e.quaternion.clone();e.lookAt(target);e.quaternion.slerp(saved,1-ease(0,3,gone)*(1-ease(9.2,10.8,gone)));e.updateMatrixWorld();
    // Compensate the sea's pre-draw crop in its unmodified reference frame, including the re-aim.
    inv.copy(e.quaternion).invert();const box=site.box;for(let i=0;i<3;i++){box[i]=Infinity;box[i+3]=-Infinity;}
@@ -218,9 +219,9 @@ export function* create({THREE, random, seed=1, width, height}){
  }
  function composition(own){
   const inside=ease(0,.98,own),wide=bloom*(1-close),leaving=gone>=0;
-  const down=ease(.15,1.15,gone),up=ease(1.20,2.65,gone),big=wide*(1-down),small=leaving?up:1;
-  const q=leaving&&gone>1.15?0:wide,scale=leaving&&gone>1.15?(2.1*small):mix(1,.74,inside)*(1-bloom)+bloom*mix(2.1,3.25,inside)*(1-down);
-  moon.position.set(q*3.4,mix(mix(8,4.55,inside),leaving&&gone>1.15?16:28,bloom)-q*6,mix(-2,-10.5,inside)*(1-bloom)-bloom*(2+q*55));moon.scale.setScalar(Math.max(.001,scale));moon.visible=scale>.004;u.uMoonLit.value=leaving&&gone>1.15?small:1-down;u.uMoonR.value=2.7*scale;u.uMoon.value.copy(moon.position);u.uTrunk.value.set(trunk.position.x,-.7,.72*bloom*(1-down),34);u.uWho.value.set(where.x,where.z,.34*(1-down),1.9);
+  const home=ease(.15,2.7,gone),down=ease(.15,1.15,gone); // the moon itself flies home into the cage, lit all the way
+  const q=bloom*(1-home),scale=leaving?mix(3.25,2.1,home):mix(1,.74,inside)*(1-bloom)+bloom*3.25;
+  moon.position.set(q*3.4,mix(mix(8,4.55,inside),leaving?mix(28,16,home):28,bloom)-q*6,mix(-2,-10.5,inside)*(1-bloom)-bloom*(2+q*55));moon.scale.setScalar(Math.max(.001,scale));moon.visible=scale>.004;u.uMoonLit.value=1;u.uMoonR.value=2.7*scale;u.uMoon.value.copy(moon.position);u.uTrunk.value.set(trunk.position.x,-.7,.72*bloom*(1-down),34);u.uWho.value.set(where.x,where.z,.34*(1-down),1.9);
   const pondZ=mix(-4.6,6.9,inside*(1-bloom));bowl.position.z=pond.position.z=pondZ;bowl.position.y=-1.25*bloom;pond.position.y=-1.42-.46*bloom;pond.scale.setScalar(1+.25*bloom);bowl.visible=bloom<.78&&(!leaving||gone<2.8);perch.position.z=mix(-2,-10.5,inside*(1-bloom));
   // The quiet perch is shorter with the lowered moon; the outer model retains its photographed height.
   perch.scale.y=Math.max(.001,(1-bloom)*mix(1,.61,inside));perch.position.y=-1.8*(1-perch.scale.y);where.set(mix(-2.7,-1.52,inside),-1.85,mix(2.5,1.30,inside));stool.position.set(where.x,0,where.z);
