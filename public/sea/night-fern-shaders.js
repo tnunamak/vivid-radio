@@ -35,19 +35,19 @@ export const SHAFT = [`varying vec3 vD;void main(){vD=position;gl_Position=proje
 float n1(float x,float y){vec2 i=vec2(floor(x),y);float f=fract(x);f=f*f*(3.-2.*f);return mix(h2(i),h2(i+vec2(1.,0.)),f);} // vn(vec2(x,y)) with whole y, exactly
 void main(){vec3 d=normalize(vD),q=d-uSun;if(q.y>.10)discard;float r=length(q),a=atan(q.x,-q.y);float n=n1(a*5.+uT*.035,3.)*n1(a*11.-uT*.05,9.);n=ss(.16,.62,n); // for every dot: reckoned at corners only, the shafts smear away
  float k=n*exp(-r*1.9)*ss(.03,.30,r)*(1.-ss(-.08,.10,q.y))*uShaft*(.80+.35*sin(uT*.5+a*2.));
- gl_FragColor=vec4(vec3(.62,.60,.20)*k*uRoom,0.);}`]
+ gl_FragColor=vec4(vec3(.62,.60,.20)*k*ss(.45,1.,uRoom),0.);}`]
 // Stalk and coil: a band that always faces us, rounded by light, with down standing out at its edge
 export const STEM = [`${AIR}${FROND}${HERF}varying vec3 vP,vW,vF,vAir,vIn,vHer,vLamp;varying vec4 vS;varying float vPix,vG,vH;
 void main(){Frond f=frond();float s=position.z;vec4 q=V(position.x);
  vec3 c=f.at+f.R*q.x+vec3(0.,q.y,0.),T=normalize(f.R*cos(q.z)+vec3(0.,sin(q.z),0.)),F=normalize(cameraPosition*2.-c),W=cross(T,F);W/=max(length(W),.25);
  float r=thick(s,q.w)*f.L;if(position.x<.5)c-=T*(T.y<0.?8.:mix(clamp(ground(c*.5-uAt)*2.+4.,1.,24.)/max(T.y,.4),420.,ss(.5,1.,uOwn)*ss(.5,1.,uOwn)));vH=T.y<0.?9.:ground(c*.5-uAt);r*=1.+.5*(1.-uOwn)*(1.-ss(0.,4.,vH));vP=(c+W*r*position.y)*.5;vW=W;vF=F;vS=vec4(s*f.L,position.y,s,r);vG=q.w;vPix=r*uPx/max(1.,distance(cameraPosition*2.,c));float xx=clamp(position.y,-1.,1.);vec3 n=normalize(W*xx+F*sqrt(max(0.,1.-xx*xx)));vAir=air(normalize(vP-cameraPosition));vIn=uOwn<.999?inner(vP,n,uAt):vec3(0.);vHer=herL(vP,n);vLamp=lampOn(vP,3.6)*(.30+.70*max(0.,dot(n,normalize(uLamp-vP+F*1.5))));gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.);}`, `${AIR}uniform vec3 uAt;uniform float uHaze,uFade,uOwn,uRoom;varying vec3 vP,vW,vF,vAir,vIn,vHer,vLamp;varying vec4 vS;varying float vPix,vG,vH;
 void main(){float x=vS.y,ax=abs(x),inside=clamp((1.-ax)*vPix+.5,0.,1.);vec3 to=vP-cameraPosition;float far=length(to);vec3 d=to/far,A=vAir;
- float q=vS.x*7.+(ax-1.)*3.,id=floor(q),hr=h1(id+(x>0.?57.:3.)),spike=1.-abs(fract(q)-.5)*2.,hair=ss(0.,.5,(.10+.34*hr)*(1.-.6*vG)-max(ax-1.,0.)-(1.-spike)*.16);
- hair=mix(hair,clamp(1.-(ax-1.)/.26,0.,1.)*.55*(1.-.6*vG),ss(.35,1.2,fwidth(q)));
- float alpha=max(inside,hair*.8);if(alpha<.004)discard;
+ float q=vS.x*7.+(ax-1.)*3.,fq=fwidth(q),alpha=inside;if(inside<1.){ // the down stands out at the edge only
+ float id=floor(q),hr=h1(id+(x>0.?57.:3.)),spike=1.-abs(fract(q)-.5)*2.,hair=ss(0.,.5,(.10+.34*hr)*(1.-.6*vG)-max(ax-1.,0.)-(1.-spike)*.16);
+ hair=mix(hair,clamp(1.-(ax-1.)/.26,0.,1.)*.55*(1.-.6*vG),ss(.35,1.2,fq));alpha=max(inside,hair*.8);if(alpha<.004)discard;}
  float xx=clamp(x,-1.,1.);vec3 n=normalize(vW*xx+vF*sqrt(max(0.,1.-xx*xx)));vec3 L=normalize(uSun*420.+cameraPosition-vP);
  float fine=.72+.28*sin(vS.x*9.+h1(floor(x*9.))*6.)*(1.-ss(.6,1.6,fwidth(vS.x*9.)));
- float rim=ss(-.35,.95,dot(n,L)+.55*pow(max(ax>1.?1.:ax,0.),3.)),edge=pow(max(min(ax,1.),0.),5.);
+ float m=min(ax,1.),rim=ss(-.35,.95,dot(n,L)+.55*m*m*m),edge=m*m*m*m*m;
  vec3 copper=vec3(.62,.27,.10),green=mix(vec3(.10,.17,.06),vec3(.30,.42,.08),uOpen);
  vec3 body=mix(copper,green,clamp(vG*1.3,0.,.8+.17*uOpen));
  vec3 c=body*(.030+.045*uOpen+.22*A*uOpen)*fine*(.6+.6*n.y)+body*A*(rim*1.0*fine+edge*2.4)+step(1.,ax)*copper*A*1.1;
@@ -55,9 +55,10 @@ void main(){float x=vS.y,ax=abs(x),inside=clamp((1.-ax)*vPix+.5,0.,1.);vec3 to=v
  float out_=1.-uOwn;c+=(body*vec3(.16,.22,.20)*(.35+.65*max(n.y,0.)+1.6*edge)*uLight+(body+vec3(.05,.03,.005))*vIn*(.75*fine+1.1*edge)*(1.+.9*uOpen)*(1.+1.1*(1.-uOpen)*ss(45.,150.,far)))*out_*ss(-60.,-10.,vP.y-uAt.y);c=mix(c,vec3(.016,.034,.009)*(.5+fine)*(.4+1.6*rim),out_*(1.-ss(.2,3.2,vH+.9*sin(vS.x*5.+x*3.)))*.9);
  c=mix(c*mix(1.7,1.,uOwn),A,max(1.-exp(-max(0.,far*2.-25.)*uHaze),.9*uRoom*uOwn*(1.-ss(-.46,-.16,d.y))));alpha*=uFade;gl_FragColor=vec4(c*alpha,alpha);}`]
 // A side leaf, rolled a little later than its stalk
-export const LEAF=[`${AIR}${FROND}${HERF}attribute vec4 iP;varying vec3 vP,vAir,vIn,vHer,vLamp;varying vec4 vS;varying vec3 vK;varying float vSp,vThin;
+export const LEAF=[`${AIR}${FROND}${HERF}attribute vec4 iP;uniform float uHaze;varying vec3 vTh,vAir,vIn,vHer,vLamp;varying vec4 vS;varying vec3 vK;varying float vVeil,vThin;
 const float C=.20,E=.07;
-void main(){Frond f=frond();vec4 q=spot(iP.x);float s=1.-pow(max(1.-iP.x,0.),${POWER}),g=clamp(q.w*1.15-.10*iP.z,0.,1.);
+void main(){float keep=mix(.6,mix(.8,.65,uOpen),uOwn);if(fract(iP.z*7.13+iRow*.37)>keep){gl_Position=vec4(2.,2.,2.,1.);return;} // leaflets thinned evenly by their own number, the rest carry the light
+Frond f=frond();vec4 q=spot(iP.x);float s=1.-pow(max(1.-iP.x,0.),${POWER}),g=clamp(q.w*1.15-.10*iP.z,0.,1.);
 vec3 T=normalize(f.R*cos(q.z)+vec3(0.,sin(q.z),0.)),Nn=vec3(0.,cos(q.z),0.)-f.R*sin(q.z);
 float r=thick(s,q.w)*f.L,len=f.L*.185*ss(.27,.46,s)*pow(max(1.-s,0.),.72)*(1.+.12*(iP.z-.5));
 float open=ss(0.,1.,g);len*=mix(.62,1.,open);
@@ -69,21 +70,20 @@ float tw=f.twist+.25*s;vec3 out_=iP.y*(f.B*cos(tw)+Nn*sin(tw)),Do=normalize(out_
 float turn=ss(.0,.75,g);vec3 D=normalize(mix(Dc,Do,turn)),W=normalize(mix(Wc,Wo,turn));
 float sw=sin(uT*(.7+.5*iP.z)+iP.z*40.+s*5.)*(.012+.02*uLow);
 vec3 P=f.at+f.R*q.x+vec3(0.,q.y,0.)+D*r*mix(.72,.95,turn)+D*p.x+W*p.y;P.y-=open*p.x*p.x/max(len,.01)*(.20+sw*3.);P+=Wo*p.x*(sw*open+.02*uLow*open*sin(uT*2.+s*4.));
-vP=P*.5;vS=vec4(t,position.y,lay,f.seed+iP.z);vK=vec3(open,iP.y,wide*uPx/max(1.,distance(cameraPosition*2.,P)));vec3 d=normalize(vP-cameraPosition);vAir=air(d);vIn=uOwn<.999?inner(vP,-d,uAt):vec3(0.);vHer=herL(vP,-d);vSp=uOpen>.001?.22+1.35*ss(.38,.74,vn(vP.xz*.22+vP.y*.14+vec2(uT*(.06+.25*uOpen),vS.w*7.))):.22;vLamp=lampOn(vP,5.5);float keep=mix(.6,mix(.8,.65,uOpen),uOwn);vThin=1./keep;gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.);if(len<.02||fract(iP.z*7.13+iRow*.37)>keep)gl_Position=vec4(2.,2.,2.,1.);}
-// leaflets thinned evenly by their own number, the rest carry the light
-`,`${AIR}uniform vec3 uAt;uniform float uHaze,uFade,uOwn,uRoom;varying vec3 vP,vAir,vIn,vHer,vLamp;varying vec4 vS;varying vec3 vK;varying float vSp,vThin;
-void main(){float t=vS.x,w=vS.y,aw=abs(w),lay=vS.z;vec3 to=vP-cameraPosition;float far=length(to);vec3 d=to/far,A=vAir;
+vec3 vP=P*.5;vS=vec4(t,position.y,lay,f.seed+iP.z);vK=vec3(open,iP.y,wide*uPx/max(1.,distance(cameraPosition*2.,P)));vec3 d=vP-cameraPosition;float far=length(d);d/=far;vAir=air(d);vIn=uOwn<.999?inner(vP,-d,uAt):vec3(0.);vHer=herL(vP,-d);float sp=uOpen>.001?.22+1.35*ss(.38,.74,vn(vP.xz*.22+vP.y*.14+vec2(uT*(.06+.25*uOpen),vS.w*7.))):.22;vLamp=lampOn(vP,5.5);vThin=1./keep;
+// light through the leaf, and how much of it the air hides: both change slowly along a leaflet
+float near=ss(14.,42.5,far);vTh=vAir*mix(.62,1.25,near)+vec3(.30,.26,.08)*uOpen*uLight*sp*(.6+.4*near)*ss(-.45,.35,d.y);vVeil=max(1.-exp(-max(0.,far*2.-25.)*uHaze),.75*uRoom*uOwn*(1.-ss(-.50,-.20,d.y)));gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.);if(len<.02)gl_Position=vec4(2.,2.,2.,1.);}
+`,`${AIR}uniform float uFade,uOwn;varying vec3 vTh,vAir,vIn,vHer,vLamp;varying vec4 vS;varying vec3 vK;varying float vVeil,vThin;
+void main(){float t=vS.x,w=vS.y,aw=abs(w),lay=vS.z;vec3 A=vAir;
 float a=t*24.+aw*1.05,f=abs(fract(a)-.5),h=.47*sqrt(max(0.,1.-aw*aw*aw)),fw=max(fwidth(a),.001),cut=clamp((h-f)/fw+.5,0.,1.);
 cut=mix(cut,min(1.,1.9*h),ss(.40,1.,fw));float edge=clamp((1.-aw)*max(vK.z,.5)+.3,0.,1.),rib=1.-ss(.045,.10,aw);
 float al=mix(edge,max(cut,rib),ss(.25,.8,lay))*min(1.,edge+.2);if(al<.004)discard;
 float sh=1.-ss(.15,.5,fw),mid=(1.-ss(.02,.07,f))*sh,vein=ss(.30,.5,abs(fract(aw*6.+f*3.5)-.5))*sh,rimL=ss(h-.13,h,f)*sh;
-float sp=vSp;
 vec3 lf=mix(vec3(.040,.215,.060),vec3(.29,.49,.075),fract(vS.w*3.7)*.6+.4*t);
-float near=ss(14.,42.5,far);vec3 th=A*mix(.62,1.25,near)+vec3(.30,.26,.08)*uOpen*uLight*sp*(.6+.4*near)*ss(-.45,.35,d.y);
-vec3 o=lf*th*(1.-.42*mid-.25*vein)*(1.+.55*rimL)+lf*.012;o=mix(o,lf*.45*th,rib*.8);
+vec3 o=lf*vTh*(1.-.42*mid-.25*vein)*(1.+.55*rimL)+lf*.012;o=mix(o,lf*.45*vTh,rib*.8);
 vec3 cl=mix(vec3(.50,.25,.09),vec3(.20,.30,.08),.45)*(A*(.25+1.5*aw*aw*aw)+.020);
 vec3 L=vLamp;o+=lf*(L*1.3*(1.-.5*mid)+vHer+(1.-uOwn)*vIn*1.5);cl+=(1.-uOwn)*vec3(.50,.25,.09)*vIn*(.2+.6*aw)+vec3(.42,.42,.10)*L*(.4+.6*aw);
-vec3 c=mix(cl,o,ss(.15,.7,lay));c=mix(c*mix(1.7,1.,uOwn),A,max(1.-exp(-max(0.,far*2.-25.)*uHaze),.75*uRoom*uOwn*(1.-ss(-.50,-.20,d.y))));al=min(1.,al*vThin);al*=1.-.14*lay*uOwn;al=mix(al,min(1.,al*2.2),1.-uOwn)*uFade;gl_FragColor=vec4(c*al,al);}`]
+vec3 c=mix(cl,o,ss(.15,.7,lay));c=mix(c*mix(1.7,1.,uOwn),A,vVeil);al=min(1.,al*vThin);al*=1.-.14*lay*uOwn;al=mix(al,min(1.,al*2.2),1.-uOwn)*uFade;gl_FragColor=vec4(c*al,al);}`]
 // Somebody tiny with a lamp on a stick, drawn flat: they are never more than a few steps high
 export const BODY = [`uniform vec3 uWho;uniform float uTall;varying vec2 vU;void main(){vU=position.xy;vec3 R=vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0]);vec3 p=uWho+(R*position.x+vec3(0.,position.y,0.))*uTall;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`, `${AIR}uniform float uTall,uWalk,uFace,uOwn;uniform vec3 uWho;uniform vec2 uHold;varying vec2 vU;
 float seg(vec2 p,vec2 a,vec2 b,float r){vec2 q=p-a,e=b-a;return length(q-e*clamp(dot(q,e)/dot(e,e),0.,1.))-r;}
