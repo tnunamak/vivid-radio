@@ -3,7 +3,7 @@
 // then outward: weight itself changes. On the release up becomes down. The hall turns over, and the drop opens: now it stands, a tree of
 // light, its arms spread like a crown, its crystals streaming upward; and over us, on what is the ceiling now, the dancers go round head
 // down, their skirts open towards us like flowers. Only when she leaves does it hang again, all its candles lit.
-import {arms, candlePins, candles, card, crystals, dancers, dust, exterior, flames, frame, halos as rings, sitter, threads} from "./night-upside-geo.js"
+import {arms, candlePins, candles, card, crystals, dancers, dust, exterior, flames, frame, halos as rings, lowestFirst, sitter, threads} from "./night-upside-geo.js"
 import {ARM_V, CANDLE_V, CRYSTAL_V, DANCER_F, DANCER_V, DUST_F, DUST_V, FLAME_F, FLAME_V, FRAME_V, GLOW_F, GLOW_V, GOLD, HALL_F, HALL_V, PLAIN_F, SITTER_V, THREAD_F, THREAD_V, OUT_V, OUT_F} from "./night-upside-shaders.js"
 import {createHer} from "./night-her.js"
 import {sharing} from "./night-join.js"
@@ -26,7 +26,7 @@ export function* create({THREE, random, width, height, plan}) {
   const lights = add("Mesh", yield* candles(THREE, pins), CANDLE_V, GOLD, 1, two); yield "candles"
   // Keep the original inner crystal/dust random stream: old outer shell used 980 draws. New exterior gets its own seeded stream.
   let shellSeed=Math.floor(random()*4294967296)>>>0; for(let i=1;i<980;i++){random();if(i%256===255)yield "the outer seed"} const shellRandom=()=>((shellSeed=(Math.imul(1664525,shellSeed)+1013904223)>>>0)/4294967296)
-  const shells = (yield* exterior(THREE, shellRandom)).map(g => add("Mesh", g, OUT_V, OUT_F, 0, {...over, side: THREE.DoubleSide, forceSinglePass: true, depthWrite: true})); const shine = add("Mesh", yield* rings(THREE), OUT_V, OUT_F, 4, {...over, side: THREE.DoubleSide, forceSinglePass: true}); yield "the three tiers and curtains"
+  const shells = (yield* exterior(THREE, shellRandom)).map(g => add("Mesh", g, OUT_V, OUT_F, 0, {...over, side: THREE.DoubleSide, forceSinglePass: true, depthWrite: true})); const low = []; for (const o of shells) low.push({...yield* lowestFirst(THREE, o.geometry), plain: o.geometry.index}); const shine = add("Mesh", yield* rings(THREE), OUT_V, OUT_F, 4, {...over, side: THREE.DoubleSide, forceSinglePass: true}); yield "the three tiers and curtains"
   const drops = add("Mesh", yield* crystals(THREE, random), CRYSTAL_V, PLAIN_F, 2, two); yield "crystals"
   const man = add("Mesh", yield* sitter(THREE), SITTER_V, DANCER_F, 1, {...over,...two,transparent:false,depthWrite:true}, {uDanceCover:{value:1}}); yield "sitter"
   const strings = add("LineSegments", yield* threads(THREE), THREAD_V, THREAD_F, 3, light); yield "threads"
@@ -38,8 +38,28 @@ export function* create({THREE, random, width, height, plan}) {
   let tall = height, broad = width; const fit = (w, h) => { tall = h; broad = w; eye.aspect = w / Math.max(1, h); eye.updateProjectionMatrix(); u.uPx.value = S*h * .5 * eye.projectionMatrix.elements[5] }; fit(width, height)
   let time = 0, since = -1, back = 0, open = 0, glowNow = .2, rest = 0, spin = 0, round = 0, waltz = 0, lean = 0, out = 0, lull = 0, chime = 0, grav = {x: 0, v: 0}, lastOutside = -1, entry = 0, gone = -1, seenOwn = 0, entered = false
 
+  // What no lens can see is not sent: what hangs above the picture, and the dancers beside it. It is asked for the lens that really draws. The crystals lie in their list from the lowest up, and in the closed drop they stay so.
+  const CLOSED = [(t, a) => 5.1 + 6.6 * t, (t, a) => 12.2 + 8.6 * Math.sin(a), (t, a) => 12.2 + 6 * Math.sin(a), t => 12.3 + 1.5 * t, t => 10.2 + 1.7 * t], ON = drops.geometry.attributes.aOn.array, MANY = ON.length / 4, deep = new Float32Array(MANY)
+  { const at = i => { const t = ON[i * 4 + 1]; return CLOSED[Math.min(4, Math.round(ON[i * 4]))](t, t * Math.PI / 2) }, was = ON.slice(), order = Array.from({length: MANY}, (_, i) => i).sort((a, b) => at(b) - at(a)), heights = order.map(at); order.forEach((i, k) => { for (let j = 0; j < 4; j++) ON[k * 4 + j] = was[i * 4 + j]; deep[k] = -heights[k] - 2.5 }) } yield "the crystals, lowest first"
+  const upTo = (from, y) => { let a = 0, b = from.length; while (a < b) { const m = a + b >> 1; if (from[m] <= y) a = m + 1; else b = m } return a }
+  const SEAT = dance.geometry.attributes.aSeat, seatsWere = SEAT.array.slice(), sides = new THREE.Frustum(), both = new THREE.Matrix4(), ball = new THREE.Sphere(); let wide = 0, whole = false, seatKey = -1
+  { const P = dance.geometry.attributes.position; for (let i = 0; i < P.count; i++) wide = Math.max(wide, Math.hypot(P.getX(i), P.getY(i), P.getZ(i))) } wide = wide * 1.2 + .3
+  let frameLow = 0; { const P = body.geometry.attributes.position; for (let i = 0; i < P.count; i++) frameLow = Math.min(frameLow, -P.getY(i)) }
+  const inner = [[body, frameLow - .5], [ribs, -13], [lights, -14], [man, -15]]
+  scene.onBeforeRender = (_, __, lens) => {
+    sides.setFromProjectionMatrix(both.multiplyMatrices(lens.projectionMatrix, lens.matrixWorldInverse)); const {normal: n, constant} = sides.planes[3], out = Math.hypot(n.x, n.z), cut = r => whole && n.y < -.1 ? (constant + out * r * S) / -n.y / S : Infinity // so high the picture reaches, anywhere within r of the chain
+    const high = cut(20), near = since < 0 ? cut(10) : Infinity
+    shells.forEach((o, i) => { const g = o.geometry, {index, from, plain} = low[i], to = whole ? index : plain; if (g.index !== to) g.setIndex(to); g.setDrawRange(0, whole ? upTo(from, high) * 3 : Infinity) })
+    drops.geometry.instanceCount = near === Infinity ? MANY : upTo(deep, near); for (const [o, y] of inner) o.geometry.setDrawRange(0, y > near ? 0 : Infinity)
+    let key = 0, many = 0; const big = u.uBig.value; seats.forEach((s, i) => { const a = s[0] + u.uRound.value * (s[1] < .6 ? -1 : 1), r = s[1] * u.uWide.value.x; ball.center.set(Math.cos(a) * r, -31, Math.sin(a) * r).multiplyScalar(S); ball.radius = wide * big * S; if (sides.intersectsSphere(ball)) { key |= 1 << i; many++ } })
+    if (key !== seatKey) { seatKey = key; let k = 0; for (let i = 0; i < seats.length; i++) if (key >> i & 1) { for (let j = 0; j < 4; j++) SEAT.array[k * 4 + j] = seatsWere[i * 4 + j]; k++ } SEAT.needsUpdate = true }
+    dance.geometry.instanceCount = many
+  }
+
   const show = (e, own, sky, she) => {
     const mine = own < 1, k = mine && gone >= 0 ? ease((gone-.3)/3.5) : 0, cover = clamp(sky)*(1-k); u.uCover.value = cover; hall.visible = cover > .001; u.uShell.value = Math.max(ease(1-own), k); shine.visible = u.uShell.value > .001; for (const o of shells) { o.visible = shine.visible; o.material.depthWrite = u.uShell.value > .995 }
+    // As long as the outer house is whole it hides what is behind it: it goes first, and the hall after everything solid, only where nothing stands. While it fades the hall must lie under it
+    whole = shine.visible && u.uShell.value > .995; for (const o of shells) { o.material.transparent = !whole; o.renderOrder = whole ? -1 : 0 } hall.renderOrder = whole ? 3 : -1; hall.material.depthTest = whole; dance.renderOrder = whole ? 4 : 1
     dance.visible = cover > .001; danceCover.value=ease(cover); flecks.visible = cover > .02 && u.uOpen.value > .02; halos[0].visible = halos[1].visible = cover > .02; halos[2].visible = true
     u.uPx.value = S*tall*.5*e.projectionMatrix.elements[5]
     if(she){ const c=her.u.uHerAt.value; c.set(mix(she.x,her.at.x,own),mix(she.y,her.at.y,own),mix(she.z,her.at.z,own),mix(.85,her.radius,own)); her.u.uHerLight.value.w=1/(Math.max(.01,c.w)*her.reach)**2 }

@@ -133,4 +133,11 @@ export function* exterior(THREE, random) {
   yield* part(); return list
 }
 /** The warm light round each flame outside: a card that turns to the lens. normal: its corner; aCol r 4, g which flame wakes. */
+/** The same triangles, the lowest first (half a measure at a time), and how low each begins: what is above the picture is then the end of the list. */
+export function* lowestFirst(THREE, g) {
+  const P = g.attributes.position.array, I = g.index.array, n = I.length / 3, low = new Float32Array(n), rows = new Map(), to = new I.constructor(I.length), from = new Float32Array(n); let k = 0
+  for (let t = 0; t < n; t++) { const y = low[t] = Math.floor(Math.min(P[I[t * 3] * 3 + 1], P[I[t * 3 + 1] * 3 + 1], P[I[t * 3 + 2] * 3 + 1]) * 2) / 2; if (!rows.has(y)) rows.set(y, []); rows.get(y).push(t); if (t % 8192 === 8191) yield "how low" }
+  for (const y of [...rows.keys()].sort((a, b) => a - b)) { for (const t of rows.get(y)) { from[k] = y; to[k * 3] = I[t * 3]; to[k * 3 + 1] = I[t * 3 + 1]; to[k++ * 3 + 2] = I[t * 3 + 2] } if (rows.get(y).length > 2000) yield "lowest first" }
+  return {index: new THREE.BufferAttribute(to, 1), from}
+}
 export function halos(THREE) { const s = sink(); TIERS.forEach(([many, R, Y], tier) => { for (let a = 0; a < many; a++) { const th = TAU * (a + .5 * tier) / many, k = s.at(); for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) s.put([Math.cos(th) * R, Y + 1.7, Math.sin(th) * R], [x, y, 0], [4, (a + 2 * tier) % 3 === 0 ? 0 : 1, 0]); s.d.idx.push(k, k + 1, k + 2, k, k + 2, k + 3) } }); return finish(THREE, s.d) }
