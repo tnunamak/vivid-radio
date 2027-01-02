@@ -85,7 +85,8 @@ export function* create({THREE, random, width, height}) {
     let a=ramp(.025,.80,own),outer=1-ramp(.32,.96,own),hall=1-ramp(.43,.97,own),dusk=ramp(.4,1,room),reveal=1
     // She leaves: the wheel stays lit while the bird, opaque and in its colours, rises out of its heart; only when it stands whole does
     // the wheel sink into the blue-green of the room, and that single sheet thins straight into the water. Never through black.
-    const leaving=mine&&left,lift=leaving?ramp(.1,1.2,gone):0; if(leaving){if(revealAt<0&&gone>=.45&&e.position.z>=9)revealAt=gone;const s=revealAt<0?-1:gone-revealAt;a=1-ramp(.7,1.2,s);outer=s<0?0:1;hall=0;reveal=s<0?1:Math.max(.02,ramp(-.05,.75,s));dusk=1-ramp(1.15,2.15,s)}
+    // Each of these covers the whole picture, and so does the sea behind them: no more of them over each other, and for no longer, than it takes to be seen.
+    const leaving=mine&&left,lift=leaving?ramp(.1,1.2,gone):0; if(leaving){if(revealAt<0&&gone>=.45&&e.position.z>=9)revealAt=gone;const s=revealAt<0?-1:gone-revealAt;a=1-ramp(.5,.9,s);outer=s<0?0:1;hall=0;reveal=s<0?1:Math.max(.02,ramp(-.05,.75,s));dusk=1-ramp(.88,1.58,s)}
     u.uExit.value=leaving?1:0;u.uRoom.value=lift;manMat.depthTest=downMat.depthTest=leaving&&outer>0;u.uReveal.value=reveal;u.uInside.value=a;u.uOuter.value=outer;u.uWake.value=k
     for(const q of plumes.meshes)q.visible=a>.003;
     u.uDusk.value=dusk;back.visible=Math.max(a*room,dusk)>.002;down.visible=man.visible=a>.003;outside.set(k,outer,hall,left?0:(1-ramp(.06,.72,open))*(1-ramp(.18,.66,own)),left)
