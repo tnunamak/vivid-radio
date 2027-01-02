@@ -25,7 +25,7 @@ import {choose} from "./night-choose.js"
 /** The worlds. Another one is one more line. tint: the light its opening gives far off, linear. heart: where in its picture (-1..1) its main thing stands, which is then in the middle of
  *  the small opening. light: what shines on the lead in there, if the world does not say so itself (`light` below). cut: it does not stand in the sea yet (night-place.js), one would
  *  only be cut to it: it waits until it does, and comes only when asked for by name.
- *  Some do stand in it and wait too: rose is too much work on the way out; ferro's black lake ends in a hard edge over pale water (Jan 2 2027). */
+ *  Some do stand in it and wait too: rose is too much work on the way out; ferro's black lake ends in a hard edge over pale water; the front wall of mirage's tower vanishes in one picture (Jan 2 2027). */
 export const WORLDS = [
   {name: "eclipse", load: () => import("./night-eclipse.js"), tint: [1, .84, .64], heart: [-.16, .15], light: music => ({r: .80, g: .92, b: 1.12, power: .92 * (music.after ?? 0)})},
   {name: "octa", load: () => import("./night-octa.js"), tint: [.95, .56, .74], heart: [0, .34], light: music => ({r: 1.08, g: .70, b: .84, power: .80 * (music.after ?? 0)})}, // a dark body over a desert that opens into a flower
@@ -35,7 +35,7 @@ export const WORLDS = [
   {name: "carousel", load: () => import("./night-carousel.js"), tint: [.62, .38, .22], heart: [-.02, .10], light: music => ({r: 1.15, g: .76, b: .52, power: .70 * (music.after ?? 0)})}, // a carousel whose animals gallop up and become stars
   {name: "train", load: () => import("./night-train.js"), tint: [1, .62, .74], heart: [-.12, .08], light: music => ({r: 1.12, g: .78, b: .54, power: .70 * (music.after ?? 0)})}, // a night train that climbs into a sky full of trains
   {name: "procession", cut: true, load: () => import("./night-procession.js"), tint: [.74, .66, 1], heart: [0, .20], light: music => ({r: .86, g: .80, b: 1.15, power: .65 * (music.after ?? 0)})}, // a line of lanterns between the feet of giants, who bow to it
-  {name: "mirage", load: () => import("./night-mirage.js"), tint: [1, .80, .74], heart: [0, .05], light: music => ({r: 1.12, g: .84, b: .66, power: .75 * (music.after ?? 0)})}, // a pale desert, and a city that hangs head down over it
+  {name: "mirage", cut: true, load: () => import("./night-mirage.js"), tint: [1, .80, .74], heart: [0, .05], light: music => ({r: 1.12, g: .84, b: .66, power: .75 * (music.after ?? 0)})}, // a pale desert, and a city that hangs head down over it
   {name: "books", cut: true, load: () => import("./night-books.js"), tint: [1, .70, .46], heart: [0, .10], light: music => ({r: 1.22, g: .78, b: .42, power: .80 * (music.after ?? 0)})}, // a canyon of shelves whose books fly up into a golden sky
   {name: "orrery", load: () => import("./night-orrery.js"), tint: [1, .78, .46], heart: [-.20, .12], light: music => ({r: 1.20, g: .84, b: .48, power: .80 * (music.after ?? 0)})}, // a small observatory, and the sky is a brass machine
   {name: "carpet", cut: true, load: () => import("./night-carpet.js"), tint: [1, .58, .66], heart: [.10, .14], light: music => ({r: 1.15, g: .74, b: .62, power: .75 * (music.after ?? 0)})}, // a carpet that unrolls, and its pattern gets up as a garden
