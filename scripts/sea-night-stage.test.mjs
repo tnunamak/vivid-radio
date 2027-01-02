@@ -13,12 +13,12 @@ const row = n => { const t = n / 60, on = n % 36, full = ramp(RELEASE, RELEASE +
 const plan = Array.from({length: LONG * 60}, (_, n) => row(n))
 // A world that does as it is told, or breaks at a given step.
 const world = (log, breaks = Infinity) => ({create({THREE}) { log.made++; let n = 0; return {scene: new THREE.Scene(), eye: new THREE.PerspectiveCamera(), step(f) { if (++n > breaks) throw Error("broken on purpose"); log.steps++; log.ages.push(f.age); if (f.music.release > .9) log.release ??= f.age; if (f.music.release > .02) log.let.add(Math.floor(f.age / 3)) }, draw() { log.drawn++ }, resize() {}, dispose() { log.gone++ }} }})
-async function visit({seed = 5, breaks, force = null, until = LONG, load, arc, real, watch, every = 30} = {}) {
+async function visit({seed = 5, breaks, force = null, until = LONG, load, arc, real, begin, watch, every = 30} = {}) {
   const log = {let: new Set(), made: 0, steps: 0, drawn: 0, gone: 0, ages: [], release: null, states: [], seen: {}, clash: 0, far: null, near: 1e9, error: null}, {warn, error} = console; console.warn = console.error = () => {}
   const kept = WORLDS.splice(0, WORLDS.length, {name: "trial", load: load ?? (async () => world(log, breaks)), tint: [1, 1, 1]}); TEST.at = force; const sea = createSea({canvas: card(), width: 412, height: 860, quality: "phone", seed, plan}), {water, post, scene} = sea, sheet = () => scene.children.find(o => o.children[0]?.renderOrder === -31).children[0]
   post.draw = (d => function (n) { log.grade = ["uApart", "uRank"].map(k => this.grade[k].value); return d.call(this, n) })(post.draw)
   try {
-    await sea.step(plan[0]); if (!sea.water.night) await sea.join({night: stage}); const before = {hook: scene.onBeforeRender, match: water.match, grade: {...Object.fromEntries(Object.entries(post.grade).map(([k, v]) => [k, v.value]))}}
+    begin?.(sea); await sea.step(plan[0]); if (!sea.water.night) await sea.join({night: stage}); const before = {hook: scene.onBeforeRender, match: water.match, grade: {...Object.fromEntries(Object.entries(post.grade).map(([k, v]) => [k, v.value]))}}
     if (arc) water.arc = {__proto__: water.arc, asked: [], moment: {get in() { return arc.at - sea.water.uniforms.uTime.value }, hold: 6, size: 1, song: 1}, claim(name, fit) { this.asked.push({name, fit, in: this.moment.in}); return arc.gives }}
     for (let n = 1; n < until * 60; n++) {
       sea.step(plan[n]); const s = water.night.state, t = n / 60; watch?.(t, water.night.guest, sea); if (log.states.at(-1) !== s) { if (log.states.at(-1) === "home") log.back = {river: sheet().parent.children.some(o => o.isPoints && o.visible), veil: water.night.veil}; log.states.push(s); log.seen[s] = t; } if (s === "approach") { const {position} = sheet(); if (position.lengthSq()) log.far ??= position.distanceTo(sea.camera.position) }
@@ -140,15 +140,16 @@ test("the light that leads home is there while the sea is dark, and is gone afte
 })
 // One dot of the picture that no world covers, followed through everything that is drawn: 1 is the water's full light, 0 is black.
 const freeDot = sea => {
-  const {renderer: r, scene, post} = sea, {render, clear} = r, light = new Map(), of = texture => [...light].find(([to]) => to?.texture === texture)?.[1] ?? 0, log = {laid: 0}
+  const {renderer: r, scene, post} = sea, {render, clear} = r, light = new Map(), of = texture => [...light].find(([to]) => to?.texture === texture)?.[1] ?? 0, log = {laid: 0, painted: []}
   r.clear = function (...w) { if (w[0] !== false) light.set(r.getRenderTarget(), 0); return clear.apply(this, w) }
   r.render = function (what, eye) {
     const to = r.getRenderTarget(), lies = what.material?.uniforms; render.call(this, what, eye)
+    if (what === scene && to !== post.scene && scene.children[0].visible && eye === sea.camera && !to.depthBuffer) log.painted.push({state: sea.water.night.state, wide: to.width / post.scene.width, others: scene.children.slice(1).filter(o => o.visible).length})
     if (what === scene) { if (scene.children[0].visible) light.set(to, 1) } else if (lies?.a && lies.k) { const m = what.material, part = m.blending === THREE.CustomBlending ? m.blendAlpha : 1; if (to === post.scene && part < 1 && lies.k.value > 0) log.laid = part; light.set(to, (light.get(to) ?? 0) * (1 - part) + of(lies.a.value) * lies.k.value * part) }
   }
   const {depth} = r.state.buffers, {setClear} = depth, {camera, water} = sea, ray = new THREE.Vector3(), hour = z => water.hour(camera.position, ray.set(0, 0, -1).applyQuaternion(camera.quaternion), z); let away = 1; depth.setClear = d => { if (d !== 1) away = d; setClear.call(depth, d) }
   // as the last pass grades it: by the distance at which the picture is said to stand
-  return {get light() { const {near, far} = camera, z = near * far / (far - away * (far - near)); away = 1; return light.get(post.scene) * hour(z) / hour(far) }, get laid() { return log.laid }, end() { r.render = render; r.clear = clear; depth.setClear = setClear }}
+  return {get light() { const {near, far} = camera, z = near * far / (far - away * (far - near)); away = 1; return light.get(post.scene) * hour(z) / hour(far) }, get laid() { return log.laid }, painted: log.painted, end() { r.render = render; r.clear = clear; depth.setClear = setClear }}
 }
 const empty = (log, breaks) => { const whole = world(log, breaks); return {create(ctx) { return {...whole.create(ctx), place: {gate: [0, 3, 0], box: [-28, -1, -42, 28, 52, 12], see() {}}} }} }
 test("where a place leaves the picture free, the water does not go out as she enters: it sinks into the dark, and what swims in it goes softly", async () => {
@@ -159,4 +160,25 @@ test("where a place leaves the picture free, the water does not go out as she en
   const at = film.findIndex(x => x.state === "inside"), way = film.slice(at - 30); assert.ok(at > 30, "she goes in"); assert.ok(film.slice(0, at).every(x => Math.abs(x.light - 1) < 1e-6), "before that the sea is there")
   way.forEach((x, i) => { if (i) { assert.ok(Math.abs(x.light - way[i - 1].light) < .02, `${(x.t - inside).toFixed(2)} s after she is in the water goes from ${way[i - 1].light} to ${x.light} in one picture`); assert.ok(x.light <= way[i - 1].light + .004, "it does not come back"); assert.ok(x.laid - way[i - 1].laid < .05, `what swims in it goes from ${1 - way[i - 1].laid} to ${1 - x.laid} in one picture`) } })
   assert.ok(way.find(x => x.t > inside + 1).light > .4, "after a second it is still there"); assert.equal(way.at(-1).light, 0, "and then that world has its own dark"); assert.ok(way.some(x => x.laid > .99))
+  // The picture in which she enters has enough to do: the water was painted shortly before, at half size, alone, and not again
+  assert.ok(dot.painted.length >= 1 && dot.painted.length <= 3, `painted ${dot.painted.length} times`); for (const x of dot.painted) { assert.equal(x.state, "approach", "never in the picture in which she enters"); assert.equal(x.others, 0, "nothing of her, of the place and of the animals is in it"); assert.ok(Math.abs(x.wide - .5) < .01) }
+})
+test("nothing of the stage is drawn for the first time, in its kind of picture, as she enters", async () => {
+  // what a card sets up at the first use: the program, for the kind of picture it draws into and the way of laying over
+  const log = {made: 0, steps: 0, drawn: 0, gone: 0, ages: [], let: new Set()}, firsts = new Map(); let picture = 0, entry = null, inside = null, sheets = 0
+  await visit({load: async () => empty(log), force: RELEASE - 40, until: RELEASE - 8, begin({renderer: r, scene}) {
+    const direct = r.renderBufferDirect; r.renderBufferDirect = function (eye, s, shape, m, ...w) {
+      const to = r.getRenderTarget(), u = m.uniforms, own = m === scene.children[0].material ? "the water" : u?.a && u.k ? "the sheet" : null
+      if (own) { const key = [own, m.uuid, to?.texture.type, to?.texture.internalFormat, to?.samples, to?.depthBuffer, m.blending, m.blendSrc, m.blendDst].join(" "); if (!firsts.has(key)) firsts.set(key, picture); if (entry !== null && own === "the sheet") sheets++ }
+      return direct.call(this, eye, s, shape, m, ...w) }
+  }, watch(t, guest, {water, draw}) {
+    if (water.night.state === "inside") { inside ??= t; entry ??= picture }
+    if (water.night.state === "approach" || inside !== null && t < inside + 2.2) { draw(); picture++ }
+  }})
+  assert.ok(entry > 20 && sheets > 0, "she goes in, and the water is laid down"); assert.deepEqual([...firsts].filter(([, n]) => n >= entry - 20).map(([key, n]) => `${key}: ${n - entry}`), [])
+})
+test("if nobody drew before she entered, the water is painted then", async () => {
+  const log = {made: 0, steps: 0, drawn: 0, gone: 0, ages: [], let: new Set()}, film = []; let dot, drawn = 0
+  await visit({load: async () => empty(log), force: RELEASE - 40, until: RELEASE - 8, watch(t, guest, sea) { if (sea.water.night.state !== "inside" || drawn++ > 20) return; dot ??= freeDot(sea); sea.draw(); film.push(dot.light) }})
+  assert.ok(film[0] > .97, `it stands at ${film[0]}`); assert.equal(dot.painted.length, 1); assert.equal(dot.painted[0].state, "inside")
 })
