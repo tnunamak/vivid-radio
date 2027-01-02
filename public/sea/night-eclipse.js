@@ -111,10 +111,12 @@ export function* create({THREE,seed,width,height,quality,random}){
  const site={gate:[0,2.5,15.5],box:SHUT.slice(),stay:false,glow:.14,
    see(e,own,open,she){const mine=own<1;if(mine&&gone<0){if(released>=0&&own<seenOwn-1e-5&&seenOwn>.5)gone=0;seenOwn=own}
      const k=mine&&gone>=0?ease((gone-.3)/3.5):0,scale=mix(1,.65,k);sun.scale.setScalar(scale);u.uScale.value=scale;
-     if(mine&&gone>=0){oldP.copy(e.position);oldQ.copy(e.quaternion);const fly=soft(gone/5.6)*(1-soft((gone-9.3)/2.5)),hold=ease(gone/3)*(1-ease((gone-7.2)/3.2)),face=ease(gone/3)*(1-ease((gone-9)/2.2));
+     if(mine&&gone>=0){oldP.copy(e.position);oldQ.copy(e.quaternion);const fly=soft(gone/5.6)*(1-soft((gone-9.3)/2.5)),from=e.position.z,hold=ease(gone/3)*(1-ease((gone-7.2)/3.2)),face=ease(gone/3)*(1-ease((gone-9)/2.2));
        e.position.x-=e.position.x*hold;e.position.y+=5*fly;e.position.z+=AWAY*fly;
        // Keep the whole crown in the portrait lens even when the sea follows her sideways.
-       const tan=1/Math.abs(e.projectionMatrix.elements[0]),fit=WIDE[5]*scale+(WIDE[3]*scale+Math.abs(e.position.x)*.2)/(Math.max(.06,tan)*.74);e.position.z+=Math.max(0,fit-e.position.z)*k*face;
+       const tan=1/Math.abs(e.projectionMatrix.elements[0]),fit=WIDE[5]*.65+(WIDE[3]*.65+Math.abs(e.position.x)*.2)/(Math.max(.06,tan)*.74);
+       // Back through the door at an even pace, so that one sees its frame come in from the edges; only then far off, till the whole crown is in the picture.
+       const walk=24*(gone<.5?.5*((gone/.5)**3-.5*(gone/.5)**4):gone-.25),off=soft((gone-1.35)/2.2);e.position.z=off<1?mix(from+walk,fit,off):e.position.z+Math.max(0,fit-e.position.z)*face;
        q.copy(e.quaternion);{const z=e.position.z-60,w=Math.sqrt(z*z+400);aim.set(0,11.5*scale-4,(z-w)/2)} /* at first the sun in the sea stands behind the lens: till that has passed it, it looks straight on, or it would whip round */e.lookAt(aim);e.quaternion.slerp(q,1-face);e.updateMatrixWorld();
        back.copy(e.quaternion).invert();box.set([Infinity,Infinity,Infinity,-Infinity,-Infinity,-Infinity]);for(let i=0;i<8;i++){corner.set(WIDE[i&1?3:0]*scale,WIDE[i&2?4:1]*scale,WIDE[i&4?5:2]*scale).sub(e.position).applyQuaternion(back).applyQuaternion(oldQ).add(oldP);for(let j=0;j<3;j++){const x=corner.getComponent(j);box[j]=Math.min(box[j],x);box[j+3]=Math.max(box[j+3],x)}}for(let i=0;i<6;i++)site.box[i]=box[i]+(i<3?-2.5:2.5);
        if(she)she.add(e.position).sub(oldP);
@@ -123,8 +125,9 @@ export function* create({THREE,seed,width,height,quality,random}){
      const leaves=mine&&gone>=0;u.uSun.value=leaves?1-ease(gone/1.7):1;
      const go=leaving(leaves?gone:-1,.5),stays=go.room>.002?1:0;u.uOutside.value=leaves?go.out:mine?1-ease(own):0;u.uInside.value=leaves?stays:ease(own)*ease(open);u.uSky.value=leaves?stays:ease(open);
      // Let the frame thin in the first second of the borrowed lens, without taking the crown with it.
-     const frame=leaves?go.out:mine?1-ease((own-.02)/.18):0;
-     sun.visible=Math.max(frame,u.uOutside.value)>.002;sun.userData.frame(frame);sun.userData.crown(e.position,scale);if(leaves&&stays)leave.on(go.room,go.light);else leave.off();
+     // On the way out it comes in softly, as the lens draws back from the door.
+     const frame=leaves?go.out*ease((e.position.z-13.5*scale-7)/16):mine?1-ease((own-.02)/.18):0;
+     sun.visible=Math.max(frame,u.uOutside.value)>.002;sun.userData.frame(frame);sun.userData.crown(e.position,scale,leaves?30:9);u.uEdge.value=leaves?ease((gone-.4)/.8):0;if(leaves&&stays)leave.on(go.room,go.light);else leave.off();
      dome.visible=u.uSky.value>.002;ground.cloth.visible=ground.kin.visible=u.uInside.value>.002;
      // One ground, drawn over the sky. It cannot write an opaque near edge or come up through the borrowed lens.
      u.uFloorDrop.value=mine&&u.uInside.value>.002?Math.max(0,ground.height(e.position.x,e.position.z)+1.1-e.position.y):0;
