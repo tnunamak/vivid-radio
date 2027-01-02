@@ -31,3 +31,8 @@ test("a file that cannot be read begins anew, and without the worlds the station
   const {file, make} = setup(); fs.writeFileSync(file, "{broken"); const it = make(); assert.equal(it.of("a"), undefined); await it.round(); assert.ok(it.of("a"));
   const none = make({dir: "/nowhere"}); none.start(); assert.equal(none.of("zzz"), undefined);
 });
+test("a song that begins while the songs are looked through goes first, and the question is asked later", async () => {
+  let busy = false, asked = 0; const it = setup({idle: () => !busy, list: async () => { busy = true; return ["a"]; }, ask: async () => { asked++; return {1: names.slice(0, 10)}; }}).make();
+  assert.equal(await it.round(), false); assert.equal(asked, 0);
+  const free = setup({ask: async () => { asked++; return {1: names.slice(0, 10)}; }, list: async () => ["a"]}).make(); assert.equal(await free.round(), true); assert.equal(asked, 1);
+});

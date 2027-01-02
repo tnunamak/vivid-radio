@@ -38,7 +38,7 @@ function createSongWorlds({file, dir, ask, list, read, idle = () => true, start:
   async function round() {
     const open = (await list()).filter(id => kept[id]?.of !== of && (failed.get(id) ?? 0) < 3), songs = [];
     for (const id of open) { const song = read(id); if (song?.title) songs.push({...song, id}); else failed.set(id, 3); if (songs.length === MANY) break; }
-    if (!songs.length) return false;
+    if (!songs.length || !idle()) return false; // looking through all songs takes a while, and a new song may have begun meanwhile
     const {system, user} = question(worlds, songs); let given = 0, answer;
     try { answer = await ask(system, user); } catch (error) { songs.forEach(s => failed.set(s.id, (failed.get(s.id) ?? 0) + .34)); throw error; } // the station or the songs: nobody knows yet
     songs.forEach((song, i) => {
