@@ -43,7 +43,7 @@ float shape(float kind,vec2 p){
 }
 `
 // the far surface: a plaster wall in lamplight, then deep blue evening; the shadows, then the figure, drawn on it
-const WALL_VERT = /* glsl */`varying vec2 vW; void main(){ vec4 w=modelMatrix*vec4(position,1.); vW=w.xy; w.xyz*=4.; gl_Position=projectionMatrix*viewMatrix*w; }`
+const WALL_VERT = /* glsl */`uniform float uIris; varying vec2 vW; void main(){if(uIris>=0.){vW=position.xy/vec2(32.,22.);gl_Position=vec4(vW,.999,1.);return;}vec4 w=modelMatrix*vec4(position,1.);vW=w.xy;w.xyz*=4.;gl_Position=projectionMatrix*viewMatrix*w;}`
 // the ledge: a worn top and its front, lit from the lamp and falling away into umber
 const LEDGE_VERT = /* glsl */`attribute float aFace; uniform float uBoard; varying vec3 vW; varying float vFace;
 void main(){ vec3 p=position; p.x*=mix(1.,.183,uBoard); vW=p; vFace=aFace; gl_Position=projectionMatrix*viewMatrix*vec4(p*4.,1.); }`
@@ -168,7 +168,7 @@ export function* create({THREE, random, width, height}) {
   const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), scene = new THREE.Scene()
   const eye = new THREE.PerspectiveCamera(FOV, width / Math.max(1, height), .2, 480), owned = []
   const u = {}
-  for (const [k, v] of Object.entries({uTime:0,uRoom:1,uOut:0,uExtBand:0,uExtFade:0,uJoin: 0, uBreath: 0, uHand: 0, uKick: 0, uLampGlow: 1, uFlick: 0, uHalo: .5, uHaloSize: .85,
+  for (const [k, v] of Object.entries({uTime:0,uRoom:1,uDim:1,uIris:-1,uOut:0,uExtBand:0,uExtFade:0,uJoin: 0, uBreath: 0, uHand: 0, uKick: 0, uLampGlow: 1, uFlick: 0, uHalo: .5, uHaloSize: .85,
     uWalk: 0, uStride: 0, uCarry: 0, uFace: 1, uLook: 0, uTall: height})) u[k] = {value: v}
   u.uLampAt = {value: V3(.92, .115, .18)}; u.uManAt = {value: V3(-.4, .19, .30)}
   u.uManSize = {value: new THREE.Vector2(.17, .19)}; u.uLampSize = {value: new THREE.Vector2(.085, .15)}
@@ -178,14 +178,14 @@ export function* create({THREE, random, width, height}) {
   const her=createHer(THREE,{tall:2});Object.assign(u,her.u)
   // All the old painting is in the same measure; its positions alone are scaled, not its lighting or shapes.
   const over={blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor}
-  const fade=(f,light)=>f.replace('void main(){','uniform float uRoom; void main(){').replace(/gl_FragColor\s*=\s*([^;]+);/g,light?'gl_FragColor=($1)*uRoom;':'gl_FragColor=($1); gl_FragColor.rgb*=gl_FragColor.a; gl_FragColor*=uRoom; if(gl_FragColor.a<.001)discard;')
+  const fade=(f,light)=>f.replace('void main(){','uniform float uRoom,uDim; void main(){').replace(/gl_FragColor\s*=\s*([^;]+);/g,light?'gl_FragColor=($1)*(uRoom*uDim);':'gl_FragColor=($1); gl_FragColor.rgb*=gl_FragColor.a; gl_FragColor*=uRoom; gl_FragColor.rgb*=uDim; if(gl_FragColor.a<.001)discard;')
   const add = (geometry, vertexShader, fragmentShader, order, more = {}, Kind = THREE.Mesh) => {
     const light = more.light ?? false
     const material = new THREE.ShaderMaterial({vertexShader, fragmentShader:more.outer?fragmentShader:fade(fragmentShader,light), uniforms: u, side: THREE.DoubleSide, transparent:true,
       depthTest:true,depthWrite:!light&&!(more.clear??false),extensions:{derivatives:true},...over})
     const mesh = new Kind(geometry, material);mesh.userData.insideWrite=material.depthWrite;mesh.userData.insideLight=light||!!more.clear;mesh.frustumCulled = false; mesh.renderOrder = order; scene.add(mesh); owned.push(geometry, material); return mesh }
   const quad = new THREE.PlaneGeometry(2, 2)
-  const wall = new THREE.Mesh(new THREE.PlaneGeometry(64, 44), new THREE.ShaderMaterial({vertexShader:WALL_VERT,fragmentShader:fade(COMMON+ROOM+WALL_FRAG,false),uniforms:u,transparent:true,extensions:{derivatives:true},...over}))
+  const wall = new THREE.Mesh(new THREE.PlaneGeometry(64, 44), new THREE.ShaderMaterial({vertexShader:WALL_VERT,fragmentShader:fade(COMMON.replace(/^float (?:capT?|ell|rbox|smin)\([^\n]*\n/gm,"")+ROOM+WALL_FRAG,false),uniforms:u,transparent:true,extensions:{derivatives:true},...over}))
   wall.userData.insideWrite=true;wall.position.set(0, 5, -7); wall.frustumCulled = false; wall.renderOrder = 0; scene.add(wall); owned.push(wall.geometry, wall.material)
   const bandGeo=yield* bands(THREE), bandMat=new THREE.ShaderMaterial({vertexShader:BAND_VERT,fragmentShader:COMMON+ROOM+BAND_FRAG,uniforms:u,side:THREE.DoubleSide,transparent:true,depthTest:false,depthWrite:false,...over}), bandMesh=new THREE.Mesh(bandGeo,bandMat)
   bandMesh.frustumCulled=false;bandMesh.renderOrder=.5;bandMesh.userData.insideLight=true;scene.add(bandMesh);owned.push(bandGeo,bandMat)
@@ -240,12 +240,17 @@ export function* create({THREE, random, width, height}) {
         turn1.copy(e.quaternion).invert();turn0.multiply(turn1);min.set(Infinity,Infinity,Infinity);max.set(-Infinity,-Infinity,-Infinity)
         for(let i=0;i<8;i++){corner.set(WIDE[i&1?3:0],WIDE[i&2?4:1],WIDE[i&4?5:2]).sub(e.position).applyQuaternion(turn0).add(before);min.min(corner);max.max(corner)}
         site.box[0]=min.x;site.box[1]=min.y;site.box[2]=min.z;site.box[3]=max.x;site.box[4]=max.y;site.box[5]=max.z}
-      const close=mine&&gone>=0?ease(.3,3.8,gone):0,k=mine?Math.max(1-ease(.10,.995,own),close):0,room=ease(0,1,open)*(1-close)
-      u.uOut.value=k;u.uRoom.value=room;u.uExtFade.value=close;outside.visible=k>.002
-      // The things outside hide each other for as long as they are there, also while they fade: else all that is behind them shows through at once. While they are whole they come first, and what they cover of the room is not painted;
-      // while they fade they come last, over the room.
-      const whole=k>.995;outside.material.depthWrite=true;outside.renderOrder=whole?-1:7;bandMat.depthTest=whole;depth.visible=outside.visible&&!whole;shadow.visible=backMesh.visible=mine&&close>.002
+      const leaving=mine&&gone>=0, shelf=leaving&&gone>=.9
+      const close=leaving?ease(.3,3.8,gone):0
+      const k=leaving?(shelf?1:0):mine?1-ease(.10,.995,own):0,room=leaving?(shelf?0:1):ease(0,1,open)
+      // First dim the closed picture, never its coverage. At black switch to the closed still life.
+      // The same wall briefly is a black curtain behind the closed shelf and the closed woman; it goes evenly over the whole picture, so that no piece of it is left hanging.
+      const curtain=shelf&&gone<2.5?ease(.9,2.5,gone):-1
+      u.uOut.value=k;u.uRoom.value=room;u.uDim.value=leaving?(shelf?ease(.9,2.5,gone):1-ease(0,.9,gone)):1
+      u.uIris.value=curtain;u.uExtFade.value=shelf?1:close;outside.visible=k>.002
+      const whole=k>.995;outside.material.depthWrite=true;outside.renderOrder=shelf?1.7:whole?-1:7;bandMat.depthTest=whole;depth.visible=outside.visible&&!whole;shadow.visible=backMesh.visible=shelf
       for(const o of inside){o.visible=room>.002;o.material.depthWrite=!!o.userData.insideWrite&&room>.995&&!whole}
+      if(curtain>=0){wall.visible=true;wall.material.depthWrite=false;u.uRoom.value=1}
       const a=u.uHerAt.value,l=u.uHerLight.value;if(she){seen.copy(she);seen.x+=dx;seen.y+=dy;seen.z+=dz;seen.lerp(her.at,own)}else seen.copy(her.at);a.set(seen.x,seen.y,seen.z,mix(1.15,her.radius,own));l.set(lit.x,lit.y,lit.z,1/(Math.max(.05,a.w)*her.reach)**2)
     }}
   return {scene, eye, place:site,
