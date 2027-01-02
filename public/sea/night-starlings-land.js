@@ -12,17 +12,19 @@ void main(){
   // amber over the hills, rose above it, and the night that waits at the top
   vec3 c=mix(vec3(.50,.175,.062),vec3(.36,.135,.135),ss(0.,.11,up)); c=mix(c,vec3(.185,.095,.205),ss(.06,.22,up)); c=mix(c,vec3(.050,.048,.150),ss(.17,.38,up)); c=mix(c,vec3(.016,.022,.075),ss(.34,.56,up));
   // high thin clouds, combed by the wind and lit from below
-  vec2 w=vec2(vQ.x*3.4+y*2.6+uTime*.0035,y*15.-vQ.x*3.2); float m=0.,f=.52; for(int i=0;i<4;i++){ m+=f*vn(w); w=w*vec2(2.1,1.9)+vec2(3.7,8.1); f*=.5; }
-  float veil=ss(.05,.13,y)*(1.-ss(.30,.60,y)),lit=ss(.47,.74,m); c*=1.-.28*(1.-ss(.26,.50,m))*veil; c+=mix(vec3(.50,.17,.085),vec3(.25,.085,.15),ss(.10,.34,y))*lit*veil*(.55+.55*uBloom)*(.55+.45*sunny);
+  float veil=ss(.05,.13,y)*(1.-ss(.30,.60,y)); if(veil>0.){ vec2 w=vec2(vQ.x*3.4+y*2.6+uTime*.0035,y*15.-vQ.x*3.2); float m=0.,f=.52; for(int i=0;i<4;i++){ m+=f*vn(w); w=w*vec2(2.1,1.9)+vec2(3.7,8.1); f*=.5; }
+  float lit=ss(.47,.74,m); c*=1.-.28*(1.-ss(.26,.50,m))*veil; c+=mix(vec3(.50,.17,.085),vec3(.25,.085,.15),ss(.10,.34,y))*lit*veil*(.55+.55*uBloom)*(.55+.45*sunny); }
   // the one light, soft and hot
   float low=1.-.22*uHold-.45*uLate; c+=WARM*(1.5*exp(-d*24.)+.50*exp(-d*7.)+.10*exp(-d*2.5))*low;
   // and what of it comes through the great bird: long rays, and a warmth behind its wings
-  float q=atan(s.x,max(s.y,.001)),ray=vn(vec2(q*7.+uTime*.05,1.))*.6+vn(vec2(q*17.-uTime*.07,7.))*.4; c+=WARM*vec3(.9,.8,1.)*.55*ss(.42,.85,ray)*exp(-d*5.2)*ss(.02,.10,d)*ss(-.02,.05,s.y)*uBloom;
+  if(s.y>-.02&&uBloom>0.){ float q=atan(s.x,max(s.y,.001)),ray=vn(vec2(q*7.+uTime*.05,1.))*.6+vn(vec2(q*17.-uTime*.07,7.))*.4; c+=WARM*vec3(.9,.8,1.)*.55*ss(.42,.85,ray)*exp(-d*5.2)*ss(.02,.10,d)*ss(-.02,.05,s.y)*uBloom; }
   vec2 e=(v-uAt)*vec2(uAspect,1.); c*=1.-.30*uBloom*ss(.20,.46,y); c+=vec3(.30,.105,.060)*exp(-dot(e-vec2(.0,-.10),e-vec2(.0,-.10))*5.)*uBloom*(1.+.35*uLate);
   c=mix(c,vec3(4.4,2.5,1.05)*(1.-.45*ss(.0,.028,d)),1.-ss(.0235,.0295+uPixel,d));
   // the valley: five ranges in the mist, the nearer the darker, and far down in it a river that holds the light
   float pw=uPixel*1.2+.0006;
-  for(int i=0;i<5;i++){ float k=float(i),n=k/4.,base=.010-.012*k-.0085*k*k,fr=10.-1.5*k,h=vn(vec2(vQ.x*fr+k*7.3+2.,k*3.1))*.65+vn(vec2(vQ.x*fr*3.1+k*5.,k+9.))*.25+vn(vec2(vQ.x*fr*9.,k+4.))*.10;
+  for(int i=0;i<5;i++){ float k=float(i),n=k/4.,base=.010-.012*k-.0085*k*k; // a range is reckoned only where it can be seen: not over its highest top, nor where the next one hides it all; the river lies a little above its range
+    if(y>max(base+.55*(.030+.018*k),i==2?-.006:-1.)+pw||(i<4&&y<base-.0205-.017*k-.45*(.048+.018*k)-pw)) continue;
+    float fr=10.-1.5*k,h=vn(vec2(vQ.x*fr+k*7.3+2.,k*3.1))*.65+vn(vec2(vQ.x*fr*3.1+k*5.,k+9.))*.25+vn(vec2(vQ.x*fr*9.,k+4.))*.10;
     float r=base+(h-.45)*(.030+.018*k),below=max(r-y,0.); vec3 top=mix(vec3(.33,.125,.115),vec3(.028,.020,.060),sqrt(n)),mist=mix(vec3(.50,.19,.095),vec3(.090,.052,.130),sqrt(n)); mist=mix(mist,mist*vec3(1.5,1.2,.95),sunny);
     vec3 land=mix(mist,top,exp(-below*(70.-9.*k))); land+=WARM*.16*(1.-n)*sunny*exp(-below*160.);
     c=mix(c,land,1.-ss(r-pw,r+pw,y));

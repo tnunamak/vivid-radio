@@ -46,7 +46,7 @@
   "shaft": {"stops":8,"longest":59,"sum":247,"print":"f02442e7"},
   "shell": {"stops":7,"longest":48,"sum":136,"print":"a4ccc1af"},
   "silk": {"stops":9,"longest":59,"sum":131,"print":"b4a1e6ae"},
-  "starlings": {"stops":8,"longest":50,"sum":194,"print":"daa1cca9"},
+  "starlings": {"stops":8,"longest":50,"sum":194,"print":"eb37d066"},
   "tea": {"stops":11,"longest":39,"sum":122,"print":"223c7c10"},
   "train": {"stops":10,"longest":26,"sum":138,"print":"a4b20498"},
   "umbrellas": {"stops":12,"longest":60,"sum":197,"print":"971b7a0e"},
