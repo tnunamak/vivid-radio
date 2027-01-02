@@ -64,9 +64,9 @@ export function* create({THREE, renderer, random, width, height}) {
       }
       // The aperture is the small lake on the lower scroll, not a second copy of the sky.
       if(leaving)lakeU.uView.value.set(.02,(4.5-22)/10.6+1.07,5.28/13.7/1.1,6.49/10.6/1.1)
-      const align=gone<0?ease(.08,.78,open):0,iris=leaving?ease(1.30,1.85,gone):0,room=leaving?1:ease(.78,1,open)
-      u.uAlign.value=align;u.uIris.value=iris;u.uDawn.value=leaving?1-ease(1.05,1.30,gone):1
-      u.uRoom.value=room;u.uOut.value=ext;lakeU.uOut.value=leaving?ext:1;u.uReturn.value=leaving?1:0;paper.visible=room>.002&&iris<1;man.visible=paper.visible&&u.uDawn.value>0
+      const align=gone<0?ease(.08,.78,open):0,iris=leaving?ease(1.30,1.85,gone):0,room=leaving?1-ease(1.05,1.85,gone):ease(.78,1,open) // the dusk thins into the water as soon as the scroll stands
+      u.uAlign.value=align;u.uIris.value=iris
+      u.uRoom.value=room;u.uOut.value=ext;lakeU.uOut.value=leaving?ext:1;u.uReturn.value=leaving?1:0;paper.visible=room>.002&&iris<1;man.visible=paper.visible
       paper.renderOrder=leaving?0:1;man.renderOrder=leaving?.1:2
       outside.visible=windowPaper.visible=windowMan.visible=ext>.002
       const a=u.uHerAt.value,l=u.uHerLight.value;if(she){seen.copy(she);seen.x+=dx;seen.y+=dy;seen.z+=dz;seen.lerp(her.at,k)}else seen.copy(her.at);a.set(seen.x,seen.y,seen.z,mix(1.15,her.radius,k));l.set(lit.x,lit.y,lit.z,1/(Math.max(.05,a.w)*her.reach)**2)
