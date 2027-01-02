@@ -102,7 +102,7 @@ export function* flock(THREE, count, random, puffs = false) {
   if (!puffs) for (const s of [-1, 1]) { const o = at.length / 3; at.push(s * .05, .22, 0, s * .05, -.12, 0, s * .45, .30, 0, s, -.12, 0); index.push(o, o + 1, o + 2, o + 1, o + 3, o + 2) }
   g.setAttribute("position", new THREE.Float32BufferAttribute(at, 3)); g.setIndex(index)
   const sheet = new Float32Array(count * 4), spot = new Float32Array(count * 4), own = new Float32Array(count * 4)
-  for (let i = 0; i < count; i++) { const r = place(random, ((i + .5) * .6180339887) % 1, puffs); for (let j = 0; j < 4; j++) { sheet[i * 4 + j] = r[j]; spot[i * 4 + j] = r[4 + j]; own[i * 4 + j] = r[8 + j] } if (i % 160 === 159) yield "the flock" }
+  for (let i = 0; i < count; i++) { const r = place(random, ((i + .5) * .6180339887) % 1, puffs); for (let j = 0; j < 4; j++) { sheet[i * 4 + j] = r[j]; spot[i * 4 + j] = r[4 + j]; own[i * 4 + j] = r[8 + j] } if (i % 48 === 47) yield "the flock" }
   g.setAttribute("sheet", new THREE.InstancedBufferAttribute(sheet, 4)); g.setAttribute("spot", new THREE.InstancedBufferAttribute(spot, 4)); g.setAttribute("own", new THREE.InstancedBufferAttribute(own, 4)); g.instanceCount = count
   return g
 }
