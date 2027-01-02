@@ -75,6 +75,6 @@ export function* hall(THREE) {
   for (const cx of [0, -6.5]) { for (const dx of [-.8, .8]) list.push([box(.15, .20, 92), 7, [cx + dx, .20, -12]])
     for (let z = 33; z > -57; z -= 2) list.push([box(2.7, .12, .55), 0, [cx, .09, z]]); yield "the tracks" } // two tracks, which lead in from before the gate and out at the far end, on over the water
   for (const z of [4, -9, -22]) for (const side of [-1, 1]) list.push([tube(.06, .10, 3.4), 0, [side * 10.6, 2.65, z]], [new THREE.SphereGeometry(.27, 12, 8), 1, [side * 10.6, 4.55, z]], [box(2.2, .14, .6), 0, [side * 13.6, 1.45, z + 2.4]], [box(2.2, .7, .14), 0, [side * 13.6, 1.85, z + 2.05]]) // platform lamps and benches
-  list.push(...figure(THREE, -11.2, .95, -1), [box(.55, .42, .22), 2, [-10.55, 1.18, -1]], ...figure(THREE, -12.1, .95, -16))
+  list.push([box(.55, .42, .22), 2, [-10.35, 1.18, -1.1]]) // a case; who waits here comes from night-folk.js
   yield "the hall"; return yield* join(THREE, list)
 }
