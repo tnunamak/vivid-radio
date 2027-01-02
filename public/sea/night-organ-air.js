@@ -4,12 +4,13 @@ import {COMMON, HEAD} from "./night-organ-shaders.js"
 const real = x => Number(x).toFixed(3)
 
 // The breath: a soft sheet rises out of the top of each pipe, leans to the middle and is lost in the sky.  position.x: across -1..1, .y: along 0..1
-export const SHEET_VERT = HEAD + /* glsl */`varying vec2 vU; varying vec3 vP,vC,vS;
+export const SHEET_VERT = HEAD + /* glsl */`varying vec2 vU,vO; varying vec3 vH;
 void main(){ float x=position.x,s=position.y,r=form.x,on=lit(),h=hot(),tall=(5.+2.6*r+5.*form.z)*(1.+.5*h)*on,w=r*(.95+1.5*s);
-  vP=vec3(at.x*(1.-.20*s*s)+x*w+r*.9*s*sin(uTime*.5+form.z*30.-s*3.),at.w-.22*r+s*tall,at.y+.5*r); vU=vec2(x,s); vS=vec3(on,h,form.z); gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.); vC=gl_Position.xyw; }`
-export const SHEET_FRAG = COMMON + /* glsl */`varying vec2 vU; varying vec3 vP,vC,vS;
-void main(){ float x=vU.x,s=vU.y,own=vS.z; float strands=vn(vec2(x*1.6+own*30.,s*2.2-uTime*.40))*.65+vn(vec2(x*4.+own*70.,s*4.-uTime*.70))*.35;
-  float a=sq(max(1.-x*x,0.))*ss(0.,.05,s)*pow(max(1.-s,0.),1.6)*(.25+1.2*strands)*vS.x; vec3 c=mix(vec3(1.,.66,.34),vec3(.92,.38,.40),ss(0.,.7,s))*a*(.26+.7*vS.y)*mix(1.,.35,ss(6.,25.,abs(vP.x)))*calm(vC); gl_FragColor=vec4(c,a*.12); }`
+  vec3 P=vec3(at.x*(1.-.20*s*s)+x*w+r*.9*s*sin(uTime*.5+form.z*30.-s*3.),at.w-.22*r+s*tall,at.y+.5*r); vU=vec2(x,s); gl_Position=projectionMatrix*viewMatrix*vec4(P,1.); vO=vec2(on,form.z);
+  vH=mix(vec3(1.,.66,.34),vec3(.92,.38,.40),ss(0.,.7,s))*(.26+.7*h)*mix(1.,.35,ss(6.,25.,abs(P.x)))*calm(gl_Position.xyw); }` // its colour changes slowly, so it is told at the corners
+export const SHEET_FRAG = COMMON + /* glsl */`varying vec2 vU,vO; varying vec3 vH;
+void main(){ float x=vU.x,s=vU.y,own=vO.y; float strands=vn(vec2(x*1.6+own*30.,s*2.2-uTime*.40))*.65+vn(vec2(x*4.+own*70.,s*4.-uTime*.70))*.35;
+  float a=sq(max(1.-x*x,0.))*ss(0.,.05,s)*pow(max(1.-s,0.),1.6)*(.25+1.2*strands)*vO.x; gl_FragColor=vec4(vH*a,a*.12); }`
 
 // The sky, a plane far behind everything. Where a point of it is seen over the pipes decides how much breath hangs there.
 export const SKY_VERT = /* glsl */`varying vec3 vP,vC; void main(){ vP=position; gl_Position=projectionMatrix*viewMatrix*vec4(position,1.); vC=gl_Position.xyw; }`
@@ -30,22 +31,25 @@ c=mix(c,hue*(.46+.12*uLevel),uBloom*sat(glow)); c*=calm(vC); }
 // The street: long wet slabs. The light under the doors and the lantern lie in them.
 export const GROUND_FRAG = COMMON + CROWN + /* glsl */`uniform float uOpen; varying vec3 vP,vC;
 vec3 mirror(vec3 R,vec3 to,float tight){vec3 l=to-vP;float d=length(l)+.01;return vec3(1.,.58,.24)*pow(max(dot(R,l/d),0.),tight)/(1.+.05*d);}
-void main(){ vec3 V=normalize(uEye-vP); vec2 p=vP.xz*vec2(1.25,.80); p.x+=.5*mod(floor(p.y),2.); vec2 f=abs(fract(p)-.5); float far=max(1.25*fwidth(vP.x),.80*fwidth(vP.z)),keep=1.-ss(.10,.55,far);
-  float joint=ss(.44,.49,max(f.x,f.y))*keep,tone=mix(.5,hash(floor(p)),keep),wet=vn(vP.xz*.9)*.6+vn(vP.xz*2.7)*.4; vec2 bend=(vec2(vn(vP.xz*3.1),vn(vP.xz*3.1+17.))-.5)*.10+(vec2(tone,fract(tone*7.3))-.5)*.05*keep;
-  vec3 n=normalize(vec3(bend.x,1.,bend.y)),R=reflect(-V,n); float fres=.05+.60*pow(max(1.-sat(dot(V,n)),0.),4.);
-  vec3 c=vec3(.020,.026,.042)*(.7+.6*tone)*(1.-.6*joint)+night(6.)*fres*(.5+wet)*(1.-.5*joint);
+void main(){ vec2 wide=fwidth(vP.xz); float ax=abs(vP.x-(${real(GATE)})),a=1.;
+  // seen from the sea it is a shore of wet stone before the gate, lost in the water further out; near by it grows without end
+  if(uOpen<1.){ float r=length(vP.xz*vec2(1.,1.15)-vec2(0.,2.)),shore=34.+420.*uOpen*uOpen*uOpen; a=max(uOpen*uOpen,max(1.-ss(shore*.10,shore,r+12.*(vn(vP.xz*.16)-.5)),1.-ss(2.5,3.,max(ax,vP.z+2.))))*mix(ss(.2,1.6,uEye.y),1.,uOpen); if(a<.004)discard; } /* from below it hides nothing */
+  vec2 p=vP.xz*vec2(1.25,.80); p.x+=.5*mod(floor(p.y),2.); vec2 f=abs(fract(p)-.5); float far=max(1.25*wide.x,.80*wide.y),keep=1.-ss(.10,.55,far),out1=uBloom*ss(2.,7.,vP.z);
+  float joint=ss(.44,.49,max(f.x,f.y))*keep,tone=mix(.5,hash(floor(p)),keep),wet=vn(vP.xz*.9)*.6+vn(vP.xz*2.7)*.4; vec2 bend=(vec2(vn(vP.xz*3.1),vn(vP.xz*3.1+17.))-.5)*.10+(vec2(tone,fract(tone*7.3))-.5)*.05*keep; vec3 c=vec3(0.);
+  if(out1<1.){ // in the great picture the floor far out is the polished one alone
+  vec3 V=normalize(uEye-vP),n=normalize(vec3(bend.x,1.,bend.y)),R=reflect(-V,n); float fres=.05+.60*p4(1.-sat(dot(V,n)));
+  c=vec3(.020,.026,.042)*(.7+.6*tone)*(1.-.6*joint)+night(6.)*fres*(.5+wet)*(1.-.5*joint);
   c+=lantern(vP,n)*vec3(.50,.42,.36)*(.6+.5*tone)*(1.-.55*joint); c+=mirror(R,uLampAt,42.)*uLamp*.34*(.4+wet); c+=her(vP,n)*vec3(1.05,.86,.80)*(.6+.5*tone)*(1.-.55*joint);
-  float ax=abs(vP.x-(${real(GATE)})),along=(vP.z-(${real(FIRST)}))/${real(PACE)},near=abs(fract(along+.5)-.5)*${real(PACE)},inside=ss(-41.,-37.,vP.z)*(1.-ss(-5.2,-4.,vP.z))*(1.-ss(${real(STREET - .7)},${real(STREET + .2)},ax));
+  float along=(vP.z-(${real(FIRST)}))/${real(PACE)},near=abs(fract(along+.5)-.5)*${real(PACE)},inside=ss(-41.,-37.,vP.z)*(1.-ss(-5.2,-4.,vP.z))*(1.-ss(${real(STREET - .7)},${real(STREET + .2)},ax));
   c+=vec3(1.,.58,.24)*inside*exp(-sq(near/.36))*exp(-max(${real(STREET - .85)}-ax,0.)*2.1)*(.16*uSeam+.34*uBloom);
-  c+=mirror(R,vec3(${real(GATE)},.7,-37.4),70.)*inside*(.55*uSeam+.5*uBloom)*(.4+wet);
+  c+=mirror(R,vec3(${real(GATE)},.7,-37.4),70.)*inside*(.55*uSeam+.5*uBloom)*(.4+wet); }
   // the great floor is polished: the whole organ stands in it once more, upside down and dim
-  float out1=uBloom*ss(2.,7.,vP.z); if(out1>.001){ float d=max(uEye.z-vP.z,1.),s=(vP.z+2.)/d; vec2 m=vec2(vP.x+(vP.x-uEye.x)*s,uEye.y*s)+bend*vec2(9.,26.)*sat(s*3.); float ax2=abs(m.x),cr=crown(ax2),in1=1.-ss(-5.,4.,m.y-cr);
+  if(out1>.001){ float d=max(uEye.z-vP.z,1.),s=(vP.z+2.)/d; vec2 m=vec2(vP.x+(vP.x-uEye.x)*s,uEye.y*s)+bend*vec2(9.,26.)*sat(s*3.); float ax2=abs(m.x),cr=crown(ax2),in1=1.-ss(-5.,4.,m.y-cr);
     vec3 see=mix(mix(vec3(.8,.42,.30),vec3(.42,.16,.34),ss(0.,16.,m.y-cr))*.30*exp(-max(m.y-cr,0.)/12.)*exp(-sq(m.x/15.)),vec3(.060,.072,.15)*(.55+.9*vn(vec2(m.x*1.5,3.)))*mix(1.,.4,ss(6.,24.,ax2)),in1);
     see+=vec3(1.,.52,.20)*(.34*exp(-m.y/1.6)*(1.-ss(21.,25.5,ax2))+.9*exp(-sq(m.x/(1.5+.05*m.y)))*exp(-m.y/20.));
-    vec2 g=vP.xz/vec2(3.1,4.6); g.x+=.5*mod(floor(g.y),2.); vec2 gf=.5-abs(fract(g)-.5),gw=max(fwidth(vP.xz)/vec2(3.1,4.6),vec2(.002)); float line=max((1.-ss(.008,.008+1.6*gw.x,gf.x))*min(1.,.02/gw.x),(1.-ss(.008,.008+1.6*gw.y,gf.y))*min(1.,.02/gw.y)); // large slabs, for the small ones are lost from here
+    vec2 g=vP.xz/vec2(3.1,4.6); g.x+=.5*mod(floor(g.y),2.); vec2 gf=.5-abs(fract(g)-.5),gw=max(wide/vec2(3.1,4.6),vec2(.002)); float line=max((1.-ss(.008,.008+1.6*gw.x,gf.x))*min(1.,.02/gw.x),(1.-ss(.008,.008+1.6*gw.y,gf.y))*min(1.,.02/gw.y)); // large slabs, for the small ones are lost from here
     c=mix(c,(vec3(.013,.020,.046)*(.94+.12*tone)*(1.-.45*line)*(.84+.32*hash(floor(g)+7.))+vec3(.030,.034,.062)*exp(-max(vP.z-4.,0.)/26.))+see*(.42+.26*wet)*exp(-m.y/22.)*(1.-.4*joint)*(1.-.5*line)+her(vP,vec3(0.,1.,0.))*.26*(.35+1.1*wet)*(1.-.5*line),out1); }  c=veil(c*calm(vC),vP); c=mix(c,mix(vec3(.160,.118,.156),vec3(.052,.050,.108),ss(27.,62.,abs(vP.x))),uBloom*(1.-ss(-47.,4.,vP.z))*ss(5.,12.,abs(vP.x)));
-  // seen from the sea it is a shore of wet stone before the gate, lost in the water further out; near by it grows without end
-  float r=length(vP.xz*vec2(1.,1.15)-vec2(0.,2.)),shore=34.+420.*uOpen*uOpen*uOpen; float a=max(uOpen*uOpen,max(1.-ss(shore*.10,shore,r+12.*(vn(vP.xz*.16)-.5)),1.-ss(2.5,3.,max(ax,vP.z+2.))))*mix(ss(.2,1.6,uEye.y),1.,uOpen); if(a<.004)discard; /* from below it hides nothing */ gl_FragColor=vec4(c,1.)*a; }`
+  gl_FragColor=vec4(c,1.)*a; }`
 
 // The person: a long coat seen from behind, a lantern in the outer hand, the other on the door.  uMan: foot point and size of the card.  uSide: -1 the left wall, 1 the right one
 // A card with position.z = 1 is the soft light round the lantern in the mist.
