@@ -41,7 +41,7 @@ void main(){
     c=mix(c,vec3(.20,.070,.25),hill(p.x,p.y,.47,.022,9.,1.)); c=mix(c,vec3(.085,.065,.27),hill(p.x,p.y,.40,.026,8.,3.9)); c=mix(c,vec3(.022,.10,.21),hill(p.x,p.y,.31,.024,7.,.3));
     float w=.33-p.y,rx=p.x-.60-.085*sin(w*17.+.4)*smoothstep(0.,.1,w)+w*.25,wide=.010+.14*w; c=mix(c,mix(vec3(.16,.24,.48),vec3(1.25,.80,.45),pow(max(.5+.5*sin(w*90.+uT*1.6+floor(rx/wide*3.)*2.),0.),2.)),(1.-smoothstep(.8,1.1,abs(rx)/max(wide,.004)))*smoothstep(0.,.02,w));
     c=mix(c,vec3(.006,.045,.075),hill(p.x,p.y,.10,.022,8.,4.6)*(1.-step(abs(rx),wide)));
-    vec2 q=p*vec2(560.,520.),kept=vec2(1.)-smoothstep(vec2(1.2),vec2(3.),fwidth(q)); c*=(1.+.16*sin(q.x)*kept.x+.16*sin(q.y)*kept.y)*(.10+1.15*fold*fold+.85*pow(max(fold,0.),9.))+light*.5;
+    float f2=fold*fold,f8=f2*f2*f2*f2; vec2 q=p*vec2(560.,520.),kept=vec2(1.)-smoothstep(vec2(1.2),vec2(3.),fwidth(q)); c*=(1.+.16*dot(sin(q),kept))*max(.26+1.0*f2+.85*f8*max(fold,0.),.75*moon)+vec3(.115,.060,.215)*max(1.-moon-1.4*f2,0.)+light*.5; // a fold is violet, not black, and never lies over the moon
     float fringe=.050+.035*fract(sin(floor(p.x*210.)*12.9898)*43758.5)+.010*sin(p.x*19.),line=abs(fract(p.x*210.)-.5),foot=step(p.y,.12); a*=1.-foot+foot*step(.12-fringe,p.y)*smoothstep(.36,.24,line); c=mix(c,vec3(.80,.46,.30)*(.3+.9*fold),foot*.8); // it ends in its own warp
     if(a<.02)discard;
   }else if(vKind<3.5){ float r=dot(vUV,vUV); if(r>1.)discard; float s=sqrt(r),e=(1.-r)*(1.-r); c=(vec3(1.5,.62,.20)*(exp(-s*13.)*1.1+exp(-s*4.6)*.50)+vec3(2.5,1.9,1.2)*smoothstep(.055,.035,s))*e*(.9+.2*uLevel); a=0.; }
