@@ -19,7 +19,7 @@ void main(){ vec3 p=position,n=normal; vUV=grain; vKind=kind; vThin=1.;
 const F = /* glsl */`
 precision highp float;
 varying vec3 vP,vN; varying vec2 vUV; varying float vKind,vThin;
-uniform float uFinish,uT,uOutside,uSky,uLow,uLevel;
+uniform float uFinish,uT,uOutside,uBack,uLow,uLevel;
 ${HER}
 float hill(float x,float y,float h,float a,float f,float s){ return smoothstep(-.004,.004,h+a*sin(x*f+s)+a*.4*sin(x*f*2.7+s*2.)-y); }
 void main(){
@@ -50,7 +50,7 @@ void main(){
     for(int i=0;i<2;i++){ float s=float(i)*2.-1.; vec2 A=vec2(s*.20,.78),B=vec2(s*.99,.82+s*.18+arm*.55)-A; float h=clamp(dot(p-A,B)/dot(B,B),0.,1.); b=min(b,length(p-A-B*h)-mix(.12,.055,h)); }
     b=min(b,max(abs(p.y+1.20)-.045,abs(p.x)-2.0)); float f=fwidth(b)+.004; a=1.-smoothstep(-f,f,b); if(a<.02)discard; c=vec3(.016,.010,.030)+vec3(1.15,.45,.14)*smoothstep(-.10,0.,b)*smoothstep(-1.6,1.2,p.x+p.y*.4)*1.25;
   }else if(vKind<5.5){ float s=.55+.45*abs(n.y); c=mix(vec3(1.0,.62,.34),vec3(.95,.36,.46),step(.5,fract(vUV.x*.37)))*1.25*s*(.85+.25*sin(vUV.y*40.)); }
-  else { vec2 p=vUV; float s=length((p-vec2(.03,-.12))*vec2(1.,1.15)),e=smoothstep(1.,.86,max(abs(p.x),abs(p.y))); c=mix(vec3(.060,.020,.095),vec3(.010,.009,.040),smoothstep(0.,.8,s))*e; float stay=1.-smoothstep(.55,1.,uSky); a=.94*e*stay; c*=stay; }
+  else { vec2 p=vUV; float s=length((p-vec2(.03,-.12))*vec2(1.,1.15)),e=1.-smoothstep(.97,1.,max(abs(p.x),abs(p.y))); c=mix(vec3(.060,.020,.095),vec3(.010,.009,.040),smoothstep(0.,.8,s))*e; float stay=1.-smoothstep(0.,1.,uBack); a=e*stay; c*=stay; }
   a*=uOutside; gl_FragColor=vec4(c*(vKind>2.5&&vKind<3.5?uOutside:vKind>5.5?uOutside:a),a);
 }`
 
