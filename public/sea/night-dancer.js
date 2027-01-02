@@ -1,5 +1,7 @@
 // Somebody dances alone on a pale ground in a low sun. On the release the hem of the white skirt runs out over the whole land, its folds stand up as one turning spiral of dunes,
 // and far off in the haze others let theirs go too. At the rest the land is drawn back into the skirt, and they bow.
+import {createLeave, leaving} from "./night-leave.js"
+import {sharing} from "./night-join.js"
 import {SKY_VERT, SKY_FRAG, GROUND_VERT, GROUND_FRAG, CLOTH_VERT, CLOTH_FRAG, BODY_VERT, BODY_FRAG, SAND_VERT, SAND_FRAG, FOLDS} from "./night-dancer-shaders.js"
 
 import {exterior} from "./night-dancer-place.js"
@@ -55,8 +57,8 @@ export function* create({THREE, random, width, height}) {
   yield; const sandGeo = new THREE.BufferGeometry(); sandGeo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(grains * 3), 3)); sandGeo.setAttribute("aSeed", new THREE.BufferAttribute(seeds, 4))
   const sand = add(sandGeo, SAND_VERT, SAND_FRAG, {transparent: true, depthWrite: false, blending: THREE.AdditiveBlending}, THREE.Points); sand.renderOrder = 10
 
-  const world=yield* exterior(THREE,scene,kept), site=world.site, outerSee=site.see; let entry=0, entered=false, interiorWide=false, interiorSand=false
-  site.see=(e,own,open,she)=>{ if(own<1&&own>.85)entered=true; outerSee(e,own,open,she); const alpha=world.gone>=0?Math.min(open,1-soft(0,3.0,world.gone)):open*soft(.05,.42,own); u.uPlaceOpen.value=alpha;ground.material.depthWrite=alpha>.998&&world.u.uOutside.value<.002; sky.visible=ground.visible=clothMesh.visible=bodyMesh.visible=alpha>.002; others[0].visible=others[1].visible=alpha>.002&&interiorWide; sand.visible=alpha>.002&&interiorSand }
+  const world=yield* exterior(THREE,scene,kept), site=world.site, outerSee=site.see, way=createLeave(THREE,scene,{outside:[world.mesh],like:sand.material}); yield* sharing([sand.material,way.veil.material]); yield* way.prepare(); yield; let entry=0, entered=false, interiorWide=false, interiorSand=false
+  site.see=(e,own,open,she)=>{ if(own<1&&own>.85)entered=true; outerSee(e,own,open,she); const left=own<.9999&&world.gone>=0,go=leaving(left?world.gone:-1),alpha=left?(go.room>.002?1:0):open*soft(.05,.42,own); if(left&&alpha)way.on(go.room,go.light,go.out); else way.off(); u.uPlaceOpen.value=alpha;ground.material.depthWrite=alpha>.998&&world.u.uOutside.value<.002; sky.visible=ground.visible=clothMesh.visible=bodyMesh.visible=alpha>.002; others[0].visible=others[1].visible=alpha>.002&&interiorWide; sand.visible=alpha>.002&&interiorSand }
 
   // Everything that moves follows its goal as a weight on a spring does, so nothing ever starts or stops at once.
   yield; const springs = [], spring = (x, w, damp = 1) => { const s = {x, v: 0, w, damp, to: x}; springs.push(s); return s }
@@ -130,5 +132,5 @@ export function* create({THREE, random, width, height}) {
   }
   const resize = (w, h) => { eye.aspect = w / h; eye.updateProjectionMatrix(); u.uTall.value = h }
   for (let i = 0; i < 5; i++) twist[i] = land
-  eye.position.set(0,2.2,26); eye.lookAt(0,1,0); eye.updateMatrixWorld(); site.see(eye,1,1); return {scene, eye, place:site, step, resize, dispose() { for (const k of kept) k.dispose() }}
+  eye.position.set(0,2.2,26); eye.lookAt(0,1,0); eye.updateMatrixWorld(); site.see(eye,1,1); return {scene, eye, place:site, step, resize, dispose() { way.dispose(); for (const k of kept) k.dispose() }}
 }
