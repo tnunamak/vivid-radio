@@ -8,10 +8,11 @@ import {createHer} from "./night-her.js"
 import {ahead, createClock} from "./night-clock.js"
 export const about = {name: "rain", says: "somebody small walks through silver threads of rain that bend aside round a lifted hand: then the same threads bend into the vaults of a cathedral as high as the sky"}
 const sat = x => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0)), ease = (a, b, x) => { const k = sat((x - a) / (b - a)); return k * k * (3 - 2 * k) }, soft = (a, b, x) => { const k = sat((x - a) / (b - a)); return k * k * k * (k * (k * 6 - 15) + 10) }, mix = (a, b, k) => a + (b - a) * k
+const QUIET = [["uBell", 1.25], ["uBellTall", 2.1], ["uMoon", .48]] // the rain as it falls before the great moment
 
 export function* create({THREE, random, width, height, kept = []}) {
   const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(46, width / Math.max(1, height), .1, 300), owned = []
-  const u = Object.fromEntries(Object.entries({uOpen: 0, uOwn: 1, uRoom: 1, uTime: 0, uPixel: .002, uSoft: 0, uBell: 1.25, uHigh: 1, uBroad: 1, uDeep: 50, uBellTall: 2.1, uSway: 1, uFocus: 1, uFall: 0, uLit: 1, uWave: 0, uWaveGlow: 0, uChoir: 0, uMoon: 1, uGoldK: .5, uAspect: 1, uHorizon: 0, uZoom: 1, uLampWide: 7, uBack: new THREE.Matrix4(), uTall: 1, uArms: 0, uStride: 0, uWalk: 1, uEye: V3(), uWho: V3(), uLampAt: V3(0, 4.5, HALL.NEAR - HALL.BAYS * HALL.B - 3), uNave: 0, uBudget: 1.08, uThin: new THREE.Vector2(), uGate: 0, uExit: 0, uShape: -1, uCrop: new THREE.Vector4(0, 0, 1, 1)}).map(([k, value]) => [k, {value}]))
+  const u = Object.fromEntries(Object.entries({uOpen: 0, uOwn: 1, uRoom: 1, uTime: 0, uPixel: .002, uSoft: 0, uBell: 1.25, uHigh: 1, uBroad: 1, uDeep: 50, uBellTall: 2.1, uSway: 1, uFocus: 1, uFall: 0, uLit: 1, uWave: 0, uWaveGlow: 0, uChoir: 0, uMoon: 1, uGoldK: .5, uAspect: 1, uHorizon: 0, uZoom: 1, uLampWide: 7, uBack: new THREE.Matrix4(), uTall: 1, uArms: 0, uStride: 0, uWalk: 1, uEye: V3(), uWho: V3(), uLampAt: V3(0, 4.5, HALL.NEAR - HALL.BAYS * HALL.B - 3), uNave: 0, uBudget: 1.08, uThin: new THREE.Vector2(), uGate: 0, uKeep: 0, uShape: -1, uCrop: new THREE.Vector4(0, 0, 1, 1)}).map(([k, value]) => [k, {value}]))
   const add = (geometry, vertexShader, fragmentShader, order, light = true, more = {}) => { const {defines, ...uniforms} = more
     const material = new THREE.ShaderMaterial({vertexShader, fragmentShader, uniforms: {...u, ...uniforms}, ...(defines ? {defines} : {}), side: THREE.DoubleSide, transparent: light, depthTest: false, depthWrite: false, ...(light ? {blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor} : {}), extensions: {derivatives: true}})
     const mesh = new THREE.Mesh(geometry, material); mesh.frustumCulled = false; mesh.renderOrder = order; scene.add(mesh); owned.push(geometry, material); kept.push(geometry, material); return mesh }
@@ -20,16 +21,13 @@ export function* create({THREE, random, width, height, kept = []}) {
   const room = add(quad, R.ROOM_VERT, R.ROOM_FRAG, 0); const lamp = add(quad, R.WHO_VERT, R.WHO_FRAG, .5, true, {uPart: {value: 2}}); const floor = add(quad, R.WHO_VERT, R.WHO_FRAG, -1, true, {uPart: {value: 4}}); yield "room"
   // Until she is in, the place is drawn into a smaller picture, which is a little blurred when it is laid over the sea. The first whole pictures begin as soft as that, and grow sharp within a second or so
   let outside = false, grown = 1
-  // Each rain is made three times over the same threads: as it falls straight, before the great moment (CALM, seen from outside or from inside), as the built hall (GREAT, after it), and the plain one for everything between. Only one is ever drawn; the other two stand hidden so their shaders are built and warmed with the rest, not at the gate. Far off, the straight and built rains run on fewer, uneven pieces along each thread, where it is straight or gently curved; near the gate they run on the full pieces again, so the picture at the gate is the one it was.
+  // Each rain is made three times over the same threads: as it falls straight, before the great moment (CALM, seen from outside or from inside), as the built hall (GREAT, after it, from inside), and the plain one for everything between. Only one is ever drawn; the other two stand hidden so their shaders are built and warmed with the rest, not at the gate. Far off, the straight rain runs on fewer, uneven pieces along each thread, where it is straight or gently curved; near the gate they run on the full pieces again, so the picture at the gate is the one it was.
   const rains = [], ROWS = [0, .05, .11, .18, .26, .35, .45, .55, .66, .77, .87, .94, 1]
-  const insideDeep = t => t.stand[1] < 4.89 && t.more[0] < 1.5 && Math.abs(Math.sin(t.stand[3])) > .551
   const list = yield* plot(random), rain = function* (some, n, order) { const mine = list.filter(some); mine.forEach((t,i) => {t.rank=(i*.6180339887)%1}); const full = yield* threads(THREE, mine, n), far = yield* threads(THREE, mine, ROWS)
-    // Keep the original far-to-near order and rank. At full exterior fade these omitted ranks contribute exactly zero in GREAT.
-    const shell = yield* threads(THREE, mine.filter(t => t.rank < (insideDeep(t) ? .295 : .585)), ROWS); owned.push(far,shell); kept.push(far,shell)
-    const group = {full: add(full, RAIN_VERT, RAIN_FRAG, order, true, {defines: {}}), calm: add(full, RAIN_VERT, RAIN_FRAG, order, true, {defines: {CALM: 1}}), great: add(full, RAIN_VERT, RAIN_FRAG, order, true, {defines: {GREAT: 1}}), fullGeo: full, farGeo: far, shellGeo: shell}
-    const warmShell = new THREE.Mesh(shell, group.great.material); warmShell.visible = false; warmShell.frustumCulled = false; scene.add(warmShell)
+    owned.push(far); kept.push(far)
+    const group = {full: add(full, RAIN_VERT, RAIN_FRAG, order, true, {defines: {}}), calm: add(full, RAIN_VERT, RAIN_FRAG, order, true, {defines: {CALM: 1}}), great: add(full, RAIN_VERT, RAIN_FRAG, order, true, {defines: {GREAT: 1}}), fullGeo: full, farGeo: far}
     group.calm.visible = group.great.visible = false; rains.push(group); yield "rain" }
-  const pick = (kind, far, shell=false) => { for (const g of rains) { g.full.visible = kind === "full"; g.calm.visible = kind === "calm"; g.great.visible = kind === "great"; g.calm.geometry = far ? g.farGeo : g.fullGeo; g.great.geometry = shell ? g.shellGeo : far ? g.farGeo : g.fullGeo } }
+  const pick = (kind, far) => { for (const g of rains) { g.full.visible = kind === "full"; g.calm.visible = kind === "calm"; g.great.visible = kind === "great"; g.calm.geometry = far ? g.farGeo : g.fullGeo; } }
   // how much of the church is drawn from d metres off its gate: a third at 130, half at 60, all of it from 5 m in (the budget in the vertex program fades the rest in and out, and the others carry their light)
   const budget = d => d <= 5 ? 1.08 : d <= 14 ? mix(1.08, .72, (d - 5) / 9) : d <= 30 ? mix(.72, .54, (d - 14) / 16) : d <= 60 ? mix(.54, .48, (d - 30) / 30) : mix(.48, 1 / 3, Math.min(1, (d - 60) / 70))
   yield* rain(t => t.fall[3] > 0, 24, 1); const bell = add(quad, R.WHO_VERT, R.WHO_FRAG, 2, true, {uPart: {value: 0}}); yield* rain(t => t.fall[3] < 0, 30, 3); const walker = add(quad, R.WHO_VERT, R.WHO_FRAG, 4, true, {uPart: {value: 1}}); const rose = add(quad, R.WHO_VERT, R.WHO_FRAG, 2.5, true, {uPart: {value: 3}})
@@ -45,12 +43,15 @@ export function* create({THREE, random, width, height, kept = []}) {
     l = Math.max(-1, l); r = Math.min(1, r); d = Math.max(-1, d); t = Math.min(1, t); c.set((l + r) / 2, (d + t) / 2, Math.max(0, r - l) / 2, Math.max(0, t - d) / 2) }
   // The gate is the mouth of the nave, between the first pillars. From outside only the threads and the lamp are there; the room, its sky and floor, grows with `open`, and the walker is only seen from inside.
   const wide = () => 1 + .8 * ease(.7, 1.6, width / Math.max(1, height)), site = {gate: [0, 3.5, HALL.NEAR], box: [-15, -10, -48, 15, 46, 18], glow: 0, stay: false, /* its door has its own gold lamp and rose */
-    see(e, own, open, she) {
-      if (she && own < 1 && since > 5 && !left) { left = true; departedAt = since } // the borrowed lens starts its way out
-      if (left && she && own < 1) {
+    see(e, real, open, she) {
+      if (she && real < 1 && since > 5 && !left) { left = true; departedAt = since } // the borrowed lens starts its way out
+      // The way out is the way in run backwards, by the time since she left: the hall lets go of its front and the rain falls straight there, a curtain that is open round the lamp; the curtain closes, the rose lights up over the door, and the dark thins into the water
+      const leaving = left && she && real < 1, gone = leaving ? since - departedAt : 0, own = leaving ? Math.min(real, 1 - ease(0, 2.2, gone)) : real
+      if (leaving) { const quiet = ease(.1, 1.9, gone); u.uOpen.value *= 1 - quiet; for (const [name, value] of QUIET) u[name].value = mix(u[name].value, value, quiet) }
+      if (leaving) {
         // The sea's own lens swims on; keep the church in the borrowed lens while she leaves, then turn off it.
         // Map the drawn church's actual exterior box back into the unmodified lens, for stage.bounds before the next see().
-        rawP.copy(e.position); rawQ.copy(e.quaternion); const lend = 1-ease(0,.88,own)
+        rawP.copy(e.position); rawQ.copy(e.quaternion); const lend = 1-ease(0,.88,real)
         e.position.lerp(p,lend); e.quaternion.slerp(ownQ,lend)
         const fly = ease(Math.max(26.6,departedAt+5.4),Math.max(28.8,departedAt+7.6),since)
         e.quaternion.premultiply(turnQ.setFromAxisAngle(way.set(0,1,0),1.32*fly*lend)); e.updateMatrixWorld()
@@ -63,15 +64,15 @@ export function* create({THREE, random, width, height, kept = []}) {
         for(let i=0;i<4;i++){corner.set(i&1?L:-L,i&2?L:-L,0).applyQuaternion(e.quaternion).add(u.uLampAt.value);extend()}
       }
       const m = e.projectionMatrix.elements, f = m[5]; e.updateMatrixWorld(); const sharp = 1 - ease(0, .12, own) /* 1 at the gate, 0 a second later */
-      const d = Math.hypot(e.position.x, e.position.y - 3.5, e.position.z - HALL.NEAR), gate=since<0&&she?(1-ease(12,29,d))*(1-ease(.36,.96,own)):0, exit=left&&she?(1-ease(0,.25,own))*ease(18,30,d):0
-      u.uGate.value=gate;u.uExit.value=exit;u.uOwn.value = own; const leaving = left && she && own < 1, gone = leaving ? since - departedAt : 0, near = sat((40.4 - d) / 15) /* 0 about 18 s before the release, 1 three and a half seconds later */, coming = she && !leaving && own < 1 && (open > 0 || since < 0 && near > 0); u.uRoom.value = leaving ? 1 : coming ? Math.max(1 - (1 - sat(near / .78)) ** 3 /* bright water shines through a thin cover: so it darkens evenly to the eye */, open) : open; u.uShape.value = -1; u.uCrop.value.set(0, 0, 1, 1)
-      if ((leaving || coming && open < 1) && e.position.z > HALL.NEAR + 2) { const reach = 46 * (leaving ? (1 - ease(1, 4.6, gone)) ** 2 : Math.max(open ** 1.7, .26 * near ** 2.4)); u.uShape.value = reach; crop(e, reach) } // she is through the door: the room, which hid the sea until now, draws back into the hall
-      if (she) close = near; room.visible = u.uRoom.value > .002 && u.uCrop.value.z > 0 && u.uCrop.value.w > 0; floor.visible = !leaving && own < 1 && open < .4 && u.uOpen.value < .5; rose.visible = own < 1 && u.uOpen.value < .25; u.uEye.value.copy(e.position)
-      u.uBudget.value = own >= 1 ? 1.08 : mix(budget(d), Math.min(.32, budget(d)), leaving ? ease(.3, 4.5, gone) : 0); const thin = (1 - own) * sat((1.02 - u.uBudget.value) / .32); u.uThin.value.set(.34 * thin, .50 * thin * (1 - ease(.45, .95, gate))); pick(u.uOpen.value >= 1 ? "great" : u.uOpen.value === 0 && gate===0 && (own === 0 || own >= 1) ? "calm" : "full", own === 0 && d > 28, exit===1&&u.uBudget.value<=.5)
+      const d = Math.hypot(e.position.x, e.position.y - 3.5, e.position.z - HALL.NEAR), gate=leaving?1-ease(1.5,3.6,gone):since<0&&she?(1-ease(12,29,d))*(1-ease(.36,.96,own)):0
+      u.uGate.value=gate;u.uOwn.value = own; const near = sat((40.4 - d) / 15) /* 0 about 18 s before the release, 1 three and a half seconds later */, coming = she && !leaving && own < 1 && (open > 0 || since < 0 && near > 0); u.uRoom.value = leaving ? 1 - ease(1.3, 3.4, gone) : coming ? Math.max(1 - (1 - sat(near / .78)) ** 3 /* bright water shines through a thin cover: so it darkens evenly to the eye */, open) : open; u.uKeep.value = leaving && e.position.z > HALL.NEAR + 2 ? 1 - ease(2.7, 4.2, gone) : 0 /* behind the door it stays dark until the curtain has closed */; u.uShape.value = -1; u.uCrop.value.set(0, 0, 1, 1); if (leaving && u.uRoom.value <= .002) crop(e, 1)
+      if (coming && open < 1 && e.position.z > HALL.NEAR + 2) { const reach = 46 * Math.max(open ** 1.7, .26 * near ** 2.4); u.uShape.value = reach; crop(e, reach) }
+      if (she) close = near; room.visible = Math.max(u.uRoom.value, u.uKeep.value) > .002 && u.uCrop.value.z > 0 && u.uCrop.value.w > 0; floor.visible = own < 1 && (leaving ? u.uKeep.value < 1 && gone > 2 : open < .4) && u.uOpen.value < .5; rose.visible = own < 1 && u.uOpen.value < .25; u.uEye.value.copy(e.position)
+      u.uBudget.value = own >= 1 ? 1.08 : mix(budget(d), Math.min(.40, budget(d)), leaving ? ease(.2, 1.3, gone) : 0) /* fewer and broader threads while the hall, its curtain and the sea are all in the picture */; const thin = (1 - own) * sat((1.02 - u.uBudget.value) / .32); u.uThin.value.set(.34 * thin, .50 * thin * (1 - ease(.45, .95, gate))); pick(own >= 1 && u.uOpen.value >= 1 ? "great" : u.uOpen.value === 0 && gate===0 && (own === 0 || own >= 1) ? "calm" : "full", own === 0 && d > 28)
       bell.visible = own > 0 && u.uOpen.value < .13; walker.visible = own > 0; lamp.visible = true /* the bell and the walker are nothing from outside; the lamp is always there: inside its picture has no dark round it, but still its light */
       if (she) { const c = u.uHerAt.value; c.set(mix(she.x, her.at.x, own), mix(she.y, her.at.y, own), mix(she.z, her.at.z, own), mix(1.15, her.radius, own)); u.uHerLight.value.w = 1 / (c.w * mix(5, her.reach, own)) ** 2 }
       else { u.uHerAt.value.set(her.at.x, her.at.y, her.at.z, her.radius * her.here); u.uHerLight.value.w = 1 / (her.radius * her.reach) ** 2 }
-      u.uBack.value.multiplyMatrices(e.matrixWorld, e.projectionMatrixInverse); u.uLampWide.value = mix(Math.max(lampSize, 22), lampSize, own); u.uGoldK.value = mix(Math.max(gold, .8) + (u.uOpen.value > 0 ? 0 : 1.5 * ease(24, 95, e.position.z - HALL.NEAR)) /* seen through the whole haze the lamp has to carry */, gold, own)
+      u.uBack.value.multiplyMatrices(e.matrixWorld, e.projectionMatrixInverse); u.uLampWide.value = mix(Math.max(lampSize, 22), lampSize, own); u.uGoldK.value = mix(Math.max(gold, .8) + 1.5 * (1 - u.uOpen.value) * ease(24, 95, e.position.z - HALL.NEAR) /* seen through the whole haze the lamp has to carry */, gold, own)
       e.getWorldDirection(way); u.uPixel.value = 2 / f / Math.max(1, height) * mix(1.43, 1, own) * (1 + (grown - 1) * sharp); u.uSoft.value = grown > 1 ? sharp*(1-gate) : 0; if (she) outside = own === 0; u.uAspect.value = e.aspect; u.uHorizon.value = -m[9] - Math.tan(Math.asin(Math.max(-1, Math.min(1, way.y)))) * f; u.uZoom.value = 2.36 / f } }
   return {scene, eye, place: site,
     step({dt, age, music: m, her: h}) {
@@ -86,7 +87,7 @@ export function* create({THREE, random, width, height, kept = []}) {
       u.uTime.value = age; u.uOpen.value = since < 0 ? 0 : ease(-.1, 2.8, since) * stay; u.uFall.value += dt * mix(.34 + .25 * level, .36 + .24 * level, k) * (1 - .55 * gather)
       u.uBell.value = mix(1.15 + .12 * low + .25 * gather, 9, k) + .18 * her.pulse * (1 - k); u.uBellTall.value = mix(2.05 + .15 * low + .3 * gather, 34, k); u.uFocus.value = 1 - .7 * k; u.uSway.value = .5 + level
       u.uMoon.value = mix(.42 + .14 * low, .38, k) * (1 + 1.1 * k * (1 - k) * 4 * .5); u.uGoldK.value = gold = mix(.30 + .2 * gather, .5, k); u.uLampWide.value = lampSize = mix(7, 16, k); u.uWave.value = wave; u.uWaveGlow.value = k * .16 * ease(-3, 1, wave) * (1 - ease(28, 34, wave))
-      bell.visible = u.uOpen.value < .13; walker.visible = lamp.visible = true; u.uBudget.value = 1.08; u.uGate.value=u.uExit.value=0; u.uThin.value.set(0, 0); pick(u.uOpen.value >= 1 ? "great" : u.uOpen.value === 0 ? "calm" : "full", false)
+      bell.visible = u.uOpen.value < .13; walker.visible = lamp.visible = true; u.uBudget.value = 1.08; u.uGate.value=u.uKeep.value=0; u.uThin.value.set(0, 0); pick(u.uOpen.value >= 1 ? "great" : u.uOpen.value === 0 ? "calm" : "full", false)
       u.uArms.value = ease(0, 1.1, since) * stay; u.uStride.value += dt * 5.2 * stop; u.uWalk.value = stop; u.uTall.value = 1
       u.uWho.value.set(mix(-.17, 0, k) + .05 * Math.sin(walk * .9) * (1 - k), 0, z)
       const late = since > 0 ? ease(2, 15, since) * stay : 0
