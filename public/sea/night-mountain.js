@@ -22,28 +22,39 @@ export function* create({THREE, random, width, height}) {
   const many = new THREE.InstancedBufferGeometry(), a = new Float32Array(MANY * 4); many.index = quad.index; many.setAttribute("position", quad.attributes.position)
   for (let i = 0; i < MANY; i++) { const river = i % 4 ? (i % 6 + .5) / 6 * 2.2 - 1.1 : 2.4 * random() - 1.2, z = 9 - 29 * Math.pow(random(), .75); a.set([river + .13 * (random() + random() + random() - 1.5), z, 19 * Math.pow(random(), 1.2), random()], i * 4) }
   many.setAttribute("a", new THREE.InstancedBufferAttribute(a, 4)); many.instanceCount = MANY; const swarm = add(many, S.MANY_VERT, S.MANY_FRAG, 5, {light: true})
-  const bank = [[0, 6.55, 1.15, 3.1, .34, .31, 2], [-2.3, 6.35, 1.35, 2.4, .36, .67, 2], [2.3, 6.4, 1.3, 2.4, .36, .83, 2], [-1.9, 8.3, 1.9, 2.9, .55, .13, 1], [1.7, 8.2, 1.9, 2.9, .55, .42, 1], [.2, 7.0, 2.4, 2.9, .48, .77, 1], [-.8, 5.75, 2.7, 2.6, .40, .31, 1], [1.2, 5.65, 2.7, 2.6, .40, .93, 1], [.2, 5.95, 2.5, 2.2, .40, .18, 1], [.1, 2.72, 4.55, 2.7, .225, .71, 1.2], [.5, 2.60, 4.75, 2.4, .25, .22, 1.2], [-1.55, 3.02, 3.5, .95, .46, .52, 1.1], [1.50, 3.0, 3.7, 1.0, .48, .08, 1.2], [-3.4, 1.5, 3.6, 3.4, .36, -.2, .95], [3.4, 1.4, 3.8, 3.4, .36, -.55, .95], [0, .5, 5.5, 4.4, .34, -.85, 1]], clouds = new THREE.InstancedBufferGeometry(); clouds.index = quad.index; clouds.setAttribute("position", quad.attributes.position)
-  clouds.setAttribute("at", new THREE.InstancedBufferAttribute(new Float32Array(bank.flatMap(b => [b[0], b[1], b[2], b[3] * SCALE])), 4)); clouds.setAttribute("kind", new THREE.InstancedBufferAttribute(new Float32Array(bank.flatMap(b => b.slice(4))), 3)); clouds.instanceCount = bank.length; add(clouds, S.CLOUD_VERT, S.CLOUD_FRAG, 5, {light: true, test: false})
+  // No camera-facing cloud discs: the bowed rock silhouette and cool rim stand on their own.
   quad.setAttribute("at", new THREE.Float32BufferAttribute(new Float32Array(16), 4)); add(quad, S.MAN_VERT, S.MAN_FRAG, 6, {light: true}); add(quad, S.LAMP_VERT, S.LAMP_FRAG, 7, {light: true})
   // ten lanterns on a winding path up the flank to the terrace: from far off they say how big it is, and they stay lit on the way back
   const path = new THREE.InstancedBufferGeometry(); path.index = quad.index; path.setAttribute("position", quad.attributes.position)
   const steps = [[-1.5, -2.1, .8], [-2.3, -1.4, .9], [-1.7, -.7, 1.5], [-2.9, -.05, 3.05], [-2.2, .55, 3.45], [-3.25, 1.15, 3.1], [-2.4, 1.7, 2.35], [-3.0, 2.15, 1.65], [-2.15, 2.5, 2.5], [-1.4, 2.88, 3.35]]
   path.setAttribute("at", new THREE.InstancedBufferAttribute(new Float32Array(steps.flatMap(q => [...q, .07 * SCALE])), 4)); path.instanceCount = steps.length; add(path, S.LAMP_VERT, S.LAMP_FRAG, 7, {light: true})
 
-  const base = {bow: BOW, warm: 0, lit: 0, cloud: 1, gone: 0, moon: 1, lampGlow: 0, lamp: 0, pool: [0, 0, 0], lampAt: V3(0, TERRACE[1] + .26, TERRACE[2] + .18)}, p = V3(), aim = V3(), gateSeat = V3(0, 3.45, 5.125), gateAim = V3(0, 3.45, 4.25); let approached = false, entered = false, enteredAt = 0, lastAge = 0, mine = null, since = -1, home = 0, was = 0, low = 0, level = 0, rise = 0, way = 0, drift = 0, swell = 0, shift = .30
+  // Staggered dressed stones join the outer sill to the terrace. Their material is the existing stone program.
+  const roadPos=[],roadNor=[],roadBake=[],roadIx=[]
+  for(let i=0;i<8;i++){const z=3.75+i*.34,y=2.98-i*.10,width=1.70-.07*Math.sin(i*1.7),g=new THREE.BoxGeometry(width,.24,.355,3,1,2);g.translate(.05*Math.sin(i*1.3),y-.12,z);const P=g.attributes.position,N=g.attributes.normal,base=roadPos.length/3
+    for(let j=0;j<P.count;j++){roadPos.push(P.getX(j),P.getY(j),P.getZ(j));roadNor.push(N.getX(j),N.getY(j),N.getZ(j));roadBake.push(.9,.8,.7,.8)}for(let j=0;j<g.index.count;j++)roadIx.push(base+g.index.getX(j));g.dispose();yield "stone path"}
+  const roadG=new THREE.BufferGeometry();roadG.setAttribute("position",new THREE.Float32BufferAttribute(roadPos,3));roadG.setAttribute("normal",new THREE.Float32BufferAttribute(roadNor,3));roadG.setAttribute("bake",new THREE.Float32BufferAttribute(roadBake,4));roadG.setIndex(roadIx);const road=add(roadG,S.STONE_VERT,S.STONE_FRAG,3);yield "stone path"
+  const pathAt=[];for(const side of [-1,1])for(let i=0;i<5;i++){const z=3.8+i*.56,pathY=3.10-i*.16;pathAt.push(side*(.72+.03*Math.sin(i*1.8)),pathY,z,.053*SCALE)}
+  const nearPath=new THREE.InstancedBufferGeometry();nearPath.index=quad.index;nearPath.setAttribute("position",quad.attributes.position);nearPath.setAttribute("at",new THREE.InstancedBufferAttribute(new Float32Array(pathAt),4));nearPath.instanceCount=pathAt.length/4;add(nearPath,S.LAMP_VERT,S.LAMP_FRAG,7,{light:true});yield "gate lanterns"
+  const base = {bow: BOW, warm: 0, lit: 0, cloud: 1, gone: 0, moon: 1, lampGlow: 0, lamp: 0, pool: [0, 0, 0], lampAt: V3(0, TERRACE[1] + .26, TERRACE[2] + .18)}, p = V3(), aim = V3(), gateSeat = V3(0, 3.45, 5.125), gateAim = V3(0, 3.45, 4.25); let goneTime=-1, seenOwn=0; const WIDE=[-22,-16,-14,22,46,27], aimCam=new THREE.PerspectiveCamera(); let approached = false, entered = false, enteredAt = 0, lastAge = 0, mine = null, since = -1, home = 0, was = 0, low = 0, level = 0, rise = 0, way = 0, drift = 0, swell = 0, shift = .30
   const lens = () => { eye.updateProjectionMatrix(); eye.projectionMatrix.elements[9] = -shift; eye.projectionMatrixInverse.copy(eye.projectionMatrix).invert(); u.uPixel.value = Math.tan(eye.fov * Math.PI / 360) * 2 / height; u.uAspect.value = eye.aspect; u.uBroad.value = Math.max(1, eye.aspect * 1.9) } // the lens is shifted up; also in resize, which comes between two steps
   // As a place in the sea: the seated figure itself, seen from far off dark with the lantern lit between its hands; she comes in over the terrace, between the open hands.
   // Its own sky and clouds and the mist at its foot grow with `open`; the stone and the pines are its walls and stand always. Her light is in the figure's own measure.
-  const site = {gate: [0, 13, 17], box: [-20, -15, -11, 20, 40, 17], glow: 0, stay: false,
+  const site = {gate: [0, 13, 25], box: WIDE.slice(), glow: 0, stay: false,
     see(e, own, open, she) {
       if (own < 1 && since < 0) approached = true
-      if (own >= .99 && approached && !entered) { entered = true; enteredAt = lastAge }
-      u.uOpen.value = open; sky.visible = open > 0; u.uEye.value.copy(e.position).divideScalar(SCALE); u.uOwn.value = own
+      if (own > .96 && own < 1 && approached && !entered) { entered = true; enteredAt = lastAge }
+      const sea=own<1;
+      if(sea&&goneTime<0){if(since>4&&seenOwn>.5&&own<seenOwn-1e-5)goneTime=0;seenOwn=own}
+      if(sea&&goneTime>=0){const fly=soft(0,5.6,goneTime),hold=ease(0,3,goneTime)*(1-ease(7.2,10.4,goneTime)),before=e.position.clone(),q=e.quaternion.clone(),dx=-e.position.x*hold,dy=6*fly,dz=136*fly;
+        e.position.x+=dx;e.position.y+=dy;e.position.z+=dz;aimCam.position.copy(e.position);aimCam.lookAt(0,15,4);e.quaternion.slerp(aimCam.quaternion,ease(.5,3.5,goneTime)*(1-ease(9,12,goneTime)));e.updateMatrixWorld();
+        const inv=e.quaternion.clone().invert(),lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity];for(let i=0;i<8;i++){const p=V3(WIDE[i&1?3:0],WIDE[i&2?4:1],WIDE[i&4?5:2]).sub(e.position).applyQuaternion(inv).applyQuaternion(q).add(before);for(let j=0;j<3;j++){lo[j]=Math.min(lo[j],p.getComponent(j));hi[j]=Math.max(hi[j],p.getComponent(j))}}for(let j=0;j<3;j++){site.box[j]=lo[j];site.box[j+3]=hi[j]}if(she)she.sub(before).applyQuaternion(q.clone().invert()).applyQuaternion(e.quaternion).add(e.position)}
+      const k=sea&&goneTime>=0?ease(.3,3.8,goneTime):0, opened=sea?open*(1-k):1; u.uOpen.value=opened; sky.visible=opened>.002; u.uEye.value.copy(e.position).divideScalar(SCALE); u.uOwn.value=own; u.uDraw.value=k;ground.scale.set(mix(1,.78,k),mix(1,.82,k),mix(1,.78,k));swarm.visible=since>=0&&home<.98&&k<.999;
       // on the way back (own falling after the great moment) she bows again into her cloud cap, the many sail off, and the first lantern comes home to the terrace; the path lanterns stay lit
-      const back = since > 3 ? ease(0, 1, 1 - own) : 0
-      u.uBow.value = mix(base.bow, BOW, back); u.uWarm.value = base.warm * mix(1, .22, back); u.uLit.value = base.lit * mix(1, .35, back); u.uMoon.value = mix(base.moon, 1, back)
+      const back = k
+      u.uBow.value = mix(base.bow, BOW, back); u.uWarm.value = base.warm * mix(1, .55, back); u.uLit.value = base.lit * mix(1, .65, back); u.uMoon.value = mix(base.moon, 1, back)
       u.uCloud.value = Math.max(base.cloud, back); u.uGone.value = Math.max(base.gone, back * 1.02); u.uPath.value = .75 + .35 * back
-      for (let i = 0; i < 3; i++) u.uPoolLight.value[i] = base.pool[i] * (1 - back)
+      for (let i = 0; i < 3; i++) u.uPoolLight.value[i] = base.pool[i] * (1 - .5 * back)
       u.uLampAt.value.lerpVectors(base.lampAt, p.set(0, TERRACE[1] + .92, TERRACE[2] + .05), back); u.uLampGlow.value = mix(base.lampGlow, .92, back); u.uLamp.value = mix(base.lamp, .5, back)
       const c = u.uHerAt.value
       if (she) c.set(mix(she.x, her.at.x, own) / SCALE, mix(she.y, her.at.y, own) / SCALE, mix(she.z, her.at.z, own) / SCALE, mix(1.15, her.radius, own) / SCALE)
@@ -51,13 +62,13 @@ export function* create({THREE, random, width, height}) {
       const w = 1 / (Math.max(.02, c.w * her.reach) ** 2), strength = mine ? mix(1, 1 - .75 * mine.k, own) : 1
       if (mine) u.uHerLight.value.set(mine.rgb[0] * strength, mine.rgb[1] * strength, mine.rgb[2] * strength, w); else u.uHerLight.value.w = w } }
   return {scene, eye, place: site,
-    step({dt, age, music: m, her: hh}) { lastAge = age
+    step({dt, age, music: m, her: hh}) { dt=Math.min(.05,Math.max(0,dt||0)); lastAge = age; if(goneTime>=0)goneTime+=dt; if(since>4&&entered&&goneTime<0)seenOwn=1
       if (m.release > .05 && was <= .05 && since < 0 /* not while it is open: a jump back in the song must not throw the camera */) { since = 0; home = 0; way = 0 } was = m.release
       if (since >= 0) { since += dt; if (since > 4 && !site.stay) { const back = 1 - ease(.02, .94, m.after); home += Math.max(0, Math.min(back - home, dt / 7.5)); if (home > .995 && m.after < .01) { since = -1; rise = 0; way = 0 } } } // while stay holds, the great picture is not given back
       const stay = since < 0 ? 0 : 1 - soft(0, 1, home), lit = since < 0 ? 0 : ease(.1, 1.6, since) * stay, gather = since < 0 ? sat(m.gather) : 0
       low += ((m.low ?? 0) - low) * Math.min(1, dt * 2.5); level += ((m.level ?? 0) - level) * Math.min(1, dt * .9); swell += ((m.hitKick ?? 0) - swell) * Math.min(1, dt * 7)
       const want = since < 0 ? soft(.02, .95, m.build) * .86 + .14 * gather : rise; rise += Math.max(0, Math.min(want - rise, dt * .22)); drift += dt
-      const draw = site.stay && since > 0 ? ease(19, 27, since) : 0; u.uDraw.value = draw; ground.scale.set(mix(1, .78, draw), mix(1, .82, draw), mix(1, .78, draw)); site.box[0] = mix(-20, -17.5, draw); site.box[3] = mix(20, 17.5, draw); site.box[1] = mix(-15, -11.5, draw)
+      u.uDraw.value=0; ground.scale.setScalar(1) // only the borrowed exterior draw may compact the mountain
       u.uTime.value = age; u.uBreath.value = Math.sin(drift * .9) * (.7 + .6 * low); u.uMoon.value = mix(1, .62, lit)
       if (since >= 0) way += dt * (7 * (1 - ease(.9, 3.2, since)) * ease(-.2, .7, since) + .30 + .25 * level); u.uWay.value = way; u.uGone.value = ease(.05, .85, home) * 1.02; swarm.visible = since >= 0 && home < .98
       u.uLit.value = lit; u.uWarm.value = 1.2 * lit * (.9 + .12 * level + .05 * swell); u.uClimb.value = since < 0 ? -2 : mix(-1.5, 13, ease(.15, 2.7, since)); u.uCloud.value = 1 - (since < 0 ? 0 : ease(.1, 2.2, since) * stay); u.uGlow.value = .95 + .1 * level
@@ -73,7 +84,7 @@ export function* create({THREE, random, width, height}) {
       Object.assign(base, {bow: u.uBow.value, warm: u.uWarm.value, lit, cloud: u.uCloud.value, gone: u.uGone.value, moon: u.uMoon.value, lampGlow: shine, lamp: u.uLamp.value}); base.lampAt.copy(u.uLampAt.value); base.pool = [...u.uPoolLight.value]
 
       const aspect = width / Math.max(1, height), k = since < 0 ? 0 : soft(-.1, 3, since) * stay, late = since > 0 ? ease(3, 15, since) * stay : 0
-      const out = site.stay && since > 14 ? Math.min(5, (since - 14) * .25) : 0 // while stay holds, the eye goes back and out slowly, so the whole figure is there to leave
+      const out = 0 // while stay holds, the eye goes back and out slowly, so the whole figure is there to leave
       const D = mix(3.0, 21.5 - 3.6 * late - 2.2 * ease(.7, 1.6, aspect), k) + out * k, turn = mix(.30 + .03 * Math.sin(drift * .1), mix(-.16 + .34 * late + .04 * Math.sin(drift * .2), 0, ease(14, 30, since) * (site.stay ? 1 : 0)), k), fov = mix(86, 42, k), y = mix(3.48, 4.9 + 1.0 * late, k) + out * .3 * k, cz = mix(TERRACE[2], 0, k), pitch = mix(.16, 0, k)
       p.set(Math.sin(turn) * D, y, cz + Math.cos(turn) * D); aim.set(0, y + Math.tan(pitch) * D, cz)
       const come = approached && !entered ? 0 : ease(0, 8, age - (entered ? enteredAt : 0)), w = mix(come, 1, k) // the eye begins behind the gate, looking in, and drifts to its quiet seat; in the great picture it is already there
@@ -84,7 +95,7 @@ export function* create({THREE, random, width, height}) {
       by_.set(0, mix(15, 0, k), mix(15, -6, k)); her.step(hh, eye, dt) // by the terrace in the quiet picture; low before the whole figure in the great one, at a quarter of her strength
       mine = {k, rgb: [u.uHerLight.value.x, u.uHerLight.value.y, u.uHerLight.value.z]}
       const c = u.uHerAt.value; c.set(her.at.x / SCALE, her.at.y / SCALE, her.at.z / SCALE, her.radius * her.here / SCALE); u.uHerLight.value.set(mine.rgb[0] * (1 - .75 * k), mine.rgb[1] * (1 - .75 * k), mine.rgb[2] * (1 - .75 * k), 1 / (Math.max(.02, c.w * her.reach) ** 2))
-      u.uOpen.value = 1; sky.visible = true
+      site.see(eye,1,1)
     },
     resize(w, h) { width = w; height = h; eye.aspect = w / Math.max(1, h); lens() },
     dispose() { for (const o of new Set(owned)) o.dispose(); quad.dispose() }}
