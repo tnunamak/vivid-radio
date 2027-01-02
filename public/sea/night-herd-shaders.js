@@ -136,7 +136,8 @@ void main(){if(uWorld<.5){`+mainOf(SKY_FRAG)+`}else{
  float door=doorway(p);vec3 l=normalize(vec3(-.65,.65,.36));float lit=ss(-.30,.78,dot(N,l)),edge=pow(max(1.-abs(dot(N,v)),0.),2.8);vec3 col;if(uWorld>5.5&&(p.z>0.&&door<0.||uLit>.101&&distance(p,CENTRE)<17.95))discard; // no thread across the open door, and on the way out none from the other side
  float al=1.;
  if(uWorld>6.5){ // the drawing of an animal on the enamel: gold ink, and the faintest wash of colour in its body
-   vec4 ink=texture2D(uAtlas,c.xy,-.6);float k=min(1.,ink.r*1.45);col=(vec3(.80,.56,.23)*k*.66+vec3(.026,.060,.135)*ink.a*(1.-k))*(.35+.65*lit);al=min(1.,k*.66+ink.a*.42);
+   vec4 ink=texture2D(uAtlas,c.xy,-.6);float far=ss(.0006,.0028,fwidth(c.x)+fwidth(c.y)),k=min(1.,ink.r*(1.45+1.2*far)); // from afar the pen is firmer and the body paler, so that it stays an animal
+   col=(vec3(.80,.56,.23)*k*.66+mix(vec3(.026,.060,.135),vec3(.070,.125,.235),far)*ink.a*(1.-k))*(.35+.65*lit);al=min(1.,k*.66+ink.a*mix(.42,.60,far));
  }else if(uWorld<1.5){
    // An opaque optical rendering of one clear sphere: shade the near face, looking through only its cut aperture to the actual far wall.
    if(p.z>0.&&door<0.)discard;
@@ -156,7 +157,7 @@ void main(){if(uWorld<.5){`+mainOf(SKY_FRAG)+`}else{
    float window=exp(-sq((x+.56-.10*y)*6.))*ss(-.75,-.1,y)*ss(.88,.45,y);
    float rim=pow(max(1.-nv,0.),4.0);
    float rimGlow=exp(-abs(door)*3.8)*ss(.3,7.,p.z);
-   col=deep*(.34+.80*lit)*(1.-.35*rim)+vec3(.20,.29,.42)*window*(.20+.10*g.r)+vec3(.20,.34,.55)*rim*(.45+.55*lit)+vec3(.30,.18,.065)*rimGlow+her(p,N)*.28;
+   col=deep*(.34+.80*lit)*(1.+.45*uLit)*(1.-.35*rim)+vec3(.20,.29,.42)*window*(.20+.10*g.r)+vec3(.20,.34,.55)*rim*(.45+.55*lit)+vec3(.30,.18,.065)*rimGlow+her(p,N)*.28;
    // a narrow profile of gold round the door, with a few stars cut into it
    if(p.z>0.&&door<.40&&front>.5){vec2 away=normalize(p.xy-vec2(0.,clamp(p.y,-.65,2.55)));float hh=(door-.20)/.20,turn=atan(p.x,p.y-.95)*1.5915494,sx=abs(fract(turn)-.5)*2.9,sy=abs(door-.20);
      float roll=dot(away,vec2(-.55,.83))*hh,star=1.-ss(.40,.46,sqrt(sx)+sqrt(sy)),groove=ss(.06,.0,abs(abs(hh)-.72));
