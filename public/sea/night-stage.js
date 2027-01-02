@@ -133,7 +133,7 @@ export function create(ctx) {
   const targets = new Map(), let_go = (...names) => { for (const name of names) { const x = targets.get(name); x?.depthTexture?.dispose(); x?.dispose(); targets.delete(name) } }
   const target = (name, scale, deep = false) => {
     const w = Math.max(16, Math.round(whole.w * scale)), h = Math.max(16, Math.round(whole.h * scale)), old = targets.get(name); if (old?.width === w && old.height === h) return old
-    let_go(name); const from = post.scene, {format, type, internalFormat} = from.texture, made = new THREE.WebGLRenderTarget(w, h, {...(name === "place" || name === "place past") ? {type: THREE.HalfFloatType} /* it is clear where the place is not */ : {format, type, internalFormat}, depthBuffer: true, samples: from.samples}); if (deep) made.depthTexture = new THREE.DepthTexture(w, h, THREE.UnsignedIntType)
+    let_go(name); const from = post.scene, {format, type, internalFormat} = from.texture, made = new THREE.WebGLRenderTarget(w, h, {...(name === "place" || name === "place past") ? {type: THREE.HalfFloatType} /* it is clear where the place is not */ : {format, type, internalFormat}, depthBuffer: name !== "sky", samples: name === "sky" ? 0 : from.samples}); if (deep) made.depthTexture = new THREE.DepthTexture(w, h, THREE.UnsignedIntType)
     targets.set(name, made); return made
   }
   const whole = {w: 1, h: 1}; post.fit((w, h) => { whole.w = w; whole.h = h }) // the size of the picture, as it is now
@@ -178,7 +178,7 @@ export function create(ctx) {
   }
   const off = V()
   function leave(frame) { if (place && !guest.failed) return depart(frame); say("home"); covered = false; show = all = 0; const P = frame.lead.position; u_.uDawn.value = clamp((water.clear?.(P.x, P.y, P.z) ?? 60) * .9, 7, 17); camera.updateMatrixWorld(); along.set(row?.heart?.[0] ?? 0, row?.heart?.[1] ?? 0, .5).unproject(camera).sub(camera.position).normalize(); /* out of the heart of that world */ at.copy(camera.position).addScaledVector(along, HOME); river.begin(row?.tint ?? [1, .9, .8], along) }
-  function home() { const stayed = night.state === "stays"; /* then the sea has long been back, and nothing of it is to come a second time */ covered = false; if (!stayed) { waking = true; rising = 0 } if (!stayed || lent) river.through(); river.object.visible = river.on; say("away"); unlend(); hole.sheet.visible = hole.plug.visible = site.sheet.visible = false; place = null; let_go(...targets.keys()); u.uPicture.value = u.uPast.value = u.uDepth.value = null; forget() }
+  function home() { const stayed = night.state === "stays"; /* then the sea has long been back, and nothing of it is to come a second time */ covered = false; if (!stayed) { waking = true; rising = 0 } if (!stayed || lent) river.through(); river.object.visible = river.on; say("away"); unlend(); hole.sheet.visible = hole.plug.visible = site.sheet.visible = false; place = null; let_go(...[...targets.keys()].filter(name => name !== "sky" || rising < 0)); u.uPicture.value = u.uPast.value = u.uDepth.value = null; forget() }
   /** Nobody is to see that something went wrong: what stands open closes, or the sea comes back at once. */
   function give(frame) { if (night.state === "approach") say("closing"); else if (night.state === "stays") ended = Math.max(ended, 1e-3); else if (night.state === "inside") leave(frame) }
 
@@ -207,7 +207,7 @@ export function create(ctx) {
     }
     if (guest) return // the one that was not ready in time for the last moment
     row = TEST.name ? WORLDS.find(w => w.name === TEST.name) ?? {name: TEST.name, load: () => import(`./night-${TEST.name}.js`), tint: [.6, .6, .7]} : choose(some, water.named, name => water.almanac?.ago("night-" + name) ?? Infinity, name => water.almanac?.chance("night", name) ?? 0)
-    if (!row) return; guest = night.guest = createGuest({...ctx}, row, {seed: seed + count * 31 + songs & 0xffff, release: cue ? cue.t - night.at : 36, whole, likeTarget: scale => target("trial", scale)}); night.name = row.name; u.uTint.value.setRGB(...row.tint); u.uHeart.value.set(...row.heart ?? [0, 0])
+    if (!row) return; guest = night.guest = createGuest({...ctx}, row, {seed: seed + count * 31 + songs & 0xffff, release: cue ? cue.t - night.at : 36, whole, likeTarget: scale => target("trial", scale)}); night.name = row.name; dim.ready(target("sky", 1)) /* for the way out: rise() */; u.uTint.value.setRGB(...row.tint); u.uHeart.value.set(...row.heart ?? [0, 0])
   }
 
   // What shines on her in there: `light` of a world, or of its line in the register. {r, g, b, power, x?, y?, z?}: linear, and where it comes from as the lens sees it, from above and behind if it does not say.
@@ -270,7 +270,7 @@ export function create(ctx) {
     const {dt} = frame; t = frame.t; lead = frame.lead; river.step(dt, lead, whole.h, camera); river.object.visible = false; scene = object.parent ?? scene; hook(); plan(); age += dt; night.k = 0; night.covers = false; const m = conduct(frame.music)
     veil = night.state === "home" ? 1 : Math.max(0, veil - dt / 12); night.veil = smooth(0, 1, veil)
     if (ownDark && (night.state === "away" || night.state === "stays") && veil < .6) ownAgain()
-    if (rising >= 0 && (rising += dt) > RISE + CLEAR || night.state !== "away" && night.state !== "stays") rising = -1
+    if (rising >= 0 && ((rising += dt) > RISE + CLEAR || night.state !== "away" && night.state !== "stays")) { rising = -1; let_go("sky") }
     if (waking) { u_.uDawn.value = u_.uDawn.value * 1.0062 + .01; if (u_.uDawn.value > 260) { u_.uDawn.value = 1e4; waking = false } } // home, the sea's forms come out of the dark as she swims on
     darkness = clamp(darkness + (night.state === "inside" || night.state === "home" ? dt / 5 : -dt / 16)); if (darkness > 0 && told) { const k = darkness * darkness * (3 - 2 * darkness), sum = told.reduce((x, y) => x + y, 0) || 1; set0.apply(water, [.82, 0, .03, .15].map((x, i) => mix(told[i] / sum, x, k))) }
     const P = lead.position, due = cue ? cue.t - BEFORE - t : TEST.at !== null ? TEST.at + way - t : -1; toward(dt, due)
@@ -412,16 +412,17 @@ export function create(ctx) {
     busy = true; try { between(camera.near, sight * (camera.near * 3 / sight) ** clamp(age / SWALLOW)) } finally { busy = false; she.visible = true; sky.visible = shown; for (const o of those) o.visible = false }
   }
   // And home again they would all be there at once. So they come as they went, the nearest first: the sky, then they, as far as sight goes by now, and then she and the river of light.
-  // What is larger and further off than ROUND would be cut by such a plane. It comes out of the haze in the last second: it is drawn first, and over it the sky once more, which gives way.
+  // What is larger and further off than ROUND would be cut by such a plane. It comes out of the haze in the last second: it is drawn first, and over it the same sky once more, which gives way.
+  // The sky is the dearest of all, so it is painted once, into a picture of its own, and that is laid down twice.
   function rise() {
     const she = scene.children.find(o => o.userData.lead), sky = scene.children[0], those = scene.children.filter(o => o !== she && o !== object && o !== sky && o.visible), shown = object.visible, near = camera.near * 3, haze = smooth(0, 1, (rising - RISE) / CLEAR)
-    const see = (theirs, its) => { for (const o of those) o.visible = theirs; sky.visible = its }, m = sky.material, {blending, blendSrc, blendDst, blendAlpha, depthTest} = m
+    const see = (theirs, its) => { for (const o of those) o.visible = theirs; sky.visible = its }, to = renderer.getRenderTarget()
     she.visible = object.visible = false; busy = 2 // nobody else is asked about these
     try {
-      see(false, true); renderer.render(scene, camera); was = renderer.autoClear; renderer.autoClear = false
-      if (haze > 0) { see(true, false); between(ROUND, camera.far, haze); see(false, true); Object.assign(m, {blending: THREE.CustomBlending, blendSrc: THREE.ConstantAlphaFactor, blendDst: THREE.OneMinusConstantAlphaFactor, blendAlpha: 1 - haze, depthTest: false}); renderer.render(scene, camera) }
+      see(false, true); const own = haze > 0 && haze < 1 ? target("sky", 1) : null; renderer.setRenderTarget(own ?? to); renderer.render(scene, camera); if (own) { renderer.setRenderTarget(to); dim.over(own.texture, 1) } was = renderer.autoClear; renderer.autoClear = false
+      if (haze > 0) { see(true, false); between(ROUND, camera.far, haze); if (own) dim.over(own.texture, 1 - haze) }
       see(true, false); between(camera.near, near * (ROUND / near) ** clamp(rising / RISE))
-    } finally { Object.assign(m, {blending, blendSrc, blendDst, blendAlpha, depthTest}); busy = false; she.visible = true; object.visible = shown; for (const o of [sky, ...those]) { hidden.push(o); o.visible = false } }
+    } finally { renderer.setRenderTarget(to); busy = false; she.visible = true; object.visible = shown; for (const o of [sky, ...those]) { hidden.push(o); o.visible = false } }
   }
   function hook() {
     if (!scene || mine) return; before = scene.onBeforeRender; after = scene.onAfterRender
