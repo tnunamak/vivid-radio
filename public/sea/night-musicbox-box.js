@@ -5,10 +5,13 @@ import {HER} from "./night-her.js"
 export const BOX_RX = 22, BOX_RZ = 24, BOX_Z = 31, BOX_RIM = 23.2, HINGE_Z = BOX_Z - BOX_RZ, TOP = 9
 const TAU = Math.PI * 2, N = 128
 const bag = () => { const at = [], no = [], kind = [], ix = []
+  // Each corner goes round so that the side its light is reckoned for is the front: then the far side of the box, which is never seen, is not painted
+  const face = (a, b, c) => { a *= 3; b *= 3; c *= 3; const x = at[b] - at[a], y = at[b + 1] - at[a + 1], z = at[b + 2] - at[a + 2], X = at[c] - at[a], Y = at[c + 1] - at[a + 1], Z = at[c + 2] - at[a + 2], m = i => no[a + i] + no[b + i] + no[c + i]
+    if ((y * Z - z * Y) * m(0) + (z * X - x * Z) * m(1) + (x * Y - y * X) * m(2) < 0) ix.push(a / 3, c / 3, b / 3); else ix.push(a / 3, b / 3, c / 3) }
   return {at, no, kind, ix, /* a net of (n+1) by rows corners; its normals follow from its neighbours */
     net(rows, n, k, flip = 1) { const o = at.length / 3, w = n + 1; for (const r of rows) for (let i = 0; i <= n; i++) { at.push(...r[i]); kind.push(k) }
       for (let j = 0; j < rows.length; j++) for (let i = 0; i <= n; i++) { const a = rows[j][(i + n - 1) % n], b = rows[j][(i + 1) % n], c = rows[Math.max(0, j - 1)][i], d = rows[Math.min(rows.length - 1, j + 1)][i], u = [0, 1, 2].map(q => b[q] - a[q]), v = [0, 1, 2].map(q => d[q] - c[q]), m = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], l = flip * (Math.hypot(...m) || 1); no.push(m[0] / l, m[1] / l, m[2] / l) }
-      for (let j = 0; j < rows.length - 1; j++) for (let i = 0; i < n; i++) { const p = o + j * w + i; ix.push(p, p + 1, p + w + 1, p, p + w + 1, p + w) } },
+      for (let j = 0; j < rows.length - 1; j++) for (let i = 0; i < n; i++) { const p = o + j * w + i; face(p, p + 1, p + w + 1); face(p, p + w + 1, p + w) } },
     done(THREE) { const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(at), 3)); g.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(no), 3)); g.setAttribute("aKind", new THREE.BufferAttribute(new Float32Array(kind), 1)); g.setIndex(ix); return g } } }
 // A moulding: from one height to the next along a half round that swells by `by`
 const swell = (y0, y1, f, by, n = 7) => Array.from({length: n + 1}, (_, i) => { const t = i / n * Math.PI; return [y0 + (y1 - y0) * (1 - Math.cos(t)) / 2, f + by * Math.sin(t)] })

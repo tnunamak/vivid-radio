@@ -37,4 +37,4 @@ void main(){ float x=v.x, o=uOpen, up=uLine+.018*x+.0035*uSlit+o*(1.05+.55*x)+o*
 // The light that falls in, in front of everything dark: a soft wedge with threads in it
 export const BEAM_F = `precision highp float; varying vec2 v; uniform float uOpen,uLine,uTime,uAspect,uFall,uSeaOwn;
 float h(float p){ return fract(sin(p*127.1)*43758.5453); } float n(float p){ float i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(h(i),h(i+1.),f); }
-void main(){ vec2 p=vec2((v.x+.10)*uAspect,v.y-1.75); float a=p.x/-p.y, r=-p.y; float t=n(a*26.+uTime*.10)*.5+.15+n(a*9.+3.)*.5; float cone=exp(-a*a*26.)*(1.-smoothstep(1.2,2.9,r)); gl_FragColor=vec4(vec3(1.,.56,.38)*cone*t*t*uFall*.8*smoothstep(.4,.95,uSeaOwn),1.); }`
+void main(){ vec2 p=vec2((v.x+.10)*uAspect,v.y-1.75); float a=p.x/-p.y, r=-p.y; float t=n(a*26.+uTime*.10)*.5+.15+n(a*9.+3.)*.5; float cone=exp(-a*a*26.)*(1.-smoothstep(1.2,2.9,r)); gl_FragColor=vec4(vec3(1.,.56,.38)*cone*t*t*uFall*.8*smoothstep(.6,.97,uSeaOwn),1.); }`

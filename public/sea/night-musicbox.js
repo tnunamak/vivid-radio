@@ -33,7 +33,7 @@ export function* create({THREE, renderer, random, width, height, kept}) {
   yield "stem"; const small = yield* dancer(THREE, .5); yield "dancer"; const shots = new THREE.Scene(), shot = new THREE.OrthographicCamera(-.38, .38, .52, -.52, .1, 10); shots.add(small.group); shot.position.set(0, .5 - .30, 3); shot.lookAt(0, .5, 0)
   const target = new THREE.WebGLRenderTarget(SHE_W * 4, SHE_H, {type: THREE.HalfFloatType, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true, depthBuffer: true}); u.uShe.value = target.texture; let turn = .2, seen = false, round = 0
   // her pictures in the mirrors are drawn in draw(), so their shaders are built here, while the sea goes on
-  if (renderer) { kept?.push(target, small.body.geometry, small.body.material, small.skirt.geometry, small.skirt.material); yield* built(renderer, shots, shot, target) }; yield "mirrors"
+  if (renderer) { kept?.push(target, small.body.geometry, small.body.material, small.skirt.geometry, small.skirt.material); yield* built(renderer, shots, shot, target) }; she.shape = [she.body.geometry, she.skirt.geometry]; small.shape = [small.body.geometry, small.skirt.geometry]; const she0 = she /* in see() `she` is the jellyfish */; yield "mirrors"
 
   // ---- the land of brass
   const land = new THREE.Group(); land.position.set(0, 0, AXIS_Z); land.rotation.y = YAW; scene.add(land); const far = new THREE.Group(); scene.add(far)
@@ -47,12 +47,12 @@ export function* create({THREE, renderer, random, width, height, kept}) {
   yield "wheels"; const walkM = add(page, WALK_V, WALK_F, 7, over); const glowM = add(page, GLOW_V, GLOW_F, 6.5, light); yield "lamp"; const dustAt = new Numbers(); for (let i = 0; i < 260 * 4; i++) { dustAt.push(random()); if (i % 256 === 255) yield "dust" } const dustM = add(many(page, {aDust: inst(yield* dustAt.array(), 4)}, 260), DUST_V, DUST_F, 10, light); yield "dust"
 
   // The box in the sea: drawn first, so what it hides costs nothing; through its keyhole the wheels and the lamp are seen
-  const shellM = add(yield* boxGeometry(THREE), SHELL_V, SHELL_F, -2, {side: THREE.DoubleSide}); yield "box"
+  const shellM = add(yield* boxGeometry(THREE), SHELL_V, SHELL_F, -2, {side: THREE.FrontSide}); yield "box"
 const lid = new THREE.Group(); lid.position.set(0, BOX_RIM, HINGE_Z); shellM.add(lid)
-  const lidM = add(yield* lidGeometry(THREE), SHELL_V, SHELL_F, -1.9, {side: THREE.DoubleSide}, lid); yield "lid"
-  const keyM = add(yield* keyGeometry(THREE), SHELL_V, SHELL_F, -1.8, {side: THREE.DoubleSide}, shellM); keyM.position.set(BOX_RX * .96, 5, BOX_Z); yield "key"
-  // Seven shader programs for the whole place, for most phones stop for every one
-  const of = (...texts) => things.filter(m => texts.includes(m.fragmentShader)); share(of(BEAM_F, WHEEL_F, GLOW_F, DUST_F, WALK_F)); share([stemMesh.material, ...of(SHADE_F), shellM.material, lidM.material, keyM.material]); share([drumM.material, pegsM.material, comb.material])
+  const lidM = add(yield* lidGeometry(THREE), SHELL_V, SHELL_F, -1.9, {side: THREE.FrontSide}, lid); yield "lid"
+  const keyM = add(yield* keyGeometry(THREE), SHELL_V, SHELL_F, -1.8, {side: THREE.FrontSide}, shellM); keyM.position.set(BOX_RX * .96, 5, BOX_Z); yield "key"
+  // Eight shader programs for the whole place, for most phones stop for every one
+  const of = (...texts) => things.filter(m => texts.includes(m.fragmentShader)); share(of(BEAM_F, WHEEL_F, GLOW_F, DUST_F, WALK_F)); share([stemMesh.material, ...of(SHADE_F)]); share([shellM.material, lidM.material, keyM.material]); share([drumM.material, pegsM.material, comb.material])
   let T = 0, clock = -1, rest = 0, hush = 0, build = 0, low = 0, pulse = 0, wasKick = 0, wasSnare = 0, wasAir = 0, note = 7, aspect = width / Math.max(1, height), open = 0, gone = -1 /* seconds since she left */, seenOwn = 0, show = .3, glow = 1, ready = false, towerY = -34, upVal = 0, hallOn = false, beamOn = false, pinCount = 0
   const at = new THREE.Vector3(), feet = new THREE.Vector3(), lean = new THREE.Matrix4()
   const pluck = far => { note = (note * 7 + 11) % 23; const i = Math.round(TEETH / 2 - .5 + (note - 11) * (aspect > 1 ? 1.9 : .8) + far); if (i >= 0 && i < TEETH && age[i] > 1.2 /* nearly still again: no tooth jumps */) age[i] = 0 }
@@ -81,9 +81,11 @@ const lid = new THREE.Group(); lid.position.set(0, BOX_RIM, HINGE_Z); shellM.add
       u.uSink.value = shut ? ease(.3, .95, own) : 0; u.uArt.value = shut ? 0 : 1; u.uGlow.value = mix(shut ? mix(1.1, 2.1, ease(22, 75, dist)) : 1.2, glow, own)
       shellM.visible = lid.visible = keyM.visible = own < .995 || !shut && mine; shellM.position.y = shut ? 0 : -40 * (1 - ease(.5, 3.6, t))
       lid.rotation.x = shut ? -.060 - .008 * Math.sin(T * .5) - .6 * ease(.3, .95, own) : -mix(3.5, 1.74, ease(.8, 4.8, t)); keyM.rotation.x = -u.uRoll.value * 2.2
-      cover.visible = own > .4 && open < .995; hall.visible = hallOn && openSea > .002; beam.visible = beamOn && own > .4
+      cover.visible = own > .4 && open < .995; hall.visible = hallOn && openSea > .002; beam.visible = beamOn && own > .6
       dustM.visible = openSea > .02 && own > .02; u.uShow.value = show * own
       shades.instanceCount = pegs.instanceCount = Math.round(pinCount * mix(.35, 1, own)) // from outside, only what the keyhole shows is drawn in full
+      shadesM.visible = pegsM.visible = mine && !shut ? t < 3.7 : true // then the box stands round them
+      const few = mine && !shut && t > 3.9 ? small : she0; if (she0.body.geometry !== few.shape[0]) { she0.body.geometry = few.shape[0]; she0.skirt.geometry = few.shape[1] } // far off on her box she is no larger than in a mirror
       tower.position.set(0, mix(towerY, BOX_RIM + 1.2, k), BOX_Z * k); tower.scale.setScalar(mix(TALL, STANDS, k)); tower.visible = stemMesh.visible = upVal > .002 || k > .01
       const c = u.uHerAt.value, l = u.uHerLight.value
       if (she) c.set(mix(she.x, her.at.x, own), mix(she.y, her.at.y, own), mix(she.z, her.at.z, own), mix(1.15, her.radius, own))
@@ -101,6 +103,6 @@ const lid = new THREE.Group(); lid.position.set(0, BOX_RIM, HINGE_Z); shellM.add
       if (clock > 0) { turn += dt * (.42 + .25 * low) * (1 - .7 * rest); u.uScroll.value += dt * (.055 + .05 * low) * (1 - .7 * rest) } const fly = clock > 0 ? .55 + .35 * low : 0
       for (const d of [she, small]) { d.u.uTime.value = T; d.u.uFly.value += (fly - d.u.uFly.value) * Math.min(1, dt * 2) } lean.makeRotationZ(.022 * Math.sin(T * .8)); she.u.uTurn.value.makeRotationY(turn).premultiply(lean); place(); her.step(h, eye, dt); site.see(eye, 1, 1) }, // see() is not called while she is inside, so step leaves everything as the inside picture needs it
     draw() { if (!hall.visible && seen) return; seen = true; const was = renderer.getRenderTarget(), auto = renderer.autoClear; renderer.autoClear = false; const a = renderer.getClearAlpha(); renderer.setClearAlpha(0); 
-      round++; for (let i = round < 2 ? 0 : round % 2; i < 4; i += round < 2 ? 1 : 2) { target.viewport.set(i * SHE_W, 0, SHE_W, SHE_H); target.scissor.copy(target.viewport); target.scissorTest = true; renderer.setRenderTarget(target); renderer.clear(); small.u.uTurn.value.makeRotationY(turn + i * 1.5708); renderer.render(shots, shot) } target.scissorTest = false; target.viewport.set(0, 0, SHE_W * 4, SHE_H); renderer.setClearAlpha(a); renderer.autoClear = auto; renderer.setRenderTarget(was) },
+      round++; const some = round < 2 ? 1 : gone < 1 ? 2 : 4 /* once the mirrors are far off, one of the four at a time */; for (let i = round % some; i < 4; i += some) { target.viewport.set(i * SHE_W, 0, SHE_W, SHE_H); target.scissor.copy(target.viewport); target.scissorTest = true; renderer.setRenderTarget(target); renderer.clear(); small.u.uTurn.value.makeRotationY(turn + i * 1.5708); renderer.render(shots, shot) } target.scissorTest = false; target.viewport.set(0, 0, SHE_W * 4, SHE_H); renderer.setClearAlpha(a); renderer.autoClear = auto; renderer.setRenderTarget(was) },
     dispose() { for (const t of things) t.dispose(); she.dispose(); small.dispose(); target.dispose() }}
 }
