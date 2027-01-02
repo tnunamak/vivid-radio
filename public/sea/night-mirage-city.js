@@ -84,33 +84,22 @@ export function walker(THREE) { const m = mason(THREE)
   m.tower(0, 0, 0, 9, [[.46, .02, 7], [.34, .5, 7], [.23, 1.05, 7], [.29, 1.42, 7], [.09, 1.56, 7]], {round: true, lift: 20}).tower(.02, 1.5, 0, 9, [[.08, .02, 7], [.14, .12, 7], [.155, .24, 7], [.10, .36, 7], [.02, .42, 7]], {round: true, lift: 20})
   m.tower(-.02, .95, .3, 7, [[.05, 0, 7], [.22, .1, 7], [.25, .34, 7], [.05, .5, 7]], {round: true, lift: 20}).tower(-.62, 0, .2, 4, [[.05, 0, 7], [.04, 2.3, 7]], {lift: 20}); for (const [a, b, c, d] of [[[.1, 1.3, .1], [.75, .95, .3], [.8, 1.15, .3], [.1, 1.5, .1]], [[.75, .95, .3], [1.15, .5, .5], [1.3, .62, .5], [.8, 1.15, .3]]]) { m.quad(a, b, c, d, 3); m.quad(b, a, d, c, 3) } return m.done() }
 
-// Its little shape in the sea. The whole upper rock is closed and every tower hangs off it. The long front tower has a real tunnel and two jambs.
-// 8 is the warm dawn at the back of the gate, 9 the thin gold threads on the way out.
-export function* outside(THREE) {
-  const m=mason(THREE), q=Math.PI/4
-  const stone=(i)=>1+.085*Math.sin(i*2.7)+.042*Math.sin(i*5.1)
-  m.tower(0,0,0,22,[[0,25],[7.0,27],[12,29],[16.2,33],[18.5,36,0],[18.2,39],[16.1,42],[10.2,47],[5.3,49.3],[0,49.8]],{wobble:stone});yield "rock"
-  for(const [r,y,n] of [[7.5,23,12],[13.5,30,18],[18,35,22]]){m.tower(0,0,0,n,[[r*.65,y-2],[r,y],[r+.25,y+.4],[r+.25,y+1],[r,y+1.4,1,Math.round(r*.7),1],[r-.5,y+3],[r*.74,y+3.8]],{wobble:stone});yield "terrace"}
-  // Great curtain of downward-pointing minarets and onion domes: irregular rhythm, closed backs and deep hanging eaves.
-  for(const [count,rad,top] of [[12,15.3,34.5],[9,11.0,30.2],[6,6.7,25.3]]) for(let i=0;i<count;i++){
-    const a=(i+.5*(count%2))/count*TAU+.23, x=Math.cos(a)*rad,z=Math.sin(a)*rad, kind=i%3, size=.86+.17*Math.sin(i*2.8+rad)
-    if(!(z>2&&Math.abs(x)<5&&top<31)){ // behind and beside the gate, never a pillar blocking it
-      if(kind===0){const h=13.2*size, r=1.3*size;m.tower(x,top-h,z,8,[[.035,0,6],[.16,1.2,6],[r*.33,2.8,4],[r*.93,4.0,4],[r,5.2],[r*.70,5.6,1,1,1],[r*.75,8.0,2,1,2],[r*1.18,8.3],[r*.95,8.8],[r*.78,h]],{round:true})}
-      else if(kind===1){const h=8.8*size,r=2.05*size;m.tower(x,top-h,z,10,[[.04,0,6],[r*.25,.5,4],[r*.72,1.2,4],[r,2.2,4],[r*.86,3.1,4],[r*.7,3.5],[r*.78,4.3,1,1,1],[r,4.6],[r,h,2,2,1]],{round:true})}
-      else{const h=10.5*size,w=3.1*size;m.box(x,top-h+2.5,z,w,h-2.5,w,2,1.1,2.2).tower(x,top-h,z,4,[[.03,0,6],[w*.66,2.1,3,3,4],[w*.73,2.5]],{turn:q})}
-    } if(i%2===1)yield "the hanging towers"
+// Only the lowest entry is special. All the city above it is made from the very same terraces, towers and domes as the large city.
+// The neck grows into the city's summit. The arched chamber has stone in depth, a second and a third opening, and no sky wall or suspended floor.
+export function* outside(THREE){
+  const m=mason(THREE),q=Math.PI/8
+  m.tower(0,0,0,12,[[5.8,12.4],[6.05,12.8],[6.05,13.4],[5.58,13.6],[4.9,15.1,1,2,1],[4.5,16.8,2,2,1],[4.65,17.1],[3.7,17.45],[2.5,18.9,1,1,1],[1.65,20.7],[1.4,21.8],[2.1,22.1]],{turn:q,round:true});yield "entry neck"
+  for(const [z,w,h,t] of [[5.8,10,12.1,1.15],[0,9.2,11.6,1.0],[-5.7,8.8,11.3,.9]]){m.arches(-w/2,0,z,w,1,h,t,.24,12);yield "the deep arches"}
+  // The side walls follow the octagonal tower. They continue round both jambs; no floating rectangular box or floor plate.
+  for(const side of [-1,1]){
+    const edge=[[side*4.65,6.35],[side*5.65,3.2],[side*5.96,0],[side*5.42,-3.1],[side*4.2,-6.15]]
+    for(let i=0;i<edge.length-1;i++){const [x,z]=edge[i],[X,Z]=edge[i+1],a=[x,0,z],b=[X,0,Z],c=[X,12,Z],d=[x,12,z];m.quad(a,b,c,d,2,2,3,.65,.95);m.quad(b,a,d,c,1,2,3,.65,.95);yield "the curved chamber"}
+    // Twin lamp niches between each of the arches; light falls across real inner stone.
+    for(const z of [3.3,-2.6]){m.tower(side*4.12,2.9,z,6,[[.10,0],[.30,.14],[.32,.55,6],[.16,.73,6],[.02,.89]],{lift:20});yield "the lamp niches"}
+    m.box(side*4.05,0,6.32,.32,6.15,.36,3,1,1.1)
   }
-  // The central long tower reaches down to the actual entry: front and rear arcade, with side walls and heavy depth. No false portal in front of it.
-  m.tower(0,0,6,8,[[5.05,12.4],[5.35,13.3],[4.55,13.7],[4.4,17.2,2,2,2],[5.0,17.9],[4.1,18.3],[4.0,22.5,1,2,1],[5.7,23.1],[6.2,24.7],[6.8,28.9],[7.2,30.3]],{turn:q});yield "the great tower"
-  m.arches(-5.0,0,12,10,1,12.1,2.0,.24,12);m.arches(-4.75,0,4.1,9.5,1,11.8,1.1,.22,10)
-  m.box(-4.5,.0,8.0,1.0,11.9,7.8,2,2,3).box(4.5,.0,8.0,1.0,11.9,7.8,2,2,3).box(0,11.9,8,10,1.1,9);yield "the two arches"
-  // Carved stone archivolt inside the first opening. Individual golden cut blocks form a real lip.
-  for(const side of [-1,1]){m.box(side*4.02,0,13.02,.32,6.2,.35,3,1,1.1);for(let k=0;k<10;k++){const a=k/10*Math.PI,b=(k+1)/10*Math.PI,outer=4.07,inner=3.79,y=6.1,P=(r,t,z)=>[Math.cos(t)*r,y+Math.sin(t)*r,z]
-      if(side===1)m.quad(P(inner,a,13.08),P(inner,b,13.08),P(outer,b,13.08),P(outer,a,13.08),3,1,1)}
-    m.box(side*4.32,2.75,10.1,.34,.52,.34,6);m.box(side*4.32,4.85,6.35,.26,.44,.26,6);yield "the carved jambs"}
-  // The little landing and nested space beneath it, visible through the arches. A faceted inner dawn wall forms deep haze, not a light sheet at the entrance.
-  m.box(0,-.35,7.8,10.1,.45,10.2,0,2.4,3.6,1).box(0,-.05,2.2,7.6,.12,3.2,8)
-  for(let i=0;i<10;i++){const a=(i/10-.5)*Math.PI*.9,b=((i+1)/10-.5)*Math.PI*.9;const A=[Math.sin(a)*5,.05,1.2-Math.cos(a)*2],B=[Math.sin(b)*5,.05,1.2-Math.cos(b)*2];m.quad(A,B,[B[0],9.8,B[2]],[A[0],9.8,A[2]],8,1,1,.5,1);if(i%5===4)yield "dawn"}
-  const gold=mason(THREE);for(let i=0;i<7;i++){const x=(i-3)*.44,z=5.8+.42*Math.sin(i*1.8),h=4.0+.75*Math.sin(i*1.2);gold.tower(x,-h,z,5,[[.01,0,9],[.055,.5,9],[.06,h*.57,9],[.032,h,9]],{round:true});yield "sand threads"}
+  // A carved archivolt along the real lip, cut into uneven ashlar rather than an equal check pattern.
+  for(let k=0;k<14;k++){const a=k/14*Math.PI,b=(k+1)/14*Math.PI,R=4.12,r=3.79,y=6.1,P=(n,t,z)=>[Math.cos(t)*n,y+Math.sin(t)*n,z];m.quad(P(r,a,6.39),P(r,b,6.39),P(R,b,6.39),P(R,a,6.39),3,1,1);if(k%7===6)yield "vault stones"}
+  const gold=mason(THREE);for(let i=0;i<7;i++){const x=(i-3)*.44,z=.42*Math.sin(i*1.8),h=4.2+.75*Math.sin(i*1.2);gold.tower(x,-h,z,5,[[.01,0,9],[.05,.5,9],[.062,h*.57,9],[.029,h,9]],{round:true});yield "sand threads"}
   return {city:m.done(),gold:gold.done()}
 }

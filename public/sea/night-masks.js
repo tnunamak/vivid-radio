@@ -29,7 +29,7 @@ export function* create({THREE, random, width, height}) {
   const hair = []; for (let l = 0; l < LANES; l++) for (const side of [-1, 1]) for (let i = 0; i < ALONG; i++) hair.push({at: [0, 0, 0, 1], how: [0, 0, random(), 0], hair: [side, (i + .5 * (l & 1)) / ALONG, (l + .5) / LANES, 1]})
   const wall = function* (list, rings, parts) { const g = yield* mask(THREE, rings, parts); yield "wall"; for (const [name, key] of [["aAt", "at"], ["aHow", "how"], ["aHair", "hair"]]) g.setAttribute(name, new THREE.InstancedBufferAttribute(new Float32Array(list.flatMap(o => o[key])), 4)); g.instanceCount = list.length; return add(g, L.MASK_VERT, L.MASK_FRAG, 1) }
   yield* wall(near, 12, 44); yield "wall"; yield* wall(far, 5, 18); yield "wall"; const locks = yield* wall(hair, 4, 14); yield "wall"
-  const quad = new THREE.PlaneGeometry(2, 2); const back = add(quad, L.BACK_VERT, L.BACK_FRAG, 0, true, false)
+  const quad = new THREE.PlaneGeometry(2, 2); const back = add(quad, L.BACK_VERT, L.BACK_FRAG, 0, true, true) // transparent, so it is drawn after the opaque wall: depth must keep the sky behind the faces, or it paints over them
   const path = new THREE.BoxGeometry(26, .045, .14); path.translate(0, -.022, 1.05); { const n = path.attributes.normal, top = new Float32Array(n.count); for (let i = 0; i < n.count; i++) top[i] = n.getY(i) > .5 ? 1 : n.getZ(i) > .5 ? .35 : 0; path.setAttribute("aTop", new THREE.BufferAttribute(top, 1)) }
   const road = add(path, L.PATH_VERT, L.PATH_FRAG, 2, true), man = add(quad, L.MAN_VERT, L.MAN_FRAG, 3, true)
   const shell = add(yield* shellGeometry(THREE), SHELL_VERT, SHELL_FRAG, 4, true); yield "shell"

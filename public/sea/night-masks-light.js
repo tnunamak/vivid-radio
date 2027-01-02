@@ -5,7 +5,7 @@ export const MASK_VERT = /* glsl */`
 #define GREAT ${GREAT.toFixed(3)}
 #define UP ${UP.toFixed(3)}
 attribute vec4 aAt; attribute vec4 aHow; attribute vec4 aHair;
-uniform float uSince, uRelief, uTime, uStay, uBreath, uGather, uPulse, uPulseGlow, uWide; uniform vec3 uMoonDir, uLampAt, uEye;
+uniform float uSince, uRelief, uTime, uStay, uBreath, uGather, uPulse, uPulseGlow, uWide, uGreat; uniform vec3 uMoonDir, uLampAt, uEye;
 varying vec2 vFace; varying vec3 vMoon, vLamp, vSee, vWorld; varying float vOwn, vTurn, vHair, vFar;
 mat3 turnY(float a) { float c = cos(a), s = sin(a); return mat3(c, 0., -s, 0., 1., 0., s, 0., c); }
 mat3 turnX(float a) { float c = cos(a), s = sin(a); return mat3(1., 0., 0., 0., c, s, 0., -s, c); }
@@ -18,7 +18,8 @@ void main() {
   float own = aHow.z, when = aHow.w, w = clamp((uSince - when) / .95, 0., 1.); w = w * w * (3. - 2. * w) * uStay;
   // going home they turn back one after the other, from the rim to the lamp
   float d = aAt.w, far = length(aAt.xy), ring = uPulseGlow * exp(-pow(abs(far - uPulse) / 2.2, 2.));
-  vec3 c = vec3(aAt.xy, aAt.z * uRelief); float size = d, yaw, pitch, roll = (own - .5) * .05;
+  vec3 c = vec3(aAt.xy, aAt.z * uRelief + (fract(own * 13.73) - .5) * .8 * (1. - .7 * uGreat)); // some nearer, some further: through the door they stand in depth, not in a flat grid; they settle as they become one face
+  float size = d, yaw, pitch, roll = (own - .5) * .05;
   yaw = aHow.x * uRelief * .75 + (fract(own * 7.3) - .5) * .10 * (1. - uRelief) + w * 3.14159265 + .03 * sin(uTime * .5 + own * 40.) + ring * .22;
   pitch = -aHow.y * uRelief * .75 + .02 * sin(uTime * .37 + own * 60.) - uGather * .05 * exp(-far * .3);
   c.z += uBreath * .25 * sin(far * .25 - uTime * .9) * uRelief + w * (1. - w) * 1.2; size *= 1. + .09 * w;
@@ -58,8 +59,17 @@ void main() {
   float low = mix((.10 + .90 * smoothstep(-2.3, .9, vWorld.y)), 1., uGreat);
   if (side > 0.) {
     float moon = max(dot(n, vMoon) * .85 + .15, 0.) * mix(.25, 1., t.z); vec3 l = vLamp; float dl = length(l) + 1e-3, warm = max(dot(n, l / dl) * .55 + .45, 0.) / (1. + 5. * dl * dl + 3. * dl * dl * dl * dl) * uLamp;
-    float shine = pow(max(dot(n, normalize(vMoon + see)), 0.), 40.) * t.z;
-    c = vec3(.50, .62, .86) * (moon * uMoon + .018) * t.w + vec3(.30, .38, .55) * shine * uMoon * .5; c += vec3(1., .47, .17) * warm * t.w * 1.5; c += her(vWorld, normalize(vec3(n.xy * .6, 1.))) * vec3(.70, .76, .92);
+    float shine = pow(max(dot(n, normalize(vMoon + see)), 0.), 20.) * t.z;
+    // porcelain, as on the great face: white in the moonlight, a cool shadow side, rose in lips and lids, fine grain that fades before it is two dots
+    vec3 porc = mix(vec3(.28, .38, .62), vec3(.97, .96, .98), clamp(moon * 1.25, 0., 1.));
+    float grain = fract(sin(dot(floor(vFace * 160.), vec2(12.9898, 78.233))) * 43758.5453) - .5;
+    c = porc * (moon * uMoon * 1.30 + .035) * t.w * (1. + grain * .04 * (1. - smoothstep(.01, .04, fine))) + vec3(1., .97, .92) * shine * uMoon * .5;
+    float lipY = -.47 + .75 * vFace.x * vFace.x, rose = exp(-pow((vFace.y - lipY) / .06, 2.)) * (1. - smoothstep(.10, .20, abs(vFace.x))) * .5
+      + exp(-pow((abs(vFace.x) - .315) / .16, 2.) - pow((vFace.y - .02) / .08, 2.)) * .30;
+    c = mix(c, c * vec3(1.10, .70, .76) + vec3(.04, .006, .012), clamp(rose, 0., .65) * clamp(moon + .25, 0., 1.));
+    c += vec3(1., .47, .17) * warm * t.w * 1.5; c += her(vWorld, normalize(vec3(n.xy * .6, 1.))) * vec3(.70, .76, .92);
+    if (vHair < .5) { c *= .88 + .24 * fract(vOwn * 7.31); // every face its own depth of moonlight
+      float fog = (1. - uOwn) * (1. - exp(-length(vSee) * .028)) * .65; c = mix(c, vec3(.06, .11, .28) * (.4 + moon), fog); } // seen through the door, the further faces go blue and deep
     c *= (1. - .75 * line) * (1. - .55 * edge) * low;
   } else {
     vec2 g = (vWorld.xy - vec2(0., UP)) / GREAT; vec4 T = texture2D(uPicture, g * .5 + .5); vec3 N = normalize(vec3(-T.xy, 1.));
