@@ -7,7 +7,7 @@ const ease = (a,b,x) => {const k=sat((x-a)/(b-a)); return k*k*(3-2*k)}, soft = (
 const TAU=2*Math.PI, GATE=[0,10,8], SHUT=[-33,-24,-25,17,23,20], WIDE=[-33,-24,-25,17,24,20], AWAY=100, PETALS=12
 const V = `attribute vec3 color; varying vec3 vP,vC; void main(){vec4 p=modelMatrix*vec4(position,1.); vP=p.xyz;vC=color;gl_Position=projectionMatrix*viewMatrix*p;}`
 const FV = `attribute vec3 color;attribute vec4 aPlot;attribute float aLip;uniform float uT,uBeat,uBloom;varying vec3 vP,vC,vLocal;varying float vLip;void main(){
-  float a=aPlot.w+.12*sin(uT*.42+aPlot.x*.19)+.08*uBeat;vec3 p=position*aPlot.z; p.y*=smoothstep(.02,.85,uBloom);
+  float a=aPlot.w+.12*sin(uT*.42+aPlot.x*.19)+.08*uBeat;vec3 p=position*aPlot.z; p.y*=smoothstep(.02,.85,uBloom);if(aLip>.5){vec3 r=normalize(cross(vec3(0.,1.,0.),cameraPosition-vec3(aPlot.x,4.7,aPlot.y)));p=r*p.x+vec3(0.,p.y,0.);}
   p.x+=.18*p.y*sin(a); p.z+=.18*p.y*cos(a);
   p+=vec3(aPlot.x,4.7,aPlot.y);vP=p;vLocal=position;vLip=aLip;vC=color*(.62+.38*aPlot.z/2.9);gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
 }`
@@ -17,7 +17,7 @@ void main(){vec3 N=normalize(cross(dFdx(vP),dFdy(vP)));vec3 L=normalize(vec3(-9.
   vec3 C=vC*(warm+rim)+vC*her(vP,N)*.38;
   gl_FragColor=vec4(C,1.);
 }`
-const FIELD_F=HER+`varying vec3 vP,vC,vLocal;varying float vLip;void main(){vec3 n=normalize(cross(dFdx(vP),dFdy(vP)));float lit=.26+.74*max(dot(n,normalize(vec3(-12.,18.,-42.)-vP)),0.);vec3 c=vC*lit+vC*her(vP,n)*.28;if(vLip>.5){float r=length(vLocal.xz);if(r>.835)discard;float curl=smoothstep(.62,.79,r)*(1.-smoothstep(.79,.835,r));c=mix(vec3(.15,.055,.055),vec3(1.2,.57,.17),smoothstep(.34,.71,r))+vec3(.45,.23,.06)*curl;}gl_FragColor=vec4(c,1.);}`
+const FIELD_F=HER+`varying vec3 vP,vC,vLocal;varying float vLip;void main(){vec3 n=normalize(cross(dFdx(vP),dFdy(vP)));vec2 p=vLocal.xy;vec3 c;if(vLip>.5){float r=length((p-vec2(0.,1.78))/vec2(.84,.35));float cup=1.-smoothstep(.90,1.,r),stem=step(abs(p.x),.055)*step(p.y,1.45);if(max(cup,stem)<.04)discard;float lip=smoothstep(.77,.94,r)*cup;c=mix(vec3(.075,.054,.024),vec3(.75,.30,.105),cup)+vec3(.62,.29,.075)*lip;}else{float lit=.18+.72*max(dot(n,normalize(vec3(-12.,18.,-42.)-vP)),0.);float q=atan(vLocal.z,vLocal.x),y=vLocal.y-1.;float rib=.73+.27*cos(q*24.);vec3 inside=mix(vec3(.83,.25,.045),vec3(.24,.085,.07),smoothstep(.15,.9,y))*rib;vec3 outside=vec3(.095,.036,.13)*rib;float lip=smoothstep(.99,1.11,y);c=mix(gl_FrontFacing?outside:inside,vec3(.74,.35,.12),lip)*lit+vec3(.23,.075,.025)*(1.-smoothstep(0.,.27,y));if(y<0.)c=vec3(.055,.046,.035)*lit;}c+=vC*her(vP,n)*.16;gl_FragColor=vec4(c,1.);}`
 const HORN_F=HER+`varying vec3 vP,vC;uniform float uBeat,uBloom;void main(){
   vec3 N=normalize(cross(dFdx(vP),dFdy(vP)));vec3 d=vec3(-3.,17.,-18.)-vP;
   float fall=1./(1.+dot(d,d)*.0018), lit=.18+.47*max(dot(N,normalize(d)),0.)*fall;
@@ -28,10 +28,9 @@ const SKY_V=`varying vec3 vP;void main(){vP=position;gl_Position=projectionMatri
 const SKY_F=`uniform float uOpen,uBloom;varying vec3 vP;void main(){if(uOpen<.002)discard;vec3 d=normalize(vP);float h=smoothstep(-.04,.8,d.y),k=exp(-abs(d.y+.03)*6.);
  vec3 c=mix(vec3(.12,.035,.060),vec3(.045,.032,.082),h)+vec3(.38,.14,.16)*k*uBloom;vec3 eyeRay=normalize(vP-cameraPosition),toSun=vec3(0.,10.,-75.)-cameraPosition;float rad=13./length(toSun),q=length(cross(eyeRay,normalize(toSun)));float sun=(1.-smoothstep(rad*.965,rad*1.015,q))*step(0.,dot(eyeRay,normalize(toSun)))*smoothstep(.08,.7,uBloom);c=mix(c,vec3(1.85,.69,.37),sun);gl_FragColor=vec4(c*uOpen,uOpen);}`
 const GROUND_F=HER+`uniform float uOpen,uBloom,uGone;varying vec3 vP,vC;void main(){
- if(uOpen<.002)discard;float r=length(vP.xz-vec2(0.,-20.)),k=smoothstep(0.,1.,uBloom);
- vec2 t=abs(fract(vP.xz*.27)-.5);float seam=smoothstep(.42,.49,max(t.x,t.y))*(1.-k);
- float bands=.5+.5*cos(r*1.26);float shine=exp(-abs(vP.x)*.62)*exp(-abs(vP.z+23.)*.035);
- vec3 c=mix(vec3(.14,.045,.043),vec3(.075,.05,.085),k)+vec3(.32,.17,.075)*(shine*(.42+.25*bands)+seam*.13);
+ if(uOpen<.002)discard;float k=smoothstep(0.,1.,uBloom);
+ float shine=exp(-vP.x*vP.x*.045)*exp(-abs(vP.z+23.)*.027);
+ vec3 c=mix(vec3(.072,.026,.025),vec3(.043,.029,.057),k)+vec3(.24,.105,.046)*shine;
  c+=her(vP,vec3(0.,1.,0.))*.19;gl_FragColor=vec4(c*uOpen,uOpen);
 }`
 const DUST_V=`attribute vec3 color;uniform float uT,uBeat,uBloom,uPhase,uPixel;varying vec3 vC;void main(){
@@ -74,7 +73,7 @@ export function* create({THREE,random,width,height,quality}){
   b=builder();cylinder(b,dark,0,0,0,5.85,5.85,.19,96);yield "record";for(let j=0;j<6;j++){ring(b,C(.27,.13,.075),0,.11,0,2.0+j*.68,.035,Math.PI/2);yield "groove"}cylinder(b,wine,0,.15,0,1.40,1.40,.08,32);cube(b,cream,.38,.21,.27,.49,.035,.18);cylinder(b,gold,0,.34,0,.22,.22,.38,12);const record=show(finish(b),solid,body);record.name="turning record";record.position.set(0,1.44,-5);yield "record centre"
   // The horn has thickness. Every sector has a long rib, a folded curve and its turned-over lip. The same panels open into a radial flower.
   b=builder();const A=8,S=16
-  const pos=[],small=[],hall=[],bloom=[],flared=[],co=[],ix=[]
+  const pos=[],small=[],hall=[],bloom=[],co=[],ix=[]
   const outward=t=>t; const add=(t,a,side,mid)=>{
     const thick=side*.16, curl=.7*ease(.94,1,t), p0=[-14.69,3.3,-16.84], p1=[-18.0,5.2,-12], p2=[-7.8,7.4,-3.5], p3=GATE, omt=1-t
     const c=p0.map((v,i)=>omt*omt*omt*v+3*omt*omt*t*p1[i]+3*omt*t*t*p2[i]+t*t*t*p3[i]), d=p0.map((v,i)=>3*omt*omt*(p1[i]-v)+6*omt*t*(p2[i]-p1[i])+3*t*t*(p3[i]-p2[i]))
@@ -84,10 +83,9 @@ export function* create({THREE,random,width,height,quality}){
     small.push(...mouth(.92+5.1*t*t*t+.18*t*t*Math.cos(PETALS*a)+thick+lip+rib,0))
     const hh=.55+11.5*ease(0,.58,t)+.45*Math.cos(a*PETALS)*t+thick
     hall.push(Math.cos(a)*hh,10+Math.sin(a)*hh,-39+47*t+curl)
-    const angle=mix(mid,a,.78), far=4+25*t, front=Math.max(0,Math.sin(a)), arch=5.5+Math.sin(Math.PI*t*.72)*(16-14*front*front)+side*.2, z=-25+Math.sin(angle)*far
-    const sign=Math.cos(mid)>=0?1:-1, clear=.13*(17-z)+1.0
-    bloom.push(sign*(Math.abs(Math.cos(angle)*far)+clear),arch,z)
-    flared.push(...mouth(.92+6.45*t*t*t+.23*t*t*Math.cos(PETALS*a)+thick+lip+rib,t*.55))
+    const angle=mix(mid,a,.78), tip=.76+.24*Math.cos((a-mid)*PETALS*.5), far=3+13*t*tip, front=Math.max(0,Math.sin(a)), arch=5.5+Math.sin(Math.PI*t*.78)*(11-8*front*front)+side*.18+.55*t*tip, z=-35+Math.sin(angle)*far
+    const sign=Math.cos(mid)>=0?1:-1, clear=3.1+1.4*(1-t)
+    bloom.push(sign*(Math.abs(Math.cos(angle))*7.0*t*tip+clear),arch,z)
     const base=side===1?wine:gold, stripe=.24+.76*Math.pow(Math.max(0,Math.cos(PETALS*a)),4), along=.57+.43*t
     co.push(base[0]*stripe*along,base[1]*stripe*along,base[2]*stripe*along)
   }
@@ -102,14 +100,14 @@ export function* create({THREE,random,width,height,quality}){
   const hornG=new THREE.BufferGeometry(), hp=new THREE.Float32BufferAttribute(small,3);hp.setUsage(THREE.DynamicDrawUsage);hornG.setAttribute("position",hp);hornG.setAttribute("color",new THREE.Float32BufferAttribute(co,3));hornG.setIndex(ix);const horn=show(hornG,brass);horn.name="horn petals";yield "horn"
   b=builder();push(b,new THREE.TorusGeometry(6.65,.20,6,96),gold);const rim=show(finish(b),solid);rim.name="curled rim";rim.rotation.set(-Math.atan2(2.6,Math.hypot(7.8,11.5)),Math.atan2(7.8,11.5),0,"YXZ");rim.position.set(...GATE);yield "lip";b=builder();ball(b,cream,-14.69,3.3,-16.84,.92,.92,.92);const lamp=show(finish(b),solid);yield "throat lamp"
   b=builder();cylinder(b,wine,0,10,-39.25,1.25,1.25,.35,20,Math.PI/2);cylinder(b,cream,0,10,-39,1.1,1.1,.3,20,Math.PI/2);const heart=show(finish(b),brass);heart.name="hall light";yield "hall light"
-  b=builder();const stem=new THREE.CatmullRomCurve3([new THREE.Vector3(-2.7,5.6,-9),new THREE.Vector3(-2.9,8.6,-9),new THREE.Vector3(-2.4,10.4,-9),new THREE.Vector3(-2.6,11.6,-9)]);push(b,new THREE.TubeGeometry(stem,14,.12,7,false),dark);yield "curved stem";for(let j=0;j<7;j++){let a=j*TAU/7;push(b,new THREE.SphereGeometry(1,12,6),wine,-2.6+.61*Math.cos(a),11.7,-9+.61*Math.sin(a),.49,.26,.59,0,-a,0);if(j%2===1)yield "lamp petals"}ball(b,gold,-2.6,11.86,-9,.42,.37,.42);const nearLamp=show(finish(b),solid);nearLamp.name="foreground flower lamp";yield "flower lamp"
+  b=builder();const stem=new THREE.CatmullRomCurve3([new THREE.Vector3(-2.7,5.6,-9),new THREE.Vector3(-2.9,8.6,-9),new THREE.Vector3(-2.4,10.4,-9),new THREE.Vector3(-2.6,11.6,-9)]);push(b,new THREE.TubeGeometry(stem,14,.12,7,false),dark);yield "curved stem";for(let j=0;j<9;j++){let a=j*TAU/9,outer=j<5,pp=[],ii=[],R=outer?.94:.62,H=outer?.47:.68;for(let y=0;y<=10;y++){let t=y/10,rad=.12+R*t-.24*ease(.65,1,t);for(let x=0;x<=12;x++){let w=(x/6-1)*R*.58*Math.sin(Math.PI*t*.93),h=H*t+.20*t*t+.30*w*w;pp.push(-2.6+rad*Math.cos(a)-w*Math.sin(a),11.57+h,-9+rad*Math.sin(a)+w*Math.cos(a));if(y&&x){let i=y*13+x;ii.push(i,i-1,i-14,i,i-14,i-13,i,i-14,i-1,i,i-13,i-14)}}}let g=new THREE.BufferGeometry();g.setAttribute("position",new THREE.Float32BufferAttribute(pp,3));g.setIndex(ii);push(b,g,outer?C(.42,.055,.09):C(.79,.13,.12));yield "rose petal"}ball(b,cream,-2.6,11.89,-9,.28,.32,.28);const nearLamp=show(finish(b),solid);nearLamp.name="foreground flower lamp";yield "flower lamp"
   // Sun lives in the sky fragment, with an analytic round feathered edge; no faceted globe.
   // The inside floor and its distant golden focus are not drawn into the open sea.
   b=builder();cylinder(b,C(.24,.10,.07),0,0,0,1,1,.22,96);const floor=show(finish(b),groundPaint);floor.position.set(0,5.6,-29);floor.scale.set(12,1,25);floor.renderOrder=1
   const ground=show(new THREE.PlaneGeometry(320,320),groundPaint);ground.name="evening ground";ground.rotation.x=-Math.PI/2;ground.position.set(0,4.65,-22);ground.renderOrder=1
   const sky=show(new THREE.SphereGeometry(280,24,12),skyPaint);sky.name="sky";sky.renderOrder=2;yield "floor and sky"
   // Shared skinned folk: paired dance, no bespoke bodies or extra glow program.
-  const folk=yield* createFolk(THREE,{count:2,seed:Math.floor(random()*1e6),kinds:[0,1],glow:false});scene.add(folk.group);folk.group.name="dancers"
+  const folk=yield* createFolk(THREE,{count:2,seed:Math.floor(random()*1e6),kinds:[0,1],glow:false});scene.add(folk.group);folk.group.traverse(o=>{if(o.isMesh)o.renderOrder=4});folk.group.name="dancers"
   folk.uniforms.uSide.value.set(0,.5,-1);folk.uniforms.uColour.value.set(1.25,.68,.34);folk.uniforms.uRim.value.set(.9,.36,.17);folk.uniforms.uSky.value.set(.10,.08,.12)
   folk.uniforms.uHerAt=u.uHerAt;folk.uniforms.uHerLight=u.uHerLight
   for(let i=0;i<2;i++)folk.set(i,{at:[i?.7:-.7,5.8,-24],tall:3.8,kind:i,act:"dance",partner:1-i,pixels:110,show:1})
@@ -117,11 +115,11 @@ export function* create({THREE,random,width,height,quality}){
   const N=2000,plots=new Float32Array(N*4);yield "field storage";for(let i=0;i<N;i++){const a=i*2.39996323,r=9+Math.sqrt((i+.4)/N)*129;plots.set([Math.cos(a)*r+(random()-.5)*2,-25+Math.sin(a)*r+(random()-.5)*2,.70+random()*1.90,a],i*4);if(i%64===63)yield "field"}
   plots.set([-4.4,-12,3.1,0,4.4,-12,3.1,0,-11,-20,3.7,0,11,-20,3.7,0])
   function* flowers(sides,rows,first,count,name){const g=new THREE.InstancedBufferGeometry(),fp=[],fc=[],fi=[],lip=[],stride=sides+1
-    for(let j=0;j<=rows;j++){let t=j/rows;for(let a=0;a<=sides;a++){const q=a/sides*TAU,rr=.11+.66*t*t*t+.065*ease(.72,1,t);fp.push(Math.cos(q)*rr,1+1.05*t+.06*ease(.85,1,t),Math.sin(q)*rr);fc.push(1.04*t+.3,.38*t+.11,.16+.16*(1-t));lip.push(0)}yield "flower ring"}
+    if(sides<96){for(const [x,y]of [[-.86,0],[.86,0],[-.86,2.16],[.86,2.16]]){fp.push(x,y,0);fc.push(.75,.3,.12);lip.push(1)}fi.push(0,1,2,2,1,3)}else{for(let j=0;j<=rows;j++){let t=j/rows;for(let a=0;a<=sides;a++){const q=a/sides*TAU,rr=.11+.66*t*t*t+.065*ease(.72,1,t);fp.push(Math.cos(q)*rr,1+1.05*t+.06*ease(.85,1,t),Math.sin(q)*rr);fc.push(1.04*t+.3,.38*t+.11,.16+.16*(1-t));lip.push(0)}yield "flower ring"}
     for(let j=0;j<rows;j++)for(let a=0;a<sides;a++){const i=j*stride+a;fi.push(i,i+stride,i+1,i+1,i+stride,i+stride+1)}
     let k0=fp.length/3;for(let j=0;j<=1;j++)for(let a=0;a<=4;a++){const q=a/4*TAU;fp.push(.072*Math.cos(q),j*1.03,.072*Math.sin(q));fc.push(.20,.18,.07);lip.push(0)}
     for(let a=0;a<4;a++){let i=k0+a;fi.push(i,i+5,i+1,i+1,i+5,i+6)}
-    if(sides<96){const o=fp.length/3;for(const [x,z]of [[-.85,-.85],[-.85,.85],[.85,.85],[.85,-.85]]){fp.push(x,2.112,z);fc.push(1.2,.6,.2);lip.push(1)}fi.push(o,o+1,o+2,o,o+2,o+3)}g.setAttribute("position",new THREE.Float32BufferAttribute(fp,3));g.setAttribute("color",new THREE.Float32BufferAttribute(fc,3));g.setAttribute("aLip",new THREE.Float32BufferAttribute(lip,1));g.setIndex(fi);g.setAttribute("aPlot",new THREE.InstancedBufferAttribute(plots.slice(first*4,(first+count)*4),4));g.instanceCount=count;yield "flower buffer";let o=show(g,fieldPaint);o.name=name;return o
+    }g.setAttribute("position",new THREE.Float32BufferAttribute(fp,3));g.setAttribute("color",new THREE.Float32BufferAttribute(fc,3));g.setAttribute("aLip",new THREE.Float32BufferAttribute(lip,1));g.setIndex(fi);g.setAttribute("aPlot",new THREE.InstancedBufferAttribute(plots.slice(first*4,(first+count)*4),4));g.instanceCount=count;yield "flower buffer";let o=show(g,fieldPaint);o.name=name;return o
   }
   const field=yield* flowers(6,2,4,N-4,"horn field"),nearField=yield* flowers(96,4,0,4,"near horn flowers")
   const dp=[],dc=[],D=380;for(let i=0;i<D;i++){dp.push(random()*TAU,4+random()*44,random()*19);dc.push(1.1,.65+random()*.25,.17)}
@@ -133,24 +131,24 @@ export function* create({THREE,random,width,height,quality}){
       if(!ready)return
       if(since>=0&&gone<0&&own<seenOwn-1e-5&&seenOwn>.5)gone=0
       seenOwn=own
-      const k=gone<0?0:soft(.3,3.0,gone), exterior=gone>=0?k:0
+      const k=gone<0?0:soft(.3,3.0,gone), close=soft(14.65,18,since), exterior=1-(1-k)*(1-close)
       if(gone>=0&&own<1){
         const fly=.92*soft(0,3.2,gone)+.08*soft(0,5.6,gone),hold=ease(0,3,gone)*(1-ease(7.2,10.4,gone)),dx=-e.position.x*hold,dy=6*fly,dz=Math.max(AWAY,120-e.position.z)*fly
         e.updateMatrixWorld();before.copy(e.matrixWorld);e.position.x+=dx;e.position.y+=dy;e.position.z+=dz;lastExit=[dx,dy,dz]
         const w=ease(0,2.6,gone)*(1-ease(9.2,10.4,gone))
         q0.copy(e.quaternion);aim.set(-9,-1,-5);e.lookAt(aim);e.quaternion.slerp(q0,1-w);e.updateMatrixWorld()
-        mapBox.multiplyMatrices(before,e.matrixWorldInverse);for(let j=0;j<8;j++)corners[j].set(WIDE[j&1?3:0],WIDE[j&2?4:1],WIDE[j&4?5:2]).applyMatrix4(mapBox);for(let j=0;j<3;j++){site.box[j]=Math.min(...corners.map(p=>p.getComponent(j)))-1;site.box[j+3]=Math.max(...corners.map(p=>p.getComponent(j)))+1}
+        mapBox.multiplyMatrices(before,e.matrixWorldInverse);for(let j=0;j<8;j++)corners[j].set(WIDE[j&1?3:0],WIDE[j&2?4:1],WIDE[j&4?5:2]).applyMatrix4(mapBox);for(let j=0;j<3;j++){site.box[j]=Math.min(...corners.map(p=>p.getComponent(j)))-5;site.box[j+3]=Math.max(...corners.map(p=>p.getComponent(j)))+5}
       }else if(gone<0&&own<1){
-        e.updateMatrixWorld();before.copy(e.matrixWorld);q0.copy(e.quaternion);const distance=e.position.distanceTo(here.set(...GATE)),look=ease(14,42,distance)*(1-own);e.position.x-=8*look;e.position.y+=18*look;e.position.z+=Math.max(0,64-distance)*look;e.lookAt(aim.set(-10,-1,-5));e.quaternion.slerp(q0,1-look);e.updateMatrixWorld();mapBox.multiplyMatrices(before,e.matrixWorldInverse);for(let j=0;j<8;j++)corners[j].set(SHUT[j&1?3:0],SHUT[j&2?4:1],SHUT[j&4?5:2]).applyMatrix4(mapBox);for(let j=0;j<3;j++){site.box[j]=Math.min(...corners.map(p=>p.getComponent(j)))-1;site.box[j+3]=Math.max(...corners.map(p=>p.getComponent(j)))+1}
+        e.updateMatrixWorld();before.copy(e.matrixWorld);q0.copy(e.quaternion);const distance=e.position.distanceTo(here.set(...GATE)),look=ease(14,42,distance)*(1-own);e.position.x-=8*look;e.position.y+=18*look;e.position.z+=Math.max(0,64-distance)*look;e.lookAt(aim.set(-10,-1,-5));e.quaternion.slerp(q0,1-look);e.updateMatrixWorld();mapBox.multiplyMatrices(before,e.matrixWorldInverse);for(let j=0;j<8;j++)corners[j].set(SHUT[j&1?3:0],SHUT[j&2?4:1],SHUT[j&4?5:2]).applyMatrix4(mapBox);for(let j=0;j<3;j++){site.box[j]=Math.min(...corners.map(p=>p.getComponent(j)))-5;site.box[j+3]=Math.max(...corners.map(p=>p.getComponent(j)))+5}
       }
       // The stage calls see(e,1,1) to undo its temporary lens. This must not undo the compensated box.
-      const hallK=gone>=0?1-exterior:ease(.05,.93,own), showIn=sat(open)*(1-exterior)*ease(.72,.96,hallK)
-      const flower=bl*hallK,out=bl*(1-hallK),A=hp.array
-      for(let j=0;j<A.length;j++)A[j]=mix(mix(small[j],flared[j],out),mix(hall[j],bloom[j],j%3===0?soft(0,.022,flower):flower),hallK)
+      const hallK=(1-exterior)*(gone>=0?1:ease(.05,.93,own)), showIn=sat(open)*(1-exterior)*ease(.72,.96,hallK)
+      const flower=bl*hallK,A=hp.array
+      for(let j=0;j<A.length;j++)A[j]=mix(small[j],mix(hall[j],bloom[j],j%3===0?soft(0,.022,flower):flower),hallK)
       hp.needsUpdate=true;u.uOpen.value=showIn;u.uBloom.value=bl;u.uGone.value=k
-      body.visible=hallK<.97;rim.visible=hallK<.92;rim.scale.setScalar(1+.20*out);rim.position.set(GATE[0]+.31*out,GATE[1]+.1*out,GATE[2]+.44*out);lamp.visible=hallK<.92;horn.visible=true
+      body.visible=hallK<.97;rim.visible=hallK<.92;lamp.visible=hallK<.92;horn.visible=true
       floor.visible=showIn>.001;floor.scale.set(mix(12,6.5,bl),1,mix(25,6.5,bl));floor.position.z=mix(-29,-25,bl);ground.visible=showIn>.001&&bl>.001;sky.visible=showIn>.001
-      folk.group.visible=showIn>.02;heart.visible=hallK>.03&&bl<.98;nearLamp.position.y=-9*soft(.18,.85,bl);nearLamp.visible=showIn>.02&&bl<.85;nearField.visible=field.visible=showIn>.002&&bl>.02;dust.visible=showIn>.002&&bl>.002
+      folk.group.visible=showIn>.02;heart.visible=showIn>.002&&bl<.98;nearLamp.position.y=-9*soft(.18,.85,bl);nearLamp.visible=showIn>.02&&bl<.85;nearField.visible=field.visible=showIn>.002&&bl>.02;dust.visible=showIn>.002&&bl>.002
       if(she){const P=u.uHerAt.value;P.set(mix(she.x,her.at.x,own),mix(she.y,her.at.y,own),mix(she.z,her.at.z,own),Math.max(.05,mix(1.15,her.radius,own)));u.uHerLight.value.w=1/(P.w*her.reach)**2}
     }}
   return {scene,eye,place:site,
@@ -158,10 +156,10 @@ export function* create({THREE,random,width,height,quality}){
       dt=Math.min(.05,Math.max(0,dt||0));clock+=dt;beat+=(sat(m.hitKick)+.35*sat(m.hitSwell)-beat)*(1-Math.exp(-dt*4))
       if(sat(m.release)>.04&&was<=.04&&since<0){since=0;gone=-1}was=sat(m.release);if(since>=0)since+=dt;if(gone>=0)gone+=dt
       bl=since<0?0:soft(.35,4.8,since);u.uT.value=clock;u.uBeat.value=beat
-      const view=bl,drift=.35*Math.sin(clock*.12)*view
+      const view=bl,drift=.35*Math.sin(clock*.12)*view,close=soft(14.65,18,since)
       for(let i=0;i<2;i++)folk.set(i,{at:[i?.7:-.7,5.8,-24],tall:mix(3.8,5.3,view),pixels:110})
       record.rotation.y=clock*.43;folk.step(clock)
-      eye.position.set(drift,mix(10,14,view),mix(3,10,view));aim.set(0,mix(5.5,7,view),-24);eye.lookAt(aim);eye.updateMatrixWorld();her.step(h,eye,dt);ready=true
+      eye.position.set(mix(drift,-9,close),mix(mix(10,14,view),9,close),mix(mix(3,10,view),112,close));aim.set(-9*close,mix(mix(5.5,7,view),-1,close),mix(-24,-5,close));if(gone<0&&close>.999){for(let i=0;i<6;i++)site.box[i]=WIDE[i]+(i<3?-5:5)}eye.lookAt(aim);eye.updateMatrixWorld();her.step(h,eye,dt);ready=true
       site.see(eye,1,1)
     },resize(w,h){width=w;height=h;eye.aspect=w/Math.max(1,h);eye.updateProjectionMatrix();u.uPixel.value=h*.85},
     dispose(){folk.dispose();for(const x of new Set(kept))x.dispose()}
