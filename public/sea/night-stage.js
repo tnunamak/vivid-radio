@@ -25,7 +25,7 @@ import {choose} from "./night-choose.js"
 /** The worlds. Another one is one more line. tint: the light its opening gives far off, linear. heart: where in its picture (-1..1) its main thing stands, which is then in the middle of
  *  the small opening. light: what shines on the lead in there, if the world does not say so itself (`light` below). cut: it does not stand in the sea yet (night-place.js), one would
  *  only be cut to it: it waits until it does, and comes only when asked for by name.
- *  Globe, droste, giantshadow and frost do stand in it and wait too: over bright water they show holes and bare black as she leaves (Jan 2 2027). */
+ *  Rain and bell do stand in it and wait too: rain is too much work on the way in, and bell shows a black patch in the water as she leaves (Jan 2 2027). */
 export const WORLDS = [
   {name: "eclipse", load: () => import("./night-eclipse.js"), tint: [1, .84, .64], heart: [-.16, .15], light: music => ({r: .80, g: .92, b: 1.12, power: .92 * (music.after ?? 0)})},
   {name: "octa", load: () => import("./night-octa.js"), tint: [.95, .56, .74], heart: [0, .34], light: music => ({r: 1.08, g: .70, b: .84, power: .80 * (music.after ?? 0)})}, // a dark body over a desert that opens into a flower
