@@ -59,7 +59,7 @@ export function* create({THREE, quality, random, seed, width, height}) {
   const HEAD_LIGHT=1.5; let lit=0; const litAt=u.uLampAt.value.clone()
   const site={gate:GATE.slice(),box:BOX.slice(),stay:false,glow:.18,see(e,own,open,she){
     if(!ready)return; const mine=own<1; if(mine&&gone<0){if(shown&&own<seenOwn-1e-5&&seenOwn>.5)gone=0;seenOwn=own}
-    const k=gone<0?0:smooth(.3,3.8,gone), leaves=mine&&gone>=0, exit=leaving(leaves?gone:-1), stays=exit.room>.002, visibleInside=leaves?(stays?1:0):Math.max(0,Math.min(1,open))*(mine?smooth(.12,.72,own):1)
+    const k=gone<0?0:smooth(.3,3.8,gone), leaves=mine&&gone>=0, exit=leaving(leaves?gone:-1), stays=exit.room>.002, visibleInside=leaves?(stays?1:0):Math.max(0,Math.min(1,open)) /* whole when she goes in: from there on the sea is gone, and what is not here is black */
     if(mine&&gone>=0){const fly=soft(0,5.6,gone),hold=smooth(0,3,gone)*(1-smooth(7.2,10.4,gone));fromPos.copy(e.position);baseRot.copy(e.quaternion);delta.set(-e.position.x*hold,9*fly,AWAY*fly);e.position.add(delta)
       // A fixed look for the brief backward flight, then release to the stage. Compensate bounds in the unshifted lens too.
       aim.set(0,14,-5);angles.lookAt(e.position,aim,e.up);orient.setFromRotationMatrix(angles);e.quaternion.slerp(orient,smooth(0,3,gone)*(1-smooth(9,10.4,gone)));e.updateMatrixWorld(); correction.copy(baseRot).multiply(e.quaternion.clone().invert())
