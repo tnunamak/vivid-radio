@@ -18,7 +18,7 @@ export function* create({THREE, random, width, height, plan}) {
   const light = {transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor}, over = {transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor}
   const add = (kind, geo, vertexShader, fragmentShader, order, how = {}, own = {}) => { const m = new THREE.ShaderMaterial({uniforms: {...u, ...own}, vertexShader, fragmentShader, toneMapped: false, ...how}), o = new THREE[kind](geo, m); o.frustumCulled = false; o.renderOrder = order; scene.add(o); owned.push(m, geo); return o }
   const pins = candlePins(ARMS), two = {side: THREE.DoubleSide}
-  const seats = [...Array.from({length: 9}, (_, i) => [i / 9 * 6.2832, 11.2, [0, 1, 2, 0, 3, 1, 0, 2, 3][i], random()]), ...Array.from({length: 4}, (_, i) => [i / 4 * 6.2832 + .4, 4.4, [1, 0, 3, 0][i], random()])]
+  const seats = [...Array.from({length: 9}, (_, i) => [i / 9 * 6.2832, 9.6, [0, 1, 2, 0, 3, 1, 0, 2, 3][i], random()]), ...Array.from({length: 4}, (_, i) => [i / 4 * 6.2832 + .4, 4.4, [1, 0, 3, 0][i], random()])]
   const hall = add("Mesh", card(THREE), HALL_V, HALL_F, -1, {...over, transparent: false, depthTest: false}); yield "hall"
   const danceCover={value:1}, dance = add("Mesh", yield* dancers(THREE, seats), DANCER_V, DANCER_F, 1, {...over,...two,transparent:false,depthWrite:true}, {uDanceCover:danceCover}); yield "dancers"
   const body = add("Mesh", yield* frame(THREE), FRAME_V, GOLD, 1, two); yield "frame"
@@ -43,7 +43,7 @@ export function* create({THREE, random, width, height, plan}) {
   { const at = i => { const t = ON[i * 4 + 1]; return CLOSED[Math.min(4, Math.round(ON[i * 4]))](t, t * Math.PI / 2) }, was = ON.slice(), order = Array.from({length: MANY}, (_, i) => i).sort((a, b) => at(b) - at(a)), heights = order.map(at); order.forEach((i, k) => { for (let j = 0; j < 4; j++) ON[k * 4 + j] = was[i * 4 + j]; deep[k] = -heights[k] - 2.5 }) } yield "the crystals, lowest first"
   const upTo = (from, y) => { let a = 0, b = from.length; while (a < b) { const m = a + b >> 1; if (from[m] <= y) a = m + 1; else b = m } return a }
   const SEAT = dance.geometry.attributes.aSeat, seatsWere = SEAT.array.slice(), sides = new THREE.Frustum(), both = new THREE.Matrix4(), ball = new THREE.Sphere(); let wide = 0, whole = false, seatKey = -1
-  { const P = dance.geometry.attributes.position; for (let i = 0; i < P.count; i++) wide = Math.max(wide, Math.hypot(P.getX(i), P.getY(i), P.getZ(i))) } wide = wide * 1.2 + .3
+  { const P = dance.geometry.attributes.position; for (let i = 0; i < P.count; i++) wide = Math.max(wide, Math.hypot(P.getX(i), P.getY(i)-.95, P.getZ(i))) } wide = wide * 1.2 + .35
   let frameLow = 0; { const P = body.geometry.attributes.position; for (let i = 0; i < P.count; i++) frameLow = Math.min(frameLow, -P.getY(i)) }
   const inner = [[body, frameLow - .5], [ribs, -13], [lights, -14], [man, -15]]
   scene.onBeforeRender = (_, __, lens) => {
@@ -51,13 +51,13 @@ export function* create({THREE, random, width, height, plan}) {
     const high = cut(20), near = since < 0 ? cut(10) : Infinity
     shells.forEach((o, i) => { const g = o.geometry, {index, from, plain} = low[i], to = whole ? index : plain; if (g.index !== to) g.setIndex(to); g.setDrawRange(0, whole ? upTo(from, high) * 3 : Infinity) })
     drops.geometry.instanceCount = near === Infinity ? MANY : upTo(deep, near); for (const [o, y] of inner) o.geometry.setDrawRange(0, y > near ? 0 : Infinity)
-    let key = 0, many = 0; const big = u.uBig.value; seats.forEach((s, i) => { const a = s[0] + u.uRound.value * (s[1] < .6 ? -1 : 1), r = s[1] * u.uWide.value.x; ball.center.set(Math.cos(a) * r, -31, Math.sin(a) * r).multiplyScalar(S); ball.radius = wide * big * S; if (sides.intersectsSphere(ball)) { key |= 1 << i; many++ } })
+    let key = 0, many = 0; const big = u.uBig.value; seats.forEach((s, i) => { const a = s[0] + u.uRound.value * (s[1] < .6 ? -1 : 1), r = s[1] * u.uWide.value.x; ball.center.set(Math.cos(a) * r, -31+.95*big, Math.sin(a) * r).multiplyScalar(S); ball.radius = wide * big * S; if (sides.intersectsSphere(ball)) { key |= 1 << i; many++ } })
     if (key !== seatKey) { seatKey = key; let k = 0; for (let i = 0; i < seats.length; i++) if (key >> i & 1) { for (let j = 0; j < 4; j++) SEAT.array[k * 4 + j] = seatsWere[i * 4 + j]; k++ } SEAT.needsUpdate = true }
     dance.geometry.instanceCount = many
   }
 
   const show = (e, own, sky, she) => {
-    const mine = own < 1, k = mine && gone >= 0 ? ease((gone-.3)/3.5) : 0, cover = clamp(sky)*(1-k); u.uCover.value = cover; hall.visible = cover > .001; u.uShell.value = Math.max(ease(1-own), k); shine.visible = u.uShell.value > .001; for (const o of shells) { o.visible = shine.visible; o.material.depthWrite = u.uShell.value > .995 }
+    const mine = own < 1, k = gone >= 0 ? ease((gone-.3)/2.5) : 0, cover = clamp(sky)*(1-k); u.uCover.value = cover; hall.visible = cover > .001; u.uShell.value = Math.max(ease(1-own), k); shine.visible = u.uShell.value > .001; for (const o of shells) { o.visible = shine.visible; o.material.depthWrite = u.uShell.value > .995 }
     // As long as the outer house is whole it hides what is behind it: it goes first, and the hall after everything solid, only where nothing stands. While it fades the hall must lie under it
     whole = shine.visible && u.uShell.value > .995; for (const o of shells) { o.material.transparent = !whole; o.renderOrder = whole ? -1 : 0 } hall.renderOrder = whole ? 3 : -1; hall.material.depthTest = whole; dance.renderOrder = whole ? 4 : 1
     dance.visible = cover > .001; danceCover.value=ease(cover); flecks.visible = cover > .02 && u.uOpen.value > .02; halos[0].visible = halos[1].visible = cover > .02; halos[2].visible = true
@@ -66,12 +66,12 @@ export function* create({THREE, random, width, height, plan}) {
     else {her.u.uHerAt.value.set(her.at.x,her.at.y,her.at.z,her.radius*her.here);her.u.uHerLight.value.w=1/(Math.max(.01,her.radius)*her.reach)**2}
   }
   // The way out: the sea's lens turns aside after her, so for a while it is carried back with the whole chandelier before it, and then lets it go on the side on which she leaves it. The box goes the other way by as much.
-  const CENTRE = new THREE.Vector3(0, -26, 0), off = new THREE.Vector3(), side = new THREE.Vector3(); let past = 1
+  const CENTRE = new THREE.Vector3(0, -26, 0), off = new THREE.Vector3(), corner = new THREE.Vector3(), inverse = new THREE.Quaternion(), fitMax = (a,b) => {const d=Math.max(0,4-Math.abs(a-b));return Math.max(a,b)+d*d/16}
   const place = {gate: GATE.slice(), box: SHUT.slice(), stay: false, glow: 0, see(e, own, sky, she) {
     const mine = own < 1
     if (mine && gone < 0) { lastOutside = time; if (since >= 0 && own < seenOwn - 1e-5 && seenOwn > .5) gone = 0; seenOwn = own }
-    if (mine && gone >= 0) { const hold = ease(gone / 4.5) * (1 - ease((gone - 9.2) / 3.2)); e.getWorldDirection(off); side.set(1, 0, 0).applyQuaternion(e.quaternion); if (gone < 9.2) past = e.position.dot(side) < 0 ? -1 : 1
-      off.multiplyScalar(-AWAY).add(CENTRE).sub(e.position).multiplyScalar(hold).addScaledVector(side, past * 80 * ease((gone - 9.4) / 3.6)); e.position.add(off); e.updateMatrixWorld(); for (let i = 0; i < 6; i++) place.box[i] = WIDE[i] - off.getComponent(i % 3)
+    if (mine && gone >= 0) { const hold = ease(gone / 4.5) * (1 - ease((gone - 9.2) / 2.8)); e.getWorldDirection(off); inverse.copy(e.quaternion).invert(); let distance=AWAY;for(let j=0;j<8;j++){corner.set(WIDE[j&1?3:0],WIDE[j&2?4:1],WIDE[j&4?5:2]).sub(CENTRE).applyQuaternion(inverse);distance=fitMax(fitMax(distance,corner.z+Math.abs(corner.x)*e.projectionMatrix.elements[0]/.84),corner.z+Math.abs(corner.y)*e.projectionMatrix.elements[5]/.84)}
+      off.multiplyScalar(-distance).add(CENTRE).sub(e.position).multiplyScalar(hold); e.position.add(off); e.updateMatrixWorld(); for (let i = 0; i < 6; i++) place.box[i] = WIDE[i] - off.getComponent(i % 3) + (i < 3 ? -2.5 : 2.5)
       if (she) { she.x += off.x; she.y += off.y; she.z += off.z } }
     show(e, own, sky, she)
   }}
@@ -92,15 +92,15 @@ export function* create({THREE, random, width, height, plan}) {
     open = ease(turned / 2.2) * (1 - home) + .05 * Math.sin(Math.max(0, turned - 2.3) * 1.5) * Math.exp(-Math.max(0, turned - 2.3) * .5) * (turned > 2.3 ? 1 : 0) * (1 - home)
     grav.v += ((roll - grav.x) * 60 - grav.v * 12) * dt; grav.x += grav.v * dt
     spin += dt * (.018 + .11 * q); round += dt * (.10 + .05 * q); waltz += dt * (.75 + .25 * q); chime = Math.max(chime * Math.exp(-dt * 3), clamp(m.hitKick) * .6, clamp(m.hitSnare) * .6, clamp(m.hitSwell))
-    glowNow += (.20 + .10 * clamp(m.build) + .66 * ready - glowNow) * (1 - Math.exp(-dt * 2.2))
+    glowNow += (.32 + .10 * clamp(m.build) + .66 * ready - glowNow) * (1 - Math.exp(-dt * 2.2))
     // The way: from far, a little below the drop; in the turn we come close under its root and look up the whole tree.
-    const far = 40 + 2.3 * left * left / (left + 8), z = mix(far, 26 - 1.6 * ease((turned - 3) / 12), q), y = mix(-17 + .3 * Math.sin(time * .2), -5, q), heart0 = mix(-13, -15, q), pitch = Math.atan2(y - heart0, z), at = mix(.27 + .145 * ease((left - 8) / 12), .42, q) // the heart of the chandelier stands at this height of the picture, and the hall turns round it
+    const far = 40 + 2.3 * left * left / (left + 8), z = mix(far, 39 - 2 * ease((turned - 3) / 12), q), y = mix(-17 + .3 * Math.sin(time * .2), -5, q), heart0 = mix(-13, -15, q), pitch = Math.atan2(y - heart0, z), at = mix(.27 + .145 * ease((left - 8) / 12), .42, q) // the heart of the chandelier stands at this height of the picture, and the hall turns round it
     // The own eye stays in the picture; the outward flight belongs to the supplied sea lens in see().
     const arrive = smooth(entry / 6)
     eye.position.set(mix(0,Math.sin(time*.1)*.7*S,arrive), mix(GATE[1],y*S,arrive)+home*9, mix(GATE[2]-5,z*S,arrive))
     eye.rotation.set(mix(0,-pitch,arrive),0,0); eye.rotateZ(roll); eye.fov=mix(55,75,q); eye.setViewOffset(broad,tall,0,(.5-mix(.5,at,arrive))*tall,broad,tall); eye.updateProjectionMatrix(); eye.updateMatrixWorld(); u.uPx.value=S*tall*.5*eye.projectionMatrix.elements[5]
     u.uTime.value = time; u.uOpen.value = open; u.uLean.value = lean; u.uOut.value = out; u.uSpin.value = spin; u.uUp.value.set(Math.cos(grav.x), Math.sin(grav.x)); u.uSlant.value = Math.max(-.6, Math.min(.6, (roll - grav.x) * 1.5 + lean * .5)); u.uGlow.value = glowNow; u.uChime.value = chime; u.uLit.value = ease((turned - .8) / 1.6)
-    u.uRound.value = round; u.uWaltz.value = waltz * 1.3; u.uBig.value = mix(1.05, 2.75, q); u.uWide.value.x = mix(.86, 1, q); u.uWarm.value = .10 + .90 * ease((turned - .5) / 2)
+    u.uRound.value = round; u.uWaltz.value = waltz * 1.3; u.uBig.value = mix(1.05, 2.45, q); u.uWide.value.x = mix(.86, 1, q); u.uWarm.value = .35 + .65 * ease((turned - .5) / 2)
     seats.forEach((s, i) => { const a = s[0] + round * (s[1] < .6 ? -1 : 1), r = s[1] * u.uWide.value.x; u.uSeats.value[i].set(Math.cos(a) * r, Math.sin(a) * r, 0, 0) })
     const k = Math.min(1, open), ra = 1.35 + spin, rr = mix(4.9, 6.4, k)
     air.uAt.value.set(0, -14, 0); air.uSize.value.x = mix(13, 21, k); air.uTint.value.set(.52, .235, .068).multiplyScalar(.10 + .10 * (glowNow - .2)); heart.uAt.value.set(0, mix(-13, -12, k), 0); heart.uSize.value.x = mix(6, 9, k); heart.uTint.value.set(.95, .50, .17).multiplyScalar(.05 + .20 * (glowNow - .2))

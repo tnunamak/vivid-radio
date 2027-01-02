@@ -75,8 +75,8 @@ export function card(THREE) { return new THREE.PlaneGeometry(2, 2) }
 // A couple, 1.8 tall, feet at 0. She looks along -z from z = .36, he along +z from z = -.36. aCol: part (0 skirt 1 bodice 2 skin 3 her hair 4 his coat 5 white shirt 6 his hair), height in the skirt, 0.
 function* couple(THREE) {
   const s = sink(), skirt = [], W = .40, M = -.34
-  for (let j = 0; j <= 14; j++) { const h = j / 14; skirt.push([.115 + .88 * Math.pow(1 - h, 1.25), .10 + .98 * h]) }
-  yield* lathe(s, skirt, 30, y => [0, (y - .10) / .98, 0], 0, W)
+  for (let j = 0; j <= 14; j++) { const h = j / 14; skirt.push([.115 + .63 * Math.pow(1 - h, 1.25) * (.9+.10*Math.sin(h*Math.PI)), .10 + .98 * h]) }
+  yield* lathe(s, skirt, 24, y => [0, (y - .10) / .98, 0], 0, W)
   yield* lathe(s, [[.115, 1.08], [.125, 1.18], [.155, 1.30], [.16, 1.38], [.12, 1.42]], 14, [1, 1, 0], 0, W, 1.15, .8); yield* lathe(s, [[.13, 1.41], [.06, 1.47], [.045, 1.55]], 10, [2, 1, 0], 0, W, 1.2, .8); yield "couple"
   yield* ball(s, [0, 1.64, W - .015], .10, 1.18, [2, 1, 0]); yield* ball(s, [0, 1.68, W + .025], .115, 1.05, [3, 1, 0]); yield* ball(s, [0, 1.75, W + .11], .07, 1, [3, 1, 0], 6); yield "couple"
   for (const x of [-.085, .085]) yield* wire(s, curve(THREE, [[x, .0, M + .05 * Math.sign(x)], [x, .5, M], [x * .9, .95, M]], 5), t => .062 + .03 * t, 7, [4, 0, 0])
@@ -104,8 +104,8 @@ export function* exterior(THREE, random) {
     for (const [a, b, e] of eight) { const A = p[a], t = p[b].map((v, i) => v - A[i]), v = p[e].map((q, i) => q - A[i]), n = [t[1]*v[2]-t[2]*v[1], t[2]*v[0]-t[0]*v[2], t[0]*v[1]-t[1]*v[0]], l = Math.hypot(...n) || 1, k = s.at(); for (const q of [A, p[b], p[e]]) s.put([q[0]+x, q[1]+y, q[2]+z], n.map(v => v / l), col); s.d.idx.push(k, k + 1, k + 2) } }
   const glass = (swing = 0) => [1, random(), swing], round = (a, r, y) => [Math.cos(a) * r, y, Math.sin(a) * r]
   // a moulded ring: a round bead, a hollow, a broad belly, a hollow, a bead
-  const ring = function* (R, y, big, n) { const cut = []; for (const [at, h, r] of [[.62, .20, .10], [0, .46, .24], [-.62, .20, .10]]) for (let i = 0; i <= 6; i++) { const w = (i / 6 - .5) * Math.PI; cut.push([R + big * (r * Math.cos(w) * 1.4 + .05), y - big * (at - Math.sin(w) * h) * -1]) } cut.sort((a, b) => a[1] - b[1]); cut.push([R - .12 * big, cut[cut.length - 1][1]], [R - .12 * big, cut[0][1]], cut[0]); yield* lathe(s, cut, n, metal) }
-  yield* ring(3.1, -2.2, .7, 40); yield* ring(11.5, -16.1, 1.25, 72); yield* lathe(s, [[.25, .62], [1.3, .55], [2.5, .34], [3.1, .06], [3.12, -.12], [2.6, -.42], [1.7, -.66], [.5, -1]], 24, metal); yield "the rings"
+  const ring = function* (R, y, big, n) { const cut = [], steps=n>=96?4:6; for (const [at, h, r] of [[.62, .20, .10], [0, .46, .24], [-.62, .20, .10]]) for (let i = 0; i <= steps; i++) { const w = (i / steps - .5) * Math.PI; cut.push([R + big * (r * Math.cos(w) * 1.4 + .05), y - big * (at - Math.sin(w) * h) * -1]) } cut.sort((a, b) => a[1] - b[1]); cut.push([R - .12 * big, cut[cut.length - 1][1]], [R - .12 * big, cut[0][1]], cut[0]); yield* lathe(s, cut, n, metal) }
+  yield* ring(3.1, -2.2, .7, 40); yield* ring(11.5, -16.1, 1.25, 96); yield* lathe(s, [[.25, .62], [1.3, .55], [2.5, .34], [3.1, .06], [3.12, -.12], [2.6, -.42], [1.7, -.66], [.5, -1]], 24, metal); yield "the rings"
   for (let i = 0; i < 12; i++) { const a = i / 12 * TAU; yield* wire(s, curve(THREE, [round(a, .3, -.5), round(a, 1.5, -.4), round(a, 2.7, -1.1), round(a, 3.15, -1.9)], 8), .07, 6, metal); diamond(...round(a, 3.15, -3.05), .2, .6, glass()); if (i % 3 === 2) yield "the crown" }
   for (let tier = 0; tier < 3; tier++) { const [many, R, Y, start] = TIERS[tier]
     for (let a = 0; a < many; a++) { const th = TAU * (a + .5 * tier) / many, x = Math.cos(th) * R, z = Math.sin(th) * R, big = .8 + .12 * tier
@@ -120,7 +120,7 @@ export function* exterior(THREE, random) {
       yield "a tier" } }
   yield* part()
   // strings from the crown over the tiers to the great ring, and the bag below it
-  for (let i = 0; i < 24; i++) { const a = (i + .5) * TAU / 24, line = curve(THREE, [round(a, 3.15, -2.7), round(a, 5.2, -7.8), round(a, 8.1, -12.2), round(a, 11.4, -15.3)], 60); yield* wire(s, line.filter((_, j) => j % 6 === 0), .022, 3, metal); for (let j = 2; j < 60; j += 3) diamond(...line[j], .10 + .05 * random(), .25 + .07 * random(), glass()); yield "the strings"
+  for (let i = 0; i < 24; i++) { const a = (i + .5) * TAU / 24, line = curve(THREE, [round(a, 3.15, -2.7), round(a, 5.2, -7.8), round(a, 8.1, -12.2), round(a, 11.4, -16.05)], 60); yield* wire(s, line.filter((_, j) => j % 6 === 0), .022, 3, metal); for (let j = 2; j < 60; j += 3) diamond(...line[j], .10 + .05 * random(), .25 + .07 * random(), glass()); yield "the strings"
     if (Math.sin(a) < .91) { const tail = curve(THREE, [round(a, 11.4, -17), round(a, 10.5, -19.6), round(a, 7.4, -23.0), round(a, 4.2, -25.7), round(a, 1.6, -27.1)], 24); yield* wire(s, tail.filter((_, j) => j % 3 === 0), .022, 3, metal); for (let j = 1; j < 24; j++) diamond(...tail[j], .14 + .06 * random(), .34 + .1 * random(), glass()); yield "the bag" } }
   yield* lathe(s, [[1.9, -26.9], [2.0, -27.05], [1.7, -27.2], [.9, -27.5], [.5, -27.9], [.62, -28.15], [.3, -28.4], [.05, -28.5]], 24, metal); diamond(0, -29.1, 0, .42, .9, glass())
   yield* part()
