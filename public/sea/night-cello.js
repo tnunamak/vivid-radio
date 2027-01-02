@@ -61,7 +61,7 @@ export function* create({THREE, quality, random, seed, width, height}) {
   const [bellyGeo, restGeo, beamGeo] = yield* outer(THREE)
   const shellBelly = add(bellyGeo, rib, -2, shell), shellRest = add(restGeo, rib, -2, shell)
   shellBelly.position.set(0, -9, -17.6); shellRest.position.set(0, -9, -17.6)
-  const gateGlow = add(quad, paint(S.GLOW_VS, S.GLOW_FS, air, {uWide: val(8.5), uAt: val(v3(0, 9, 16.2)), uColor: val(new THREE.Color())}), 3)
+  const gateGlow = add(quad, paint(S.GLOW_VS, S.GLOW_FS, air, {uWide: val(3.2), uAt: val(v3(0, 9, 15.6)), uColor: val(new THREE.Color())}), 3)
   const beam = add(beamGeo, paint(S.RIB_VS, S.RIB_FS, {...solid, depthWrite: false}), 3) // dust in the light that falls out of the gate hole
   share([flame.material, halo.material, heart.material, gateGlow.material, dust.material]) // the glows and the dust are one program: eight for the whole place
 
@@ -71,7 +71,8 @@ export function* create({THREE, quality, random, seed, width, height}) {
   const camera = () => { eye.updateMatrixWorld(); u.uCam.value.copy(eye.position); u.uUnproject.value.multiplyMatrices(eye.matrixWorld, eye.projectionMatrixInverse); u.uCamL.value.copy(eye.position).applyMatrix4(u.uLidInv.value) }
   // As a place in the sea: the right f-hole is the gate, the eye begins just behind it; the great picture is not touched by the
   // clock, only by her leaving, and then the belly stands a hand open with the light falling out
-  const AWAY = 82, SHUT_BOX = [-13.5, -14.6, 10, 7.5, 36.5, 27], WIDE = [-13.5, -15, 9, 7.5, 37, 27] // metres back; what is seen of it, shut and on the way out
+  const AWAY = 100, SHUT_BOX = [-16, -10, 9, 8, 44, 27], WIDE = [-16, -10, 9, 8, 44, 28] // metres back; what is seen of it, shut and on the way out
+  const oldEye=v3(), oldRot=new THREE.Quaternion(), lookRot=new THREE.Quaternion(), undoRot=new THREE.Quaternion(), correction=new THREE.Quaternion(), exitAim=v3(-4,17,16), exitMatrix=new THREE.Matrix4(), corner=v3()
   const site = {gate: [0, 9, 17.6], box: SHUT_BOX.slice(), stay: false, glow: .35,
     see(e, own, openSea, she) {
       if (!ready) return
@@ -80,13 +81,18 @@ export function* create({THREE, quality, random, seed, width, height}) {
       const k = gone < 0 ? 0 : ramp(.3, 3.8, gone), ownEff = own * (1 - k) // by gone 4 s it stands whole, solid and lit, its sky and ground gone, however slowly own falls
       if (own < 1 && gone >= 0) { // the sea's lens goes sideways with her: for a while the cello stays before it, then it lets it go
         const fly = soft(0, 5.6, gone), hold = ramp(0, 3, gone) * (1 - ramp(7.2, 10.4, gone)), dx = -e.position.x * hold, dy = 4 * fly, dz = AWAY * fly
-        e.position.x += dx; e.position.y += dy; e.position.z += dz; e.updateMatrixWorld(); for (let i = 0; i < 6; i++) site.box[i] = WIDE[i] - [dx, dy, dz][i % 3]
+        oldEye.copy(e.position); oldRot.copy(e.quaternion); e.position.x += dx; e.position.y += dy; e.position.z += dz
+        // The same pull-back, but keep the taller shifted cello centred during the still picture; then return the lens to the sea.
+        exitMatrix.lookAt(e.position,exitAim,e.up);lookRot.setFromRotationMatrix(exitMatrix);e.quaternion.slerp(lookRot,ramp(0,3,gone)*(1-ramp(9,10.4,gone)));e.updateMatrixWorld()
+        // The stage clips by its unshifted lens. Transform the eight bounds into that lens (ordinary subtraction if not turned).
+        correction.copy(oldRot).multiply(undoRot.copy(e.quaternion).invert());for(let i=0;i<3;i++){site.box[i]=Infinity;site.box[i+3]=-Infinity}
+        for(let i=0;i<8;i++){corner.set(WIDE[i&1?3:0],WIDE[i&2?4:1],WIDE[i&4?5:2]).sub(e.position).applyQuaternion(correction).add(oldEye);for(let k=0;k<3;k++){const v=corner.getComponent(k);site.box[k]=Math.min(site.box[k],v);site.box[k+3]=Math.max(site.box[k+3],v)}}
         if (she) { she.x += dx; she.y += dy; she.z += dz } }
       else if (own < 1) for (let i = 0; i < 6; i++) site.box[i] = SHUT_BOX[i]
       u.uOwnSea.value = ownEff; u.uSeaOpen.value = openSea; u.uOut.value = ramp(0, 1, out)
       shell.visible = gateGlow.visible = beam.visible = ownEff < .98
       shellBelly.position.z = -17.6 + .95 * ramp(0, 1, out); shellBelly.rotation.x = -.035 * ramp(0, 1, out)
-      gateGlow.material.uniforms.uColor.value.setRGB(1, .55, .22).multiplyScalar((.10 + .10 * low + .85 * ramp(0, 1, out)) * (1 - own * .75))
+      gateGlow.material.uniforms.uColor.value.setRGB(1, .55, .22).multiplyScalar((.05 + .05 * low + .29 * ramp(0, 1, out)) * (1 - own * .75))
       halo.material.uniforms.uColor.value.setRGB(.75, .34, .10).multiplyScalar(ramp(.05, .55, ownEff)); flame.material.uniforms.uColor.value.setRGB(4.5, 2.3, .8).multiplyScalar(ramp(.05, .55, ownEff))
       const inside = ownEff > .02
       lid.visible = backPlate.visible = ribMesh.visible = blockMesh.visible = man.visible = coat.visible = flame.visible = halo.visible = shafts.visible = dust.visible = heart.visible = inside

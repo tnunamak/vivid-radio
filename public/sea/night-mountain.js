@@ -31,8 +31,12 @@ export function* create({THREE, random, width, height}) {
 
   // Staggered dressed stones join the outer sill to the terrace. Their material is the existing stone program.
   const roadPos=[],roadNor=[],roadBake=[],roadIx=[]
-  for(let i=0;i<8;i++){const z=3.75+i*.34,y=2.98-i*.10,width=1.70-.07*Math.sin(i*1.7),g=new THREE.BoxGeometry(width,.24,.355,3,1,2);g.translate(.05*Math.sin(i*1.3),y-.12,z);const P=g.attributes.position,N=g.attributes.normal,base=roadPos.length/3
-    for(let j=0;j<P.count;j++){roadPos.push(P.getX(j),P.getY(j),P.getZ(j));roadNor.push(N.getX(j),N.getY(j),N.getZ(j));roadBake.push(.9,.8,.7,.8)}for(let j=0;j<g.index.count;j++)roadIx.push(base+g.index.getX(j));g.dispose();yield "stone path"}
+  for(let i=0;i<8;i++){const z=3.75+i*.34,y=2.98-i*.10,width=1.70-.07*Math.sin(i*1.7),joint=.014,shift=.05*Math.sin(i*1.3)
+    // Three independent dressed blocks per tread, slightly hollow centres and rounded worn edges. Same overall stair dimensions.
+    for(let j=0;j<3;j++){const W=width/3-joint,rad=.033,g=new THREE.BoxGeometry(W,.24,.355,4,3,4),P=g.attributes.position,N=g.attributes.normal,base=roadPos.length/3,cx=shift+(j-1)*width/3,cy=y-.12+.007*Math.sin(i*2.1+j*3.4),cz=z+.006*Math.sin(i*1.7+j*2.2)
+      for(let k=0;k<P.count;k++){const px=P.getX(k),py=P.getY(k),pz=P.getZ(k),rx=Math.max(-W/2+rad,Math.min(W/2-rad,px)),ry=Math.max(-.12+rad,Math.min(.12-rad,py)),rz=Math.max(-.1775+rad,Math.min(.1775-rad,pz)),dx=px-rx,dy=py-ry,dz=pz-rz,L=Math.hypot(dx,dy,dz)||1, nx=dx/L,ny=dy/L,nz=dz/L,X=rx+cx+rad*nx, Z=rz+cz+rad*nz, trough=.016*Math.exp(-X*X*8)*Math.max(0,ny);roadPos.push(X,ry+cy+rad*ny-trough,Z);roadNor.push(nx,ny,nz);roadBake.push(.70,.62,.55,.70)}
+      for(let k=0;k<g.index.count;k++)roadIx.push(base+g.index.getX(k));g.dispose();yield "worn tread"}
+  }
   const roadG=new THREE.BufferGeometry();roadG.setAttribute("position",new THREE.Float32BufferAttribute(roadPos,3));roadG.setAttribute("normal",new THREE.Float32BufferAttribute(roadNor,3));roadG.setAttribute("bake",new THREE.Float32BufferAttribute(roadBake,4));roadG.setIndex(roadIx);const road=add(roadG,S.STONE_VERT,S.STONE_FRAG,3);yield "stone path"
   const pathAt=[];for(const side of [-1,1])for(let i=0;i<5;i++){const z=3.8+i*.56,pathY=3.10-i*.16;pathAt.push(side*(.72+.03*Math.sin(i*1.8)),pathY,z,.053*SCALE)}
   const nearPath=new THREE.InstancedBufferGeometry();nearPath.index=quad.index;nearPath.setAttribute("position",quad.attributes.position);nearPath.setAttribute("at",new THREE.InstancedBufferAttribute(new Float32Array(pathAt),4));nearPath.instanceCount=pathAt.length/4;add(nearPath,S.LAMP_VERT,S.LAMP_FRAG,7,{light:true});yield "gate lanterns"

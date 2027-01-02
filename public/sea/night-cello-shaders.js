@@ -82,54 +82,45 @@ void main(){
  col+=vec3(.046,.036,.125)*uFlood*pow(abs(1.-abs(dot(N,V))),2.)*(.7+.5*flame);
  col+=vec3(.80,.62,.42)*sand*(light*.62+.022);
  float al=smoothstep(.12,.72,uOwnSea);gl_FragColor=vec4(col*al,al);}`
-export const RIB_VS = `attribute vec3 aUv; varying vec3 vP,vN,vUv; varying float vUp; ` + MOVE + `
+export const RIB_VS = `attribute vec3 aUv; varying vec3 vP,vN,vUv; varying float vUp; uniform float uT,uKick; ` + MOVE + `
 void main(){vec3 p=position;vUp=p.y;vUv=aUv;
- if(aUv.z>9.5){ vec4 w=modelMatrix*vec4(p,1.); vP=w.xyz; vN=mat3(modelMatrix)*normal; gl_Position=projectionMatrix*viewMatrix*w; return; }
+ if(aUv.z>9.5){ if(aUv.z>15.5&&aUv.z<16.5){float wave=sin(aUv.x*3.14159)*(.009+.065*uKick+.014*uWave);p.x+=wave*sin(uT*12.+aUv.x*18.+position.x*3.);p.z+=wave*.3*cos(uT*10.+aUv.x*13.);} vec4 w=modelMatrix*vec4(p,1.); vP=w.xyz; vN=mat3(modelMatrix)*normal; gl_Position=projectionMatrix*viewMatrix*w; return; }
  float up=clamp(p.y/${n(HIGH)},0.,1.);p.x*=1.+uSwing*.07*up;p.x+=sign(p.x)*sin(p.z*.15-uWaveT*4.2)*uWave*1.1*up*smoothstep(0.,6.,abs(p.x));p.y*=mix(1.,lean(p.z),up);vP=p;vN=normal;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`
 export const RIB_FS = COMMON + LIT + `varying vec3 vP,vN,vUv; varying float vUp;
 
-// The shell in the sea, kinds 10 and up, painted by the rib program so no new program is made. The f-holes are cut by the same
-// drawing as the ones inside, stretched to a house's height; the wood is thick at their rim, and golden dust stands in the light within.
-float fhole(vec2 p){ vec2 q=vec2(${n(-SHELL_X)}-abs(p.x-(${n(SHELL_X)})),p.y-9.); q=vec2(q.x*.990-q.y*.139,q.x*.139+q.y*.990)-vec2(.34,.07);
- return (texture2D(uF,q/vec2(8.2,15.6)+.5).r*2.-1.)*.8; }
+// The exterior really has holes now; the wood cut is geometry, so its grain and sight through the wall are not a decal.
+float purfling(float e,float at){float a=max(.045,fwidth(e)*.7);return (1.-smoothstep(.040,.040+a,abs(e-at)))*min(1.,.12/a);}
 vec4 shellCol(vec3 N,vec3 V){
  float kind=vUv.z, al=kind>14.5&&kind<15.5?smoothstep(.2,.7,uOwnSea):1.-smoothstep(.35,.92,uOwnSea);
- if(kind>14.5&&kind<15.5) return vec4(vec3(.012,.006,.008)*(1.+her(vP,N)*2.)*al,al); // the somebody, dark against the light
- if(kind>16.5){ // dust standing in the light that falls out of the gate hole, drifting out with it
-   float cell=hash(floor(vP.xy*2.6)+floor(vP.z*1.1-uT*.55)*vec2(7.,13.)), spark=step(.93,cell)*(.5+.5*sin(uT*2.4+cell*60.));
-   float a=(1.-vUv.y)*(1.-vUv.y)*(.05+.20*spark)*(.30+.70*uEve)*mix(.55,1.15,uOut)*al;
-   return vec4(vec3(1.,.58,.26)*a,a); }
- // Old varnish: deep red brown to amber, fine grain along the body, flamed stripes across it that move as she passes
- float grain=.5+.5*sin(vP.x*34.+noise(vec2(vP.x*2.2,vP.y*.14))*7.);
- float band=.5+.5*sin(vP.y*2.6+vP.x*.7+V.x*3.+noise(vec2(vP.y*.5,vP.x*.3))*4.);
- vec3 wood=kind>15.5?vec3(.62,.58,.52):kind>13.5?vec3(.17,.055,.022):kind>12.5?vec3(.035,.020,.022):kind>11.5?vec3(.44,.29,.15):kind>10.5?vec3(.19,.065,.028):mix(vec3(.145,.040,.016),vec3(.40,.145,.045),band*.75+grain*.25);
- wood*=.78+.30*grain+.18*band;
- vec3 L=normalize(vec3(-.45,.55,.75)), H=normalize(L-V);
- float dif=max(dot(N,L)*.75+.25,0.), spec=pow(max(dot(N,H),0.),64.), rim=pow(1.-abs(dot(N,V)),3.);
- vec3 col=wood*(vec3(.045,.035,.075)+vec3(1.05,.60,.34)*dif*(.55+.45*uEve))+vec3(1.,.60,.32)*spec*.7*(kind<12.5?1.:.25);
- col+=vec3(.45,.22,.30)*rim*.16; col+=wood*her(vP,N)*1.6;
- col+=vec3(1.,.55,.25)*exp(-pow((vP.x-uHerAt.x)*.20,2.))*.16*step(kind,10.5)*(1.-uOwnSea); // one long soft light along the belly, where she is
- if(kind>10.5&&kind<11.5){ // the back: from within, the chamber wall, warm behind the f-holes, dust in it
-   if(gl_FrontFacing){ float d=fhole(vP.xy), glow=exp(-max(d,0.)*.55);
-     float spark=step(.997,hash(floor(vP.xy*vec2(9.,7.))))*(.5+.5*sin(uT*2.+hash(floor(vP.xy*3.))*40.));
-     col=mix(col*.35,vec3(.85,.45,.18)*(.35+.65*glow)+vec3(1.,.7,.35)*spark*glow,uEve); } }
- if(kind<10.5){ float d=fhole(vP.xy);
-   float archK=clamp((vP.z-16.)/1.7,0.,1.); // how far the belly has risen from its edge: the varnish darkens to the edge, with a fine double line in it
-   col*= .42+.58*smoothstep(0.,.55,archK);
-   col*=1.-.55*exp(-pow((archK-.16)*13.,2.))-.35*exp(-pow((archK-.30)*13.,2.));
-   if(d<0.){ // the wood is thick: the cut wall of the hole, honey where the light from inside strikes it; through it, the chamber
-     float deep=fhole(vP.xy+V.xy/max(-V.z,.25)*.9);
-     if(deep<0.) discard;
-     col=mix(vec3(.16,.05,.02),vec3(1.25,.62,.26),smoothstep(-.6,.4,deep))*(.30+.95*uEve+.9*uOut);
-     return vec4(col*al,al); }
-   float thick=exp(-max(d,0.)*1.1);
-   col=mix(col,vec3(1.15,.58,.24)*(.35+.85*uEve+.9*uOut),thick*.75);
-   col+=vec3(1.2,.6,.3)*uOut*exp(-max(d,0.)*.35)*.5; }
- col+=vec3(1.,.58,.26)*uOut*.22*(kind<14.5?1.:0.); // opened a hand, light falls out all round the belly
- return vec4(col*al,al); }
+ if(kind>14.5&&kind<15.5)return vec4(vec3(.012,.006,.008)*(1.+her(vP,N)*2.)*al,al);
+ if(kind>16.5&&kind<17.5){ // little grains in the warm ray, not a wide bright cone
+   float cell=hash(floor(vP.xy*2.6)+floor(vP.z*1.1-uT*.55)*vec2(7.,13.)),spark=step(.96,cell)*(.5+.5*sin(uT*1.7+cell*60.));
+   float a=(1.-vUv.y)*(1.-vUv.y)*(.016+.10*spark)*(.40+.60*uEve)*mix(.65,1.1,uOut)*al;return vec4(vec3(.9,.39,.12)*a,a);}
+ if(kind>19.5){float a=al*uOut;if(a<.003)discard;return vec4(vec3(.62,.24,.064)*a,a);} // warm seam where lid stands open
+ // A single soft, long light from high left. A dark side with only a thin cool reflected edge.
+ vec3 L=normalize(vec3(-.58,.65,.50)),H=normalize(L-V);float dif=pow(max(dot(N,L),0.),.9),rim=pow(max(0.,1.-abs(dot(N,V))),3.5);
+ float n=noise(vec2(vP.x*.68,vP.y*.18)),flame=.5+.5*sin(vP.y*2.55+vP.x*.24+V.x*2.8+n*4.8+.7*sin(vP.y*.67));
+ float longGrain=vP.x*49.+2.4*sin(vP.y*.47+vP.x*.9)+n*6.,fine=1.-smoothstep(.13,.42,fwidth(longGrain)/6.283);
+ float gr=.5+.5*sin(longGrain);float grain=1.+.15*(gr-.5)*fine;
+ float band=.5+.5*sin(vP.y*1.12+vP.x*.55+n*7.);float figure=.48+.30*flame+.15*band+.07*n;
+ vec3 old=mix(vec3(.110,.016,.008),vec3(.43,.115,.027),figure);
+ float broad=exp(-pow(abs(vP.x-(${n(SHELL_X)}-2.3+.038*(vP.y-9.)))*.23,2.)),shine=pow(max(dot(N,H),0.),15.)*broad;
+ vec3 col=old*grain*(vec3(.19,.10,.09)+vec3(1.08,.68,.35)*dif)+vec3(.48,.23,.072)*shine*.48+vec3(.038,.045,.070)*rim;
+ if(kind<11.5){float edge=vUv.x;col*=.40+.60*smoothstep(0.,1.7,edge);col*=1.-.56*purfling(edge,.30)-.38*purfling(edge,.56);}
+ if(kind>10.5&&kind<11.5){ // actual back wall visible through both openings, with its warm chamber illumination and dust
+   float x=min(abs(vP.x),abs(vP.x-2.*${n(SHELL_X)})),window=exp(-pow(x*.23,2.)-pow(abs(vP.y-9.)*.12,2.));
+   float spark=step(.996,hash(floor(vP.xy*vec2(7.,6.))))*(.6+.4*sin(uT*1.3+hash(floor(vP.xy*2.))*40.));
+   if(N.z>.05)col=mix(col,vec3(.44,.20,.060)*(.33+.67*window)*grain+vec3(.58,.28,.095)*spark*window,.76*clamp(uEve,0.,1.));}
+ if(kind>11.5&&kind<12.5){vec3 maple=mix(vec3(.24,.12,.048),vec3(.61,.39,.16),.45+.38*flame);col=maple*grain*(.24+.76*dif)+vec3(.32,.15,.06)*shine*.18+vec3(.045,.05,.07)*rim;}
+ if(kind>12.5&&kind<13.5){vec3 black=mix(vec3(.018,.010,.016),vec3(.048,.028,.025),.30+.4*n);col=black*(.40+.60*dif)*grain+vec3(.30,.18,.10)*pow(max(dot(N,H),0.),28.)*.22+vec3(.035,.045,.065)*rim;}
+ if(kind>13.5&&kind<14.5)col=old*grain*(.19+.77*dif)+vec3(.32,.15,.05)*shine*.25+vec3(.035,.04,.06)*rim;
+ if(kind>15.5&&kind<16.5){float glint=pow(max(dot(N,H),0.),22.);col=vec3(.13,.12,.097)*(.35+.65*dif)+vec3(.62,.45,.24)*glint*.46+vec3(.10,.11,.14)*rim*.40;}
+ if(kind>17.5&&kind<18.5)col=vec3(.43,.19,.052)*(.35+.65*dif)*grain*(.66+.20*uEve)+vec3(.21,.09,.022)*rim;
+ if(kind>18.5&&kind<19.5){float deep=vUv.y;col=mix(vec3(.23,.094,.025),vec3(.55,.24,.058),.38+.42*deep)*(.59+.28*uEve+.17*uOut)*grain;}
+ col+=old*her(vP,N)*.85;col=min(col,vec3(.66,.46,.26));if(al<.003)discard;return vec4(col*al,al);}
 void main(){
- vec3 N=normalize(vN),V=normalize(vP-uCam);if(dot(N,V)>0.)N=-N;
- if(vUv.z>9.5){ gl_FragColor=shellCol(N,V); return; }float w=vUv.x,y=vUp;
+ vec3 N=normalize(vN),V=normalize(vP-uCam);
+ if(vUv.z>9.5){ V=normalize(vP-cameraPosition);if(dot(N,V)>0.)N=-N;gl_FragColor=shellCol(N,V);return; }if(dot(N,V)>0.)N=-N;float w=vUv.x,y=vUp;
  vec3 side=normalize(vec3(N.z,0.,-N.x));float look=dot(V,side);
  float ph=w*1.9+noise(vec2(w*.21,y*.06))*9.+noise(vec2(w*.9,y*.16))*2.6,flame=.5+.5*sin(ph+look*7.),flame2=noise(vec2(w*.55+look*3.,y*.10));
  vec3 wood=vec3(.32,.145,.085)*(.58+.22*flame+.40*flame2)*(.92+.16*noise(vec2(w*5.,y*.4)));

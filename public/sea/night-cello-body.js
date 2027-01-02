@@ -74,45 +74,58 @@ export function* instrument(THREE) {
   return yield* geometryOf(THREE, all)
 }
 
-// The cello as it stands in the sea: 45 m from endpin to scroll, belly to +z, its right f-hole centred on the gate at (0, 9).
-// aUv: metres across from the centreline, height, kind (10 belly, 11 back, 12 pale wood, 13 dark, 14 ribs and neck, 16 strings).
-export const SHELL_X = -3.4, SHELL_TOP = 23, SHELL_LONG = 34 // centreline left of the gate, so the 6 m gate hole stands clear of it and of its fellow
-const merge = function* (THREE, geos) {
-  const position = [], normal = [], aUv = []
-  for (const raw of geos) { const g = raw.index ? raw.toNonIndexed() : raw, p = g.attributes.position, q = g.attributes.normal, t = g.attributes.aUv
-    for (let i = 0; i < p.count; i++) { position.push(p.getX(i), p.getY(i), p.getZ(i)); normal.push(q.getX(i), q.getY(i), q.getZ(i)); aUv.push(t.getX(i), t.getY(i), t.getZ(i)) }
-    if (g !== raw) g.dispose(); raw.dispose(); yield "the shell" }
-  return yield* geometryOf(THREE, {position, normal, aUv})
-}
-function* shellPlate(THREE, belly) {
-  const position = [], aUv = [], index = [], nx = 36, ny = 72
-  for (let j = 0; j <= ny; j++) { const s = .5 - .5 * Math.cos(Math.PI * (j / ny * .96 + .02)), ss = Math.min(.9999, Math.max(.0001, (s - .00099) / .99802)), w = widthAt(ss) * SHELL_LONG * 1.12
-    for (let i = 0; i <= nx; i++) { const k = i / nx * 2 - 1, x = SHELL_X + k * w, y = SHELL_TOP - ss * SHELL_LONG, e = edgeAt(Math.min(1, Math.abs(k)) * w / SHELL_LONG / 1.12, ss)
-      position.push(x, y, belly ? 16 + 1.7 * arch(e) : 13.4 - 1.1 * arch(e)); aUv.push(x - SHELL_X, y, belly ? 10 : 11) } if (j % 6 === 5) yield "the shell" }
-  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const a = j * (nx + 1) + i; index.push(a, a + nx + 1, a + 1, a + 1, a + nx + 1, a + nx + 2) }
-  return yield* geometryOf(THREE, {position, aUv, index})
-}
-export function* outer(THREE) {
-  const at = (x, y, z, rx = 0, ry = 0, rz = 0) => new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, rz)).setPosition(x, y, z)
-  const half = halfOutline(24), ring = [...half, ...half.slice(1, -1).reverse().map(p => [-p[0], p[1]])], n = ring.length
-  const ribs = (() => { const position = [], aUv = [], index = [], layers = [[1, 16], [1.01, 14.7], [1, 13.4], [.94, 13.8], [.94, 15.8]]
-    for (const [wide, z] of layers) for (let i = 0; i <= n; i++) { const p = ring[i % n], x = SHELL_X + p[0] * SHELL_LONG * 1.12 * wide, y = SHELL_TOP - p[1] * SHELL_LONG; position.push(x, y, z); aUv.push(x - SHELL_X, y, 14) }
-    for (let l = 0; l < layers.length - 1; l++) for (let i = 0; i < n; i++) { const a = l * (n + 1) + i, b = a + n + 1; index.push(a, b, a + 1, a + 1, b, b + 1) }
-    return {position, aUv, index} })()
-  class Snail extends THREE.Curve { getPoint(t, to = new THREE.Vector3()) { const a = t * Math.PI * 4.2 - 1.5, r = 1.55 * (1 - t * .82); return to.set(0, 34.1 + Math.sin(a) * r, 15.3 + Math.cos(a) * r) } }
-  const scroll = new THREE.TubeGeometry(new Snail(), 46, .48, 7); scroll.scale(1.7, 1, 1); scroll.translate(SHELL_X, 0, 0)
-  const bellyParts = yield* join(THREE, [
-    [new THREE.BoxGeometry(3.4, 1.7, .55), at(SHELL_X, 9, 17.95), 12], [new THREE.BoxGeometry(1.0, .8, .7), at(SHELL_X - 1.55, 8.2, 17.7), 12], [new THREE.BoxGeometry(1.0, .8, .7), at(SHELL_X + 1.55, 8.2, 17.7), 12], // the bridge stands between the holes, clear of the gate
-    [new THREE.BoxGeometry(3.4, 6, .5), at(SHELL_X, -6.5, 17.45, -.08), 13],
-    ...[-1.35, -.45, .45, 1.35].map(dx => [new THREE.BoxGeometry(.09, 37, .09), at(SHELL_X + dx, 12, 18.2, .035), 16])])
-  const belly = yield* merge(THREE, [yield* shellPlate(THREE, true), bellyParts])
-  const restParts = yield* join(THREE, [
-    [new THREE.BoxGeometry(3.1, 10, 2.1), at(SHELL_X, 26.5, 15.7, .12), 14], [new THREE.BoxGeometry(2.7, 14, .7), at(SHELL_X, 25.6, 17.35, .10), 13],
-    [new THREE.BoxGeometry(2.8, 4.6, 2), at(SHELL_X, 31.8, 15.4, .18), 14], [scroll, null, 14],
-    ...[[-1, 30.6], [1, 31.4], [-1, 32.2], [1, 33]].map(([s, y]) => [new THREE.CylinderGeometry(.22, .22, 3.6, 6), at(SHELL_X + s * 1.6, y, 15.4, 0, 0, Math.PI / 2), 13]),
-    [new THREE.CylinderGeometry(.16, .10, 3.4, 6), at(SHELL_X, -12.4, 14.9), 13],
-    [new THREE.CylinderGeometry(.34, .34, 3.6, 8), at(-1, 6.5, 15, Math.PI / 2), 12], [new THREE.BoxGeometry(.7, 20, 1.1), at(SHELL_X - 3.3, 6, 15.7), 12]])
-  const rest = yield* merge(THREE, [yield* shellPlate(THREE, false), yield* geometryOf(THREE, ribs), restParts])
-  const beam = yield* join(THREE, [[new THREE.CylinderGeometry(3.4, 1.9, 9, 24, 1, true), at(0, 9, 21.8, Math.PI / 2), 17]]) // the light out of the gate hole, kind 17: aUv.y runs out along it
-  return [belly, rest, beam]
+// The cello standing in the sea. Right f-hole in the same fixed gate plane as the stage, with open geometry a metre deep.
+// The body stands a little higher around the hole (the lower corner, not the narrowest part of the waist).
+// aUv: outer edge distance/height on the plates; part UVs on the fittings; kind 10 belly,11 back,12 maple,13 ebony,
+// 14 ribs/neck,16 strings,17 beam,18 the inner hall,19 light on the cut walls,20 the open lid seam.
+export const SHELL_X=-4.2, SHELL_TOP=28.8, SHELL_LONG=34
+const SHELL_W=1.12
+const merge=function* (THREE,geos){const position=[],normal=[],aUv=[]
+  for(const raw of geos){const g=raw.index?raw.toNonIndexed():raw,p=g.attributes.position,q=g.attributes.normal,t=g.attributes.aUv;for(let i=0;i<p.count;i++){position.push(p.getX(i),p.getY(i),p.getZ(i));normal.push(q.getX(i),q.getY(i),q.getZ(i));aUv.push(t.getX(i),t.getY(i),t.getZ(i));if(i%1500===1499)yield "the shell"}
+    if(g!==raw)g.dispose();raw.dispose();yield "the shell"}return yield* geometryOf(THREE,{position,normal,aUv})}
+const swell=s=>1.25*Math.exp(-Math.pow((SHELL_TOP-s*SHELL_LONG-10.3)/4.9,2))*Math.sin(Math.PI*s)**2
+function shellOutline(THREE){const half=halfOutline(18), side=s=>s[0]*SHELL_LONG*SHELL_W+swell(s[1]);return [...half.map(p=>new THREE.Vector2(SHELL_X+side(p),SHELL_TOP-p[1]*SHELL_LONG)),...half.slice(1,-1).reverse().map(p=>new THREE.Vector2(SHELL_X-side(p),SHELL_TOP-p[1]*SHELL_LONG))]}
+function fContour(THREE,sign){const p=new THREE.Path();p.moveTo(-.9,6.05)
+  p.bezierCurveTo(-2.1,6.25,-2.5,4.95,-1.6,4.05);p.bezierCurveTo(-.9,3.4,-2.25,2.5,-2.55,1.2);p.bezierCurveTo(-3.02,0,-2.9,-1.4,-2.2,-2.3)
+  p.bezierCurveTo(-1.5,-3.1,-.6,-3.7,-1,-4.4);p.bezierCurveTo(-1.6,-5.3,-1.1,-6.1,.05,-6.05);p.bezierCurveTo(1.8,-6.1,2.4,-4.8,1.4,-3.9)
+  p.bezierCurveTo(.9,-3.1,2.25,-2.0,2.65,-.8);p.bezierCurveTo(2.95,.4,2.5,1.8,1.65,2.5);p.bezierCurveTo(.8,3.4,.2,4.1,.6,4.8);p.bezierCurveTo(1.05,5.6,.15,6.3,-.9,6.05)
+  const points=p.getPoints(5);points.pop();return points.map(q=>new THREE.Vector2(sign>0?1.06*q.x:2*SHELL_X-1.06*q.x,9+q.y))}
+const edgeOf=(q,ring)=>{let best=1e9;for(let i=0;i<ring.length;i++){const a=ring[i],b=ring[(i+1)%ring.length],dx=b.x-a.x,dy=b.y-a.y,t=Math.max(0,Math.min(1,((q.x-a.x)*dx+(q.y-a.y)*dy)/(dx*dx+dy*dy+1e-12)));best=Math.min(best,(q.x-a.x-dx*t)**2+(q.y-a.y-dy*t)**2)}return Math.sqrt(best)}
+const zOf=(edge,front)=>front?16+1.7*arch(edge/SHELL_LONG):13.4-1.1*arch(edge/SHELL_LONG)
+function* shellPlate(THREE,ring,holes,front){const position=[],aUv=[],index=[],points=[...ring,...holes.flat()],tri=THREE.ShapeUtils.triangulateShape(ring,holes),cache=new Map()
+  // Four divisions on every triangulated edge preserve the exact hole contour and the arch smoothly, without T-junctions.
+  let faces=tri;for(let pass=0;pass<2;pass++){cache.clear();const next=[],mid=(a,b)=>{const key=Math.min(a,b)+":"+Math.max(a,b);if(!cache.has(key)){cache.set(key,points.length);points.push(points[a].clone().add(points[b]).multiplyScalar(.5))}return cache.get(key)}
+    for(let i=0;i<faces.length;i++){const [a,b,c]=faces[i],d=mid(a,b),e=mid(b,c),f=mid(c,a);next.push([a,d,f],[d,b,e],[f,e,c],[d,e,f]);if(i%200===199)yield "plate facets"}faces=next}
+  for(let i=0;i<points.length;i++){const p=points[i],edge=edgeOf(p,ring);position.push(p.x,p.y,zOf(edge,front));aUv.push(edge,p.y,front?10:11);if(i%80===79)yield "curved varnish"}
+  for(const f of faces)index.push(...(front?f:[f[0],f[2],f[1]]));return yield* geometryOf(THREE,{position,aUv,index})}
+function* walls(THREE,ring,holes){const position=[],aUv=[],index=[]
+  for(const hole of holes){const points=[];for(let i=0;i<hole.length;i++)for(let j=0;j<4;j++)points.push(hole[i].clone().lerp(hole[(i+1)%hole.length],j/4));const base=position.length/3
+    for(let i=0;i<=points.length;i++){const p=points[i%points.length],z=zOf(edgeOf(p,ring),true);position.push(p.x,p.y,z,p.x,p.y,z-1);aUv.push(i/points.length,0,19,i/points.length,1,19);if(i%80===79)yield "cut wood"}
+    for(let i=0;i<points.length;i++){const a=base+i*2,b=a+2;index.push(a,b,a+1,a+1,b,b+1)}}return yield* geometryOf(THREE,{position,aUv,index})}
+export function* outer(THREE){
+  const at=(x,y,z,rx=0,ry=0,rz=0)=>new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx,ry,rz)).setPosition(x,y,z)
+  const ring=shellOutline(THREE),holes=[fContour(THREE,1),fContour(THREE,-1)],n=ring.length
+  const skin=function*(layers,kind){const position=[],aUv=[],index=[];for(const [wide,z] of layers){for(let i=0;i<=n;i++){const p=ring[i%n],x=SHELL_X+(p.x-SHELL_X)*wide;position.push(x,p.y,z);aUv.push(i/n,p.y,kind);if(i%90===89)yield "shell rib"}}
+    for(let l=0;l<layers.length-1;l++)for(let i=0;i<n;i++){const a=l*(n+1)+i,b=a+n+1;index.push(a,b,a+1,a+1,b,b+1)}return yield* geometryOf(THREE,{position,aUv,index})}
+  // Pale carved bridge, two feet and the heart cut through it. The two narrow ends of the bridge keep clear of both f-holes.
+  const b=new THREE.Shape();b.moveTo(-1.32,-1.02);b.lineTo(-.81,-1.02);b.bezierCurveTo(-.72,-.45,-.28,-.53,0,-.28);b.bezierCurveTo(.28,-.53,.72,-.45,.81,-1.02);b.lineTo(1.32,-1.02);b.lineTo(1.14,-.46);b.bezierCurveTo(.83,-.20,1.06,.38,1.28,.72);b.bezierCurveTo(.66,1.10,-.66,1.1,-1.28,.72);b.bezierCurveTo(-1.06,.38,-.83,-.20,-1.14,-.46);b.closePath()
+  const heart=new THREE.Path();heart.moveTo(0,.04);heart.bezierCurveTo(-.14,.22,-.51,.40,-.34,.56);heart.bezierCurveTo(-.20,.71,-.06,.60,0,.45);heart.bezierCurveTo(.06,.60,.20,.71,.34,.56);heart.bezierCurveTo(.51,.40,.14,.22,0,.04);heart.closePath();b.holes.push(heart)
+  const bridge=new THREE.ExtrudeGeometry(b,{depth:.27,bevelEnabled:true,bevelThickness:.065,bevelSize:.065,bevelSegments:2,curveSegments:6})
+  const ebony=new THREE.Shape();ebony.moveTo(0,-3.0);ebony.bezierCurveTo(-.42,-2.85,-.66,-.7,-1.1,1.4);ebony.bezierCurveTo(-1.25,2.7,-.64,3.0,0,3.1);ebony.bezierCurveTo(.64,3.0,1.25,2.7,1.10,1.4);ebony.bezierCurveTo(.66,-.7,.42,-2.85,0,-3.0)
+  const tail=new THREE.ExtrudeGeometry(ebony,{depth:.32,bevelEnabled:true,bevelSize:.11,bevelThickness:.09,bevelSegments:2,curveSegments:6})
+  const board=new THREE.Shape();board.moveTo(-1.37,-7.6);board.lineTo(1.37,-7.6);board.lineTo(.72,7.6);board.lineTo(-.72,7.6);board.closePath()
+  const finger=new THREE.ExtrudeGeometry(board,{depth:.35,bevelEnabled:true,bevelSize:.15,bevelThickness:.11,bevelSegments:2})
+  const fittings=[[bridge,at(SHELL_X,9,17.9,.14),12],[tail,at(SHELL_X,-.8,17.7,-.08),13]]
+  for(let i=0;i<4;i++){const x=SHELL_X+(-1.5+i)*.46,curve=new THREE.CatmullRomCurve3([[x,2.2,17.7],[x,9.5,18.60],[x,22,18.23],[SHELL_X+(-1.5+i)*.31,35.6,17.95],[SHELL_X+(-1.5+i)*.22,38,16.8]].map(p=>new THREE.Vector3(...p)));fittings.push([new THREE.TubeGeometry(curve,28,.055-i*.008,6,false),null,16])}
+  const belly=yield* merge(THREE,[yield* shellPlate(THREE,ring,holes,true),yield* walls(THREE,ring,holes),yield* join(THREE,fittings)])
+  class Snail extends THREE.Curve{getPoint(t,o=new THREE.Vector3()){const a=t*Math.PI*4.0-1.05,r=1.58*(1-t*.87);return o.set(SHELL_X+Math.cos(a)*r,40.0+Math.sin(a)*r,15.85+.25*t)}}
+  const scroll=new THREE.TubeGeometry(new Snail(),42,.28,6,false)
+  const restParts=[[new THREE.CylinderGeometry(.86,1.43,10.5,12,4),at(SHELL_X,32.0,15.7,.12),14],[finger,at(SHELL_X,31.4,17.9,.055),13],[new THREE.BoxGeometry(2.5,4.4,1.6),at(SHELL_X,37.1,15.3,.16),14],[scroll,null,14],...[-1,1].flatMap(s=>[0,1].map(i=>[new THREE.CylinderGeometry(.20,.28,3.2,8),at(SHELL_X+s*.58,36.8+i*1.25,15.45,0,0,Math.PI/2),13])),
+    [new THREE.CylinderGeometry(.14,.09,3.4,7),at(SHELL_X,-6.6,14.9),13]]
+  // Warm vaulted chamber behind the two real holes. The ribs and long beam lie against the back, not in front of the gate.
+  for(const x of [0,2*SHELL_X]){for(const s of [-1,1]){restParts.push([new THREE.CylinderGeometry(.21,.24,11.5,8),at(x+s*2.3,9,13.8,0,0,s*.10),18]);const rib=new THREE.CatmullRomCurve3([[x+s*2.3,12.8,13.9],[x+s*1.75,14.5,14],[x,15.25,14]].map(p=>new THREE.Vector3(...p)));restParts.push([new THREE.TubeGeometry(rib,12,.18,6,false),null,18])}
+    for(let i=0;i<8;i++){const a=i*2.39996,r=.3+.13*i;restParts.push([new THREE.SphereGeometry(.035+.012*(i%3),6,4),at(x+r*Math.sin(a),9+(i-3.5)*1.1,14.5+.23*Math.cos(a)),18])}}
+  const rest=yield* merge(THREE,[yield* shellPlate(THREE,ring,[],false),yield* skin([[1,16],[1.01,14.7],[1,13.4],[.94,13.8],[.94,15.8]],14),yield* skin([[.97,15.95],[.97,16.10]],20),yield* join(THREE,restParts)])
+  const beam=yield* join(THREE,[[new THREE.CylinderGeometry(1.45,.65,8.1,16,1,true),at(0,9,21.35,Math.PI/2),17]])
+  return [belly,rest,beam]
 }
