@@ -54,7 +54,7 @@ vec3 pathAt(float age,float lag,out float s){ // lag: where it was so many secon
 float seenAt(float age,float s){return ease(0.,${FADE}.,age)*mix(1.,ease(1.,uFlow.w,uSpan-s),max(leads(),uFlow.y))*uGain;}
 `
 const BODY = PATH + /* glsl */`
-uniform vec4 uMove; uniform float uStroke,uLong; uniform vec2 uShape; varying vec2 q; varying vec3 vN,vW; varying float vSeen,vLot,vFar,vLead;
+uniform vec4 uMove; uniform float uStroke,uLong,uSmall; uniform vec2 uShape; varying vec2 q; varying vec3 vN,vW; varying float vSeen,vLot,vFar,vLead;
 void main(){
   q=position.xy*1.04; float age=ageOf(),s,s1,lot=aWho.w,own=fract(lot*13.7); vec3 at=pathAt(age,0.,s),was=pathAt(age,.35,s1); float d=distance(at,cameraPosition),w=leads();
   vSeen=seenAt(age,s)*smoothstep(6.,8.5,d); vLot=own; vLead=w; vFar=smoothstep(45.,125.,d)*(1.-w);
@@ -65,7 +65,7 @@ void main(){
   float fold=uMove.z*(.42+.58*sin(beat)),cup=uShape.x<.5||uShape.x>6.5?.34:uShape.x>4.5&&uShape.x<5.5?.16:uShape.x>1.5&&uShape.x<2.5?.14:0.,wave=uShape.x>4.5&&uShape.x<5.5?.13*sin(q.y*3.2+beat*.5+own*9.):0.;
   float ax=abs(q.x),sx=q.x<0.?-1.:1.,co=cos(fold),si=sin(fold); vec3 l=vec3(q.x*co,q.y,ax*si+cup*(q.x*q.x*1.3+q.y*q.y*.7)+wave);
   vec3 m=normalize(vec3(-sx*si-2.6*cup*q.x,-1.4*cup*q.y-.416*(wave==0.?0.:cos(q.y*3.2+beat*.5+own*9.)),co));
-  float size=uLong*aSlot.y*(1.+.011*d)*mix(1.,.25,w); vW=at+(X2*l.x+Y1*l.y+Z2*l.z)*size; vN=X2*m.x+Y1*m.y+Z2*m.z;
+  float size=uLong*aSlot.y*(1.+.011*d)*mix(1.,uSmall,w); vW=at+(X2*l.x+Y1*l.y+Z2*l.z)*size; vN=X2*m.x+Y1*m.y+Z2*m.z;
   gl_Position=vSeen>.002?projectionMatrix*viewMatrix*vec4(vW,1.):vec4(2.,2.,2.,1.);
 }`
 const BODY_ = /* glsl */`
@@ -132,7 +132,7 @@ export function create(ctx) {
   const grid = (nx, ny, y0) => { const g = new THREE.InstancedBufferGeometry(), p = [], ix = []; for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) p.push(-1 + 2 * i / nx, y0 + (1 - y0) * j / ny, 0)
     for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const a = j * (nx + 1) + i, c = a + nx + 1; ix.push(a, a + 1, c, c, a + 1, c + 1) } g.setAttribute("position", new THREE.Float32BufferAttribute(p, 3)); g.setIndex(ix); g.instanceCount = N; g.setAttribute("aWho", aWho); g.setAttribute("aSlot", aSlot); owned.push(g); return g }
   const n = (value = 0) => ({value}), w = water.uniforms, born = new Float32Array(WAVES.length), u = {uFrom: n(V()), uAxis: n(V(0, 0, -1)), uSide: n(V(1)), uUp: n(V(0, 1)), uTint: n(new THREE.Color()), uFoot: n(new THREE.Color()), uTip: n(new THREE.Color()), uHer: w.uHeroPos, uHerGlow: w.uHeroGlow, uWhite: w.uPale,
-    uFlow: n(new THREE.Vector4(0, 0, 0, 14)), uMove: n(new THREE.Vector4()), uShape: n(new THREE.Vector2()), uLong: n(1), uStroke: n(), uT: n(), uAge: n(), uSpan: n(120), uSpeed: n(), uGain: n(), uPx: n(900), uWind: n(1), uBorn: n(born)}
+    uFlow: n(new THREE.Vector4(0, 0, 0, 14)), uMove: n(new THREE.Vector4()), uShape: n(new THREE.Vector2()), uLong: n(1), uSmall: n(11 / N) /* on the stair: the more of them, the smaller */, uStroke: n(), uT: n(), uAge: n(), uSpan: n(120), uSpeed: n(), uGain: n(), uPx: n(900), uWind: n(1), uBorn: n(born)}
   const add = (geometry, vertexShader, fragmentShader, order) => { const material = new THREE.ShaderMaterial({uniforms: u, vertexShader, fragmentShader, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor}), mesh = new THREE.Mesh(geometry, material)
     mesh.frustumCulled = false; mesh.renderOrder = order; mesh.userData.shadow = false; object.add(mesh); owned.push(material) }
   add(grid(1, 22, 0), THREAD, THREAD_, 41); add(grid(4, 6, -1), BODY, BODY_, 42)
