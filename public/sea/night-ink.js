@@ -16,7 +16,7 @@ export function* create({THREE, renderer, random, width, height}) {
   const plain = (w, h, type, repeat) => new THREE.WebGLRenderTarget(w, h, {type, depthBuffer: false, generateMipmaps: repeat, minFilter: repeat ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter, wrapS: repeat ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping, wrapT: repeat ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping})
   const grain = plain(512, 512, THREE.UnsignedByteType, true), drawn = plain(4, 4, THREE.UnsignedByteType, false), low = V2(), size = V2(1, 1)
   const shared = {tGrain: {value: grain.texture}, tDrawn: {value: drawn.texture}, uLow: {value: low}, uSize: {value: size}}, water = flow(THREE, renderer, shared), w = water.u
-  const her=createHer(THREE,{tall:2.3});const u = {...shared,...her.u,uPaperMode:{value:0},uAlign:{value:0},uRoom:{value:1},uOut:{value:0},uReturn:{value:0},uWindow:{value:V4(0,4.5,4.8,5.9)}, tI: w.tI, tV: w.tV, uDisc: w.uSun, uView: {value: V4(0, 0, 1, 1)}, uLamp: {value: V4(-.73, .04, .5, .10)}, uSim: {value: water.ok ? 1 : 0}, uGreat: {value: 0}, uWarp: {value: .05}, uDawn: {value: 1}, uRise: {value: 0}, uWritten: {value: 0}, uFirst: {value: 1}, uMan: {value: V4(-.62, 0, .3, 0)}, uTip: {value: V2(.7, 1.3)}, uTurn: {value: 0}, uGlow: {value: 1}}
+  const her=createHer(THREE,{tall:2.3});const u = {...shared,...her.u,uPaperMode:{value:0},uAlign:{value:0},uIris:{value:0},uRoom:{value:1},uOut:{value:0},uReturn:{value:0},uWindow:{value:V4(0,4.5,4.8,5.9)}, tI: w.tI, tV: w.tV, uDisc: w.uSun, uView: {value: V4(0, 0, 1, 1)}, uLamp: {value: V4(-.73, .04, .5, .10)}, uSim: {value: water.ok ? 1 : 0}, uGreat: {value: 0}, uWarp: {value: .05}, uDawn: {value: 1}, uRise: {value: 0}, uWritten: {value: 0}, uFirst: {value: 1}, uMan: {value: V4(-.62, 0, .3, 0)}, uTip: {value: V2(.7, 1.3)}, uTurn: {value: 0}, uGlow: {value: 1}}
   const shape = (geometry, vertexShader, fragmentShader, order, transparent) => { const m = new THREE.Mesh(geometry, new THREE.ShaderMaterial({vertexShader, fragmentShader, uniforms: u, transparent, depthTest: false, depthWrite: false, extensions: {derivatives: true}, ...(transparent ? {blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor} : {})})); m.frustumCulled = false; m.renderOrder = order; scene.add(m); return m }
   const square = new THREE.PlaneGeometry(2, 2), paper = shape(water.quad, S.PAPER_VERT, S.PAPER_FRAG, 1, true), man = shape(square, S.MAN_VERT, S.MAN_FRAG, 2, true), bake = shape(water.quad, S.PAPER_VERT, S.GRAIN, 0, false), pen = strokes(THREE, 80, u); bake.visible = false
   scene.add(pen.mesh)
@@ -28,9 +28,9 @@ export function* create({THREE, renderer, random, width, height}) {
     yield* sharing([move, gap, free])
     yield* sharing([pressure, carry])
   }
-  const worldU={...u,uPaperMode:{value:1}},over={blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor}
+  const worldU={...u,uView:{value:V4()},uDawn:{value:1},uPaperMode:{value:1}},lakeU={...worldU,uView:{value:V4()},uOut:{value:1}},over={blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor}
   const windowGeo=new THREE.CircleGeometry(1,48);windowGeo.scale(5.28,6.49,1);windowGeo.translate(0,4.5,26.2)
-  const windowPaper=new THREE.Mesh(windowGeo,new THREE.ShaderMaterial({vertexShader:S.PAPER_VERT,fragmentShader:S.PAPER_FRAG,uniforms:worldU,side:THREE.DoubleSide,transparent:true,depthTest:true,depthWrite:false,extensions:{derivatives:true},...over}))
+  const windowPaper=new THREE.Mesh(windowGeo,new THREE.ShaderMaterial({vertexShader:S.PAPER_VERT,fragmentShader:S.PAPER_FRAG,uniforms:lakeU,side:THREE.DoubleSide,transparent:true,depthTest:true,depthWrite:false,extensions:{derivatives:true},...over}))
   const windowMan=new THREE.Mesh(square,new THREE.ShaderMaterial({vertexShader:S.MAN_VERT,fragmentShader:S.MAN_FRAG,uniforms:worldU,side:THREE.DoubleSide,transparent:true,depthTest:true,depthWrite:false,extensions:{derivatives:true},...over}))
   // Keep sides identical for the shared clip/perspective picture variants.
   paper.material.side=man.material.side=THREE.DoubleSide;windowPaper.renderOrder=.75;windowMan.renderOrder=.85
@@ -42,7 +42,7 @@ export function* create({THREE, renderer, random, width, height}) {
     const a = width / Math.max(1, height), k = view, wide = ease(.75, 1.3, a), h = mix(mix(.62 / Math.min(a, .8), 1.15 / Math.min(a, .8), k), mix(1.06, 1.50, k), wide); u.uView.value.set(mix(-.25, -.065, k), mix(h * .02, mix(.16, .56, k), wide) + .05 * late, h * a, h) }
   const room = () => { const now = width > height; if (now === broad) return; broad = now; low.set(now ? -2 : -1.15, -.6); size.set(now ? 4 : 2.3, 2.9); drawn.setSize(now ? 960 : 640, now ? 696 : 806); if (water.ok) water.size(now ? 144 : 96, now ? 104 : 120, now ? 448 : 320, now ? 324 : 404) }
   place()
-  const V3=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z),WIDE=P.BOX,BACK=98,aim=V3(0,13,27),before=V3(),corner=V3(),min=V3(),max=V3(),lit=V3(),seen=V3(),turn0=new THREE.Quaternion(),turn1=new THREE.Quaternion(),up=V3(0,1,0),matrix=new THREE.Matrix4()
+  const V3=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z),WIDE=P.BOX,BACK=98,aim=V3(0,13,27),before=V3(),corner=V3(),min=V3(),max=V3(),lit=V3(),seen=V3(),turn0=new THREE.Quaternion(),turn1=new THREE.Quaternion(),up=V3(0,1,0),matrix=new THREE.Matrix4(),sun=V3(),edge=V3(),target=V4()
   const site={gate:P.GATE.slice(),box:WIDE.slice(),stay:false,glow:.22,
     see(e,k,open,she){if(!ready)return;const mine=k<1
       if(mine){lastOutside=frame;farOnly=k<.10&&open<.1;if(gone<0){if(since>=0&&k<seenOwn-1e-5&&seenOwn>.5)gone=0;seenOwn=k}}
@@ -54,13 +54,21 @@ export function* create({THREE, renderer, random, width, height}) {
         turn1.copy(e.quaternion).invert();turn0.multiply(turn1);min.set(Infinity,Infinity,Infinity);max.set(-Infinity,-Infinity,-Infinity)
         for(let i=0;i<8;i++){corner.set(WIDE[i&1?3:0],WIDE[i&2?4:1],WIDE[i&4?5:2]).sub(e.position).applyQuaternion(turn0).add(before);min.min(corner);max.max(corner)}
         site.box[0]=min.x;site.box[1]=min.y;site.box[2]=min.z;site.box[3]=max.x;site.box[4]=max.y;site.box[5]=max.z}
-      const close=mine&&gone>=0?ease(.3,3.8,gone):0,ext=mine?Math.max(1-ease(.08,.995,k),close):0
-      // The aperture and the room must show one brush. During the approach
-      // align the painting first, then fill in the corners outside the oval.
-      const align = gone < 0 ? ease(.08, .78, open) : 0
-      const room = gone < 0 ? ease(.78, 1, open) : ease(0, 1, open) * (1 - close)
-      u.uAlign.value = align
-      u.uRoom.value=room;u.uOut.value=ext;u.uReturn.value=close;paper.visible=man.visible=room>.002;outside.visible=windowPaper.visible=windowMan.visible=ext>.002;outside.material.depthWrite=ext>.995;windowPaper.material.depthWrite=ext>.995
+      const leaving=mine&&gone>=0,close=leaving?ease(.55,1.05,gone):0,ext=leaving?close:mine?1-ease(.08,.995,k):0
+      // The scroll and room use the same painted coordinates, but the room has its own lens.
+      // Follow the projected sun and its local scale on the bowed scroll before overlaying the paper.
+      place();worldU.uView.value.copy(u.uView.value);lakeU.uView.value.copy(u.uView.value)
+      if(leaving&&gone<1.85){const d=u.uDisc.value,project=(x,y,out)=>P.artPoint(x,y,out).project(e)
+        project(d.x,d.y,sun);const sx=(project(d.x+.2,d.y,edge).x-sun.x)/.2,sy=(project(d.x,d.y+.2,edge).y-sun.y)/.2
+        if(sx>0.001&&sy>0.001){const hx=1/sx,hy=1/sy;target.set(d.x-sun.x*hx,d.y-sun.y*hy,hx,hy);u.uView.value.lerp(target,ease(0,.55,gone))}
+      }
+      // The aperture is the small lake on the lower scroll, not a second copy of the sky.
+      if(leaving)lakeU.uView.value.set(.02,(4.5-22)/10.6+1.07,5.28/13.7/1.1,6.49/10.6/1.1)
+      const align=gone<0?ease(.08,.78,open):0,iris=leaving?ease(1.30,1.85,gone):0,room=leaving?1:ease(.78,1,open)
+      u.uAlign.value=align;u.uIris.value=iris;u.uDawn.value=leaving?1-ease(1.05,1.30,gone):1
+      u.uRoom.value=room;u.uOut.value=ext;lakeU.uOut.value=leaving?ext:1;u.uReturn.value=leaving?1:0;paper.visible=room>.002&&iris<1;man.visible=paper.visible&&u.uDawn.value>0
+      paper.renderOrder=leaving?0:1;man.renderOrder=leaving?.1:2
+      outside.visible=windowPaper.visible=windowMan.visible=ext>.002;outside.material.depthWrite=ext>.995;windowPaper.material.depthWrite=ext>.995
       const a=u.uHerAt.value,l=u.uHerLight.value;if(she){seen.copy(she);seen.x+=dx;seen.y+=dy;seen.z+=dz;seen.lerp(her.at,k)}else seen.copy(her.at);a.set(seen.x,seen.y,seen.z,mix(1.15,her.radius,k));l.set(lit.x,lit.y,lit.z,1/(Math.max(.05,a.w)*her.reach)**2)
     }}
   return {scene, eye, place:site,
