@@ -360,8 +360,8 @@ export function create(ctx) {
         site.corners(heldAfter);for(let i=0;i<8;i++)if(heldAfter[i].distanceToSquared(heldCorners[i])>1e-8)placeEyeOK=false
         heldPlace.commit(camera,heldCorners,at,bounds,HOLD_WIDE)
       }
-      v.uHeld.value=1;v.uWarp.value.copy(plan.warp);v.uRect.value.copy(plan.rect);v.uTexel.value.set(1/w,1/h);v.uMix.value=plan.mix
-        if(plan.oldSlot>=0){v.uPastPicture.value=targets.get(heldNames[plan.oldSlot]).texture;v.uPastWarp.value.copy(plan.oldWarp);v.uPastRect.value.copy(plan.oldRect)}
+      v.uHeld.value=1;v.uHoldNow.value.copy(plan.warp);v.uRect.value.copy(plan.rect);v.uTexel.value.set(1/w,1/h);v.uMix.value=plan.mix
+        if(plan.oldSlot>=0){v.uPastPicture.value=targets.get(heldNames[plan.oldSlot]).texture;v.uHoldPast.value.copy(plan.oldWarp);v.uPastRect.value.copy(plan.oldRect)}
       if(plan.fresh&&!placeEyeOK)heldPlace.live() // shown, but never again
     }else{
       heldPlace.reset();if(targets.has("place past"))let_go("place past");to=target("place",LIVE);const w=to.width,h=to.height,l=Math.floor((x0+1)/2*w),d=Math.floor((y0+1)/2*h)
