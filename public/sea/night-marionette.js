@@ -6,7 +6,8 @@
 import * as H from "./night-marionette-hands.js"
 import * as S from "./night-marionette-stage.js"
 import {built} from "./night-pieces.js"
-import {share} from "./night-join.js"
+import {sharing} from "./night-join.js"
+import {createLeave, leaving as leaveMix} from "./night-leave.js"
 import {createHer} from "./night-her.js"
 import {createClock} from "./night-clock.js"
 export const about = {name: "marionette", says: "a dancer on a small stage hangs on fine threads; far above two hands of evening cloud hold them, and let go, and the stage is the full moon"}
@@ -25,7 +26,7 @@ const PLUCK = [1, 7, 2, 6, 3, 8, 4, 9, 0, 5] // which finger plays next: 0 to 4 
 
 export function* create({THREE, renderer, random, width, height, kept = []}) {
   const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), many = n => Array.from({length: n}, () => V3()), scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(FOV, width / Math.max(1, height), .2, 600), owned = []
-  const u = Object.fromEntries(Object.entries({uTime: 0, uMoon: 0, uWarm: 1, uRose: 0, uStretch: 1, uAt: V3(), uTwist: V3(), uSwing: V3(), uFlare: .45, uFly: 0, uLift: 0, uBone: many(20), uFront: V3(0, 0, 1),
+  const u = Object.fromEntries(Object.entries({uTime: 0, uMoon: 0, uWarm: 1, uCommonLight: 1, uRose: 0, uStretch: 1, uAt: V3(), uTwist: V3(), uSwing: V3(), uFlare: .45, uFly: 0, uLift: 0, uBone: many(20), uFront: V3(0, 0, 1),
     uAnchor: many(5), uTip: many(10), uFall: 0, uPixel: .002, uClimb: -.3, uOn: 1, uRun: 2, uRunGlow: 0, uSize: 1, uShow: 0, uGlow: 0, uOpen: 1, uOwn: 1, uTheatre: 1, uReach: -3, uGone: 0, uRoof: 1, uBare: 0, uDusk: 1e3, uAbove: 0, uEdge: 0, uTop: 3.55, uCloth: new THREE.Vector4(), uMiddle: V3(), uBase: new Float32Array(4), uField: null, uPuff: null, uBox: new THREE.Vector4(...H.BOX)}).map(([k, value]) => [k, {value}]))
   const her = createHer(THREE, {by: V3(0, 5, 20), reach: 7}); Object.assign(u, her.u) // she hangs between the curtain and the dancer; her light falls on both
   const add = (geometry, vertexShader, fragmentShader, order, more = {}) => {
@@ -36,22 +37,24 @@ export function* create({THREE, renderer, random, width, height, kept = []}) {
   const sky = add(quad, S.SKY_VERT, S.SKY_FRAG, 0, {test: false})
   // While the house comes and goes it is one skin over the stage and the dancer, never its walls through each other: first only its depths are laid down, then its light
   const theatre = add(yield* S.theatre(THREE), S.THEATRE_VERT, S.THEATRE_FRAG, 5, solid), depths = new THREE.Mesh(theatre.geometry, theatre.material.clone()); depths.material.uniforms = {...theatre.material.uniforms, uBare: {value: 1}}; depths.material.colorWrite = false; depths.frustumCulled = depths.visible = false; depths.renderOrder = 4.5; scene.add(depths); owned.push(depths.material)
-  add(yield* S.net(THREE, 10, 144), S.STAGE_VERT, S.STAGE_FRAG, 2, solid)
-  add(yield* S.net(THREE, 40, 176), S.SKIRT_VERT, S.SKIRT_FRAG, 3, solid)
-  add(yield* S.net(THREE, 24, 14, 5), S.BODY_VERT, S.BODY_FRAG, 4, solid)
+  const stage = add(yield* S.net(THREE, 10, 144), S.STAGE_VERT, S.STAGE_FRAG, 2, solid)
+  const skirt = add(yield* S.net(THREE, 40, 176), S.SKIRT_VERT, S.SKIRT_FRAG, 3, solid)
+  const body = add(yield* S.net(THREE, 24, 14, 5), S.BODY_VERT, S.BODY_FRAG, 4, solid)
 
   // the hands: each is looked through into its half of a small picture, and that is laid over the sky as cloud
   const puff = yield* H.billows(THREE, random), target = new THREE.WebGLRenderTarget(H.WIDE * 2, H.TALL, {type: THREE.HalfFloatType, format: THREE.RGBAFormat, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false, generateMipmaps: false}); owned.push(puff, target); u.uPuff.value = puff
   const hands = [-1, 1].map(side => { const own = {uSide: {value: side}, uJoint: {value: new Float32Array(100)}, uPalm: {value: new Float32Array(24)}}, into = new THREE.Scene(); add(quad, H.FIELD_VERT, H.FIELD_FRAG, 0, {test: false, plain: true, into, uniforms: own})
     return {side, pose: side < 0 ? H.POSES.left : H.POSES.right, play: new Float32Array(5), open: new Float32Array(5), into, own} })
   const cloud = add(quad, H.LAY_VERT, H.LAY_FRAG, 6, {test: false}); cloud.visible = false
-  share([sky.material, cloud.material]) // the sky and the cloud bank are both pictures laid over the whole frame: one program between them, eight in all
+  // The existing depths mesh is already the theatre's twin; do not ask the shared leave helper for a second one.
+  const leave = createLeave(THREE, scene, {outside: [depths, theatre], solid: [], like: sky.material}); kept.push(leave.veil.geometry, leave.veil.material)
+  yield* sharing([sky.material, cloud.material, leave.veil.material]); leave.ready(); yield "the shared way out" // one program for all three full-frame pictures
   u.uField.value = target.texture
 
   // two strands from every fingertip: the thumbs hold the head, the next two fingers a wrist, the last two a shoulder
   const lines = yield* S.net(THREE, 44, 1, 1, THREE.InstancedBufferGeometry), what = new Float32Array(S.LINES * 4)
   for (let i = 0; i < S.LINES; i++) { const tip = i % 10, f = tip % 5, h = tip < 5 ? 0 : 1; what.set([f === 0 ? 4 : f < 3 ? h : 2 + h, tip, (i + .15 + .7 * random()) / S.LINES, Math.floor(i / 10)], i * 4) }
-  lines.setAttribute("what", new THREE.InstancedBufferAttribute(what, 4)); lines.instanceCount = S.LINES; add(lines, S.LINE_VERT, S.LINE_FRAG, 7)
+  lines.setAttribute("what", new THREE.InstancedBufferAttribute(what, 4)); lines.instanceCount = S.LINES; const threads = add(lines, S.LINE_VERT, S.LINE_FRAG, 7)
 
   // The great picture is laid out for the eye that will see it: x and y in half heights from the middle, d how far from the eye. a, b, c: right, up, and towards the eye.
   const world = (out, a, b, c) => out.set(a, b * COS + c * SIN, c * COS - b * SIN)
@@ -65,7 +68,7 @@ export function* create({THREE, renderer, random, width, height, kept = []}) {
   lay()
 
   const arms = [new Float32Array(LEFT[0]), new Float32Array(RIGHT[0])], played = new Float32Array(10).fill(9), at = V3(), speed = V3(), swing = V3(), pull = V3()
-  let shift = 0, since = -1, home = 0, leaving = false, gone = -1 /* seconds since she left */, seenOwn = 0, was = 0, wasKick = 0, wait = 9, next = 0, run = 9, fall = 0, low = 0, level = 0, hush = 0, gather = 0, build = 0, phase = random() * 2, turn = 0, spin = 0, base = 0, round = 0, fly = 0, lift = 0, lifted = 0, tw1 = 0, tw2 = 0, bow = .1; for (const T of u.uTip.value) T.set(0, 13, 0)
+  let shift = 0, since = -1, home = 0, leaving = false, gone = -1 /* seconds since she left */, seenOwn = 0, was = 0, wasKick = 0, wait = 9, next = 0, run = 9, fall = 0, low = 0, level = 0, hush = 0, gather = 0, build = 0, phase = random() * 2, turn = 0, spin = 0, base = 0, round = 0, fly = 0, lift = 0, lifted = 0, tw1 = 0, tw2 = 0, bow = .1, theatreBase = 1; for (const T of u.uTip.value) T.set(0, 13, 0)
   // a point of the dancer, given to the side, up and forward
   const own = (out, x, y, z) => { const c = Math.cos(turn), s = Math.sin(turn); return out.set(at.x + x * c + z * s, y, at.z + z * c - x * s) }
   const along = (out, i, s) => { const b = u.uBone.value, m = 1 - s; return out.set(0, 0, 0).addScaledVector(b[i], m * m * m).addScaledVector(b[i + 1], 3 * m * m * s).addScaledVector(b[i + 2], 3 * m * s * s).addScaledVector(b[i + 3], s * s * s) }
@@ -84,7 +87,7 @@ export function* create({THREE, renderer, random, width, height, kept = []}) {
     const closing = 1 - ease(.48, .70, home), free = on ? ease(LETGO + .9, LETGO + 3.2, since) * (1 - ease(.10, .70, home)) : 0, cup = on ? soft(LETGO + 1.3, LETGO + 4.9, since) * closing : 0
     let open = 0; for (let j = 0; j < 2; j++) for (let i = 0; i < 5; i++) open += .1 * (hands[j].open[i] = on ? ease(LETGO - .1 + i * .26 + j * .14, LETGO + 1.3 + i * .26 + j * .14, since) * closing : 0)
     if (on && since > LETGO && home < .5) fall += dt; else if (home >= .5) fall = 0
-    u.uFall.value = fall; u.uOn.value = !on ? 1 : home < .5 ? 1 - ease(0, .42, home) : ease(.55, .98, home)
+    u.uFall.value = fall; const handsGone = 1-ease(.7,1.4,gone); u.uOn.value = (!on ? 1 : home < .5 ? 1 - ease(0, .42, home) : ease(.55, .98, home))*handsGone; threads.visible = u.uOn.value > .003
     u.uClimb.value = on && home < .5 ? mix(-.3, 1.3, ease(0, 1.9, since)) : -.3
     wait += dt; run += dt; const kick = m.hitKick > .5 && wasKick <= .5; wasKick = m.hitKick || 0
     for (let i = 0; i < 10; i++) played[i] += dt
@@ -123,7 +126,7 @@ export function* create({THREE, renderer, random, width, height, kept = []}) {
     u.uTime.value = age; u.uMoon.value = lit; u.uWarm.value = mix(.86 + .10 * level + .06 * build, .16, lit);
     // Once she is outside, dusk comes over the house from behind until only the arch round the curtain stands in the light, and the hands fray away, and their threads with them
     const thin = on ? ease(2.4, 5.7, gone) : 0; u.uDusk.value = on && gone >= 0 ? mix(60, 9, ease(.3, 3.5, gone)) : 1e3
-    u.uShow.value = on ? ease(.35, 1.2, since) * (1 - ease(.35, .97, thin)) : 0; u.uAbove.value = on ? ease(.3, 1, home) * (1 - thin) : 0; u.uEdge.value = on ? ease(0, .8, gone) : 0; u.uTheatre.value = Math.max(1 - ease(.10, .75, k), ease(0, .7, home)); theatre.visible = u.uTheatre.value > .004; depths.visible = theatre.visible && u.uTheatre.value < .998; u.uGlow.value = .94 + .10 * level; u.uReach.value = on ? mix(-.4, 6.5, ease(.9, 2.9, since)) : -.4; u.uGone.value = on ? .55 * ease(.06, .46, home) * (1 - ease(.5, .95, home)) + .7 * thin : 0; u.uRose.value = on ? ease(.7, 2.7, since) * seen : 0
+    u.uShow.value = on ? ease(.35, 1.2, since) * (1 - ease(.35, .97, thin))*handsGone : 0; u.uAbove.value = on ? ease(.3, 1, home) * (1 - thin)*handsGone : 0; u.uEdge.value = on ? ease(0, .8, gone) : 0; theatreBase = Math.max(1 - ease(.10, .75, k), ease(0, .7, home)); u.uGlow.value = .94 + .10 * level; u.uReach.value = on ? mix(-.4, 6.5, ease(.9, 2.9, since)) : -.4; u.uGone.value = on ? .55 * ease(.06, .46, home) * (1 - ease(.5, .95, home)) + .7 * thin : 0; u.uRose.value = on ? ease(.7, 2.7, since) * seen : 0
 
     // the eye: low before the stage, then back and up along the threads in one long breath, until it looks down over the hands
     const late = on ? ease(3, 17, since) * stay : 0, D = Math.exp(mix(Math.log(11.8 - 1.0 * build - .7 * gather), Math.log(FAR * (1 + .06 * late)), k)), up = mix(.25 + .015 * Math.sin(age * .13), UP, k), round1 = mix(.07 * Math.sin(age * .10), .035 * Math.sin(age * .08) * ease(3, 8, since), k)
@@ -160,8 +163,19 @@ export function* create({THREE, renderer, random, width, height, kept = []}) {
         off.multiplyScalar(-AWAY).add(CENTRE).sub(e.position).multiplyScalar(hold).addScaledVector(side, past * 80 * ease(9.4, 13, t)); e.position.add(off); e.updateMatrixWorld(); for (let i = 0; i < 6; i++) site.box[i] = WIDE[i] - off.getComponent(i % 3)
         if (she) { she.x += off.x; she.y += off.y; she.z += off.z } lens.copy(e.matrixWorld) }
       else if (mine) for (let i = 0; i < 6; i++) site.box[i] = (since > 3 ? WIDE : SHUT)[i] // the stage holds this very list
-      u.uOwn.value = own; u.uRoof.value = mine ? 1 : 0; u.uOpen.value = open * (gone < 0 ? 1 : 1 - ease(.3, 3.8, t)); sky.visible = u.uOpen.value > 0 && (mine || u.uTheatre.value < .99) // the hall is closed all round before the release
-      const whole = mine && u.uTheatre.value >= .998; theatre.renderOrder = whole ? 1 : 5; sky.renderOrder = whole ? 5 : 0; sky.material.depthTest = whole // from outside the whole house hides what is behind it: it goes first, and the sky last, only where nothing stands
+      // Draw the outside over one closed room, and only then let that room go as a single picture.
+      const left=mine&&gone>=0, go=leaveMix(left?gone:-1), cover=left?(go.room>.002?1:0):open*(gone<0?1:1-ease(.3,3.8,t))
+      u.uOwn.value=own;u.uRoof.value=mine?1:0;u.uOpen.value=cover;u.uTheatre.value=left?go.out:theatreBase
+      theatre.visible=u.uTheatre.value>.004;depths.visible=theatre.visible&&u.uTheatre.value<.998
+      const veiled=left&&go.room>.002,whole=mine&&u.uTheatre.value>=.998
+      if(veiled){leave.on(go.room,go.light,go.out);sky.renderOrder=0;sky.material.depthTest=false;sky.visible=true}
+      else {leave.off();theatre.renderOrder=whole?1:5;sky.renderOrder=whole?5:0;sky.material.depthTest=whole;sky.visible=cover>0&&(mine||u.uTheatre.value<.99)}
+      // The solid stage and dancer belong to both pictures. They keep their old order until the roof is closed
+      // and the clouds are gone, then stand behind the exterior's depth pass instead of fading/reappearing with the sky.
+      const common=veiled&&go.out>=.998,first=common?theatre.renderOrder-4:2;stage.renderOrder=first;skirt.renderOrder=first+1;body.renderOrder=first+2
+      u.uCommonLight.value=common?mix(go.room*go.light,1,1-go.room):1
+      // Hands and their luminous strings belong to the going room, never to the closed roof.
+      cloud.visible=u.uShow.value>.003&&(!left||go.out<.998);threads.visible=u.uOn.value>.003&&(!left||go.out<.998)
       const c = u.uHerAt.value, l = u.uHerLight.value; if (she) c.set(mix(she.x, her.at.x, own), mix(she.y, her.at.y, own), mix(she.z, her.at.z, own), mix(1.15, her.radius, own)); else c.set(her.at.x, her.at.y, her.at.z, her.radius * her.here)
       l.w = 1 / (Math.max(c.w, .05) * her.reach) ** 2 }}
   return {scene, eye, place: site, step,
@@ -175,5 +189,5 @@ export function* create({THREE, renderer, random, width, height, kept = []}) {
       renderer.setRenderTarget(before); renderer.autoClear = auto
     },
     resize(w, h) { width = w; height = h; lay(); eye.aspect = aspect; eye.updateProjectionMatrix(); eye.projectionMatrix.elements[9] = -mix(LOW, HIGH, shift); eye.projectionMatrixInverse.copy(eye.projectionMatrix).invert() },
-    dispose() { for (const o of new Set(owned)) o.dispose() }}
+    dispose() { leave.dispose(); for (const o of new Set(owned)) o.dispose() }}
 }
