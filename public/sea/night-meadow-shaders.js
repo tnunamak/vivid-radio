@@ -46,7 +46,8 @@ export const DOT_FRAG = `uniform float uInnerAlpha; varying vec4 vC; varying flo
   vec3 c=vC.rgb*(.78+.45*r); c*=1.-.7*(1.-smoothstep(.12,.30,r))*(1.-min(1.,vSoft*2.)); c*=mix(1.,(.80+.30*lobe*smoothstep(.2,.6,r))*(1.08-.10*r),big*(1.-rest)); gl_FragColor=vec4(c,1.)*in_*vC.a*uInnerAlpha; }`
 // one flower: stem (part 0) and head (part 1). a: place, height, size; b: colour, kind; c: numbers of its own
 export const FLOWER_VERT = COMMON + `attribute vec4 a, b, c; uniform vec2 uSlice; uniform sampler2D uPicture; uniform vec4 uMap; varying vec4 vC; varying vec3 vQ; varying vec4 vK; varying float vRim;
-void main(){ vec2 p=part(a.xy); float w=wave(p), lean=(w-.3)*(.22+.5*uGust)+.03*sin(uTime*1.7+c.x*6.283); float d=distance(vec3(p.x,a.z,p.y),uEye), ahead=uEye.z-p.y;
+void main(){ vec2 p=part(a.xy); float w=wave(p), own=a.x<0.?-1.:1.; /* within two metres ahead of the lens a flower makes way to its own side of the path, whole and by a hand's breadth or two: no head fills the picture */
+  p.x+=own*.30*(1.-smoothstep(.7,1.8,uEye.z-p.y))*(1.-smoothstep(.1,.7,own*(p.x-uEye.x)))*(1.-uTop); float lean=(w-.3)*(.22+.5*uGust)+.03*sin(uTime*1.7+c.x*6.283); float d=distance(vec3(p.x,a.z,p.y),uEye), ahead=uEye.z-p.y;
   vec3 foot=vec3(p.x,0.,p.y), top=foot+vec3((lean+(c.y-.5)*.24)*a.z,a.z*(1.-.3*lean*lean),-lean*.3*a.z); float per=projectionMatrix[1][1]*uTall*.5/max(d,.2);
   float blur=clamp(.011*abs(1./max(d,.25)-1./4.)*2.2+.0012*d*(1.-uTop)*.35,0.,.07), kind=b.w; vec3 P; float head=position.z; bool blade=kind>4.5;
   vec3 up=normalize(vec3(0.,1.-uTop,-uTop)+1e-4), side=uRight;
