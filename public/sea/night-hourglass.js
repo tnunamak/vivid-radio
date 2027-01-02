@@ -87,7 +87,7 @@ export function* create({THREE, quality, random, seed, width, height}) {
       u.uOwn.value = own; u.uOpen.value = open; u.uEye.value.set(x, y, z); u.uCarry.value = carry(Math.hypot(x, z))
       if (where === "in") { if (mine) within() } else {
         u.uMouth.value = u.uHole.value = before ? 1 : 0; u.uReal.value = before ? ease(0, .5, open) : own; u.uSeen.value = before ? 1 : lerp(1, seen, own)
-        u.uRoom.value = before ? 0 : ease(.74, 1, open); u.uDark.value = before ? 1 : ease(.34, .90, open) // first the light of the room, then its dark
+        u.uRoom.value = before ? 0 : ease(.74, 1, open); u.uDark.value = before ? 1 : u.uRoom.value // the light and its dark leave together, also in bright water
         show(desertly, before ? open > .001 : seen < 1 && own > .001); show([shut, pane, lip, beside], before); show([bulb], false); if (before) shut.visible = pane.visible = open > .001
         room.renderOrder = 10; glass.renderOrder = before ? -3 : 12; stand.renderOrder = before ? -4 : 11
         here.material.depthTest = false; here.visible = stand.visible = glass.visible = true; room.visible = after && seen > 0 && u.uDark.value > 0
