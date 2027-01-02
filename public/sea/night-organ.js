@@ -5,12 +5,13 @@ import * as A from "./night-organ-air.js"
 import {DOORS, GATE, TALL, WIDE, ease, grid, layout, many, mix, sat, soft} from "./night-organ-build.js"
 import {LIP_FRAG, LIP_VERT, PIPE_FRAG, PIPE_VERT} from "./night-organ-shaders.js"
 import {createHer} from "./night-her.js"
+import {glowWater} from "./night-glow.js"
 export const about = {name: "organ", says: "somebody with a lantern tries the doors of a narrow street of towers; then we go back and up, and the towers are the pipes of an organ as large as a mountain, and it sounds in gold"}
 const BEHIND = 9.5, FOV_NEAR = Math.tan(25 * Math.PI / 180), FOV_FAR = .5, TURN = 20, LEG = 6, WAVE = 3.5
 
 export function* create({THREE, random, width, height}) {
   const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(50, width / Math.max(1, height), .05, 460), owned = []
-  const u = Object.fromEntries(Object.entries({uTime: 0, uOwn: 1, uOpen: 1, uBloom: 0, uHaze: .018, uLamp: 1, uCool: .34, uSeam: .35, uWave: 0, uRise: 0, uLevel: 0, uPixel: .001, uSide: -1, uRun: -1, uRunGlow: 0, uLow: 0, uTry: 0, uWalk: 0, uEye: V3(), uGate: new THREE.Vector2(3, 7), uLampAt: V3(), uMan: new THREE.Vector4(0, 0, 0, .44), uNoteId: new Float32Array(4).fill(-1), uNoteGlow: new Float32Array(4)}).map(([k, value]) => [k, {value}])), low_ = V3(), her = createHer(THREE, {by: low_, reach: 2.7}); Object.assign(u, her.u)
+  const u = Object.fromEntries(Object.entries({uTime: 0, uOwn: 1, uOpen: 1, uBloom: 0, uHaze: .018, uLamp: 1, uCool: .34, uSeam: .35, uWave: 0, uRise: 0, uLevel: 0, uPixel: .001, uSide: -1, uRun: -1, uRunGlow: 0, uLow: 0, uTry: 0, uWalk: 0, uEye: V3(), uGate: new THREE.Vector2(3, 7), uLampAt: V3(), uMan: new THREE.Vector4(0, 0, 0, .44), uNoteId: new Float32Array(4).fill(-1), uNoteGlow: new Float32Array(4), uNightWater: new THREE.Vector4()}).map(([k, value]) => [k, {value}])), low_ = V3(), her = createHer(THREE, {by: low_, reach: 2.7}); Object.assign(u, her.u)
   const add = (geometry, vertexShader, fragmentShader, order, light = false, test = true, side = THREE.DoubleSide, defines = {}) => {
     const material = new THREE.ShaderMaterial({vertexShader, fragmentShader, uniforms: u, side, defines, transparent: light, depthTest: test, depthWrite: !light, toneMapped: false, ...(light ? {blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor} : {})})
     const mesh = new THREE.Mesh(geometry, material); mesh.frustumCulled = false; mesh.renderOrder = order; scene.add(mesh); owned.push(geometry, material); return mesh }
@@ -41,7 +42,7 @@ export function* create({THREE, random, width, height}) {
   // the way of the person: up the left side from door to door, across at the end, and back along the right side
   const side = n => n % TURN < TURN / 2 ? -1 : 1, place = n => { const s = n % TURN; return s < 10 ? 6 + s : 25 - s }, door = n => doors[side(n) < 0 ? 0 : 1][place(n)]
   let walked = 0, steps = 0, follow = door(0).z + BEHIND, lean = 0, low = 0, level = 0, going = false, since = 0, was = 0, way = 0, glow = 0, rise = 0, wave = 0, late = 0, round1 = 0, mine = null, lateral = -1, wasKick = 0, wasSnare = 0, stroke = 0, kickWait = 9, run = 9, snareWait = 9
-  const p = V3()
+  const p = V3(), water = [0, 0, 0, 0]
   // the picture is shifted and not tilted: what stands upright stays upright. Also in resize, which the stage calls between two steps
   let half = FOV_NEAR, shift = -.27, aside = 0
   const lens = () => { eye.aspect = width / Math.max(1, height); eye.fov = Math.atan(half) * 360 / Math.PI; eye.updateProjectionMatrix(); eye.projectionMatrix.elements[9] = shift; eye.projectionMatrix.elements[8] = aside; eye.projectionMatrixInverse.copy(eye.projectionMatrix).invert() }
@@ -50,7 +51,7 @@ export function* create({THREE, random, width, height}) {
   const site = {gate: [GATE, 2.9, 0], box: [-28, -6.5, -42, 28, TALL + 17, 12], stay: false,
     see(e, own, open, she) {
       if (!mine) return; const lens = e.projectionMatrix.elements, at = e.position, edge = 2.6 * lens[0]; u.uEye.value.copy(at); u.uOwn.value = own; if (she) { const c = u.uHerAt.value; c.set(mix(she.x, her.at.x, own), mix(she.y, her.at.y, own), mix(she.z, her.at.z, own), mix(1.15, her.radius, own)); u.uHerLight.value.w = 1 / (c.w * her.reach) ** 2 } else { u.uHerAt.value.set(her.at.x, her.at.y, her.at.z, her.radius * her.here); u.uHerLight.value.w = 1 / (her.radius * her.reach) ** 2 }
-      u.uOpen.value = open; above.visible = open > 0; floor.transparent = open < 1; floor.depthWrite = open >= 1 // the shore lies over the feet; inside it hides the sky
+      u.uOpen.value = open; if (site.water) u.uNightWater.value.fromArray(glowWater(site.water, water)); above.visible = open > 0; floor.transparent = open < 1; floor.depthWrite = open >= 1 // the shore lies over the feet; inside it hides the sky
       u.uHaze.value = mix(.0012, mine.haze, own * open); u.uCool.value = mix(1.5 - 1. * mine.bloom, mine.cool, own); u.uSeam.value = mix(2.6 - 2. * mine.bloom, mine.seam, own); u.uPixel.value = 2 / lens[5] / Math.max(1, height); u.uGate.value.set(edge, Math.max(17, edge * 2.3)) }}
   return {scene, eye, resize, place: site,
     step({dt, age, music: m, her: h}) {

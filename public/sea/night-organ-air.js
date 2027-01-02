@@ -1,6 +1,7 @@
 // Round the pipes: the sheets of golden breath, the sky that the breath becomes, the wet stones of the street, and the small person with the lantern.
 import {FIRST, GATE, PACE, STREET} from "./night-organ-build.js"
 import {COMMON, HEAD} from "./night-organ-shaders.js"
+import {GLOW_GLSL} from "./night-glow.js"
 const real = x => Number(x).toFixed(3)
 
 // The breath: a soft sheet rises out of the top of each pipe, leans to the middle and is lost in the sky.  position.x: across -1..1, .y: along 0..1
@@ -8,9 +9,10 @@ export const SHEET_VERT = HEAD + /* glsl */`varying vec2 vU,vO; varying vec3 vH;
 void main(){ float x=position.x,s=position.y,r=form.x,on=lit(),h=hot(),tall=(5.+2.6*r+5.*form.z)*(1.+.5*h)*on*mix(.55,1.,uOpen),w=r*(.95+1.5*s);
   vec3 P=vec3(at.x*(1.-.20*s*s)+x*w+r*.9*s*sin(uTime*.5+form.z*30.-s*3.),at.w-.22*r+s*tall,at.y+.5*r); vU=vec2(x,s); gl_Position=projectionMatrix*viewMatrix*vec4(P,1.); vO=vec2(on,form.z);
   vH=mix(vec3(1.,.66,.34),vec3(.92,.38,.40),ss(0.,.7,s))*(.26+.7*h)*mix(1.,.35,ss(6.,25.,abs(P.x)))*calm(gl_Position.xyw); }` // its colour changes slowly, so it is told at the corners
-export const SHEET_FRAG = COMMON + /* glsl */`varying vec2 vU,vO; varying vec3 vH; uniform float uOpen;
+export const SHEET_FRAG = COMMON + GLOW_GLSL + /* glsl */`varying vec2 vU,vO; varying vec3 vH; uniform float uOpen; uniform vec4 uNightWater;
 void main(){ float x=vU.x,s=vU.y,own=vO.y; float strands=vn(vec2(x*1.6+own*30.,s*2.2-uTime*.40))*.65+vn(vec2(x*4.+own*70.,s*4.-uTime*.70))*.35;
-  float a=sq(max(1.-x*x,0.))*ss(0.,.05,s)*pow(max(1.-s,0.),1.6)*(.25+1.2*strands)*vO.x; gl_FragColor=vec4(vH*a,a*mix(.85,.12,uOpen)); }` // over the sea it covers what it shines before: added to bright water it would be white mist
+  float a=sq(max(1.-x*x,0.))*ss(0.,.05,s)*pow(max(1.-s,0.),1.6)*(.25+1.2*strands)*vO.x; gl_FragColor=vec4(vH*a,a*mix(.85,.12,uOpen));
+  float pale=uNightWater.a*(1.-uOpen),b=1.-exp(-2.4*vH.r*a); if(pale>0.)gl_FragColor=mix(gl_FragColor,nightGlow(mix(vec3(1.,.44,.40),vec3(1.,.74,.20),min(1.6*b,1.)),b,vec4(uNightWater.rgb,1.)),pale); }` // over the sea it covers what it shines before: added to bright water it would be white mist. Over pale water it is painted, coral where it is thin and gold where it is thick
 
 // The sky, a plane far behind everything. Where a point of it is seen over the pipes decides how much breath hangs there.
 export const SKY_VERT = /* glsl */`varying vec3 vP,vC; void main(){ vP=position; gl_Position=projectionMatrix*viewMatrix*vec4(position,1.); vC=gl_Position.xyw; }`
