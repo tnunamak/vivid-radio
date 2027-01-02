@@ -5,7 +5,7 @@
   "books": {"stops":12,"longest":45,"sum":209,"print":"a016f63d"},
   "carousel": {"stops":7,"longest":44,"sum":138,"print":"db8544a0"},
   "carpet": {"stops":7,"longest":91,"sum":237,"print":"44a2bcc0"},
-  "cello": {"stops":8,"longest":69,"sum":243,"print":"479ac20c"},
+  "cello": {"stops":8,"longest":70,"sum":246,"print":"eeec75e0"},
   "dancer": {"stops":8,"longest":57,"sum":202,"print":"b5b571c0"},
   "dandelion": {"stops":10,"longest":60,"sum":213,"print":"22158c4f"},
   "droste": {"stops":5,"longest":70,"sum":248,"print":"43c00de5"},

@@ -9,7 +9,7 @@ float hash(vec2 p){p=fract(p*vec2(.1031,.1030)+uSeed*.013);p+=dot(p,p.yx+33.33);
 uniform sampler2D uN; float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return texture2D(uN,(i+f+.5)/64.).r;} // the lots lie in a small picture: reckoned, they were the most of each shader
 float hole(vec2 p){vec2 q=vec2(${n(F_SIDE)}-abs(p.x),p.y-${n(F_MID)});q=vec2(q.x*.990-q.y*.139,q.x*.139+q.y*.990);return (texture2D(uF,q/vec2(${n(F_BOX[0])},${n(F_BOX[1])})+.5).r*2.-1.)*${n(F_FAR)};}
 float bow(vec2 p){float c=(p.y-${n(F_MID)})*.9+p.x*.22+mix(70.,-75.,uBow);return 1.-.86*exp(-c*c/260.);}
-float beam(vec3 P){vec3 q=(uLidInv*vec4(P,1.)).xyz;float h=HIGH-q.y;vec2 e=q.xz-SUN.xz*h;float s=.25+max(h,0.)*.016;return (1.-smoothstep(-s,s,hole(e)))*smoothstep(3.,9.,h)*bow(e);}
+float beam(vec3 P){vec3 q=(uLidInv*vec4(P,1.)).xyz;float h=HIGH-q.y;vec2 e=q.xz-SUN.xz*h;float s=.25+max(h,0.)*.016;return (1.-smoothstep(-s,s,hole(e)))*smoothstep(3.,9.,h)*bow(e)*clamp(.7+e.x*.07+uOpen,.2,1.2);}
 float figure(vec2 p){vec2 q=vec2(p.x/30.,(p.y+48.)/52.)*1.5708;vec4 c=cos(uMode*q.x),d=cos(uMode.yxwz*q.y);return mix(c.x*d.x-c.y*d.y*.9,c.z*d.z-c.w*d.w*.9,uShape);}
 `
 const SKY = `
@@ -22,9 +22,10 @@ vec3 sky(vec3 d){
 const LIT = `
 vec3 lit(vec3 P,vec3 N,vec3 hers){
  vec3 L=vec3(.050,.021,.020)*(.6+.4*N.y)+vec3(.014,.008,.016);float shut=uEve*(1.-uOpen);
- for(int i=0;i<2;i++){float s=i==0?-1.:1.;
-  vec3 v=vec3(s*10.,HIGH-1.,-45.)-P;float q=dot(v,v);v/=sqrt(q);L+=vec3(.30,.27,.60)*shut*max(dot(N,v)*.75+.25,0.)*max(v.y,0.)*330./(q+160.);
-  v=vec3(s*10.+4.,1.,-67.)-P;q=dot(v,v);v/=sqrt(q);L+=vec3(.86,.40,.17)*shut*max(dot(N,v)*.7+.3,0.)*100./(q+170.);}
+ for(int i=0;i<2;i++){float s=i==0?-1.:1.,key=.755+.495*s; // one of the two sides gives the light, the other only a little
+ 
+  vec3 v=vec3(s*10.,HIGH-1.,-45.)-P;float q=dot(v,v);v/=sqrt(q);L+=vec3(.30,.27,.60)*key*shut*max(dot(N,v)*.75+.25,0.)*max(v.y,0.)*330./(q+160.);
+  v=vec3(s*10.+4.,1.,-67.)-P;q=dot(v,v);v/=sqrt(q);L+=vec3(.86,.40,.17)*key*shut*max(dot(N,v)*.7+.3,0.)*100./(q+170.);}
  L+=vec3(2.3,1.62,1.05)*beam(P)*uEve*(.35+.65*max(dot(N,normalize(-SUN)),0.));
  vec3 v=uStar-P;float q=dot(v,v);v/=sqrt(q);L+=vec3(1.,.50,.16)*uLift*(.9+.5*uLow)*max(dot(N,v)*.6+.4,0.)*230./(q+300.);
  L+=vec3(.185,.088,.052)*shut*max(-N.y,0.)*900./(dot(P.xz-vec2(0.,-44.),P.xz-vec2(0.,-44.))+420.);
@@ -56,14 +57,14 @@ void main(){
  wood*=1.-.5*exp(-vL.x*vL.x*90.)*(1.-smoothstep(.05,.3,f)); // the joint of the two halves
  wood*=.45+.55*smoothstep(0.,7.,vUv.z);
  vec3 col=wood*(lit(vP,N,her(vP,N))+lamp(vP,N)*.6);
- float near=exp(-max(d,0.)*1.5);col+=wood*vec3(1.3,.62,.42)*near*uEve*.30;
+ float near=exp(-max(d,0.)*1.5),side=vL.x<0.?.3+.7*uOpen:1.1;col+=wood*vec3(1.3,.62,.42)*near*uEve*.30;
  // The cut wall of the opening, honey where the sun strikes it
- vec3 rim=mix(vec3(.30,.10,.035),vec3(1.25,.60,.22),smoothstep(-1.2,1.,d-deep*.6+.3))*(.25+.85*uEve)*bow(vL.xz);
+ vec3 rim=mix(vec3(.30,.10,.035),vec3(1.25,.60,.22),smoothstep(-1.2,1.,d-deep*.6+.3))*(.25+.85*uEve)*bow(vL.xz)*side;
  col=mix(col,rim,in0);
  vec3 out_=sky(normalize(V+vec3(0.,.07,0.)))*(1.15+.35*uLow+.9*uOpen);
  // The strings outside go by as slow shadows
  float s=0.;for(int i=0;i<2;i++){float a=abs(vL.x)-10.-3.4*sin(uT*.21+float(i)*2.4)-(vL.z+45.)*.07;s+=exp(-a*a*(3.2-float(i)));}
- col=mix(col,out_*(1.-.62*min(s,1.)*(1.-uOpen))*mix(bow(vL.xz),1.,uOpen)*(.55+.6*uEve),in1);
+ col=mix(col,out_*(1.-.62*min(s,1.)*(1.-uOpen))*mix(bow(vL.xz),1.,uOpen)*(.55+.6*uEve)*(.2+.8*side),in1);
  // Opened, the evening burns along the edge
  col+=vec3(1.5,.62,.34)*uOpen*exp(-vUv.z*1.6)*.55;
  float al=smoothstep(.12,.72,uOwnSea);gl_FragColor=vec4(col*al,al);}`
@@ -149,10 +150,10 @@ void main(){
  vec3 o=vec3(uCamL.x-.10*(HIGH-uCamL.y),HIGH-uCamL.y,uCamL.z+.66*(HIGH-uCamL.y)),r=vec3(d.x+.10*d.y,-d.y,d.z-.66*d.y);
  vec3 lo=vec3(s*${n(F_SIDE)}-8.,0.,${n(F_MID)}-20.),hi=vec3(s*${n(F_SIDE)}+8.,uReach,${n(F_MID)}+20.),i=1./(abs(r)+1e-5)*sign(r+1e-9),a=(lo-o)*i,b=(hi-o)*i,m=min(a,b),x=max(a,b);
  float t0=max(max(max(m.x,m.y),m.z),0.),t1=min(min(x.x,x.y),x.z),sum=0.;if(t1<=t0)discard;
- float dt=(t1-t0)/16.,t=t0+dt*(.25+.5*hash(gl_FragCoord.xy));
- for(int k=0;k<16;k++){vec3 p=o+r*t;float w=.22+p.y*.020;sum+=(1.-smoothstep(-w,w,hole(p.xz)))*exp(-p.y*.020)*smoothstep(0.,9.,p.y)*(1.-smoothstep(.55,1.,p.y/uReach))*(.72+.28*sin(p.y*.33+uT*.5+p.x*.7)*sin(p.z*.27-uT*.31))*bow(p.xz);t+=dt;}
+ float dt=(t1-t0)/14.,t=t0+dt*(.25+.5*hash(gl_FragCoord.xy));
+ for(int k=0;k<14;k++){vec3 p=o+r*t;float w=.22+p.y*.020;sum+=(1.-smoothstep(-w,w,hole(p.xz)))*exp(-p.y*.020)*smoothstep(0.,9.,p.y)*(1.-smoothstep(.55,1.,p.y/uReach))*(.72+.28*sin(p.y*.33+uT*.5+p.x*.7)*sin(p.z*.27-uT*.31))*bow(p.xz);t+=dt;}
  vec3 c=mix(vec3(1.,.56,.34),vec3(.80,.50,.66),(1.-smoothstep(0.,25.,o.y+r.y*(t0+t1)*.5))*.6);
- gl_FragColor=vec4(c*sum*dt*(.020+.008*uLow)*uEve*mix(1.,.34,uOpen)*smoothstep(.05,.55,uOwnSea),0.);}`
+ gl_FragColor=vec4(c*sum*dt*(.020+.008*uLow)*uEve*mix(.86+.64*s,.34,uOpen)*smoothstep(.05,.55,uOwnSea),0.);}`
 export const SKY_VS = `varying vec3 vD; uniform mat4 uUnproject; void main(){vec4 p=uUnproject*vec4(position.xy,1.,1.);vD=p.xyz/p.w;gl_Position=vec4(position.xy,.99999,1.);}`
 export const SKY_FS = COMMON + SKY + `varying vec3 vD; void main(){vec3 d=normalize(vD-uCam);vec2 q=vec2(d.x/(.3+abs(d.z))*150.,d.y*190.);vec2 c=floor(q);float h=hash(c),s=step(.993,h)*(1.-smoothstep(0.,.32,length(fract(q)-.5)))*smoothstep(.55,.85,d.y)*(.5+.5*sin(uT*1.3+h*900.));float al=smoothstep(.3,.85,uOwnSea)*uSeaOpen;gl_FragColor=vec4((sky(d)*.62+vec3(.7,.8,1.1)*s)*al,al);}`
 export const FAR_VS = `attribute vec3 aUv; varying vec3 vP,vN,vUv,vL; void main(){vUv=aUv;vL=position;vec4 w=instanceMatrix*vec4(position,1.);vP=w.xyz;vN=mat3(instanceMatrix)*normal;gl_Position=projectionMatrix*viewMatrix*w;}`

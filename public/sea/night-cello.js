@@ -55,7 +55,7 @@ export function* create({THREE, quality, random, seed, width, height}) {
     do d.set(random() * 2 - 1, random() * 2 - 1, random() * 2 - 1); while (d.lengthSq() > 1 || d.lengthSq() < .01); const a = i * 2.399963 + random() * .01, pl = PLANES[i % 9]; if (i % 10 < 8) { d.set(pl.y - pl.z + .3, pl.z - pl.x, pl.x - pl.y + .1).cross(pl).normalize(); side.crossVectors(pl, d); d.multiplyScalar(Math.cos(a)).addScaledVector(side, Math.sin(a)) } d.normalize(); dir.set([d.x, d.y, d.z], i * 3); for (let k = 0; k < 4; k++) seeds[i * 4 + k] = random() * 65535 }
   const grains = keep(new THREE.BufferGeometry()); grains.setAttribute("position", new THREE.BufferAttribute(pos, 3)); grains.setAttribute("aDir", new THREE.BufferAttribute(dir, 3)); grains.setAttribute("aSeed", new THREE.BufferAttribute(seeds, 4, true))
   const dust = new THREE.Points(grains, paint(S.DUST_VS, S.DUST_FS, {...air, depthTest: false})); dust.frustumCulled = false; dust.renderOrder = 7; scene.add(dust)
-  const heart = add(quad, paint(S.GLOW_VS, S.GLOW_FS, {...air, depthTest: false}, {uWide: val(24), uAt: u.uStar, uColor: val(new THREE.Color())}), 5)
+  const heart = add(quad, paint(S.GLOW_VS, S.GLOW_FS, {...air, depthTest: false}, {uWide: val(14), uAt: u.uStar, uColor: val(new THREE.Color())}), 5)
 
   // The cello in the sea, leaning a little, drawn first so what it hides costs nothing; through its f-hole the lit chamber is seen
   const shell = new THREE.Group(); shell.position.set(0, 9, 17.6); shell.rotation.set(-.05, 0, .035); scene.add(shell)
@@ -67,17 +67,18 @@ export function* create({THREE, quality, random, seed, width, height}) {
   const windows = add(windowGeo, beam.material, -1.5, shellBelly) // it goes with the belly as that opens, and hides nothing of the inside that comes up over it
   share([flame.material, halo.material, heart.material, gateGlow.material, dust.material]) // the glows and the dust are one program: eight for the whole place
 
-  let t = 0, low = .2, build = 0, gather = 0, full = 0, kick = 0, since = -1, shut = 0, way = 0, shape = 0, form = 0, lift = 0, wave = 0, near = 0, left = false, out = 0, ready = false, swingVal = 0, gone = -1 /* seconds since she left */, seenOwn = 0
+  let t = 0, low = .2, build = 0, gather = 0, full = 0, kick = 0, since = -1, shut = 0, way = 0, shape = 0, form = 0, lift = 0, wave = 0, near = 0, left = false, out = 0, ready = false, swingVal = 0, alone = 0 /* seconds since the sea last looked in */, turned = 0, beside = 0, gone = -1 /* seconds since she left */, seenOwn = 0
   const song = createClock()
   const look = v3(), m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p3 = v3(), s3 = v3(), pivot = v3()
   const camera = () => { eye.updateMatrixWorld(); u.uCam.value.copy(eye.position); u.uUnproject.value.multiplyMatrices(eye.matrixWorld, eye.projectionMatrixInverse); u.uCamL.value.copy(eye.position).applyMatrix4(u.uLidInv.value) }
   // As a place in the sea: the right f-hole is the gate, the eye begins just behind it; the great picture is not touched by the
   // clock, only by her leaving, and then the belly stands a hand open with the light falling out
-  const AWAY = 100, SHUT_BOX = [-16, -10, 9, 8, 44, 27], WIDE = [-16, -10, 9, 8, 44, 28] // metres back; what is seen of it, shut and on the way out
+  const AWAY = 76, SHUT_BOX = [-16, -10, 9, 8, 44, 27], WIDE = [-16, -10, 9, 8, 44, 28] // metres back; what is seen of it, shut and on the way out
   const oldEye=v3(), oldRot=new THREE.Quaternion(), lookRot=new THREE.Quaternion(), undoRot=new THREE.Quaternion(), correction=new THREE.Quaternion(), exitAim=v3(-4,17,16), exitMatrix=new THREE.Matrix4(), corner=v3()
   const site = {gate: [0, 9, 17.6], box: SHUT_BOX.slice(), stay: false, glow: .35,
     see(e, own, openSea, she) {
       if (!ready) return
+      if (own < 1) alone = 0
       if (own < 1 && gone < 0 && since >= 0) { if (own < seenOwn - 1e-5 && seenOwn > .5) gone = 0; seenOwn = own } // she is leaving, after the release: only now may it draw itself together
       if (own < .99 && since >= 0) left = true
       const k = gone < 0 ? 0 : ramp(.3, 3.8, gone), ownEff = own * (1 - k) // by gone 4 s it stands whole, solid and lit, its sky and ground gone, however slowly own falls
@@ -120,7 +121,7 @@ export function* create({THREE, quality, random, seed, width, height}) {
       u.uEve.value = (.62 + .20 * low + .22 * build) * (1 - .45 * gather) + .45 * lift; u.uBow.value = since < 0 ? gather * .30 : mix(.30, 1, ramp(0, 1.1, since)); u.uDust.value = .75 + .25 * low
       u.uWave.value = wave + .035 * low; u.uWaveT.value += dt * (.35 + .65 * wave); u.uBreathe.value = .16 * Math.sin(t * .55) + .30 * (low - .3) - .55 * gather + .9 * on * Math.sin(ramp(0, 1.6, since) * 3.14); u.uSwing.value = .25 * (low - .3) - .5 * gather + on * ramp(0, .9, since)
       const mi = Math.floor(shape) % 6, a = MODES[mi], b = MODES[(mi + 1) % 6]; u.uMode.value.set(a[0], a[1], b[0], b[1]); u.uShape.value = ramp(.45, 1, shape % 1)
-      const fi = Math.floor(form) % 4; u.uForm.value.set(fi, (fi + 1) % 4); u.uStarK.value = ramp(.5, 1, form % 1); u.uTurn.value += dt * (.13 + .18 * low); u.uStar.value.set(0, 21 + on * (17 * ramp(1, 3, since) + 13 * ramp(3, 15, since)), -44); u.uSize.value = 16 + 8 * ramp(.8, 3, since)
+      const fi = Math.floor(form) % 4; u.uForm.value.set(fi, (fi + 1) % 4); u.uStarK.value = ramp(.5, 1, form % 1); u.uTurn.value += dt * (.13 + .18 * low); u.uStar.value.set(0, 21 + on * (17 * ramp(1, 3, since) + 13 * ramp(3, 15, since)), -44); u.uSize.value = 11 + 6 * ramp(.8, 3, since)
       heart.material.uniforms.uColor.value.setRGB(.62, .27, .08).multiplyScalar(lift * (.14 + .3 * low + .25 * kick)); heart.visible = lift > .01
 
       // The belly turns on its far edge until it stands against the evening
@@ -130,7 +131,8 @@ export function* create({THREE, quality, random, seed, width, height}) {
 
       const sway = Math.sin(t * .9) * .25; u.uLamp.value.set(14.7 + sway, 2.3 + .12 * Math.sin(t * 1.8), -56.8 + .3 * Math.sin(t * .6)); man.rotation.z = .025 * Math.sin(t * .9); coat.rotation.set(.05 * Math.sin(t * 1.13), 0, .07 * Math.sin(t * .9 + .6)) // his coat moves in the draught of the f-holes
       near += ((since < 0 ? ramp(0, 1, build * .75 + .25 * gather) : on) - near) * k(2); const w = on * ramp(.3, 3.4, since)
-      eye.position.set(Math.sin(t * .13) * .9, 9 + .6 * Math.sin(t * .17) + 2 * w + 12 * on * ramp(3, 15, since), mix(13, 8 + 4.5 - 10 * near - Math.min(4, way * 8) + 9 * w, w)); look.set(Math.sin(t * .11) * .8, eye.position.y + mix(42, 47, w), eye.position.z - 90); eye.lookAt(look); camera()
+      turned += ((alone > .2 ? 1 : 0) - turned) * k(.6); beside += (turned - beside) * k(.6); alone += dt; const aside = beside * (1 - w); // once she is inside the lens goes a little to the left and looks across to the lit side
+      eye.position.set(Math.sin(t * .13) * .9 - 4.2 * aside, 9 + .6 * Math.sin(t * .17) + 2 * w + 12 * on * ramp(3, 15, since), mix(13, 8 + 4.5 - 10 * near - Math.min(4, way * 8) + 9 * w, w)); look.set(Math.sin(t * .11) * .8 + 2.5 * aside, eye.position.y + mix(42, 47, w), eye.position.z - 90); eye.lookAt(look); camera()
       by.set(0, 12 + 10 * lift, -18); her.step(h, eye, dt); ready = true; site.see(eye, 1, 1) // see() is not called while she is inside, so step leaves everything as the inside picture needs it
     },
     resize(w, h) { eye.fov = angle(w, h); eye.aspect = w / h; eye.updateProjectionMatrix(); u.uPixel.value = h; camera() },
