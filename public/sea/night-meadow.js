@@ -51,28 +51,28 @@ export function* create({THREE, random, width, height}) {
   const loose = new Float32Array(520 * 4).map(() => random()), petals = new THREE.BufferGeometry(); petals.setAttribute("position", new THREE.BufferAttribute(new Float32Array(520 * 3), 3)); petals.setAttribute("a", new THREE.BufferAttribute(loose, 4)); const blown = add(petals, G.PETAL_VERT, G.PETAL_FRAG, 7, {}, true, THREE.Points)
 
   const outside=yield* wreath(THREE,u,random,scene);yield "outside";
-  const leave=createLeave(THREE,scene,{outside:outside.meshes,solid:outside.meshes.slice(0,2),like:sky.material});yield* sharing([sky.material,ground.material,leave.veil.material]);leave.ready();yield "shared sky, ground and veil";const inner=[sky,ground,dotM,f1,walker,f2,halo,blown],vis=new Map(inner.map(m=>[m,true]))
-  let since = -1, home = 0, was = 0, build = 0, low = 0, level = 0, swell = 0, wind = 0, dist = 14, along = START, stepped = 0, gap = 2.2, rise = 0, free = 0, ring = 99, flow=0,kicked=0,gone=-1,walkAt=0,seenOwn=0,entered=false,entryBlend=0,T=0,ready=false
+  const leave=createLeave(THREE,scene,{outside:outside.meshes,solid:outside.meshes.slice(0,2),like:sky.material});yield* sharing([sky.material,ground.material,leave.veil.material]);yield* leave.prepare();yield "shared sky, ground and veil";const inner=[sky,ground,dotM,f1,walker,f2,halo,blown],vis=new Map(inner.map(m=>[m,true]))
+  let since = -1, home = 0, was = 0, build = 0, low = 0, level = 0, swell = 0, wind = 0, dist = 14, along = START, stepped = 0, gap = 2.2, rise = 0, free = 0, ring = 99, flow=0,kicked=0,gone=-1,walkAt=0,seenOwn=0,still=0/* steps since the stage last asked with another lens than ours */,entered=false,entryBlend=0,T=0,ready=false
   const from=V3(),centre=V3(0,10.5,40),beforeQ=new THREE.Quaternion(),aimQ=new THREE.Quaternion(),comp=new THREE.Quaternion(),corners=Array.from({length:8},()=>V3()),p=V3(),lo=V3(),hi=V3(),herAt=new THREE.Vector4(),herLight=new THREE.Vector4(),AWAY=98
   const site={gate:GATE.slice(),box:SHUT.slice(),stay:false,glow:.18,see(e,own,room,she){if(!ready)return;const mine=own<1
-    if(mine&&gone<0){if(since>=0&&seenOwn>.5&&own<seenOwn-1e-5)gone=0;seenOwn=own;if(since<0&&own>.002&&room>0)entered=true}
+    if(mine&&gone<0){if(since>=0&&seenOwn>.5&&(own<seenOwn-1e-5||still>60/* she was here, so this is the first picture of leaving */))gone=0;seenOwn=own;still=0;if(since<0&&own>.002&&room>0)entered=true}
     const left=gone>=0,k=left?ease(.3,3.8,gone):0
     if(mine&&left){for(let i=0;i<8;i++)corners[i].set(mix(SHUT[i&1?3:0],OUTSIDE[i&1?3:0],k),mix(SHUT[i&2?4:1],OUTSIDE[i&2?4:1],k),mix(SHUT[i&4?5:2],OUTSIDE[i&4?5:2],k));const fly=soft(0,5.6,gone),hold=ease(0,3,gone)*(1-ease(7.2,10.4,gone)),settle=soft(.5,3.8,gone)*(1-ease(9.15,10.4,gone)),aimHold=ease(0,3,gone)*(1-ease(9.1,10.4,gone));from.copy(e.position);beforeQ.copy(e.quaternion)
       e.position.x*=1-hold;e.position.y+=5*fly;e.position.z+=AWAY*fly;const need=OUTSIDE[5]+(OUTSIDE[3]+.8)*e.projectionMatrix.elements[0]/.82;e.position.y=mix(e.position.y,15.0,settle);e.position.z=mix(e.position.z,need,settle)
       if(gone>.3&&gone<10.4){e.lookAt(centre);aimQ.copy(e.quaternion);e.quaternion.copy(beforeQ).slerp(aimQ,aimHold);e.updateMatrixWorld();if(gone>=3.8&&gone<=9.1)for(let fitRound=0;fitRound<3;fitRound++){let span=0;for(const c of corners){p.copy(c).project(e);span=Math.max(span,Math.abs(p.x),Math.abs(p.y))}if(span<.90)break;e.position.z+=Math.max(2,(span/.88-1)*e.position.distanceTo(centre));e.lookAt(centre);e.updateMatrixWorld()}}
       e.updateMatrixWorld();comp.copy(e.quaternion).invert().premultiply(beforeQ);lo.set(Infinity,Infinity,Infinity);hi.set(-Infinity,-Infinity,-Infinity);for(const c of corners){p.copy(c).sub(e.position).applyQuaternion(comp).add(from);lo.min(p);hi.max(p)}site.box.splice(0,6,...lo.toArray(),...hi.toArray());if(she)she.sub(from).applyQuaternion(comp.clone().invert()).add(e.position)
     }
-    const leavingNow=mine&&left,go=leaving(leavingNow?gone:-1),a=leavingNow&&go.room<=.002?0:1,rim=!mine?0:left?go.out:e.position.z>34?1:0,far=e.position.z-40;const port=mine&&!left&&far>.6;u.uPort.value=port?1:0;back.value.y=port?1e3:walkAt; /* from outside the one with the lantern is so small that all the flowers go in one drawing */
+    const leavingNow=mine&&left,go=leaving(leavingNow?gone:-1),a=leavingNow&&go.room<=.002?0:1,rim=!mine?0:left?go.out:e.position.z>34?1:0,far=e.position.z-40;const port=mine&&!left&&far>-.8;/* not before the bank is out of sight below: the ground inside would cut it off in a straight line */ u.uPort.value=port?1:0;back.value.y=port?1e3:walkAt; /* from outside the one with the lantern is so small that all the flowers go in one drawing */
     u.uDots.value=u.uPort.value?ease(125,80,far):1;u.uInnerAlpha.value=a;
     // The meadow is a closed picture behind the wreath. Keep the sky under it
     // as the lens turns up; the little planted faces come in WITH the wreath.
     for(const mesh of inner)mesh.visible=(vis.get(mesh)||leavingNow&&mesh===sky)&&a>.002&&(!u.uPort.value||mesh===sky||mesh===ground||(mesh===dotM?u.uDots.value>.002:mesh===blown||mesh===f2?false:mesh===walker||mesh===halo||far<80));
     outside.set(rim,!left,left?mix(2.5,.86,soft(.2,4.2,gone)):1,leavingNow?rim:0);
-    if(leavingNow&&a>0)leave.on(go.room,go.light,rim);else leave.off();
+    if(leavingNow&&a>0)leave.on(go.room,go.light);else leave.off();
     u.uEye.value.copy(e.position);u.uRight.value.set(1,0,0).applyQuaternion(e.quaternion);const c=u.uHerAt.value,l=u.uHerLight.value;if(she)c.set(mix(she.x,herAt.x,own),mix(she.y,herAt.y,own),mix(she.z,herAt.z,own),mix(1.15,herAt.w,own));else c.copy(herAt);l.copy(herLight);l.w=1/(Math.max(.05,c.w)*her.reach)**2
   }}
   return {scene,eye,place:site,
-    step({dt,age,music:m,her:h}) {dt=Math.min(.05,Math.max(0,dt||0));T+=dt;age=Number.isFinite(age)?age:T;if(gone>=0)gone+=dt;if(!site.stay||since>=0)entryBlend=1;else if(entered)entryBlend=Math.min(1,entryBlend+dt/4.5)
+    step({dt,age,music:m,her:h}) {dt=Math.min(.05,Math.max(0,dt||0));T+=dt;still++;age=Number.isFinite(age)?age:T;if(gone>=0)gone+=dt;if(!site.stay||since>=0)entryBlend=1;else if(entered)entryBlend=Math.min(1,entryBlend+dt/4.5)
       if ((m.release > .05 && was <= .05||m.after>.5) && since < 0) { since = 0; home = 0 } was = m.release
       if (since >= 0) { since += dt; if(since>4&&!site.stay&&gone<0){const way = 1 - ease(.02, .94, m.after); home += Math.max(0, Math.min(way - home, dt / 7.5)); if (home > .995 && m.after < .01) since = -1 } }
       const stay = since < 0 ? 0 : 1 - soft(0, 1, home), aspect = width / Math.max(1, height), wide = ease(.6, 1.4, aspect)
