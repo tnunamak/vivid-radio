@@ -4,13 +4,14 @@
 // (barbs leave the shaft obliquely and stand up at its end), and each barb has its own length, so the edge is hair.
 // Drawn twice: first the closed hearts, near before far, which hide what is behind them; then the loose hair, mixed softly. The hair
 // must lie strictly nearer than what is there, so no heart is reckoned twice.
+import {HER} from "./night-her.js"
 export const ROWS = 8, FIRST = .52, GROW = 1.29, EYE = .113, CENTRE = -.84
 
 const VERT = /* glsl */ `
 attribute vec4 aOpen, aFold, aMore;
 uniform float uT, uOpen, uGather, uAfter, uSpread, uWide, uTurn;
 uniform vec4 uBough; uniform vec3 uBoughMore; uniform vec3 uRing, uRingPow;
-varying float vRoot; varying vec2 vAt, vPlane, vUp; varying vec4 vSelf; varying vec3 vState;
+varying float vRoot; varying vec2 vAt, vPlane, vUp; varying vec4 vSelf; varying vec3 vState,vWorld;
 float ease(float x) { x = clamp(x, 0., 1.); return x * x * (3. - 2. * x); }
 float glow(float r) { vec3 q = (vec3(r) - uRing) / .17; return dot(exp(-q * q), uRingPow); }
 void main() {
@@ -32,13 +33,13 @@ void main() {
   vec2 up = vec2(sin(a), cos(a)), out2 = vec2(up.y, -up.x);
   vec2 p = root + len / bend * vec2(cos(dir) - cos(a), sin(a) - sin(dir)) + out2 * position.x * 1.27 * w * roll;
   vRoot = along + len / w; vAt = vec2(position.x * 1.27, along); vPlane = p; vUp = up; vSelf = vec4(row, rnd, rank, w); vState = vec3(e, lit, wave);
-  gl_Position = projectionMatrix * viewMatrix * vec4(vec3(p, -1.921) * far, 1.);
+  vWorld=vec3(p,-1.921)*far*8.+vec3(0.,4.,0.); gl_Position = projectionMatrix * viewMatrix * vec4(vWorld, 1.);
   gl_Position.z = (rank * 1.8 - .9) * gl_Position.w;
 }`
 
-const FRAG = /* glsl */ `
-uniform float uT, uOpen, uGather, uAfter, uLampPow, uHair; uniform vec2 uLamp, uLook;
-varying float vRoot; varying vec2 vAt, vPlane, vUp; varying vec4 vSelf; varying vec3 vState;
+const FRAG = HER + /* glsl */ `
+uniform float uT, uOpen, uGather, uAfter, uLampPow, uHair,uInside; uniform vec2 uLamp, uLook;
+varying float vRoot; varying vec2 vAt, vPlane, vUp; varying vec4 vSelf; varying vec3 vState,vWorld;
 float hash(float n) { return fract(sin(n * 12.9898 + vSelf.y * 78.233) * 43758.5453); }
 float band(float a, float b, float soft, float r) { return smoothstep(a - soft, a + soft, r) * (1. - smoothstep(b - soft, b + soft, r)); }
 void main() {
@@ -73,6 +74,9 @@ void main() {
   float turn = dot(t, to / max(gap, .01)), hue = clamp(gap * 3.1 + .30 * turn + .12 * own, 0., 1.);
   vec3 burn = mix(mix(vec3(.03, .75, .80), vec3(.05, .62, .22), smoothstep(.12, .45, hue)), vec3(.80, .26, .05), smoothstep(.48, .85, hue));
   vec3 col = quiet + burn * fall * (.12 + .88 * pow(abs(1. - turn * turn), 2.)) * gloss * 1.1 * mix(1., .4, vSelf.z);
+  // The upper-left sixth of the quiet curtain catches a broad, reflected light; the foot where she swims remains blue-black. Gone completely by the wheel.
+  vec2 hush=(vPlane-vec2(-.24,.29))*vec2(2.0,1.7);float readable=exp(-dot(hush,hush))*(1.-smoothstep(.07,.51,uOpen));
+  col+=vec3(.025,.18,.17)*readable*(.35+.65*graze)*(.42+.58*gloss)+vec3(.12,.052,.018)*readable*shaft*.64;
   // --- the wheel: one light behind its foot, green and bronze hair
   float near = exp(-far * far * 1.35);
   vec3 air = mix(vec3(.003, .026, .040), vec3(.42, .17, .035), near);
@@ -108,10 +112,10 @@ void main() {
   col *= mix(1., smoothstep(-.52, .16, vPlane.y + .10 * abs(vPlane.x)), e * .97);
   vec2 haze = (vPlane - vec2(0., .10)) * vec2(.9, 1.5); if (row > -.5) col += vec3(.42, .17, .045) * exp(-dot(haze, haze) * 9.) * e * .24;
   else col = mix(col, vec3(.0015, .002, .003) + vec3(.07, .032, .010) * shaft * smoothstep(-.01, .03, x * -1.), e);
-  gl_FragColor = vec4(col, uHair < .5 ? 1. : cover);
+  col+=her(vWorld,vec3(0.,0.,1.))*vec3(.08,.14,.13); float a=(uHair<.5?1.:cover)*uInside; if(a<.002)discard; gl_FragColor=vec4(col*a,a);
 }`
 
-export function createPlumes({THREE, uniforms, random}) {
+export function* createPlumes({THREE, uniforms, random}) {
   const LONG = 24, ACROSS = 19, REACH = 2.0, total = ROWS * ACROSS + 1, pos = [], index = []
   for (let i = 0; i <= LONG; i++) for (const x of [-1, 1]) pos.push(x, i / LONG, 0)
   for (let i = 0; i < LONG; i++) { const a = i * 2; index.push(a, a + 1, a + 2, a + 1, a + 3, a + 2) }
@@ -121,12 +125,12 @@ export function createPlumes({THREE, uniforms, random}) {
     const lane = (i + (row % 2 ? .5 : 0) - 9.25) / 9.25, theta = lane * REACH + (random() - .5) * .07, side = theta < 0 ? -1 : 1
     open.set([theta, row, FIRST * GROW ** row * (1 + (random() - .5) * .07), random()], k * 4)
     fold.set([side * Math.abs(lane * .55 + .45 * (random() * 2 - 1) * 1.0), (random() - .5) * .30, (random() - .5) * .5, random()], k * 4)
-    more.set([k / total, (random() - .5) * .16 + theta * .10, random(), random()], k * 4)
+    more.set([k / total, (random() - .5) * .16 + theta * .10, random(), random()], k * 4); if(i%6===5||i===ACROSS-1)yield "inner row"
   }
-  const geo = new THREE.InstancedBufferGeometry()
+  yield "geometry"; const geo = new THREE.InstancedBufferGeometry()
   geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(pos), 3)); geo.setIndex(index); geo.instanceCount = total
-  for (const [name, a] of [["aOpen", open], ["aFold", fold], ["aMore", more]]) geo.setAttribute(name, new THREE.InstancedBufferAttribute(a, 4))
-  const made = hair => new THREE.ShaderMaterial({uniforms: {...uniforms, uHair: {value: hair}}, vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide, transparent: !!hair, depthWrite: !hair, depthFunc: hair ? THREE.LessDepth : THREE.LessEqualDepth, extensions: {derivatives: true}})
-  const mats = [made(0), made(1)], meshes = mats.map((mat, i) => { const mesh = new THREE.Mesh(geo, mat); mesh.frustumCulled = false; mesh.renderOrder = 1 + i; return mesh })
+  for (const [name, a] of [["aOpen", open], ["aFold", fold], ["aMore", more]]) {geo.setAttribute(name,new THREE.InstancedBufferAttribute(a,4));yield "inner list"}
+  const made = hair => new THREE.ShaderMaterial({uniforms: {...uniforms, uHair: {value: hair}}, vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide, transparent: true, blending: THREE.CustomBlending,blendSrc: THREE.OneFactor,blendDst: THREE.OneMinusSrcAlphaFactor, depthWrite: !hair, depthFunc: hair ? THREE.LessDepth : THREE.LessEqualDepth, extensions: {derivatives: true}})
+  const first=made(0);yield "inner material";const mats=[first,made(1)],meshes = mats.map((mat, i) => { const mesh = new THREE.Mesh(geo, mat); mesh.frustumCulled = false; mesh.renderOrder = 1 + i; return mesh })
   return {meshes, dispose() { geo.dispose(); for (const m of mats) m.dispose() }}
 }
