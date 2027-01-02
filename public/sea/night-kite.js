@@ -39,13 +39,17 @@ export function* create({THREE, quality, random, seed, width, height}) {
   share(ground,grass,branch(GROUND_V,landV),branch(GROUND_F,landF))
   const cords=scene.children.find(o=>o.material?.vertexShader?.includes("vec3 on(float i"))
   if(cords){const v=cords.material.vertexShader.replace("uniform float uPix;","").replace("uniform float uAspect;","");share(string,cords,branch(LINE_V,v),branch(LINE_F,cords.material.fragmentShader))}
+  // Head and its mane are the same double-sided silk pass; keep both original fragment/vertex functions.
+  const faces=[];for(const root of scene.children)root.traverse(o=>{if(o.material?.vertexShader?.includes("attribute float aHide,aPart")||o.material?.vertexShader?.includes("attribute vec4 aGo,aBe"))faces.push(o)})
+  const face=faces.find(o=>o.material.vertexShader.includes("attribute float aHide,aPart")), mane=faces.find(o=>o.material.vertexShader.includes("attribute vec4 aGo,aBe"))
+  if(face&&mane)share(face,mane,branch(face.material.vertexShader,mane.material.vertexShader),branch(face.material.fragmentShader,mane.material.fragmentShader.replace("uniform float uSeen;","")))
   const inside = scene.children.slice(), native = inside.map(x => x.visible), materials = new Map(), openU = {value: 1}; u.uPlaceOpen = openU
   for(const root of inside)root.traverse(o=>{ if(o.material && !materials.has(o.material)){const m=o.material; materials.set(m,m.depthWrite); m.uniforms.uPlaceOpen=openU; m.fragmentShader=m.fragmentShader.replace("void main()", "void oldMain()")+"\nuniform float uPlaceOpen; void main(){oldMain();gl_FragColor.a*=uPlaceOpen;if(gl_FragColor.a<.003)discard;}";m.transparent=true} })
   const her=createHer(THREE,{tall:1.2}), lantern=yield* makeLantern({THREE,scene,keep,her}); let gone=-1,seenOwn=0,ready=false
   const mix=(a,b,k)=>a+(b-a)*k, soft=(a,b,t)=>smooth(a,b,t), AWAY=124, aim=new THREE.Vector3(), orient=new THREE.Quaternion(), baseRot=new THREE.Quaternion(), fromPos=new THREE.Vector3(), point=new THREE.Vector3(), correction=new THREE.Quaternion(), angles=new THREE.Matrix4(), delta=new THREE.Vector3()
   const site={gate:GATE.slice(),box:BOX.slice(),stay:false,glow:.18,see(e,own,open,she){
     if(!ready)return; const mine=own<1; if(mine&&gone<0){if(shown&&own<seenOwn-1e-5&&seenOwn>.5)gone=0;seenOwn=own}
-    const k=gone<0?0:smooth(.3,3.8,gone), visibleInside=Math.max(0,Math.min(1,open))*(mine?1-k:1)
+    const k=gone<0?0:smooth(.3,3.8,gone), visibleInside=Math.max(0,Math.min(1,open))*(mine?(gone<0?smooth(.12,.72,own):1-k):1)
     if(mine&&gone>=0){const fly=soft(0,5.6,gone),hold=smooth(0,3,gone)*(1-smooth(7.2,10.4,gone));fromPos.copy(e.position);baseRot.copy(e.quaternion);delta.set(-e.position.x*hold,9*fly,AWAY*fly);e.position.add(delta)
       // A fixed look for the brief backward flight, then release to the stage. Compensate bounds in the unshifted lens too.
       aim.set(0,12,-1);angles.lookAt(e.position,aim,e.up);orient.setFromRotationMatrix(angles);e.quaternion.slerp(orient,smooth(0,3,gone)*(1-smooth(9,10.4,gone)));e.updateMatrixWorld(); correction.copy(baseRot).multiply(e.quaternion.clone().invert())

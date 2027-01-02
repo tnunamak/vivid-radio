@@ -25,24 +25,24 @@ export function* create({THREE, renderer, quality, random, seed, width, height, 
   const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), v = value => ({value}), scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(48, width / Math.max(1, height), .1, 200), made = [], detail = sat(quality?.detail ?? .7)
   // the dust, painted once
   const dust = new THREE.WebGLRenderTarget(512, 512, {wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, depthBuffer: false}); { const m = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({uniforms: {uSeed: v(seed % 41 + .5)}, vertexShader: "varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}", fragmentShader: S.DUST_FRAG, toneMapped: false, depthTest: false})), sc = new THREE.Scene(); m.frustumCulled = false; sc.add(m); kept.push(dust, m.geometry, m.material); yield* built(renderer, sc, eye, dust); const was = renderer.getRenderTarget(); renderer.setRenderTarget(dust); renderer.render(sc, eye); renderer.setRenderTarget(was); m.geometry.dispose(); m.material.dispose() }
-  yield; const her = createHer(THREE, {tall: 2.3}), u = {...her.u, uSeaFade: v(1), uDust: v(dust.texture), uT: v(0), uWake: v(0), uSpan: v(1), uLamp: v(V3(0, 0, -9)), uLampOn: v(1), uPulse: v(0), uSoft: v(9), uThin: v(2), uShow: v(0), uSize: v(new THREE.Vector2(width, height)), uAir: v(new THREE.Vector3(.045, .040, .135))}
-  const add = (geometry, vertexShader, fragmentShader, order, more = {}, extra = {}) => { const m = new THREE.Mesh(geometry, new THREE.ShaderMaterial({uniforms: {...u, ...more}, vertexShader, fragmentShader: "precision highp float; uniform float uSeaFade;\n"+fragmentShader.replace(/}\s*$/, " gl_FragColor *= uSeaFade; }"), toneMapped: false, ...extra})); Object.assign(m.material.defaultAttributeValues,{aAt:[0,0,0],aStar:[0,0,0,0],aRing:[0,0,0,0],aMore:[0,0,0,0],aFrom:[0,0,0],aTo:[0,0,0],aLine:[0,0,0,0]});m.frustumCulled = false; m.renderOrder = order; scene.add(m); made.push(m); return m }
+  yield; const her = createHer(THREE, {tall: 2.3}), u = {...her.u, uSeaFade: v(1), uSkin:v(0),uWorld:v(0), uDust: v(dust.texture), uT: v(0), uWake: v(0), uSpan: v(1), uLamp: v(V3(0, 0, -9)), uLampOn: v(1), uPulse: v(0), uSoft: v(9), uThin: v(2), uShow: v(0), uSize: v(new THREE.Vector2(width, height)), uAir: v(new THREE.Vector3(.045, .040, .135))}
+  const add = (geometry, vertexShader, fragmentShader, order, more = {}, extra = {}) => { const m = new THREE.Mesh(geometry, new THREE.ShaderMaterial({uniforms: {...u, ...more}, vertexShader, fragmentShader: S.seaFragment(fragmentShader), toneMapped:false, transparent:true,forceSinglePass:true,blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor,...extra})); Object.assign(m.material.defaultAttributeValues,{aAt:[0,0,0],aStar:[0,0,0,0],aRing:[0,0,0,0],aMore:[0,0,0,0],aFrom:[0,0,0],aTo:[0,0,0],aLine:[0,0,0,0]});m.frustumCulled = false; m.renderOrder = order; scene.add(m); made.push(m); return m }
   const glow = {transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, side: THREE.DoubleSide}
   const grid = (a, b) => { const p = [], ix = []; for (let i = 0; i <= a; i++) for (let j = 0; j <= b; j++) p.push(i / a, j / b - .5, 0); for (let i = 0; i < a; i++) for (let j = 0; j < b; j++) { const k = i * (b + 1) + j; ix.push(k, k + b + 1, k + 1, k + b + 1, k + b + 2, k + 1) } const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(p), 3)); g.setIndex(ix); return g }
   const many = (base, n, parts) => { const g = new THREE.InstancedBufferGeometry(); g.setAttribute("position", base.getAttribute("position")); g.setIndex(base.getIndex()); const all = {}; for (const [name, size] of Object.entries(parts)) { const a = new THREE.InstancedBufferAttribute(new Float32Array(n * size), size); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(name, a); all[name] = a } g.instanceCount = n; return [g, all] }
 
-  const sky = add(new THREE.PlaneGeometry(2, 2), S.SKY_VERT, S.SKY_FRAG, 1, {}, {depthWrite: false})
+  const sky = add(new THREE.PlaneGeometry(2, 2), S.WORLD_VERT,S.WORLD_FRAG,1,{uWorld:v(0)}, {depthWrite:false,side:THREE.DoubleSide})
   // the beasts. Their flesh is grown in pieces here, long before it is wanted
   const empty = () => { const g = new THREE.BufferGeometry(); for (const [n, k] of [["position", 3], ["normal", 3], ["aBone", 4], ["aWeight", 4], ["aThick", 1]]) g.setAttribute(n, new THREE.BufferAttribute(new Float32Array(3 * k), k)); g.setIndex([0, 1, 2]); return g }
   const grow = function* (kind, coarse, meshes) { const r = yield* flesh(kind, coarse); const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(r.position, 3)); g.setAttribute("normal", new THREE.BufferAttribute(r.normal, 3)); g.setAttribute("aBone", new THREE.BufferAttribute(r.bone, 4)); g.setAttribute("aWeight", new THREE.BufferAttribute(r.weight, 4, true)); g.setAttribute("aThick", new THREE.BufferAttribute(r.thick, 1)); g.setIndex(new THREE.BufferAttribute(r.index, 1)); for (const m of meshes) { m.geometry.dispose(); m.geometry = g } yield }
-  const beasts = HERD.map((h, i) => { const walk = createWalk(h.kind), a = h.to / 180 * Math.PI, m = add(empty(), S.BEAST_VERT, S.BEAST_FRAG, 0, {uBone: v(walk.bones), uSwell: v(0), uShow: v(0), uFar: v(h.far), uTint: v(V3(...h.tint)), uStream: v(0)}); m.rotation.y = -a; m.scale.setScalar(h.s); m.visible = false
+  const beasts = HERD.map((h, i) => { const walk = createWalk(h.kind), a = h.to / 180 * Math.PI, m = add(empty(), S.BEAST_VERT,S.SKIN_FRAG, 0, {uBone: v(walk.bones), uSwell: v(0), uShow: v(0), uFar: v(h.far), uTint: v(V3(...h.tint)), uStream: v(0)}); m.rotation.y = -a; m.scale.setScalar(h.s); m.visible = false
     return {...h, walk, m, go: [Math.cos(a), Math.sin(a)], gone: 0, phase: h.phase, feet: [0, 0, 0, 0], pick: KINDS[h.kind]} })
-  const glide = createGlide(), swan = add(empty(), S.BEAST_VERT, S.BEAST_FRAG, 0, {uBone: v(glide.bones), uSwell: v(0), uShow: v(0), uFar: v(.05), uTint: v(V3(1.5, 1.5, 1.6)), uStream: v(0)}); swan.visible = false; swan.rotation.order = "YXZ"
+  const glide = createGlide(), swan = add(empty(), S.BEAST_VERT,S.SKIN_FRAG, 0, {uBone: v(glide.bones), uSwell: v(0), uShow: v(0), uFar: v(.05), uTint: v(V3(1.5, 1.5, 1.6)), uStream: v(0)}); swan.visible = false; swan.rotation.order = "YXZ"
   const quills = []; for (const side of [1, -1]) for (const [row, n] of [[0, 27], [1, 24], [2, 20], [3, 16]]) for (let i = 0; i < n; i++) quills.push([mix(.02, row ? .96 : 1, i / (n - 1)), row, random(), side])
   const [feather, f] = many(grid(9, 2), quills.length, {aFeather: 4}); f.aFeather.array.set(quills.flat()); const wings = add(feather, S.WING_VERT, S.WING_FRAG, 0, {uOpen: v(0), uFlap: v(0), uSwell: swan.material.uniforms.uSwell, uShow: swan.material.uniforms.uShow, uFar: v(.05), uTint: v(V3(1.1, 1.1, 1.15)), uStream: v(0)}, {side: THREE.DoubleSide}); wings.visible = false
   yield; const SW = {kind: "swan", m: swan, walk: glide, s: 1, pick: KINDS.swan, wait: .3}, all = [...beasts, SW]
   yield* grow("stag", 1, [beasts[0].m]); yield* grow("bear", 1.35, [beasts[1].m, beasts[4].m]); yield* grow("bull", 1.3, [beasts[2].m]); yield* grow("horse", 1.3, [beasts[3].m]); yield* grow("swan", 1.2, [swan])
-  const keeperWalk = createKeeper(), keeper = add(empty(), S.KEEPER_VERT, S.KEEPER_FRAG, 2, {uBone: v(keeperWalk.bones), uShow: v(1)}); yield* grow("keeper", 1.1, [keeper])
+  const keeperWalk = createKeeper(), keeper = add(empty(), S.BEAST_VERT,S.SKIN_FRAG,2,{uBone:v(keeperWalk.bones),uShow:v(1),uSkin:v(1),uSwell:v(1)}); yield* grow("keeper", 1.1, [keeper])
 
   // stars, and the lines between them
   const stars = [], lines = []; for (const b of all) { const from = stars.length; for (const [bone, x, y, z] of b.pick.stars) { const n = B[bone]; stars.push({b, bone: n >= 8 && z < 0 ? n + 8 : n, x, y, z, sky: V3(), now: V3(), lamp: -1, number: random(), big: random()}) } for (const [i, j] of b.pick.lines) lines.push({a: stars[from + i], b: stars[from + j], of: b, wait: random() * .4, chalk: 0}) }
@@ -63,11 +63,11 @@ export function* create({THREE, renderer, quality, random, seed, width, height, 
 
   // A whole globe on the way in and out. Its shell fades into the same sky and the original herd.
   const shell = yield* globe(THREE, u, random); scene.add(shell.root); shell.root.visible = false
-  const riders = [beasts[0], beasts[2], beasts[4]].map(b => {const m = new THREE.Mesh(b.m.geometry,new THREE.ShaderMaterial({uniforms:{...b.m.material.uniforms,uSeaFade:v(1),uShow:v(1),uSwell:v(1)},vertexShader:b.m.material.vertexShader,fragmentShader:b.m.material.fragmentShader,toneMapped:false}));m.visible=false;m.frustumCulled=false;scene.add(m);return {m,b}})
+  const riders = [beasts[0], beasts[2], beasts[4]].map(b => {const m = new THREE.Mesh(b.m.geometry,new THREE.ShaderMaterial({uniforms:{...b.m.material.uniforms,uSeaFade:v(1),uShow:v(1),uSwell:v(1)},vertexShader:b.m.material.vertexShader,fragmentShader:b.m.material.fragmentShader,toneMapped:false,transparent:true,forceSinglePass:true,blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor}));m.visible=false;m.frustumCulled=false;scene.add(m);return {m,b}})
   yield "outer herd"
   const natural = made.map(m=>({m,transparent:m.material.transparent,depthWrite:m.material.depthWrite,blending:m.material.blending,src:m.material.blendSrc,dst:m.material.blendDst})), inside = made.map(()=>true)
   let gone = -1, seenOwn = 0, ready = false
-  const frame = new THREE.PerspectiveCamera(), AWAY = 100, center = V3(0,8,-8)
+  const frame = new THREE.PerspectiveCamera(), AWAY = 100, center = V3(0,8,-8), before=V3(), boxPoint=V3(), lensQ=new THREE.Quaternion(), backQ=new THREE.Quaternion(), earlier=V3()
   const site = {gate:GATE.slice(),box:SHUT.slice(),stay:false,glow:.24,
     see(e,own,open,she){
       if(!ready)return
@@ -79,22 +79,25 @@ export function* create({THREE, renderer, quality, random, seed, width, height, 
         const fly=soft(0,5.6,t), hold=ease(0,3,t)*(1-ease(7.2,10.4,t)), face=ease(0,3,t)*(1-ease(9,11.5,t)), dx=-e.position.x*hold, dy=4*fly
         // 100m usually suffices. The narrow upright lens needs a framing floor at the edge of the mathematical box, not an assumed landscape aspect.
         const tx=1/Math.abs(e.projectionMatrix.elements[0]), ty=1/Math.abs(e.projectionMatrix.elements[5]), x=e.position.x+dx, y=e.position.y+dy
-        const fit=WIDE[5]+Math.max((24+Math.abs(x))/(tx*.90),(22+Math.abs(y-8))/(ty*.90)) + 3
+        const fit=WIDE[5]+Math.max((27+Math.abs(x))/(tx*.86),(26+Math.abs(y-8))/(ty*.86))+3
         const dz=Math.max(AWAY*fly, (fit-e.position.z)*ease(0,4,t)*face)
-        e.position.x+=dx;e.position.y+=dy;e.position.z+=dz;frame.position.copy(e.position);frame.lookAt(center);e.quaternion.slerp(frame.quaternion,face);e.updateMatrixWorld()
-        for(let i=0;i<6;i++)site.box[i]=WIDE[i]-[dx,dy,dz][i%3]
+        before.copy(e.position);lensQ.copy(e.quaternion);e.position.x+=dx;e.position.y+=dy;e.position.z+=dz;frame.position.copy(e.position);frame.lookAt(center);e.quaternion.slerp(frame.quaternion,face);e.updateMatrixWorld()
+        // The compositor cuts with the sea's unmodified lens, one frame before see(). Transform every physical box corner into the equivalent point in that lens, not just the translation: the yaw/pitch change was clipping the globe. The margin covers the next smooth frame.
+        backQ.copy(e.quaternion).invert().premultiply(lensQ); for(let i=0;i<6;i++)site.box[i]=i<3?Infinity:-Infinity
+        for(let mask=0;mask<8;mask++){boxPoint.set(WIDE[mask&1?3:0],WIDE[mask&2?4:1],WIDE[mask&4?5:2]).sub(e.position).applyQuaternion(backQ).add(before)
+          for(let axis=0;axis<3;axis++){const v=boxPoint.getComponent(axis);site.box[axis]=Math.min(site.box[axis],v-3);site.box[axis+3]=Math.max(site.box[axis+3],v+3)}}
         if(she){she.x+=dx;she.y+=dy;she.z+=dz}
       }
-      const cover=mine?(t<0?entry:k):0, insideFade=mine?(t<0?Math.min(ease(.01,.8,open),ease(.05,.75,own)):1-ease(.1,2.75,t)):1
-      shell.show(cover, t<0?.10:mix(.10,1,k),clock)
+      const cover=mine?(t<0?entry:k):0, insideFade=mine?(t<0?Math.min(ease(.01,.8,open),ease(.05,.75,own)):1-ease(.1,1.9,t)):1
+      shell.show(cover,t<0?.10:mix(.10,1,k),clock,mine?(t<0?entry:ease(1.95,3.8,t)):0)
       u.uSeaFade.value=insideFade
       for(let i=0;i<natural.length;i++){
         const a=natural[i],m=a.m,fading=insideFade<.999; m.visible=inside[i]&&insideFade>.001
-        m.material.transparent=a.transparent||fading; m.material.depthWrite=a.depthWrite&&!fading
+        m.material.depthWrite=a.depthWrite&&!fading
         if(fading && a.blending!==THREE.CustomBlending){m.material.blending=THREE.CustomBlending;m.material.blendSrc=THREE.OneFactor;m.material.blendDst=THREE.OneMinusSrcAlphaFactor}
         else {m.material.blending=a.blending;m.material.blendSrc=a.src;m.material.blendDst=a.dst}
       }
-      for(let i=0;i<riders.length;i++){const {m,b}=riders[i],a=clock*.11+i*TAU/3; const orbit=ease(2.85,3.8,t);m.visible=mine&&orbit>.001;m.position.set(20*Math.sin(a),-7+2*Math.sin(a+.4),-8+20*Math.cos(a));m.rotation.y=a+Math.PI*.5;m.scale.setScalar(2.2);m.material.uniforms.uSeaFade.value=orbit;m.material.transparent=orbit<.999;m.material.depthWrite=orbit>.98;m.material.blending=orbit<.999?THREE.CustomBlending:THREE.NormalBlending;m.material.blendSrc=THREE.OneFactor;m.material.blendDst=THREE.OneMinusSrcAlphaFactor}
+      for(let i=0;i<riders.length;i++){const {m,b}=riders[i],a=clock*.11+i*TAU/3; const orbit=ease(2.85,3.8,t);m.visible=mine&&orbit>.001;m.position.set(20*Math.sin(a),-7+2*Math.sin(a+.4),-8+20*Math.cos(a));m.rotation.y=a+Math.PI*.5;m.scale.setScalar(2.2);m.material.uniforms.uSeaFade.value=orbit;m.material.depthWrite=orbit>.98;m.material.blending=THREE.CustomBlending;m.material.blendSrc=THREE.OneFactor;m.material.blendDst=THREE.OneMinusSrcAlphaFactor}
       const c=u.uHerAt.value,l=u.uHerLight.value
       if(she)c.set(mix(she.x,her.at.x,own),mix(she.y,her.at.y,own),mix(she.z,her.at.z,own),mix(1.15,her.radius,own));else c.set(her.at.x,her.at.y,her.at.z,her.radius*her.here)
       l.w=1/(Math.max(.01,c.w)*her.reach)**2

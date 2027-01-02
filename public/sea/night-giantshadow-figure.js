@@ -94,7 +94,9 @@ void main(){
   sky*=mix(.22,1.,ss(-1.3,-.1,f.y));
   float far=length((p-uLampWall)/uS);
   sky+=vec3(1.,.50,.17)*.085*exp(-far*2.6)*uLampGlow;
-  gl_FragColor=vec4(mix(wallAt(p),sky,evening(p)),1.);
+  vec2 brush=vec2(p.x*.8,p.y*5.+.45*sin(p.x*1.4));float keep=1.-ss(.22,.50,max(length(dFdx(brush)),length(dFdy(brush))));
+  vec3 lime=wallAt(p)*(.86+.26*vn(brush)*keep+.13*vn(p*.65))*mix(vec3(1.12,1.10,1.04),vec3(.69,.73,.81),ss(1.,10.,p.y));
+  gl_FragColor=vec4(mix(lime,sky,evening(p)),1.);
 }`
 export const BAND_VERT = /* glsl */`
 attribute vec2 aNa,aB,aNb,aEnd; attribute vec4 aM; attribute vec2 aKind;

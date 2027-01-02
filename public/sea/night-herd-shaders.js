@@ -1,3 +1,4 @@
+import {HER} from "./night-her.js"
 // The light of the herd. One light for everything: the bright heart of the Milky Way behind them, which draws a rim on glass; and one small warm lamp.
 const SUMS = `precision highp float;
 float sq(float x){return x*x;} float ss(float a,float b,float x){x=clamp((x-a)/(b-a),0.,1.);return x*x*(3.-2.*x);} float h1(float x){return fract(sin(x*127.1)*43758.5453);}
@@ -111,3 +112,46 @@ export const PARTICLE_VERT = SUMS + `attribute vec3 aAt; attribute vec4 aStar,aR
 export const PARTICLE_FRAG = SUMS + `varying vec2 vQ; varying vec4 vS; varying float vTw; varying vec3 vR; uniform float uShow,uT,uParticle; uniform sampler2D uDust; void main(){if(uParticle<.5){` + mainOf(STAR_FRAG) + `}else{` + mainOf(RING_FRAG) + `}}`
 export const STROKE_VERT = SUMS + `attribute vec3 aFrom,aTo;attribute vec4 aLine;uniform vec2 uSize;uniform vec3 uFoot,uHead,uSide;uniform float uStroke;varying vec2 vQ;varying vec4 vL;varying vec3 vP;void main(){if(uStroke<.5){` + mainOf(LINE_VERT) + `}else{` + mainOf(LADDER_VERT) + `}}`
 export const STROKE_FRAG = SUMS + `varying vec2 vQ;varying vec4 vL;varying vec3 vP;uniform vec3 uLamp;uniform float uLampOn,uRungs,uThin,uShow,uStroke;void main(){if(uStroke<.5){` + mainOf(LINE_FRAG) + `}else{` + mainOf(LADDER_FRAG).replace("vec4(c,a)","vec4(c*a,a)") + `}}`
+
+// One program for keeper and beast: a full keeper is an unswelled-offset skin at uSwell=1.
+// Their two fragments keep the very same cloth and star-animal equations.
+export const SKIN_FRAG = BEAST_FRAG.slice(0,BEAST_FRAG.indexOf("void main(){")) + `uniform float uSkin,uThin;void main(){if(uSkin<.5){`+mainOf(BEAST_FRAG)+`}else{`+mainOf(KEEPER_FRAG)+`}}`
+
+// The same sky inside and deep, turning glass outside: this is a uniform choice, not another shader.
+export const WORLD_VERT = `attribute vec3 color; varying vec3 p,n,c,vD;
+void main(){vec4 w=modelMatrix*vec4(position,1.);p=w.xyz;n=mat3(modelMatrix)*normal;c=color;vD=p-cameraPosition;gl_Position=projectionMatrix*viewMatrix*w;}`
+export const WORLD_FRAG = SUMS + SKY + HER + `varying vec3 p,n,c,vD; uniform float uWorld,uFade,uLit,uTurn;
+void main(){if(uWorld<.5){`+mainOf(SKY_FRAG)+`}else{
+ vec3 N=normalize(n),v=normalize(cameraPosition-p);float front=gl_FrontFacing?1.:0.;if(front<.5)N=-N;
+ float a=abs(p.x),b=p.y-2.55,door= p.y<2.55?max(a-3.65,-3.55-p.y):length(vec2(p.x,b))-3.65;
+ if((uWorld<1.5||uWorld>2.5&&uWorld<3.5)&&p.z>0.&&door<0.)discard;
+ vec3 l=normalize(vec3(-.65,.65,.36));float lit=ss(-.30,.78,dot(N,l)),edge=pow(1.-abs(dot(N,v)),2.8);
+ float fade=ss(.10,.85,1./max(.001,length(fwidth(p))*3.));vec3 softHer=her(p,N);
+ vec4 grain=texture2D(uDust,p.xy*.087+p.z*.026),fine=texture2D(uDust,p.xy*.45+p.z*.17);
+ float brush=.78+.24*grain.r+.21*(fine.a-.5)*fade;
+ vec3 col=c*(.12+.88*lit)*brush+softHer*c*.9+c*.17*edge*lit;
+ if(uWorld<1.5){
+   vec3 d=normalize(p-vec3(0.,8.,-8.));float yaw=atan(d.z,d.x)+uTurn;vec2 q=vec2(yaw/6.283185+.5,asin(clamp(d.y,-1.,1.))/3.141592+.5);
+   vec4 g=texture2D(uDust,q*vec2(2.2,1.4)),h=texture2D(uDust,q*vec2(4.5,2.3)+vec2(.13,.29));
+   float band=exp(-sq((d.y-.23*sin(yaw*1.4)-.13*sin(yaw*3.1))*4.8)),dust=band*(.16+.84*g.g*h.r);
+   vec3 deep=vec3(.004,.010,.029)+vec3(.026,.070,.145)*(.35*g.r+dust)*(.6+1.5*uLit)+vec3(.19,.14,.27)*sq(dust)*(.35+.6*uLit);
+   deep+=vec3(.58,.69,.94)*(g.b*g.b*.45+h.b*h.b*.50)*(.4+.8*band+uLit*.5);
+   float strip=exp(-sq((d.x+.68-.12*d.y)*5.5))*ss(-.75,-.1,d.y)*ss(.95,.28,d.y)*ss(-.5,.5,d.z);
+   float reflected=pow(max(0.,dot(reflect(-l,N),v)),8.)*.11;
+   float rimGlow=exp(-abs(door)*1.7)*ss(.3,7.,p.z);
+   col=deep*(.36+.64*lit)*(1.-.72*edge)+vec3(.11,.22,.31)*strip*(.23+.77*lit)+vec3(.23,.32,.40)*reflected+
+     vec3(.26,.14,.045)*rimGlow*(.28+.52*uLit)+softHer*.16;
+   if(front<.5)col=deep*(.8+.3*uLit)+vec3(.17,.095,.034)*rimGlow;
+ }else if(uWorld>3.5&&uWorld<4.5){ // hand-thick glass on the edge; the light travels down the cut
+   col=vec3(.012,.07,.105)+vec3(.095,.42,.57)*(.1+.9*edge)*(.33+.67*grain.g)+vec3(.45,.24,.08)*lit*brush+softHer*.65;
+ }else if(uWorld>4.5){ // actual stars, at different depths; chips of cold light, and small phosphor gold lines
+   col=c*(.63+.28*lit)+c*edge*.28+softHer*c*.12;
+ }else if(uWorld>2.5){ // engraved constellations on the moving globe
+   col=c*(.38+.48*lit)*(.78+.22*brush)+c*lit*.07+softHer*c*.23;
+ }else{
+   float broad=pow(max(0.,dot(reflect(-l,N),v)),14.);col+=c*broad*brush*.35+c*uLit*.12;
+   col*=mix(.45,1.,ss(-14.,-7.,p.y));
+ }
+ gl_FragColor=vec4(col*uFade,uFade);
+}}`
+export const seaFragment = frag => "precision highp float; uniform float uSeaFade;\n"+frag.replace(/}\s*$/, " gl_FragColor *= uSeaFade; }")
