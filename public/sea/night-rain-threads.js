@@ -21,6 +21,8 @@ const float SPRING=${F(SPRING)},CROWN=${F(CROWN)},LOW=${F(LOW)},ARCH=${F(ARCH)},
 attribute vec4 fall,stand,more,arc; attribute float rank; uniform vec3 uEye,uWho; uniform vec4 uHerAt; uniform float uOpen,uOwn,uTime,uPixel,uSoft,uBell,uBellTall,uSway,uFocus,uHigh,uBroad,uBudget;
 #ifdef GREAT
 varying vec4 vSilver,vGlow; varying vec3 vHer; varying float vX,vD,vOwn,vKind,vPower,vFar,vWide,vHigh; uniform vec4 uHerLight; uniform vec3 uLampAt; uniform float uDeep,uLit,uMoon,uGoldK,uNave;
+#elif defined(CALM)
+varying vec4 vSilver; varying vec3 vHer,vP; varying vec2 vGlow; varying float vX,vD,vOwn,vKind,vPower,vFar,vWide; uniform vec4 uHerLight; uniform vec3 uLampAt; uniform float uMoon,uGoldK;
 #else
 varying float vShaft; varying float vX,vD,vK,vOwn,vKind,vPower,vFar,vY,vWide; varying vec3 vN,vP;
 #endif
@@ -106,6 +108,11 @@ void main(){ float u=position.y,d,k,out_,seen,aside,spire,beside; vec3 n,p,T;
   vPower*=ss(1.2,5.,far); vHigh=p.y; vSilver=vec4(silver*(lam*mist*mix(mix(1.35,.62,web),mix(.50,.16,web),shaft)*(.30+.70*(1.-ss(uDeep-7.,uDeep+7.,uWho.z-p.z)))*uMoon*uLit*shade*curtain*out1),mist);
   vGlow=vec4(uGoldK*mix(1.,.42,shaft)*(.22+.78*sat(dot(n,g/max(gd,.1))*.5+.5))/(1.+sq(gd/15.))*curtain*out1,mist*wake*exp(-side1*side1/10.-dz*dz/16.-dy*dy/10.)*.55*out1,mist*curtain*out1,out1);
   vHer=silver*uHerLight.rgb*(mix(.55,1.,uOwn)*max((dot(v,hd)*inversesqrt(hr+1e-4)+.08)/1.08,0.)*hk*sqrt(hk)*mist*out1);
+#elif defined(CALM)
+  // the same in the quiet rain: the silver with the haze, the gold of the lamp and her light; the door, her shadow and the beam have edges, they stay with the dots
+  vec3 L=normalize(vec3(-.55,.35,.62)),hd=uHerAt.xyz-p,g=uLampAt-p; float lam=dot(n,L)*.5+.5,mist=exp(-max(far-8.,0.)/mix(400.,20.,uOwn)),hr=dot(hd,hd),hk=1./(1.+hr*uHerLight.w),gd=length(g),out1=mix(1.25+.75*sat((far-35.)*.0133),1.,uOwn); /* far off the haze takes two thirds of it */ lam=mix(.55,lam*lam*lam*1.9+.04+.20*sat(-n.y),sat(dot(n,n)));
+  vec3 silver=mix(vec3(.50,.66,1.),vec3(.86,.93,1.),lam)*mix(vec3(1.),vec3(.66,.90,1.36),out_); vPower*=ss(1.2,5.,far); vP=p; vSilver=vec4(silver*(lam*mist*uMoon*mix(1.,.75+.9*fall.z,out_)*out1),mist);
+  vGlow=vec2(uGoldK*mix(1.,.42,ss(.50,.64,u)*(1.-step(1.5,more.x)))*(.22+.78*sat(dot(n,g/max(gd,.1))*.5+.5))/(1.+sq(gd/mix(15.,5.,uOwn)))*out1,out1); vHer=silver*uHerLight.rgb*(mix(.55,1.,uOwn)*max((dot(v,hd)*inversesqrt(hr+1e-4)+.08)/1.08,0.)*hk*sqrt(hk)*mist*out1);
 #else
   vK=k; vShaft=ss(.50,.64,u)*(1.-step(1.5,more.x)); vN=n; vP=p; vY=u;
 #endif
@@ -126,29 +133,33 @@ void main(){ float shed=1.-uOwn,line,own=vOwn,show=1.;
   float w=(vD-uWave)/2.2; if(uWaveGlow>0.&&abs(w)<4.) col+=vec3(.75,.88,1.)*(vGlow.z*uWaveGlow*exp(-w*w)*(.4+drop)); // the low notes: a wave of brighter drops comes down from the crown
   col=(col*foot+vec3(.10,.17,.32)*(shed*(1.-ss(0.,2.8,vHigh))*(.30+.70*drop)*.45*vGlow.w))*line;
   float solid=min(1.,line*.5*foot*vSilver.a); if(solid+col.r+col.g+col.b<.0012) discard; /* a hundred layers of nearly nothing would still darken what is behind them */ gl_FragColor=vec4(col,solid); }
+#elif defined(CALM)
+// the quiet rain: its light comes from the rows too
+uniform float uSoft,uBroad,uFall,uOwn; uniform vec3 uWho,uEye;
+varying vec4 vSilver; varying vec3 vHer,vP; varying vec2 vGlow; varying float vX,vD,vOwn,vKind,vPower,vFar,vWide;
+void main(){ float x=vX,out_=1.-uOwn,many=3.+5.*out_,own=vOwn,show=1.,line;
+  // the door: inside a pointed arch the rain is thin, a fine curtain at the front and nothing behind it, so that one sees through to the lamp; and the gold lies on the threads round it
+  float dx=abs(vP.x)/uBroad/4.7,arch=10.8*(1.-pow(max(dx,1e-3),1.7)),in_=ss(-37.,-31.,vP.z)*(1.-ss(.90,1.04,dx))*(1.-ss(arch-.3,arch+1.5,vP.y)),front=ss(10.5,13.,vP.z),edge=length(vec2(max(dx-1.,0.)*4.7,max(vP.y-max(arch,0.),0.))),cut=1.-out_*in_*mix(.97,mix(.12,.97,vKind),front),sheet=vKind*out_*(1.-x*x); vec3 hd=uHerAt.xyz-vP; float hr=dot(hd,hd);
+  // nothing of it would be seen: the rest of the work is for those that are. Towards the gate one thread after the other is worked out in full again, so that there the picture is the one that comes next
+  if(out_>.5){ float k=sat(ss(9.,19.,uEye.z-16.)*2.-vOwn); if(cut<.05*k&&hr*uHerLight.w>5.||vPower<.004*k) discard; }
+  if(vKind<.5) line=exp(-x*x*3.5)-.03;
+  else { float c=(x+vOwn*7.)*many,h=fract(floor(c)*.381966+vOwn*53.7),f=fract(c)-.5; show=(1.-.5*uSoft)*(1.-ss(.25,.75,many/vWide)) /* by its own width, not by the size of the picture, which changes at the gate */; line=mix(.42,exp(-f*f*40.)*(.5+h),show)*(1.-ss(.75,1.,abs(x))); own=fract(h*7.31); } // a web carries several fine threads side by side
+  // drops: long soft streaks that run down it
+  float run=vD*.085-uFall*(.75+.5*own)+own*37.,a=fract(run),b=fract(run*2.7+own*11.),drop=mix(.45,mix(.41,ss(0.,.75,a)*(1.-ss(.88,1.,a)),show)*1.1+.16*ss(.2,.8,b)*(1.-ss(.85,1.,b)),1.-ss(40.,110.,vFar));
+  vec3 L=normalize(vec3(-.55,.35,.62)); float hs=dot(hd,L),shade=1.-.68*step(0.,hs)*(1.-ss(uHerAt.w*.35,uHerAt.w*1.45+1e-4,length(hd-L*hs))),light=shade;
+  // in the quiet one slanting beam from the upper left finds the rain round the walker
+  if(uOwn>.5){ vec3 w=vP-uWho; float beam=exp(-sq((w.x+.15+w.y*.42)/(uBroad*1.7+.16*max(w.y,0.)))-sq(w.z/mix(14.,6.,step(0.,w.z))))*(1.-.5*ss(6.,22.,w.y)); light*=(.16+.34*(uBroad-1.)+2.7*beam)*(.25+1.5*vOwn*vOwn); }
+  float foot=ss(0.,mix(1.1,.5,ss(5.,16.,vFar))+out_*(1.+5.*vKind*sat((12.-vP.z)*.143)),vP.y)*(.35+.65*ss(3.,11.,vFar)); // each thread runs out into water at its foot
+  vec3 col=(vSilver.rgb*(light*(.30+.95*drop))+vec3(1.,.58,.22)*(vGlow.x*(.35+.65*drop)))*line; col+=vec3(.0062,.0105,.028)*(sheet*(.35+.9*drop)*(1.+.9*ss(3.,26.,vP.y))*vGlow.y);
+  col=col*cut+vec3(1.,.50,.16)*(line*out_*(1.-in_)*(.35+.65*drop)*1.7/(1.+1.1*edge*edge)*mix(.60,1.,front)*(1.-.45*vKind)*vGlow.y)+vHer*line; float power=vPower*foot; col*=power;
+  float solid=min(1.,(line*(.5+out_*.3)+.42*sheet)*power*vSilver.a*cut); if(solid+col.r+col.g+col.b<.0012) discard; gl_FragColor=vec4(col,solid); }
 #else
 uniform float uSoft,uBroad,uDeep,uFall,uLit,uWave,uWaveGlow,uChoir,uTime,uMoon,uGoldK,uOwn,uNave; uniform vec3 uWho,uLampAt,uEye;
 varying float vShaft,vX,vD,vK,vOwn,vKind,vPower,vFar,vY,vWide; varying vec3 vN,vP;
 void main(){ float x=vX;
-#ifdef CALM
-  float out_=1.-uOwn,shed=0.,many=3.+5.*out_,runK=.085; vec3 tint=mix(vec3(1.),vec3(.66,.90,1.36),out_);
-#else
-#ifdef GREAT
-  float shed=1.-uOwn,many=3.,runK=.095,out_=0.; vec3 tint=vec3(1.);
-#else
   float shed=(1.-uOwn)*vK,many=3.+5.*(1.-uOwn)*(1.-vK),runK=mix(.085,.095,vK),out_=(1.-uOwn)*(1.-vK); vec3 tint=mix(vec3(1.),vec3(.66,.90,1.36),out_);
-#endif
-#endif
-#ifndef DOOR
-  float cut=1.,sheet=0.;
-#else
   // the door: inside a pointed arch the rain is thin, a fine curtain at the front and nothing behind it, so that one sees through to the lamp; and the gold lies on the threads round it
   float dx=abs(vP.x)/uBroad/4.7,arch=10.8*(1.-pow(max(dx,1e-3),1.7)),in_=ss(-37.,-31.,vP.z)*(1.-ss(.90,1.04,dx))*(1.-ss(arch-.3,arch+1.5,vP.y)),front=ss(10.5,13.,vP.z),edge=length(vec2(max(dx-1.,0.)*4.7,max(vP.y-max(arch,0.),0.))),cut=1.-out_*in_*mix(.97,mix(.12,.97,vKind),front),sheet=vKind*out_*(1.-x*x);
-#ifdef CALM
-  // nothing of it would be seen: the rest of the work is for those that are. Towards the gate one thread after the other is worked out in full again, so that there the picture is the one that comes next
-  if(out_>.5){ float k=sat(ss(9.,19.,uEye.z-16.)*2.-vOwn); if(cut<.05*k&&dot(uHerAt.xyz-vP,uHerAt.xyz-vP)*uHerLight.w>5.||vPower<.004*k) discard; }
-#endif
-#endif
   float one=exp(-x*x*mix(3.5,15.,shed*(1.-ss(0.,10.,vP.y))))-.03; /* outside, a bundle narrows as it runs out below, and does not end in a cut */
   // a web carries several fine threads side by side
   float c=(x+vOwn*7.)*many,show=(1.-.5*uSoft)*(1.-ss(.25,.75,many/vWide)) /* by its own width, not by the size of the picture, which changes at the gate */,cell=floor(c),h=fract(cell*.381966+vOwn*53.7),f=fract(c)-.5,fine=mix(.42,exp(-f*f*40.)*(.5+h),show)*(1.-ss(.75,1.,abs(x)));
@@ -158,57 +169,25 @@ void main(){ float x=vX;
   vec3 L=normalize(vec3(-.55,.35,.62)); float lam=dot(vN,L)*.5+.5; lam=mix(.55,lam*lam*lam*1.9+.04+.20*sat(-vN.y),sat(dot(vN,vN)));
   vec3 silver=mix(vec3(.50,.66,1.),vec3(.86,.93,1.),lam)*tint;
   float near=ss(1.2,5.,vFar);
-#ifdef CALM
-  float mist=exp(-max(vFar-8.,0.)/mix(400.,20.,uOwn)),dropF=.30+.95*drop,lightF=.75+.9*vOwn,lastF=1.,litF=1.,goldDen=mix(15.,5.,uOwn),goldDrop=.35+.65*drop;
-  // in the quiet one slanting beam from the upper left finds the rain round the walker
-  if(uOwn>.5){ vec3 w=vP-uWho; float beam=exp(-sq((w.x+.15+w.y*.42)/(uBroad*1.7+.16*max(w.y,0.)))-sq(w.z/mix(14.,6.,step(0.,w.z))))*(1.-.5*ss(6.,22.,w.y)); lightF=(.16+.34*(uBroad-1.)+2.7*beam)*(.25+1.5*vOwn*vOwn); }
-#else
-#ifdef GREAT
-  float mist=exp(-max(vFar-8.,0.)/58.*mix(.05,1.,uOwn)),dropF=mix(.30+.95*drop,.10+1.45*drop*drop*(.4+1.2*own),1.-.5*ss(50.,100.,vFar)),lightF=1.,lastF=mix(mix(1.35,.62,vKind),mix(.50,.16,vKind),vShaft)*(.30+.70*(1.-ss(uDeep-7.,uDeep+7.,uWho.z-vP.z))),litF=uLit,goldDen=15.,goldDrop=.15+.95*drop*drop;
-#else
   float mist=exp(-max(vFar-8.,0.)/mix(20.,58.,vK)*mix(.05,1.,uOwn));
   // in the quiet one slanting beam from the upper left finds the rain round the walker
   vec3 w=vP-uWho; float beam=exp(-sq((w.x+.15+w.y*.42)/(uBroad*1.7+.16*max(w.y,0.)))-sq(w.z/mix(14.,6.,step(0.,w.z))))*(1.-.5*ss(6.,22.,w.y)); float light=mix((.16+.34*(uBroad-1.)+2.7*beam)*(.25+1.5*vOwn*vOwn),1.,vK);
   float dropF=mix(.30+.95*drop,.10+1.45*drop*drop*(.4+1.2*own),vK*(1.-.5*ss(50.,100.,vFar))),lightF=mix(light,.75+.9*vOwn,out_),lastF=mix(1.,mix(mix(1.35,.62,vKind),mix(.50,.16,vKind),vShaft)*(.30+.70*(1.-ss(uDeep-7.,uDeep+7.,uWho.z-vP.z))),vK),litF=mix(1.,uLit,vK),goldDen=mix(5.,15.,max(vK,1.-uOwn)),goldDrop=mix(.35+.65*drop,.15+.95*drop*drop,vK);
-#endif
-#endif
-  #ifdef LEAN
-  vec3 hd=uHerAt.xyz-vP; float hr=dot(hd,hd),hs=dot(hd,L),shade=1.-.68*step(0.,hs)*(1.-ss(uHerAt.w*.35,uHerAt.w*1.45+1e-4,length(hd-L*hs))),hk=1./(1.+hr*uHerLight.w); vec3 herL=uHerLight.rgb*max((dot(normalize(uEye-vP),hd)*inversesqrt(hr+1e-4)+.08)/1.08,0.)*hk*sqrt(hk);
-#else
   float shade=herShade(vP,L); vec3 herL=her(vP,normalize(uEye-vP));
-#endif
   float e=line*vPower*near*dropF*lam*mist*lightF*lastF; vec3 col=silver*e*uMoon*litF*shade;
   // the small gold light at the end of the hall
   vec3 g=uLampAt-vP; float gd=length(g); col+=vec3(1.,.58,.22)*line*vPower*near*uGoldK*mix(1.,.42,vShaft)*goldDrop*(.22+.78*sat(dot(vN,g/max(gd,.1))*.5+.5))/(1.+sq(gd/goldDen));
-#ifdef DOOR
   col+=vec3(.0062,.0105,.028)*sheet*vPower*near*(.35+.9*drop)*(1.+.9*ss(3.,26.,vP.y)); col*=cut; col+=vec3(1.,.50,.16)*line*vPower*near*out_*(1.-in_)*(.35+.65*drop)*1.7/(1.+1.1*edge*edge)*mix(.60,1.,front)*(1.-.45*vKind);
-#endif
-#ifdef LATE
   // the low notes: a wave of brighter drops comes down from the crown
   col+=vec3(.75,.88,1.)*line*vPower*near*mist*uWaveGlow*vK*(exp(-sq((vD-uWave)/2.2))*(.4+drop));
   // the vault goes on opening arch by arch into the depth, and a lamp wakes in each side aisle as its arch opens; slow curtains of rain travel the nave
   float bay=clamp(floor((16.-vP.z)/11.),0.,5.),wake=ss(2.+bay*2.4,4.4+bay*2.4,uNave),dz=mod(vP.z-10.5+5.5,11.)-5.5,side1=abs(vP.x)/uBroad-6.2,dy=vP.y-4.2;
   col*=mix(1.,.74+.26*wake,vK)*(1.+.14*vK*wake*sin(vP.z*.45-uTime*.30+vOwn*6.28));
   col+=vec3(1.,.58,.22)*line*vPower*near*mist*vK*wake*exp(-side1*side1/10.-dz*dz/16.-dy*dy/10.)*.55*(.35+.65*drop);
-#endif
-#ifdef CALM
-  float foot=ss(0.,mix(1.1,.5,ss(5.,16.,vFar))+out_*(1.+5.*vKind*sat((12.-vP.z)*.143)),vP.y)*mix(.35+.65*ss(3.,11.,vFar),1.,vK);
-#else
-#ifdef GREAT
-  float foot=ss(0.,mix(1.1,.5,ss(5.,16.,vFar))+out_+5.*out_*vKind*sat((12.-vP.z)*.143)+14.*shed*(.45+1.15*vOwn),vP.y); foot=mix(foot,foot*foot*foot,shed);
-#else
   float foot=ss(0.,mix(1.1,.5,ss(5.,16.,vFar))+1.0*out_+5.*out_*vKind*sat((12.-vP.z)*.143)+14.*shed*(.45+1.15*vOwn),vP.y)*mix(.35+.65*ss(3.,11.,vFar),1.,vK); foot=mix(foot,foot*foot*foot,shed);
-#endif
-#endif
   col*=foot; /* each thread runs out at its own height, into water at its foot */
-#ifdef LATE
   col+=vec3(.10,.17,.32)*line*vPower*near*shed*(1.-ss(0.,2.8,vP.y))*(.30+.70*drop)*.45;
-#endif
-#ifdef CALM
-  col+=silver*mix(.55,1.,uOwn)*herL*line*vPower*near*mist*foot; col*=mix(1.25+.75*sat((vFar-35.)*.0133),1.,uOwn); /* far off the haze takes two thirds of it */
-#else
   col+=silver*mix(.55,1.,uOwn)*herL*line*vPower*near*mist*foot; col*=mix(mix(1.25+.75*sat((vFar-35.)*.0133),1.15,vK),1.,uOwn);
-#endif
   float solid=min(1.,(line*.5+out_*line*.3+.42*sheet)*vPower*near*foot*mist*cut); if(solid+col.r+col.g+col.b<.0012) discard; /* a hundred layers of nearly nothing would still darken what is behind them */ gl_FragColor=vec4(col,solid); }
 #endif`
 
