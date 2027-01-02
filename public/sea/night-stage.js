@@ -209,7 +209,7 @@ export function create(ctx) {
     }
     if (guest) return // the one that was not ready in time for the last moment
     row = TEST.name ? WORLDS.find(w => w.name === TEST.name) ?? {name: TEST.name, load: () => import(`./night-${TEST.name}.js`), tint: [.6, .6, .7]} : choose(some, water.named, name => water.almanac?.ago("night-" + name) ?? Infinity, name => water.almanac?.chance("night", name) ?? 0)
-    if (!row) return; guest = night.guest = createGuest({...ctx}, row, {seed: seed + count * 31 + songs & 0xffff, release: cue ? cue.t - night.at : 36, whole, likeTarget: scale => target("trial", scale)}); night.name = row.name; dim.ready(target("sky", 1)) /* for the way out: rise() */; dim.ready(target("water", .5)) /* and in: sink() */; u.uTint.value.setRGB(...row.tint); u.uHeart.value.set(...row.heart ?? [0, 0])
+    if (!row) return; guest = night.guest = createGuest({...ctx}, row, {seed: seed + count * 31 + songs & 0xffff, release: cue ? cue.t - night.at : 36, whole, likeTarget: scale => target("trial", scale)}); night.name = row.name; dim.ready(target("sky", 1)) /* for the way out: rise() */; warm() /* and in: sink() */; u.uTint.value.setRGB(...row.tint); u.uHeart.value.set(...row.heart ?? [0, 0])
   }
 
   // What shines on her in there: `light` of a world, or of its line in the register. {r, g, b, power, x?, y?, z?}: linear, and where it comes from as the lens sees it, from above and behind if it does not say.
@@ -421,11 +421,16 @@ export function create(ctx) {
   // stands still in the picture while the lens turns. Only when that is missing or too old (AHEAD) is it painted where she enters.
   let wet = null // at: seconds since she is in
   let early = null // the water painted beforehand: the picture, when, and with which lens
-  function paint() {
+  function paint(cut = false) { // cut: only one corner of it, and nobody looks
     const keep = target("water", .5), sky = scene.children[0], were = scene.children.map(o => o.visible), to = renderer.getRenderTarget(), mode = renderer.autoClear, held = busy
     for (const o of scene.children) o.visible = o === sky; busy = 2 // nobody else is asked about this one
-    try { renderer.autoClear = true; renderer.setRenderTarget(keep); renderer.render(scene, camera) } finally { renderer.setRenderTarget(to); renderer.autoClear = mode; busy = held; scene.children.forEach((o, i) => { o.visible = were[i] }) }
-    early = {picture: keep, at: t, q: camera.quaternion.clone(), p: camera.projectionMatrix.clone()}
+    try { keep.scissor.set(0, 0, 2, 2); keep.scissorTest = cut; renderer.autoClear = true; renderer.setRenderTarget(keep); renderer.render(scene, camera) } finally { keep.scissorTest = false; renderer.setRenderTarget(to); renderer.autoClear = mode; busy = held; scene.children.forEach((o, i) => { o.visible = were[i] }) }
+    if (!cut) early = {picture: keep, at: t, q: camera.quaternion.clone(), p: camera.projectionMatrix.clone()}
+  }
+  // A card sets a program up anew for each kind of picture it draws into, and for each way of laying over, when that is drawn for the first time. So each is drawn once, in a corner, long before she enters.
+  function warm() {
+    paint(true); const to = post.scene, was = renderer.getRenderTarget(), mode = renderer.autoClear, {scissorTest} = to, kept = to.scissor.clone(), water_ = target("water", .5).texture // the sea's own picture is painted anew after every step
+    try { to.scissor.set(0, 0, 2, 2); to.scissorTest = true; renderer.autoClear = false; renderer.setRenderTarget(to); dim.over(water_, 1); dim.over(water_, .5) } finally { to.scissor.copy(kept); to.scissorTest = scissorTest; renderer.setRenderTarget(was); renderer.autoClear = mode }
   }
   const fresh = most => early && early.picture === targets.get("water") && t >= early.at && t - early.at < most
   const stands = () => night.state === "inside" ? 1 / mix(1 / sight, 1 / camera.far, smooth(0, SWALLOW, age)) : camera.far // so far off the whole picture is, for whoever grades by distance (hook)
