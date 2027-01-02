@@ -21,10 +21,10 @@ vec3 sky(vec3 d, float weather){
 }
 `
 export const DOME = [`varying vec3 vD; void main(){ vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`,
-  SKY + `varying vec3 vD; void main(){ vec3 d = normalize(vD); gl_FragColor = vec4(mix(vec3(.0030, .0045, .0125), sky(d, 1.), smoothstep(-.09, -.01, d.y)), 1.); }`]
+  SKY + `uniform float uDay, uShut; varying vec3 vD; void main(){ vec3 d = normalize(vD); gl_FragColor = vec4(mix(vec3(.0030, .0045, .0125), sky(d, 1.), smoothstep(-.09, -.01, d.y) * uDay) * uShut, uShut); }`]
 
 export const WATER = [`varying vec3 vP; varying vec4 vC; void main(){ vec4 w = modelMatrix * vec4(position, 1.); vP = w.xyz; vC = gl_Position = projectionMatrix * viewMatrix * w; }`,
-  SKY + `varying vec3 vP; varying vec4 vC; uniform sampler2D uMirror, uLong; uniform vec3 uCam, uHead; uniform float uLow, uRun;
+  SKY + `varying vec3 vP; varying vec4 vC; uniform sampler2D uMirror, uLong; uniform vec3 uCam, uHead; uniform float uLow, uRun, uDay, uShut;
 void main(){
   vec3 V = vP - uCam; float dist = length(V); V /= dist;
   float far = 1. / (1. + dist * .016);
@@ -41,7 +41,7 @@ void main(){
   vec3 col = sky(R, .3) * (1. - .85 * near.a) * (.90 + .9 * a * far) * mirror;
   col += (near.rgb * .42 * (1. - .75 * below) + lng.rgb * 1.25 * glint) * (.07 + .80 * mirror) * (1. - .45 * below);
   col += vec3(.0012, .0040, .0135);
-  gl_FragColor = vec4(col, 1.);
+  gl_FragColor = vec4(mix(vec3(.0030, .0045, .0125), col, uDay) * uShut, uShut);
 }`]
 /** The mirror drawn out downward into long ribbons of light. */
 export const LONG = [`varying vec2 vU; void main(){ vU = uv; gl_Position = vec4(position.xy, 0., 1.); }`,
@@ -61,7 +61,7 @@ void main(){ float f = phaseNow(), on = awake(); vec3 at = ringAt(f), T = normal
   vL = position; vPart = aPart; vId = aRide.x * 31. + aRide.y; vGlow = on * (.50 + .75 * aRide.w) * (.45 + .55 * exp(-max(0., length(at) - 190.) * .0032)); vec3 w = at + (S * position.x + U * position.y + T * position.z) * smoothstep(0., .30, on); vN = S * normal.x + U * normal.y + T * normal.z; vW = w; ${SHOW} }`
 export const CAR_NEAR = `attribute float aPart, aGlow; uniform float uFlip; ${LIT}
 void main(){ vec4 w = instanceMatrix * vec4(position, 1.); vL = position; vPart = aPart; vGlow = aGlow; vId = float(gl_InstanceID) * 3.7; vN = mat3(instanceMatrix) * normal; vW = w.xyz; ${SHOW} }`
-export const CAR = NOISE + HER + `${LIT} uniform vec3 uCam; uniform float uRose, uLow, uFlip;
+export const CAR = NOISE + HER + `${LIT} uniform vec3 uCam; uniform float uRose, uLow, uFlip, uDay, uShut;
 void main(){
   if (vW.y < -.05) discard;
   vec3 N = normalize(vN), V = normalize(uCam - vW); float far = length(uCam - vW), lowly = exp(-max(vW.y, 0.) * .03);
@@ -80,11 +80,11 @@ void main(){
   col += her(vW, N) * vec3(.26, .19, .13) * step(vPart, 1.5); // her light on the coaches as she passes
   vec3 air = vec3(.012, .030, .095) + vec3(.26, .100, .062) * uRose * exp(-max(vW.y, 0.) * .035);
   col = mix(air, col, mix(1., exp(-far * .0011), step(vPart, 1.5)));
-  gl_FragColor = vec4(col, 1.);
+  gl_FragColor = vec4(col * uDay * uShut, uShut);
 }`
 
 // Soft round light: one to a coach, and the headlamp, which asleep is one star among the others
-const SOFT = `varying vec3 vK; void main(){ float r = length(gl_PointCoord - .5) * 2., s = max(0., 1. - r); gl_FragColor = vec4(vK * (s * s * s * .16 + pow(max(s,0.), 12.) * 2.6), 0.); }`
+const SOFT = `uniform float uDay, uShut; varying vec3 vK; void main(){ float r = length(gl_PointCoord - .5) * 2., s = max(0., 1. - r); gl_FragColor = vec4(uDay * uShut * vK * (s * s * s * .16 + pow(max(s,0.), 12.) * 2.6), 0.); }`
 export const GLOW_SKY = [`uniform float uFlip, uPx; uniform vec3 uCam; ${RING} varying vec3 vK;
 void main(){ float f = phaseNow(), on = awake(), head = step(aRide.y, .5); vec3 w = ringAt(f + head * 6. / aRing.x); w.y += 2.2; gl_Position = projectionMatrix * viewMatrix * vec4(w.x, w.y * uFlip, w.z, 1.); float scale = uPx / max(1., gl_Position.w);
   float big = mix(13. * scale, max(uPx * .010 * (.6 + aRide.w), 15. * scale), head), twinkle = .8 + .2 * sin(uTurn * 1.3 + aRide.x * 40.);
@@ -108,12 +108,12 @@ void main(){ vec3 A = aA, B = aB; A.y += aEnds.x * uLift; B.y += aEnds.y * uLift
   float there = max(step(aWay, uSolid), smoothstep(0., 26., uReveal - aWay)) * (1. - .75 * uRest * smoothstep(2., 20., high));
   vec3 silver = mix(vec3(.050, .085, .19), vec3(.13, .19, .34), smoothstep(1., 14., high)), c = silver + vec3(1.0, .40, .10) * warm * .6; if (kind > 1.5) c = vec3(.010, .017, .040) + vec3(.34, .13, .033) * warm;
   vInk = vec4(c, there * mix(1., vThin, .55) * (kind > 1.5 ? .85 : .9)); }`,
-  `varying vec3 vS; varying float vAcross, vThin; varying vec4 vInk; void main(){ float a = vInk.a * clamp(vS.x - abs(vAcross), 0., 1.); gl_FragColor = vec4(vInk.rgb * a, a); }`]
+  `uniform float uDay, uShut; varying vec3 vS; varying float vAcross, vThin; varying vec4 vInk; void main(){ float a = vInk.a * clamp(vS.x - abs(vAcross), 0., 1.) * uShut; gl_FragColor = vec4(vInk.rgb * a * uDay, a); }`]
 // The rails of the sky: asleep a thin breath of cloud, awake a silver hair, warm where a train stands on it. aPhase: phase here, trains on the ring, their phase, ground speed / radius; aWhen: wakes at, metres of a train / radius
 export const RINGS = [`attribute vec4 aPhase; attribute vec2 aWhen; uniform float uTurn, uWake, uRest; varying vec4 vInk; ${STROKE}
 void main(){ float lo = max(0., aWhen.x - .5), on = smoothstep(lo, lo + 1.4, uWake) * (1. - uRest), gap = 6.28318 / aPhase.y, back = mod(aPhase.z + uTurn * aPhase.w - aPhase.x, gap), warm = (1.-smoothstep(aWhen.y,aWhen.y * 1.25, back));
   stroke(aA, aB, mix(5., .3, on), mix(5., 1.05, on)); float far = vS.z; vS.y = on; vInk = vec4(mix(vec3(.030, .046, .100), vec3(.115, .165, .29) + vec3(.62, .25, .065) * warm, on), mix(.16, .62, on) * exp(-max(0., far - 250.) * .0016)); }`,
-  `varying vec3 vS; varying float vAcross, vThin; varying vec4 vInk; void main(){ float e = abs(vAcross) / vS.x, a = vInk.a * mix((1. - e) * (1. - e), clamp(vS.x - abs(vAcross), 0., 1.), vS.y); gl_FragColor = vec4(vInk.rgb * a, a * .6); }`]
+  `uniform float uDay, uShut; varying vec3 vS; varying float vAcross, vThin; varying vec4 vInk; void main(){ float e = abs(vAcross) / vS.x, a = vInk.a * mix((1. - e) * (1. - e), clamp(vS.x - abs(vAcross), 0., 1.), vS.y) * uShut; gl_FragColor = vec4(vInk.rgb * a * uDay, a * .6); }`]
 
 // What is let go and left to itself: water that falls from the wheels, and steam. aGo: born at, lives for, size, kind (0 drop, 1 steam)
 export const LOOSE = [`attribute vec3 aMove; attribute vec4 aGo; uniform float uT, uFlip, uPx; varying vec3 vK; varying float vSoft;
@@ -121,7 +121,7 @@ void main(){ float age = uT - aGo.x, k = age / aGo.y, steam = aGo.w; vec3 w = po
   gl_Position = projectionMatrix * viewMatrix * vec4(w.x, w.y * uFlip, w.z, 1.); float px = uPx / max(1., gl_Position.w), live = step(0., age) * step(k, 1.) * step(0., w.y);
   gl_PointSize = live * clamp(mix(max(aGo.z * px, uPx * .0024), (aGo.z + age * 1.7) * px, steam), 0., 150.);
   vK = mix(vec3(2.3, 1.02, .31) * (1. - k * k), (vec3(.0016, .0022, .0045) + vec3(.060, .024, .007) * exp(-age * 1.5)) * smoothstep(0., .08, k) * (1. - k) * (1. - k), steam); }`,
-  `varying vec3 vK; varying float vSoft; void main(){ float r = length(gl_PointCoord - .5) * 2., s = max(0., 1. - r); gl_FragColor = vec4(vK * mix(s, s * s * (3. - 2. * s), vSoft), 0.); }`]
+  `uniform float uDay, uShut; varying vec3 vK; varying float vSoft; void main(){ float r = length(gl_PointCoord - .5) * 2., s = max(0., 1. - r); gl_FragColor = vec4(uDay * uShut * vK * mix(s, s * s * (3. - 2. * s), vSoft), 0.); }`]
 // The platform and the station hall, their lamps and who waits there. aPart: 0 iron and dark wood, 1 a lamp, 2 somebody waiting, 3 glass, 4 stone, 5 a lit window, 6 the clock, 7 a rail, 8 the floor, 9 fan glass
 // What the wet floor of the hall shows of it, reckoned once more and not drawn: the far arch with the evening in it, the glass vault, the lit windows of the waiting train and the six lamps
 const WET = `
@@ -135,7 +135,7 @@ vec3 wet(vec3 p, vec3 R, float soft){
   for (int i = 0; i < 3; i++) for (int k = 0; k < 2; k++) { vec3 D = vec3(k == 0 ? -10.6 : 10.6, 4.55, 4. - 13. * float(i)) - p; float far = length(D); D /= far; vec2 m = vec2(D.x * R.z - D.z * R.x, D.y - R.y) * vec2(1., .16); c += vec3(1.5, .68, .20) * uHallLit * exp(-dot(m, m) * 1500. / (1. + soft * 3.)) * step(0., -R.z); }
   return c; }`
 export const PLACE = [`attribute float aPart; uniform float uFlip, uWait; varying vec3 vW, vN, vL; varying float vPart; void main(){ vec4 w = modelMatrix * vec4(position, 1.); if (aPart > 1.5 && aPart < 2.5 && position.x > -8.) w.xyz += vec3(0., -60., 0.) * step(uWait, .01); vW = w.xyz; vL = position; vN = mat3(modelMatrix) * normal; vPart = aPart; ${SHOW} }`,
-  NOISE + HER + `varying vec3 vW, vN, vL; varying float vPart; uniform vec3 uCam, uLamp; uniform float uRose, uLampOn, uHallLit, uOwn, uOpen, uT, uLeftK, uDepart, uWake;` + WET + `
+  NOISE + HER + `varying vec3 vW, vN, vL; varying float vPart; uniform vec3 uCam, uLamp; uniform float uDay, uShut, uRose, uLampOn, uHallLit, uOwn, uOpen, uT, uLeftK, uDepart, uWake;` + WET + `
 void main(){ if (vW.y < -.4) discard; vec3 N = normalize(vN), V = normalize(uCam - vW); float rim = pow(abs(1. - abs(dot(N, V))), 2.);
   vec3 L = uLamp - vW; float d = length(L);
   vec3 col = vec3(.0022, .0042, .0105) + vec3(.008, .016, .042) * max(N.y, 0.) + vec3(.05, .024, .030) * uRose * rim + vec3(2.4, 1.0, .27) * uLampOn * max(0., dot(N, L / max(d, .01))) / (1. + d * d * .9) * .55;
@@ -181,4 +181,4 @@ void main(){ if (vW.y < -.4) discard; vec3 N = normalize(vN), V = normalize(uCam
     alpha *= 1. - smoothstep(6.5, 11.6, vL.z - 21. * uOpen * (1. - uLeftK) + 1.6 * (noise(vec2(vL.x * .5, 3.)) - .5));
     if (vPart < 7.5) alpha *= smoothstep(-57., -36., vL.z) * mix(uOpen * (1. - uLeftK) * (1. - smoothstep(.7, 2.2, uWake)), 1., smoothstep(-31., -28., vL.z)); // the rails go on over the water and are lost in the dusk; nothing of that from outside, nor once she is out
     else if (vL.y < .2) alpha *= smoothstep(-33.5, -28.5, vL.z + 3.4 * (noise(vec2(vL.x * .55, vL.z * .35 + 11.)) - .5) + .5 * sin(uT * .5 + vL.x * .3)); } // the sea laps over the last stones
-  gl_FragColor = vec4(col, alpha); }`]
+  gl_FragColor = vec4(col * uDay, alpha * uShut); }`]
