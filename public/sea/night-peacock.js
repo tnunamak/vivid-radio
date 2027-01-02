@@ -2,7 +2,7 @@
 // lamp, and only what the lamp touches burns in colour. While the song draws its breath a tremor goes through all feathers. On the release they sweep
 // apart and up and stand as a wheel as large as the sky, row over row of eyes. Low notes run outward through it as light. At rest it folds again.
 // From the sea it is a sleeping peacock with a parted train. On leaving, its wheel stands half open behind its awakened head.
-import {createPlumes} from "./night-peacock-plumes.js"
+import {createPlumes,ROOM,RISE} from "./night-peacock-plumes.js"
 import {createHer} from "./night-her.js"
 import {exterior,SHUT,WIDE,GATE} from "./night-peacock-place.js"
 
@@ -11,16 +11,16 @@ export const about = {name: "peacock", says: "a dark curtain of feathers sweeps 
 const sat = x => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0)), mix = (a, b, k) => a + (b - a) * k, ease = x => { x = sat(x); return x * x * (3 - 2 * x) }
 const M=8, FLOOR=4, PLANE = 1.921 // at this distance half the picture's height is one
 
-const BACK = /* glsl */ `
-uniform float uOpen, uAfter,uInside,uDusk,uExit; varying vec2 vPaint;varying vec3 vRay;
+const BACK = ROOM + /* glsl */ `
+uniform float uOpen, uAfter,uInside,uDusk,uExit,uOuter,uReveal; varying vec2 vPaint;varying vec3 vRay;
 void main() {
-  vec2 vPlane=vPaint;if(uExit>.5)vPlane=vRay.z<-.001?(cameraPosition.xy+vRay.xy*(-1.921*8.-cameraPosition.z)/vRay.z-vec2(0.,4.))/8.:vec2(20.);
+  vec2 vPlane=vPaint;if(uExit>.5)vPlane=vRay.z<-.001?(cameraPosition.xy+vRay.xy*(-1.921*8.-cameraPosition.z)/vRay.z-vec2(0.,4.+12.*uOuter*uReveal))/(8.+7.2*uOuter*uReveal):vec2(20.);
   float d = length((vPlane - vec2(0., -.20)) * vec2(1., .9)), up = smoothstep(.50, .95, uOpen);
   vec3 col = vec3(.008, .070, .090) * (1. - up) * exp(-dot(vPlane - vec2(.1, .55), vPlane - vec2(.1, .55)) * 1.5) + up * (vec3(.55, .24, .05) * exp(-d * d * 7.) + vec3(.01, .07, .08) * exp(-d * d * 1.4));
   vec2 hush=(vPlane-vec2(-.22,.19))*vec2(2.2,1.5);col+=vec3(.018,.048,.058)*exp(-dot(hush,hush))*(1.-smoothstep(.07,.50,uOpen));
   // While she enters, a dark blue dusk stands behind the walls of feathers
-  vec3 dusk=mix(vec3(.004,.016,.046),vec3(.010,.060,.105),exp(-pow(abs(vPlane.y+.15)*1.6,2.)));float rest=uDusk*(1.-uInside);dusk*=1.-uExit;
-  gl_FragColor = vec4(col * mix(1., smoothstep(-.75, .0, vPlane.y), up)*uInside+dusk*rest,uInside+rest);
+  vec3 dusk=mix(vec3(.004,.016,.046),vec3(.010,.060,.105),exp(-pow(abs(vPlane.y+.15)*1.6,2.)));float rest=uDusk*(1.-uInside);col*=mix(1., smoothstep(-.75, .0, vPlane.y), up)*uInside;
+  gl_FragColor = uExit>.5?vec4(room(col,vRay),1.)*uDusk:vec4(col+dusk*rest,uInside+rest); // she leaves: one sheet of blue-green, which thins as a whole
 }`
 const PLAIN = /* glsl */ `uniform float uExit;varying vec2 vPaint;varying vec3 vRay;void main(){vPaint=position.xy;vRay=vec3(0.);if(uExit>.5){vec2 p=position.xy/vec2(7.,4.);vRay=(vec4((p+vec2(projectionMatrix[2][0],projectionMatrix[2][1]))/vec2(projectionMatrix[0][0],projectionMatrix[1][1]),-1.,0.)*viewMatrix).xyz;gl_Position=vec4(p,.999,1.);}else{gl_Position=projectionMatrix*viewMatrix*vec4(vec3(position.xy,-1.921)*8.+vec3(0.,4.,0.),1.);gl_Position.z=.999*gl_Position.w;}}`
 
@@ -41,24 +41,24 @@ void main() {
 }`
 
 // Down and barbs in the air: hardly seen in the quiet, shaken loose by the opening, then sinking slowly in the gold light
-const DOWN = /* glsl */ `
+const DOWN = RISE + /* glsl */ `
 attribute vec4 aDown; uniform float uT, uOpen, uSpread, uSize, uFlow; varying float vGlow, vWarm;
 void main() {
   float y = 1.3 - mod(1.3 - aDown.y + uFlow * (.05 + .07 * aDown.w), 2.6), x = aDown.x * uSpread + .05 * sin(uT * (.3 + .3 * aDown.w) + aDown.w * 50.), d = aDown.z;
   vec2 p = vec2(x, y); float n = length(p - vec2(0., .05)); vWarm = uOpen * exp(-n * n * 1.6);
   vGlow = (.05 + .30 * smoothstep(.3, .9, uOpen)) * (.55 + .45 * sin(uT * (.8 + aDown.w) + aDown.w * 80.)) * smoothstep(-.7, 0., y) * (1. - smoothstep(1., 1.3, y));
   gl_PointSize = uSize * (.9 + 2.4 * aDown.w * aDown.w) / d;
-  gl_Position = projectionMatrix * viewMatrix * vec4(vec3(p,-1.921)*d*8.+vec3(0.,4.,0.),1.); gl_Position.z = -.96 * gl_Position.w;
+  gl_Position = projectionMatrix * viewMatrix * vec4(rise(vec3(p,-1.921)*d*8.+vec3(0.,4.,0.)),1.); gl_Position.z = (uExit*uOuter>.5 ? .9973 : -.96) * gl_Position.w;
 }`, DOWN_LIGHT = /* glsl */ `uniform float uInside; varying float vGlow, vWarm; void main() { vec2 q=gl_PointCoord-.5;gl_FragColor=vec4(mix(vec3(.10,.45,.50),vec3(1.,.55,.18),vWarm)*exp(-dot(q,q)*16.)*vGlow*uInside,0.);}`
 
 export function* create({THREE, random, width, height}) {
   const scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(55,width/Math.max(1,height),.16,650), v=value=>({value}),her=createHer(THREE,{tall:1.2,reach:7})
-  const u = {uInside:v(1),uDusk:v(0),uExit:v(0),uReveal:v(1),uOuter:v(0),uWake:v(0),uT:v(0), uOpen: v(0), uGather: v(0), uAfter: v(0), uTurn: v(0), uSpread: v(.8), uWide: v(1), uLamp: v(new THREE.Vector2()), uLampPow: v(1), uStep: v(0), uLook: v(new THREE.Vector2()),
+  const u = {uInside:v(1),uDusk:v(0),uExit:v(0),uRoom:v(0),uReveal:v(1),uOuter:v(0),uWake:v(0),uT:v(0), uOpen: v(0), uGather: v(0), uAfter: v(0), uTurn: v(0), uSpread: v(.8), uWide: v(1), uLamp: v(new THREE.Vector2()), uLampPow: v(1), uStep: v(0), uLook: v(new THREE.Vector2()),
     uSize: v(6), uFlow: v(0), uBough: v(new THREE.Vector4()), uBoughMore: v(new THREE.Vector3(2.6, .15, 0)), uRing: v(new THREE.Vector3(-9, -9, -9)), uRingPow: v(new THREE.Vector3())}
   Object.assign(u,her.u); const plumes=yield* createPlumes({THREE,uniforms:u,random}); scene.add(...plumes.meshes);yield "inner plumes"
   const outside=yield* exterior(THREE,u,random,scene);yield "outside"
   const plane = new THREE.PlaneGeometry(14, 8), backMat = new THREE.ShaderMaterial({uniforms: u, vertexShader: PLAIN, fragmentShader: BACK, transparent:true,blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor,depthWrite:false}), back = new THREE.Mesh(plane, backMat); back.frustumCulled = false; back.renderOrder = -5; scene.add(back);yield "back"
-  const quad = new THREE.PlaneGeometry(4, 4), manMat = new THREE.ShaderMaterial({uniforms: u, vertexShader: "varying vec2 vUv2; void main() { vUv2 = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); gl_Position.z = -.95 * gl_Position.w; }", fragmentShader: SOMEBODY,
+  const quad = new THREE.PlaneGeometry(4, 4), manMat = new THREE.ShaderMaterial({uniforms: u, vertexShader: RISE + "varying vec2 vUv2; void main() { vUv2 = position.xy; gl_Position = projectionMatrix * viewMatrix * vec4(rise((modelMatrix * vec4(position, 1.)).xyz), 1.); gl_Position.z = (uExit*uOuter>.5 ? .9974 : -.95) * gl_Position.w; }", fragmentShader: SOMEBODY,
     transparent: true, depthWrite: false, depthTest: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor}), man = new THREE.Mesh(quad, manMat); man.frustumCulled = false; man.renderOrder = 5; scene.add(man);yield "person"
 
   const DRIFT = 60, seeds = new Float32Array(DRIFT * 4); for (let i = 0; i < DRIFT; i++) seeds.set([random() * 2 - 1, random() * 2.6 - 1.3, .55 + random() * .7, random()], i * 4)
@@ -83,11 +83,10 @@ export function* create({THREE, random, width, height}) {
       e.updateMatrixWorld();comp.copy(e.quaternion).invert().premultiply(beforeQ);lo.set(Infinity,Infinity,Infinity);hi.set(-Infinity,-Infinity,-Infinity);for(const q of corners){p.copy(q).sub(e.position).applyQuaternion(comp).add(from);lo.min(p);hi.max(p)}site.box.splice(0,6,...lo.toArray(),...hi.toArray());if(she){she.sub(from).applyQuaternion(comp.clone().invert()).add(e.position)}
     }
     let a=ramp(.025,.80,own),outer=1-ramp(.32,.96,own),hall=1-ramp(.43,.97,own),dusk=ramp(.4,1,room),reveal=1
-    // Darken the closed room first. Once the lens is outside, the bird is
-    // opaque from its first (black) picture and gains its colour before the
-    // black screen behind its silhouette opens onto the sea.
-    const leaving=mine&&left; if(leaving){if(revealAt<0&&gone>=.45&&e.position.z>=WIDE[5]+4)revealAt=gone;a=revealAt>=0?0:1-ramp(0,WIDE[5]+4,e.position.z);outer=revealAt>=0?1:0;hall=0;reveal=revealAt<0?0:ramp(0,.5,gone-revealAt);dusk=revealAt<0?1:1-ramp(.5,1.05,gone-revealAt)}
-    u.uExit.value=leaving?1:0;u.uReveal.value=reveal;u.uInside.value=a;u.uOuter.value=outer;u.uWake.value=k
+    // She leaves: the wheel stays lit while the bird, opaque and in its colours, rises out of its heart; only when it stands whole does
+    // the wheel sink into the blue-green of the room, and that single sheet thins straight into the water. Never through black.
+    const leaving=mine&&left,lift=leaving?ramp(.1,1.2,gone):0; if(leaving){if(revealAt<0&&gone>=.45&&e.position.z>=9)revealAt=gone;const s=revealAt<0?-1:gone-revealAt;a=1-ramp(.7,1.2,s);outer=s<0?0:1;hall=0;reveal=s<0?1:Math.max(.02,ramp(-.05,.75,s));dusk=1-ramp(1.15,2.15,s)}
+    u.uExit.value=leaving?1:0;u.uRoom.value=lift;manMat.depthTest=downMat.depthTest=leaving&&outer>0;u.uReveal.value=reveal;u.uInside.value=a;u.uOuter.value=outer;u.uWake.value=k
     for(const q of plumes.meshes)q.visible=a>.003;
     u.uDusk.value=dusk;back.visible=Math.max(a*room,dusk)>.002;down.visible=man.visible=a>.003;outside.set(k,outer,hall,left?0:(1-ramp(.06,.72,open))*(1-ramp(.18,.66,own)),left)
     const c=u.uHerAt.value,l=u.uHerLight.value;if(she)c.set(mix(she.x,herAt.x,own),mix(she.y,herAt.y,own),mix(she.z,herAt.z,own),mix(1.15,herAt.w,own));else c.copy(herAt);l.copy(herLight);l.w=1/(Math.max(.05,c.w)*her.reach)**2

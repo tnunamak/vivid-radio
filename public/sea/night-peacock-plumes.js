@@ -5,13 +5,19 @@
 // Two pieces, both cut to the feather's outline: first the solid hearts, near before far, which hide what is behind them, so that a hidden spot costs nothing
 // (nothing in their shader may discard: that would undo it); then the narrow rim of loose hair, far before near, mixed softly.
 import {HER} from "./night-her.js"
+// The blue-green of the room as she leaves it, where nothing brighter stands: the same light in every direction for the wall and for the wheel, so that the wheel can sink into it
+export const ROOM = `uniform float uRoom; vec3 room(vec3 c,vec3 d){d=normalize(d);return c+exp(-18.*(c.r+c.g+c.b))*uRoom*(vec3(.002,.013,.020)+vec3(.003,.024,.030)*exp(-4.*dot(d.xy,d.xy)));}
+`
+// As the bird rises out of its heart the wheel comes up with it, and stands behind it as wide as it was
+export const RISE = `uniform float uExit,uOuter,uReveal; vec3 rise(vec3 w){float k=uExit*uOuter*uReveal;return vec3((w.xy-vec2(0.,4.))*(1.+.9*k)+vec2(0.,4.+12.*k),w.z);}
+`
 export const ROWS = 8, FIRST = .43, GROW = 1.22, EYE = .113, CENTRE = -.84
 
-const VERT = /* glsl */ `
+const VERT = RISE + /* glsl */ `
 attribute vec4 aOpen, aFold, aMore;
 uniform float uT, uOpen, uGather, uAfter, uSpread, uWide, uTurn;
 uniform vec4 uBough; uniform vec3 uBoughMore; uniform vec3 uRing, uRingPow;
-varying float vRoot; varying vec2 vAt, vPlane, vUp; varying vec4 vSelf; varying vec3 vState,vWorld;
+varying float vRoot; varying vec2 vAt, vPlane, vUp; varying vec4 vSelf; varying vec3 vState,vWorld,vRoom;
 float ease(float x) { x = clamp(x, 0., 1.); return x * x * (3. - 2. * x); }
 float halfOf(float y, float foot, float in_) { // half the width of a feather at y, and with in_ that of its solid heart
   float o = 1.24 - in_, vane = mix(1., .55, 1. - smoothstep(-14., -2., y)) * smoothstep(-1., 6., y + foot) - in_;
@@ -37,13 +43,13 @@ void main() {
   vec2 up = vec2(sin(a), cos(a)), out2 = vec2(up.y, -up.x);
   vec2 p = root + len / bend * vec2(cos(dir) - cos(a), sin(a) - sin(dir)) + out2 * across * w * roll;
   vRoot = along + len / w; vAt = vec2(across, along); vPlane = p; vUp = up; vSelf = vec4(row, rnd, rank, w); vState = vec3(e, lit, wave);
-  vWorld=vec3(p,-1.921)*far*8.+vec3(0.,4.,0.); gl_Position = projectionMatrix * viewMatrix * vec4(vWorld, 1.);
-  gl_Position.z = (rank * 1.8 - .9) * gl_Position.w;
+  vWorld=vec3(p,-1.921)*far*8.+vec3(0.,4.,0.); vRoom=rise(vWorld);gl_Position = projectionMatrix * viewMatrix * vec4(vRoom, 1.);vRoom-=cameraPosition;
+  gl_Position.z = (uExit*uOuter>.5 ? .9975 + .0014 * rank : rank * 1.8 - .9) * gl_Position.w; // she leaves: behind the bird
 }`
 
-const FRAG = HER + /* glsl */ `
-uniform float uT, uOpen, uGather, uAfter, uLampPow,uInside; uniform vec2 uLamp, uLook;
-varying float vRoot; varying vec2 vAt, vPlane, vUp; varying vec4 vSelf; varying vec3 vState,vWorld;
+const FRAG = HER + ROOM + /* glsl */ `
+uniform float uT, uOpen, uGather, uAfter, uLampPow,uInside,uExit; uniform vec2 uLamp, uLook;
+varying float vRoot; varying vec2 vAt, vPlane, vUp; varying vec4 vSelf; varying vec3 vState,vWorld,vRoom;
 float hash(float n) { return fract(sin(n * 12.9898 + vSelf.y * 78.233) * 43758.5453); }
 float band(float a, float b, float soft, float r) { return smoothstep(a - soft, a + soft, r) * (1. - smoothstep(b - soft, b + soft, r)); }
 void main() {
@@ -122,7 +128,7 @@ void main() {
   col *= mix(1., smoothstep(-.52, .16, vPlane.y + .10 * abs(vPlane.x)), e * .97);
   vec2 haze = (vPlane - vec2(0., .10)) * vec2(.9, 1.5); if (row > -.5) col += vec3(.42, .17, .045) * exp(-dot(haze, haze) * 9.) * e * .24;
   else col = mix(col, vec3(.0015, .002, .003) + vec3(.07, .032, .010) * shaft * smoothstep(-.01, .03, x * -1.), e);
-  col+=her(vWorld,vec3(0.,0.,1.))*vec3(.08,.14,.13); float a=uInside;
+  col+=her(vWorld,vec3(0.,0.,1.))*vec3(.08,.14,.13); float a=uInside; if(uExit>.5){col=room(col*a,vRoom);a=1.;}
 #ifdef RIM
   a*=cover;
 #endif

@@ -3,9 +3,9 @@ import {HER} from "./night-her.js"
 import {normals} from "./night-pieces.js"
 const FAN=[.36,.56,.78,1], mix=(a,b,k)=>a+(b-a)*k, sat=x=>Math.max(0,Math.min(1,x))
 export const SHUT=[-22,-15,-17,22,47,20], WIDE=[-17,-3,-16,17,46,12], GATE=[0,4.5,9.5]
-const BODY_V=`attribute vec3 aAwake,aTint;attribute vec2 aKind;uniform float uWake;attribute vec3 aSmooth;varying vec3 vW,vP,vCol,vN;varying vec2 vQ,vK;
-void main(){vN=mat3(modelMatrix)*mix(normal,aSmooth,uWake);vec3 p=mix(position,aAwake,uWake);vec4 w=modelMatrix*vec4(p,1.);vW=w.xyz;vP=position;vCol=aTint;vQ=uv;vK=aKind;gl_Position=projectionMatrix*viewMatrix*w;}`
-const BODY_F=HER+`uniform float uBodyMix,uWake,uT,uReveal;varying vec3 vW,vP,vCol,vN;varying vec2 vQ,vK;
+const BODY_V=`attribute vec3 aAwake,aTint;attribute vec2 aKind;uniform float uWake,uReveal;attribute vec3 aSmooth;varying vec3 vW,vP,vCol,vN;varying vec2 vQ,vK;
+void main(){vN=mat3(modelMatrix)*mix(normal,aSmooth,uWake);vec3 p=mix(position,aAwake,uWake);vec4 w=modelMatrix*vec4(p,1.);w.xyz=mix(vec3(0.,3.,-8.),w.xyz,uReveal);vW=w.xyz;vP=position;vCol=aTint;vQ=uv;vK=aKind;gl_Position=projectionMatrix*viewMatrix*w;}`
+const BODY_F=HER+`uniform float uBodyMix,uWake,uT;varying vec3 vW,vP,vCol,vN;varying vec2 vQ,vK;
 void main(){vec3 n=normalize(vN),v=normalize(cameraPosition-vW);if(dot(n,v)<0.)n=-n;
 float l=max(0.,dot(n,normalize(vec3(-.63,.44,.63)))),rim=pow(max(1.-abs(dot(n,v)),0.),3.8),glint=pow(max(0.,dot(n,normalize(v+vec3(-.45,.36,.12)))),4.);
 float sweep=.5+.5*sin(vQ.x*10.+vQ.y*4.7+2.4*sin(vQ.y*9.+vK.y*7.)),stroke=smoothstep(.22,.8,sweep);
@@ -18,8 +18,8 @@ if(vK.x<.5)c+=mix(vec3(.004,.052,.12),vec3(.019,.25,.155),glint)*rim*(.68+.32*st
 else if(vK.x<1.5)c+=vec3(.09,.062,.028)*rim*stroke;
 else if(vK.x>2.5)c+=vCol*1.15;
 c+=her(vW,n)*(vCol*.7+vec3(.015,.020,.014));if(vK.y>.515&&vK.y<.525){vec3 far=(vW-vec3(0.,0.,-17.))*vec3(.25,0.,.085);c+=vec3(.62,.27,.060)*exp(-dot(far,far))*(.7+.3*stroke);} // the ground takes the golden light from the end of the way
-if(uBodyMix<.002)discard;gl_FragColor=vec4(c*uBodyMix*uReveal,uBodyMix);}`
-const FEATHER_V=`attribute vec4 aFold,aFan,aMore,aDrape,aRoot,aTip,aCurve;uniform float uT,uWake,uOuter,uCorridor;varying vec3 vW,vAcross,vAxis;varying vec2 vForm;varying vec2 vUv;varying vec4 vMore,vDrape;
+if(uBodyMix<.002)discard;gl_FragColor=vec4(c*uBodyMix,uBodyMix);}`
+const FEATHER_V=`attribute vec4 aFold,aFan,aMore,aDrape,aRoot,aTip,aCurve;uniform float uT,uWake,uOuter,uCorridor,uReveal;varying vec3 vW,vAcross,vAxis;varying vec2 vForm;varying vec2 vUv;varying vec4 vMore,vDrape;
 void main(){float s=position.y,side=sign(aFold.x),k=uCorridor>.5?0.:uWake,wiggle=.12*sin(uT*.49+aMore.x*17.+s*4.);
 vec3 root=aRoot.xyz,tip0=aTip.xyz;vec3 b=aCurve.xyz,c=vec3(mix(root.x,tip0.x,.84)+aCurve.w,tip0.y+mix(.42,7.4,smoothstep(1.,13.,tip0.y)),tip0.z-mix(1.1,4.5,smoothstep(1.,13.,tip0.y)));
 if(uCorridor>1.5)c=vec3(mix(root.x,tip0.x,.72),tip0.y+aCurve.w,mix(root.z,tip0.z,.68));
@@ -29,9 +29,9 @@ vec3 dAxis=normalize(d0+vec3(0.,0.,1e-5)),ac0=normalize(vec3(1.,0.,0.)-dAxis*dAx
 vec3 from=vec3(0.,10.8,-4.2+aMore.y*1.1),tip=vec3(sin(aFan.x)*aFan.y,10.8+cos(aFan.x)*aFan.z,aFan.w),mid=mix(from,tip,.5)+vec3(side*.65,1.,-2.4);
 vec3 opened=mix(mix(from,mid,s),mix(mid,tip,s),s),d1=mix(mid-from,tip-mid,s),ac1=normalize(vec3(d1.y,-d1.x,.18));
 float Yv=1.70-length(closed-tip0)/aRoot.w,grow=mix(.45,1.27,smoothstep(0.,.22,s))*mix(.84,1.,smoothstep(-6.,-3.5,Yv)),wc=aRoot.w*grow,growO=mix(.5,1.27,smoothstep(0.,.3,s)),wo=aMore.w*growO;
-if(uCorridor<.5&&closed.y<11.)closed.x=side*max(abs(closed.x),3.6*(1.-smoothstep(5.,11.,closed.y))+wc+.10);vec3 p=mix(closed+ac0*position.x*wc,opened+ac1*position.x*wo,k);p.z+=.45*(1.-position.x*position.x)+wiggle*s;
+if(uCorridor<.5&&closed.y<11.)closed.x=side*max(abs(closed.x),3.6*(1.-smoothstep(5.,11.,closed.y))+wc+.10);vec3 p=mix(closed+ac0*position.x*wc,opened+ac1*position.x*wo,k);p.z+=.45*(1.-position.x*position.x)+wiggle*s;p=mix(vec3(0.,3.,-8.),p,uReveal);
 vAcross=mix(ac0,ac1,k);vAxis=mix(dAxis,normalize(d1),k);vW=p;vUv=vec2(position.x,s);vMore=aMore;vDrape=aDrape;float Yo=1.70-length(opened-tip)/aMore.w;vForm=vec2(mix(Yv,Yo,k),mix(grow,growO,k));gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`
-const FEATHER_F=HER+`uniform float uOuter,uWake,uT,uCorridor,uCorridorMix,uPathMix,uReveal;varying vec3 vW,vAcross,vAxis;varying vec2 vForm;varying vec2 vUv;varying vec4 vMore,vDrape;
+const FEATHER_F=HER+`uniform float uOuter,uWake,uT,uCorridor,uCorridorMix,uPathMix;varying vec3 vW,vAcross,vAxis;varying vec2 vForm;varying vec2 vUv;varying vec4 vMore,vDrape;
 float hash(float n){return fract(sin(n*12.9898+vMore.x*78.233)*43758.5453);}
 float band(float a,float b,float x){return smoothstep(a-.035,a+.035,x)*(1.-smoothstep(b-.035,b+.035,x));}
 // The folded feather is grown like those of the wheel inside: X and Y from the middle of its eye, in half widths; barbs leave the shaft obliquely, and each has its own length.
@@ -57,7 +57,7 @@ void main(){float x=vUv.x,s=vUv.y,ax=abs(x);
 if(vDrape.w>1.5){float y=(vW.y-5.5)*.145,g=exp(-x*x*9.-y*y*(y>0.?.9:3.)),e=(1.-ax)*s*(1.-s)*4.,f=g*.86*smoothstep(0.,.35,e)*uCorridorMix;f*=.90+.06*sin(uT*.6+x*5.)+.05*sin(x*46.+2.*sin(s*9.));if(f<.003)discard;gl_FragColor=vec4((vec3(.82,.36,.075)+vec3(.42,.36,.20)*g*g*g)*f,f);return;} // the light at the end of the way
 float alpha=uCorridor>1.5?uPathMix:uCorridor>.5?uCorridorMix:uOuter,least=uCorridor>1.5?.02:.42;vec3 v=normalize(cameraPosition-vW),n=normalize(cross(vAcross,vAxis));if(dot(n,v)<0.)n=-n;
 vec4 c=foldedLook(x,s,n,v,least);if(c.a<least)discard;
-float whole=(uCorridor>1.5?c.a:1.)*alpha;gl_FragColor=vec4(c.rgb*whole*uReveal,whole);}`
+float whole=(uCorridor>1.5?c.a:1.)*alpha;gl_FragColor=vec4(c.rgb*whole,whole);}`
 const blank=()=>({p:[],awake:[],uv:[],tint:[],kind:[],ix:[]})
 const surface=(S,nu,nv,A,B,col,kind,seed)=>{const o=S.p.length/3;for(let j=0;j<=nv;j++)for(let i=0;i<=nu;i++){const u=i/nu,v=j/nv;S.p.push(...A(u,v));S.awake.push(...B(u,v));S.uv.push(u,v);S.tint.push(...col);S.kind.push(kind,seed);if(i&&j){const k=o+j*(nu+1)+i,l=k-nu-1;S.ix.push(l-1,k,l,l-1,k-1,k)}}}
 const oval=(S,p,q,r,t,col,kind,seed)=>{const f=(u,v,at,scale)=>{const a=u*Math.PI*2,b=v*Math.PI;return [at[0]+scale[0]*Math.cos(a)*Math.sin(b),at[1]+scale[1]*Math.cos(b),at[2]+scale[2]*Math.sin(a)*Math.sin(b)]};surface(S,14,10,(u,v)=>f(u,v,p,r),(u,v)=>f(u,v,q,t),col,kind,seed)}
