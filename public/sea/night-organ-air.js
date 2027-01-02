@@ -4,13 +4,13 @@ import {COMMON, HEAD} from "./night-organ-shaders.js"
 const real = x => Number(x).toFixed(3)
 
 // The breath: a soft sheet rises out of the top of each pipe, leans to the middle and is lost in the sky.  position.x: across -1..1, .y: along 0..1
-export const SHEET_VERT = HEAD + /* glsl */`varying vec2 vU,vO; varying vec3 vH;
-void main(){ float x=position.x,s=position.y,r=form.x,on=lit(),h=hot(),tall=(5.+2.6*r+5.*form.z)*(1.+.5*h)*on,w=r*(.95+1.5*s);
+export const SHEET_VERT = HEAD + /* glsl */`varying vec2 vU,vO; varying vec3 vH; uniform float uOpen;
+void main(){ float x=position.x,s=position.y,r=form.x,on=lit(),h=hot(),tall=(5.+2.6*r+5.*form.z)*(1.+.5*h)*on*mix(.55,1.,uOpen),w=r*(.95+1.5*s);
   vec3 P=vec3(at.x*(1.-.20*s*s)+x*w+r*.9*s*sin(uTime*.5+form.z*30.-s*3.),at.w-.22*r+s*tall,at.y+.5*r); vU=vec2(x,s); gl_Position=projectionMatrix*viewMatrix*vec4(P,1.); vO=vec2(on,form.z);
   vH=mix(vec3(1.,.66,.34),vec3(.92,.38,.40),ss(0.,.7,s))*(.26+.7*h)*mix(1.,.35,ss(6.,25.,abs(P.x)))*calm(gl_Position.xyw); }` // its colour changes slowly, so it is told at the corners
-export const SHEET_FRAG = COMMON + /* glsl */`varying vec2 vU,vO; varying vec3 vH;
+export const SHEET_FRAG = COMMON + /* glsl */`varying vec2 vU,vO; varying vec3 vH; uniform float uOpen;
 void main(){ float x=vU.x,s=vU.y,own=vO.y; float strands=vn(vec2(x*1.6+own*30.,s*2.2-uTime*.40))*.65+vn(vec2(x*4.+own*70.,s*4.-uTime*.70))*.35;
-  float a=sq(max(1.-x*x,0.))*ss(0.,.05,s)*pow(max(1.-s,0.),1.6)*(.25+1.2*strands)*vO.x; gl_FragColor=vec4(vH*a,a*.12); }`
+  float a=sq(max(1.-x*x,0.))*ss(0.,.05,s)*pow(max(1.-s,0.),1.6)*(.25+1.2*strands)*vO.x; gl_FragColor=vec4(vH*a,a*mix(.85,.12,uOpen)); }` // over the sea it covers what it shines before: added to bright water it would be white mist
 
 // The sky, a plane far behind everything. Where a point of it is seen over the pipes decides how much breath hangs there.
 export const SKY_VERT = /* glsl */`varying vec3 vP,vC; void main(){ vP=position; gl_Position=projectionMatrix*viewMatrix*vec4(position,1.); vC=gl_Position.xyw; }`
@@ -26,7 +26,7 @@ void main(){ vec3 c=night(vP.y); c*=.80+.5*vn(vP.xy*.055+vec2(uTime*.02,0.));
     vec3 hue=mix(vec3(1.15,.62,.30),vec3(.92,.34,.38),ss(0.,8.,up)); hue=mix(hue,vec3(.27,.15,.38),ss(7.,21.,up));
     c=mix(c,vec3(.010,.018,.044)+vec3(.014,.016,.030)*a+vec3(.030,.030,.060)*exp(-max(vP.y,0.)/30.)+vec3(.040,.030,.060)*exp(-max(vP.y,0.)/7.),uBloom*.9);
 c=mix(c,hue*(.46+.12*uLevel),uBloom*sat(glow)); c*=calm(vC); }
-  gl_FragColor=vec4(c,1.)*uOpen; }`
+  gl_FragColor=vec4(c,1.)*uOpen*(uOpen<1.?ss(-.3,.3,vP.y):1.); }` // over the sea none of it lies under the shore
 
 // The street: long wet slabs. The light under the doors and the lantern lie in them.
 export const GROUND_FRAG = COMMON + CROWN + /* glsl */`uniform float uOpen; varying vec3 vP,vC;

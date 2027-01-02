@@ -29,12 +29,12 @@ float lit(){return ss(0.,.7,uWave-note.y);}
 float hot(){float w=(note.y-uRun)/.24;float g=uRunGlow*exp(-w*w);for(int i=0;i<4;i++)g+=uNoteGlow[i]*(1.-step(.5,abs(form.w-uNoteId[i])));return g;}
 `
 // position.x: which ring of the turned profile (0 foot .. 6 inside of the top), .y: angle, 0 towards the street
-export const PIPE_VERT = HEAD + /* glsl */`varying vec2 vA,vF,vM; varying vec3 vP,vC; varying vec4 vS; varying vec2 vCap;
+export const PIPE_VERT = HEAD + /* glsl */`varying vec2 vA,vF,vM; varying vec3 vP,vC; varying vec4 vS; varying vec2 vCap; uniform float uOpen;
 void main(){ float k=position.x,a=position.y,r=form.x,top=at.w,w=1.,y=top;
-  if(k<.5){w=note.z;y=at.z;}else if(k<1.5){y=max(at.z+.05,note.x-.25*r);}else if(k<2.5){y=top-.34*r;}else if(k<3.5){w=1.07;y=top-.26*r;}else if(k<4.5){w=1.07;}else if(k<5.5){w=.80;y=top-.02*r;}else{w=0.;y=top-.25*r;}
+  if(k<.5){w=note.z;y=at.z-(at.z<.1?5.5*(1.-uOpen):0.);} /* seen from the sea what stands on the ground goes on down into the deep */else if(k<1.5){y=max(at.z+.05,note.x-.25*r);}else if(k<2.5){y=top-.34*r;}else if(k<3.5){w=1.07;y=top-.26*r;}else if(k<4.5){w=1.07;}else if(k<5.5){w=.80;y=top-.02*r;}else{w=0.;y=top-.25*r;}
   vP=vec3(at.x+sin(a+form.y)*r*w,y,at.y+cos(a+form.y)*r*w); vA=vec2(sin(a),cos(a)); vF=vec2(sin(form.y),cos(form.y)); vM=vec2(note.x,r); vS=vec4(lit(),hot(),form.z,top); vCap=vec2(step(4.5,k),note.w);
   gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.); vC=gl_Position.xyw; }`
-export const PIPE_FRAG = COMMON + /* glsl */`varying vec2 vA,vF,vM; varying vec3 vP,vC; varying vec4 vS; varying vec2 vCap;
+export const PIPE_FRAG = COMMON + /* glsl */`varying vec2 vA,vF,vM; varying vec3 vP,vC; varying vec4 vS; varying vec2 vCap; uniform float uOpen;
 float arch(vec2 q){return max(length(vec2(q.x,max(q.y-1.05,0.)*.72))-.44,-q.y);}
 void main(){ vec2 l=normalize(vA); float ang=atan(l.x,l.y),r=vM.y,on=vS.x,hit=vS.y,own=vS.z;
   vec3 N0=vec3(l.x*vF.y+l.y*vF.x,0.,l.y*vF.y-l.x*vF.x),T=vec3(N0.z,0.,-N0.x),M=vec3(vF.x,0.,vF.y),V=normalize(uEye-vP),Y=vec3(0.,1.,0.);
@@ -58,7 +58,7 @@ void main(){ vec2 l=normalize(vA); float ang=atan(l.x,l.y),r=vM.y,on=vS.x,hit=vS
   c=mix(c,(dot(c,vec3(.4))+.03)*vec3(1.9,1.02,.40),gild*.75); if(great)c+=vec3(1.,.56,.22)*.34*uBloom*leaf*ss(.02,.10,d)*(1.-ss(1.6,3.3,q.y));
   c+=(lantern(vP,n)+her(vP,n))*vec3(.62,.60,.62)*(.8+.4*brushed);
   // its own breath lights the pipe over the mouth; a loud note lights it far up
-  float up=max(q.y-.7,0.),front=sat(l.y*.9+.1); c+=vec3(1.,.60,.26)*on*front*(mix(.24,.07,ss(1.2,1.7,r)*uBloom)*exp(-up/2.6)+hit*.55*exp(-up/6.5)); c+=vec3(1.,.60,.26)*on*rim*.30;
+  float up=max(q.y-.7,0.),front=sat(l.y*.9+.1); c+=vec3(1.,.60,.26)*on*front*(mix(.24,.07,ss(1.2,1.7,r)*uBloom)*exp(-up/2.6)+hit*mix(.22,.55,uOpen)*exp(-up/6.5)); c+=vec3(1.,.60,.26)*on*rim*.30;
   if(great)c*=1.-.62*(1.-.9*gild)*uBloom*(1.-ss(1.5,7.,q.y)); // dark round the gate, so that the street stands bright in it
   float under=(vS.w-vP.y)/r; c+=vec3(1.,.62,.34)*on*.34*exp(-sq((under-.13)/.12))*(.35+.65*l.y); c*=1.-.45*exp(-sq((under-.40)/.10)); c+=vec3(1.,.55,.40)*uBloom*.16*exp(-max(under,0.)*1.1)*(.4+.6*abs(l.x));
   c=mix(c,vec3(.010,.012,.022)+vec3(1.,.56,.34)*.22*on,vCap.x);
@@ -72,13 +72,16 @@ void main(){ vec2 l=normalize(vA); float ang=atan(l.x,l.y),r=vM.y,on=vS.x,hit=vS
   c=mix(c,hole,mouth); } // far rows stand in the air between them; over the tops of the row before hangs its breath; the wings sink into the night
   float row=vCap.y,feet=row>.5?exp(-max(vP.y-vM.x+1.2*r,0.)/(3.+1.5*row)):0.; c*=mix(1.,mix(1.15,.34,ss(5.,24.,abs(vP.x))),uBloom);
   c=mix(c,vec3(.075,.062,.135),uBloom*.17*row); c=mix(c,vec3(.25,.110,.135)*mix(1.,.35,ss(6.,25.,abs(vP.x))),uBloom*.42*feet*on);
-  gl_FragColor=vec4(veil(c*soft1,vP)*close1(vP)*mix(1.,gate1(vP),step(.5,vF.y)),1.); }`
+  c=veil(c*soft1,vP)*close1(vP)*mix(1.,gate1(vP),step(.5,vF.y)); float there=1.;
+  // and there it has dark edges, so that it stands clear before bright water too, and its feet are lost without a line
+  if(uOpen<1.){ float out1=1.-uOpen; c*=1.-.62*out1*(1.-ss(.10,.62,dot(N0,V))); if(vP.y<1.){ there=ss(-5.3,-.2,vP.y+.4*sin(vP.x*1.7+2.*sin(vP.z*1.1+uTime*.2))*sat(.4-.4*vP.y)); c*=mix(.30,1.,ss(-2.6,.6,vP.y)); } }
+  gl_FragColor=vec4(c,1.)*there; }`
 
 // The moulding round the doors of the street, a rope of metal. position.x: way round the arch 0..1, .y: round the rope
 export const LIP_VERT = HEAD + /* glsl */`varying vec3 vP,vN,vC; varying vec4 vS;
 vec2 way(float p){p=fract(p);if(p<.1875)return vec2(-.5+p/.1875,-.02);if(p<.40625)return vec2(.5,-.02+1.07*(p-.1875)/.21875);if(p<.78125){float t=(p-.40625)/.375*3.14159265;return vec2(.5*cos(t),1.05+.694*sin(t));}return vec2(-.5,1.05-1.07*(p-.78125)/.21875);}
-void main(){ float p=position.x,th=position.y,r=form.x; vec2 q=way(p),t=normalize(way(p+.006)-way(p-.006)+vec2(1e-5,0.)),g=vec2(t.y,-t.x); float fat=mix(.13,.075,ss(.16,.22,p)*(1.-ss(.97,1.,p))); q+=g*cos(th)*fat; if(r>3.2)q/=vec2(.75,.85); /* the gate is a little wider than the mouths of the others */
-  float a=q.x+form.y; vec3 N=vec3(sin(a),0.,cos(a)),T=vec3(N.z,0.,-N.x); vP=vec3(at.x,note.x+q.y*r,at.y)+N*r*(1.01+sin(th)*fat); if(r>3.2&&p<.18)vP.y-=2.; /* a gate has no sill: we go through it */ vN=normalize(N*sin(th)+(T*g.x+vec3(0.,1.,0.)*g.y)*cos(th)); vS=vec4(lit(),hot(),max(-cos(th),0.),step(3.2,r));
+void main(){ float th=position.y,r=form.x,p=r>3.2&&position.x<.18?.1875:position.x; /* a gate has no sill: we go through it */ vec2 q=way(p),t=normalize(way(p+.006)-way(p-.006)+vec2(1e-5,0.)),g=vec2(t.y,-t.x); float fat=mix(.13,.075,ss(.16,.22,p)*(1.-ss(.97,1.,p))); q+=g*cos(th)*fat; if(r>3.2)q/=vec2(.75,.85); /* the gate is a little wider than the mouths of the others */
+  float a=q.x+form.y; vec3 N=vec3(sin(a),0.,cos(a)),T=vec3(N.z,0.,-N.x); vP=vec3(at.x,note.x+q.y*r,at.y)+N*r*(1.01+sin(th)*fat); vN=normalize(N*sin(th)+(T*g.x+vec3(0.,1.,0.)*g.y)*cos(th)); vS=vec4(lit(),hot(),max(-cos(th),0.),step(3.2,r));
   gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.); vC=gl_Position.xyw; }`
 export const LIP_FRAG = COMMON + /* glsl */`varying vec3 vP,vN,vC; varying vec4 vS;
 void main(){ vec3 n=normalize(vN),V=normalize(uEye-vP); vec3 c=metal(n,V)*1.25+lantern(vP,n)*.8+vec3(1.,.60,.26)*vS.z*(.85*vS.x+.20*uSeam+.7*vS.y); gl_FragColor=vec4(veil(c*calm(vC),vP)*close1(vP)*mix(1.,gate1(vP),vS.w),1.); }`

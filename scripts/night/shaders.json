@@ -33,7 +33,7 @@
   "mountain": {"stops":8,"longest":59,"sum":171,"print":"725bbf24"},
   "musicbox": {"stops":9,"longest":40,"sum":190,"print":"58fe8cd3"},
   "octa": {"stops":7,"longest":46,"sum":172,"print":"daed078b"},
-  "organ": {"stops":8,"longest":54,"sum":236,"print":"3fe6d9f6"},
+  "organ": {"stops":8,"longest":57,"sum":244,"print":"839c10aa"},
   "orrery": {"stops":8,"longest":52,"sum":242,"print":"7a6fdc6e"},
   "paper": {"stops":11,"longest":54,"sum":196,"print":"5aeafbfa"},
   "peacock": {"stops":8,"longest":54,"sum":203,"print":"010dd36a"},
