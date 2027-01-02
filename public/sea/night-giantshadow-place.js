@@ -25,9 +25,8 @@ ${PLASTER}
 float grOval(vec2 q,vec2 c,vec2 r){vec2 v=(q-c)/r;return exp(-dot(v,v)*2.);}
 void main(){if(uOut<0.){gl_FragColor=vec4(0.);return;} // only how far off things are
  vec3 p=vOuter,n=normalize(vN),light=vec3(-8.+.90*sin(uTime*.38)*(1.-uJoin),11.,21.)-p,V=normalize(cameraPosition-p);float r=dot(light,light),warm=max(.0,dot(n,normalize(light+.001)))/(1.+r*.009),side=max(0.,dot(n,normalize(vec3(-.8,.55,.48))));
- // Behind the giant the light is a soft pool, not a standing wall. It appears only when she leaves.
- if(vMat>6.5){vec2 q=(p.xy-vec2(0.,31.))/vec2(29.,37.);float a=(1.-smoothstep(.45,1.,length(q)))*uDusk;
-   vec2 f=p.xy-vec2(-4.,41.4);float halo=exp(-dot(f,f)*.013),core=exp(-dot(f,f)*.5);vec3 c=mix(vec3(.055,.039,.060),vec3(.20,.115,.065),halo)+vec3(.16,.065,.018)*core;
+ // Behind the giant there is only the lamp's own warm air, close round the flame: nothing dark stands in the water. It appears only when she leaves.
+ if(vMat>6.5){vec2 f=p.xy-vec2(-4.,41.4);float r2=dot(f,f),a=exp(-r2*.022)*(1.-smoothstep(300.,420.,r2))*.55*uDusk;vec3 c=vec3(.62,.27,.10)+vec3(.5,.25,.08)*exp(-r2*.12);
    if(vMat>7.5){float flame=1.-smoothstep(.48,1.,length(vGrain*2.-1.));a=flame*uExtFade; c=vec3(2.7,1.22,.31)*flame;}
    if(a<.002)discard;gl_FragColor=vec4(c*a,a);return;}
  float mid=.5+.5*side,edge=1.-max(0.,dot(n,V));edge*=edge;vec3 base=vec3(.07,.032,.015),spec=vec3(0.);
