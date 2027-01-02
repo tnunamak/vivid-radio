@@ -13,7 +13,7 @@
 import {path, WORLD_VERT, SKY_FRAG, MOUNTAIN_FRAG, LAND_FRAG, WINDOW_FRAG, ICE_FRAG, BEING_FRAG, VEIL_VERT, VEIL_FRAG, GRAIN_VERT, GRAIN_FRAG, BLOCK_VERT, BLOCK_FRAG} from "./night-frost-shaders.js"
 import {createMountains, createCape, createBlock} from "./night-frost-land.js"
 import {createHer} from "./night-her.js"
-import {share} from "./night-join.js"
+import {sharing} from "./night-join.js"
 import {createClock} from "./night-clock.js"
 export const about = {name: "frost", says: "a kind being of light, long as a river, swims away under the frozen lake, and mountains appear"}
 const sat = x => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0)), ramp = (a, b, x) => { const k = sat((x - a) / (b - a)); return k * k * (3 - 2 * k) }, soft = (a, b, x) => { const k = sat((x - a) / (b - a)); return k * k * k * (k * (k * 6 - 15) + 10) }
@@ -45,7 +45,7 @@ export function* create({THREE, quality, random, seed, width, height}) {
   const many = Math.round(420 * Math.max(.5, quality?.detail ?? .7)), at = new Float32Array(many * 3); for (let i = 0; i < many; i++) { at[i * 3] = random() * 60; at[i * 3 + 1] = .2 + Math.pow(random(), 2.2) * 7; at[i * 3 + 2] = random() * 68 }
   const grains = new THREE.BufferGeometry(); grains.setAttribute("position", new THREE.BufferAttribute(at, 3)); used.push(grains)
   const air = new THREE.Points(grains, material(GRAIN_VERT, GRAIN_FRAG, light)); air.frustumCulled = false; air.renderOrder = 9; scene.add(air); inside.push(air)
-  share([windowPane.material, air.material, being.material], THREE.DoubleSide) // the lit window, the snow grains and the being: one program between them
+  yield; yield* sharing([windowPane.material, air.material, being.material], THREE.DoubleSide) // the lit window, the snow grains and the being: one program between them
   yield; const made = yield* createBlock({THREE}), solid = material(BLOCK_VERT, BLOCK_FRAG, {transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor}), block = new THREE.Group(); scene.add(block)
   for (const [i, {geometry, planes}] of [...made.shards, {geometry: made.cave, planes: made.shards[0].planes}].entries()) { const m = i ? solid.clone() : solid; m.uniforms = {...u, uPlane: {value: planes}, uShard: {value: i === 3 ? -1 : i}}; const mesh = new THREE.Mesh(geometry, m); mesh.frustumCulled = false; mesh.renderOrder = 3; block.add(mesh); used.push(geometry, m) }
 
