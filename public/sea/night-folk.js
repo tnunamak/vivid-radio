@@ -1,7 +1,8 @@
 // Small people for every place: somebody with a lantern, on a ladder, sweeping, kneeling, two who dance.
 //
 //   import {createFolk} from "./night-folk.js"
-//   const folk = yield* createFolk(THREE, {count: 2, seed, kinds: [0, 3]})     kinds: only the outlines this place needs are made (all six without it); glow: false: nobody has a lantern, and its soft light, a shader of its own, is left out
+//   const folk = yield* createFolk(THREE, {count: 2, seed, kinds: [0, 3]})     kinds: only the outlines this place needs are made (all six without it); glow: false: nobody has a lantern, and its soft light, a shader of its own, is left out;
+//                                                                                order: they are drawn after the floor they stand on, for their shadow lies on it: take more than its renderOrder
 //   scene.add(folk.group)
 //   folk.set(0, {at: [x, y, z], turn, tall: 1.7, kind: 0, act: "walk", pace: .8, lamp: 1, coat: [r, g, b], pixels: 120})    whatever has changed; all of it goes over softly
 //   folk.step(time)
@@ -44,7 +45,7 @@ const DRESS = [[[.15, .19, .25], [.075, .05, .035], [.52, .34, .25]], [[.34, .13
 const SCARF = [[.46, .16, .09], [.50, .36, .24], [.20, .34, .40], [.34, .22, .20], [.30, .12, .08], [.13, .25, .25]]
 
 /** A generator: every piece of the making is short. */
-export function* createFolk(THREE, {count = 12, seed = 1, kinds = [0, 1, 2, 3, 4, 5], glow = true} = {}) {
+export function* createFolk(THREE, {count = 12, seed = 1, kinds = [0, 1, 2, 3, 4, 5], glow = true, order = 1} = {}) {
   count = Math.max(1, Math.floor(count)); const group = new THREE.Group(), V = (...a) => ({value: new THREE.Vector3(...a)})
   const data = new Float32Array(WIDE * count * 4), map = new THREE.DataTexture(data, WIDE, count, THREE.RGBAFormat, THREE.FloatType); map.needsUpdate = true
   const uniforms = {uFolk: {value: map}, uSide: V(-.7, .6, .5), uColour: V(.95, .84, .72), uSky: V(.14, .18, .28), uRim: V(.16, .20, .30), uHerAt: {value: new THREE.Vector4()}, uHerLight: {value: new THREE.Vector4(0, 0, 0, 1)}}
@@ -52,9 +53,9 @@ export function* createFolk(THREE, {count = 12, seed = 1, kinds = [0, 1, 2, 3, 4
   // one drawing for each outline that is there, near and far apart; the same shader for all
   const parts = []; for (const kind of new Set(kinds)) for (const fine of [true, false]) {
     const g = yield* folkBody(THREE, kind, fine), who = new THREE.InstancedBufferAttribute(new Float32Array(count), 1); who.setUsage(THREE.DynamicDrawUsage); g.setAttribute("aWho", who); g.instanceCount = 0
-    const mesh = new THREE.Mesh(g, material); mesh.frustumCulled = false; mesh.visible = false; group.add(mesh); parts.push({kind, fine, g, who, mesh, n: 0}); yield "folk" }
+    const mesh = new THREE.Mesh(g, material); mesh.frustumCulled = false; mesh.visible = false; mesh.renderOrder = order; group.add(mesh); parts.push({kind, fine, g, who, mesh, n: 0}); yield "folk" }
   const lightAt = new THREE.BufferAttribute(new Float32Array(count * 4), 4), sizeAt = new THREE.BufferAttribute(new Float32Array(count * 3), 3), lg = new THREE.BufferGeometry(); lightAt.setUsage(THREE.DynamicDrawUsage); sizeAt.setUsage(THREE.DynamicDrawUsage); lg.setAttribute("position", sizeAt); lg.setAttribute("aLight", lightAt); lg.setDrawRange(0, 0)
-  const lm = new THREE.ShaderMaterial({vertexShader: GLOWV, fragmentShader: GLOWF, uniforms: {uHigh: {value: 420}}, transparent: true, depthWrite: false, toneMapped: false, premultipliedAlpha: true, blending: THREE.AdditiveBlending}), lights = new THREE.Points(lg, lm); lights.frustumCulled = false; lights.visible = false; lights.renderOrder = 1; if (glow) group.add(lights); yield "folk lights"
+  const lm = new THREE.ShaderMaterial({vertexShader: GLOWV, fragmentShader: GLOWF, uniforms: {uHigh: {value: 420}}, transparent: true, depthWrite: false, toneMapped: false, premultipliedAlpha: true, blending: THREE.AdditiveBlending}), lights = new THREE.Points(lg, lm); lights.frustumCulled = false; lights.visible = false; lights.renderOrder = order + .5; if (glow) group.add(lights); yield "folk lights"
 
   let dice = (seed * 2654435761) >>> 0; const roll = () => (dice = (Math.imul(dice, 1664525) + 1013904223) >>> 0) / 4294967296, has = k => parts.some(p => p.kind === k)
   const people = []; for (let i = 0; i < count; i++) { const kind = kinds[i % kinds.length], size = folkPose("stand", 0, kind).length, now = {x: 0, y: 0, z: 0, tall: kind === 2 ? 1.15 : 1.7, pace: 0, lamp: 0, show: 0, pixels: 200}
