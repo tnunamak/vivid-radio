@@ -110,35 +110,36 @@ void main(){ int i=int(aAt.y+.5); vec2 b=B[i],c=B[i+1]; if(uOwn<.5){ float e=max
   vec3 rad=vec3(cos(ang),0.,sin(ang)),T=vec3(-rad.z,0.,rad.x)*aGait.y,U=rad*e.x+vec3(0.,e.y,0.),I=-rad*e.y+vec3(0.,e.x,0.);
   vec3 q=rad*b.y+vec3(0.,b.x,0.)+U*(h/e.y)+I*z; vN=normalize(T*normal.x+U*normal.y+I*normal.z/.55); vP=q; vWake=0.; vH=p.y; vOwn=aAt.w; vQ=vec3(position.x*70.+position.y*9.,aMove.x,step(1.5,aMove.w)*step(aMove.w,2.5)*step(.1,normal.z+.6));
   gl_Position=aGait.z>.5||w>.99?vec4(2.,2.,2.,1.):projectionMatrix*modelViewMatrix*vec4(q,1.); }`
-// those who leave it: out of the relief, through the air, and onto the winding way of light that leads up into the crown
+// those who leave it: out of the relief, through the air, and onto the winding way of light that leads up into the crown. uLone 1: the one with the lamp, who walks free on a ledge (uFeet where, uPace the step) and goes along when it is time (uGo)
 export const FREE_VERT = BASE + LAND + `
 attribute vec2 aSlot;
-uniform vec3 uPath[${POINTS}]; uniform float uStep1,uLong1; uniform vec3 uUp; uniform mat4 uFree;
+uniform vec3 uPath[${POINTS}]; uniform float uStep1,uLong1,uLone,uFeet,uPace,uGo; uniform vec3 uUp; uniform mat4 uFree;
 varying vec3 vP,vN,vQ; varying float vWake,vH,vOwn;
 vec3 way(float s){ float t=s/uStep1; int i=int(clamp(floor(t),0.,${f(POINTS - 2)})); return mix(uPath[i],uPath[i+1],t-float(i)); }
-void main(){ int i=int(aAt.y+.5); vec2 b=B[i],c=B[i+1]; float g=clamp((uAge-min(late(b),1.35)-.05)/1.45,0.,1.); g=g*g*(3.-2.*g)*back();
-  float s=aSlot.x+uWay,end=smoothstep(0.,3.15,uLong1-s),S=mix(aAt.z,aSlot.y*end,g); vec3 p=pose(position,aAt.w*40.+uWay/(aGait.x*aSlot.y*.45)*1.5708,g,aAt.w);
-  float ang=aAt.x,wear=.03*fract(aAt.w*13.7)-.035; vec2 e=normalize(vec2(c.y-b.y,c.x-b.x)); vec3 rad=vec3(cos(ang),0.,sin(ang)),T0=vec3(-rad.z,0.,rad.x)*aGait.y,U0=rad*e.x+vec3(0.,e.y,0.),I0=-rad*e.y+vec3(0.,e.x,0.),P0=rad*b.y+vec3(0.,b.x,0.)+U0*.9;
+void main(){ bool lone=uLone>.5; int i=int(aAt.y+.5); vec2 b=B[i],c=B[i+1]; float g=clamp((uAge-min(late(b),1.35)-.05)/1.45,0.,1.); g=lone?uGo:g*g*(3.-2.*g)*back();
+  float s=aSlot.x+uWay,end=smoothstep(0.,3.15,uLong1-s),S=mix(aAt.z,aSlot.y*end,g); vec3 p=pose(position,lone?uPace:aAt.w*40.+uWay/(aGait.x*aSlot.y*.45)*1.5708,lone?1.:g,aAt.w);
+  float ang=lone?uFeet:aAt.x,wear=lone?-.24:.03*fract(aAt.w*13.7)-.035; vec2 e=normalize(vec2(c.y-b.y,c.x-b.x)); vec3 rad=vec3(cos(ang),0.,sin(ang)),T0=vec3(-rad.z,0.,rad.x)*aGait.y,U0=rad*e.x+vec3(0.,e.y,0.),I0=-rad*e.y+vec3(0.,e.x,0.),P0=rad*b.y+vec3(0.,b.x,0.)+U0*(lone?0.:.9);
   mat3 F=mat3(uFree); vec3 P1=(uFree*vec4(way(s),1.)).xyz,T1=normalize(F*(way(s+.63)-way(s-.63))),U1=F*uUp;
   // they turn while they fly, toward us and then into the way
   float mid=4.*g*(1.-g); vec3 T=normalize(mix(T0,T1,g)+I0*mid*.9),U=mix(U0,U1,g); U=normalize(U-T*dot(U,T)); vec3 I=cross(T,U)*aGait.y,P=mix(P0,P1,g)+I0*mid*2.5;
-  vec3 q; if(g<=0.){ float h=p.y*S+.9,R=mix(b.y,c.y,clamp(h/(c.x-b.x),0.,1.)),a2=ang+aGait.y*p.x*S/R; vec3 r2=vec3(cos(a2),0.,sin(a2)); q=r2*b.y+vec3(0.,b.x,0.)+(r2*e.x+vec3(0.,e.y,0.))*(h/e.y)-r2*e.y*(p.z*.55-wear)*S; }
-  else q=P+T*p.x*S+U*p.y*S+I*(mix(p.z*.55-wear,p.z,min(g*4.,1.)))*S;
+  vec3 q; if(g<=0.&&!lone){ float h=p.y*S+.9,R=mix(b.y,c.y,clamp(h/(c.x-b.x),0.,1.)),a2=ang+aGait.y*p.x*S/R; vec3 r2=vec3(cos(a2),0.,sin(a2)); q=r2*b.y+vec3(0.,b.x,0.)+(r2*e.x+vec3(0.,e.y,0.))*(h/e.y)-r2*e.y*(p.z*.55-wear)*S; }
+  else q=P+T*p.x*S+U*p.y*S+I*(mix(p.z*(lone?.95:.55)-wear,p.z,min(g*4.,1.)))*S;
   vN=normalize(T*normal.x+U*normal.y+I*normal.z/mix(.55,1.,min(g*4.,1.))); vP=q; vWake=g; vH=p.y; vOwn=aAt.w; vQ=vec3(position.x*70.+position.y*9.,aMove.x,step(1.5,aMove.w)*step(aMove.w,2.5)*step(.1,normal.z+.6)); gl_Position=projectionMatrix*modelViewMatrix*vec4(q,1.); }`
 // gold: what those who fly have on them. Those who stay in the wall never turn to gold, and their shader is built without it
 const figures = gold => COMMON + HER + `
 varying vec3 vP,vN,vQ; varying float vWake,vH,vOwn;
-${gold ? `vec3 goldOf(vec3 N,vec3 V,vec3 hers){
+${gold ? `uniform float uLone;
+vec3 goldOf(vec3 N,vec3 V,vec3 hers){
     vec3 C=normalize(vec3(0.,60.,0.)-vP),R=normalize(vec3(-uEye.z,0.,uEye.x)),L=normalize(C*.62+V*.72-R*.62),K=normalize(V*.55-vec3(0.,.8,0.)+R*.5); float d=max(dot(N,L),0.),f=clamp(1.-dot(N,V),0.,1.),h=pow(max(dot(N,normalize(L+V)),0.),34.);
     vec3 gold=vec3(1.02,.43,.085)*(.055+1.0*d*d)+vec3(1.5,1.02,.50)*h*.55+vec3(1.5,.82,.32)*f*f*f*(.15+.85*max(dot(N,C),0.))*(.6+.7*uBloom)+vec3(.006,.022,.055)*pow(max(dot(N,K),0.),2.);
     float fold=.5+.5*sin(vQ.x); gold*=1.-vQ.z*smoothstep(.15,.7,vQ.y)*.42*fold*fold; gold*=1.+vQ.z*smoothstep(.90,.93,vQ.y)*.5;
     gold+=vec3(1.5,.68,.22)*uLampI*.45*max(dot(N,normalize(uLamp-vP)),0.)/(1.+dot(uLamp-vP,uLamp-vP)*.10)+vec3(1.02,.43,.085)*hers; return gold*(.85+.25*uLow); }` : ""}
 void main(){ vec3 N=normalize(vN),V=normalize(uEye-vP); if(dot(N,V)<0.) N=-N; vec3 hers=her(vP,N),col;
-${gold ? "  if(vWake>=.55) col=goldOf(N,V,hers); // wholly gold\n  else {" : ""}
+${gold ? "  vec3 gold=vWake>0.?goldOf(N,V,hers):vec3(0.); if(vWake>=.55) col=gold; // wholly gold\n  else if(uLone>.5) col=mix(vec3(.006,.007,.012)+vec3(1.1,.48,.14)*uLampI*pow(max(dot(N,normalize(uLamp-vP)),0.),2.)*.34,gold,smoothstep(0.,.55,vWake)); // dark against their own light\n  else {" : ""}
   float pat; vec3 b=bronze(vP,N,.72,pat);
   vec3 e=normalize(vec3(vP.x,0.,vP.z)),side=normalize(vec3(-e.z,-.85,e.x)*vec3(-1.,1.,-1.)-e*.42); float m=max(dot(N,side),0.);
   col=b*(vec3(.34,.44,.58)*(m*m*4.6+.12)*mix(1.,.6,smoothstep(20.,60.,vP.y))+lampOn(vP,N)*1.3+hers)*(.45+.55*smoothstep(0.,.5,vH))+vec3(1.,.62,.24)*ring(vP)*.25*(1.-vWake);
-${gold ? "  if(vWake>0.) col=mix(col,goldOf(N,V,hers),smoothstep(0.,.55,vWake)); }" : ""}
+${gold ? "  col=mix(col,gold,smoothstep(0.,.55,vWake)); }" : ""}
   col+=vec3(1.,.5,.16)*uLampI*(1.-.7*uOwn)*step(vP.z,0.)*.30*exp(-vP.x*vP.x*.004);
   gl_FragColor=vec4(air(col,vP),1.); }`
 export const FIG_FRAG = figures(false), FREE_FRAG = figures(true)

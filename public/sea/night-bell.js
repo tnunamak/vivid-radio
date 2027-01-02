@@ -37,7 +37,7 @@ export function* create({THREE, random, width, height, plan}) {
   const noise = keep(new THREE.DataTexture(grain, 128, 128)); noise.wrapS = noise.wrapT = THREE.RepeatWrapping; noise.magFilter = THREE.LinearFilter; noise.minFilter = THREE.LinearMipmapLinearFilter; noise.generateMipmaps = true; noise.needsUpdate = true
   const rings = [0, 1, 2].map(() => new THREE.Vector4(0, 36, 0, 0)), clap = new THREE.Matrix4()
   const u = {uT: value(0), uLow: value(.3), uGold: value(0), uLampI: value(1), uWarm: value(0), uAir: value(0), uEye: value(new THREE.Vector3()), uLamp: value(new THREE.Vector3()), uRing: value(rings), uNoise: value(noise),
-    uWay: value(0), uAge: value(0), uOwn: value(1), uOpenP: value(1), uOut: value(0), uStand: value(0), uTurn: value(0), uBloom: value(0), uClap: value(clap), uPath: value(Array.from({length: POINTS}, (_, i) => new THREE.Vector3(i, 0, 0))), uStep1: value(1), uLong1: value(1), uUp: value(new THREE.Vector3(0, 1, 0)), uFree: value(new THREE.Matrix4()), uOpen: value(0), uLong: value(LONG), uRings: value(0), uPx: value(1), uSize: value(4.5)}
+    uWay: value(0), uAge: value(0), uOwn: value(1), uOpenP: value(1), uOut: value(0), uStand: value(0), uTurn: value(0), uBloom: value(0), uClap: value(clap), uPath: value(Array.from({length: POINTS}, (_, i) => new THREE.Vector3(i, 0, 0))), uStep1: value(1), uLong1: value(1), uUp: value(new THREE.Vector3(0, 1, 0)), uFree: value(new THREE.Matrix4()), uOpen: value(0), uLong: value(LONG), uRings: value(0), uPx: value(1), uSize: value(4.5), uLone: value(0), uFeet: value(0), uPace: value(0), uGo: value(0)}
   const herBy = new THREE.Vector3(0, 16, 10), her = createHer(THREE, {by: herBy}); Object.assign(u, her.u) // she stands on her line of sight, 45 bell-metres off, where her light falls on the wall and the figures
   const add = (geometry, vertexShader, fragmentShader, order, more = {}) => { const m = new THREE.Mesh(keep(geometry), keep(new THREE.ShaderMaterial({uniforms: u, vertexShader, fragmentShader, toneMapped: false, side: THREE.DoubleSide, ...more}))); m.frustumCulled = false; m.renderOrder = order; bell.add(m); return m }
 
@@ -137,9 +137,8 @@ export function* create({THREE, random, width, height, plan}) {
   // the one with the lamp: a body of the same kind, dark against its own light
   yield "figures"; const walker = figure(THREE, "lamp", 1.35).body, TALL = 5.4, lampU = {...u}
   const one = {aAt: fixed([0, PATH, TALL, .31], 4), aGait: fixed([REACH.lamp, way(PATH), 0], 3), aSlot: fixed([0, LOFT], 2)}
-  Object.assign(lampU, {uFeet: value(0), uPace: value(0), uGo: value(0)})
-  add(many(walker, one, 1), FREE_VERT.replace("void main(){", "uniform float uFeet,uPace,uGo; void main(){").replace("g=g*g*(3.-2.*g)*back();", "g=uGo;").replace("float ang=aAt.x,wear=.03*fract(aAt.w*13.7)-.035;", "float ang=uFeet,wear=-.24;").replace("aAt.w*40.+uWay/(aGait.x*aSlot.y*.45)*1.5708,g,", "uPace,1.,").replace("+U0*.9;", ";").replace("if(g<=0.)", "if(false)").replaceAll("p.z*.55-wear,p.z,", "p.z*.95-wear,p.z,"),
-    FREE_FRAG.replace("if(vWake>0.) col=mix(col,goldOf", "col=vec3(.006,.007,.012)+vec3(1.1,.48,.14)*uLampI*pow(max(dot(N,normalize(uLamp-vP)),0.),2.)*.34; if(vWake>0.) col=mix(col,goldOf"), 1, {uniforms: lampU})
+  Object.assign(lampU, {uLone: value(1), uFeet: value(0), uPace: value(0), uGo: value(0)}) // one shader with those who fly
+  add(many(walker, one, 1), FREE_VERT, FREE_FRAG, 1, {uniforms: lampU})
   // the way of light: the veil past .75 of its width is under a hundredth of light, so the ribbon ends there
   { const pos = [], idx = []; for (let i = 0; i < POINTS; i++) { pos.push(i, 0, 0, i, .75, 0); if (i) { const n = i * 2; idx.push(n - 2, n - 1, n, n, n - 1, n + 1) } } const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(pos), 3)); g.setIndex(idx)
     u.road = add(g, WAY_VERT, WAY_FRAG, 5, {transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor}) }
@@ -190,8 +189,9 @@ export function* create({THREE, random, width, height, plan}) {
       stand1(o); l.slot.setXY(o.at, near + o.s * SCALE, o.size); l.slot.needsUpdate = true; l.mesh.visible = true }
     road.visible = true }
   let moved = false
-  // while they are all in the air their places in the wall change hands, so that they step back in another order
-  const shuffle = () => { moved = true; const l = slots.filter(o => o.kind !== "lamp"), from = l.map(o => o.from); l.forEach((o, i) => { o.from = from[(i + 5) % l.length]; stand1(o) }) }
+  // while they are all in the air their places in the wall change hands, so that they step back in another order. Nobody in the air may show it: each keeps the number that says where they are in their step,
+  // and changes only with those who go round the same way, or the whole procession would take another step, and some of it turn about, in one picture
+  const shuffle = () => { moved = true; for (const side of [0, 1]) { const l = slots.filter(o => o.kind !== "lamp" && o.from[1] % 2 === side), from = l.map(o => o.from); l.forEach((o, i) => { o.from = [...from[(i + 5) % l.length].slice(0, 3), o.from[3]]; stand1(o) }) } }
 
   // As a place in the sea. From outside only the bell: no sky of its own, no dust, no glow, no shadows, and its haze almost nothing. Her light is reckoned in bell-metres, as all its shaders are
   const site = {gate: [0, 3, 21.2], box: [...BOX], glow: 0, stay: false, // the arch has its own lamplight
