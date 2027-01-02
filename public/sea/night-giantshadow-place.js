@@ -40,7 +40,7 @@ void main(){if(uOut<0.){gl_FragColor=vec4(0.);return;} // only how far off thing
    if(n.y>.5&&p.z>7.){
       // what stands there, and the soft shadow it throws away from the light at the left
       float ao=grOval(p.xz,vec2(-13.,24.6),vec2(12.,8.5))+grOval(p.xz,vec2(11.8,20.2),vec2(7.,5.4))+grOval(p.xz,vec2(9.6,33.6),vec2(4.6,3.2))+grOval(p.xz,vec2(14.1,35.5),vec2(4.2,2.9))+grOval(p.xz,vec2(18.8,32.6),vec2(4.4,3.1))+grOval(p.xz,vec2(-1.,28.6),vec2(8.5,2.1))+.8*grOval(p.xz,vec2(.1,16.3),vec2(2.6,1.3));
-      base*=1.-.66*clamp(ao,0.,1.);worn=exp(-(40.-p.z)*1.25)*(.55+.45*streak);warm*=mix(.66,.42,smoothstep(26.,38.,p.z));}
+      base*=1.-.66*clamp(ao,0.,1.);worn=exp(-max(-.5,40.-p.z)*1.25)/* seen edge-on, a dot can ask beyond the board: no brighter than its lip */*(.55+.45*streak);warm*=mix(.66,.42,smoothstep(26.,38.,p.z));}
    base+=vec3(.10,.060,.027)*max(lip,worn);spec=vec3(.17,.10,.045)*max(lip,worn*.8)*warm;}
  else if(vMat<1.5){float a=vGrain.x*6.283185;float drip=5.6+1.7*sin(3.*a+.7*sin(5.*a))+1.1*sin(7.*a+1.1)-3.2*pow(max(0.,sin(4.*a+.6)),7.);
    float d=p.y-drip,glaze=smoothstep(-.24,.30,d),rim=exp(-d*d*2.8);vec2 q=vec2(vGrain.x*142.,p.y*6.);float clay=grDetail(q);
