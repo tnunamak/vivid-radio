@@ -34,7 +34,7 @@ export function* create({THREE, random, width, height}) {
   // the dark, the tree and the many
   yield "before"; const tree = yield* grow(random, place, near), E = [OUT.x, OUT.y, OUT.z], far = p => Math.hypot(p[0] - E[0], p[1] - E[1], p[2] - E[2])
   const away = new Map(tree.balls.map(p => [p, far(p)])), many = tree.balls.sort((a, b) => away.get(b) - away.get(a)); yield "the order"; const when = p => .35 + 1.75 * Math.sqrt(sat(far(p) / 190)) + .25 * random(), look = many.map(p => { const r = random(), k = r < .17 ? 0 : r < .31 ? 1 : r < .44 ? 2 : r < .60 ? 3 : r < .76 ? 4 : r < .90 ? 5 : 6; return [k, random(), when(p), 0] })
-  const dark = add("Mesh", new THREE.PlaneGeometry(2, 2), G.DARK_VERT, G.DARK_FRAG, 0, {depthWrite: false, depthTest: false})
+  const dark = add("Mesh", new THREE.PlaneGeometry(2, 2, 28, 56), G.DARK_VERT, G.DARK_FRAG, 0, {depthWrite: false, depthTest: false})
   const lit = yield* bark(tree, [...near.map((n, i) => [...n.slice(0, 4), HUE[i].map(x => x * 1.1), ON[i]]), ...many.map((p, i) => [...p, HUE[look[i][0]], look[i][2]])])
   yield "scale"; for (let i = 0; i < tree.position.length; i++) tree.position[i] *= S // the one scale round the whole of it: tree, balls, eye and lights
   const sink = new Float32Array(tree.position.length / 3); for (let i = 0; i < tree.metal; i++) sink[i] = 1 // the wood sinks on the way back; caps and threads do not
@@ -49,9 +49,10 @@ export function* create({THREE, random, width, height}) {
   const ids = own => ({aBall: [Float32Array.from(own ? [0] : [6, 5, 4, 3, 2, 1]), 1]}), all = yield* scenery(random), others = []; let pane, wall, house
   const part = (from, to) => plain({position: [all.position.subarray(from * 3, to * 3), 3], normal: [all.normal.subarray(from * 3, to * 3), 3], color: [all.color.subarray(from * 3, to * 3), 3], aux: [all.aux.subarray(from * 4, to * 4), 4]})
   // Our own village, the nearest first: from the street and from outside the eye looks at it from the front, and what a house or a hill hides is then not painted before it
-  const nearest = new THREE.BufferAttribute(new Uint32Array(all.split), 1); { const rows = Array.from({length: 100}, () => []), P = all.position; yield "the rows"
-    for (let t = 0; t < all.split; t += 3) { rows[Math.max(0, Math.min(99, Math.floor((1 - (P[t * 3 + 2] + P[t * 3 + 5] + P[t * 3 + 8]) / 3) * 50)))].push(t); if (t % 24576 === 24573) yield "the rows" }
-    let k = 0; for (const row of rows) for (const t of row) { nearest.array[k++] = t; nearest.array[k++] = t + 1; nearest.array[k++] = t + 2 } }
+  const front = function* (from, to) { const list = new THREE.BufferAttribute(new Uint32Array(to - from), 1), rows = Array.from({length: 100}, () => []), P = all.position; yield "the rows"
+    for (let t = from; t < to; t += 3) { rows[Math.max(0, Math.min(99, Math.floor((1 - (P[t * 3 + 2] + P[t * 3 + 5] + P[t * 3 + 8]) / 3) * 50)))].push(t); if ((t - from) % 24576 === 24573) yield "the rows" }
+    let k = 0; for (const row of rows) for (const t of row) for (let j = 0; j < 3; j++) list.array[k++] = all.same[t + j] - from; return list }
+  const nearest = yield* front(0, all.split), nearestThere = yield* front(all.split, all.position.length / 3)
   const FALL = [[1500, .0062, [.30, .32, .46]], [0], [420, .010, [.16, .24, .28]], [0], [150, .024, [1.0, .32, .04]], [170, .017, [1.0, .52, .60]], [130, .008, [.3, .4, .45]]]
   for (const own of [false, true]) { yield "what falls" // the others first, and then our own over everything: from inside nothing of what lies beyond its sky may show
     const at = [], col = [], kind = [], n = own ? 1 : G.NEAR - 1
@@ -60,7 +61,7 @@ export function* create({THREE, random, width, height}) {
     const o = own ? 7 : 3, set = [add("Mesh", cards(n, ids(own), !own), G.WALL_VERT, G.WALL_FRAG, o, {...over, depthTest: !own}),
       add("Mesh", own ? part(0, all.split) : part(all.split, all.position.length / 3), SCENE_VERT, SCENE_FRAG, o + 1, {side: THREE.DoubleSide, transparent: true, blending: THREE.NoBlending}),
       add("Points", plain({position: [new Float32Array(at), 3], color: [new Float32Array(col), 3], aKind: [new Float32Array(kind), 4]}), SPECK_VERT, SPECK_FRAG, o + 2, over), add("Mesh", cards(n, ids(own), !own), G.GLASS_VERT, G.GLASS_FRAG, o + 3, over)]
-    if (own) { [wall, house, , pane] = set; house.geometry.setIndex(nearest) } else others.push(...set)
+    if (own) { [wall, house, , pane] = set; house.geometry.setIndex(nearest) } else { set[1].geometry.setIndex(nearestThere); others.push(...set) }
   }
 
   let age = 0, out = 0, going = 0, since = 0, lean = 0, swirl = .1, puff = 0, sweep = 0, turn = 0, wake = 0, stroll = 1, path = 0, home = 0, still = 0, went = 0, mine = null, rippleAt = -9, stroke = 0, sheWas = 1e9
