@@ -515,8 +515,8 @@ export function* create({THREE, quality, random, seed, width, height}) {
         for (let i = 0; i < 6; i++) site.box[i] = WIDE[i] - [dx, dy, dz][i % 3]
         if (she) { she.x += dx; she.y += dy; she.z += dz }
       } else if (gone < 0) for (let i = 0; i < 6; i++) site.box[i] = SHUT[i]
-      // Screen-space barycentric gradients give a line width in real drawing-buffer dots; the far grade ends at 40 m from the gate, and never applies to the return.
-      u.uFar.value = gone < 0 && since < 0 ? ease((e.position.distanceTo(gateAt)-40)/5)*(1-ease(own/.5)) : 0
+      // Screen-space barycentric gradients give a line width in real drawing-buffer dots; the far grade goes slowly between 66 and 23 m from the gate (ten seconds of her way), and never applies to the return.
+      u.uFar.value = gone < 0 && since < 0 ? ease((e.position.distanceTo(gateAt)-23)/43)*(1-ease(own/.5)) : 0
       u.uGone.value = k
       const room = open * (1 - ease((mine.retreat - .2) / .6)) * (1 - k) // on the way back the desert gives way before the lens is out
       u.uOwn.value = own; u.uRoom.value = room; u.uCam.value.copy(e.position).divideScalar(S)
