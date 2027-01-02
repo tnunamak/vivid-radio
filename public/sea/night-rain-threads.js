@@ -65,16 +65,18 @@ void main(){ float u=position.y,d,k,out_,seen,aside,spire,beside; vec3 n,p,T;
   p=av; d=39.-y; n=vec3(o.x,0.,o.y)*sat((wide1-r)/max(uBell,.1)*2.5); T=ta*drop; k=0.; out_=1.-uOwn;
 #else
   // rain too far off to be seen in the quiet, or wholly behind us, is not drawn: one answer for a whole thread
-  seen=max(max(fall.w<0.?1.:1.-ss(36.,54.,uEye.z-fall.y),ss(0.,.25,uOpen)),1.-uOwn); if(seen<=0.||(uOwn>.5&&fall.w>0.&&fall.y>uEye.z+1.&&stand.y>uEye.z+12.)){gl_Position=vec4(2.,2.,2.,1.);return;}
-  vec3 c=built(u,d,n,T); spire=step(.01,more.z)*(1.-step(.5,more.x)); out_=1.-uOwn; c.y*=1.+more.z*spire; T.y*=1.+more.z*spire; float y=c.y+9.*sq(1.-ss(0.,.4,u)),fx=abs(fall.x); beside=mod(fall.y-uWho.z+ROOM,2.*ROOM)-ROOM;
 #ifdef GREAT
-  // the hall stands: the straight fall, the bell and the curtain are gone, but from outside the threads still part round her
-  aside=0.; if(uOwn<1.){ fx=fx>12.4&&spire<.5?12.4-fract(fall.z*91.)*7.:fx; vec2 mid=stand.xy+vec2(sin(stand.w),cos(stand.w))*stand.z; float high=mix(fx<6.6?35.-2.1*fx:16.5-.6*(fx-6.6),45.-9.*length(fall.xy-mid),spire); float yy=y*mix(high/(39.+10.*spire),1.,uOwn);
-    vec2 o=fall.w<0.?vec2(fall.x*(1.+.9*(uBroad-1.)),beside):vec2(sign(fall.x)*fx*uBroad+.05*sin(uTime*.4+fall.z*40.+yy*.3)*uSway,fall.y)-uWho.xz; float r=max(length(o),.02),m_=max(1.-sq(min(yy/uBellTall,1.)),0.),b=uBell*sqrt(m_)*m_,wide1=pow(max(sq(sq(r))*r+sq(sq(b))*b+1e-9,0.),.2); o/=r;
-    vec2 oh=vec2(uWho.x+o.x*wide1,uWho.z+o.y*wide1)-uHerAt.xz; oh.x=abs(oh.x)*(fall.x*uBroad+(fall.w<0.?uWho.x:0.)<uHerAt.x?-1.:1.);
-    float fx_=abs(oh.x),hy=yy-uHerAt.y,rise_=sat(1.-max(hy,0.)/(uHerAt.w*5.4+.01)),open_=uHerAt.w*1.75*uBroad*sqrt(rise_)*(1.-ss(2.5,9.5,abs(oh.y+1.5))),side_=pow(max(sq(sq(fx_))+sq(sq(open_))+1e-9,0.),.25); aside=sat((side_-fx_)/max(uHerAt.w,.01)); }
-  c.y*=uHigh; T.y*=uHigh; c.x*=uBroad; T.x*=uBroad; p=c; k=1.;
+  seen=1.; beside=0.;
 #else
+  seen=max(max(fall.w<0.?1.:1.-ss(36.,54.,uEye.z-fall.y),ss(0.,.25,uOpen)),1.-uOwn);
+#endif
+  if(seen<=0.||(uOwn>.5&&fall.w>0.&&fall.y>uEye.z+1.&&stand.y>uEye.z+12.)){gl_Position=vec4(2.,2.,2.,1.);return;}
+  vec3 c=built(u,d,n,T); spire=step(.01,more.z)*(1.-step(.5,more.x)); out_=1.-uOwn; c.y*=1.+more.z*spire; T.y*=1.+more.z*spire;
+#ifdef GREAT
+  // the hall stands: the straight fall, the bell and the curtain are gone
+  aside=0.; c.y*=uHigh; T.y*=uHigh; c.x*=uBroad; T.x*=uBroad; p=c; k=1.;
+#else
+  float y=c.y+9.*sq(1.-ss(0.,.4,u)),fx=abs(fall.x); beside=mod(fall.y-uWho.z+ROOM,2.*ROOM)-ROOM;
   // how it falls: straight, and aside round the dry bell. At the great moment the bell grows, and what it pushes away becomes the hall
   // the outline of the church, as high as the rain begins there
   fx=fx>12.4&&spire<.5?12.4-fract(fall.z*91.)*7.:fx; vec2 mid=stand.xy+vec2(sin(stand.w),cos(stand.w))*stand.z; float high=mix(fx<6.6?35.-2.1*fx:16.5-.6*(fx-6.6),45.-9.*length(fall.xy-mid),spire); y*=mix(high/(39.+10.*spire),1.,uOwn);
@@ -100,7 +102,7 @@ void main(){ float u=position.y,d,k,out_,seen,aside,spire,beside; vec3 n,p,T;
   float narrow=mix(1.,mix(1.,.60,sat((1.08-uBudget)/.75)),web*out_),ws=sqrt(sqrt(cs)); w*=ws*narrow; vPower*=cs/ws/narrow; vWide=w/(uPixel*far);
   float cut=1.;
 #ifdef GREAT
-  cut=mix(min(1.,1.04*sqrt(3.5066/mix(3.5,15.,(1.-uOwn)*(1.-ss(0.,10.,p.y))))),1.,web); // outside the line of a rib is narrower than its strip: nothing is drawn where there is nothing of it
+  cut=mix(1.,.86,(1.-uOwn)*(1.-web)*(1.-ss(.5,1.,uBudget)))*mix(min(1.,1.04*sqrt(3.5066/mix(3.5,15.,(1.-uOwn)*(1.-ss(0.,10.,p.y))))),1.,web); // outside the line of a rib is narrower than its strip: nothing is drawn where there is nothing of it
 #endif
   vX=position.x*cut; vD=d; vOwn=fall.z; vKind=web; vFar=far;
 #ifdef GREAT
