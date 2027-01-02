@@ -2,6 +2,9 @@
 // Then the faces turn round, from the lamp outwards. They are hollow and an evening sky lies in them; and from afar all of them together are one sleeping face.
 import {MOUTH, face, half, mask, picture} from "./night-masks-face.js"
 import * as L from "./night-masks-light.js"
+import {createHer} from "./night-her.js"
+import {sharing} from "./night-join.js"
+import {GATE, SHUT, WIDE, shellGeometry, SHELL_VERT, SHELL_FRAG} from "./night-masks-place.js"
 export const about = {name: "masks", says: "somebody small with a lamp walks along a moonlit wall of sleeping porcelain faces: they turn round, hold the evening sky in their hollows, and are together one sleeping face"}
 const sat = x => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0)), ease = (a, b, x) => { const k = sat((x - a) / (b - a)); return k * k * (3 - 2 * k) }, soft = (a, b, x) => { const k = sat((x - a) / (b - a)); return k * k * k * (k * (k * 6 - 15) + 10) }, mix = (a, b, k) => a + (b - a) * k
 const {GREAT, UP} = L, ACROSS = 1.50, ROWS = 1.70, LANES = 9, ALONG = 36, FOV = 46
@@ -9,7 +12,8 @@ const {GREAT, UP} = L, ACROSS = 1.50, ROWS = 1.70, LANES = 9, ALONG = 36, FOV = 
 export function* create({THREE, random, width, height}) {
   const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(FOV, width / Math.max(1, height), .1, 400), owned = []
   const moon = V3(-.50, .60, .62).normalize(), image = yield* picture(THREE, moon); yield "picture"; owned.push(image)
-  const u = Object.fromEntries(Object.entries({uPicture: image, uTime: 0, uSince: -9, uStay: 1, uRelief: .1, uBreath: 0, uGather: 0, uPulse: 0, uPulseGlow: 0, uMoonDir: moon, uLampAt: V3(), uEye: V3(), uMoon: .5, uLamp: 1, uLit: 1, uGreat: 0, uSeep: 0, uLate: 0, uWide: 0, uAspect: 1, uHeadSize: .6, uHeadAt: new THREE.Vector2(), uGleam: new THREE.Vector2(), uManAt: V3(), uManSize: .3, uStep: 0, uGo: 1, uLift: 0, uGlow: 1, uPath: 1}).map(([k, value]) => [k, {value}]))
+  const her = createHer(THREE, {by: V3(GATE[0], GATE[1], 6), reach: 6})
+  const u = Object.fromEntries(Object.entries({uPicture: image, uTime: 0, uSince: -9, uStay: 1, uRelief: .1, uBreath: 0, uGather: 0, uPulse: 0, uPulseGlow: 0, uMoonDir: moon, uLampAt: V3(), uEye: V3(), uMoon: .5, uLamp: 1, uLit: 1, uGreat: 0, uSeep: 0, uLate: 0, uWide: 0, uAspect: 1, uHeadSize: .6, uHeadAt: new THREE.Vector2(), uGleam: new THREE.Vector2(), uManAt: V3(), uManSize: .3, uStep: 0, uGo: 1, uLift: 0, uGlow: 1, uPath: 1, uOwn: 1, uSkyA: 1, uWake: 0, uShellA: 0, uSlide: 0}).map(([k, value]) => [k, {value}])); Object.assign(u, her.u)
   const add = (geometry, vertexShader, fragmentShader, order, light = false, test = true) => {
     const material = new THREE.ShaderMaterial({vertexShader, fragmentShader, uniforms: u, side: THREE.DoubleSide, transparent: light, depthTest: test, depthWrite: !light && test, ...(light ? {blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor} : {}), extensions: {derivatives: true}})
     const mesh = new THREE.Mesh(geometry, material); mesh.frustumCulled = false; mesh.renderOrder = order; scene.add(mesh); owned.push(geometry, material); return mesh }
@@ -25,16 +29,35 @@ export function* create({THREE, random, width, height}) {
   const hair = []; for (let l = 0; l < LANES; l++) for (const side of [-1, 1]) for (let i = 0; i < ALONG; i++) hair.push({at: [0, 0, 0, 1], how: [0, 0, random(), 0], hair: [side, (i + .5 * (l & 1)) / ALONG, (l + .5) / LANES, 1]})
   const wall = function* (list, rings, parts) { const g = yield* mask(THREE, rings, parts); yield "wall"; for (const [name, key] of [["aAt", "at"], ["aHow", "how"], ["aHair", "hair"]]) g.setAttribute(name, new THREE.InstancedBufferAttribute(new Float32Array(list.flatMap(o => o[key])), 4)); g.instanceCount = list.length; return add(g, L.MASK_VERT, L.MASK_FRAG, 1) }
   yield* wall(near, 12, 44); yield "wall"; yield* wall(far, 5, 18); yield "wall"; const locks = yield* wall(hair, 4, 14); yield "wall"
-  const quad = new THREE.PlaneGeometry(2, 2); add(quad, L.BACK_VERT, L.BACK_FRAG, 0, false, false)
+  const quad = new THREE.PlaneGeometry(2, 2); const back = add(quad, L.BACK_VERT, L.BACK_FRAG, 0, true, false)
   const path = new THREE.BoxGeometry(26, .045, .14); path.translate(0, -.022, 1.05); { const n = path.attributes.normal, top = new Float32Array(n.count); for (let i = 0; i < n.count; i++) top[i] = n.getY(i) > .5 ? 1 : n.getZ(i) > .5 ? .35 : 0; path.setAttribute("aTop", new THREE.BufferAttribute(top, 1)) }
   const road = add(path, L.PATH_VERT, L.PATH_FRAG, 2, true), man = add(quad, L.MAN_VERT, L.MAN_FRAG, 3, true)
+  const shell = add(yield* shellGeometry(THREE), SHELL_VERT, SHELL_FRAG, 4, true); yield "shell"
+  yield* sharing([back.material, road.material, man.material, shell.material]) // one shader for the sky, the path, the man and her shell; the wall keeps its own
 
-  const aim = V3(), p = V3(), q = V3(); let since = -1, home = 0, was = 0, low = 0, level = 0, steps = 0, walk = -4.2, goal = .25, pace = 0, held = 0, build = 0,  wasKick = 0, beat = 9, rise = .34
+  const aim = V3(), p = V3(), q = V3(); let since = -1, gone = -1, seenOwn = 0, home = 0, was = 0, low = 0, level = 0, steps = 0, walk = -4.2, goal = .25, pace = 0, held = 0, build = 0,  wasKick = 0, beat = 9, rise = .34
   const lens = () => { eye.updateProjectionMatrix(); eye.projectionMatrix.elements[9] = -rise; eye.projectionMatrixInverse.copy(eye.projectionMatrix).invert() } // the lens is shifted up; also in resize, which comes between two steps
-  return {scene, eye,
-    step({dt, age, music: m}) {
+  // As a place in the sea: the door in her cheek is the gate, the eye begins just behind it along the path; the great picture is not touched by the clock, only by her leaving.
+  // Then the lens flies back, her eyes open a little with evening sky in them, and she stands whole and lit in the dark.
+  const AWAY = 100, site = {gate: GATE.slice(), box: SHUT.slice(), stay: false, glow: .2,
+    see(e, own, openSea, she) {
+      const k = gone < 0 ? 0 : ease(.3, 3.8, gone)
+      if (own < 1 && gone < 0 && since >= 0) { if (own < seenOwn - 1e-5 && seenOwn > .5) gone = 0; seenOwn = own }
+      if (own < 1 && gone >= 0) { const fly = soft(0, 5.6, gone), hold = ease(0, 3, gone) * (1 - ease(7.2, 10.4, gone)), dx = -e.position.x * hold, dy = 5 * fly, dz = AWAY * fly
+        e.position.x += dx; e.position.y += dy; e.position.z += dz; e.updateMatrixWorld(); for (let i = 0; i < 6; i++) site.box[i] = WIDE[i] - [dx, dy, dz][i % 3]
+        if (she) { she.x += dx; she.y += dy; she.z += dz } }
+      u.uEye.value.copy(e.position); u.uOwn.value = own * (1 - k); u.uSkyA.value = openSea * (1 - k); u.uWake.value = k; u.uSlide.value = k
+      u.uShellA.value = gone >= 0 ? 1 : 1 - ease(.75, .995, own); shell.visible = u.uShellA.value > .002; shell.material.depthWrite = u.uShellA.value > .98
+      back.visible = u.uSkyA.value > .002
+      const c = u.uHerAt.value, l = u.uHerLight.value
+      if (she && own < 1) c.set(mix(she.x, her.at.x, own), mix(she.y, her.at.y, own), mix(she.z, her.at.z, own), mix(1.15, her.radius, own))
+      else c.set(her.at.x, her.at.y, her.at.z, her.radius * her.here)
+      l.w = 1 / (Math.max(.01, c.w) * her.reach) ** 2
+    }}
+  return {scene, eye, place: site,
+    step({dt, age, music: m, her: h}) {
       if (m.release > .05 && was <= .05 && since < 0) { since = 0; home = 0 } was = m.release
-      if (since >= 0) { since += dt; if (since > 4) { const back = 1 - ease(.02, .94, m.after); home += Math.max(0, Math.min(back - home, dt / 7.5)); if (home > .995 && m.after < .01) { since = -1; held = 0; goal = Math.min(goal + 3, 6.3) } } }
+      if (since >= 0) { since += dt; if (gone >= 0) gone += dt; if (since > 4 && (gone >= 0 || !site.stay)) { const back = 1 - ease(.02, .94, m.after); home += Math.max(0, Math.min(back - home, dt / 7.5)); if (home > .995 && m.after < .01 && gone < 0) { since = -1; held = 0; goal = Math.min(goal + 3, 6.3) } } } /* in the sea the great picture holds however long she stays; it goes back only when she leaves */
       const stay = since < 0 ? 0 : 1 - soft(0, 1, home), go = since < 0 ? 0 : soft(0, 2.85, since) * stay, gather = since < 0 ? (held = soft(0, 1, m.gather)) : held * (1 - ease(0, .8, since)); build += ((since < 0 ? sat(m.build) : 0) - build) * Math.min(1, dt * 2)
       low += ((m.low ?? 0) - low) * Math.min(1, dt * 2.5); level += ((m.level ?? 0) - level) * Math.min(1, dt * .9)
       const kick = m.hitKick > .5 && wasKick <= .5; wasKick = m.hitKick; beat += dt; if (kick && beat > 1.9 || beat > 4.5) beat = 0
@@ -51,6 +74,7 @@ export function* create({THREE, random, width, height}) {
       aim.set(mix(walk - .15, 0, k), mix(1.02, UP, k), mix(0, 4, go)); p.set(aim.x + Math.sin(turn) * Math.cos(lift) * D, aim.y + Math.sin(lift) * D, aim.z + Math.cos(turn) * Math.cos(lift) * D)
       eye.position.copy(p); eye.aspect = aspect; eye.fov = FOV; eye.lookAt(aim); eye.rotateZ(.17 * soft(.1, 1, go) + .03 * ease(3, 15, since) * stay /* the great head lies to one side, as sleepers do */); rise = mix(.34, .30, k); lens(); eye.updateMatrixWorld()
       u.uEye.value.copy(p); q.copy(u.uLampAt.value).project(eye); u.uGleam.value.set(q.x, q.y); u.uAspect.value = aspect; u.uHeadAt.value.set(0, rise); u.uHeadSize.value = GREAT / (Math.tan(FOV * Math.PI / 360) * D)
+      her.step(h, eye, dt); site.see(eye, 1, 1) // see() is not called while she is inside, so step leaves everything as the inside picture needs it
     },
     resize(w, h) { width = w; height = h; eye.aspect = w / Math.max(1, h); lens() },
     dispose() { for (const o of new Set(owned)) o.dispose() }}

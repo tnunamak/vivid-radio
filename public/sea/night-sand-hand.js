@@ -5,7 +5,7 @@ const clamp = (x, a, b) => x < a ? a : x > b ? b : x, mix = (a, b, k) => a + (b 
 const unit = v => { const l = Math.hypot(...v); return v.map(x => x / l) }, cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
 const FINE = 64
 // how thick a finger is at s: thinner to its tip, a little fuller between the joints
-const thick = (c, s) => { const t = clamp(s / c.L, 0, 1), swell = Math.sin(Math.PI * clamp((s - c.joints[1]) / (c.joints[2] - c.joints[1]), 0, 1)) + .7 * Math.sin(Math.PI * clamp((s - .9) / (c.joints[1] - .9), 0, 1)) + 1.1 * Math.sin(Math.PI * clamp((s - c.joints[2]) / (c.L - c.joints[2]), 0, 1)); return mix(c.r0, c.r1, t ** .85) + .055 * swell * c.r0 }
+const thick = (c, s) => { const t = clamp(s / c.L, 0, 1), swell = Math.sin(Math.PI * clamp((s - c.joints[1]) / (c.joints[2] - c.joints[1]), 0, 1)) + .7 * Math.sin(Math.PI * clamp((s - .9) / (c.joints[1] - .9), 0, 1)) + 1.1 * Math.sin(Math.PI * clamp((s - c.joints[2]) / (c.L - c.joints[2]), 0, 1)); return (mix(c.r0, c.r1, t ** .85) + .055 * swell * c.r0) * (1 - .42 * ease(.80, 1, t)) } // fingertips taper, not knobs
 // a chain: where it begins, which way it runs, which way it bends, its length, where its three joints are, how thick
 const chain = (base, dir, up, L, joints, wide, r0, r1) => { const D = unit(dir), A = unit(cross(D, up)), c = {base, D, U: cross(A, D), A, L, joints, wide, r0, r1}; c.table = Float64Array.from({length: Math.ceil(L * FINE) + 2}, (_, i) => thick(c, i / FINE)); return c }
 const turn = d => [Math.sin(d), 0, -Math.cos(d)]

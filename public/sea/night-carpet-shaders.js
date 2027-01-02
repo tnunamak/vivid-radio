@@ -1,6 +1,7 @@
 // The evening sky, and a Persian garden carpet drawn from exact geometry: metres on the cloth, x across, z along the stream.
 // A garden in plan: a stream down the middle, cross streams every 88 m, a pool at every second crossing, avenues of trees along the water,
 // three by three square beds in each quarter, and a main border of palmettes between two guard stripes.
+import {HER} from "./night-her.js"
 export const HW = 97, STEP = 88, CROSS = -142
 export const SKY = `
 uniform float uT,uDusk,uStar,uSeed;
@@ -222,3 +223,98 @@ export const SEATED_V = `uniform vec3 uSeat; varying vec3 vN,vW; void main(){ vN
 export const SEATED_F = SKY + LIT + `varying vec3 vN,vW; void main(){ vec3 n=normalize(vN); vec3 c=vec3(.10,.055,.070)*litBy(vW,n); vec3 v=normalize(uEye-vW); c+=vec3(.30,.12,.05)*pow(max(1.-max(0.,dot(n,v)),0.),3.); gl_FragColor=vec4(c,1.); }`
 export const FLAME_V = `uniform vec3 uLamp,uEye; varying vec2 vQ; varying float vD; void main(){ vQ=position.xy; vec4 v=viewMatrix*vec4(uLamp+vec3(0.,.28,0.),1.); vD=max(1.,-v.z/34.); v.xy+=position.xy*2.3*mix(1.,vD,.5); v.z+=.4; gl_Position=projectionMatrix*v; }`
 export const FLAME_F = `uniform float uLampK,uT; varying vec2 vQ; varying float vD; void main(){ float r=dot(vQ,vQ); if(r>1.)discard; vec2 q=vQ*vec2(1.25,1.); float k=exp(-dot(q,q)*210.)*6.+exp(-r*5.)*.16*(1.-r); gl_FragColor=vec4(vec3(1.5,.76,.27)*k*uLampK,0.); }`
+
+// The place in the sea: a huge carpet still half rolled, its hollow end to us, a tongue of it falling in waves below.
+// Kinds: 0 the roll's side, 1 its wound end, 2 the hollow inside it, 3 the desert seen deep in the hollow, 4 the tongue,
+// 5 the little garden that stands on it when it floats open, 6 its lamps. One program for the whole body.
+export const OUTSIDE_V = `
+uniform float uT,uOut,uLow;
+attribute float aKind; attribute vec4 aAt;
+varying vec3 vW,vN,vP; varying float vKind,vPhase;
+void main(){
+ vec3 p=position, n=normal; vP=position; vKind=aKind; vPhase=aAt.w;
+ if(aKind<3.5){ // the roll draws in and rises as the tongue floats open under it
+  vec3 c=vec3(0.,4.5,14.); p=c+(p-c)*mix(1.,.62,uOut)+vec3(0.,7.,-7.)*uOut;
+ } else if(aKind<4.5){ // the tongue: hanging in folds, then floating open in slow waves
+  float s=clamp((2.-p.y)/18.,0.,1.);
+  vec3 hang=vec3(p.x*(1.+.06*s),p.y+.4*sin(p.x*.8)*s,p.z+1.5*sin(p.x*.55+1.3)*s+.35*sin(p.x*1.7)*s+.18*sin(uT*.6+p.x*.4)*s*(1.+.8*uLow));
+  vec3 open=vec3(p.x*1.08,-5.5-s*2.5+.5*sin(p.x*.35+uT*.5)+.35*sin(s*9.-uT*.7),12.5-s*17.);
+  p=mix(hang,open,uOut); n=normalize(mix(vec3(-.55*cos(p.x*.55+1.3),.1,1.),vec3(-.15*cos(p.x*.35),1.,.3),uOut));
+ } else if(aKind<5.5){ // the garden grows out of the floating cloth, and rides its waves
+  p=aAt.xyz+(p-aAt.xyz)*uOut; p.y+=.5*sin(aAt.x*.35+uT*.5)*uOut;
+ } else { p=aAt.xyz+position*uOut; p.y+=.5*sin(aAt.x*.35+uT*.5)*uOut; n=vec3(0.,0.,1.); }
+ vW=p; vN=n; gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
+}`
+export const OUTSIDE_F = SKY + CLOTH + HER + `
+uniform vec3 uEye; uniform float uOwn,uOut,uKick,uLampK;
+varying vec3 vW,vN,vP; varying float vKind,vPhase;
+void main(){
+ vec3 n=normalize(vN); vec3 view=normalize(uEye-vW); if(dot(n,view)<0.&&vKind>3.5&&vKind<4.5)n=-n;
+ float alpha=1.; vec3 c=vec3(0.); float wet;
+ // light from the evening, low and to the left, and the lamp deep in the hollow
+ vec3 sun=normalize(vec3(-.55,.35,.75));
+ float lit=.30+.85*max(dot(n,sun),0.)+.25*max(n.y,0.);
+ vec3 lampAt=vec3(1.6,2.6,-4.); float lampD=length(vW-lampAt);
+ if(vKind<.5){ // the roll's side: the pattern wound round it, seams and folds running its length
+  float a=atan((vP.y-4.5)/1.07,vP.x);
+  vec2 q=vec2(a*13.,vP.z*2.1+30.); F=vec2(length(vec2(dFdx(q.x),dFdy(q.x))),length(vec2(dFdx(q.y),dFdy(q.y))))*1.15+1e-4;
+  c=carpet(q,26.,wet)*1.25;
+  c*=.72+.28*sin(vP.z*2.3+a*3.)+.14*sin(a*26.); // the layers, and the nap brushed along them
+  c*=lit; c+=vec3(1.2,.55,.16)*uLampK*.10/(1.+lampD*lampD*.02);
+ } else if(vKind<1.5){ // the wound end: layer on layer like the rings of a tree, each edge with its own coloured thread
+  vec2 d=vec2(vP.x,(vP.y-4.5)/1.07); float r=length(d), a=atan(d.y,d.x)/6.2831853;
+  float k=r*.82+a, f=fract(k), px=.82*length(vec2(dFdx(r),dFdy(r)))*1.3+1e-3;
+  c=MADDER*1.35; c=mix(c,INDIGO*1.7,clamp((f-.42)/px+.5,0.,1.)); c=mix(c,GOLD*2.0,line(f-.40,.09,px));
+  c=mix(c,IVORY*1.1,line(f-.78,.05,px)); c=mix(c,vec3(.010,.005,.012),min(1.,line(f-.96,.08,px)+line(f,.06,px)));
+  c*=.84+.16*sin(k*150.)*(1.-smoothstep(.004,.02,px));
+  c*=lit*1.15;
+  c+=vec3(1.35,.62,.18)*uLampK*exp(-max(0.,r-4.2)*.85)*.55; // lamplight on the inner rim, weaker outwards
+  c+=vec3(.9,.42,.12)*exp(-max(0.,9.5-r)*1.4)*.30; // and a lit edge where the tongue leaves it
+ } else if(vKind<2.5){ // inside the hollow: the layers go back into the dark, sand underfoot, lamplight deep in
+  float a=atan((vP.y-4.5)/1.07,vP.x);
+  float band=.5+.5*sin(vP.z*2.4+a*2.);
+  c=mix(MADDER,INDIGO,band)*1.15; c=mix(c,GOLD,line(fract(vP.z*.38+a*.16)-.5,.05,.06)*.7);
+  float deep=smoothstep(14.,-6.,vP.z);
+  c*=mix(.55,1.25,deep)*(.35+.65*max(-n.y,0.)+.4*max(dot(-n,sun),0.));
+  c=mix(c,vec3(.30,.17,.075),smoothstep(1.6,.2,vP.y)*(.35+.65*deep)); // desert sand blown in along the bottom
+  c+=vec3(1.4,.66,.20)*uLampK*.8/(1.+lampD*lampD*.05);
+  alpha=1.-smoothstep(.62,.98,uOwn);
+ } else if(vKind<3.5){ // deep in the hollow, before she goes in: desert, a lamp, and someone sitting by it
+  vec2 q=vec2(vP.x,(vP.y-4.5)/1.07)/4.2;
+  float dune=-.18+.16*sin(q.x*2.6+1.)+.05*sin(q.x*7.);
+  c=mix(vec3(.16,.07,.10),vec3(.035,.025,.075),smoothstep(dune,.95,q.y)); // dusk over the far dunes
+  c=mix(c,vec3(.34,.20,.10),smoothstep(dune+.02,dune-.25,q.y)); // sand
+  c=mix(c,vec3(.20,.11,.055),smoothstep(-.55,-1.,q.y));
+  vec2 lp=q-vec2(.34,-.30); c+=vec3(1.5,.72,.24)*uLampK*(exp(-dot(lp,lp)*90.)*2.2+exp(-dot(lp,lp)*9.)*.35);
+  vec2 bp=q-vec2(.10,-.34); // seated, cross-legged, head and shoulders against the lamp
+  float body=smoothstep(.20,.16,abs(bp.x)*(1.+.9*smoothstep(0.,.34,bp.y)))*smoothstep(-.30,-.24,bp.y)*smoothstep(.40,.32,bp.y);
+  float head=smoothstep(.105,.085,length(bp-vec2(-.015,.46)));
+  float knees=smoothstep(.30,.24,length((bp-vec2(-.05,-.26))*vec2(1.,2.6)));
+  c=mix(c,vec3(.030,.016,.026),max(body,max(head,knees))*.92);
+  c+=vec3(1.1,.5,.14)*uLampK*exp(-max(0.,length(q)-.55)*2.2)*.25;
+  alpha=1.-smoothstep(.05,.45,uOwn);
+ } else if(vKind<4.5){ // the tongue: deep red and blue, a golden pattern, folds, and a fringe
+  if(vP.y<-14.7&&fract(vP.x*3.1+.5*sin(vP.x*7.))>.48)discard; // the fringe, strand by strand
+  vec2 q=vec2(vP.x*2.3,(2.-vP.y)*2.3+42.);
+  float end=min(15.-abs(vP.x),min(2.-vP.y,vP.y+16.))*2.3;
+  F=vec2(length(vec2(dFdx(q.x),dFdy(q.x))),length(vec2(dFdx(q.y),dFdy(q.y))))*1.15+1e-4;
+  c=carpet(q,end,wet)*1.30;
+  float fold=.68+.48*max(0.,sin(vP.x*.55+1.3+.9))*(1.-uOut*.55);
+  c*=fold*lit;
+  if(vP.y<-14.7)c=mix(c,IVORY*.85,smoothstep(-14.7,-15.6,vP.y)*.8);
+  c+=vec3(1.2,.55,.16)*uLampK*.06/(1.+lampD*lampD*.015);
+ } else if(vKind<5.5){ // cypresses and blossom standing on the floating carpet, lit from below by its lamps
+  float h=clamp((vW.y+8.)/7.,0.,1.);
+  c=vPhase>.5?mix(vec3(.30,.085,.09),vec3(.52,.28,.22),h):mix(vec3(.012,.045,.032),vec3(.030,.10,.06),h);
+  c*=lit+.5*exp(-max(0.,vW.y+6.)*.35);
+  c+=vec3(.95,.42,.14)*pow(max(1.-abs(dot(n,view)),0.),2.)*.55; // a warm rim against the dark
+ } else { // its lamps
+  float r=dot(vP.xy,vP.xy); if(r>1.)discard;
+  float k=exp(-r*60.)*3.2+exp(-r*6.)*.22*(1.-r);
+  c=vec3(1.5,.74,.25)*k*uLampK*(.85+.15*sin(uT*2.3+vPhase*17.))*(1.+.18*uKick); alpha=0.;
+ }
+ c+=her(vW,n)*.55; // her light on what she passes
+ float dist=length(uEye-vW);
+ c=mix(c,mist(atan(vW.x-uEye.x,uEye.z-vW.z)),(1.-exp(-max(0.,dist-20.)*.0030))*.55*(alpha>0.?1.:0.));
+ gl_FragColor=vec4(alpha>0.?c*alpha:c,alpha); // premultiplied; the lamps add light and no alpha
+}`
