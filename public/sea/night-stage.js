@@ -332,7 +332,7 @@ export function create(ctx) {
   const pays = (target, cut) => { night.paid += cut ? cut[2] * cut[3] : target.width * target.height; return cut }
   function draw() {
     night.paid = night.spared = 0
-    const forms = scene?.children[0]?.material?.uniforms?.uFarReady?.value; if (forms && veil > 0 && !night.bare) { farWas = forms; farKept.copy(forms); const most = 1.6 * (1 - smooth(0, 1, veil)) /* they are counted in seconds of light */; for (let i = 0; i < 4; i++) if (i !== 1) /* the white water is bright by itself: without its forms its border is a bare edge */ forms.setComponent(i, Math.min(forms.getComponent(i), most)) } // the sea's own picture of its distance: dark water at first
+    const forms = scene?.children[0]?.material?.uniforms?.uFarReady?.value; if (forms && veil > 0 && !night.bare) { farWas = forms; farKept.copy(forms); const most = 2.7 * (1 - smooth(0, 1, veil)) /* they are counted in seconds of light */; for (let i = 0; i < 4; i++) if (i !== 1) /* the white water is bright by itself: without its forms its border is a bare edge */ forms.setComponent(i, Math.min(forms.getComponent(i), most)) } // the sea's own picture of its distance: dark water at first
     if (night.state === "away") { if (guest && t < (night.at ?? t) + 1) guest.prepare(!gentle() ? null : night.at === null ? Infinity : night.at - t); return }
     if (night.bare) { hole.sheet.visible = hole.plug.visible = site.sheet.visible = false; return }
     if (night.state !== "approach" && night.state !== "closing" && shine.k > .002) { sunWas.copy(u_.uSun.value); sunKept = true; u_.uSun.value.copy(shine.from).applyQuaternion(camera.quaternion).lerp(sunWas, 1 - shine.k).normalize()
