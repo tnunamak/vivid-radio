@@ -75,7 +75,7 @@ float through(vec3 C,vec3 d){float a=(-18.2-C.z)/d.z;return a>0.?aperture((C+d*a
 export const SKY = {
   vertex: `uniform vec2 uView,uRayOff;uniform mat3 uTurn;varying vec2 p;varying vec3 vD;void main(){p=position.xy;vD=uTurn*vec3((p+uRayOff)*uView,-1.);gl_Position=vec4(p,1.,1.);}`,
   fragment: AIR + `
-varying vec2 p;varying vec3 vD;uniform vec2 uHome;uniform sampler2D uCity;uniform vec3 uBand;uniform vec2 uView;uniform float uFocus,uTip,uSeen,uPixel,uCover,uPeek;
+varying vec2 p;varying vec3 vD;uniform vec3 uHome;uniform sampler2D uCity;uniform vec3 uBand;uniform vec2 uView;uniform float uFocus,uTip,uSeen,uPixel,uCover,uPeek;
 // What the hot air shows is the same picture as the city itself, pressed flat over the horizon, doubled and cut. As the air calms it opens.
 vec4 city(vec2 q){
  if(uFocus>.9995) return texture2D(uCity,q*.5+.5);
@@ -106,7 +106,7 @@ vec3 dusk(vec3 d,vec2 q){
 }
 ${ARCH}void main(){
  vec3 d=normalize(vD);float peek=uPeek>.001&&d.z<-.0001?through(cameraPosition,d)*uPeek*(1.-uCover):0.,all=uCover+peek;if(all<=.001)discard;
- gl_FragColor=vec4(dusk(d,uPeek>.001?d.xy/max(-d.z,.05)/uHome:p),1.)*all;
+ gl_FragColor=vec4(dusk(d,uPeek>.001?d.xy/max(-d.z,.05)/uHome.xy-vec2(uHome.z,0.):p),1.)*all;
 }`}
 export const SAND = {
   vertex: DUNES + `uniform float uScale; varying vec3 vP;varying vec2 vG;void main(){vec3 q=position;float h=dune(q.xz);vG=h>.01?vec2(dune(q.xz+vec2(.8,0.))-h,dune(q.xz+vec2(0.,.8))-h)/.8:vec2(0.);q.y+=h;vec4 w=modelMatrix*vec4(q,1.);vP=w.xyz/uScale;gl_Position=projectionMatrix*viewMatrix*w;}`,
@@ -230,4 +230,3 @@ float h(float n){return fract(sin(n)*43758.5453);}float n1(float x){float i=floo
 void main(){float y=vUv.y-uT*26.,core=exp(-vUv.x*vUv.x*9.),bead=vEnd*(.16+1.1*n1(y*.13+vKey*31.)*n1(y*.47+vKey*7.+vUv.x));
  float head=uRise*170.-vKey*40.;float a=core*bead*(1.-smoothstep(head-26.,head,vUv.y))*(1.-smoothstep(-1.,1.,abs(vUv.x)*2.-1.));
  gl_FragColor=vec4(vec3(1.25,.92,.66)*a*.62*uCover,a*.5*uCover);}`}
-
