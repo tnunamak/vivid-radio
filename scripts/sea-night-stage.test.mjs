@@ -138,3 +138,25 @@ test("the light that leads home is there while the sea is dark, and is gone afte
   run(1); assert.equal(river.on, false); river.through(); run(1); assert.equal(river.on, false, "nobody has come out of a world"); river.begin([1, .7, .4], new THREE.Vector3(0, 0, -1)); run(4); assert.equal(gain.value, 1)
   river.through(); run(4); assert.equal(gain.value, 1, "still there while the forms wake"); run(6); assert.ok(gain.value < .5); run(4); assert.equal(river.on, false); assert.equal(river.object.visible, false); river.dispose()
 })
+// One dot of the picture that no world covers, followed through everything that is drawn: 1 is the water's full light, 0 is black.
+const freeDot = sea => {
+  const {renderer: r, scene, post} = sea, {render, clear} = r, light = new Map(), of = texture => [...light].find(([to]) => to?.texture === texture)?.[1] ?? 0, log = {laid: 0}
+  r.clear = function (...w) { if (w[0] !== false) light.set(r.getRenderTarget(), 0); return clear.apply(this, w) }
+  r.render = function (what, eye) {
+    const to = r.getRenderTarget(), lies = what.material?.uniforms; render.call(this, what, eye)
+    if (what === scene) { if (scene.children[0].visible) light.set(to, 1) } else if (lies?.a && lies.k) { const m = what.material, part = m.blending === THREE.CustomBlending ? m.blendAlpha : 1; if (to === post.scene && part < 1 && lies.k.value > 0) log.laid = part; light.set(to, (light.get(to) ?? 0) * (1 - part) + of(lies.a.value) * lies.k.value * part) }
+  }
+  const {depth} = r.state.buffers, {setClear} = depth, {camera, water} = sea, ray = new THREE.Vector3(), hour = z => water.hour(camera.position, ray.set(0, 0, -1).applyQuaternion(camera.quaternion), z); let away = 1; depth.setClear = d => { if (d !== 1) away = d; setClear.call(depth, d) }
+  // as the last pass grades it: by the distance at which the picture is said to stand
+  return {get light() { const {near, far} = camera, z = near * far / (far - away * (far - near)); away = 1; return light.get(post.scene) * hour(z) / hour(far) }, get laid() { return log.laid }, end() { r.render = render; r.clear = clear; depth.setClear = setClear }}
+}
+const empty = (log, breaks) => { const whole = world(log, breaks); return {create(ctx) { return {...whole.create(ctx), place: {gate: [0, 3, 0], box: [-28, -1, -42, 28, 52, 12], see() {}}} }} }
+test("where a place leaves the picture free, the water does not go out as she enters: it sinks into the dark, and what swims in it goes softly", async () => {
+  const film = [], log = {made: 0, steps: 0, drawn: 0, gone: 0, ages: [], let: new Set()}; let dot, inside = null, built = 0
+  await visit({load: async () => empty(log), force: RELEASE - 40, until: RELEASE - 4, watch(t, guest, sea) {
+    const state = sea.water.night.state; if (state !== "approach" && state !== "inside") return; if (state === "inside") inside ??= t; if (inside !== null && t > inside + 2.6) return
+    dot ??= freeDot(sea); sea.draw(); if (inside === null) built = sea.renderer.info.programs.length; else assert.equal(sea.renderer.info.programs.length, built, "no shader is built during the way in"); film.push({t, state, light: dot.light, laid: dot.laid}) }})
+  const at = film.findIndex(x => x.state === "inside"), way = film.slice(at - 30); assert.ok(at > 30, "she goes in"); assert.ok(film.slice(0, at).every(x => Math.abs(x.light - 1) < 1e-6), "before that the sea is there")
+  way.forEach((x, i) => { if (i) { assert.ok(Math.abs(x.light - way[i - 1].light) < .02, `${(x.t - inside).toFixed(2)} s after she is in the water goes from ${way[i - 1].light} to ${x.light} in one picture`); assert.ok(x.light <= way[i - 1].light + .004, "it does not come back"); assert.ok(x.laid - way[i - 1].laid < .05, `what swims in it goes from ${1 - way[i - 1].laid} to ${1 - x.laid} in one picture`) } })
+  assert.ok(way.find(x => x.t > inside + 1).light > .4, "after a second it is still there"); assert.equal(way.at(-1).light, 0, "and then that world has its own dark"); assert.ok(way.some(x => x.laid > .99))
+})
