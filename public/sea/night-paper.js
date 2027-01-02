@@ -1,9 +1,12 @@
 // A whole country of cut paper lies flat on a dark table under one lamp. On the release it folds itself up round us like a pop-up book: hills open like pages,
 // towns stand up on every slope, and we, who looked down on a map, hang in the middle of a deep round valley with a paper moon above.
-import {BIRDS, BRIDGE, CLOUDS, CUTS, HIDES, LAND, MOON, PLEATS, SKY, TABLE, WALKER} from "./night-paper-shaders.js"
+import {BIRDS, BRIDGE, CLOUDS, CUTS, HIDES, LAND, LAYERS, MOON, PLEATS, SKY, TABLE, WALKER} from "./night-paper-shaders.js"
+import {share} from "./night-join.js"
+import {createHer} from "./night-her.js"
 import {CUT, atlas, fibres} from "./night-paper-cuts.js"
 import {Numbers} from "./night-pieces.js"
 export const about = {name: "paper", says: "a map of cut paper folds itself up into a valley round us, with a town on every slope"}
+const ease2 = (a, b, x) => { const k = Math.max(0, Math.min(1, (x - a) / (b - a))); return k * k * (3 - 2 * k) }, soft2 = (a, b, x) => { const k = Math.max(0, Math.min(1, (x - a) / (b - a))); return k * k * k * (k * (k * 6 - 15) + 10) }
 const sat = x => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0)), soft = x => { x = sat(x); return x * x * (3 - 2 * x) }, ease = x => { x = sat(x); return x * x * x * (x * (x * 6 - 15) + 10) }, mix = (a, b, k) => a + (b - a) * k, RAD = Math.PI / 180
 const pop = t => t <= 0 ? 0 : 1 - Math.exp(-2.7 * t) * (Math.cos(4.4 * t) + .6136 * Math.sin(4.4 * t))
 const N = 11, RAILS = 8, GAP = 1.5, EYE = 8, END = 59 // rings; the one with the railway; how far one sheet lies above the next; where we hang in the end
@@ -12,7 +15,7 @@ const edge = (a, S, P) => { const m = 1 - 2 * Math.abs(Math.sin(a * 7 + P.z)), n
 export function* create({THREE, random, seed, width, height, plan}) {
   const scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(60, width / Math.max(1, height), 1, 1600), rnd = random ?? (() => .5), kept = [], keep = x => { kept.push(x); return x }, V4 = (...a) => new THREE.Vector4(...a), V3 = (...a) => new THREE.Vector3(...a)
   const less = !!(plan?.reduced || globalThis.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches)
-  const u = Object.fromEntries(Object.entries({uT: 0, uFold: 0, uLow: 0, uLit: .2, uFull: 0, uRest: 0, uShiver: 0, uAmb: 0, uDrop: 1, uFly: 0, uNarrow: 1, uHard: .03}).map(([k, value]) => [k, {value}])); u.tCut = {value: keep(yield* atlas(THREE, rnd))}; yield "cut paper"; u.tPaper = {value: keep(yield* fibres(THREE, rnd))}; yield "paper"; u.uMoon = {value: V3(0, 1, 0)}
+  const u = Object.fromEntries(Object.entries({uT: 0, uFold: 0, uLow: 0, uLit: .2, uFull: 0, uRest: 0, uShiver: 0, uAmb: 0, uDrop: 1, uFly: 0, uNarrow: 1, uHard: .03, uIn: 1, uOpen: 1, uOut: 0, uLitAll: 0}).map(([k, value]) => [k, {value}])); u.tCut = {value: keep(yield* atlas(THREE, rnd))}; yield "cut paper"; u.tPaper = {value: keep(yield* fibres(THREE, rnd))}; yield "paper"; u.uMoon = {value: V3(0, 1, 0)}; const her = createHer(THREE, {by: V3(0, 4.5, 20), reach: 6}); Object.assign(u, her.u)
   const VEIL = {transparent: true, premultipliedAlpha: true, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor}
   const shade = ([vertexShader, fragmentShader], own, more) => keep(new THREE.ShaderMaterial({uniforms: {...u, ...own}, vertexShader, fragmentShader, toneMapped: false, ...VEIL, ...more})), put = (g, m, order) => { const x = new THREE.Mesh(keep(g), m); x.frustumCulled = false; x.renderOrder = order; scene.add(x); return x }
   const quad = (x0, x1, y0, y1, g = new THREE.BufferGeometry()) => { g.setAttribute("position", new THREE.BufferAttribute(new Float32Array([x0, y0, 0, x1, y0, 0, x1, y1, 0, x0, y1, 0]), 3)); g.setIndex([0, 1, 2, 0, 2, 3]); return g }
@@ -48,15 +51,25 @@ export function* create({THREE, random, seed, width, height, plan}) {
   const where = {uAt: {value: V3()}, uRight: {value: V3(1, 0, 0)}, uUp: {value: V3(0, 0, -1)}, uSize: {value: 1}}, whose = {uAt: {value: V3()}, uRight: {value: V3(1, 0, 0)}, uUp: {value: V3(0, 0, -1)}, uSize: {value: 1}, uPace: {value: 0}, uWave: {value: 0}}, under = {...where, uAt: {value: V3()}}, shadow = {...whose, uAt: {value: V3()}}
   const bow = quad(-46, 46, -21, 2.4), body = quad(-.62, .5, -.06, 1.08)
   const casts = [put(bow, shade(BRIDGE, {...under, uSoft: {value: 1}}, {depthWrite: false}), 80), put(body, shade(WALKER, {...shadow, uSoft: {value: 1}}, {depthWrite: false}), 82)]; const arch = shade(BRIDGE, {...where, uSoft: {value: 0}}); put(bow, arch, 81); put(body, shade(WALKER, {...whose, uSoft: {value: 0}}, {depthTest: false}), 83); yield "bridge"
-  { const g = new THREE.InstancedBufferGeometry(), p = [0, 0, 1, .22, .05, -.1, -.22, .05, -.1, 0, .25, -.2, 1.5, 0, -.35, .1, .1, .35, .12, .1, -.4, -1.5, 0, -.35, -.1, .1, .35, -.12, .1, -.4, 0, .1, -.3, .1, .6, -1.15, -.1, .6, -1.15, 0, .1, .6, .07, .55, 1.15, 0, .42, 1.45]; g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(p), 3)); g.setAttribute("aTone", new THREE.BufferAttribute(new Float32Array([.9, .3, .6, 1, .9, .5, .6, .5, .2, .3, .5, .8, .4, .6, .9, 1]), 1)); g.setIndex([0, 1, 3, 0, 3, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]); const o = []; for (let i = 0; i < 16; i++) o.push(rnd() * 6.28, 46 + rnd() * 46, 26 + rnd() * 22, rnd()); train.birds = put(sown(g, {iO: [4, o]}), shade(BIRDS, {}, {transparent: false, blending: THREE.NormalBlending}), 70) }; yield "birds"
+  { const g = new THREE.InstancedBufferGeometry(), p = [0, 0, 1, .22, .05, -.1, -.22, .05, -.1, 0, .25, -.2, 1.5, 0, -.35, .1, .1, .35, .12, .1, -.4, -1.5, 0, -.35, -.1, .1, .35, -.12, .1, -.4, 0, .1, -.3, .1, .6, -1.15, -.1, .6, -1.15, 0, .1, .6, .07, .55, 1.15, 0, .42, 1.45]; g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(p), 3)); g.setAttribute("aTone", new THREE.BufferAttribute(new Float32Array([.9, .3, .6, 1, .9, .5, .6, .5, .2, .3, .5, .8, .4, .6, .9, 1]), 1)); g.setIndex([0, 1, 3, 0, 3, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]); const o = []; for (let i = 0; i < 16; i++) o.push(rnd() * 6.28, 46 + rnd() * 46, 26 + rnd() * 22, rnd()); train.birds = put(sown(g, {iO: [4, o]}), shade(BIRDS, {}, {depthWrite: false}), 70) }; yield "birds"
 
-  let T = 0, since = -1, was = false, low = 0, lit = .2, full = 0, rest = 0, breath = 0, pulse = 0, pace = 0, shape = 1, run = 0
+  // the town lantern she comes to: five cut sheets, folded sides and an underside, the lamp glow behind them
+  const inside = new THREE.Group(); scene.add(inside); for (const m of [...scene.children]) if (m !== inside) inside.add(m)
+  const lantern = new THREE.Group(); scene.add(lantern); const layers = []
+  const sheetGeo = (corners, qs) => { const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(corners.flat()), 3)); g.setAttribute("aQ", new THREE.BufferAttribute(new Float32Array(qs.flat()), 2)); g.setIndex([0, 1, 2, 0, 2, 3]); return g }
+  const lay = (g, kind, layer, order) => { const m = new THREE.Mesh(keep(g), shade(LAYERS, {uKind: {value: kind}, uLayer: {value: layer}}, {depthWrite: false})); m.frustumCulled = false; m.renderOrder = order; lantern.add(m); return m }
+  const glowSheet = lay(sheetGeo([[-16, -10, 0], [16, -10, 0], [16, 21, 0], [-16, 21, 0]], [[-16, -10], [16, -10], [16, 21], [-16, 21]]), 2, 4, 88); glowSheet.position.z = -3.6; yield "lantern"
+  for (let i = 4; i >= 0; i--) { const m = lay(sheetGeo([[-19, -10, 0], [19, -10, 0], [19, 24, 0], [-19, 24, 0]], [[-19, -10], [19, -10], [19, 24], [-19, 24]]), 0, i, 90 + (4 - i)); m.position.z = 14 - 4 * i; m.scale.x = (38 - 2 * i) / 38; layers[i] = m; yield "lantern" }
+  for (const sd of [-1, 1]) { const m = lay(sheetGeo([[sd * 19, -10, 0], [sd * 15, -8, -16], [sd * 15, 15, -16], [sd * 19, 20, 0]], [[0, -10], [16, -8], [16, 15], [0, 20]]), 1, 0, 89); m.position.z = 14; layers.push(m); yield "lantern" }
+  { const m = lay(sheetGeo([[-19, -9.5, 0], [19, -9.5, 0], [15, -8, -16], [-15, -8, -16]], [[-19, 0], [19, 0], [15, 16], [-15, 16]]), 3, 0, 89); m.position.z = 14; layers.push(m) }; yield "lantern"
+
+  let T = 0, since = -1, gone = -1, seenOwn = 0, insideAge = 0, riseK = 0, inPlace = false, seaSeen = false, ready = false, depthOff = false, was = false, low = 0, lit = .2, full = 0, rest = 0, breath = 0, pulse = 0, pace = 0, shape = 1, run = 0
   const over = x => { const f = -90 * RAD, d = x - f; return f + .5 * (d + Math.sqrt(d * d + .012)) - .055 } // never further back than straight down
   const gaze = V3(), up = V3(), side = V3(1, 0, 0), spot = V3()
   const frame = (w, h) => { shape = w / Math.max(1, h); eye.aspect = shape }
   // a place on the folding ground: round, way out flat and folded, height and lean folded
   const stand = (o, a, flatR, R, Y, lean, k, h) => { const r = mix(flatR, R, k), y = mix(h, Y, k), w = lean * k; o.uAt.value.set(Math.sin(a) * r, y + Math.sin(k * Math.PI) * 6, -Math.cos(a) * r); o.uRight.value.set(Math.cos(a), 0, Math.sin(a)); o.uUp.value.set(Math.sin(a) * Math.cos(w), Math.sin(w), -Math.cos(a) * Math.cos(w)) }
-  const step = ({dt, music: m}) => { dt = Math.min(.05, Math.max(0, dt || 0)); T += dt; const on = m.release > .15; if (on && !was && since < 0) since = 0; was = on; if (since >= 0) since += dt
+  const step = ({dt, music: m, her: hf}) => { dt = Math.min(.05, Math.max(0, dt || 0)); T += dt; if (inPlace && gone < 0) insideAge += dt; if (gone >= 0) gone += dt; riseK = gone >= 0 ? 1 : Math.max(ease(insideAge / 6.5), since >= 0 ? ease((since + 1.5) / 3) : 0); const on = m.release > .15; if (on && !was && since < 0) since = 0; was = on; if (since >= 0) since += dt
     full += (sat(m.after) - full) * Math.min(1, dt * .9); low += (sat(m.low) - low) * Math.min(1, dt * 2.5); breath += (sat(m.gather) - breath) * Math.min(1, dt * 2); pulse += (sat(m.hitKick) - pulse) * Math.min(1, dt * 7); if (since > 7) rest += (1 - sat(m.after) - rest) * Math.min(1, dt * .5)
     const fold = since < 0 ? 0 : soft((since - .35) / 1.7), go = since < 0 ? 0 : ease(since / (less ? 2.2 : 2.9)), still = 1 - breath; lit = since < 0 ? .22 + .18 * sat(m.level) : mix(lit, mix(.35 + .62 * soft((since - 1) / 11), .12, rest), Math.min(1, dt * 1.6))
     u.uT.value = T; u.uFold.value = fold; u.uLow.value = low; u.uLit.value = lit; u.uFull.value = full; u.uRest.value = rest
@@ -74,7 +87,9 @@ export function* create({THREE, random, seed, width, height, plan}) {
     eye.position.set(Math.sin(T * .11) * mix(3, 1.5, go), mix(H * near, EYE + 9 * soft((since - 3) / 14) + Math.sin(T * .3) * .8, since < 0 ? 0 : drop), mix(tall * .14, 4, since < 0 ? 0 : drop))
     // we look up as fast as the far rim of the land rises, so the land always fills the picture
     const last = rings[N - 1].own, lf = last.uFoot.value, lp = last.uPop.value.y * pop(since - rings[N - 1].late - .15), rim = Math.atan2(lf.z + 28 * Math.sin(lp) - eye.position.y, lf.y + 28 * Math.cos(lp) + eye.position.z), lean = since < 0 ? -90 * RAD : over(rim + mix(-90 * RAD - Math.atan2(N > 0 ? GAP - H * near : 0, 15 + 16 * (N - 2) + 28 + tall * .14), (mix(35, 37, wide) - END) * RAD, go))
-    gaze.set(Math.sin(yaw) * Math.cos(lean), Math.sin(lean), -Math.cos(yaw) * Math.cos(lean)); up.set(-Math.sin(yaw) * Math.sin(lean), Math.cos(lean), Math.cos(yaw) * Math.sin(lean)); eye.up.copy(up); eye.lookAt(spot.copy(eye.position).add(gaze))
+    gaze.set(Math.sin(yaw) * Math.cos(lean), Math.sin(lean), -Math.cos(yaw) * Math.cos(lean)); up.set(-Math.sin(yaw) * Math.sin(lean), Math.cos(lean), Math.cos(yaw) * Math.sin(lean))
+    if (riseK < 1) { const orig = eye.position.clone(); eye.position.lerpVectors(V3(0, 5, 10.5), orig, riseK); eye.position.y += Math.sin(riseK * Math.PI) * 26 * (1 - riseK); gaze.lerp(V3(0, .06, -1), 1 - riseK).normalize(); up.lerp(V3(0, 1, 0), 1 - riseK).normalize(); eye.fov = mix(58, fov, riseK); eye.updateProjectionMatrix() }
+    eye.up.copy(up); eye.lookAt(spot.copy(eye.position).add(gaze))
     // bridge and walker
     const k = since < 0 ? 0 : pop(since - .5), kk = since < 0 ? 0 : soft((since - .5) / 1.5), ba = river(53), h = (N - 3) * GAP + 3.5 + (since < 0 ? 0 : 5 * soft(since / .5)), el = 43 * RAD; stand(where, mix(ba, .02, kk), 53, 62 * Math.cos(el), EYE + 62 * Math.sin(el), Math.PI / 2 + el * .5, k, h); where.uSize.value = mix(.30, mix(1, 1.35, wide), kk) 
     { const a = -.06 - .52 * Math.exp(-T * .045); pace += dt * (since < 0 ? 5.2 : 5.2 * (1 - kk)); const size = mix(19, 7.2, kk), x = where.uAt.value; stand(whose, mix(a, .02, kk), track(a) - size * .2, 0, 0, Math.PI / 2 + el * .5, 0, h + 1); const q = whose.uAt.value; whose.uRight.value.set(Math.cos(a * .3), 0, Math.sin(a * .3)); whose.uUp.value.set(Math.sin(a * .3), 0, -Math.cos(a * .3)); spot.copy(x).addScaledVector(where.uUp.value, -.05 + .1 * kk); q.lerp(spot, kk); q.y += Math.sin(kk * Math.PI) * 10; whose.uRight.value.lerp(where.uRight.value, kk).normalize(); whose.uUp.value.lerp(where.uUp.value, kk).normalize(); whose.uSize.value = size; whose.uPace.value = pace; whose.uWave.value = soft((since - 2.2) / .9) }
@@ -82,7 +97,27 @@ export function* create({THREE, random, seed, width, height, plan}) {
     // moon, clouds, birds
     const come = 1 - ease((since - 1.2) / 1.9), me = (mix(68, 61, wide) + 40 * come) * RAD, sway = .07 * Math.sin(T * .55) * (1 + come * 2), ma = .10; spot.set(Math.sin(ma) * Math.cos(me), Math.sin(me), -Math.cos(ma) * Math.cos(me)); u.uMoon.value.copy(spot); hang.uHang.value.set(spot.x * 190, spot.y * 190 + EYE, spot.z * 190, 15); side.set(Math.cos(ma), 0, Math.sin(ma)); gaze.crossVectors(side, spot); hang.uRight.value.copy(side).multiplyScalar(Math.cos(sway)).addScaledVector(gaze, Math.sin(sway)); hang.uUp.value.copy(gaze).multiplyScalar(Math.cos(sway)).addScaledVector(side, -Math.sin(sway)); hang.uHang.value.x += Math.sin(sway) * 25 * 8 
     moon.visible = train.clouds.visible = since > 1.4; u.uDrop.value = come; u.uFly.value = sat((since - 1.6) / 4); train.birds.visible = since > 1.6
-    eye.updateMatrixWorld(); if (globalThis.PAPERLOG) console.log(since.toFixed(2), 'rim', (rim / RAD).toFixed(1), 'lean', (lean / RAD).toFixed(1), eye.position.y.toFixed(0)) }
-  yield "ready"; frame(width, height); step({dt: 0, music: {}}); yield "ready"
-  return {scene, eye, step, resize: frame, dispose() { for (const x of kept) x.dispose() }}
+    eye.updateMatrixWorld(); her.step(hf, eye, dt); applySee(1, 1); if (globalThis.PAPERLOG) console.log(since.toFixed(2), 'rim', (rim / RAD).toFixed(1), 'lean', (lean / RAD).toFixed(1), eye.position.y.toFixed(0)) }
+
+  // As a place in the sea: the arch in the front sheet is the gate, the eye begins just behind it and rises to the map; the great picture is
+  // not touched by the clock, only by her leaving. Then the lens flies back and the lantern stands unfolded a little further, all windows lit.
+  const SHUT = [-19, -10, -4, 19, 24, 15], WIDE = [-19.5, -10.5, -9, 19.5, 24.5, 15], AWAY = 128
+  const applySee = (own, open) => { const k = gone < 0 ? 0 : ease2(.3, 3.8, gone); u.uOpen.value = open; u.uLitAll.value = k
+    u.uIn.value = gone >= 0 ? 1 - ease2(.3, 2.4, gone) : ease2(0, .6, own); u.uOut.value = gone >= 0 ? ease2(.8, 3.8, gone) : 1 - ease2(.08, .5, riseK)
+    inside.visible = u.uIn.value > .01 && (own > .02 || gone >= 0); lantern.visible = u.uOut.value > .01 && (seaSeen || inPlace || gone >= 0)
+    if (gone >= 0 && !depthOff) { depthOff = true; inside.traverse(m => { if (m.material) m.material.depthWrite = false }) }
+    for (let i = 0; i < 5; i++) { layers[i].position.z = 14 - 4 * i - 1.7 * i * k; layers[i].scale.x = (38 - 2 * i) / 38 * (1 + .03 * k) }
+    for (let i = 5; i < layers.length; i++) layers[i].scale.z = 1 + .42 * k; glowSheet.position.z = -3.6 - 7 * k }
+  const site = {gate: [0, 4.5, 14], box: SHUT.slice(), stay: false, glow: .2,
+    see(e, own, open, she) { if (!ready) return; const mine = own < 1
+      if (mine) { seaSeen = true; if (gone < 0 && own < seenOwn - 1e-5 && seenOwn > .5 && since >= 0) gone = 0; seenOwn = own; if (own > .9) inPlace = true
+        if (gone >= 0) { const fly = soft2(0, 5.6, gone), hold = ease2(0, 3, gone) * (1 - ease2(7.2, 10.4, gone)), dx = -e.position.x * hold, dy = 8 * fly, dz = AWAY * fly
+          e.position.x += dx; e.position.y += dy; e.position.z += dz; e.updateMatrixWorld(); for (let i = 0; i < 6; i++) site.box[i] = WIDE[i] - [dx, dy, dz][i % 3]
+          if (she) { she.x += dx; she.y += dy; she.z += dz } }
+        else for (let i = 0; i < 6; i++) site.box[i] = SHUT[i] }
+      applySee(own, open) } }
+  const byFrag = f => [...new Set(scene.children.flatMap(m => m.children ? [m, ...m.children] : [m]).map(m => m.material).filter(m => m && m.fragmentShader === f))]
+  share([...byFrag(CUTS[1]), ...byFrag(MOON[1]), ...byFrag(CLOUDS[1])]); share([...byFrag(TABLE[1]), ...byFrag(BRIDGE[1]), ...byFrag(WALKER[1])]); yield "shared"
+  yield "ready"; frame(width, height); step({dt: 0, music: {}}); ready = true; yield "ready"
+  return {scene, eye, place: site, step, resize: frame, dispose() { for (const x of kept) x.dispose() }}
 }

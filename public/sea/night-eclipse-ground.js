@@ -1,6 +1,7 @@
 // The ground under the eclipse: an endless plain of dark silk that folds slowly and mirrors
 // the crown, and a far file of small lights that cross it toward the sun. They give the size.
 // Everything is worked out from the same fold, so lights, camera and cloth rise together.
+import {HER} from "./night-her.js"
 export const FOLD = `
 uniform float uF,uSwell,uFront,uLift;
 float fold(vec2 p){
@@ -20,7 +21,10 @@ export function foldAt(x,z,f,swell,front,lift){
 // R and SUN come from the sky's own text, which stands before this one.
 const SILK = `
 varying vec3 vWorld;
+uniform float uInside;
+${HER}
 void main(){
+ if(uInside<.002)discard;
  vec2 p=vWorld.xz; vec3 to=cameraPosition-vWorld; float dist=length(to); vec3 V=to/dist;
  float e=.10+dist*.004, h=fold(p);
  vec2 g=vec2(fold(p+vec2(e,0.))-h,fold(p+vec2(0.,e))-h)/e;
@@ -61,7 +65,8 @@ void main(){
  col*=mix(.74,1.,smoothstep(-30.,60.,p.y-mix(-900.,90.,uShadow))*(1.-uTotal)+uTotal);
  vec3 haze=mix(vec3(.245,.190,.172),vec3(.135,.060,.062),drain);
  col=mix(col,haze,1.-exp(-pow(max(dist*.00165,0.),1.5)));
- gl_FragColor=vec4(col,1.);
+ col+=her(vWorld,N)*vec3(.11,.09,.14);
+ gl_FragColor=vec4(col*uInside,uInside);
 }`
 // The lights: her kind, very small and far. Each is a bell with a few threads, and its dim double in the silk.
 const KIN_V = `
@@ -84,8 +89,9 @@ void main(){
 }`
 const KIN_F = `
 varying vec2 vAt; varying vec3 vTone; varying float vSway;
+uniform float uInside;
 void main(){
- vec2 p=vAt; float r=length(vec2(p.x,(p.y-.34)*1.12));
+ if(uInside<.002)discard;vec2 p=vAt; float r=length(vec2(p.x,(p.y-.34)*1.12));
  float bell=(1.-smoothstep(.30,.36,r))*smoothstep(.24,.33,p.y+.05*cos(p.x*22.));
  float rim=exp(-pow(abs((r-.31)/.035),2.))*smoothstep(.24,.34,p.y);
  float heart=exp(-dot(p-vec2(0.,.42),p-vec2(0.,.42))*55.);
@@ -93,17 +99,17 @@ void main(){
  for(int i=0;i<4;i++){float k=float(i)-1.5,x=k*.13*(1.-.35*drop)+.10*drop*sin(vSway+drop*4.+k);threads+=exp(-pow(abs((p.x-x)/(.018+.012*drop)),2.));}
  threads*=step(p.y,.30)*pow(max(1.-drop,0.),1.6);
  float halo=exp(-dot(p-vec2(0.,.35),p-vec2(0.,.35))*9.)*.16*(1.-smoothstep(.5,1.,length(p)));
- gl_FragColor=vec4(vTone*(bell*.42+rim*.55+heart*1.1+threads*.34+halo),1.);
+ gl_FragColor=vec4(vTone*(bell*.42+rim*.55+heart*1.1+threads*.34+halo)*uInside,0.);
 }`
-export function createGround({THREE,scene,u,sky,detail=.7,random}){
+export function* createGround({THREE,scene,u,sky,detail=.7,random}){
  const made=[]
  Object.assign(u,{uF:{value:0},uSwell:{value:0},uFront:{value:-700},uLift:{value:0},uKin:{value:0},uGlow:{value:0}})
  const nx=Math.round(84*detail),nz=Math.round(120*detail),v=[],ix=[]
  for(let j=0;j<=nz;j++){const q=j/nz,z=14-1500*Math.pow(q,2.3),span=20+Math.max(0,14-z)*.62
-  for(let i=0;i<=nx;i++)v.push((i/nx*2-1)*span,0,z)}
- for(let j=0;j<nz;j++)for(let i=0;i<nx;i++){const a=j*(nx+1)+i,b=a+nx+1;ix.push(a,a+1,b,a+1,b+1,b)}
- const geo=new THREE.BufferGeometry();geo.setAttribute("position",new THREE.Float32BufferAttribute(v,3));geo.setIndex(ix)
- const silk=new THREE.ShaderMaterial({uniforms:u,side:THREE.DoubleSide,toneMapped:false,
+  for(let i=0;i<=nx;i++)v.push((i/nx*2-1)*span,0,z);if(j%8===7)yield "silk"}
+ for(let j=0;j<nz;j++){for(let i=0;i<nx;i++){const a=j*(nx+1)+i,b=a+nx+1;ix.push(a,a+1,b,a+1,b+1,b)}if(j%8===7)yield "silk"}
+ const geo=new THREE.BufferGeometry();geo.setAttribute("position",new THREE.Float32BufferAttribute(v,3));yield "silk";geo.setIndex(ix);yield "silk"
+ const silk=new THREE.ShaderMaterial({uniforms:u,side:THREE.DoubleSide,toneMapped:false,transparent:true,forceSinglePass:true,blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor,
   vertexShader:FOLD+`varying vec3 vWorld;void main(){vec3 p=position;p.y=fold(p.xz);vWorld=p;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`,
   fragmentShader:sky+FOLD+SILK})
  const cloth=new THREE.Mesh(geo,silk);cloth.frustumCulled=false;scene.add(cloth);made.push(geo,silk)
@@ -113,9 +119,9 @@ export function createGround({THREE,scene,u,sky,detail=.7,random}){
  for(let i=0;i<N;i++){const s=i/(N-1),z=-34-Math.pow(s,1.7)*330,x=12.5*Math.pow(1-s,1.1)+Math.sin(s*7)*3.2*(1+s*2)-s*24+(random()-.5)*2,y=2.0+random()*1.2,size=1.25+random()*.7+s*1.1
   for(const sign of [-1,1]){const b=pos.length/3;for(const q of quad){pos.push(q[0],q[1],0);home.push(x,y,z,i+random()*.01);kind.push(sign,size)}kx.push(b,b+1,b+2,b,b+2,b+3)}}
  const kg=new THREE.BufferGeometry();kg.setAttribute("position",new THREE.Float32BufferAttribute(pos,3));kg.setAttribute("aHome",new THREE.Float32BufferAttribute(home,4));kg.setAttribute("aKind",new THREE.Float32BufferAttribute(kind,2));kg.setIndex(kx)
- const km=new THREE.ShaderMaterial({uniforms:u,vertexShader:FOLD+KIN_V,fragmentShader:KIN_F,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,side:THREE.DoubleSide,toneMapped:false})
- const kin=new THREE.Mesh(kg,km);kin.frustumCulled=false;kin.renderOrder=2;scene.add(kin);made.push(kg,km)
- return {
+ const km=new THREE.ShaderMaterial({uniforms:u,vertexShader:FOLD+KIN_V,fragmentShader:KIN_F,transparent:true,forceSinglePass:true,depthWrite:false,blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor,side:THREE.DoubleSide,toneMapped:false})
+ const kin=new THREE.Mesh(kg,km);kin.frustumCulled=false;kin.renderOrder=2;scene.add(kin);made.push(kg,km);yield "small lights"
+ return {cloth,kin,
   // full: 0 to 1 once the crown stands; low: the depth of the music
   step(dt,low,total,full){
    u.uF.value+=dt*(.75+.5*low+.5*total)

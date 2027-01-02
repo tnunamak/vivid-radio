@@ -1,5 +1,6 @@
 // All the light of the well of coloured air. Five programs: the solid things (tower, room, shaft, floor, arch, person), the
-// ovals of coloured air, the sky at the top of the shaft (the only place noise is called), the snow of light, and a plain
+// ovals of coloured air, the sky at the top of the shaft with its one slow cloud (the only place noise is called), the
+// snow of light, and a plain
 // glow in the arch. Output is premultiplied; additive light adds to the colour and not to the alpha. Every smooth gradient
 // carries a dither of half a step, so the air does not band. Linear light: deep parts .002 to .03, lit surfaces .1 to .6,
 // sources 1.5 to 6. Nothing here switches: the shaft, its sky and its snow are lit only as the ovals come apart, over
@@ -37,19 +38,26 @@ void main(){
     // downwards, and the curve of the wall read by how squarely it faces us: the sides go dark, the far wall is lit.
     float d=arch(vP.xy);
     if(d<0.&&vP.z>3.&&n.z<-.2) discard;
-    float face=pow(abs(dot(n,toEye)),1.5), fall=exp(-max(14.6-vP.y,0.)/6.5);
-    float rib=.94+.06*sin(atan(vP.x,vP.z)*36.); // fibres up the wall, so it is not plastic
-    col=vec3(.012,.008,.030) // the deep dark above and below
-      +vec3(.30,.17,.52)*fall*(.16+.84*face)*rib*(.75+.45*uGlowAmt) // the ring's violet light, weaker with depth
+    float face=pow(abs(dot(n,toEye)),2.2), fall=exp(-max(14.6-vP.y,0.)/5.2);
+    float rib=.92+.08*sin(atan(vP.x,vP.z)*36.); // fibres up the wall, so it is not plastic
+    col=vec3(.010,.007,.026) // the deep dark above and below
+      +vec3(.30,.17,.52)*fall*(.05+.95*face)*rib*(.75+.45*uGlowAmt) // the ring's violet light on the far wall only: the
+      // sides fall dark, so the curve of the wall is read and it is never one even wall of colour
+      +vec3(.55,.28,.62)*exp(-max(vP.y-1.2,0.)/2.6)*face*.10 // a low breath of it where the wall meets the floor's pool
       +vec3(1.,.62,.36)*exp(-abs(length(vP.xz)-7.5)*1.1)*ss(11.,14.6,vP.y)*.22; // warm where the dome meets the ring
     col+=her(vP,n)*vec3(.6,.52,.66);
-  } else if(kind<2.5){ // the shaft: near-black air between the ovals, so each oval stands in its own dark; a breath of
-    // colour high up, and fibres running up it. It is not there at all until the ovals come apart.
-    float h=vWhat.y, face=pow(abs(dot(n,toEye)),2.);
-    col=ramp(.25+h*.28)*(.006+.05*ss(.4,2.27,h))*face*(.9+.1*sin(atan(vP.x,vP.z)*48.));
-    col+=vec3(1.,.72,.48)*pow(ss(1.7,2.27,h),2.)*.10; // the sky's light spilling down the last of it
+  } else if(kind<2.5){ // the shaft is AIR, not black: between the rings lie veils of coloured light, deep violet near
+    // us over rose to peach at the top, no black anywhere. Each veil is brightest just above its ring and melts upward
+    // into the next; the far wall of the shaft carries it, the sides thin to almost nothing. It is not there at all
+    // until the ovals come apart, and it is gone again on the way out.
+    float h=vWhat.y, face=pow(abs(dot(n,toEye)),1.6);
+    float band=fract(h*5.58+.08); // the rings' own spacing in log height: one veil between each pair
+    float veil=.38+.62*exp(-band*2.6); // lit at the ring, melting up
+    col=ramp(.06+h*.40)*(.10+.34*veil)*(.25+.75*face)*(.94+.06*sin(atan(vP.x,vP.z)*48.));
+    col+=ramp(.35+h*.30)*exp(-band*7.)*.20*face; // the ring's light spilling into the air just above it
+    col+=vec3(1.,.72,.48)*pow(ss(1.7,2.20,h),2.)*.16; // the sky's light spilling down the last of it
     col+=her(vP,n)*.2;
-    alpha=uShaft;
+    alpha=uShaft*(.35+.65*face);
     if(alpha<=.001) discard;
   } else if(kind<3.5){ // the floor: a pool under the ring, the ring reflected in it, and the arch's light falling in
     float r=length(vP.xz), pool=exp(-r*r/46.);
@@ -90,7 +98,7 @@ void main(){
   float start=i<5.?i*.06:.30+(i-5.)*.075; // five first, then the rest, over the seconds apart takes
   float k=ss(start,start+.55,uApart); vRisen=k; vUV=aUV; vSeed=aRing.z; vWhich=i;
   // Heights spread by multiplication, radii shrinking: each oval smaller and further than the last, so depth is felt.
-  float y=mix(14.35,16.*pow(115./16.,i/11.),k);
+  float y=mix(13.9,16.*pow(115./16.,i/11.),k); // the ring hangs clear below the dome's edge, no two skins together
   float r=mix(7.5,7.4*pow(1.5/7.4,i/11.),k);
   vec3 p=position*vec3(r,1.,r);
   // Each a little aside of the last, and tilted its own way; the ring over the room lies level.
@@ -106,11 +114,11 @@ varying vec2 vUV; varying vec3 vCol; varying float vRisen,vSeed,vWhich;
 void main(){
   float u=vUV.x;
   // Sharp on the inner side, melting on the outer. The one ring over the room is soft on both sides until it rises.
-  float sharp=ss(0.,mix(.30,.045,vRisen),u);
-  float a=sharp*pow(1.-u,mix(1.1,1.9,vRisen));
+  float sharp=ss(0.,mix(.30,.045,vRisen),u); // the inner edge sharp, the outer side melting into the veil of air
+  float a=sharp*(.62*pow(1.-u,mix(1.1,1.45,vRisen))+.38*exp(-u*2.6));
   a*=vWhich<.5?1.:ss(.04,.5,vRisen); // the rest are not there until they lift out of the ring
   a*=mix(.62,.58,vRisen)*(.85+.3*fract(vSeed*7.));
-  vec3 col=vCol*(1.05+1.7*exp(-u*8.)*vRisen+.7*exp(-pow((u-.3)/.3,2.))*(1.-vRisen))*(.8+.4*uGlowAmt);
+  vec3 col=vCol*(1.0+.85*exp(-u*5.)*vRisen+.7*exp(-pow((u-.3)/.3,2.))*(1.-vRisen))*(.8+.4*uGlowAmt);
   gl_FragColor=vec4(col*a+dither(gl_FragCoord.xy)*a,a);
 }`
 export const SKY_VERT = HEAD + /* glsl */`
@@ -121,13 +129,15 @@ varying vec2 vP;
 float hash(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
 float vn(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f);
   return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+vec2(1.,1.)),f.x),f.y); }
-void main(){ // another sky, small, far and bright, with slow weather in it: the only noise in the place
-  vec2 p=vP*2.6+vec2(uTime*.008,uTime*.005); float w=0., amp=.55;
-  for(int i=0;i<32;i++){ if(float(i)>3.5+uTime*1e-9) break; w+=amp*vn(p); p=p*2.13+vec2(4.7,2.9); amp*=.52; }
+void main(){ // another sky, small, far and bright, with ONE slow cloud in it: the only noise in the place
+  vec2 drift=vec2(uTime*.006,uTime*.004);
+  float w=0., amp=.6; vec2 p=vP*1.5+drift;
+  for(int i=0;i<32;i++){ if(float(i)>2.5+uTime*1e-9) break; w+=amp*vn(p); p=p*2.13+vec2(4.7,2.9); amp*=.5; }
   float r=length(vP);
-  vec3 col=mix(vec3(.30,.22,.52),vec3(1.,.62,.40),ss(.25,.85,w));
-  col=mix(col,vec3(1.05,.86,.66),ss(.62,.95,w)*.7);
-  col*=1.6+1.7*ss(.4,.9,w); col*=1.-.5*ss(.55,1.,r);
+  float cloud=ss(.58,.92,w+.18*vn(vP*3.1-drift*1.7)); // one soft body of cloud, drifting, its edges melting
+  vec3 col=mix(vec3(.34,.20,.58),vec3(1.,.62,.40),ss(-.7,.9,vP.y+.35*vP.x)); // deep violet to peach across it
+  col=mix(col,vec3(1.10,.88,.68),cloud*.85); // the cloud lit from inside the sky
+  col*=1.5+.9*cloud; col*=1.-.5*ss(.55,1.,r);
   float a=uShaft*(1.-ss(.9,1.,r));
   gl_FragColor=vec4(col*a+dither(gl_FragCoord.xy)*a,a);
 }`

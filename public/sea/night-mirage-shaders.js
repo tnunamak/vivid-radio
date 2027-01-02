@@ -1,3 +1,4 @@
+import {HER} from "./night-her.js"
 // The air, the sand and the stone of night-mirage.js. One low sun from the left; whatever it does not reach is blue like smoke.
 export const AIR = `
 uniform float uT,uOpen;
@@ -16,7 +17,7 @@ vec3 air(vec3 d){
 export const SKY = {
   vertex: `uniform vec2 uView;uniform mat3 uTurn;varying vec2 p;varying vec3 vD;void main(){p=position.xy;vD=uTurn*vec3(p*uView,-1.);gl_Position=vec4(p,1.,1.);}`,
   fragment: AIR + `
-varying vec2 p;varying vec3 vD;uniform sampler2D uCity;uniform vec3 uBand;uniform vec2 uView;uniform float uFocus,uTip,uSeen,uPixel;
+varying vec2 p;varying vec3 vD;uniform sampler2D uCity;uniform vec3 uBand;uniform vec2 uView;uniform float uFocus,uTip,uSeen,uPixel,uCover;
 // What the hot air shows is the same picture as the city itself, pressed flat over the horizon, doubled and cut. As the air calms it opens.
 vec4 city(vec2 q){
  if(uFocus>.9995) return texture2D(uCity,q*.5+.5);
@@ -44,14 +45,14 @@ void main(){
  float bank=smoothstep(.16,.46,d.y+.05*(v0-.5)+.03*(v1-.5))*uOpen;
  c=mix(c,vec3(.44,.375,.345)+.05*(v0-.5),bank*.72);
  vec4 k=city(p);
- gl_FragColor=vec4(c*(1.-k.a)+k.rgb,1.);
+ if(uCover<=.001)discard; gl_FragColor=vec4((c*(1.-k.a)+k.rgb)*uCover,uCover);
 }`}
 export const SAND = {
-  vertex: `varying vec3 vP;void main(){vec4 w=modelMatrix*vec4(position,1.);vP=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}`,
-  fragment: AIR + `
-varying vec3 vP;uniform vec3 uWalker;uniform float uFront,uSeed,uWind;
+  vertex: `uniform float uScale; varying vec3 vP;void main(){vec4 w=modelMatrix*vec4(position,1.);vP=w.xyz/uScale;gl_Position=projectionMatrix*viewMatrix*w;}`,
+  fragment: AIR + HER + `
+varying vec3 vP;uniform vec3 uWalker;uniform float uFront,uSeed,uWind,uCover,uScale;
 void main(){
- vec2 p=vP.xz;vec3 to=vP-cameraPosition;float far=length(to);vec3 d=to/far;
+ vec2 p=vP.xz;vec3 to=vP-cameraPosition/uScale;float far=length(to);vec3 d=to/far;
  // long low swells, then wind ripples that fade before they can flicker
  vec2 g=vec2(0.);float a=p.x*.021+p.y*.034+uSeed+1.3*sin(p.x*.013-p.y*.009),b=p.x*.064-p.y*.041+1.1*sin(p.y*.031+uSeed);
  g+=.085*cos(a)*vec2(.021+.017*cos(p.x*.013-p.y*.009),.034)*32.;
@@ -87,25 +88,25 @@ void main(){
  pool*=smoothstep(.44,.66,vn(vec2(d.x*7.+1.,graze*420.+uT*.25))*.7+.3*vn(vec2(d.x*19.-uT*.2,graze*1100.)));
  c=mix(c,vec3(.40,.34,.36),pool*.62*(1.-.5*over));
  float fog=1.-exp(-far*mix(.00115,.0005,over));
- c=mix(c,mix(air(normalize(vec3(d.x,.012,d.z))),vec3(.30,.285,.30),over*.9),fog);
- gl_FragColor=vec4(c,1.);
+ c=mix(c,mix(air(normalize(vec3(d.x,.012,d.z))),vec3(.30,.285,.30),over*.9),fog)+sand*her(vP*uScale,N)*.38;
+ if(uCover<=.001)discard; gl_FragColor=vec4(c*uCover,uCover);
 }`}
 export const STONE = {
-  vertex: `attribute float aKind,aShade;varying vec3 vP,vN,vE;varying vec2 vUv;varying float vKind,vShade,vKey;uniform vec3 uEye;
+  vertex: `attribute float aKind,aShade;varying vec3 vP,vN,vE;varying vec2 vUv;varying float vKind,vShade,vKey;uniform vec3 uEye;uniform float uScale;
 void main(){vec4 l=vec4(position,1.);vec3 n=normal;vKey=0.;
 #ifdef USE_INSTANCING
  l=instanceMatrix*l;n=mat3(instanceMatrix)*n;vKey=fract(dot(instanceMatrix[3].xyz,vec3(.137,.071,.093)));
 #endif
- vec4 w=modelMatrix*l;vP=w.xyz;vN=mat3(modelMatrix)*n;vUv=uv;vKind=aKind;vShade=aShade;gl_Position=projectionMatrix*viewMatrix*w;}`,
-  fragment: AIR + `
+ vec4 w=modelMatrix*l;vP=w.xyz/uScale;vN=mat3(modelMatrix)*n;vUv=uv;vKind=aKind;vShade=aShade;gl_Position=projectionMatrix*viewMatrix*w;}`,
+  fragment: AIR + HER + `
 varying vec3 vP,vN;varying vec2 vUv;varying float vKind,vShade,vKey;
-uniform sampler2D uSunMap;uniform mat4 uSunView;uniform vec3 uL;uniform float uAlone,uGlow,uReach;
+uniform sampler2D uSunMap;uniform mat4 uSunView;uniform vec3 uL;uniform float uAlone,uGlow,uReach,uScale,uCover;
 float sunAt(vec3 P,vec3 N){
  vec3 q=(uSunView*vec4(P+N*.5,1.)).xyz;if(q.x<.002||q.x>.998||q.y<.002||q.y>.998||q.z>1.)return 1.;
  q.z-=.0012;vec2 e=vec2(.00042,-.00042);
  return .25*(step(q.z,texture2D(uSunMap,q.xy+e.xx).r)+step(q.z,texture2D(uSunMap,q.xy+e.xy).r)+step(q.z,texture2D(uSunMap,q.xy+e.yx).r)+step(q.z,texture2D(uSunMap,q.xy+e.yy).r));}
 void main(){
- vec3 N=normalize(vN),to=vP-cameraPosition;float dist=length(to);vec3 d=to/dist;
+ vec3 N=normalize(vN),to=vP-cameraPosition/uScale;float dist=length(to);vec3 d=to/dist;
  float k=floor(vKind+.5),lamp=0.;
  vec3 base=mix(vec3(.70,.57,.46),vec3(.74,.53,.44),vKey);base*=.90+.2*h21(vec2(vKey*91.,2.));
  if(k>2.5&&k<3.5)base=vec3(.55,.37,.30);else if(k>3.5&&k<4.5)base=mix(vec3(.26,.36,.44),vec3(.34,.40,.42),vKey);else if(k>4.5&&k<5.5)base=vec3(.20,.27,.17);else if(k>6.5)base=vec3(.20,.15,.19);
@@ -133,7 +134,7 @@ void main(){
  // air before it, and the pale breath above, in which the city has no end
  float T=exp(-max(0.,dist-uReach+95.)*.0023)*.94;
  T*=1.-smoothstep(92.,176.,vP.y+14.*(vn(vP.xz*.03+uT*.03)-.5));
- gl_FragColor=vec4(c*T,T);
+ if(uScale<.99)c+=base*her(vP*uScale,N)*.45; gl_FragColor=vec4(c*T*uCover,T*uCover);
 }`}
 // Birds, and threads of water that fall up.
 export const BIRDS = {
@@ -144,9 +145,25 @@ void main(){float a=aWay.x+uT*aWay.w,c=cos(a),s=sin(a);vec3 at=vec3(c*aWay.y,aWa
  vLit=.5+.5*sign(p.x)*r.x*-1.*flap;vec4 v=viewMatrix*vec4(w,1.);vFar=-v.z;gl_Position=projectionMatrix*v;}`,
   fragment: `varying float vLit,vFar;uniform float uWing;void main(){float T=exp(-vFar*.0009)*uWing;gl_FragColor=vec4(mix(vec3(.16,.17,.24),vec3(1.1,.82,.62),vLit)*T,T);}`}
 export const FALLS = {
-  vertex: `attribute vec4 aFall;uniform float uT;varying float vEnd;varying vec2 vUv;varying float vKey;void main(){vEnd=smoothstep(0.,.05,position.y)*(1.-smoothstep(.72,1.,position.y));vUv=vec2(position.x,position.y*aFall.w);vKey=fract(aFall.x*.37);vec4 v=modelViewMatrix*vec4(aFall.x,position.y*aFall.w,aFall.z,1.);v.x+=position.x*aFall.y*(1.+2.2*pow(max(1.-position.y,0.),9.)+1.6*pow(max(position.y,0.),8.))+position.y*(1.-position.y)*(2.2*sin(position.y*7.+uT*.5+aFall.x)+.8*sin(position.y*19.-uT*1.1+aFall.x));gl_Position=projectionMatrix*v;}`,
-  fragment: `varying vec2 vUv;varying float vKey,vEnd;uniform float uT,uRise;
+  vertex: `attribute vec4 aFall;uniform float uT,uScale;varying float vEnd;varying vec2 vUv;varying float vKey;void main(){vEnd=smoothstep(0.,.05,position.y)*(1.-smoothstep(.72,1.,position.y));vUv=vec2(position.x,position.y*aFall.w);vKey=fract(aFall.x*.37);vec4 v=modelViewMatrix*vec4(aFall.x,position.y*aFall.w,aFall.z,1.);v.x+=uScale*(position.x*aFall.y*(1.+2.2*pow(max(1.-position.y,0.),9.)+1.6*pow(max(position.y,0.),8.))+position.y*(1.-position.y)*(2.2*sin(position.y*7.+uT*.5+aFall.x)+.8*sin(position.y*19.-uT*1.1+aFall.x)));gl_Position=projectionMatrix*v;}`,
+  fragment: `varying vec2 vUv;varying float vKey,vEnd;uniform float uT,uRise,uCover;
 float h(float n){return fract(sin(n)*43758.5453);}float n1(float x){float i=floor(x),f=fract(x);f=f*f*(3.-2.*f);return mix(h(i),h(i+1.),f);}
 void main(){float y=vUv.y-uT*26.,core=exp(-vUv.x*vUv.x*9.),bead=vEnd*(.16+1.1*n1(y*.13+vKey*31.)*n1(y*.47+vKey*7.+vUv.x));
  float head=uRise*170.-vKey*40.;float a=core*bead*(1.-smoothstep(head-26.,head,vUv.y))*(1.-smoothstep(-1.,1.,abs(vUv.x)*2.-1.));
- gl_FragColor=vec4(vec3(1.25,.92,.66)*a*.62,a*.5);}`}
+ gl_FragColor=vec4(vec3(1.25,.92,.66)*a*.62*uCover,a*.5*uCover);}`}
+
+// Close golden stone against the sea: carved bays, ribs and deep window reveals, with the light of the companion on the jambs.
+export const OUTSIDE={
+ vertex: HER+`attribute float aKind,aShade;varying vec3 vP,vN,vH;varying vec2 vUv;varying float vKind,vShade;void main(){vec4 p=modelMatrix*vec4(position,1.);vP=p.xyz;vN=mat3(modelMatrix)*normal;vUv=uv;vKind=aKind;vShade=aShade;vH=her(p.xyz,normalize(vN));gl_Position=projectionMatrix*viewMatrix*p;}`,
+ fragment:`uniform float uShell,uLit,uT;varying vec3 vP,vN,vH;varying vec2 vUv;varying float vKind,vShade;
+void main(){vec3 N=normalize(vN),E=normalize(cameraPosition-vP);if(dot(N,E)<0.)N=-N;float k=floor(vKind+.5),face=max(0.,dot(N,normalize(vec3(-.7,.5,.6)))),rim=pow(1.-abs(dot(N,E)),3.);vec3 c;
+if(k>8.5){float pulse=.45+.55*pow(.5+.5*sin(vP.y*8.+uT*3.+vP.x*5.),4.);c=vec3(2.,1.15,.32)*pulse;}
+else if(k>7.5){float h=smoothstep(0.,9.,vP.y);c=mix(vec3(.65,.42,.21),vec3(.21,.27,.38),h)*(.17+.18*face)+vec3(.7,.42,.17)*exp(-pow((vP.y-1.5)*.35,2.));}
+else {vec3 base=k>3.5&&k<4.5?vec3(.22,.35,.39):(k>2.5&&k<3.5?vec3(.56,.29,.15):vec3(.70,.48,.29));
+float band=.82+.18*sin(vP.y*3.7+sin(vP.x*.5)*.5);float line=.83+.17*sin(vP.x*4.5+vP.z*2.2);c=base*(.18+.65*face+.26*rim)*band*line+vec3(.095,.105,.19)*(.9-.55*face);
+if(k>.5&&k<2.5){vec2 f=fract(vUv),id=floor(vUv);float a=abs(f.x-.5)-.30,spring=.63,e=f.y<spring?a:length(vec2(f.x-.5,(f.y-spring)*1.45))-.30;e=max(e,.07-f.y);
+float px=max(.015,max(fwidth(vUv.x),fwidth(vUv.y))),hole=1.-smoothstep(-px,px,e),edge=(1.-smoothstep(px,px*3.,abs(e-.05)-.018));float awake=mix(step(.72,fract(sin(dot(id+vP.xz*.09,vec2(8.1,11.3)))*133.1)),1.,uLit);c=mix(c,c*.21+vec3(1.8,.84,.23)*awake*(.65+.35*smoothstep(.07,.47,f.y)),hole);c+=base*edge*.32;}
+if(k>5.5&&k<6.5)c=vec3(1.7,.86,.28)*(.65+.35*uLit);
+c+=base*vH*.8;}
+gl_FragColor=vec4(c*uShell,uShell);}`
+}

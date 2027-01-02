@@ -121,26 +121,38 @@ void main(){ float age = uT - aGo.x, k = age / aGo.y, steam = aGo.w; vec3 w = po
   gl_PointSize = live * clamp(mix(max(aGo.z * px, uPx * .0024), (aGo.z + age * 1.7) * px, steam), 0., 150.);
   vK = mix(vec3(2.3, 1.02, .31) * (1. - k * k), (vec3(.0016, .0022, .0045) + vec3(.060, .024, .007) * exp(-age * 1.5)) * smoothstep(0., .08, k) * (1. - k) * (1. - k), steam); }`,
   `varying vec3 vK; varying float vSoft; void main(){ float r = length(gl_PointCoord - .5) * 2., s = max(0., 1. - r); gl_FragColor = vec4(vK * mix(s, s * s * (3. - 2. * s), vSoft), 0.); }`]
-// The platform and the station hall, their lamps and who waits there. aPart: 0 iron and dark wood, 1 a lamp, 2 somebody waiting, 3 glass, 4 stone, 5 a lit window, 6 the clock, 7 a rail, 8 the floor
+// The platform and the station hall, their lamps and who waits there. aPart: 0 iron and dark wood, 1 a lamp, 2 somebody waiting, 3 glass, 4 stone, 5 a lit window, 6 the clock, 7 a rail, 8 the floor, 9 fan glass, 10 dusk
 export const PLACE = [`attribute float aPart; uniform float uFlip, uWait; varying vec3 vW, vN, vL; varying float vPart; void main(){ vec4 w = modelMatrix * vec4(position, 1.); if (aPart > 1.5 && aPart < 2.5 && position.x > -8.) w.xyz += vec3(0., -60., 0.) * step(uWait, .01); vW = w.xyz; vL = position; vN = mat3(modelMatrix) * normal; vPart = aPart; ${SHOW} }`,
-  NOISE + HER + `varying vec3 vW, vN, vL; varying float vPart; uniform vec3 uCam, uLamp; uniform float uRose, uLampOn, uHallLit, uOwn, uT; void main(){ if (vW.y < -.4) discard; vec3 N = normalize(vN), V = normalize(uCam - vW); float rim = pow(abs(1. - abs(dot(N, V))), 2.);
+  NOISE + HER + `varying vec3 vW, vN, vL; varying float vPart; uniform vec3 uCam, uLamp; uniform float uRose, uLampOn, uHallLit, uOwn, uT, uLeftK, uDepart; void main(){ if (vW.y < -.4) discard; vec3 N = normalize(vN), V = normalize(uCam - vW); float rim = pow(abs(1. - abs(dot(N, V))), 2.);
   vec3 L = uLamp - vW; float d = length(L);
   vec3 col = vec3(.0022, .0042, .0105) + vec3(.008, .016, .042) * max(N.y, 0.) + vec3(.05, .024, .030) * uRose * rim + vec3(2.4, 1.0, .27) * uLampOn * max(0., dot(N, L / max(d, .01))) / (1. + d * d * .9) * .55;
   col += her(vW, N) * vec3(.30, .22, .16); float alpha = 1.;
   if (vPart > .5 && vPart < 1.5) col = vec3(4.6, 2.3, .78) * uLampOn * uHallLit;
-  else if (vPart > 2.5 && vPart < 3.5) { // glass: warm from within, weaker with depth, its panes and ribs catching the light; clearer from inside
-    float pane = smoothstep(.92, 1., abs(sin(vL.z * 1.01))) * .5 + smoothstep(.90, 1., abs(sin(atan(vL.x, max(vL.y - 7., .01)) * 22.))) * .5;
-    float deep = exp(-max(0., 10. - vL.z) * .035), warm = (.35 + .65 * deep) * uHallLit;
-    col = mix(vec3(.010, .026, .062), vec3(.85, .38, .10) * warm, .38 + .30 * rim) + vec3(.55, .24, .06) * pane * warm + her(vW, N) * vec3(.10, .07, .04);
-    alpha = mix(.68, .40, uOwn); }
+  else if (vPart > 2.5 && vPart < 3.5) { // the long glass roof: iron ribs, and between them old panes glowing warm, uneven, a few dark; clearer from inside
+    float ang = atan(vL.x, max(vL.y - 7., .01)), h = hash(vec2(floor((ang + 1.5708) / .1309), floor((vL.z + 28.) / 3.1)));
+    float rib = max(smoothstep(.86, 1., abs(sin((vL.z - 9.6) * 1.013))), smoothstep(.88, 1., abs(sin(ang * 24.))));
+    float deep = exp(-max(0., 10. - vL.z) * .035), warm = (.35 + .65 * deep) * uHallLit * mix(.16, .55 + .75 * h, step(.16, h));
+    col = mix(vec3(.010, .026, .062), vec3(.92, .42, .11) * warm, .42 + .34 * rim) + her(vW, N) * vec3(.10, .07, .04);
+    col = mix(col, vec3(.004, .007, .016) + vec3(.10, .045, .012) * warm, rib * .85);
+    alpha = mix(mix(.86, .45, uOwn), .95, uLeftK); }
+  else if (vPart > 8.5 && vPart < 9.5) { // the fan glass of either end, under its iron ribs: pane by pane, some dark, warm from within
+    vec2 c = vec2(vL.x, vL.y - 8.); float r = length(c), h = hash(vec2(floor((atan(c.x, c.y) + 1.5708) / .2618) + step(0., vL.z) * 31., floor(r / 2.75)));
+    float warm = uHallLit * mix(.14, .50 + .85 * h, step(.18, h)) * (.55 + .45 * exp(-r * .045));
+    col = mix(vec3(.012, .028, .066), vec3(1.05, .46, .12) * warm, .48 + .34 * rim) + her(vW, N) * vec3(.10, .07, .04);
+    alpha = mix(mix(.90, .52, uOwn), .96, uLeftK); }
+  else if (vPart > 9.5) { // dusk beyond the far arch, and its lamp; never the sea. It goes as the train draws out through it
+    float lamp = exp(-dot(vL.xy - vec2(0., 11.1), vL.xy - vec2(0., 11.1)) * .10);
+    col = mix(vec3(.16, .055, .045), vec3(.008, .026, .085), smoothstep(0., 15., vL.y)) * (.7 + .3 * uHallLit) + vec3(1.5, .72, .24) * lamp * uLampOn;
+    alpha = 1. - uDepart; }
   else if (vPart > 3.5 && vPart < 4.5) { // stone in courses, lit from one side
     float course = .82 + .18 * sin(vL.y * 6.28), joint = .75 + .25 * smoothstep(.06, .14, abs(fract(vL.z * .5 + floor(vL.y) * .5) - .5));
     col = (vec3(.016, .020, .034) + vec3(.030, .038, .062) * max(N.y, 0.) + vec3(.10, .045, .018) * uHallLit * max(0., dot(N, normalize(vec3(.4, .3, .8))))) * course * joint + her(vW, N) * vec3(.22, .16, .11); }
   else if (vPart > 4.5 && vPart < 5.5) { float mull = step(.08, abs(fract(vL.z * .43) - .5)) * step(.10, abs(fract(vL.y * .30) - .5));
-    col = vec3(1.9, .82, .22) * uHallLit * (.55 + .45 * mull) * (.85 + .15 * noise(vL.zy * 3.)); }
+    col = vec3(1.9, .82, .22) * uHallLit * (.55 + .45 * mull) * (.85 + .15 * noise(vL.zy * 3.)) * mix(.42, 1., step(1.5, vL.y)); } // the platform edge is a low line of light, not a beam
   else if (vPart > 5.5 && vPart < 6.5) { vec2 c = vec2(vL.x, vL.y - 18.6); float r = length(c), a = atan(c.x, c.y);
     float hand = (1. - smoothstep(.05, .10, abs(sin(a - 2.2)) * r)) * step(r, 1.05) * step(0., cos(a - 2.2)) + (1. - smoothstep(.04, .08, abs(sin(a + uT * .02)) * r)) * step(r, 1.42) * step(0., cos(a + uT * .02));
     col = mix(vec3(1.55, 1.18, .72) * uHallLit, vec3(.05, .035, .02), clamp(hand, 0., 1.)) * (1. - .55 * smoothstep(1.45, 1.7, r)); }
   else if (vPart > 6.5 && vPart < 7.5) col = vec3(.10, .14, .24) + vec3(.65, .28, .07) * uHallLit * pow(max(N.y, 0.), 2.) + her(vW, N) * vec3(.2);
   else if (vPart > 7.5) { float slab = .8 + .2 * noise(floor(vL.xz * .5) * 7.); col = (vec3(.008, .012, .026) + vec3(.05, .026, .010) * uHallLit * exp(-abs(vL.x + 6.) * .12)) * slab + her(vW, N) * vec3(.18, .13, .09); }
+  if (vL.y < 1.3 && vPart < 8.5 && !(vPart > 2.5 && vPart < 4.5)) { float fade = 1. - smoothstep(1., 8., vL.z); col *= fade; alpha *= fade; } // floor, platform, rails and sleepers fade into the dark before the gate
   gl_FragColor = vec4(col, alpha); }`]

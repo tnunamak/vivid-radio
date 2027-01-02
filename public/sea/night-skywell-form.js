@@ -47,12 +47,14 @@ export function* room(THREE) {
     return [Math.sin(th) * r, y, Math.cos(th) * r, -Math.sin(th), dr, -Math.cos(th), y]
   })
 }
-/** The shaft above the room: dark, narrowing as it rises, its rows spaced by the logarithm of the height so 135 m of it
- *  reads as far more. It is only lit while the ovals are apart (the shader), never before the release. */
+/** The shaft above the room: it begins exactly where the dome ends (r 7.5 at 14.6 m), one surface meeting another at a
+ *  circle, so no two skins lie near each other at the ceiling's edge to break into dashes. It narrows as it rises, its
+ *  rows spaced by the logarithm of the height so 132 m of it reads as far more. It is air, lit only while the ovals are
+ *  apart (the shader), never before the release. */
 export function* shaft(THREE) {
   return yield* surface(THREE, 72, 48, 2, (v, th) => {
-    const y = 14 * Math.pow(135 / 14, v), r = 9 * Math.pow(2.3 / 9, Math.pow(v, .85))
-    return [Math.sin(th) * r, y, Math.cos(th) * r, -Math.sin(th), .3, -Math.cos(th), Math.log(y / 14)]
+    const y = 14.6 * Math.pow(132 / 14.6, v), r = 7.5 * Math.pow(2.1 / 7.5, Math.pow(v, .85))
+    return [Math.sin(th) * r, y, Math.cos(th) * r, -Math.sin(th), .3, -Math.cos(th), Math.log(y / 14.6)]
   })
 }
 /** A disc lying flat: the room floor (kind 3) or the ground round the tower (kind 6), which fades at its edge. */

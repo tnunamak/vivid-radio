@@ -9,12 +9,12 @@ import {COACH, LAMP, coach, engine, hall, platform, strips, way} from "./night-t
 import {createHer} from "./night-her.js"
 import {Numbers, built} from "./night-pieces.js"
 export const about = {name: "train", says: "a night train climbs off the water into a sky that was full of trains all along"}
-const sat = x => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0)), ease = x => { x = sat(x); return x * x * (3 - 2 * x) }
+const sat = x => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0)), ease = x => { x = sat(x); return x * x * (3 - 2 * x) }, soft = (a, b, x) => { const k = sat((x - a) / (b - a)); return k * k * k * (k * (k * 6 - 15) + 10) }, ease2 = (a, b, x) => ease((x - a) / (b - a))
 const LOOP = -74, HUB = [0, 138, -330], LEAN = .30, CARS = 9 // the loop of rail on the water; the middle of the wheel; coaches of our train
 
 export function* create({THREE, renderer, quality, random, seed, width, height, plan, kept = []}) {
   const scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(56, width / Math.max(1, height), .5, 2600), rnd = random ?? (() => .5), keep = x => { kept.push(x); return x }
-  const u = Object.fromEntries(Object.entries({uT: 0, uSeed: (seed ?? 17) % 97, uRose: 1, uLow: 0, uRun: 1, uFlip: 1, uPx: 800, uTurn: 0, uWake: 0, uRest: 0, uLift: 0, uReveal: 0, uSolid: 0, uHeadS: 0, uTail: CARS * COACH, uWait: 1, uLampOn: 1, uOwn: 1, uOpen: 1, uHallLit: 1}).map(([k, value]) => [k, {value}]))
+  const u = Object.fromEntries(Object.entries({uT: 0, uSeed: (seed ?? 17) % 97, uRose: 1, uLow: 0, uRun: 1, uFlip: 1, uPx: 800, uTurn: 0, uWake: 0, uRest: 0, uLift: 0, uReveal: 0, uSolid: 0, uHeadS: 0, uTail: CARS * COACH, uWait: 1, uLampOn: 1, uOwn: 1, uOpen: 1, uHallLit: 1, uLeftK: 0, uDepart: 0}).map(([k, value]) => [k, {value}]))
   const by = new THREE.Vector3(0, 4, -8), her = createHer(THREE, {by, reach: 7}); Object.assign(u, her.u)
   Object.assign(u, {uCam: {value: new THREE.Vector3()}, uHead: {value: new THREE.Vector3()}, uLamp: {value: new THREE.Vector3()}, uRes: {value: new THREE.Vector2(width, height)}, uMirror: {value: null}, uLong: {value: null}})
   const shade = ([vertexShader, fragmentShader], more) => keep(new THREE.ShaderMaterial({uniforms: u, vertexShader, fragmentShader, toneMapped: false, ...more})), LIGHT = {transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, premultipliedAlpha: true}, INK = {transparent: true, depthWrite: false, premultipliedAlpha: true, side: THREE.DoubleSide}
@@ -70,7 +70,7 @@ export function* create({THREE, renderer, quality, random, seed, width, height, 
   const stand = (on, s, lift, sway) => { on.at(s - 3.4, lift, A); on.at(s + 3.4, lift, B); T.subVectors(B, A).normalize(); S.crossVectors(UP, T).normalize(); S.y += sway; S.normalize(); const U = V.crossVectors(T, S); P.addVectors(A, B).multiplyScalar(.5); return M.makeBasis(S, U, T).setPosition(P) }, V = new THREE.Vector3()
 
   // the platform inside the loop: the train passes before it, and then nobody waits there any more
-  const place0 = put(new THREE.Mesh(keep(yield* platform(THREE)), shade(PLACE, {side: THREE.DoubleSide}))); place0.position.set(-7.5, 0, LOOP + 7.4); place0.rotation.y = -.42; place0.scale.setScalar(1.16); place0.updateMatrixWorld(); u.uLamp.value.set(...LAMP).applyMatrix4(place0.matrixWorld)
+  const place0 = put(new THREE.Mesh(keep(yield* platform(THREE)), shade(PLACE, {side: THREE.DoubleSide, transparent: true}))); place0.position.set(-7.5, 0, LOOP + 7.4); place0.rotation.y = -.42; place0.scale.setScalar(1.16); place0.updateMatrixWorld(); u.uLamp.value.set(...LAMP).applyMatrix4(place0.matrixWorld)
   const hallMesh = put(new THREE.Mesh(keep(yield* hall(THREE)), shade(PLACE, {side: THREE.DoubleSide, transparent: true})), 2); yield "the hall"
   const waiting = some(body, 3), waitingEngine = some(front, 1), chain = some(body, 6); chain.visible = false
   let here = LIFTS; { let near = 1e9; for (let s = marks[first - 1]; s < LIFTS + 10; s++) { const d = line.at(s, 0, P).distanceTo(place0.position); if (d < near) { near = d; here = s } } }
@@ -82,14 +82,16 @@ export function* create({THREE, renderer, quality, random, seed, width, height, 
   const free = (i, x, y, z, a, b, c, t, life, size) => { born[i * 3] = x; born[i * 3 + 1] = y; born[i * 3 + 2] = z; move[i * 3] = a; move[i * 3 + 1] = b; move[i * 3 + 2] = c; go[i * 4] = t; go[i * 4 + 1] = life; go[i * 4 + 2] = size }
 
   share(scene.children.filter(o => o.isPoints).map(o => o.material)) // one shader for all lights, for most phones stop for every one
+  share([lines.material, ringMesh.material]) // and one for every line there is, the rails of the ground and of the sky together
   // the mirror
   const target = () => keep(new THREE.WebGLRenderTarget(2, 2, {type: THREE.HalfFloatType, depthBuffer: true})), mirror = target(), long = target(); u.uMirror.value = mirror.texture; u.uLong.value = long.texture
   const pull = {scene: new THREE.Scene(), eye: new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1)}, sheet = new THREE.Mesh(keep(new THREE.PlaneGeometry(2, 2)), shade(LONG, {depthTest: false, depthWrite: false, uniforms: {uMirror: {value: mirror.texture}}})); sheet.frustumCulled = false; pull.scene.add(sheet)
+  share([water.material, sheet.material]) // the water and the sheet that draws its mirror long share one shader
   let tallPx = height; const fit = (w, h) => { tallPx = h; eye.aspect = w / Math.max(1, h); eye.fov = eye.aspect < 1 ? 56 : 46; eye.updateProjectionMatrix(); u.uRes.value.set(w, h); u.uPx.value = h * .5 * eye.projectionMatrix.elements[5]; for (const t of [mirror, long]) t.setSize(Math.max(2, Math.ceil(w / 2)), Math.max(2, Math.ceil(h / 4))) }; fit(width, height); yield* built(renderer, pull.scene, pull.eye, long)
 
   // the journey. The song's plan says when the release will be, so that the train is at the loop then; the music itself lets it go
   let due = plan ? plan.findIndex(r => r.release > .15) : -1; if (due < 0) due = 24 * 60
-  let n = 0, t = 0, departT = 0, depart = 0, s = Math.max(CARS * COACH * .3, LIFTS - 4 - due / 60 * 11.5), v = 11.5, gone = 0, full = 0, rest = 0, low = 0, lift = 0, tilt = 0
+  let n = 0, t = 0, departT = 0, depart = 0, leftS = -1, seenOwn = 0, s = Math.max(CARS * COACH * .3, LIFTS - 4 - due / 60 * 11.5), v = 11.5, gone = 0, full = 0, rest = 0, low = 0, lift = 0, tilt = 0
   const toward = (now, goal, rate, dt) => now + (goal - now) * (1 - Math.exp(-dt * rate))
   // The waiting train stands at the platform, engine toward the far arch. It does not leave by the clock: only when she is on her way out (see with own < 1
   // after the release) does it draw out of the far end and climb, its coaches and a chain of lit windows behind it, inside the box.
@@ -101,15 +103,23 @@ export function* create({THREE, renderer, quality, random, seed, width, height, 
     for (let j = 0; j < 6; j++) { const d = run - (4 + j) * COACH; if (d > 0) standAt(d); else M.makeScale(0, 0, 0); chain.setMatrixAt(j, M); chain.geometry.attributes.aGlow.array[j] = .85 * ease(d / 9) * (1 - j * .09) }
     chain.visible = depart > .02
     for (const g of [waiting, waitingEngine, chain]) { g.instanceMatrix.needsUpdate = true; g.geometry.attributes.aGlow.needsUpdate = true }
-    const grown = ease(depart); site.box[2] = -32 - 26 * grown; site.box[4] = 26 + 16 * grown
+    u.uDepart.value = depart
   }
   // As a place in the sea: from outside only the hall, its platform and the waiting train; no sky, no water, nothing that fills the picture. Inside, the
   // hall is round her and its glass is clearer. see() is not called while she is inside, so step() ends by calling it for the inside picture.
-  const site = {gate: [0, 7, 10], box: [-18, -2, -32, 18, 26, 12], stay: false, glow: .2,
+  const AWAY = 100, SHUT = [-17.5, -2, -32, 17.5, 26, 12], WIDE = [-17.5, -2, -58, 17.5, 42, 12] // metres the lens flies back on the way out; what is seen of the hall, and of the hall with the chain climbing out of it
+  const site = {gate: [0, 7, 10], box: SHUT.slice(), stay: false, glow: .2,
     see(e, own, open, she) {
-      if (own < .999 && gone && !departT) departT = 1e-4
-      u.uOwn.value = own; u.uOpen.value = open; u.uHallLit.value = (1.3 - .3 * own) * (1 + .3 * depart); u.uCam.value.copy(e.position)
-      for (const o of [dome, water, stars, lines, ringMesh, skyCoaches, skyGlow, coaches, engines, glows, loose, place0]) o.visible = open > 0
+      // The way out, as the finished music box does it: left counts from when own first falls after the release, and the sea's lens is flown back
+      // before the whole hall, held facing it for ten seconds and then let go, so from 18 s after the release it is never empty or beside the picture.
+      if (own < 1 && leftS < 0) { if (gone && own < seenOwn - 1e-5 && seenOwn > .5) { leftS = 0; if (!departT) departT = 1e-4 } seenOwn = own }
+      const k = leftS < 0 ? 0 : ease2(.3, 3.8, leftS); u.uLeftK.value = k
+      if (own < 1 && leftS >= 0) { const fly = soft(0, 5.6, leftS), hold = ease2(0, 3, leftS) * (1 - ease2(7.2, 10.4, leftS)), dx = -e.position.x * hold, dy = 7 * fly, dz = AWAY * fly
+        e.position.x += dx; e.position.y += dy; e.position.z += dz; e.updateMatrixWorld(); for (let i = 0; i < 6; i++) site.box[i] = WIDE[i] - [dx, dy, dz][i % 3]
+        if (she) { she.x += dx; she.y += dy; she.z += dz } }
+      else if (leftS < 0) for (let i = 0; i < 6; i++) site.box[i] = SHUT[i]
+      u.uOwn.value = own; u.uOpen.value = open; u.uHallLit.value = (1.3 - .3 * own) * (1 + .3 * depart) * (1 + .25 * k); u.uCam.value.copy(e.position)
+      for (const o of [dome, water, stars, lines, ringMesh, skyCoaches, skyGlow, coaches, engines, glows, loose, place0]) o.visible = open * (1 - k) > .02 // the sky and ground of the inside are gone by left = 4
       hallMesh.visible = waiting.visible = waitingEngine.visible = true; chain.visible = depart > .02
       const c = u.uHerAt.value; if (she) c.set(she.x + (her.at.x - she.x) * own, she.y + (her.at.y - she.y) * own, she.z + (her.at.z - she.z) * own, 1.15 + (her.radius - 1.15) * own)
       else c.set(her.at.x, her.at.y, her.at.z, her.radius * her.here)
@@ -118,7 +128,7 @@ export function* create({THREE, renderer, quality, random, seed, width, height, 
   placeWaiting()
   function step({dt, music, her: h}) {
     dt = Math.min(.05, Math.max(0, Number.isFinite(dt) ? dt : 0)); const m = music ?? {}; n++; t += dt; low = toward(low, sat(m.low), 1.2, dt); if (sat(m.release) > .15 && !gone) gone = 1e-4; if (gone) gone += dt
-    full = toward(full, gone ? sat(m.after) : 0, .9, dt); if (gone > 5) rest = Math.min(1, Math.max(rest, rest + dt * .30 * (sat(m.after) < .55 ? 1 : 0)))
+    full = toward(full, gone ? sat(m.after) : 0, .9, dt); if (leftS >= 0) { leftS += dt; rest = Math.min(1, rest + dt / 6) } // nothing of the great picture fades by the clock, however long she stays: only her leaving begins the way back
     const left = (due - n) / 60, want = gone ? 19 + 13 * ease((s - TOP) / 90) : left > .5 ? Math.max(3, Math.min(20, (LIFTS - 4 - s) / left)) : 9
     v = toward(v, want, gone ? .9 : 1.5, dt); s = Math.min(line.length - 12, s + v * dt); lift = ease(gone / 4.2); tilt = toward(tilt, gone ? 1 : 0, .55, dt); if (departT) { departT += dt; depart = ease(departT / 6) } placeWaiting()
     u.uT.value = t; u.uLow.value = low; u.uTurn.value += dt * (.12 + .88 * ease(gone / 4)); u.uWake.value = gone; u.uRest.value = rest; u.uLift.value = lift; u.uReveal.value = gone ? LIFTS + 40 + gone * 105 : 0; u.uHeadS.value = s + 4; u.uRose.value = 1 - .38 * tilt; u.uWait.value = s > here + 34 ? 0 : 1; u.uLampOn.value = .85 + .1 * low
