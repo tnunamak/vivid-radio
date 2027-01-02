@@ -27,6 +27,7 @@ vec3 morning(vec3 d){
 }
 float shown = 1.; // the rest of the mobile comes out of the mist only when one stands in the garden: from the sea it is not there
 float mist(vec3 p, float far){
+  if (uLevel < -229. && p.y > -190.) return 1. - shown; // it has sunk below all there is: the sums that follow would give nought
   float over=smoothstep(-26.,26.,uLevel-p.y+26.*(soft(p.xz*.03+uT*.05)-.5));
   float low=.75*exp(-max(p.y-uHome.y-1.1,0.)/.9)*smoothstep(15.,30.,far)*soft(vec2(p.x*.28+uT*.22,p.z*.3))*step(far,300.);
   return max(uOpen * uMist * (1. - smoothstep(12., 16., p.z - uHome.z)) * over * (1. - exp(-pow(max(far / uNear,0.), 3.) - low)), 1. - shown);
@@ -34,8 +35,9 @@ float mist(vec3 p, float far){
 vec3 air(vec3 col, vec3 p){
   vec3 v = p - cameraPosition; float far = length(v); vec3 d = v / max(far, .001);
   if (uEve > 0.) { float f = 1. - exp(-pow(max(far - 96., 0.) / 100., 1.15) - 1.1 * (1. - smoothstep(-85., -8., p.y)));
-  col = mix(col, evening(d), clamp(f, 0., .9) * uEve * uOpen); }
-  return mix(col, morning(d), mist(p, far));
+  f = clamp(f, 0., .9) * uEve * uOpen; if (f > 0.) col = mix(col, evening(d), f); }
+  float m = mist(p, far); if (m > 0.) col = mix(col, morning(d), m); // the morning is dear, and after the release nobody sees it
+  return col;
 }
 float shade(vec3 q){
   float t = dot(A - q, ACROSS) / dot(SUN, ACROSS), o = 1.; vec3 h = q + SUN * t, e = B - A; float s = dot(h - A, e) / dot(e, e), w = .008 + .0022 * max(t, 0.), on = smoothstep(.0, .6, t);
@@ -64,7 +66,8 @@ void main(){
   vec3 d = normalize(vD), c = evening(d);
   float w = soft(vec2(atan(d.x, -d.z) * 3.2 + uT * .006, d.y * 11.)) * .6 + soft(vec2(atan(d.x, -d.z) * 7. - uT * .008, d.y * 26.)) * .4;
   c *= .82 + .42 * smoothstep(.3, .8, w);
-  gl_FragColor = vec4(mix(c, morning(d), mist(cameraPosition + d * 190., 400.)), 1.) * uOpen;
+  float m = mist(cameraPosition + d * 190., 400.); if (m > 0.) c = mix(c, morning(d), m);
+  gl_FragColor = vec4(c, 1.) * uOpen;
 }`
 export const LAND_V = AIR + `
 attribute vec4 aSide, aColor; varying vec3 vN, vP, vC; varying float vG, vHome; uniform float uSince;
@@ -120,11 +123,11 @@ void main(){
   gold = mix(gold * .8, gold, rod);
   float run = abs(fract(vL * .5 - uT * .16 + vSeed) - .5); // a gleam that runs along
   gold += vec3(1.5, .95, .45) * (1. - smoothstep(0., .07, run)) * uGleam;
-  vec3 day = morning(normalize(vP - cameraPosition)) * 1.06 + vec3(1.1, .85, .5) * (1. - smoothstep(0., .12, run)) * uGleam + vec3(.9, .6, .28) * max(0., uGleam - .55);
+  float eve = max(uEve, home * max(uOut, 1. - uOpen)); vec3 day = eve < 1. ? morning(normalize(vP - cameraPosition)) * 1.06 : vec3(0.); day += vec3(1.1, .85, .5) * (1. - smoothstep(0., .12, run)) * uGleam + vec3(.9, .6, .28) * max(0., uGleam - .55);
   if (home < .5 && uShow <= 0.) discard;
   float a = max(uOpen, max(home * max(uOut, 1. - uOpen), uAwayA * (1. - home))); a *= mix(1., 1. - smoothstep(6., 18.5, length(vP.xz - uHome.xz)), step(1.9, vRod) * (1. - uOpen)); if (a < .004) discard;
   if (home < .5) shown = uShow;
-  gl_FragColor = vec4(air(mix(day, gold, max(uEve, home * max(uOut, 1. - uOpen))) * mix(.45, 1., max(uOpen, home)), vP) * a, a);
+  gl_FragColor = vec4(air(mix(day, gold, eve) * mix(.45, 1., max(uOpen, home)), vP) * a, a);
 }`
 // Falling water: a strip that leans with the swing and frays into spray.
 export const FALL_V = AIR + `
