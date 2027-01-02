@@ -43,6 +43,16 @@ test("a pause or seek moves both chosen dives without choosing different release
   } finally { dispose() }
 })
 
+test("a dive whose release another world takes falls with a later one, and never while that world still stands", () => {
+  const score = () => [{t: 60, size: 1}, {t: 90, size: .7}, {t: 112, size: .6}, {t: 130, size: .5}], world = {arc: {key: 60, wanted: false}, night: {state: "away"}, ends: 200}
+  const ride = (until, change) => { const {water, step, dispose} = bench(null, score(), {uniforms: {uPale: {value: 0}}, ...structuredClone(world)}); try { let fell = null; for (let t = 20; t < until && fell === null; t += 1 / 60) { change(water, t); step(t); if (water.dive.active) fell = t } return fell } finally { dispose() } }
+  const taken = gone => (water, t) => { water.arc.wanted = t > 31 && t < 66; water.night.state = t > 20 && t < gone ? "stays" : "away" }
+  assert.ok(Math.abs(ride(70, () => {}) - 55) < 5, "nobody else wants it: it falls with the greatest")
+  const later = ride(140, taken(97)); assert.ok(later > 102 && later < 112, `after the world it falls with the next great release (${later})`)
+  const last = ride(140, taken(118)); assert.ok(last > 120 && last < 130, `the world stands longer: it waits for one more (${last})`)
+  assert.equal(ride(140, taken(190)), null, "as long as it stands nothing falls")
+})
+
 test("the flight and the plane follow their own chosen cues until they set out", () => {
   const water = {uniforms: {}, glsl: "", cues: [{t: 32, size: 1}, {t: 70, size: .5}], temple: {on: true}}
   const ctx = {water, THREE, seed: 17, quality: {name: "phone", detail: .55}, random: () => .4, make() {}}
