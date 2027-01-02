@@ -86,6 +86,7 @@ const LOOK = 12 * Math.PI / 180 // no more than this the lens looks down as it c
 const STAND = 45 // seconds a place is left standing at the most
 export const FAR = 124, WAY = 30, BEFORE = 10.5, REST = 12, MOST = 25, HOME = 84, BACK = 11, PREPARE = 24 // metres to the opening; seconds of the way there, inside before the release, and after it at least and at most; metres and seconds of the way back; seconds to make a world ready
 const LIVE = .7 // of the picture's size, while it is seen through the opening: inside it is whole
+const LONG = 90 // seconds before she is there from when on the way there is led to it (night.goal)
 const EARLY = 3 // seconds before its time from when on a free line to it is looked for; where free lines are rare the first one is taken, and the way there is so much longer
 const ASK = 25, LOSE = 17 // seconds before the moment: from when to when this asks to be the picture of it (water.arc)
 const SWALLOW = 2.5 // seconds after she is inside in which what still floats before the lens is taken in, one after the other
@@ -169,6 +170,16 @@ export function create(ctx) {
   /** Nobody is to see that something went wrong: what stands open closes, or the sea comes back at once. */
   function give(frame) { if (night.state === "approach") say("closing"); else if (night.state === "stays") ended = Math.max(ended, 1e-3); else if (night.state === "inside") leave(frame) }
 
+  // What lies on the way there (way-*.js) is led by this: {position, tint, left: seconds}, from LONG before she is there. Where the opening will stand is known only when it does;
+  // until then it is a point as far off where the lens looks, for there the free line is looked for first, and then it glides to the real one.
+  const goal = {position: V(), tint: [1, 1, 1], left: 0}, heading = V()
+  function toward(dt, due) {
+    const there = night.state === "approach"; if (!(there || night.state === "away" && night.at !== null && row && !guest?.failed) || due > LONG || due < -9) { night.goal = null; return }
+    camera.getWorldDirection(a); a.y += .15; a.normalize(); if (!night.goal) heading.copy(a); const off = heading.angleTo(a); if (off > .07) heading.lerp(a, (1 - .07 / off) * Math.min(1, dt * 2.5)).normalize() /* it stands still in the water, until the lens would lose it */
+    if (there) a.copy(at); else a.copy(camera.position).addScaledVector(heading, FAR); if (night.goal) goal.position.lerp(a, 1 - Math.exp(-dt * (there ? .7 : 4))); else goal.position.copy(a)
+    goal.tint = row.tint; goal.left = Math.max(0, due); night.goal = goal
+  }
+
   // The song's one great moment, if somebody says which that is (water.arc); otherwise this chooses among the releases itself.
   const great = () => { const m = water.arc?.moment; return m && Number.isFinite(m.in) ? m : null }
   function plan() {
@@ -250,7 +261,7 @@ export function create(ctx) {
     if (rising >= 0 && (rising += dt) > RISE + CLEAR || night.state !== "away" && night.state !== "stays") rising = -1
     if (waking) { u_.uDawn.value = u_.uDawn.value * 1.0062 + .01; if (u_.uDawn.value > 260) { u_.uDawn.value = 1e4; waking = false } } // home, the sea's forms come out of the dark as she swims on
     darkness = clamp(darkness + (night.state === "inside" || night.state === "home" ? dt / 5 : -dt / 16)); if (darkness > 0 && told) { const k = darkness * darkness * (3 - 2 * darkness), sum = told.reduce((x, y) => x + y, 0) || 1; set0.apply(water, [.82, 0, .03, .15].map((x, i) => mix(told[i] / sum, x, k))) }
-    const P = lead.position, due = cue ? cue.t - BEFORE - t : TEST.at !== null ? TEST.at + way - t : -1
+    const P = lead.position, due = cue ? cue.t - BEFORE - t : TEST.at !== null ? TEST.at + way - t : -1; toward(dt, due)
     if (night.state === "away") {
       hole.sheet.visible = hole.plug.visible = false
       if (night.at !== null && t > night.at - EARLY) {

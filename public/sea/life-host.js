@@ -53,13 +53,13 @@ export function createHost(ctx, dreams) {
     return pull.copy(eye).addScaledVector(B, depth).addScaledVector(R, s.x * depth * tan * wideness).addScaledVector(U, y * depth * tan)
   }
   return {
-    list, want: .5, part: 1, room: 0,
+    list, want: .5, part: 1, room: 0, led: 0 /* 1 while the pieces of a place lead her there: most of the company waits outside the picture */,
     step({t, dt, lead, camera, n, music}, view) {
       const L = lead.position, b = water.burst ?? 0, speed = lead.velocity.length(); sight.copy(camera.position).sub(L); const len = sight.length(); sight.divideScalar(Math.max(len, .1)); course.copy(lead.velocity)
       const loud = water.loud ?? (b > .3 ? 1 : 0), bold = Math.min(1, Math.max(-1, water.bold ?? 0)); R.set(1, 0, 0).applyQuaternion(camera.quaternion); U.set(0, 1, 0).applyQuaternion(camera.quaternion); B.set(0, 0, -1).applyQuaternion(camera.quaternion); eye.copy(camera.position); tan = Math.tan(camera.fov * Math.PI / 360); wideness = camera.aspect
       if (!ctx.reduced) listen(t, music, loud)
       old.copy(L).sub(eye); { const z = Math.max(1, old.dot(B)); lx = old.dot(R) / (z * tan * wideness); ly = old.dot(U) / (z * tan); lr = Math.min(.6, Math.max(.26, 1.5 / (z * tan))) }
-      active = loud > .3 && this.part >= .22 ? Math.round((9.5 + 3.5 * bold) * Math.min(1, .35 + loud)) : 2; this.company = COMPANY
+      active = loud > .3 && this.part >= .22 ? Math.max(2, Math.round((9.5 + 3.5 * bold) * Math.min(1, .35 + loud) * (1 - .65 * this.led))) : 2; this.company = COMPANY
       if (!seen) { seen = true; for (const f of COMPANY) { if (f.star.i >= active) f.star.x = (f.star.x < 0 ? -1 : 1) * 1.14 } }
       if (!begun) { begun = true; let at = V3(); for (const f of list) { if (!f.one) at = place(f, L, view, f.at < this.want ? between(26, 44) : EDGE - .5).clone(); f.off.set(between(-1, 1), between(-1, 1), between(-1, 1)).multiplyScalar(f.one ? 2.2 + f.long : 0); f.pos.copy(L).add(at).add(f.off); f.here = f.at < this.want } for (const f of COMPANY) f.star.last.copy(f.pos.copy(seat(f, 0, 1, loud))) }
       for (const g of flocks) { const a = g.a + .5 * Math.sin(t * .07 + g.b) + t * .02; g.dir.set(Math.cos(a), .35 * Math.sin(t * .09 + g.b), Math.sin(a)).normalize() }
