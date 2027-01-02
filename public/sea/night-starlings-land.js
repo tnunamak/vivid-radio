@@ -36,8 +36,8 @@ void main(){
 export function hill(x, z) { const r = x * x * .64 + z * z, far = r / (r + 30), e = Math.max(0, x - .9 + .05 * z); return -9 * r / (r + 484) - 8.5 * e * e / (e * e + 60) - .5 * Math.max(0, e - 5) - .25 * Math.max(0, -z - 5) + .16 * Math.sin(x * .35 + 1) * Math.sin(z * .30 + .4) * far + .10 * Math.sin(x * 1.1 + 2) * far }
 export function* ground(THREE, nx = 72, nz = 64) {
   const at = [], normal = [], index = [], way = (i, n, size) => { const k = i / n * 2 - 1; return size * (.11 * k + .89 * k * k * k) }
-  for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) { const x = way(i, nx, 130), z = way(j, nz, 90), e = .05, a = hill(x - e, z) - hill(x + e, z), b = hill(x, z - e) - hill(x, z + e), l = Math.hypot(a, 2 * e, b); at.push(x, hill(x, z), z); normal.push(a / l, 2 * e / l, b / l); if (i === nx && j % 8 === 7) yield "the hill" }
-  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const p = j * (nx + 1) + i, q = p + nx + 1; index.push(p, q, p + 1, p + 1, q, q + 1) }
+  for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) { const x = way(i, nx, 130), z = way(j, nz, 90), e = .05, a = hill(x - e, z) - hill(x + e, z), b = hill(x, z - e) - hill(x, z + e), l = Math.hypot(a, 2 * e, b); at.push(x, hill(x, z), z); normal.push(a / l, 2 * e / l, b / l); if (i === nx && j % 2 === 1) yield "the hill" }
+  for (let j = 0; j < nz; j++){ for (let i = 0; i < nx; i++) { const p = j * (nx + 1) + i, q = p + nx + 1; index.push(p, q, p + 1, p + 1, q, q + 1) } if(j%8===7)yield "hill indices" }
   const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(at, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(normal, 3)); g.setIndex(index); return g
 }
 export const HILL_VERT = /* glsl */`varying vec3 vP,vN; void main(){ vP=position; vN=normal; gl_Position=projectionMatrix*viewMatrix*vec4(position,1.); }`
@@ -58,7 +58,7 @@ export function* grass(THREE, random, count = 6400) {
   g.setAttribute("position", new THREE.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, -.60, .5, 0, .60, .5, 0, 0, 1, 0], 3)); g.setIndex([0, 1, 2, 1, 3, 2, 2, 3, 4])
   const tufts = Array.from({length: 260}, () => [random(), random()])
   for (let i = 0; i < count; i++) { let x, z; const k = random() * 2 - 1, edge = i > count * .55; if (edge) { x = (k * .30 + k * k * k * .70) * 26; z = -2.2 + 3.2 * random() } else { const t = tufts[i % 260], a = random() * 6.2832, r = .55 * Math.sqrt(random()); z = .6 + 13.5 * t[1] ** 1.4 + Math.sin(a) * r; x = (t[0] * 2 - 1) * (9 - .30 * z) + Math.cos(a) * r }
-    root.set([x, hill(x, z) - .03, z, random()], i * 4); if (i % 800 === 799) yield "the grass" }
+    root.set([x, hill(x, z) - .03, z, random()], i * 4); if (i % 180 === 179) yield "the grass" }
   g.setAttribute("root", new THREE.InstancedBufferAttribute(root, 4)); g.instanceCount = count; return g
 }
 export const GRASS_VERT = KIT + /* glsl */`attribute vec4 root; uniform float uTime,uPixel,uWind,uBloom; uniform vec3 uEye; varying vec3 vC;
@@ -86,10 +86,10 @@ export function* tree(THREE, foot) {
     tube(line, radii, SIDES[level])
     for (let c = 0; c < MANY[level]; c++) {
       const k = level ? .30 + .70 * (c + .8) / MANY[level] : .66 + .34 * (c + .6) / MANY[level], i = Math.min(n, Math.round(k * n)), turn = c * 2.4 + random() * 1.1 + level * .7, o = ways[i]
-      const to = !level && !c ? unit([.95, .42, .12]) /* the long bough over the person */ : unit([o[0] + Math.cos(turn) * .95, o[1] * .75 + .18 + .28 * random(), o[2] + Math.sin(turn) * .60]); yield* limb(line[i], to, radii[i] * .68, level + 1) }; if (level === 2) yield "the tree"
+      const to = !level && !c ? unit([.95, .42, .12]) /* the long bough over the person */ : unit([o[0] + Math.cos(turn) * .95, o[1] * .75 + .18 + .28 * random(), o[2] + Math.sin(turn) * .60]); yield* limb(line[i], to, radii[i] * .68, level + 1) }; if (level === 3) yield "the tree"
   }
   yield* limb(foot, unit([-.30, 1, 0]), .36, 0)
-  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(at, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(normal, 3)); g.setAttribute("thick", new THREE.Float32BufferAttribute(thick, 1)); g.setIndex(index); return g
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(at, 3)); yield "tree positions"; g.setAttribute("normal", new THREE.Float32BufferAttribute(normal, 3)); g.setAttribute("thick", new THREE.Float32BufferAttribute(thick, 1)); yield "tree normals"; g.setIndex(index); return g
 }
 export const TREE_VERT = KIT + /* glsl */`attribute float thick; uniform vec3 uEye; uniform float uTime,uPixel,uWind; varying vec3 vP,vN;
 void main(){ vec3 p=position; float up=max(p.y-1.5,0.); p.x+=up*up*.0022*(.5+uWind)*sin(uTime*.7+p.x*.3)+.012*sin(uTime*1.7+p.x*3.+p.y*2.)*ss(3.,6.,p.y); p+=normal*max(thick,uPixel*length(uEye-p)*.36); vP=p; vN=normal; gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }`
