@@ -98,6 +98,10 @@ export function* outside(THREE){
     for(const z of [3.3,-2.6]){m.tower(side*4.12,2.9,z,6,[[.10,0],[.30,.14],[.32,.55,6],[.16,.73,6],[.02,.89]],{lift:20});yield "the lamp niches"}
     m.box(side*4.05,0,6.32,.32,6.15,.36,3,1,1.1)
   }
+  // Rough suspended foot, one broken stone spur under each jamb; no slab across the walk.
+  for(const side of [-1,1])for(let i=0;i<5;i++){const z=5.0-2.6*i,x=side*(4.85+.44*Math.sin(i*1.7)),h=1.5+1.25*(.5+.5*Math.sin(i*2.3+side));m.tower(x,-h,z,7,[[.03,0],[.34,h*.28],[.76,h*.72],[1.0,h+.16]],{turn:i*.4,wobble:j=>.83+.20*Math.sin(j*2.3+i),lift:20});
+    const tip=[x+.46*Math.sin(i),-h-1.2,z+.33];m.quad([x-.06,-h*.54,z],[x+.06,-h*.54,z],[tip[0]+.015,tip[1],tip[2]],[tip[0]-.015,tip[1],tip[2]],3,1,1,.8,.6);
+    m.tower(x+side*.35,-h-1.35,z+.30,4,[[.012,0,9],[.022,.7,9],[.035,1.5,9]],{lift:20});yield "broken hanging foot"}
   // A carved archivolt along the real lip, cut into uneven ashlar rather than an equal check pattern.
   for(let k=0;k<14;k++){const a=k/14*Math.PI,b=(k+1)/14*Math.PI,R=4.12,r=3.79,y=6.1,P=(n,t,z)=>[Math.cos(t)*n,y+Math.sin(t)*n,z];m.quad(P(r,a,6.39),P(r,b,6.39),P(R,b,6.39),P(R,a,6.39),3,1,1);if(k%7===6)yield "vault stones"}
   const gold=mason(THREE);for(let i=0;i<7;i++){const x=(i-3)*.44,z=.42*Math.sin(i*1.8),h=4.2+.75*Math.sin(i*1.2);gold.tower(x,-h,z,5,[[.01,0,9],[.05,.5,9],[.062,h*.57,9],[.029,h,9]],{round:true});yield "sand threads"}

@@ -67,10 +67,10 @@ void main(){ vec2 s=(vP.xy-uSun.xy)/uR; float sun=dot(s,s),glow=.40+.75*exp(-sun
  c+=vec3(.0015,.004,.014)*lead*uMoon; gl_FragColor=vec4(c*a,a*.95)*uIn; }`
 
 // Light in the air: a broad soft band from each great petal to its patch on the floor
-export const BEAM_VERT = BASE + POSE + /* glsl */`uniform float uWide; varying vec2 v; varying vec4 vA; varying float vY; void main(){ vec3 c=cell(),A=pose(vec2(0.,c.x+.03),0.,loose()*.2),B=down(A); float k=position.y*.5+.5; vec3 P=mix(A,B,k*1.04),x=normalize(cross(B-A,uEye-P)); P+=x*position.x*uWide*uR*a.w; v=vec2(position.x,k); vA=a; vY=P.y; gl_Position=projectionMatrix*viewMatrix*vec4(P,1.); }`
-export const BEAM_FRAG = BASE + GLASS + /* glsl */`uniform float uBeam,uIn; varying float vY; varying vec2 v; varying vec4 vA;
+export const BEAM_VERT = BASE + POSE + /* glsl */`uniform float uWide,uExtBeam; varying vec2 v; varying vec4 vA; varying float vY; void main(){ vec3 c=cell(),A=pose(vec2(0.,c.x+.03),0.,loose()*.2),B=down(A); if(uExtBeam>.5)B=vec3((sin(a.x)<0.?-1.:1.)*(17.+2.*abs(sin(a.x))),A.y-3.5,87.); float k=position.y*.5+.5; vec3 P=mix(A,B,k*1.04),x=cross(B-A,uEye-P); x/=max(length(x),1e-6); P+=x*position.x*uWide*uR*a.w; v=vec2(position.x,k); vA=a; vY=P.y; gl_Position=projectionMatrix*viewMatrix*vec4(P,1.); }`
+export const BEAM_FRAG = BASE + GLASS + /* glsl */`uniform float uBeam,uIn,uExtBeam; varying float vY; varying vec2 v; varying vec4 vA;
 void main(){ float x=1.-v.x*v.x,body=exp(-v.x*v.x*3.4)*x,n=texture2D(uUneven,vec2(v.x*.11+vA.z*3.7,v.y*.10-uTime*.003)).r,s=texture2D(uUneven,vec2(v.x*.16+vA.z*5.1,v.y*.02+uTime*.002)).g,dust=texture2D(uUneven,vec2(v.x*.5+vA.z,v.y*1.9-uTime*.01)).a;
- float along=ss(.12,.4,v.y)*(1.-ss(5.5,17.,vY))*(1.-ss(.91,1.,v.y)),core=exp(-sq(v.x/.30)); vec3 c=vA.y<.5?mix(vec3(.56,.60,.78),vec3(.84,.70,.60),sat(uLit))*core+vec3(.16,.012,.022)*(1.-core):mix(vec3(.012,.045,.19),vec3(.030,.090,.27),fract(vA.z*7.)); gl_FragColor=vec4(c*body*along*uBeam*(.25+.5*n+.8*s)*(.93+.14*dust),0.)*uIn; }`
+ float along=ss(.12,.4,v.y)*mix(1.-ss(5.5,17.,vY),1.,uExtBeam)*(1.-ss(mix(.91,.76,uExtBeam),1.,v.y)),core=exp(-sq(v.x/.30)); vec3 c=vA.y<.5?mix(vec3(.56,.60,.78),vec3(.84,.70,.60),sat(uLit))*core+vec3(.16,.012,.022)*(1.-core):mix(vec3(.012,.045,.19),vec3(.030,.090,.27),fract(vA.z*7.)); gl_FragColor=vec4(c*body*along*uBeam*(.25+.5*n+.8*s)*(.93+.14*dust),0.)*uIn; }`
 
 // The sun behind the heart: what it does to the air before the glass
 export const SUN_VERT = /* glsl */`uniform vec3 uSun; uniform float uR; varying vec2 v; void main(){ v=position.xy; vec4 q=viewMatrix*vec4(uSun.xy,3.,1.); q.xy+=v*uR*1.5; gl_Position=projectionMatrix*q; }`
@@ -120,19 +120,23 @@ void main(){
    glass*=lit*(.80+.85*exp(-r*r*2.4))*(.52+.72*lead);vec3 stone=vec3(.34,.25,.19)*(.42+.52*max(N.y,0.))+her(vP,N)*.36;
    float opens=ss(.04,.8,uOpens.z),alpha=uExt*(1.-hole*opens*.90);gl_FragColor=vec4(mix(stone,glass,hole)*alpha,alpha);return;}
   vec3 moon=normalize(vec3(-.66,.67,.34));float dif=sat(dot(N,moon)),rim=sq(1.-abs(dot(N,E)));vec4 rock=texture2D(uUneven,vec2(vP.x+vP.z*.41,vP.y)*.043);
-  float yy=vP.y*.88+.22*sin(vP.y*.8)+.08*rock.r,px=fwidth(yy),course=(1.-ss(.024,.08,abs(fract(yy+.5)-.5)))*(1.-ss(.19,.32,px));float stone=.78+.28*rock.r-.075*course;
+  float yy=vP.y*.88+.22*sin(vP.y*.8)+.08*rock.r,px=fwidth(yy),course=(1.-ss(.024,.08,abs(fract(yy+.5)-.5)))*(1.-ss(.19,.32,px));float joint=1.-ss(.025,.075,abs(fract((vP.x+vP.z*.75)*.46+.5*mod(floor(yy+.5),2.)+.08*rock.g)-.5));float stone=.73+.30*rock.r-.23*course-.13*joint*(1.-ss(.13,.26,fwidth(vP.x+vP.z*.75)));
   vec2 grain=vec2(vP.x+vP.z*.7,vP.y)*.35;float footprint=max(length(dFdx(grain)),length(dFdy(grain)));stone+=.10*(texture2D(uUneven,grain).a-.5)*(1.-ss(.003,.011,footprint));
   vec3 c=vec3(.42,.36,.30)*stone*(.21+.72*dif)+vec3(.11,.15,.20)*rim*(.3+.7*dif);
-  if(vS>2.5)c=vec3(.10,.15,.07)*(.26+.9*dif)*(.66+.52*rock.r)+vec3(.18,.10,.045)*rim;
+  if(vS>2.5&&vS<3.5)c=vec3(.10,.15,.07)*(.26+.9*dif)*(.66+.52*rock.r)+vec3(.18,.10,.045)*rim;
   else{if(vP.y<.0)c*=mix(.12,.72,ss(-10.,0.,vP.y))*(.6+.7*rock.r);if(N.y>.3&&vP.y>24.)c*=.62;
    vec3 cd=vec3(sign(vP.x)*2.72,2.46,73.7)-vP;float flick=.94+.06*sin(uTime*3.1+sign(vP.x));c+=vec3(.64,.28,.085)/(1.+dot(cd,cd)*.16)*sat(dot(N,normalize(cd))+.34)*flick;
-   vec3 window=vec3(0.,24.5,75.4)-vP;float pool=exp(-max(0.,length(window)-10.)*.15)*.39*lit;c+=mix(vec3(.10,.20,.56),vec3(.72,.075,.09),.5+.5*sin(g*4.))*pool*(.35+.65*rim);
+   vec3 window=vec3(0.,24.5,75.4)-vP;float pool=exp(-max(0.,length(window)-10.)*.15)*.54*lit;c+=mix(vec3(.10,.20,.56),vec3(.72,.075,.09),.5+.5*sin(g*4.))*pool*(.35+.65*rim);
    if(abs(N.x)>.55&&vP.y>4.&&vP.y<22.){float opening=arch(vec2(mod(vP.z-47.,7.)-3.5,vP.y),vec2(0.,7.),.9,12.);c=mix(c,vec3(.16,.11,.26)*lit,ss(.15,-.12,opening));}
    if(abs(vP.x)>11.&&vP.z>76.&&vP.y>13.&&vP.y<31.){float opening=arch(vec2(abs(vP.x)-13.,vP.y),vec2(0.,14.),.74,12.);c=mix(c,vec3(.20,.14,.32)*lit,ss(.14,-.12,opening));}
-   if(vP.y>.02&&vP.y<.18&&vP.z<76.&&vP.z>69.){vec2 p=vec2(vP.x,vP.z-72.);float bend=exp(-dot(p*vec2(.35,.25),p*vec2(.35,.25)));c+=mix(vec3(.035,.13,.46),vec3(.64,.055,.09),.5+.5*sin(vP.x*.73+vP.z*.22))*bend*lit;}
+   if(vP.y>.02&&vP.y<.18&&vP.z<76.&&vP.z>69.){vec2 p=vec2(vP.x,vP.z-72.);float bend=exp(-dot(p*vec2(.35,.25),p*vec2(.35,.25)));c+=mix(vec3(.035,.13,.46),vec3(.64,.055,.09),.5+.5*sin(vP.x*.73+vP.z*.22))*bend*lit*.24;}
    if(abs(abs(vP.x)-2.72)<.18&&vP.y>2.22&&vP.y<2.71&&vP.z>73.55&&vP.z<73.88)c=vec3(2.2,1.0,.28)*flick;
   }
-  c+=her(vP,N)*vec3(.46,.42,.37)*stone;float alpha=uExt*(vS>2.5?ss(-9.7,-7.5,vP.y):vP.y<0.?ss(-10.1,-8.2,vP.y):1.);
+  if(vS>3.5&&vS<4.5){vec2 p=vec2(vP.x,vP.z-55.);float light=exp(-dot(p*vec2(.075,.037),p*vec2(.075,.037)));float g=atan(p.x,p.y*.70),r=length(p*vec2(.14,.075)),petal=exp(-sq((r-.76)/.20))*sq(.5+.5*cos(g*6.));c=vec3(.018,.024,.039)*stone*(.5+.7*dif)+vec3(.045,.07,.14)*light*rim;
+    if(vP.y<.12)c+=mix(vec3(.07,.16,.57),vec3(.55,.036,.07),.5+.5*cos(g*3.))*petal*light*.72+vec3(.033,.023,.013)*light;else c+=vec3(.025,.04,.10)*light*max(N.z,0.);}
+  if(vS>4.5)c*=.54;
+  if(vP.z>76.&&vP.y<1.)c*=.37;
+  c+=her(vP,N)*vec3(.46,.42,.37)*stone;float alpha=uExt*(vS>2.5&&vS<3.5&&vP.y<0.?ss(-9.7,-7.5,vP.y):vP.y<0.?ss(-10.1,-8.2,vP.y):1.);
   if(alpha<=.001)discard;gl_FragColor=vec4(c*alpha,alpha);return;}
  vec3 L=vec3(0.,24.,2.)-vP;float d=length(L.xz),n=texture2D(uUneven,vec2(vP.x+vP.z,vP.y)*.07).r,f=sat(dot(vN.xz,L.xz)/max(d,1e-3)),flute=.7+.3*cos(atan(vN.z,vN.x+1e-4)*8.);vec3 c=vec3(.0032,.0042,.0075)*(.4+uMoon)+vec3(.030,.060,.155)*uLit*sq(f)*flute*exp(-d/34.)*exp(-sq((vP.y-20.)/22.))*1.4;c+=vec3(.010,.013,.020)*uMoon*f*flute*exp(-vP.y*.12);
  c+=vec3(.075,.095,.15)*uMoon*(1.-sat(uLit))*f*flute*(.45+.55*exp(-max(vP.y-16.,0.)*.045));
