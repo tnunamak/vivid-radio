@@ -96,7 +96,11 @@ export function* exterior(THREE){
  yield* tube([[-.40,2.35,16.05],[.02,2.03,16.18],[.26,2.55,16.05]],.12,6);yield "carrier arm"
  yield* tube([[-1.25,2.35,16.05],[-1.42,1.78,16.17],[-1.33,1.56,16.24]],.12,6);yield "carrier arm"
  moves=0
- const g=new THREE.BufferGeometry();g.setAttribute("position",new THREE.Float32BufferAttribute(at,3));yield "still life positions";g.setAttribute("normal",new THREE.Float32BufferAttribute(nor,3));g.setAttribute("uv",new THREE.Float32BufferAttribute(uv,2));g.setAttribute("aMat",new THREE.Float32BufferAttribute(kind,1));g.setAttribute("aMotion",new THREE.Float32BufferAttribute(motion,1));yield "still life surfaces";g.setIndex(ix);return g
+ const g=new THREE.BufferGeometry();g.setAttribute("position",new THREE.Float32BufferAttribute(at,3));yield "still life positions";g.setAttribute("normal",new THREE.Float32BufferAttribute(nor,3));g.setAttribute("uv",new THREE.Float32BufferAttribute(uv,2));g.setAttribute("aMat",new THREE.Float32BufferAttribute(kind,1));g.setAttribute("aMotion",new THREE.Float32BufferAttribute(motion,1));yield "still life surfaces"
+ // Each corner goes round so that the side its light is reckoned for is the front: these are whole bodies, and their far sides are not painted. Only the dry leaf is seen from both sides
+ const two=[];for(let i=0;i<ix.length;i+=3){if(i%3000===2997)yield "still life faces";const [a,b,c]=[ix[i]*3,ix[i+1]*3,ix[i+2]*3],x=at[b]-at[a],y=at[b+1]-at[a+1],z=at[b+2]-at[a+2],X=at[c]-at[a],Y=at[c+1]-at[a+1],Z=at[c+2]-at[a+2],n=q=>nor[a+q]+nor[b+q]+nor[c+q]
+  if((y*Z-z*Y)*n(0)+(z*X-x*Z)*n(1)+(x*Y-y*X)*n(2)<0)[ix[i+1],ix[i+2]]=[ix[i+2],ix[i+1]];if(kind[a/3]===4.4)two.push(ix[i],ix[i+2],ix[i+1])}
+ ix.push(...two);g.setIndex(ix);return g
 }
 
 // A soft projection behind the shelf only on departure, a single sheet and a tiny flame. Unlike the entry plaster it never hides the gate.

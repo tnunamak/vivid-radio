@@ -213,7 +213,7 @@ export function* create({THREE, random, width, height}) {
     g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(DUST * 3), 3))
     g.setAttribute("aSeed", new THREE.BufferAttribute(seed, 4))
     add(g, DUST_VERT, DUST_FRAG, 6, {light: true}, THREE.Points) }
-  const inside=scene.children.slice(), outside=add(yield* P.exterior(THREE),P.OUT_V,P.OUT_F,1.7,{outer:true})
+  const inside=scene.children.slice(), outside=add(yield* P.exterior(THREE),P.OUT_V,P.OUT_F,1.7,{outer:true});outside.material.side=THREE.FrontSide
   outside.visible=false;yield 'the outside'
   const M=outside.material,backMat=new THREE.ShaderMaterial({vertexShader:M.vertexShader,fragmentShader:M.fragmentShader,uniforms:M.uniforms,side:M.side,transparent:true,depthTest:true,depthWrite:false,extensions:{derivatives:true},...over}) /* the same shader, but it hides nothing */, backMesh=new THREE.Mesh(yield* P.backdrop(THREE),backMat);owned.push(backMat);backMesh.visible=false;backMesh.renderOrder=.9;backMesh.frustumCulled=false;scene.add(backMesh);owned.push(backMesh.geometry);yield "the giant\'s light"
   // While the things outside fade, the nearest of them alone is seen at each place, not their far sides through them: first only their depth is laid down.
