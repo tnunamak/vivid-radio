@@ -130,10 +130,11 @@ const THREAD_ = /* glsl */`precision mediump float; uniform vec3 uTint; uniform 
 export function create(ctx) {
   const {THREE, water, camera, random, quality} = ctx, N = Math.round(28 + 40 * quality.amount), V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), object = new THREE.Group(), owned = []; object.visible = false
   const M = N + 3, who = new Float32Array(M * 4), slot = new Float32Array(M * 4), all = WAVES.reduce((sum, w) => sum + w[1], 0), upTo = WAVES.map((_, i) => WAVES.slice(0, i + 1).reduce((sum, w) => sum + w[1], 0) / all)
+  // The three that cross stand first, then the waves in the order in which they set out: so those that are still to come need not be reckoned at all
   for (let i = 0, last = -1, n = 0; i < N; i++) { const k = i / (N - 1), wave = Math.min(WAVES.length - 1, upTo.findIndex(x => (i + .5) / N <= x)), late = smooth(.15, .6, k); n = wave === last ? n + 1 : 0; last = wave
-    who.set([wave, Math.min(n * (wave < 4 ? 1.9 : .55), 5.5), i % 2, (i * .618034 + .06 * random()) % 1], i * 4); const ahead = 12 + 80 * k // the last to come do not come all the way: they are the first to go in
-    slot.set([ahead, .82 + .36 * random(), 15 - 7 * late, (-2 + 9 * ((i * .754878) % 1)) * (1 - late) + ahead * .8 * late], i * 4) }
-  for (let i = 0; i < 3; i++) { who.set([WAVES.length, i * .8, i, (.2 + i * .37) % 1], (N + i) * 4); slot.set([34 + 5 * i, 1.05 - .1 * i, 4.6 + .4 * i, [.9, -1.1, 2.2][i]], (N + i) * 4) } // metres ahead where it ends, size, seconds, how high
+    who.set([wave, Math.min(n * (wave < 4 ? 1.9 : .55), 5.5), i % 2, (i * .618034 + .06 * random()) % 1], (3 + i) * 4); const ahead = 12 + 80 * k // the last to come do not come all the way: they are the first to go in
+    slot.set([ahead, .82 + .36 * random(), 15 - 7 * late, (-2 + 9 * ((i * .754878) % 1)) * (1 - late) + ahead * .8 * late], (3 + i) * 4) }
+  for (let i = 0; i < 3; i++) { who.set([WAVES.length, i * .8, i, (.2 + i * .37) % 1], i * 4); slot.set([34 + 5 * i, 1.05 - .1 * i, 4.6 + .4 * i, [.9, -1.1, 2.2][i]], i * 4) } // metres ahead where it ends, size, seconds, how high
   const aWho = new THREE.InstancedBufferAttribute(who, 4), aSlot = new THREE.InstancedBufferAttribute(slot, 4)
   const grid = (nx, ny, y0, many) => { const g = new THREE.InstancedBufferGeometry(), p = [], ix = []; for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) p.push(-1 + 2 * i / nx, y0 + (1 - y0) * j / ny, 0)
     for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const a = j * (nx + 1) + i, c = a + nx + 1; ix.push(a, a + 1, c, c, a + 1, c + 1) } g.setAttribute("position", new THREE.Float32BufferAttribute(p, 3)); g.setIndex(ix); g.instanceCount = many; g.setAttribute("aWho", aWho); g.setAttribute("aSlot", aSlot); owned.push(g); return g }
@@ -141,7 +142,8 @@ export function create(ctx) {
     uFlow: n(new THREE.Vector4(0, 0, 0, 14)), uMove: n(new THREE.Vector4()), uShape: n(new THREE.Vector2()), uLong: n(1), uSmall: n(11 / N) /* on the stair: the more of them, the smaller */, uStroke: n(), uT: n(), uAge: n(), uSpan: n(120), uSpeed: n(), uGain: n(), uPx: n(900), uWind: n(1), uBorn: n(born), uCross0: n(V()), uCross1: n(V())}
   const add = (geometry, vertexShader, fragmentShader, order) => { const material = new THREE.ShaderMaterial({uniforms: u, vertexShader, fragmentShader, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor}), mesh = new THREE.Mesh(geometry, material)
     mesh.frustumCulled = false; mesh.renderOrder = order; mesh.userData.shadow = false; object.add(mesh); owned.push(material) }
-  add(grid(1, 22, 0, N), THREAD, THREAD_, 41); add(grid(4, 6, -1, M), BODY, BODY_, 42)
+  const threads = grid(1, 22, 0, M), bodies = grid(4, 6, -1, M), out = WAVES.map((_, i) => 3 + Array.from({length: N}, (_, k) => who[(3 + k) * 4]).filter(x => x <= i).length) // how many there are once wave i has set out
+  add(threads, THREAD, THREAD_, 41); add(bodies, BODY, BODY_, 42)
 
   let on = false, gain = 0, late = 1, waves = 0, since = 0, strokes = 0, quiet = 9, push = 0, was = 0; const from = u.uFrom.value, axis = u.uAxis.value, flow = u.uFlow.value, vel = V(), a = V(), b = V(), up = V(0, 1, 0); let crossed = false, side = 1; const stood = V()
   const begin = (goal, lead) => { on = object.visible = true; gain = waves = was = 0; crossed = false; since = 9; born.fill(1e5); u.uAge.value = 0; from.copy(lead.position); vel.copy(lead.velocity); const most = Math.max(...goal.tint); u.uTint.value.setRGB(...goal.tint.map(x => (x / most) ** 1.7))
@@ -163,7 +165,9 @@ export function create(ctx) {
       if (crossed) { const m = camera.matrixWorld; b.setFromMatrixColumn(m, 2); a.copy(camera.position).sub(from); u.uCross1.value.copy(a).addScaledVector(b, -17); u.uCross0.value.copy(a).addScaledVector(b, -12); b.setFromMatrixColumn(m, 0); u.uCross0.value.addScaledVector(b, -side * (12 / camera.projectionMatrix.elements[0] + 1.2)); b.setFromMatrixColumn(m, 1); u.uCross1.value.addScaledVector(b, 2.6) }
       u.uSpeed.value = Math.max(0, vel.dot(axis)); flow.z = push; flow.w = clamp(u.uSpeed.value * 3.8, 14, 30); u.uT.value = t; u.uAge.value += dt; u.uGain.value = smooth(0, 1, gain) * late
     },
-    draw() { u.uPx.value = (ctx.post.scene?.height ?? 900) * camera.projectionMatrix.elements[5] / 2 },
+    draw() { if (!on) return // until they are wanted the counts stay full: the sea draws them once, unseen, to have their shaders ready
+      bodies.instanceCount = waves ? out[waves - 1] : crossed ? 3 : 0; threads.instanceCount = flow.x > 0 ? bodies.instanceCount : 0 // a thread is seen only on the stair
+      u.uPx.value = (ctx.post.scene?.height ?? 900) * camera.projectionMatrix.elements[5] / 2 },
     dispose() { for (const x of owned) x.dispose(); object.removeFromParent() },
   }
 }
