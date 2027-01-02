@@ -77,7 +77,7 @@ export function* create({THREE, random, width, height}) {
     if(mine&&left)for(let i=0;i<8;i++)corners[i].set(mix(SHUT[i&1?3:0],WIDE[i&1?3:0],k),mix(SHUT[i&2?4:1],WIDE[i&2?4:1],k),mix(SHUT[i&4?5:2],WIDE[i&4?5:2],k))
     if(mine&&left){const fly=soft(gone/5.6),hold=ramp(0,3,gone)*(1-ramp(7.2,10.4,gone)),aimHold=ramp(0,3,gone)*(1-ramp(9.1,10.4,gone));from.copy(e.position);beforeQ.copy(e.quaternion)
       e.position.x*=1-hold;e.position.y+=5*fly;e.position.z+=AWAY*fly
-      if(gone>=.3&&gone<=10.4){const need=WIDE[5]+(WIDE[3]+.6)*e.projectionMatrix.elements[0]/.82;e.position.z=Math.max(e.position.z,mix(e.position.z,need,ramp(.8,4,gone)*(1-ramp(9.2,10.4,gone))));e.lookAt(centre);aimQ.copy(e.quaternion);e.quaternion.copy(beforeQ).slerp(aimQ,aimHold);e.updateMatrixWorld()
+      if(gone<=10.4){const need=WIDE[5]+(WIDE[3]+.6)*e.projectionMatrix.elements[0]/.82,z=Math.max(e.position.z,mix(e.position.z,need,ramp(.8,4,gone)*(1-ramp(9.2,10.4,gone))));e.position.z=mix(Math.max(z,need),z,ramp(.3,1.7,gone));e.lookAt(centre);e.position.z=z /* she leaves from right beneath the bird: at first aim as from the place she flies to, or the lens would tip straight up */;aimQ.copy(e.quaternion);e.quaternion.copy(beforeQ).slerp(aimQ,aimHold);e.updateMatrixWorld()
         // Actual lens fit: the upright screen is narrow, and the sea can turn. Check all corners rather than assume a translation alone makes them visible.
         if(gone>=3.8&&gone<=9.1)for(let hall=0;hall<3;hall++){let span=0;for(const q of corners){p.copy(q).project(e);span=Math.max(span,Math.abs(p.x),Math.abs(p.y))}if(span<.90)break;e.position.z+=Math.max(2,(span/.88-1)*e.position.distanceTo(centre));e.lookAt(centre);e.updateMatrixWorld()}}
       e.updateMatrixWorld();comp.copy(e.quaternion).invert().premultiply(beforeQ);lo.set(Infinity,Infinity,Infinity);hi.set(-Infinity,-Infinity,-Infinity);for(const q of corners){p.copy(q).sub(e.position).applyQuaternion(comp).add(from);lo.min(p);hi.max(p)}site.box.splice(0,6,...lo.toArray(),...hi.toArray());if(she){she.sub(from).applyQuaternion(comp.clone().invert()).add(e.position)}
@@ -112,7 +112,7 @@ export function* create({THREE, random, width, height}) {
       const x = b.x + more.x / b.w * (Math.cos(b.z) - Math.cos(a)), y = b.y + more.x / b.w * (Math.sin(a) - Math.sin(b.z)), size = .088
       man.scale.setScalar(size*.9*M);man.position.set(x*.9*M,FLOOR+(y+size*.95)*.9*M,-PLANE*.9*M); u.uLamp.value.set(x + size * .6, y + size * 1.05)
       const cx = Math.sin(t * .11) * .05, cy = Math.sin(t * .083) * .03
-      const z=(.62*(1-ease(near))*(1-o)-.10*ease(near)*(1-o)+(.66-.84*ease((turn-.6)/12))*o)*M;eye.position.set(cx*M,FLOOR+cy*M,clock<0?Math.max(2,z):z);eye.updateMatrixWorld(); turn += dt * o; if (open === 0) turn = 0
+      const z=Math.max(2,(.62*(1-ease(near))-.10*ease(near))*M)*(1-o)+(.66-.84*ease((turn-.6)/12))*o*M /* never nearer than 2 m while the tail is shut; opening, the lens leaves that place without a step */;eye.position.set(cx*M,FLOOR+cy*M,z);eye.updateMatrixWorld(); turn += dt * o; if (open === 0) turn = 0
       u.uTurn.value = Math.sin(turn * .16) * .16
       // All eyes look about together, slowly
       const wake = ease((turn - 1.5) / 2); u.uLook.value.set(Math.sin(turn * .55) * .13, -.05 + Math.sin(turn * .37 + 1) * .09).multiplyScalar(wake)
