@@ -62,7 +62,7 @@ export function* create({THREE, random, width, height, plan}) {
     if (since >= 0) since += dt
     const turned = Math.max(0, since), left = Math.max(0, due - time)
     if (gone >= 0) { gone += dt; back = gone } // Only the sea taking her back may end the picture, never the elapsed time or a quiet second.
-    const there = smooth(turned / 2.7), home = ease((back-.3)/3.5), q = there * (1 - home), ready=since>=0 ? ease(turned/3.2) : 0
+    const there = smooth(turned / 2.7), home = ease(back / 3.8) /* at once: the hall stands on its head, half a turn from the sea's lens, and which way round it comes back must be clear before that lens counts */, q = there * (1 - home), ready=since>=0 ? ease(turned/3.2) : 0
     lull += ((since < 0 ? gather : 0) - lull) * (1 - Math.exp(-dt * 3)) // one smoothed value: the next song may take the held breath away at once
     const roll = Math.PI * (there + home) + .05 * Math.sin(Math.PI * clamp((turned - 2.05) / 1.5)) * ease((turned - 2.05) / .5) + -.05 * ease(lull)
     rest += ((back > 0 ? 1 : 0) - rest) * (1 - Math.exp(-dt * .5))
