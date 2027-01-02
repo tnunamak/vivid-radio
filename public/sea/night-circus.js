@@ -101,15 +101,18 @@ export function* create({THREE,random,seed,width,height}) {
  const grid=(a,b,rows,cols,fn,shade)=>{const n=cp.length/3;for(let i=0;i<=rows;i++)for(let j=0;j<=cols;j++){const f=i/rows,s=j/cols,t=mix(a,b,s),[p,q]=fn(t,f,s);cp.push(...p);bp.push(...q);folds.push(s,f);const k=.91+.09*Math.cos(s*TAU);tint.push(shade.r*k,shade.g*k,shade.b*k)}
  for(let i=0;i<rows;i++)for(let j=0;j<cols;j++){const k=n+i*(cols+1)+j;indices.push(k,k+1,k+cols+1,k+1,k+cols+2,k+cols+1)}}
  const stripe=i=>i%2?colors.cream:colors.red
+ // At the opening seam a hem curls in and out along its length. The final reach
+ // also clears the narrower portrait lens even for a sector curving far behind it.
+ const spread=(sign,x,y,z,f,reach=mix(36,85,f))=>{const wave=(1-ease(.04,.36,Math.abs(x)))*(7*Math.sin(Math.PI*f)+3.8*Math.sin(TAU*f)),edge=.37*(Math.max(0,-z)+Math.max(0,y)*.30+8)+4;return [sign*Math.max(edge,Math.abs(x)*reach+26)+wave,y,z]}
  for(let i=0;i<32;i++){const a=TAU*i/32,b=TAU*(i+1)/32;grid(a,b,12,4,(t,f,s)=>{const x=Math.sin(t),z=Math.cos(t),r=24-1.1*Math.sin(Math.PI*s)*Math.sin(Math.PI*f),ridge=10*x,hh=28+3.5*Math.abs(x),rr=mix(r,27,f);
  const p=[mix(r*x,ridge,f),mix(11,hh,f)-1.15*Math.sin(Math.PI*f)*Math.sin(Math.PI*s),-24+r*z*(1-f)];
- const q=[Math.sign(Math.sin((a+b)/2))*(26+mix(36,85,f)*Math.abs(x)),mix(30,82,f)+.8*Math.sin(Math.PI*s)*Math.sin(Math.PI*f),-24+mix(36,85,f)*z];return [p,q]},stripe(i));yield "roof"}
+ const q=spread(Math.sign(Math.sin((a+b)/2)),x,mix(30,82,f)+.8*Math.sin(Math.PI*s)*Math.sin(Math.PI*f),-24+mix(36,85,f)*z,f);return [p,q]},stripe(i));yield "roof"}
  // Wall gap is eight metres wide, and remains unobstructed. No protruding arch.
  const gap=Math.asin(4.4/24)
  for(let i=0;i<32;i++){const a=mix(gap,TAU-gap,i/32),b=mix(gap,TAU-gap,(i+1)/32);grid(a,b,9,4,(t,f,s)=>{const x=Math.sin(t),z=Math.cos(t),r=24-1.35*Math.sin(Math.PI*s)*Math.sin(Math.PI*f);
- return [[r*x,11*f,-24+r*z],[Math.sign(Math.sin((a+b)/2))*(26+mix(54,36,f)*Math.abs(x)),mix(47,30,f),-24+mix(54,36,f)*z]]},stripe(i));yield "walls"}
+ return [[r*x,11*f,-24+r*z],spread(Math.sign(Math.sin((a+b)/2)),x,mix(47,30,f),-24+mix(54,36,f)*z,1-f,mix(54,36,f))]},stripe(i));yield "walls"}
  // Heavy gathered curtains on both actual sides of the gap, striped ivory fringe.
- for(const sign of [-1,1]){grid(0,1,12,8,(t,f,s)=>{const x=sign*(4.4-1.2*f-.54*Math.sin(s*TAU*3)*Math.sin(f*Math.PI)+1.1*s),y=10.4*f,z=-.62-.7*s+.13*Math.cos(s*TAU*4);return[[x,y,z],[x+sign*mix(30,40,f),y+35,z-20]]},colors.red);yield "curtains"
+ for(const sign of [-1,1]){grid(0,1,12,8,(t,f,s)=>{const x=sign*(4.4-1.2*f-.54*Math.sin(s*TAU*3)*Math.sin(f*Math.PI)+1.1*s),y=10.4*f,z=-.62-.7*s+.13*Math.cos(s*TAU*4),swing=5.3*Math.sin(Math.PI*f)+2.7*Math.sin(TAU*f);return[[x,y,z],[x+sign*(mix(30,40,f)+swing),y+35+1.2*Math.sin(TAU*f),z-20+2.2*Math.sin(Math.PI*f)]]},colors.red);yield "curtains"
  rod([sign*4.6,0,-.4],[sign*4.6,10.5,-.4],.14,colors.gold);point(sign*4.6,6.5,-.7,.35); }
  for(const sign of [-1,1]){grid(0,1,5,8,(t,f,s)=>{const x=sign*10+sign*4.3*s,y=33.8-f*.65-.52*s+.28*Math.sin(s*TAU),z=-24+.6*Math.sin(s*Math.PI)*f;return[[x,y,z],[x,y,z]]},colors.red);yield "flags"}
  const clothG=new THREE.BufferGeometry();clothG.setAttribute("position",new THREE.Float32BufferAttribute(cp,3));clothG.setAttribute("aBloom",new THREE.Float32BufferAttribute(bp,3));clothG.setAttribute("aTint",new THREE.Float32BufferAttribute(tint,3));clothG.setAttribute("aFold",new THREE.Float32BufferAttribute(folds,2));clothG.setIndex(indices);yield "cloth arrays";// Compute both normals in bounded slices. The second set makes the opened silk catch light on its real curvature.
@@ -118,8 +121,17 @@ export function* create({THREE,random,seed,width,height}) {
  // Lamps hang from the hem and the two upright edges of the doorway. Solid bulb + small soft halo.
  for(let i=0;i<88;i++){const a=TAU*i/88,x=23.9*Math.sin(a),z=-24+23.9*Math.cos(a);point(x,10.75,z,.7);if(i%8===7)yield "lamps"}
  for(const x of [-4.65,4.65])for(let i=0;i<10;i++)point(x,.9+i,-.65,.62)
- const lampMove=[];for(let i=0;i<16;i++){const a=TAU*i/16,x=Math.sin(a),z=Math.cos(a),h=28+3.5*Math.abs(x);for(let j=1;j<7;j++){const f=j/7,p=[mix(24*x,10*x,f),mix(11,h,f)+.08,-24+24*z*(1-f)],q=[Math.sign(x||1)*(26+mix(36,85,f)*Math.abs(x)),mix(30,82,f)+.08,-24+mix(36,85,f)*z];lampMove.push({i:pts.length,p,q});point(...p,.38)}if(i%4===3)yield "seam lamps"}
+ const lampMove=[];for(let i=0;i<16;i++){const a=TAU*i/16,x=Math.sin(a),z=Math.cos(a),h=28+3.5*Math.abs(x);for(let j=1;j<7;j++){const f=j/7,p=[mix(24*x,10*x,f),mix(11,h,f)+.08,-24+24*z*(1-f)],q=spread(Math.sign(x||1),x,mix(30,82,f)+.08,-24+mix(36,85,f)*z,f);lampMove.push({i:pts.length,p,q});point(...p,.38)}if(i%4===3)yield "seam lamps"}
  base=sizes.map(o=>o.count)
+ // One dark connected ridge, and small individual canvas pavilions in three sizes.
+ // The old cylinders/cones/lumps are omitted; this is one opaque cloth draw, shared shader.
+ const fp=[],fc=[],fi=[],ff=[],triangle=(a,b,c,ca,cb=ca,cc=ca)=>{const j=fp.length/3;fp.push(...a,...b,...c);fc.push(...ca,...cb,...cc);ff.push(0,0,0,0,0,0);fi.push(j,j+1,j+2)},quad=(a,b,c,d,c1,c2=c1)=>{triangle(a,b,c,c1,c1,c2);triangle(a,c,d,c1,c2,c2)};
+ const groundY=(x,row)=>13.15+row*4+1.1*Math.sin((x/8.8+2.5+row*6)*1.1),rows=[[-145,1,-5],[-134,1,0],[-126,1,0],[-118,1,0],[-104,.5,-2],[-90,0,0],[-82,0,0],[-74,0,0],[-65,0,-8]];
+ for(let j=0;j<rows.length-1;j++){const [z,r,h]=rows[j],[zz,rr,hh]=rows[j+1];for(let i=0;i<24;i++){const x=-48+i*4,xx=x+4,base=[.038,.066,.15],top=[.053,.085,.19];quad([x,groundY(x,r)+h,z],[xx,groundY(xx,r)+h,z],[xx,groundY(xx,rr)+hh,zz],[x,groundY(x,rr)+hh,zz],base,top)}yield "distant ridge"}
+ for(let i=0;i<12;i++){const row=Math.floor(i/6),x=(i%6-2.5)*8.8,z=-82-row*44,y=groundY(x,row),k=[.72,1.0,1.24][i%3]*(row?.83:1),R=3.1*k,H=2.9*k,roof=5.2*k,red=row?[.20,.24,.63]:[.51,.087,.079],pale=row?[.36,.52,.90]:[.79,.54,.29],dark=row?[.11,.16,.39]:[.25,.093,.09],lit=row?[1.05,.73,.38]:[1.65,.91,.35],point=(a,r,h)=>[x+Math.sin(a)*r,y+h,z+Math.cos(a)*r];
+ for(let j=0;j<24;j++){const a=(j-.5)*TAU/24,b=(j+.5)*TAU/24,c=Math.floor(j/2)%2?pale:red;if(j!==0&&j!==1&&j!==23)quad(point(a,R,0),point(b,R,0),point(b,R,H),point(a,R,H),c);quad(point(a,R,H),point(b,R,H),point(b,R*.58,H+roof*.43),point(a,R*.58,H+roof*.43),c);triangle(point(a,R*.58,H+roof*.43),point(b,R*.58,H+roof*.43),[x,y+H+roof,z],c)}
+ const w=R*.38,front=z+R*.78,doorH=H*.71;quad([x-w,y,front],[x+w,y,front],[x+w*.78,y+doorH,front],[x-w*.78,y+doorH,front],lit,[1.25,.66,.18]);quad([x-w,groundY(x-w,row)+.08,front],[x+w,groundY(x+w,row)+.08,front],[x+w*1.55,groundY(x+w*1.55,row)+.08,z+R*1.62],[x-w*1.55,groundY(x-w*1.55,row)+.08,z+R*1.62],lit,dark);yield "striped far tent"}
+ const farG=new THREE.BufferGeometry();farG.setAttribute("position",new THREE.Float32BufferAttribute(fp,3));farG.setAttribute("aBloom",new THREE.Float32BufferAttribute(fp,3));farG.setAttribute("aTint",new THREE.Float32BufferAttribute(fc,3));farG.setAttribute("aFold",new THREE.Float32BufferAttribute(ff,2));farG.setIndex(fi);farG.computeVertexNormals();farG.setAttribute("aBloomNormal",farG.attributes.normal);const farTents=add(farG,clothMat);farTents.name="striped far tents";farTents.visible=false;yield "distant tents"
  const sky=add(new THREE.SphereGeometry(300,16,12),skyMat,20);sky.visible=false;yield "evening"
  const iv=[],iuv=[],ii=[]; // broad tapering translucent curtains of light, not a flat triangle
  const beam=(a,b,wa,wb,axis=V(0,0,1))=>{const A=V(...a),B=V(...b),side=V().crossVectors(B.clone().sub(A),axis).normalize(),at=iv.length/3;
@@ -157,7 +169,7 @@ export function* create({THREE,random,seed,width,height}) {
  }else if(gone<0){for(let i=0;i<6;i++)site.box[i]=mix(CLOSED[i],WIDE[i],bloom)}
  room=gone<0?open:Math.min(open,1-ease(.2,2.8,gone));showRoom();if(she){const v=u.uHerAt.value;v.set(mix(she.x,her.at.x,own),mix(she.y,her.at.y,own),mix(she.z,her.at.z,own),mix(1.15,her.radius,own));u.uHerLight.value.w=1/(Math.max(.01,v.w)*her.reach)**2}
  }}
- const showRoom=()=>{exitMoon.visible=gone>=2.8;u.uRoom.value=room;sky.visible=room>.001;cone.visible=room>.001&&bloom<.998;dust.visible=room>.003&&bloom<.998;const far=room>.003&&bloom>.01;stars.visible=afterBeams.visible=far;folk.group.visible=room>.003;for(let i=0;i<sizes.length;i++){sizes[i].count=(far?fullCounts:localCounts)[i];sizes[i].visible=sizes[i].count>0}}
+ const showRoom=()=>{exitMoon.visible=gone>=2.8;u.uRoom.value=room;sky.visible=room>.001;cone.visible=room>.001&&bloom<.998;dust.visible=room>.003&&bloom<.998;const far=room>.003&&bloom>.01;stars.visible=afterBeams.visible=farTents.visible=far;folk.group.visible=room>.003;for(let i=0;i<sizes.length;i++){sizes[i].count=(far?fullCounts:localCounts)[i];sizes[i].visible=sizes[i].count>0}}
  const resize=(w,h)=>{eye.aspect=w/Math.max(1,h);eye.updateProjectionMatrix();u.uPix.value=h*.8;folk.high.value=h/2}
  resize(width,height);eye.position.set(0,5,-5);eye.lookAt(0,11,-25);eye.updateMatrixWorld()
  function step({dt,music:m={},her:h}){dt=Math.max(0,Math.min(.05,dt||0));T+=dt;u.uT.value=T;const kick=sat(Math.max(m.hitKick??0,m.beat?1:0));if(kick>.5&&was<=.5)beat++;was=kick;wave+=(beat-wave)*Math.min(1,dt*6);if(clock<0&&(m.release>.15||m.after>.5))clock=0;if(clock>=0)clock+=dt;if(gone>=0)gone+=dt;resizeForm();
@@ -170,7 +182,7 @@ export function* create({THREE,random,seed,width,height}) {
  folk.set(0,{at:[heroX,heroY,heroZ],turn:Math.PI/2,tall:heroTall,act:"walk",pace:.6,pixels:mix(94,150,bloom),show:room,coat:[.07,.035,.035]});
  if(farOn){for(let i=1;i<routes.length;i++){const o=routes[i];rod(o.a,o.b,.065,colors.rope)}
  rod([-19,14,-24],[-59,22,-56],.07,colors.rope);rod([19,14,-24],[57,22,-56],.07,colors.rope);
- for(let i=0;i<12;i++){const x=(i%6-2.5)*8.8,z=-82-Math.floor(i/6)*44,y=14+Math.floor(i/6)*4+Math.sin(i*1.1)*1.1;if(i%3===1)ball([x,y-2.5,z],[14,3.9,7],colors.earth);round([x,y+.8,z],[3.4,3.3,3.4],colors.red);rod([x,y+2.3,z],[x,y+8.2,z],5.5,colors.cream,taper);ball([x,y+.8,z+3.35],[.85,1.25,.24],colors.lamp)}}
+ }
  for(let i=1;i<routes.length;i++){const o=routes[i],t=.5+.11*Math.sin(T*.13+i*1.9);const z=mix(o.a[2],o.b[2],t), tall=(29+(i%3)*5)*(-z)/714;folk.set(i,{at:o.a.map((v,j)=>mix(v,o.b[j],t)),turn:Math.atan2(o.b[0]-o.a[0],o.b[2]-o.a[2]),tall,act:"walk",pace:.6,lamp:1,pixels:32,show:farOn?bloom:0,coat:[.035,.025,.035],skin:[.09,.055,.045]})}
  folk.step(T);if(farOn){const p=stars.geometry.attributes.position,s=stars.geometry.attributes.aSize;for(let i=1;i<routes.length;i++){const n=(i*FOLK_WIDE+BONES*3+6)*4;p.setXYZ(firstFarLamp+i-1,folk.data[n],folk.data[n+1],folk.data[n+2]);s.setX(firstFarLamp+i-1,5*Math.abs(folk.data[n+2]-eye.position.z)/(height*.8))}p.needsUpdate=s.needsUpdate=true}if(room>.003){const f=folk.people[0],a=f.now, tilt=.045*Math.sin(f.phase*TAU);gripPose.set(f.pose);gripPose[7]=Math.PI/2;for(let i=0;i<2;i++){const sign=i?1:-1,k=12+i*3;gripPose[k]=.12;gripPose[k+1]=.69+sign*.13*tilt;gripPose[k+2]=-sign*.13;gripPose[18+i*3]=0;gripPose[19+i*3]=-1;gripPose[20+i*3]=-sign}folkBones(gripPose,0,{x:a.x,y:a.y,z:a.z,turn:f.turn,tall:a.tall,lamp:0,props:f.props,away:f.away,whirl:f.whirl,time:T},grip);folk.data.set(grip.bones,0);
  const l=hand(0,0),r=hand(0,1),middle=l.clone().add(r).multiplyScalar(.5),d=r.clone().sub(l).normalize(),end=j=>middle.clone().addScaledVector(d,j).add(V(0,-.12*(j/2.5)**4,0)).toArray();for(let j=-2.5;j<2.49;j+=.5)rod(end(j),end(j+.5),.040,colors.gold)}
