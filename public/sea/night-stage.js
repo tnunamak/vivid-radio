@@ -25,9 +25,9 @@ import {choose} from "./night-choose.js"
 /** The worlds. Another one is one more line. tint: the light its opening gives far off, linear. heart: where in its picture (-1..1) its main thing stands, which is then in the middle of
  *  the small opening. light: what shines on the lead in there, if the world does not say so itself (`light` below). cut: it does not stand in the sea yet (night-place.js), one would
  *  only be cut to it: it waits until it does, and comes only when asked for by name.
- *  Rose and eclipse do stand in it and wait too: rose is too much work on the way out; on the way in to eclipse its doorway vanishes in one picture (Jan 2 2027). */
+ *  Rose does stand in it and waits too: it is too much work on the way out (Jan 2 2027). */
 export const WORLDS = [
-  {name: "eclipse", cut: true, load: () => import("./night-eclipse.js"), tint: [1, .84, .64], heart: [-.16, .15], light: music => ({r: .80, g: .92, b: 1.12, power: .92 * (music.after ?? 0)})},
+  {name: "eclipse", load: () => import("./night-eclipse.js"), tint: [1, .84, .64], heart: [-.16, .15], light: music => ({r: .80, g: .92, b: 1.12, power: .92 * (music.after ?? 0)})},
   {name: "octa", load: () => import("./night-octa.js"), tint: [.95, .56, .74], heart: [0, .34], light: music => ({r: 1.08, g: .70, b: .84, power: .80 * (music.after ?? 0)})}, // a dark body over a desert that opens into a flower
   {name: "ferro", load: () => import("./night-ferro.js"), tint: [.46, .22, .11], heart: [0, -.06], light: music => ({r: 1.12, g: .72, b: .62, power: .75 * (music.after ?? 0)})}, // black water that stands up into a flower of spires
   {name: "frost", load: () => import("./night-frost.js"), tint: [.52, .90, .86], heart: [0, .20], light: music => ({r: .62, g: 1.10, b: .86, power: .75 * (music.after ?? 0)})}, // somebody made of light, under the ice of a lake
