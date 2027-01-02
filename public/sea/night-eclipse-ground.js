@@ -3,14 +3,14 @@
 // Everything is worked out from the same fold, so lights, camera and cloth rise together.
 import {HER} from "./night-her.js"
 export const FOLD = `
-uniform float uF,uSwell,uFront,uLift;
+uniform float uF,uSwell,uFront,uLift,uFloorDrop;
 float fold(vec2 p){
  float w=1.5*sin(p.y*.017+p.x*.026+uF*.21)+.8*sin(p.x*.047-p.y*.029-uF*.17);
  float a=sin(p.y*.118+p.x*.041+w*1.25-uF*.33), b=sin(p.y*.205-p.x*.094+w*2.1+uF*.27), c=sin(p.x*.171+p.y*.083-w*1.7+uF*.19);
  float crease=1.-sqrt(a*a+.05);
  float h=(.46*a+.62*crease+.25*b+.17*c)*(.62+.38*uSwell);
  float d=(p.y+6.*sin(p.x*.021)-uFront)/21.;
- return h+uLift*exp(-d*d);
+ return h+uLift*exp(-d*d)-uFloorDrop;
 }`
 export function foldAt(x,z,f,swell,front,lift){
  const s=Math.sin,w=1.5*s(z*.017+x*.026+f*.21)+.8*s(x*.047-z*.029-f*.17)
@@ -103,16 +103,16 @@ void main(){
 }`
 export function* createGround({THREE,scene,u,sky,detail=.7,random}){
  const made=[]
- Object.assign(u,{uF:{value:0},uSwell:{value:0},uFront:{value:-700},uLift:{value:0},uKin:{value:0},uGlow:{value:0}})
- const nx=Math.round(84*detail),nz=Math.round(120*detail),v=[],ix=[]
- for(let j=0;j<=nz;j++){const q=j/nz,z=14-1500*Math.pow(q,2.3),span=20+Math.max(0,14-z)*.62
+ Object.assign(u,{uF:{value:0},uSwell:{value:0},uFront:{value:-700},uLift:{value:0},uFloorDrop:{value:0},uKin:{value:0},uGlow:{value:0}})
+ const nx=Math.round(84*detail),nz=Math.round(120*detail),apron=8,v=[],ix=[]
+ for(let j=0;j<=nz+apron;j++){const q=Math.max(0,(j-apron)/nz),z=j<apron?14+20*(1-j/apron):14-1500*Math.pow(q,2.3),span=20+Math.max(0,14-z)*.62
   for(let i=0;i<=nx;i++)v.push((i/nx*2-1)*span,0,z);if(j%8===7)yield "silk"}
- for(let j=0;j<nz;j++){for(let i=0;i<nx;i++){const a=j*(nx+1)+i,b=a+nx+1;ix.push(a,a+1,b,a+1,b+1,b)}if(j%8===7)yield "silk"}
+ for(let j=0;j<nz+apron;j++){for(let i=0;i<nx;i++){const a=j*(nx+1)+i,b=a+nx+1;ix.push(a,a+1,b,a+1,b+1,b)}if(j%8===7)yield "silk"}
  const geo=new THREE.BufferGeometry();geo.setAttribute("position",new THREE.Float32BufferAttribute(v,3));yield "silk";geo.setIndex(ix);yield "silk"
  const silk=new THREE.ShaderMaterial({uniforms:u,side:THREE.DoubleSide,toneMapped:false,transparent:true,forceSinglePass:true,blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor,
   vertexShader:FOLD+`varying vec3 vWorld;void main(){vec3 p=position;p.y=fold(p.xz);vWorld=p;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`,
   fragmentShader:sky+FOLD+SILK})
- const cloth=new THREE.Mesh(geo,silk);cloth.frustumCulled=false;scene.add(cloth);made.push(geo,silk)
+ const cloth=new THREE.Mesh(geo,silk);cloth.frustumCulled=false;cloth.renderOrder=1;scene.add(cloth);made.push(geo,silk)
  // a loose line that begins at the right, bends, and ends under the sun
  const N=11,pos=[],home=[],kind=[],kx=[]
  const quad=[[-1,-1],[1,-1],[1,1],[-1,1]]

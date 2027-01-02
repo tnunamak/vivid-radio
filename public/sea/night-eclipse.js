@@ -92,7 +92,7 @@ export function* create({THREE,seed,width,height,quality,random}){
  const u={uInside:{value:1},uSky:{value:1},uOutside:{value:0},uFinish:{value:0},uScale:{value:1},...her.u,uT:{value:0},uCover:{value:0},uTotal:{value:0},uFull:{value:0},uSeed:{value:((seed??0)%997)*.041},uLow:{value:0},uApproach:{value:0},uShadow:{value:0},uDiamond:{value:0}};
  const add=(g,vs,fs,opts={})=>{const m=new THREE.ShaderMaterial({uniforms:u,vertexShader:vs,fragmentShader:fs,toneMapped:false,...opts});const x=new THREE.Mesh(g,m);scene.add(x);resources.push(g,m);return x};
  yield;const dome=add(new THREE.SphereGeometry(1900,40,24),`varying vec3 vDir;void main(){vDir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,SKY+`varying vec3 vDir;uniform float uSky;void main(){if(uSky<.002)discard;gl_FragColor=vec4(sky(vDir)*uSky,uSky);}`,{side:THREE.BackSide,depthWrite:false,transparent:true,blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor});
- dome.renderOrder=1;dome.frustumCulled=false;
+ dome.renderOrder=0;dome.frustumCulled=false;
  yield;const ground=yield* createGround({THREE,scene,u,sky:SKY.slice(0,SKY.indexOf("float hash")),detail:Math.max(.5,Math.min(1,quality?.detail??.7)),random});
  const sun=yield* createExterior({THREE,scene,u,resources});
  const EMPTY={};let elapsed=0,cover=0,total=0,full=0,low=0,hold=0,approach=0,shadow=0,diamond=0,travel=0,stand=0,returnAge=-1,fullSeen=false,last=false,released=-1,gone=-1,seenOwn=0;
@@ -112,6 +112,9 @@ export function* create({THREE,seed,width,height,quality,random}){
      u.uOutside.value=mine?Math.max(1-ease(own),k):0;u.uInside.value=ease(own)*ease(open)*(1-k);u.uSky.value=ease(open)*(1-k);
      sun.visible=u.uOutside.value>.002;for(const x of sun.children)if(x.renderOrder<5)x.material.depthWrite=u.uOutside.value>.998;
      dome.visible=u.uSky.value>.002;ground.cloth.visible=ground.kin.visible=u.uInside.value>.002;
+     // One ground, drawn over the sky. It cannot write an opaque near edge or come up through the borrowed lens.
+     u.uFloorDrop.value=mine&&u.uInside.value>.002?Math.max(0,ground.height(e.position.x,e.position.z)+1.1-e.position.y):0;
+     ground.cloth.material.depthWrite=u.uInside.value>.998;
      const c=u.uHerAt.value,l=u.uHerLight.value;if(she)c.set(mix(she.x,her.at.x,own),mix(she.y,her.at.y,own),mix(she.z,her.at.z,own),mix(1.15,her.radius,own));else c.set(her.at.x,her.at.y,her.at.z,her.radius*her.here);l.copy(lit);l.w=1/(Math.max(.05,c.w)*her.reach)**2;
    }}
  const world={scene,eye,place:site,step({dt,music,her:h}){dt=Math.min(.05,Math.max(0,Number.isFinite(dt)?dt:0));elapsed+=dt;

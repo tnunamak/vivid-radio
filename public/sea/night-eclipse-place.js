@@ -1,42 +1,59 @@
 // The sun can be approached from every side. Its skin is slit at the lower front;
-// there is thickness to both folds, and a little of the plain lies behind them.
+// the folds sink back from their edges, and evening lies behind them.
 import {HER} from "./night-her.js"
-const V=`
-varying vec3 vP,vLocal,vN;
-void main(){ vLocal=position; vP=(modelMatrix*vec4(position,1.)).xyz; vN=normal; gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.); }
+// The two hanging folds and the cut in the globe use exactly the same outline.
+const CUT=`
+uniform float uT;
+float rise(float y){return clamp((y+3.)/11.8,0.,1.);}
+float opening(float k){return 3.85*pow(max(0.,1.-k),.20)*mix(.86,1.,smoothstep(0.,.10,k));}
+float spread(float k){return 5.9*pow(max(0.,1.-k),.63)*mix(.92,1.,smoothstep(0.,.10,k));}
+float sway(float k){return .19*sin(uT*.51+k*4.)*pow(max(0.,1.-k),.7);}
 `
+const V=`
+${CUT}
+uniform float uKind;varying vec3 vP,vLocal,vN;varying vec2 vFold;
+void main(){
+ vec3 p=position;vFold=vec2(0.);
+ if(uKind>1.5&&uKind<2.5){
+   float side=position.x,k=position.y,t=position.z;
+   float x=sway(k)+side*(opening(k)+spread(k)*t),y=-3.+11.8*k;
+   float z=sqrt(max(0.,324.-x*x-(y-11.5)*(y-11.5)));
+   float fold=(.58*sin(t*17.+k*2.+.27*sin(uT*.38+k*4.))+ .23*sin(t*31.-k*6.+side))*sin(3.14159*t)*pow(max(0.,1.-k),.5);
+   p=vec3(x,y,z-1.5*(1.-t)*(1.-t)+fold);vFold=vec2(t,k);
+ }
+ vLocal=p;vP=(modelMatrix*vec4(p,1.)).xyz;vN=normal;gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.);
+}`
 const F=`
 precision highp float;
-uniform float uT,uOutside,uFinish,uKind;
-varying vec3 vP,vLocal,vN;
+uniform float uOutside,uFinish,uKind;
+varying vec3 vP,vLocal,vN;varying vec2 vFold;
+${CUT}
 ${HER}
 void main(){
  if(uOutside<.002)discard;
  vec3 n=normalize(vN)*(gl_FrontFacing?1.:-1.), p=vLocal, view=normalize(cameraPosition-vP);
- float y=(p.y-2.5)/5.6,x=p.x/3.6,s=x*x+y*y*y*y;
- float slit=step(0.,p.z), light=exp(-abs(s-1.)*7.)*slit;
- if(uKind<.5&&slit>.5&&s<1.)discard;
+ float k=rise(p.y),x=abs(p.x-sway(k)),w=opening(k),fan=spread(k);
+ if(uKind<.5&&p.z>0.&&p.y> -3.&&p.y<8.8&&x<w+fan*.965)discard;
  vec3 c;
  if(uKind<.5){
    // Folded black silk over a full globe, silver running over the shoulders.
-   float angle=atan(p.x,p.z), u=angle*16.+p.y*.27+1.1*sin(p.y*.2+angle*3.);
-   float crest=.52+.25*sin(u)+.12*sin(u*2.3+p.y*.5);
-   float rim=pow(1.-abs(dot(n,view)),3.2), lit=.28+.72*max(dot(n,normalize(vec3(-.6,.45,.47))),0.);
-   c=vec3(.014,.017,.033)*crest*lit+vec3(.047,.036,.062)*rim;
-   c+=vec3(.22,.10,.19)*light*(.65+.35*sin(p.y*1.5+angle*9.));
-   c+=vec3(.45,.39,.55)*light*light*.48;
-   if(!gl_FrontFacing)c+=vec3(.11,.045,.063)*exp(-abs(p.y-2.5)*.17);
- }else if(uKind<1.5){
-   // The real little folds behind the cleft, lit by the last sun.
-   float h=.45+.25*sin(p.z*1.2+p.x*.63)+.19*sin(p.x*2.2-p.z*.4);
-   float sheen=pow(.5+.5*sin(p.z*.92+p.x*.8),3.);
-   float toward=exp(-max(0.,p.z+7.)*.09);
-   c=vec3(.025,.018,.045)+vec3(.33,.15,.12)*toward*(.7+.3*h);
-   c+=vec3(.20,.17,.32)*sheen*(.35+.65*toward);
+   float angle=atan(p.x,p.z),u=angle*16.+p.y*.27+1.1*sin(p.y*.2+angle*3.);
+   float grain=u*12.+p.y*2.4,detail=1.-smoothstep(1.5,3.14159,fwidth(grain));
+   float crest=.62+.20*sin(u)+.08*sin(u*2.3+p.y*.5)+.055*sin(grain)*detail;
+   float rim=pow(1.-abs(dot(n,view)),3.2),lit=.28+.72*max(dot(n,normalize(vec3(-.6,.45,.47))),0.);
+   float earth=pow(max(dot(n,normalize(vec3(-.55,.30,.76))),0.),.75);
+   c=vec3(.014,.020,.040)*crest*lit+vec3(.047,.036,.062)*rim+vec3(.008,.021,.053)*earth;
+   // Evening behind the slit is light on the inner skin, not a second floor floating in the sea.
+   if(!gl_FrontFacing)c+=vec3(.075,.034,.060)*exp(-abs(p.y-1.)*.20)+vec3(.045,.060,.090)*pow(.5+.5*sin(p.x*.35+p.y*.64),2.)*exp(-abs(p.y)*.10);
  }else{
-   float h=.48+.33*sin(p.y*1.6+.7*sin(p.z*.5)+p.x);
-   float fall=exp(-max(0.,15.-p.z)*.22);
-   c=vec3(.055,.031,.063)*h+vec3(.62,.25,.38)*fall*(.35+.65*h)+vec3(.26,.30,.47)*fall*fall;
+   float t=vFold.x,k=vFold.y,fold=t*17.+k*2.+.27*sin(uT*.38+k*4.),grain=fold*10.+k*38.;
+   vec3 normal=cross(dFdx(vP),dFdy(vP));n=normal/max(length(normal),.0001)*(gl_FrontFacing?1.:-1.);
+   float lit=.20+.8*max(dot(n,normalize(vec3(-.60,.42,.51))),0.);
+   float sheen=.55+.26*sin(fold)+.14*sin(t*31.-k*6.)+.045*sin(grain)*(1.-smoothstep(1.5,3.14159,fwidth(grain)));
+   float edge=exp(-t*15.)*(.42+.33*sin(k*13.+uT*.24)+.18*sin(k*27.+2.));
+   float back=pow(.5+.5*sin(k*7.+t*10.),2.)*exp(-t*4.);
+   c=vec3(.020,.026,.056)*lit*sheen+vec3(.065,.047,.091)*sheen*back;
+   c+=vec3(.40,.14,.26)*edge+vec3(.31,.34,.46)*edge*edge;
  }
  c+=her(vP,n)*vec3(.24,.20,.29);
  gl_FragColor=vec4(c*uOutside,uOutside);
@@ -55,13 +72,16 @@ void main(){
  float hair=.26+.74*pow(.5+.5*cos(a*13.+o*6.*sin(a*3.)+.2*sin(uT*.22+a)),8.);
  float thin=pow(.5+.5*cos(a*39.+o*10.*sin(a*4.)),11.);
  float petals=.45+.55*pow(.5+.5*cos(a*2.-.3),1.4);
- float strand=exp(-o*mix(11.,6.5,uFinish))*(hair+.32*thin)*petals;
+ float reach=.23+.26*pow(.5+.5*cos(a*5.+.5*sin(a*3.)),1.6);
+ float farHair=(hair+.22*thin)*petals*exp(-o*(4.+2.2*sin(a*4.)*sin(a*4.)))*(1.-smoothstep(reach-.09,reach,o));
+ float strand=mix(farHair,exp(-o*6.5)*(hair+.32*thin)*petals,uFinish);
  float rim=exp(-abs(r-1.)*90.)*.95;
  float edge=(1.-smoothstep(1.34,1.49,r))*smoothstep(.99,1.012,r);
  float rose=pow(.5+.5*cos(a*7.+.4),9.)*exp(-o*22.);
  float bead=length(vec2((r-1.024)*4.,atan(sin(a-2.72),cos(a-2.72))));
  float diamond=exp(-bead*bead*920.)+.13*exp(-abs(r-1.05)*76.-abs(atan(sin(a-2.72),cos(a-2.72)))*10.);
- vec3 c=vec3(.69,.79,.97)*(strand*mix(.55,1.45,uFinish)+rim*.85)+vec3(.97,.19,.30)*rose*.55;
+ vec3 c=vec3(.69,.79,.97)*(strand*mix(.93,1.45,uFinish)+rim*.85)+vec3(.97,.19,.30)*rose*.55;
+ c+=vec3(.24,.07,.17)*farHair*(1.-uFinish);
  c+=vec3(3.8,2.9,2.2)*diamond*mix(.58,1.1,uFinish);
  gl_FragColor=vec4(c*edge*uOutside,0.);
 }`
@@ -70,15 +90,17 @@ export function* createExterior({THREE,scene,u,resources}){
  const body=new THREE.Group();scene.add(body);
  const add=(g,frag,kind,more={})=>{const m=new THREE.ShaderMaterial({uniforms:{...u,uKind:{value:kind}},vertexShader:V,fragmentShader:frag,side:THREE.DoubleSide,transparent:true,forceSinglePass:true,toneMapped:false,depthWrite:true,blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor,...more}),x=new THREE.Mesh(g,m);x.frustumCulled=false;x.renderOrder=3;body.add(x);resources.push(g,m);return x};
  const skin=new THREE.SphereGeometry(18,48,32);skin.translate(0,11.5,0);add(skin,F,0);yield "the dark sun";
- // The aperture has actual depth, with a broadening fold behind the plane of the skin.
- const pos=[],ix=[],N=64;
- for(let i=0;i<=N;i++){const a=i*2*Math.PI/N,x=3.6*Math.cos(a),y=5.6*Math.sign(Math.sin(a))*Math.sqrt(Math.abs(Math.sin(a)));
-   for(let j=0;j<2;j++){const k=j?1.13:1.009,Y=2.5+y*k,X=x*k,Z=Math.sqrt(Math.max(0,18*18-X*X-(Y-11.5)**2))-j*3.6;pos.push(X,Y,Z)}
-   if(i<N){const q=i*2;ix.push(q,q+2,q+1,q+1,q+2,q+3)}}
- const rim=new THREE.BufferGeometry();rim.setAttribute("position",new THREE.Float32BufferAttribute(pos,3));rim.setIndex(ix);rim.computeVertexNormals();add(rim,F,2);yield "the two folds";
- const ground=new THREE.PlaneGeometry(15,26,16,20);ground.rotateX(-Math.PI/2);ground.translate(0,0,.7);
- const p=ground.attributes.position;for(let i=0;i<p.count;i++){const x=p.getX(i),z=p.getZ(i);const y=.25*Math.sin(z*.9+x*.41)+.12*Math.sin(x*1.8-z*.41)-.16,wide=Math.sqrt(Math.max(0,18*18-(y-11.5)**2-z*z));p.setXYZ(i,x*Math.min(1,.94*wide/7.5),y,z)}
- ground.computeVertexNormals();add(ground,F,1).renderOrder=2.9;yield "silk behind the cleft";
+ // Two panels in a single mesh, gathered at the point above. Their outer edges
+ // meet the cut sphere, their inner edges sway apart and sink back into the light.
+ const pos=[],ix=[],nx=16,ny=28;
+ for(const side of [-1,1]){
+   const start=pos.length/3;
+   for(let j=0;j<=ny;j++){for(let i=0;i<=nx;i++)pos.push(side,j/ny,i/nx);if(j%6===5)yield "hanging silk"}
+   for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){const a=start+j*(nx+1)+i,b=a+nx+1;ix.push(a,a+1,b,a+1,b+1,b)}
+   yield "hanging silk";
+ }
+ const curtains=new THREE.BufferGeometry();curtains.setAttribute("position",new THREE.Float32BufferAttribute(pos,3));curtains.setIndex(ix);
+ curtains.setAttribute("normal",new THREE.Float32BufferAttribute(Float32Array.from(pos,(_,i)=>i%3===2?1:0),3));add(curtains,F,2);yield "the two folds";
  const corona=new THREE.SphereGeometry(27,48,24);corona.translate(0,11.5,0);const outer=add(corona,C,3,{side:THREE.FrontSide,depthWrite:false});outer.renderOrder=5;yield "the crown";
  body.visible=false;return body;
 }

@@ -5,6 +5,8 @@
 import {FLOOR, LIVES, cloth, court, panes, pipes, props, rails, shell, sillcat, wings} from "./night-house-kit.js"
 import {CLOTH, FOLK, SHELL_IN, SHELL_OUT, SKY, SNOWLANTERN, THINGS, WIDE, WINGPANE} from "./night-house-shaders.js"
 import {createHer} from "./night-her.js"
+import {sharing} from "./night-join.js"
+import * as P from "./night-house-place.js"
 import {JOINTS, RHX, RHY, RHZ, between, body, dance, bit, figure, foot, grasp, hand, head, pair, pose, solve, sway} from "./night-house-people.js"
 import {WHO, live} from "./night-house-lives.js"
 export const about = {name: "house", says: "a house without an end comes apart into its lit rooms, and everybody in them dances"}
@@ -26,7 +28,7 @@ export function* create({THREE, random, width, height, plan}) {
   const ROWS = LIVES.length * VARIANTS * 2 + 1, joints = new Float32Array(ROWS * JOINTS * 4), tPose = keep(new THREE.DataTexture(joints, JOINTS, ROWS, THREE.RGBAFormat, THREE.FloatType)), rowOf = (life, v, k) => (LIVES.indexOf(life) * VARIANTS + v) * 2 + k, LAST = ROWS - 1
   const write = (i, k, a, b, c, d) => { const n = (i * WIDE + k) * 4; table[n] = a; table[n + 1] = b; table[n + 2] = c; table[n + 3] = d }
   const by = new THREE.Vector3(2.4, 1.2, 5.5), her = createHer(THREE, {by, reach: 4}) // she hangs before the great window; in the great picture, before the floating rooms
-  const u = Object.fromEntries(Object.entries({tRoom, tPose, uT: 0, uWide: 0, uOwn: 1, uOpen: 1, uFar: 60, uPx: 800, uGlow: 0, uFall: new THREE.Vector3(), uBox: new THREE.Vector3(26, 24, 15)}).map(([k, value]) => [k, {value}])); Object.assign(u, her.u)
+  const u = Object.fromEntries(Object.entries({tRoom,tPose,uTown:0,uTownReturn:0,uTownT:0,uT: 0, uWide: 0, uOwn: 1, uOpen: 1, uFar: 60, uPx: 800, uGlow: 0, uFall: new THREE.Vector3(), uBox: new THREE.Vector3(26, 24, 15)}).map(([k, value]) => [k, {value}])); Object.assign(u, her.u)
   const shade = ([vertexShader, fragmentShader], more, own) => keep(new THREE.ShaderMaterial({uniforms: own ? {...u, ...own} : u, vertexShader, fragmentShader, toneMapped: false, side: THREE.DoubleSide, ...more})), ADD = {transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor}
   const put = (g, m, order = 0, Kind = THREE.Mesh) => { const x = new Kind(keep(g), m); x.frustumCulled = false; x.renderOrder = order; scene.add(x); return x }
   const lists = [], many = (g, m, order, most, size, name) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(most * size), size); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(name, a); g.instanceCount = 0; const l = {g, a, size, n: 0, mesh: put(g, m, order)}; lists.push(l); return l }
@@ -43,6 +45,8 @@ export function* create({THREE, random, width, height, plan}) {
   const folk = shade(FOLK); D.near = many(figure(THREE, true), folk, 2, 48, 4, "iF"); yield "folk"; D.far = many(figure(THREE, false), folk, 2, 420, 4, "iF"); yield "folk"; D.tiny = many(figure(THREE, false, true), folk, 2, 420, 4, "iF"); yield "folk"
   { const g = new THREE.BufferGeometry(), a = []; for (let i = 0; i < 900 * 4; i++) { a.push(rnd()); if (i % 512 === 511) yield "snow" } g.setAttribute("aS", new THREE.BufferAttribute(new Float32Array(a), 4)); g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(2700), 3)); var snowMesh = put(g, shade(SNOWLANTERN, ADD, {uKind: {value: 0}}), 9, THREE.Points) }
 
+  const interior=scene.children.slice(),townMat=shade([P.TOWN_V,P.TOWN_F],{transparent:true,depthWrite:true,blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor}),town=put(yield* P.town(THREE),townMat,0)
+  town.visible=false;yield* sharing([skyMesh.material,townMat]);const smokeMat=keep(townMat.clone());smokeMat.uniforms=townMat.uniforms;smokeMat.depthWrite=false;const smoke=put(P.smoke(THREE),smokeMat,8);smoke.visible=false;yield "the town house"
   write(N + 1, 0, 0, 0, 0, S); write(N + 1, 1, 0, 0, 0, 1); write(N + 1, 2, 1, 0, 0, .37); write(N + 1, 3, 3, 4, 15, 0); write(N + 1, 4, 0, 0, 3.125, 0); write(N + 1, 5, -1.875, 6.875, 0, 0); write(N + 1, 6, 1, 0, 0, 0) // the court: its gate is the window its stone is lit round
   // ---- where the eye hangs, and where each room goes when the house lets go
   const START = new THREE.Vector3(8.5, 2.0, 14.4).multiplyScalar(S), v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), q1 = new THREE.Quaternion(), e1 = new THREE.Euler(0, 0, 0, "YXZ"), view = new THREE.Matrix4(), ball = new THREE.Sphere(), sight = new THREE.Frustum()
@@ -59,13 +63,28 @@ export function* create({THREE, random, width, height, plan}) {
       m.way[0] = START.x + AHEAD.x * Z * S + SIDEWAYS.x * X * Z * S * th; m.way[1] = START.y + (Y - RISE) * Z * S * tv - m.hh * m.s / 2; m.way[2] = START.z + AHEAD.z * Z * S + SIDEWAYS.z * X * Z * S * th } }
   const frame = (w, h) => { eye.aspect = w / Math.max(1, h); eye.updateProjectionMatrix(); eye.projectionMatrix.elements[9] = -RISE; eye.projectionMatrixInverse.copy(eye.projectionMatrix).invert(); // the lens is shifted up, as for a picture of a house: its lines stay upright
     u.uPx.value = h / 2 / Math.tan(eye.fov * PI / 360); places() }
-  // as a place in the sea: the gate is the arch in the forecourt wall, 5 m wide and 7 m high; from outside only the house and court stand, its sky, snow and far lanterns come with `open`
-  let ownStored = 1, openStored = 1, entered = false, entryK = 0, mineFar = 60 * S
-  const lensPos = new THREE.Vector3(), ENTRY = new THREE.Vector3(3 * S, 2.5 * S, 13.25 * S), ENTRY_LOOK = new THREE.Vector3(3 * S, 2.5 * S, 0), v3 = new THREE.Vector3()
-  const site = {gate: [3 * S, 3 * S, 17 * S], box: [-31 * S, -46 * S, -15.6 * S, 37 * S, 45.2 * S, 19.85 * S], stay: true,
-    see(e, own, open, she) { u.uOwn.value = own; u.uOpen.value = open; u.uFar.value = mix(340, mineFar, own * open); skyMesh.visible = snowMesh.visible = open > .01; far.visible = open > .01 && wide > .02
-      if (she) { ownStored = own; openStored = open; lensPos.copy(e.position); const c = u.uHerAt.value; c.set(mix(she.x, her.at.x, own), mix(she.y, her.at.y, own), mix(she.z, her.at.z, own), mix(1.15, her.radius, own)); u.uHerLight.value.w = 1 / (c.w * her.reach) ** 2 }
-      else { u.uHerAt.value.set(her.at.x, her.at.y, her.at.z, her.radius * her.here); u.uHerLight.value.w = 1 / (her.radius * her.reach) ** 2 } }}
+  // The real town house is a separate bounded exterior. Keep all the original floating rooms and dancers as the inside.
+  let ownStored=1,openStored=1,entered=false,entryK=0,mineFar=60*S,gone=-1,seenOwn=0,ready=false
+  const lensPos=new THREE.Vector3(),ENTRY=new THREE.Vector3(3*S,2.5*S,5.34),ENTRY_LOOK=new THREE.Vector3(3*S,2.5*S,0),v3=new THREE.Vector3()
+  const V3=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z),TOWN_BOX=P.BOX,BACK=78,aim=V3(P.X,17,1),before=V3(),corner=V3(),min=V3(),max=V3(),lit=V3(),seenP=V3(),turn0=new THREE.Quaternion(),turn1=new THREE.Quaternion(),up=V3(0,1,0),matrix=new THREE.Matrix4(),smooth=(a,b,x)=>soft((x-a)/(b-a)),flyEase=(a,b,x)=>ease((x-a)/(b-a))
+  const site={gate:P.GATE.slice(),box:TOWN_BOX.slice(),stay:true,
+    see(e,own,open,she){if(!ready)return;const mine=own<1
+      if(mine&&gone<0){if(since>=0&&own<seenOwn-1e-5&&seenOwn>.5)gone=0;seenOwn=own}
+      let dx=0,dy=0,dz=0
+      if(mine&&gone>=0){const fly=flyEase(0,5.6,gone),hold=smooth(0,3,gone)*(1-smooth(7.2,10.4,gone)),face=smooth(0,3,gone)*(1-smooth(9,10.4,gone)),M=e.projectionMatrix.elements
+        before.copy(e.position);turn0.copy(e.quaternion);const fit=TOWN_BOX[5]+(TOWN_BOX[3]-TOWN_BOX[0])*.5*Math.abs(M[0])/.72
+        dx=-(before.x-P.X)*hold;dy=5*fly;dz=Math.max(BACK*fly,(fit-before.z)*smooth(0,4,gone)*face);e.position.set(before.x+dx,before.y+dy,before.z+dz)
+        turn1.setFromRotationMatrix(matrix.lookAt(e.position,aim,up));e.quaternion.slerp(turn1,face);M[8]*=1-face;M[9]*=1-face;e.projectionMatrixInverse.copy(e.projectionMatrix).invert();e.updateMatrixWorld()
+        turn1.copy(e.quaternion).invert();turn0.multiply(turn1);min.set(Infinity,Infinity,Infinity);max.set(-Infinity,-Infinity,-Infinity)
+        for(let i=0;i<8;i++){corner.set(TOWN_BOX[i&1?3:0],TOWN_BOX[i&2?4:1],TOWN_BOX[i&4?5:2]).sub(e.position).applyQuaternion(turn0).add(before);min.min(corner);max.max(corner)}
+        site.box[0]=min.x;site.box[1]=min.y;site.box[2]=min.z;site.box[3]=max.x;site.box[4]=max.y;site.box[5]=max.z}
+      const close=mine&&gone>=0?smooth(.3,3.8,gone):0,ext=mine?Math.max(1-smooth(.10,.995,own),close):0,room=open*(1-close)
+      u.uTown.value=ext;u.uTownReturn.value=close;town.visible=smoke.visible=ext>.002;townMat.depthWrite=ext>.002
+      u.uOwn.value=own;u.uOpen.value=room;u.uFar.value=mix(340,mineFar,own*room);skyMesh.visible=snowMesh.visible=room>.01;far.visible=room>.01&&wide>.02
+      for(const l of lists)l.mesh.visible=room>.01&&l.n>0
+      if(she){ownStored=own;openStored=open;lensPos.copy(e.position);seenP.copy(she);seenP.x+=dx;seenP.y+=dy;seenP.z+=dz;seenP.lerp(her.at,own)}else seenP.copy(her.at)
+      const c=u.uHerAt.value,l=u.uHerLight.value;c.set(seenP.x,seenP.y,seenP.z,mix(1.15,her.radius,own));l.set(lit.x,lit.y,lit.z,1/(Math.max(.05,c.w)*her.reach)**2)
+    }}
 
   // ---- bodies
   const A = pose(), B = pose(), C = pose(), E = pose(), cast = []
@@ -99,15 +118,14 @@ export function* create({THREE, random, width, height, plan}) {
     // the beat as the house hears it: its own clock, drawn to the beats that come
     sinceBeat += dt; if (m.beat) { if (sinceBeat > .28 && sinceBeat < 1.3) { let g = sinceBeat; while (g < .44) g *= 2; while (g > .84) g /= 2; gap += (g - gap) * .35 } sinceBeat = 0; const off = beat - Math.round(beat); beat -= off * .3 } beat += dt / gap
     q += dt * (1 - .96 * still) * (.8 + .5 * sat(m.level)); fall += dt * (1 - .985 * still) * mix(.62, 1, full); if (since >= 0) since += dt
-    if (since > 7 && full < .55) falling = true; joyful += ((since >= 0 && (!falling || site.stay) ? 1 : 0) - joyful) * Math.min(1, dt * (falling && !site.stay ? .8 : 9)); if (since > 5) company = 1; if (falling) rest += dt // while it stays, everybody goes on dancing as the rooms come home
+    if(gone>=0){gone+=dt;falling=true} joyful += ((since >= 0 && (!falling || site.stay) ? 1 : 0) - joyful) * Math.min(1, dt * (falling && !site.stay ? .8 : 9)); if (since > 5) company = 1; if (falling) rest += dt // while it stays, everybody goes on dancing as the rooms come home
     wide = since < 0 ? 0 : falling ? Math.max(0, wide - dt / 8) : Math.min(1, wide + dt / 2.9); // wide falls over the homecoming, so the stone house comes back as the rooms do u.uT.value = T; u.uWide.value = soft(wide * 1.15); u.uGlow.value = .35 + .5 * wide; u.uFar.value = mineFar = mix(58, 105, soft(wide)) * S; u.uFall.value.set(-.32 * fall, -1.05 * fall, .10 * fall); far.visible = wide > .02 && openStored > .01; skyMesh.visible = snowMesh.visible = openStored > .01
     // the eye
     drift += dt * (since < 0 ? 0 : mix(.10, .36, soft((since - 1.5) / 3)) * (falling ? 0 : 1)); if (falling) drift *= Math.exp(-dt * .5); const near = 1.3 * soft(T / 26) * (1 - wide), less_ = less ? .3 : 1
     eye.position.copy(START).addScaledVector(AHEAD, (near + drift) * S).addScaledVector(SIDEWAYS, .35 * sin(T * .11) * less_ * S); eye.position.y += .25 * sin(T * .14) * S; eye.up.set(.02 * sin(T * .09), 1, 0); v1.copy(AHEAD).addScaledVector(SIDEWAYS, .012 * sin(T * .13)); v1.y += .004; v1.add(eye.position)
     if (ownStored > .5) entered = true; if (ownStored < .01) { entryK = 0; entered = false } else entryK = Math.min(1, entryK + dt / 8) // behind the gate at first, then the eye drifts to where it always stood
-    if (site.stay && falling) { eye.position.lerp(v2.set(3 * S, 1.8, 20), soft(rest / 2.5)); eye.position.lerp(v2.set(3 * S, 3, 80), soft((rest - 2) / 6)); v1.lerp(v2.set(3 * S, -1, 0), soft((rest - 2) / 6)) } // on the way back the lens goes out by the arch, then back until the whole house is in the picture again
     const entry = ease(entryK); eye.position.lerpVectors(ENTRY, eye.position, entry); v1.lerpVectors(ENTRY_LOOK, v1, entry); eye.lookAt(v1); eye.updateMatrixWorld()
-    by.set(mix(3 * S, START.x + AHEAD.x * 10 * S, soft(wide)), mix(1.5 * S, START.y + 2.5, soft(wide)), mix(6.875 * S, START.z + AHEAD.z * 10 * S, soft(wide))); her.reach = mix(4, 7, wide); her.step(h, eye, dt); const dim = mix(1, .25, soft(wide)); u.uHerLight.value.x *= dim; u.uHerLight.value.y *= dim; u.uHerLight.value.z *= dim
+    by.set(mix(3 * S, START.x + AHEAD.x * 10 * S, soft(wide)), mix(1.5 * S, START.y + 2.5, soft(wide)), mix(6.875 * S, START.z + AHEAD.z * 10 * S, soft(wide))); her.reach = mix(4, 7, wide); her.step(h, eye, dt); const dim = mix(1, .25, soft(wide)); u.uHerLight.value.x *= dim; u.uHerLight.value.y *= dim; u.uHerLight.value.z *= dim;lit.set(u.uHerLight.value.x,u.uHerLight.value.y,u.uHerLight.value.z)
     let nearRoom = null; if (since < 0) { let best = 1e9; for (const m of rooms) { const d = (m.home[0] - her.at.x) ** 2 + (m.home[1] + 1.55 * m.s - her.at.y) ** 2 + (m.home[2] - her.at.z) ** 2; if (d < best) { best = d; nearRoom = m } } } // the window nearest her opens a crack on each stroke of her bell
     view.multiplyMatrices(eye.projectionMatrix, eye.matrixWorldInverse); sight.setFromProjectionMatrix(view)
     // now and then, in the quiet, somebody puts a light on or out
@@ -127,7 +145,7 @@ export function* create({THREE, random, width, height, plan}) {
       const d = ball.center.distanceTo(ownStored > .999 ? eye.position : lensPos), tall = u.uPx.value / d * S; /* how many pixels a metre has there: what is small gets fewer corners */ add(tall > 34 ? D.shellIn : D.plainShellIn, i); add(tall > 34 ? D.shellOut : D.plainShellOut, i); if (d < 46 * S) add(tall > 38 ? D.cloth : D.plainCloth, i); if (d < 40 * S && !m.great) { add(D.wings, i); if (m.open < .6) add(D.panes, i) } if (m.pipe) add(D.pipes, i); if (m.rail) add(D.rails, i); if (m.cat) add(D.cats, i); if (m.glow < .02) continue
       add(tall > 34 ? D.lamp : D.plainLamp, i); if (d < 46 * S && !m.great) add(tall > 34 ? D.common : D.plainCommon, i); if (tall > 20) add(goods[m.life], i); const w = WHO[m.life], to = m.great || tall > 52 ? D.near : tall > 34 ? D.far : D.tiny; if (m !== NB && tall > 13) for (let k = 0; k < w.who.length; k++) add(to, i, rowOf(m.life, m.v, k), since > .9 ? w.who[k][0] & ~(bit.cup | bit.rod | bit.iron) : w.who[k][0], m.great ? 2 : m.seed * .9 + k * .31); if (m !== NB && d < 50 * S) { const c = cast[LIVES.indexOf(m.life) * VARIANTS + m.v]; if (c.guest && c.here > 0) add(to, i, rowOf(m.life, m.v, 1), c.wears, (m.seed * 3.7 + .4) % 1) } }
     { const a = NB, b = GR, i = N; for (let k = 0; k < WIDE * 4; k++) table[(i * WIDE) * 4 + k] = mix(table[a.i * WIDE * 4 + k], table[b.i * WIDE * 4 + k], go); q1.copy(a.q).slerp(b.q, go); write(i, 1, q1.x, q1.y, q1.z, q1.w); write(i, 2, mix(a.glow, b.glow, go), mix(a.open, b.open, go), go < .5 ? a.hue : b.hue, a.seed); add(D.near, i, LAST, WHO.easel.who[0][0] & (since > .5 ? ~32 : ~0), .62) }
-    for (const l of lists) { l.g.instanceCount = l.n; l.mesh.visible = l.n > 0; l.a.needsUpdate = true } tRoom.needsUpdate = tPose.needsUpdate = true }
+    for (const l of lists) { l.g.instanceCount = l.n; l.mesh.visible = l.n > 0; l.a.needsUpdate = true } tRoom.needsUpdate = tPose.needsUpdate=true;u.uTownT.value=T;ready=true;site.see(eye,1,1) }
   yield "first step"; frame(width, height); act(); yield "the dancers"; lone(); yield "the one at the window"; for (const p of [A, B, C, E]) p.set(pose()); step({dt: 0, music: {}}) // both are in the first step too: here only so that it is not long
   return {scene, eye, step, resize: frame, place: site, dispose() { for (const x of kept) x.dispose() }}
 }

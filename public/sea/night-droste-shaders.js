@@ -5,11 +5,11 @@ import {STAIRS, THEATRE, WALL} from "./night-droste-rooms.js"
 import {BIRCHES, CLOUDS} from "./night-droste-scenes.js"
 
 export const GROW = .38, FALL_Y = .38 // how large the next picture is in its place, and the height of the point we fall toward
-export const VERT = `varying vec2 v; void main(){ v=position.xy; gl_Position=vec4(position.xy,1.,1.); }`
+export const VERT = `varying vec2 v;uniform float uPane;void main(){if(uPane>.5){v=uv*2.-1.;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}else{v=position.xy;gl_Position=vec4(position.xy,1.,1.);}}`
 
 const HELP = `
 varying vec2 v;
-uniform float uT,uKick,uLow,uA,uPx,uSeed,uDepth,uHere,uLamp,uTurn;
+uniform float uT,uKick,uLow,uA,uPx,uSeed,uDepth,uHere,uLamp,uTurn,uAlpha;
 uniform vec2 uHalf,uRoll;
 const float G=${GROW}; const vec2 F=vec2(0.,${FALL_Y}); const vec2 P=F*(1.-G); const float FW=.05;
 vec2 W; float cam,px,lev; // the point of the picture's wall behind this pixel, how far into the room we are (0..1), a pixel's width there, which place
@@ -80,7 +80,7 @@ void main(){
   vec2 rim=vec2(uHalf.x/G,1.)-abs(W); float inside=smoothstep(-.9,.1,k), lip=min(rim.x,rim.y); if(lev>uHere+.5) col*=mix(smoothstep(-.02,.30,lip)*.85+.15*smoothstep(-.01,.03,lip),smoothstep(-.005,.05,lip),inside);
   // calm and dark low down, where our companion swims
   col*=1.-.62*(1.-smoothstep(-1.,.05,v.y))*(1.-.35*uTurn);
-  gl_FragColor=vec4(max(col,0.)+(h2(gl_FragCoord.xy+fract(uT)*61.)-.5)*.0016,${alpha});
+  float a=(${alpha})*uAlpha;if(a<.001)discard;gl_FragColor=vec4((max(col,0.)+(h2(gl_FragCoord.xy+fract(uT)*61.)-.5)*.0016)*a,a);
 }`
 const PLACE = {wall: [0, WALL], birches: [1, BIRCHES], theatre: [2, THEATRE], clouds: [3, CLOUDS], stairs: [4, STAIRS]}
 const only = names => `if(${names.map(n => `abs(kind-${PLACE[n][0]}.)>.5`).join("&&")}||edge<=FW-px) discard;` // another place, or the gold covers it
