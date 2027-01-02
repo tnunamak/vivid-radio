@@ -108,7 +108,7 @@ void main(){
   c+=mix(uFoot,vec3(1.,.95,.88),.45)*shine*(.3+.4*face);
   if(kind==6||kind==3){ vec3 h=normalize(V+vec3(.30,.86,.28)); c+=mix(uTip,vec3(1.,.94,.8),.6)*(kind==6?1.3:.5)*pow(max(dot(N,h),0.),kind==6?14.:22.); } // metal and wet things glint as they turn
   c+=c*uHerGlow*1.4/(1.+her*her*.07); // her own light, as they pass her
-  c+=mix(uTint,vec3(1.,.90,.70),.35)*vLead*1.5*exp(-r*r*3.5)*(1.-.7*uWhite); // on the stair each is a small lamp
+  c+=mix(uTint,uFoot,.4)*vLead*.75*exp(-r*r*3.5)*(1.-.7*uWhite); // on the stair each is a small lamp
   c*=mix(.42,1.,smoothstep(0.,.085+.5*sharp,d)); // a darker edge: so its outline stands on light water too
   c*=mix(1.,1.15,uWhite); a*=vSeen*mix(1.,.45,vFar); gl_FragColor=vec4(c*a,a*.96);
 }`
