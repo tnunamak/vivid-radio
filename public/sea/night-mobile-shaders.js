@@ -130,15 +130,16 @@ void main(){
 export const FALL_V = AIR + `
 attribute vec3 aA; attribute vec4 aS; varying vec3 vP; varying vec2 vQ; varying float vSeed;
 void main(){
-  float s = 1. - position.y; vec3 p = aA; p.y -= s * aS.x; p.x += (aS.z * s * s + .035 * s * sin(uT * 1.1 - s * 5. + aS.w * 6.)) * aS.x; p.z += .5 * sqrt(s) * aS.y;
+  float s = 1. - position.y, home = step(2., aS.w); s *= s; vec3 p = aA; p.y -= s * aS.x; // its rows stand close together at the top, where the garden's own runs over the edge
+  p.xz += home * vec2(-.483, .876) * 1.05 * (1. - exp(-s * aS.x / .2)); p.x += (aS.z * s * s + .035 * s * sin(uT * 1.1 - s * 5. + aS.w * 6.)) * aS.x; p.z += .5 * sqrt(s) * aS.y * (1. - .7 * home);
   vec3 v = cameraPosition - p; vec3 side = normalize(vec3(v.z, 0., -v.x)); p += side * position.x * aS.y * (.55 + .8 * s);
   vQ = vec2(position.x, s); vSeed = aS.w; vP = p; gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.);
 }`
 export const FALL_F = AIR + HER + `varying vec3 vP; varying vec2 vQ; varying float vSeed; uniform float uAwayA;
 void main(){
   float a = soft(vec2(vQ.x * 2.6 + vSeed * 9., vQ.y * 7. - uT * 1.5)), b = soft(vec2(vQ.x * 6. + vSeed * 5., vQ.y * 15. - uT * 2.6));
-  float edge = 1. - smoothstep(.45, 1., abs(vQ.x) + .25 * (a - .5)), body = edge * (1. - smoothstep(.35, 1., vQ.y)) * (.12 + .55 * a + .35 * b);
-  float home = step(2., vSeed);
+  float edge = 1. - smoothstep(.45, 1., abs(vQ.x) + .25 * (a - .5)), home = step(2., vSeed), end = mix(1., mix(.56, 1., uOpen), home); // seen from the sea the garden's own ends sooner: no further down than what belongs to this place
+  float left = 1. - smoothstep(end * .52, end, vQ.y), body = edge * left * mix(smoothstep(.75 - left, 1.35 - left, .5 * a + .5 * b + .25), 1., left) * (.12 + .55 * a + .35 * b) * mix(1., smoothstep(0., .006, vQ.y), home); // it thins out into spray
   vec3 c = mix(vec3(.34, .40, .46), vec3(.52, .40, .52) + vec3(.5, .26, .10) * exp(-length(uApex - vP) / 70.), uEve) * (.7 + .6 * b);
   c = c * mix(1., 1.7, home * (1. - uOpen)) + home * vec3(.9, .85, .8) * her(vP, normalize(cameraPosition - vP));
   float al = clamp(body, 0., .92) * max(uOpen * uShow, max(home, uAwayA)); gl_FragColor = vec4(air(c, vP) * al, al);

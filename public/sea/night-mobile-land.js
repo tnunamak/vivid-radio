@@ -79,6 +79,8 @@ function crag(R, deep) {
     const r = R * rim(a) * (.965 * Math.pow(Math.max(0, 1 - t * .97), .72)) * (1 - .30 * (1 - rib) * (.25 + t)) + .95 * ledge + .7 * (ring(a, 5, y * .6, 80) - .5); return [Math.cos(a) * Math.max(.1, r), y, Math.sin(a) * Math.max(.1, r)] }
   return {at, rim}
 }
+/** How far out the turf of the garden reaches there, a: the angle from +x towards +z. */
+export const brink = a => HOME * crag(HOME, 17).rim(a)
 function* homeland(kit, R, deep) {
   const {at, rim} = crag(R, deep), turf = [.050, .088, .050], earth = [.11, .075, .06], low = [.075, .065, .115], ring = f => Array.from({length: AROUND}, (_, i) => f(i / AROUND * Math.PI * 2, i)), flat = (f, y) => ring(a => { const r = f * R * rim(a); return [Math.cos(a) * r, y, Math.sin(a) * r] })
   kit.skin([0.001, .35, .7, .9, .985].map(f => flat(f, R * .07 * (1 - f * f))), () => [turf, TURF]); yield "turf"

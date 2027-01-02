@@ -1,5 +1,5 @@
 // A quiet garden in the mist, somebody hanging out the washing. Then the mist sinks: the garden is one of fifty islands on a mobile as large as a sky.
-import {HOME, TREE, garden, seasons, sheets, somebody} from "./night-mobile-land.js"
+import {HOME, TREE, brink, garden, seasons, sheets, somebody} from "./night-mobile-land.js"
 import {BANK_F, BANK_V, FALL_F, FALL_V, LAMP_F, LAMP_V, LAND_F, LAND_V, LINEN_F, LINEN_V, LINE_F, LINE_V, MOTE_F, MOTE_V, SKY_F, SKY_V} from "./night-mobile-shaders.js"
 import {createHer} from "./night-her.js"
 
@@ -46,7 +46,7 @@ export function* create({THREE, quality, random, width, height}) {
   const fall = (x, y, z, long, wide, lean, seed) => { if (nFall >= FALLS) return; const i = nFall++, A = falls.aA.array, S = falls.aS.array; A[i * 3] = x; A[i * 3 + 1] = y; A[i * 3 + 2] = z; S[i * 4] = long; S[i * 4 + 1] = wide; S[i * 4 + 2] = lean; S[i * 4 + 3] = seed }
   const lamp = show(new THREE.PlaneGeometry(2, 2), paint(LAMP_V, LAMP_F, light, {uSize: {value: 30}, uOn: {value: 0}, uBeat: {value: 0}})); lamp.position.copy(u.uApex.value); lamp.renderOrder = 1
   const count = Math.round(260 * (quality?.detail ?? 1)), mg = new THREE.BufferGeometry(), mp = new Float32Array(count * 3), mm = new Float32Array(count * 4); for (let i = 0; i < count; i++) { mp[i * 3] = (random() - .5) * 130; mp[i * 3 + 1] = 0; mp[i * 3 + 2] = (random() - .5) * 150; for (let k = 0; k < 4; k++) mm[i * 4 + k] = random() }
-  mg.setAttribute("position", new THREE.BufferAttribute(mp, 3)); mg.setAttribute("aM", new THREE.BufferAttribute(mm, 4)); const px = {value: height * .5}, motes = new THREE.Points(keep(mg), paint(MOTE_V, MOTE_F, light, {uPx: px})); motes.frustumCulled = false; motes.renderOrder = 3; scene.add(motes)
+  mg.setAttribute("position", new THREE.BufferAttribute(mp, 3)); mg.setAttribute("aM", new THREE.BufferAttribute(mm, 4)); const px = {value: height * .5}, over = Math.atan2(13.6, -7.5), edge = brink(over) - .5; const motes = new THREE.Points(keep(mg), paint(MOTE_V, MOTE_F, light, {uPx: px})); motes.frustumCulled = false; motes.renderOrder = 3; scene.add(motes)
 
   const banks = new THREE.InstancedBufferGeometry(); { const q = new THREE.PlaneGeometry(2, 2, 14, 2); banks.index = q.index; banks.setAttribute("position", q.attributes.position); const b = [[-11.9, 4.4, 4.6, .95], [-5.9, 4.5, 4.0, .98], [-1.9, 2.5, 1.5, .55], [2.6, 2.1, 1.3, .36], [7.5, 1.6, .9, .22]]; banks.setAttribute("aB", new THREE.InstancedBufferAttribute(new Float32Array(b.flat()), 4)); banks.instanceCount = b.length }
   const bank = show(banks, paint(BANK_V, BANK_F, {transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor})); bank.renderOrder = .5
@@ -108,22 +108,22 @@ export function* create({THREE, quality, random, width, height}) {
       if (awayT < 0 && left) startAway(); if (awayT >= 0) { awayT += dt; u.uAwayA.value = sat(awayT / .5) }
       veil = sat(rest ? Math.min(veil, going * 1.15) : fired ? veil + dt / 2.1 : 0); const mistGone = ease(veil)
       open1 = open; u.uShow.value = !left && (clock - lastShe < .1 || site.stay && gateK < .5) ? 0 : /* not while she is outside, also when nobody looks at it */ Math.min(1, u.uShow.value + dt / 3.5); for (const k of kinds) k.visible = u.uShow.value > 0; u.uGateK.value = gateK * (1 - open); u.uSince.value = fired ? since - begun : 0; u.uThread.value = sat(open * 8); u.uT.value = clock; u.uAir.value = airS + .5 * beatS; u.uEve.value = mistGone; bank.visible = mistGone < .999; lamp.visible = mistGone > 0; u.uLevel.value = mix(190, -230, mistGone); u.uNear.value = 29 + 5 * airS - 4 * gatherS + 260 * open; u.uGleam.value = .16 + 1.2 * gatherS + .45 * kickS * (1 - open) + .25 * beatS
-      nLine = nFall = 0; const top = u.uApex.value
-      line(top.x, top.y, top.z, top.x, 34, top.z, .16 * (1 - ease(awayT / 6)), 0, .6, .1)
+      nLine = nFall = 0; const top = u.uApex.value, gone1 = 1 - ease(awayT / 3) // the light in the sky and what hangs from it go with the first islands
+      line(top.x, top.y, top.z, top.x, 34, top.z, .16 * gone1, 0, .6, .1)
       for (const b of beams) hangRod(b.rod, STEM.x, b.y, STEM.z)
-      for (const f of others) { line(top.x, top.y, top.z, f.x, f.y, f.z, .1 * (1 - ease(awayT / 4)), 0, 0, .3); hangRod(f.rod, f.x, f.y, f.z) }
+      for (const f of others) { line(top.x, top.y, top.z, f.x, f.y, f.z, .1 * gone1, 0, 0, .3); hangRod(f.rod, f.x, f.y, f.z) }
       hangRod(homeRod, STEM.x, 34, STEM.z)
       // the garden: three threads from its rim to one knot; the ground tips a little, and only the washing tells
       const lean = tilt(homeRod), want = lean * .16 + (1 - open) * (.02 * Math.sin(clock * .45) + gatherS * .035 * Math.sin(clock * 1.1)); tipS = near(tipS, want, .4); home.position.set(hx, hy, hz); u.uHome.value.set(hx, hy, hz); home.rotation.set(tipS * .5, 0, tipS); u.uTip.value = -tipS
       for (let i = 0; i < 4; i++) { const a = .6 + i * 1.57; line(hx, hy + KNOT, hz, hx + Math.cos(a) * HOME * .96, hy + Math.cos(a) * HOME * tipS, hz + Math.sin(a) * HOME * .96, .07, 0, 1.6, .2 * i) }
       line(hx, hy + KNOT, hz, hx + TREE[0] - .6, hy + 7, hz + TREE[1], .05, 0, 1.6, .5);
-      fall(hx - 7.5, hy - .6, hz + 13.6, 46, 1.9 * mix(.42, 1, u.uOpen.value), tipS * 2.2, 2.37)
+      P.set(Math.cos(over) * edge, .22, Math.sin(over) * edge).applyEuler(home.rotation).add(home.position); fall(P.x, P.y, P.z, 46, 1.9, tipS * 2.2, 2.37) // it runs over the edge, also when the ground tips
       // one arm goes up to the line, smooths the cloth along it and comes down again; the other holds the hem. The whole body goes with it
       const w = clock % 9.5, reach = ease((w - .6) / 1.9) * (1 - ease((w - 5.4) / 1.8)), along = Math.sin((w - 2.5) * 1.3) * reach, sigh = Math.sin(clock * .9)
       who.rotation.set(.05 * reach, Math.PI + .30 * Math.sin(clock * .23) - .12 * along, -tipS + .035 * along); who.position.set(WHO[0] + .22 * Math.sin(clock * .21), 1.05 + .045 * reach, WHO[1])
       for (const {up, low, q} of arms) { const k = q > 0 ? reach : .32 * reach; up.rotation.set(mix(2.62, .42, k) + .03 * sigh, 0, -q * mix(.20, .12, k) - (q > 0 ? .30 * along : 0)); low.rotation.set(mix(-.75, -.22, k), 0, q * .10) }
       for (const a of moved) a.needsUpdate = true; lines.g.instanceCount = nLine; falls.g.instanceCount = nFall; for (const k of kinds) k.instanceMatrix.needsUpdate = true
-      const lm = lamp.material.uniforms; lm.uOn.value = mistGone; lm.uBeat.value = beatS
+      const lm = lamp.material.uniforms; lm.uOn.value = mistGone * gone1; lm.uBeat.value = beatS
       // we: at the garden's near edge; then out and back until the whole mobile is there, and slowly on round it
       const wide = eye.aspect > 1 ? .96 : 1, far = Math.exp(mix(Math.log(20.5), Math.log((128 + Math.min(22, slow * 1.5)) * wide), open)), round = .05 * Math.sin(clock * .12) * (1 - open) - open * (.10 + slow * .012), high = mix(4.2, 13, open)
       const keepX = mix(hx, hx * .45, open), keepY = mix(hy, hy * .35, open), aimX = mix(.5, 3, open)
