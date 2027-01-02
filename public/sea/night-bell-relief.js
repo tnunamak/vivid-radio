@@ -23,9 +23,9 @@ function pen(fine = 1) {
       for (let k = 0; k < sides; k++) { const a = k / sides * TAU, c = Math.cos(a), s = Math.sin(a), q = 1 / Math.hypot(1, lean)
         ring.push(put(body, [at[0] - dy * c * r, at[1] + dx * c * r, z + s * r * deep], [(-dy * c - dx * lean) * q, (dx * c - dy * lean) * q, s * q / Math.max(.5, deep)], m)) }
       rings.push(ring); ribbon.push([put(flat, [at[0] - dy * r, at[1] + dx * r, z], [0, 0, 1], m), put(flat, [at[0] + dy * r, at[1] - dx * r, z], [0, 0, 1], m)])
-      if (i === 0 || i === N - 1) { const e = i ? 1 : -1, tip = put(body, [at[0] + dx * e * r * .6, at[1] + dy * e * r * .6, z], [dx * e, dy * e, 0], m); for (let k = 0; k < sides; k++) body.idx.push(tip, ring[k], ring[(k + 1) % sides]) }
+      if (i === 0 || i === N - 1) { const e = i ? 1 : -1, tip = put(body, [at[0] + dx * e * r * .6, at[1] + dy * e * r * .6, z], [dx * e, dy * e, 0], m); for (let k = 0; k < sides; k++) body.idx.push(tip, ring[(k + 1) % sides], ring[k]) } // winding with the normals, so a turned-away face can be culled
     }
-    for (let i = 0; i + 1 < N; i++) { const a = rings[i], b = rings[i + 1]; for (let k = 0; k < sides; k++) { const j = (k + 1) % sides; body.idx.push(a[k], b[k], a[j], a[j], b[k], b[j]) }
+    for (let i = 0; i + 1 < N; i++) { const a = rings[i], b = rings[i + 1]; for (let k = 0; k < sides; k++) { const j = (k + 1) % sides; body.idx.push(a[k], a[j], b[k], a[j], b[j], b[k]) }
       flat.idx.push(ribbon[i][0], ribbon[i][1], ribbon[i + 1][0], ribbon[i + 1][0], ribbon[i][1], ribbon[i + 1][1]) }
   }
   return {body, flat, sweep}

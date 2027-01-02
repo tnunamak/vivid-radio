@@ -15,12 +15,11 @@ const BASE = `
 precision highp float;
 uniform float uTurn,uBloom,uT,uLow,uGold,uLampI,uWarm,uAir,uOwn,uOpenP,uOut; uniform vec3 uEye,uLamp; uniform vec4 uRing[3]; uniform sampler2D uNoise;
 const float TAU=6.2831853;
-float down(float a,float b,float x){ return 1.-smoothstep(b,a,x); }
 float turnTo(float a){ return atan(sin(a),cos(a)); }
-float away(vec3 p,vec4 r){ float a=turnTo(atan(p.z,p.x)-r.x),R=length(p.xz); vec2 d=vec2(a*(R*.9+1.),p.y-r.y); return length(d); }
 `
 export const COMMON = BASE + `
-float ring(vec3 p){ float s=0.; for(int i=0;i<3;i++){ vec4 r=uRing[i]; if(r.w>.002){ float w=away(p,r)-r.z*${f(SPEED)},q=w/5.2,e=(w-1.5)/.8; s+=r.w*(exp(-q*q)*.55+exp(-e*e)*.55)*exp(-r.z*.30); } } return s; }
+float down(float a,float b,float x){ return 1.-smoothstep(b,a,x); }
+float ring(vec3 p){ float s=0.,ang=atan(p.z,p.x),R=length(p.xz); for(int i=0;i<3;i++){ vec4 r=uRing[i]; if(r.w>.002){ vec2 d=vec2(turnTo(ang-r.x)*(R*.9+1.),p.y-r.y); float w=length(d)-r.z*${f(SPEED)}; if(abs(w)<20.){ float q=w/5.2,e=(w-1.5)/.8; s+=r.w*(exp(-q*q)*.55+exp(-e*e)*.55)*exp(-r.z*.30); } } } return s; }
 vec3 bronze(vec3 p,vec3 N,float worn,out float pat){
   float a=atan(p.z,p.x)/TAU; vec2 q=vec2(a*3.,p.y*.019); vec4 n=texture2D(uNoise,q),m=texture2D(uNoise,q*3.1+n.xy*.12),o=texture2D(uNoise,vec2(a*14.,p.y*.05)+m.xy*.05);
   float run=texture2D(uNoise,vec2(a*9.,p.y*.0035)).z;
@@ -34,51 +33,53 @@ float sweep(vec3 p){ float a=atan(p.z,p.x)-uTurn; return .50+.72*pow(max(.5+.5*c
 vec3 air(vec3 c,vec3 p){ float d=distance(uEye,p); return mix(c,vec3(.010,.026,.050)*(1.+uAir*.9),(1.-exp(-d*.0068*mix(.06,1.,uOwn)))*.62); }
 `
 export const WALL_VERT = BASE + `
-attribute float aPart; varying vec3 vP,vN; varying float vPart;
-void main(){ vP=position; vN=normal; vPart=aPart; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`
+attribute float aPart; varying vec3 vP,vN; varying float vPart,vAir;
+void main(){ vP=position; vN=normal; vPart=aPart; vAir=(1.-exp(-distance(uEye,position)*.0068*mix(.06,1.,uOwn)))*.62; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); } // air reckoned at the corners`
 // aPart: 0 wall between the ledges, 1 the lip, 2 the hollow under it, 3 its top, 4 the crown, 5 below the lowest ledge
 export const WALL_FRAG = COMMON + HER + `
-varying vec3 vP,vN; varying float vPart;
+varying vec3 vP,vN; varying float vPart,vAir;
 const float H[6]=float[6](${LEDGE.map(l => f(l[0])).join(",")});
 // the wall behind the arch, in the light of the lantern that hangs on it
-vec3 lantern(vec3 p,vec3 N,vec3 b){ vec3 l=vec3(.15,-23.,-30.5)-p; float d=dot(l,l),k=max(dot(N,l)/sqrt(d),0.),o=clamp(uOut*.3-.3,0.,1.); return (b+.015)*(vec3(2.1,1.12,.46)*uLampI*(.14+.86*k)/(1.+d*.0062)+vec3(2.1,1.12,.46)*o*(.15+1.1*max(.5*N.y-dot(N,p)*.014,0.))); } // once it hangs in the sea, its mouth is full of light
-// the outside. Old bronze: dark, green where water stood in its folds, bare where it is touched; one soft long light from the left, and the lamplight that falls out of its gate
-vec4 outside(vec3 p,vec3 N,vec3 hers){
+vec3 lantern(vec3 p,vec3 N,vec3 b){ vec3 l=vec3(.15,-23.,-30.5)-p; float d=dot(l,l),k=max(dot(N,l)/sqrt(d),0.),o=clamp(uOut*.3-.3,0.,1.); return (b+.015)*(vec3(2.1,1.12,.46)*uLampI*(.14+.86*k)/(1.+d*.0062)+vec3(2.1,1.12,.46)*o*(.15+1.1*max(.5*N.y-dot(N,p)*.014,0.))); }
+// the outside: old bronze, green in its folds, bare where touched, lamplight out of its gate
+vec4 outside(vec3 p,vec3 N){
   float part=floor(vPart),worn=fract(vPart),a=atan(p.z,p.x)/TAU; vec3 V=normalize(uEye-p); if(dot(N,V)<0.) N=-N;
-  vec4 n=texture2D(uNoise,vec2(a*6.,p.y*.022)),m=texture2D(uNoise,vec2(a*23.,p.y*.085)+n.xy*.1); float run=texture2D(uNoise,vec2(a*31.,p.y*.006)).z;
-  if(part>11.5){ if(uOut>0.) discard; vec4 w=texture2D(uNoise,p.xz*.021+uT*.006); vec3 R=reflect(-V,normalize(vec3((w.x-.5)*.22,1.,(w.y-.5)*.22))),l=normalize(vec3(.15,-23.,-30.5)-p); float s=max(dot(R,l),0.),g=1.-R.y; s*=s; s*=s; s*=s; s*=s; return vec4(vec3(.004,.006,.011)+vec3(1.,.47,.15)*uLampI*(s*s*.05+s*s*s*s*s*s*.28+g*g*.045),1.); } // it mirrors the lantern
+  if(part>11.5){ if(uOut>0.) discard; vec4 w=texture2D(uNoise,p.xz*.021+uT*.006); vec3 R=reflect(-V,normalize(vec3((w.x-.5)*.22,1.,(w.y-.5)*.22))),l=normalize(vec3(.15,-23.,-30.5)-p); float s=max(dot(R,l),0.),g=1.-R.y; s*=s; s*=s; s*=s; s*=s; return vec4(vec3(.004,.006,.011)+vec3(1.,.47,.15)*uLampI*(s*s*.05+s*s*s*s*s*s*.28+g*g*.045),1.); }
   if(part>10.5) return vec4(vec3(3.6,2.2,.95)*uLampI,1.);
+  vec4 n=texture2D(uNoise,vec2(a*6.,p.y*.022)),m=texture2D(uNoise,vec2(a*23.,p.y*.085)+n.xy*.1); float run=texture2D(uNoise,vec2(a*31.,p.y*.006)).z;
   N=normalize(N+(m.xyz-.5)*.16*(1.-worn)); float green=clamp(n.x*1.5+run*1.3+m.y*.8-worn*1.6-1.15,0.,1.);
   vec3 b=mix(mix(vec3(.060,.034,.020),vec3(.100,.058,.032),m.z),mix(vec3(.014,.044,.040),vec3(.026,.070,.058),m.x),green*.8),bare=vec3(.40,.24,.115); b=mix(b,bare,worn*worn*.75);
   if(part>9.5) return vec4(lantern(p,N,mix(b,bare,.35)),1.);
+  vec3 hers=her(p,N);
   if(part>7.5&&part<8.5){ vec3 l=vec3(0.,-31.,28.)-p; float d=dot(l,l); return vec4(mix(b,bare,.22)*(.6+.8*m.z)*vec3(1.9,1.0,.42)*uLampI*(.2+.8*max(dot(N,normalize(l)),0.))*(.12+1.1*worn*worn+clamp(uOut*.3-.3,0.,1.)*.5)/(1.+d*.0016)+b*hers,1.); }
   vec3 K=normalize(vec3(-.88,.34,.42)),R=reflect(-V,N),l=vec3(0.,-37.,60.)-p; float k=max(dot(N,K),0.),s=max(dot(R,K),0.),f=1.-max(dot(N,V),0.),d=dot(l,l); s*=s; f*=f*f;
   vec3 F=mix(b*1.6,bare*1.3,.25+.75*worn),col=b*(vec3(.14,.20,.26)+vec3(1.9,1.8,1.55)*k*k)+F*(s*(.26*s+.6*s*s*s));
   col+=vec3(.06,.17,.20)*f*clamp(.45+.7*N.x,.3,1.)+(b+F*.25)*vec3(1.5,.78,.33)*uLampI*max(dot(N,l/sqrt(d)),0.)/(1.+d*.0016)+(b+.05)*hers;
-  col*=clamp(.95+.45*N.y,.55,1.); float q=max(0.,1.-(p.y+60.-uOut*26.)*(p.y+60.-uOut*26.)*.0025); col+=(b+F*.6)*vec3(1.3,.72,.30)*(q*q*step(.001,uOut))+(b+F*.3)*vec3(1.5,.75,.28)*clamp(uOut*.3-.3,0.,1.)*max(-N.y,0.)*.6; // as if it had rung: one slow shiver of light goes up it
+  col*=clamp(.95+.45*N.y,.55,1.); if(uOut>0.){ float q=max(0.,1.-(p.y+60.-uOut*26.)*(p.y+60.-uOut*26.)*.0025); col+=(b+F*.6)*vec3(1.3,.72,.30)*q*q+(b+F*.3)*vec3(1.5,.75,.28)*clamp(uOut*.3-.3,0.,1.)*max(-N.y,0.)*.6; } // one slow shiver of light
   float al=clamp(3.-p.y*.0256,0.,1.); return vec4(col*al*mix(uOut>0.?1.25:1.5,1.,uOwn),al); } // the sea takes some of it
 void main(){
   vec3 N=normalize(vN),p=vP; if(!gl_FrontFacing) N=-N;
+  if(uOwn<.5&&vPart<5.5){ float e=max(uEye.z,52.),k=(e+42.)/max(e-48.,4.); if(p.z>-6.||abs(p.x)>11.*k+6.||abs(p.y+35.)>3.+13.*k) discard; } // from outside, seen only through the arch
   float gq=max(p.y+36.,0.)/11.,aw=9.*sqrt(max(0.,1.-gq*gq)); if(vPart<6.95&&p.z>0.&&p.y<-25.&&p.y>-45.1&&abs(p.x)<aw) discard; // the arch, cut through wall and shell
-  vec3 hers=her(p,N); // once for all: each call is built anew
-  if(vPart>5.5){ gl_FragColor=outside(p,N,hers); return; }
+  if(vPart>5.5){ gl_FragColor=outside(p,N); return; }
+  vec3 hers=her(p,N);
   float pat,y0=0.,y1=1.; for(int i=0;i<5;i++) if(p.y>=H[i]-.01){ y0=H[i]; y1=H[i+1]; } float v=clamp((p.y-y0)/(y1-y0),0.,1.),ang=atan(p.z,p.x),lip=step(.5,vPart)*step(vPart,1.5),under=step(1.5,vPart)*step(vPart,2.5);
   if(vPart>4.5) v=1.; float beads=0.; vec3 T=vec3(-sin(ang),0.,cos(ang));
   if(vPart>1.5&&vPart<2.5){ float c=sin(ang*96.); beads=c; N=normalize(N+T*cos(ang*96.)*.55); }
   if(vPart>3.5&&vPart<4.5){ float c=abs(sin(ang*12.)); N=normalize(N+T*cos(ang*12.)*sign(sin(ang*12.))*.45); beads=-down(.16,.0,c)*1.4; }
-  float cord=0.; if(vPart<.5){ float q=(v-.865)*62.; cord=exp(-q*q)+exp(-(q-2.4)*(q-2.4)); N=normalize(N+vec3(0.,1.,0.)*(exp(-(q-.7)*(q-.7))-exp(-(q+.7)*(q+.7))+exp(-(q-3.1)*(q-3.1))-exp(-(q-1.7)*(q-1.7)))*.5); }
-  vec3 b=bronze(p,N,lip*.8+cord*.4,pat); float first=uRing[0].z*${f(SPEED)}-away(p,uRing[0]),far=uGold*smoothstep(-2.,16.,first)*step(.0001,uRing[0].w),gone=max(first/${f(SPEED)},0.),flare=mix(.07,1.,exp(-gone*1.2));
+  float cord=0.; if(vPart<.5){ float q=(v-.865)*62.; if(q>-6.&&q<9.){ cord=exp(-q*q)+exp(-(q-2.4)*(q-2.4)); N=normalize(N+vec3(0.,1.,0.)*(exp(-(q-.7)*(q-.7))-exp(-(q+.7)*(q+.7))+exp(-(q-3.1)*(q-3.1))-exp(-(q-1.7)*(q-1.7)))*.5); } }
+  vec3 b=bronze(p,N,lip*.8+cord*.4,pat); float first=uRing[0].z*${f(SPEED)}-length(vec2(turnTo(ang-uRing[0].x)*(length(p.xz)*.9+1.),p.y-uRing[0].y)),far=uGold*smoothstep(-2.,16.,first)*step(.0001,uRing[0].w),gone=max(first/${f(SPEED)},0.),flare=mix(.07,1.,exp(-gone*1.2));
   vec3 col=b*(below(p,N)*herShade(p,normalize(vec3(0,-34,0)-p))+lampOn(p,N)*(vPart>2.5&&vPart<3.5?.5:1.)+hers);
   col*=1.+beads*.28;
   if(vPart<.5) col*=(.26+.50*smoothstep(0.,.20,v))*(1.-mix(.75,.25,step(47.,p.y))*smoothstep(.72,1.,v));
   if(vPart>4.5) col*=.35+.65*smoothstep(-30.,3.,p.y);
-  float o1=texture2D(uNoise,vec2(ang*1.6,p.y*.05)).y; float shim=.8+.2*texture2D(uNoise,vec2(ang*2.-uT*.01,p.y*.01)).x; col+=vec3(.92,.44,.115)*far*flare*shim*(lip*(.50+.20*uLow)*(.30+1.05*max(dot(N,normalize(vec3(0.,-34.,0.)-p)),0.))*(.55+.95*texture2D(uNoise,vec2(ang*4.,p.y*.3)).y)*mix(.36,1.,smoothstep(3.,30.,p.y))*sweep(p)+(vPart<.5?.20*exp(-v*3.0)*(.5+.8*o1)*mix(.5,1.,smoothstep(3.,27.,p.y)):0.)+under*.05);
+  if(far>0.){ float o1=texture2D(uNoise,vec2(ang*1.6,p.y*.05)).y,shim=.8+.2*texture2D(uNoise,vec2(ang*2.-uT*.01,p.y*.01)).x,sw=0.; if(lip>0.) sw=(.55+.95*texture2D(uNoise,vec2(ang*4.,p.y*.3)).y)*sweep(p); col+=vec3(.92,.44,.115)*far*flare*shim*(lip*(.50+.20*uLow)*(.30+1.05*max(dot(N,normalize(vec3(0.,-34.,0.)-p)),0.))*sw*mix(.36,1.,smoothstep(3.,30.,p.y))+(vPart<.5?.20*exp(-v*3.0)*(.5+.8*o1)*mix(.5,1.,smoothstep(3.,27.,p.y)):0.)+under*.05); }
   col=mix(col,col*vec3(.34,.50,.95)+vec3(.0015,.004,.012),far*(1.-lip)*smoothstep(.0,.55,v+under));
   if(vPart>3.5&&vPart<4.5||(vPart<.5&&y0>47.)){ float R=length(p.xz)/14.,g=uBloom*1.5-R,rib=pow(abs(cos(ang*12.)),26.)+.55*pow(abs(cos(ang*24.)),40.)*step(.3,R),hoop=exp(-(R-.30)*(R-.30)*12346.); col+=vec3(.92,.42,.11)*(rib*down(mix(.50,.66,step(.5,fract(ang*12./TAU+.25))),.05,R)*.62+hoop*.18)*smoothstep(0.,.35,g)*uGold+vec3(.30,.10,.03)*exp(-R*3.2)*uBloom*uGold*1.1; }
   float r=ring(p); col+=(vec3(.95,.50,.155)*.12+mix(b,vec3(.24,.12,.055),pat)*vec3(2.2,1.45,.8)*(.35+.65*max(dot(N,normalize(vec3(0.,-20.,0.)-p)),0.)))*r*(vPart>2.5&&vPart<3.5?.4:1.);
   if(vPart>4.5) col+=lantern(p,N,b);
-  if(gl_FrontFacing&&p.z<0.&&vPart<4.5) col+=b*vec3(4.2,2.1,.68)*uLampI*(1.-.7*uOwn)*(.17+.30*uGold)*exp(-p.x*p.x*.0035)*smoothstep(-48.,-16.,p.y)*(1.-smoothstep(20.,44.,p.y)); // behind the arch, the far wall in the lamp's light, a pool where she looks in
-  gl_FragColor=vec4(air(col,p),1.); }`
+  if(gl_FrontFacing&&p.z<0.&&vPart<4.5) col+=b*vec3(4.2,2.1,.68)*uLampI*(1.-.7*uOwn)*(.17+.30*uGold)*exp(-p.x*p.x*.0035)*smoothstep(-48.,-16.,p.y)*(1.-smoothstep(20.,44.,p.y)); // the far wall in the lamp's light
+  gl_FragColor=vec4(mix(col,vec3(.010,.026,.050)*(1.+uAir*.9),vAir),1.); }`
 
 // --- the figures ---
 export const POINTS = 72
@@ -93,17 +94,18 @@ vec3 pose(vec3 p,float ph,float live,float own){ float s=aMove.x,a=aMove.y,q=ph+
   if(k<.5||k>1.5) p.y+=.022*abs(cos(ph)); return p; }
 `
 const LAND = MOVE + `
-attribute vec4 aAt; attribute vec3 aGait; // aAt: place round the bell, ledge, size, a number of its own; aGait: reach of a step, which way, 1 when somebody else takes this place
+attribute vec4 aAt; attribute vec3 aGait; // aAt: place, ledge, size, own number; aGait: step reach, way, taken
 uniform float uWay,uAge,uStand;
 const vec2 B[6]=vec2[6](${LEDGE.map(l => `vec2(${f(l[0])},${f(l[1])})`).join(",")});
 // when the first ring comes to a place
-float late(vec2 b){ return away(vec3(cos(aAt.x)*b.y,b.x+3.,sin(aAt.x)*b.y),uRing[0])/${f(SPEED)}; }
+float late(vec2 b){ vec2 d=vec2(turnTo(aAt.x-uRing[0].x)*(b.y*.9+1.),b.x+3.-uRing[0].y); return length(d)/${f(SPEED)}; }
 float back(){ return smoothstep(0.,.42,uStand*1.45-fract(aAt.w*7.3)*.45); }
 `
 // those who stay in the wall: at the stroke they sink into it
 export const FIG_VERT = BASE + LAND + `
 varying vec3 vP,vN,vQ; varying float vWake,vH,vOwn;
-void main(){ int i=int(aAt.y+.5); vec2 b=B[i],c=B[i+1]; float S=aAt.z,w=smoothstep(.1,1.,uAge-late(b))*back(); vec3 p=pose(position,aAt.w*40.,0.,aAt.w);
+void main(){ int i=int(aAt.y+.5); vec2 b=B[i],c=B[i+1]; if(uOwn<.5){ float e=max(uEye.z,52.),k=(e+42.)/max(e-48.,4.); if(sin(aAt.x)*b.y>-6.||abs(cos(aAt.x)*b.y)>11.*k+6.||b.x>13.*k-26.){ gl_Position=vec4(2.,2.,2.,1.); return; } }
+  float S=aAt.z,w=smoothstep(.1,1.,uAge-late(b))*back(); vec3 p=pose(position,aAt.w*40.,0.,aAt.w);
   float wear=.03*fract(aAt.w*13.7)-.035,z=(p.z*.55-wear-w*.5)*S,h=p.y*S+.9,k=clamp(h/(c.x-b.x),0.,1.),R=mix(b.y,c.y,k),ang=aAt.x+aGait.y*p.x*S/R; vec2 e=normalize(vec2(c.y-b.y,c.x-b.x));
   vec3 rad=vec3(cos(ang),0.,sin(ang)),T=vec3(-rad.z,0.,rad.x)*aGait.y,U=rad*e.x+vec3(0.,e.y,0.),I=-rad*e.y+vec3(0.,e.x,0.);
   vec3 q=rad*b.y+vec3(0.,b.x,0.)+U*(h/e.y)+I*z; vN=normalize(T*normal.x+U*normal.y+I*normal.z/.55); vP=q; vWake=0.; vH=p.y; vOwn=aAt.w; vQ=vec3(position.x*70.+position.y*9.,aMove.x,step(1.5,aMove.w)*step(aMove.w,2.5)*step(.1,normal.z+.6));
@@ -126,21 +128,25 @@ void main(){ int i=int(aAt.y+.5); vec2 b=B[i],c=B[i+1]; float g=clamp((uAge-min(
 // gold: what those who fly have on them. Those who stay in the wall never turn to gold, and their shader is built without it
 const figures = gold => COMMON + HER + `
 varying vec3 vP,vN,vQ; varying float vWake,vH,vOwn;
-void main(){ vec3 N=normalize(vN),V=normalize(uEye-vP); if(dot(N,V)<0.) N=-N; float pat; vec3 b=bronze(vP,N,.72,pat),hers=her(vP,N);
-  vec3 e=normalize(vec3(vP.x,0.,vP.z)),side=normalize(vec3(-e.z,-.85,e.x)*vec3(-1.,1.,-1.)-e*.42); float m=max(dot(N,side),0.);
-  vec3 col=b*(vec3(.34,.44,.58)*(m*m*4.6+.12)*mix(1.,.6,smoothstep(20.,60.,vP.y))+lampOn(vP,N)*1.3+hers)*(.45+.55*smoothstep(0.,.5,vH))+vec3(1.,.62,.24)*ring(vP)*.25*(1.-vWake);
-${gold}  col+=vec3(1.,.5,.16)*uLampI*(1.-.7*uOwn)*step(vP.z,0.)*.30*exp(-vP.x*vP.x*.004);
-  gl_FragColor=vec4(air(col,vP),1.); }`
-export const FIG_FRAG = figures(""), FREE_FRAG = figures(`  if(vWake>0.){
+${gold ? `vec3 goldOf(vec3 N,vec3 V,vec3 hers){
     vec3 C=normalize(vec3(0.,60.,0.)-vP),R=normalize(vec3(-uEye.z,0.,uEye.x)),L=normalize(C*.62+V*.72-R*.62),K=normalize(V*.55-vec3(0.,.8,0.)+R*.5); float d=max(dot(N,L),0.),f=clamp(1.-dot(N,V),0.,1.),h=pow(max(dot(N,normalize(L+V)),0.),34.);
     vec3 gold=vec3(1.02,.43,.085)*(.055+1.0*d*d)+vec3(1.5,1.02,.50)*h*.55+vec3(1.5,.82,.32)*f*f*f*(.15+.85*max(dot(N,C),0.))*(.6+.7*uBloom)+vec3(.006,.022,.055)*pow(max(dot(N,K),0.),2.);
     float fold=.5+.5*sin(vQ.x); gold*=1.-vQ.z*smoothstep(.15,.7,vQ.y)*.42*fold*fold; gold*=1.+vQ.z*smoothstep(.90,.93,vQ.y)*.5;
-    gold+=vec3(1.5,.68,.22)*uLampI*.45*max(dot(N,normalize(uLamp-vP)),0.)/(1.+dot(uLamp-vP,uLamp-vP)*.10)+vec3(1.02,.43,.085)*hers; col=mix(col,gold*(.85+.25*uLow),smoothstep(0.,.55,vWake)); }
-`)
+    gold+=vec3(1.5,.68,.22)*uLampI*.45*max(dot(N,normalize(uLamp-vP)),0.)/(1.+dot(uLamp-vP,uLamp-vP)*.10)+vec3(1.02,.43,.085)*hers; return gold*(.85+.25*uLow); }` : ""}
+void main(){ vec3 N=normalize(vN),V=normalize(uEye-vP); if(dot(N,V)<0.) N=-N; vec3 hers=her(vP,N),col;
+${gold ? "  if(vWake>=.55) col=goldOf(N,V,hers); // wholly gold\n  else {" : ""}
+  float pat; vec3 b=bronze(vP,N,.72,pat);
+  vec3 e=normalize(vec3(vP.x,0.,vP.z)),side=normalize(vec3(-e.z,-.85,e.x)*vec3(-1.,1.,-1.)-e*.42); float m=max(dot(N,side),0.);
+  col=b*(vec3(.34,.44,.58)*(m*m*4.6+.12)*mix(1.,.6,smoothstep(20.,60.,vP.y))+lampOn(vP,N)*1.3+hers)*(.45+.55*smoothstep(0.,.5,vH))+vec3(1.,.62,.24)*ring(vP)*.25*(1.-vWake);
+${gold ? "  if(vWake>0.) col=mix(col,goldOf(N,V,hers),smoothstep(0.,.55,vWake)); }" : ""}
+  col+=vec3(1.,.5,.16)*uLampI*(1.-.7*uOwn)*step(vP.z,0.)*.30*exp(-vP.x*vP.x*.004);
+  gl_FragColor=vec4(air(col,vP),1.); }`
+export const FIG_FRAG = figures(false), FREE_FRAG = figures(true)
 // shadows in the quiet, thrown along the wall by the lamp; after the stroke, the dark empty shapes of those who went
 export const SHADE_VERT = BASE + LAND + `
 varying float vK,vV;
-void main(){ int i=int(aAt.y+.5); vec2 b=B[i],c=B[i+1]; float S=aAt.z,w=smoothstep(.1,.9,uAge-late(b))*back(),band=c.x-b.x; vec3 p=pose(position,aAt.w*40.,0.,aAt.w);
+void main(){ int i=int(aAt.y+.5); vec2 b=B[i],c=B[i+1]; if(uOwn<.5){ float e=max(uEye.z,52.),k=(e+42.)/max(e-48.,4.); if(sin(aAt.x)*b.y>-6.||abs(cos(aAt.x)*b.y)>11.*k+6.||b.x>13.*k-26.){ gl_Position=vec4(2.,2.,2.,1.); return; } }
+  float S=aAt.z,w=smoothstep(.1,.9,uAge-late(b))*back(),band=c.x-b.x; vec3 p=pose(position,aAt.w*40.,0.,aAt.w);
   float h=p.y*S+.9,x=p.x*S*aGait.y; vec2 l=vec2(turnTo(aAt.x-atan(uLamp.z,uLamp.x))*b.y+x,b.x+h-uLamp.y); float d=length(l); vec2 t=l/max(d,.01)*min(d*.42,5.5)*(.12+p.y*.8)*(1.-w); h+=t.y; x+=t.x;
   float R=mix(b.y,c.y,clamp(h/band,0.,1.)),ang=aAt.x+x/R; vec2 e=normalize(vec2(c.y-b.y,band)); vec3 rad=vec3(cos(ang),0.,sin(ang)),U=rad*e.x+vec3(0.,e.y,0.),I=-rad*e.y+vec3(0.,e.x,0.);
   vec3 q=rad*b.y+vec3(0.,b.x,0.)+U*(h/e.y)+I*.035; vV=h/band; vK=mix(exp(-d*d/190.)*.80,.86,w); gl_Position=projectionMatrix*modelViewMatrix*vec4(q,1.); }`
@@ -179,7 +185,7 @@ export const DUST_VERT = BASE + `
 attribute vec4 aSeed; uniform float uAge,uRings,uPx; varying vec3 vC;
 void main(){ float a=position.x,y=position.y,own=aSeed.x; vec3 p;
   if(aSeed.w<.5){ // patina: it leaves the wall behind the first ring, drifts inward, sinks slower and slower, and hangs
-    float R=position.z; vec3 q=vec3(cos(a)*R,y,sin(a)*R); float s=max(uAge-away(q,uRing[0])/${f(SPEED)}-own*.7,0.),go=1.-exp(-s*.55); R-=go*(2.5+11.*aSeed.y*aSeed.y)+.3; y-=go*(2.+9.*own)+s*.10; a+=sin(own*40.+s*.22)*.10*go; p=vec3(cos(a)*R,y+.4*sin(s*.5+own*30.),sin(a)*R);
+    float R=position.z; vec3 q=vec3(cos(a)*R,y,sin(a)*R); vec2 rd=vec2(turnTo(a-uRing[0].x)*(R*.9+1.),y-uRing[0].y); float s=max(uAge-length(rd)/${f(SPEED)}-own*.7,0.),go=1.-exp(-s*.55); R-=go*(2.5+11.*aSeed.y*aSeed.y)+.3; y-=go*(2.+9.*own)+s*.10; a+=sin(own*40.+s*.22)*.10*go; p=vec3(cos(a)*R,y+.4*sin(s*.5+own*30.),sin(a)*R);
     vC=mix(vec3(.10,.34,.62),vec3(.10,.55,.52),aSeed.z)*smoothstep(0.,.35,s)*(.55+1.2*exp(-s*.30))*1.25;
   } else { // standing waves: loose in the quiet, drawn into thin rings when the deep notes sound
     float R=position.z,k=uRings,node=aSeed.y; a+=uT*.018*(node>.5?1.:-1.); y+=mix(aSeed.z*6.5,sin(a*8.)*sin(uT*1.7+node)*.55*k+aSeed.z*.22,k)+.5*sin(uT*.2+own*40.)*(1.-k); R+=mix((own-.5)*9.,(own-.5)*.35,k); p=vec3(cos(a)*R,y,sin(a)*R);
