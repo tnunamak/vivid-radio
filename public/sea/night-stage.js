@@ -25,7 +25,7 @@ import {choose} from "./night-choose.js"
 /** The worlds. Another one is one more line. tint: the light its opening gives far off, linear. heart: where in its picture (-1..1) its main thing stands, which is then in the middle of
  *  the small opening. light: what shines on the lead in there, if the world does not say so itself (`light` below). cut: it does not stand in the sea yet (night-place.js), one would
  *  only be cut to it: it waits until it does, and comes only when asked for by name.
- *  Rain and bell do stand in it and wait too: rain is too much work on the way in, and bell shows a black patch in the water as she leaves (Jan 2 2027). */
+ *  Rain does stand in it and waits too: it is too much work on the way in (Jan 2 2027). */
 export const WORLDS = [
   {name: "eclipse", load: () => import("./night-eclipse.js"), tint: [1, .84, .64], heart: [-.16, .15], light: music => ({r: .80, g: .92, b: 1.12, power: .92 * (music.after ?? 0)})},
   {name: "octa", load: () => import("./night-octa.js"), tint: [.95, .56, .74], heart: [0, .34], light: music => ({r: 1.08, g: .70, b: .84, power: .80 * (music.after ?? 0)})}, // a dark body over a desert that opens into a flower
@@ -54,7 +54,7 @@ export const WORLDS = [
   {name: "umbrellas", cut: true, load: () => import("./night-umbrellas.js"), tint: [1, .40, .46], heart: [-.02, .30], light: music => ({r: 1.10, g: .76, b: 1.02, power: .65 * (music.after ?? 0)})}, // a rainy square seen from above: the red umbrella lifts off, and the town below is a flower
   {name: "fern", load: () => import("./night-fern.js"), tint: [.62, 1, .62], heart: [.06, .34], light: music => ({r: .96, g: 1.12, b: .70, power: .70 * (music.after ?? 0)})}, // one rolled fern as high as a tower uncurls into a cathedral of leaves
   {name: "paper", cut: true, load: () => import("./night-paper.js"), tint: [1, .84, .66], heart: [-.10, .28], light: music => ({r: 1.10, g: .92, b: .76, power: .60 * (music.after ?? 0)})}, // a paper map on a table folds itself up into a gorge with towns, a bridge and a moon on a thread
-  {name: "bell", cut: true, load: () => import("./night-bell.js"), tint: [1, .60, .30], heart: [0, .28], light: music => ({r: 1.14, g: .84, b: .66, power: .65 * (music.after ?? 0)})}, // inside a bell as large as a cathedral: at the stroke the figures leave the wall and walk up into the light
+  {name: "bell", load: () => import("./night-bell.js"), tint: [1, .60, .30], heart: [0, .28], light: music => ({r: 1.14, g: .84, b: .66, power: .65 * (music.after ?? 0)})}, // inside a bell as large as a cathedral: at the stroke the figures leave the wall and walk up into the light
   {name: "house", load: () => import("./night-house.js"), tint: [1, .74, .44], heart: [-.10, .36], light: music => ({r: 1.14, g: .84, b: .74, power: .65 * (music.after ?? 0)})}, // a house front in the snow, everybody alone behind a window: it comes apart into floating rooms, and they dance
   {name: "herd", load: () => import("./night-herd.js"), tint: [.55, .72, 1], heart: [.16, .44], light: music => ({r: .92, g: .86, b: 1.18, power: .65 * (music.after ?? 0)})}, // somebody lights stars from a ladder: the constellations step out of the sky as beasts of dark glass, and walk
   {name: "mother", load: () => import("./night-mother.js"), tint: [1, .64, .42], heart: [0, .28], light: music => ({r: 1.02, g: .84, b: 1.14, power: .65 * (music.after ?? 0)})}, // a silent vault: it takes a breath, lifts, and was the bell of a jellyfish as large as a mountain
