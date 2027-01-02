@@ -28,7 +28,7 @@ if(tread>.5){vec2 g=vec2(Q.x+Q.y*.6,Q.z*.8-Q.y*.9)*31.;float rough=0.;for(int i=
 float slope=aw*ss(-2.9,-.3,Q.y)*(1.-ss(4.2,7.,Q.y));c+=st*vec3(.16,.077,.026)*slope*sat(.28-.57*N.x-.24*N.y+.51*N.z)*(.4+.75*a)+st*vec3(.055,.10,.21)*aw*pow(sat(1.-dot(N,V)),2.1)*sat(N.y-.35*N.x);c=mix(c,night(vS),(1.-ss(.1,2.7,vP.y))*uOpen*uOwn*(1.-.8*sl));
 #ifdef HEAD
 // the eyes, looked for in the head's own measure: between the lower lid, that stays, and the upper one, that goes up half way, they look down at the person in the hands. Never white: dark amber with a calm light in it
-if(uEyes>.002){vec3 h=Q-vec3(0.,6.75,-.15);vec2 f=vec2(abs(h.x)-.355,h.y*.980+h.z*.199-1.50);float e=f.x/.200,arch=sat(1.-e*e),low=-.035-.080*arch,top=low+uEyes*.088*pow(arch+1e-4,.85),w=clamp(fwidth(f.y),.003,.02)*.7,in1=ss(low-w,low+w,f.y)*ss(top+w,top-w,f.y)*ss(0.,.12,arch)*face;
+if(uEyes>.002){vec3 h=Q-vec3(0.,6.75,-.15);vec2 f=vec2(abs(h.x)-.355,h.y*.980+h.z*.199-1.50);float e=f.x/.200,arch=sat(1.-e*e),low=-.035-.080*arch,top=low+uEyes*.088*pow(max(arch+1e-4,0.),.85),w=clamp(fwidth(f.y),.003,.02)*.7,in1=ss(low-w,low+w,f.y)*ss(top+w,top-w,f.y)*ss(0.,.12,arch)*face;
 vec2 o=vec2(f.x+.02*sign(h.x),f.y+.088);float l=length(o),iris=ss(.084+w,.068-w,l),pupil=ss(.052+w,.018-w,l);vec3 ball=vec3(.34,.19,.10)*(1.-.6*e*e);ball=mix(ball,vec3(.42,.150,.035)*(.5+1.5*ss(.0,-.05,o.y)),iris);ball=mix(ball,vec3(.016,.007,.005),pupil*.92);ball+=vec3(1.,.66,.30)*.8*ss(.020+w,.006,length(o-vec2(.026,.030)));
 ball*=.35+.65*ss(top,top-.055,f.y);c=mix(c,ball,in1);c*=1.-.60*uEyes*face*ss(.011+w,.001,abs(f.y-top))*ss(0.,.2,arch);c+=st*vec3(1.,.48,.15)*face*uEyes*.10*exp(-dot(f,f)*14.);}
 #endif
