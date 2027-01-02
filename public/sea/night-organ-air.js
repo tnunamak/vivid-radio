@@ -39,7 +39,7 @@ void main(){ vec2 wide=fwidth(vP.xz); float ax=abs(vP.x-(${real(GATE)})),a=1.;
   if(out1<1.){ // in the great picture the floor far out is the polished one alone
   vec3 V=normalize(uEye-vP),n=normalize(vec3(bend.x,1.,bend.y)),R=reflect(-V,n); float fres=.05+.60*p4(1.-sat(dot(V,n)));
   c=vec3(.020,.026,.042)*(.7+.6*tone)*(1.-.6*joint)+night(6.)*fres*(.5+wet)*(1.-.5*joint);
-  c+=lantern(vP,n)*vec3(.50,.42,.36)*(.6+.5*tone)*(1.-.55*joint); c+=mirror(R,uLampAt,42.)*uLamp*.34*(.4+wet); c+=her(vP,n)*vec3(1.05,.86,.80)*(.6+.5*tone)*(1.-.55*joint);
+  c+=lantern(vP,n)*vec3(.95,.74,.54)*(.6+.5*tone)*(1.-.55*joint); c+=mirror(R,uLampAt,42.)*uLamp*.60*(.4+wet); c+=her(vP,n)*vec3(1.05,.86,.80)*(.6+.5*tone)*(1.-.55*joint);
   float along=(vP.z-(${real(FIRST)}))/${real(PACE)},near=abs(fract(along+.5)-.5)*${real(PACE)},inside=ss(-41.,-37.,vP.z)*(1.-ss(-5.2,-4.,vP.z))*(1.-ss(${real(STREET - .7)},${real(STREET + .2)},ax));
   c+=vec3(1.,.58,.24)*inside*exp(-sq(near/.36))*exp(-max(${real(STREET - .85)}-ax,0.)*2.1)*(.16*uSeam+.34*uBloom);
   c+=mirror(R,vec3(${real(GATE)},.7,-37.4),70.)*inside*(.55*uSeam+.5*uBloom)*(.4+wet); }
@@ -54,7 +54,7 @@ void main(){ vec2 wide=fwidth(vP.xz); float ax=abs(vP.x-(${real(GATE)})),a=1.;
 // The person: a long coat seen from behind, a lantern in the outer hand, the other on the door.  uMan: foot point and size of the card.  uSide: -1 the left wall, 1 the right one
 // A card with position.z = 1 is the soft light round the lantern in the mist.
 export const MAN_VERT = /* glsl */`uniform vec4 uMan; uniform vec3 uLampAt,uEye; uniform float uPixel; varying vec3 v; varying float vA;
-void main(){ float d=length(uLampAt-uEye); vA=mix(.16,.07,smoothstep(20.,95.,d)); vec4 q; if(position.z>.5){v=position;q=viewMatrix*vec4(uLampAt,1.);q.xy+=v.xy*max(1.9,uPixel*d*14.);}else{v=vec3(position.x*.7,position.y,0.);q=viewMatrix*vec4(uMan.xyz,1.);q.xy+=vec2(v.x,v.y+.82)*uMan.w;} gl_Position=projectionMatrix*q; }`
+void main(){ float d=length(uLampAt-uEye); vA=mix(.28,.07,smoothstep(20.,95.,d)); vec4 q; if(position.z>.5){v=position;q=viewMatrix*vec4(uLampAt,1.);q.xy+=v.xy*max(1.9,uPixel*d*14.);}else{v=vec3(position.x*.7,position.y,0.);q=viewMatrix*vec4(uMan.xyz,1.);q.xy+=vec2(v.x,v.y+.82)*uMan.w;} gl_Position=projectionMatrix*q; }`
 export const MAN_FRAG = COMMON + /* glsl */`uniform vec4 uMan; uniform float uSide,uTry,uWalk; varying vec3 v; varying float vA;
 float seg(vec2 p,vec2 a,vec2 b,float r,float R){vec2 d=b-a;float h=sat(dot(p-a,d)/max(dot(d,d),1e-5));return length(p-a-d*h)-mix(r,R,h);}
 void main(){ if(v.z>.5){float r=length(v.xy);gl_FragColor=vec4(vec3(1.,.58,.25)*uLamp*vA*(exp(-r*r*14.)*.8+exp(-r*3.6)*.45)*(1.-ss(.55,1.,r)),0.);return;}

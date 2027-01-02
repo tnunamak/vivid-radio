@@ -27,7 +27,7 @@ export function* create({THREE, random, width, height}) {
   const sky = new THREE.PlaneGeometry(560, 300); sky.translate(0, 110, -49); const above = add(sky, A.SKY_VERT, A.SKY_FRAG, 3)
   const sheets = add(many(THREE, cloth, pipes.slice(near - 1)), A.SHEET_VERT, A.SHEET_FRAG, 4, true); sheets.visible = false
   yield "ground and air"
-  const card = z => new THREE.PlaneGeometry(2, 2).translate(0, 0, z); add(card(0), A.MAN_VERT, A.MAN_FRAG, 5, true); add(card(1), A.MAN_VERT, A.MAN_FRAG, 6, true, false) // one program for both: the person, and the light round the lantern
+  const card = z => new THREE.PlaneGeometry(2, 2).translate(0, 0, z); add(card(1), A.MAN_VERT, A.MAN_FRAG, 5, true, false); add(card(0), A.MAN_VERT, A.MAN_FRAG, 6, true) // one program for both: the light round the lantern, and the person dark before it
 
   // which pipe answers: of the great view the largest third for a low note, the smallest for a high one; of an upright picture only those that it shows
   yield "somebody"
@@ -58,9 +58,9 @@ export function* create({THREE, random, width, height}) {
       if (m.release > .05 && was <= .05 && !going && way < .001 && wave < .001) { going = true; since = 0 } was = m.release
       since += dt; if (going && since > 4 && m.after < .85 && !site.stay) going = false
       way = going ? Math.min(1, way + dt / 2.85) : Math.max(0, way - dt / 7.6)
-      glow = going ? Math.min(1, glow + dt / 2) : Math.max(0, glow - dt / 7.4)
+      glow = going ? Math.min(1, glow + dt / 1.7) : Math.max(0, glow - dt / 7.4)
       rise = going ? Math.min(1, rise + (since < 3 ? dt / 5 : dt / 16)) : Math.max(0, rise - dt / 7)
-      wave = going ? Math.min(WAVE, wave + dt * 1.18) : Math.max(0, wave - dt * .50) // from the middle to both sides, and the same way in again
+      wave = going ? Math.min(WAVE, wave + dt * (wave < .8 ? 2.0 : 1.18)) : Math.max(0, wave - dt * .50) // from the middle to both sides, and the same way in again
       late += ((going && since > 2.4 ? 1 : 0) - late) * Math.min(1, dt * (going ? .13 : .45))
       const k = mix(soft(0, 1, way), ease(0, 1, way), .6) /* a gentle start and no haste in the middle */, bloom = ease(0, 1, glow)
       lean += ((going ? 0 : .35 * sat(m.build) + .65 * soft(0, 1, m.gather)) - lean) * Math.min(1, dt * 1.8)
@@ -70,7 +70,7 @@ export function* create({THREE, random, width, height}) {
       const pace = (1 - .8 * lean) * (1 - k); /* in the great picture the person stands still in the middle of the street and listens */ walked += dt * pace; const n = Math.floor(walked / LEG), f = walked - n * LEG, from = door(n), to = door(n + 1), a = side(n), b = side(n + 1), w = ease(2.5, LEG, f), over = a === b ? .30 * Math.sin(Math.PI * w) : 0
       const trying = ease(.1, .9, f) * (1 - ease(1.8, 2.5, f)), moving = ease(2.4, 3, f) * (1 - ease(5.5, LEG, f)); steps += dt * pace * 5.2 * moving
       lateral = mix(a, b, w); const mx = GATE + (lateral * 1.16 - a * over) * (1 - k), mz = mix(from.z, to.z, w), stand = mix(mz, 5.4, ease(.35, 1, k)) /* while we go back, the person comes out into the gate */
-      const seen = mix(1, 3, k) /* from far away a little larger, so that the person can still be found */; u.uMan.value.set(mx, 0, stand, .44 * seen); u.uSide.value = lateral; u.uTry.value = trying * (1 - k); u.uWalk.value = steps
+      const seen = mix(1.8, 3, k) /* from far away a little larger, so that the person can still be found */; u.uMan.value.set(mx, 0, stand, .44 * seen); u.uSide.value = lateral; u.uTry.value = trying * (1 - k); u.uWalk.value = steps
       u.uLampAt.value.set(mx - lateral * .16 * seen, (.345 + .012 * Math.sin(steps * 2)) * seen, stand + .12); u.uLamp.value = .95 + .05 * Math.sin(age * 3.1) + .04 * Math.sin(age * 7.3)
       u.uNoteId.value[3] = from.id; u.uNoteGlow.value[3] = .30 * trying * (1 - bloom)
 
