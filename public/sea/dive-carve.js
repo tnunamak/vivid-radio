@@ -82,7 +82,7 @@ void main(){
       j=next;
     }
     if(a>open){
-      float mu=max(dot(n,-rd),0.),lit=.18+.82*max(dot(n,normalize(uCam*vec3(-.55,.6,.45)))*.7+.3,0.);
+      float mu=clamp(dot(n,-rd),0.,1.),lit=.18+.82*max(dot(n,normalize(uCam*vec3(-.55,.6,.45)))*.7+.3,0.);
       float lip=a-open; vec3 body=mix(uOuter*.06+uMid*.45,uOuter*.55+uMid*.5,smoothstep(.35,.75,fold))*(.65+.45*grain)*lit; body*=.45+.9*pow(vein,3.); body+=uLit*.30*pow(vein,8.)*mu;
       body+=(uLit*.8+uLamp*.3)*(exp(-lip/.05)*.9+exp(-lip/.30)*.22)*(K==1?.5:.85)+uOuter*pow(1.-mu,3.)*.35;       // light from within comes through where it is thin
       if(K==2){float far=smoothstep(1.5,.3,uH); pleat=abs(sin(atan(n.z,n.x)*9.+1.6*pleat)); float core=pow(mu,2.6); vec3 warm=mix(uLamp*uLamp*vec3(.50,.32,.40),uLamp*1.15+uLit*.12,core*(.55+.45*pleat)); body=mix(body,warm*(.30+.9*core)*(.45+.95*smoothstep(.3,.72,band))*(.55+.45*smoothstep(.0,.35,pleat)),far*.85+.1);}              // the lamp is lit
@@ -99,7 +99,7 @@ void main(){
     gFrom=texelFetch(uFirst,ivec2(gl_FragCoord.xy)/TILE,0).r-t0*uScale;
 #endif
     if(m.x>0.)gFar=m.x; T=1e5; col=vec4(trace(o,rd,T),1.);
-    if(m.x>0.&&m.x<T){ T=m.x; vec3 n=normalize(o+rd*T); float mu=max(dot(n,-rd),0.);
+    if(m.x>0.&&m.x<T){ T=m.x; vec3 n=normalize(o+rd*T); float mu=clamp(dot(n,-rd),0.,1.);
       if(K==2){ float light=1.-smoothstep(.03,.20,uNextH),gone=smoothstep(2.3,.8,uNextH),wisp=smoothstep(.55,-.05,mu+.75*(fbm(n*4.+uT*.12)-.5)+.14*(ns(n*22.)-.5))*gone; col=vec4(mix(uWin*(.12+.75*mu*mu)*light,(uLit*.10+uMid*.75+uWin*.20)*(.35+.9*fbm(n*9.+3.)),wisp*(1.-light)),max(light,wisp)); }
       else col=vec4(uNextC*(.7+.5*mu),1.); }
     d=t0+T/uScale; if(K<2&&T==m.x&&uNextH>.02)d=1e5; // there the next place is drawn, at any distance
@@ -166,7 +166,7 @@ vec3 trace(vec3 o,vec3 rd,out float T){
     c=mix(bg,c,exp(-max(t-1.,0.)/(R*.75+4.)));
   }
   // The cell that holds the way on. Its wall is only a film, and we pass through it.
-  vec2 w=ball(o,rd,1.345); if(w.x<1e5)w=ball(o,rd,1.32+.05*(ns(rd*4.+uT*.3)-.5)); if(w.x>0.&&w.x<T){ vec3 n=normalize(o+rd*w.x); float mu=dot(n,-rd),f=pow(1.-mu,2.6),g=fbm(n*5.+uSeed); c=mix(c,uMid*.5+uLit*.35*g,.16+.30*f)+uLit*f*.75*(.5+g); }
+  vec2 w=ball(o,rd,1.345); if(w.x<1e5)w=ball(o,rd,1.32+.05*(ns(rd*4.+uT*.3)-.5)); if(w.x>0.&&w.x<T){ vec3 n=normalize(o+rd*w.x); float mu=dot(n,-rd),f=pow(max(1.-mu,0.),2.6),g=fbm(n*5.+uSeed); c=mix(c,uMid*.5+uLit*.35*g,.16+.30*f)+uLit*f*.75*(.5+g); }
   return c*.74;
 }
 `
@@ -278,7 +278,7 @@ vec3 trace(vec3 o,vec3 rd,out float T){
     float m=octaves(p,j!=3); if(j<3)fluff+=m*(j==0?.45:j==1?.33:.22); else if(j==3)land=m; else if(j==4)grid=m; else town=m; j++;
   }
    vec3 tops=mix(uLit,vec3(1.35,1.22,1.15),.40)*.60*mix(vec3(1.),vec3(1.08,.62,.55),smoothstep(.55,.0,up)),shade=(uMid*1.2+uLit*.05)*(.7+.7*hollow);
-  vec3 cl=mix(shade*(.10+.45*dusk),tops*.80,wrap*sqrt(wrap)*sh*dusk*(.55+.60*fluff))*(.70+.50*fluff)*(.35+.65*hollow)*(.62+.38*max(smoothstep(.0,1.3,h),hole)); cl+=uLit*.22*pow(1.-max(dot(N,-rd),0.),3.)*dusk;
+  vec3 cl=mix(shade*(.10+.45*dusk),tops*.80,wrap*sqrt(wrap)*sh*dusk*(.55+.60*fluff))*(.70+.50*fluff)*(.35+.65*hollow)*(.62+.38*max(smoothstep(.0,1.3,h),hole)); cl+=uLit*.22*pow(1.-clamp(dot(N,-rd),0.,1.),3.)*dusk;
   // Under the cloud: a dark sea, shores, and the lamps of towns along them.
   float shore=smoothstep(.09,.0,abs(land-.52)),fade=smoothstep(.0032,.0010,t*.0013),lamps=mix(.10,smoothstep(.70,.90,grid),fade)*smoothstep(.40,.62,town);
   vec3 low=mix(vec3(.004,.030,.075)+uDark*.5,vec3(.05,.10,.09)+uMid*.22+uLit*.04,smoothstep(.50,.56,land))*(.35+.8*dusk*sh)+uLamp*lamps*(shore+.35*step(.52,land))*1.5+uLit*.35*dusk*pow(max(dot(reflect(rd,n),sun),0.),24.)*step(land,.5);
@@ -286,6 +286,6 @@ vec3 trace(vec3 o,vec3 rd,out float T){
   float dl=length(q); float by=smoothstep(1.1,.35,R); c*=mix(1.,.20,by); c+=mix(uMid,uLit,.6)*uWin*smoothstep(-.15,.9,dot(N,-q/dl))*(.55+.45*fluff)*(.006+.006*by)/(.008+.014*by+dl*dl)*(.15+.85*hollow)*(1.+1.2*hole);       // the light of the world in the eye climbs its wall
   c+=mix(uLit,uWin,.5)*swell(q*1.9)*(.04+.26*hollow)*max(1.-hole,.3);                                   // each kick goes out from the eye as a ring, with its light
   float rim=hole*(1.-hole)*4.; c+=mix(uWin,uLit,.3)*uSnare*rim*rim*(.38+.35*hollow);                     // a snare lights the rim of the eye
-  return mix(bg,c*.44,mix(1.,exp(-t/2.2),.55))+uMid*.16*day*(1.-.8*by)*pow(1.-max(dot(n,-rd),0.),2.); // under the bend of the film curve, or the relief burns flat
+  return mix(bg,c*.44,mix(1.,exp(-t/2.2),.55))+uMid*.16*day*(1.-.8*by)*pow(1.-clamp(dot(n,-rd),0.,1.),2.); // under the bend of the film curve, or the relief burns flat
 }
 `

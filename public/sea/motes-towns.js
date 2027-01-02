@@ -202,7 +202,7 @@ void main(){
   stone*=.8+.35*grain(local*47.);
   float ao=.45+.55*smoothstep(.12,.75,length(local));
   vec3 c=seaLight(stone,N,V,p,0.,ao);
-  float rim=pow(1.-max(dot(N,V),0.),3.);
+  float rim=pow(1.-clamp(dot(N,V),0.,1.),3.);
   c+=mix(vec3(.04,.14,.42),vec3(.10,.55,.62),wakeAt(p))*rim*.9;
   // the streets light their own walls
   c+=mix(vec3(.20,.06,.10),vec3(.62,.24,.05),grain(local*5.+uSeed))*smoothstep(.35,.8,grain(local*9.))*wakeAt(uCentre)*.5;

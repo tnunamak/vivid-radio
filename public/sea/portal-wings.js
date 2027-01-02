@@ -38,7 +38,7 @@ void main(){
     float ve=abs(fract(th*3.6+.12*sin(r*7.))-.5)/3.6*r*2.,vein=smoothstep(.028+px,.006,ve)*smoothstep(.05,.3,r); float rimAt_=.80+.05*sin(th*9.+h*5.),rim=smoothstep(rimAt_-px-.03,rimAt_+.03+px,r); rim=max(rim,smoothstep(.55,1.1,th)*smoothstep(.45,.75,r)*.9);
     float dots=smoothstep(.055+px,.030,length(vec2((fract(th*3.6)-.5)/3.6,r-.905))); vec2 e=vec2(cos(th)*r,sin(th)*r)-vec2(.36,-.40); float eye=length(e); c=mix(c,ink,max(rim,vein*.8)); c=mix(c,vec3(1.,.95,.85),dots*rim);
     c=mix(c,ink,smoothstep(.135+px,.115,eye)); c=mix(c,B*1.1,smoothstep(.10+px,.08,eye)); c=mix(c,ink,smoothstep(.055+px,.04,eye)); c=mix(c,vec3(1.),smoothstep(.026+px,.012,length(e-vec2(.015,.015))));
-    c*=.9+.2*vn(vec3(r*60.,th*50.,h*9.)); vec3 R=reflect(rd,N); c=mix(c,c*vec3(.7,1.15,1.35)+vec3(.0,.02,.05),pow(1.-abs(dot(N,rd)),2.)*(h<.2?1.:.4));
+    c*=.9+.2*vn(vec3(r*60.,th*50.,h*9.)); vec3 R=reflect(rd,N); c=mix(c,c*vec3(.7,1.15,1.35)+vec3(.0,.02,.05),pow(1.-min(abs(dot(N,rd)),1.),2.)*(h<.2?1.:.4));
   }else{c=mix(ink,A*.35,.5+.5*sin(vW.x*40.)); thin=.2;}
   if(uPlay<.5&&vOut<.5&&uDark<.5)c=mix(vec3(1.3,1.28,1.3),c,.42+.3*step(.86,h));
   float through_=max(dot(-N,sunDir()),0.); vec3 col;

@@ -182,7 +182,7 @@ vec3 mass=vec3(0.); // which way this part of the whole body faces, under its fo
 vec3 lit(vec3 alb,vec3 N,vec3 V,vec3 p,float thin,float ao){
   float day=smoothstep(0.,.9,uLife),nl=dot(N,uSun),far=smoothstep(18.,75.,distance(p,cameraPosition)),toward=max(.5-.5*dot(V,uSun),0.); vec3 sun=mix(uMoonColor,uSunColor,day)*exp(-uSunAbsorb*16.)*mix(1.,caustic(p*.35),.22)*.85*SHADOW(seaShade(p,N));
   // One side of it is lit and the other is given to the dark. Without that a thing this large is only a pale shape in haze.
-  vec3 nl3=N*uTo; if(dot(mass,mass)>0.)nl3=normalize(nl3*.55+mass); float side=dot(nl3,KEY),given=mix(1.,mix(.07,1.,smoothstep(-.50,.55,side)),.55+.45*far),edge=pow(1.-abs(dot(N,V)),2.2)*smoothstep(-.05,.6,side);
+  vec3 nl3=N*uTo; if(dot(mass,mass)>0.)nl3=normalize(nl3*.55+mass); float side=dot(nl3,KEY),given=mix(1.,mix(.07,1.,smoothstep(-.50,.55,side)),.55+.45*far),edge=pow(1.-min(abs(dot(N,V)),1.),2.2)*smoothstep(-.05,.6,side);
   float front=max((nl+.3)/1.3,0.); front*=front*1.25; vec3 sky=.62*mix(mix(uNightMid*1.6,uNightShallow*1.5,nl*.5+.5),mix(vec3(.06,.07,.22),vec3(.16,.40,.58),nl*.5+.5),day);
   vec3 h=uHeroPos-p; float r2=dot(h,h); vec3 lamp=uHeroGlow*max((dot(N,h)/sqrt(r2+1e-4)+.4)/1.4,0.)/(1.+r2*.12);
   return alb*(sun*front*mix(1.,ao,.6)*mix(.45,1.,given)*(1.+.35*far)+sky*ao*given+lamp)+(alb*.75+.05)*sun*edge*(.6+1.3*far)*mix(.4,1.,ao)+alb*sun*max(side,0.)*max(side,0.)*(.25+.65*far)*ao+alb*sqrt(max(alb,0.))*thin*sun*(max(-nl,0.)*.8+.12)*(.35+1.4*toward*toward)*mix(.35,1.,given);}
@@ -256,7 +256,7 @@ vec4 land(vec3 P,vec3 l,vec3 h,vec3 N,vec3 V,float L,float ao,float thin){
   float wake=.30+.70*smoothstep(-.35,.35,sin(h.y*1.3+h.x*.7-uTime*.22))*uLife+.5*uOpen1+1.6*bloom,town=clamp(smoothstep(.10,.42,hollow)*.85*smoothstep(.25,.6,noise3(l*4.1+19.)+.12)+river*.60+hair*.22*smoothstep(.45,.6,b.x),0.,.85)*(1.-wood.x*.5);
   vec3 way=windows(q,normalize(NL),town,L); col+=way*wake*(.30+.75*uLife)*(.8+1.4*smoothstep(30.,90.,L));
   col+=skin*vec3(1.,.45,.18)*town*wake*.16*(.3+uLife);                                             // and their warmth on the walls
-  col+=skin*mix(vec3(.10,.10,.30),vec3(.24,.30,.52),uLife)*pow(1.-max(dot(N,V),0.),2.5)*ao*smoothstep(-.5,.5,dot(nh,KEY));
+  col+=skin*mix(vec3(.10,.10,.30),vec3(.24,.30,.52),uLife)*pow(1.-clamp(dot(N,V),0.,1.),2.5)*ao*smoothstep(-.5,.5,dot(nh,KEY));
   col+=vec3(1.,.55,.30)*line*(pulse*(.25+1.1*uLow+.9*uOpen1)+.35*smoothstep(.1,.5,hollow)+.8*feel+1.5*bloom)*(.35+.65*uLife); // the song runs along them as light
   col=farFog(col,P); vec3 air=seaScatter(-V)*1.25+uSunColor*.05*uLife;
   // cloud lies in the valleys and wanders over the slopes
@@ -297,7 +297,7 @@ vec4 silk(vec3 P,vec3 h,vec3 N,vec3 V,float L,vec4 c,vec2 at){
     dark=deep*far*.96; if(dark>.01){sky=night(d,h*.12)*(.55+.6*uLife)+dye*gifts(h,nh,.3)*.25; col=mix(col*mix(1.,mix(.35,1.,1.-smoothstep(0.,.6,c.x)),smoothstep(0.,.4,dark)),sky,dark);} }
 #endif
   float hem=smoothstep(.05,.0,c.x); col+=vec3(1.5,.72,.26)*hem*(.08+.22*uLife)+vec3(1.3,.62,.22)*brim*.10*(.2+uLife);
-  col+=(dye*.9+vec3(.03,.07,.14))*pow(1.-abs(dot(Ns,V)),2.5)*ao*(.25+.75*uLife)*(inside?.3:1.)*mix(.12,1.,given); // the pile of the cloth catches what is behind it
+  col+=(dye*.9+vec3(.03,.07,.14))*pow(1.-min(abs(dot(Ns,V)),1.),2.5)*ao*(.25+.75*uLife)*(inside?.3:1.)*mix(.12,1.,given); // the pile of the cloth catches what is behind it
   col=mix(farFog(col,P),sky,dark*.65); col=mix(col,seaScatter(-V)*1.25+uSunColor*.05*uLife,uAside*.72);
   return vec4(col,(PART==1?1.:1.-hole)*smoothstep(0.,.75,keep)); // whatever the medium is outside, it is night in there
 }

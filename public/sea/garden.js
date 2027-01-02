@@ -220,7 +220,7 @@ mediump vec3 c1=mix(uBodyA,uBodyC,met)*.56,c2=mix(uTipB,uTipC,met)*.50; c2=mix(c
   { float f=vInfo.z>.5?vInfo.z-1.:vInfo.z; if(f>0.&&f<.26) ao*=mix(1.,1.-f*4.,max(clamp(vWoken.z,0.,1.),met)); } // the dark at a plant's foot comes with the plant
   g=spin(g,vTurn); N=normalize(N-(g-dot(g,N)*N)*.7); ao=mix(ao,1.,.05);
   vec3 c=shaded(a*(.10+.90*ao),N,V,vP,thin,ao,mix(.06,1.,sun),vForm);
-  mediump float rim=pow(1.-max(dot(N,V),0.),4.); c+=a*rim*(uMid*.9+uShallow*.35)*(.7+.6*uLife)*ao*sided;
+  mediump float rim=pow(1.-clamp(dot(N,V),0.,1.),4.); c+=a*rim*(uMid*.9+uShallow*.35)*(.7+.6*uLife)*ao*sided;
   gl_FragColor=vec4(hazed(c+glow*mix(.30,1.,min(sided,1.)),vP),1.);
 }`.replace("wob_(big.x)", "big.x*1.2")
 
@@ -271,7 +271,7 @@ vec3 spin(vec3 v,vec4 q){return v+2.*cross(q.xyz,cross(q.xyz,v)+q.w*v);}
 void main(){
   vec3 V=normalize(cameraPosition-vP),N=normalize(vN),g; float face=gl_FrontFacing?1.:-1.; N*=face;
   mediump vec4 d=skin(vRest*uGrain,normalize(vRestN),uLayer,g); g=spin(g,vTurn); N=normalize(N-(g-dot(g,N)*N)*uRough*(1.-.8*min(vK.y,1.))*(1.-.75*uPaper)); d.x=mix(d.x,.8,uPaper*.75);
-  mediump float tip=min(vK.y,1.); d.x=mix(d.x,.85,tip*.75); mediump float ao=vK.w*mix(.62,1.08,d.x),rim=pow(1.-max(dot(N,V),0.),3.);
+  mediump float tip=min(vK.y,1.); d.x=mix(d.x,.85,tip*.75); mediump float ao=vK.w*mix(.62,1.08,d.x),rim=pow(1.-clamp(dot(N,V),0.,1.),3.);
   mediump vec3 a=mix(vBody*mix(.5,1.,smoothstep(0.,.55,vK.x)),vTip,max(tip*.85,smoothstep(.3,1.,vK.x)*.4))*mix(.62,1.12,d.x);
   if(uPaper>.5&&vK.x<.7&&vK.x>.45){ float x=(vK.x-.46)/.22,l=vPage.x*25.,w=fwidth(l),id=floor(l),end=.80+.10*sin(id*7.3+vW.z*50.)-.4*step(.8,fract(id*.37+vW.z*9.)),e=fwidth(x)+.012;
     mediump float ink=smoothstep(.20+w,.20-w,abs(fract(l)-.5))*(.72+.28*sin(x*70.+id*9.))*step(2.,id)*step(id,22.)*smoothstep(.12-e,.12+e,x)*smoothstep(end+e,end-e,x)*smoothstep(.8,.3,w); a*=1.-vec3(.46,.50,.46)*ink; } // lines of writing, inside a margin

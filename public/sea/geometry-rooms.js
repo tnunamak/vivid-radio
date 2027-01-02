@@ -152,7 +152,7 @@ void main(){
   vec2 steep=(texture2D(uGrain,vec2(v*.35+I.y,s*.9)).gb-.5)*${(SLOPE * 2).toFixed(1)}*.35*vec2(.35,.9); float puff=puffed(s,v,fw,w2),px=puffed(s+dFdx(s),v+dFdx(v),fw,w2)-puff+dot(steep,vec2(dFdx(v),dFdx(s))),py=puffed(s+dFdy(s),v+dFdy(v),fw,w2)-puff+dot(steep,vec2(dFdy(v),dFdy(s))); vec3 dx=dFdx(p),dy=dFdy(p),r1=cross(dy,N),r2=cross(N,dx); float det=dot(dx,r1);
   N=normalize(abs(det)*N-sign(det)*(px*r1+py*r2)*.20);
   float rim=smoothstep(.90,.99,max(abs(v),s)),thick=exp(-v*v*7.)*(1.-s*.7); alb=mix(alb,b,rim*.6);
-  vec3 L=seaLight(alb,N,V,p,mix(1.,.35,thick),mix(.30,1.,smoothstep(0.,.5,s))*mix(1.,.72,thick)); L*=1.-.10*vein; L=mix(L,alb*dot(L/max(alb,.05),vec3(.4,.4,.2)),.45); L+=b*pow(1.-abs(dot(N,V)),3.)*(.08+.25*uWake); L*=mix(.34,1.,smoothstep(0.,.75,s))*mix(.72,1.08,I.y)*mix(.30,1.05,smoothstep(-.85,.55,dot((p-uBase[3].xyz)/25.,uSun)+.25*dot(N,uSun))); L+=alb*alb*(.08+.42*uWake+.35*uPulse)*(.08+.55*pow(s,3.))*(.4+.6*I.w)*2.;
+  vec3 L=seaLight(alb,N,V,p,mix(1.,.35,thick),mix(.30,1.,smoothstep(0.,.5,s))*mix(1.,.72,thick)); L*=1.-.10*vein; L=mix(L,alb*dot(L/max(alb,.05),vec3(.4,.4,.2)),.45); L+=b*pow(1.-min(abs(dot(N,V)),1.),3.)*(.08+.25*uWake); L*=mix(.34,1.,smoothstep(0.,.75,s))*mix(.72,1.08,I.y)*mix(.30,1.05,smoothstep(-.85,.55,dot((p-uBase[3].xyz)/25.,uSun)+.25*dot(N,uSun))); L+=alb*alb*(.08+.42*uWake+.35*uPulse)*(.08+.55*pow(s,3.))*(.4+.6*I.w)*2.;
   gl_FragColor=vec4(yields(seaFog(carry(L,p),mix(cameraPosition,p,.22)),p),1.);
 }`})
   const object = new THREE.Group(), body = new THREE.Mesh(shape, stone); body.frustumCulled = false; const twice = quality.name === "phone" ? mesh => mesh : outline // a phone lays its walls down once, the near ones first: to do it twice costs it more shapes than it saves shade

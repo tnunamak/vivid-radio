@@ -123,7 +123,7 @@ void main(){ if(k.z<.01)discard; yield1(p); float seed=floor(k.y*64.+.5); vec3 V
   c*=1.+paint(set,2)*inside*(.2+.65*uLife+.4*m.y)*(.4+.6*smoothstep(.2,1.,k.w));
   // glass: each pane is a moment's colour, warm where the voice was, bright where the high notes were
   float h=hash21(cell+seed*3.),blur=clamp(px*22.-.8,0.,1.); vec3 A=paint(set,2),B=paint(set,3),C=paint(set,4); float mood=clamp(m.w*1.3+.25*sin(k.w*9.+k.y*5.),0.,1.); vec3 one=mix(mix(B,C,step(.55,h)),A,step(h,mood*.75+.08)),mean=mix(mix(B,C,.45),A,mood*.75+.08); vec3 g=mix(one*(.55+.9*fract(h*7.3)),mean,blur);
-  float through1=pow(max(dot(-V,uSun),0.),2.); vec3 lit=g*through*(.34+.95*uLife+.80*m.y+.35*m.z+through1*.5)*(1.-.88*lead)*mix(1.,.55,dome*step(.5,kind)); vec4 G=texture2D(uGrain,u.xy*vec2(.05,.13)+cell*.31),H=texture2D(uGrain,u.xy*.45+G.rg*.5); lit*=mix(1.,(.35+1.25*G.r)*(.72+.56*H.g),clamp(1.6-px*30.,0.,1.)); lit=mix(lit,lit.brg*1.1,smoothstep(.5,.75,G.g)*.35); lit+=pow(1.-abs(dot(N,V)),4.)*.12*uSunColor; // old glass: streaked, uneven, with seeds in it
+  float through1=pow(max(dot(-V,uSun),0.),2.); vec3 lit=g*through*(.34+.95*uLife+.80*m.y+.35*m.z+through1*.5)*(1.-.88*lead)*mix(1.,.55,dome*step(.5,kind)); vec4 G=texture2D(uGrain,u.xy*vec2(.05,.13)+cell*.31),H=texture2D(uGrain,u.xy*.45+G.rg*.5); lit*=mix(1.,(.35+1.25*G.r)*(.72+.56*H.g),clamp(1.6-px*30.,0.,1.)); lit=mix(lit,lit.brg*1.1,smoothstep(.5,.75,G.g)*.35); lit+=pow(1.-min(abs(dot(N,V)),1.),4.)*.12*uSunColor; // old glass: streaked, uneven, with seeds in it
   c=mix(c,lit,open); c=mix(c,mean*(.35+.6*uLife),smoothstep(.93,1.,q.y)*(1.-smoothstep(.9,1.,k.z))); gl_FragColor=vec4(farFog(c,p),1.); }`)
 
   // THE LACE: the window's own stone bars, only near.

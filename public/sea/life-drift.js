@@ -37,7 +37,7 @@ void main(){ vec3 q=position,n=normal; float ph=iMove.x,seed=iMove.w,w=aA.y; vBe
 const FRAG = /* glsl */`
 varying vec3 vP,vN; varying vec4 vA; varying float vPart,vSeed,vBeat; uniform float uFar;
 vec3 hue(float x){return .5+.5*cos(6.2831853*(x+vec3(0.,.33,.67)));}
-void main(){ vec3 V=normalize(cameraPosition-vP),N=normalize(vN+V*1e-3); if(dot(N,V)<0.) N=-N; float face=max(dot(N,V),0.),rim=pow(1.-face,2.),w=vA.y,wake=wakeAt(vP); vec3 c,e=vec3(0.); float a;
+void main(){ vec3 V=normalize(cameraPosition-vP),N=normalize(vN+V*1e-3); if(dot(N,V)<0.) N=-N; float face=clamp(dot(N,V),0.,1.),rim=pow(1.-face,2.),w=vA.y,wake=wakeAt(vP); vec3 c,e=vec3(0.); float a;
 #if KIND==0
   vec3 one=vSeed<.4?vec3(.95,.18,.75):vSeed<.72?vec3(1.15,.45,.1):vec3(.15,.55,1.1),two=vSeed<.4?vec3(.35,.2,1.1):vSeed<.72?vec3(1.,.12,.4):vec3(.75,.35,1.1);
   float ribs=smoothstep(.55,.95,abs(sin(vA.x*50.265)))*smoothstep(.15,.7,w);

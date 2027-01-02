@@ -70,7 +70,7 @@ void main(){
   { // a pile, combed by the wind of whatever comes near
     vec2 comb=normalize(vec2(1.,.35)+.9*vec2(sin(q.y*.10+sin(q.x*.05)),sin(q.x*.08+1.4*sin(q.y*.06)))+away*near*7.); vec2 s=vec2(dot(q,comb),dot(q,vec2(-comb.y,comb.x)));
     vec4 a=G(vec2(s.x*.035,s.y*.42)),b=G(vec2(s.x*.09+.3,s.y*1.3)); float strand=a.r*.6+b.r*.4; slope=vec2(-comb.y,comb.x)*(strand-.45)*1.5+comb*.35; ao=mix(.35,1.,smoothstep(.12,.62,strand));
-    float lay=dot(normalize(uAxisX*comb.x+uAxisY*comb.y),V)*.5+.5; alb=mix(vec3(.30,.03,.16),vec3(.93,.44,.20),smoothstep(.25,.8,lay*.7+patchy*.4)); alb=mix(alb,vec3(.10,.42,.36),smoothstep(.55,.75,patchy)*.8); extra=alb*pow(1.-abs(dot(N,V)),2.)*.6*uSunColor*strand; thin=.35;
+    float lay=dot(normalize(uAxisX*comb.x+uAxisY*comb.y),V)*.5+.5; alb=mix(vec3(.30,.03,.16),vec3(.93,.44,.20),smoothstep(.25,.8,lay*.7+patchy*.4)); alb=mix(alb,vec3(.10,.42,.36),smoothstep(.55,.75,patchy)*.8); extra=alb*pow(1.-min(abs(dot(N,V)),1.),2.)*.6*uSunColor*strand; thin=.35;
   }
   N=normalize(N+flip*(uAxisX*slope.x+uAxisY*slope.y)*.8/(1.+L*.012)); ao*=mix(1.,.45,clamp(sunk*.12,0.,1.)); 
   // Drawn thin, it lets the light of the other side come through as colour.
@@ -107,7 +107,7 @@ void main(){
   vec3 side3=a*cos(position.y)+b*sin(position.y); vec3 grownOut=S<.5?uAxisN*len*.30*(1.-(1.-v)*(1.-v)):vec3(0.); p=root+up*len*v*mix(v,1.,S)+grownOut+a*bend*v*v+side3*g*(1.+(.22*cos(position.y*(5.))+.0*dice.x)*smoothstep(.58,.8,v)); n=normalize(side3-up*dg); gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); if(grow<.01)gl_Position=vec4(2.,2.,2.,1.);
 }`, fragmentShader: water.glsl + BODY + /* glsl */`varying vec3 p,n; varying vec4 D; varying float v,S,A; uniform sampler2D uGrain;
 void main(){ vec3 V=normalize(cameraPosition-p),N=normalize(n); if(dot(N,V)<0.)N=-N; float h=smoothstep(.55,.75,v); vec4 a=texture2D(uGrain,vec2(A*.955+D.x+.12*sin(v*9.),D.y+v*.35)),b=texture2D(uGrain,vec2(A*2.865,D.y+v*.9)),wide=texture2D(uGrain,vec2(A*.1592,v*.8+D.w)); float strand=a.r*.6+b.r*.4; N=normalize(N+cross(N,vec3(.3,.9,.2))*(strand-.42)*1.5);
-  vec3 alb=mix(vec3(.20,.03,.17),mix(vec3(.80,.30,.16),vec3(.10,.32,.34),smoothstep(.35,.7,D.z*.5+wide.a*.6)),h)*(.12+1.7*strand*strand+.3*strand); alb=mix(alb,vec3(.95,.82,.62),smoothstep(.93,1.,v)*.7); vec3 c=seaLight(alb,N,V,p,.30+.25*h,mix(.25,1.,smoothstep(0.,.3,v))*mix(.45,1.,smoothstep(.15,.6,strand)))+alb*pow(1.-abs(dot(N,V)),2.5)*uSunColor*.5; gl_FragColor=vec4(seaFog(c,p),1.); }`})
+  vec3 alb=mix(vec3(.20,.03,.17),mix(vec3(.80,.30,.16),vec3(.10,.32,.34),smoothstep(.35,.7,D.z*.5+wide.a*.6)),h)*(.12+1.7*strand*strand+.3*strand); alb=mix(alb,vec3(.95,.82,.62),smoothstep(.93,1.,v)*.7); vec3 c=seaLight(alb,N,V,p,.30+.25*h,mix(.25,1.,smoothstep(0.,.3,v))*mix(.45,1.,smoothstep(.15,.6,strand)))+alb*pow(1.-min(abs(dot(N,V)),1.),2.5)*uSunColor*.5; gl_FragColor=vec4(seaFog(c,p),1.); }`})
   const [short, tall] = [buds, giants].map(g => { const m = new THREE.Mesh(g, flesh); m.frustumCulled = false; m.userData.shadow = false; object.add(m); return m })
   // Of the hundred that stand round the lens most are behind it or beside the picture. The first of each list are those it can see.
   const lens = new THREE.Frustum(), sight = new THREE.Matrix4(), ball = new THREE.Sphere(), root = new THREE.Vector3(), first = [buds, giants].map(g => ({g, seats: g.attributes.seat.array.slice(), at: g.attributes.seat.array, dice: new Float32Array(COUNT * 4)}))
