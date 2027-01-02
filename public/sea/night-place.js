@@ -15,7 +15,8 @@ export const STOP = 12, WIDEN = 36, IN = 4.5, OUT = 7 // metres from the gate to
 
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), smooth = (a, b, x) => { const k = clamp((x - a) / (b - a)); return k * k * (3 - 2 * k) }
 /** How much of it the haze leaves, at so many metres. */
-export const clear = d => .34 + .66 * smooth(150, 38, d)
+const DIM = .3 // of that is left where it stands furthest off: first it is hardly more than a darker shape, and its lights come through one after the other
+export const clear = d => (.34 + .66 * smooth(150, 38, d)) * (1 - (1 - DIM) * smooth(135, 195, d))
 
 export function createPlace(THREE, water = null) {
   const V = () => new THREE.Vector3(), u = {uPicture: {value: null}, uHeld: {value: 0}, uPastPicture: {value: null}, uWarp: {value: new THREE.Matrix3()}, uPastWarp: {value: new THREE.Matrix3()}, uRect: {value: new THREE.Vector4()}, uPastRect: {value: new THREE.Vector4()}, uTexel: {value: new THREE.Vector2()}, uMix: {value: 1}, uSize: {value: new THREE.Vector2(1, 1)}, uBox: {value: new THREE.Vector4(-1, -1, 1, 1)}, uClear: {value: 1}, uSolid: {value: 1}, uSide: {value: 0}, uAirMap: water?.uniforms.uAirMap ?? {value: null}, uGlow: {value: new THREE.Vector4(0, 0, 1, 0)}, uTint: {value: new THREE.Color()}, uDepth: {value: .5}}

@@ -86,6 +86,7 @@ export const TEST = {at: null, name: null, calm: null /* true, false: whether it
 const LOOK = 12 * Math.PI / 180 // no more than this the lens looks down as it comes to a gate: else one sees bare floor or empty water
 const STAND = 45 // seconds a place is left standing at the most
 export const FAR = 124, WAY = 30, BEFORE = 10.5, REST = 12, MOST = 25, HOME = 84, BACK = 11, PREPARE = 24 // metres to the opening; seconds of the way there, inside before the release, and after it at least and at most; metres and seconds of the way back; seconds to make a world ready
+const SOON = 18, PACE = 3.75, FURTHEST = 196 // a place is seen so many seconds earlier, if it is made by then and nothing stands on the longer way; metres she swims in a second towards it, and where it stands at the most
 const LIVE = .7 // of the picture's size, while it is seen through the opening: inside it is whole
 const EARLY = 3 // seconds before its time from when on a free line to it is looked for; where free lines are rare the first one is taken, and the way there is so much longer
 const ASK = 25, LOSE = 17 // seconds before the moment: from when to when this asks to be the picture of it (water.arc)
@@ -153,7 +154,7 @@ export function create(ctx) {
   // ---- begin, go in, come home
   function open(frame) {
     lend(); say("approach"); won = TEST.at !== null && !water.arc; slow = false; night.at = null; covered = false; show = all = 0; gain = 1; bend = null
-    const P = frame.lead.position; along.copy(scout.best.d); let far = FAR; do at.copy(P).addScaledVector(along, far += 2); while (far < 150 && at.distanceTo(stood) < FAR) // far from her and from the lens, which may look at her from ahead
+    const P = frame.lead.position; along.copy(scout.best.d); const least = scout.far; let far = least; do at.copy(P).addScaledVector(along, far += 2); while (far < least + 26 && at.distanceTo(stood) < least) // far from her and from the lens, which may look at her from ahead
     place = guest.place; if (place) { heldPlace.reset(); place.stay = true; site.stand(place, at, along) }
     u.uSeed.value = turn + count; scout = null
   }
@@ -255,11 +256,12 @@ export function create(ctx) {
     const P = lead.position, due = cue ? cue.t - BEFORE - t : TEST.at !== null ? TEST.at + way - t : -1
     if (night.state === "away") {
       hole.sheet.visible = hole.plug.visible = false
-      if (night.at !== null && t > night.at - EARLY) {
-        if (!scout) camera.getWorldDirection(gaze); scout ??= {it: search(FAR + 14, P.clone(), gaze.clone(), rare ? 2.7 : 1.25 /* nothing free ahead: also beside, above and behind */), best: null}
+      const early = TEST.at === null && guest?.ready && guest.place && !reduced ? SOON : 0, due_ = cue ? cue.t - BEFORE - t : 0, reach = guest?.place ? clamp(STOP + PACE * due_, FAR, FURTHEST) : FAR
+      if (night.at !== null && t > night.at - EARLY - early && (t > night.at - EARLY || scout || free())) {
+        if (!scout) camera.getWorldDirection(gaze); scout ??= {far: reach, it: search(reach + 14, P.clone(), gaze.clone(), rare ? 2.7 : 1.25 /* nothing free ahead: also beside, above and behind */), best: null}
         const r = scout.it.next(); if (r.value) scout.best = r.value
-        const late = t - night.at; const fits = r.done && scout.best.clear && guest?.ready && free(); if (fits && (t >= night.at || rare && TEST.at === null)) { count++; owed = rare = false; open(frame) }
-        else if (r.done) { rare ||= !scout.best.clear; scout = null } // the lead has swum on: look again from where she is
+        const late = t - night.at; const fits = r.done && scout.best.clear && guest?.ready && free(); if (fits && (t >= night.at - early || rare && TEST.at === null)) { count++; owed = rare = false; open(frame) }
+        else if (r.done) { rare ||= !scout.best.clear && t > night.at - EARLY; scout = null } // the lead has swum on: look again from where she is
         if (night.state === "away" && late > 9) { rare = false; if (!later()) forget(); if (TEST.at !== null) count++ } // something else has this moment: the next song may have one
       }
       lens(dt, lead); stood.copy(camera.position); river.object.visible = river.on; return
@@ -271,7 +273,7 @@ export function create(ctx) {
     if (wanted() && night.state !== "home") { if (night.state === "stays") unlend(); else give(frame) }
     const over_ = () => { home(); lens(dt, lead); stood.copy(camera.position); river.object.visible = river.on } // also this last picture is seen by our lens, which gives way slowly
     if (guest.failed && night.state === "stays") return over_()
-    const shows = night.state === "stays" ? ended > 0 ? -1 / 3 : 1 : night.state === "closing" ? slow ? age < 5 ? 0 : -1 / 6 : -1 / 2.5 : 1 / (night.state === "home" ? guest.failed ? 1.2 : 3.5 : place ? 3 : 5); if (shows <= 0 || show > 0 || age > 9 || Math.abs(look.x) < .8 && Math.abs(look.y) < .85 && look.r > 0) show = clamp(show + shows * dt) // nobody misses how it opens
+    const shows = night.state === "stays" ? ended > 0 ? -1 / 3 : 1 : night.state === "closing" ? slow ? age < 5 ? 0 : -1 / 6 : -1 / 2.5 : 1 / (night.state === "home" ? guest.failed ? 1.2 : 3.5 : place ? mix(3, 9, smooth(130, 170, camera.position.distanceTo(at))) /* far off it comes out of the haze as slowly as a shore */ : 5); if (shows <= 0 || show > 0 || age > 9 || Math.abs(look.x) < .8 && Math.abs(look.y) < .85 && look.r > 0) show = clamp(show + shows * dt) // nobody misses how it opens
     if ((night.state === "closing" || night.state === "stays") && show <= 0) return over_()
     if (night.state === "stays") {
       if (lent) { if (water.match === lent.mine) water.match.aim = {x: P.x + off.x * 5, y: P.y + off.y * 5, z: P.z + off.z * 5, way: {x: off.x, y: off.y, z: off.z}}; if (age > OUT + 6) { unlend(); river.through() } }
