@@ -414,15 +414,17 @@ export function create(ctx) {
   // And home again they would all be there at once. So they come as they went, the nearest first: the sky, then they, as far as sight goes by now, and then she and the river of light.
   // What is larger and further off than ROUND would be cut by such a plane. It comes out of the haze in the last second: it is drawn first, and over it the same sky once more, which gives way.
   // The sky is the dearest of all, so it is painted once, into a picture of its own, and that is laid down twice.
+  // After every drawing three.js makes one dot of the four samples of each, colour and depth, for the whole picture. Of all those copies only the last is read, and the drawing that goes on after this makes it.
+  // So meanwhile the target says it has no samples: then none is made. But the card's own target is chosen by the same number, so it is right for the moment in which it is bound.
   function rise() {
     const she = scene.children.find(o => o.userData.lead), sky = scene.children[0], those = scene.children.filter(o => o !== she && o !== object && o !== sky && o.visible), shown = object.visible, near = camera.near * 3, haze = smooth(0, 1, (rising - RISE) / CLEAR)
-    const see = (theirs, its) => { for (const o of those) o.visible = theirs; sky.visible = its }, to = renderer.getRenderTarget()
+    const see = (theirs, its) => { for (const o of those) o.visible = theirs; sky.visible = its }, to = renderer.getRenderTarget(), samples = to.samples, into = target => { to.samples = samples; renderer.setRenderTarget(target); to.samples = 0 }
     she.visible = object.visible = false; busy = 2 // nobody else is asked about these
     try {
-      see(false, true); const own = haze > 0 && haze < 1 ? target("sky", 1) : null; renderer.setRenderTarget(own ?? to); renderer.render(scene, camera); if (own) { renderer.setRenderTarget(to); dim.over(own.texture, 1) } was = renderer.autoClear; renderer.autoClear = false
+      see(false, true); const own = haze > 0 && haze < 1 ? target("sky", 1) : null; into(own ?? to); renderer.render(scene, camera); if (own) { into(to); dim.over(own.texture, 1) } was = renderer.autoClear; renderer.autoClear = false
       if (haze > 0) { see(true, false); between(ROUND, camera.far, haze); if (own) dim.over(own.texture, 1 - haze) }
       see(true, false); between(camera.near, near * (ROUND / near) ** clamp(rising / RISE))
-    } finally { renderer.setRenderTarget(to); busy = false; she.visible = true; object.visible = shown; for (const o of [sky, ...those]) { hidden.push(o); o.visible = false } }
+    } finally { to.samples = samples; renderer.setRenderTarget(to); busy = false; she.visible = true; object.visible = shown; for (const o of [sky, ...those]) { hidden.push(o); o.visible = false } }
   }
   function hook() {
     if (!scene || mine) return; before = scene.onBeforeRender; after = scene.onAfterRender
