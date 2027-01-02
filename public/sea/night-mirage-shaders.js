@@ -124,9 +124,9 @@ void main(){
  vec3 P=vP*uScale;float seen=uCover;
  if(uGateFloor>.5){ // the floor in the gate; and it has run out of the doorway towards her, and is lost at its edges
   float out_=smoothstep(-18.2,-4.,P.z),ragged=1.5*(vn(P.xz*.75)-.5);vec3 d=normalize(P-cameraPosition);
-  seen=max(d.z<-.0001&&P.z<-18.2?through(cameraPosition,d):0.,step(-18.2,P.z)*(1.-smoothstep(.45,1.,out_+ragged*.22))*(1.-smoothstep(-1.5,.3,abs(P.x)-3.9-1.5*out_+ragged)))*uPeek*(1.-uCover);}
+  seen=max(d.z<-.0001&&P.z<-18.2?through(cameraPosition,d):0.,step(-18.2,P.z)*mix((1.-smoothstep(.45,1.,out_+ragged*.22))*(1.-smoothstep(-1.5,.3,abs(P.x)-3.9-1.5*out_+ragged)),1.,uGateFloor-1.))*uPeek;seen=max(seen,uCover);} // while she swims in it spreads to all sides, and lies whole until the sand inside has covered it
  if(seen<=.001)discard;
- vec3 c=sandAt(vP,cameraPosition/uScale,uScale,1.-uGateFloor,vG);
+ vec3 c=sandAt(vP,cameraPosition/uScale,uScale,step(uGateFloor,.5),vG);
  if(uGateFloor>.5){float in_=smoothstep(-17.2,-19.6,P.z)*smoothstep(-31.5,-28.6,P.z); // between the walls less of the sky comes down, and the lamps lie on the floor
   vec2 l0=vec2(abs(P.x)-3.7,P.z+20.7),l1=vec2(l0.x,P.z+26.6);
   c*=1.-in_*(.62-.27*smoothstep(3.9,2.2,abs(P.x)));
