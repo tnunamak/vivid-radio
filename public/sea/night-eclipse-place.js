@@ -55,8 +55,8 @@ void main(){
    c=vec3(.020,.026,.056)*lit*sheen+vec3(.065,.047,.091)*sheen*back;
    c+=vec3(.40,.14,.26)*edge+vec3(.31,.34,.46)*edge*edge;
    // close to the lens the folds show: a soft light along each crest, lost upward and outward
-   float crest=.5+.5*sin(t*17.+k*2.+.27*sin(uT*.38+k*4.));crest*=crest;
-   c+=(vec3(.050,.034,.074)*crest*crest+vec3(.012,.012,.028)*crest)*(1.-.6*t)*(1.-.7*k)*smoothstep(34.,16.,length(cameraPosition-vP));
+   float crest=.5+.5*sin(t*17.+k*2.+.27*sin(uT*.38+k*4.)),pleat=.5+.5*sin(t*52.+2.4*sin(k*3.+t*5.)+.5*sin(uT*.3+k*5.));crest*=crest;pleat*=pleat*pleat;
+   c+=(vec3(.060,.040,.090)*crest*crest+vec3(.105,.062,.135)*pleat*(.35+.65*crest))*(1.-.55*t)*(1.-.6*k)*smoothstep(36.,18.,length(cameraPosition-vP));
  }
  c+=her(vP,n)*vec3(.24,.20,.29);
  gl_FragColor=vec4(c*uOutside,uOutside);

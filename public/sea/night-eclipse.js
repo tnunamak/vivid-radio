@@ -115,7 +115,7 @@ export function* create({THREE,seed,width,height,quality,random}){
        e.position.x-=e.position.x*hold;e.position.y+=5*fly;e.position.z+=AWAY*fly;
        // Keep the whole crown in the portrait lens even when the sea follows her sideways.
        const tan=1/Math.abs(e.projectionMatrix.elements[0]),fit=WIDE[5]*scale+(WIDE[3]*scale+Math.abs(e.position.x)*.2)/(Math.max(.06,tan)*.74);e.position.z+=Math.max(0,fit-e.position.z)*k*face;
-       q.copy(e.quaternion);aim.set(0,11.5*scale-4,0);e.lookAt(aim);e.quaternion.slerp(q,1-face);e.updateMatrixWorld();
+       q.copy(e.quaternion);{const z=e.position.z-60,w=Math.sqrt(z*z+400);aim.set(0,11.5*scale-4,(z-w)/2)} /* at first the sun in the sea stands behind the lens: till that has passed it, it looks straight on, or it would whip round */e.lookAt(aim);e.quaternion.slerp(q,1-face);e.updateMatrixWorld();
        back.copy(e.quaternion).invert();box.set([Infinity,Infinity,Infinity,-Infinity,-Infinity,-Infinity]);for(let i=0;i<8;i++){corner.set(WIDE[i&1?3:0]*scale,WIDE[i&2?4:1]*scale,WIDE[i&4?5:2]*scale).sub(e.position).applyQuaternion(back).applyQuaternion(oldQ).add(oldP);for(let j=0;j<3;j++){const x=corner.getComponent(j);box[j]=Math.min(box[j],x);box[j+3]=Math.max(box[j+3],x)}}for(let i=0;i<6;i++)site.box[i]=box[i];
        if(she)she.add(e.position).sub(oldP);
      }
