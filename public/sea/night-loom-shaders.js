@@ -124,7 +124,7 @@ void main(){
   base = mix(base, vec3(.40, .10, .30), step(.93, vPhase) * .8);
   vec3 toLamp = uLampPos - vW;
   float near = 1. / (1. + dot(toLamp, toLamp) * .0105);
-  float sheen = pow(max(.5 + .5 * sin(vW.z * .055 + vPhase * 9. + uT * .5),0.), 5.);
+  float sheen=.5+.5*sin(vW.z*.055+vPhase*9.+uT*.5);sheen*=.7*sheen;
   vec3 col = base * (.20 + .28 * uLow + (.55 + .6 * uLevel) * sheen) * (.45 + .75 * body);
   col = mix(col, vec3(.90, .33, .085) * (.35 + .65 * vTone), clamp(near * near * uLamp * .75, 0., 1.) * (1. - .85 * uFull));
   // The cloth lights the last piece of every thread; the moon most of all.
@@ -139,9 +139,9 @@ void main(){
   float at = (vQ - .15 - .85 * fract(vPhase)) * 2.;
   col = mix(col, hue * (.5 + .9 * body), clamp(vPluck, 0., 1.) * (.55 + .45 * exp(-at * at)));
   // Calm behind our companion.
-  float low = vUp < 0. ? (1. - .68 * exp(-vS * vS * 5.)) * (1. - uOpen * (.35 + .6 * smoothstep(.70, .97, vQ))) : 1.;
+  float low=vUp<0.?(1.-.86*exp(-vS*vS*5.)) * (1. - uOpen * (.35 + .6 * smoothstep(.70, .97, vQ))) : 1.;
   float a = s * vCover * vFade * (.80 + .2 * vPluck) * (1. - (1. - uOpen) * smoothstep(.90, .985, vQ));
-  gl_FragColor = vec4(col * low, a * mix(1., low, .5));
+  gl_FragColor = vec4(col * low * (1.-.2*uOpen*(1.-vS)), a * mix(1., low, .5));
 }
 `
 
@@ -188,7 +188,7 @@ vec3 land(vec2 c, float w){
   float moon = 1. - smoothstep(4.7 - w * .7, 4.7 + w * .7, r);
   float marks = smoothstep(.45, .8, .5 + .28 * sin(m.x * 1.1 + 1.6 * sin(m.y * .55 + .8)) + .24 * sin(m.y * 1.25 - m.x * .5 + 2.) + .12 * sin(m.x * 2.7 + m.y * 1.9));
   col = mix(col, mix(vec3(1.50, 1.12, .66), vec3(.92, .54, .32), .62 * marks + .30 * smoothstep(-1., 4.7, -m.y - m.x * .4)), moon);
-  float far = ridge(x, 5.6, .85, .36, 1.1), r2 = ridge(x, 3.7, .95, .31, 3.9), r3 = ridge(x, 1.5, .85, .27, .3), r4 = ridge(x, -1.6, .8, .33, 4.6), r5 = ridge(x, -5.2, .7, .30, 2.2);
+  float far = ridge(x, 5.6, 1.18, .30, 1.1), r2 = ridge(x, 3.7, 1.12, .27, 3.9), r3 = ridge(x, 1.5, .85, .27, .3), r4 = ridge(x, -1.6, .8, .33, 4.6), r5 = ridge(x, -5.2, .7, .30, 2.2);
   float lit = exp(-sq((x - uMoonX) / 9.));
   #define HILL(h, lo, hi, rim) { float k = 1. - smoothstep(h - w, h + w, y); float deep = max(h - y, 0.); col = mix(col, mix(hi, lo, 1. - exp(-deep * .55)) + rim * lit * exp(-deep * 2.2), k); }
   HILL(far, vec3(.105, .034, .165), vec3(.17, .058, .20), vec3(.26, .12, .07))
@@ -225,7 +225,7 @@ void main(){
   float ry = vC.y / P, row = floor(ry), fy = fract(ry) * 2. - 1.;
   float cx = vC.x / (P * 1.25), colId = floor(cx);
   // The edge is uneven: every warp thread carries the last rows its own way.
-  float rag = top - .42 * hash(vec2(floor(cx * 2.), 7.)) - vC.y;
+  float rag=top-.64*hash(vec2(floor(cx * 2.), 7.)) - vC.y;
   float a = smoothstep(0., .25, rag);
   float foot = smoothstep(-13.5, -5., vC.y);
   a *= smoothstep(-.2, .2, foot - .7 * hash(vec2(floor(cx * 2.), 5.)) + .05) * smoothstep(.05, .85, foot);
