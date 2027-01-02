@@ -20,7 +20,7 @@ void main() {
   float d = aAt.w, far = length(aAt.xy), ring = uPulseGlow * exp(-pow(abs(far - uPulse) / 2.2, 2.));
   vec3 c = vec3(aAt.xy, aAt.z * uRelief + (fract(own * 13.73) - .5) * .8 * (1. - .7 * uGreat) - 1.5 * fract(own * 29.3) * smoothstep(3., 6., length(aAt.xy + vec2(3., -1.))) * (1. - uGreat)); // some nearer, some further: through the door they stand in depth, not in a flat grid; they settle as they become one face
   // In the quiet they stand as a crowd stands: some step forward, as large as houses, others lie deep in the blue. As they become one face they come back into line
-  float crowd = 1. - uGreat, near_ = length(aAt.xy - vec2(-2.7, 1.)), step_ = near_ < .9 ? .8 : fract(own * 29.3); if (aAt.y > -1.6 && aAt.y < .1) step_ = min(step_, .57); /* the row under the ledge stays behind it */ c.z += crowd * (step_ > .58 ? .55 * step_ : -3.6 * (1. - step_)); d *= 1. + crowd * (step_ > .58 ? .34 * step_ : .10);
+  float crowd = 1. - uGreat, near_ = length(aAt.xy - vec2(-2.7, 1.)), step_ = near_ < .9 ? .8 : fract(own * 29.3); if ((aAt.y > -1.6 && aAt.y < .1) || (near_ > .9 && near_ < 2.4)) step_ = min(step_, .5); /* the row under the ledge stays behind it, and those beside the lit one stand back, or they would cut into it */ c.z += crowd * (step_ > .58 ? .55 * step_ : -3.6 * (1. - step_)); d *= 1. + crowd * (step_ > .58 ? .17 * step_ : .04);
   float size = d, yaw, pitch, roll = (own - .5) * .05;
   yaw = aHow.x * uRelief * .75 + (fract(own * 7.3) - .5) * .10 * (1. - uRelief) + w * 3.14159265 + .03 * sin(uTime * .5 + own * 40.) + ring * .22;
   pitch = -aHow.y * uRelief * .75 + .02 * sin(uTime * .37 + own * 60.) - uGather * .05 * exp(-far * .3);
