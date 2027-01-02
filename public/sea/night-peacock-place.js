@@ -1,7 +1,7 @@
 // The bird perches across a bent branch. Its mantle falls toward us and hangs open like a curtain; its train flows out of the gate, laid eye over eye, and falls into the deep.
 import {HER} from "./night-her.js"
 import {normals} from "./night-pieces.js"
-const mix=(a,b,k)=>a+(b-a)*k, sat=x=>Math.max(0,Math.min(1,x))
+const FAN=[.36,.56,.78,1], mix=(a,b,k)=>a+(b-a)*k, sat=x=>Math.max(0,Math.min(1,x))
 export const SHUT=[-22,-15,-17,22,47,20], WIDE=[-17,-3,-16,17,46,12], GATE=[0,4.5,9.5]
 const BODY_V=`attribute vec3 aAwake,aTint;attribute vec2 aKind;uniform float uWake;attribute vec3 aSmooth;varying vec3 vW,vP,vCol,vN;varying vec2 vQ,vK;
 void main(){vN=mat3(modelMatrix)*mix(normal,aSmooth,uWake);vec3 p=mix(position,aAwake,uWake);vec4 w=modelMatrix*vec4(p,1.);vW=w.xyz;vP=position;vCol=aTint;vQ=uv;vK=aKind;gl_Position=projectionMatrix*viewMatrix*w;}`
@@ -11,8 +11,9 @@ float l=max(0.,dot(n,normalize(vec3(-.63,.44,.63)))),rim=pow(max(1.-abs(dot(n,v)
 float sweep=.5+.5*sin(vQ.x*10.+vQ.y*4.7+2.4*sin(vQ.y*9.+vK.y*7.)),stroke=smoothstep(.22,.8,sweep);
 float q=vQ.x*92.+vQ.y*17.+7.*sin(vQ.y*11.+vK.y*16.);float grain=mix(.5+.5*cos(q),.5,smoothstep(.85,2.1,fwidth(q)));
 // Breast and neck are laid with small round feathers, row over row
-vec2 cell=vec2(vP.x*1.5,vP.y*2.1-.05*vP.z),in_=vec2(fract(cell.x+.5*mod(floor(cell.y),2.))-.5,fract(cell.y));float scale=vK.x<.5?mix(smoothstep(.0,.55,length(in_*vec2(1.,.8))),.6,smoothstep(.25,.7,fwidth(cell.y)+fwidth(cell.x))):.6;
+bool neck=vK.y>.725&&vK.y<.735;vec2 cell=neck?vec2(vQ.x*22.,-vQ.y*40.):vec2(vP.x*1.9,vP.y*2.4-.05*vP.z);cell.x+=.5*mod(floor(cell.y),2.);vec2 in_=fract(cell)-vec2(.5,0.);float fade=smoothstep(.35,1.3,fwidth(cell.y)+fwidth(vP.x)),one=fract(sin(dot(floor(cell),vec2(12.99,78.23)))*437.5),arc=length(in_*vec2(1.,.78)),scale=vK.x<.5?mix(smoothstep(.72,.40,arc),.6,fade):.6,lip=vK.x<.5?smoothstep(.34,.50,arc)*smoothstep(.62,.52,arc)*(1.-fade):0.;
 vec3 c=vCol*(.55+.75*scale)*(.09+.67*l+.20*glint)*(.63+.37*stroke)*(.82+.18*grain);
+if(vK.x<.5){float ir=.5+.5*sin(5.5*dot(n,v)+1.6*one+vW.y*.22+uT*.15);c=mix(vec3(.006,.050,.36),vec3(.008,.27,.19),ir)*(.10+.95*l+.45*glint)*(.35+.9*scale)+mix(vec3(.02,.30,.42),vec3(.26,.30,.06),ir)*lip*(.07+.6*l+.5*glint);if(!neck)c*=mix(.28,1.,smoothstep(-4.2,2.2,vP.y-.35*abs(vP.x)));}
 if(vK.x<.5)c+=mix(vec3(.004,.052,.12),vec3(.019,.25,.155),glint)*rim*(.68+.32*stroke)+vec3(.003,.028,.083)*l*l;
 else if(vK.x<1.5)c+=vec3(.09,.062,.028)*rim*stroke;
 else if(vK.x>2.5)c+=vCol*1.15;
@@ -27,9 +28,9 @@ vec3 closed=h*h*h*root+3.*h*h*s*b+3.*h*s*s*c+s*s*s*tip0,d0=3.*h*h*(b-root)+6.*h*
 vec3 dAxis=normalize(d0+vec3(0.,0.,1e-5)),ac0=normalize(vec3(1.,0.,0.)-dAxis*dAxis.x+vec3(0.,.00001,0.));
 vec3 from=vec3(0.,10.8,-4.2+aMore.y*1.1),tip=vec3(sin(aFan.x)*aFan.y,10.8+cos(aFan.x)*aFan.z,aFan.w),mid=mix(from,tip,.5)+vec3(side*.65,1.,-2.4);
 vec3 opened=mix(mix(from,mid,s),mix(mid,tip,s),s),d1=mix(mid-from,tip-mid,s),ac1=normalize(vec3(d1.y,-d1.x,.18));
-float Yv=1.70-length(closed-tip0)/aRoot.w,grow=mix(.45,1.27,smoothstep(0.,.22,s))*mix(.84,1.,smoothstep(-6.,-3.5,Yv)),wc=aRoot.w*grow,wo=aMore.w*(.28+.72*sin(3.14159*min(.99,s)*.94));
+float Yv=1.70-length(closed-tip0)/aRoot.w,grow=mix(.45,1.27,smoothstep(0.,.22,s))*mix(.84,1.,smoothstep(-6.,-3.5,Yv)),wc=aRoot.w*grow,growO=mix(.5,1.27,smoothstep(0.,.3,s)),wo=aMore.w*growO;
 if(uCorridor<.5&&closed.y<11.)closed.x=side*max(abs(closed.x),3.6*(1.-smoothstep(5.,11.,closed.y))+wc+.10);vec3 p=mix(closed+ac0*position.x*wc,opened+ac1*position.x*wo,k);p.z+=.45*(1.-position.x*position.x)+wiggle*s;
-vAcross=mix(ac0,ac1,k);vAxis=mix(dAxis,normalize(d1),k);vW=p;vUv=vec2(position.x,s);vMore=aMore;vDrape=aDrape;vForm=vec2(Yv,grow);gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`
+vAcross=mix(ac0,ac1,k);vAxis=mix(dAxis,normalize(d1),k);vW=p;vUv=vec2(position.x,s);vMore=aMore;vDrape=aDrape;float Yo=1.70-length(opened-tip)/aMore.w;vForm=vec2(mix(Yv,Yo,k),mix(grow,growO,k));gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`
 const FEATHER_F=HER+`uniform float uOuter,uWake,uT,uCorridor,uCorridorMix,uPathMix;varying vec3 vW,vAcross,vAxis;varying vec2 vForm;varying vec2 vUv;varying vec4 vMore,vDrape;
 float hash(float n){return fract(sin(n*12.9898+vMore.x*78.233)*43758.5453);}
 float band(float a,float b,float x){return smoothstep(a-.035,a+.035,x)*(1.-smoothstep(b-.035,b+.035,x));}
@@ -44,29 +45,19 @@ if(cover<least)return vec4(0.);
 vec3 nf=normalize(n+vAcross*sd*(aX-.38)*.85),L=normalize(vec3(-.50,.62,.60)),t=normalize(vAcross*sd*mix(1.,.5,smoothstep(0.,2.5,below))+vAxis*.75);float th=dot(t,normalize(L+v)),sheen=pow(max(1.-th*th,0.),5.),lam=max(dot(nf,L),0.),ir=.5+.5*sin(4.2*dot(nf,v)+2.4*th+s*5.+vDrape.w*6.);
 float shade=.24+.85*lam;vec3 folded=mix(vec3(.006,.040,.115),vec3(.010,.185,.135),ir)*shade*(.42+.58*strand)+mix(vec3(.030,.25,.30),vec3(.30,.19,.045),ir)*sheen*strand*.42;
 float rag=(own-.5)*.085,eR=length(vec2(X*1.10,Y*.80))+rag,heart=length(vec2(X*1.10,(Y-.05)*.90))+.13*exp(-aX*aX*40.)*(1.-smoothstep(-.3,.1,Y))+rag*.5,soft=.038+fwidth(eR),glow=(.26+.42*lam+.62*sheen)*(.55+.6*strand);
-vec3 eC=(vec3(.36,.21,.045)*band(.92,.99,eR)+vec3(.022,.20,.110)*band(.80,.92,eR)+mix(vec3(.34,.10,.025),vec3(.62,.30,.065),smoothstep(.62,.80,eR))*band(.62,.80,eR))*glow
+float eRing=eR;vec3 eC=(vec3(.36,.21,.045)*band(.92,.99,eR)+vec3(.022,.20,.110)*band(.80,.92,eR)+mix(vec3(.34,.10,.025),vec3(.62,.30,.065),smoothstep(.62,.80,eR))*band(.62,.80,eR))*glow
  +mix(mix(vec3(.030,.07,.50),vec3(.008,.13,.46),ir),mix(vec3(.02,.50,.50),vec3(.05,.58,.30),ir),smoothstep(.36,.60,eR))*(.25+.95*glow)*(1.-smoothstep(.62-soft,.62+soft,eR))*smoothstep(.32-soft,.32+soft*2.,heart)+mix(vec3(.004,.005,.04),vec3(.012,.018,.17),smoothstep(.05,.32,heart))*(1.-smoothstep(.32-soft,.32+soft,heart));
 folded=mix(folded,eC,1.-smoothstep(.99-soft,.99+soft,eR));
 float shaft2=(1.-smoothstep(.012,.035+fwidth(X),aX))*(1.-smoothstep(-1.1,-.45,Y));folded=mix(folded,vec3(.40,.24,.085)*(.18+.62*shade+.5*sheen),shaft2*.62);vec3 to=(vW-vec3(0.,5.6,-11.8))*vec3(.105,.10,.105);float amber=exp(-dot(to,to));folded+=vec3(.48,.23,.052)*amber*(.18+.82*shade)*(.55+.45*strand)*(uCorridor>.5?.55:.32);vec3 hers=her(vW,uCorridor>1.5?vec3(0.,1.,0.):n);folded+=hers*(uCorridor>1.5?vec3(.03,.05,.06):vec3(.20,.30,.26));
 if(uCorridor>1.5){cover*=smoothstep(3.,8.,length(cameraPosition-vW))*smoothstep(-14.,-5.,vW.y);folded*=(.50+1.1*amber)*(1.+.55*smoothstep(18.,45.,length(cameraPosition-vW)))+min(dot(hers,vec3(.7)),.95);}
 else if(uCorridor>.5){float w=vMore.y;folded=mix(folded,folded*vec3(1.9,1.25,.75),w)+vec3(.50,.215,.045)*w*w*w*(.10+.90*strand)*(.30+.70*lam);}
-else folded*=1.+.55*smoothstep(18.,45.,length(cameraPosition-vW)); // the water takes of its light on the way to us
+else {folded*=1.+.55*(1.-uWake)*smoothstep(18.,45.,length(cameraPosition-vW));vec3 d=(vW-vec3(0.,16.,-3.))*vec3(.085,.060,.05);folded=mix(folded,folded*mix(vec3(.62,.50,.42),vec3(.95),1.-smoothstep(.60,.70,eRing))+vec3(.20,.085,.018)*exp(-dot(d,d)*1.5)*strand,uWake);} // the water takes of its light on the way to us
 return vec4(folded,cover);}
-// The feather of the wheel that stands open when she leaves
-vec4 openLook(float x,float s,float ax,vec3 n,vec3 v){
-float end=1.-smoothstep(.86,1.,s),tip=1.-smoothstep(.77+.17*end,1.,ax),fine=.5+.5*cos(310.*(s-.064*ax)+vMore.x*80.),cover=tip*smoothstep(0.,.04,s)*(1.-smoothstep(.985,1.,s));if(cover<.04)return vec4(0.);
-float shine=.14+.9*pow(max(0.,dot(n,normalize(vec3(-.46,.64,.69)))),2.)+.35*pow(max(1.-abs(dot(n,v)),0.),2.);
-vec3 c=mix(vec3(.006,.045,.075),vec3(.013,.24,.17),.45+.45*cos(vMore.x*20.+ax*3.))*shine*(.55+.45*fine);
-float r=length(vec2(x*1.16,(s-.81)*8.));vec3 eye=vec3(.57,.25,.045)*band(.77,.98,r)+vec3(.052,.43,.26)*band(.61,.79,r)+vec3(.63,.19,.04)*band(.38,.61,r)+vec3(.015,.18,.52)*band(.15,.39,r)+vec3(.009,.014,.055)*(1.-smoothstep(.13,.22,r));
-c=mix(c,eye*(.35+1.3*shine)*(.64+.36*fine),(1.-smoothstep(.97,1.05,r)));
-float shaft=1.-smoothstep(.015,.065,ax);c+=vec3(.22,.09,.025)*shaft*(.4+.6*shine);vec3 d=(vW-vec3(0.,5.,-.5))*vec3(.13,.12,.14);float lamp=exp(-dot(d,d));c+=vec3(.47,.19,.045)*lamp*(.18+.82*shine)*(.35+.65*fine)+her(vW,n)*vec3(.15,.25,.20);
-return vec4(c,cover);}
 void main(){float x=vUv.x,s=vUv.y,ax=abs(x);
 if(vDrape.w>1.5){float y=(vW.y-5.5)*.145,g=exp(-x*x*9.-y*y*(y>0.?.9:3.)),e=(1.-ax)*s*(1.-s)*4.,f=g*.86*smoothstep(0.,.35,e)*uCorridorMix;f*=.90+.06*sin(uT*.6+x*5.)+.05*sin(x*46.+2.*sin(s*9.));if(f<.003)discard;gl_FragColor=vec4((vec3(.82,.36,.075)+vec3(.42,.36,.20)*g*g*g)*f,f);return;} // the light at the end of the way
-float alpha=uCorridor>1.5?uPathMix:uCorridor>.5?uCorridorMix:uOuter,least=uCorridor>1.5?.02:mix(.42,.04,min(1.,uWake*8.));vec3 v=normalize(cameraPosition-vW),n=normalize(cross(vAcross,vAxis));if(dot(n,v)<0.)n=-n;
-// Only the look that is seen is reckoned
-vec4 a=vec4(0.),b=vec4(0.);if(uWake<.999)a=foldedLook(x,s,n,v,least);if(uWake>.001)b=openLook(x,s,ax,n,v);vec4 c=mix(a,b,uWake);if(c.a<least)discard;
-float whole=(uCorridor>1.5?c.a:mix(1.,c.a,min(1.,uWake*8.)))*alpha;gl_FragColor=vec4(c.rgb*whole,whole);}`
+float alpha=uCorridor>1.5?uPathMix:uCorridor>.5?uCorridorMix:uOuter,least=uCorridor>1.5?.02:.42;vec3 v=normalize(cameraPosition-vW),n=normalize(cross(vAcross,vAxis));if(dot(n,v)<0.)n=-n;
+vec4 c=foldedLook(x,s,n,v,least);if(c.a<least)discard;
+float whole=(uCorridor>1.5?c.a:1.)*alpha;gl_FragColor=vec4(c.rgb*whole,whole);}`
 const blank=()=>({p:[],awake:[],uv:[],tint:[],kind:[],ix:[]})
 const surface=(S,nu,nv,A,B,col,kind,seed)=>{const o=S.p.length/3;for(let j=0;j<=nv;j++)for(let i=0;i<=nu;i++){const u=i/nu,v=j/nv;S.p.push(...A(u,v));S.awake.push(...B(u,v));S.uv.push(u,v);S.tint.push(...col);S.kind.push(kind,seed);if(i&&j){const k=o+j*(nu+1)+i,l=k-nu-1;S.ix.push(l-1,k,l,l-1,k-1,k)}}}
 const oval=(S,p,q,r,t,col,kind,seed)=>{const f=(u,v,at,scale)=>{const a=u*Math.PI*2,b=v*Math.PI;return [at[0]+scale[0]*Math.cos(a)*Math.sin(b),at[1]+scale[1]*Math.cos(b),at[2]+scale[2]*Math.sin(a)*Math.sin(b)]};surface(S,14,10,(u,v)=>f(u,v,p,r),(u,v)=>f(u,v,q,t),col,kind,seed)}
@@ -83,16 +74,16 @@ function* makeBird(THREE){
  const trunk=[[-.7,-.8,-6.5],[-.6,.2,-4.4],[0,1.0,-.5],[.15,.5,3.4],[.2,.1,5.0],[.2,-.1,5.9]]
  yield* tubePair(S,THREE,trunk,trunk,[[.24,.24],[3.0,2.75],[4.7,4.45],[3.9,4.35],[2.5,2.9],[.02,.02]],breast,0,.12,30,30)
  // Layered coverts follow the contour, not a pair of round bulbs.
- for(const side of [-1,1])for(let i=0;i<5;i++){const q=i/4,start=[side*(1.9+.7*q),2.1-.7*q,2.8-.4*q],tip=[side*(3.4+.38*q),-1.4-1.6*q,-5.2+.38*q],tint=i%2?teal:edge
+ for(const side of [-1,1])for(let i=0;i<5;i++){const q=i/4,start=[side*(1.9+.7*q),2.1-.7*q,2.8-.4*q],tip=[side*(3.4+.38*q),-1.4-1.6*q,-5.2+.38*q],tint=i%2?[.30,.150,.045]:[.19,.088,.030]
   const f=(u,t)=>{const w=(u*2-1)*1.32*Math.sin(Math.PI*t*.92)**.68;return [mix(start[0],tip[0],t)+side*(.85+1.15*Math.sin(Math.PI*t))*(1-.43*Math.abs(u*2-1)),mix(start[1],tip[1],t)+w*.65,mix(start[2],tip[2],t)+w*.48]}
-  surface(S,6,12,f,f,tint,0,.22+i*.13+side*.03);yield "wing covert"
+  surface(S,6,12,f,f,tint,1,.22+i*.13+side*.03);yield "wing covert"
  }
  const asleep=[[3.0,-.55,3.2],[4.0,2.5,4.3],[3.6,5.8,4.8],[1.15,7.2,5.1],[-1.6,6.6,4.5],[-2.9,4.9,3.75]],awake=[[3.0,-.55,3.2],[3.4,2.9,4.2],[1.55,6.2,4.7],[.9,9.0,4.8],[1.6,11.7,5.3],[2.35,12.75,5.7]]
  yield* tubePair(S,THREE,asleep,awake,[[1.95,1.65],[1.68,1.45],[1.27,1.14],[.98,.94],[.78,.76],[.63,.62]],blue,0,.73,30,14)
- oval(S,[-3.08,4.75,3.85],[2.55,12.95,5.8],[1.35,1.03,1.05],[1.3,1.08,1.05],teal,0,.71);yield "head"
- oval(S,[-3.95,4.28,4.18],[2.88,12.68,6.95],[.76,.22,.38],[.34,.27,1.04],gold,1,.81);yield "beak"
- oval(S,[-3.23,4.91,4.84],[2.2,13.1,6.72],[.17,.07,.055],[.18,.18,.055],black,2,.81);yield "eye"
- for(let i=0;i<4;i++){const j=i-1.5,a=[-2.7+j*.3,5.66,3.95],b=[-2.22+j*.43,6.9,3.8],c=[2.45+j*.28,13.82,5.65],d=[2.5+j*.48,15.25,5.45];yield* tubePair(S,THREE,[a,b],[c,d],[[.055,.055],[.085,.07]],gold,1,.3+i*.11,5,5);oval(S,b,d,[.24,.19,.12],[.26,.18,.13],teal,0,.36+i*.1);yield "crest"}
+ oval(S,[-3.08,4.75,3.85],[2.55,12.95,5.8],[1.35,1.03,1.05],[1.32,1.10,1.05],blue,0,.71);yield "head"
+ oval(S,[-3.95,4.28,4.18],[4.15,12.62,6.0],[.76,.22,.38],[1.05,.27,.36],gold,1,.81);yield "beak"
+ oval(S,[-3.23,4.95,4.78],[2.95,13.12,6.68],[.34,.08,.05],[.74,.46,.16],[.62,.66,.60],2,.80);oval(S,[-3.23,4.91,4.84],[3.05,13.14,6.86],[.17,.07,.055],[.30,.30,.10],black,2,.81);oval(S,[-3.23,4.91,4.84],[3.15,13.25,6.97],[.03,.03,.03],[.085,.085,.04],[.9,.95,1.],3,.82);yield "eye"
+ for(let i=0;i<6;i++){const j=i-2.5,a=[-2.7+j*.2,5.66,3.95],b=[-2.22+j*.33,6.9,3.8],c=[2.35+j*.16,13.85,5.65],d=[2.1+j*.66,16.1-.10*j*j,5.45];yield* tubePair(S,THREE,[a,b],[c,d],[[.055,.055],[.085,.07]],gold,1,.3+i*.03,5,5);oval(S,b,d,[.24,.19,.12],[.36,.46,.16],blue,0,.36+i*.05);yield "crest"}
  // Both feet grip the bent wood; branch remains compact beneath the bird when it wakes.
  for(const side of [-1,1]){const a=[side*1.25,-3.2,1.25],b=[side*1.6,-5.6,1.2];yield* tubePair(S,THREE,[a,b],[a,b],[[.20,.17],[.14,.10]],gold,1,.33,5,7);yield* tubePair(S,THREE,[[b[0],b[1],b[2]],[b[0]+side*.45,-5.75,1.7],[b[0]+side*.6,-6.0,2.0]],[[b[0],b[1],b[2]],[b[0]+side*.45,-5.75,1.7],[b[0]+side*.6,-6.0,2.0]],[[.11,.11],[.075,.055],[.025,.025]],gold,1,.36,7,6)}
  const branch=[[-10,-7.6,-2.1],[-6,-6.5,-.9],[0,-6.25,1.0],[5,-6.9,.4],[10,-8.2,-1.2]]
@@ -115,7 +106,7 @@ export function* exterior(THREE,uniforms,random,scene){
    const root=[side*(.68+2.55*q)+(a-.5)*.45,31.2+1.6*layer/3,-4.9+layer*.68, mix(.61,1.55,L)*(.82+.26*d)],tip=[tx,ty,tz,.42+.45*d],curve=[side*(mix(1.0,4.2,q)+1.2*(a-.5)),27.1+2.2*(c-.5),1.2+4.1*b,side*(.3+1.8*(c-.5))];
    // The long inner edges lean away from her; the gap tapers into the cloth above. Near the floor it is over 7m wide.
    if(ty<11){tip[0]=side*Math.max(Math.abs(tip[0]),4.5+(11-ty)*.085);curve[0]=side*Math.max(Math.abs(curve[0]),3.5)}
-   push(mantle,[x,z,y,0],[theta,mix(14.5,15.1,r),mix(18,33,r),mix(1.7,-10.,layer/3)],[roll,layer/3,mix(.78,1.22,q),mix(.64,1.20,r)],[(a-.5)*1.8,.3+7.1*b*b,.65+.35*c,b],root,tip,curve)
+   push(mantle,[x,z,y,0],[side*(.034+(q+(layer%2?.05:0))*1.42),15.2*FAN[layer],34*FAN[layer],mix(-1.,-9.,layer/3)],[roll,layer/3,mix(.78,1.22,q),[.66,1.0,1.38,1.85][layer]],[(a-.5)*1.8,.3+7.1*b*b,.65+.35*c,b],root,tip,curve)
  }yield "draped feather row"}
  const inst=(P,mode,order)=>{const g=new THREE.InstancedBufferGeometry();g.setAttribute("position",new THREE.Float32BufferAttribute(pos,3));g.setIndex(ix);for(const [name,a] of Object.entries(P))g.setAttribute(name,new THREE.InstancedBufferAttribute(new Float32Array(a),4));g.instanceCount=P.aFold.length/4;const m=new THREE.Mesh(g,material(FEATHER_V,FEATHER_F,{uCorridor:{value:mode},uCorridorMix:corridorMix,uPathMix:pathMix}));m.frustumCulled=false;m.renderOrder=order;scene.add(m);meshes.push(m);all.push(g);return m}
  // The near feathers are drawn first: what they hide costs nothing
