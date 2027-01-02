@@ -6,7 +6,7 @@ import {HER} from "./night-her.js"
 const UNTURN = `vec3 unturn(vec3 p) { return vec3(p.x, .943 * p.y - .334 * p.z, .334 * p.y + .943 * p.z); }
 `
 export function* addRind(THREE, {mat, add, at, edge, R, segmentOf, C, AXIS, U, V, toScene, centreM}) {
-  const pos = [], nor = [], info = [], idx = [], ROWS = 34, COLS = 9, T0 = .012, T1 = 3.1395
+  const pos = [], nor = [], info = [], idx = [], ROWS = 68, COLS = 12, T0 = .012, T1 = 3.1395
   const p = new THREE.Vector3(), q = new THREE.Vector3()
   const inner = R + 2.4, outer = R + 6.6, RM = outer * .55   // the whole fruit, in metres: 53.4 across
   let segNow = 0
@@ -35,10 +35,12 @@ export function* addRind(THREE, {mat, add, at, edge, R, segmentOf, C, AXIS, U, V
   // (The hole itself is cut in the shader, where the same reckoning in metres stands; this band covers the cut.)
   const burstHalf = alphaDeg => 4.6 * Math.pow(Math.max(Math.sin(Math.PI * Math.min(1, Math.max(0, (alphaDeg - 9) / 101))), 0), .55)
   const segOf = () => { const d = p.clone().sub(C).normalize(), th = Math.acos(Math.max(-1, Math.min(1, d.dot(AXIS)))); segNow = segmentOf(th, Math.atan2(d.dot(V), d.dot(U))) }
-  for (const side of [-1, 1]) yield* face(2, 4, 40, 5, (s, h) => {
-    const alpha = (9 + 101 * s) * Math.PI / 180, i = Math.round(h * 5)
-    const shut = Math.max(0, (s - .9) / .1) ** 2, xoff = [-.15, 0, .15, .45, .8, 1.05][i] * (1 - shut), rad = [RM - 2.35, RM - 1.2, RM + .1, RM + .62, RM + .2, RM - .05][i] - .3 * shut   // below, both lips run together in one point
-    const x = side * (burstHalf(9 + 101 * s) + xoff), yz = Math.sqrt(Math.max(rad * rad - x * x, 1))
+  // It runs along the cut and is laid out square to it, so that it goes round the lowest point in one bow and leaves no notch there; its rows lie close together at both ends, where the cut bends.
+  for (const side of [-1, 1]) yield* face(2, 4, 44, 5, (s, h) => {
+    const deg = 9 + 101 * (.5 - .5 * Math.cos(Math.PI * s)), i = Math.round(h * 5), bend = (burstHalf(deg + .01) - burstHalf(deg - .01)) / (.02 * Math.PI / 180 * RM), long = Math.hypot(1, bend)
+    const nx = s < .001 || s > .999 ? 0 : 1 / long, ny = s < .001 ? -1 : s > .999 ? 1 : -bend / long
+    const off = [-.15, 0, .15, .45, .8, 1.05][i], rad = [RM - 2.35, RM - 1.2, RM + .1, RM + .62, RM + .2, RM - .05][i]
+    const alpha = deg * Math.PI / 180 + off * ny / RM, x = side * (burstHalf(deg) + off * nx), yz = Math.sqrt(Math.max(rad * rad - x * x, 1))
     toScene(new THREE.Vector3(x, centreM.y + Math.cos(alpha) * yz, centreM.z + Math.sin(alpha) * yz), p)
     q.copy(p).sub(O).normalize(); segOf()
   })

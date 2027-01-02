@@ -254,7 +254,7 @@ export function* create({THREE, quality, random, seed, width, height}) {
   // As a place in the sea. The gate is in the mouth's throat, in front of the quiet eye; from outside the whole fruit stands dark red, seeds glowing in the split, the lamp
   // deep in it. Its sky (the evening, the other fruits) grows with `open` and gives way again; the fruit itself is always there. Her light is where she is, in scene measure.
   const HEAVY = toM(C, V3()), ahead = V3(), SHUT = [-30, -30, -45, 30, 30, 14], WIDEST = [-44, -42, -53, 44, 42, 22]
-  const site = {gate: [0, 2.6, 9.5], box: [...SHUT], stay: false,
+  const site = {gate: [0, 2.6, 9.5], box: [...SHUT], glow: .2 /* the lit rim shows the way by itself */, stay: false,
     see(e, own, open, she) {
       if (she && own < 1 && held && since > 2) left = true   // the sea comes back round her: only now the way out begins
       if (she && own < 1 && left && outT < 6.5) { e.getWorldDirection(ahead); asideTo = clamp(e.position.x + ahead.x / Math.max(.35, -ahead.z) * (e.position.z - HEAVY.z - away.z) - HEAVY.x, -60, 60) }   // where the lens looks: it stays in her sight until it has been seen whole
