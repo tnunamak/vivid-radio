@@ -18,7 +18,7 @@
   "herd": {"stops":8,"longest":50,"sum":194,"print":"34317676"},
   "hourglass": {"stops":10,"longest":61,"sum":249,"print":"00c0357d"},
   "house": {"stops":8,"longest":71,"sum":238,"print":"debd8b3c"},
-  "ink": {"stops":10,"longest":26,"sum":92,"print":"4d7d66ae"},
+  "ink": {"stops":8,"longest":32,"sum":128,"print":"f197c596"},
   "kite": {"stops":8,"longest":53,"sum":207,"print":"c8e11deb"},
   "leviathan": {"stops":8,"longest":63,"sum":248,"print":"aa059948"},
   "loom": {"stops":8,"longest":54,"sum":233,"print":"774b0928"},
