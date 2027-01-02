@@ -62,3 +62,17 @@ test("the organ seen from under its ground is not wiped out by it, and far off i
   w.place.see(w.eye, 0, 0); assert.equal(shown(), all - 1); w.place.see(w.eye, 1, 1); assert.equal(shown(), all)
   assert.match(GROUND_FRAG, /uEye\.y\),1\.,uOpen\); if\(a<\.004\)discard/, "where its ground is clear it writes no depth and no colour"); w.dispose()
 })
+
+test("out of the picture in the picture she draws back evenly, and nothing is see-through", async () => {
+  const {create} = await import("../public/sea/night-droste.js"), smooth = (a, b, x) => { const k = Math.min(1, Math.max(0, (x - a) / (b - a))); return k * k * (3 - 2 * k) }
+  for (const [W, H] of [[412, 892], [1600, 900]]) {
+    const it = create({THREE, seed: 17, width: W, height: H}); let r; do r = it.next(); while (!r.done); const w = r.value, e = w.eye, at = new THREE.Vector3(), music = {level: .5, low: .3, hitKick: 0, build: 0, gather: 0}, sizes = []
+    for (let n = 0; n < 16 * 60; n++) w.step({dt: 1 / 60, music: {...music, release: n < 60 ? 1 : 0, after: 1}})
+    for (let n = 1; n < 7 * 60; n++) { w.step({dt: 1 / 60, music: {...music, release: 0, after: 1}}); const own = 1 - smooth(0, 7, n / 60), keep = [e.position.clone(), e.quaternion.clone(), e.projectionMatrix.clone()]; w.place.see(e, own, 1 - smooth(.3, 6, n / 60), at)
+      if (n > 3) { const half = y => at.set(0, y, 18.08).project(e).y; sizes.push([half(34.3), half(-1), at.set(13, 16.65, 18.08).project(e).x, at.set(0, 16.65 + 17.65 * .38, 18.08).project(e).y]); for (const o of w.scene.children) if (o.visible && o.material.uniforms?.uLev) assert.equal(o.material.uniforms.uAlpha.value, 1, `half there after ${n / 60} s`) }
+      e.position.copy(keep[0]); e.quaternion.copy(keep[1]); e.projectionMatrix.copy(keep[2]); e.projectionMatrixInverse.copy(keep[2]).invert(); e.updateMatrixWorld(); w.place.see(e, 1, 1) }
+    const [top, low, side, heart] = sizes[0]; assert.ok(Math.abs(heart - .38) < .002, `${W}: the point she fell towards stays where it was (${heart})`); assert.ok(top > .998 && low < -.998 && side > .998, `${W}: at first the canvas is the whole picture (${sizes[0]})`)
+    const size = sizes.map(s => s[0] - s[1]); for (let i = 60; i < size.length; i++) { const part = Math.log(size[i - 60] / size[i]); assert.ok(part > -.001 && part < .8, `${W}: smaller by ${part} in one second`) }
+    w.dispose()
+  }
+})

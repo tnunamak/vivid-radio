@@ -6,7 +6,7 @@ export const OUT_F=HER+`uniform float uT,uOut,uReturn,uLamp;varying vec3 vP,vN;v
 float hashP(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float grainP(vec2 p){vec2 a=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hashP(a),hashP(a+vec2(1.,0.)),f.x),mix(hashP(a+vec2(0.,1.)),hashP(a+1.),f.x),f.y);}
 // vKind: 0 gold, .1 its string of pearls, .2 its leaves, 1 the room behind, 2 brass, 2.5 the light itself, 3 the air round it, 4 birch. On gold vG says: how far across, and how high it stands out of the hollows
-void main(){vec3 p=vP,n=normalize(vN),to=vec3(0.,39.9,32.6)-p,V=normalize(cameraPosition-p);
+void main(){if(vKind>3.5&&uReturn>.5)discard; /* the birches stand before the painted wood, and go with it */ vec3 p=vP,n=normalize(vN),to=vec3(0.,39.9,32.6)-p,V=normalize(cameraPosition-p);
  if(vKind>2.9&&vKind<3.5){float d=dot(vG,vG);gl_FragColor=vec4(vec3(1.,.50,.17)*(.34*exp(-d*5.)+.10*exp(-d*1.6))*max(1.-d,0.)*uOut,0.);return;}
  bool tall=abs(p.x)-14.>abs(p.y-17.)-18.;float w=max(length(dFdx(p.xy)),length(dFdy(p.xy))),along=tall?p.y-17.:p.x;
  if(vKind>.05&&vKind<.15){float x=(fract(along*2.1)-.5)*2.06,r=min(x*x+vG.x*vG.x,1.);vec2 off=tall?vec2(vG.x*sign(p.x),x):vec2(x,vG.x*sign(p.y-17.));n=normalize(vec3(off*(1.-smoothstep(.16,.40,w)),sqrt(1.-r)+.12));}
@@ -26,7 +26,7 @@ void main(){vec3 p=vP,n=normalize(vN),to=vec3(0.,39.9,32.6)-p,V=normalize(camera
    vec3 ground=vec3(.050,.077,.090)*(.55+.72*b)*(.45+.65*lit);c=mix(mount,ground,(1.-smoothstep(-.95,-.50,p.y))*edge);}
  else if(vKind<2.2)c=dot(n,V)<0.&&vG.y>1.5?vec3(1.5,.74,.25)*uLamp:vec3(.42,.22,.062)*(.08+.55*side+.5*lit)+vec3(.95,.55,.19)*shine*.5; // brass; the inside of the shade is full of light
  else if(vKind<3.)c=vec3(3.4,1.95,.80)*uLamp;
- else {float bark=smoothstep(.38,.68,a);c=mix(vec3(.075,.08,.105),vec3(.38,.43,.52),.2+.8*side)*(.65+.8*lit)*(1.-.65*bark);shade*=1.-uReturn;}
+ else {float bark=smoothstep(.38,.68,a);c=mix(vec3(.075,.08,.105),vec3(.38,.43,.52),.2+.8*side)*(.65+.8*lit)*(1.-.65*bark);}
  c+=her(p,n)*vec3(.48,.31,.12);gl_FragColor=vec4(c*shade,uOut);}`
 export function* frame(THREE){
  const at=[],norm=[],uv=[],kind=[],ix=[],V=(x,y,z)=>new THREE.Vector3(x,y,z)
