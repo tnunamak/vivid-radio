@@ -53,7 +53,7 @@ varying vec3 vP,vInk; varying vec4 vS,vW; varying float vOn;
 void main(){ int i=int(aWhat.y+.5); vec4 o=uRoom[i],w=uWalk[i]; vInk=uInk[i]; vOn=o.w; vW=w; vec3 p;
 if(aWhat.x<.5){ float a=position.x,y=position.y,back=smoothstep(.05,.80,-cos(a)),x=a*16./TAU+.5*aWhat.y+.12*aWhat.y;
  float e=2.*(fract(x+.5)-.5),foot=o.z*back,h=mix(w.z,o.y,back); h-=(h-foot)*.20*back*(1.-abs(e))*(1.+abs(e));
- float r=o.x*(1.+.006*(1.15-y)*cos(TAU*7.*(fract(x+.5)-.5))+.004*sin(a*3.+uT*.21+aWhat.y));
+ float r=o.x*(1.+.006*(1.15-y)*cos(TAU*7.*(fract(x+.5)-.5))*min(1.,abs(h)*8.)+.004*sin(a*3.+uT*.21+aWhat.y));
  p=vec3(sin(a)*r,${FLOOR.toFixed(1)}+y*h,cos(a)*r); vS=vec4(x+.5,(y*h-foot)/max(h-foot,.01),a,o.x); vW.z=max(h-foot,.5); }
 else if(aWhat.x<1.5){ p=vec3(sin(position.x)*position.y*uWide,${FLOOR.toFixed(1)},cos(position.x)*position.y*uWide); vS=vec4(0.); }
 else { float s=position.x,y=position.y; vec3 q=vec3(s*(1.-.10*sin(y*3.14)),y,.16*cos(s*22.)*(1.2-y)+.10*sin(s*5.+uT*.3)); p=(instanceMatrix*vec4(q,1.)).xyz; vS=vec4(s,y,0.,0.); }
@@ -149,7 +149,7 @@ export function* create({THREE, random, seed, width, height}) {
     inside.visible=still;ground.visible=gone<1.25;skyU.value=released<0?ease(.15,.95,open)*(1-ease(.6,1,own)):open*ease(0,.8,free)*(1-away);sky.visible=skyU.value>.002;sky.position.copy(eye.position)
     silkU.uQuiet.value=1-ease(.1,2.4,free);silkU.uWide.value=released<0?15.4:mix(95,16,ease(0,1.1,gone))
     let n=1;for(let i=0;i<RINGS;i++){const fall=released<0?0:soft(start(i),start(i)+2.3,free),on=i?ease(start(i-1)+.05,start(i-1)+1.5,free):1;if(on>.003&&(i<3||far<1))n=i+1;const down=1-(i<3?away:far)
-      rooms[i].set(SIZE[i],mix(13+.40*(SIZE[i]+24),HIGH[i],i===RINGS-1?1:fall)*down+.01,FOOT[i]*down,on*(i<3?down:1));walks[i].z=(.45+.16*i)*ease(start(i)+.1,start(i)+1.8,free)*(i>1?near:1-away)-.06}walls.count=n
+      rooms[i].set(SIZE[i],mix(13+.40*(SIZE[i]+24),HIGH[i],i===RINGS-1?1:fall)*down+.01,FOOT[i]*down,on*(i<3?down:1));walks[i].z=((.45+.16*i)*ease(start(i)+.1,start(i)+1.8,free)-.06)*(i>1?near:1-away)/* to nothing, not to just under the floor: without the floor that edge would stand in the water as a dark line */}walls.count=n
     const part=released<0?0:soft(0,2.6,free);veils.visible=part<.999;if(veils.visible){for(let i=0;i<4;i++){const s=i%2?1:-1,b=i>>1;put(veils,i,s*((b?2.75:2.35)+(b?9:7)*part),FLOOR+.06+3*part,b?2.2:7.2,b?2.5:1.9,11,1,0,s*(b?-.50:-.62),0)}veils.instanceMatrix.needsUpdate=true}
     folk.group.visible=true;if(gone>=0&&!farHidden){farHidden=true;for(let i=1;i<=RINGS;i++)folk.set(i,{show:0})}
   }
