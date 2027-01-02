@@ -22,12 +22,14 @@ export function body(X, y, z) {
   if (x > 1.5 && z > -.1 && a < .8) a += -.045 * Math.sin((y * .9 + x * 1.3 - z * .8) * 7.5) * sat((z + .1) * 1.5) * sat((x - 1.5) * 2)
   return join(d, a, .28)
 }
-const LONG = [.10, .19, .15, .02], slab = (r, y, o, lo, hi) => { const a = r - o + .05, b = Math.max(lo - y, y - hi) + .05; return Math.min(Math.max(a, b), 0) + H(Math.max(a, 0), Math.max(b, 0)) - .05 }
+const LONG = [.66, .50, .55, .80], BENT = [[3.00, -.02, .045], [2.79, .05, .03], [2.56, .02, .01], [2.38, -.05, -.03]], slab = (r, y, o, lo, hi) => { const a = r - o + .05, b = Math.max(lo - y, y - hi) + .05; return Math.min(Math.max(a, b), 0) + H(Math.max(a, 0), Math.max(b, 0)) - .05 } // where each finger ends to the side; its tip's height, and how it bends
 export function hands(X, y, z) {
   const s = X < 0 ? -1 : 1, x = Math.abs(X)
   // The hands lie open before the terrace, one from each side. Their fingers go across, towards each other, so that from the front every one is seen in its whole length, one below the other; between their tips the stairs come up.
   let d = ball(x - .62, y - 2.68, z - 2.72, .70, .30, .80); d = join(d, limb(x, y, z, 1.15, 2.66, 2.45, 1.52, 2.68, 3.05, .40, .36), .2); d = join(d, limb(x, y, z, 1.58, 2.90, 3.30, 1.44, 2.40, 3.66, .20, .18), .22)
-  for (let i = 0; i < 4; i++) { const Y = 2.93 - .175 * i, Z = 3.38 + .125 * i, l = LONG[i] + (s < 0 ? .03 : 0), a = 1.55 - .05 * i, m = 1.10 - .01 * i - l * .5, t = .74 - l; d = join(d, join(limb(x, y, z, a, Y, Z, m, Y - .025, Z + .27, .122, .112), limb(x, y, z, m, Y - .025, Z + .27, t, Y + .045, Z + .25, .112, .084), .02), i ? .03 : .05) }
+  for (let i = 0; i < 4; i++) { const [ty, bz, by] = BENT[i], tx = LONG[i] + (s < 0 ? .03 : 0), Y = 2.96 - .18 * i, Z = 3.34 + .125 * i, mx = mix(1.50, tx, .46), nx = mix(1.50, tx, .76) // knuckle, two joints and the tip, each finger bent in its own way
+    let f = join(limb(x, y, z, 1.52 - .04 * i, Y, Z, mx, Y + by, Z + .31 + bz, .112, .096), limb(x, y, z, mx, Y + by, Z + .31 + bz, nx, mix(Y, ty, .7) + by * .6, Z + .33 + bz, .098, .086), .03); f = join(f, limb(x, y, z, nx, mix(Y, ty, .7) + by * .6, Z + .33 + bz, tx, ty, Z + .22 + bz, .086, .066), .03)
+    f = join(f, H(x - mx, y - Y - by, z - Z - .32 - bz) - .116, .05); f = join(f, H(x - nx, y - mix(Y, ty, .7) - by * .6, z - Z - .335 - bz) - .099, .04); f = join(f, H(x - 1.50 + .04 * i, y - Y - .02, z - Z - .03) - .140, .06); d = join(d, f, .03) }
   d = join(d, join(limb(x, y, z, 1.62, 2.92, 2.85, 1.40, 3.13, 3.14, .18, .145), limb(x, y, z, 1.40, 3.13, 3.14, 1.06, 3.20, 3.38, .140, .100), .03), .09) // the thumb, along the edge of the terrace
   const q = z - TERRACE[2], r = H(X, q), w = Math.atan2(q, X), R = .84 + .07 * Math.sin(w * 3 + 1) + .05 * Math.sin(w * 7); return join(d, join(slab(r - R, y, .13, 2.5, 2.90), slab(r - R, y, 0, 2.6, 3.03), .10), .06)
 }
@@ -58,7 +60,7 @@ function* cut(solid, lo, hi, cell, twin) {
   const ask = (i, j, k) => { const q = i + nx * j + s * k; let v = val[q]; if (v === 99) { v = val[q] = solid(x0 + i * cell, lo[1] + j * cell, lo[2] + k * cell); if (twin) val[q + nx - 1 - 2 * i] = v } return v }
   let room = 1 << 15, at = new Float32Array(room * 3), normal = new Float32Array(room * 3), cells = new Int32Array(room), count = 0, top = 0; const wait = []; let rounds = 0
   { const i = nx >> 1, k = Math.round(nz * .6); let j = ny - 2; while (j > 0 && ask(i, j, k) > 0) j--; made[i + nx * j + s * k] = -2; wait.push(i + nx * j + s * k) }
-  while (wait.length) { if (++rounds % 500 === 0) yield "cut"; const q = wait.pop(), k = q / s | 0, j = (q - k * s) / nx | 0, i = q - k * s - j * nx
+  while (wait.length) { if (++rounds % 300 === 0) yield "cut"; const q = wait.pop(), k = q / s | 0, j = (q - k * s) / nx | 0, i = q - k * s - j * nx
     const a = ask(i, j, k), b = ask(i + 1, j, k), c = ask(i, j + 1, k), d = ask(i + 1, j + 1, k), e = ask(i, j, k + 1), f = ask(i + 1, j, k + 1), g = ask(i, j + 1, k + 1), h = ask(i + 1, j + 1, k + 1)
     const A = a < 0, B = b < 0, C = c < 0, D = d < 0, E = e < 0, F = f < 0, G = g < 0, I = h < 0; let x = 0, y = 0, z = 0, n = 0, t
     if (A !== B) { x += a / (a - b); n++ } if (C !== D) { x += c / (c - d); y++; n++ } if (E !== F) { x += e / (e - f); z++; n++ } if (G !== I) { x += g / (g - h); y++; z++; n++ }
@@ -80,7 +82,7 @@ function* cut(solid, lo, hi, cell, twin) {
 function* block(solid, lo, hi, g) {
   const n = lo.map((a, i) => Math.ceil((hi[i] - a) / g / 2) * 2 + 1), nx = n[0], ny = n[1], nz = n[2], s = nx * ny, D = new Float32Array(s * nz), near = g * 1.6
   let asked = 0; const ask = (i, j, k) => solid(lo[0] + i * g, lo[1] + j * g, lo[2] + k * g)
-  for (let k = 0; k < nz; k += 2) for (let j = 0; j < ny; j += 2) for (let i = 0; i < nx; i += 2) { D[i + nx * j + s * k] = ask(i, j, k); if (++asked % 1000 === 0) yield "block" }
+  for (let k = 0; k < nz; k += 2) for (let j = 0; j < ny; j += 2) for (let i = 0; i < nx; i += 2) { D[i + nx * j + s * k] = ask(i, j, k); if (++asked % 500 === 0) yield "block" }
   let filled = 0; const fill = (i, j, k, o) => { filled++; const q = i + nx * j + s * k, v = (D[q - o] + D[q + o]) / 2; D[q] = Math.abs(v) < near ? ask(i, j, k) : v }
   for (let k = 0; k < nz; k += 2) for (let j = 0; j < ny; j += 2) { for (let i = 1; i < nx; i += 2) fill(i, j, k, 1); if (filled > 900) { filled = 0; yield "fill" } }
   for (let k = 0; k < nz; k += 2) for (let j = 1; j < ny; j += 2) { for (let i = 0; i < nx; i++) fill(i, j, k, nx); if (filled > 900) { filled = 0; yield "fill" } }
@@ -94,15 +96,16 @@ export const LIGHTS = [[-.56, -.16, .81], [.78, -.24, .58], [-.56, .62, -.55]]
 export function* figure(THREE, random) {
   // distances for shade: one coarse block for everything, a finer one round the face and one round the hands
   const far = yield* block((x, y, z) => { let d = body(x, y, z); if (H(x, y - 8, z - .2) - 2.9 < d) d = Math.min(d, head(x, y, z)); if (H(x, y - 2.9, z - 3.1) - 1.9 < d) d = Math.min(d, hands(x, y, z)); return d }, [-6, -3.5, -4], [6, 11.5, 6], .28)
-  const part = function* (solid, a, b, cell, g, face) { const m = yield* cut(solid, a, b, cell, face), bake = new Float32Array(m.at.length / 3 * 4), G = new THREE.BufferGeometry(), close = g ? yield* block(solid, a, b, g) : far
-    for (let i = 0, o = 0; i < m.at.length; i += 3, o += 4) { if (i % 1200 === 1197) yield "light"; const p = m.normal[i], q = m.normal[i + 1], r = m.normal[i + 2], x = m.at[i] + p * .12, y = m.at[i + 1] + q * .12, z = m.at[i + 2] + r * .12
+  const part = function* (solid, a, b, cell, g, face, inside) { const m = yield* cut(solid, a, b, cell, face); if (inside) { const deep = new Uint8Array(m.at.length / 3); for (let i = 0; i < deep.length; i++) { if (i % 1500 === 1499) yield "hidden"; deep[i] = inside(m.at[i * 3], m.at[i * 3 + 1], m.at[i * 3 + 2]) ? 1 : 0 } let n = 0; for (let t = 0; t < m.to.length; t += 3) if (!(deep[m.to[t]] && deep[m.to[t + 1]] && deep[m.to[t + 2]])) { m.to[n++] = m.to[t]; m.to[n++] = m.to[t + 1]; m.to[n++] = m.to[t + 2] } m.to = m.to.slice(0, n) }
+    const bake = new Float32Array(m.at.length / 3 * 4), G = new THREE.BufferGeometry(), close = g ? yield* block(solid, a, b, g) : far
+    for (let i = 0, o = 0; i < m.at.length; i += 3, o += 4) { if (i % 600 === 597) yield "light"; const p = m.normal[i], q = m.normal[i + 1], r = m.normal[i + 2], x = m.at[i] + p * .12, y = m.at[i + 1] + q * .12, z = m.at[i + 2] + r * .12
       if (r < -.45 && (!face || q * .9 + r * .43 < -.35)) continue // a back that nobody sees, lifted or bowed
       const gap = (h, w, near) => w * Math.max(0, h * .92 - Math.max(0, near ? close(x + p * h, y + q * h, z + r * h, 2) : far(x + p * h, y + q * h, z + r * h, 2) - .06))
       bake[o] = sat(1 - gap(.12, .9, true) - gap(.3, .7, face) - gap(.65, .45) - gap(1.3, .28))
       for (let l = 0; l < 3; l++) { const u = LIGHTS[l][0], v = LIGHTS[l][1], w = LIGHTS[l][2]; if (!face && p * u + q * v + r * w < -.4) continue /* it looks away from this light */; let s = 1, t = .22; for (let c = 0; c < 9 && t < 5; c++) { const X = x + u * t, Y = y + v * t, Z = z + w * t; let d = far(X, Y, Z, 2); if (face && t < 1) d = Math.min(d + .1, close(X, Y, Z, 2)); s = Math.min(s, .5 + .5 * d / (.30 * t)); if (s < .02 || d > 1.9) break; t += Math.max(.16, d) } bake[o + 1 + l] = face ? .38 + .62 * sat(s) : sat(s) } }
     G.setAttribute("position", new THREE.BufferAttribute(m.at, 3)); G.setAttribute("normal", new THREE.BufferAttribute(m.normal, 3)); G.setAttribute("bake", new THREE.BufferAttribute(bake, 4)); G.setIndex(new THREE.BufferAttribute(m.to, 1)); return G }
   // the body is cut whole, back and underside too: in the sea it is seen from behind and below
-  const out = {body: yield* part(body, [-4.9, -.56, -2.63], [4.9, 8.6, 4.1], .143, 0), head: yield* part(head, [-2.1, 5.684, -2.3], [2.1, 10.5, 2.3], .054, .12, true), hands: yield* part(hands, [-2.1, 2.0, 1.7], [2.1, 3.5, 4.3], .046, .10), base: yield* part(base, [-4.9, -3.68, -3.1], [4.9, 1.2, 3.4], .16, 0)}
+  const out = {body: yield* part(body, [-4.9, -.56, -2.63], [4.9, 8.6, 4.1], .143, 0, false, (x, y, z) => y < .6 && base(x, y, z) < -.12 && base(x / .78, y / .82, z / .78) < -.12 || Math.abs(x) < 1.9 && z > 1.9 && y > 2 && hands(x, y, z) < -.12), head: yield* part(head, [-2.1, 5.684, -2.3], [2.1, 10.5, 2.3], .054, .12, true), hands: yield* part(hands, [-2.1, 2.0, 1.7], [2.1, 3.5, 4.3], .044, .10, false, (x, y, z) => body(x, y, z) < -.09), base: yield* part(base, [-4.9, -3.68, -3.1], [4.9, 1.2, 3.4], .16, 0, false, (x, y, z) => y > -.3 && body(x, y, z) < -.35)}
   // small pines, where the rock is flat enough and open: on the shoulders, the arms, the knees, and some on the summit.  root: place and height
   yield "light"; const root = [], grow = (G, n, head, crown) => { const P = G.attributes.position.array, N = G.attributes.normal.array, B = G.attributes.bake.array, c = P.length / 3; for (let t = 0; t < n * 60 && n > 0; t++) { const i = random() * c | 0, x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2], clump = Math.sin(x * 2.3 + z * 1.7 + 1) + Math.sin(z * 3.1 - x * 1.3 + y * 2); if (N[i * 3 + 1] < (head ? .1 : .3) || B[i * 4] < .5 || clump < (head ? -.6 : .1) || Math.abs(x) < 1.7 && !head || y < 1.2 || head && z > .2 || H(x, z - 3) < 1.15 || crown && (Math.abs(x) > .8 || z > -.35)) continue; root.push(x, y - .03, z, (.20 + .26 * random() * random()) * (head ? .8 : 1) * (head ? -1 : 1)); n-- } }
   grow(out.body, 480, false); grow(out.head, 118, true); grow(out.head, 16, true, true) /* some always on the crown: bowed, it is the summit */; out.roots = new Float32Array(root)
