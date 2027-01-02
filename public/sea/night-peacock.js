@@ -60,7 +60,7 @@ export function* create({THREE, random, width, height}) {
   const quad = new THREE.PlaneGeometry(4, 4), manMat = new THREE.ShaderMaterial({uniforms: u, vertexShader: "varying vec2 vUv2; void main() { vUv2 = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); gl_Position.z = -.95 * gl_Position.w; }", fragmentShader: SOMEBODY,
     transparent: true, depthWrite: false, depthTest: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor}), man = new THREE.Mesh(quad, manMat); man.frustumCulled = false; man.renderOrder = 5; scene.add(man);yield "person"
 
-  const DRIFT = 90, seeds = new Float32Array(DRIFT * 4); for (let i = 0; i < DRIFT; i++) seeds.set([random() * 2 - 1, random() * 2.6 - 1.3, .55 + random() * .7, random()], i * 4)
+  const DRIFT = 60, seeds = new Float32Array(DRIFT * 4); for (let i = 0; i < DRIFT; i++) seeds.set([random() * 2 - 1, random() * 2.6 - 1.3, .55 + random() * .7, random()], i * 4)
   const downGeo = new THREE.BufferGeometry(); downGeo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(DRIFT * 3), 3)); downGeo.setAttribute("aDown", new THREE.BufferAttribute(seeds, 4))
   const downMat = new THREE.ShaderMaterial({uniforms: u, vertexShader: DOWN, fragmentShader: DOWN_LIGHT, transparent: true, depthWrite: false, depthTest: false, blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneFactor,blendSrcAlpha:THREE.ZeroFactor,blendDstAlpha:THREE.OneFactor}), down = new THREE.Points(downGeo, downMat); down.frustumCulled = false; down.renderOrder = 4; scene.add(down);yield "down"
 
@@ -99,14 +99,14 @@ export function* create({THREE, random, width, height}) {
       since += dt; for (const k of axis) { rings[0][k] += dt * .78; rings[1][k] = Math.max(0, rings[1][k] - dt * .22) }
       if (open > .97 && since > 1.1 && (sat(m.hitKick) > .4 || sat(m.hitSwell) > .5 || since > 2.6)) { const k = axis[next++ % 3]; rings[0][k] = .1; rings[1][k] = .5 + .5 * low; since = 0 }
       // The shaft somebody walks on: across the picture before, drawn down to the left after
-      const o = ease(open / .8), b = u.uBough.value, aspect = eye.aspect, left = -aspect * 1.4 - .1
-      b.set(mix(left, left + .02, o), mix(.02, -.06, o) + .008 * Math.sin(t * .5), mix(1.18, 1.50, o) + .012 * Math.sin(t * .43), mix(.42, 1.35, o))
-      const more = u.uBoughMore.value; more.set(1.45 + aspect * 1.2, mix(.15, .07, o), 0)
+      const o = ease(open / .8), b = u.uBough.value, aspect = eye.aspect, long = 1 + Math.max(0, aspect - .6) * .45, /* in a wide picture its end must not be seen */ left = -aspect * 1.4 - .1
+      b.set(mix(left, left + .02, o), mix(.02, -.06, o) + .008 * Math.sin(t * .5), mix(1.18, 1.50, o) + .012 * Math.sin(t * .43), mix(.42, 1.35, o) * long)
+      const more = u.uBoughMore.value; more.set((1.45 + aspect * 1.2) * long, mix(.10, .06, o), 0)
       const walked = Math.min(1, walk * .024), way = mix(-left - aspect * (.46 - .44 * walked), -left - aspect * .64, o) / more.x, a = b.z + b.w * way
-      const x = b.x + more.x / b.w * (Math.cos(b.z) - Math.cos(a)), y = b.y + more.x / b.w * (Math.sin(a) - Math.sin(b.z)), size = .052
+      const x = b.x + more.x / b.w * (Math.cos(b.z) - Math.cos(a)), y = b.y + more.x / b.w * (Math.sin(a) - Math.sin(b.z)), size = .088
       man.scale.setScalar(size*.9*M);man.position.set(x*.9*M,FLOOR+(y+size*.95)*.9*M,-PLANE*.9*M); u.uLamp.value.set(x + size * .6, y + size * 1.05)
       const cx = Math.sin(t * .11) * .05, cy = Math.sin(t * .083) * .03
-      const z=(.62*(1-ease(near))*(1-o)-.10*ease(near)*(1-o)+.10*o-.022*Math.min(12,turn)*o)*M;eye.position.set(cx*M,FLOOR+cy*M,clock<0?Math.max(2,z):z);eye.updateMatrixWorld(); turn += dt * o; if (open === 0) turn = 0
+      const z=(.62*(1-ease(near))*(1-o)-.10*ease(near)*(1-o)+(.66-.84*ease((turn-.6)/12))*o)*M;eye.position.set(cx*M,FLOOR+cy*M,clock<0?Math.max(2,z):z);eye.updateMatrixWorld(); turn += dt * o; if (open === 0) turn = 0
       u.uTurn.value = Math.sin(turn * .16) * .16
       // All eyes look about together, slowly
       const wake = ease((turn - 1.5) / 2); u.uLook.value.set(Math.sin(turn * .55) * .13, -.05 + Math.sin(turn * .37 + 1) * .09).multiplyScalar(wake)

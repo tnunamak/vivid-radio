@@ -5,7 +5,7 @@
 // Two pieces, both cut to the feather's outline: first the solid hearts, near before far, which hide what is behind them, so that a hidden spot costs nothing
 // (nothing in their shader may discard: that would undo it); then the narrow rim of loose hair, far before near, mixed softly.
 import {HER} from "./night-her.js"
-export const ROWS = 8, FIRST = .52, GROW = 1.29, EYE = .113, CENTRE = -.84
+export const ROWS = 8, FIRST = .43, GROW = 1.22, EYE = .113, CENTRE = -.84
 
 const VERT = /* glsl */ `
 attribute vec4 aOpen, aFold, aMore;
@@ -25,8 +25,8 @@ void main() {
   float far = mix(mix(1., 1.9, rank), mix(2.1, .8, row / 7.), e), wave = glow(radius) * uAfter;
   // The pose: root, direction, bend, length, half the width of an eye
   vec2 rootF = vec2(aFold.x * uSpread, 1.55 + .5 * aFold.w), root = mix(rootF, vec2(0., ${CENTRE.toFixed(2)}), e);
-  float dir = mix(side * (3.14159 - side * aFold.y), theta, e), bend = mix(aFold.z, aMore.y, e) + side * 1.15 * sin(3.14159 * e);
-  float len = mix(2.15 + 1.5 * aMore.w, radius, e), w = mix((.085 + .05 * (1. - rank)) * uWide, radius * ${EYE.toFixed(3)}, e), roll = mix(.62, 1., e);
+  float dir = mix(side * (3.14159 - side * aFold.y * .6), theta, e), bend = mix(aFold.z, aMore.y, e) + side * 1.15 * sin(3.14159 * e);
+  float len = mix(1.0 + 2.1 * aMore.w, radius, e), w = mix((.100 + .055 * (1. - rank)) * uWide, radius * ${EYE.toFixed(3)}, e), roll = mix(.62, 1., e);
   float breath = sin(uT * (.35 + .2 * rnd) + rnd * 40.);
   dir += breath * mix(.010, .010, e) + sin(uT * 23. + rnd * 90.) * (.0035 * uGather * uGather * (1. - e) + .006 * wave * e);
   bend += sin(uT * .5 + rnd * 70.) * .03 + sin(uT * 19. + rnd * 50.) * .022 * uGather * uGather * (1. - e) + .10 * wave * sin(uT * 9. + rnd * 30.);
@@ -69,7 +69,7 @@ void main() {
   float tremble = .25 * sin(uT * .8 + vSelf.y * 30. + y * .7) + .5 * vState.z;
   float skew = dot(t, normalize(from)) + .22 * tremble, sheen = pow(max(1. - skew * skew, 0.), 3.);
   float gloss = .35 + .65 * strand;
-  vec2 to = uLamp - vPlane; float gap = length(to), fall = uLampPow * exp(-gap * gap * 26.) + .10 * uLampPow * exp(-gap * 5.5), sky = exp(-dot(vPlane - vec2(.10, .55), (vPlane - vec2(.10, .55)) * vec2(1.6, .9)) * 1.3);
+  vec2 to = uLamp - vPlane; float gap = length(to), pool = uLampPow * (.55 * exp(-gap * gap * 30.) + .42 * exp(-gap * gap * 5.5) + .05 * exp(-gap * 2.2)), fall = pool * (1. - .8 * uOpen), sky = exp(-dot(vPlane - vec2(.10, .55), (vPlane - vec2(.10, .55)) * vec2(1.6, .9)) * 1.3);
   vec3 col = vec3(0.); float still = row < -.5 ? 1. : 1. - smoothstep(.84, .96, uOpen);
   if (still > 0.) { // --- the quiet: nearly black, a grazing light from above on the left
   float graze = pow(max(0., 1. - pow(abs(dot(t, normalize(vec2(.72, .69))) + .18 * sin(uT * .4 + vSelf.y * 50. + vPlane.y * 3.)), 2.)), 5.);
@@ -78,8 +78,8 @@ void main() {
   quiet += mix(vec3(.008, .085, .095), vec3(.020, .045, .13), fract(vSelf.y * 7.)) * graze * gloss * halfLit * (.25 + .9 * sky) * (1. - .5 * vSelf.z);
   quiet += vec3(.17, .075, .022) * graze * strand * smoothstep(.55, 1.05, ax + .25 * own) * (.2 + sky);
   // --- the lamp: what it touches burns, the colour by angle and way
-  float turn = dot(t, to / max(gap, .01)), hue = clamp(gap * 3.1 + .30 * turn + .12 * own, 0., 1.);
-  vec3 burn = mix(mix(vec3(.03, .75, .80), vec3(.05, .62, .22), smoothstep(.12, .45, hue)), vec3(.80, .26, .05), smoothstep(.48, .85, hue));
+  float turn = dot(t, to / max(gap, .01)), hue = clamp(gap * 1.5 + .30 * turn + .12 * own, 0., 1.);
+  vec3 burn = mix(mix(vec3(1.05, .50, .13), vec3(.16, .60, .22), smoothstep(.20, .62, hue)), vec3(.02, .38, .50), smoothstep(.55, 1., hue));
   col = quiet + burn * fall * (.12 + .88 * pow(abs(1. - turn * turn), 2.)) * gloss * 1.1 * mix(1., .4, vSelf.z);
   // The upper-left sixth of the quiet curtain catches a broad, reflected light; the foot where she swims remains blue-black. Gone completely by the wheel.
   vec2 hush=(vPlane-vec2(-.24,.29))*vec2(2.0,1.7);float readable=exp(-dot(hush,hush))*(1.-smoothstep(.07,.51,uOpen));
@@ -95,8 +95,8 @@ void main() {
   col = mix(col, green, e);
   }
   // --- the eye, which grows out of its middle as the feather comes to stand
-  float grow = vState.y * vState.y * (3. - 2. * vState.y), rag = (own - .5) * .085;
-  if (row > -.5 && grow > .01) {
+  float grow = mix(.80, 1., vState.y * vState.y * (3. - 2. * vState.y)), /* asleep an eye is a little smaller */ rag = (own - .5) * .085;
+  if (row > -.5) {
     vec2 look = vec2(dot(uLook, vec2(vUp.y, -vUp.x)), dot(uLook, vUp));
     float r = (length(vec2(x * 1.10, y * .80)) + rag) / (.25 + .75 * grow), heart = (length(vec2(x * 1.10, (y - .05) * .90) - look) + .13 * exp(-ax * ax * 40.) * (1.-smoothstep(-.3,.1, y)) + rag * .5) / (.1 + .9 * grow);
     float soft = .038 + fwidth(r), shine = (.20 + 1.15 * sheen) * (.55 + .6 * strand), lift = 1. + 1.9 * vState.z;
@@ -110,7 +110,7 @@ void main() {
     vec2 cell = in2 * mat2(.8, .6, -.6, .8) * 17. + vSelf.y * 40., home = floor(cell); float star = fract(sin(dot(home, vec2(12.99, 78.23))) * 43758.55);
     vec2 spot = fract(cell) - .25 - .5 * vec2(fract(star * 91.7), fract(star * 37.3));
     eyeC += vec3(.65, .80, 1.) * smoothstep(.70, 1., star) * exp(-dot(spot, spot) * 90.) * inside * (.8 + .3 * sin(uT * 1.7 + star * 60.));
-    col = mix(col, eyeC * lift * (.26 + 1.45 * near), (1. - smoothstep(.99 - soft, .99 + soft, r)) * grow);
+    col = mix(col, eyeC * lift * mix(vec3(.10 + .36 * sky * (1. - .6 * vSelf.z)) + vec3(1.9, 1.45, 1.1) * fall, vec3(.26 + 1.45 * near), e), (1. - smoothstep(.99 - soft, .99 + soft, r)) * grow);
   }
   col += mix(vec3(.02, .16, .15), vec3(.50, .24, .06), near) * vState.z * .55 * (.25 + sheen) * gloss * e;
   float glint = pow(max(.5 + .5 * sin(vPlane.y * 4. + vSelf.y * 60. + uT * .35),0.), 6.);
