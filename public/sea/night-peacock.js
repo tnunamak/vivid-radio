@@ -40,7 +40,7 @@ attribute vec4 aDown; uniform float uT, uOpen, uSpread, uSize, uFlow; varying fl
 void main() {
   float y = 1.3 - mod(1.3 - aDown.y + uFlow * (.05 + .07 * aDown.w), 2.6), x = aDown.x * uSpread + .05 * sin(uT * (.3 + .3 * aDown.w) + aDown.w * 50.), d = aDown.z;
   vec2 p = vec2(x, y); float n = length(p - vec2(0., .05)); vWarm = uOpen * exp(-n * n * 1.6);
-  vGlow = (.05 + .30 * smoothstep(.3, .9, uOpen)) * (.55 + .45 * sin(uT * (.8 + aDown.w) + aDown.w * 80.)) * smoothstep(-.7, 0., y);
+  vGlow = (.05 + .30 * smoothstep(.3, .9, uOpen)) * (.55 + .45 * sin(uT * (.8 + aDown.w) + aDown.w * 80.)) * smoothstep(-.7, 0., y) * (1. - smoothstep(1., 1.3, y));
   gl_PointSize = uSize * (.9 + 2.4 * aDown.w * aDown.w) / d;
   gl_Position = projectionMatrix * viewMatrix * vec4(vec3(p, -1.921) * d, 1.); gl_Position.z = -.96 * gl_Position.w;
 }`, DOWN_LIGHT = /* glsl */ `varying float vGlow, vWarm; void main() { vec2 q = gl_PointCoord - .5; gl_FragColor = vec4(mix(vec3(.10, .45, .50), vec3(1., .55, .18), vWarm) * exp(-dot(q, q) * 16.) * vGlow, 1.); }`
@@ -78,7 +78,7 @@ export function create({THREE, random, width, height}) {
       const o = ease(open / .8), b = u.uBough.value, aspect = eye.aspect, left = -aspect * 1.4 - .1
       b.set(mix(left, left + .02, o), mix(.02, -.06, o) + .008 * Math.sin(t * .5), mix(1.18, 1.50, o) + .012 * Math.sin(t * .43), mix(.42, 1.35, o))
       const more = u.uBoughMore.value; more.set(1.45 + aspect * 1.2, mix(.15, .07, o), 0)
-      const way = mix(-left - aspect * (.46 - .44 * Math.min(1, walk * .065)), -left - aspect * .64, o) / more.x, a = b.z + b.w * way
+      const gone = Math.min(1, walk * .024), way = mix(-left - aspect * (.46 - .44 * gone), -left - aspect * .64, o) / more.x, a = b.z + b.w * way
       const x = b.x + more.x / b.w * (Math.cos(b.z) - Math.cos(a)), y = b.y + more.x / b.w * (Math.sin(a) - Math.sin(b.z)), size = .052
       man.scale.setScalar(size * .9); man.position.set(x * .9, (y + size * .95) * .9, -PLANE * .9); u.uLamp.value.set(x + size * .6, y + size * 1.05)
       const cx = Math.sin(t * .11) * .05, cy = Math.sin(t * .083) * .03
@@ -86,7 +86,7 @@ export function create({THREE, random, width, height}) {
       u.uTurn.value = Math.sin(turn * .16) * .16
       // All eyes look about together, slowly
       const wake = ease((turn - 1.5) / 2); u.uLook.value.set(Math.sin(turn * .55) * .13, -.05 + Math.sin(turn * .37 + 1) * .09).multiplyScalar(wake)
-      u.uT.value = t; u.uOpen.value = open; u.uGather.value = gather; u.uFlow.value += dt * (.5 + 1.1 * o); u.uAfter.value = after; u.uStep.value = walk * 4.2
+      u.uT.value = t; u.uOpen.value = open; u.uGather.value = gather; u.uFlow.value += dt * (.5 + 1.1 * o); u.uAfter.value = after; u.uStep.value = gone * 175
       u.uLampPow.value = (.9 + .25 * gather + .05 * Math.sin(t * 5.1) * Math.sin(t * 2.3)) * mix(1, .5, o)
     },
     resize: shape,

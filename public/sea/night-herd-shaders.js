@@ -72,7 +72,7 @@ void main(){ float r=length(vQ); if(r>1.) discard; float core=exp(-r*r*420.)*3.2
 // A line from star to star: uTwo ends, how far it has been drawn, how bright
 export const LINE_VERT = SUMS + `attribute vec3 aFrom,aTo; attribute vec4 aLine; uniform vec2 uSize; varying vec2 vQ; varying vec4 vL;
 void main(){ vQ=vec2(position.x,position.y); vL=aLine; vec4 a=projectionMatrix*viewMatrix*vec4(aFrom,1.),b=projectionMatrix*viewMatrix*vec4(mix(aFrom,aTo,aLine.x),1.); vec2 d=(b.xy/b.w-a.xy/a.w)*uSize; float l=max(length(d),1e-4); d/=l; vec4 c=mix(a,b,position.x); c.xy+=vec2(-d.y,d.x)*position.y*aLine.z/uSize*c.w; gl_Position=c; }`
-export const LINE_FRAG = SUMS + `varying vec2 vQ; varying vec4 vL; void main(){ float e=abs(vQ.y),c=exp(-e*e*26.)+.16*sq(1.-e); float tip=exp(-sq((1.-vQ.x)*9.))*step(vL.x,.995)*3.; gl_FragColor=vec4(mix(vec3(.66,.82,1.15),vec3(1.2,.95,.70),vL.w)*c*(vL.y+tip*step(.001,vL.x)*step(.02,vL.y)),0.); }`
+export const LINE_FRAG = SUMS + `varying vec2 vQ; varying vec4 vL; void main(){ float e=abs(vQ.y),c=exp(-e*e*26.)+.16*sq(1.-e); float tip=exp(-sq((1.-vQ.x)*9.))*(1.-ss(.80,1.,vL.x))*3.; gl_FragColor=vec4(mix(vec3(.66,.82,1.15),vec3(1.2,.95,.70),vL.w)*c*(vL.y+tip*step(.001,vL.x)*step(.02,vL.y)),0.); }`
 // Where a foot comes down: a ring that runs out over nothing, and sparks that rise from it. aRing = place and age, aMore = angle, which, size, 1 for the ring itself
 export const RING_VERT = SUMS + `attribute vec4 aRing,aMore; varying vec2 vQ; varying vec3 vR; uniform float uT;
 void main(){ vQ=position.xy; float t=uT-aRing.w,ring=aMore.w; vR=vec3(t,ring,aMore.y); vec3 at=aRing.xyz; float s=aMore.z;

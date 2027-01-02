@@ -58,7 +58,7 @@ export function* create({THREE, renderer, quality, random, seed, width, height, 
   const [lampShape, la] = many(cut, lamps.length, {aLamp: 4, aOwn: 3}); lampShape.setAttribute("normal", cut.getAttribute("normal")); lampShape.setAttribute("aCut", cut.getAttribute("aCut")); add(lampShape, S.LAMP_VERT, S.LAMP_FRAG, 2, {}, {side: THREE.DoubleSide})
   yield; const strip = new THREE.PlaneGeometry(1, 1); strip.translate(0, .5, 0); const lu = {uFoot: v(V3()), uHead: v(V3()), uSide: v(V3()), uRungs: v(44), uShow: v(1)}, ladder = add(strip, S.LADDER_VERT, S.LADDER_FRAG, 1.5, lu, {transparent: true, depthWrite: false, side: THREE.DoubleSide})
 
-  let clock = 0, climbing = 0, age = -1, was = false, near = 0, tour = 0, low = .3, beat = 0, calm = 0, flap = 0, ticks = 0, note = 0, had = false, side = 0, span = 1
+  let clock = 0, pull = 0, climbing = 0, age = -1, was = false, near = 0, tour = 0, low = .3, beat = 0, calm = 0, flap = 0, ticks = 0, note = 0, had = false, side = 0, span = 1
   const at = V3(), p = V3(), q = V3(), hand = V3(), ride = V3(), seat = V3(), CAM = V3(0, .62, 0)
   // a wide picture has room: there the herd spreads out
   const look = () => { span = 1 + sat((eye.aspect - .56) / 1.2) * 1.15; u.uSpan.value = span; eye.updateProjectionMatrix() }
@@ -72,13 +72,14 @@ export function* create({THREE, renderer, quality, random, seed, width, height, 
     // the lamps keep their distance from one another and from the place where the lamplighter ends; the last one hangs at his hand there
     stagBack(seat).sub(CAM).multiplyScalar(SKY / -seat.z).add(CAM); const away = (A, x, y, r) => { const dx = A.x - x, dy = A.y - y, d = Math.hypot(dx, dy) || .01; if (d < r) { A.x += dx / d * (r - d) * .5; A.y += dy / d * (r - d) * .5 } }
     for (let n = 0; n < 60; n++) for (const a of lamps) { const A = a.s.sky; if (a === lamps[2]) { A.x = seat.x + .58; A.y = seat.y + .84; continue } away(A, seat.x, seat.y + .45, 1.0); for (const b of lamps) if (a !== b) { const C = b.s.sky, dx = A.x - C.x, dy = A.y - C.y, d = Math.hypot(dx, dy) || .01; if (d < 1.25 * Math.sqrt(span)) { const k = (1.25 * Math.sqrt(span) - d) * .25 / d; A.x += dx * k; A.y += dy * k; C.x -= dx * k; C.y -= dy * k } } A.x = Math.max(-1.95 * span, Math.min(1.95 * span, A.x)); A.y = Math.max(CAM.y + .5, Math.min(CAM.y + 4.5, A.y)) } }
+  const layout = () => { const c = clock, f = flap; clock = flap = 0; spread(); clock = c; flap = f }
   const hash = x => { const s = Math.sin(x * 127.1 + 3.3) * 43758.5453; return s - Math.floor(s) }
-  eye.position.copy(CAM); look(); yield; spread()
+  eye.position.copy(CAM); look(); yield; layout()
   const step = ({dt, music: m}) => {
     dt = Math.max(0, Math.min(.05, dt || 0)); clock += dt
     const go = (m.release || 0) > .15; if (go && !was && (age < 0 || age > 60)) { age = 0 } was = go; if (age >= 0) age += dt
     low += (sat(m.low) - low) * (1 - Math.exp(-dt * 2)); beat = Math.max(sat(m.hitKick), beat * Math.exp(-dt * 3)); calm += ((age > 9 ? sat(1.15 - 1.3 * sat(m.after)) : 0) - calm) * (1 - Math.exp(-dt * .55))
-    const draw = age < 0 ? sat(m.gather) : 0, out = Math.max(0, age)
+    pull += ((age < 0 ? sat(m.gather) : 0) - pull) * (1 - Math.exp(-dt * (age < 0 ? 30 : 6))); const draw = pull, out = Math.max(0, age)
     near += ((age >= 0 ? 1 : sat(.62 * sat(m.build) + .42 * sat(m.gather))) - near) * (1 - Math.exp(-dt * (age >= 0 ? 3 : 1.6)))
     u.uT.value = clock; u.uWake.value = age < 0 ? .10 * sat(m.level) : Math.max(ease(.1, 2.6, age) * (1 - .62 * calm), .10 * sat(m.level) * (1 - ease(.1, 2.6, age))); u.uPulse.value = beat * .6; u.uShow.value = 1 - calm
     // the beasts
@@ -100,7 +101,7 @@ export function* create({THREE, renderer, quality, random, seed, width, height, 
     const size = .82, spot = (i, out) => i === 2 ? out.copy(seat) : out.copy(lamps[i === 0 ? 3 : 4].s.now).add(at.set(-.52, -.86, .1)); spot(t0, p); spot(Math.min(2, t0 + 1), q); ride.copy(p).lerp(q, t0 >= 2 ? 0 : f0)
     const lift = age < 0 ? 0 : ease(0, 1.5, age), kScale = mix(size, .25, lift); if (lift > 0) { stagBack(q); ride.lerp(q, lift) }
     keeper.position.copy(ride); keeper.scale.setScalar(kScale); keeper.rotation.set(0, mix(.45, -.62, lift), 0); keeper.updateMatrixWorld()
-    const busy = (1 - moving) * (1 - draw); climbing += dt * 3 * sat((moving - .05) / .1); keeperWalk.pose({reach: age < 0 ? mix(.25, .82, busy) : mix(.3, .95, lift), rub: busy * Math.sin(clock * 3.1) * (age < 0 ? 1 : .15), look: age < 0 ? mix(.25, 1, draw) : .5, wind: .5 + .5 * Math.sin(clock * .9) + .6 * moving, climb: climbing, hold: age < 0 ? 0 : 1})
+    const busy = (1 - moving) * (1 - draw); climbing += dt * 3 * sat((moving - .05) / .1); keeperWalk.pose({reach: mix(mix(.25, .82, busy), .95, lift), rub: busy * Math.sin(clock * 3.1) * mix(1, .15, lift), look: mix(mix(.25, 1, draw), .5, lift), wind: .5 + .5 * Math.sin(clock * .9) + .6 * moving, climb: climbing, hold: lift})
     carried(hand, keeperWalk.bones, 10, .02, .40, .092).applyMatrix4(keeper.matrixWorld); u.uLamp.value.copy(hand); u.uLampOn.value = (.82 + .08 * Math.sin(clock * 7.3) + .05 * Math.sin(clock * 11.9)) * (1 + .4 * lift); u.uThin.value = mix(1.6, 9, lift); u.uSoft.value = 14
     // the ladder falls away under him; when the beasts thin out it is there again
     const again = ease(.25, .9, calm), fell = lift * (1 - again), k2 = kScale / size; lu.uFoot.value.set(ride.x - (1.1 + fell * 2) * k2, ride.y - 9.5 * k2 - 5 * fell * fell, ride.z - .12 * k2); lu.uHead.value.set(ride.x + (.42 - fell) * k2, ride.y + 3.6 * k2 - 5 * fell * fell, ride.z - .12 * k2); lu.uSide.value.set(.095 * k2, -.011 * k2, 0); lu.uShow.value = age < 0 ? 1 : Math.max(1 - ease(0, .8, age), again); ladder.visible = lu.uShow.value > .01
@@ -117,5 +118,5 @@ export function* create({THREE, renderer, quality, random, seed, width, height, 
     sky.position.set(eye.position.x, eye.position.y, eye.position.z - 60); sky.scale.set(60 * .46 * Math.max(.5, eye.aspect) * 1.3, 40, 1)
   }
   yield; step({dt: 0, music: {}})
-  return {scene, eye, step, resize(w, h) { eye.aspect = Math.max(1, w) / Math.max(1, h); u.uSize.value.set(w, h); look(); if (age < 0) spread() }, dispose() { for (const m of made) { m.geometry.dispose(); m.material.dispose() } dust.dispose(); scene.clear() }}
+  return {scene, eye, step, resize(w, h) { eye.aspect = Math.max(1, w) / Math.max(1, h); u.uSize.value.set(w, h); look(); if (age < 0) layout() }, dispose() { for (const m of made) { m.geometry.dispose(); m.material.dispose() } dust.dispose(); scene.clear() }}
 }
