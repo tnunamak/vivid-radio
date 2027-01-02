@@ -84,8 +84,9 @@ vec3 wallAt(vec2 p){
   return c+vec3(1.,.60,.24)*pool*.05*uLampGlow;
 }
 float evening(vec2 p){ float far=length((p-uLampWall)/uS); return ss(0.,.45,uJoin*1.75-1.30+min(far*.36,.85)); }`
-export const WALL_FRAG = PLASTER + /* glsl */`varying vec2 vW;
+export const WALL_FRAG = PLASTER + /* glsl */`uniform float uIris; varying vec2 vW;
 void main(){
+  if(uIris>=0.){gl_FragColor=vec4(0.,0.,0.,1.-uIris);return;}
   vec2 p=vW, f=(p-uOrg)/uS;
   float dusk=evening(p); vec3 sky=vec3(0.),lime=vec3(0.); // before the release there is no sky yet, and after it no wall: only what is there is reckoned
   if(dusk>0.){
@@ -118,7 +119,7 @@ void main(){
 }`
 const H = HEAD, cs = Math.cos(H.turn).toFixed(5), sn = Math.sin(H.turn).toFixed(5)
 export const BAND_FRAG = /* glsl */`
-varying vec4 vM; varying vec2 vT,vP; varying float vKind,vJ; uniform vec2 uLampF; uniform float uAlive,uRing,uLook,uExtBand,uExtFade,uOut,uRoom;
+varying vec4 vM; varying vec2 vT,vP; varying float vKind,vJ; uniform vec2 uLampF; uniform float uAlive,uRing,uLook,uExtBand,uExtFade,uOut,uRoom,uDim;
 const vec3 AMBER=vec3(1.,.47,.15), SKIN=vec3(.020,.014,.022);
 float fold(float d,float w){return 1.-ss(0.,w,abs(d));}
 void main(){
@@ -162,5 +163,5 @@ void main(){
   c+=mix(vec3(.10,.15,.30),AMBER,sat(fall*1.6))*dot1*cloth*(.16+.10*sin(uTime*.6+h*30.)+1.1*wave*uAlive)*(.25+.75*uAlive)*mix(1.,.35,(1.-ss(-1.6,-.6,t.y)));
   c+=AMBER*lit*fall*.66*uLampGlow;
   vec3 shade=wallAt(vP)*vec3(.32,.27,.24)+vec3(.0015,.002,.006);
-  vec3 colour=mix(shade,c,max(ss(.45,1.,vJ),evening(vP)*ss(.1,.6,vJ))); if(uExtBand>.5){ colour=mix(vec3(.0065,.007,.014),c,.17);a*=uExtFade*uOut; }else a*=uRoom; if(a<.003) discard; gl_FragColor=vec4(colour*a,a);
+  vec3 colour=mix(shade,c,max(ss(.45,1.,vJ),evening(vP)*ss(.1,.6,vJ))); if(uExtBand>.5){ colour=mix(vec3(.0065,.007,.014),c,.17);a*=uExtFade*uOut; }else a*=uRoom; if(a<.003) discard; gl_FragColor=vec4(colour*a*uDim,a);
 }`.replace("HX", H.x.toFixed(3)).replace("HY", H.y.toFixed(3)).replace("HS", H.size.toFixed(3)).replace(/\bCS\b/g, cs).replace(/\bSN\b/g, sn)
