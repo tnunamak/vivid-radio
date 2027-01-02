@@ -76,6 +76,9 @@ export const WORLDS = [
   {name: "starlings", load: () => import("./night-starlings.js"), tint: [1, .62, .50], heart: [.20, .20], light: music => ({r: 1.24, g: .74, b: .46, power: .85 * (music.after ?? 0)})}, // somebody under an old tree lets one bird fly from the hand, and the whole flock pours after it and is one swallow as large as the sky
   {name: "meadow", load: () => import("./night-meadow.js"), tint: [1, .66, .56], heart: [.04, .18], light: music => ({r: 1.10, g: .84, b: .90, power: .65 * (music.after ?? 0)})}, // somebody with a lantern walks through poppies and cornflowers at dusk, and the meadow is two sleeping faces that lean against each other
   {name: "rose", load: () => import("./night-rose.js"), tint: [.68, .74, 1], heart: [-.04, .26], light: music => ({r: 1.02, g: .84, b: 1.10, power: .70 * (music.after ?? 0)})}, // somebody sweeps petals of light on a stone floor: they are a rose window as large as the sky, and it opens, a flower of glass
+  {name: "circus", load: () => import("./night-circus.js"), tint: [1, .66, .50], heart: [0, .26], light: music => ({r: 1.16, g: .78, b: .62, power: .70 * (music.after ?? 0)})}, // the tent opens, and the rope goes on from star to star
+  {name: "cards", load: () => import("./night-cards.js"), tint: [1, .80, .68], heart: [0, .24], light: music => ({r: 1.12, g: .84, b: .80, power: .70 * (music.after ?? 0)})}, // a house of cards lifts and lies down as a staircase into the night
+  {name: "mill", load: () => import("./night-mill.js"), tint: [1, .84, .60], heart: [0, .24], light: music => ({r: 1.14, g: .88, b: .66, power: .70 * (music.after ?? 0)})}, // a mill grinds stars, and its sails turn the Milky Way
 ]
 export const ON = true // false: no other world at all, and nothing of this part is made
 export const EVERY = 2 // one song in so many has one
