@@ -7,22 +7,22 @@ vec3 wall(){
   float r=length(off*vec2(1.,.62)), pool=1./(1.+r*r*16.), shell=(1.-smoothstep(-.3,1.1,abs(off.x)-.55*max(-off.y,0.)-.16)); pool*=.22+.78*shell; pool+=.20*exp(-dot(off,off)*16.);
   vec2 cell=vec2(.118,.198), c=w/cell; c.x+=.5; float row=floor(c.y); c.x+=.5*mod(row,2.); vec2 e=(fract(c)-.5)*cell; float f=fine(40.,aa), s1=aa+.0011;
   // the silk: an ogee net of two threads, and in every eye of it a palm leaf of seven fingers over a small bow
-  vec2 g=e+vec2(0.,.040); float ang=atan(e.x,g.y), rr=length(g), fing=ang*2.9, palm=(rr-.094*pow(max(cos(ang*.72),0.),1.6)*(.56+.44*pow(abs(cos(fing)),.8)))*.7, core=abs(fract(fing/3.14159+.5)-.5)*rr*1.1-.0012;
-  float wave=.0295*cos(w.y/cell.y*3.14159*2.), net=abs(abs(e.x)-.0295-wave*(1.))-.0016, bow=abs(length(vec2(abs(e.x)-.016,e.y+.052))-.0120)-.0022;
-  float silk=max(cut(palm,s1)*(1.-.7*cut(core,s1)*smoothstep(.012,.02,rr)),max(.8*cut(net,s1),cut(bow,s1))); silk=mix(.28,silk,f);
+  vec2 g=e+vec2(0.,.040); float rr=length(g*vec2(1.5,.85)), palm=rr-.043-.009*cos(g.y*120.), core=abs(e.x)-.0012;
+  float wave=.0295*cos(w.y/cell.y*6.28318), net=abs(abs(e.x)-.0295-wave)-.0016, bow=abs(length(vec2(abs(e.x)-.016,e.y+.052))-.0120)-.0022;
+  float silk=max(cut(palm,s1)*(1.-.7*cut(core,s1)),max(.8*cut(net,s1),cut(bow,s1))); silk=mix(.28,silk,f);
   // the silk's weave, where it is worn, and under the rail the grain of the wood and the sheen of the floor at z
-  float rail=w.y+.66, z=cam+(1.-cam)*(F.y+.845)/max(F.y-w.y,.01); vec2 fl=vec2(at(min(z,1.)).x,z); float weave, worn, grain=0., board=0., sheen=0.;
-  for(int i=0;i<32;i++){ ROUNDS(rail<aa?5:2) float k=noise(i==0?vec2(w.x*210.,w.y*11.):i==1?w*3.1+4.:i==2?vec2(w.x*50.,w.y*4.):vec2(fl.x*60.,fl.y*(i==3?9.:14.))); if(i==0) weave=k; else if(i==1) worn=k; else if(i==2) grain=k; else if(i==3) board=k; else sheen=k; }
-  weave=.88+.24*weave*fine(210.,aa); worn=.82+.36*worn;
+  float rail=w.y+.36, z=cam+(1.-cam)*(F.y+.44)/max(F.y-w.y,.01); vec2 fl=vec2(at(min(z,1.)).x,z); float weave, worn, grain=0., board=0., sheen=0.;
+  for(int i=0;i<32;i++){ ROUNDS(rail<aa?3:2) float k=noise(i==0?vec2(w.x*210.,w.y*11.):i==1?w*3.1+4.:vec2(fl.x*60.,fl.y*9.)); if(i==0) weave=k; else if(i==1) worn=k; else grain=k; }
+  board=grain;sheen=grain;weave=.88+.24*weave*fine(210.,aa); worn=.82+.36*worn;
   vec3 cloth=mix(vec3(.022,.050,.040),vec3(.052,.094,.062),silk)*weave*worn; vec3 col=cloth*(.05+3.0*pool*pulse)*mix(vec3(.70,.95,1.02),vec3(1.55,1.,.52),clamp(pool*1.25,0.,1.));
   // a rail, and dark wood under it
-  if(rail<aa){ vec3 wood=vec3(.030,.017,.010)*(.5+.7*grain)*(.5+2.5*pool); vec2 pane=vec2(mod(w.x+.14,.28)-.14,w.y+1.0); float field=box(pane,vec2(.105,.25)); wood*=1.+.9*exp(-abs(field)/.006)*sign(-pane.y+.01);
-  wood=mix(wood,vec3(.045,.029,.018)*(.36+1.5*pool)*(.6+.6*board)*(.45+.55*smoothstep(.0,.06,abs(fract(fl.x*7.)-.5)))*(.5+.5*smoothstep(.0,.12,1.-z))+(mix(vec3(.085,.048,.022),vec3(.10,.16,.29),uJourney)*exp(-fl.x*fl.x*16.)+vec3(-.014,.020,.034)*exp(-fl.x*fl.x*60.))*smoothstep(.25,.95,z)*(.35+.9*sheen)*pulse,(1.-smoothstep(-aa,aa,w.y+.845))); col=mix(wood,col,smoothstep(-aa,aa,rail)); } col+=vec3(.22,.12,.05)*pool*exp(-abs(rail-.012)/.006)*1.3; col*=1.-.55*(1.-smoothstep(.0,.03,-rail))*step(rail,0.);
+  if(rail<aa){ vec3 wood=vec3(.030,.017,.010)*(.5+.7*grain)*(.5+2.5*pool); vec2 pane=vec2(mod(w.x+.14,.28)-.14,w.y+.52); float field=box(pane,vec2(.105,.07)); wood*=1.+.9*exp(-abs(field)/.006)*sign(-pane.y+.01);
+  wood=mix(wood,vec3(.045,.029,.018)*(.36+1.5*pool)*(.6+.6*board)*(.45+.55*smoothstep(.0,.06,abs(fract(fl.x*7.)-.5)))*(.5+.5*smoothstep(.0,.12,1.-z))+(vec3(.08,.22,.48)*exp(-fl.x*fl.x*7.)*(.46+.54*smoothstep(.0,.14,abs(fract(fl.x*5.+fl.y*.35)-.5)))+vec3(.025,.055,.12)*exp(-fl.x*fl.x*38.))*smoothstep(.25,.95,z)*(.35+.9*sheen)*pulse,(1.-smoothstep(-aa,aa,w.y+.44))); col=mix(wood,col,smoothstep(-aa,aa,rail)); } col+=vec3(.22,.12,.05)*pool*exp(-abs(rail-.012)/.006)*1.3; col*=1.-.55*(1.-smoothstep(.0,.03,-rail))*step(rail,0.);
   // the lamp: a half tube of brass on a bent arm, and the light under it
   vec2 l=at(.965)-vec2(0.,.732); float la=wide(.965), tube=max(box(l,vec2(.125,.010))-.008,-(l.y+.012)), arm=abs(length(l-vec2(0.,-.016))-.034)-.0035; arm=max(arm,-l.y);
   col=mix(col,vec3(.30,.17,.05)*(.3+1.1*smoothstep(-.01,.018,l.y)),cut(min(tube,arm),la+.0008)); col+=vec3(3.6,2.0,.82)*pulse*cut(box(l+vec2(0.,.013),vec2(.112,.0012))-.002,la+.0015);
   col+=vec3(1.,.55,.2)*pulse*.34*exp(-abs(l.y+.014)*34.)*(1.-smoothstep(.06,.20,abs(l.x)));
-  if(lev>uHere+.5){ float z=.93; vec2 q=at(z)-vec2(.305,-.775); col=mix(col,col*.35,cut(length(q*vec2(1.,3.5))-.07,.03)); stand(q,.265,-1.,uTurn,wide(z),1.); }
+  if(lev>uHere+.5){ float z=.93; vec2 q=at(z)-vec2(.305,-.43); col=mix(col,col*.35,cut(length(q*vec2(1.,3.5))-.07,.03)); stand(q,.265,-1.,uTurn,wide(z),1.); }
   return col;
 }`
 export const THEATRE = `

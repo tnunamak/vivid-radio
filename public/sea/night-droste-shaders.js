@@ -11,7 +11,7 @@ export const VERT = `varying vec4 vAt;uniform mat4 uTo;uniform vec4 uRight,uUp,u
 const HELP = `
 varying vec4 vAt;
 uniform float uT,uKick,uLow,uJourney,uReturn,uA,uPx,uSeed,uHere,uLev,uKind,uCam,uInside,uMost,uFine,uLamp,uTurn,uAlpha,uLast,uMore;
-uniform vec2 uHalf; uniform vec3 uTint,uLight;
+uniform vec2 uHalf; uniform vec3 uTint,uLight,uBackTint;
 const float G=${GROW}; const vec2 F=vec2(0.,${FALL_Y}); const vec2 P=F*(1.-G); const float FW=.05;
 vec2 W; float cam,px,lev; // the point of the picture's wall behind this pixel, how far into the room we are (0..1), a pixel's width there, which place
 float h1(float p){ p=fract(p*.1031); p*=p+33.33; p*=p+p; return fract(p); }
@@ -73,7 +73,7 @@ void main(){
   // dark toward the picture's own edge, so that the gold around it shines; inside the place this is gone
   vec2 rim=vec2(uHalf.x/G,1.)-abs(W); float lip=min(rim.x,rim.y); if(lev>uHere+.5) col*=mix(smoothstep(-.02,.30,lip)*.85+.15*smoothstep(-.01,.03,lip),smoothstep(-.005,.05,lip),uInside);
   // calm and dark low down, where our companion swims
-  col*=1.-.62*(1.-smoothstep(-1.,.05,F.y+(vAt.y-F.y)*uMore))*(1.-.35*uTurn);
+  col*=1.-(kind<.5?.34:.62)*(1.-smoothstep(-1.,.05,F.y+(vAt.y-F.y)*uMore))*(1.-.35*uTurn);
   float a=(${alpha})*uAlpha;col=min(col,vec3(uMost));gl_FragColor=vec4((max(col,0.)+(fract(52.98*fract(dot(gl_FragCoord.xy,vec2(.0671,.00584))+uT))-.5)*.0016)*a,a);
 }`
 const PLACE = {wall: [0, WALL], birches: [1, BIRCHES], theatre: [2, THEATRE], clouds: [3, CLOUDS], stairs: [4, STAIRS]}
@@ -87,4 +87,4 @@ const gilt = `
 /** The places, in the order in which they are painted. The theatre's also paints, where uGold is one, the frames of all places, which are laid over them. */
 export const KINDS = [0, 1, 3, 2, 0] // which shader paints the wall, the birches, the theatre, the clouds, the stairs; GILDED is the last
 export const FRAGS = [...[["wall", "stairs"], ["birches"], ["clouds"]].map(names => bodies(names) + main(only, "vec3 col; " + paint(names)))]
-export const GILDED = bodies(["theatre"]) + GOLD + "uniform float uGold;" + main(`if(uGold>.5){ if(d>=FW+px*1.5||d<=-.034&&uLast<.5) discard; } else ${only}`, `vec3 col=vec3(0.); if(uGold>.5){ if(d<=0.){if(uLast>.5){float f=exp(-abs(from.y+uHalf.y*.58)/max(.016,px));col=vec3(.94,.40,.12)*(.07+.95*f);}else col=mix(vec3(.055,.10,.19),vec3(.40,.29,.16),smoothstep(-.034,0.,d));}else{ ${gilt} } } else { ${paint(["theatre"])} }`, "uGold>.5?1.-smoothstep(FW-px,FW+px,edge):1.")
+export const GILDED = bodies(["theatre"]) + GOLD + "uniform float uGold;" + main(`if(uGold>.5){ if(d>=FW+px*1.5||d<=-.012&&uLast<.5) discard; } else ${only}`, `vec3 col=vec3(0.); if(uGold>.5){ if(d<=0.){if(uLast>.5){col=uBackTint*(.12+.35*exp(-dot(from,from)*16.));}else col=mix(uBackTint*.18,vec3(.018,.009,.006),smoothstep(-.012,0.,d));}else{ ${gilt} } } else { ${paint(["theatre"])} }`, "uGold>.5?1.-smoothstep(FW-px,FW+px,edge):1.")

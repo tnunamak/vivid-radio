@@ -12,8 +12,8 @@ float trunk(vec2 q,float xc,float r,float id,float side,float w,float z,out vec3
 vec3 birches(){
   vec2 w=W; float aa=px; vec2 o=w-P; float halo=exp(-dot(o*vec2(1.25,.8),o*vec2(1.25,.8))*3.2); vec3 air=mix(vec3(.009,.017,.045),vec3(.075,.145,.29),halo), col=air;
   // the snow on the floor, and the ceiling that it falls from
-  float gy=-.42,cy=.93; if(w.y<F.y-.02){ float z=cam+(1.-cam)*(F.y-gy)/(F.y-w.y); if(z<2.6){ vec2 g=vec2(at(z).x,z); float soft=fbm(g*vec2(5.,9.)); float near=exp(-pow(length(vec2(g.x*.9,(z-1.)*1.5)),2.)*5.); float bars=.5+.5*sin(atan(g.x,abs(z-1.25)+.05)*17.+soft*3.); vec3 snow=vec3(.13,.21,.40)*(.07+.95*near*(.40+.60*bars))*(.55+.8*soft); col=mix(snow,air,smoothstep(1.3,2.6,z)); } }
-  if(w.y>F.y+.02){ float z=cam+(1.-cam)*(cy-F.y)/(w.y-F.y); if(z<1.9){ vec2 g=vec2(at(z).x,z); vec2 m=abs(fract(g*vec2(3.2,3.6)+.5)-.5); float coffer=max(m.x,m.y); float line=smoothstep(.36,.38,coffer)-.7*smoothstep(.43,.45,coffer); vec3 plaster=vec3(.040,.062,.115)*(.55+1.1*line)*(.16+.75*exp(-pow(length(g-vec2(0.,1.1)),2.)*4.)); col=mix(plaster,air,smoothstep(1.2,1.9,z)); } }
+  float gy=-.42,cy=.93; if(w.y<F.y-.02){ float z=cam+(1.-cam)*(F.y-gy)/(F.y-w.y); if(z<2.6){ vec2 g=vec2(at(z).x,z); float soft=fbm(g*vec2(5.,9.)); vec2 h=vec2(g.x*.9,(z-1.)*1.5);float near=exp(-dot(h,h)*5.);float bars=.5+.5*sin(g.x*24./max(abs(z-1.25),.2)+soft*3.); vec3 snow=vec3(.13,.21,.40)*(.07+.95*near*(.40+.60*bars))*(.55+.8*soft); col=mix(snow*(1.+1.8*uReturn),air,smoothstep(1.3,2.6,z)); } }
+  if(w.y>F.y+.02){ float z=cam+(1.-cam)*(cy-F.y)/(w.y-F.y); if(z<1.9){ vec2 g=vec2(at(z).x,z); vec2 m=abs(fract(g*vec2(3.2,3.6)+.5)-.5); float coffer=max(m.x,m.y); float line=smoothstep(.36,.38,coffer)-.7*smoothstep(.43,.45,coffer); vec3 plaster=vec3(.040,.062,.115)*(.55+1.1*line)*(.16+.75*exp(-dot(g-vec2(0.,1.1),g-vec2(0.,1.1))*4.)); col=mix(plaster,air,smoothstep(1.2,1.9,z)); } }
   vec3 c; float a;
   // the trunks: three far ones, the one that carries the picture, and five rows beside our way; and then the snow, in three sheets
   for(int i=0;i<12;i++){
@@ -22,9 +22,9 @@ vec3 birches(){
     if(i<3){ float cw=.17, n=floor(q.x/cw); xc=(n+.5+.55*(h1(n+fi*13.+uSeed)-.5))*cw; r=.019+.011*h1(n+5.); id=n+fi*20.; sd=sign(q.x); }
     else if(i>3){ sd=sign(q.x); float cw=.125+.02*fi, u=(abs(q.x)-.305*z-.03)/cw, n=floor(u); if(n<0.) continue; id=n+fi*11.+(sd>0.?50.:0.)+uSeed; if(h1(id)<.20+.05*fi&&n>.5) continue; xc=sd*(.305*z+.03+(n+.45+.35*(h1(id+2.)-.5))*cw); r=.026+.014*h1(id+5.); }
     a=trunk(q,xc,r,id,sd,wide(z),z,c); if(a<=0.) continue;
-    if(i<3) col=mix(col,mix(air*1.15,c,.16+.16*fi),a); else if(i<4) col=mix(col,mix(vec3(.018,.034,.080),c*.55,smoothstep(-.1,.6,q.y)),a*smoothstep(-.43,-.30,q.y)); else { a*=here(z); float far=length(vec2(xc,(z-1.)*.8)); col=mix(col,c*(.10+.95*exp(-far*far*7.)),a); } }
+    if(i<3) col=mix(col,mix(air*1.15,c*(1.+.65*uReturn),.16+.16*fi),a); else if(i<4) col=mix(col,mix(vec3(.018,.034,.080),c*.55,smoothstep(-.1,.6,q.y)),a*smoothstep(-.43,-.30,q.y)); else { a*=here(z); float far=length(vec2(xc,(z-1.)*.8)); col=mix(col,c*(.10+.95*exp(-far*far*7.))*(1.+1.4*uReturn),a); } }
   { float z=mix(.68,1.04,uJourney); stand(at(z)-vec2(mix(-.30,-.09,uJourney),-.40),.165,1.,max(smoothstep(.7,1.,uJourney),smoothstep(.51,.77,cam)),wide(z),here(z)); }
-  return mix(col,vec3(.38,.52,.72),.65*uReturn);
+  return col;
 }`
 export const CLOUDS = `
 // heaps of cloud: every heap is made of round heads, and every head of smaller ones, each lit from the side of the picture, which is their moon

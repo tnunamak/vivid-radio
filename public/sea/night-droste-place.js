@@ -1,7 +1,7 @@
 // A painting that hangs in the sea: depth in its carved gold and in the room inside it, not a hole painted on the front.
 import {HER} from "./night-her.js"
 export const GATE=[0,4.5,29],BOX=[-18.7,-5.7,16.4,18.7,45.6,34.3],INNER=[14,18],CENTRE=17
-export const OUT_V=`uniform float uT;attribute float aKind;varying vec3 vP,vN;varying vec2 vG;varying float vKind;void main(){vP=position;vN=normal;if(aKind>3.1&&aKind<3.5){float drift=fract(uT*.23+position.z*.37);vP.z+=6.*drift;vP.x+=.65*sin(drift*6.28+position.y);vP.y-=8.*drift;vN.z=smoothstep(0.,.18,drift)*(1.-smoothstep(.65,1.,drift));}vG=uv;vKind=aKind;gl_Position=projectionMatrix*(viewMatrix*vec4(vP,1.));}`
+export const OUT_V=`uniform float uT;uniform highp vec4 uHerAt;attribute float aKind;varying vec3 vP,vN;varying vec2 vG;varying float vKind;void main(){vP=position;vN=normal;vG=uv;vKind=aKind;if(aKind>3.1&&aKind<3.5){vec3 centre=position;centre.xy-=uv*normal.x;float drift=fract(uT*.23+centre.z*.37);centre.z+=6.*drift;centre.x+=.65*sin(drift*6.28+centre.y);centre.y-=8.*drift;vec4 v=viewMatrix*vec4(centre,1.);float dist=max(.01,-v.z),hd=max(.01,-(viewMatrix*vec4(uHerAt.xyz,1.)).z);float size=min(normal.x,.08*max(.01,uHerAt.w)*dist/hd);vN.z=smoothstep(0.,.18,drift)*(1.-smoothstep(.65,1.,drift))*smoothstep(.35,.70,dist/hd);v.xy+=uv*size;vP=centre;gl_Position=projectionMatrix*v;return;}gl_Position=projectionMatrix*(viewMatrix*vec4(vP,1.));}`
 export const OUT_F=HER+`uniform float uT,uOut,uReturn,uLamp;varying vec3 vP,vN;varying vec2 vG;varying float vKind;
 float hashP(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float grainP(vec2 p){vec2 a=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hashP(a),hashP(a+vec2(1.,0.)),f.x),mix(hashP(a+vec2(0.,1.)),hashP(a+1.),f.x),f.y);}
@@ -74,13 +74,13 @@ export function* frame(THREE){
    yield* limb([x+s*.7,15.0,z-.6],[x-s*1.4,21.8,z+.7],.15,.03);yield "fine birch";for(const d of [-1,1])yield* limb([x,-.75,z],[x+d*1.4,-.98,z+.55],.19,.045);yield "painted roots"}
  // Deep green canvas back. Interior paint lies in front of this at z18.04.
  {const g=new THREE.BoxGeometry(26,35.3,.24);yield* put(g,1,0,16.65,17.82);yield "canvas backing"}
- const g=new THREE.BufferGeometry();g.setAttribute("position",new THREE.Float32BufferAttribute(at,3));yield "frame positions";g.setAttribute("normal",new THREE.Float32BufferAttribute(norm,3));g.setAttribute("uv",new THREE.Float32BufferAttribute(uv,2));g.setAttribute("aKind",new THREE.Float32BufferAttribute(kind,1));yield "frame surfaces";g.setIndex(ix);return g
+ const g=new THREE.BufferGeometry();g.setAttribute("position",new THREE.Float32BufferAttribute(at,3));yield "frame positions";g.setAttribute("normal",new THREE.Float32BufferAttribute(norm,3));g.setAttribute("uv",new THREE.Float32BufferAttribute(uv,2));g.setAttribute("aKind",new THREE.Float32BufferAttribute(kind,1));yield "frame surfaces";const indices=new (at.length/3>65535?Uint32Array:Uint16Array)(ix.length);for(let i=0;i<ix.length;i+=4096){const end=Math.min(ix.length,i+4096);for(let j=i;j<end;j++)indices[j]=ix[j];yield "frame triangle indices"}g.setIndex(new THREE.BufferAttribute(indices,1));return g
 }
 
 // The flakes have a real position before the frame. They shrink into the water at the edge of each small sheet.
 export function* flurry(THREE){
  const p=[],n=[],uv=[],k=[],ix=[]
  for(let i=0;i<72;i++){const a=i*2.399963,b=(i*.6180339887)%1,c=(i*.754877666)%1,x=13*(b-.5)*2,y=6+c*27,z=18.5+4.2*((i*.56984029)%1),r=.06+.08*(.5+.5*Math.sin(a)),j=p.length/3
-   for(const [dx,dy] of [[-1,-1],[1,-1],[1,1],[-1,1]]){p.push(x+r*dx,y+r*dy,z);n.push(0,0,1);uv.push(dx,dy);k.push(3.2)}ix.push(j,j+1,j+2,j,j+2,j+3);if(i%24===23)yield "snow"}
+   for(const [dx,dy] of [[-1,-1],[1,-1],[1,1],[-1,1]]){p.push(x+r*dx,y+r*dy,z);n.push(r,0,1);uv.push(dx,dy);k.push(3.2)}ix.push(j,j+1,j+2,j,j+2,j+3);if(i%24===23)yield "snow"}
  const g=new THREE.BufferGeometry();g.setAttribute("position",new THREE.Float32BufferAttribute(p,3));g.setAttribute("normal",new THREE.Float32BufferAttribute(n,3));g.setAttribute("uv",new THREE.Float32BufferAttribute(uv,2));g.setAttribute("aKind",new THREE.Float32BufferAttribute(k,1));g.setIndex(ix);return g
 }
