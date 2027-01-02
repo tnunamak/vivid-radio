@@ -32,13 +32,13 @@ if(uRoom>.5){
  vec3 D=w-cameraPosition;float d=length(D);vec3 r=D/d;c=mix(c,air(r,normalize(uMoonAt-cameraPosition),uBloom),max(uAway,1.-(1.-smoothstep(-7.,-25.,w.y)*uBloom*step(.0001,uHaze))*exp(-d*uHaze)));}
 float dd=length(p.xy-vec2(0.,7.5)),a=atan(p.y-7.5,p.x);float cracks=(1.-smoothstep(.01,.055,abs(sin(a*9.+.042*dd*dd))))*smoothstep(10.,15.,dd);c*=1.-uDial*.27*cracks;
 gl_FragColor=vec4(c,1.);}`
-const SKY = `varying vec3 p;uniform float uBloom,uOpen,uT;uniform vec3 uMoonAt;${AIR}
+const SKY = `varying vec3 p;uniform float uBloom,uOpen,uT,uDay;uniform vec3 uMoonAt;${AIR}
 void main(){vec3 r=normalize(p),m=normalize(uMoonAt-cameraPosition),c=air(r,m,uBloom);
  if(r.y<-.015){float h=-r.y+.02;vec2 q=vec2(r.x*1.25,r.z*.9)/(h+.10)*1.9+vec2(uT*.020,0.);float a=sin(q.x*1.3+sin(q.y*.9)*1.4)+sin(q.y*1.7+sin(q.x*.8+1.)*1.3),b=sin(q.x*3.1+a*1.2+q.y*.7)+sin(q.y*3.7-a+q.x*.5),t=smoothstep(-1.6,2.6,a+.55*b*smoothstep(.02,.10,h));
   float to=exp(-abs(r.x/max(.05,-r.z)-m.x/max(.05,-m.z))*2.2);c=mix(c,mix(vec3(.010,.011,.040),vec3(.085,.080,.165)+vec3(.15,.12,.10)*to,t*t),uBloom*smoothstep(.02,.11,h)*.85);}
  else{vec2 g=r.xy/max(.15,-r.z)*24.,i=floor(g),f=g-i-.5;vec3 h=fract(sin(vec3(dot(i,vec2(127.1,311.7)),dot(i,vec2(269.5,183.3)),dot(i,vec2(419.2,71.9))))*43758.5);
   c+=uBloom*vec3(.80,.72,.58)*step(.60,h.z)*(1.-smoothstep(.02,.05+.06*(h.z-.6),length(f-(h.xy-.5)*.7)))*(.3+.7*h.x)*(.8+.2*sin(uT*.9+h.y*30.))*smoothstep(.02,.16,r.y)*step(.15,-r.z);}
- gl_FragColor=vec4(c*uOpen,uOpen);}`
+ c=mix(vec3(.006,.007,.018),c,uDay);gl_FragColor=vec4(c*uOpen,uOpen);}`
 export function* create({THREE, random, width,height}){
  const scene=new THREE.Scene(), eye=new THREE.PerspectiveCamera(52,width/Math.max(1,height),.2,1500), her=createHer(THREE,{tall:1.4}), owned=new Set();
  const V=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z), exterior=new THREE.Group(), room=new THREE.Group();scene.add(exterior,room);
@@ -54,8 +54,9 @@ export function* create({THREE, random, width,height}){
  // Solid back, curved deep case, beaded rim and a true arch cut into the enamel.
  const backCase=disc(R,1.25,dark,exterior,0,cy,-6.5); yield "back";
  const side=mesh(new THREE.CylinderGeometry(R,R,11,96,1,true),brass,exterior,0,cy,-.5);side.rotation.x=Math.PI/2;yield "case";
+ {const g=new THREE.CylinderGeometry(R-.3,R-.3,11.2,96,1,true),k=g.index.array;for(let i=0;i<k.length;i+=3){const a=k[i];k[i]=k[i+1];k[i+1]=a}const a=g.attributes.normal.array;for(let i=0;i<a.length;i++)a[i]*=-1;const inner=mesh(g,dark,exterior,0,cy,-.5);inner.rotation.x=Math.PI/2;}yield "inside of the case"; // without it the sea shines in under the door
  ring(R-.12,.68,rim,exterior,0,cy,zf);yield "front rim";ring(R-.3,.38,brass,exterior,0,cy,-6);yield "back rim";
- const dial=new THREE.Shape();dial.absarc(0,cy,R-1.05,0,TAU,false);
+ const dial=new THREE.Shape();dial.absarc(0,cy,R-.45,0,TAU,false);
  const arch=new THREE.Path();arch.moveTo(-3.7,-7.8);arch.lineTo(-3.7,-1.7);arch.absarc(0,-1.7,3.7,Math.PI,0,true);arch.lineTo(3.7,-7.8);arch.closePath();dial.holes.push(arch);
  const enamel=mesh(new THREE.ShapeGeometry(dial,96),white,exterior,0,0,zf-.34);white.uniforms.uDial.value=1;yield "enamel";
  // Arch moulding and its deep jambs; a moving ruby bearing stands several metres inside the opening.
@@ -111,13 +112,14 @@ export function* create({THREE, random, width,height}){
  const far=new THREE.Group();far.name='far sky';room.add(far);const ivory=mat(0xf6e6cc,0,.50),ink=mat(0x3b3550,.1,.02),moon=disc(30,.45,inMat(ivory,-1,0),far,MOON_AT.x,MOON_AT.y,MOON_AT.z);moon.name="dial moon";ring(30,.7,inMat(rim,-1,0),far,MOON_AT.x,MOON_AT.y,MOON_AT.z+.3);const strokes=[];for(let j=0;j<12;j++){const a=j*TAU/12;strokes.push([MOON_AT.x+25.5*Math.sin(a),MOON_AT.y+25.5*Math.cos(a),MOON_AT.z+.6,j%3?.7:1.3,j%3?3.6:5.2,.2,-a])}instances(new THREE.BoxGeometry(1,1,1),inMat(ink,-1,0),far,strokes);yield "dial moon";
  const moonHands=[];for(const [len,w] of [[13,1.2],[20,.8]]){const h=mesh(new THREE.BoxGeometry(w,len,.2).translate(0,len*.42,0),inMat(ink,-1,0),far,MOON_AT.x,MOON_AT.y,MOON_AT.z+.9);moonHands.push(h)}
  {const list=[];for(let i=0;i<9;i++){const a=i*2.39996+.6,x=(i%2?1:-1)*(24+i*9),s=1+(i%4)*.55;list.push([x,18+14*Math.sin(a)+i*2.2,-120-i*17,s,s,s,a,-1.05+.25*Math.sin(a*3),.3*Math.sin(a*5)])}instances(yield* gear(5,18),inMat(cool,-1,.0062),far,list);}yield "distant wheels";
- const skyU={uBloom:{value:0},uOpen:{value:1},uT:{value:0},uMoonAt:{value:MOON_AT}},sky=mesh(new THREE.SphereGeometry(600,20,12),keep(new THREE.ShaderMaterial({side:THREE.BackSide,transparent:true,depthWrite:false,blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor,toneMapped:false,uniforms:skyU,vertexShader:"varying vec3 p;void main(){p=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",fragmentShader:SKY})),room);sky.renderOrder=-5;yield "sky";
+ const skyU={uBloom:{value:0},uOpen:{value:1},uDay:{value:1},uT:{value:0},uMoonAt:{value:MOON_AT}},sky=mesh(new THREE.SphereGeometry(600,20,12),keep(new THREE.ShaderMaterial({side:THREE.BackSide,transparent:true,depthWrite:false,blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor,toneMapped:false,uniforms:skyU,vertexShader:"varying vec3 p;void main(){p=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",fragmentShader:SKY})),room);sky.renderOrder=-5;yield "sky";
  let time=0, release=-1,gone=-1,seenOwn=0,show=0,turn=0,pulse=0,inT=0;const entry=V(0,-3.3,1), aim=V(0,1.4,-24),look=V(),outLook=V(-10,-4,-9);exterior.name='watch';room.name='interior';
- let lower=0;const visible=(own,open)=>{exterior.visible=own<.98||gone>=0;room.visible=own>.12&&open>.01&&gone<2.8;// on the way in the back of the case draws together and the little wheel rises out of the way; nothing vanishes at once
-  {const out=gone>=0,a=out?0:ease(.06,.66,own),b=out?0:ease(.22,.82,own);backCase.scale.setScalar(Math.max(.001,1-a));backCase.visible=a<.995;tiny.position.y=-3.1+11*b;tiny.visible=b<.995;}sky.visible=room.visible&&open>.004;skyU.uOpen.value=open;far.visible=room.visible&&show>.04&&own>=.98&&gone<0;deep.visible=room.visible&&show<.97&&gone<0;folk.group.visible=room.visible&&lower<60&&gone<0;};
+ let lower=0;const visible=(own,open)=>{exterior.visible=own<.98||gone>=0;room.visible=own>.02&&open>.004&&gone<4.8;// on the way in the back of the case draws together and the little wheel rises out of the way; nothing vanishes at once
+  {const out=gone>=0,a=out?0:ease(.06,.66,own),b=out?0:ease(.22,.82,own);backCase.scale.setScalar(Math.max(.001,1-a));backCase.visible=a<.995;tiny.position.y=-3.1+11*b;tiny.visible=b<.995;}sky.visible=room.visible&&open>.004;// out: the towns go home before a night that still stands whole; then it grows dark, and only then it goes
+  skyU.uOpen.value=gone<0?ease(0,.36,open):ease(0,.30,open)*(1-ease(2.7,4.7,gone));skyU.uDay.value=gone<0?ease(.34,1,open):1-ease(1.5,2.9,gone);far.visible=room.visible&&show>.04&&own>=.98&&gone<0;deep.visible=room.visible&&show<.97&&gone<0;folk.group.visible=room.visible&&lower<60&&gone<0;};
  const site={gate:GATE.slice(),box:BOX.slice(),stay:false,glow:.34,see(e,own,open,she){
   if(release>=0&&gone<0&&seenOwn>.5&&own<seenOwn-1e-5)gone=0;if(own<1||gone<0)seenOwn=own;visible(own,open);
-  if(gone>=0&&own<1){const orig=e.position.clone(),oq=e.quaternion.clone(),back=1-ease(9,12,gone),fly=ease(0,3.65,gone)*back,hold=ease(0,3,gone)*(1-ease(7.2,10.4,gone));exterior.visible=true;room.visible=room.visible&&gone<2.8;far.visible=room.visible&&gone<1.3;bridge.visible=crank.visible=shaft.visible=folk.group.visible=deep.visible=false;for(let i=0;i<wheels.length;i++)wheels[i].g.visible=room.visible&&(i===1||gone<1.5);
+  if(gone>=0&&own<1){const orig=e.position.clone(),oq=e.quaternion.clone(),back=1-ease(9,12,gone),fly=ease(0,3.65,gone)*back,hold=ease(0,3,gone)*(1-ease(7.2,10.4,gone));exterior.visible=true;far.visible=room.visible&&gone<1.3;bridge.visible=crank.visible=shaft.visible=folk.group.visible=deep.visible=false;for(let i=0;i<wheels.length;i++)wheels[i].g.visible=room.visible&&(i===1?gone<2.8:gone<1.58);
    // the closed watch grows out of the ruby in the middle of the great town, while the towns go home into it; it is never there all at once
    {const g=ease(.05,2.6,gone),r=wheels[1].g.position;exterior.scale.setScalar(Math.max(.001,g));exterior.position.set(r.x*(1-g),r.y*(1-g),(r.z+3)*(1-g));}
    exterior.updateMatrixWorld(true);const ext=new THREE.Box3().setFromObject(exterior),centre=ext.getCenter(V()),size=ext.getSize(V());const want=ext.max.z+(size.x*.5+2)*e.projectionMatrix.elements[0]*1.24;
@@ -135,16 +137,16 @@ export function* create({THREE, random, width,height}){
   // The great town turns in the middle; a second one comes by low and near, two more stand high in the haze.
   const away=ease(0,1.2,gone);
   for(let i=0;i<wheels.length;i++){const w=wheels[i],k=ease(.2+[.5,0,.2,.35][i],4.2+[.9,0,.3,.6][i],age)*(1-ease(.3,3.8,gone)),d=Math.max(0,age-1);w.k=k;
-   w.g.position.set(mix(w.x,w.at[0]+(i===0?-5+Math.min(16,d*.62):0),k),mix(w.y,w.at[1]+(i===0?0:.5*Math.sin(time*.23+i*2)),k),mix(w.z,w.at[2],k));w.g.scale.setScalar(mix(1,w.size,k));w.g.rotation.set(w.lean*Math.PI/180*k,(i===0?.10:.05*(i-1.5))*k,(i===1||i===3?-1:1)*turn*40/w.N*mix(1,.55,k)+(i===1?Math.PI/w.N:0),"XYZ");w.g.visible=room.visible&&(gone<0||i===1&&gone<2.8||gone<1.5);
+   w.g.position.set(mix(w.x,w.at[0]+(i===0?-5+Math.min(16,d*.62):0),k),mix(w.y,w.at[1]+(i===0?0:.5*Math.sin(time*.23+i*2)),k),mix(w.z,w.at[2],k));w.g.scale.setScalar(mix(1,w.size,k));w.g.rotation.set(w.lean*Math.PI/180*k,(i===0?.10:.05*(i-1.5))*k,(i===1||i===3?-1:1)*turn*40/w.N*mix(1,.55,k)+(i===1?Math.PI/w.N:0),"XYZ");if(gone>=0&&i!==1){const h=ease(0,1.6,gone),m=wheels[1];w.g.position.set(mix(w.g.position.x,m.g.position.x,h),mix(w.g.position.y,m.g.position.y,h),mix(w.g.position.z,m.g.position.z,h));w.g.scale.multiplyScalar(Math.max(.001,1-h));}w.g.visible=room.visible&&(gone<0||i===1&&gone<2.8||gone<1.58);
    const lift=ease(.12,.80,k)*(1-away);for(const o of w.town){o.visible=lift>.003;o.scale.set(1,1,Math.max(.001,lift));o.position.z=.5*(1-lift);}}
   for(const {f,people,i} of towns){const w=wheels[i],on=ease(.70,.98,w.k)*(1-ease(0,.5,gone));f.group.visible=w.g.visible&&on>.01;if(!f.group.visible)continue;for(let j=0;j<people.length;j++){const q=people[j];q.a+=q.pace*dt/q.rad;const a=q.a;f.set(j,{at:[q.rad*Math.cos(a),.56,-q.rad*Math.sin(a)],turn:q.pace?a+(q.pace>0?Math.PI:0):a+Math.PI/2,pace:Math.abs(q.pace),show:on})}f.step(time)}
   for(let i=0;i<deepWheels.length;i++)deepWheels[i].g.rotation.z=(i%2?-1:1)*turn*14/deepWheels[i].N;moonHands[0].rotation.z=-.9-turn*.02;moonHands[1].rotation.z=.6-turn*.10;
   crank.rotation.z=turn*2;const fallen=Math.max(0,age-.15);lower=Math.min(70,9*fallen*fallen);bridge.position.y=-lower;crank.position.y=1.2-lower;shaft.position.y=.6-lower;bridge.visible=crank.visible=shaft.visible=room.visible&&lower<60&&gone<0;const quiet=ease(0,4.6,inT),k=show,pull=ease(.0,6.5,age);const x=0.32*Math.sin(time*.145)*quiet*(1-k),y=mix(mix(-3.3,-1.7,quiet),27,k),z=mix(mix(1,.25,quiet),50,pull);
   skyU.uT.value=time;skyU.uBloom.value=show;
   eye.position.set(x,y,z);look.set(0,mix(1.4,-1.0,k),mix(-31,-75,k));eye.lookAt(look);eye.updateMatrixWorld();sky.position.copy(eye.position);her.step(h,eye,dt);
-  lampAt.set(.55,2.0-lower,-16.3);for(const m of roomMats){m.uniforms.uBloom.value=show;m.uniforms.uAway.value=away}for(const {clone,i} of wheelMats){clone.uniforms.uRubyAt.value.copy(wheels[i].g.position);if(i===1)clone.uniforms.uAway.value=0}if(folk.group.visible){folk.group.position.y=-lower;folk.set(0,{show:1-ease(.6,2.2,age)});folk.step(time)}
+  lampAt.set(.55,2.0-lower,-16.3);for(const m of roomMats){m.uniforms.uBloom.value=show;m.uniforms.uAway.value=away}for(const {clone,i} of wheelMats){clone.uniforms.uRubyAt.value.copy(wheels[i].g.position);clone.uniforms.uAway.value=0}if(folk.group.visible){folk.group.position.y=-lower;folk.set(0,{show:1-ease(.6,2.2,age)});folk.step(time)}
   // The stage does not call see() in the room: retain its great picture independent of music.after until genuine departure.
-  if(gone<0&&seenOwn>.5)visible(1,1);else if(gone>=2.8){room.visible=false;exterior.visible=true;tiny.visible=backCase.visible=true;}
+  if(gone<0&&seenOwn>.5)visible(1,1);else if(gone>=4.8){room.visible=false;exterior.visible=true;tiny.visible=backCase.visible=true;}
  },dispose(){folk.dispose();for(const t of towns)t.f.dispose();for(const a of owned)a.dispose()}};
 }
 
