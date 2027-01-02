@@ -6,7 +6,7 @@ import {HER} from "./night-her.js"
 const UNTURN = `vec3 unturn(vec3 p) { return vec3(p.x, .943 * p.y - .334 * p.z, .334 * p.y + .943 * p.z); }
 `
 export function* addRind(THREE, {mat, add, at, edge, R, segmentOf, C, AXIS, U, V, toScene, centreM}) {
-  const pos = [], nor = [], info = [], idx = [], ROWS = 34, COLS = 9, T0 = .012, T1 = 3.125
+  const pos = [], nor = [], info = [], idx = [], ROWS = 34, COLS = 9, T0 = .012, T1 = 3.1395
   const p = new THREE.Vector3(), q = new THREE.Vector3()
   const inner = R + 2.4, outer = R + 6.6, RM = outer * .55   // the whole fruit, in metres: 53.4 across
   let segNow = 0
@@ -20,7 +20,7 @@ export function* addRind(THREE, {mat, add, at, edge, R, segmentOf, C, AXIS, U, V
     }
   }
   const O = at(0, 0, 0, new THREE.Vector3()).clone(), t = new THREE.Vector3()
-  const end = (k, w) => T1 - .02 * Math.sin(Math.PI * w) * (1 + Math.sin(w * 9 + k * 2.1))   // the petals run to the far pole and meet there, their borders corner on corner: the fruit is whole
+  const end = (k, w) => T1 - .003 * Math.sin(Math.PI * w) * (1 + Math.sin(w * 9 + k * 2.1))   // the petals run to the far pole and meet there, their borders corner on corner: the fruit is whole
   for (let k = 0; k < SEGMENTS; k++) { yield "rind"
     const phi = (th, w) => { const a = edge(k, th), b = edge(k + 1, th); return a + (b - a) * w }
     for (const [kind, rad, sign] of [[0, inner, -1], [1, outer, 1]])
@@ -37,7 +37,7 @@ export function* addRind(THREE, {mat, add, at, edge, R, segmentOf, C, AXIS, U, V
   const segOf = () => { const d = p.clone().sub(C).normalize(), th = Math.acos(Math.max(-1, Math.min(1, d.dot(AXIS)))); segNow = segmentOf(th, Math.atan2(d.dot(V), d.dot(U))) }
   for (const side of [-1, 1]) yield* face(2, 4, 40, 5, (s, h) => {
     const alpha = (9 + 101 * s) * Math.PI / 180, i = Math.round(h * 5)
-    const xoff = [-.15, 0, .15, .45, .8, 1.05][i], rad = [RM - 2.35, RM - 1.2, RM + .1, RM + .62, RM + .2, RM - .05][i]
+    const shut = Math.max(0, (s - .9) / .1) ** 2, xoff = [-.15, 0, .15, .45, .8, 1.05][i] * (1 - shut), rad = [RM - 2.35, RM - 1.2, RM + .1, RM + .62, RM + .2, RM - .05][i] - .3 * shut   // below, both lips run together in one point
     const x = side * (burstHalf(9 + 101 * s) + xoff), yz = Math.sqrt(Math.max(rad * rad - x * x, 1))
     toScene(new THREE.Vector3(x, centreM.y + Math.cos(alpha) * yz, centreM.z + Math.sin(alpha) * yz), p)
     q.copy(p).sub(O).normalize(); segOf()
@@ -70,7 +70,7 @@ export function* addRind(THREE, {mat, add, at, edge, R, segmentOf, C, AXIS, U, V
       vec3 dm = pm - vec3(0., -1.234, -15.127); float alpha = degrees(acos(clamp(normalize(dm).y, -1., 1.)));
       float halfW = 4.6 * pow(max(sin(3.14159 * clamp((alpha - 9.) / 101., 0., 1.)), 0.), .55);
       float burstD = abs(pm.x) - halfW;
-      if (vInfo.y < 2.5 && alpha > 9. && alpha < 110. && dm.z > 0. && burstD < 0.) discard;   // the burst, cut through both skins and the seams between
+      if (vInfo.y < 2.5 && alpha > 9. && alpha < 110. && dm.z > 0. && burstD < (vInfo.y < 1.5 ? 0. : .5)) discard;   // the burst, cut through both skins and the seams between
       float spill = exp(-max(burstD, 0.) * .55) * smoothstep(4., 14., alpha) * (1. - smoothstep(100., 128., alpha)) * smoothstep(0., 4., dm.z);
       vec3 lg = uHeart - vWorld; float gd = length(lg); lg /= max(gd, .001);
       float reach = exp(-max(gd - 30., 0.) * mix(.014, .032, uOwn)) * smoothstep(0., .12, uOpen), wrap = .5 + .5 * dot(n, lg);

@@ -247,16 +247,17 @@ export function* create({THREE, quality, random, seed, width, height}) {
     const tall = Math.abs(d.dot(V))                                       // above and below there is more room than beside
     WIDE.push({shift: 17 + 9 * tall, turn: .50 + .1 * Math.sin(k * 2.4), twist: .16 * Math.sin(k * 1.9 + .6), back: 6 * Math.sin(k * 2.7), late: [.0, .10, .04, .13, .07][k]})
   }
-  let wide = 0, elapsed = 0, pace = 0, open = 0, openVel = 0, fly = 0, flyVel = 0, drift = 0, since = 0, gather = 0, build = 0, level = 0, low = 0, kick = 0, snare = 0, reveal = 0, seam = 0, held = false, left = false, outT = 0, mine = null
+  let wide = 0, elapsed = 0, pace = 0, open = 0, openVel = 0, fly = 0, flyVel = 0, drift = 0, since = 0, gather = 0, build = 0, level = 0, low = 0, kick = 0, snare = 0, reveal = 0, seam = 0, held = false, left = false, outT = 0, aside = 0, asideTo = 0, mine = null
   const tmp = V3(), look = V3(), seat = V3(), from = V3(), lookFrom = V3(), q0 = new THREE.Quaternion(), q1 = new THREE.Quaternion(), m4 = new THREE.Matrix4(), qEye = new THREE.Quaternion(), eyeScene = V3(), sheScene = V3(), herScene = V3()
   const ease = (cur, goal, rate, dt) => cur + (goal - cur) * (1 - Math.exp(-dt * rate))
 
   // As a place in the sea. The gate is in the mouth's throat, in front of the quiet eye; from outside the whole fruit stands dark red, seeds glowing in the split, the lamp
   // deep in it. Its sky (the evening, the other fruits) grows with `open` and gives way again; the fruit itself is always there. Her light is where she is, in scene measure.
-  const SHUT = [-30, -30, -45, 30, 30, 14], WIDEST = [-44, -42, -53, 44, 42, 22]
+  const HEAVY = toM(C, V3()), ahead = V3(), SHUT = [-30, -30, -45, 30, 30, 14], WIDEST = [-44, -42, -53, 44, 42, 22]
   const site = {gate: [0, 2.6, 9.5], box: [...SHUT], stay: false,
     see(e, own, open, she) {
       if (she && own < 1 && held && since > 2) left = true   // the sea comes back round her: only now the way out begins
+      if (she && own < 1 && left && outT < 6.5) { e.getWorldDirection(ahead); asideTo = clamp(e.position.x + ahead.x / Math.max(.35, -ahead.z) * (e.position.z - HEAVY.z - away.z) - HEAVY.x, -60, 60) }   // where the lens looks: it stays in her sight until it has been seen whole
       u.uOwn.value = own; u.uRoom.value = open; toScene(e.position, u.uEye.value)
       if (she) { toScene(she, sheScene); toScene(her.at, herScene); const c = u.uHerAt.value
         c.set(lerp(sheScene.x, herScene.x, own), lerp(sheScene.y, herScene.y, own), lerp(sheScene.z, herScene.z, own), lerp(1.15 / S, her.radius * her.here / S, own)); u.uHerLight.value.w = 1 / (c.w * her.reach) ** 2 }
@@ -273,7 +274,8 @@ export function* create({THREE, quality, random, seed, width, height}) {
       const after = sat(m.after), asked = sstep(.02, .45, after)
       if (site.stay && asked > .5) held = true   // while it stays, the great picture is held and nothing goes back to the first
       if (!held || !site.stay) left = false
-      outT = left ? outT + dt : 0; away.set(0, -.16 * Math.max(0, outT - 6) ** 2, -17 * outT * outT / (outT + 1.8))   // the whole fruit draws back from her, open and lit, and sinks away behind her
+      outT = left ? outT + dt : 0; aside = left ? aside + clamp((asideTo - aside) * 1.4, -14, 14) * dt * sstep(0, 1.5, outT) * (1 - sstep(6, 9, outT)) : 0
+      away.set(aside, -.16 * Math.max(0, outT - 6) ** 2, -17 * outT * outT / (outT + 1.8))   // the whole fruit draws back from her, open and lit, and sinks away behind her
       root.position.copy(HUNG).add(away); root.updateMatrixWorld()
       wide = ease(wide, held ? 1 - .3 * sstep(0, 6, outT) : asked, (held ? 1 : asked) > wide ? 1.75 : .9, dt)
       // Heavy: slow to start, quick in the middle, at rest within three seconds; it closes more slowly than it opened.
