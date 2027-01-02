@@ -9,6 +9,8 @@ import {built} from "./night-pieces.js"
 import {createHer} from "./night-her.js"
 import {GATE, SHUT, WIDE, globe} from "./night-herd-globe.js"
 import {atlas} from "./night-herd-atlas.js"
+import {createLeave, leaving} from "./night-leave.js"
+import {sharing} from "./night-join.js"
 export const about = {name: "herd", says: "a lamplighter on a long ladder lights the stars; then the constellations have bodies, and walk out of the sky past us"}
 const put = (array, at, x, y, z, w) => { array[at] = x; array[at + 1] = y; array[at + 2] = z; if (w !== undefined) array[at + 3] = w }
 const sat = x => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0)), ease = (a, b, x) => { const k = sat((x - a) / (b - a)); return k * k * (3 - 2 * k) }, mix = (a, b, k) => a + (b - a) * k
@@ -35,7 +37,7 @@ export function* create({THREE, renderer, quality, random, seed, width, height, 
   const sky = add(new THREE.PlaneGeometry(2, 2), S.WORLD_VERT,S.WORLD_FRAG,1,{uWorld:v(0),uSeaFade:v(1)}, {depthWrite:false,side:THREE.DoubleSide})
   // the beasts. Their flesh is grown in pieces here, long before it is wanted
   const empty = () => { const g = new THREE.BufferGeometry(); for (const [n, k] of [["position", 3], ["normal", 3], ["aBone", 4], ["aWeight", 4], ["aThick", 1]]) g.setAttribute(n, new THREE.BufferAttribute(new Float32Array(3 * k), k)); g.setIndex([0, 1, 2]); return g }
-  const grow = function* (kind, coarse, meshes) { const r = yield* flesh(kind, coarse); const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(r.position, 3)); g.setAttribute("normal", new THREE.BufferAttribute(r.normal, 3)); g.setAttribute("aBone", new THREE.BufferAttribute(r.bone, 4)); g.setAttribute("aWeight", new THREE.BufferAttribute(r.weight, 4, true)); g.setAttribute("aThick", new THREE.BufferAttribute(r.thick, 1)); g.setIndex(new THREE.BufferAttribute(r.index, 1)); for (const m of meshes) { m.geometry.dispose(); m.geometry = g } yield }
+  const grow = function* (kind, coarse, meshes) { const r = yield* flesh(kind, coarse); const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(r.position, 3)); g.setAttribute("normal", new THREE.BufferAttribute(r.normal, 3)); g.setAttribute("aBone", new THREE.BufferAttribute(r.bone, 4)); g.setAttribute("aWeight", new THREE.BufferAttribute(r.weight, 4, true)); g.setAttribute("aThick", new THREE.BufferAttribute(r.thick, 1)); g.setIndex(new THREE.BufferAttribute(r.index, 1)); for (const m of meshes) { m.geometry.dispose(); m.geometry = g } yield; return g }
   const beasts = HERD.map((h, i) => { const walk = createWalk(h.kind), a = h.to / 180 * Math.PI, m = add(empty(), S.BEAST_VERT,S.SKIN_FRAG, 0, {uBone: v(walk.bones), uSwell: v(0), uShow: v(0), uFar: v(h.far), uTint: v(V3(...h.tint)), uStream: v(0)}); m.rotation.y = -a; m.scale.setScalar(h.s); m.visible = false
     return {...h, walk, m, go: [Math.cos(a), Math.sin(a)], gone: 0, phase: h.phase, feet: [0, 0, 0, 0], pick: KINDS[h.kind]} })
   const glide = createGlide(), swan = add(empty(), S.BEAST_VERT,S.SKIN_FRAG, 0, {uBone: v(glide.bones), uSwell: v(0), uShow: v(0), uFar: v(.05), uTint: v(V3(1.5, 1.5, 1.6)), uStream: v(0)}); swan.visible = false; swan.rotation.order = "YXZ"
@@ -62,7 +64,7 @@ export function* create({THREE, renderer, quality, random, seed, width, height, 
   const [lampShape, la] = many(cut, lamps.length, {aLamp: 4, aOwn: 3}); lampShape.setAttribute("normal", cut.getAttribute("normal")); lampShape.setAttribute("aCut", cut.getAttribute("aCut")); add(lampShape, S.LAMP_VERT, S.LAMP_FRAG, 2, {}, {side: THREE.DoubleSide})
   yield; const strip = new THREE.PlaneGeometry(1, 1); strip.translate(0, .5, 0); const lu = {uFoot: v(V3()), uHead: v(V3()), uSide: v(V3()), uRungs: v(44), uShow: v(1)}, ladder = add(strip, S.STROKE_VERT, S.STROKE_FRAG, 1.5, {...lu,uStroke:v(1)}, {transparent:true,depthWrite:false,side:THREE.DoubleSide,blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor})
 
-  let shell, sheet, sleepers = []
+  let shell, sheet, leave, sleepers = [], retreat = []
   const natural = made.map(m=>({m,transparent:m.material.transparent,depthWrite:m.material.depthWrite,blending:m.material.blending,src:m.material.blendSrc,dst:m.material.blendDst})), inside = made.map(()=>true)
   let gone = -1, seenOwn = 0, ready = false, skyWide = 20
   const frame = new THREE.PerspectiveCamera(), AWAY = 100, center = V3(0,8,-8), before=V3(), boxPoint=V3(), lensQ=new THREE.Quaternion(), backQ=new THREE.Quaternion(), earlier=V3()
@@ -72,7 +74,7 @@ export function* create({THREE, renderer, quality, random, seed, width, height, 
       const mine=own<1
       if(mine && age>=0 && gone<0 && own<seenOwn-1e-5 && seenOwn>.5) gone=0
       if(mine)seenOwn=own
-      const t=gone, k=t<0?0:ease(.3,3.8,t), entry=1-ease(.12,.95,own)
+      const t=gone, left=mine&&t>=0, go=leaving(left?t:-1), k=go.out, entry=1-ease(.12,.95,own)
       if(mine && t>=0){
         const fly=soft(0,5.6,t), hold=ease(0,3,t)*(1-ease(7.2,10.4,t)), face=ease(0,3,t)*(1-ease(9,11.5,t)), dx=-e.position.x*hold, dy=mix(4*fly,11-e.position.y,face)
         // The real sea is already retreating. Match a desired angular size in either direction, rather than adding 100m to whatever distance it has reached.
@@ -86,14 +88,20 @@ export function* create({THREE, renderer, quality, random, seed, width, height, 
           for(let axis=0;axis<3;axis++){const v=boxPoint.getComponent(axis);site.box[axis]=Math.min(site.box[axis],v-3);site.box[axis+3]=Math.max(site.box[axis+3],v+3)}}
         if(she){she.x+=dx;she.y+=dy;she.z+=dz}
       }
-      const cover=mine?(t<0?entry:k):0, insideFade=mine?(t<0?Math.min(ease(.01,.8,open),ease(.05,.75,own)):1-ease(.1,1.9,t)):1
-      shell.show(cover,t<0?.10:mix(.10,1,k),clock,mine?(t<0?entry:ease(1.95,3.8,t)):0)
+      // Keep the entire night solid; the globe comes in over it as one depth-tested exterior, then the whole night darkens and dissolves.
+      const cover=mine?(t<0?entry:k):0, insideFade=left?(go.room>.002?1:0):mine?Math.min(ease(.01,.8,open),ease(.05,.75,own)):1
+      shell.show(cover,t<0?.10:mix(.10,1,k),clock,mine?(t<0?entry:k):0)
+      if(left&&go.room>.002)leave.on(go.room,go.light,k);else leave.off()
+      // The lens is retreating; these four distant forms need fewer of the same skinned triangles during the two-picture overlap.
+      for(const r of retreat)r.m.geometry=left&&go.out>.002&&go.room>.002?r.far:r.near
       u.uSeaFade.value=insideFade
       // On the way in the sky comes first, behind the glass: where the sea has gone there are already stars, and the globe melts into them
       const first=mine&&t<0,skyFade=first?ease(.55,1,open):insideFade;sky.renderOrder=mine?-1:1;sky.material.uniforms.uSeaFade.value=skyFade;if(mine){sky.quaternion.copy(e.quaternion);sky.position.set(0,0,-60).applyQuaternion(e.quaternion).add(e.position);sky.scale.set(62/Math.abs(e.projectionMatrix.elements[0])+20,62/Math.abs(e.projectionMatrix.elements[5])+20,1)}else{sky.quaternion.identity();sky.position.set(e.position.x,e.position.y,e.position.z-60);sky.scale.set(skyWide,40,1)}sky.updateMatrixWorld()
       for(let i=0;i<natural.length;i++){
         const a=natural[i],m=a.m,fading=insideFade<.999; m.visible=inside[i]&&(m===sky?skyFade:insideFade)>.001
-        m.material.depthWrite=a.depthWrite&&(!fading||t>=0) // on the way out the animals fade as whole bodies, before the sky and not under it
+        // Sky, beasts, feathers and lamps are genuinely opaque now. Draw them before the veil; only the soft stars/ladder remain blended.
+        m.material.transparent=left&&insideFade===1&&(a.depthWrite||m===sky)?false:a.transparent
+        m.material.depthWrite=a.depthWrite&&(!fading||t>=0)
         if(fading && a.blending!==THREE.CustomBlending){m.material.blending=THREE.CustomBlending;m.material.blendSrc=THREE.OneFactor;m.material.blendDst=THREE.OneMinusSrcAlphaFactor}
         else {m.material.blending=a.blending;m.material.blendSrc=a.src;m.material.blendDst=a.dst}
       }
@@ -127,8 +135,11 @@ export function* create({THREE, renderer, quality, random, seed, width, height, 
     asleep.push({at: own.map(s => carried(V3(), walk.bones, s.bone, s.x, s.y, s.z).applyMatrix4(m.matrixWorld).toArray()), links: lines.filter(l => own.includes(l.a) && own.includes(l.b)).map(l => [own.indexOf(l.a), own.indexOf(l.b)]), big: b.s * k}); yield "the herd asleep" }
   sheet = yield* atlas(THREE, renderer, {stag: beasts[0].m, bear: beasts[1].m, bull: beasts[2].m, horse: beasts[3].m, swan}, wings, stars, lines, detail > .5 ? 2040 : 1536)
   shell = yield* globe(THREE, u, random, sheet, asleep); scene.add(shell.root); shell.root.visible = false
+  for(const [kind, meshes] of [["bear",[beasts[1].m,beasts[4].m]],["bull",[beasts[2].m]],["horse",[beasts[3].m]],["swan",[swan]]]){const far=yield* grow(kind,2,[]);for(const m of meshes)retreat.push({m,near:m.geometry,far})}
+  leave=createLeave(THREE,scene,{outside:shell.made,solid:shell.made.filter(m=>m.material.uniforms.uWorld.value!==7),like:ladder.material});leave.veil.material.forceSinglePass=true
+  yield* sharing([...made.filter(m=>m.material.vertexShader===S.STROKE_VERT).map(m=>m.material),leave.veil.material]);leave.ready();yield "the room and globe"
   // its parts go to the card one by one, drawn into a spot that nobody sees, and not all in the first picture of the globe
-  { const spot = new THREE.WebGLRenderTarget(4, 4), page = new THREE.Scene(), parts = shell.made.map(m => { const o = new THREE.Mesh(m.geometry, m.material); o.frustumCulled = o.visible = false; page.add(o); return o }); yield* built(renderer, page, eye, spot)
+  { const spot = new THREE.WebGLRenderTarget(4, 4), page = new THREE.Scene(), parts = [...shell.made.map(m=>[m.geometry,m.material]),...retreat.filter((r,i)=>retreat.findIndex(x=>x.far===r.far)===i).map(r=>[r.far,r.m.material])].map(([g,m]) => { const o = new THREE.Mesh(g, m); o.frustumCulled = o.visible = false; page.add(o); return o }); yield* built(renderer, page, eye, spot)
     for (const o of parts) { o.visible = true; const was = renderer.getRenderTarget(); renderer.setRenderTarget(spot); renderer.render(page, eye); renderer.setRenderTarget(was); o.visible = false; yield false } spot.dispose() }
   const step = ({dt, music: m, her: h}) => {
     dt = Math.max(0, Math.min(.05, dt || 0)); clock += dt; for(let i=0;i<made.length;i++)made[i].visible=inside[i]
@@ -174,5 +185,5 @@ export function* create({THREE, renderer, quality, random, seed, width, height, 
     for(let i=0;i<made.length;i++)inside[i]=made[i].visible;her.step(h,eye,dt);ready=true;site.see(eye,1,1)
   }
   yield; step({dt: 0, music: {}})
-  return {scene, eye, place:site, step, resize(w, h) { eye.aspect = Math.max(1, w) / Math.max(1, h); u.uSize.value.set(w, h); look(); if (age < 0) layout() }, dispose() { for (const m of made) { m.geometry.dispose(); m.material.dispose() } for (const m of sleepers) m.material.dispose(); sheet?.dispose(); shell?.dispose(); dust.dispose(); scene.clear() }}
+  return {scene, eye, place:site, step, resize(w, h) { eye.aspect = Math.max(1, w) / Math.max(1, h); u.uSize.value.set(w, h); look(); if (age < 0) layout() }, dispose() { for(const r of retreat)r.m.geometry=r.near;for(const g of new Set(retreat.map(r=>r.far)))g.dispose();for (const m of made) { m.geometry.dispose(); m.material.dispose() } for (const m of sleepers) m.material.dispose(); leave?.dispose(); sheet?.dispose(); shell?.dispose(); dust.dispose(); scene.clear() }}
 }
