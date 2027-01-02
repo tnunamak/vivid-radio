@@ -1,3 +1,4 @@
+import {PLASTER} from "./night-giantshadow-place.js"
 // The shadows of the things on the ledge, and the great figure they become. Every shadow is one band between two rails; it knows where it lies on the wall and which part of the figure it will be,
 // so a jug can be followed until it is a head. All bands together are one drawing.
 const rot = (x, y, a) => [x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a)]
@@ -83,7 +84,7 @@ vec3 wallAt(vec2 p){
   return c+vec3(1.,.60,.24)*pool*.05*uLampGlow;
 }
 float evening(vec2 p){ float far=length((p-uLampWall)/uS); return ss(0.,.45,uJoin*1.75-1.30+min(far*.36,.85)); }`
-export const WALL_FRAG = /* glsl */`varying vec2 vW;
+export const WALL_FRAG = PLASTER + /* glsl */`varying vec2 vW;
 void main(){
   vec2 p=vW, f=(p-uOrg)/uS;
   float dusk=evening(p); vec3 sky=vec3(0.),lime=vec3(0.); // before the release there is no sky yet, and after it no wall: only what is there is reckoned
@@ -96,10 +97,9 @@ void main(){
   sky*=mix(.22,1.,ss(-1.3,-.1,f.y));
   float far=length((p-uLampWall)/uS);
   sky+=vec3(1.,.50,.17)*.085*exp(-far*2.6)*uLampGlow; }
-  if(dusk<1.){ // lime plaster: soft patches, and brush marks that run another way from place to place
-  vec2 q=p*2.4; float a=vn(q*.27),w=ss(.34,.66,vn(q*.31+9.1)); vec2 s1=vec2(.91*q.x+.42*q.y,.91*q.y-.42*q.x)*vec2(.62,2.9),s2=vec2(.62*q.x-.78*q.y,.78*q.x+.62*q.y)*vec2(.66,3.2);
-  float keep=1.-ss(.22,.50,max(length(dFdx(s2)),length(dFdy(s2))));
-  lime=wallAt(p)*(1.+.34*(a-.5)+.30*(mix(vn(s1),vn(s2),w)-.5)*keep)*mix(vec3(1.12,1.10,1.04),vec3(.69,.73,.81),ss(1.,10.,p.y)); }
+  if(dusk<1.){ // the same plaster in sea metres, with the same fine cracks
+  float crack,grain=grLime(p*4.,crack);
+  lime=wallAt(p)*grain*(1.-.42*crack)*mix(vec3(1.12,1.10,1.04),vec3(.69,.73,.81),ss(1.,10.,p.y)); }
   gl_FragColor=vec4(mix(lime,sky,dusk),1.);
 }`
 export const BAND_VERT = /* glsl */`
