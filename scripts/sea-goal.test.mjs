@@ -31,6 +31,12 @@ test("one stands ahead, in view and far off; left behind, another kind takes its
   assert.equal(water.goal.arrived, false); lead.position.set(second.x, second.y, second.z); camera.position.set(second.x, second.y, second.z - 30); run(7); assert.ok(water.goal.arrived && water.goal.open > .9, "it opens")
   const was = water.goal.id; lead.position.set(0, 0, LOST + 900); camera.position.set(0, 0, LOST + 900); run(3); assert.notEqual(water.goal.id, was, "none that is out of reach"); part.dispose()
 })
+test("nobody takes it away while its outer parts still stand in the picture", () => { // after another world the lens may look at no more than its crown
+  const camera = new THREE.PerspectiveCamera(50, 1.78, .05, 220), water = createWater(), lead = {position: new THREE.Vector3(0, 0, -7), velocity: new THREE.Vector3(0, 0, -4)}; water.cues = []; water.free = 1
+  const part = create({THREE, water, camera, seed: 17, patient: false, post: {scene: {height: 800}}}), frame = {t: 0, dt: 1 / 60, lead, music: {}, camera}, run = s => { for (let i = 0; i < s * 60; i++) { frame.t += frame.dt; camera.updateMatrixWorld(); part.step(frame); part.draw(frame) } }
+  run(6); const first = water.goal.id, p = part.object.position, to = Math.atan2(-p.x, -p.z); camera.rotation.y = to + 62 * Math.PI / 180; run(1 / 30); assert.ok(part.object.visible, "its edge is in the picture")
+  run(10); assert.equal(water.goal.id, first, "and so it stays"); assert.ok(part.object.visible); camera.rotation.y = to + Math.PI; run(8); assert.notEqual(water.goal.id, first, "out of the picture another takes its place"); part.dispose()
+})
 test("it stands for whoever swims by hand, and else the distance is empty", () => {
   const camera = new THREE.PerspectiveCamera(50, 1.78, .05, 220), water = createWater(), lead = {position: new THREE.Vector3(0, 0, -7), velocity: new THREE.Vector3(0, 0, -4)}; water.cues = []; water.free = 0
   const part = create({THREE, water, camera, seed: 17, patient: false, post: {scene: {height: 800}}}), frame = {t: 0, dt: 1 / 60, lead, music: {}, camera}, run = s => { for (let i = 0; i < s * 60; i++) { frame.t += frame.dt; camera.updateMatrixWorld(); part.step(frame); part.draw(frame) } }

@@ -90,7 +90,7 @@ export function create(ctx) {
       grow(it); grow(next)
       const fast = lead.velocity.length() > 7, d = it ? heart.distanceTo(P) : 1e9, other = (water.night?.state ?? "away") !== "away" /* another world has this moment */, quiet = !elsewhere() && !other && !water.match?.on && !((water.dive?.k ?? 0) > 0)
       if (it) {
-        lens.setFromProjectionMatrix(sight.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); ball.center.copy(at); ball.radius = it.size * .55; seen = inLens() && own.uRise.value > 0; unseen = seen ? 0 : unseen + dt
+        lens.setFromProjectionMatrix(sight.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); ball.center.copy(at); ball.radius = it.size * .55; seen = inLens() && own.uRise.value > 0; unseen = seen || object.visible /* its outer parts reach far beyond that ball: as long as any of it is drawn, nobody may take it away */ ? 0 : unseen + dt
         if (!arrived && (d < it.glow + 16 || d < it.size * .8 && it.bones?.(...v.copy(P).sub(at).applyQuaternion(back).divideScalar(SCALE).toArray(), own.uOpen.value) < 7)) { arrived = 1; water.goal.arrived = true; wave = 0 }
       }
       // It competes with the jellyfish and fills the quiet. So it stands for whoever swims there, and else the distance is empty. On a ride by itself the great moment belongs to the fall and to the other worlds: with the goal in their place it was weaker.
