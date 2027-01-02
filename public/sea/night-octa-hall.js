@@ -29,7 +29,7 @@ void main(){ vec3 N=normalize(cross(dFdx(vP),dFdy(vP)));if (N.z < 0.) N=-N;float
   man=min(man,seg2(q,vec2(-.018,.072),vec2(-.030+sway,.020),.005,.004));
   col=mix(col,vec3(.01,.007,.018),1.-smoothstep(-w,w,man));col=mix(col,vec3(.16,.07,.05),1.-smoothstep(-w,w,length(q-vec2(.004,.1))-.013));
   vec2 l=q-vec2(.052,.066);float ll=dot(l,l),wake=smoothstep(vS,vS+.7,mix(-4.1,1.4,uWake));col+=vec3(1.,.52,.18)*(3.4*exp(-ll/max(.00022,w*w))+.42*exp(-ll*190.))*(.12+.88*wake);
-  vec3 V=normalize(-vP);float face=dot(N,V),side=.5+.5*dot(normalize(N.xy+1e-4),vec2(-.6,.8));col *= .42+.75*side*(.6+.8*(1.-face))+.25*vOwn;float go=(vS-uWave) / .34;col *= 1.+1.1*uWaveOn*exp(-go*go);
+  vec3 V=normalize(-vP);float face=dot(N,V),side=.5+.5*dot(normalize(N.xy+1e-4),vec2(-.6,.8));col *= .28+.98*side*(.6+.8*(1.-face))+.25*vOwn;float go=(vS-uWave) / .34;col *= 1.+1.1*uWaveOn*exp(-go*go);
   col *= .22+.78*smoothstep(.26,.62,y);
   float in_=exp(-(vS+3.1)*1.7);col += vec3(1.,.40,.20)*.20*min(in_,2.)*(.3+.7*y);
   float edge=(1.-abs(v.x))*vWide*.6,ew=fwidth(edge),rim=1.-smoothstep(.006,.006+1.5*ew,edge-.5*ew),fold=1.-smoothstep(0.,1.3*fwidth(x),abs(x));vec3 gold=vec3(.95,.50,.17)*(.30+.9*side)*(.5+.9*uWaveOn*exp(-go*go)+.5*min(in_,1.)+.6*uHerPulse);col=mix(col,gold,rim*.9);col += gold*fold*.16;
