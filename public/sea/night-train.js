@@ -16,7 +16,7 @@ const LOOP = -74, HUB = [0, 138, -330], LEAN = .30, CARS = 9 // the loop of rail
 
 export function* create({THREE, renderer, quality, random, seed, width, height, plan, kept = []}) {
   const scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(56, width / Math.max(1, height), .5, 2600), rnd = random ?? (() => .5), keep = x => { kept.push(x); return x }
-  const u = Object.fromEntries(Object.entries({uT: 0, uSeed: (seed ?? 17) % 97, uRose: 1, uLow: 0, uRun: 1, uFlip: 1, uPx: 800, uTurn: 0, uWake: 0, uRest: 0, uLift: 0, uReveal: 0, uSolid: 0, uHeadS: 0, uTail: CARS * COACH, uWait: 1, uLampOn: 1, uOwn: 1, uOpen: 1, uHallLit: 1, uLeftK: 0, uDepart: 0, uDay: 1, uShut: 1}).map(([k, value]) => [k, {value}]))
+  const u = Object.fromEntries(Object.entries({uT: 0, uSeed: (seed ?? 17) % 97, uRose: 1, uLow: 0, uRun: 1, uReach: 0, uFlip: 1, uPx: 800, uTurn: 0, uWake: 0, uRest: 0, uLift: 0, uReveal: 0, uSolid: 0, uHeadS: 0, uTail: CARS * COACH, uWait: 1, uLampOn: 1, uOwn: 1, uOpen: 1, uHallLit: 1, uLeftK: 0, uDepart: 0, uDay: 1, uShut: 1}).map(([k, value]) => [k, {value}]))
   const by = new THREE.Vector3(0, 4, -8), her = createHer(THREE, {by, reach: 7}); Object.assign(u, her.u)
   Object.assign(u, {uCam: {value: new THREE.Vector3()}, uHead: {value: new THREE.Vector3()}, uLamp: {value: new THREE.Vector3()}, uRes: {value: new THREE.Vector2(width, height)}, uMirror: {value: null}, uLong: {value: null}})
   const shade = ([vertexShader, fragmentShader], more) => keep(new THREE.ShaderMaterial({uniforms: u, vertexShader, fragmentShader, toneMapped: false, ...more})), ROOM = {...u, uDay: {value: 1}, uShut: {value: 1}} /* what stands there whether the evening does or not: the hall and its train */, SHEET = {transparent: true, premultipliedAlpha: true}, LIGHT = {transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, premultipliedAlpha: true}, INK = {transparent: true, depthWrite: false, premultipliedAlpha: true, side: THREE.DoubleSide}
@@ -24,7 +24,8 @@ export function* create({THREE, renderer, quality, random, seed, width, height, 
 
   // what is not in the mirror
   const dome = put(new THREE.Mesh(keep(new THREE.SphereGeometry(1900, 32, 20).scale(-1, 1, 1)), shade(DOME, {...SHEET, depthWrite: false})), -3) // turned inside out, so that it can have one shader with the water
-  const water = put(new THREE.Mesh(keep(new THREE.PlaneGeometry(3600, 1828).rotateX(-Math.PI / 2).translate(0, 0, -936)), shade(WATER, SHEET)), -4)
+  const sea = keep(new THREE.PlaneGeometry(3600, 1940, 1, 2).rotateX(-Math.PI / 2)); [-1850, -22, 90].forEach((z, i) => { sea.attributes.position.setZ(i * 2, z); sea.attributes.position.setZ(i * 2 + 1, z) }) // two sheets: the evening sea behind the hall, and the water beside its floor, which is seen only on the way in
+  const water = put(new THREE.Mesh(sea, shade(WATER, SHEET)), -4)
   const spots = (rows, count) => { const g = keep(new THREE.BufferGeometry()); for (const [name, [size, list]] of Object.entries(rows)) g.setAttribute(name, new THREE.BufferAttribute(list instanceof Float32Array ? list : new Float32Array(list), size)); if (count) g.setDrawRange(0, count); return g }
   const sown = {position: [3, []], aStar: [2, []]}
   for (let i = 0; i < 520; i++) { const az = (rnd() - .5) * 2.6, h = .07 + .85 * rnd(), flat = Math.sqrt(1 - h * h); sown.position[1].push(Math.sin(az) * flat * 1800, h * 1800, -Math.cos(az) * flat * 1800); sown.aStar[1].push(Math.pow(rnd(), 1.9) * ease((h - .05) / .2), rnd()); if (i % 128 === 127) yield "stars" }
@@ -101,10 +102,12 @@ export function* create({THREE, renderer, quality, random, seed, width, height, 
   const toward = (now, goal, rate, dt) => now + (goal - now) * (1 - Math.exp(-dt * rate))
   // The waiting train stands at the platform, engine toward the far arch. It does not leave by the clock: only when she is on her way out (see with own < 1
   // after the release) does it draw out of the far end and climb, its coaches and a chain of lit windows behind it, inside the box.
-  const pathAt = (d, out) => { if (d <= 0) return out.set(-6.5, .25, -24 - d); const q = Math.min(1, d / 95); return out.set(-6.5 * (1 - ease(q)), .25 + 36 * q * q, -24 - 30 * q) }
+  // Behind the hall it bends to the right, climbs, and comes back over the roof, so that from before the station one sees its lit side and never its dark end.
+  const overRoof = yield* way(THREE, [[-6.5, .25, -24], [-6, 1, -34], [0, 4, -46], [9, 10, -51], [14, 18, -48], [11, 25.5, -43], [2, 30, -42], [-7, 33, -44], [-13.5, 36.5, -48]])
+  const pathAt = (d, out) => d <= 0 ? out.set(-6.5, .25, -24 - d) : overRoof.at(d, 0, out)
   const standAt = d => { pathAt(d, P); pathAt(d + 1.2, B); pathAt(d - 1.2, A); T.subVectors(B, A).normalize(); S.crossVectors(UP, T).normalize(); const U = V.crossVectors(T, S); return M.makeBasis(S, U, T).setPosition(P) }
   function placeWaiting() {
-    const run = depart * 95
+    const run = depart * (overRoof.length - 1.5)
     for (let i = 0; i < 4; i++) { standAt(run - i * COACH); (i ? waiting : waitingEngine).setMatrixAt(i ? i - 1 : 0, M); (i ? waiting : waitingEngine).geometry.attributes.aGlow.array[i ? i - 1 : 0] = .92 }
     for (let j = 0; j < 6; j++) { const d = run - (4 + j) * COACH; if (d > 0) standAt(d); else M.makeScale(0, 0, 0); chain.setMatrixAt(j, M); chain.geometry.attributes.aGlow.array[j] = .85 * ease(d / 9) * (1 - j * .09) }
     chain.visible = depart > .02
@@ -132,6 +135,8 @@ export function* create({THREE, renderer, quality, random, seed, width, height, 
       // On the way out it stays lit, with its trains, until the station stands closed before it, and then it goes as it is, all of it as one picture
       const day = u.uDay.value = leftS < 0 ? ease2(.34, 1, open) : 1, shut = u.uShut.value = leftS < 0 ? ease2(0, .36, open) : 1 - ease2(3.1, 4.3, leftS) ** 2; dome.visible = shut > .003; water.visible = dome.visible && day > .002 // while it is dark the dome alone closes all of it
       for (const o of [stars, lines, ringMesh, skyCoaches, skyGlow, coaches, engines, glows, loose, place0]) o.visible = water.visible
+      // On the way in the lens may still stand eighty metres out: floor, rails and water reach under it, else they end in a straight edge with black below.
+      u.uReach.value = leftS < 0 ? 57 * open * (2 - open) : 21 * open * (1 - k); sea.setDrawRange(0, leftS < 0 && own < 1 ? 12 : 6)
       const hallGone = gone > 2.5 && leftS < 0 // after the release she has glided out under the far arch; nothing of the hall until she leaves, when it stands again
       hallMesh.visible = waiting.visible = waitingEngine.visible = !hallGone; folk.group.visible = !hallGone && e.position.z > THERE - 1 && read > 0; chain.visible = depart > .02 && !hallGone
       const c = u.uHerAt.value; if (she) c.set(she.x + (her.at.x - she.x) * own, she.y + (her.at.y - she.y) * own, she.z + (her.at.z - she.z) * own, 1.15 + (her.radius - 1.15) * own)
