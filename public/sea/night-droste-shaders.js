@@ -9,8 +9,8 @@ export const VERT = `varying vec2 v;uniform float uPane;void main(){if(uPane>.5)
 
 const HELP = `
 varying vec2 v;
-uniform float uT,uKick,uLow,uA,uPx,uSeed,uDepth,uHere,uLamp,uTurn,uAlpha;
-uniform vec2 uHalf,uRoll;
+uniform float uT,uKick,uLow,uA,uPx,uSeed,uDepth,uHere,uLamp,uTurn,uAlpha,uPane,uReturn;
+uniform vec2 uHalf,uRoll,uTiny;
 const float G=${GROW}; const vec2 F=vec2(0.,${FALL_Y}); const vec2 P=F*(1.-G); const float FW=.05;
 vec2 W; float cam,px,lev; // the point of the picture's wall behind this pixel, how far into the room we are (0..1), a pixel's width there, which place
 float h1(float p){ p=fract(p*.1031); p*=p+33.33; p*=p+p; return fract(p); }
@@ -84,8 +84,13 @@ void main(){
 }`
 const PLACE = {wall: [0, WALL], birches: [1, BIRCHES], theatre: [2, THEATRE], clouds: [3, CLOUDS], stairs: [4, STAIRS]}
 const only = names => `if(${names.map(n => `abs(kind-${PLACE[n][0]}.)>.5`).join("&&")}||edge<=FW-px) discard;` // another place, or the gold covers it
+const ROSE = `if(uPane>.5&&uReturn>.001&&lev>=uHere+4.){ // in the final little picture, the companion herself swims away
+    vec2 c=vec2(.15*uTiny.x,-.19+.11*uTiny.y+.035*sin(uT*.75)),j=W-c;float w=max(px,.012),pulse=.90+.10*sin(uT*2.1);
+    float bell=cut((length((j-vec2(0.,.035))/vec2(.15*pulse,.095))-1.)*.095,w)*smoothstep(-.055,w,j.y),arms=0.;
+    for(int i=0;i<3;i++){float x=(float(i)-1.)*.062;arms+=1.-smoothstep(w*.25,w+.012,seg(j,vec2(x,-.025),vec2(x+.025*sin(uT*1.5+float(i)), -.16)));}
+    float halo=exp(-dot(j,j)/(.025+w*w));col+=vec3(1.0,.34,.54)*(.95*bell+.25*arms+.34*halo)*uReturn; }`
 const paint = names => `${names.map((n, i) => `${i < names.length - 1 ? `if(abs(kind-${PLACE[n][0]}.)<.5) ` : ""}col=${n}();`).join(" else ")} if(whoTall>0.){ vec3 with=col; walker(with,whoAt,whoTall,whoSide,whoTurn,whoPx); col=mix(col,with,whoHere); }
-  ${names[0] === "clouds" ? "" : "float shade=box(from-vec2(0.,-.035),uHalf+FW); col*=1.-.72*exp(-max(shade,0.)*26.);"}`
+  ${names[0] === "clouds" ? "" : "float shade=box(from-vec2(0.,-.035),uHalf+FW); col*=1.-.72*exp(-max(shade,0.)*26.);"} ${ROSE}`
 const bodies = names => HELP + WALKER + STAND + names.map(n => PLACE[n][1]).join("")
 // Three looks at the gold, for its edges; in a loop, for the same reason
 const gilt = `vec3 tint,light; ${LAMPS.map(([tint, light], i) => `${i ? "else " : ""}${i < 4 ? `if(kind<${i}.5)` : ""}{ tint=vec3(${tint}); light=vec3(${light}); }`).join(" ")} light=normalize(light);

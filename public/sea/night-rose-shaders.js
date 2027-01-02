@@ -28,7 +28,7 @@ void main(){ if(uIn<.99&&(abs(vP.x)>28.||vP.y>46.))discard; vec2 p=(vP.xy-uMid.x
  float ring=(ss(1.02,1.045,r)-ss(1.052,1.075,r))+.7*(ss(1.10,1.125,r)-ss(1.13,1.15,r)); wall+=vec3(.016,.021,.034)*ring*(.3+uLit)*(.3+1.2*n.r)*(.55-.45*p.y);
  // blind arches at its foot
  float x=(fract(vP.x/3.2+.5)-.5)*3.2,y=vP.y-4.2,arch=(y>0.?length(vec2(abs(x)+.75,y))-2.0:abs(x)-1.25),low=1.-ss(6.6,6.8,vP.y); wall*=mix(1.,.35+.65*ss(-.1,.1,arch),low); float jamb=sat(.5+.5*x/1.25); wall+=vec3(.010,.014,.025)*(.45*uMoon+uLit)*low*((1.-ss(.0,.5,-arch))*step(arch,0.)*jamb*1.3+exp(-sq((arch-.16)/.13))*.45)*(.4+1.1*n.r); wall+=vec3(.012,.016,.028)*(.35*uMoon+uLit)*(ss(6.7,7.1,vP.y)-ss(7.1,7.16,vP.y));
- wall+=vec3(.030,.038,.058)*stone*uMoon*(1.-sat(uLit))*(.35+.65*inner); wall*=exp(-sq(p.x*.5)); gl_FragColor=vec4(mix(wall,sky,hole)*mix(.3,1.,uOpen),1.); }`
+ wall+=vec3(.030,.038,.058)*stone*uMoon*(1.-sat(uLit))*(.35+.65*inner); wall*=exp(-sq(p.x*.5)); if(uOpen<=.001)discard;gl_FragColor=vec4(mix(wall,sky,hole)*uOpen,uOpen); }`
 
 export const FLOOR_VERT = /* glsl */`varying vec3 vP; void main(){ vP=vec3(position.x*90.,0.,position.y*45.+45.); gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.); }`
 export const FLOOR_FRAG = BASE + HER + /* glsl */`uniform vec3 uWho,uFall; uniform float uUp,uSweep,uIn,uOpen; varying vec3 vP;
@@ -44,13 +44,13 @@ void main(){ if(uIn<.99&&(abs(vP.x)>28.||vP.z>74.||vP.z<-6.))discard; vec2 p=vP.
  // the jellyfish stands in the high light, and has one of her own: on the stone below her, and again in its polish
  c*=(1.-.86*sh)*mix(1.,herShade(vP,normalize(vec3(-uFall.x,1.,-uFall.z))),.25+.75*uLit); h=normalize(uEye-vP)+normalize(uHerAt.xyz-vP); lean=(t.ba-.5)*mix(.25,1.,far)-h.xz/max(h.y,.1);
  c+=her(vP,normalize(vec3((t.b-.5)*.5,1.,(t.a-.5)*.5)))*mix(vec3(.58,.51,.51),vec3(.085,.090,.105),uLit)*stone*(1.-.3*sh)+her(vP,normalize(uHerAt.xyz-vP))*exp(-dot(lean,lean)*22.)*damp*mix(.55,.16,uLit);
- gl_FragColor=vec4(c*mix(.25,1.,uOpen),1.); }`
+ if(uOpen<=.001)discard; gl_FragColor=vec4(c*uOpen,uOpen); }`
 
 export const PATCH_VERT = BASE + POSE + /* glsl */`varying vec2 vUv; varying vec4 vA; varying vec2 vF; void main(){ vec3 c=cell(); vec2 l=position.xy; vec3 P=down(pose(vec2(l.x*c.y*a.w,mix(c.x,b.x,step(a.w,.9))+l.y*c.z*a.w),0.,loose()*.2)); vUv=(vec2(mod(a.y,2.),floor(a.y*.5))+l*.495+.5)*.5; vA=a; vF=P.xz; gl_Position=projectionMatrix*viewMatrix*vec4(P,1.); }`
-export const PATCH_FRAG = BASE + HER + /* glsl */`uniform float uPatch; uniform vec3 uWho,uFall; varying vec2 vUv,vF; varying vec4 vA;
+export const PATCH_FRAG = BASE + HER + /* glsl */`uniform float uPatch,uOpen; uniform vec3 uWho,uFall; varying vec2 vUv,vF; varying vec4 vA;
 void main(){ vec4 t=texture2D(uPanes,vUv,1.6),b=texture2D(uPanes,vUv,3.6); float soft=ss(.16,.96,b.r),n=texture2D(uUneven,vF*.05+uTime*.004).r,streak=texture2D(uUneven,vUv*2.3+vA.z*vec2(3.1,5.3)).g; float kind=vA.y<.5?.5+.5*ss(.66,1.,b.r):max(b.a,step(vA.w,.42)*.5);
  vec3 c=mix(mix(vec3(.050,.120,.36),vec3(.44,.040,.050),ss(.15,.45,kind)),vec3(.50,.40,.26),ss(.6,.95,kind)); float cut=mix(.55,1.,ss(.05,.75,t.g))*(.55+.75*mix(t.b,b.b,.4)); vec2 o=(vF-uWho.xz)*vec2(.13,.10);
- gl_FragColor=vec4(c*soft*cut*(.45+.6*n+.6*streak)*uPatch*mix(.22+.78*exp(-dot(o,o)),1.,uLit)*mix(1.,herShade(vec3(vF.x,0.,vF.y),normalize(vec3(-uFall.x,1.,-uFall.z))),.25+.75*uLit),0.); }`
+ gl_FragColor=vec4(c*soft*cut*(.45+.6*n+.6*streak)*uPatch*mix(.22+.78*exp(-dot(o,o)),1.,uLit)*mix(1.,herShade(vec3(vF.x,0.,vF.y),normalize(vec3(-uFall.x,1.,-uFall.z))),.25+.75*uLit)*uOpen,0.); }`
 
 export const PANE_VERT = BASE + POSE + /* glsl */`varying vec3 vL; varying vec4 vA; varying vec3 vP; varying vec2 vQ; varying float vIn; void main(){ vQ=position.xy; vec3 c=cell(); vIn=(c.x-position.y)/c.z; float mid=mix(c.x,b.x,step(a.w,.9)); vec2 l=position.xy; vec3 P; 
  if(position.z>1.5){ vec2 q=vec2(l.x,l.y-c.x)*a.w; P=pose(vec2(q.x,mid+q.y),-(position.z-2.)*.062*min(loose()*3.,1.),loose()); vL=vec3(l,position.z-1.); } else { P=pose(vec2(l.x*c.y*a.w,mid+l.y*c.z*a.w),0.,loose()); vL=vec3((vec2(mod(a.y,2.),floor(a.y*.5))+l*.495+.5)*.5,0.); }
@@ -104,35 +104,36 @@ void main(){ float e=max(fwidth(v.y),.002)*1.1; vec2 p=v; float w=uSweep*(1.-uUp
 export const PILLAR_VERT = /* glsl */`attribute vec4 a; varying vec3 vP,vN; varying float vS; void main(){ vS=a.w;
  if(a.w>.5){ vP=position; vN=vec3(0.,0.,1.); } else { float base=1.+.2*(1.-smoothstep(.0,.03,position.y)); vec2 s=position.xz*(1.+.10*cos(atan(position.z,position.x+1e-4)*8.))*base; vP=vec3(a.x+s.x*1.9,position.y*(a.z>0.?a.z:46.),a.y+s.y*1.9); vN=vec3(position.x,0.,position.z); }
  gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.); }`
-export const PILLAR_FRAG=BASE+HER+/*glsl*/`varying vec3 vP,vN;varying float vS;
+export const PILLAR_FRAG=BASE+HER+/*glsl*/`varying vec3 vP,vN;varying float vS; uniform float uExt,uTurn,uOpen; uniform vec4 uOpens;
 // Outside: moonlit edges, candle in the door, window in embers, then burning
 float arch(vec2 p,vec2 c,float w,float h){vec2 q=p-c;return max(max(abs(q.x)-w,-q.y),q.y>h-w?length(vec2(q.x,q.y-(h-w)))-w:q.y-h);}
 void main(){
  if(vS>.5){
-  if(vP.z>74.4&&vP.z<75.6&&abs(vP.x)<3.2&&vP.y<7.6+(3.2-abs(vP.x))*1.06)discard;
-  vec3 N=normalize(cross(dFdx(vP),dFdy(vP)));if(dot(N,uEye-vP)<0.)N=-N;
-  vec4 n=texture2D(uUneven,vP.xy*.045+vP.zy*.031);
-  float stone=.55+.7*n.r-.3*ss(.46,.5,abs(fract(vP.y/1.3)-.5));
-  vec3 moon=normalize(vec3(-.42,.72,.55));float dif=sat(dot(N,moon)),rim=sq(sat(1.-abs(dot(N,normalize(uEye-vP))))),ext=ss(68.,84.,uEye.z);
-  vec3 c=(vec3(.050,.062,.090)*stone*(.30+1.1*dif)+vec3(.16,.20,.30)*rim*(.30+.70*dif))*mix(.16,1.,ext)*(.55+.45*uMoon);
-  if(N.y>.22&&vP.y>30.){c*=.55;c+=vec3(.05,.065,.10)*exp(-sq((mod(vP.z-5.,11.)-5.5)/.55))*(1.-sat(uLit))*uMoon*(1.-ext);}
-  if(vP.y<-2.05)c=mix(c,vec3(.032,.040,.058)*stone*(.25+.95*dif)*uMoon*(.8+.4*sin(vP.y*2.1+n.r*5.))+vec3(.13,.16,.24)*rim*dif*uMoon,ss(-2.05,-2.6,vP.y));
-  float flick=.92+.08*sin(uTime*13.);vec3 cd=vec3(0.,2.3,75.9)-vP;c+=vec3(.60,.32,.11)/(1.+dot(cd,cd)*.05)*sat(dot(N,normalize(cd))+.30)*flick;
-  if(vP.z>70.&&N.z>.55){
-   vec2 q=vP.xy-vec2(0.,26.);float r=length(q),g=atan(q.x,q.y),petal=ss(10.9,10.5,r);
-   vec3 ember=mix(vec3(.002,.006,.032),vec3(.012,.05,.17),.5+.5*sin(g*6.+1.2))*(.85+.5*sin(g*12.+r*1.1));
-   vec3 burn=mix(vec3(.03,.17,.78),vec3(.68,.05,.03),.5+.5*sin(g*6.+1.57))*(.7+.5*sin(r*1.25-g*3.));
-   float trac=sat(ss(.5,.22,abs(r-10.5))+ss(.38,.16,abs(r-8.2))+ss(.34,.14,abs(r-5.6))+ss(.17,.06,abs(sin(g*6.))*r)*step(3.,r)*step(r,10.5));
-   c=mix(c,mix(ember,burn,sat(uLit)),petal*(1.-.85*trac));
-   c+=vec3(.12,.15,.22)*(trac+ss(.6,.25,abs(r-11.15)))*(.35+.65*dif)*uMoon*(1.-.5*sat(uLit));
-   float d=min(arch(vec2(abs(vP.x)-19.,vP.y),vec2(0.,13.),1.15,13.),arch(vec2(abs(vP.x)-19.,vP.y),vec2(0.,34.),.95,9.));
-   c=mix(c,vec3(.004,.013,.055)+vec3(.02,.06,.14)*sat(uLit),ss(.12,-.12,d));c+=vec3(.10,.13,.19)*exp(-sq(d/.28))*(.3+.7*dif)*uMoon;
-}
-  if(abs(N.x)>.55){float d=arch(vec2(mod(vP.z-5.,11.)-5.5,vP.y),vec2(0.,10.),1.2,14.);c=mix(c,vec3(.004,.014,.06)+vec3(.02,.06,.15)*sat(uLit),ss(.12,-.12,d)*step(10.,vP.y));}
-  if(vP.z<-5.)c=mix(c,vec3(.001,.002,.006),ss(8.,7.6,length(vP.xy-vec2(0.,26.))));
-  if(vP.y<.1&&vP.z>74.&&N.y>.5)c+=mix(vec3(.03,.16,.72),vec3(.65,.05,.03),.5+.5*sin(vP.x*.85))*sat(uLit)*.48*exp(-abs(vP.x)*.07)*ss(86.,77.,vP.z);
-  if(abs(vP.x)<.3&&vP.y>1.1&&vP.y<2.2&&vP.z>74.4&&vP.z<75.)c=vec3(1.25,.64,.22)*flick*(1.-abs(vP.x)*2.4)*(.35+.65*ss(1.1,1.6,vP.y));
-  if(vP.y<-1.9&&N.y>.9)c*=.3;c+=her(vP,N)*vec3(.50,.47,.50)*stone;gl_FragColor=vec4(c,1.);return;}
+  vec3 NN=cross(dFdx(vP),dFdy(vP)),N=NN/max(length(NN),1e-6);if(dot(N,uEye-vP)<0.)N=-N;vec3 E=normalize(uEye-vP);
+  vec2 q=(vP.xy-vec2(0.,24.5))/10.05;float r=length(q),g=atan(q.x,q.y)-uTurn;float lit=.86+.38*sat(uLit);
+  if(vS>1.5&&vS<2.5){
+   float f=abs(fract(g/.5235988+.5)-.5)*2.,d=(texture2D(uWheel,vec2(f,r/1.2)).r-.5)*.1,e=max(fwidth(d),.001),hole=(1.-ss(-e,e,d))*(1.-ss(1.,1.02,r));
+   float k=r<.185?0.:(r<.455?1.:(r<.79?2.:3.)),theta=g-.5235988*floor(g/.5235988+.5);if(k>2.5)theta=g-.5235988*(floor(g/.5235988)+.5);
+   vec2 p=vec2(sin(theta),cos(theta))*r;vec3 cell=k<.5?vec3(0.,.19,.19):(k<1.5?vec3(.2855,.125,.165):(k<2.5?vec3(.6265,.20,.25):vec3(.868,.135,.135)));
+   vec2 uv=(vec2(mod(k,2.),floor(k*.5))+.5+.495*vec2(p.x/cell.y,(p.y-cell.x)/cell.z))*.5;vec4 t=texture2D(uPanes,uv);float fade=ss(.035,.12,fwidth(r)),lead=mix(ss(.03,.12,t.g),.74,fade),tone=mix(t.b,.64,fade);
+   vec3 ruby=mix(vec3(.23,.003,.025),vec3(1.05,.05,.18),tone),blue=mix(vec3(.006,.035,.22),vec3(.13,.24,.95),tone),gold=mix(vec3(.45,.19,.025),vec3(1.35,.77,.20),tone);vec3 glass=k<.5?gold:k<1.5?ruby:k<2.5?mix(blue,ruby,.32+.26*sin(theta*19.+g*5.)):mix(gold,blue,.35+.35*sin(g*6.));
+   glass*=lit*(.80+.85*exp(-r*r*2.4))*(.52+.72*lead);vec3 stone=vec3(.34,.25,.19)*(.42+.52*max(N.y,0.))+her(vP,N)*.36;
+   float opens=ss(.04,.8,uOpens.z),alpha=uExt*(1.-hole*opens*.90);gl_FragColor=vec4(mix(stone,glass,hole)*alpha,alpha);return;}
+  vec3 moon=normalize(vec3(-.66,.67,.34));float dif=sat(dot(N,moon)),rim=sq(1.-abs(dot(N,E)));vec4 rock=texture2D(uUneven,vec2(vP.x+vP.z*.41,vP.y)*.043);
+  float yy=vP.y*.88+.22*sin(vP.y*.8)+.08*rock.r,px=fwidth(yy),course=(1.-ss(.024,.08,abs(fract(yy+.5)-.5)))*(1.-ss(.19,.32,px));float stone=.78+.28*rock.r-.075*course;
+  vec2 grain=vec2(vP.x+vP.z*.7,vP.y)*.35;float footprint=max(length(dFdx(grain)),length(dFdy(grain)));stone+=.10*(texture2D(uUneven,grain).a-.5)*(1.-ss(.003,.011,footprint));
+  vec3 c=vec3(.42,.36,.30)*stone*(.21+.72*dif)+vec3(.11,.15,.20)*rim*(.3+.7*dif);
+  if(vS>2.5)c=vec3(.10,.15,.07)*(.26+.9*dif)*(.66+.52*rock.r)+vec3(.18,.10,.045)*rim;
+  else{if(vP.y<.0)c*=mix(.12,.72,ss(-10.,0.,vP.y))*(.6+.7*rock.r);if(N.y>.3&&vP.y>24.)c*=.62;
+   vec3 cd=vec3(sign(vP.x)*2.72,2.46,73.7)-vP;float flick=.94+.06*sin(uTime*3.1+sign(vP.x));c+=vec3(.64,.28,.085)/(1.+dot(cd,cd)*.16)*sat(dot(N,normalize(cd))+.34)*flick;
+   vec3 window=vec3(0.,24.5,75.4)-vP;float pool=exp(-max(0.,length(window)-10.)*.15)*.39*lit;c+=mix(vec3(.10,.20,.56),vec3(.72,.075,.09),.5+.5*sin(g*4.))*pool*(.35+.65*rim);
+   if(abs(N.x)>.55&&vP.y>4.&&vP.y<22.){float opening=arch(vec2(mod(vP.z-47.,7.)-3.5,vP.y),vec2(0.,7.),.9,12.);c=mix(c,vec3(.16,.11,.26)*lit,ss(.15,-.12,opening));}
+   if(abs(vP.x)>11.&&vP.z>76.&&vP.y>13.&&vP.y<31.){float opening=arch(vec2(abs(vP.x)-13.,vP.y),vec2(0.,14.),.74,12.);c=mix(c,vec3(.20,.14,.32)*lit,ss(.14,-.12,opening));}
+   if(vP.y>.02&&vP.y<.18&&vP.z<76.&&vP.z>69.){vec2 p=vec2(vP.x,vP.z-72.);float bend=exp(-dot(p*vec2(.35,.25),p*vec2(.35,.25)));c+=mix(vec3(.035,.13,.46),vec3(.64,.055,.09),.5+.5*sin(vP.x*.73+vP.z*.22))*bend*lit;}
+   if(abs(abs(vP.x)-2.72)<.18&&vP.y>2.22&&vP.y<2.71&&vP.z>73.55&&vP.z<73.88)c=vec3(2.2,1.0,.28)*flick;
+  }
+  c+=her(vP,N)*vec3(.46,.42,.37)*stone;float alpha=uExt*(vS>2.5?ss(-9.7,-7.5,vP.y):vP.y<0.?ss(-10.1,-8.2,vP.y):1.);
+  if(alpha<=.001)discard;gl_FragColor=vec4(c*alpha,alpha);return;}
  vec3 L=vec3(0.,24.,2.)-vP;float d=length(L.xz),n=texture2D(uUneven,vec2(vP.x+vP.z,vP.y)*.07).r,f=sat(dot(vN.xz,L.xz)/max(d,1e-3)),flute=.7+.3*cos(atan(vN.z,vN.x+1e-4)*8.);vec3 c=vec3(.0032,.0042,.0075)*(.4+uMoon)+vec3(.030,.060,.155)*uLit*sq(f)*flute*exp(-d/34.)*exp(-sq((vP.y-20.)/22.))*1.4;c+=vec3(.010,.013,.020)*uMoon*f*flute*exp(-vP.y*.12);
  c+=vec3(.075,.095,.15)*uMoon*(1.-sat(uLit))*f*flute*(.45+.55*exp(-max(vP.y-16.,0.)*.045));
- c+=her(vP,normalize(vN+vec3(0.,0.,.001)))*vec3(.45,.42,.45);gl_FragColor=vec4(c*(.45+1.1*n),1.);}`
+ c+=her(vP,normalize(vN+vec3(0.,0.,.001)))*vec3(.45,.42,.45);gl_FragColor=vec4(c*(.45+1.1*n)*uOpen,uOpen);}`

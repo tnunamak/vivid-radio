@@ -5,7 +5,7 @@ const clamp = (x, a, b) => x < a ? a : x > b ? b : x, mix = (a, b, k) => a + (b 
 const unit = v => { const l = Math.hypot(...v); return v.map(x => x / l) }, cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
 const FINE = 64
 // how thick a finger is at s: thinner to its tip, a little fuller between the joints
-const thick = (c, s) => { const t = clamp(s / c.L, 0, 1), swell = Math.sin(Math.PI * clamp((s - c.joints[1]) / (c.joints[2] - c.joints[1]), 0, 1)) + .7 * Math.sin(Math.PI * clamp((s - .9) / (c.joints[1] - .9), 0, 1)) + 1.1 * Math.sin(Math.PI * clamp((s - c.joints[2]) / (c.L - c.joints[2]), 0, 1)); return (mix(c.r0, c.r1, t ** .85) + .055 * swell * c.r0) * (1 - .42 * ease(.80, 1, t)) } // fingertips taper, not knobs
+const thick = (c, s) => { const t = clamp(s / c.L, 0, 1), swell = Math.sin(Math.PI * clamp((s - c.joints[1]) / (c.joints[2] - c.joints[1]), 0, 1)) + .7 * Math.sin(Math.PI * clamp((s - .9) / (c.joints[1] - .9), 0, 1)) + 1.1 * Math.sin(Math.PI * clamp((s - c.joints[2]) / (c.L - c.joints[2]), 0, 1)), dip = c.L < 12 ? 1 - .15 * Math.exp(-(((s - c.joints[1]) / .30) ** 2)) - .13 * Math.exp(-(((s - c.joints[2]) / .26) ** 2)) : 1; return (mix(c.r0, c.r1, t ** .85) + .055 * swell * c.r0) * (1 - .42 * ease(.80, 1, t)) * dip } // fingertips taper, not knobs; a finger is thinner at its joints, fuller between them
 // a chain: where it begins, which way it runs, which way it bends, its length, where its three joints are, how thick
 const chain = (base, dir, up, L, joints, wide, r0, r1) => { const D = unit(dir), A = unit(cross(D, up)), c = {base, D, U: cross(A, D), A, L, joints, wide, r0, r1}; c.table = Float64Array.from({length: Math.ceil(L * FINE) + 2}, (_, i) => thick(c, i / FINE)); return c }
 const turn = d => [Math.sin(d), 0, -Math.cos(d)]
@@ -18,12 +18,12 @@ export const CHAINS = [
   chain([0, -.5, 4.3], [0, 0, 1], [0, -1, 0], 15, [.6, 6, 10], [1.8, 1, 1], 1.3, 1.6)]
 function finger(c, x, y, z) {
   const X = x - c.base[0], Y = y - c.base[1], Z = z - c.base[2], D = c.D, A = c.A, U = c.U, s = X * D[0] + Y * D[1] + Z * D[2], a = X * A[0] + Y * A[1] + Z * A[2], b = X * U[0] + Y * U[1] + Z * U[2], end = c.L - c.r1, e = s < 0 ? s : s > end ? (s - end) * .82 : 0
-  const q = clamp(s, 0, c.L) * FINE, i = q | 0, t = c.table; return Math.sqrt(e * e + a * a + b * b) - (t[i] + (t[i + 1] - t[i]) * (q - i))
+  const pad = c.L < 12 ? c.r0 * (.13 * Math.sin(Math.PI * clamp((s - c.joints[2]) / (c.L - c.joints[2]), 0, 1)) + .06 * Math.sin(Math.PI * clamp((s - c.joints[1]) / (c.joints[2] - c.joints[1]), 0, 1))) : 0, q = clamp(s, 0, c.L) * FINE, i = q | 0, t = c.table; return Math.sqrt(e * e + a * a + (b - pad) * (b - pad)) - (t[i] + (t[i + 1] - t[i]) * (q - i)) // the pad stands out on the palm side; the back of the finger stays flatter
 }
 const rod = (a, b, r, R, k, flat = 1) => { const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]]; return {a, d, q: 1 / (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]), r, R, k, flat: 1 / flat} }
 const RODS = [...CHAINS.slice(0, 4).map(({base: b}) => rod([b[0] * .40, -.50, 4.3], [b[0], b[1] - .24, b[2]], .98, .92, .8)),
   rod([1.75, -.30, 3.3], [2.75, -.22, -.9], 1.12, 1.02, .9),             // the heel of the hand
-  rod([-1.2, -.45, 3.7], [-2.75, -.15, 1.5], 1.1, 1.32, 1),              // the ball of the thumb
+  rod([-1.2, -.45, 3.7], [-2.75, -.15, 1.5], 1.16, 1.40, 1),             // the ball of the thumb
   rod([.1, -.55, 4.4], [.1, -1, 20], 1.16, 1.6, 1.5, 1.28)]              // the arm
 const along = (o, x, y, z) => { const X = x - o.a[0], Y = y - o.a[1], Z = z - o.a[2], d = o.d, h = clamp((X * d[0] + Y * d[1] + Z * d[2]) * o.q, 0, 1), u = (X - d[0] * h) * o.flat, v = Y - d[1] * h, w = Z - d[2] * h; return Math.sqrt(u * u + v * v + w * w) - (o.r + (o.R - o.r) * h) }
 const smin = (a, b, k) => { const h = k - Math.abs(a - b); return (a < b ? a : b) - (h > 0 ? h * h * .25 / k : 0) }

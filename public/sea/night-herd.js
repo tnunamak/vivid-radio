@@ -63,7 +63,7 @@ export function* create({THREE, renderer, quality, random, seed, width, height, 
 
   // A whole globe on the way in and out. Its shell fades into the same sky and the original herd.
   const shell = yield* globe(THREE, u, random); scene.add(shell.root); shell.root.visible = false
-  const riders = [beasts[0], beasts[2], beasts[4]].map(b => {const m = new THREE.Mesh(b.m.geometry,new THREE.ShaderMaterial({uniforms:{...b.m.material.uniforms,uSeaFade:v(1),uShow:v(1),uSwell:v(1)},vertexShader:b.m.material.vertexShader,fragmentShader:b.m.material.fragmentShader,toneMapped:false,transparent:true,forceSinglePass:true,blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor}));m.visible=false;m.frustumCulled=false;scene.add(m);return {m,b}})
+  const riders = [beasts[0], beasts[2], beasts[4]].map(b => {const walk=createWalk(b.kind),m = new THREE.Mesh(b.m.geometry,new THREE.ShaderMaterial({uniforms:{...b.m.material.uniforms,uSeaFade:v(1),uShow:v(1),uSwell:v(1),uSkin:v(2),uBone:v(walk.bones)},vertexShader:b.m.material.vertexShader,fragmentShader:b.m.material.fragmentShader,toneMapped:false,transparent:true,forceSinglePass:true,blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor}));m.visible=false;m.frustumCulled=false;scene.add(m);return {m,b,walk}})
   yield "outer herd"
   const natural = made.map(m=>({m,transparent:m.material.transparent,depthWrite:m.material.depthWrite,blending:m.material.blending,src:m.material.blendSrc,dst:m.material.blendDst})), inside = made.map(()=>true)
   let gone = -1, seenOwn = 0, ready = false
@@ -76,11 +76,11 @@ export function* create({THREE, renderer, quality, random, seed, width, height, 
       if(mine)seenOwn=own
       const t=gone, k=t<0?0:ease(.3,3.8,t), entry=1-ease(.12,.95,own)
       if(mine && t>=0){
-        const fly=soft(0,5.6,t), hold=ease(0,3,t)*(1-ease(7.2,10.4,t)), face=ease(0,3,t)*(1-ease(9,11.5,t)), dx=-e.position.x*hold, dy=4*fly
-        // 100m usually suffices. The narrow upright lens needs a framing floor at the edge of the mathematical box, not an assumed landscape aspect.
+        const fly=soft(0,5.6,t), hold=ease(0,3,t)*(1-ease(7.2,10.4,t)), face=ease(0,3,t)*(1-ease(9,11.5,t)), dx=-e.position.x*hold, dy=mix(4*fly,11-e.position.y,face)
+        // The real sea is already retreating. Match a desired angular size in either direction, rather than adding 100m to whatever distance it has reached.
         const tx=1/Math.abs(e.projectionMatrix.elements[0]), ty=1/Math.abs(e.projectionMatrix.elements[5]), x=e.position.x+dx, y=e.position.y+dy
-        const fit=WIDE[5]+Math.max((27+Math.abs(x))/(tx*.86),(26+Math.abs(y-8))/(ty*.86))+3
-        const dz=Math.max(AWAY*fly, (fit-e.position.z)*ease(0,4,t)*face)
+        const desired=-8+Math.hypot(18,18/(tx*.67)), fit=WIDE[5]+Math.max((WIDE[3]+Math.abs(x))/(tx*.94),(Math.max(33-y,y+15.5))/(ty*.94))+2
+        const dz=mix(AWAY*fly, Math.max(desired,fit)-e.position.z,ease(0,4,t)*face)
         before.copy(e.position);lensQ.copy(e.quaternion);e.position.x+=dx;e.position.y+=dy;e.position.z+=dz;frame.position.copy(e.position);frame.lookAt(center);e.quaternion.slerp(frame.quaternion,face);e.updateMatrixWorld()
         // The compositor cuts with the sea's unmodified lens, one frame before see(). Transform every physical box corner into the equivalent point in that lens, not just the translation: the yaw/pitch change was clipping the globe. The margin covers the next smooth frame.
         backQ.copy(e.quaternion).invert().premultiply(lensQ); for(let i=0;i<6;i++)site.box[i]=i<3?Infinity:-Infinity
@@ -97,7 +97,7 @@ export function* create({THREE, renderer, quality, random, seed, width, height, 
         if(fading && a.blending!==THREE.CustomBlending){m.material.blending=THREE.CustomBlending;m.material.blendSrc=THREE.OneFactor;m.material.blendDst=THREE.OneMinusSrcAlphaFactor}
         else {m.material.blending=a.blending;m.material.blendSrc=a.src;m.material.blendDst=a.dst}
       }
-      for(let i=0;i<riders.length;i++){const {m,b}=riders[i],a=clock*.11+i*TAU/3; const orbit=ease(2.85,3.8,t);m.visible=mine&&orbit>.001;m.position.set(20*Math.sin(a),-7+2*Math.sin(a+.4),-8+20*Math.cos(a));m.rotation.y=a+Math.PI*.5;m.scale.setScalar(2.2);m.material.uniforms.uSeaFade.value=orbit;m.material.depthWrite=orbit>.98;m.material.blending=THREE.CustomBlending;m.material.blendSrc=THREE.OneFactor;m.material.blendDst=THREE.OneMinusSrcAlphaFactor}
+      for(let i=0;i<riders.length;i++){const {m,b,walk}=riders[i],a=clock*.10+i*TAU/3; const orbit=ease(2.85,3.8,t),x=9.6*Math.sin(a),y=3.3-2.4*i,z=-8+Math.sqrt(Math.max(1,18.35**2-x*x-(y-8)**2));m.visible=mine&&orbit>.001;m.position.set(x,y,z);m.rotation.y=Math.PI*.5*(1-Math.tanh(3*Math.cos(a)));m.scale.setScalar(1.12);if(m.visible)walk.pose(clock*.26+i*.27,1,.035*Math.sin(clock*.4+i),b.look);m.material.uniforms.uSeaFade.value=orbit;m.material.depthWrite=orbit>.98;m.material.blending=THREE.CustomBlending;m.material.blendSrc=THREE.OneFactor;m.material.blendDst=THREE.OneMinusSrcAlphaFactor}
       const c=u.uHerAt.value,l=u.uHerLight.value
       if(she)c.set(mix(she.x,her.at.x,own),mix(she.y,her.at.y,own),mix(she.z,her.at.z,own),mix(1.15,her.radius,own));else c.set(her.at.x,her.at.y,her.at.z,her.radius*her.here)
       l.w=1/(Math.max(.01,c.w)*her.reach)**2

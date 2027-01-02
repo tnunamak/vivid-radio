@@ -12,15 +12,15 @@ const sat = x => x > 0 ? x < 1 ? x : 1 : 0, ease = x => { const k = sat(x); retu
 
 export function* create({THREE, seed, width, height}) {
   const scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(50, width / Math.max(1, height), .2, 480)
-  const her=createHer(THREE,{tall:2.3});const u = {...her.u,uPane:{value:0},uAlpha:{value:1},uOut:{value:0},uReturn:{value:0},uT: {value: 0}, uKick: {value: 0}, uLow: {value: 0}, uA: {value: 1}, uPx: {value: 0}, uSeed: {value: (seed ?? 17) % 29}, uDepth: {value: 0}, uHere: {value: 0}, uLamp: {value: .8}, uTurn: {value: 0}, uHalf: {value: new THREE.Vector2()}, uRoll: {value: new THREE.Vector2(1, 0)}}
+  const her=createHer(THREE,{tall:2.3});const u = {...her.u,uPane:{value:0},uAlpha:{value:1},uOut:{value:0},uReturn:{value:0},uTiny:{value:new THREE.Vector2()},uT: {value: 0}, uKick: {value: 0}, uLow: {value: 0}, uA: {value: 1}, uPx: {value: 0}, uSeed: {value: (seed ?? 17) % 29}, uDepth: {value: 0}, uHere: {value: 0}, uLamp: {value: .8}, uTurn: {value: 0}, uHalf: {value: new THREE.Vector2()}, uRoll: {value: new THREE.Vector2(1, 0)}}
   const over={blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor},plane=new THREE.PlaneGeometry(2,2),made=[]
   const sheet=(geo,uniforms,fragmentShader,i,inside)=>{const o=new THREE.Mesh(geo,new THREE.ShaderMaterial({uniforms:{...uniforms,uGold:{value:i>FRAGS.length?1:0}},vertexShader:VERT,fragmentShader,side:THREE.DoubleSide,depthTest:!inside,depthWrite:false,transparent:true,...over}));o.frustumCulled=false;o.renderOrder=inside?3+i:.2+i*.08;scene.add(o);made.push(o.material);return o}
   const frags=[...FRAGS,GILDED,GILDED],sheets=frags.map((f,i)=>sheet(plane,u,f,i,true));yield "recursive painting"
   const pictureGeo=P.picture(THREE),a0=26/35.3,half0=Math.min(1.15,Math.max(.62,.3+.7*a0)),artU={...u,uPane:{value:1},uAlpha:{value:0},uA:{value:a0},uPx:{value:1.3/Math.max(1,height)},uDepth:{value:.77},uHere:{value:1},uHalf:{value:new THREE.Vector2(half0*GROW,GROW)},uRoll:{value:new THREE.Vector2(1,0)}}
   const art=frags.map((f,i)=>sheet(pictureGeo,artU,f,i,false));yield "painting inside the frame"
   const solid=new THREE.ShaderMaterial({uniforms:u,vertexShader:P.OUT_V,fragmentShader:P.OUT_F,side:THREE.DoubleSide,transparent:true,depthTest:true,depthWrite:true,...over})
-  const outside=new THREE.Mesh(yield* P.frame(THREE),solid),seaArt=new THREE.Mesh(pictureGeo,solid);outside.renderOrder=.1;seaArt.renderOrder=.85;seaArt.material=solid.clone();seaArt.material.uniforms=u;seaArt.material.depthWrite=false;made.push(solid,seaArt.material)
-  for(const o of [...art,outside,seaArt]){o.visible=false;o.frustumCulled=false}scene.add(outside,seaArt);yield "the old golden frame"
+  const outside=new THREE.Mesh(yield* P.frame(THREE),solid);outside.renderOrder=.1;made.push(solid)
+  for(const o of [...art,outside]){o.visible=false;o.frustumCulled=false}scene.add(outside);yield "the old golden frame"
   function resize(w, h) { const a = w / Math.max(1, h), half = Math.min(1.15, Math.max(.62, .3 + .7 * a)); eye.aspect = a; eye.updateProjectionMatrix(); u.uA.value = a; u.uPx.value = artU.uPx.value=1.3 / Math.max(1, h); u.uHalf.value.set(half * GROW, GROW) }
   resize(width, height)
   // depth: how many pictures we have gone through. from and to: the fall that is on
@@ -39,14 +39,14 @@ export function* create({THREE, seed, width, height}) {
         for(let i=0;i<8;i++){corner.set(WIDE[i&1?3:0],WIDE[i&2?4:1],WIDE[i&4?5:2]).sub(e.position).applyQuaternion(turn0).add(before);min.min(corner);max.max(corner)}
         site.box[0]=min.x;site.box[1]=min.y;site.box[2]=min.z;site.box[3]=max.x;site.box[4]=max.y;site.box[5]=max.z}
       const close=mine&&gone>=0?smooth(.3,3.8,gone):0,ext=mine?Math.max(1-smooth(.10,.995,k),close):0,room=ease(open)*(1-close)
-      u.uAlpha.value=room;u.uOut.value=ext;u.uReturn.value=close;artU.uAlpha.value=ext*(1-close)
-      for(const o of sheets)o.visible=room>.002;for(const o of art)o.visible=artU.uAlpha.value>.002;outside.visible=ext>.002;seaArt.visible=ext*close>.002;solid.depthWrite=ext>.002
+      u.uAlpha.value=room;u.uOut.value=ext;u.uReturn.value=close;artU.uAlpha.value=ext
+      for(const o of sheets)o.visible=room>.002;for(const o of art)o.visible=artU.uAlpha.value>.002;outside.visible=ext>.002;solid.depthWrite=ext>.002
       const a=u.uHerAt.value,l=u.uHerLight.value;if(she){seenP.copy(she);seenP.x+=dx;seenP.y+=dy;seenP.z+=dz;seenP.lerp(her.at,k)}else seenP.copy(her.at);a.set(seenP.x,seenP.y,seenP.z,mix(1.15,her.radius,k));l.set(lit.x,lit.y,lit.z,1/(Math.max(.05,a.w)*her.reach)**2)
     }}
   return {
     scene, eye, resize,place:site,
     step({dt,music:m,her:h}) {
-      age += dt; u.uT.value = age; u.uKick.value = Math.max(u.uKick.value * Math.exp(-dt * 6), sat(m.hitKick)); u.uLow.value += (sat(m.low) - u.uLow.value) * dt * 2
+      age += dt; u.uT.value = age;u.uTiny.value.set(h?.x??.16,h?.y??-.38); u.uKick.value = Math.max(u.uKick.value * Math.exp(-dt * 6), sat(m.hitKick)); u.uLow.value += (sat(m.low) - u.uLow.value) * dt * 2
       const go = m.release > .05 || m.after > .5
       if (go && !seen) { seen = true; from = depth; to = PLACES * (Math.floor(Math.max(0, depth) / PLACES) + 1); fell = 0 }
       if(gone>=0)gone+=dt // the one great fall holds its last picture

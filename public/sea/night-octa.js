@@ -1,14 +1,17 @@
 // Octa: far over a pale desert at blue hour hangs one dark flawless body of eight faces, and below it somebody stands with a lamp beside a tent.
 // On the release it opens: panel behind panel comes out of it, each a dark mirror with a thin edge of gold, larger and larger, until the petals go round us
 // and we float in a hall of them. Each shows the evening once more, with the one small person and the lamp. Then it folds itself together again, slowly.
-// As a place in the sea the whole desert is drawn at S of its old measure, so its metres are the sea's: the stone itself is the place, 43 m high,
-// hanging in the sea with gold along its twelve edges and a warm lamp in the gap where its front panels have slid apart, panel behind panel.
+// As a place in the sea the whole desert is drawn at S of its old measure, so its metres are the sea's: the stone itself is the place, one tall
+// eight-sided crystal 34 m wide and 44 m high, dark glass with deeper faces and fine gold edges inside every face, a slow light wandering in it,
+// one face mirroring her as she comes, worn bright corners, and a tall pointed gap 6 m wide and 11 m high where two faces stand a little apart,
+// its edges thick and lit from inside, warm lamps far in it, panel behind panel.
 // The desert is not seen from outside but as faint blue-hour light through that gap; as she comes in the panels part further, one after another,
 // and the quiet desert with its tents and the same stone again, smaller and far off, grows round her. While stay holds, the hall petals close
 // over her from outside in and the eye backs out through the gap until the whole stone stands before it, front panels still open, gold in the gap.
 // Her light falls on stone, sand and tents, and in the hall her stroke wakes the gold edges and the petals toward her.
 import {PETALS_VERT, PETALS_FRAG, HEART_VERT, HEART_FRAG, petals} from "./night-octa-hall.js"
 import {HER, createHer} from "./night-her.js"
+import {sharing} from "./night-join.js"
 const S = .35 // one scale round the whole scene: the stone is 11 m across, its middle 25 m up and 88 m beyond the gate
 
 export const about = {name: "octa", says: "a dark eight-faced body over a desert at blue hour; it opens, panel behind panel, into a hall of mirror petals with edges of gold, and each shows the evening and one small lamp"}
@@ -31,7 +34,15 @@ float c=cos(theta),s=sin(theta);p.yz=mat2(c,s,-s,c)*p.yz;n.yz=mat2(c,s,-s,c)*n.y
 p.z+=k*(ring<.5?-.045*side:ring<1.5?.085:ring<2.5?.25:.43);float phi=aMeta.y+turn*k+(ring<.5&&side<0. ? .785398*k : 0.);c=cos(phi);s=sin(phi);p.xy=mat2(c,s,-s,c)*p.xy;n.xy=mat2(c,s,-s,c)*n.xy;
 vec4 w=modelMatrix*vec4(p,1.);vWorld=w.xyz/uScale;vN=normalize(mat3(modelMatrix)*n);vMeta=aMeta;vBary=aBary;vLocal=p;gl_Position=projectionMatrix*viewMatrix*w;
 }`
-const PETAL_FRAG = HER+SKY+`uniform float uHair,uHaze,uHeart;uniform vec3 uCenter,uCam;varying vec3 vWorld,vN,vBary,vLocal;varying vec4 vMeta;void main(){vec3 N=normalize(vN);if(!gl_FrontFacing)N=-N;vec3 V=normalize(uCam-vWorld),R=reflect(-V,N);float rg=vMeta.x,ot=step(.5,rg),nv=max(dot(N,V),0.),f=pow(1.-nv,2.7);vec3 col=vec3(.003,.006,.014)+sky(R)*vec3(.28,.43,.81)*(.46+1.04*f+.58*uOpen);float br=smoothstep(.55,1.8,length(vLocal.xy));col+=(vec3(.006,.014,.035)+vec3(.024,.054,.107)*br)*(.22+.31*f)*uOpen*(1.-ot);col+=vec3(.091,.118,.163)*pow(max(dot(R,vec3(-.175,.117,-.977)),0.),48.);vec3 H=uCenter-vWorld;float d=length(H),nl=dot(N,H/max(d,.001)),inn=pow(max(nl+.22,0.)/1.22,.8),tr=max(0.,-nl)*(.028+.054*rg);col+=vec3(.008,.017,.034)*ot*(1.+.82*max(N.y,0.));float dm=length(uCam-vWorld)*.35,nr=ot*clamp(1.6-dm*.02,0.,1.),a=atan(H.y,H.x+.001),sh=.58+.42*smoothstep(-.65,.75,cos(a*8.+rg*.83+uT*.06));col+=nr*(vec3(.028,.011,.006)*sh*sh*(1.-f*.7)-col*.38*(1.-f));float e=min(min(vBary.x,vBary.y),vBary.z);col+=vec3(.95,.52,.18)*(1.-smoothstep(0.,fwidth(e)*(1.4+1.2*nr)+1e-4,e))*mix(.1*(1.-.65*uOpen),mix(.3,.85,nr),ot);col+=uOpen*((vec3(.62,.16,.18)+vec3(.38,.32,.05)*rg/3.)*(inn+tr)*sh*uHeart*(.42+.23*rg)/(1.+d*d*.0006)+vec3(.12,.02,.052)*inn*.26);if(vMeta.w>1.5)col+=vec3(.013,.025,.047)+vec3(.16,.075,.045)*inn*uOpen+vec3(.09,.035,.018)*uHair*(1.-uOpen)*(1.-ot);vec3 hd=uHerAt.xyz-vWorld;float hl=length(hd);col+=her(vWorld,N)*(vec3(.55,.5,.55)+vec3(.4,.35,.25)*nr)+vec3(1.,.62,.34)*pow(max(dot(N,normalize(hd/max(hl,.001)+V)),0.),28.)*.55*nr/(1.+hl*hl*.00035);col=mix(col,vec3(.075,.075,.11),(1.-exp(-dm/.35*uHaze))*.33);gl_FragColor=vec4(col,1.);}`
+const PETAL_FRAG = HER+SKY+`uniform float uHair,uHaze,uHeart,uGone,uScale;uniform vec3 uCenter,uCam;varying vec3 vWorld,vN,vBary,vLocal;varying vec4 vMeta;void main(){vec3 N=normalize(vN);if(!gl_FrontFacing)N=-N;vec3 V=normalize(uCam-vWorld),R=reflect(-V,N);float rg=vMeta.x,ot=step(.5,rg),nv=max(dot(N,V),0.),f=pow(1.-nv,2.7);vec3 col=vec3(.003,.006,.014)+sky(R)*vec3(.28,.43,.81)*(.46+1.04*f+.58*uOpen);float br=smoothstep(.55,1.8,length(vLocal.xy));col+=(vec3(.006,.014,.035)+vec3(.024,.054,.107)*br)*(.22+.31*f)*uOpen*(1.-ot);col+=vec3(.091,.118,.163)*pow(max(dot(R,vec3(-.175,.117,-.977)),0.),48.);vec3 H=uCenter-vWorld;float d=length(H),nl=dot(N,H/max(d,.001)),inn=pow(max(nl+.22,0.)/1.22,.8),tr=max(0.,-nl)*(.028+.054*rg);col+=vec3(.008,.017,.034)*ot*(1.+.82*max(N.y,0.));float dm=length(uCam-vWorld)*.35,nr=ot*clamp(1.6-dm*.02,0.,1.),a=atan(H.y,H.x+.001),sh=.58+.42*smoothstep(-.65,.75,cos(a*8.+rg*.83+uT*.06));col+=nr*(vec3(.028,.011,.006)*sh*sh*(1.-f*.7)-col*.38*(1.-f));col*=mix(1.,.70+.55*max(dot(N,normalize(vec3(-.45,.32,.84))),0.),ot);float e=min(min(vBary.x,vBary.y),vBary.z),mx=max(max(vBary.x,vBary.y),vBary.z),cut=step(.9,e);
+float lvl=min(floor(min(e,.34)/.085),4.),fr=fract(e/.085),cd=min(fr,1.-fr)*.085,contour=(1.-smoothstep(0.,fwidth(e)*1.6+1e-4,cd))*step(.02,e)*(1.-cut);
+col*=1.-.17*lvl*(1.-cut);col+=vec3(.95,.52,.18)*contour*(.10+.30*ot+.35*uGone)*(1.-.10*min(vMeta.w,4.));
+vec3 wanderC=mix(uCenter,vec3(0.,48.57,-28.57),ot),wander=wanderC+vec3(sin(uT*.11)*22.,sin(uT*.073+1.7)*16.,cos(uT*.091)*14.)*mix(2.2,1.,ot),wd=wander-vWorld;float wl=length(wd);
+col+=vec3(.95,.55,.22)*pow(max(dot(N,wd/max(wl,.001)),0.),2.)*exp(-wl*wl*mix(.00004,.0012,ot))*(.25+.75*ot)*(.45+.55*uOpen+.9*uGone);
+vec3 toHer=uHerAt.xyz-vWorld;float hl2=max(length(toHer),.001);col+=uHerLight.rgb*(pow(max(dot(R,toHer/hl2),0.),60.)*2.4+pow(max(dot(R,toHer/hl2),0.),8.)*.18)*ot;
+float corner=smoothstep(.70,.98,mx)*(1.-cut);col=mix(col,col*1.55+vec3(.055,.045,.035),corner*.55*ot);col+=vec3(.85,.70,.48)*corner*(.08+.30*f)*ot;
+col*=1.+.05*sin(dot(vLocal,vec3(37.,23.,41.)))*sin(dot(vLocal,vec3(-19.,43.,17.)))*exp(-dm*.08);
+col+=vec3(.95,.52,.18)*(1.-smoothstep(0.,fwidth(e)*(1.4+1.2*nr)+1e-4,e))*(mix(.1*(1.-.65*uOpen),mix(.3,.85,nr),ot)+.45*uGone*ot)*(1.-.10*min(vMeta.w,4.));col+=uOpen*((vec3(.62,.16,.18)+vec3(.38,.32,.05)*rg/3.)*(inn+tr)*sh*uHeart*(.42+.23*rg)/(1.+d*d*.0006)+vec3(.12,.02,.052)*inn*.26);if(vMeta.w>1.5)col+=vec3(.013,.025,.047)+vec3(.16,.075,.045)*inn*uOpen+vec3(.09,.035,.018)*uHair*(1.-uOpen)*(1.-ot);vec3 hd=uHerAt.xyz-vWorld;float hl=length(hd);col+=her(vWorld,N)*(vec3(.55,.5,.55)+vec3(.4,.35,.25)*nr)+vec3(1.,.62,.34)*pow(max(dot(N,normalize(hd/max(hl,.001)+V)),0.),28.)*.55*nr/(1.+hl*hl*.00035);col=mix(col,vec3(.075,.075,.11),(1.-exp(-dm/.35*uHaze))*.33);gl_FragColor=vec4(col,1.);}`
 function* createOcta({THREE,u}){
  const group=new THREE.Group(),P=[],N=[],B=[],M=[],HALF=[],TIP=[];
  const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],sub=(a,b)=>a.map((x,i)=>x-b[i]),norm=a=>{const l=Math.hypot(...a)||1;return a.map(x=>x/l)};
@@ -197,7 +208,18 @@ varying vec2 vP;
 float seg(vec2 p, vec2 a, vec2 b, float ra, float rb){ vec2 d = b - a; float h = clamp(dot(p - a, d) / dot(d, d), 0., 1.); return length(p - a - d * h) - mix(ra, rb, h); }
 void main(){
   vec2 p = vP - vec2(-1.15, -.1); float w = .7 * fwidth(p.x);
-  float man = min(min(seg(p, vec2(0., -1.9), vec2(0., .1), .52, .24), length(p - vec2(.02, .62)) - .30), seg(p, vec2(.1, -.1), vec2(1.1, .28), .11, .08));
+  float sway = sin(uT * 1.7) * .06, stride = sin(uT * 3.4);
+  float man = seg(p, vec2(sway * .4, .28), vec2(sway, -1.30), .30, .58); // a long coat, flaring, its hem moving
+  man = min(man, seg(p, vec2(-.44, -1.28), vec2(.44 + sway, -1.28), .16, .16));
+  man = min(man, length(p - vec2(sway * .5, .62)) - .27); // head
+  man = min(man, seg(p, vec2(sway * .45, .28), vec2(sway * .5, .48), .11, .10)); // neck
+  man = min(man, seg(p, vec2(-.34, .24), vec2(.34, .24), .15, .15)); // shoulders
+  man = min(man, seg(p, vec2(-.16, -1.15), vec2(-.30 + stride * .28, -1.92), .13, .10)); // legs that walk
+  man = min(man, seg(p, vec2(.16, -1.15), vec2(.30 - stride * .28, -1.92), .13, .10));
+  man = min(man, seg(p, vec2(-.30 + stride * .28, -1.92), vec2(-.12 + stride * .28, -1.96), .09, .07));
+  man = min(man, seg(p, vec2(.30 - stride * .28, -1.92), vec2(.48 - stride * .28, -1.96), .09, .07));
+  man = min(man, seg(p, vec2(.30, .18), vec2(1.05, .30), .10, .075)); // the arm that holds the lamp
+  man = min(man, seg(p, vec2(-.32, .16), vec2(-.52 + sway, -.55), .10, .08));
   float a = 1. - smoothstep(-w, w, man), r = length(vP);
   vec3 col = (vec3(.012, .012, .026) + vec3(.55, .24, .08) * smoothstep(-.25, 0., man) * smoothstep(-.3, .6, p.x)) * a;
   col += (vec3(.95, .48, .18) * (1. + .35 * uHerPulse) * exp(-r * r * .33) * (.40 + .25 * uCalm + .15 * uKick) + vec3(3.2, 1.9, .85) * exp(-r * r * 9.)) * (1. - smoothstep(4., 5.5, r));
@@ -238,10 +260,11 @@ function tentGeometry(THREE, cx, cz, s, rot) {
 
 function* stoneGeometry(THREE) {
   // The stone itself, in the sea's metres, drawn with the petal shader (ring 1): four eight-faced shells, each split down the middle and its
-  // halves slid apart, so the gap is 6.4 m wide in the outer shell and narrower panel behind panel, with a last dark panel behind the lamp.
-  // The outer shell is 43 m high, its middle at [0, 17, -18]; the gap's clear height is the whole diamond, far over 9 m. Positions are stored
+  // halves slid apart, narrower panel behind panel, with a last dark panel behind the lamps. The outer shell is one tall eight-sided stone
+  // 34 m wide and 44 m high, its middle at [0, 17, -10]; cheeks of the same glass close the slit above and below a tall pointed gap
+  // 6 m wide and 11 m high about the gate [0, 7, 4], each cheek sliding with its half as the panels part. Positions are stored
   // in the old measure (and .57 low, which the vertex shader adds back for ring 1); aMeta.w is the shell, aHalf the side it slides to.
-  const P = [], N = [], B = [], M = [], HALF = [], TIP = [], C = [0, 17, -18]
+  const P = [], N = [], B = [], M = [], HALF = [], TIP = [], C = [0, 17, -10]
   const sub = (a, b) => a.map((x, i) => x - b[i]), cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
   const tri = (a, b, c, side, depth, normal) => {
     let n = normal || cross(sub(b.p, a.p), sub(c.p, a.p)); const l = Math.hypot(...n) || 1; n = n.map(x => x / l)
@@ -256,10 +279,10 @@ function* stoneGeometry(THREE) {
     }
     return out
   }
-  const shells = [[21.5, 3.2], [17, 2.4], [13, 1.7], [9.5, 1.1]]
+  const shells = [[14, 22, 14, 3], [11, 17.4, 11, 2.3], [8.5, 13.3, 8.5, 1.6], [6.2, 9.7, 6.2, 1.0]]
   for (let depth = 0; depth < shells.length; depth++) {
-    const [r, half] = shells[depth]
-    const T = [0, C[1] + r, C[2]], Bo = [0, C[1] - r, C[2]], L = [-r, C[1], C[2]], R = [r, C[1], C[2]], F = [0, C[1], C[2] + r], Bk = [0, C[1], C[2] - r]
+    const [rx, ry, rz, half] = shells[depth]
+    const T = [0, C[1] + ry, C[2]], Bo = [0, C[1] - ry, C[2]], L = [-rx, C[1], C[2]], R = [rx, C[1], C[2]], F = [0, C[1], C[2] + rz], Bk = [0, C[1], C[2] - rz]
     const faces = [[F, T, R], [F, R, Bo], [F, Bo, L], [F, L, T], [Bk, R, T], [Bk, Bo, R], [Bk, L, Bo], [Bk, T, L]]
     for (const side of [-1, 1]) {
       for (const face of faces) {
@@ -276,12 +299,29 @@ function* stoneGeometry(THREE) {
         const gold = p => ({p, b: [0, 0, 0]})
         tri(gold(a), gold(inA), gold(b), side, depth, [-side, 0, 0]); tri(gold(inA), gold(inB), gold(b), side, depth, [-side, 0, 0])
       }
+      // The cheeks: glass closing the slit except for the pointed gap. The gap's half width follows w(y), 3 m at the gate's height and
+      // nothing 5.5 m above and below it (less in the deeper shells); the cheek follows the front faces, its barycentric distance from
+      // the gap's edge carrying the nested gold contours, and a thick wall turns back from the edge, lit from inside.
+      const ratio = rx / 14, gy = 7, gh = 5.5 * ratio, gw = 3 * ratio
+      const wAt = y => gw * Math.pow(Math.max(0, 1 - Math.abs((y - gy) / gh) ** 2), .65)
+      const zAt = (x, y) => C[2] + rz * Math.max(-.2, 1 - Math.abs(x) / rx - Math.abs(y - C[1]) / ry)
+      const ys = []; for (let i = 0; i <= 24; i++) ys.push(C[1] - ry + 2 * ry * i / 24); ys.push(gy - gh, gy, gy + gh); ys.sort((a, b) => a - b)
+      const pt = (x, y, back = 0) => { const e = Math.min(.45, .06 + Math.max(0, Math.abs(x) - wAt(y)) * .14); return {p: [x, y, zAt(x, y) - back], b: [e, e, e]} }
+      for (let i = 0; i + 1 < ys.length; i++) {
+        const y0 = ys[i], y1 = ys[i + 1], ym = (y0 + y1) / 2, n = [side / rx, (ym < C[1] ? -1 : 1) / ry, 1 / rz]
+        const a = pt(side * wAt(y0), y0), b = pt(side * half, y0), c = pt(side * half, y1), d = pt(side * wAt(y1), y1)
+        if (half - wAt(ym) > .02) { tri(a, b, c, side, depth, n); tri(a, c, d, side, depth, n) }
+        if (ym > gy - gh && ym < gy + gh) { // the thick edge of the gap, turning back into the dark
+          const a2 = pt(side * wAt(y0), y0, 1.3), d2 = pt(side * wAt(y1), y1, 1.3)
+          tri(a, a2, d2, side, depth, [-side, 0, 0]); tri(a, d2, d, side, depth, [-side, 0, 0])
+        }
+      }
     }
     yield "the stone"
   }
   for (const side of [-1, 1]) { // the last panel, behind the lamp
-    const x0 = side < 0 ? -5.5 : 0, x1 = side < 0 ? 0 : 5.5, quad = [[x0, 0, -32], [x1, 0, -32], [x1, 34, -32], [x0, 34, -32]]
-    const plain = p => ({p, b: [1, 1, 1]}), gold = p => ({p, b: [0, 0, 0]}), mid = [(x0 + x1) / 2, 17, -32]
+    const x0 = side < 0 ? -5.5 : 0, x1 = side < 0 ? 0 : 5.5, quad = [[x0, 0, -26], [x1, 0, -26], [x1, 34, -26], [x0, 34, -26]]
+    const plain = p => ({p, b: [1, 1, 1]}), gold = p => ({p, b: [0, 0, 0]}), mid = [(x0 + x1) / 2, 17, -26]
     tri(plain(quad[0]), plain(quad[1]), plain(quad[2]), side, 4, [0, 0, 1]); tri(plain(quad[0]), plain(quad[2]), plain(quad[3]), side, 4, [0, 0, 1])
     for (let i = 0; i < 4; i++) {
       const a = quad[i], b = quad[(i + 1) % 4]
@@ -310,7 +350,7 @@ export function* create({THREE, quality, random, seed, width, height}) {
     uTurn: {value: 0}, uKick: {value: 0}, uCalm: {value: 0},
     uApproach: {value: 0}, uLamp: {value: lampPos},
     uBloom: {value: 0}, uWake: {value: 0}, uFlow: {value: 0}, uSpin: {value: 0}, uWave: {value: 9}, uWaveOn: {value: 0}, uAxis: {value: new THREE.Vector3(0, 0, -1)},
-    uRoom: {value: 1}, uOwn: {value: 1}, uPart: {value: 0}, uClose: {value: 0}, uGateGlow: {value: 0}, uScale: {value: S}, uCam: {value: new THREE.Vector3(0, 7, 0)},
+    uRoom: {value: 1}, uOwn: {value: 1}, uGone: {value: 0}, uPart: {value: 0}, uClose: {value: 0}, uGateGlow: {value: 0}, uScale: {value: S}, uCam: {value: new THREE.Vector3(0, 7, 0)},
     uHerPulse: {value: 0}, uHerDir: {value: new THREE.Vector3(0, 0, -1)},
   }
   const by = new THREE.Vector3(-2, 1.5, -28), her = createHer(THREE, {by, reach: 3}); Object.assign(u, her.u)
@@ -370,7 +410,7 @@ export function* create({THREE, quality, random, seed, width, height}) {
   glowGeo.setAttribute("aShade", new THREE.Float32BufferAttribute(new Float32Array(glowGeo.attributes.position.count).fill(-1), 1))
   const glow = new THREE.Mesh(glowGeo, tentMesh.material) // the tents' own program; its rim is the colour of the panel behind it
   glow.frustumCulled = false; root.add(glow); resources.push(glowGeo)
-  glow.position.set(0, 17 / S - 10, -18 / S - 8.6)
+  glow.position.set(0, 17 / S - 10, -10 / S - 8.6)
 
   const hazes = []
   for (const [y, z, h] of [[26, -150, 90], [34, -205, 110]]) {
@@ -382,24 +422,38 @@ export function* create({THREE, quality, random, seed, width, height}) {
   const hall = add(yield* petals(THREE), PETALS_VERT, PETALS_FRAG, {side: THREE.DoubleSide}); hall.renderOrder = 2; yield "the hall"
   const heart = add(new THREE.PlaneGeometry(2, 2), HEART_VERT, HEART_FRAG, {transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor}); heart.renderOrder = 8
 
+  yield* sharing([lamp.material, ...hazes.map(h => h.material), heart.material]) // one program for the small lights, so the place stops a phone fewer times
   const EMPTY = {}; let elapsed = 0, approach = 0, since = -1, home = 0, was = false, turn = .65 + (random() - .5) * .4, level = 0, low = 0, gather = 0, calm = 0, flow = 0, spin = 0, wave = 99, swell = 0
   const target = new THREE.Vector3(), soft = (a, b, x) => { const k = sat((x - a) / (b - a)); return k * k * k * (k * (k * 6 - 15) + 10) }
   const atM = new THREE.Vector3(), tmpQ = new THREE.Quaternion(), retreatEye = new THREE.Vector3(0, 15, 78), baseEye = new THREE.Vector3()
-  let mine = null
-  // As a place in the sea. Outside, only the stone stands there, its front panels open on the lamp; the desert, tents and far stone are not
+  let mine = null, gone = -1, seenOwn = 0 // seconds since she left, as the music box counts it
+  // As a place in the sea. Outside, only the stone stands there, light in its pointed gap; the desert, tents and far stone are not
   // drawn until she is near, and then only through the gap, for the panels hide the rest. Its own haze is almost nothing outside, for the
-  // sea's lies before it. The hall is round the eye, so it is never drawn by the sea's lens.
-  const site = {gate: [0, 7, 4], glow: 0, box: [-25, -5, -40, 25, 39, 5], stay: false,
+  // sea's lies before it. The hall is round the eye, so it is never drawn by the sea's lens. On the way out, as the music box does it,
+  // gone starts in see() when own first falls after the release, the lens it is given flies back and is held before the stone a while,
+  // and the stone goes to its outside form still changed by the great moment: a half-open flower of glass, every petal with the same
+  // depth and gold edge, whole, solid and lit by gone = 4, the inside's sky and ground gone by then.
+  const AWAY = 100, SHUT = [-17.5, -6, -29, 17.5, 40, 5], WIDE = [-18.5, -6, -31, 18.5, 40, 6]
+  const site = {gate: [0, 7, 4], glow: .2, box: SHUT.slice(), stay: false,
     see(e, own, open, she) {
       if (!mine) return
-      const room = open * (1 - ease((mine.retreat - .2) / .6)) // on the way back the desert gives way before the lens is out
+      if (own < 1) { if (since >= 0 && gone < 0 && own < seenOwn - 1e-5 && seenOwn > .5) gone = 0; seenOwn = own }
+      const k = gone < 0 ? 0 : ease((gone - .3) / 3.5)
+      if (own < 1 && gone >= 0) { // the sea's lens turns sideways with her: for a while the stone stays before it, then it lets it go
+        const fly = soft(0, 5.6, gone), hold = ease(gone / 3) * (1 - ease((gone - 7.2) / 3.2)), dx = -e.position.x * hold, dy = 6 * fly, dz = AWAY * fly
+        e.position.x += dx; e.position.y += dy; e.position.z += dz; e.updateMatrixWorld()
+        for (let i = 0; i < 6; i++) site.box[i] = WIDE[i] - [dx, dy, dz][i % 3]
+        if (she) { she.x += dx; she.y += dy; she.z += dz }
+      } else if (gone < 0) for (let i = 0; i < 6; i++) site.box[i] = SHUT[i]
+      u.uGone.value = k
+      const room = open * (1 - ease((mine.retreat - .2) / .6)) * (1 - k) // on the way back the desert gives way before the lens is out
       u.uOwn.value = own; u.uRoom.value = room; u.uCam.value.copy(e.position).divideScalar(S)
-      u.uPart.value = mine.retreat > 0 ? 1 : ease((own - .08) / .72) + (own > .5 ? mine.slide || 0 : 0); u.uClose.value = mine.retreat
-      u.uGateGlow.value = ease((e.position.z - 2) / 12); glow.visible = u.uGateGlow.value > .01 // the lamp in the gap, seen from outside it
+      u.uPart.value = mine.retreat > 0 ? 1 : gone >= 0 ? mix(ease((own - .08) / .72), .10, k) : ease((own - .08) / .72) + (own > .5 ? mine.slide || 0 : 0); u.uClose.value = mine.retreat
+      u.uGateGlow.value = Math.max(ease((e.position.z - 2) / 12), k); glow.visible = u.uGateGlow.value > .01 // the lamps in the gap, seen from outside it
       dome.visible = room > .01; for (const h of hazes) h.visible = room > .01
-      tentMesh.visible = lamp.visible = (open > .01 || own > .01) && mine.retreat < .85
-      octa.group.visible = mine.bloom < .9 && (open > .01 || own > .01)
-      hall.visible = heart.visible = u.uBloom.value > .002 && own > .45
+      tentMesh.visible = lamp.visible = (open > .01 || own > .01) && mine.retreat < .85 && k < .85
+      octa.group.visible = mine.bloom < .9 && (open > .01 || own > .01) && k < .98
+      hall.visible = heart.visible = u.uBloom.value > .002 && own > .45 && k < .9
       u.uHaze.value = mix(.00025, mine.haze / S, own * open)
       if (she) atM.lerpVectors(she, mine.at, own); else atM.copy(mine.at)
       const radius = she ? mix(1.15, mine.radius, own) : mine.radius * mine.here
@@ -414,7 +468,8 @@ export function* create({THREE, quality, random, seed, width, height}) {
       dt = Math.min(.05, Math.max(0, Number.isFinite(dt) ? dt : 0)); elapsed += dt
       const m = music || EMPTY, after = sat(m.after), rel = sat(m.release) > .05
       if (rel && !was && since < 0) { since = 0; home = 0; wave = 0 } was = rel
-      if (since >= 0) { since += dt; if (since > 4 && !site.stay) { const back = 1 - ease((after - .02) / .94); home += Math.max(0, Math.min(back - home, dt / 7.5)); if (home > .995 && after < .01) { since = -1; home = 0 } } } // while stay holds, nothing folds back
+      if (gone >= 0) gone += dt
+      if (since >= 0) { since += dt; if (since > 4 && !site.stay && gone >= 0) { const back = 1 - ease((after - .02) / .94); home += Math.max(0, Math.min(back - home, dt / 7.5)); if (home > .995 && after < .01) { since = -1; home = 0 } } } // nothing folds back by the clock: only when she leaves, however long she stays inside
       const out = since >= 0, build = out ? 0 : sat(m.build), near = (a, b, k) => a + (b - a) * (1 - Math.exp(-dt * k))
       level = near(level, sat(m.level), 2.2); low = near(low, sat(m.low), 1.6); gather = near(gather, out ? 0 : sat(m.gather), 1.8); calm = near(calm, Math.max(sat(m.hush), sat(m.intimacy) * .7), 1.2); approach = near(approach, clamp01(build * .8 + gather * .35 + (out ? .9 : 0)), .25); swell = near(swell, Math.max(sat(m.hitSwell), .5 * sat(m.hitKick)), 3)
       // The stone parts along its hairlines; then the hall comes out of it, and at the end goes back into it.
@@ -426,7 +481,7 @@ export function* create({THREE, quality, random, seed, width, height}) {
       turn += dt * (.013 + .012 * build); flow += dt * (.010 + .016 * level + .05 * swell) * bloom; spin += dt * (.038 + .02 * low) * bloom; wave += dt; if (wave > 4.2 && since > 3) wave = 0
       u.uStages.value.set(part, 0, 0, 0); u.uRings.value.set(.09 * Math.sin(elapsed * .1), 0, 0, 0); u.uOpen.value = part; u.uGather.value = gather; u.uLevel.value = level; u.uT.value = elapsed; u.uTurn.value = turn; u.uKick.value = sat(m.hitKick); u.uCalm.value = calm; u.uApproach.value = approach
       u.uHair.value = clamp01(build * .75 + gather * .42) * (1 - part); u.uHeart.value = .21 + .7 * part; const haze = mix(.0016, .00065, approach)
-      const sink = ease((retreat - .45) / .5), size = 16 * (1 - .015 * gather) * (1 + .25 * part) * (1 - .3 * sink); octa.group.scale.setScalar(size); octa.group.position.set(0, 72 - 3 * approach - 42 * sink, -252 + 39 * approach); octa.group.rotation.set(.24 + .08 * Math.sin(elapsed * .11), .16 * Math.sin(turn), .10 * Math.sin(turn + 1.7)); octa.group.visible = bloom < .9; u.uCenter.value.copy(octa.group.position)
+      const sink = Math.max(ease((retreat - .45) / .5), gone < 0 ? 0 : ease((gone - .3) / 3.5)), size = 16 * (1 - .015 * gather) * (1 + .25 * part) * (1 - .3 * sink); octa.group.scale.setScalar(size); octa.group.position.set(0, 72 - 3 * approach - 42 * sink, -252 + 39 * approach); octa.group.rotation.set(.24 + .08 * Math.sin(elapsed * .11), .16 * Math.sin(turn), .10 * Math.sin(turn + 1.7)); octa.group.visible = bloom < .9; u.uCenter.value.copy(octa.group.position)
       baseEye.set(3.2 * Math.sin(elapsed * .05) * (.4 + approach) * S, (7 + 4 * approach) * S, -30 * approach * S)
       tentMesh.position.y = -9 * ease((retreat - .3) / .45); lamp.position.y = lampPos.y - 9 * ease((retreat - .35) / .45)
       eye.position.lerpVectors(baseEye, retreatEye, retreat); eye.lookAt(target.set(0, mix(32 * S, 16, retreat), mix(-240 * S, -18, retreat))); eye.updateMatrixWorld(); dome.position.copy(eye.position).divideScalar(S)

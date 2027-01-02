@@ -13,13 +13,20 @@ void main(){ float ring = mod(aPetal.x + uFlow * ${(1 / STEP).toFixed(3)}, ${RIN
   gl_Position = projectionMatrix * vec4(p, 1.); gl_Position.z = -gl_Position.w + (gl_Position.z + gl_Position.w) * .1; }`
 export const PETALS_FRAG = COMMON + `varying vec3 vP;varying vec2 v;varying float vS,vOwn,vWide;
 float hash(vec2 p){ p=fract(p*vec2(.1031,.1030));p += dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x);}
+float seg2(vec2 p,vec2 a,vec2 b,float ra,float rb){vec2 d=b-a;float h=clamp(dot(p-a,d)/dot(d,d),0.,1.);return length(p-a-d*h)-mix(ra,rb,h);}
 void main(){ vec3 N=normalize(cross(dFdx(vP),dFdy(vP)));if (N.z < 0.) N=-N;float x=v.x*vWide,y=v.y,px=fwidth(y);
   float h=.47+.05*sin(uT*.23+vOwn*40.)+.10*(N.y*.4+N.x*.2),e=y-h;vec3 sky=mix(vec3(.62,.190,.175),vec3(.155,.070,.215),smoothstep(0.,.16,e));sky=mix(sky,vec3(.020,.030,.130),smoothstep(.08,.34,e));sky=mix(sky,vec3(.006,.011,.050),smoothstep(.28,.5,e));
   vec3 land=mix(vec3(.19,.085,.095),vec3(.030,.018,.045),smoothstep(0.,.14,-e));float lw=max(px,.004);vec3 col=mix(land,sky,smoothstep(-lw,lw,e));
   vec2 g=vec2(x*9.,y*14.)+vOwn*50.,id=floor(g),f=fract(g)-.5;col += vec3(.5,.6,.85)*step(.86,hash(id))*exp(-dot(f,f)*90.)*smoothstep(.18,.3,e)*.7;
-  vec2 q=vec2(x*.62+.03+.05*sin(uT*.17+vOwn*30.),e);float w=max(px,.003),man=max(abs(q.x)-mix(.034,.016,clamp((q.y+.02)/.105,0.,1.)),abs(q.y-.032)-.052);
-  man=min(man,max(abs(q.x)-.03,abs(q.y-.078)-.01));man=min(man,length(q-vec2(0.,.104))-.025);
-  vec2 ap=q-vec2(.012,.062),ab=vec2(.036,.004);man=min(man,length(ap-ab*clamp(dot(ap,ab)/dot(ab,ab),0.,1.))-.007);
+  vec2 q=vec2(x*.62+.03+.05*sin(uT*.17+vOwn*30.),e);float w=max(px,.003),sway=sin(uT*1.7+vOwn*40.)*.004,stride=sin(uT*3.4+vOwn*40.)*.010;
+  float man=seg2(q,vec2(sway*.4,.082),vec2(sway,-.012),.015,.030); // a long coat that moves
+  man=min(man,length(q-vec2(sway*.5,.104))-.025); // head
+  man=min(man,seg2(q,vec2(sway*.45,.080),vec2(sway*.5,.092),.006,.005)); // neck
+  man=min(man,seg2(q,vec2(-.020,.078),vec2(.020,.078),.008,.008)); // shoulders
+  man=min(man,seg2(q,vec2(-.008,-.008),vec2(-.016+stride,-.052),.007,.005)); // legs that walk
+  man=min(man,seg2(q,vec2(.008,-.008),vec2(.016-stride,-.052),.007,.005));
+  man=min(man,seg2(q,vec2(.018,.074),vec2(.048,.066),.005,.004)); // arm to the lamp
+  man=min(man,seg2(q,vec2(-.018,.072),vec2(-.030+sway,.020),.005,.004));
   col=mix(col,vec3(.01,.007,.018),1.-smoothstep(-w,w,man));col=mix(col,vec3(.16,.07,.05),1.-smoothstep(-w,w,length(q-vec2(.004,.1))-.013));
   vec2 l=q-vec2(.052,.066);float ll=dot(l,l),wake=smoothstep(vS,vS+.7,mix(-4.1,1.4,uWake));col+=vec3(1.,.52,.18)*(3.4*exp(-ll/max(.00022,w*w))+.42*exp(-ll*190.))*(.12+.88*wake);
   vec3 V=normalize(-vP);float face=dot(N,V),side=.5+.5*dot(normalize(N.xy+1e-4),vec2(-.6,.8));col *= .42+.75*side*(.6+.8*(1.-face))+.25*vOwn;float go=(vS-uWave) / .34;col *= 1.+1.1*uWaveOn*exp(-go*go);
@@ -31,12 +38,20 @@ void main(){ vec3 N=normalize(cross(dFdx(vP),dFdy(vP)));if (N.z < 0.) N=-N;float
   gl_FragColor=vec4(col,1.);}`
 // The heart: the evening itself, far behind the last petals, and the same small person before it.
 export const HEART_VERT = COMMON + `varying vec2 v; void main(){ v = position.xy; vec3 p = toward() * vec3(position.xy * 5.2 * mix(.02, 1., uBloom), -28.); gl_Position = projectionMatrix * vec4(p, 1.); gl_Position.z = -gl_Position.w; }`
-export const HEART_FRAG = COMMON + `varying vec2 v; void main(){ float r = length(v), w = .8 * fwidth(v.x), sun = 1. - smoothstep(.30 - w, .30 + w, r); vec3 col = mix(vec3(1.5, .62, .24), vec3(2.6, 1.55, .75), smoothstep(.32, .0, r)) * sun;
+export const HEART_FRAG = COMMON + `varying vec2 v;
+float seg2(vec2 p,vec2 a,vec2 b,float ra,float rb){vec2 d=b-a;float h=clamp(dot(p-a,d)/dot(d,d),0.,1.);return length(p-a-d*h)-mix(ra,rb,h);}
+void main(){ float r = length(v), w = .8 * fwidth(v.x), sun = 1. - smoothstep(.30 - w, .30 + w, r); vec3 col = mix(vec3(1.5, .62, .24), vec3(2.6, 1.55, .75), smoothstep(.32, .0, r)) * sun;
   vec2 q = v - vec2(0., -.13); float turn = mix(-.20, .20, uWake) + .03 * sin(uT * .45); q.x = q.x / max(cos(turn), .82) + (q.y + .10) * sin(turn) * .30;
-  float cw = mix(.082, .040, clamp((q.y + .145) / .26, 0., 1.)), man = max(abs(q.x) - cw, abs(q.y + .015) - .130);
-  man = min(man, length(vec2(max(abs(q.x) - .062, 0.), q.y - .105)) - .030); man = min(man, length(q - vec2(0., .178)) - .056);
-  vec2 ap = q - vec2(.035, .075), ab = vec2(.073, .013); man = min(man, length(ap - ab * clamp(dot(ap, ab) / dot(ab, ab), 0., 1.)) - .014);
-  man = min(man, max(q.y + .10, r - .30)); col = mix(col, vec3(.030, .010, .022) * sun, 1. - smoothstep(-w, w, man));
+  float sway = sin(uT * 1.7) * .008, stride = sin(uT * 3.4) * .020;
+  float man = seg2(q, vec2(sway * .4, .110), vec2(sway, -.100), .034, .068); // a long coat that moves
+  man = min(man, length(q - vec2(sway * .5, .178)) - .056); // head
+  man = min(man, seg2(q, vec2(sway * .45, .105), vec2(sway * .5, .140), .013, .011)); // neck
+  man = min(man, seg2(q, vec2(-.046, .100), vec2(.046, .100), .018, .018)); // shoulders
+  man = min(man, seg2(q, vec2(-.018, -.090), vec2(-.036 + stride, -.190), .016, .012)); // legs that walk
+  man = min(man, seg2(q, vec2(.018, -.090), vec2(.036 - stride, -.190), .016, .012));
+  man = min(man, seg2(q, vec2(.040, .095), vec2(.105, .085), .012, .009)); // arm to the lamp
+  man = min(man, seg2(q, vec2(-.040, .092), vec2(-.068 + sway, -.020), .012, .009));
+  man = min(man, max(q.y + .19, r - .30)); col = mix(col, vec3(.030, .010, .022) * sun, 1. - smoothstep(-w, w, man));
   col = mix(col, vec3(.20, .09, .06) * sun, 1. - smoothstep(-w, w, length(q - vec2(sin(turn) * .022, .172)) - .030)); vec2 l = q - vec2(.115, .085);
   float on = smoothstep(.0, .35, uBloom); col += vec3(1., .55, .2) * (1. + .4 * uHerPulse) * (2.2 * exp(-dot(l, l) * 2600.) + .30 * exp(-max(r - .30, 0.) * 9.) * (1. - sun) * (1. - smoothstep(.7, 1., r))); gl_FragColor = vec4(col, sun) * on; }`
 

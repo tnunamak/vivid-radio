@@ -4,7 +4,7 @@ import {FOOT} from "./night-paper-cuts.js"
 import {HER} from "./night-her.js"
 export const PLEATS = 20
 export const COMMON = `
-uniform float uHard,uNarrow,uT,uFold,uLow,uLit,uFull,uRest,uShiver,uAmb,uIn,uOpen,uOut,uLitAll; uniform sampler2D tCut,tPaper; uniform vec3 uMoon;
+uniform float uHard,uNarrow,uT,uFold,uLow,uLit,uFull,uRest,uShiver,uAmb,uIn,uOpen,uOut,uLitAll,uQuiet; uniform sampler2D tCut,tPaper; uniform vec3 uMoon;
 #define TAU 6.2831853
 float sat(float x){ return clamp(x,0.,1.); }
 float hash(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
@@ -90,11 +90,17 @@ void main(){
  gl_FragColor=vec4(c*al*uIn,al*uIn); }`]
 // the table, dark, and the shade of the country on it
 export const TABLE = [`varying vec3 vP; void main(){ vP=position; gl_Position=projectionMatrix*viewMatrix*vec4(position,1.); }`, COMMON + `varying vec3 vP;
-void main(){ float r=length(vP.xz-vec2(10.,13.)); float g=noise(vec2(vP.x*.05+noise(vP.xz*.02)*3.,vP.z*.9))*.5+noise(vec2(vP.x*.02,vP.z*.22))*.5; vec3 c=mix(vec3(.060,.030,.020),vec3(.125,.066,.040),g)*(lamp(vP)*1.1+vec3(.19,.14,.10)); c*=mix(mix(.10,.5,smoothstep(0.,.3,uFold)),1.,smoothstep(186.,246.,r)); gl_FragColor=vec4(mix(c,vec3(.006,.007,.014),smoothstep(.35,1.,uFold))*uOpen*uIn,uOpen*uIn); }`]
+void main(){ float r=length(vP.xz-vec2(10.,13.)); float g=noise(vec2(vP.x*.05+noise(vP.xz*.02)*3.,vP.z*.9))*.5+noise(vec2(vP.x*.02,vP.z*.22))*.5; vec3 c=mix(vec3(.060,.030,.020),vec3(.125,.066,.040),g)*(lamp(vP)*1.1+vec3(.19,.14,.10)); c*=mix(mix(.10,.5,smoothstep(0.,.3,uFold)),1.,smoothstep(186.,246.,r)); c*=1.+uQuiet*.9; gl_FragColor=vec4(mix(c,vec3(.006,.007,.014),smoothstep(.35,1.,uFold))*uOpen*uIn,uOpen*uIn); }`]
 // above the valley: a sheet of ink blue with pinholes in it
 export const SKY = [`varying vec3 vP; void main(){ vP=position; gl_Position=projectionMatrix*viewMatrix*vec4(position+cameraPosition,1.); gl_Position.z=gl_Position.w*.99999; }`, COMMON + `varying vec3 vP;
 void main(){ vec3 d=normalize(vP); float m=max(0.,dot(d,uMoon)); vec2 q=d.xz/max(.25,d.y+.3); float n=noise(q*3.+2.)*.6+noise(q*9.)*.4, f=texture2D(tPaper,q*1.6).r-.5; vec3 c=vec3(.010,.034,.072)*(.7+.6*n)*(1.+.5*f); c+=vec3(.030,.026,.020)*pow(max(m,0.),9.)+vec3(.15,.095,.045)*pow(max(m,0.),110.);
- vec2 g=q*24., id=floor(g), fr=fract(g)-.5; float h=hash(id), dd=length(fr-(vec2(hash(id+3.),hash(id+7.))-.5)*.6), w=fwidth(g.x)+.02; c+=vec3(1.3,.95,.60)*step(.72,h)*(1.-smoothstep(.015+.035*h*h,.015+.035*h*h+w,dd))*(.55+.45*sin(uT*(.4+h)+h*40.))*smoothstep(.1,.4,d.y)*min(1.,.16/w); gl_FragColor=vec4(c*uFold*uOpen*uIn,uOpen*uIn); }`]
+// before the release the quiet picture is half light, not black: a dusk over paper hills, their windows lit
+float az=atan(d.x,-d.z), hill=-.06+.075*sin(az*3.+1.2)+.045*sin(az*7.-.6)+.02*sin(az*13.+2.), hill2=-.16+.06*sin(az*5.-2.)+.03*sin(az*11.);
+vec3 dusk=mix(vec3(.30,.16,.13),vec3(.05,.09,.20),smoothstep(-.05,.55,d.y))*(.85+.3*n);
+vec2 wg=vec2(az*38.,d.y*46.), wid=floor(wg), wf=fract(wg)-.5; float win=step(.86,hash(wid))*(1.-smoothstep(.05,.11,length(wf*vec2(1.,1.5))))*step(d.y,hill-.012)*step(hill2+.02,d.y);
+dusk=mix(dusk,vec3(.045,.075,.11),smoothstep(hill+.004,hill-.004,d.y)); dusk=mix(dusk,vec3(.025,.045,.075),smoothstep(hill2+.004,hill2-.004,d.y)); dusk+=vec3(1.5,.85,.38)*win;
+c=mix(c,dusk,uQuiet);
+vec2 g=q*24., id=floor(g), fr=fract(g)-.5; float h=hash(id), dd=length(fr-(vec2(hash(id+3.),hash(id+7.))-.5)*.6), w=fwidth(g.x)+.02; c+=vec3(1.3,.95,.60)*step(.72,h)*(1.-smoothstep(.015+.035*h*h,.015+.035*h*h+w,dd))*(.55+.45*sin(uT*(.4+h)+h*40.))*smoothstep(.1,.4,d.y)*min(1.,.16/w); float al=max(uFold,uQuiet*.92)*uOpen*uIn; gl_FragColor=vec4(c*al,al); }`]
 const SWING = `uniform vec4 uHang; uniform vec3 uRight,uUp; varying vec2 vQ; varying vec2 vS;`
 // the moon: three round sheets on each other, lit from behind, on a thread
 export const MOON = [SWING + `void main(){ vQ=position.xy; gl_Position=projectionMatrix*viewMatrix*vec4(uHang.xyz+(uRight*position.x+uUp*position.y)*uHang.w,1.); vS=gl_Position.xy/gl_Position.w; }`, COMMON + SWING + `
@@ -123,39 +129,111 @@ void main(){ vec2 p=vQ; float px=max(fwidth(p.y),1e-4)+uSoft*.07, w=uPace, s=sin
  vec2 sh=vec2(.02,.69), h1=mix(sh+vec2(-.10*s,-.24),sh+vec2(.20+.07*sin(uT*5.),.27),uWave), el=mix(sh+vec2(-.07*s-.02,-.13),sh+vec2(.15,.08),uWave); b=min(b,min(cap(p,sh,el,.038,.032),cap(p,el,h1,.032,.028))); b=min(b,cap(p,sh,sh+vec2(.09*s*go-.07,-.25),.036,.026));
  float X=-(p.x-.01), wv=.030*sin(X*13.-uT*5.2)*smoothstep(0.,.3,X)+.05*X, sc=max(abs(p.y-.755-wv)-(.030+.028*X),max(-X-.06,X-.52)); sc=min(sc,length((p-vec2(.008,.76))*vec2(.72,1.3))-.064);
  float d=min(b,sc), al=sat(-d/px+.5); if(al<.03) discard; if(uSoft>.5){ gl_FragColor=vec4(0.,0.,0.,al*.55*uIn); return; }
- float red=sat(-sc/px+.5), cut=1.-smoothstep(0.,max(.016,px*1.1),-d); vec3 irr=mix(lamp(vP)*1.25,vec3(.55,.46,.42),uFold); vec3 c=mix(vec3(.018,.016,.020),vec3(.95,.085,.022)*(1.+.25*sin(X*13.-uT*5.2+1.)),red)*(irr+.12); c+=vec3(.55,.46,.36)*irr*cut*.28*(1.-red); gl_FragColor=vec4(c*al*uIn,al*uIn); }`]
+ vec2 lampAt=h1+vec2(.11,-.17); float glow=exp(-dot(p-lampAt,p-lampAt)*46.)*(.55+.85*uQuiet); float red=sat(-sc/px+.5), cut=1.-smoothstep(0.,max(.016,px*1.1),-d); vec3 irr=mix(lamp(vP)*1.25,vec3(.55,.46,.42),uFold); vec3 c=mix(vec3(.018,.016,.020),vec3(.95,.085,.022)*(1.+.25*sin(X*13.-uT*5.2+1.)),red)*(irr+.12); c+=vec3(.55,.46,.36)*irr*cut*.28*(1.-red); c+=vec3(1.9,1.05,.42)*glow; al=max(al,glow*.8); gl_FragColor=vec4(c*al*uIn,al*uIn); }`]
 // folded birds (iO: where on its round it starts, height, how wide the round, seed)
 export const BIRDS = [COMMON + `attribute vec4 iO; attribute float aTone; uniform float uFly; varying vec3 vC; 
 void main(){ float q=iO.w, k=sat(uFly-q*.25), a=iO.x+uT*(.13+.05*q), r=iO.z*(1.+.2*sin(uT*.13+q*30.)), y=iO.y+5.*sin(uT*.21+q*17.)-(1.-k*k*(3.-2.*k))*26.; vec3 o=vec3(sin(a)*r,y,-cos(a)*r), dir=normalize(vec3(cos(a),.14*cos(uT*.21+q*17.),sin(a))), side=normalize(cross(dir,vec3(0.,1.,0.))), up=cross(side,dir); float gl=smoothstep(-.2,.6,sin(uT*.6+q*40.)), fl=sin(uT*7.+q*50.)*.7*(1.-gl*.85)+.35; vec3 p=position*(1.5+.5*q)*smoothstep(0.,.5,k); float w=abs(position.x); p.y+=w*fl*1.5; p.x*=cos(fl*.8); vC=mix(vec3(.50,.47,.50),vec3(.95,.84,.70),aTone)*(.55+.30*sin(a+1.)); gl_Position=projectionMatrix*viewMatrix*vec4(o+side*p.x+up*p.y+dir*p.z,1.); }`, `varying vec3 vC; uniform float uIn; void main(){ gl_FragColor=vec4(vC*uIn,uIn); }`]
-// The town lantern from outside: five cut sheets one behind the other, a warm lamp behind each, the front one dark, the deeper ones glowing,
-// a round-arched gate cut in each, smaller and brighter the deeper it is. uKind: 0 a sheet, 1 a folded side, 2 the lamp glow behind, 3 the underside.
-export const LAYERS = [`attribute vec2 aQ; varying vec2 vQ; varying vec3 vP; void main(){ vQ=aQ; vec4 w=modelMatrix*vec4(position,1.); vP=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }`, COMMON + HER + `
-varying vec2 vQ; varying vec3 vP; uniform float uLayer,uKind;
-float skyline(float x,float lay){ float cell=4.6, id=floor(x/cell+lay*7.31), f=fract(x/cell+lay*7.31), h=hash(vec2(id,lay*3.7));
- float roof=12.5+5.5*h+3.2*(1.-abs(f*2.-1.))*(.4+.6*hash(vec2(id+9.,lay))); // gables
- float tower=step(.78,hash(vec2(id+4.,lay*1.3)))*smoothstep(.16,.05,abs(f-.5))*(19.+4.*hash(vec2(id+2.,lay))); // a tower now and then
- float tree=step(.62,hash(vec2(id+6.,lay*2.1)))*smoothstep(.30,.02,abs(f-.82))*15.5; return max(roof,max(tower,tree))-lay*1.15; }
+// The town lantern from outside: five cut sheets one behind the other, no two alike, a lamp hanging between each two and a paper moon on a thread
+// above, the front sheet dark warm umber, the deeper ones brighter and warmer. Through the five arched gates, smaller and brighter the deeper they
+// are, lie paper hills and the blue river. uKind: 0 a sheet, 1 a folded side, 2 the hills behind, 3 the underside, 4 lamps and the moon (aM says which).
+export const LAYERS = [`attribute vec2 aQ; attribute float aM; varying vec2 vQ; varying vec3 vP; varying float vM; void main(){ vQ=aQ; vM=aM; vec4 w=modelMatrix*vec4(position,1.); vP=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }`, COMMON + HER + `
+varying vec2 vQ; varying vec3 vP; varying float vM; uniform float uLayer,uKind;
+float h1(vec2 p){ return hash(p); }
+// one building, tower, tree or dome of a sheet: how high its top is at x. id is its place along the sheet, lay the sheet
+float crest(float x,float lay,float id,out float kind,out float cx,out float hw,out float base){
+ float cw=3.4+lay*.43, h=h1(vec2(id,lay*7.7)), h2=h1(vec2(id+31.,lay*3.1)), h3=h1(vec2(id+57.,lay*5.3));
+ cx=(id+.5+(h2-.5)*.34)*cw-lay*7.31; hw=cw*(.30+.20*h3); kind=h; base=8.6+5.6*h2-lay*.85;
+ float dx=abs(x-cx); if(dx>hw*1.25) return -99.;
+ if(h>.86){ float r=hw*1.05, cy=base+2.6; return dx<r?cy+sqrt(r*r-dx*dx):-99.; } // a round tree
+ if(h>.74){ float w=hw*.52; return dx>w?-99.:base+6.5+3.5*h3+(1.-dx/w)*(2.2+1.6*h2); } // a tower with its spire
+ if(h>.64) return base+1.8+sqrt(max(0.,hw*hw-dx*dx))*.82; // a dome
+ if(h>.54) return base+floor((1.-dx/hw)*3.99)*.85; // stepped gables, stairs to the sky
+ float top=base+(1.-dx/hw)*(2.0+2.6*h3); // a house: gable, and a chimney now and then
+ if(h3>.55&&abs(x-(cx+hw*.45))<.30) top=max(top,base+2.6+1.5*h2);
+ return top; }
 void main(){ float lay=uLayer, px=max(fwidth(vQ.x),1e-4), x=vQ.x, y=vQ.y;
- if(uKind>1.5&&uKind<2.5){ vec2 q=vec2(x/16.,(y-4.5)/15.); float r=dot(q,q); vec3 c=vec3(1.,.62,.30)*(.85*exp(-r*2.2)+.30*exp(-r*7.))*(.75+.45*uLitAll); float a=sat(exp(-r*1.8)*1.2)*uOut; gl_FragColor=vec4(c*a,a); return; }
- float top,bot,side=1.;
- if(uKind<.5){ top=skyline(x,lay); bot=-9.+.9*sin(x*.55+lay*2.)+.5*sin(x*1.7+lay); side=smoothstep(19.2,18.6,abs(x)); }
- else if(uKind<1.5){ top=mix(19.,14.5,x/16.)+1.6*sin(x*1.3); bot=-9.+x*.12; }
+ if(uKind>3.5){ // a hanging lamp, or the paper moon on its thread; vQ runs -1..1 across it, up past 1 along the thread
+  float fibre=texture2D(tPaper,vQ*.8+vM).r-.5, thread=sat((.022-abs(x))/px+.5)*step(.55,y);
+  if(vM>4.5){ float d=length(vQ), cut=length(vQ-vec2(.36,.20)), al=sat((.74-d)/px+.5)*sat((cut-.60)/px+.5);
+   vec3 c=vec3(.96,.82,.58)*(.82+.30*fibre+.22*noise(vQ*4.))*(1.05+.45*uLitAll); c+=vec3(.9,.7,.45)*exp(-d*d*2.4)*.30;
+   float a=max(al,thread*.75)*uOut; if(a<.02) discard; gl_FragColor=vec4(c*a,a); return; }
+  float r=length(vQ*vec2(1.,.82)), body=sat((.66-r)/px+.5), rib=.80+.20*sin(atan(vQ.y,vQ.x)*7.+vM*3.)*(1.-r);
+  vec3 c=mix(vec3(1.9,1.05,.42),vec3(1.15,.55,.20),r*1.3)*rib*(.9+.35*uLitAll+.25*uLow);
+  float glow=exp(-r*r*2.1)*(.34+.30*uLitAll), a=max(body,thread*.8)*uOut; c=mix(c,vec3(1.,.62,.28),glow*(1.-body));
+  a=max(a,glow*uOut); if(a<.02) discard; gl_FragColor=vec4(c*a,a); return; }
+ if(uKind>1.5&&uKind<2.5){ // behind the deepest gate: paper hills, a town's windows, and the blue river coming down to the gate
+  float sky=smoothstep(-8.,20.,y); vec3 c=mix(vec3(.42,.24,.20),vec3(.07,.12,.26),sky)*(.8+.35*noise(vQ*.16));
+  float moon=sat((2.1-length(vQ-vec2(-8.5,14.5)))/px+.5); c=mix(c,vec3(.98,.86,.62),moon*.9);
+  for(int i=0;i<3;i++){ float k=float(i), ridge=7.5-k*4.6+2.4*sin(x*(.10+.05*k)+k*2.3)+1.2*sin(x*.27-k*1.7);
+   float on=sat((ridge-y)/px+.5); vec3 hill=mix(vec3(.16,.22,.30),vec3(.30,.34,.30),k*.4)*(.75+.45*noise(vQ*.3+k*7.));
+   vec2 wg=vec2(x*1.7+k*13.,y*2.1), wid=floor(wg), wf=fract(wg)-.5;
+   float win=step(.90-k*.04,h1(wid+k*31.))*(1.-smoothstep(.06,.13,length(wf*vec2(1.,1.6))))*step(y,ridge-.4);
+   c=mix(c,hill,on); c+=vec3(1.6,.92,.40)*win*on; }
+  float rx=2.6*sin(y*.17)+1.1*sin(y*.41+1.), rw=1.0+max(0.,5.-y)*.34, river=sat((rw-abs(x-rx))/px+.5)*smoothstep(8.,4.,y);
+  float glint=pow(.5+.5*sin(y*2.6+3.*noise(vQ*.8)+uT*.7),6.);
+  c=mix(c,vec3(.05,.20,.48)*(.8+.7*glint)+vec3(.35,.45,.65)*glint,river*.94);
+  c+=vec3(1.,.62,.28)*exp(-abs(x-rx)*.16)*exp(-max(0.,y-2.)*.22)*.16; // lamp light lying on the water
+  float a=uOut; gl_FragColor=vec4(c*a,a); return; }
+ float top,bot=-9.2+.8*sin(x*.5+lay*2.1)+.45*sin(x*1.6+lay), kind=0.,cx=0.,hw=1.,base=9.,ownKind=0.,ownCx=0.,ownHw=1.,ownBase=9.,ownId=0.;
+ if(uKind<.5){ float cw=3.4+lay*.43, id=floor((x+lay*7.31)/cw); top=5.6-lay*.7+2.0*sin(x*.11+lay*2.1)+1.1*sin(x*.23-lay*1.3); // the hill the town stands on
+  for(int j=-1;j<2;j++){ float k2,c2,w2,b2, t=crest(x,lay,id+float(j),k2,c2,w2,b2);
+   if(j==0){ ownKind=k2; ownCx=c2; ownHw=w2; ownBase=b2; ownId=id; }
+   if(t>top){ top=t; kind=k2; cx=c2; hw=w2; base=b2; } }
+  // a bridge over a gap in the town, its arch open to the sheet behind
+  float bc=(mod(lay,2.)<.5?-8.6:8.2)+(h1(vec2(lay,9.))-.5)*2.6, bw=8.6, deck=2.6+lay*.75, bx=abs(x-bc);
+  if(bx<bw*.5-1.15){ float arch=deck-2.7+2.3*(1.-pow(bx/(bw*.5-1.15),2.));
+   if(y<deck-.35&&y>arch) discard; top=min(top,deck+.5); }
+  else if(bx<bw*.5) top=max(top,deck+2.2); // its piers, with a lamp on each
+ }
+ else if(uKind<1.5){ top=mix(18.5,13.5,x/16.)+1.7*sin(x*1.25+1.)+.8*sin(x*3.1); bot=-9.+x*.10; }
  else { top=16.; bot=0.; }
- float d=min(top-y,y-bot)*side; float al=sat(d/px+.5)*side; if(al<.02) discard;
- // the gate: a round arch, smaller and brighter in each deeper sheet
+ float side=uKind<.5?smoothstep(19.3,18.7,abs(x)):1., d=min(top-y,y-bot)*side, al=sat(d/px+.5)*side; if(al<.02) discard;
  float gw=6.-.6*lay, gh=9.-.6*lay, arch=(gh-gw*.5)+sqrt(max(0.,gw*gw*.25-x*x)), gate=uKind<.5?min(gw*.5-abs(x),arch-y):-9.;
  if(gate>0.) discard; float rim=sat(1.-abs(gate)/max(.34,px*1.4))*step(-9.,gate);
- float fibre=texture2D(tPaper,vQ*.14+lay*.37).r-.5, crease=.5+.5*sin(x*2.4+lay*1.7), fold=.82+.18*crease;
- float deep=lay/4., warm=.16+.84*deep; vec3 paperCol=mix(vec3(.13,.12,.16),vec3(.98,.74,.46),warm);
- paperCol=mix(paperCol,vec3(.96,.84,.64),uLitAll*(1.-deep*.45)); // on the way back it stands lit, unfolded a little further
- if(uKind>.5) paperCol*=uKind<1.5?.55+.25*sin(x*1.57):.42; // folded sides and the underside, darker, the layer edges showing
- vec3 c=paperCol*fold*(1.+.38*fibre)*(.55+.75*warm+.55*uLitAll);
- c+=vec3(1.,.60,.28)*rim*(.35+1.15*deep+.7*uLitAll); // light on the cut edge of the arch, stronger with depth
- c+=vec3(.95,.85,.68)*sat(1.-d/max(.3,px*1.3))*.35; // and on the skyline edge
- // small cut windows, lit from the lamp behind; on the way back all of them
- vec2 cell=vec2(2.3,3.1), id=floor((vQ+vec2(lay*1.3,lay*.7))/cell), f=fract((vQ+vec2(lay*1.3,lay*.7))/cell);
- float win=smoothstep(.30,.36,f.x)*smoothstep(.70,.64,f.x)*smoothstep(.28,.34,f.y)*smoothstep(.72,.66,f.y);
- float lit=mix(step(.45,hash(id+lay*13.)),1.,uLitAll)*step(abs(x),17.5)*step(y,top-1.6)*step(bot+1.2,y)*step(1.2,abs(gate));
- c+=vec3(1.9,1.05,.42)*win*lit*(.35+.85*deep+.65*uLitAll)*(.85+.3*uLow);
- c+=her(vP,vec3(0.,0.,1.))*vec3(1.,.75,.55)*1.4; // her light on what she passes
+ // surfaces: a large warm light from the left and cool from the right, folds that follow the sheet, fine fibre that fades before it is two dots wide
+ float fibre=(texture2D(tPaper,vQ*.14+lay*.37).r-.5)*smoothstep(.55,.10,px);
+ float fold=.80+.34*noise(vec2(x*.20+lay*9.,y*.045))+.14*noise(vec2(x*.055-lay*4.,y*.16));
+ float deep=lay/4.;
+ vec3 paperCol=lay<.5?vec3(.235,.150,.155):lay<1.5?vec3(.34,.20,.20):lay<2.5?vec3(.48,.285,.22):lay<3.5?vec3(.66,.405,.26):vec3(.88,.60,.36);
+ if(uKind>.5) paperCol*=uKind<1.5?.62+.30*noise(vec2(x*.4,y*.1)):.45;
+ if(uKind<.5){ float tint=.86+.28*h1(vec2(ownId,lay*13.)); paperCol*=tint; // no two houses the same colour
+  if(ownKind>.86) paperCol=mix(paperCol,vec3(.13,.26,.22)*(1.+deep*.9),.75); // trees, deep teal to warm green
+  float roofBand=smoothstep(1.9,.4,top-y)*step(ownBase-.4,y); paperCol=mix(paperCol,vec3(.11,.13,.22)*(1.+deep*1.1),roofBand*.62); }
+ vec3 warmCool=mix(vec3(1.18,.92,.74),vec3(.72,.82,1.05),smoothstep(-17.,17.,x));
+ vec3 c=paperCol*fold*(1.+.42*fibre)*warmCool*(.62+.55*deep+.62*uLitAll)*(.78+.30*exp(-abs(y-6.)*.09));
+ c=mix(c,vec3(.97,.85,.65),uLitAll*.34*(1.-deep*.4)); // on the way back it stands lit all over
+ c+=vec3(1.,.60,.28)*rim*(.40+1.25*deep+.75*uLitAll);
+ c+=vec3(.98,.87,.68)*sat(1.-d/max(.3,px*1.3))*.38;
+ if(uKind>.5&&uKind<1.5){ // the folded side: layer edges and a few windows of its own
+  float edge=sat(1.-abs(fract(x/4.)-.5)*8.); c+=vec3(.9,.7,.45)*edge*.16;
+  vec2 id=floor(vec2(x/2.9,y/3.7)), f=fract(vec2(x/2.9,y/3.7));
+  float win=smoothstep(.34,.42,f.x)*smoothstep(.66,.58,f.x)*smoothstep(.30,.38,f.y)*smoothstep(.70,.62,f.y)*step(.55,h1(id+lay));
+  c+=vec3(1.8,1.0,.4)*win*mix(step(.5,h1(id+7.)),1.,uLitAll)*.7; }
+ if(uKind>2.5){ // the underside: the river and the lit path run in under the gate
+  float river=sat((2.6-abs(x))/px+.5); c=mix(c,vec3(.05,.20,.48)*(.8+.5*pow(.5+.5*sin(y*1.8+uT*.7),4.)),river*.9);
+  c+=vec3(1.,.62,.28)*exp(-abs(abs(x)-3.4)*.8)*.35; }
+ if(uKind<.5&&ownKind<.86){ // doors, stairs up the face, and few windows of different sizes, some with a cat or a person in them
+  float u=(x-ownCx)/(2.*ownHw)+.5, inB=step(0.,u)*step(u,1.);
+  float doorX=.5+(h1(vec2(ownId+3.,lay))- .5)*.4, door=sat((.30-abs(x-(ownCx+(doorX-.5)*2.*ownHw)))/px+.5)*step(-5.6,y)*step(y,-2.6+sqrt(max(0.,.09-pow(x-(ownCx+(doorX-.5)*2.*ownHw),2.))));
+  c=mix(c,vec3(.07,.05,.07),door*inB*.85); c+=vec3(1.9,1.05,.42)*exp(-pow(length(vec2(x-(ownCx+(doorX-.5)*2.*ownHw)-.62,y+3.4)),2.)*3.2)*.8*inB; // the lamp by the door
+  if(h1(vec2(ownId+11.,lay*3.))>.45){ float t=u, sy=-4.6+6.8*t, stair=sat((.20-abs(y-sy))/px+.5)*step(fract(t*8.),.72); c=mix(c,vec3(.95,.84,.64)*(.5+.6*deep),stair*inB*.55); }
+  for(int rI=0;rI<3;rI++){ float r=float(rI), hr=h1(vec2(ownId*3.+r*17.,lay*7.));
+   if(hr<.34) continue; // few windows
+   float wy=-.6+r*3.1+(h1(vec2(ownId+r,lay+2.))-.5)*1.7, wx=ownCx+(h1(vec2(ownId+23.+r,lay))-.5)*ownHw*1.05;
+   float ww=.42+.55*h1(vec2(ownId+41.+r,lay)), wh=.75+1.05*h1(vec2(ownId+53.+r,lay));
+   vec2 q=vec2((x-wx)/ww,(y-wy)/wh); float archW=step(.6,h1(vec2(ownId+67.+r,lay)));
+   float win=sat((1.-abs(q.x))/px*ww+.5)*sat((1.-abs(q.y))/px*wh+.5);
+   if(archW>.5) win*=sat((1.-length(vec2(q.x,max(0.,q.y-.35)*1.4)))/px*ww+.5);
+   win*=inB*step(y,top-1.1)*step(1.3,abs(gate));
+   float lit=mix(step(.42,h1(vec2(ownId+71.+r,lay*11.))),1.,uLitAll);
+   vec3 glass=mix(vec3(.10,.14,.22),vec3(1.95,1.08,.44)*(.75+.55*deep+.5*uLitAll),lit);
+   float who=h1(vec2(ownId+83.+r,lay*17.)), sil=0.;
+   if(who>.70&&who<.85){ // a cat sitting in the window
+    sil=max(sat((1.-length((q-vec2(-.05,-.48))*vec2(1.7,2.1)))*6.),sat((1.-length((q-vec2(.16,-.02))*3.4))*6.));
+    sil=max(sil,sat((.13-abs(q.x+.62+.18*sin(q.y*3.)))*8.)*step(-.8,q.y)*step(q.y,.25)); }
+   else if(who>=.85){ // a person looking out
+    sil=max(sat((1.-length((q-vec2(0.,.38))*3.6))*6.),sat((1.-length((q-vec2(0.,-.62))*vec2(1.55,1.9)))*6.)); }
+   glass=mix(glass,vec3(.05,.04,.06),sat(sil)*lit);
+   c=mix(c,glass,sat(win)*.94); } }
+ c+=her(vP,vec3(0.,0.,1.))*vec3(1.,.75,.55)*1.5;
  float a=al*uOut; gl_FragColor=vec4(c*a,a); }`]

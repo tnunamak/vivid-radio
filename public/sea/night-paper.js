@@ -15,7 +15,7 @@ const edge = (a, S, P) => { const m = 1 - 2 * Math.abs(Math.sin(a * 7 + P.z)), n
 export function* create({THREE, random, seed, width, height, plan}) {
   const scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(60, width / Math.max(1, height), 1, 1600), rnd = random ?? (() => .5), kept = [], keep = x => { kept.push(x); return x }, V4 = (...a) => new THREE.Vector4(...a), V3 = (...a) => new THREE.Vector3(...a)
   const less = !!(plan?.reduced || globalThis.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches)
-  const u = Object.fromEntries(Object.entries({uT: 0, uFold: 0, uLow: 0, uLit: .2, uFull: 0, uRest: 0, uShiver: 0, uAmb: 0, uDrop: 1, uFly: 0, uNarrow: 1, uHard: .03, uIn: 1, uOpen: 1, uOut: 0, uLitAll: 0}).map(([k, value]) => [k, {value}])); u.tCut = {value: keep(yield* atlas(THREE, rnd))}; yield "cut paper"; u.tPaper = {value: keep(yield* fibres(THREE, rnd))}; yield "paper"; u.uMoon = {value: V3(0, 1, 0)}; const her = createHer(THREE, {by: V3(0, 4.5, 20), reach: 6}); Object.assign(u, her.u)
+  const u = Object.fromEntries(Object.entries({uT: 0, uFold: 0, uLow: 0, uLit: .2, uFull: 0, uRest: 0, uShiver: 0, uAmb: 0, uDrop: 1, uFly: 0, uNarrow: 1, uHard: .03, uIn: 1, uOpen: 1, uOut: 0, uLitAll: 0, uQuiet: 1}).map(([k, value]) => [k, {value}])); u.tCut = {value: keep(yield* atlas(THREE, rnd))}; yield "cut paper"; u.tPaper = {value: keep(yield* fibres(THREE, rnd))}; yield "paper"; u.uMoon = {value: V3(0, 1, 0)}; const her = createHer(THREE, {by: V3(0, 4.5, 20), reach: 6}); Object.assign(u, her.u)
   const VEIL = {transparent: true, premultipliedAlpha: true, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor}
   const shade = ([vertexShader, fragmentShader], own, more) => keep(new THREE.ShaderMaterial({uniforms: {...u, ...own}, vertexShader, fragmentShader, toneMapped: false, ...VEIL, ...more})), put = (g, m, order) => { const x = new THREE.Mesh(keep(g), m); x.frustumCulled = false; x.renderOrder = order; scene.add(x); return x }
   const quad = (x0, x1, y0, y1, g = new THREE.BufferGeometry()) => { g.setAttribute("position", new THREE.BufferAttribute(new Float32Array([x0, y0, 0, x1, y0, 0, x1, y1, 0, x0, y1, 0]), 3)); g.setIndex([0, 1, 2, 0, 2, 3]); return g }
@@ -53,15 +53,23 @@ export function* create({THREE, random, seed, width, height, plan}) {
   const casts = [put(bow, shade(BRIDGE, {...under, uSoft: {value: 1}}, {depthWrite: false}), 80), put(body, shade(WALKER, {...shadow, uSoft: {value: 1}}, {depthWrite: false}), 82)]; const arch = shade(BRIDGE, {...where, uSoft: {value: 0}}); put(bow, arch, 81); put(body, shade(WALKER, {...whose, uSoft: {value: 0}}, {depthTest: false}), 83); yield "bridge"
   { const g = new THREE.InstancedBufferGeometry(), p = [0, 0, 1, .22, .05, -.1, -.22, .05, -.1, 0, .25, -.2, 1.5, 0, -.35, .1, .1, .35, .12, .1, -.4, -1.5, 0, -.35, -.1, .1, .35, -.12, .1, -.4, 0, .1, -.3, .1, .6, -1.15, -.1, .6, -1.15, 0, .1, .6, .07, .55, 1.15, 0, .42, 1.45]; g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(p), 3)); g.setAttribute("aTone", new THREE.BufferAttribute(new Float32Array([.9, .3, .6, 1, .9, .5, .6, .5, .2, .3, .5, .8, .4, .6, .9, 1]), 1)); g.setIndex([0, 1, 3, 0, 3, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]); const o = []; for (let i = 0; i < 16; i++) o.push(rnd() * 6.28, 46 + rnd() * 46, 26 + rnd() * 22, rnd()); train.birds = put(sown(g, {iO: [4, o]}), shade(BIRDS, {}, {depthWrite: false}), 70) }; yield "birds"
 
-  // the town lantern she comes to: five cut sheets, folded sides and an underside, the lamp glow behind them
+  // the town lantern she comes to: five cut sheets, folded sides and an underside, hills and the river behind, a lamp hanging between each two
+  // sheets and a paper moon on a thread above the front one
   const inside = new THREE.Group(); scene.add(inside); for (const m of [...scene.children]) if (m !== inside) inside.add(m)
   const lantern = new THREE.Group(); scene.add(lantern); const layers = []
-  const sheetGeo = (corners, qs) => { const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(corners.flat()), 3)); g.setAttribute("aQ", new THREE.BufferAttribute(new Float32Array(qs.flat()), 2)); g.setIndex([0, 1, 2, 0, 2, 3]); return g }
+  const sheetGeo = (corners, qs) => { const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(corners.flat()), 3)); g.setAttribute("aQ", new THREE.BufferAttribute(new Float32Array(qs.flat()), 2)); g.setAttribute("aM", new THREE.BufferAttribute(new Float32Array(4), 1)); g.setIndex([0, 1, 2, 0, 2, 3]); return g }
   const lay = (g, kind, layer, order) => { const m = new THREE.Mesh(keep(g), shade(LAYERS, {uKind: {value: kind}, uLayer: {value: layer}}, {depthWrite: false})); m.frustumCulled = false; m.renderOrder = order; lantern.add(m); return m }
-  const glowSheet = lay(sheetGeo([[-16, -10, 0], [16, -10, 0], [16, 21, 0], [-16, 21, 0]], [[-16, -10], [16, -10], [16, 21], [-16, 21]]), 2, 4, 88); glowSheet.position.z = -3.6; yield "lantern"
+  const glowSheet = lay(sheetGeo([[-17, -10, 0], [17, -10, 0], [17, 22, 0], [-17, 22, 0]], [[-17, -10], [17, -10], [17, 22], [-17, 22]]), 2, 4, 88); glowSheet.position.z = -6.5; yield "lantern"
   for (let i = 4; i >= 0; i--) { const m = lay(sheetGeo([[-19, -10, 0], [19, -10, 0], [19, 24, 0], [-19, 24, 0]], [[-19, -10], [19, -10], [19, 24], [-19, 24]]), 0, i, 90 + (4 - i)); m.position.z = 14 - 4 * i; m.scale.x = (38 - 2 * i) / 38; layers[i] = m; yield "lantern" }
   for (const sd of [-1, 1]) { const m = lay(sheetGeo([[sd * 19, -10, 0], [sd * 15, -8, -16], [sd * 15, 15, -16], [sd * 19, 20, 0]], [[0, -10], [16, -8], [16, 15], [0, 20]]), 1, 0, 89); m.position.z = 14; layers.push(m); yield "lantern" }
   { const m = lay(sheetGeo([[-19, -9.5, 0], [19, -9.5, 0], [15, -8, -16], [-15, -8, -16]], [[-19, 0], [19, 0], [15, 16], [-15, 16]]), 3, 0, 89); m.position.z = 14; layers.push(m) }; yield "lantern"
+  // lamps: one small sheet of them in each gap, drawn between the sheets they hang between; the moon and the gate lamps in front
+  const lampGeo = list => { const pos = [], q = [], mm = [], ix = []; for (const [x, y, z, s, kind] of list) { const o = pos.length / 3
+      pos.push(x - s, y - s, z, x + s, y - s, z, x + s, y + 2.6 * s, z, x - s, y + 2.6 * s, z); q.push(-1, -1, 1, -1, 1, 2.6, -1, 2.6); mm.push(kind, kind, kind, kind); ix.push(o, o + 1, o + 2, o, o + 2, o + 3) }
+    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(pos), 3)); g.setAttribute("aQ", new THREE.BufferAttribute(new Float32Array(q), 2)); g.setAttribute("aM", new THREE.BufferAttribute(new Float32Array(mm), 1)); g.setIndex(ix); return g }
+  for (let i = 0; i < 4; i++) { const z = 12 - 4 * i, sway = i % 2 ? -1 : 1
+    lay(lampGeo([[-11.5 + i * 1.7, 9.5 + (i % 3), z, 1.5, 1 + i], [10.5 - i * 1.3, 12 - (i % 2) * 2.5, z, 1.25, 5 + i], [sway * 5.2, 6.2 + i * .8, z, 1.05, 9 + i]]), 4, i, 90.5 + (3 - i)); yield "lantern" }
+  lay(lampGeo([[-6.8, 7.6, 15.2, 1.35, 2], [6.8, 7.6, 15.2, 1.35, 3], [8.2, 26.5, 15.5, 3.1, 5]]), 4, 0, 96); yield "lantern"
 
   let T = 0, since = -1, gone = -1, seenOwn = 0, insideAge = 0, riseK = 0, inPlace = false, seaSeen = false, ready = false, depthOff = false, was = false, low = 0, lit = .2, full = 0, rest = 0, breath = 0, pulse = 0, pace = 0, shape = 1, run = 0
   const over = x => { const f = -90 * RAD, d = x - f; return f + .5 * (d + Math.sqrt(d * d + .012)) - .055 } // never further back than straight down
@@ -72,7 +80,7 @@ export function* create({THREE, random, seed, width, height, plan}) {
   const step = ({dt, music: m, her: hf}) => { dt = Math.min(.05, Math.max(0, dt || 0)); T += dt; if (inPlace && gone < 0) insideAge += dt; if (gone >= 0) gone += dt; riseK = gone >= 0 ? 1 : Math.max(ease(insideAge / 6.5), since >= 0 ? ease((since + 1.5) / 3) : 0); const on = m.release > .15; if (on && !was && since < 0) since = 0; was = on; if (since >= 0) since += dt
     full += (sat(m.after) - full) * Math.min(1, dt * .9); low += (sat(m.low) - low) * Math.min(1, dt * 2.5); breath += (sat(m.gather) - breath) * Math.min(1, dt * 2); pulse += (sat(m.hitKick) - pulse) * Math.min(1, dt * 7); if (since > 7) rest += (1 - sat(m.after) - rest) * Math.min(1, dt * .5)
     const fold = since < 0 ? 0 : soft((since - .35) / 1.7), go = since < 0 ? 0 : ease(since / (less ? 2.2 : 2.9)), still = 1 - breath; lit = since < 0 ? .22 + .18 * sat(m.level) : mix(lit, mix(.35 + .62 * soft((since - 1) / 11), .12, rest), Math.min(1, dt * 1.6))
-    u.uT.value = T; u.uFold.value = fold; u.uLow.value = low; u.uLit.value = lit; u.uFull.value = full; u.uRest.value = rest
+    u.uT.value = T; u.uFold.value = fold; u.uQuiet.value = since < 0 ? 1 : 1 - fold; u.uLow.value = low; u.uLit.value = lit; u.uFull.value = full; u.uRest.value = rest
     // the hinges: the outer ones turn first, each inner one then carries all that is outside it
     let r = 0, y = mix(N * GAP, rings[0].Y, pop(since - rings[0].late)); for (let k = 0; k < N; k++) { const x = rings[k], f = x.own.uFoot.value, p = x.own.uPop.value
       if (k) { const b = rings[k - 1], dr = x.R - b.R, dy = x.Y - b.Y, way = Math.hypot(dr, dy), t = pop(since - x.late), ang = Math.atan2(dy, dr) * t, len = mix(x.r - b.r, way, t); r += Math.cos(ang) * len; y += Math.sin(ang) * len - GAP * (1 - t) }
@@ -88,7 +96,7 @@ export function* create({THREE, random, seed, width, height, plan}) {
     // we look up as fast as the far rim of the land rises, so the land always fills the picture
     const last = rings[N - 1].own, lf = last.uFoot.value, lp = last.uPop.value.y * pop(since - rings[N - 1].late - .15), rim = Math.atan2(lf.z + 28 * Math.sin(lp) - eye.position.y, lf.y + 28 * Math.cos(lp) + eye.position.z), lean = since < 0 ? -90 * RAD : over(rim + mix(-90 * RAD - Math.atan2(N > 0 ? GAP - H * near : 0, 15 + 16 * (N - 2) + 28 + tall * .14), (mix(35, 37, wide) - END) * RAD, go))
     gaze.set(Math.sin(yaw) * Math.cos(lean), Math.sin(lean), -Math.cos(yaw) * Math.cos(lean)); up.set(-Math.sin(yaw) * Math.sin(lean), Math.cos(lean), Math.cos(yaw) * Math.sin(lean))
-    if (riseK < 1) { const orig = eye.position.clone(); eye.position.lerpVectors(V3(0, 5, 10.5), orig, riseK); eye.position.y += Math.sin(riseK * Math.PI) * 26 * (1 - riseK); gaze.lerp(V3(0, .06, -1), 1 - riseK).normalize(); up.lerp(V3(0, 1, 0), 1 - riseK).normalize(); eye.fov = mix(58, fov, riseK); eye.updateProjectionMatrix() }
+    if (riseK < 1) { const orig = eye.position.clone(); eye.position.lerpVectors(V3(0, 6.6, 10.5), orig, riseK); eye.position.y += Math.sin(riseK * Math.PI) * 26 * (1 - riseK); gaze.lerp(V3(0, -.10, -1), 1 - riseK).normalize(); up.lerp(V3(0, 1, 0), 1 - riseK).normalize(); eye.fov = mix(58, fov, riseK); eye.updateProjectionMatrix() }
     eye.up.copy(up); eye.lookAt(spot.copy(eye.position).add(gaze))
     // bridge and walker
     const k = since < 0 ? 0 : pop(since - .5), kk = since < 0 ? 0 : soft((since - .5) / 1.5), ba = river(53), h = (N - 3) * GAP + 3.5 + (since < 0 ? 0 : 5 * soft(since / .5)), el = 43 * RAD; stand(where, mix(ba, .02, kk), 53, 62 * Math.cos(el), EYE + 62 * Math.sin(el), Math.PI / 2 + el * .5, k, h); where.uSize.value = mix(.30, mix(1, 1.35, wide), kk) 
@@ -101,17 +109,18 @@ export function* create({THREE, random, seed, width, height, plan}) {
 
   // As a place in the sea: the arch in the front sheet is the gate, the eye begins just behind it and rises to the map; the great picture is
   // not touched by the clock, only by her leaving. Then the lens flies back and the lantern stands unfolded a little further, all windows lit.
-  const SHUT = [-19, -10, -4, 19, 24, 15], WIDE = [-19.5, -10.5, -9, 19.5, 24.5, 15], AWAY = 128
+  const SHUT = [-19.5, -10.5, -7, 19.5, 35, 16], WIDE = [-26, -3, -23, 20, 44, 18], AWAY = 148
   const applySee = (own, open) => { const k = gone < 0 ? 0 : ease2(.3, 3.8, gone); u.uOpen.value = open; u.uLitAll.value = k
-    u.uIn.value = gone >= 0 ? 1 - ease2(.3, 2.4, gone) : ease2(0, .6, own); u.uOut.value = gone >= 0 ? ease2(.8, 3.8, gone) : 1 - ease2(.08, .5, riseK)
+    u.uIn.value = gone >= 0 ? 1 - ease2(.3, 2.4, gone) : ease2(0, .6, own); u.uOut.value = gone >= 0 ? ease2(.8, 3.8, gone) : 1 - ease2(.03, .30, riseK) // the lantern gives way early, so the quiet picture is hills and the walker, not its dark front
     inside.visible = u.uIn.value > .01 && (own > .02 || gone >= 0); lantern.visible = u.uOut.value > .01 && (seaSeen || inPlace || gone >= 0)
     if (gone >= 0 && !depthOff) { depthOff = true; inside.traverse(m => { if (m.material) m.material.depthWrite = false }) }
     for (let i = 0; i < 5; i++) { layers[i].position.z = 14 - 4 * i - 1.7 * i * k; layers[i].scale.x = (38 - 2 * i) / 38 * (1 + .03 * k) }
-    for (let i = 5; i < layers.length; i++) layers[i].scale.z = 1 + .42 * k; glowSheet.position.z = -3.6 - 7 * k }
+    for (let i = 5; i < layers.length; i++) layers[i].scale.z = 1 + .42 * k; glowSheet.position.z = -6.5 - 6 * k
+    lantern.position.set(-6.5 * k, 9 * k, -4 * k); lantern.rotation.y = -.30 * k }
   const site = {gate: [0, 4.5, 14], box: SHUT.slice(), stay: false, glow: .2,
     see(e, own, open, she) { if (!ready) return; const mine = own < 1
       if (mine) { seaSeen = true; if (gone < 0 && own < seenOwn - 1e-5 && seenOwn > .5 && since >= 0) gone = 0; seenOwn = own; if (own > .9) inPlace = true
-        if (gone >= 0) { const fly = soft2(0, 5.6, gone), hold = ease2(0, 3, gone) * (1 - ease2(7.2, 10.4, gone)), dx = -e.position.x * hold, dy = 8 * fly, dz = AWAY * fly
+        if (gone >= 0) { const fly = soft2(0, 5.6, gone), hold = ease2(0, 3, gone) * (1 - ease2(7.2, 10.4, gone)), dx = -e.position.x * hold, dy = 1.5 * fly, dz = AWAY * fly
           e.position.x += dx; e.position.y += dy; e.position.z += dz; e.updateMatrixWorld(); for (let i = 0; i < 6; i++) site.box[i] = WIDE[i] - [dx, dy, dz][i % 3]
           if (she) { she.x += dx; she.y += dy; she.z += dz } }
         else for (let i = 0; i < 6; i++) site.box[i] = SHUT[i] }
