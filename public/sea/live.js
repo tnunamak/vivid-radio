@@ -132,7 +132,12 @@ export function createReport({store, post, stoppable = () => true, clock = () =>
   // Nearest rank: always a time that a picture really took. Of 4 and 20 ms the middle one is 4.
   const percentile = p => Math.round(page[Math.ceil(page.length * p) - 1] * 10) / 10
   const renderSummary = bucket => bucket[0] ? [bucket[0], Math.round(bucket[1] / bucket[0] * 10) / 10, bucket[2]] : undefined
+  // Every stop, also after the fortieth, as [when, ms], beside what held the page up, as [when, ms, ms in our own scripts, ms in others].
+  // A stop with nothing beside it came from outside the page: the card, the browser or another program.
+  const stops = [], busy = []
   const cut = () => {
+    if (stops.length) say("stops", {stops: stops.splice(0), busy: busy.slice()})
+    busy.length = 0
     if (sizes.size) {
       const rows = [], queued = []
       for (const [pixels, s] of sizes) {
@@ -177,6 +182,7 @@ export function createReport({store, post, stoppable = () => true, clock = () =>
   const gap = (ms, now) => {
     const hidden = when.hidden === picture && previous !== null
     const elapsed = hidden ? now - previous : ms.every
+    if (elapsed > 100 && !hidden) keep(stops, [Math.round(now), Math.round(elapsed)], 1)
     if (elapsed > 100 && stalls < 40) {
       const detail = {gap: Math.round(elapsed), last: hidden ? "hidden" : when[last] >= picture - 1 ? last : "none"}
       for (const kind in work) if (when[kind] >= picture - 1) detail[kind] = work[kind]
@@ -221,6 +227,13 @@ export function createReport({store, post, stoppable = () => true, clock = () =>
       lastWarmAt = clock() - ms; lastWarmMs = Math.round(ms)
       if (!keep(warmRuns, [Math.max(0, WARM_OWNERS.indexOf(owner)), cold, lastWarmMs], 2)) warmOmitted++
     },
+    /** One long frame as the browser tells it (long-animation-frame). Only times are kept, no address of a script. */
+    held(entry, origin) {
+      if (quiet || !millis(entry?.startTime) || !millis(entry.duration)) return
+      let own = 0, other = 0
+      for (const script of entry.scripts ?? []) if (millis(script.duration)) { if (String(script.sourceURL).startsWith(origin)) own += script.duration; else other += script.duration }
+      keep(busy, [entry.startTime, entry.duration, own, other].map(Math.round), 1)
+    },
     calm(began, ended, why) {
       if (quiet || calmTold || !millis(ended) || began !== null && (!millis(began) || began > ended)) return
       calmTold = true
@@ -254,7 +267,7 @@ export function createReport({store, post, stoppable = () => true, clock = () =>
       // A browser refuses to finish more than 64 KiB for a page that goes away. After a long welcome the oldest part leaves first, the rest with the next call.
       let many = 0, bytes = 200; while (many < events.length && (bytes += new TextEncoder().encode(JSON.stringify(events[many])).length + 1) <= 48000) many++
       const text = JSON.stringify({v: 1, visit, phone: visit, n: n++, events: events.splice(0, Math.max(1, many))}); try { post(text) } catch { /* the picture matters more */ } },
-    stop() { quiet = true; events = []; page.length = linkWaits.length = warmRuns.length = 0; linkOmitted = warmOmitted = 0; try { store?.setItem(key, "1") } catch { /* for this visit then */ } },
+    stop() { quiet = true; events = []; page.length = linkWaits.length = warmRuns.length = stops.length = busy.length = 0; linkOmitted = warmOmitted = 0; try { store?.setItem(key, "1") } catch { /* for this visit then */ } },
   }
 }
 
@@ -411,6 +424,7 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
     stoppable: () => $("tune")?.style.display === "none", // the welcome covers the settings until somebody listens
     post: text => fetch("/play/api/trace", {method: "POST", headers: {"content-type": "application/json"}, body: text, keepalive: true}).catch(() => {})})
   adapter.then(answer => report.say("webgpu", answer))
+  if (window.PerformanceObserver?.supportedEntryTypes?.includes("long-animation-frame")) new PerformanceObserver(list => { for (const entry of list.getEntries()) report.held(entry, location.origin) }).observe({type: "long-animation-frame"})
   const ahead = !store ? null : createAhead({worker: window.__seaAhead, flags: store, nameOf, say: report.say}) // what this browser did not keep is built first in the next visit
   let shown = "", before = [] // the recording whose opening is already remembered, and what had been seen before it
   const remember = () => { if (id && world.record) { shown = id; before = world.record.history; seen.keep(store, world.record.next) } }

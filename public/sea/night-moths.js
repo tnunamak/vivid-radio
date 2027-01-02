@@ -97,11 +97,12 @@ const ringR = (a, y) => { const up = Math.max(0, y - FLOOR), b = Math.min(1, Mat
 const ringH = a => 5.2 + 1.2 * Math.sin(a * 7 + 2) + .8 * Math.sin(a * 17) + .6 * Math.sin(a * 41) + 3.9 * Math.exp(-a * a * 16)
 const gap = (a, y) => Math.hypot(a * RING / GAP[0], (Math.max(0, y - FLOOR) / GAP[1]) ** 2) // below 1 is the way in
 const late = (a, y) => 1.95 * (1 - Math.exp(-Math.hypot((a - LAMP_TH) * 3.4, y - LAMP_Y) * .115)) // from the lamp outwards they wake
+const hang = a => 5.5 + 7 * (.5 + .5 * Math.sin(a * 13 + 2 * Math.sin(a * 3))) ** 3 + 2.5 * (.5 + .5 * Math.sin(a * 29 + 2 * Math.sin(a * 5))) ** 4 // the root runs out into hanging ends
 function* sheets(THREE) {
   const out = [], V = Math.PI * 2
-  for (const [nx, ny, kind] of [[110, 24, 0], [150, 5, 1], [72, 8, 2]]) { const at = [], more = [], index = [], n = nx + 1
-    for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) { const th = (i / nx - .5) * V, y = kind === 0 ? j / ny * HH + FLOOR : kind === 1 ? FLOOR + j / ny * ringH(th) : FLOOR - (1 - j / ny) * (13 + 2 * Math.sin(th * 5)), f = kind ? ringR : trunk, r = f(th, y), step = kind ? .01 : .03, in1 = kind ? 0 : .07 * Math.min(1, r)
-      at.push(Math.sin(th) * (r - in1), y, Math.cos(th) * (r - in1)); more.push(th, y, (f(th + step, y) - r) / step / Math.max(.5, r), kind) }
+  for (const [nx, ny, kind] of [[110, 24, 0], [150, 5, 1], [144, 8, 2]]) { const at = [], more = [], index = [], n = nx + 1
+    for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) { const th = (i / nx - .5) * V, y = kind === 0 ? j / ny * HH + FLOOR : kind === 1 ? FLOOR + j / ny * ringH(th) : FLOOR - (1 - j / ny) * hang(th), f = kind ? ringR : trunk, r = f(th, y), step = kind ? .01 : .03, in1 = kind ? 0 : .07 * Math.min(1, r)
+      at.push(Math.sin(th) * (r - in1), y, Math.cos(th) * (r - in1)); more.push(th, y, (f(th + step, y) - r) / step / Math.max(.5, r), kind < 2 ? kind : 3 - j / ny) }
     for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const p = j * n + i; index.push(p, p + 1, p + n, p + 1, p + n + 1, p + n) } yield "the skin"
     const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(at, 3)); g.setAttribute("aSkin", new THREE.Float32BufferAttribute(more, 4)); g.setIndex(index); out.push(g) }
   return out
