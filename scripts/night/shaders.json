@@ -8,6 +8,7 @@
   "cello": {"stops":10,"longest":51,"sum":240,"print":"31d76c76"},
   "dancer": {"stops":8,"longest":57,"sum":202,"print":"b5b571c0"},
   "dandelion": {"stops":10,"longest":60,"sum":213,"print":"22158c4f"},
+  "dome": {"stops":6,"longest":19,"sum":73,"print":"dd6549fb"},
   "droste": {"stops":5,"longest":70,"sum":248,"print":"43c00de5"},
   "eclipse": {"stops":4,"longest":38,"sum":82,"print":"db8b1261"},
   "fern": {"stops":9,"longest":38,"sum":126,"print":"ab280e95"},
