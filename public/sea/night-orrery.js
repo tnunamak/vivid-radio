@@ -32,11 +32,13 @@ const FAN_VERT = `varying vec2 vQ; uniform vec3 uLamp; uniform float uLean; void
 const FAN_FRAG = AIR + `varying vec2 vQ; uniform float uSlit;
 void main(){float y=vQ.y+4.5,r=length(vec2(vQ.x,y)),a=atan(vQ.x,y),wide=.10+.30*smoothstep(0.,1.,uOpen);
  float core=exp(-sq(a/wide)),soft=exp(-sq(a/(wide*1.75)));
- float ray=.62+.38*noise(vec2(a*11.+uT*.035,uT*.06))+.22*(noise(vec2(a*37.-uT*.05,3.+uT*.04))-.5);
- float mist=.55+.9*noise(vec2(vQ.x*.030+uT*.03,vQ.y*.022-uT*.10))*noise(vec2(vQ.x*.011-uT*.02,vQ.y*.013-uT*.045)+5.);
  float fall=1.25*exp(-r/7.5)+.32*exp(-r/36.)+.050*exp(-r/140.);
  float climb=1.-smoothstep(uFront*420.-60.,uFront*420.+40.,r);
- float i=(core*ray*.75+soft*.32)*mist*fall*smoothstep(-3.,3.5,vQ.y)*climb*max(uOpen,uSlit)*(1.-smoothstep(.72,1.,abs(vQ.x)/330.))*(1.-smoothstep(330.,513.,vQ.y))*mix(.55,1.,uPlace)*uOwn*uOwn;
+ float all=fall*smoothstep(-3.,3.5,vQ.y)*climb*max(uOpen,uSlit)*(1.-smoothstep(.72,1.,abs(vQ.x)/330.))*(1.-smoothstep(330.,513.,vQ.y))*mix(.55,1.,uPlace)*uOwn*uOwn;
+ if((core*.84+soft*.32)*1.45*all<.0004){gl_FragColor=vec4(0.);return;} // most of this sheet is so faint that no eye and no screen shows it
+ float ray=.62+.38*noise(vec2(a*11.+uT*.035,uT*.06))+.22*(noise(vec2(a*37.-uT*.05,3.+uT*.04))-.5);
+ float mist=.55+.9*noise(vec2(vQ.x*.030+uT*.03,vQ.y*.022-uT*.10))*noise(vec2(vQ.x*.011-uT*.02,vQ.y*.013-uT*.045)+5.);
+ float i=(core*ray*.75+soft*.32)*mist*all;
  gl_FragColor=vec4(vec3(1.,.50+.06*core,.165+.03*core)*i,0.);}`
 const MOTE_VERT = `attribute vec3 aSeed; uniform vec3 uLamp; uniform float uT,uOpen,uLean,uTall,uFront,uPlace; varying float vA; void main(){float k=fract(aSeed.x+uT*(.010+.014*aSeed.z)),r=4.+150.*k*k,a=(aSeed.y-.5)*.85+uLean+.05*sin(uT*.3+aSeed.z*40.);
  vec3 p=uLamp+vec3(sin(a)*r,cos(a)*r,(aSeed.z-.5)*(6.+r*.3)+.1*r);p.x+=.8*sin(uT*.5+aSeed.x*50.);vec4 v=viewMatrix*vec4(p*.35,1.);gl_Position=projectionMatrix*v;gl_PointSize=clamp(uTall*.056/-v.z*(1.+1.6*aSeed.z),1.,uTall*.006);
@@ -109,6 +111,9 @@ export function* create({THREE, renderer, quality, random, seed, width, height, 
   const leave=createLeave(THREE,scene,{outside:hill.outside,like:fan.material})
   yield "glows"; share([fan.material, motes.material, stars.material, dust.material, hill.halo.material,leave.veil.material], THREE.DoubleSide) // only what only glows, as before: the walls are transparent now too, for the place
   leave.ready()
+  // Once the outside is solid it goes first, in the near half of the depth: what it hides of the room is not painted at all. The veil darkens the rest of the room and not the outside: it lies between the two halves.
+  let first=false; const veil=leave.veil,clears=veil.onAfterRender,depths=(r,a,b)=>{if(first)r.getContext().depthRange(a,b)},orders=hill.outside.map(o=>o.renderOrder-20)
+  for(const o of hill.outside){o.onBeforeRender=r=>depths(r,0,.5);o.onAfterRender=r=>depths(r,.5,1)}veil.onBeforeRender=r=>depths(r,.5,.5);veil.onAfterRender=r=>{if(first)depths(r,0,1);else clears(r)}
   // --- what the music moves; nothing here knows the time of the song ---
   const m4 = new THREE.Matrix4(), quat = new THREE.Quaternion(), q2 = new THREE.Quaternion(), sc = new V3(), p0 = new V3(), dir = new V3(), side = new V3(), X = new V3(1, 0, 0), Y = new V3(0, 1, 0), Z = new V3(0, 0, 1), look = new V3(), pole = new V3(.35, .62, -.70).normalize(), shell4 = new THREE.Matrix4(), toPole = new THREE.Quaternion().setFromUnitVectors(pole, Z)
   const put = (mesh_, i, at, turn, x, y, z) => mesh_.setMatrixAt(i, m4.compose(at, turn, sc.set(x, y, z)))
@@ -118,7 +123,7 @@ export function* create({THREE, renderer, quality, random, seed, width, height, 
   // As a place in the sea: the copper dome as large as a hill, its slit the gate. Own 0 is the sea's lens outside it, 1 the eye in here; place-open 0 is only its walls, 1 its ground and sky too
   const site = {gate: [0, 3.5, 5.6], box: SHUT.slice(), stay: true, // box holds only what stays: dome, gallery, drum, rock, steps
     see(e, own, openPlace, she) { if (own > 0 && own < 1) entered = true; const v=exit.see(e,own,she,site.box,released),left=own<1&&exit.gone>=0,go=leaving(left?exit.gone:-1,.5),inside=left?(go.room>.002?1:0):openPlace,outer=left?go.out:1-v.own; placeOpen = inside; u.uOwn.value = left?1:v.own; u.uPlace.value = inside; hill.hu.uShellGap.value=mix(mix(1.08,1.30,v.own*v.own),3.15,v.k); hill.shell.visible = left?outer>.002:v.own<.995;
-      hill.exterior(v.own,inside,v.k,v.scale,time,outer,left);if(left&&go.room>.002)leave.on(go.room,go.light,go.out);else leave.off();dome.visible = stars.visible = inside > .004; machine.visible = machineOn && inside > .004; fan.visible=fanOn&&inside>.004; motes.visible = motesOn && inside > .004;
+      hill.exterior(v.own,inside,v.k,v.scale,time,outer,left);if(left&&go.room>.002)leave.on(go.room,go.light,go.out);else leave.off();first=left&&go.room>.002&&outer>=1;veil.material.depthTest=first;if(first)hill.outside.forEach((o,i)=>{o.renderOrder=orders[i]});dome.visible = stars.visible = inside > .004; machine.visible = machineOn && inside > .004; fan.visible=fanOn&&inside>.004; motes.visible = motesOn && inside > .004;
       if (she) { const c = u.uHerAt.value, r = mix(1.15, her.radius, own); c.set(mix(she.x, her.at.x, own), mix(she.y, her.at.y, own), mix(she.z, her.at.z, own), r * her.here); u.uHerLight.value.w = 1 / (Math.max(.01,r)*her.reach) ** 2 }
       else { u.uHerAt.value.set(her.at.x, her.at.y, her.at.z, her.radius * her.here); u.uHerLight.value.w = 1 / (Math.max(.01,her.radius) * her.reach) ** 2 } }}
   const hint = {t: 0, dt: 0, gap: 0, tip: 0, turn: 0, way: 0, pace: 0}
