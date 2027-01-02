@@ -150,7 +150,7 @@ void main(){
  c+=vec3(1.,.36,.16)*(.34*exp(-sq((a-.99)/.014))+.42*exp(-sq(a/.013)))*uGlow;
  vec3 rock=shade(mix(vec3(.014,.042,.040),vec3(.052,.100,.060),t2.x),normalize(N-vec3((t2.yz-.5)*1.6,0.)),V,.1)*.7;
  rock*=mix(.95,.5,ss(.1,.5,v)*vC);float o=ss(.1,.75,vC)*ss(.0,.26,v+.20*(t.w-.5));c=mix(rock,c,o);
- float al=mix(1.,mix(.93,.80,thin),o)*ss(0.,.03,v+.03-.03*o);
+ float al=1.*ss(0.,.03,v+.03-.03*o);
  gl_FragColor=vec4(c*al,al);}`
 
 export const TREE_VERT = BEND + PUT + `
