@@ -103,10 +103,10 @@ float h2(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return
 float noise(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h2(i),h2(i+vec2(1.,0.)),f.x),mix(h2(i+vec2(0.,1.)),h2(i+vec2(1.,1.)),f.x),f.y); }
 void main(){
   if(dot(vP,vP)>.985) discard; vec3 N=normalize(vN),base=vC; float soft=1.;
-  // three heights of the ground and two looks at the noise, each from one place in a loop that a phone cannot count: else it builds them once for every call
+  // three heights and two looks at the noise, each from one place in a loop a phone cannot count
   vec2 t=uTurn[vK],q=vQ.xz; bool soil=vSoil>.5; float o=.02,a=0.,b=0.; vec3 hi=vec3(0.);
   for(int i=0;i<32;i++){ if(float(i)>2.5+uT*1e-9) break; if(soil){ float v=ground(vK,i==0?q:i==1?q+vec2(o,0.):q+vec2(0.,o)); if(i==0) hi.x=v; else if(i==1) hi.y=v; else hi.z=v; }
-    if(i<2){ float v=noise(!soil?vec2(vQ.x+vQ.z,vQ.y*3.)*46.:i==0?q*34.:vK==3?vec2(q.x*3.+sin(q.y*9.),q.y*26.):q*11.+4.); if(i==0) a=v; else b=v; } }
+    if(i<1||soil&&i<2){ float v=noise(!soil?vec2(vQ.x+vQ.z,vQ.y*3.)*46.:i==0?q*34.:vK==3?vec2(q.x*3.+sin(q.y*9.),q.y*26.):q*11.+4.); if(i==0) a=v; else b=v; } }
   if(soil){ vec3 g=normalize(vec3(hi.x-hi.y,o,hi.x-hi.z)); float near=1.-smoothstep(.3,1.,vFog); g=normalize(g+vec3(a-.5,0.,b-.5)*.34*near*(vK==0?1.:.3)+vec3(b-.5,0.,a-.5)*(vK==0?.30:.13)); N=vec3(t.x*g.x+t.y*g.z,g.y,-t.y*g.x+t.x*g.z); base*=.80+.34*b; }
   else base*=.72+.5*a;
   vec3 to=uPt[vK]-vQ; float r2=dot(to,to); to=vec3(t.x*to.x+t.y*to.z,to.y,-t.y*to.x+t.x*to.z); to/=sqrt(r2+1e-5);

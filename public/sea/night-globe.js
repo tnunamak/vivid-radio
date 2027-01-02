@@ -21,12 +21,15 @@ export function* create({THREE, random, width, height}) {
   const S = G.SCALE, V3 = a => new THREE.Vector3(...a), v = value => ({value}), scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(45, width / Math.max(1, height), .03 * S, 420 * S), made = [], by_ = new THREE.Vector3(), her = createHer(THREE, {by: by_, reach: 4.5})
   const c = Math.cos(OUT.pitch), s = Math.sin(OUT.pitch), place = (x, y, far) => [OUT.x + x * HALF * far, OUT.y + far * (s + y * HALF * c), OUT.z + far * (-c + y * HALF * s)]
   const near = NEAR.map(n => n ? [...place(n[0], n[1], n[2]), n[3], n[0], n[1], n[3] / (n[2] * HALF)] : [0, 0, 0, 1, 0, .36, .38])
-  const u = {uT: v(0), uOwn: v(1), uOpen: v(1), uShe: v(new THREE.Vector3(0, .035, 1)), uRipple: v(new THREE.Vector2(0, 0)), uBall: v(near.map(n => new THREE.Vector4(n[0] * S, n[1] * S, n[2] * S, n[3] * S))), uTurn: v(near.map(() => new THREE.Vector2(1, 0))), uLit: v(new Float32Array(G.NEAR)), uHue: v(HUE.map(V3)), uSlide: v(0), uRing: v(0), uWave: v(0), uWake: v(0), uFall: v(0), uAway: v(0), uSpark: v(new Float32Array(G.NEAR)), uSwirl: v(0), uPuff: v(0), uGrow: v(1), uPulse: v(9), uH: v(height / 2), uPx: v(2 / height),
+  const u = {uT: v(0), uOwn: v(1), uOpen: v(1), uShe: v(new THREE.Vector3(0, .035, 1)), uRipple: v(new THREE.Vector2(0, 0)), uBall: v(near.map(n => new THREE.Vector4(n[0] * S, n[1] * S, n[2] * S, n[3] * S))), uTurn: v(near.map(() => new THREE.Vector2(1, 0))), uLit: v(new Float32Array(G.NEAR)), uHue: v(HUE.map(V3)), uSky: v(G.skyHue(0).map(V3)), uSlide: v(0), uRing: v(0), uWave: v(0), uWake: v(0), uFall: v(0), uAway: v(0), uSpark: v(new Float32Array(G.NEAR)), uSwirl: v(0), uPuff: v(0), uGrow: v(1), uPulse: v(9), uH: v(height / 2), uPx: v(2 / height),
     uFoot: v(V3(FIGURE)), uBase: v(V3(FIGURE)), uFig: v(new THREE.Vector3()), uSunD: v(LIGHT.map(l => V3(l[0]).normalize())), uSunC: v(LIGHT.map(l => V3(l[1]))), uAmb: v(LIGHT.map(l => V3(l[2]))), uAir: v(LIGHT.map(l => V3(l[3]))), uPt: v(LIGHT.map(l => V3(l[4]))), uPtC: v(LIGHT.map(l => V3(l[5]))), uFog: v(V3([.050, .085, .130])), uCore: v(V3(place(.05, .30, 1)).sub(V3([OUT.x, OUT.y, OUT.z])).normalize())}; Object.assign(u, her.u)
   const add = (kind, geometry, vertexShader, fragmentShader, order, extra = {}) => { const m = new THREE[kind](geometry, new THREE.ShaderMaterial({uniforms: u, vertexShader, fragmentShader, toneMapped: false, ...extra})); m.frustumCulled = false; m.renderOrder = order; scene.add(m); made.push(m); return m }
   const over = {transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor}
   const plain = parts => { const g = new THREE.BufferGeometry(); for (const [n, [a, k]] of Object.entries(parts)) g.setAttribute(n, new THREE.BufferAttribute(a, k)); return g }
-  const cards = (n, parts) => { const g = new THREE.InstancedBufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3)); g.setIndex([0, 1, 2, 0, 2, 3]); for (const [name, [a, k]] of Object.entries(parts)) g.setAttribute(name, new THREE.InstancedBufferAttribute(a, k)); g.instanceCount = n; return g }
+  const cards = (n, parts, oct) => { const g = new THREE.InstancedBufferGeometry() // a ball's card eight-sided, not square: the corners of the square were shaded and thrown away
+    if (oct) { const rim = Array.from({length: 8}, (_, i) => { const a = Math.PI / 8 + i * Math.PI / 4, r = 1 / Math.cos(Math.PI / 8); return [Math.cos(a) * r, Math.sin(a) * r, 0] }); g.setAttribute("position", new THREE.BufferAttribute(new Float32Array([0, 0, 0, ...rim.flat()]), 3)); g.setIndex(Array.from({length: 8}, (_, i) => [0, 1 + i, 1 + (i + 1) % 8]).flat()) }
+    else { g.setAttribute("position", new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3)); g.setIndex([0, 1, 2, 0, 2, 3]) }
+    for (const [name, [a, k]] of Object.entries(parts)) g.setAttribute(name, new THREE.InstancedBufferAttribute(a, k)); g.instanceCount = n; return g }
 
   // the dark, the tree and the many
   yield "before"; const tree = yield* grow(random, place, near), E = [OUT.x, OUT.y, OUT.z], far = p => Math.hypot(p[0] - E[0], p[1] - E[1], p[2] - E[2])
@@ -50,9 +53,9 @@ export function* create({THREE, random, width, height}) {
     const at = [], col = [], kind = [], n = own ? 1 : G.NEAR - 1
     for (const h of all.halos) if (!h[0] === own) { at.push(h[1], h[2], h[3]); col.push(h[5] * h[8], h[6] * h[8], h[7] * h[8]); kind.push(h[0], h[4], 0, h[9]) }
     for (const [i, [count, size, colour]] of FALL.entries()) if (!i === own) for (let j = 0; j < count; j++) { const a = random() * 6.2832, r = Math.sqrt(random()) * .97, m = .6 + .8 * random(); at.push(Math.cos(a) * r, 2 * random() - 1, Math.sin(a) * r); col.push(...colour.map(x => x * m)); kind.push(i, size * (.6 + .8 * random()), 1, random()) }
-    const o = own ? 7 : 3, set = [add("Mesh", cards(n, ids(own)), G.WALL_VERT, G.WALL_FRAG, o, {...over, depthTest: !own}),
+    const o = own ? 7 : 3, set = [add("Mesh", cards(n, ids(own), !own), G.WALL_VERT, G.WALL_FRAG, o, {...over, depthTest: !own}),
       add("Mesh", own ? part(0, all.split) : part(all.split, all.position.length / 3), SCENE_VERT, SCENE_FRAG, o + 1, {side: THREE.DoubleSide, transparent: true, blending: THREE.NoBlending}),
-      add("Points", plain({position: [new Float32Array(at), 3], color: [new Float32Array(col), 3], aKind: [new Float32Array(kind), 4]}), SPECK_VERT, SPECK_FRAG, o + 2, over), add("Mesh", cards(n, ids(own)), G.GLASS_VERT, G.GLASS_FRAG, o + 3, over)]
+      add("Points", plain({position: [new Float32Array(at), 3], color: [new Float32Array(col), 3], aKind: [new Float32Array(kind), 4]}), SPECK_VERT, SPECK_FRAG, o + 2, over), add("Mesh", cards(n, ids(own), !own), G.GLASS_VERT, G.GLASS_FRAG, o + 3, over)]
     if (own) pane = set[3]; else others.push(...set)
   }
 
@@ -78,7 +81,7 @@ export function* create({THREE, random, width, height}) {
   return {
     scene, eye, resize, place: site,
     step({dt, music: m, her: h}) {
-      age += dt; u.uT.value = age; const go = m.release > .05 || m.after > .5
+      age += dt; u.uT.value = age; G.skyHue(age).forEach((c, i) => u.uSky.value[i].set(c[0], c[1], c[2])); const go = m.release > .05 || m.after > .5
       if (go && !going) { going = 1; if (!out) went = 0; for (since = 0; since < 2.9 && ease(0, 2.9, since + .12) < out;) since += .005 /* a second release finds us on the way home: on from there */ } if (!go && m.after < .35 && !site.stay) going = 0; home = going ? 0 : Math.min(1, home + dt / 2.5) // while stay holds, the great picture does not go back to the street
       // out: 0 in the street, 1 before the tree. Away at once and then softly; home slowly
       since += dt; const want = going ? ease(0, 2.9, since + .12) : 0; out += (want - out) * (going ? Math.min(1, dt * 9) : 0); if (!going) out = Math.max(0, out - dt * (.045 + .85 * Math.min(out, .32)) * ease(0, 1, home))
