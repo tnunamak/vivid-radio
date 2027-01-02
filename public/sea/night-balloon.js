@@ -25,7 +25,7 @@ export function* create({THREE, quality, random, seed, width, height}) {
   const scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(66, width / Math.max(1, height), .3, 420), made = [], keep = x => (made.push(x), x), fine = Math.max(.5, Math.min(1, quality?.detail ?? .7)), V3 = THREE.Vector3
   const u = {uT: {value: 0}, uInhale: {value: 0}, uClimber: {value: 0}, uFlame: {value: 1}, uDepart: {value: 0}, uHold: {value: 0}, uGather: {value: 0}, uPhase: {value: 0}, uSeed: {value: seed % 97 * .37}, uTop: {value: new V3(0, 38, 0)}, uGore: {value: GORES.map(c => new V3(...c))}, uLamp: {value: new V3()}, uLampOn: {value: 1}, uGlow: {value: 0}, uDusk: {value: .5}, uRes: {value: new THREE.Vector2(width, height)},
     uOpen: {value: 0}, uDrift: {value: 0}, uFlap: {value: new V3(.16, .018, .070)}, uWind: {value: 0}, uSway: {value: 0}, uWide: {value: 0}, uPixel: {value: height / 892}, uOutside: {value: 0},
-    uOut: {value: new THREE.Matrix4()}, uFrom: {value: new V3()}, uWake: {value: 0}, uSwing: {value: 0}, uGlowAt: {value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, 0, -50, 0))},
+    uOut: {value: new THREE.Matrix4()}, uFrom: {value: new V3()}, uWake: {value: 0}, uSwing: {value: 0}, 
     uOwn: {value: 1}, uPlaceOpen: {value: 1}, uAway: {value: 0}, uLift: {value: new V3()}, uSkirt: {value: 1}, uNight: {value: 0}, uEye: {value: new V3()}, uHerNight: {value: new THREE.Vector4(0, 0, 0, 0)}, uHerNightLight: {value: new THREE.Vector4(0, 0, 0, 1)}}
   const by = new V3(0, 7, -1), her = createHer(THREE, {by, reach: 3.5}); Object.assign(u, her.u)
   const whole = new THREE.Group(); whole.scale.setScalar(SCALE); whole.position.set(...ORIGIN); scene.add(whole) // the silk and what hangs in it; the night has a view of its own and is not scaled
@@ -35,7 +35,6 @@ export function* create({THREE, quality, random, seed, width, height}) {
   const skirt = new THREE.Mesh(keep(yield* cloth(THREE, Math.round(168 * fine + 24), 22)), silk.material); { const q = skirt.geometry.attributes.uv; for (let i = 0; i < q.count; i++) q.setX(i, q.getX(i) + 2) } skirt.frustumCulled = false; skirt.renderOrder = -1; whole.add(skirt) // the same cloth and shader, drawn before the silk: unrolled toward her it is the large near thing, and the silk behind it is refused
   // the night
   const quad = new THREE.PlaneGeometry(2, 2), TAN = Math.tan(33 * Math.PI / 180), fleet = yield* N.fleet(THREE, random, SEAT, TAN)
-  { const a = fleet.lowest, c = []; for (let i = 1; i < a.length / 4; i++) if (a[i * 4 + 1] < -7 && a[i * 4 + 2] > -60) c.push(i); for (let k = 0; k < 4 && k < c.length; k++) { const i = c[Math.floor(k * c.length / 4)]; u.uGlowAt.value[k].set(a[i * 4], -12, a[i * 4 + 2], .8) } }
   quad.setAttribute("aHill", new THREE.BufferAttribute(new Float32Array(16), 4)); quad.setAttribute("aKind", new THREE.BufferAttribute(new Float32Array(4), 1)); const sky = add(quad, N.SKY_LAND_VERT, N.SKY_LAND_FRAG, 5, {...laid, depthTest: true}), land = add(yield* N.valley(THREE, seed % 97), N.SKY_LAND_VERT, N.SKY_LAND_FRAG, 3, {...laid, depthTest: true, depthWrite: true}); yield
   const ours = add(fleet.ours, N.BALLOON_VERT, N.BALLOON_OURS_FRAG, 1, {...laid, depthTest: true, depthWrite: true, side: THREE.FrontSide}), large = new THREE.Mesh(keep(fleet.large), ours.material); large.frustumCulled = false; large.renderOrder = 1; scene.add(large); yield
   const glows = add(fleet.glows, N.BASKET_GLOW_VERT, N.BASKET_GLOW_FRAG, 6, {...laid, depthTest: true}), baskets = new THREE.Mesh(keep(fleet.baskets), glows.material); baskets.frustumCulled = false; baskets.renderOrder = 7; scene.add(baskets); const night = [sky, land, ours, large, glows, baskets]; yield
@@ -49,12 +48,25 @@ export function* create({THREE, quality, random, seed, width, height}) {
   const look_ = new THREE.Matrix4(), toNight = new THREE.Matrix4().makeTranslation(0, CORE, 0).multiply(new THREE.Matrix4().makeScale(RADIUS, RADIUS, RADIUS)), small_ = new THREE.Matrix4().makeScale(1 / RADIUS, 1 / RADIUS, 1 / RADIUS)
   const aim = e => { if (mine.room && mine.on) { u.uOut.value.copy(nightEye.matrixWorldInverse); u.uFrom.value.copy(nightEye.position) } else { look_.copy(e.matrixWorld).invert(); u.uOut.value.copy(small_).multiply(look_).multiply(toNight); u.uFrom.value.set(e.position.x / RADIUS, (e.position.y - CORE) / RADIUS, e.position.z / RADIUS) } }
   // From outside it is a slack balloon that hangs low, its burner lit in its mouth; what hangs out of the mouth unrolls as she comes. Its sky, its valley and the others are not there until it opens.
+  const projected = new THREE.Vector4(), viewPoint = new THREE.Vector4(); let rise = 0;
   const HANGING = [-18, -9, -18, 18, 41, 26], site = {gate: GATE, box: HANGING.slice(), stay: false,
     see(e, own, open, she) {
       if (own < .5 && open < .99 && !mine.on) held = true; if (own > .5) held = false // while she is still coming to it, the eye waits behind the gate
       if (mine.on && she && own < 1) left = true // the sea is coming back
       u.uSkirt.value = she && !mine.on && own < .5 ? ease(62, 24, Math.hypot(she.x - GATE[0], she.y - GATE[1], she.z - GATE[2])) : 1
       u.uOwn.value = own; u.uPlaceOpen.value = open; sky.visible = open > .01; if (!mine.on) baskets.visible = own < .35; land.visible = open > .01 && mine.night; crown.visible = ladder.visible = roomIn && own > 0; aim(e)
+      u.uLift.value.set(0, rise / RADIUS, -.5 * rise / RADIUS);
+      if (left && own < 1 && gone > .6) {
+        const m = u.uOut.value.elements, pr = e.projectionMatrix.elements, scale = 1 - .08*u.uDepart.value;
+        viewPoint.set(u.uLift.value.x,u.uLift.value.y,u.uLift.value.z,1).applyMatrix4(u.uOut.value);
+        if (viewPoint.z < -2 * scale) {
+          projected.copy(viewPoint).applyMatrix4(e.projectionMatrix);
+          const radius = Math.abs(pr[0]) * 1.03 * scale / (-viewPoint.z-scale), x = projected.x/projected.w;
+          const lowX = -.90 + radius, highX = Math.max(lowX, .72 - radius), targetX = Math.max(lowX, Math.min(highX, x));
+          const shift = Math.max(-1.8, Math.min(1.8, (targetX - x) * -viewPoint.z / Math.abs(pr[0]))) * ease(.6,2.4,gone);
+          u.uLift.value.x += m[0] * shift; u.uLift.value.y += m[4] * shift; u.uLift.value.z += m[8] * shift;
+        }
+      }
       u.uEye.value.set(e.position.x / SCALE, (e.position.y - ORIGIN[1]) / SCALE, e.position.z / SCALE) // where the lens stands, in the silk's own metres
       const ax = she ? lerp(she.x, her.at.x, own) : her.at.x, ay = she ? lerp(she.y, her.at.y, own) : her.at.y, az = she ? lerp(she.z, her.at.z, own) : her.at.z, rad = she ? lerp(1.15, her.radius, own) : her.radius * her.here, rgb = her.u.uHerLight.value
       u.uHerAt.value.set(ax / SCALE, (ay - ORIGIN[1]) / SCALE, az / SCALE, rad / SCALE); u.uHerLight.value.w = 1 / (rad / SCALE * her.reach) ** 2
@@ -73,7 +85,7 @@ export function* create({THREE, quality, random, seed, width, height}) {
       const push = (T > .1 && T < .8 ? 4 : 0) + .35 * Math.sin(phase * .6); swayBy += dt * (push - 3.2 * sway - .9 * swayBy); sway += dt * swayBy
       // climb: from the depth of the silk up to its crown; away: from the crown out to where we see the whole of it.
       const climb = on ? soft(.15, 1.75, T) * (1 - soft(.40, 1, home)) : 0, away = on ? soft(.75, 2.95, T) * (1 - soft(0, .68, home)) : 0
-      u.uInhale.value = .24 * build + .04 * (.5 + .5 * Math.sin(phase * .95)) * (1 - full); u.uClimber.value = damp(u.uClimber.value, on ? 2.4 : 2.4 * ease(.2,.95,build), 3, dt); u.uFlame.value = (1 - ease(9.3,10,T)) + ease(13,13.8,T); u.uT.value = T; u.uHold.value = hold; u.uGather.value = gather; u.uPhase.value = phase; u.uGlow.value = glow; u.uDusk.value = (.80 + .22 * build) * (1 - .30 * gather) * (1 - .72 * full); u.uLampOn.value = (.92 + .10 * flick + .05 * Math.sin(phase * .95)) * (1 - .25 * gather)
+      u.uInhale.value = .24 * build + .04 * (.5 + .5 * Math.sin(phase * .95)) * (1 - full); u.uClimber.value = damp(u.uClimber.value, on ? 2.4 : 2.4 * ease(.2,.95,build), 3, dt); u.uFlame.value = (1 - ease(8.2,9.7,T)) + ease(13.2,14.7,T); u.uT.value = T; u.uHold.value = hold; u.uGather.value = gather; u.uPhase.value = phase; u.uGlow.value = glow; u.uDusk.value = (.80 + .22 * build) * (1 - .30 * gather) * (1 - .72 * full); u.uLampOn.value = (.92 + .10 * flick + .05 * Math.sin(phase * .95)) * (1 - .25 * gather)
       u.uWind.value = wind; u.uSway.value = sway; u.uWide.value = full; u.uOpen.value = .10 + .95 * ease(.25, 1.15, T) * hold
       const top = u.uTop.value.set(.5 * Math.sin(phase * .17) + .5 * sway, 38 - 2.5 * gather + 7 * full, -1.5 * full)
       const way = Math.max(near * .6, build), tall = aspect < .8 ? 0 : 1, rest = lerp(-45, -25, way) - 3.2 * gather, gap = Math.pow(2.4 / (top.y - rest), climb) * (top.y - rest)
@@ -93,9 +105,9 @@ export function* create({THREE, quality, random, seed, width, height}) {
       // The night. The eye leaves the crown backward and sinks, so that our balloon rises into the picture; then it goes round it in a wide slow arc, sinks toward the mist and rises again, as long as it sounds.
       for (const o of night) if (o !== sky) o.visible = open; mine.full = full; mine.night = open; mine.room = inside; mine.on = on; u.uNight.value = on ? ease(.2, .5, T) * (1 - ease(.93, .99, home)) : 0; u.uOutside.value = u.uNight.value
       const going = on && (left || home > .08 || !site.stay && T > 6 && after < .62); /* the others stay as long as she does */
-      if (on && left) gone += dt; awayK = left ? ease(.6, 2.4, gone) : going ? Math.min(1, awayK + dt / 5.6) : 0; u.uAway.value = awayK; const up_ = 3.8 * (1 - Math.exp(-Math.max(0, gone - .6) / 6)); u.uDepart.value = ease(.6, 2.4, gone); u.uLift.value.set(0, up_ / RADIUS, -.5 * up_ / RADIUS) // ours rises slowly behind her, lit
-      if (on) { const box = site.box, r = RADIUS * (1 - .08 * u.uDepart.value); box[0] = -r; box[1] = CORE - 2.6 * r + up_; box[2] = -r - .5 * up_; box[3] = r; box[4] = CORE + 1.1 * r + up_; box[5] = r - .5 * up_ } else for (let i = 0; i < 6; i++) site.box[i] = HANGING[i]
-      if (open) { const late = Math.max(0, T - 2.2), go_ = late * late / (late + 3), wideK = ease(.7, 1.6, aspect); drift += dt * .012; u.uDrift.value = drift; turnBy = lerp(.16, .08, wideK) * (1 - Math.cos(go_ * .2)) * away
+      if (on && left) gone += dt; awayK = left ? ease(.6, 2.4, gone) : going ? Math.min(1, awayK + dt / 5.6) : 0; u.uAway.value = awayK; const up_ = rise = 3.8 * (1 - Math.exp(-Math.max(0, gone - .6) / 6)); u.uDepart.value = ease(.6, 2.4, gone); u.uLift.value.set(0, up_ / RADIUS, -.5 * up_ / RADIUS) // ours rises slowly behind her, lit
+      if (on) { const box = site.box, r = RADIUS * (1 - .08 * u.uDepart.value); const driftRoom = left ? 1.8 * RADIUS * ease(.6,2.4,gone) : 0; box[0] = -r - driftRoom; box[1] = CORE - 2.6 * r + up_ - driftRoom; box[2] = -r - .5 * up_ - driftRoom; box[3] = r + driftRoom; box[4] = CORE + 1.1 * r + up_ + driftRoom; box[5] = r - .5 * up_ + driftRoom } else for (let i = 0; i < 6; i++) site.box[i] = HANGING[i]
+      if (open) { const late = Math.max(0, T - 2.2), go_ = late * late / (late + 3), wideK = ease(.7, 1.6, aspect); drift += dt * .012; u.uDrift.value = drift; turnBy = lerp(.045, .035, wideK) * (1 - Math.cos(go_ * .2)) * away
         const sink = .15 * Math.sin(go_ * .21) * away, end = Math.atan2(SEAT[1], SEAT[2]) + sink * .55, lift = lerp(1.45, end, away), far = lerp(1.35, Math.hypot(SEAT[1], SEAT[2]), away), tilt = lerp(.42, -end - .1865, away)
         nightEye.position.set(0, far * Math.sin(lift), far * Math.cos(lift)).applyAxisAngle(yaw, turnBy); nightEye.rotation.set(tilt, turnBy, 0, "YXZ"); nightEye.updateMatrixWorld(); nightEye.matrixWorldInverse.copy(nightEye.matrixWorld).invert()
         if (!inside) { eye.position.copy(nightEye.position).multiplyScalar(RADIUS); eye.position.y += CORE; eye.quaternion.copy(nightEye.quaternion) }
