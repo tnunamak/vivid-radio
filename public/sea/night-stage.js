@@ -129,7 +129,7 @@ export function create(ctx) {
 
   // ---- the target that is seen through the opening
   // Each has its own use and keeps its size: a target whose depth has been looked at cannot be given another one (the card's memory for it is fixed).
-  const heldPlace = createHold(THREE), heldCorners=Array.from({length:8},()=>V()), heldAfter=Array.from({length:8},()=>V()), heldBounds=[0,0,0,0], heldDraw=[0,0,0,0], heldNames=["place","place past"], fullPlace=[-1,-1,1,1], directCut=[0,0,1,1]; let checkingPlaceEye=false, placeEyeOK=true, drawOwn=0, drawOpen=0; const placeDrawOptions={clear:0,eye:()=>see(drawOwn,drawOpen)}
+  const heldPlace = createHold(THREE), heldCorners=Array.from({length:8},()=>V()), heldAfter=Array.from({length:8},()=>V()), heldBounds=[0,0,0,0], heldDraw=[0,0,0,0], heldNames=["place","place past"], fullPlace=[-1,-1,1,1], directCut=[0,0,1,1]; let placeMoves=false, checkingPlaceEye=false, placeEyeOK=true, drawOwn=0, drawOpen=0; const placeDrawOptions={clear:0,eye:()=>see(drawOwn,drawOpen)}
   const targets = new Map(), let_go = (...names) => { for (const name of names) { const x = targets.get(name); x?.depthTexture?.dispose(); x?.dispose(); targets.delete(name) } }
   const target = (name, scale, deep = false) => {
     const w = Math.max(16, Math.round(whole.w * scale)), h = Math.max(16, Math.round(whole.h * scale)), old = targets.get(name); if (old?.width === w && old.height === h) return old
@@ -165,7 +165,7 @@ export function create(ctx) {
   function open(frame) {
     lend(); say("approach"); won = TEST.at !== null && !water.arc; slow = false; night.at = null; covered = false; show = all = 0; gain = 1; bend = null
     const P = frame.lead.position; along.copy(scout.best.d); const least = scout.far; let far = least; do at.copy(P).addScaledVector(along, far += 2); while (far < least + 26 && at.distanceTo(stood) < least) // far from her and from the lens, which may look at her from ahead
-    place = guest.place; if (place) { heldPlace.reset(); place.stay = true; site.stand(place, at, along) }
+    place = guest.place; if (place) { heldPlace.reset(); placeMoves = false; place.stay = true; site.stand(place, at, along) }
     u.uSeed.value = turn + count; scout = null
   }
   // A song has its own dark, and some are brown. Out of the other world she comes into the blue one; the sea goes over to its own again as its forms come back.
@@ -366,7 +366,7 @@ export function create(ctx) {
   function lay() {
     const b = site.bounds(camera,.02,HOLD_PLACES?heldBounds:null); site.sheet.visible = false; if (!b && all <= 0) { heldPlace.reset(); return }
     const bounds=all>0?fullPlace:b, x0=bounds[0],y0=bounds[1],x1=bounds[2],y1=bounds[3],D=Math.max(1,a.subVectors(at,camera.position).dot(c.set(0,0,-1).applyQuaternion(camera.quaternion))),own=night.state==="stays"?1-smooth(0,OUT,age):0,v=site.u
-    const useHold=HOLD_PLACES&&all<=0&&own===0&&camera.isPerspectiveCamera&&Number.isFinite(t)&&camera.position.distanceTo(at)>HOLD_NEAR&&!guest.failed
+    const useHold=HOLD_PLACES&&all<=0&&own===0&&camera.isPerspectiveCamera&&Number.isFinite(t)&&camera.position.distanceTo(at)>HOLD_NEAR&&!guest.failed&&!placeMoves /* it stands as far off as the lens needs, and the kept picture's lens is wider: it would come nearer in one picture */
     let to; v.uHeld.value=0;v.uMix.value=1;v.uPastPicture.value=null;drawOwn=own;drawOpen=all
     if(useHold){
       const w=Math.max(16,Math.round(whole.w*LIVE*HOLD_WIDE)),h=Math.max(16,Math.round(whole.h*LIVE*HOLD_WIDE)); site.bounds(camera,.02,heldDraw,HOLD_WIDE); for(let i=0;i<4;i++)heldDraw[i]/=HOLD_WIDE
@@ -393,7 +393,7 @@ export function create(ctx) {
     const plane = water.uniforms.uPlane.value; v.uSide.value = water.uniforms.uPlaneOn.value > 0 && a.copy(camera.position).dot(plane) + plane.w < 0 ? 1 : 0
     v.uSolid.value = smooth(0, .4, show) /* out of the haze: first it hides what is behind it, then it has its own light */; v.uClear.value = smooth(0, 1, show) * mix(clear(D), 1, Math.max(all, night.state === "stays" ? 1 - smooth(OUT, OUT + 14, age) : 0)); site.sheet.visible = true
   }
-  const see = (own, open, t = null) => { const eye = guest.eye, undo = site.look(eye, camera, own, t); if(checkingPlaceEye){heldPlace.widen(eye.projectionMatrix,HOLD_WIDE);eye.projectionMatrixInverse.copy(eye.projectionMatrix).invert();heldPlace.beforeEye(eye)} place.see(eye, own, open, site.where(lead.position)); if(checkingPlaceEye){eye.updateMatrixWorld();placeEyeOK=heldPlace.sameEye(eye)} return () => { undo(); place.see(eye, 1, 1) } }
+  const see = (own, open, t = null) => { const eye = guest.eye, undo = site.look(eye, camera, own, t); if(checkingPlaceEye){heldPlace.widen(eye.projectionMatrix,HOLD_WIDE);eye.projectionMatrixInverse.copy(eye.projectionMatrix).invert()} if(own<1)heldPlace.beforeEye(eye); place.see(eye, own, open, site.where(lead.position)); if(own<1){eye.updateMatrixWorld();placeMoves=!heldPlace.sameEye(eye);if(checkingPlaceEye)placeEyeOK=!placeMoves} return () => { undo(); place.see(eye, 1, 1) } }
   const findWarmth = () => { let found = null; scene.children.find(o => o.userData.lead)?.traverse(o => { found ??= o.material?.uniforms?.uWarm ?? null }); return found }
   // While the other world is the picture, it goes first into the sea's own target, and of the sea only the lead is drawn over it.
   const hidden = [], farKept = new THREE.Vector4(); let warmth = null, warmWas = null, farWas = null, sunKept = false, was = null, before = null, after = null, mine = null
