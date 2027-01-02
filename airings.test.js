@@ -52,7 +52,7 @@ function station(t, state, tracks, library = []) {
   const env = {
     require, fs, path, console, crypto: require("node:crypto"), ...require("./library-match"), ...require("./maintenance"), ...require("./line"), queuePolicy: require("./queue-policy"), process: { env: { DATA_DIR: dir } },
     Date: class extends Date { static now() { const at = clock.at; clock.at += clock.step; return at; } },
-    currentShift: () => null, studioVersion: "test", production: {}, ahead: null, writingFor: null,
+    currentShift: () => null, songWorlds: {of: () => undefined}, studioVersion: "test", production: {}, ahead: null, writingFor: null,
     listeners: [], taste: { playlists: [] }, styleIndex: { songs: [], buckets: {} },
   };
   let app = Router();
