@@ -98,3 +98,53 @@ test("by itself a place is seen from far off, long before she sets out for it to
     assert.ok(seen < -55, `seen ${seen} s before the release`); assert.ok(first[0] > 165, `first seen at ${first[0]} m`); assert.ok(first[1] < .2, `and it stands out with ${first[1]}`); assert.ok(inside < -5 && inside > -16 && last < 40, `inside ${inside} s before, from ${last} m`)
   } finally { WORLDS.splice(0, WORLDS.length, ...kept); sea.dispose() }
 })
+
+test("eclipse fades one nearest frame, not its back and its room in a second picture", async () => {
+  const {create} = await import("../public/sea/night-eclipse.js")
+  const make = create({THREE, seed: 17, width: 412, height: 892, quality: {detail: .55}, random: () => .42})
+  let made; do { made = make.next() } while (!made.done)
+  const w = made.value, sun = w.scene.children.find(o => o.isGroup && o.children.some(x => x.material?.uniforms?.uKind?.value === 0))
+  const dome = w.scene.children.find(o => o.material?.uniforms?.uSky)
+  const frame = sun.children.filter(x => x.material.uniforms.uKind.value !== 3 && x.material.colorWrite)
+  const masks = sun.children.filter(x => !x.material.colorWrite)
+  const ease = x => { x = Math.max(0, Math.min(1, x)); return x*x*(3-2*x) }
+  const eye = new THREE.PerspectiveCamera(52, 412/892, .1, 4200), she = new THREE.Vector3()
+  let entry = 0, exit = 0, last = null, maxStep=0
+  const see = (own, z, leaving) => {
+    eye.position.set(.6, 2.5, z); eye.lookAt(0, 4, -25); eye.updateMatrixWorld(); she.set(0, 2, z-6)
+    w.place.see(eye, own, 1, she)
+    const alpha = frame[0].material.uniforms.uOutside.value
+    const now = {alpha, depth: frame[0].material.depthWrite, range: frame[0].geometry.drawRange.start, sky: dome.renderOrder, order: frame[0].renderOrder}
+    if (last) {
+      maxStep=Math.max(maxStep,Math.abs(now.alpha-last.alpha))
+      if (last.alpha>.05&&last.alpha<.95&&alpha>.05&&alpha<.95) assert.deepEqual([now.depth,now.range,now.sky,now.order],[last.depth,last.range,last.sky,last.order],"order and depth are steady throughout the fade")
+    }
+    if (!last || now.depth !== last.depth || now.range !== last.range || now.sky !== last.sky || now.order !== last.order) console.log(leaving ? "exit" : "entry", "own", own.toFixed(6), JSON.stringify(now))
+    last = now
+    if (alpha === 1 && !leaving) {
+      assert.ok(frame.every(x => x.material.depthWrite && x.renderOrder < dome.renderOrder), "the opaque sun hides the sky")
+    }
+    if (alpha > .05 && alpha < .95) {
+      if (leaving) exit++; else entry++
+      for (const face of frame) {
+        const mask = masks.find(x => x.geometry === face.geometry)
+        assert.ok(mask && mask.visible && mask.material.depthWrite && !mask.material.colorWrite, "each fading face has its own nearest-depth mask")
+        assert.ok(mask.renderOrder < face.renderOrder && !face.material.depthWrite && face.material.depthFunc === THREE.EqualDepth, "only the nearest fragment paints the fade")
+        assert.equal(mask.material.vertexShader, face.material.vertexShader)
+        assert.equal(mask.material.fragmentShader, face.material.fragmentShader)
+        assert.equal(mask.material.uniforms.uOutside.value, face.material.uniforms.uOutside.value)
+      }
+    }
+    w.place.see(w.eye, 1, 1)
+  }
+  try {
+    for (let n=0;n<=270;n++) { w.step({dt:1/60,music:{}}); see(ease(n/270), 28-23*n/270, false) }
+    w.step({dt:1/60,music:{release:1,after:1}}); last=null
+    for (let n=0;n<=420;n++) { w.step({dt:1/60,music:{after:1}}); see(1-ease(n/420), 5+n/12, true) }
+    assert.ok(entry >= 30 && entry <= 60 && exit >= 40 && exit <= 75, "both fades take about a second")
+    assert.ok(maxStep<.05,"no large alpha jump")
+    const programs=new Set(); w.scene.traverse(o=>{const m=o.material;if(m)programs.add([m.vertexShader,m.fragmentShader,m.side,m.transparent,m.blending].join("|"))})
+    assert.ok(programs.size<=8,"the masks use the same shaders")
+    console.log("partial entry/exit frames",entry,exit,"maximum alpha step",maxStep.toFixed(5),"distinct source programs",programs.size)
+  } finally { w.dispose() }
+})
