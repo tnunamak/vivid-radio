@@ -55,8 +55,9 @@ vec3 eC=(vec3(.36,.21,.045)*band(.92,.99,eR)+vec3(.022,.20,.110)*band(.80,.92,eR
  +mix(mix(vec3(.030,.07,.50),vec3(.008,.13,.46),ir),mix(vec3(.02,.50,.50),vec3(.05,.58,.30),ir),smoothstep(.36,.60,eR))*(.25+.95*glow)*(1.-smoothstep(.62-soft,.62+soft,eR))*smoothstep(.32-soft,.32+soft*2.,heart)+mix(vec3(.004,.005,.04),vec3(.012,.018,.17),smoothstep(.05,.32,heart))*(1.-smoothstep(.32-soft,.32+soft,heart));
 folded=mix(folded,eC,1.-smoothstep(.99-soft,.99+soft,eR));
 float shaft2=(1.-smoothstep(.012,.035+fwidth(X),aX))*(1.-smoothstep(-1.1,-.45,Y));folded=mix(folded,vec3(.40,.24,.085)*(.18+.62*shade+.5*sheen),shaft2*.62);vec3 to=(vW-vec3(0.,5.6,-11.8))*vec3(.105,.10,.105);float amber=exp(-dot(to,to));folded+=vec3(.48,.23,.052)*amber*(.18+.82*shade)*(.55+.45*strand)*(uCorridor>.5?.55:.32);vec3 hers=her(vW,uCorridor>1.5?vec3(0.,1.,0.):n);folded+=hers*(uCorridor>1.5?vec3(.03,.05,.06):vec3(.20,.30,.26));
-if(uCorridor>1.5){alpha*=smoothstep(3.,8.,length(cameraPosition-vW))*smoothstep(-14.,-5.,vW.y);folded*=(.50+1.1*amber)+min(dot(hers,vec3(.7)),.95);}
+if(uCorridor>1.5){alpha*=smoothstep(3.,8.,length(cameraPosition-vW))*smoothstep(-14.,-5.,vW.y);folded*=(.50+1.1*amber)*(1.+.55*smoothstep(18.,45.,length(cameraPosition-vW)))+min(dot(hers,vec3(.7)),.95);}
 else if(uCorridor>.5){float w=vMore.y;folded=mix(folded,folded*vec3(1.9,1.25,.75),w)+vec3(.50,.215,.045)*w*w*w*(.10+.90*strand)*(.30+.70*lam);}
+else folded*=1.+.55*smoothstep(18.,45.,length(cameraPosition-vW)); // the water takes of its light on the way to us
 c=mix(folded,c,uWake);float a=cover*alpha;gl_FragColor=vec4(c*a,a);}`
 const blank=()=>({p:[],awake:[],uv:[],tint:[],kind:[],ix:[]})
 const surface=(S,nu,nv,A,B,col,kind,seed)=>{const o=S.p.length/3;for(let j=0;j<=nv;j++)for(let i=0;i<=nu;i++){const u=i/nu,v=j/nv;S.p.push(...A(u,v));S.awake.push(...B(u,v));S.uv.push(u,v);S.tint.push(...col);S.kind.push(kind,seed);if(i&&j){const k=o+j*(nu+1)+i,l=k-nu-1;S.ix.push(l-1,k,l,l-1,k-1,k)}}}
@@ -114,6 +115,8 @@ export function* exterior(THREE,uniforms,random,scene){
  const WALLS=7;for(let layer=0;layer<WALLS;layer++){const warm=layer/(WALLS-1),gap=mix(4.3,1.55,Math.pow(warm,.8)),z0=mix(4.6,-15.5,warm);for(let i=0;i<12;i++){const r=mantle.aMore[((layer*12+i)%88)*4],r2=r*37%1,q=(i%6)/5,side=i<6?-1:1,x=side*(gap+q*4.6+(r-.5)*.35),y=.35+1.5*r2+1.9*q*r,z=z0+q*1.1+(r2-.5)*.7;
     push(hall,[x,z,y,0],[0,0,0,0],[r,warm,.8,1],[.4,.5,mix(.5,1,r2),r],[x*.42,mix(21,17,warm)+2*r,z-1.2,mix(.95,.72,warm)*(.85+.3*r2)],[x,y,z+.5,.62+.26*r],[x*.66-side*.35,13.5+2*r,z-.5,side*.5])
  }yield "feather wall"}
+ // Seen in a wide picture the walls go on to both sides.
+ for(let i=0;i<14;i++){const r=mantle.aMore[(i*9+4)*4],r2=r*37%1,q=i>>1,side=i%2?1:-1,x=side*(8.9+1.75*q+.5*r),y=.3+1.8*r2+.25*q,z=2.2-.9*q-r2;push(hall,[x,z,y,0],[0,0,0,0],[r,.04,.8,1],[.4,.5,r2,r],[x*.45,21+2*r,z-1.2,1.25+.2*r2],[x,y,z+.5,.8],[x*.7,13.5+2*r,z-.5,side*.5])}
  // Over the gate the mantle is not parted: a fringe of eyes hangs there, highest in the middle.
  for(let i=0;i<13;i++){const row=i<4?0:i<9?1:2,q=row===0?(i-1.5)/1.5:row===1?(i-6)/2:(i-10.5)/1.5,r=mantle.aMore[(i*7+2)*4],x=q*[2.1,2.9,3.4][row]+.02,y=[16.2,20.4,24.6][row]-1.8*q*q+r,z=3.4+row*.5;push(hall,[x,z,y,0],[0,0,0,0],[r,.10,.8,1],[.4,.5,r,r],[x*.4,32.5,-3.,1.05+.2*r],[x,y,z,.8],[x*.8,30,4.6,0])}
  push(hall,[.01,-18.5,0,0],[0,0,0,0],[.5,1,1,1],[0,0,0,2],[0,34,-18.5,9.5],[0,-2,-18.5,.5],[0,20,-18.5,0]);yield "far light"
@@ -122,9 +125,9 @@ export function* exterior(THREE,uniforms,random,scene){
  const fall=z=>.06-.085*Math.max(0,z-7.5)**2;
  for(let row=0;row<15;row++){const q=row/14,z=mix(19.2,-13,q**.92),big=mix(1.75,.52,q**.8),wide=mix(4.9,1.25,q**.8),lanes=row%2?4:5;for(let i=0;i<lanes;i++){const r=mantle.aMore[((row*5+i*3)%88)*4],r2=r*53%1,a=lanes===5?(i-2)/2:(i-1.5)/2,x=a*wide+(r-.5)*.5*big||.01,tz=z+(r2-.5)*1.1-a*a*mix(3.4,.8,Math.min(1,q*2.5)),len=5.2*big+2.2,z1=tz-len*.33,z0=tz-len;
     push(trail,[x,tz,0,0],[0,0,0,0],[r,q,.9,1],[.3,.5,.5+.4*r,r],[x*.72,fall(z0)+.05,z0,big*(.90+.2*r2)],[x,fall(tz)+.12,tz,.8],[x*.82,fall(mix(z0,tz,.36))+.35*big,mix(z0,tz,.36),fall(z1)-fall(tz)+.30*big])}}
- const path=inst(trail,2,2.5);path.material.depthWrite=false;yield "feather path"
+ const path=inst(trail,2,-1);path.material.depthWrite=false;yield "feather path"
  const set=(k,alpha,hallAlpha=0,trailAlpha=0)=>{bodyMix.value=alpha;groundMix.value=Math.max(alpha*(1-k),trailAlpha*.68);corridorMix.value=hallAlpha;pathMix.value=trailAlpha;
- bird.visible=alpha>.002;bird.position.y=mix(32,10.8,k);bird.material.depthWrite=alpha>.985;mound.visible=groundMix.value>.002;mound.material.depthWrite=groundMix.value>.985;
- feathers.visible=alpha>.002;feathers.material.depthWrite=alpha>.985;corridor.visible=hallAlpha>.002;corridor.material.depthWrite=hallAlpha>.985;path.visible=trailAlpha>.002}
+ bird.visible=alpha>.002;bird.position.y=mix(32,10.8,k);mound.visible=groundMix.value>.002;
+ feathers.visible=alpha>.002;corridor.visible=hallAlpha>.002;path.visible=trailAlpha>.002}
  return {bird,mound,feathers,corridor,path,meshes,set,dispose(){for(const x of all)x.dispose()}}
 }
