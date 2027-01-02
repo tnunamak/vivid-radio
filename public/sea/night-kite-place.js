@@ -81,10 +81,10 @@ export function* makeLantern({THREE,scene,keep,her}) {
     if(j){a.copy(last).lerp(at,.5);tube([last.toArray(),a.toArray(),at.toArray()],.075,.055,bronze,1,.10,4+t,6,4);yield "bamboo cord"}last.copy(at)
   }
   const g=keep(new THREE.BufferGeometry());g.setAttribute("position",new THREE.Float32BufferAttribute(P,3));yield "lantern arrays";g.setAttribute("normal",new THREE.Float32BufferAttribute(N,3));g.setAttribute("aDye",new THREE.Float32BufferAttribute(C,3));yield "lantern arrays";g.setAttribute("aUV",new THREE.Float32BufferAttribute(U,2));g.setAttribute("aKind",new THREE.Float32BufferAttribute(K,1));g.setAttribute("aLight",new THREE.Float32BufferAttribute(L,1));g.setAttribute("aKey",new THREE.Float32BufferAttribute(H,1));g.setIndex(I);yield "lantern arrays"
-  const u={...her.u,uAwake:{value:0},uAlpha:{value:1},uTime:{value:0}}
+  const u={...her.u,uAwake:{value:0},uAlpha:{value:1},uTime:{value:0},uThrough:{value:0}}
   const material=keep(new THREE.ShaderMaterial({uniforms:u,toneMapped:false,transparent:true,premultipliedAlpha:true,side:THREE.DoubleSide,forceSinglePass:true,depthWrite:true,
     vertexShader:`attribute vec3 aDye; attribute vec2 aUV; attribute float aKind,aLight,aKey; uniform float uTime; varying vec3 vW,vN,vDye; varying vec2 vUV; varying float vKind,vLight,vKey; void main(){vec3 p=position; if(aKind>2.5&&aKind<3.5){float w=aUV.x*aUV.x; p+=vec3(.24*sin(uTime*.66+aKey+aUV.x*3.),.42*sin(uTime*.47+aKey*1.35-aUV.x*4.),.25*cos(uTime*.58+aKey*.75+aUV.x*4.))*w;} if(aKey>3.8&&aKind<1.5){float t=clamp((-p.z-7.)/38.,0.,1.);p.x+=1.6*t*sin(uTime*.42-t*5.);p.y+=.50*t*cos(uTime*.42-t*5.);} vec4 w=modelMatrix*vec4(p,1.); vW=w.xyz;vN=normalize(mat3(modelMatrix)*normal);vDye=aDye;vUV=aUV;vKind=aKind;vLight=aLight;vKey=aKey;gl_Position=projectionMatrix*viewMatrix*w;}`,
-    fragmentShader:HER+`varying vec3 vW,vN,vDye; varying vec2 vUV; varying float vKind,vLight,vKey; uniform float uAwake,uAlpha,uTime;
+    fragmentShader:HER+`varying vec3 vW,vN,vDye; varying vec2 vUV; varying float vKind,vLight,vKey; uniform float uAwake,uAlpha,uTime,uThrough;
 float line(float d,float w){float a=max(fwidth(d),.004);return (1.-smoothstep(w,w+a*1.3,abs(d)))*min(1.,w/a*1.4);}
 void main(){vec3 n=normalize(vN)*(gl_FrontFacing?1.:-1.),view=normalize(cameraPosition-vW);vec2 p=vUV;
  float side=.17+.83*pow(max(0.,dot(n,normalize(vec3(-.55,.65,.48)))),1.25),rim=pow(max(0.,1.-abs(dot(n,view))),2.5),back=pow(max(0.,dot(-n,normalize(vec3(.17,.55,-.81)))),2.);
@@ -129,10 +129,11 @@ void main(){vec3 n=normalize(vN)*(gl_FrontFacing?1.:-1.),view=normalize(cameraPo
   float head=1.-smoothstep(.030,.036,length(b-vec2(0.,.14))),coat=step(abs(b.x),.025+.016*clamp((.10-b.y)*10.,0.,1.))*step(0.,b.y)*step(b.y,.105);
   float legs=step(min(abs(b.x-.015),abs(b.x+.016)),.009)*step(-.07,b.y)*step(b.y,0.);float arm=line(b.y-.067-b.x*.8,.009)*step(0.,b.x)*step(b.x,.085);
   float string=line(b.y-.135-b.x*1.75,.003)*step(.082,b.x)*step(b.x,.40);
-  col=mix(col,vec3(.008,.011,.018),max(max(head,coat),max(legs,arm)));col+=vec3(.23,.12,.035)*string*.62;
+  float painted=1.-smoothstep(0.,.45,uThrough);col=mix(col,vec3(.008,.011,.018),painted*max(max(head,coat),max(legs,arm)));col+=vec3(.23,.12,.035)*string*.62*painted;
  }else col+=her(vW,n)*mix(vDye,vec3(.8,.46,.17),.32)*.73;
  if(vKind<.5&&abs(vKey-3.)<.01)col*=mix(.28,1.,smoothstep(0.,.45,p.x));
- float a=abs(uAlpha);if(a<.003)discard;if(uAlpha<0.){if(a<1.){vec2 f=fract(floor(gl_FragCoord.xy)*vec2(123.34,456.21));f+=dot(f,f+45.32);if(fract(f.x*f.y)>=a)discard;}a=1.;}gl_FragColor=vec4(col*a,a);
+ float a=abs(uAlpha);if(a<.003)discard;if(vKind>5.5)a*=1.-smoothstep(.40,1.,uThrough); // the painted evening at the end of the throat makes way for the true one: first its child, then the sky
+if(uAlpha<0.){if(a<1.){vec2 f=fract(floor(gl_FragCoord.xy)*vec2(123.34,456.21));f+=dot(f,f+45.32);if(fract(f.x*f.y)>=a)discard;}a=1.;}gl_FragColor=vec4(col*a,a);
 }`}))
   const mesh=new THREE.Mesh(g,material);mesh.frustumCulled=false;mesh.renderOrder=9;scene.add(mesh);return {mesh,u}
 }
