@@ -55,5 +55,6 @@
   "circus": {"stops":7,"longest":19,"sum":61,"print":"1bd51b06"},
   "cards": {"stops":7,"longest":48,"sum":100,"print":"38b0e636"},
   "mill": {"stops":6,"longest":19,"sum":53,"print":"5d40f45a"},
-  "watch": {"stops":6,"longest":26,"sum":87,"print":"daaacb83"}
+  "watch": {"stops":6,"longest":26,"sum":87,"print":"daaacb83"},
+  "cage": {"stops":10,"longest":37,"sum":150,"print":"38ea8c6e"}
 }
