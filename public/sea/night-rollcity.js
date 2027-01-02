@@ -22,7 +22,7 @@ export function* create({THREE, random, seed, width, height, plan}) {
   const put = (g, m, order = 0, Kind = THREE.Mesh) => { const x = new Kind(keep(g), m); x.frustumCulled = false; x.renderOrder = order; scene.add(x); return x }, slots = (g, name, size, list, live) => { const a = new THREE.InstancedBufferAttribute(list instanceof Float32Array ? list : new Float32Array(list), size); if (live) a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(name, a); return a }
   const sown = (g, lists) => { for (const [name, [size, list]] of Object.entries(lists)) { slots(g, name, size, list); g.instanceCount = list.length / size } return g }, grid = function* (nx, ny, x0, x1, y0, y1, g = new THREE.BufferGeometry()) { const p = new Numbers(), ix = new Numbers(); for (let j = 0; j <= ny; j++) { for (let i = 0; i <= nx; i++) { p.push(mix(x0, x1, i / nx), mix(y0, y1, j / ny), 0); if (i < nx && j < ny) { const n = j * (nx + 1) + i; ix.push(n, n + 1, n + nx + 2, n, n + nx + 2, n + nx + 1) } } if (j % 16 === 15) yield "ground" } g.setAttribute("position", new THREE.BufferAttribute(yield* p.array(), 3)); yield "ground"; g.setIndex(new THREE.BufferAttribute(yield* ix.array((nx + 1) * (ny + 1) > 65536 ? Uint32Array : Uint16Array), 1)); return g }
 
-  const sky = put(new THREE.SphereGeometry(4000, 24, 16), shade(SKY, {side: THREE.BackSide, depthWrite: false, transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor}), 5); yield "sky"
+  const sky = put(new THREE.SphereGeometry(4000, 24, 16), shade(SKY, {side: THREE.BackSide, depthWrite: false, transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor}, {uPlace: {value: 1}, uGlow: {value: 0}}), 5); yield "sky"
   // the town itself
   const rows = yield* layout(rnd), town = shade(TOWN, FADE, {uPlain: {value: 0}, uAfar: {value: 0}}), most = Math.max(...rows.map(r => r.length)), close = (yield* houses(THREE)).map(g => { const room = most * (CLOSER + 4), a = slots(g, "iA", 4, new Float32Array(room * 4), true), b = slots(g, "iB", 4, new Float32Array(room * 4), true); put(g, town, 0); return {g, a, b, n: 0} })
   const distant = plain(THREE), far = {g: distant, a: slots(distant, "iA", 4, new Float32Array(most * 54 * 4), true), b: slots(distant, "iB", 4, new Float32Array(most * 54 * 4), true), c: slots(distant, "iC", 3, new Float32Array(most * 54 * 3), true), n: 0}; yield "houses"; put(distant, shade(TOWN, FADE, {uPlain: {value: 1}, uAfar: {value: 0}}), 0); yield "houses"
@@ -95,9 +95,9 @@ export function* create({THREE, random, seed, width, height, plan}) {
     // the quiet glide runs out by itself, so the bridge stands at the same place whenever the release comes
     const want = since < 0 ? (START - s) * .035 : mix(2, 14, soft((since - 1.2) / 3)) * mix(.45, 1, full); v += (want - v) * Math.min(1, dt * 1.6); s += v * dt; u.uS.value = s
     if (since > 7 && full < .55 && !site.stay) falling = true; if (since > .7) open = falling ? Math.max(0, open - dt * 1.3) : Math.min(6.6, open + dt * 2.7)
-    if (out1) { gone += dt; roll = Math.min(1, roll + dt / 5.5) } // as long as she is inside the town stays unrolled, in some songs for half a minute. When the sea comes back round her it rolls itself up, and the whole wheel stands behind her
+    if (out1) { gone += dt; roll = Math.min(1, roll + dt / 4.2) } // as long as she is inside the town stays unrolled, in some songs for half a minute. When the sea comes back round her it rolls itself up, and the whole wheel stands behind her
     const back = site.stay && since > 0 ? soft((since - 8) / 7) : 0 // by then the eye has gone back before the gate, so that the wheel closes in front of her and not round her
-    const shut = ease(roll), openNow = open * (1 - shut), bent = lay(turned, openNow, .25 * Math.sin(T * .07)), wide = soft((openNow - .2) / 4.2); settle(s - 50 * back * (1 - shut), wide < .5 ? mix(CAP, 900, seeOpen * seeOpen) + PITCH : 1e4)
+    const shut = ease(roll), openNow = open * (1 - shut), bent = lay(turned, openNow, .25 * Math.sin(T * .07)), wide = soft((openNow - .2) / 4.2); lastBase = s - 50 * back * (1 - shut); if (!out1) settle(lastBase, wide < .5 ? mix(CAP, 900, seeOpen * seeOpen) + PITCH : 1e4)
     if (since > .35) { floats += dt; flow += v * dt } u.uFloat.value = floats; u.uFlow.value = flow; u.uOpen.value = wide; u.uT.value = T; u.uLow.value = low; u.uLit.value = lit; u.uGlow.value = glow * .5
     const departing = site.stay && since > 0 && gone < 7
     for (const x of adrift) x.visible = floats > 0; for (const x of others) x.visible = openNow > .3 || departing; thread.visible = wide < .98 && roll < .5
@@ -120,14 +120,25 @@ export function* create({THREE, random, seed, width, height, plan}) {
       spot.set(Math.sin(a) * hi, -Math.cos(a) * hi, -left); goal.set(-4.6 + 1.5 * Math.sin(T * .23), y + 4.6 + 1.1 * Math.sin(T * .31), -37); who.position.lerpVectors(spot, goal, go)
       who.position.multiplyScalar(SC); if (shut > 0) who.position.lerp(goal.set(7 * Math.sin(T * .07), 31 + 1.4 * Math.sin(T * .11), -6), shut) // the red umbrella sails on slowly above the wheel
       who.rotation.set(.18 * go * Math.sin(T * .27) + .10 * shut * Math.sin(T * .23), .5 * go * Math.sin(T * .19), mix(a + Math.PI, .20 * Math.sin(T * .33) + .16, go)) }
-    eye.updateMatrixWorld() }
+    if (out1) leaveRoom(seeOpen, mine.barrel); else { sky.material.uniforms.uPlace.value = 1; sky.material.uniforms.uGlow.value = u.uGlow.value }; eye.updateMatrixWorld() }
   // as a place in the sea: the barrel's open end is the gate, its walls are the ground strip cut to the barrel, and its sky and the far towns
   // grow only as the place opens. Her light is hers outside and the world's inside, as in the organ
+  // The room is still solid while the wheel curls. Only after its cap and rim are solid does its dark sky go.
+  // Do not use the stage's fading open for the exit cut or cap: that is only the approach reveal.
+  const leaveRoom = (open, barrel) => {
+    const shut = ease(roll), from = out1 ? mix(BACK, FRONT, shut) : barrel > .5 ? FRONT : -1e4,
+      to = out1 ? mix(BACK + STEP * (SEGS - 1), CAP, shut) : barrel > .5 ? mix(CAP, 900, open * open) : 1e4
+    u.uCut.value.set(from, to); groundRange(); settle(lastBase, !out1 && barrel <= .5 ? 1e4 : to + PITCH)
+    const a = out1 ? soft((gone - 3.0) / 1.1) : (1 - open) * barrel
+    capMat.uniforms.uCut.value.set(out1 ? to : -1e4, 1e4) // the closing end disc follows the very same cut, not a separate plane
+    capMat.uniforms.uFade.value = a; cap.visible = a > .01; capMat.depthWrite = a > .004
+    const room = out1 ? 1 - soft((gone - 4.2) / 1.9) : open
+    sky.material.uniforms.uPlace.value = room; sky.material.uniforms.uGlow.value = u.uGlow.value
+    sky.visible = room > 0; sky.renderOrder = out1 ? -1 : 5
+  }
   const site = {gate: [0, 0, 6], box: [-24.5, -24.5, -58, 24.5, 28, 6], glow: 0, stay: false, // the clock in the hub is the gate's own light
     see(e, own, open, she) {
-      if (!mine) return; if (she && own < 1 && since > 5) out1 = true; seeOpen = open; u.uOwn.value = own; u.uPlace.value = open; sky.visible = open > 0
-      u.uCut.value.set(mine.barrel > .5 ? FRONT : -1e4, mine.barrel > .5 ? mix(CAP, 900, open * open) : 1e4); groundRange(); settle(lastBase, mine.barrel > .5 ? mix(CAP, 900, open * open) + PITCH : 1e4)
-      capMat.uniforms.uFade.value = (1 - open) * mine.barrel; cap.visible = capMat.uniforms.uFade.value > .01; capMat.depthWrite = capMat.uniforms.uFade.value > .004
+      if (!mine) return; if (she && own < 1 && since > 5) out1 = true; seeOpen = open; u.uOwn.value = own; u.uPlace.value = open; leaveRoom(open, mine.barrel)
       for (const x of others) { x.material.uniforms.uFade.value = site.stay ? mine.othersFade : open * mine.othersFade; x.visible = mine.others && (open > .02 || site.stay); x.material.depthWrite = x.material.uniforms.uFade.value > .004 } // solid while they roll away: no see-through towns
       if (she) { const c = u.uHerAt.value; c.set(mix(she.x, her.at.x, own), mix(she.y, her.at.y, own), mix(she.z, her.at.z, own), mix(1.15, her.radius, own)); u.uHerLight.value.w = 1 / (c.w * her.reach) ** 2 }
       else { u.uHerAt.value.set(her.at.x, her.at.y, her.at.z, her.radius * her.here); u.uHerLight.value.w = 1 / (her.radius * her.reach) ** 2 } }}
