@@ -43,8 +43,8 @@ export function createDim(THREE, renderer) {
       const {width, height} = texture.image; target ??= new THREE.WebGLRenderTarget(width, height, {type: THREE.HalfFloatType, depthBuffer: false}); if (target.width !== width || target.height !== height) target.setSize(width, height)
       target.texture.minFilter = texture.minFilter; target.texture.magFilter = texture.magFilter; u.a.value = texture; u.k.value = k; renderer.setRenderTarget(target); renderer.render(quad, lens); return target.texture
     },
-    /** Before anybody waits for it: the card's memory for that target, and the program. */
-    ready(to) { const was = renderer.getRenderTarget(); renderer.setRenderTarget(to); renderer.compile(quad, lens); renderer.setRenderTarget(was) },
+    /** Before anybody waits for it: the card's memory for that target, the program, and the quad itself, by drawing it once where nobody looks. */
+    ready(to) { const was = renderer.getRenderTarget(); renderer.setRenderTarget(to); renderer.compile(quad, lens); u.a.value = null; renderer.render(quad, lens); renderer.setRenderTarget(was) },
     /** A picture laid over what stands in the target now. k: 0 nothing of it .. 1 it alone. light: how much of its own light it has. from, eye: the lens it was taken with and the one
      *  that looks now ({q: its turn, p: its projection}), for a picture of what is very far off: it stays where it was in the world while the lens turns. What lies beyond its border is for the texture to say (wrapS, wrapT). */
     over(texture, k, light = 1, from = null, eye = null) {
