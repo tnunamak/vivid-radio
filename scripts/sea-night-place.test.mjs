@@ -194,3 +194,34 @@ test("circus opens its silk downwards, fills four depths with walkers, and keeps
     console.log("circus peak",peak,"program keys",programs,"walkers",many+12,"exit x",fit.toFixed(3))
   } finally {w.dispose()}
 })
+
+test("circus sewn lantern, walkers crossing, and closure fit their buffers", async () => {
+  const {create}=await import("../public/sea/night-circus.js")
+  const maker=create({THREE,seed:17,width:412,height:892,random:()=>.42,quality:{detail:.55}})
+  let made;do{made=maker.next()}while(!made.done)
+  const w=made.value,cloth=w.scene.getObjectByName("silk lantern"),u=cloth.material.uniforms,p=cloth.geometry.attributes.position
+  // Closed roof panels have precisely the same edge in each row, including the wrap.
+  const a=new THREE.Vector3(),b=new THREE.Vector3(),stride=13*5
+  for(let panel=0;panel<32;panel++)for(let row=0;row<=12;row++){
+    a.fromBufferAttribute(p,panel*stride+row*5+4);b.fromBufferAttribute(p,((panel+1)%32)*stride+row*5)
+    assert.ok(a.distanceTo(b)<1e-5,"a closed seam shows no water")
+  }
+  let peak=0; const frame=()=>{let tri=0;w.scene.traverseVisible(o=>{if(!o.isMesh)return;
+    if(o.isInstancedMesh)assert.ok(o.count<=o.instanceMatrix.count,"a draw must fit its instance buffer")
+    const g=o.geometry,n=(g.index?.count??g.attributes.position.count)/3,instances=o.isInstancedMesh?o.count:g.isInstancedBufferGeometry?g.instanceCount:1
+    tri+=n*instances*(o.material.side===THREE.DoubleSide&&o.material.transparent&&!o.material.forceSinglePass?2:1)
+  });peak=Math.max(peak,tri);assert.ok(peak<=120000,peak)}
+  for(let n=0;n<30*60;n++)w.step({dt:1/60,music:{build:.5}})
+  const x0=u.uWalker.value.x
+  let x5,y8,x8
+  for(let n=0;n<16*60;n++){w.step({dt:1/60,music:{release:n<60?1:0,after:1}});frame()
+    if(n===299)x5=u.uWalker.value.x;if(n===479){x8=u.uWalker.value.x;y8=u.uWalker.value.y}
+  }
+  assert.ok(x5>x0+4&&x8>x5+2,"the walker crosses instead of taking one pose")
+  assert.ok(u.uWalker.value.y>y8+4&&u.uWalker.value.z<-39,"the next rope is higher and deeper")
+  const eye=w.eye.clone(),she=new THREE.Vector3()
+  w.place.see(eye,.99,1,she);w.place.see(eye,.95,1,she)
+  for(let n=0;n<110;n++){w.step({dt:1/60,music:{after:1}});eye.copy(w.eye);w.place.see(eye,.95-.006*n,0,she.set(0,3,4));frame()}
+  assert.ok(u.uBloom.value<.001&&u.uClose.value>.99,"the tent is whole again")
+  w.dispose()
+})
