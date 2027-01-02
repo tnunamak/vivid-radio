@@ -40,7 +40,7 @@ export function* create({THREE, random, width, height}) {
     q.set(at(0), at(1), at(2)); const far = Math.max(1, -moonAt.copy(q).applyMatrix4(e.matrixWorldInverse).z), behind = moonAt.z > -1; q.project(e); u.uMoonSee.value.set(behind ? -9 : q.x * .5 + .5, behind ? -9 : q.y * .5 + .5, r(3) / far * e.projectionMatrix.elements[5] * .5) }
   const site = {gate: [-6.2, 11.2, 10.5], box: [-25, -12.5, -17, 25, 41, 18], glow: .35, stay: false,
     see(e, own, open, she) {
-      if (!mine) return; u.uOwn.value = own; u.uOpen.value = open; u.uStray.value = since < 0 ? 0 : 1 - open; if (since > 4 && own < 1 && left < 0) left = clock; u.uFog.value = mix(.0003, mine.fog, own * open)
+      if (!mine) return; u.uOwn.value = own; u.uOpen.value = Math.max(0, (open - .08) / .92); /* the last breath of its sky nobody sees */ u.uStray.value = since < 0 ? 0 : 1 - open; if (since > 4 && own < 1 && left < 0) left = clock; u.uFog.value = mix(.0003, mine.fog, own * open)
       if (since < 0 && she) { // on the way in
         const d = ownOff.subVectors(e.position, seat).length()
         if (own <= 0) { if (clock > swim.at) { swim.fast = mix(swim.fast, (swim.far - d) / Math.max(1e-3, clock - swim.at), swim.at < 0 ? 0 : .2); swim.at = clock; swim.far = d; came.copy(ownOff).normalize() } }
