@@ -6,6 +6,7 @@ import {share} from "./night-join.js"
 import {AIR, BODY_VERT, RING_FRAG, PART_VERT, PART_FRAG, WORLD_VERT, worldFrag, DUST_FRAG, ringGeometry, wheelGeometry} from "./night-orrery-kit.js"
 import {createHill} from "./night-orrery-hill.js"
 import {createHer} from "./night-her.js"
+import {makeReturn,SHUT} from "./night-orrery-place.js"
 export const about = {name: "orrery", says: "the dome opens and the night sky is the inside of an immense brass machine, turning"}
 const sat = x => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0)), ease = (x, rate, dt) => x * (1 - Math.exp(-dt * rate)), EMPTY = {}
 const SKY = AIR + `varying vec3 vO; uniform mat3 uShell;
@@ -93,12 +94,13 @@ export function* create({THREE, quality, random, seed, width, height}) {
   // --- what the music moves; nothing here knows the time of the song ---
   const m4 = new THREE.Matrix4(), quat = new THREE.Quaternion(), q2 = new THREE.Quaternion(), sc = new V3(), p0 = new V3(), dir = new V3(), side = new V3(), X = new V3(1, 0, 0), Y = new V3(0, 1, 0), Z = new V3(0, 0, 1), look = new V3(), pole = new V3(.35, .62, -.70).normalize(), shell4 = new THREE.Matrix4(), toPole = new THREE.Quaternion().setFromUnitVectors(pole, Z)
   const put = (mesh_, i, at, turn, x, y, z) => mesh_.setMatrixAt(i, m4.compose(at, turn, sc.set(x, y, z)))
-  let time = 0, hold = 0, last = false, full = false, fullT = 0, retreatFrom = null, closing = false, open = 0, front = -.16, fire = 0, rise = 0, low = 0, way = .0, pace = 0, gap = 0, slit = 0, tip = 0, shell = 0, notch = 0, notchAt = 0, notchV = 0, rest = 9, wasHit = false, drift = 0, entered = false, entryT = 0, retreatT = 0, placeOpen = 1, machineOn = false, fanOn = false, motesOn = false
+  let time = 0, hold = 0, last = false, full = false, fullT = 0, retreatFrom = null, closing = false, open = 0, front = -.16, fire = 0, rise = 0, low = 0, way = .0, pace = 0, gap = 0, slit = 0, tip = 0, shell = 0, notch = 0, notchAt = 0, notchV = 0, rest = 9, wasHit = false, drift = 0, entered = false, entryT = 0, retreatT = 0, placeOpen = 1, machineOn = false, fanOn = false, motesOn = false, released = false
+  const exit = makeReturn(THREE)
   const smooth01 = x => { x = sat(x); return x * x * (3 - 2 * x) }, mix = (a, b, k) => a + (b - a) * k, startEye = new V3(0, 4, 2), quietBy = new V3(-1.5, 2.2, -14), greatBy = new V3(-4.5, 11, -38), retreatBy = new V3(0, 10, 18), retreatEye = new V3(0, 14, 40), eyeN = new V3(), pos = new V3(), gaze = new V3(), back = new V3(0, 0, -1)
   // As a place in the sea: the copper dome as large as a hill, its slit the gate. Own 0 is the sea's lens outside it, 1 the eye in here; place-open 0 is only its walls, 1 its ground and sky too
-  const site = {gate: [0, 3.5, 5.6], box: [-28.5, -12, -46, 28.5, 24, 10], stay: true, // box holds only what stays: dome, gallery, drum, rock, steps
-    see(e, own, openPlace, she) { if (own > 0) entered = true; placeOpen = openPlace; u.uOwn.value = own; u.uPlace.value = openPlace; hill.hu.uShellGap.value = mix(.65, 6, own * own); hill.shell.visible = own < .995
-      dome.visible = stars.visible = openPlace > .004; machine.visible = machineOn && (openPlace > .004 || own < .995); // the folded arch and planet show through the slit from afar fan.visible = fanOn; motes.visible = motesOn && openPlace > .004
+  const site = {gate: [0, 3.5, 5.6], box: SHUT.slice(), stay: true, // box holds only what stays: dome, gallery, drum, rock, steps
+    see(e, own, openPlace, she) { if (own > 0 && own < 1) entered = true; const v=exit.see(e,own,she,site.box,released),inside=openPlace*(1-v.k); placeOpen = inside; u.uOwn.value = v.own; u.uPlace.value = inside; hill.hu.uShellGap.value = mix(1.08, 6, v.own * v.own); hill.shell.visible = v.own < .995;
+      hill.exterior(v.own,inside,v.k,v.scale,time);dome.visible = stars.visible = inside > .004; machine.visible = machineOn && inside > .004; fan.visible=fanOn&&inside>.004; motes.visible = motesOn && inside > .004;
       if (she) { const c = u.uHerAt.value, r = mix(1.15, her.radius, own); c.set(mix(she.x, her.at.x, own), mix(she.y, her.at.y, own), mix(she.z, her.at.z, own), r * her.here); u.uHerLight.value.w = 1 / (r * her.reach) ** 2 }
       else { u.uHerAt.value.set(her.at.x, her.at.y, her.at.z, her.radius * her.here); u.uHerLight.value.w = 1 / (her.radius * her.reach) ** 2 } }}
   const hint = {t: 0, dt: 0, gap: 0, tip: 0, turn: 0, way: 0, pace: 0}
@@ -106,11 +108,11 @@ export function* create({THREE, quality, random, seed, width, height}) {
     step({dt, music, her: h}) {
       dt = Math.min(.05, Math.max(0, Number.isFinite(dt) ? dt : 0)); time += dt
       const m = music || EMPTY, after = sat(m.after), build = sat(m.build), gather = sat(m.gather), on = sat(m.release) > .15
-      if (on && !last) { hold = 1; full = false; closing = false } last = on; hold *= Math.exp(-dt * .16)
-      if (after > .86) full = true; fullT = full ? fullT + dt : 0
+      if (on && !last) { hold = 1; full = false; closing = false; released=true } last = on; hold *= Math.exp(-dt * .16);exit.tick(dt)
+      if (after > .86) {full = true;released=true} fullT = full ? fullT + dt : 0
       if (full && after < .62 && hold < .55 && !site.stay) closing = true
-      if (site.stay && full && (after < .62 || fullT > 7)) retreatT += dt // held, not closed: from 7 s after full the planets fold into the dome and the eye goes back out by the slit
-      const want = closing ? 0 : site.stay && full ? 1 : Math.max(after, hold > .25 ? 1 : 0)
+      // Nothing of the great picture folds while she remains inside. The borrowed lens flies back in see(), and the small solid machine stands outside.
+      const want = closing ? 0 : site.stay && (full||released) ? 1 : Math.max(after, hold > .25 ? 1 : 0)
       // the halves first, then the light, then ring after ring from the horizon to the height, in about three seconds
       gap += (want * 4.1 + gather * .05 - gap) * (1 - Math.exp(-dt * (want ? 1.5 : .55))); slit = gather * .16 * Math.max(0, 1 - open / .16); open += ease(want - open, want ? 1.5 : .42, dt)
       if (want && gap > .35) front = Math.min(1.25, front + dt * (.22 + .24 * sat((front + .16) / .5) + .5 * sat((front - .55) / .4))); else if (!want) front = Math.max(-.16, front - dt * (.06 + .24 * sat((front + .1) / .5)))
@@ -121,7 +123,7 @@ export function* create({THREE, quality, random, seed, width, height}) {
       const going = .35 + .65 * open
       // The fold: before entry the road arch and the first planet stand folded in the slit, dim, and unfold as own rises;
       // on the way back everything folds into the dome one after another. fold 0 is in the slit, 1 is the whole machine.
-      const ownNow = u.uOwn.value, preview = 1 - ownNow, folding = retreatT > 0, FOLD = new V3(0, 25.7, -51.4) // sea (0, 9, -18), the dome's heart
+      const ownNow = 1, preview = 1 - ownNow, folding = false, FOLD = new V3(0, 25.7, -51.4) // sea (0, 9, -18), the dome's heart
       const worldFold = worlds.map((w, i) => folding ? 1 - smooth01((retreatT - [4.2, 2.8, 1.4, 0][i]) / 3.2) : i === 0 ? ownNow : smooth01((ownNow - .5) / .5))
       const ringFold = rings.map((r, j) => folding ? 1 - smooth01((retreatT - (.6 + j * .7)) / 4) : j === 0 ? ownNow : smooth01((ownNow - .5) / .5))
       u.uShow.value = folding ? .8 : 0
@@ -170,7 +172,7 @@ export function* create({THREE, quality, random, seed, width, height}) {
         gaze.lerp(look.set(0 - pos.x, 9 - pos.y, -18 - pos.z).normalize(), retreat).normalize() }
       eye.position.copy(pos); eye.lookAt(look.copy(pos).add(gaze)); dome.position.copy(pos).multiplyScalar(2.8571)
       // she swims low over the path in the quiet, and up by the dome in the great picture, at a quarter of her strength there; her light falls on the shell, the observatory and the hill
-      by.lerpVectors(quietBy, greatBy, open); if (retreat > 0) by.lerp(retreatBy, retreat); her.step(h, eye, dt); const quarter = 1 - .75 * open; u.uHerLight.value.x *= quarter; u.uHerLight.value.y *= quarter; u.uHerLight.value.z *= quarter
+      by.lerpVectors(quietBy, greatBy, open); if (retreat > 0) by.lerp(retreatBy, retreat); her.step(h, eye, dt); const quarter = 1 - .75 * open; u.uHerLight.value.x *= quarter; u.uHerLight.value.y *= quarter; u.uHerLight.value.z *= quarter; site.see(eye,1,1)
     },
     resize(w, h) { eye.aspect = w / Math.max(1, h); eye.updateProjectionMatrix(); u.uTall.value = h },
     dispose() { hill.dispose(); for (const x of made) x.dispose() }}
