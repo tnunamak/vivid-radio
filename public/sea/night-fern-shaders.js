@@ -32,13 +32,12 @@ void main(){if(uHill>.5){vec3 P=vD+uAt,n=normalize(vN),V=normalize(cameraPositio
  vec3 q=normalize(vD)-uSun;float rr=dot(q,q); // the same as air()
  vec3 A=(vIn+(exp(-rr*mix(34.,30.,uOpen))*mix(vec3(.37,.50,.28),vec3(.70,.60,.24),uOpen)+exp(-sqrt(rr)*mix(4.2,3.1,uOpen))*mix(vec3(.050,.115,.072),vec3(.045,.150,.062),uOpen))*uLight)*mix(vec3(.40,.36,.62),vec3(1.),vHer.x);
  gl_FragColor=vec4(A*(.80+.42*vCloud)*mix(.30,1.,uOwn),1.)*uRoom;}`]
-// The soft sun through the roof
-export const SHAFT = [`varying vec3 vD;void main(){vD=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position+cameraPosition,1.);}`,
-`${AIR}uniform float uShaft,uRoom;varying vec3 vD;
+// The soft sun through the roof. A fan round the sun: position is the angle, and how far from it. The streaks change with the angle only, so its many fine rays carry them, and a dot has nothing to reckon
+export const SHAFT = [`${AIR}uniform float uShaft,uRoom;varying float vK;
 float n1(float x,float y){vec2 i=vec2(floor(x),y);float f=fract(x);f=f*f*(3.-2.*f);return mix(h2(i),h2(i+vec2(1.,0.)),f);} // vn(vec2(x,y)) with whole y, exactly
-void main(){vec3 d=normalize(vD),q=d-uSun;if(q.y>.10)discard;float r=length(q),much=exp(-r*1.9)*ss(.03,.30,r)*(1.-ss(-.08,.10,q.y))*uShaft*ss(.55,1.,uRoom);if(much<.0012)discard;float a=atan(q.x,-q.y); /* too faint to be seen */float n=n1(a*5.+uT*.035,3.)*n1(a*11.-uT*.05,9.);n=ss(.16,.62,n); // for every dot: reckoned at corners only, the shafts smear away
- float k=n*much*(.80+.35*sin(uT*.5+a*2.));
- gl_FragColor=vec4(vec3(.62,.60,.20)*k,0.);}`]
+void main(){float a=position.x;vec2 p=uSun.xy+position.y*vec2(sin(a),-cos(a));vec3 d=normalize(vec3(p,-sqrt(max(0.,1.-dot(p,p))))),q=d-uSun;float r=length(q),n=ss(.16,.62,n1(a*5.+uT*.035,3.)*n1(a*11.-uT*.05,9.));
+ vK=n*exp(-r*1.9)*ss(.03,.30,r)*(1.-ss(-.08,.10,q.y))*uShaft*ss(.55,1.,uRoom)*(.80+.35*sin(uT*.5+a*2.));gl_Position=projectionMatrix*modelViewMatrix*vec4(d*900.+cameraPosition,1.);}`,
+`varying float vK;void main(){gl_FragColor=vec4(vec3(.62,.60,.20)*vK,0.);}`]
 // Stalk and coil: a band that always faces us, rounded by light, with down standing out at its edge
 export const STEM = [`${AIR}${FROND}${HERF}varying vec3 vB,vR,vA,vO,vI,vM,vTo;varying vec4 vN;varying vec3 vS;varying vec2 vQ;
 void main(){Frond f=frond();float s=position.z;vec4 q=V(position.x);

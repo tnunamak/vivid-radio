@@ -20,7 +20,7 @@ export function* create({THREE, random, width, height}) {
   const quad = g => { g.setAttribute("position", new THREE.BufferAttribute(new Float32Array([-1, -.1, 0, 1, -.1, 0, 1, 1.6, 0, -1, 1.6, 0]), 3)); g.setIndex([0, 1, 2, 0, 2, 3]); return g }
   const dots = (names, n) => { const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(n * 3), 3)); for (const [k, size, list] of names) g.setAttribute(k, new THREE.BufferAttribute(new Float32Array(list), size)); return g }
 
-  yield; const ball = keep(new THREE.SphereGeometry(900, 96, 48)); yield; const skyMesh = put(keep(new THREE.SphereGeometry(900, 48, 32)), shade(SKY, null, {...SOLID, blending: THREE.NoBlending /* nothing is there before it */})) // denser balls: sky cloud and shaft streaks are worked out at their corners
+  yield; const skyMesh = put(keep(new THREE.SphereGeometry(900, 48, 32)), shade(SKY, null, {...SOLID, blending: THREE.NoBlending /* nothing is there before it */})) // a dense ball: the sky's cloud is worked out at its corners
   yield; const ground = shade(SKY, {uHill: {value: 1}}, {depthTest: true, depthWrite: true, side: THREE.FrontSide}), hillMesh = (() => { const A = 72, S = 44, p = [], ix = []; for (let j = 0; j <= S; j++) for (let i = 0; i <= A; i++) p.push(...hill(i % A / A * 2 * Math.PI, j / S)); for (let j = 0; j < S; j++) for (let i = 0; i < A; i++) { const a = j * (A + 1) + i, b = a + A + 1; ix.push(a, a + 1, b, b, a + 1, b + 1) }
     const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(p), 3)); g.setIndex(ix); return put(g, ground) })()
   yield; hillMesh.geometry.computeVertexNormals()
@@ -33,7 +33,7 @@ export function* create({THREE, random, width, height}) {
     group([f], 42, big ? 24 : f === hero ? 18 : f.L > 100 ? 12 : 10, false, big ? N - 1 : f === hero ? 96 : 63)
     if (f === hero) { put(quad(new THREE.BufferGeometry()), bodyMat = shade(BODY)); const m = new THREE.BufferGeometry(); m.setAttribute("position", new THREE.BufferAttribute(new Float32Array([0, -.4, 0, 0, .35, 0, 1, .7, 0, .7, -.5, 0, -1, .7, 0, -.7, -.5, 0]), 3)); m.setIndex([0, 1, 2, 0, 2, 3, 0, 1, 4, 0, 4, 5]); put(m, mothMat = shade(MOTH)) } }
   yield; { const d = [], r = [], from = all.slice(far, firm); for (let i = 0; i < 110; i++) { const f = i < 46 ? hero : from[Math.floor(rnd() * from.length)]; r.push(f.row); d.push(.02 + .9 * rnd(), rnd(), rnd(), rnd()) } put(dots([["iRow", 1, r], ["iD", 4, d]], 110), dropMat = shade(DROP, {tCurl: {value: tRest}}), THREE.Points) }
-  yield; const shafts = put(ball, shade(SHAFT)), dust = put(dots([["iS", 4, Array.from({length: 340 * 4}, rnd)]], 340), sporeMat = shade(SPORE), THREE.Points)
+  yield; const rays = grid(400, [.02, .08, .15, .23, .32, .45, .62, .85, 1.25]); { const p = rays.attributes.position; for (let i = 0; i < p.count; i++) p.setX(i, (p.getX(i) - .5) * 4.4) } yield; const shafts = put(rays, shade(SHAFT)), dust = put(dots([["iS", 4, Array.from({length: 340 * 4}, rnd)]], 340), sporeMat = shade(SPORE), THREE.Points)
 
   yield; const lean = all.map(() => ({at: 0, go: 0, edge: SHUT})); let T = 0, since = -1, was = false, low = 0, open = 0, light = .6, tight = 0, rise = 0, resting = 0, walked = 0, foot = .215, tremble = 0
   const look = new THREE.Vector3(), sun = u.uSun.value, who = u.uWho.value, lamp = u.uLamp.value, moth = u.uMoth.value, place = new Float32Array(4)
