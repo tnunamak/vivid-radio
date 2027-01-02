@@ -17,8 +17,8 @@ const soft = (a,b,x) => { const k = sat((x-a)/(b-a)); return k*k*k*(k*(k*6-15)+1
 const HERD = [
   {kind: "stag", coarse: 1, s: 1, at: [-.24, -4.95], to: 47, beat: 3.3, phase: .10, far: 0, wait: .05, tint: [1, 1, 1.05], look: -.25},
   {kind: "bear", coarse: 1.3, s: 4.3, at: [1.3, -17], to: 138, beat: 19, drag: .95, phase: .55, far: .20, wait: .3, tint: [.9, 1, 1.3], look: .2},
-  {kind: "bull", coarse: 1.3, s: 1.25, at: [-1.5, -9.0], to: 52, beat: 3.9, phase: .35, far: .08, wait: .2, tint: [1.15, .9, 1], look: -.2},
-  {kind: "horse", coarse: 1.3, s: 1.35, at: [1.05, -9.6], to: 58, beat: 3.6, phase: .80, far: .10, wait: .25, tint: [.9, 1, 1.15], look: 0},
+  {kind: "bull", coarse: 1.3, s: 1.1, at: [-1.75, -11.5], to: 52, beat: 3.9, phase: .35, far: .08, wait: .2, tint: [1.15, .9, 1], look: -.2},
+  {kind: "horse", coarse: 1.3, s: 1.15, at: [1.3, -12], to: 58, beat: 3.6, phase: .80, far: .10, wait: .25, tint: [.9, 1, 1.15], look: 0},
   {kind: "bear", coarse: 1.35, s: 1.7, at: [2.9, -14], to: 155, beat: 5, drag: .8, phase: .2, far: .20, wait: .45, tint: [1, 1, 1.15], look: 0, like: 1}]
 const TAU = Math.PI*2, SKY = 12, RINGS = 26, SPARKS = 15, LAMPS = [["stag", 12], ["stag", 1], ["stag", 3], ["stag", 19], ["horse", 1], ["horse", 4], ["bull", 2], ["bear", 3], ["bear", 1], ["swan", 0]]
 
@@ -140,7 +140,7 @@ export function* create({THREE, renderer, quality, random, seed, width, height, 
     // the beasts
     const walking = age < 0 ? 0 : (1 + 2.1 * Math.exp(-age / .95)) * (1-.97*ease(8,13,age))
     for (const b of beasts) { const d = walking * dt * walkOf(b) * (.86 + .30 * low) * (1 - .8 * calm); b.gone += d; b.phase += d / (b.s * b.walk.stride); place(b, out)
-      const k = age < 0 ? 0 : ease(.45, 2.2, age - b.wait), a = b.m.material.uniforms; a.uSwell.value = mix(k, .05, ease(.2, 1, calm)); a.uShow.value = age < 0 ? 0 : ease(.15, .7, age - b.wait) * (1 - ease(.45, 1, calm)); a.uStream.value = clock * .012 + b.at[0]; b.m.visible = a.uShow.value > .002
+      const k = age < 0 ? 0 : b.kind === "stag" ? ease(.4, 2.0, age) : ease(.45, 2.2, age - b.wait), a = b.m.material.uniforms; a.uSwell.value = mix(k, .05, ease(.2, 1, calm)); a.uShow.value = age < 0 ? 0 : (b.kind === "stag" ? ease(-.2, .2, age) : ease(.15, .7, age - b.wait)) * (1 - ease(.45, 1, calm)); a.uStream.value = clock * .012 + b.at[0]; b.m.visible = a.uShow.value > .002
       if (age >= 0) b.walk.legs.forEach(([, right, when], i) => { const n = Math.floor(b.phase - when); if (n !== b.feet[i]) { if (age > .5 && calm < .5) { p.set(b.walk.tips[i], .01, (right ? -1 : 1) * .09).applyMatrix4(b.m.matrixWorld); strike(p.x, p.y, p.z, b.s) } b.feet[i] = n } }) }
     flap += dt * (1.25 + .5 * low) * (age < 0 ? .3 : 1); placeSwan(out); { const a = swan.material.uniforms; a.uSwell.value = age < 0 ? 0 : ease(.3, 1.9, age); a.uShow.value = age < 0 ? 0 : ease(.3, 1.7, age) * (1 - ease(.45, 1, calm)); wings.material.uniforms.uOpen.value = age < 0 ? 0 : ease(.5, 2.9, age); wings.material.uniforms.uFlap.value = flap; swan.visible = wings.visible = a.uShow.value > .002 }
     // we: nearer and nearer to the lamplighter; then slowly back before the herd
@@ -148,7 +148,7 @@ export function* create({THREE, renderer, quality, random, seed, width, height, 
     at.set(eye.position.x, eye.position.y - .07, eye.position.z - 1); eye.lookAt(at); eye.updateMatrixWorld()
     // the stars: lamps in the sky, then burning joints
     const tremble = draw * draw * .035, fly = age < 0 ? 0 : 1, glowing = age < 0 ? 0 : ease(0, .5, age)
-    for (let i = 0; i < stars.length; i++) { const s = stars[i], k = fly ? ease(.0, 1.5, age - s.b.wait * .6) : 0; p.copy(s.sky); p.x = mix(p.x, .1, draw * .07) + Math.sin(clock * 31 + s.number * 60) * tremble; p.y = mix(p.y, CAM.y + 2.2, draw * .07) + Math.cos(clock * 27 + s.number * 50) * tremble; if (s.lamp >= 0) p.x += .03 * Math.sin(clock * .7 + s.number * 9)
+    for (let i = 0; i < stars.length; i++) { const s = stars[i], k = fly ? s.b === beasts[0] ? ease(0, .3, age) : ease(.0, 1.5, age - s.b.wait * .6) : 0; p.copy(s.sky); p.x = mix(p.x, .1, draw * .07) + Math.sin(clock * 31 + s.number * 60) * tremble; p.y = mix(p.y, CAM.y + 2.2, draw * .07) + Math.cos(clock * 27 + s.number * 50) * tremble; if (s.lamp >= 0) p.x += .03 * Math.sin(clock * .7 + s.number * 9)
       if (fly) { joint(s, q); at.copy(eye.position).sub(q).normalize(); q.addScaledVector(at, .10 * s.b.s); p.lerp(q, k) } s.now.copy(p); put(st.aAt.array, i * 3, p.x, p.y, p.z) }
     // the lamplighter goes from lamp to lamp, and at last to where the stag's back will be
     const want = age >= 0 ? 2 : m.build > .62 || m.gather > .05 ? 2 : m.build > .12 ? 1 : 0; tour += Math.max(-dt * .30, Math.min(dt * .30, want - tour)); const t0 = Math.min(1, Math.floor(tour)), f0 = ease(0, 1, tour - t0), moving = sat(4 * (tour - t0) * (1 - tour + t0))
@@ -167,7 +167,7 @@ export function* create({THREE, renderer, quality, random, seed, width, height, 
     const sound = Math.max(sat(m.hitSnare), sat(m.hitKick) * .8, m.beat ? .6 : 0) > .3; if (sound && !had && age < 0 && ++note % 2) { chalk[(note >> 1) % chalk.length].chalk = 1 } had = sound
     lines.forEach((l, i) => { let k, b; const o = i * 4, o3 = i * 3
       if (l.thread) { l.b.now.copy(l.a.now); l.b.now.y += 7; k = 1; b = .05 * (1 - glowing) } else if (!l.of) { l.chalk *= Math.exp(-dt * .75); k = Math.min(1, (1 - l.chalk) * 3.2); b = l.chalk > .02 ? l.chalk * l.chalk * .55 * (1 - glowing) : 0 }
-      else { k = ease(0, .55, age - l.wait - l.of.wait * .5); b = age < 0 ? 0 : mix(1.25, .20, ease(.9, 3, age)) * (1 - .8 * calm) * (1 - .5 * (l.of.far || 0)) }
+      else { const first = l.of === beasts[0]; k = first ? ease(-.05, .28, age - l.wait * .25) : ease(0, .55, age - l.wait - l.of.wait * .5); b = age < 0 ? 0 : mix(first ? 3.0 : 1.25, .20, first ? ease(.5, 2.0, age) : ease(.9, 3, age)) * (1 - .8 * calm) * (1 - .5 * (l.of.far || 0)) }
       li.aFrom.array[o3] = l.a.now.x; li.aFrom.array[o3 + 1] = l.a.now.y; li.aFrom.array[o3 + 2] = l.a.now.z; li.aTo.array[o3] = l.b.now.x; li.aTo.array[o3 + 1] = l.b.now.y; li.aTo.array[o3 + 2] = l.b.now.z; li.aLine.array[o] = k; li.aLine.array[o + 1] = b; li.aLine.array[o + 2] = 5; li.aLine.array[o + 3] = l.of ? .35 : 0 })
     st.aAt.needsUpdate = st.aStar.needsUpdate = la.aLamp.needsUpdate = la.aOwn.needsUpdate = li.aFrom.needsUpdate = li.aTo.needsUpdate = li.aLine.needsUpdate = true
     sky.position.set(eye.position.x, eye.position.y, eye.position.z - 60); skyWide = 60 * .46 * Math.max(.5, eye.aspect) * 1.3
