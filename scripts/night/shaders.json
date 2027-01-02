@@ -51,5 +51,6 @@
   "train": {"stops":8,"longest":70,"sum":200,"print":"459e6195"},
   "umbrellas": {"stops":12,"longest":60,"sum":197,"print":"971b7a0e"},
   "upside": {"stops":8,"longest":47,"sum":168,"print":"d96ff73c"},
-  "wings": {"stops":8,"longest":52,"sum":196,"print":"e4ac96db"}
+  "wings": {"stops":8,"longest":52,"sum":196,"print":"e4ac96db"},
+  "circus": {"stops":7,"longest":19,"sum":61,"print":"1bd51b06"}
 }
