@@ -10,15 +10,15 @@ export const VERT = `varying vec4 vAt;uniform mat4 uTo;uniform vec4 uRight,uUp,u
 
 const HELP = `
 varying vec4 vAt;
-uniform float uT,uKick,uLow,uA,uPx,uSeed,uHere,uLev,uKind,uCam,uInside,uMost,uFine,uLamp,uTurn,uAlpha,uLast,uMore;
+uniform float uT,uKick,uLow,uJourney,uReturn,uA,uPx,uSeed,uHere,uLev,uKind,uCam,uInside,uMost,uFine,uLamp,uTurn,uAlpha,uLast,uMore;
 uniform vec2 uHalf; uniform vec3 uTint,uLight;
 const float G=${GROW}; const vec2 F=vec2(0.,${FALL_Y}); const vec2 P=F*(1.-G); const float FW=.05;
 vec2 W; float cam,px,lev; // the point of the picture's wall behind this pixel, how far into the room we are (0..1), a pixel's width there, which place
 float h1(float p){ p=fract(p*.1031); p*=p+33.33; p*=p+p; return fract(p); }
 float h2(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
 float noise(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); vec4 a=fract(vec4(i.x,i.x+1.,i.y,i.y+1.)*.1031).xyxy,b=fract(vec4(i.x,i.x+1.,i.y,i.y+1.)*.1031).zzww,d=a*(a+b+66.66)+b*(a+33.33); a=fract((a+b+2.*d)*(a+d)); a.xy=mix(a.xz,a.yw,f.x); return mix(a.x,a.y,f.y); } // h2 at the four corners, reckoned together
-vec2 ray; float broad; // how far this pixel's ray goes sideways for a step into the depth, and how much wider it gets
-vec2 at(float z){ return F+ray*(z-cam); }          // where this pixel's ray meets the plane at depth z
+vec2 ray,rayFrom; float broad; // how far this pixel's ray goes sideways for a step into the depth, and how much wider it gets
+vec2 at(float z){ return rayFrom+ray*(z-cam); }          // where this pixel's ray meets the plane at depth z
 float wide(float z){ return broad*(z-cam); }              // a pixel's width there
 float here(float z){ return smoothstep(.03,.17,z-cam); }        // what comes very close melts away
 float fine(float f,float w){ return 1.-smoothstep(.22,.55,f*w); } // a pattern of f turns a unit is left out where it is finer than the pixels
@@ -57,17 +57,17 @@ vec3 gold(vec2 q,float d,vec3 light,vec3 tint){
   float leaf=along/FW*1.35, f=fine(27.,px), cutleaf=smoothstep(.50,.58,t)*(1.-smoothstep(.78,.86,t));
   float turnT=(t-.68)*6.; float vein=sin(leaf*6.2832+abs(turnT)*2.2)*cutleaf*f;
   float bead=(1.-smoothstep(.13,.16,abs(t-.13)))*f; vec3 n=normalize(vec3(n2*-slope*.62+(flat_?vec2(1.,0.):vec2(0.,1.))*vein*.75+.0,1.));
-  vec3 k; for(int i=0;i<32;i++){ ROUNDS(3) k=vec3(k.yz,noise(i==0?q*190.:i==1?q*190.+40.:q*23.)); } n.xy+=(k.xy-.5)*.16*fine(190.,px);
+  vec2 k=vec2(noise(q*190.),noise(q*190.+40.)); n.xy+=(k-.5)*.16*fine(190.,px);
   float lit=max(dot(n,light),0.), up=.5+.5*n.y; vec3 h=normalize(light+vec3(-q*.8,1.)); float shine=pow(max(dot(normalize(n),h),0.),26.);
   vec3 c=vec3(.62,.34,.085)*(.035+.07*up+.62*lit*lit)*tint+vec3(1.3,.84,.34)*shine*.85*tint;
-  c*=.62+.38*smoothstep(-.9,.6,vein+1.-cutleaf); c*=.55+.45*smoothstep(0.,.10,abs(t-.34)+.02); c*=1.-.25*k.z;
+  c*=.62+.38*smoothstep(-.9,.6,vein+1.-cutleaf); c*=.55+.45*smoothstep(0.,.10,abs(t-.34)+.02); c*=1.-.25*k.y;
   return c*smoothstep(0.,.07,t);
 }`
 export const LAMPS = [[1.25, 1.06, .85, 0, .75, .62], [.62, .72, .95, -.35, .5, .75], [1.2, .82, .55, 0, -.62, .72], [1, .82, .86, .3, .62, .7], [1.05, .86, .62, -.55, .35, .75]] // the colour and the way of the light in each place
 // What is there, then what the whole picture does with it
 const main = (pick, paint, alpha = "1.") => `
 void main(){
-  W=vAt.zw; px=uFine; lev=uLev; cam=uCam; ray=(W-F)/(1.-cam); broad=px/(1.-cam); float kind=uKind; vec2 from=W-P,over=abs(from)-uHalf; float d=max(over.x,over.y),edge=max(d,0.);
+  W=vAt.zw; px=uFine; lev=uLev; cam=uCam; rayFrom=vec2(uLow,F.y); ray=(W-rayFrom)/(1.-cam); broad=px/(1.-cam); float kind=uKind; vec2 from=W-P,over=abs(from)-uHalf; float d=max(over.x,over.y),edge=max(d,0.);
   ${pick}
   ${paint}
   // dark toward the picture's own edge, so that the gold around it shines; inside the place this is gone
@@ -83,8 +83,8 @@ const paint = names => `${names.map((n, i) => `${i < names.length - 1 ? `if(abs(
 const bodies = names => HELP + WALKER + STAND + names.map(n => PLACE[n][1]).join("")
 // Three looks at the gold, for its edges; in a loop, for the same reason
 const gilt = `
-  for(int i=0;i<3;i++){ vec2 off=i==0?vec2(0.):i==1?px*vec2(.3,-.1):-(px*vec2(.3,-.1)); col+=gold(from+off,i==0?edge:i==1?max(edge-px*.55,0.):edge+px*.55,uLight,uTint); } col/=3.;`
+  col=gold(from,edge,uLight,uTint);`
 /** The places, in the order in which they are painted. The theatre's also paints, where uGold is one, the frames of all places, which are laid over them. */
 export const KINDS = [0, 1, 3, 2, 0] // which shader paints the wall, the birches, the theatre, the clouds, the stairs; GILDED is the last
 export const FRAGS = [...[["wall", "stairs"], ["birches"], ["clouds"]].map(names => bodies(names) + main(only, "vec3 col; " + paint(names)))]
-export const GILDED = bodies(["theatre"]) + GOLD + "uniform float uGold;" + main(`if(uGold>.5){ if(d>=FW+px*1.5||d<=0.&&uLast<.5) discard; } else ${only}`, `vec3 col=vec3(0.); if(uGold>.5){ if(d<=0.){float f=exp(-abs(from.y+uHalf.y*.58)/max(.016,px));col=vec3(.94,.40,.12)*(.07+.95*f);}else{ ${gilt} } } else { ${paint(["theatre"])} }`, "uGold>.5?1.-smoothstep(FW-px,FW+px,edge):1.")
+export const GILDED = bodies(["theatre"]) + GOLD + "uniform float uGold;" + main(`if(uGold>.5){ if(d>=FW+px*1.5||d<=-.034&&uLast<.5) discard; } else ${only}`, `vec3 col=vec3(0.); if(uGold>.5){ if(d<=0.){if(uLast>.5){float f=exp(-abs(from.y+uHalf.y*.58)/max(.016,px));col=vec3(.94,.40,.12)*(.07+.95*f);}else col=mix(vec3(.055,.10,.19),vec3(.40,.29,.16),smoothstep(-.034,0.,d));}else{ ${gilt} } } else { ${paint(["theatre"])} }`, "uGold>.5?1.-smoothstep(FW-px,FW+px,edge):1.")
