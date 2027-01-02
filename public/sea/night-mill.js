@@ -2,6 +2,7 @@
 // the room opens into a landscape, the millstone is a hill of villages, and its four sails are the arms of the sky.
 // Geometry is sewn into a few solid, coloured sheets; only stars and flour are points.
 import {createHer, HER} from "./night-her.js"
+import {createLeave, leaving} from "./night-leave.js"
 import {createFolk} from "./night-folk.js"
 import {BUNDLE, CHEST} from "./night-folk-pose.js"
 export const about = {name:"mill", says:"a windmill grinds stars into shining flour, and its sails turn the arms of the Milky Way above a land of golden villages"}
@@ -9,14 +10,14 @@ const sat = x => Math.max(0,Math.min(1,Number.isFinite(x)?x:0)), ease = (a,b,x) 
 const BOX = [-20,-3.5,-17,20,46.2,17], WIDE = [-21,-4,-18,21,47,18], GATE = [0,5,9.5]
 const V = /* glsl */`attribute vec3 aColour; attribute vec2 aGlow; varying vec3 vP,vN,vC; varying vec2 vG;
 void main(){ vec4 p=modelMatrix*vec4(position,1.); vP=p.xyz; vN=normalize(mat3(modelMatrix)*normal); vC=aColour; vG=aGlow; gl_Position=projectionMatrix*viewMatrix*p; }`
-const F = /* glsl */`varying vec3 vP,vN,vC; varying vec2 vG; uniform float uRim,uRimY,uShade,uStone,uLight,uLit,uT,uOpen,uSink;
+const F = /* glsl */`varying vec3 vP,vN,vC; varying vec2 vG; uniform float uRim,uRimY,uShade,uStone,uLight,uLit,uSink,uCover;
 `+HER+`
 void main(){
 vec3 n=normalize(vN); float moon=max(dot(n,normalize(vec3(-.6,.85,.54))),0.);
 vec3 d=vec3(0.,5.,4.5)-vP; float r=dot(d,d), glow=1./(1.+r*.024);
 vec3 c=vC*(vec3(.25,.28,.36)+moon*vec3(.62,.55,.46)+vec3(.96,.46,.16)*glow*.88+her(vP,n)*1.6);
 float awake=vG.y<0.?1.:smoothstep(vG.y,vG.y+.10,uLit);
-if(vG.y>=0.)c*=mix(.10,1.,awake);c+=vC*vG.x*awake*(.58+uLight*.65); float course=1.-.15*(1.-smoothstep(.025,.095,abs(fract(vP.y+26.-uRimY+.5)-.5))); c*=mix(1.,mix(.50,1.,smoothstep(0.,12.,vP.y))*course,uStone)*uShade; c+=vec3(.94,.48,.19)*uRim*exp(-abs(vP.y-uRimY)*1.3);c*=mix(1.,mix(1.,.09,smoothstep(uRimY-3.,uRimY,vP.y)),uSink); gl_FragColor=vec4(c,1.); }`
+if(vG.y>=0.)c*=mix(.10,1.,awake);c+=vC*vG.x*awake*(.58+uLight*.65); float course=1.-.15*(1.-smoothstep(.025,.095,abs(fract(vP.y+26.-uRimY+.5)-.5))); c*=mix(1.,mix(.50,1.,smoothstep(0.,12.,vP.y))*course,uStone)*uShade; c+=vec3(.94,.48,.19)*uRim*exp(-abs(vP.y-uRimY)*1.3);c*=mix(1.,mix(1.,.09,smoothstep(uRimY-3.,uRimY,vP.y)),uSink); gl_FragColor=vec4(c*uCover,uCover); }`
 const PV = /* glsl */`attribute vec3 aColour; attribute float aSize,aPhase; uniform float uT,uHeight,uMotion,uAmount,uPoints; uniform vec3 uPourStart,uPourEnd;
 varying vec3 vC; varying float vA;
 void main(){ vec3 p=position; float d=fract(aPhase+uT*(uMotion>2.5?.14:uMotion>1.5?.009+.004*aSize:.018+.014*aSize)); if(uMotion>.5){ if(uMotion>3.5){p+=mix(uPourStart,uPourEnd,d)+vec3(0.,.35*sin(d*3.14159),0.);}else if(uMotion>2.5){p.y-=d*1.5;p.z+=d*.76;p.x+=sin(aPhase*53.+uT*.28)*.10;}else {p.y-=d*(uMotion>1.5?37.:4.6);p.x+=sin(aPhase*53.+uT*.28)*.38;p.z+=cos(aPhase*41.+uT*.24)*.25;} }
@@ -39,7 +40,7 @@ export function* create({THREE,random,seed,width,height,kept=[]}) {
   let n=(seed|0)||91; const rnd=typeof random==="function"?random:()=>{n=Math.imul(n^n>>>15,1|n);n^=n+Math.imul(n^n>>>7,61|n);return ((n^n>>>14)>>>0)/4294967296}
   const scene=new THREE.Scene(), eye=new THREE.PerspectiveCamera(58,width/Math.max(1,height),.2,620), R=[], keep=x=>(R.push(x),kept.push(x),x), V3=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z), v=x=>({value:x})
   const her=createHer(THREE,{tall:1.15,reach:6}), u={uT:v(0),uOpen:v(1),uHeight:v(height),uLight:v(.24),uLit:v(0),...her.u}
-  const solid=()=>keep(new THREE.ShaderMaterial({uniforms:{...u,uRim:v(0),uRimY:v(26),uShade:v(1),uStone:v(0),uSink:v(0)},vertexShader:V,fragmentShader:F,side:THREE.FrontSide,toneMapped:false}))
+  const solid=()=>keep(new THREE.ShaderMaterial({uniforms:{...u,uRim:v(0),uRimY:v(26),uShade:v(1),uStone:v(0),uSink:v(0),uCover:v(1)},vertexShader:V,fragmentShader:F,side:THREE.FrontSide,toneMapped:false,blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor}))
   const finish=(g,m,parent=scene)=>{const o=new THREE.Mesh(keep(g),m);o.frustumCulled=false;parent.add(o);return o}
   const group=(parent=scene)=>{const g=new THREE.Group();parent.add(g);return g}
   const stone=solid(), shellM=solid(), capM=solid(), roomM=solid(), sailM=solid(), outside=group(), room=group(), land=group(), heaven=group(), rotor=group(outside), axle=group(room), quietProps=group(room); shellM.uniforms.uStone.value=1; outside.name="mill";room.name="room";land.name="plain";heaven.name="sky";rotor.name="sails";axle.name="wheel";quietProps.name="quiet foreground"
@@ -60,7 +61,7 @@ export function* create({THREE,random,seed,width,height,kept=[]}) {
   // The little hill, in a solid rounded edge, fading naturally into the old stone foot.
   let a=batch(); const hill=[[0,-3.2],[7,-3.2],[13,-2.7],[16,-1.65],[14.8,-.85],[10.6,0],[0,0]]
   for(let j=0;j<hill.length-1;j++){let [r,y]=hill[j],[s,h]=hill[j+1];for(let i=0;i<96;i++){let f=i*TAU/96,t=(i+1)*TAU/96,A=[r*Math.sin(f),y,r*Math.cos(f)],B=[r*Math.sin(t),y,r*Math.cos(t)],C=[s*Math.sin(t),h,s*Math.cos(t)],D=[s*Math.sin(f),h,s*Math.cos(f)];a.quad(A,B,C,D,[0x303a42,0x343d43,0x384540,0x465044,0x4a5548,0x565b49][j])}yield "round hill"}
-  const hillMesh=finish(a.geometry(),stone,outside)
+  const hillM=solid(),hillMesh=finish(a.geometry(),hillM,outside)
   // The tapering masonry is a hollow room. Cut the door out of the same annulus, not a painted hole; its straight jambs are 7 m apart.
   const baseR=y=>10-.124*y, R0=10, edge=Math.asin(3.5/R0), angles=[-edge]; for(let i=1;i<=96;i++)angles.push(Math.asin(3.5*Math.sin(-Math.PI/2+i*Math.PI/96)/R0)); for(let i=1;i<=84;i++)angles.push(edge+(TAU-2*edge)*i/84)
   const cut=f=>Math.abs(Math.atan2(Math.sin(f),Math.cos(f)))<=edge+1e-5?6.5+Math.sqrt(Math.max(0,12.25-(Math.sin(f)*R0)**2)):0
@@ -104,7 +105,7 @@ export function* create({THREE,random,seed,width,height,kept=[]}) {
   // The millstone that becomes the land: a dark rounded plain with curving gold channels, and villages set beside them.
   const landR=76, riverX=z=>1.8+3.5*Math.sin((z+15)*.046)+1.6*Math.sin(z*.106)-3.2*ease(8,32,z), riverHalf=z=>mix(1.25,1.75,ease(-80,45,z)), path=(z,side)=>[riverX(z)+side*riverHalf(z),.045,z];land.position.set(0,-.38,0);a=batch();a.primitive(drum,[0,-.40,-14],[landR,.80,landR],[0,0,0],0x293933);const plain=finish(a.geometry(),stone,land);plain.name="round plain";yield "the plain"
   // One continuous river follows the plain, from before the lens to the far rim. Two graded half-bands meet exactly along their shared centre.
-  a=batch();for(let j=0;j<128;j++){const near=mix(58,-88,j/128),far=mix(58,-88,(j+1)/128);for(let m=0;m<2;m++){const l=m-1,h=l+1;a.quad(path(far,l),path(near,l),path(near,h),path(far,h),m?[0xb58c58,0x293933]:[0x293933,0xb58c58],m?[.95,0]:[0,.95])}if(j%12===11)yield "river reach"}const channels=finish(a.geometry(),stone,land);channels.name="river of light"
+  a=batch();const bend=j=>j<48?58-j/4:mix(46,-88,(j-48)/118);for(let j=0;j<166;j++){const near=bend(j),far=bend(j+1),k=ease(2,47,j),gold=[16,8,0].reduce((c,b)=>c|Math.round(mix(0x293933>>b&255,0xb58c58>>b&255,k))<<b,0);for(let m=0;m<2;m++){const l=m-1,h=l+1;a.quad(path(far,l),path(near,l),path(near,h),path(far,h),m?[gold,0x293933]:[0x293933,gold],m?[.95*k,0]:[0,.95*k])}if(j%12===11)yield "river reach"}const channels=finish(a.geometry(),stone,land);channels.name="river of light"
   const villageAt=[[-11,-32],[12,-43],[-14,-61]], villages=[];for(let k=0;k<3;k++){a=batch();const [vx,vz]=villageAt[k];for(let j=0;j<16;j++){const f=j*TAU/16,t=(j+1)*TAU/16,p=(r,a)=>[vx+Math.sin(a)*r,.020,vz+Math.cos(a)*r];a.quad(p(.1,t),p(.1,f),p(7.0,f),p(7.0,t),[0x4e4432,0x293933],[.16,0]);}for(let j=0;j<12;j++){let i=k*12+j,f=j*2.399,r=1.2+4.8*Math.sqrt(j/12),x=villageAt[k][0]+r*Math.cos(f),z=villageAt[k][1]+r*Math.sin(f),sz=[.68,.80,.92][k]*(.86+.32*(j<10?rnd():.5+.45*Math.sin(j*17+k*5))),ph=.12+.24*k+.014*j
       b(a,[x,.35*sz,z],[1.0*sz,1.0*sz,.82*sz],0x53554d,[0,0,0]);const y=.88*sz,peak=1.40*sz,h=.52*sz,w=.58*sz;let l=[x-h,y,z-w],rr=[x+h,y,z-w],t=[x,peak,z-w],L=[x-h,y,z+w],RR=[x+h,y,z+w],T=[x,peak,z+w];a.quad(l,L,T,t,0x463b37);a.quad(RR,rr,t,T,0x4e403a);a.quad(L,RR,T,T,0x594b43);a.quad(rr,l,t,t,0x594b43);b(a,[x-.22*sz,.5*sz,z+w+.012],[.18*sz,.22*sz,.025],0xf3c16d,[0,0,0],2.5,ph);b(a,[x+.23*sz,.5*sz,z+w+.012],[.18*sz,.22*sz,.025],0xf4b36b,[0,0,0],2.2,ph+.035)}
     const homes=finish(a.geometry(),stone,land);homes.name="village "+(k+1);villages.push(homes);yield "one village"}
@@ -122,6 +123,14 @@ export function* create({THREE,random,seed,width,height,kept=[]}) {
   // The exterior has a handful of stars caught in the cloth after the great moment, so it stays changed when it is left in the sea.
   const caught=lightset();for(let arm=0;arm<4;arm++)for(let i=0;i<36;i++){let y=3.4+13.8*rnd(),x=.15+1.55*rnd(),f=arm*Math.PI/2;caught.add(x*Math.cos(f)-y*Math.sin(f),x*Math.sin(f)+y*Math.cos(f),.35,.048+.065*rnd(),0xffd080)}
   const caughtMesh=stars(caught.p,caught.s,caught.c,caught.f,rotor,0);yield "light in the sails"
+  // The hill is convex and front-sided; unlike the tower and cap, it never shows its own back.
+  const outer=[hillMesh,...tower.children,...cap.children], within=[];for(const part of [stones,axle])part.traverse(o=>{if(o.isMesh)within.push(o)}) // the stone and the wheel stand in the door as soon as the tower does
+  const way=createLeave(THREE,scene,{outside:[...outer,sails,caughtMesh,...within],solid:outer.slice(1),like:spiralPlane.material});kept.push(way.veil.geometry,way.veil.material);
+  // Use the existing small air program unchanged. Its shaft's middle never discards; the veil's blend ignores source colour.
+  // Inverse projection makes the air plane a full-screen veil, with a little overscan for rounding at the edge.
+  Object.assign(way.veil.material,{vertexShader:AV,fragmentShader:AF,uniforms:{uAmount:v(1),uKind:v(1)}});way.veil.geometry.scale(1.002,1.002,1);const vi=way.veil.geometry.index.array;for(let i=0;i<vi.length;i+=3){const a=vi[i+1];vi[i+1]=vi[i+2];vi[i+2]=a} // inverse perspective reverses the model determinant, hence Three's front-face rule
+  const veilUV=way.veil.geometry.attributes.uv;for(let i=0;i<veilUV.count;i++)veilUV.setXY(i,.5,.5);way.veil.matrixAutoUpdate=false;
+  way.ready();for(const x of outer)for(const t of x.children)kept.push(t.material);yield "the closed room"
   heaven.visible=land.visible=caughtMesh.visible=quietProps.visible=folk.group.visible=false; let T=0,clock=-1,gone=-1,seenOwn=0,low=0,turn=.36,was=0,ready=false
   const aim=V3(), oldView=new THREE.Matrix4(), mapped=new THREE.Matrix4(), target=new THREE.PerspectiveCamera(), targetQ=new THREE.Quaternion(), corner=V3(), light=V3(), here=V3()
   const site={gate:GATE.slice(),box:BOX.slice(),stay:false,glow:.2,see(e,own,open,she){
@@ -137,12 +146,13 @@ export function* create({THREE,random,seed,width,height,kept=[]}) {
       mapped.multiplyMatrices(oldView,e.matrixWorldInverse);const b=site.box;b[0]=b[1]=b[2]=Infinity;b[3]=b[4]=b[5]=-Infinity
       for(let i=0;i<8;i++){corner.set(WIDE[i&1?3:0],WIDE[i&2?4:1],WIDE[i&4?5:2]).applyMatrix4(mapped);for(let j=0;j<3;j++){b[j]=Math.min(b[j],corner.getComponent(j)-2.5);b[j+3]=Math.max(b[j+3],corner.getComponent(j)+2.5)}}
     }
-    paint(own,open)
+    paint(own,open,gone>=0&&own<1?e.position:null)
+    if(way.veil.visible){way.veil.matrix.multiplyMatrices(e.matrixWorld,e.projectionMatrixInverse);way.veil.matrixWorldNeedsUpdate=true}
     const at=u.uHerAt.value,l=u.uHerLight.value;if(she)at.set(mix(she.x,her.at.x,own),mix(she.y,her.at.y,own),mix(she.z,her.at.z,own),mix(1.1,her.radius,own));else at.set(her.at.x,her.at.y,her.at.z,her.radius*her.here);l.set(light.x,light.y,light.z,1/Math.max(.01,at.w*6)**2);folk.uniforms.uHerAt.value.copy(at);folk.uniforms.uHerLight.value.copy(l)
   }}
-  function paint(own,open){
-    const peak=clock<0?0:soft(.4,5.4,clock), leave=gone<0?0:ease(.3,3.0,gone), great=peak*(1-leave), inside=gone<0?open:open*(1-ease(0,2.9,gone)), greatOpen=great*inside, quiet=ease(.35,.90,own)*(1-leave)
-    const fall=clock<0?0:soft(.1,2.2,clock)*(1-leave), lift=clock<0?0:soft(.1,1.8,clock)*(1-leave), rise=clock<0?0:soft(.5,3.0,clock)*(1-leave)
+  function paint(own,open,lens=null){
+    const peak=clock<0?0:soft(.4,5.4,clock), leave=gone<0?0:ease(.3,3.0,gone), great=peak*(1-leave), left=gone>=0&&own<1, go=leaving(left?gone:-1,1.4), closed=left&&go.room>.002, inside=left?(closed?1:0):open, greatOpen=left?(closed?peak:0):great*inside, quiet=ease(.35,.90,own)*(1-leave)
+    const fall=clock<0?0:soft(.1,2.2,clock)*(1-(gone<0?0:ease(.3,1.5,gone))) /* it stands again before it is seen again */, lift=clock<0?0:soft(.1,1.8,clock)*(1-leave), rise=clock<0?0:soft(.5,3.0,clock)*(1-leave)
     u.uOpen.value=inside;u.uLit.value=clock<0?0:ease(2.8,5.2,clock);u.uLight.value=.28+.25*peak+.08*low
     tower.position.y=-28*fall;tower.visible=fall<.995; shellM.uniforms.uRim.value=.90*Math.sin(Math.PI*fall);shellM.uniforms.uRimY.value=26+tower.position.y;shellM.uniforms.uSink.value=ease(.03,.72,fall)*(1-leave)
     cap.position.y=18*lift+47*rise;cap.visible=rise<.985;rotor.position.set(0,mix(27.4+18*lift,50,rise),mix(8.7,-58,rise));rotor.scale.setScalar(mix(1,1.34,rise));rotor.rotation.z=turn;sailM.uniforms.uShade.value=mix(1,.56,rise);rotor.visible=true
@@ -150,12 +160,15 @@ export function* create({THREE,random,seed,width,height,kept=[]}) {
     axle.position.set(mix(-2.5,-4.3,quiet),mix(6.8,5.65,quiet)-12*fall,mix(-5.2,-5.0,quiet));axle.scale.setScalar(mix(1,.85,quiet));axle.visible=fall<.985
     stones.position.set(-1.30*quiet,1.30*quiet-5.8*fall,-3.50*quiet);stones.scale.setScalar(mix(1,.64,quiet));stones.visible=fall<.985
     beams.position.y=-19*fall;beams.visible=fall<.985;quietProps.position.y=-12*fall;quietProps.visible=quiet>.01&&fall<.985
-    room.visible=fall<.985;hillMesh.visible=great<.985
-    heaven.visible=greatOpen>.005;land.visible=greatOpen>.005;const spread=mix(mix(.055,.095,soft(.2,.9,clock)),1,peak);land.scale.set(spread,1,spread);for(const homes of villages)homes.scale.y=spread;sky.visible=inside>.005&&great>.01
-    skyGroup.position.copy(rotor.position);skyGroup.position.z-=2.5;galaxy.rotation.z=turn;spiralPlane.visible=greatOpen>.005;spiralPlane.material.uniforms.uAmount.value=greatOpen*.76
+    room.visible=fall<.985&&(!closed||go.out>.002);for(const o of room.children)if(o!==stones&&o!==axle&&o!==quietProps&&o!==beams&&o!==flourMesh)o.visible=!closed;if(closed)beams.visible=false;hillMesh.visible=great<.985
+     for(const m of [hillM,shellM,capM,roomM]){m.uniforms.uCover.value=left?go.out:1;m.transparent=left&&go.out<.998;m.depthWrite=true}if(!left&&great>0){const floor=1-ease(.5,.98,great);hillM.uniforms.uCover.value=floor;hillM.transparent=floor<.998} /* the round floor dissolves into the plain */ sailM.transparent=false;
+     if(left&&go.out<=.002){hillMesh.visible=tower.visible=cap.visible=false}
+     if(closed){way.on(go.room,go.light,go.out);for(const x of outer.slice(1))x.renderOrder++;for(const x of within)x.renderOrder+=2}else way.off() // the convex hill writes its near depth after the twins, before their colour
+    heaven.visible=greatOpen>.005;land.visible=greatOpen>.005;const spread=mix(mix(.055,.095,soft(.2,.9,clock)),1,peak);land.scale.set(spread,1,spread);for(const homes of villages)homes.scale.y=spread;sky.visible=left?closed:inside>.005&&great>.01
+    skyGroup.position.copy(rotor.position);skyGroup.position.z-=2.5;const away=lens?mix(60.5,95,ease(0,.8,gone)):60.5;skyGroup.scale.setScalar((away+41)/101.5);if(lens){const far=(lens.z+away)/Math.max(1,lens.z-skyGroup.position.z);skyGroup.position.sub(lens).multiplyScalar(far).add(lens)} /* as she leaves it stays far behind the rim of the plain, in the line from the lens to the hub */;galaxy.rotation.z=turn;spiralPlane.visible=greatOpen>.005;spiralPlane.material.uniforms.uAmount.value=greatOpen*.76
     starsMesh.visible=greatOpen>.005;starsMesh.material.uniforms.uAmount.value=.96*greatOpen
     snowMesh.visible=greatOpen>.005;snowMesh.material.uniforms.uAmount.value=.72*greatOpen
-    flourMesh.visible=fall<.985&&quiet<.65;flourMesh.material.uniforms.uAmount.value=(.35+.3*low)*(1-fall)*(1-quiet)
+    flourMesh.visible=fall<.985&&quiet<.65&&!closed;flourMesh.material.uniforms.uAmount.value=(.35+.3*low)*(1-fall)*(1-quiet)
     seamFlour.visible=starPour.visible=beamDust.visible=shaft.visible=quietProps.visible;seamFlour.material.uniforms.uAmount.value=.91*quiet*(1-fall);starPour.material.uniforms.uAmount.value=1.05*quiet*(1-fall);beamDust.material.uniforms.uAmount.value=.12*quiet*(1-fall);shaftM.uniforms.uAmount.value=.78*quiet*(1-fall)
     caughtMesh.visible=peak>0;caughtMesh.material.uniforms.uAmount.value=peak*.95
     folk.group.visible=quiet>.05||greatOpen>.05
@@ -169,5 +182,5 @@ export function* create({THREE,random,seed,width,height,kept=[]}) {
       folk.set(0,{at,turn:mix(.10,2.65,late),act:clock<.93?"carry":clock<2.62?"walk":"look up",pace:clock>.93&&clock<2.62?.8:0,tall,pixels:mix(110,60,walk),show:gone<0?1:1-leave});folk.people[0].now.y=feet;folk.step(T);const chest=CHEST*12,data=folk.data;apron.matrix.set(data[chest],data[chest+1],data[chest+2],data[chest+3],data[chest+4],data[chest+5],data[chest+6],data[chest+7],data[chest+8],data[chest+9],data[chest+10],data[chest+11],0,0,0,1);apron.matrixWorldNeedsUpdate=true;const bone=BUNDLE*12;starPour.material.uniforms.uPourStart.value.set(folk.data[bone+3],folk.data[bone+7]-quietProps.position.y,folk.data[bone+11]);starPour.material.uniforms.uPourEnd.value.set(stones.position.x,stones.position.y+2.70*stones.scale.y-quietProps.position.y,stones.position.z-2.7*stones.scale.z);starPour.material.uniforms.uAmount.value*=1-late
     },
     resize(w,h){width=w;height=h;u.uHeight.value=h;folk.high.value=h/2;eye.aspect=w/Math.max(1,h);eye.updateProjectionMatrix()},
-    dispose(){folk.dispose();for(const x of new Set(R))x.dispose()}}
+    dispose(){way.dispose();folk.dispose();for(const x of new Set(R))x.dispose()}}
 }

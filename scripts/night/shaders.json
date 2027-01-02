@@ -54,7 +54,7 @@
   "wings": {"stops":8,"longest":52,"sum":196,"print":"e4ac96db"},
   "circus": {"stops":7,"longest":19,"sum":63,"print":"983fd6c3"},
   "cards": {"stops":7,"longest":48,"sum":100,"print":"38b0e636"},
-  "mill": {"stops":6,"longest":19,"sum":53,"print":"5d40f45a"},
+  "mill": {"stops":6,"longest":19,"sum":53,"print":"f1340fae"},
   "watch": {"stops":6,"longest":26,"sum":87,"print":"daaacb83"},
   "cage": {"stops":10,"longest":37,"sum":150,"print":"38ea8c6e"},
   "lantern": {"stops":8,"longest":41,"sum":101,"print":"6e7ae69c"}
