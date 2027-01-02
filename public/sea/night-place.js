@@ -6,9 +6,11 @@
 //   box              [x0, y0, z0, x1, y1, z1]: what of it is seen from outside
 //   glow             how much of the light over its gate it wants from far off: 1 when nothing is said, 0 none. It is gone 40 m before the gate
 //   stay             set here: after its great moment it holds its last picture, and does not go back to its first
+//   still            seconds for which its picture may be kept while it is further off than 45 m (night-hold.js): .1 when nothing is said, less for a place in which something moves fast, 0 for never
 //   see(eye, own, open, she)  the eye it is drawn with now. own: 1 as the world itself wants it, 0 as the sea's lens stands. open: 0 only its walls, 1 its ground and its sky too. she: where the jellyfish is in the world, by the sea's measure. Called before and after each picture
 // This file knows where the two stand to each other, and lays the picture of the one over the other.
 import {AIR_IN} from "./water.js"
+import {HOLD_PLACES} from "./night-hold.js"
 export const STOP = 12, WIDEN = 36, IN = 4.5, OUT = 7 // metres from the gate to the lens where she is in, and where its ground and sky begin to grow; seconds from the sea's lens to the world's own, and back
 
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), smooth = (a, b, x) => { const k = clamp((x - a) / (b - a)); return k * k * (3 - 2 * k) }
@@ -16,16 +18,17 @@ const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), smooth = (a, b, 
 export const clear = d => .34 + .66 * smooth(150, 38, d)
 
 export function createPlace(THREE, water = null) {
-  const V = () => new THREE.Vector3(), u = {uPicture: {value: null}, uSize: {value: new THREE.Vector2(1, 1)}, uBox: {value: new THREE.Vector4(-1, -1, 1, 1)}, uClear: {value: 1}, uSolid: {value: 1}, uSide: {value: 0}, uAirMap: water?.uniforms.uAirMap ?? {value: null}, uGlow: {value: new THREE.Vector4(0, 0, 1, 0)}, uTint: {value: new THREE.Color()}, uDepth: {value: .5}}
+  const V = () => new THREE.Vector3(), u = {uPicture: {value: null}, uHeld: {value: 0}, uPastPicture: {value: null}, uWarp: {value: new THREE.Matrix3()}, uPastWarp: {value: new THREE.Matrix3()}, uRect: {value: new THREE.Vector4()}, uPastRect: {value: new THREE.Vector4()}, uTexel: {value: new THREE.Vector2()}, uMix: {value: 1}, uSize: {value: new THREE.Vector2(1, 1)}, uBox: {value: new THREE.Vector4(-1, -1, 1, 1)}, uClear: {value: 1}, uSolid: {value: 1}, uSide: {value: 0}, uAirMap: water?.uniforms.uAirMap ?? {value: null}, uGlow: {value: new THREE.Vector4(0, 0, 1, 0)}, uTint: {value: new THREE.Color()}, uDepth: {value: .5}}
   const sheet = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({uniforms: u, transparent: true, depthFunc: THREE.LessEqualDepth, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
     vertexShader: "uniform vec4 uBox; uniform float uDepth; varying vec3 vRay; void main(){ vec2 e=mix(uBox.xy,uBox.zw,position.xy*.5+.5); vRay=(vec4((e+vec2(projectionMatrix[2][0],projectionMatrix[2][1]))/vec2(projectionMatrix[0][0],projectionMatrix[1][1]),-1.,0.)*viewMatrix).xyz; gl_Position=vec4(e,uDepth*2.-1.,1.); }",
     // What the water takes of its light the water gives back in its own colour (scatterOf in water.js). It is never see-through for being far: what stands behind it stays hidden.
-    fragmentShader: "#define AIR_IN "+AIR_IN+"\nuniform sampler2D uPicture; uniform highp sampler2D uAirMap; varying vec3 vRay; uniform float uSolid,uSide; uniform vec2 uSize; uniform float uClear; uniform vec4 uGlow; uniform vec3 uTint; void main(){ vec2 v=gl_FragCoord.xy/uSize; vec4 c=texture2D(uPicture,v); vec3 a=vRay/(abs(vRay.x)+abs(vRay.y)+abs(vRay.z)); vec2 e=a.y>=0.?a.xz:(1.-abs(a.zx))*vec2(a.x<0.?-1.:1.,a.z<0.?-1.:1.); c=vec4(c.rgb*uClear+textureLod(uAirMap,vec2((e.x*AIR_IN+.5+uSide)*.5,e.y*AIR_IN+.5),0.).rgb*c.a*(uSolid-uClear),c.a*uSolid); vec2 g=(v*2.-1.-uGlow.xy)*vec2(uSize.x/uSize.y,1.)/uGlow.z; float r=dot(g,g); c.rgb+=uTint*uGlow.w*(.34*exp(-r*3.)+.55*exp(-sqrt(r+.02)*2.6)); if(c.a+c.r+c.g+c.b<.003)discard; gl_FragColor=c; }"}))
+    fragmentShader: HOLD_PLACES ? "#define AIR_IN "+AIR_IN+"\nuniform sampler2D uPicture,uPastPicture; uniform float uHeld,uMix; uniform highp mat3 uWarp,uPastWarp; uniform vec4 uRect,uPastRect; uniform vec2 uTexel; uniform highp sampler2D uAirMap; varying vec3 vRay; uniform float uSolid,uSide; uniform vec2 uSize; uniform float uClear; uniform vec4 uGlow; uniform vec3 uTint; vec4 sampleHeld(sampler2D pic,highp mat3 warp,vec4 rect,vec2 v,out bool ok){ highp vec3 p=warp*vec3(v*2.-1.,1.); if(p.z<=1e-7){ok=false;return vec4(0.);} vec2 uv=p.xy/p.z*.5+.5; ok=all(greaterThanEqual(uv,rect.xy))&&all(lessThanEqual(uv,rect.zw)); if(!ok)return vec4(0.); return texture2D(pic,clamp(uv,rect.xy+uTexel*.5,rect.zw-uTexel*.5)); } void main(){ vec2 v=gl_FragCoord.xy/uSize; vec4 c; if(uHeld<.5)c=texture2D(uPicture,v); else {bool ok,was; c=sampleHeld(uPicture,uWarp,uRect,v,ok); if(uMix<1.){vec4 old=sampleHeld(uPastPicture,uPastWarp,uPastRect,v,was);if(was&&ok)c=mix(old,c,uMix);} } vec3 a=vRay/(abs(vRay.x)+abs(vRay.y)+abs(vRay.z)); vec2 e=a.y>=0.?a.xz:(1.-abs(a.zx))*vec2(a.x<0.?-1.:1.,a.z<0.?-1.:1.); c=vec4(c.rgb*uClear+textureLod(uAirMap,vec2((e.x*AIR_IN+.5+uSide)*.5,e.y*AIR_IN+.5),0.).rgb*c.a*(uSolid-uClear),c.a*uSolid); vec2 g=(v*2.-1.-uGlow.xy)*vec2(uSize.x/uSize.y,1.)/uGlow.z; float r=dot(g,g); c.rgb+=uTint*uGlow.w*(.34*exp(-r*3.)+.55*exp(-sqrt(r+.02)*2.6)); if(c.a+c.r+c.g+c.b<.003)discard; gl_FragColor=c; }" : "#define AIR_IN "+AIR_IN+"\nuniform sampler2D uPicture; uniform highp sampler2D uAirMap; varying vec3 vRay; uniform float uSolid,uSide; uniform vec2 uSize; uniform float uClear; uniform vec4 uGlow; uniform vec3 uTint; void main(){ vec2 v=gl_FragCoord.xy/uSize; vec4 c=texture2D(uPicture,v); vec3 a=vRay/(abs(vRay.x)+abs(vRay.y)+abs(vRay.z)); vec2 e=a.y>=0.?a.xz:(1.-abs(a.zx))*vec2(a.x<0.?-1.:1.,a.z<0.?-1.:1.); c=vec4(c.rgb*uClear+textureLod(uAirMap,vec2((e.x*AIR_IN+.5+uSide)*.5,e.y*AIR_IN+.5),0.).rgb*c.a*(uSolid-uClear),c.a*uSolid); vec2 g=(v*2.-1.-uGlow.xy)*vec2(uSize.x/uSize.y,1.)/uGlow.z; float r=dot(g,g); c.rgb+=uTint*uGlow.w*(.34*exp(-r*3.)+.55*exp(-sqrt(r+.02)*2.6)); if(c.a+c.r+c.g+c.b<.003)discard; gl_FragColor=c; }"}))
   sheet.renderOrder = -31; sheet.frustumCulled = sheet.visible = false; sheet.userData.shadow = false
   const corner = Array.from({length: 8}, V), gate = V(), at = V(), turn = new THREE.Quaternion(), back = new THREE.Quaternion(), up = V().set(0, 1, 0), a = V(), b = V(), q = new THREE.Quaternion(), own = {p: V(), q: new THREE.Quaternion(), m: new THREE.Matrix4(), i: new THREE.Matrix4(), w: new THREE.Matrix4()}
   const now = V(), last = V(), speed = V(), from = V(), dash = V(); let known = false
   const face = yaw => { turn.setFromAxisAngle(up, yaw); back.copy(turn).invert() }, yawOf = d => Math.atan2(-d.x, -d.z)
   const over = camera => now.copy(camera.position).sub(at).applyQuaternion(back).add(gate) // where the sea's lens stands in the world
+  let l=9,r=-9,d=9,h=-9, lens = null; const take=v=>{a.copy(v).applyMatrix4(lens.projectionMatrix);l=Math.min(l,a.x);r=Math.max(r,a.x);d=Math.min(d,a.y);h=Math.max(h,a.y)}
   const she = V(), place = {
     /** Where something of the sea stands in the world. The same vector each time. */
     where(p) { return she.copy(p).sub(at).applyQuaternion(back).add(gate) },
@@ -53,13 +56,13 @@ export function createPlace(THREE, water = null) {
       return () => { eye.position.copy(own.p); eye.quaternion.copy(own.q); eye.projectionMatrix.copy(own.m); eye.projectionMatrixInverse.copy(own.i); eye.updateMatrixWorld() }
     },
     /** What of the picture it takes up: [x0, y0, x1, y1] from -1 to 1, null if it is out of it. */
-    bounds(camera, pad = .02) {
-      const [x0, y0, z0, x1, y1, z1] = place.box; let l = 9, r = -9, d = 9, h = -9
-      const take = v => { a.copy(v).applyMatrix4(camera.projectionMatrix); l = Math.min(l, a.x); r = Math.max(r, a.x); d = Math.min(d, a.y); h = Math.max(h, a.y) }
-      for (let i = 0; i < 8; i++) corner[i].set(i & 1 ? x1 : x0, i & 2 ? y1 : y0, i & 4 ? z1 : z0).sub(gate).applyQuaternion(turn).add(at).applyMatrix4(camera.matrixWorldInverse)
-      for (let i = 0; i < 8; i++) { const c = corner[i], front = c.z < -.5; if (front) take(c); for (const bit of [1, 2, 4]) { const e = corner[i | bit]; if (!(i & bit) && front !== e.z < -.5) take(b.lerpVectors(c, e, (-.5 - c.z) / (e.z - c.z))) } } // an edge that goes on behind the lens is cut off where it passes it
+    corners(out) { const box=place.box; for(let i=0;i<8;i++)out[i].set(box[i&1?3:0],box[i&2?4:1],box[i&4?5:2]).sub(gate).applyQuaternion(turn).add(at); return out },
+    bounds(camera, pad = .02, out = null, wide = 1) { // wide: how far beyond the picture's edge it still counts
+      l=9;r=-9;d=9;h=-9;lens=camera
+      place.corners(corner);for(let i=0;i<8;i++)corner[i].applyMatrix4(camera.matrixWorldInverse)
+      for (let i = 0; i < 8; i++) { const c = corner[i], front = c.z < -.5; if (front) take(c); for (let bit=1;bit<=4;bit*=2) { const e = corner[i | bit]; if (!(i & bit) && front !== e.z < -.5) take(b.lerpVectors(c, e, (-.5 - c.z) / (e.z - c.z))) } } // an edge that goes on behind the lens is cut off where it passes it
       if (r < l) return null // all of it is behind
-      l = clamp(l - pad, -1, 1); r = clamp(r + pad, -1, 1); d = clamp(d - pad, -1, 1); h = clamp(h + pad, -1, 1); return r - l > .002 && h - d > .002 ? [l, d, r, h] : null
+      l = clamp(l - pad, -wide, wide); r = clamp(r + pad, -wide, wide); d = clamp(d - pad, -wide, wide); h = clamp(h + pad, -wide, wide); if(!(r-l>.002&&h-d>.002))return null;out??=[0,0,0,0];out[0]=l;out[1]=d;out[2]=r;out[3]=h;return out
     },
     dispose() { sheet.geometry.dispose(); sheet.material.dispose() },
   }
