@@ -1,5 +1,5 @@
 // The bodies of the small people of night-folk.js: skins of swept rings round a resting skeleton, each corner drawn along by up to four bones. Lengths are parts of the height; +z is before them.
-import {BACK, BACK2, BROOM, BUNDLE, CHEST, FOOT, FORE, FRAME, FRONT, FRONT2, HAIR, HAND, HEAD, LAMP, PELVIS, SHIN, STICK, THIGH, UPPER} from "./night-folk-pose.js"
+import {BACK, BACK2, BROOM, BUNDLE, CHEST, FOOT, FORE, FRAME, FRONT, FRONT2, HAIR, HAND, HEAD, LAMP, PELVIS, SHADE, SHIN, STICK, THIGH, UPPER} from "./night-folk-pose.js"
 const COAT = 0, HAIRS = 1, SKIN = 2, DARK = 3, SCARF = 4, GLOW = 5, ss = (a, b, x) => { x = Math.max(0, Math.min(1, (x - a) / (b - a))); return x * x * (3 - 2 * x) }, {cos, sin, abs, max, min, PI} = Math
 const only = k => () => [[k, 1]]
 
@@ -15,6 +15,8 @@ export function* folkBody(THREE, kind, fine) {
     for (const [bit, j] of [[1, 0], [2, rows.length - 1]]) if (close & bit) { const [y, , , , cx = 0, cz = 0, , shade = 1] = rows[j], m = at.length / 3, o = from + j * sides, up = (j > 0) !== !!low; corner(cx, y, cz, shade); for (let k = 0; k < sides; k++) { const a = o + k, b = o + (k + 1) % sides; up ? ix.push(a, m, b) : ix.push(a, b, m) } }
   }
   const S = F.sh, W = F.waist, H = F.hip, K = F.knee, N = F.neck, n = fine ? 14 : 6, limb = fine ? 7 : 3, bare = {close: 0}
+  // ---- a soft shadow on the ground, first, so that they stand on it
+  { const m = fine ? 10 : 6, o = at.length / 3, skirt = dress || hood ? 1.3 : 1; for (let k = 0; k <= m; k++) { const a = k / m * PI * 2; at.push(k ? cos(a) * .150 * skirt : 0, .004, k ? sin(a) * .185 * skirt : 0); bone.push(SHADE, 0, 0, 0); pull.push(255, 0, 0, 0); ink.push(6, k ? 0 : 1) } for (let k = 1; k <= m; k++) ix.push(o, o + k % m + 1, o + k) }
   // ---- coat or dress, from the collar to the hem in one piece
   const hem = [.150, .050, .215, .120, .255, .070][kind]
   const cloth = (x, y, z) => { const up = ss(W - .055, W + .070, y), down = 1 - ss(H - .075, H + .045, y), front = ss(-.055, .055, z), under = 1 - ss(K - .065, K + .055, y)
@@ -44,7 +46,7 @@ export function* folkBody(THREE, kind, fine) {
   if (dress) { cap(.10, .05, .72); loose([[y(.62), hx * .98, .004, hb2 * .62, 0, -hb2 * .46], [y(.30), hx * 1.08, .008, hb2 * .66, 0, -hb2 * .46, .05], [y(-.10), hx * 1.10, .010, hb2 * .58, 0, -hb2 * .52, .07, 1, 1], [y(-.60), hx * .92, .010, hb2 * .42, 0, -hb2 * .66, .08], [y(-1.15), hx * .48, .006, hb2 * .22, 0, -hb2 * .76, .08, .85]]) }
   if (child) { cap(.16, .07, .70); for (const q of [-1, 1]) sweep([[y(.34), .010, .010, .010, q * hx * 1.02, -.012], [y(.24), .017, .016, .016, q * hx * 1.20, -.014], [y(.02), .016, .015, .015, q * hx * 1.24, -.014, 0, 1, 1], [y(-.16), .005, .005, .005, q * hx * 1.20, -.014]], fine ? 5 : 3, HAIRS, () => [[HEAD, .45], [HAIR, .55]]) }
   if (old) { cap(.16, .04, .76); sweep([[y(.80), .008, .008, .008, 0, -hb2 * .98 + hc], [y(.70), .022, .018, .020, 0, -hb2 * 1.14 + hc], [y(.56), .022, .018, .020, 0, -hb2 * 1.16 + hc], [y(.46), .008, .008, .008, 0, -hb2 * 1.0 + hc]], fine ? 6 : 4, HAIRS, only(HEAD), bare) }
-  if (hat) { cap(.20, .02, .70); const tip = (X, v, Z) => [X, v + .10 * Z + .10 * X * X / .01 * .1, Z]; sweep([[y(.73), .070, .074, .074, 0, 0, 0, .55], [y(.748), .078, .084, .082, 0, 0], [y(.775), .050, .056, .060, 0, 0, 0, .8], [y(1.03), .043, .049, .053, 0, 0], [y(1.075), .030, .036, .038, 0, 0]], fine ? 10 : 6, DARK, only(HEAD), {turn: tip}) }
+  if (hat) { cap(.20, .02, .70); const tip = (X, v, Z) => [X, v + .10 * Z + .10 * X * X / .01 * .1, Z]; sweep([[y(.73), .070, .074, .074, 0, 0, 0, .55], [y(.748), .078, .084, .082, 0, 0], [y(.775), .050, .056, .060, 0, 0, 0, .8], [y(1.03), .043, .049, .053, 0, 0], [y(1.075), .030, .036, .038, 0, 0]], fine ? 9 : 6, DARK, only(HEAD), {turn: tip}) }
   if (hood) { const open = fine ? 11 : 7 // the hood leaves the face free: before, its rings go back behind the cheeks, and its point falls backwards
     sweep([[y(1.13), .004, .004, .004, 0, -.052], [y(1.085), hx * .62, hf * .58, hb2 * .66, 0, -.014], [y(.98), hx * 1.02, hf * 1.04, hb2 * 1.12, 0, -.002], [y(.82), hx * 1.24, hf * 1.22, hb2 * 1.34, 0, .002], [y(.745), hx * 1.28, hf * .55, hb2 * 1.38, 0, .002, 0, .45], [y(.42), hx * 1.30, hf * .40, hb2 * 1.34, 0, .002, 0, .8, 1], [y(.10), hx * 1.22, hf * .40, hb2 * 1.16, 0, .002, 0, .8], [y(-.10), hx * 1.20, hf * .92, hb2 * 1.05, 0, -.004], [S + .008, .096, .066, .076, 0, -.006, 0, 1, 1], [S - .050, .130, .088, .096, 0, -.006, .03, .92]], open, COAT, (X, v) => { const k = ss(N - .020, N + .050, v); return [[HEAD, k], [CHEST, 1 - k]] }, bare) }
   // a scarf, a collar, a belt: one warm note on everybody

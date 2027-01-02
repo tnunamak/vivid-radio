@@ -3,8 +3,8 @@
 // The bones follow from it, so that going over from one pose to another never makes an arm longer or a knee bend the wrong way.
 export const ACTS = Object.freeze(["walk", "stand", "sit", "kneel", "climb", "sweep", "carry", "dance", "wave", "look up", "hold up a lantern"])
 export const KINDS = Object.freeze(["long coat", "dress", "child", "old", "hat", "hood"])
-// bones: pelvis, chest, head, upper arms, forearms, hands, thighs, shins, feet (right, left), the cloth before and behind above and below the knee, hair, lantern, stick, broom, bundle
-export const PELVIS = 0, CHEST = 1, HEAD = 2, UPPER = 3, FORE = 5, HAND = 7, THIGH = 9, SHIN = 11, FOOT = 13, FRONT = 15, FRONT2 = 16, BACK = 17, BACK2 = 18, HAIR = 19, LAMP = 20, STICK = 21, BROOM = 22, BUNDLE = 23, BONES = 24
+// bones: pelvis, chest, head, upper arms, forearms, hands, thighs, shins, feet (right, left), the cloth before and behind above and below the knee, hair, lantern, stick, broom, bundle, the shadow under the feet
+export const PELVIS = 0, CHEST = 1, HEAD = 2, UPPER = 3, FORE = 5, HAND = 7, THIGH = 9, SHIN = 11, FOOT = 13, FRONT = 15, FRONT2 = 16, BACK = 17, BACK2 = 18, HAIR = 19, LAMP = 20, STICK = 21, BROOM = 22, BUNDLE = 23, SHADE = 24, BONES = 25
 const GROWN = {hip: .500, knee: .272, waist: .605, sh: .812, shx: .104, neck: .856, head: .136, ua: .166, fa: .146, hipx: .046, ankle: .045}
 /** The measures of each kind, standing upright. */
 export const FRAME = [GROWN, {...GROWN, shx: .092, waist: .615, hipx: .044}, {hip: .440, knee: .238, waist: .565, sh: .752, shx: .094, neck: .800, head: .190, ua: .146, fa: .130, hipx: .046, ankle: .045}, {...GROWN, shx: .096}, {...GROWN, shx: .110}, GROWN]
@@ -134,6 +134,7 @@ export function folkBones(p, kind, root = ROOT, out = {bones: new Float32Array(B
   // what they hold. All of it is made about the middle of the body at rest (x = 0, z = 0)
   spin(M, .05 * sin(time * 1.9) + away.y * .3, p[CH + 1], .05 * sin(time * 1.5)); lay(LAMP, M, 0, 0, 0, V3, root.lamp > .004 ? soft(root.lamp * 1.6) : 0); const lx = V3[0] - M[1] * .088, ly = V3[1] - M[4] * .088, lz = V3[2] - M[7] * .088; out.lamp[0] = X + (ct * lx + st * lz) * tall; out.lamp[1] = Y + ly * tall; out.lamp[2] = Z + (-st * lx + ct * lz) * tall
   const t = [p[TIP], p[TIP + 1], p[TIP + 2]], pole = (k, from, much) => { along(M, t[0] - from[0], t[1] - from[1], t[2] - from[2], 0, 0, 1); const long = hypot(t[0] - from[0], t[1] - from[1], t[2] - from[2]); for (const j of [1, 4, 7]) M[j] *= long; lay(k, M, 0, 0, 0, t, much > .02 ? 1 : 0, much) }
-  pole(STICK, LH, root.props[0]); pole(BROOM, V3, root.props[1]); spin(M, p[CH], p[CH + 1], 0); lay(BUNDLE, M, 0, 0, 0, [(V3[0] + LH[0]) / 2, (V3[1] + LH[1]) / 2 + .045, (V3[2] + LH[2]) / 2 - .012], soft(root.props[2])); return out
+  pole(STICK, LH, root.props[0]); pole(BROOM, V3, root.props[1]); spin(M, p[CH], p[CH + 1], 0); lay(BUNDLE, M, 0, 0, 0, [(V3[0] + LH[0]) / 2, (V3[1] + LH[1]) / 2 + .045, (V3[2] + LH[2]) / 2 - .012], soft(root.props[2]))
+  const mx = (p[AN] + p[AN + 3]) / 2, mz = (p[AN + 2] + p[AN + 5]) / 2, off = min(p[AN + 1], p[AN + 4]) - .045; spin(M, 0, yaw, 0); lay(SHADE, M, 0, 0, 0, [mix(mx, pel[0], .5), 0, mix(mz, pel[2], .5)], 1 - soft(off / .09)); return out
 }
 const W = new Float64Array(12), LH = [0, 0, 0]

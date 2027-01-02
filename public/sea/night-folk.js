@@ -12,7 +12,7 @@
 // folk.high.value: half the height of the picture in dots, for the size of the lanterns' soft light.
 // folk.uniforms: uSide (towards the light), uColour, uSky (from above), uRim, and her light (night-her.js: give them her.u.uHerAt.value and her.u.uHerLight.value).
 //
-// How: every person is one skin over 24 bones. The bones are reckoned here (night-folk-pose.js) and laid into one small picture, a row for each person; the shader only looks them up.
+// How: every person is one skin over 25 bones. The bones are reckoned here (night-folk-pose.js) and laid into one small picture, a row for each person; the shader only looks them up.
 import {HER} from "./night-her.js"
 import {ACTS, BONES, KINDS, folkBones, folkPose, strideOf} from "./night-folk-pose.js"
 import {folkBody} from "./night-folk-body.js"
@@ -29,11 +29,11 @@ void main(){
   P = N = vec3(0.); bone(aBone.x, aPull.x); bone(aBone.y, aPull.y); bone(aBone.z, aPull.z); bone(aBone.w, aPull.w);
   vec4 lamp = row(${BONES * 3 + INKS.length}), more = row(${BONES * 3 + INKS.length + 1}); P.y = max(P.y, more.x);
   vec4 w = modelMatrix * vec4(P, 1.); vP = w.xyz; vN = mat3(modelMatrix) * N; vLamp = vec4((modelMatrix * vec4(lamp.xyz, 1.)).xyz, more.z);
-  vC = row(${BONES * 3} + int(aInk.x + .5)).rgb; vMore = vec3(aInk.y, lamp.w, aInk.x > 4.5 ? -more.y : more.y); gl_Position = projectionMatrix * viewMatrix * w; }`
+  vC = aInk.x > 5.5 ? vec3(-1.) : row(${BONES * 3} + int(aInk.x + .5)).rgb; vMore = vec3(aInk.y, lamp.w, aInk.x > 4.5 && aInk.x < 5.5 ? -more.y : more.y); gl_Position = projectionMatrix * viewMatrix * w; }`
 const FRAG = HER + `
 uniform vec3 uSide, uColour, uSky, uRim; varying vec3 vP, vN, vC, vMore; varying vec4 vLamp;
 void main(){
-  float there = abs(vMore.z); if (there < .004) discard; if (vMore.z < 0.) { gl_FragColor = vec4(vC * there, there); return; }
+  float there = abs(vMore.z); if (there < .004) discard; if (vC.r < 0.) { gl_FragColor = vec4(0., 0., 0., vMore.x * vMore.x * .8 * there); return; } if (vMore.z < 0.) { gl_FragColor = vec4(vC * there, there); return; }
   vec3 n = normalize(vN), e = normalize(cameraPosition - vP), d = vLamp.xyz - vP; float r = dot(d, d), s = max(0., .5 + .5 * dot(n, normalize(uSide))), edge = 1. - max(0., dot(n, e));
   vec3 light = uColour * s * s + uSky * (.55 + .45 * n.y) + vec3(1., .56, .20) * vMore.y * max(0., .25 + .75 * dot(n, d) * inversesqrt(r + 1e-4)) * 2.4 / (1. + r * vLamp.w);
   gl_FragColor = vec4((vC * (light * vMore.x + her(vP, n)) + uRim * edge * edge * edge * (.35 + .65 * s) * vMore.x) * there, there); }`
