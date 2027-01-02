@@ -37,7 +37,7 @@ export function* create({THREE, random, width, height, plan}) {
   const noise = keep(new THREE.DataTexture(grain, 128, 128)); noise.wrapS = noise.wrapT = THREE.RepeatWrapping; noise.magFilter = THREE.LinearFilter; noise.minFilter = THREE.LinearMipmapLinearFilter; noise.generateMipmaps = true; noise.needsUpdate = true
   const rings = [0, 1, 2].map(() => new THREE.Vector4(0, 36, 0, 0)), clap = new THREE.Matrix4()
   const u = {uT: value(0), uLow: value(.3), uGold: value(0), uLampI: value(1), uWarm: value(0), uAir: value(0), uEye: value(new THREE.Vector3()), uLamp: value(new THREE.Vector3()), uRing: value(rings), uNoise: value(noise),
-    uWay: value(0), uAge: value(0), uOwn: value(1), uOpenP: value(1), uOut: value(0), uStand: value(0), uTurn: value(0), uBloom: value(0), uClap: value(clap), uPath: value(Array.from({length: POINTS}, (_, i) => new THREE.Vector3(i, 0, 0))), uStep1: value(1), uLong1: value(1), uUp: value(new THREE.Vector3(0, 1, 0)), uFree: value(new THREE.Matrix4()), uOpen: value(0), uLong: value(LONG), uRings: value(0), uPx: value(1), uSize: value(4.5), uLone: value(0), uFeet: value(0), uPace: value(0), uGo: value(0)}
+    uWay: value(0), uAge: value(0), uOwn: value(1), uOpenP: value(1), uOut: value(0), uInside: value(0), uLeave: value(0), uCover: value(0), uMotionFade: value(0), uStand: value(0), uTurn: value(0), uBloom: value(0), uClap: value(clap), uPath: value(Array.from({length: POINTS}, (_, i) => new THREE.Vector3(i, 0, 0))), uStep1: value(1), uLong1: value(1), uUp: value(new THREE.Vector3(0, 1, 0)), uFree: value(new THREE.Matrix4()), uOpen: value(0), uLong: value(LONG), uRings: value(0), uPx: value(1), uSize: value(4.5), uLone: value(0), uFeet: value(0), uPace: value(0), uGo: value(0)}
   const herBy = new THREE.Vector3(0, 16, 10), her = createHer(THREE, {by: herBy}); Object.assign(u, her.u) // she stands on her line of sight, 45 bell-metres off, where her light falls on the wall and the figures
   const add = (geometry, vertexShader, fragmentShader, order, more = {}) => { const m = new THREE.Mesh(keep(geometry), keep(new THREE.ShaderMaterial({uniforms: u, vertexShader, fragmentShader, toneMapped: false, side: THREE.DoubleSide, ...more}))); m.frustumCulled = false; m.renderOrder = order; bell.add(m); return m }
 
@@ -56,7 +56,7 @@ export function* create({THREE, random, width, height, plan}) {
         for (let j = 0; j <= N; j++) { const g = j / N * TAU, c = Math.cos(g), s = Math.sin(g); pos.push(c * p[i][0], p[i][1], s * p[i][0]); nor.push(-c * dy / l, dr / l, -s * dy / l); part.push(kind)
           if (i && j) { const n = base + i * (N + 1) + j; idx.push(n, n - 1, n - N - 1, n - 1, n - N - 2, n - N - 1) } } yield "wall" } }
     const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(yield* pos.array(), 3)); yield "wall"; g.setAttribute("normal", new THREE.BufferAttribute(yield* nor.array(), 3)); yield "wall"; g.setAttribute("aPart", new THREE.BufferAttribute(yield* part.array(), 1)); g.setIndex(new THREE.BufferAttribute(yield* idx.array(pos.length > 196605 ? Uint32Array : Uint16Array), 1))
-    innerWall = add(g, WALL_VERT, WALL_FRAG, 2, {side: THREE.FrontSide}) // its normals point in: the outer surface is never seen
+    innerWall = add(g, WALL_VERT, WALL_FRAG, 2, {side: THREE.DoubleSide}) // the shader rejects its backs; shares the casting program
   }
 
   // The outside, on the wall's own shader: one great casting. A thick curved lip, cords between which a procession stands in relief, a round shoulder, a crown with its loop and a chain
@@ -68,12 +68,14 @@ export function* create({THREE, random, width, height, plan}) {
     fineR.push(BOW[BOW.length - 1]); const CORDS = [[-40, .8], [-20.2, 1], [15.5, 1], [35, .8], [55, .5]], hill = (y, b, w) => Math.exp(-(((y - b) / w) ** 2)), cords = y => CORDS.reduce((s, [b, k]) => s + k * (hill(y, b, .85) + .45 * hill(y, b - 2, .5) + .45 * hill(y, b + 2, .5)), 0)
     const bare = y => { if (y <= fineR[0][1]) return fineR[0][0]; for (let i = 1; i < fineR.length; i++) if (y <= fineR[i][1]) { const a = fineR[i - 1], b = fineR[i]; return a[0] + (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) } return 7.2 }, outerR = y => bare(y) + 1.15 * cords(y)
     const pos = new Numbers(), nor = new Numbers(), part = new Numbers(), idx = new Numbers(), high = new Numbers(), round = [], N = 96, count = () => pos.length / 3 // idx: what can be seen from inside too; high: the outer side and the chain; round: who goes round it, one by one
+    // A two-triangle matte at the back of the same draw, included only while the opaque room opens softly around the casting.
+    for (const [x,y] of [[-1,-1],[1,-1],[1,1],[-1,1]]) {pos.push(x,y,0);nor.push(0,0,1);part.push(13)} idx.push(0,1,2,0,2,3)
     const turned = function* (pts, kind, N) { const base = count()
       for (let i = 0; i < pts.length; i++) { if (i % 4 === 3) yield "outside"; const [r, y, e] = pts[i], a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)], dr = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dr, dy) || 1
         for (let j = 0; j <= N; j++) { const g = j / N * TAU, c = Math.cos(g), s = Math.sin(g); pos.push(c * r, y, s * r); nor.push(c * dy / l, -dr / l, s * dy / l); part.push(kind + e)
           if (i && j) { const n = base + i * (N + 1) + j, to = kind === 6 && y > -40 ? high : idx; to.push(n, n - N - 1, n - 1, n - 1, n - N - 1, n - N - 2) } } } }
     const ys = []; for (let y = -44; y < 64.4; y += y > 46 ? 1.5 : 3.1) ys.push(y); for (const [b] of CORDS) for (let d = -3; d <= 3; d += .5) ys.push(b + d); ys.sort((a, b) => a - b)
-    yield* turned([[47.1, -45.9, .1], [47.5, -47.6, .3], [48.8, -49.4, .6], [50.6, -50.2, .8], [52.5, -49.6, .8], [53.9, -47.9, .7], [54.2, -46, .5], ...ys.filter((y, i) => !i || y - ys[i - 1] > .12).map(y => [outerR(y), y, Math.min(.9, .08 + .8 * cords(y))]), [6.8, 65.4, .5], [5, 66.2, .4], [.05, 66.6, .3]], 6, N); yield "outside"
+    yield* turned([[47.1, -45.9, .1], [47.5, -47.6, .3], [48.8, -49.4, .6], [50.6, -50.2, .8], [52.5, -49.6, .8], [53.9, -47.9, .7], [54.2, -46, .5], ...ys.filter((y, i) => !i || y - ys[i - 1] > .12).map(y => [outerR(y), y, Math.min(.9, .08 + .8 * cords(y))]), [6.8, 65.4, .5], [5, 66.2, .4], [.05, 66.6, .3]], 6, N); const lowEnd=idx.length; yield "outside"
     // a closed ring, drawn long: the loop and the links of the chain, every other one turned
     const link = (y0, half, R, T, across) => { const base = count(), A = 28, B = 8; for (let i = 0; i <= A; i++) { const a = i / A * TAU, ca = Math.cos(a), sa = Math.sin(a), up = Math.sign(sa) * half
       for (let j = 0; j <= B; j++) { const b = j / B * TAU, r = R + T * Math.cos(b), x = ca * r, z = T * Math.sin(b), nx = ca * Math.cos(b), nz = Math.sin(b); pos.push(across ? z : x, y0 + up + sa * r, across ? x : z); nor.push(across ? nz : nx, sa * Math.cos(b), across ? nx : nz); part.push(9.35)
@@ -91,6 +93,7 @@ export function* create({THREE, random, width, height, plan}) {
     for (const side of [-1, 1]) { const x0 = side * (ARCH[0] - .25), x1 = side * (ARCH[0] + 3.2), f = [on(x0, -42.6, 2.1), on(x1, -42.6, 2.1), on(x1, -46.6, 2.6), on(x0, -46.6, 2.6)], k = [on(x0, -42.6, -3), on(x1, -42.6, -3), on(x1, -46.6, -3), on(x0, -46.6, -3)]
       const quads = [[f, [0, 0, 1]], [[f[0], f[1], k[1], k[0]], [0, 1, 0]], [[f[3], f[2], k[2], k[3]], [0, -1, 0]], [[f[1], f[2], k[2], k[1]], [side, 0, 0]], [[f[0], f[3], k[3], k[0]], [-side, 0, 0] ]]
       quads.forEach(([q, n], qi) => { const m = count(); for (const p of q) { pos.push(...p); nor.push(...n); part.push(7.45) } if ((side > 0) !== (qi === 1 || qi === 3)) idx.push(m, m + 2, m + 1, m, m + 3, m + 2); else idx.push(m, m + 1, m + 2, m, m + 2, m + 3) }) }
+    const gateEnd=idx.length; // the entire near gate block can be omitted when the departed eye cannot see it
     // who goes round it: [kind, where], feet at y, drawn flat against a turned wall; out: 1 on the outside, -1 inside
     const relief = function* (kinds, mid, y0, S, R, out, flat, kind) { let all = 0; const wide = kinds.map(k => (ROOM[k] ?? 1) * (FIT[k] ?? 1)); for (const w of wide) all += w
       let a = mid - (wide[0] / 2) / all * TAU; for (let k = 0; k < kinds.length; k++) { yield "outside"; const gateElephant = out < 0 && kinds[k] === 'elephant', s = S * (FIT[kinds[k]] ?? 1) * (gateElephant ? .47 : 1), at = gateElephant ? -Math.PI / 2 + .18 : a + wide[k] / 2 / all * TAU; a += wide[k] / all * TAU; if (out < 0 && Math.sin(at) > .80) continue // none before the arch
@@ -108,7 +111,7 @@ export function* create({THREE, random, width, height, plan}) {
     const off = a => Math.abs(Math.atan2(Math.cos(a), Math.sin(a))); round.sort((a, b) => off(a.at) - off(b.at)) // how far from the gate
     const within = idx.length, outer = within + high.length; let all = outer; const upTo = round.map(r => all += r.faces.length), Kind = count() > 65535 ? Uint32Array : Uint16Array, order = new Kind(all); let put = 0; for (const part of [idx, high, ...round.map(r => r.faces)]) { order.set(yield* part.array(Kind), put); put += part.length; yield "outside" }
     const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(yield* pos.array(), 3)); yield "outside"; g.setAttribute("normal", new THREE.BufferAttribute(yield* small(nor), 4, true)); yield "outside"; g.setAttribute("aPart", new THREE.BufferAttribute(yield* part.array(), 1)); yield "outside"
-    g.setIndex(new THREE.BufferAttribute(order, 1)); shell = add(g, WALL_VERT, WALL_FRAG, -1, {side: THREE.FrontSide}); Object.assign(shell.userData, {within, outer, round: round.map(({at, wide}, i) => ({at, wide, end: upTo[i]}))}) // first, so that what it hides is never painted; turned-away faces are culled
+    g.setIndex(new THREE.BufferAttribute(order, 1)); const gateBox=new THREE.Box3(), gatePoint=new THREE.Vector3(); for(let i=lowEnd;i<gateEnd;i++){gateBox.expandByPoint(gatePoint.fromBufferAttribute(g.attributes.position,order[i]));if(i%2048===2047)yield "gate bounds"} yield "gate bounds"; shell = add(g, WALL_VERT, WALL_FRAG, -1, {side: THREE.DoubleSide}); Object.assign(shell.userData, {within, outer, lowEnd, gateEnd, gateBox, round: round.map(({at, wide}, i) => ({at, wide, end: upTo[i]}))}) // first, so that what it hides is never painted; backs are rejected except the closed casting on exit
   }
 
   // the processions: who goes on which ledge, drawn by lot, the great ones not side by side
@@ -165,7 +168,7 @@ export function* create({THREE, random, width, height, plan}) {
 
   // the plan of the song says when the stroke will be, so that the clapper falls in time; the music itself lets the figures go
   let due = plan ? plan.findIndex(r => r.release > .15) : -1
-  let time = 0, struck = -1, low = .3, gold = 0, stand = 0, gather = 0, warm = 0, lamp = 1, way0 = 0, walk = rand() * TAU, step = 0, az = -Math.PI / 2, plane = 0, angle = 0, fallFrom = null, next = 0, lean = 0, leanPhase = 0, bar = 0, nextRing = 1, calm = 0, entry = 0, outside = false, entered = false, rise = -1, gone = -1, sounded = false, flown = false
+  let time = 0, struck = -1, low = .3, gold = 0, stand = 0, gather = 0, warm = 0, lamp = 1, way0 = 0, walk = rand() * TAU, step = 0, az = -Math.PI / 2, plane = 0, angle = 0, fallFrom = null, next = 0, lean = 0, leanPhase = 0, bar = 0, nextRing = 1, calm = 0, entry = 0, outside = false, entered = false, rise = -1, gone = -1, sounded = false, flown = false, outAt = -1, inBell = true, hideInterior = false
   walk = az - .46 // the draw above is kept, so nothing after it shifts; the arch fixes where we stand: behind it, looking in along -z, the lamp .46 round from us as before
   const shellBounds = new THREE.Box3(), crop = new THREE.Box3(), corners = shell.geometry.attributes.position.array, point = new THREE.Vector3(); for(let i=0;i<corners.length;i+=3){shellBounds.expandByPoint(point.set(corners[i],corners[i+1],corners[i+2]));if(i%6144===6141)yield 'crop bounds'} yield 'crop bounds';
   const look = new THREE.Vector3(), turn = new THREE.Matrix4(), back4 = new THREE.Matrix4(), full = new THREE.Matrix4(), scaled = new THREE.Matrix4().makeScale(SCALE, SCALE, SCALE), tmp = new THREE.Vector3(), gateEye = new THREE.Vector3(0, 3.4, 12.5), start = new THREE.Vector3(), rest = new THREE.Matrix4(), seen = new THREE.Vector3(), to = new THREE.Vector3(), hang = new THREE.Vector3(), BOX = [-24.6, -2.8, -24.6, 24.6, 73, 24.6]
@@ -198,7 +201,7 @@ export function* create({THREE, random, width, height, plan}) {
   const shuffle = () => { moved = true; for (const side of [0, 1]) { const l = slots.filter(o => o.kind !== "lamp" && o.from[1] % 2 === side), from = l.map(o => o.from); l.forEach((o, i) => { o.from = [...from[(i + 5) % l.length].slice(0, 3), o.from[3]]; stand1(o) }) } }
 
   // Who is in the picture? Asked right before each one, for the lens it is drawn with; only they are given to the card. A figure counts as a ball that holds it in every step it takes, so nobody is missed at the edge.
-  const toBell = new THREE.Matrix4(), sides = new THREE.Frustum(), onWall = new THREE.Vector3(), inAir = new THREE.Vector3(), fract = x => x - Math.floor(x), E = u.uEye.value
+  const toBell = new THREE.Matrix4(), sides = new THREE.Frustum(), lowCasting = new THREE.Box3(new THREE.Vector3(-55,-50.3,-55),new THREE.Vector3(55,-39.9,55)), onWall = new THREE.Vector3(), inAir = new THREE.Vector3(), fract = x => x - Math.floor(x), E = u.uEye.value
   const wallSpot = (a, b, tall, S) => { const [y, r] = LEDGE[b], [y1, r1] = LEDGE[b + 1], h = tall * S / 2 + .9, R = r + (r1 - r) * h / (y1 - y); return onWall.set(Math.cos(a) * R, y + h, Math.sin(a) * R) }
   // From outside one looks in only by the mouth, at y = -46, and by the arch, which lies in the box HOLE; the bronze hides the rest
   const HOLE = [["x", -ARCH[0] - 1, ARCH[0] + 1], ["y", -47, ARCH[1] + ARCH[2] + 1], ["z", 43, 55]]
@@ -210,11 +213,11 @@ export function* create({THREE, random, width, height, plan}) {
   scene.onBeforeRender = (_, __, lens) => {
     sides.setFromProjectionMatrix(toBell.multiplyMatrices(lens.projectionMatrix, lens.matrixWorldInverse).multiply(bell.matrixWorld))
     const off = Math.hypot(E.x, E.z); outer = shell.visible && (off > 58 || E.y < -52)
-    { const {within, outer: bare, round} = shell.userData, in1 = E.y > -44 ? E.y < 50 && off < radiusAt(E.y) - 1 : off < 46 && u.uOwn.value >= .5 /* right under the mouth its lip hides them, as long as the wall inside is drawn */, turn = Math.atan2(E.z, E.x); let end = in1 ? within : bare // from inside, nothing of the outer side; from outside, nobody who goes round behind it: one who stands out 4 from a wall of 40 is gone .47 past its edge
+    { const {within, outer: bare, round} = shell.userData, in1 = gone >= 0 ? inBell : E.y > -44 ? E.y < 50 && off < radiusAt(E.y) - 1 : off < 46 && u.uOwn.value >= .5 /* right under the mouth its lip hides them, as long as the wall inside is drawn */, turn = Math.atan2(E.z, E.x); let end = in1 ? within : bare // from inside, nothing of the outer side; from outside, nobody who goes round behind it: one who stands out 4 from a wall of 40 is gone .47 past its edge
       if (!in1) { const edge = Math.acos(Math.min(1, 40 / off)) + .47; for (const r of round) if (off < 58 || Math.abs(Math.atan2(Math.sin(r.at - turn), Math.cos(r.at - turn))) < edge + r.wide) end = r.end }
-      shell.geometry.setDrawRange(0, end) }
-    if(gone>=.9)return; // only the static casting (incl. depth of gate and chain) survives the opening fade
-    const far = u.uOwn.value < .5, e = Math.max(E.z, 52), k = (e + 42) / Math.max(e - 48, 4), stand = u.uStand.value * 1.45, age = u.uAge.value, ring = rings[0]
+      let first = u.uCover.value > 0 ? 0 : 6; if(first===6&&gone>=0&&inBell&&!sides.intersectsBox(lowCasting)){first=shell.userData.lowEnd;if(!sides.intersectsBox(shell.userData.gateBox))first=shell.userData.gateEnd} shell.geometry.setDrawRange(first, end-first) }
+    if(gone>=0&&outAt>=0)return; // static backing takes over when the eye crosses; no wandering figures outside
+    const far = gone >= 0 ? !inBell && u.uInside.value<.5 : u.uOwn.value < .5, e = Math.max(E.z, 52), k = (e + 42) / Math.max(e - 48, 4), stand = u.uStand.value * 1.45, age = u.uAge.value, ring = rings[0]
     const late = (a, b) => Math.hypot(Math.atan2(Math.sin(a - ring.x), Math.cos(a - ring.x)) * (LEDGE[b][1] * .9 + 1), LEDGE[b][0] + 3 - ring.y) / SPEED, back = own => { const x = sat((stand - fract(own * 7.3) * .45) / .42); return x * x * (3 - 2 * x) } // as the shaders have them
     for (const name in wallOf) { const c = wallOf[name], {list, taken, order, size: {tall, wide}} = c; let key = 0, n = 0, body = 0
       for (const shape of [2, 1, 0]) { for (let i = 0; i < c.n; i++) { const a = list[i * 4], b = list[i * 4 + 1], S = list[i * 4 + 2], r = LEDGE[b][1] // 2 the figure itself, 1 only its shadow, which the lamp may throw far: those who left and those who are sunk into the wall have only that
@@ -234,8 +237,24 @@ export function* create({THREE, random, width, height, plan}) {
     see(e, own, open, she) {
       if (own < 1) { outside = true; if (struck >= 0 && sounded) { if (gone < 0) { gone = 0; start.copy(e.position); seen.copy(eye.position); to.set(Math.cos(az), 0, Math.sin(az)); hang.copy(to); if (!entered) { entered = true; entry = rise = 99 } } } else if (own > 0 && !entered) { entered = true; entry = 0 } if (entered && rise < 0 && (own < 1 ? e.position.z < 19 : entry > 4.5)) rise = 0; /* own 1 is no lens: so it is called after each picture */ if (gone >= 0 && gone < 9) { seen.copy(e.position); e.getWorldDirection(to) } }
       // from afar nobody sees what is high inside, and from inside nobody sees the shell
-      const hid = gone >= .9 || own <= 0 && open <= 0; for (const x of within) x.visible = !hid; for (const x of sunk) x.visible = gone < 0 && !hid && !flown; if(gone>=.9){innerWall.visible=lampMesh.visible=road.visible=false;for(const x of Object.values(loose))x.mesh.visible=false} shell.visible = own < 1 || !outside || entry < 6.5 || gone >= 0 // the sea comes back round her: now the bell may go, and not before
-      u.uOwn.value = own; u.uOpenP.value = open * (gone < 0 ? 1 : 1 - ease01(gone/.9)); scene.background = gone < 0 && open > .99 ? bg : null; u.uEye.value.copy(e.position).applyMatrix4(back4)
+      // The old timer did not know where the borrowed lens was. Use the actual moved, leaned bell's local space.
+      u.uEye.value.copy(e.position).applyMatrix4(back4)
+      if (gone >= 0 && own < 1) {
+        const y=E.y, off=Math.hypot(E.x,E.z); inBell=y>-46.2&&y<63.2&&off<radiusAt(Math.max(-46,Math.min(63.2,y)))+.7
+        if(inBell)outAt=-1;else if(outAt<0)outAt=gone
+      }
+      const leaving=gone>=0, leaveAge=outAt<0?0:Math.max(0,gone-outAt), room=leaving&&(outAt<0||leaveAge<.5); hideInterior=leaving&&!room
+      const hid = leaving ? hideInterior : own <= 0 && open <= 0
+      const moving=!hid&&(!leaving||outAt<0); for (const x of within) x.visible = moving; for (const x of sunk) x.visible = moving && !flown
+      if(leaving){innerWall.visible=!hid;lampMesh.visible=road.visible=moving;for(const x of Object.values(loose))x.mesh.visible=moving}
+      shell.visible = own < 1 || !outside || entry < 6.5 || leaving
+      u.uOwn.value=own;u.uInside.value=room?1:0;u.uLeave.value=leaveAge;u.uMotionFade.value=leaving?(outAt>=0?1:ease01((-30-E.y)/16.2)):0
+      u.uOpenP.value = leaving ? 1-ease01(gone/.9) : open
+      if(leaving&&u.uOpenP.value<=0){points.visible=glow.visible=road.visible=false}
+      // Exterior bronze closes over the opaque room, then only the uncovered dark ground opens.
+      // If the stage is already cutting to the box, finish the matte while it is still a full picture.
+      const solid=leaving&&room&&(inBell||open>.05), matte=leaving&&!solid?(1-ease01(Math.max(0,leaveAge-.5)/.55))*ease01(open/.05):0
+      scene.background = leaving ? (solid?bg:null) : open>.99?bg:null; u.uCover.value=matte
       const c = u.uHerAt.value
       if (she) { tmp.set(mix(she.x, her.at.x, own), mix(she.y, her.at.y, own), mix(she.z, her.at.z, own)).applyMatrix4(back4); const r = mix(1.15, her.radius, own) / SCALE; c.set(tmp.x, tmp.y, tmp.z, r); u.uHerLight.value.w = 1 / (r * her.reach) ** 2 }
       else { tmp.copy(her.at).applyMatrix4(back4); const r = her.radius / SCALE; c.set(tmp.x, tmp.y, tmp.z, r * her.here); u.uHerLight.value.w = 1 / (r * her.reach) ** 2 } } }
