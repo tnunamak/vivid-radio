@@ -136,7 +136,7 @@ export function* create({THREE, random, seed, width, height}) {
     const L=.13;put(farLamps,i,x+.35,Y+tall*.62,z,L,L*1.3,L);farLamps.setColorAt(i,gold.clone().multiplyScalar(1.4));yield "ring and light"
   }
   const skyU=U(0), skyMat=mat({vertexShader:SKY_V,fragmentShader:SKY_F,uniforms:{uSky:skyU},side:THREE.BackSide,depthWrite:false,transparent:true,blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor})
-  const sky=mesh(scene,new THREE.SphereGeometry(3200,18,10),skyMat,30);yield "night"
+  const sky=mesh(scene,new THREE.SphereGeometry(3200,18,10),skyMat,1);yield "night"
   let T=0, released=-1, gone=-1, seenOwn=0, pulse=0, shown=0, looked=false, farHidden=false
   const target=V(0,2.8,-9), centre=V(0,3.5,0), original=V(), q=new THREE.Quaternion(), inverse=new THREE.Quaternion(), corner=V(), lo=V(), hi=V(), farEye=new THREE.PerspectiveCamera(), rawQ=new THREE.Quaternion()
   const resize=(w,h)=>{width=w;height=h;eye.aspect=w/Math.max(1,h);eye.updateProjectionMatrix()};resize(width,height)
