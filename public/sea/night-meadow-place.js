@@ -2,20 +2,20 @@
 import {HER} from "./night-her.js"
 const mix=(a,b,k)=>a+(b-a)*k, TAU=Math.PI*2, C=[0,10.5,40]
 export const GATE=[0,4,43.5], SHUT=[-23,-17,25,23,35,47], WIDE=[-20,-14,27,20,33,47]
-const VERT=HER+`attribute vec3 aTint;attribute vec4 aMeta;uniform float uTime,uWreath;varying vec3 vP,vW,vTint,vShade;varying vec2 vQ;varying vec4 vK;
+const VERT=HER.replace(/float herShade[^\n]*\n/,"")+`attribute vec3 aTint;attribute vec4 aMeta;uniform float uTime,uWreath;varying vec3 vP,vTint,vShade;varying vec2 vQ;varying vec4 vK;
 void main(){vP=position;vec3 p=position;float sway=aMeta.z*sin(uTime*.45+aMeta.y*6.28+position.y*.13);p.x+=sway*.16;p.z+=sway*.12;if(aMeta.x>7.5&&aMeta.x<8.5)p.z+=.18*sin(uTime*2.8+aMeta.y*6.283)*(1.-smoothstep(.08,.52,p.y));
-if(aMeta.w>.5)p=mix(vec3(0.,10.5,40.),p,uWreath);vec4 w=modelMatrix*vec4(p,1.);vW=w.xyz;vTint=aTint;vK=aMeta;vQ=uv;vec3 n=normalize(normal+vec3(0.,0.,1e-5)),v=normalize(cameraPosition-w.xyz);if(dot(n,v)<0.)n=-n;
+if(aMeta.w>.5)p=mix(vec3(0.,10.5,40.),p,uWreath);vec4 w=modelMatrix*vec4(p,1.);vTint=aTint;vK=aMeta;vQ=uv;vec3 n=normalize(normal+vec3(0.,0.,1e-5)),v=normalize(cameraPosition-w.xyz);if(dot(n,v)<0.)n=-n;
 vec3 sun=normalize(vec3(-.62,.46,.64));float rim=1.-abs(dot(n,v));rim*=rim;vec3 at=w.xyz-vec3(0.,1.5,35.);float warm=exp(-dot(at*vec3(.065,.075,.16),at*vec3(.065,.075,.16)));
 vShade=aTint*(.16+.68*max(0.,dot(n,sun))+.24*rim)+aTint*vec3(1.12,.65,.32)*warm*.42+her(w.xyz,n)*aTint*.6;
 if(aMeta.x>.5&&aMeta.x<1.5)vShade+=aTint*.13*max(0.,-dot(n,sun));gl_Position=projectionMatrix*viewMatrix*w;}`
-const FRAG=`uniform float uTime,uOpacity;uniform sampler2D uPicture;varying vec3 vP,vW,vTint,vShade;varying vec2 vQ;varying vec4 vK;
+const FRAG=`uniform float uTime,uOpacity;uniform sampler2D uPicture;varying vec3 vP,vTint,vShade;varying vec2 vQ;varying vec4 vK;
 float hash(vec2 p){p=fract(p*vec2(123.34,345.45));p+=dot(p,p+34.345);return fract(p.x*p.y);}
-void main(){float kind=vK.x;if(uOpacity<.002)discard;vec2 q=vQ*2.-1.;float fade=1.-smoothstep(.69,1.,length(q*vec2(1.,.66)));
+void main(){float kind=vK.x;if(uOpacity<.002)discard;vec2 q=vQ*2.-1.;
  if(kind>9.5){float up=smoothstep(-6.,.6,vP.y),b=.35,away=1.-smoothstep(.12,.45,fwidth(vP.x)*5.);for(int i=0;i<3;i++){float n=float(i),y=vP.y*(1.2+.75*n)+n*.5+.35*sin(vP.x*1.3+n*2.),row=floor(y),f=fract(y),x=vP.x*(2.8+2.3*n)+hash(vec2(row,n+3.))*7.+(f*f)*.8*sin(row*2.+vP.x*.8),h=hash(vec2(floor(x),row+n*17.));b=mix(b,(.25+.75*f)*(.45+.8*h),1.-smoothstep(-.12,.12,abs(fract(x)-.5)*2.-(1.-f)*(.7+.5*h)));} // tufts, the nearer ones over the farther ones
   b=mix(.5,b,away);vec3 c=mix(vec3(.004,.017,.018),vec3(.024,.066,.046),up)*(.25+1.25*b)+vec3(.30,.14,.06)*exp(-max(0.,.7-vP.y)*2.2)*b+(vShade-vTint*.16)*.35*b;gl_FragColor=vec4(c*uOpacity,uOpacity);return;}
  if(kind>6.5&&kind<7.5){float g=1.-smoothstep(0.,1.,length(q));gl_FragColor=vec4(vTint*g*g*g*uOpacity*(.64+.36*sin(uTime*.76+vK.y*18.)),0.);return;}
  if(kind>4.5&&kind<5.5){vec4 pic=texture2D(uPicture,vQ);vec2 cell=vQ*vec2(100.,106.), f=fract(cell)-.5;float r=length(f),ang=atan(f.y,f.x+1e-4),h=hash(floor(cell));float petal=1.-smoothstep(.30+.075*cos(ang*5.+h*6.3),.44,r),core=1.-smoothstep(.045,.105,r);float fine=1.-smoothstep(.28,.70,max(length(dFdx(cell)),length(dFdy(cell))));vec3 flower=pic.rgb*pic.rgb;flower=mix(flower,flower*.72+vec3(.18,.035,.013)*step(vQ.x,.5)+vec3(.006,.035,.18)*step(.5,vQ.x),.36);
-  vec3 c=flower*(1.15+.50*h)*(1.+fine*(.40*(petal-.5)-.32*core));float on=smoothstep(.04,.35,pic.a),a=1.-smoothstep(.96,1.,length(q));c=mix(vec3(.007,.024,.032)+vec3(.05,.07,.13)*petal*step(.86,h)*fine,c,on);gl_FragColor=vec4(c*a*uOpacity,a*uOpacity);return;}
+  vec3 c=flower*(1.15+.50*h)*(1.+fine*(.40*(petal-.5)-.32*core));float on=smoothstep(.04,.35,pic.a),a=1.-smoothstep(.96,1.,length(q));if(a<.002)discard;c=mix(vec3(.007,.024,.032)+vec3(.05,.07,.13)*petal*step(.86,h)*fine,c,on);gl_FragColor=vec4(c*a*uOpacity,a*uOpacity);return;}
  float mid=.65+.35*sin(vQ.x*8.3+vQ.y*4.+vK.y*7.+2.*sin(vQ.y*7.1+vK.y*5.4));float phase=vQ.x*104.+vQ.y*17.+7.*sin(vQ.y*11.+vK.y*8.);float fibre=mix(.5+.5*cos(phase),.5,smoothstep(.65,2.,fwidth(phase)));
  vec3 c=vShade*(.70+.30*mid)*(.88+.12*fibre);
  if(kind>.5&&kind<1.5){ // a petal: hollow along its middle, fine veins that run together at the heart, a thin bright lip, and deeper in colour towards the heart

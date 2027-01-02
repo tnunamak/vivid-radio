@@ -2,6 +2,7 @@
 import {PX, LOW, drawing} from "./night-meadow-faces.js"
 import * as G from "./night-meadow-shaders.js"
 import {sharing} from "./night-join.js"
+import {createLeave, leaving} from "./night-leave.js"
 import {createHer} from "./night-her.js"
 import {wreath,GATE,SHUT,WIDE as OUTSIDE} from "./night-meadow-place.js"
 export const about = {name: "meadow", says: "a lantern walks through a meadow at dusk; the wind lifts us, and the whole meadow is two sleeping faces, forehead to forehead, painted in flowers"}
@@ -49,8 +50,8 @@ export function* create({THREE, random, width, height}) {
   const f1 = add(bloom, G.FLOWER_VERT, G.FLOWER_FRAG, 3, {uSlice: back}), walker = add(quad, G.WALK_VERT, G.WALK_FRAG, 4), f2 = add(bloom, G.FLOWER_VERT, G.FLOWER_FRAG, 5, {uSlice: front}), halo = add(quad, G.HALO_VERT, G.HALO_FRAG, 6)
   const loose = new Float32Array(520 * 4).map(() => random()), petals = new THREE.BufferGeometry(); petals.setAttribute("position", new THREE.BufferAttribute(new Float32Array(520 * 3), 3)); petals.setAttribute("a", new THREE.BufferAttribute(loose, 4)); const blown = add(petals, G.PETAL_VERT, G.PETAL_FRAG, 7, {}, true, THREE.Points)
 
-  yield* sharing([sky.material,ground.material]);yield "shared sky and ground";
-  const outside=yield* wreath(THREE,u,random,scene);yield "outside";const inner=[sky,ground,dotM,f1,walker,f2,halo,blown],vis=new Map(inner.map(m=>[m,true]))
+  const outside=yield* wreath(THREE,u,random,scene);yield "outside";
+  const leave=createLeave(THREE,scene,{outside:outside.meshes,solid:outside.meshes.slice(0,2),like:sky.material});yield* sharing([sky.material,ground.material,leave.veil.material]);leave.ready();yield "shared sky, ground and veil";const inner=[sky,ground,dotM,f1,walker,f2,halo,blown],vis=new Map(inner.map(m=>[m,true]))
   let since = -1, home = 0, was = 0, build = 0, low = 0, level = 0, swell = 0, wind = 0, dist = 14, along = START, stepped = 0, gap = 2.2, rise = 0, free = 0, ring = 99, flow=0,kicked=0,gone=-1,walkAt=0,seenOwn=0,entered=false,entryBlend=0,T=0,ready=false
   const from=V3(),centre=V3(0,10.5,40),beforeQ=new THREE.Quaternion(),aimQ=new THREE.Quaternion(),comp=new THREE.Quaternion(),corners=Array.from({length:8},()=>V3()),p=V3(),lo=V3(),hi=V3(),herAt=new THREE.Vector4(),herLight=new THREE.Vector4(),AWAY=98
   const site={gate:GATE.slice(),box:SHUT.slice(),stay:false,glow:.18,see(e,own,room,she){if(!ready)return;const mine=own<1
@@ -61,7 +62,13 @@ export function* create({THREE, random, width, height}) {
       if(gone>.3&&gone<10.4){e.lookAt(centre);aimQ.copy(e.quaternion);e.quaternion.copy(beforeQ).slerp(aimQ,aimHold);e.updateMatrixWorld();if(gone>=3.8&&gone<=9.1)for(let fitRound=0;fitRound<3;fitRound++){let span=0;for(const c of corners){p.copy(c).project(e);span=Math.max(span,Math.abs(p.x),Math.abs(p.y))}if(span<.90)break;e.position.z+=Math.max(2,(span/.88-1)*e.position.distanceTo(centre));e.lookAt(centre);e.updateMatrixWorld()}}
       e.updateMatrixWorld();comp.copy(e.quaternion).invert().premultiply(beforeQ);lo.set(Infinity,Infinity,Infinity);hi.set(-Infinity,-Infinity,-Infinity);for(const c of corners){p.copy(c).sub(e.position).applyQuaternion(comp).add(from);lo.min(p);hi.max(p)}site.box.splice(0,6,...lo.toArray(),...hi.toArray());if(she)she.sub(from).applyQuaternion(comp.clone().invert()).add(e.position)
     }
-    const a=!mine?1:left?(1-ease(.5,2.7,gone))*Math.min(1,room+.1):1,rim=!mine?0:left?ease(.3,1.5,gone):e.position.z>34?1:0,far=e.position.z-40;const port=mine&&!left&&far>.6;u.uPort.value=port?1:0;back.value.y=port?1e3:walkAt; /* from outside the one with the lantern is so small that all the flowers go in one drawing */u.uDots.value=u.uPort.value?ease(125,80,far):1;u.uInnerAlpha.value=a;for(const mesh of inner)mesh.visible=vis.get(mesh)&&a>.002&&(!u.uPort.value||mesh===sky||mesh===ground||(mesh===dotM?u.uDots.value>.002:mesh===blown||mesh===f2?false:mesh===walker||mesh===halo||far<80));outside.set(rim,!left,left?mix(2.5,.86,soft(.2,4.2,gone)):1,left?rim*ease(1.7,3.8,gone):0) /* as she leaves, the wreath closes in from outside round the two who sleep */
+    const leavingNow=mine&&left,go=leaving(leavingNow?gone:-1),a=leavingNow&&go.room<=.002?0:1,rim=!mine?0:left?go.out:e.position.z>34?1:0,far=e.position.z-40;const port=mine&&!left&&far>.6;u.uPort.value=port?1:0;back.value.y=port?1e3:walkAt; /* from outside the one with the lantern is so small that all the flowers go in one drawing */
+    u.uDots.value=u.uPort.value?ease(125,80,far):1;u.uInnerAlpha.value=a;
+    // The meadow is a closed picture behind the wreath. Keep the sky under it
+    // as the lens turns up; the little planted faces come in WITH the wreath.
+    for(const mesh of inner)mesh.visible=(vis.get(mesh)||leavingNow&&mesh===sky)&&a>.002&&(!u.uPort.value||mesh===sky||mesh===ground||(mesh===dotM?u.uDots.value>.002:mesh===blown||mesh===f2?false:mesh===walker||mesh===halo||far<80));
+    outside.set(rim,!left,left?mix(2.5,.86,soft(.2,4.2,gone)):1,leavingNow?rim:0);
+    if(leavingNow&&a>0)leave.on(go.room,go.light,rim);else leave.off();
     u.uEye.value.copy(e.position);u.uRight.value.set(1,0,0).applyQuaternion(e.quaternion);const c=u.uHerAt.value,l=u.uHerLight.value;if(she)c.set(mix(she.x,herAt.x,own),mix(she.y,herAt.y,own),mix(she.z,herAt.z,own),mix(1.15,herAt.w,own));else c.copy(herAt);l.copy(herLight);l.w=1/(Math.max(.05,c.w)*her.reach)**2
   }}
   return {scene,eye,place:site,
@@ -89,5 +96,5 @@ export function* create({THREE, random, width, height}) {
       back.value.y = front.value.x = walkAt = along + .02; vis.set(f1,D<90);vis.set(f2,D<90);vis.set(walker,D<220);her.step(h,eye,dt);herAt.copy(u.uHerAt.value);herLight.copy(u.uHerLight.value);ready=true;site.see(eye,1,1)
     },
     resize(w, h) { width = w; height = h; eye.aspect = w / Math.max(1, h); eye.updateProjectionMatrix() },
-    dispose() {outside.dispose();for (const o of new Set(owned)) o.dispose(); quad.dispose() }}
+    dispose() {leave.dispose();outside.dispose();for (const o of new Set(owned)) o.dispose(); quad.dispose() }}
 }
