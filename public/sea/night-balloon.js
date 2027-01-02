@@ -1,7 +1,7 @@
 // Inside a balloon of silk as large as a cathedral. In the quiet it hangs slack and dark in heavy folds round a narrow shaft, and high up at the small crown somebody sits on a rope ladder with a
 // lamp. On the release fire breathes from below, the silk fills, and we rise through the crown into the open night: the dome was one balloon, and hundreds hang there, each lit from within, over a
 // valley of mist. Ours hangs in the middle, and the one with the lamp stands in its basket.
-import {SILK_VERT, SILK_FRAG, PLAIN_VERT, CROWN_FRAG, LADDER_FRAG} from "./night-balloon-shaders.js"
+import {SILK_VERT, SILK_FRAG, PLAIN_VERT, CROWN_LADDER_FRAG} from "./night-balloon-shaders.js"
 import * as N from "./night-balloon-night.js"
 import {createHer} from "./night-her.js"
 export const about = {name: "balloon", says: "inside a slack silk balloon with one lamp; it fills, and we rise through its crown among hundreds of glowing balloons over a valley of mist"}
@@ -10,10 +10,10 @@ const sat = x => x > 0 ? x < 1 ? x : 1 : 0, lerp = (a, b, k) => a + (b - a) * k,
 const PLUM = [.120, .016, .080], INK = [.014, .030, .120], MADDER = [.330, .034, .042], SAFFRON = [.500, .190, .026], SEA = [.016, .070, .300], WINE = [.150, .014, .040]
 const GORES = [PLUM, INK, MADDER, PLUM, INK, WINE, SAFFRON, INK, PLUM, MADDER, INK, PLUM, INK, WINE, PLUM, SAFFRON, INK, PLUM, SEA, INK, MADDER, PLUM, INK, WINE]
 // new THREE.PlaneGeometry(1, 1, across, down), the same numbers some rows at a time
-function* cloth(THREE, across, down) {
+function* cloth(THREE, across, down) { // triangles front columns first (the gate side, then round to the back), so what is behind is refused by depth where the chip tests early
   const count = (across + 1) * (down + 1), pos = new Float32Array(count * 3), nor = new Float32Array(count * 3), uv = new Float32Array(count * 2), ix = new (count > 65535 ? Uint32Array : Uint16Array)(across * down * 6), g = new THREE.PlaneGeometry(1, 1); Object.assign(g.parameters, {widthSegments: across, heightSegments: down}); let n = 0, k = 0
   for (let j = 0; j <= down; j++) { for (let i = 0; i <= across; i++, n++) { pos[n * 3] = i * (1 / across) - .5; pos[n * 3 + 1] = -(j * (1 / down) - .5); nor[n * 3 + 2] = 1; uv[n * 2] = i / across; uv[n * 2 + 1] = 1 - j / down } if (j % 16 === 15) yield }
-  for (let j = 0; j < down; j++) { for (let i = 0; i < across; i++) { const a = i + (across + 1) * j, b = a + across + 1; ix[k++] = a; ix[k++] = b; ix[k++] = a + 1; ix[k++] = b; ix[k++] = b + 1; ix[k++] = a + 1 } if (j % 24 === 23) yield }
+  for (let n = 0; n < across; n++) { const i = n % 2 ? across - 1 - (n - 1) / 2 : n / 2; for (let j = 0; j < down; j++) { const a = i + (across + 1) * j, b = a + across + 1; ix[k++] = a; ix[k++] = b; ix[k++] = a + 1; ix[k++] = b; ix[k++] = b + 1; ix[k++] = a + 1 } if (n % 24 === 23) yield }
   g.setIndex(new THREE.BufferAttribute(ix, 1)); g.setAttribute("position", new THREE.BufferAttribute(pos, 3)); g.setAttribute("normal", new THREE.BufferAttribute(nor, 3)); g.setAttribute("uv", new THREE.BufferAttribute(uv, 2)); return g
 }
 const SEAT = [0, -1.95, 6.5] // where the eye comes to rest in the night, in radii of our balloon
@@ -31,18 +31,18 @@ export function* create({THREE, quality, random, seed, width, height}) {
   const add = (geometry, vertexShader, fragmentShader, order, more = {}, parent = scene) => { const m = new THREE.Mesh(keep(geometry), keep(new THREE.ShaderMaterial({uniforms: u, vertexShader, fragmentShader, side: THREE.DoubleSide, toneMapped: false, ...more}))); m.frustumCulled = false; m.renderOrder = order; parent.add(m); return m }
   const over = {transparent: true, depthWrite: false, depthTest: false}, custom = (blendSrc, blendDst) => ({...over, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc, blendDst}), laid = custom(THREE.OneFactor, THREE.OneMinusSrcAlphaFactor)
   yield; const silk = add(yield* cloth(THREE, 24 * Math.round(16 * fine), Math.round(130 * fine)), SILK_VERT, SILK_FRAG, 0, {}, whole)
-  const skirt = new THREE.Mesh(keep(yield* cloth(THREE, Math.round(168 * fine + 24), 22)), silk.material); { const q = skirt.geometry.attributes.uv; for (let i = 0; i < q.count; i++) q.setX(i, q.getX(i) + 2) } skirt.frustumCulled = false; whole.add(skirt) // the same cloth, and the same shader
+  const skirt = new THREE.Mesh(keep(yield* cloth(THREE, Math.round(168 * fine + 24), 22)), silk.material); { const q = skirt.geometry.attributes.uv; for (let i = 0; i < q.count; i++) q.setX(i, q.getX(i) + 2) } skirt.frustumCulled = false; skirt.renderOrder = -1; whole.add(skirt) // the same cloth and shader, drawn before the silk: unrolled toward her it is the large near thing, and the silk behind it is refused
   // the night
   const quad = new THREE.PlaneGeometry(2, 2), TAN = Math.tan(33 * Math.PI / 180), fleet = yield* N.fleet(THREE, random, SEAT, TAN)
   { const a = fleet.lowest, c = []; for (let i = 1; i < a.length / 4; i++) if (a[i * 4 + 1] < -7 && a[i * 4 + 2] > -60) c.push(i); for (let k = 0; k < 4 && k < c.length; k++) { const i = c[Math.floor(k * c.length / 4)]; u.uGlowAt.value[k].set(a[i * 4], -12, a[i * 4 + 2], .8) } }
-  const sky = add(quad, N.SKY_VERT, N.SKY_FRAG, 5, {...laid, depthTest: true}), land = add(yield* N.valley(THREE, seed % 97), N.LAND_VERT, N.LAND_FRAG, 3, {...laid, depthTest: true, depthWrite: true}); yield
-  const large = add(fleet.large, N.BALLOON_VERT, N.BALLOON_FRAG, 1, {...laid, depthTest: true, depthWrite: true, side: THREE.FrontSide}), small = add(fleet.small, N.BALLOON_VERT, N.BALLOON_FRAG, 2, {...laid, depthTest: true, depthWrite: true, side: THREE.FrontSide}); yield
-  const glows = add(fleet.glows, N.GLOW_VERT, N.GLOW_FRAG, 6, {...laid, depthTest: true}), baskets = add(fleet.baskets, N.BASKET_VERT, N.BASKET_FRAG, 7, {...laid, depthTest: true}), night = [sky, land, large, small, glows, baskets]; yield
-  const crown = add(new THREE.CircleGeometry(1, 64), PLAIN_VERT, CROWN_FRAG, 13, laid, whole); crown.scale.setScalar(6.5)
-  const sheet = new THREE.PlaneGeometry(13, 15); sheet.translate(1, -7.2, 0); const ladder = add(sheet, PLAIN_VERT, LADDER_FRAG, 15, laid, whole); ladder.matrixAutoUpdate = false
+  quad.setAttribute("aHill", new THREE.BufferAttribute(new Float32Array(16), 4)); quad.setAttribute("aKind", new THREE.BufferAttribute(new Float32Array(4), 1)); const sky = add(quad, N.SKY_LAND_VERT, N.SKY_LAND_FRAG, 5, {...laid, depthTest: true}), land = add(yield* N.valley(THREE, seed % 97), N.SKY_LAND_VERT, N.SKY_LAND_FRAG, 3, {...laid, depthTest: true, depthWrite: true}); yield
+  const ours = add(fleet.ours, N.BALLOON_VERT, N.BALLOON_OURS_FRAG, 1, {...laid, depthTest: true, depthWrite: true, side: THREE.FrontSide}), large = add(fleet.large, N.BALLOON_VERT, N.BALLOON_FRAG, 1, {...laid, depthTest: true, depthWrite: true, side: THREE.FrontSide}), small = add(fleet.small, N.BALLOON_VERT, N.BALLOON_FRAG, 2, {...laid, depthTest: true, depthWrite: true, side: THREE.FrontSide}); yield
+  const glows = add(fleet.glows, N.BASKET_GLOW_VERT, N.BASKET_GLOW_FRAG, 6, {...laid, depthTest: true}), baskets = new THREE.Mesh(keep(fleet.baskets), glows.material); baskets.frustumCulled = false; baskets.renderOrder = 7; scene.add(baskets); const night = [sky, land, ours, large, small, glows, baskets]; yield
+  const crown = add(new THREE.CircleGeometry(1, 64), PLAIN_VERT, CROWN_LADDER_FRAG, 13, laid, whole); crown.scale.setScalar(6.5); { const q = crown.geometry.attributes.uv; for (let i = 0; i < q.count; i++) q.setX(i, 0) }
+  const sheet = new THREE.PlaneGeometry(13, 15); sheet.translate(1, -7.2, 0); { const q = sheet.attributes.uv; for (let i = 0; i < q.count; i++) q.setX(i, 1) } const ladder = new THREE.Mesh(keep(sheet), crown.material); ladder.frustumCulled = false; ladder.renderOrder = 15; ladder.matrixAutoUpdate = false; whole.add(ladder)
   const room = [silk, skirt, crown, ladder]
   yield; const at = new V3(), look = new V3(), side = new V3(), up = new V3(), face = new V3(), hang = new V3(), SKY = new V3(0, 1, 0), nightEye = new THREE.Object3D(), yaw = new V3(0, 1, 0)
-  let since = -1, home = 0, awayK = 0, gone = 0, was = 0, gather = 0, build = 0, low = .2, glow = 0, phase = 0, sway = 0, swayBy = 0, wind = 0, flick = 0, drift = 0, near = 0, swing = 0, ring = 99, aspect = width / Math.max(1, height), entryT = 0, held = false, left = false, turnBy = 0, mine = {full: 0, night: false, room: true, on: false}
+  let roomIn = true, since = -1, home = 0, awayK = 0, gone = 0, was = 0, gather = 0, build = 0, low = .2, glow = 0, phase = 0, sway = 0, swayBy = 0, wind = 0, flick = 0, drift = 0, near = 0, swing = 0, ring = 99, aspect = width / Math.max(1, height), entryT = 0, held = false, left = false, turnBy = 0, mine = {full: 0, night: false, room: true, on: false}
   const eyeW = new V3(), lookW = new V3(), entryAt = new V3(...ENTRY), qTmp = new THREE.Quaternion(); nightEye.matrixWorldInverse = new THREE.Matrix4()
   // The night in metres of the sea: our balloon of RADIUS stands at its middle CORE. look: of whatever lens draws the place now. While we are still in the silk, the crown shows the picture of another eye.
   const look_ = new THREE.Matrix4(), toNight = new THREE.Matrix4().makeTranslation(0, CORE, 0).multiply(new THREE.Matrix4().makeScale(RADIUS, RADIUS, RADIUS)), small_ = new THREE.Matrix4().makeScale(1 / RADIUS, 1 / RADIUS, 1 / RADIUS)
@@ -53,7 +53,7 @@ export function* create({THREE, quality, random, seed, width, height}) {
       if (own < .5 && open < .99 && !mine.on) held = true; if (own > .5) held = false // while she is still coming to it, the eye waits behind the gate
       if (mine.on && she && own < 1) left = true // the sea is coming back
       u.uSkirt.value = she && !mine.on && own < .5 ? ease(62, 24, Math.hypot(she.x - GATE[0], she.y - GATE[1], she.z - GATE[2])) : 1
-      u.uOwn.value = own; u.uPlaceOpen.value = open; sky.visible = open > .01; land.visible = open > .01 && mine.night; aim(e)
+      u.uOwn.value = own; u.uPlaceOpen.value = open; sky.visible = open > .01; land.visible = open > .01 && mine.night; crown.visible = ladder.visible = roomIn && own > 0; aim(e)
       u.uEye.value.set(e.position.x / SCALE, (e.position.y - ORIGIN[1]) / SCALE, e.position.z / SCALE) // where the lens stands, in the silk's own metres
       const at = she ? [lerp(she.x, her.at.x, own), lerp(she.y, her.at.y, own), lerp(she.z, her.at.z, own)] : [her.at.x, her.at.y, her.at.z], rad = she ? lerp(1.15, her.radius, own) : her.radius * her.here, rgb = her.u.uHerLight.value
       u.uHerAt.value.set(at[0] / SCALE, (at[1] - ORIGIN[1]) / SCALE, at[2] / SCALE, rad / SCALE); u.uHerLight.value.w = 1 / (rad / SCALE * her.reach) ** 2
@@ -83,7 +83,7 @@ export function* create({THREE, quality, random, seed, width, height}) {
       if (held && !on) entryT = 0; else entryT += dt
       let entry = ease(0, 5.5, entryT); if (on) entry = Math.max(entry, ease(.15, 1.75, T)) // in by the gate, looking along -z, and only then down to the quiet seat
       if (entry < 1) { eye.position.lerpVectors(entryAt, eyeW, entry); qTmp.copy(eye.quaternion); eye.quaternion.identity().slerp(qTmp, entry) }
-      const inside = climb < .985, open = on && T > .2 && home < .99; for (const o of room) o.visible = inside
+      const inside = climb < .985, open = on && T > .2 && home < .99; roomIn = inside; for (const o of room) o.visible = inside; crown.visible = ladder.visible = inside && u.uOwn.value > 0
       if (inside) { crown.position.set(top.x, top.y - .5, top.z); crown.rotation.x = Math.PI / 2
         // The ladder hangs from the near edge of the far side of the ring, turned to us.
         hang.set(top.x + 1.3, top.y - .7, top.z - 5.6); face.copy(at).sub(hang).normalize(); up.copy(SKY).addScaledVector(face, -SKY.dot(face)).normalize(); up.addScaledVector(face, -.28).normalize(); side.crossVectors(up, face).normalize(); face.crossVectors(side, up); const k = Math.sin(.05 * sway + .012 * Math.sin(phase * .7)), c = Math.cos(k), size = 1.75
