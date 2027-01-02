@@ -46,7 +46,7 @@ void main(){
  float deep=hole(vL.xz+v.xz/max(v.y,.25)*.62),in0=(1.-smoothstep(-px,px,d)),in1=(1.-smoothstep(-px,px,deep))*in0;
  float x=vL.x+noise(vec2(vL.x*.10,vL.z*.03))*1.6,f=fwidth(x),line=x*(2.1+.5*noise(vec2(x*.13,3.)));
  float grain=pow(abs(.5+.5*sin(line*6.2832)),2.)*(1.-smoothstep(.16,.42,f*2.3)),broad=noise(vec2(x*.9,vL.z*.018)),silk=noise(vec2(x*1.2,vL.z*1.5));
- vec3 wood=vec3(.46,.25,.23)*(.60+.55*broad)*(1.-.30*grain)*(.93+.14*silk);
+ vec3 wood=vec3(.46,.235,.155)*(.60+.55*broad)*(1.-.30*grain)*(.93+.14*silk);
  wood*=1.-.5*exp(-vL.x*vL.x*90.)*(1.-smoothstep(.05,.3,f)); // the joint of the two halves
  wood*=.45+.55*smoothstep(0.,7.,vUv.z);
  vec3 col=wood*(lit(vP,N,her(vP,N)));
@@ -54,10 +54,10 @@ void main(){
  // The cut wall of the opening, honey where the sun strikes it
  vec3 rim=mix(vec3(.30,.10,.035),vec3(1.25,.60,.22),smoothstep(-1.2,1.,d-deep*.6+.3))*(.25+.85*uEve)*bow(vL.xz)*side;
  col=mix(col,rim,in0);
- vec3 out_=mix(sky(normalize(V+vec3(0.,.07,0.))),vec3(1.15,.38,.52),.48*(1.-uOpen))*(1.15+.35*uLow+.9*uOpen);
+ vec3 out_=mix(sky(normalize(V+vec3(0.,.07,0.))),mix(vec3(.43,.58,1.36),vec3(1.15,.38,.52),step(0.,vL.x)),.62*(1.-uOpen))*(1.15+.35*uLow+.9*uOpen);
  // The strings outside go by as slow shadows
  float s=0.;for(int i=0;i<2;i++){float a=abs(vL.x)-10.-(.3+4.2*uWave)*sin(uT*4.1+float(i)*2.4)-(vL.z+45.)*.07;s+=exp(-a*a*(3.2-float(i)));}
- col=mix(col,out_*(1.-.62*min(s,1.)*(1.-uOpen))*mix(bow(vL.xz),1.,uOpen)*(.55+.6*uEve)*(.2+.8*side),in1);
+ col=mix(col,out_*(1.-.62*min(s,1.)*(1.-uOpen))*mix(bow(vL.xz),1.,uOpen)*(.55+.6*uEve)*(.68+.32*side),in1);
  // Opened, the evening burns along the edge
  col+=vec3(1.5,.62,.34)*uOpen*exp(-vUv.z*1.6)*.55;
  gl_FragColor=vec4(col,1.);}`
@@ -65,7 +65,7 @@ export const BACK_FS = COMMON + LIT + `varying vec3 vP,vN,vUv,vL;
 void main(){
  vec3 N=normalize(vN),V=normalize(vP-uCam);vec2 p=vL.xz;float a=abs(p.x);
  float turn=noise(vec2(p.y*.16,a*.05))*7.,flame=.5+.5*sin(p.y*1.05+a*.42+turn+V.x*7.),grain=noise(vec2(p.x*5.,p.y*.25));
- vec3 wood=vec3(.41,.23,.20)*(.62+.42*flame*flame)*(.88+.22*grain);wood*=.45+.55*smoothstep(0.,7.,vUv.z);wood*=1.-.55*exp(-p.x*p.x*60.);
+ vec3 wood=vec3(.41,.208,.140)*(.62+.42*flame*flame)*(.88+.22*grain);wood*=.45+.55*smoothstep(0.,7.,vUv.z);wood*=1.-.55*exp(-p.x*p.x*60.);
  vec3 light=lit(vP,N,her(vP,N));vec3 col=wood*light;
  // Dust lies where the plate does not move
  float e=.4,f=figure(p);vec2 g=vec2(figure(p+vec2(e,0.))-f,figure(p+vec2(0.,e))-f)/e;float d=abs(f)/max(length(g),.03),foot=max(length(fwidth(p)),.05);
@@ -129,10 +129,10 @@ void main(){
 if(vUv.z>2.5&&vUv.z<3.5){
   float haze=smoothstep(14.,94.,-vP.z),litSide=max(dot(N,vec3(-.267,.819,-.494)),0.);
   float grain=.5+.5*sin(vUv.x*71.+vUv.y*5.+1.7*sin(vUv.x*8.+vP.z*.13));
-  vec3 oak=mix(vec3(.12,.036,.018),vec3(.49,.226,.083),(.23+.77*litSide)*(.75+.25*grain));
+  vec3 oak=mix(vec3(.13,.035,.045),vec3(.63,.31,.105),(.23+.77*litSide)*(.75+.25*grain));
   vec3 wood=oak*(.43+.65*uEve*(.25+.75*litSide))*(.55+.45*smoothstep(0.,8.,vP.y));
   wood+=vec3(.36,.14,.046)*litSide*litSide*.30;
-  gl_FragColor=vec4(mix(wood,vec3(.24,.105,.070),haze*.63)*mix(1.,.45,uRibOpen),1.);return;}
+  gl_FragColor=vec4(mix(wood,vec3(.43,.22,.25),haze*.72)*mix(1.,.45,uRibOpen),1.);return;}
 float w=vUv.x,y=vUp;
  vec3 side=normalize(vec3(N.z,0.,-N.x));float look=dot(V,side);
  float ph=w*1.9+noise(vec2(w*.21,y*.06))*9.+noise(vec2(w*.9,y*.16))*2.6,flame=.5+.5*sin(ph+look*7.),flame2=noise(vec2(w*.55+look*3.,y*.10));
@@ -167,16 +167,16 @@ void main(){
  vec3 air=sky(V)*.62;float mist=noise(vec2(vP.x*.022+uT*.03,vP.y*.045))*.65+noise(vec2(vP.x*.06-uT*.02,vP.y*.11))*.35;
  float haze=1.-exp(-far*.0023);haze=max(haze,smoothstep(.45,.95,mist+.75*(1.-smoothstep(-1.15,-.35,vL.y))));
  gl_FragColor=vec4(mix(c,air,haze),1.);}`
-export const DUST_VS = `attribute vec4 aSeed; uniform float uPixel,uTurn,uStarK,uSize,uLand; uniform vec2 uForm; varying vec3 vC; ` + COMMON + `
+export const DUST_VS = `attribute vec4 aSeed; uniform float uPixel,uTurn,uStarK,uSize,uLand,uGatherDust; uniform vec2 uForm; varying vec3 vC; ` + COMMON + `
 vec3 folds(float f,float a,float r,float j){
  float c=cos(a),s=sin(a),rad,band=(r-.5)*.34,deep=(j-.5)*.24;
  // A thick ribbon, not outlines; most grains lie on its main band.
- if(f<.5){rad=.65+.13*cos(a*2.)+band;return vec3(c*rad,.55*s+.30*sin(a*2.)+band*s*.7,-s*.45+deep+.12*cos(a*3.));}
- if(f<1.5){rad=.65+.24*cos(a*6.)+band;return vec3(c*rad,.79*s*rad+band*s*.25,-.30*sin(a+.8)+.16*cos(a*6.)+deep);}
+ if(f<.5){rad=.78+.09*cos(a*3.)+band;return vec3(c*rad,.68*s*rad+.12*sin(a*3.)+band*s*.4,-s*.30+deep+.14*cos(a*3.));}
+ if(f<1.5){rad=.72+.19*cos(a*6.)+band;return vec3(c*rad,.79*s*rad+band*s*.25,-.30*sin(a+.8)+.16*cos(a*6.)+deep);}
  rad=.88+band;return vec3(c*rad,mix(.64*s*rad,deep*.10,uLand),mix(-.42*s+deep,-s*rad+deep*.15,uLand));}
 void main(){
  vec2 g=position.xz;for(int i=0;i<2;i++){float f=figure(g);vec2 d=vec2(figure(g+vec2(.3,0.))-f,figure(g+vec2(0.,.3))-f)/.3;g-=clamp(f*d/max(dot(d,d),.0006),-2.2,2.2);}
- g+=(aSeed.xy-.5)*(.5+uKick*aSeed.z);vec3 lie=vec3(g.x,position.y+.1,g.y);
+ g+=(aSeed.xy-.5)*(.5+uKick*aSeed.z);float bend=sin(g.y*.17+uT*.8)*(.2+.5*aSeed.z);g.x+=uGatherDust*bend;vec3 lie=vec3(g.x,position.y+.1,g.y);
  float a=aSeed.x*6.28318+uTurn,r=.5+(aSeed.y-.5)*(.65+.35*step(.84,aSeed.z)),j=aSeed.w;
  vec3 s=mix(folds(uForm.x,a,r,j),folds(uForm.y,a,r,j),uStarK)*uSize;
  s+=(aSeed.xyz-.5)*.30;

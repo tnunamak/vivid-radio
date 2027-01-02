@@ -15,12 +15,12 @@ const angle = (w, h) => 78 - 7 * ramp(.7, 1.4, w / h) // a wide window comes clo
 const lots = (THREE, random) => { const t = new THREE.DataTexture(Uint8Array.from({length: 4096}, () => random() * 256), 64, 64, THREE.RedFormat, THREE.UnsignedByteType); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; return t }
 const MODES = [[2, 5], [3, 4], [1, 6], [4, 5], [3, 7], [2, 3]]
 
-// The rounded section is about 8.5–10m tall by 4m deep (old wire 1.04m).
+// Seven narrow, tall vaults frame the chamber instead of filling its middle.
 // Use indexed halves, not duplicated tubes; build in small chunks.
 function* vaultRibs(THREE) {
   const p=[],n=[],q=[],qn=[],uv=[],ix=[],A=56,B=12
   for (const z of [-14,-24,-35,-57,-68,-80,-91]) {
-    const w=widthAt((NEAR-z)/LONG)*LONG*.94, h=35, radius=4.35+ .55*(1-ramp(-14,-91,z))
+    const depth=ramp(-14,-91,z), w=widthAt((NEAR-z)/LONG)*LONG*.97+3.5, h=66+30*depth, radius=1.20-.48*depth
     for(const side of [-1,1]){
       const base=p.length/3
       for(let j=0;j<=A;j++){
@@ -29,9 +29,9 @@ function* vaultRibs(THREE) {
           const b=k/B*2*Math.PI,u=Math.cos(b),v=Math.sin(b),X=side*nx/d,Y=ny/d
           // Feet extend into floor/side wall, upper seam is round and meets its twin.
           const r=radius*(.83+.17*s)
-          p.push(side*w*c+X*r*u,1.2+h*s+Y*r*u,z+2.0*v)
-          const L=Math.hypot(u/r,v/2)
-          n.push(X*u/r/L,Y*u/r/L,v/2/L)
+          p.push(side*w*c+X*r*u,1.2+h*s+Y*r*u,z+(.68-.22*depth)*v)
+          const axial=.68-.22*depth, L=Math.hypot(u/r,v/axial)
+          n.push(X*u/r/L,Y*u/r/L,v/axial/L)
           uv.push(j/A,k/B,3)
           // Low side timber, extending in depth as the two halves part.
           q.push(side*(w+1.7+3.6*s)+side*.95*u,1.4+5.2*s+.78*v,z+7.0*s+1.1*v)
@@ -51,7 +51,7 @@ export function* create({THREE, quality, random, seed, width, height}) {
   const scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(angle(width, height), width / height, .5, 1500), detail = Math.max(.4, Math.min(1, quality?.detail ?? .8)), owned = []
   const keep = x => (owned.push(x), x), v3 = (...a) => new THREE.Vector3(...a), val = value => ({value})
   const u = {uT: val(0), uLow: val(0), uKick: val(0), uEve: val(.6), uLift: val(0), uOpen: val(0), uFlood: val(0), uBow: val(0), uSeed: val(seed % 97), uDust: val(.8), uShape: val(0), uCam: val(v3()), uStar: val(v3(0, 22, -42)), uMode: val(new THREE.Vector4()), uLid: val(new THREE.Matrix4()), uLidInv: val(new THREE.Matrix4()), uF: val(keep(yield* fTexture(THREE))), uN: val(keep(lots(THREE, random))),
-    uOwnSea: val(1), uSeaOpen: val(1), uOut: val(0), uWave: val(0), uWaveT: val(0), uBreathe: val(0), uSwing: val(0), uReach: val(42), uCamL: val(v3()), uUnproject: val(new THREE.Matrix4()), uPixel: val(height), uTurn: val(0), uStarK: val(0), uSize: val(16), uForm: val(new THREE.Vector2()), uRibOpen: val(0), uLand: val(0)}
+    uOwnSea: val(1), uSeaOpen: val(1), uOut: val(0), uWave: val(0), uWaveT: val(0), uBreathe: val(0), uSwing: val(0), uReach: val(42), uCamL: val(v3()), uUnproject: val(new THREE.Matrix4()), uPixel: val(height), uTurn: val(0), uStarK: val(0), uSize: val(16), uForm: val(new THREE.Vector2()), uRibOpen: val(0), uLand: val(0), uGatherDust: val(0)}
   const by = v3(0, 14, -18), her = createHer(THREE, {by, reach: 6}); Object.assign(u, her.u)
   const paint = (vertexShader, fragmentShader, more = {}, own = {}) => keep(new THREE.ShaderMaterial({vertexShader, fragmentShader, uniforms: {...u, ...own}, side: THREE.DoubleSide, ...more}))
   const add = (g, m, order = 0, to = scene) => { const o = new THREE.Mesh(keep(g), m); o.frustumCulled = false; o.renderOrder = order; to.add(o); return o }, air = {transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor}, solid = {transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor}
@@ -123,7 +123,7 @@ export function* create({THREE, quality, random, seed, width, height}) {
         exitMatrix.lookAt(exitEnd,exitAim,e.up);lookRot.setFromRotationMatrix(exitMatrix)
         // The first half second passes through the f-hole, then a logarithmic
         // pullback makes the scale change gentle instead of jumping.
-        const first=soft(0,.51,gone), fly=soft(.38,1.50,gone), keep=1-soft(9,13,gone)
+        const first=soft(0,.51,gone), fly=soft(.38,1.98,gone), keep=1-soft(9,13,gone)
         exitMatrix.lookAt(exitGate,look.set(0,10,-55),e.up);gateRot.setFromRotationMatrix(exitMatrix)
         p3.copy(exitStart).lerp(exitGate,first)
         p3.x=mix(p3.x,exitEnd.x,fly);p3.y=mix(p3.y,exitEnd.y,fly)
@@ -138,7 +138,7 @@ export function* create({THREE, quality, random, seed, width, height}) {
       else if (own < 1) for (let i = 0; i < 6; i++) site.box[i] = SHUT_BOX[i]
       camera(e)
       // Nothing here is ever half there. The cello is solid. The hall painted in its holes lies over the true room, and where it covers that wholly the room is not drawn; beside the cello the room is never seen.
-      const z = e.position.z, painted = own >= 1 ? 0 : gone >= 0 ? (gone > 2.4 ? 1 : ramp(24, 50, z)) : own > 0 ? ramp(19.5, 27.5, z) : 1, room = painted < 1, outside = own < 1 && z > 12.5
+      const z = e.position.z, painted = own >= 1 ? 0 : gone >= 0 ? (ramp(24, 50, z)) : own > 0 ? ramp(19.5, 27.5, z) : 1, room = painted < 1, outside = own < 1 && z > 12.5
       const light = own >= 1 ? 1 : gone >= 0 ? 1 - ramp(0, 1.4, gone) : own > 0 ? ramp(17, 13.1, z) : 0 // glows lie over everything, so they come when she is past the wood, and go before
       u.uOwnSea.value = 1; u.uSeaOpen.value = 1; u.uOut.value = ramp(0, 1, out)
       shell.visible = gateGlow.visible = outside; beam.visible = outside && gone < 0; clear.visible = outside && room; clear.material.colorWrite = gone >= 0; windows.visible = painted > 0
@@ -147,7 +147,7 @@ export function* create({THREE, quality, random, seed, width, height}) {
       shellBelly.position.z = -17.6 + .95 * ramp(0, 1, out); shellBelly.rotation.x = -.035 * ramp(0, 1, out)
       gateGlow.material.uniforms.uColor.value.setRGB(1, .55, .22).multiplyScalar((.02 + .03 * low + .12 * ramp(0, 1, out)) * (1 - own * .75))
       shafts.material.uniforms.uOwnSea.value = .05 + .5 * light; dust.material.uniforms.uOwnSea.value = gone >= 0 ? 1-ramp(15,23,z) : .05 + .5 * light
-      lid.visible = backPlate.visible = ribMesh.visible = blockMesh.visible = sky.visible = room; vault.visible = room; shafts.visible = room && light > 0; dust.visible = room && (light > 0 || gone >= 0)
+      lid.visible = backPlate.visible = ribMesh.visible = blockMesh.visible = sky.visible = room; vault.visible = room && u.uRibOpen.value < .999; shafts.visible = room && light > 0; dust.visible = room && (light > 0 || gone >= 0)
       const c = u.uHerAt.value
       if (she) c.set(mix(she.x, her.at.x, own), mix(she.y, her.at.y, own), mix(she.z, her.at.z, own), mix(1.15, her.radius, own))
       else c.set(her.at.x, her.at.y, her.at.z, her.radius * her.here)
@@ -162,10 +162,10 @@ export function* create({THREE, quality, random, seed, width, height}) {
       else if (left) out = Math.min(1, out + dt / 6)
       if ((left || !site.stay) && (!song.back || since <= 0)) shut += ((since > 4 && sat(music.after) < .8 ? 1 : 0) - shut) * k(.75); const on = since < 0 ? 0 : 1 - ramp(.02, .98, shut) // the way back to rest
       swingVal = on * (ramp(.55, 3.1, since) * .90 + .10 * ramp(2.5, 12, since)); const swing = swingVal, turn = swing * 1.32, away = on * (ramp(1.2, 3.4, since) * 14 + ramp(2.5, 16, since) * 22)
-      lift = on * ramp(.05, 1.5, since); wave += ((since < 0 ? 0 : on * (Math.exp(-Math.max(0, since - .9) * .55) * .85 + .15)) - wave) * k(5)
+      lift = since < 0 ? .04*ramp(.75,1,sat(music.gather)) : on * ramp(-.18, 1.5, since); wave += ((since < 0 ? 0 : on * (Math.exp(-Math.max(0, since - .9) * .55) * .85 + .15)) - wave) * k(5)
       shape += dt * (.040 + .20 * low + .10 * build); way += dt * (.012 + .02 * build)
 
-      u.uT.value = t; u.uLow.value = low; u.uKick.value = kick; u.uLift.value = lift; u.uRibOpen.value = soft(.35,2.5,since); u.uOpen.value = ramp(0, .8, swing); u.uFlood.value = ramp(.05, .9, swing)
+      u.uGatherDust.value = Math.max(ramp(.57,.96,sat(music.build)),sat(music.gather)); u.uT.value = t; u.uLow.value = low; u.uKick.value = kick; u.uLift.value = lift; u.uRibOpen.value = soft(.35,2.5,since); u.uOpen.value = ramp(0, .8, swing); u.uFlood.value = ramp(.05, .9, swing)
       u.uEve.value = (.70 + .12 * low + .16 * build) * (1 - .22 * gather) + .30 * lift; u.uBow.value = since < 0 ? gather * .30 : mix(.30, 1, ramp(0, 1.1, since)); u.uDust.value = .75 + .25 * low
       u.uWave.value = wave + .035 * low; u.uWaveT.value += dt * (.35 + .65 * wave); u.uBreathe.value = .16 * Math.sin(t * .55) + .30 * (low - .3) - .55 * gather + .9 * on * Math.sin(ramp(0, 1.6, since) * 3.14); u.uSwing.value = .25 * (low - .3) - .5 * gather + on * ramp(0, .9, since)
       const mi = Math.floor(shape) % 6, a = MODES[mi], b = MODES[(mi + 1) % 6]; u.uMode.value.set(a[0], a[1], b[0], b[1]); u.uShape.value = ramp(.45, 1, shape % 1)

@@ -159,7 +159,7 @@ test("cello's carved ribs leave the sky and its last dust ring lands without van
     assert.ok(p.count>=7*2*49*9,"at least 48 smooth segments on each half")
     let x0=Infinity,x1=-Infinity,low=Infinity,high=-Infinity,inner=Infinity
     for(let i=0;i<13;i++){x0=Math.min(x0,p.getX(i));x1=Math.max(x1,p.getX(i))}
-    assert.ok(x1-x0>7.5,"rounded rib foot is much broader than the old wire")
+    assert.ok(x1-x0>1.5&&x1-x0<2.5,"rounded rib foot is slender rather than a broad occluding slab")
     for(let i=0;i<q.count;i++){low=Math.min(low,q.getY(i));high=Math.max(high,q.getY(i));inner=Math.min(inner,Math.abs(q.getX(i)))}
     assert.ok(low>=0&&high<8&&inner>4,"both opened rails lie low and well to the sides")
     const materialState=new Map();w.scene.traverse(o=>{if(o.material)materialState.set(o.material,[o.material.side,o.material.version])})
@@ -190,4 +190,33 @@ test("cello's carved ribs leave the sky and its last dust ring lands without van
     for(const [m,before] of materialState)assert.deepEqual([m.side,m.version],before,"no material side or rebuild changes during the ride")
     console.log("cello geometry",p.count,"peak triangles",peak,"visible source program keys",programs)
   }finally{w.dispose()}
+})
+
+// Sample the texture-defined opening, invert its local coordinates, then test
+// the actual solid vault triangles along the actual lens rays. This does not
+// certify fragment shading, cut-wall visibility, or unsampled pixels.
+test("cello vault leaves both sampled f openings clear in two viewports", async()=>{
+const smooth=(a,b,x)=>{const k=Math.max(0,Math.min(1,(x-a)/(b-a)));return k*k*(3-2*k)};
+const {create}=await import('../public/sea/night-cello.js');
+ const {F_SIDE,F_MID,F_BOX,LONG,NEAR,HIGH,edgeAt,arch}=await import('../public/sea/night-cello-body.js');
+for(const [width,height] of [[412,892],[1280,720]]) {
+ const gen=create({THREE,random:(()=>{let n=17;return()=>{n=(Math.imul(n,1664525)+1013904223)>>>0;return n/4294967296}})(),seed:17,quality:{detail:.55},width,height});let r;do r=gen.next();while(!r.done);const w=r.value;
+ const rib=w.scene.getObjectByName('carved vault ribs'),u=rib.material.uniforms,ray=new THREE.Raycaster(),p=new THREE.Vector3(),d=new THREE.Vector3(),ndc=new THREE.Vector3();
+ const tex=u.uF.value.image; let gaps=[];
+ for(let n=0;n<=420;n++){const t=n/60-7;w.step({dt:1/60,music:{build:smooth(-14,-.4,t),gather:smooth(-4,-.4,t),release:t===0?1:0,after:t===0?1:0,low:.4}}); if(![-7,-5,-3,0].includes(t))continue;
+ w.scene.updateMatrixWorld(true);w.eye.updateMatrixWorld(true);
+ let total=0,visible=0,hit=0;const mi=[Infinity,Infinity],ma=[-Infinity,-Infinity];
+ for(const side of [-1,1])for(let j=0;j<tex.height;j+=8)for(let i=0;i<tex.width;i+=4){if(tex.data[j*tex.width+i]>=116)continue;
+ const qx=((i+.5)/tex.width-.5)*F_BOX[0],qy=((j+.5)/tex.height-.5)*F_BOX[1];
+ let x=side*(F_SIDE-(qx*.990+qy*.139)),z=F_MID-qx*.139+qy*.990;
+ const ed=edgeAt(Math.abs(x)/LONG,(NEAR-z)/LONG),swell=Math.sin(Math.hypot(1.25*x,z+45)*.20-u.uWaveT.value*4.2)*u.uWave.value*Math.exp(-Math.hypot(1.25*x,z+45)*.010);
+ let y=HIGH+4.5*arch(ed)+(u.uBreathe.value*3.2+swell*3)*smooth(0,11,ed*LONG); x*=1+u.uSwing.value*.07;
+ p.set(x,y,z).applyMatrix4(u.uLid.value); ndc.copy(p).project(w.eye);total++;if(Math.abs(ndc.x)>1||Math.abs(ndc.y)>1||ndc.z>1)continue;
+ visible++;const k=side>0?1:0;mi[k]=Math.min(mi[k],ndc.x);ma[k]=Math.max(ma[k],ndc.x);d.copy(p).sub(w.eye.position);ray.set(w.eye.position,d.clone().normalize());ray.far=d.length()-.01;const hits=ray.intersectObject(rib,false);if(hits.length)hit++;
+ }
+ assert.ok(total>200&&visible===total&&hit===0,`${width}x${height} at ${t}: ${visible}/${total} sampled aperture interiors in frame, ${hit} rib hits`); gaps.push({t,total,visible,hit});
+ }
+ console.log(width,height,JSON.stringify(gaps));w.dispose();
+}
+
 })
