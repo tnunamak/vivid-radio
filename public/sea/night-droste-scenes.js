@@ -2,12 +2,12 @@
 export const BIRCHES = `
 float fbm(vec2 p){ float s=0.; for(int i=0;i<32;i++){ ROUNDS(4) s+=(i==0?.53:i==1?.27:i==2?.14:.06)*noise(i==0?p:i==1?p*2.03+7.1:i==2?p*4.1+3.7:p*8.3+1.9); } return s; }
 float trunk(vec2 q,float xc,float r,float id,float side,float w,float z,out vec3 c){
-  float bend=.012*sin(q.y*3.+id*9.)+(h1(id+3.)-.5)*.07*(q.y-.2), x=q.x-xc-bend; c=vec3(0.); r*=1.+.20*(1.-smoothstep(-.42,.0,q.y))*(1.+.25*sin(q.x*90.))-.10*q.y; float n=x/r; if(abs(x)-r>=w+.0008) return 0.; // beside it there is nothing to reckon
+  float bend=.022*sin(q.y*3.+id*9.)+(h1(id+3.)-.5)*.07*(q.y-.2), x=q.x-xc-bend; c=vec3(0.); r*=1.+.20*(1.-smoothstep(-.42,.0,q.y))*(1.+.25*sin(q.x*90.))-.10*q.y; float n=x/r; if(abs(x)-r>=w+.0008) return 0.; // beside it there is nothing to reckon
   // white bark: thin dark strokes across, here and there a dark eye
   float f=fine(30.,w), stroke, foot, moss, spot; // five looks at the noise, asked for in one place
   for(int i=0;i<32;i++){ ROUNDS(5) float k=noise(i==0?vec2(n*1.3+id*7.,q.y*120.+id*31.):i==1?vec2(n*.7+id*3.,q.y*23.):i==2?vec2(n*3.,id):i==3?vec2(n*5.,q.y*22.+id):vec2(n*6.,q.y*9.+id)); if(i==0) stroke=k; else if(i==1) stroke*=k; else if(i==2) foot=k; else if(i==3) moss=k; else spot=k; }
-  float dark=smoothstep(.36,.60,stroke)*f; vec2 e=vec2(n,mod(q.y+h1(id)*.5,.31)-.155); float eye=(1.-smoothstep(.55,1.,length(vec2(e.x*1.25-.2,e.y*44.+abs(e.x)*.9)))); dark=max(dark,eye*.95); dark=max(dark,(1.-smoothstep(-.45,.15,q.y+.25*foot))*.75*smoothstep(.35,.6,moss));
-  float lit=clamp(.52-.60*n*side,0.,1.); lit=lit*lit*(.7+.3*spot)+.05*(1.-n*n); c=mix(vec3(.030,.055,.125),vec3(.62,.74,.95),lit); c*=1.-.90*dark; c=mix(c,vec3(.10,.17,.33)*(.35+lit),(1.-smoothstep(-.395,-.345,q.y+.03*n*n+.02*sin(id*5.)))); return cut(abs(x)-r,w+.0008)*smoothstep(-.42,-.395,q.y-.022*(1.-n*n)+.01);
+  float dark=smoothstep(.30,.57,stroke)*f; vec2 e=vec2(n,mod(q.y+h1(id)*.5,.31)-.155); float eye=(1.-smoothstep(.55,1.,length(vec2(e.x*1.25-.2,e.y*44.+abs(e.x)*.9)))); dark=max(dark,eye*.95); dark=max(dark,(1.-smoothstep(-.45,.15,q.y+.25*foot))*.75*smoothstep(.35,.6,moss));
+  float lit=clamp(.48-.72*n*side,0.,1.); lit=lit*lit*(.7+.3*spot)+.05*(1.-n*n); c=mix(vec3(.030,.055,.125),vec3(.55,.67,.85),lit); c*=1.-.90*dark; c=mix(c,vec3(.10,.17,.33)*(.35+lit),(1.-smoothstep(-.395,-.345,q.y+.03*n*n+.02*sin(id*5.)))); return cut(abs(x)-r,w+.0008)*smoothstep(-.42,-.395,q.y-.022*(1.-n*n)+.01);
 }
 vec3 birches(){
   vec2 w=W; float aa=px; vec2 o=w-P; float halo=exp(-dot(o*vec2(1.25,.8),o*vec2(1.25,.8))*3.2); vec3 air=mix(vec3(.006,.013,.040),vec3(.050,.110,.240),halo), col=air;
@@ -23,7 +23,7 @@ vec3 birches(){
     else if(i>3){ sd=sign(q.x); float cw=.125+.02*fi, u=(abs(q.x)-.305*z-.03)/cw, n=floor(u); if(n<0.) continue; id=n+fi*11.+(sd>0.?50.:0.)+uSeed; if(h1(id)<.20+.05*fi&&n>.5) continue; xc=sd*(.305*z+.03+(n+.45+.35*(h1(id+2.)-.5))*cw); r=.026+.014*h1(id+5.); }
     a=trunk(q,xc,r,id,sd,wide(z),z,c); if(a<=0.) continue;
     if(i<3) col=mix(col,mix(air*1.15,c,.16+.16*fi),a); else if(i<4) col=mix(col,mix(vec3(.018,.034,.080),c*.55,smoothstep(-.1,.6,q.y)),a*smoothstep(-.43,-.30,q.y)); else { a*=here(z); float far=length(vec2(xc,(z-1.)*.8)); col=mix(col,c*(.10+.95*exp(-far*far*7.)),a); } }
-  { float z=.90; stand(at(z)-vec2(-.285+.012*sin(uT*.11),-.40),.125,1.,0.,wide(z),here(z)); }
+  { float z=.90; stand(at(z)-vec2(-.285+.012*sin(uT*.11),-.40),.165,1.,0.,wide(z),here(z)); }
   return col;
 }`
 export const CLOUDS = `

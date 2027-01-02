@@ -7,7 +7,7 @@ import * as P from "./night-droste-place.js"
 import {createHer} from "./night-her.js"
 
 export const about = {name: "droste", says: "a picture in a picture without end, and on the release we fall through every frame"}
-const PLACES = 5, AFAR = -.42, LEAN = .30 // in pictures: how far back we stand while it is quiet, and how close we lean before the fall
+const PLACES = 5, AFAR = -.18, LEAN = .62 // in pictures: how far back we stand while it is quiet, and how close we lean before the fall
 const sat = x => x > 0 ? x < 1 ? x : 1 : 0, ease = x => { const k = sat(x); return k * k * (3 - 2 * k) }
 
 export function* create({THREE, seed, width, height}) {
@@ -15,7 +15,7 @@ export function* create({THREE, seed, width, height}) {
   const her=createHer(THREE,{tall:2.3});const u = {...her.u,uPane:{value:0},uAlpha:{value:1},uMost:{value:4},uOut:{value:0},uReturn:{value:0},uTiny:{value:new THREE.Vector2()},uT: {value: 0}, uKick: {value: 0}, uLow: {value: 0}, uA: {value: 1}, uPx: {value: 0}, uSeed: {value: (seed ?? 17) % 29}, uDepth: {value: 0}, uHere: {value: 0}, uLamp: {value: .8}, uTurn: {value: 0}, uHalf: {value: new THREE.Vector2()}, uRoll: {value: new THREE.Vector2(1, 0)}}
   const over={blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor},plane=new THREE.PlaneGeometry(2,2),made=[]
   // levels: how many places deep one sees. Each has a sheet for itself and one for the gold round its picture
-  const frags=[...FRAGS,GILDED],sheet=(uniforms,lev,gold,inside)=>{const kind=lev%PLACES,o=new THREE.Mesh(plane,new THREE.ShaderMaterial({uniforms:{...uniforms,uGold:{value:gold},uLev:{value:lev},uKind:{value:kind},uCam:{value:0},uTint:{value:new THREE.Vector3(...LAMPS[kind])},uLight:{value:new THREE.Vector3(...LAMPS[kind].slice(3)).normalize()},uInside:{value:0},uTo:{value:new THREE.Matrix4().set(1,0,0,0, 0,1,0,0, 0,0,0,1, 0,0,0,1)},uFine:{value:0},uRight:{value:new THREE.Vector4()},uUp:{value:new THREE.Vector4()},uMiddle:{value:new THREE.Vector4()}},vertexShader:VERT,fragmentShader:frags[gold?3:KINDS[kind]],side:THREE.DoubleSide,depthTest:!inside,depthWrite:false,transparent:true,...over}))
+  const frags=[...FRAGS,GILDED],sheet=(uniforms,lev,gold,inside)=>{const kind=lev%PLACES,o=new THREE.Mesh(plane,new THREE.ShaderMaterial({uniforms:{...uniforms,uGold:{value:gold},uLev:{value:lev},uKind:{value:kind},uCam:{value:0},uTint:{value:new THREE.Vector3(...LAMPS[kind])},uLight:{value:new THREE.Vector3(...LAMPS[kind].slice(3)).normalize()},uInside:{value:0},uTo:{value:new THREE.Matrix4().set(1,0,0,0, 0,1,0,0, 0,0,0,1, 0,0,0,1)},uFine:{value:0},uLast:{value:0},uRight:{value:new THREE.Vector4()},uUp:{value:new THREE.Vector4()},uMiddle:{value:new THREE.Vector4()}},vertexShader:VERT,fragmentShader:frags[gold?3:KINDS[kind]],side:THREE.DoubleSide,depthTest:!inside,depthWrite:false,transparent:true,...over}))
     o.frustumCulled=false;o.renderOrder=(inside?3:.2)+gold*(inside?.5:.05)+lev*.002;if(!inside){o.scale.set(13,17.65,1);o.position.set(0,16.65,18.08);o.onBeforeRender=(_,__,e)=>o.material.uniforms.uTo.value.multiplyMatrices(e.projectionMatrix,e.matrixWorldInverse).multiply(o.matrixWorld)}scene.add(o);made.push(o.material);return o}
   const sheets=function*(uniforms,from,n,inside){const all=[];for(let lev=from;lev<from+n;lev++){all.push({lev,place:sheet(uniforms,lev,0,inside),gold:sheet(uniforms,lev,1,inside)});yield "a picture in the picture"}return all}
   const room=yield* sheets(u,0,14,true)
@@ -25,34 +25,35 @@ export function* create({THREE, seed, width, height}) {
   const outside=new THREE.Mesh(yield* P.frame(THREE),solid);outside.renderOrder=.1;made.push(solid)
   outside.visible=outside.frustumCulled=false;scene.add(outside);yield "the old golden frame"
   // Where the places lie on the picture, and their gold. Everything is measured on the wall of the outermost place still in sight, first; n places further in it is GROW^n as large
-  const P0=FALL_Y*(1-GROW),where=(list,U,shown)=>{const d=U.uDepth.value,first=Math.max(Math.floor(d)-2,U.uHere.value),half=U.uHalf.value,zoom=Math.pow(GROW,d-first),A=U.uA.value,{x:cos,y:sin}=U.uRoll.value
-    let g=1,y=0,px=U.uPx.value*zoom,last=false
+  const P0=FALL_Y*(1-GROW),where=(list,U,shown,cap=9)=>{const d=U.uDepth.value,first=Math.max(Math.floor(d)-2,U.uHere.value),half=U.uHalf.value,zoom=Math.pow(GROW,d-first),A=U.uA.value,{x:cos,y:sin}=U.uRoll.value
+    let g=1,y=0,px=U.uPx.value*zoom,oldPx=U.uPx.value*Math.pow(.38,d-first),last=false
     const lay=(o,mid,hx,hy)=>{const k=o.material.uniforms,Y=(y+g*mid-FALL_Y)/zoom,X=hx*g/zoom,H=hy*g/zoom;k.uRight.value.set(X*cos/A,-X*sin,hx,0);k.uUp.value.set(H*sin/A,H*cos,0,hy);k.uMiddle.value.set(Y*sin/A,Y*cos+FALL_Y,0,mid)}
     for(const {lev,place,gold} of list){const on=shown&&lev>=first&&!last;place.visible=gold.visible=on;if(!on)continue
-      last=px>.16;const near=(lev-d)*Math.log(GROW);for(const o of [place,gold]){const k=o.material.uniforms;k.uFine.value=px;k.uInside.value=smooth(-.9,.1,near);k.uCam.value=1-Math.exp(-Math.log(1+Math.exp(5*near))/5)}
+      last=oldPx>.16||px>.125||lev-first>=cap-1;const near=(lev-d)*Math.log(GROW);for(const o of [place,gold]){const k=o.material.uniforms;k.uFine.value=px;k.uLast.value=last?1:0;k.uInside.value=smooth(-.9,.1,near);k.uCam.value=1-Math.exp(-Math.log(1+Math.exp(5*near))/5)}
       if(lev===first){const k=place.material.uniforms;k.uRight.value.set(1,0,zoom*A*cos,zoom*A*sin);k.uUp.value.set(0,1,-zoom*sin,zoom*cos);k.uMiddle.value.set(0,0,zoom*sin*FALL_Y,FALL_Y-zoom*cos*FALL_Y)}
       else lay(place,0,half.x/GROW*1.01,half.y/GROW*1.01)
-      lay(gold,P0,half.x+.052+px*1.5,half.y+.052+px*1.5);y+=g*P0;g*=GROW;px/=GROW}}
+      lay(gold,P0,half.x+.052+px*1.5,half.y+.052+px*1.5);y+=g*P0;g*=GROW;px/=GROW;oldPx/=.38}}
   function resize(w, h) { const a = w / Math.max(1, h), half = Math.min(1.15, Math.max(.62, .3 + .7 * a)); eye.aspect = a; eye.updateProjectionMatrix(); u.uA.value = a; u.uPx.value = artU.uPx.value=1.3 / Math.max(1, h); u.uHalf.value.set(half * GROW, GROW) }
   resize(width, height)
   // depth: how many pictures we have gone through. from and to: the fall that is on
-  let depth=AFAR,from=0,to=0,fell=0,age=0,speed=0,lean=AFAR,seen=false,gone=-1,seenOwn=0,ready=false
-  const V3=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z),WIDE=P.BOX,BACK=98,aim=V3(0,15,24),before=V3(),corner=V3(),min=V3(),max=V3(),lit=V3(),seenP=V3(),turn0=new THREE.Quaternion(),turn1=new THREE.Quaternion(),up=V3(0,1,0),matrix=new THREE.Matrix4()
+  let depth=AFAR,from=0,to=0,fell=0,age=0,speed=0,lean=AFAR,leanAim=AFAR,leanTarget=AFAR,seen=false,gone=-1,seenOwn=0,ready=false
+  const V3=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z),WIDE=P.BOX,BACK=98,aim=V3(0,15,24),before=V3(),corner=V3(),min=V3(),max=V3(),lit=V3(),seenP=V3(),turn0=new THREE.Quaternion(),turn1=new THREE.Quaternion(),up=V3(0,1,0),matrix=new THREE.Matrix4(),oldProjectionInverse=new THREE.Matrix4(),oldTurn=new THREE.Quaternion();let rawPrev=null
   const smooth=(a,b,x)=>ease((x-a)/(b-a)),soft=(a,b,x)=>{const k=sat((x-a)/(b-a));return k*k*k*(k*(k*6-15)+10)},mix=(a,b,k)=>a+(b-a)*k
   const site={gate:P.GATE.slice(),box:WIDE.slice(),stay:false,glow:.22,
     see(e,k,open,she){if(!ready)return;const mine=k<1
       if(mine&&gone<0){if(seen&&k<seenOwn-1e-5&&seenOwn>.5)gone=0;seenOwn=k}
       let dx=0,dy=0,dz=0
-      if(mine&&gone>=0){const fly=soft(0,5.6,gone),hold=smooth(0,3,gone)*(1-smooth(7.2,10.4,gone)),face=smooth(0,3,gone)*(1-smooth(9,10.4,gone)),M=e.projectionMatrix.elements
-        before.copy(e.position);turn0.copy(e.quaternion);const fit=WIDE[5]+(WIDE[3]-WIDE[0])*.5*Math.abs(M[0])/.84
-        dx=-before.x*hold;dy=5*fly;dz=Math.max(BACK*fly,(fit-before.z)*smooth(0,4,gone)*face);e.position.set(before.x+dx,before.y+dy,before.z+dz)
+      if(mine&&gone>=0){const fly=soft(0,5.6,gone)*(1-soft(9.2,12,gone)),hold=smooth(0,3,gone)*(1-smooth(7.2,10.4,gone)),face=smooth(0,3,gone)*(1-smooth(9,10.4,gone)),M=e.projectionMatrix.elements
+        before.copy(e.position);oldTurn.copy(e.quaternion);oldProjectionInverse.copy(e.projectionMatrixInverse);const fit=34+19/(Math.tan(50*Math.PI/360)*Math.max(.1,eye.aspect))/.84
+        dx=-before.x*hold;dy=5*fly;const along=BACK*fly,more=Math.max(0,(fit-before.z)*soft(0,4,gone)*face-along);dz=along+more*smooth(0,3,more);e.position.set(before.x+dx,before.y+dy,before.z+dz)
         turn1.setFromRotationMatrix(matrix.lookAt(e.position,aim,up));e.quaternion.slerp(turn1,face);M[8]*=1-face;M[9]*=1-face;e.projectionMatrixInverse.copy(e.projectionMatrix).invert();e.updateMatrixWorld()
-        turn1.copy(e.quaternion).invert();turn0.multiply(turn1);min.set(Infinity,Infinity,Infinity);max.set(-Infinity,-Infinity,-Infinity)
-        for(let i=0;i<8;i++){corner.set(WIDE[i&1?3:0],WIDE[i&2?4:1],WIDE[i&4?5:2]).sub(e.position).applyQuaternion(turn0).add(before);min.min(corner);max.max(corner)}
-        site.box[0]=min.x;site.box[1]=min.y;site.box[2]=min.z;site.box[3]=max.x;site.box[4]=max.y;site.box[5]=max.z}
-      const close=mine&&gone>=0?smooth(.3,3.8,gone):0,ext=mine?Math.max(1-smooth(.10,.995,k),close):0,seenRoom=ease(open)*(1-close)
+        min.set(Infinity,Infinity,Infinity);max.set(-Infinity,-Infinity,-Infinity)
+        // Map the actual exterior envelope through the modified projection and back through the original sea projection, including its off-axis shift. Previous-frame union covers the stage's pre-draw cut.
+        for(let i=0;i<8;i++){corner.set(WIDE[i&1?3:0],WIDE[i&2?4:1],WIDE[i&4?5:2]).applyMatrix4(e.matrixWorldInverse).applyMatrix4(e.projectionMatrix).applyMatrix4(oldProjectionInverse).applyQuaternion(oldTurn).add(before);min.min(corner);max.max(corner)}
+        const raw=[min.x-3.6,min.y-3.6,min.z-3.6,max.x+3.6,max.y+3.6,max.z+3.6];for(let i=0;i<6;i++)site.box[i]=rawPrev?(i<3?Math.min(raw[i],rawPrev[i]):Math.max(raw[i],rawPrev[i])):raw[i];rawPrev=raw}
+      const close=mine&&gone>=0?smooth(.3,2.7,gone):0,ext=mine?Math.max(1-smooth(.10,.995,k),close):0,seenRoom=ease(open)*(1-close)
       u.uAlpha.value=seenRoom;u.uOut.value=ext;u.uReturn.value=close;artU.uAlpha.value=ext;u.uMost.value=mix(.45,4,seenRoom*seenRoom);artU.uMost.value=mix(.45,4,ext*ext) // a lamp goes out with its room
-      where(room,u,seenRoom>.002);where(art,artU,ext>.002);outside.visible=ext>.002;solid.depthWrite=ext>.002
+      where(room,u,seenRoom>.002,seen?(ext>.002?7:9):5);where(art,artU,ext>.002,seen?6:5);outside.visible=ext>.002;solid.depthWrite=ext>.002
       const a=u.uHerAt.value,l=u.uHerLight.value;if(she){seenP.copy(she);seenP.x+=dx;seenP.y+=dy;seenP.z+=dz;seenP.lerp(her.at,k)}else seenP.copy(her.at);a.set(seenP.x,seenP.y,seenP.z,mix(1.15,her.radius,k));l.set(lit.x,lit.y,lit.z,1/(Math.max(.05,a.w)*her.reach)**2)
     }}
   return {
@@ -63,11 +64,11 @@ export function* create({THREE, seed, width, height}) {
       if (go && !seen) { seen = true; from = depth; to = PLACES * (Math.floor(Math.max(0, depth) / PLACES) + 1); fell = 0 }
       if(gone>=0)gone+=dt // the one great fall holds its last picture
       if (to > from) { // the fall: heavy at first, then faster and faster, and a long soft landing
-        fell += dt; const want = .16 + .5 * ease(fell / 1.6) + .28 * ease((fell - 2) / 3), left = to - .13 + .011 * Math.min(fell,5) - depth; speed += (Math.min(want, left * 1.05) - speed) * Math.min(1, dt * 7); depth = Math.min(to-.075,depth+Math.max(0,speed)*dt)
+        fell += dt; const want=(.16+.5*ease(fell/1.6)+.28*ease((fell-2)/3))*mix(.79,1,smooth(2.6,4.8,fell)),left = to - .13 + .011 * Math.min(fell,5) - depth; speed += (Math.min(want, left * 1.05) - speed) * Math.min(1, dt * 7); depth = Math.min(to-.075,depth+Math.max(0,speed)*dt)
         u.uTurn.value += (ease((depth - to + .36) / .22) - u.uTurn.value) * Math.min(1, dt * 1.4)
-      } else { const want = AFAR + (.07 - AFAR) * sat(m.build) + (LEAN - .07) * ease(m.gather); lean += (want - lean) * Math.min(1, dt * 2.2); depth = lean + .012 * Math.sin(age * .23) }
+      } else { const want=AFAR+(.07-AFAR)*sat(m.build)+(LEAN-.07)*ease(m.gather);leanTarget=Math.max(leanTarget,want,mix(AFAR,LEAN,smooth(0,18,age)));leanAim+=(leanTarget-leanAim)*Math.min(1,dt*.9);lean+=(leanAim-lean)*Math.min(1,dt*1.4);depth=lean }
       u.uDepth.value = depth; u.uLamp.value += (.72 + .22 * sat(m.level) + .2 * u.uTurn.value - u.uLamp.value) * dt * 1.5
-      const k = to > from ? sat((depth - from) / (to - .11 - from)) : 0, roll = 2 * Math.PI * ease((k - .18) / .82) + .012 * Math.sin(age * .31) * (1 - k); u.uRoll.value.set(Math.cos(roll),Math.sin(roll));eye.position.set(0,mix(4.5,8,k),mix(23.5,60,k));eye.lookAt(0,mix(4.5,12,k),18);eye.updateMatrixWorld();her.step(h,eye,dt);lit.set(u.uHerLight.value.x,u.uHerLight.value.y,u.uHerLight.value.z);ready=true;site.see(eye,1,1)
+      const k = to > from ? sat((depth - from) / (to - .11 - from)) : 0, roll = 2 * Math.PI * ease((k - .18) / .82) + .012 * Math.sin(age * .31) * ease(fell/.6) * (1 - k); u.uRoll.value.set(Math.cos(roll),Math.sin(roll));eye.position.set(0,mix(4.5,8,k),mix(23.5,60,k));eye.lookAt(0,mix(4.5,12,k),18);eye.updateMatrixWorld();her.step(h,eye,dt);lit.set(u.uHerLight.value.x,u.uHerLight.value.y,u.uHerLight.value.z);ready=true;site.see(eye,1,1)
     },
     dispose(){plane.dispose();outside.geometry.dispose();for(const m of new Set(made))m.dispose()},
   }
