@@ -112,12 +112,12 @@ void main(){vec3 V=normalize(cameraPosition-vP),N=normalize(vN);float e=-V.y,on=
 // Small worlds, each lit by the one lamp from below.
 export const WORLD_VERT = `
 varying vec3 vP,vN,vO; void main(){vO=position;vec4 w=modelMatrix*vec4(position,1.);vP=w.xyz;vN=mat3(modelMatrix)*normal;gl_Position=projectionMatrix*viewMatrix*w;}`
-/** One for each kind of planet: together in one shader they would hold a phone twice as long at a time. */
+/** One shared planet program; the kind is a uniform and all original colour branches stay intact. */
 export const worldFrag = kind => AIR + `
-const float uKind=${kind}.;
+uniform float uKind;
 varying vec3 vP,vN,vO; uniform float uSpin,uHaze,uLit,uEbb,uShow; uniform vec3 uLight,uRingN;
 float n3(vec3 p){return mix(noise(p.xy+floor(p.z)*17.3),noise(p.xy+(floor(p.z)+1.)*17.3),smoothstep(0.,1.,fract(p.z)));}
-float fbm(vec3 p){float s=0.;for(int i=0;i<3;i++)s+=n3(i==0?p:i==1?p*2.1+3.7:p*4.3+9.2)*(i==0?.53:i==1?.29:.18);return s;} // in a loop: a phone builds all that a shader calls once for every place where it is called
+float fbm(vec3 p){float s=0.;for(int i=0;i<32;i++){if(float(i)>2.5+uT*1e-9)break;s+=n3(i==0?p:i==1?p*2.1+3.7:p*4.3+9.2)*(i==0?.53:i==1?.29:.18);}return s;} // in a loop: a phone builds all that a shader calls once for every place where it is called
 void main(){
  vec3 V=normalize(cameraPosition-vP),N=normalize(vN),o=normalize(vO),L=uLight;vec3 mist=air(-V);
  float on=max(mix(smoothstep(0.,.35,uLit),uLit*uLit,uEbb),uShow);if(on<.004)discard;

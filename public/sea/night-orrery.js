@@ -78,7 +78,7 @@ export function* create({THREE, quality, random, seed, width, height}) {
   const sphere = new THREE.SphereGeometry(1, Math.round(84 * detail), Math.round(56 * detail)); made.push(sphere)
   const starAt = new Float32Array(12), starLit = new Float32Array(4)
   for (const w of worlds) { w.arm = new V3(...w.at).sub(HUB); w.far = w.arm.length(); w.axis = w.arm.clone().cross(new V3(...w.go).normalize()).normalize(); w.home = w.arm.clone(); w.angle = 0; w.pos = new V3(); w.full = new V3(); w.k = 1; w.uSpin = {value: 0}; w.uShow = {value: 0}
-    w.own = {uSpin: w.uSpin, uShow: w.uShow, uHaze: {value: w.haze}, uLit: w.uLit = {value: 0}, uLight: {value: new V3(...w.light).normalize()}, uRingN: {value: new V3(.34, .88, .32).normalize()}}
+    w.own = {uKind:{value:w.kind},uSpin: w.uSpin, uShow: w.uShow, uHaze: {value: w.haze}, uLit: w.uLit = {value: 0}, uLight: {value: new V3(...w.light).normalize()}, uRingN: {value: new V3(.34, .88, .32).normalize()}}
     w.body = mesh(sphere, WORLD_VERT, worldFrag(w.kind), {own: w.own, parent: machine, order: -2, transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor}); w.body.scale.setScalar(w.size); w.body.rotation.set(.12, 0, w.kind === 0 ? -.30 : .22) }
   const gold = worlds[1], dust = mesh(new THREE.RingGeometry(1.25, 2.4, Math.round(120 * detail), 1), WORLD_VERT, DUST_FRAG, {parent: machine, own: {uCentre: {value: gold.pos}, uLight: gold.own.uLight, uBall: {value: gold.size}, uLit: gold.uLit, uShow: gold.uShow}, transparent: true, depthWrite: false, side: THREE.DoubleSide, order: 3})
   dust.scale.setScalar(gold.size); dust.quaternion.setFromUnitVectors(new V3(0, 0, 1), gold.own.uRingN.value)
@@ -99,11 +99,12 @@ export function* create({THREE, quality, random, seed, width, height}) {
   const smooth01 = x => { x = sat(x); return x * x * (3 - 2 * x) }, mix = (a, b, k) => a + (b - a) * k, startEye = new V3(0, 4, 2), quietBy = new V3(-1.5, 2.2, -14), greatBy = new V3(-4.5, 11, -38), retreatBy = new V3(0, 10, 18), retreatEye = new V3(0, 14, 40), eyeN = new V3(), pos = new V3(), gaze = new V3(), back = new V3(0, 0, -1)
   // As a place in the sea: the copper dome as large as a hill, its slit the gate. Own 0 is the sea's lens outside it, 1 the eye in here; place-open 0 is only its walls, 1 its ground and sky too
   const site = {gate: [0, 3.5, 5.6], box: SHUT.slice(), stay: true, // box holds only what stays: dome, gallery, drum, rock, steps
-    see(e, own, openPlace, she) { if (own > 0 && own < 1) entered = true; const v=exit.see(e,own,she,site.box,released),inside=openPlace*(1-v.k); placeOpen = inside; u.uOwn.value = v.own; u.uPlace.value = inside; hill.hu.uShellGap.value = mix(1.08, 6, v.own * v.own); hill.shell.visible = v.own < .995;
+    see(e, own, openPlace, she) { if (own > 0 && own < 1) entered = true; const v=exit.see(e,own,she,site.box,released),inside=openPlace*(1-v.k); placeOpen = inside; u.uOwn.value = v.own; u.uPlace.value = inside; hill.hu.uShellGap.value=mix(mix(1.08,1.30,v.own*v.own),3.15,v.k); hill.shell.visible = v.own < .995;
       hill.exterior(v.own,inside,v.k,v.scale,time);dome.visible = stars.visible = inside > .004; machine.visible = machineOn && inside > .004; fan.visible=fanOn&&inside>.004; motes.visible = motesOn && inside > .004;
-      if (she) { const c = u.uHerAt.value, r = mix(1.15, her.radius, own); c.set(mix(she.x, her.at.x, own), mix(she.y, her.at.y, own), mix(she.z, her.at.z, own), r * her.here); u.uHerLight.value.w = 1 / (r * her.reach) ** 2 }
-      else { u.uHerAt.value.set(her.at.x, her.at.y, her.at.z, her.radius * her.here); u.uHerLight.value.w = 1 / (her.radius * her.reach) ** 2 } }}
+      if (she) { const c = u.uHerAt.value, r = mix(1.15, her.radius, own); c.set(mix(she.x, her.at.x, own), mix(she.y, her.at.y, own), mix(she.z, her.at.z, own), r * her.here); u.uHerLight.value.w = 1 / (Math.max(.01,r)*her.reach) ** 2 }
+      else { u.uHerAt.value.set(her.at.x, her.at.y, her.at.z, her.radius * her.here); u.uHerLight.value.w = 1 / (Math.max(.01,her.radius) * her.reach) ** 2 } }}
   const hint = {t: 0, dt: 0, gap: 0, tip: 0, turn: 0, way: 0, pace: 0}
+  eye.position.copy(startEye);eye.lookAt(look.copy(startEye).add(back));eye.updateMatrixWorld();site.see(eye,1,1)
   return {scene, eye, place: site,
     step({dt, music, her: h}) {
       dt = Math.min(.05, Math.max(0, Number.isFinite(dt) ? dt : 0)); time += dt
