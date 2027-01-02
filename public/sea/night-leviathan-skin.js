@@ -141,7 +141,7 @@ void main(){
  vec4 t=texture2D(uRock,vec2(a*.8,v*1.3)+uPair*.37),t2=texture2D(uRock,vec2(a*2.9,v*4.3));float wob=(t.w-.5)*.35;
  float m=(a-.20-.05*sin(v*5.))*(1.2-v*.6);float mid=exp(-sq(m/(.020*(1.3-v))));
  float side=a>.2?v*(13.+5.*v)-m*(5.6-2.*v)+wob:v*(13.+5.*v)+m*9.+wob;float own=.45+.55*fract(sin(floor(side+.5)*12.7+uPair)*43.7);float s1=line(side,.050*(1.05-.95*min(1.,abs(m)*1.2)));
- float rib=abs(cos(v*v*3.+v*11.));rib=pow(rib,mix(170.,60.,a))*ss(0.,.10,a);
+ float rib=abs(cos(v*v*3.+v*11.));rib=pow(max(rib,0.),mix(170.,60.,a))*ss(0.,.10,a);
  float s2=ss(.70,.92,t2.x)*.40,s3=ss(.72,.92,texture2D(uRock,vec2(a*6.1,v*9.)).x)*.22;
  float veins=clamp(mid*.85+s1*.62*own+s2*.8+s3+rib*.9,0.,1.);
  float along1=clamp(dot(-V,S),0.,1.);float through=.50+.50*pow(max(along1,0.),5.)+.75*exp(-sq((a-.62)/.42))*ss(.15,.45,v)*ss(1.,.5,v);
