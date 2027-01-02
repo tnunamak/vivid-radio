@@ -7,6 +7,7 @@ import {built} from "./night-pieces.js"
 import {AIR, BODY_VERT, RING_FRAG, PART_VERT, PART_FRAG, WORLD_VERT, worldFrag, DUST_FRAG, ringGeometry, wheelGeometry} from "./night-orrery-kit.js"
 import {createHill} from "./night-orrery-hill.js"
 import {createHer} from "./night-her.js"
+import {createLeave,leaving} from "./night-leave.js"
 import {makeReturn,SHUT} from "./night-orrery-place.js"
 export const about = {name: "orrery", says: "the dome opens and the night sky is the inside of an immense brass machine, turning"}
 const sat = x => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0)), ease = (x, rate, dt) => x * (1 - Math.exp(-dt * rate)), EMPTY = {}
@@ -105,7 +106,9 @@ export function* create({THREE, renderer, quality, random, seed, width, height, 
   const fan = mesh(new THREE.PlaneGeometry(2, 1).translate(0, .5, 0), FAN_VERT, FAN_FRAG, {own: {}, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, order: 5}), motes = points({position: [new Float32Array(MOTES * 3), 3], aSeed: [seeds, 3]}, MOTE_VERT, MOTE_FRAG, 6)
   stars.renderOrder = -4 // behind the hill and the house
   // All that only glows needs one shader, for most phones stop for every one; seen from behind, none of it ever is
-  yield "glows"; share([fan.material, motes.material, stars.material, dust.material, hill.halo.material], THREE.DoubleSide) // only what only glows, as before: the walls are transparent now too, for the place
+  const leave=createLeave(THREE,scene,{outside:hill.outside,like:fan.material})
+  yield "glows"; share([fan.material, motes.material, stars.material, dust.material, hill.halo.material,leave.veil.material], THREE.DoubleSide) // only what only glows, as before: the walls are transparent now too, for the place
+  leave.ready()
   // --- what the music moves; nothing here knows the time of the song ---
   const m4 = new THREE.Matrix4(), quat = new THREE.Quaternion(), q2 = new THREE.Quaternion(), sc = new V3(), p0 = new V3(), dir = new V3(), side = new V3(), X = new V3(1, 0, 0), Y = new V3(0, 1, 0), Z = new V3(0, 0, 1), look = new V3(), pole = new V3(.35, .62, -.70).normalize(), shell4 = new THREE.Matrix4(), toPole = new THREE.Quaternion().setFromUnitVectors(pole, Z)
   const put = (mesh_, i, at, turn, x, y, z) => mesh_.setMatrixAt(i, m4.compose(at, turn, sc.set(x, y, z)))
@@ -114,8 +117,8 @@ export function* create({THREE, renderer, quality, random, seed, width, height, 
   const smooth01 = x => { x = sat(x); return x * x * (3 - 2 * x) }, mix = (a, b, k) => a + (b - a) * k, startEye = new V3(0, 4, 2), quietBy = new V3(-1.5, 2.2, -14), greatBy = new V3(-4.5, 11, -38), retreatBy = new V3(0, 10, 18), retreatEye = new V3(0, 14, 40), eyeN = new V3(), pos = new V3(), gaze = new V3(), back = new V3(0, 0, -1)
   // As a place in the sea: the copper dome as large as a hill, its slit the gate. Own 0 is the sea's lens outside it, 1 the eye in here; place-open 0 is only its walls, 1 its ground and sky too
   const site = {gate: [0, 3.5, 5.6], box: SHUT.slice(), stay: true, // box holds only what stays: dome, gallery, drum, rock, steps
-    see(e, own, openPlace, she) { if (own > 0 && own < 1) entered = true; const v=exit.see(e,own,she,site.box,released),inside=openPlace*(1-v.k); placeOpen = inside; u.uOwn.value = v.own; u.uPlace.value = inside; hill.hu.uShellGap.value=mix(mix(1.08,1.30,v.own*v.own),3.15,v.k); hill.shell.visible = v.own < .995;
-      hill.exterior(v.own,inside,v.k,v.scale,time);dome.visible = stars.visible = inside > .004; machine.visible = machineOn && inside > .004; fan.visible=fanOn&&inside>.004; motes.visible = motesOn && inside > .004;
+    see(e, own, openPlace, she) { if (own > 0 && own < 1) entered = true; const v=exit.see(e,own,she,site.box,released),left=own<1&&exit.gone>=0,go=leaving(left?exit.gone:-1,.5),inside=left?(go.room>.002?1:0):openPlace,outer=left?go.out:1-v.own; placeOpen = inside; u.uOwn.value = left?1:v.own; u.uPlace.value = inside; hill.hu.uShellGap.value=mix(mix(1.08,1.30,v.own*v.own),3.15,v.k); hill.shell.visible = left?outer>.002:v.own<.995;
+      hill.exterior(v.own,inside,v.k,v.scale,time,outer,left);if(left&&go.room>.002)leave.on(go.room,go.light,go.out);else leave.off();dome.visible = stars.visible = inside > .004; machine.visible = machineOn && inside > .004; fan.visible=fanOn&&inside>.004; motes.visible = motesOn && inside > .004;
       if (she) { const c = u.uHerAt.value, r = mix(1.15, her.radius, own); c.set(mix(she.x, her.at.x, own), mix(she.y, her.at.y, own), mix(she.z, her.at.z, own), r * her.here); u.uHerLight.value.w = 1 / (Math.max(.01,r)*her.reach) ** 2 }
       else { u.uHerAt.value.set(her.at.x, her.at.y, her.at.z, her.radius * her.here); u.uHerLight.value.w = 1 / (Math.max(.01,her.radius) * her.reach) ** 2 } }}
   const hint = {t: 0, dt: 0, gap: 0, tip: 0, turn: 0, way: 0, pace: 0}
@@ -223,5 +226,5 @@ export function* create({THREE, renderer, quality, random, seed, width, height, 
       by.lerpVectors(quietBy, greatBy, open); if (retreat > 0) by.lerp(retreatBy, retreat); her.step(h, eye, dt); const quarter = 1 - .75 * open; u.uHerLight.value.x *= quarter; u.uHerLight.value.y *= quarter; u.uHerLight.value.z *= quarter; site.see(eye,1,1)
     },
     resize(w, h) { eye.aspect = w / Math.max(1, h); eye.updateProjectionMatrix(); u.uTall.value = h },
-    dispose() { hill.dispose(); for (const x of made) x.dispose() }}
+    dispose() { leave.dispose(); hill.dispose(); for (const x of made) x.dispose() }}
 }

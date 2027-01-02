@@ -25,7 +25,7 @@ function* join(THREE, parts) {
   const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(yield* p.array(), 3)); g.setAttribute("normal", new THREE.BufferAttribute(yield* n.array(), 3)); g.setAttribute("aKind", new THREE.BufferAttribute(yield* k.array(), 1)); yield "parts"; return g
 }
 export function* createHill({THREE, scene, u, detail}) {
-  const made = [], lights = Array.from({length: 5}, () => new THREE.Vector4()), hu = {...u, uLights: {value: lights}, uGap: {value: 0}, uShellGap: {value: .65}, uReturn:{value:0}, uBlink: {value: 1}}
+  const made = [], lights = Array.from({length: 5}, () => new THREE.Vector4()), hu = {...u, uLights: {value: lights}, uGap: {value: 0}, uShellGap: {value: .65}, uReturn:{value:0}, uOuter:{value:0}, uExit:{value:0}, uBlink: {value: 1}}
   const mesh = (g, vertexShader, fragmentShader, parent = scene, more = {}) => { const m = new THREE.ShaderMaterial({uniforms: hu, vertexShader, fragmentShader, transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, ...more}), x = new THREE.Mesh(g, m); x.frustumCulled = false; x.renderOrder = -3; parent.add(x); made.push(g, m); return x }
   // --- the ground ---
   const ground = new THREE.PlaneGeometry(700, 330, Math.round(90 * detail), Math.round(100 * detail))
@@ -75,9 +75,9 @@ void main(){vec3 P=nat(vP),N=normalize(vN),V=normalize(nat(cameraPosition)-P);fl
   yield "observatory"; const halves = []
   for (const s of [-1, 1]) { const g = new THREE.SphereGeometry(5.55, 40, 22, 0, Math.PI, 0, Math.PI / 2).rotateY(s > 0 ? Math.PI / 2 : -Math.PI / 2); halves.push([g, s]); halves.push([new THREE.TorusGeometry(5.5, .24, 8, 40, Math.PI).rotateY(Math.PI / 2).translate(s * .2, 0, 0), s * 2]) }
   const dome = mesh(yield* join(THREE, halves), `attribute float aKind; uniform float uGap,uShellGap,uReturn,uT; varying vec3 vP,vN,vO; varying float vKind;
-void main(){vO=position;vKind=aKind;vec3 p=position,n=normal;if(abs(aKind)>2.5&&abs(aKind)<4.5){float a=-sign(aKind)*.48*uReturn,c=cos(a),s=sin(a);p.xy=vec2(c*p.x-s*p.y,s*p.x+c*p.y);n.xy=vec2(c*n.x-s*n.y,s*n.x+c*n.y);}p.x+=sign(aKind)*((abs(aKind)>2.5&&abs(aKind)<4.5)?uShellGap:abs(aKind)<2.5?uGap:0.);vec4 w=modelMatrix*vec4(p,1.);vP=w.xyz;vN=mat3(modelMatrix)*n;gl_Position=projectionMatrix*viewMatrix*w;}`, AIR + HER + `varying vec3 vP,vN,vO; varying float vKind; uniform float uGap,uBlink;
+void main(){vO=position;vKind=aKind;vec3 p=position,n=normal;if(abs(aKind)>2.5&&abs(aKind)<4.5){float a=-sign(aKind)*.48*uReturn,c=cos(a),s=sin(a);p.xy=vec2(c*p.x-s*p.y,s*p.x+c*p.y);n.xy=vec2(c*n.x-s*n.y,s*n.x+c*n.y);}p.x+=sign(aKind)*((abs(aKind)>2.5&&abs(aKind)<4.5)?uShellGap:abs(aKind)<2.5?uGap:0.);vec4 w=modelMatrix*vec4(p,1.);vP=w.xyz;vN=mat3(modelMatrix)*n;gl_Position=projectionMatrix*viewMatrix*w;}`, AIR + HER + `varying vec3 vP,vN,vO; varying float vKind; uniform float uGap,uBlink,uOuter,uExit;
 void main(){vec3 P=nat(vP),N=normalize(vN),V=normalize(nat(cameraPosition)-P);bool in_=dot(N,V)<0.;if(in_)N=-N;float a=atan(vO.z,abs(vO.x)),rib=abs(fract(a*24./6.2831853+.25)-.5)*2.,seam=smoothstep(.80,.97,rib),h=vO.y/5.55;
- if(vKind>4.5){float al2=1.-uOwn;if(al2<.004)discard;vec3 c2;float up2=N.y*.5+.5,fres2=pow(max(1.-max(dot(N,V),0.),0.),2.);
+ if(vKind>4.5){float al2=uOuter;if(al2<.004)discard;vec3 c2;float up2=N.y*.5+.5,fres2=pow(max(1.-max(dot(N,V),0.),0.),2.);
   if(vKind<5.5)c2=vec3(.19,.15,.11)*(.28+.62*up2)+vec3(.4,.24,.12)*(.08+.28*fres2);
   else if(vKind<6.5)c2=vec3(1.7,.68,.19)*uBlink;
   else if(vKind<7.5){float row2=floor((vO.y+1.)/.24),st2=.65+.55*hash(vec2(row2,floor(a*7.6+mod(row2,2.)*.5)));c2=vec3(.30,.30,.32)*st2*(vec3(.05,.09,.20)*(.3+.7*up2)+vec3(.04,.07,.16)*fres2);} // stone drum
@@ -109,7 +109,7 @@ void main(){vec3 P=nat(vP),N=normalize(vN),V=normalize(nat(cameraPosition)-P);bo
  vec3 r=reflect(-V,N),l=uLamp-P;float d2=dot(l,l),q=dot(N,l)/sqrt(max(d2,1e-5));
  vec3 c=copper*(vec3(.030,.055,.135)*(.25+.75*max(N.y,0.))+vec3(.05,.095,.22)*pow(max(1.-max(dot(N,V),0.),0.),3.)*1.4+vec3(.03,.055,.13)*smoothstep(.2,.9,r.y));
  c*=1.-.45*seam*(1.-smoothstep(.0,.3,fwidth(a*3.8)));
- float warm=min(1.,max(uOpen+uGap*.12,abs(vKind)>2.5||abs(vKind)<.5?1.-uOwn:0.));
+ float warm=min(1.,max(uOpen+uGap*.12,abs(vKind)>2.5?uOuter:abs(vKind)<.5?1.-uOwn:0.));
  if(in_)c=vec3(.95,.44,.14)*(.30+.9*max(q,0.))*warm*1.15*(.7+.3*rib)*mix(1.,.45,h);
  else c+=copper*vec3(1.,.5,.2)*uOpen*.10*sq(1.-max(dot(N,V),0.));
  if(abs(abs(vKind)-2.)<.5||abs(abs(vKind)-4.)<.5){c=vec3(.34,.17,.055)*(.35+.65*max(N.y,0.))+vec3(1.,.56,.20)*warm*(.18+1.15*max(-sign(vO.x)*normalize(vN).x,0.))*uBlink;c+=her(vP,N)*vec3(.65,.40,.14);} // cut edge: the tori only, never the shell halves
@@ -118,7 +118,7 @@ void main(){vec3 P=nat(vP),N=normalize(vN),V=normalize(nat(cameraPosition)-P);bo
   float plateHash=hash(vec2(floor(pa),floor(h*7.)));vec3 plate=mix(vec3(.18,.34,.30),vec3(.44,.25,.13),plateHash*.75)*(.55+.65*old);
   float fres=pow(max(1.-max(dot(N,V),0.),0.),2.);float key=.3+.7*max(dot(N,normalize(vec3(-.7,.38,.48))),0.);float detail=1.-smoothstep(.22,.72,max(fwidth(pa),fwidth(h*7.)));vec3 lit=plate*(vec3(.09,.13,.20)*(.25+.75*max(N.y,0.))+.20*key)+vec3(1.,.68,.29)*(.26*fres*(.35+.65*max(N.y,0.))+.17*seamLine*detail*(.4+.6*fres)+.12*rivet*detail);
   c=mix(c,lit,.93);c+=her(vP,N)*plate*1.5;} // riveted copper plates gone green, brass ribs and edges towards her light
- c+=her(vP,N)*copper; float al=abs(vKind)>2.5||vKind<.5?1.-uOwn:abs(vKind)>1.5?mix(.8,1.,uPlace):uPlace; if(al<.004)discard; gl_FragColor=vec4(c*al,al);}`, at, {side: THREE.DoubleSide}); dome.position.y = 5.7
+ c+=her(vP,N)*copper; float al=abs(vKind)>2.5?uOuter:uExit>.5?uPlace:vKind<.5?1.-uOwn:abs(vKind)>1.5?mix(.8,1.,uPlace):uPlace; if(al<.004)discard; gl_FragColor=vec4(c*al,al);}`, at, {side: THREE.DoubleSide}); dome.position.y = 5.7
   // the same dome as large as a hill, round the whole place: its slit is the gate, and it slides apart and is gone as she comes in. Kinds 3 and 4
   const shellParts = []
   for (const s of [-1, 1]) { shellParts.push([new THREE.SphereGeometry(5.55, 56, 28, 0, Math.PI, 0, Math.PI / 2).rotateY(s > 0 ? Math.PI / 2 : -Math.PI / 2), s * 3]); shellParts.push([new THREE.TorusGeometry(5.5, .24, 8, 48, Math.PI).rotateY(Math.PI / 2).translate(s * .2, 0, 0), s * 4]) }
@@ -197,11 +197,12 @@ void main(){if(vKind>.5){float a=mix(.8,1.,uPlace);gl_FragColor=vec4(vec3(4.4,2.
     fragmentShader: `uniform float uBlink,uPlace; void main(){float r=length(gl_PointCoord-.5)*2.;float a=max(0.,1.-r);gl_FragColor=vec4(vec3(1.,.47,.14)*(a*a*a*.34+a*a*.05)*uBlink*mix(.45,1.,uPlace),0.);}`})); halo.frustumCulled = false; halo.renderOrder = 7; scene.add(halo); made.push(points, halo.material)
   for (let i = 0; i < 4; i++) { glow[i * 3] = lights[i].x; glow[i * 3 + 1] = lights[i].y; glow[i * 3 + 2] = lights[i].z }
   let stepping = 0,walkerOn=true
-  return {lampAt, shell, hu, halo, exterior(own,open,k,scale,T){const inside=open>.002
+  const outside=[shell]; preview.traverse(o=>{if(o.isMesh)outside.push(o)})
+  return {lampAt, shell, hu, halo,outside, exterior(own,open,k,scale,T,outer=1-own,left=false){const inside=open>.002;hu.uOuter.value=outer;hu.uExit.value=left?1:0
     // While the chamber is in front, lay the hill over the sky without masking the dial.
-    groundM.material.depthWrite = own >= .998
-    groundM.renderOrder = own >= .998 ? -3 : 2.5
-    at.visible=groundM.visible=poles.visible=halo.visible=inside;walker.visible=inside&&walkerOn;hu.uReturn.value=k;preview.visible=own<.998;preview.scale.setScalar(scale/.35);orbit.visible=k>.002;first.visible=k<.998;first.rotation.y=T*.14;first.position.x=1.8+.32*Math.sin(T*.17);first.position.y=12+.22*Math.sin(T*.12);orbit.rotation.y=T*.075;shell.position.set(0,-2.857*scale,-51.429*scale);shell.scale.setScalar(12.355*scale);},
+    groundM.material.depthWrite = left || own >= .998
+    groundM.renderOrder = left || own >= .998 ? -3 : 2.5
+    at.visible=groundM.visible=poles.visible=halo.visible=inside;walker.visible=inside&&walkerOn;hu.uReturn.value=k;preview.visible=outer>.002;preview.scale.setScalar(scale/.35);orbit.visible=k>.002;first.visible=k<.998;first.rotation.y=T*.14;first.position.x=1.8+.32*Math.sin(T*.17);first.position.y=12+.22*Math.sin(T*.12);orbit.rotation.y=T*.075;shell.position.set(0,-2.857*scale,-51.429*scale);shell.scale.setScalar(12.355*scale);},
     step({t, dt, gap, tip, turn, way, pace}) { // way 0..1 up the path to the door
       hu.uGap.value = gap; hu.uBlink.value = .96 + .025 * Math.sin(t * 5.3) * Math.sin(t * 2.1) + .015 * Math.sin(t * 9.7)
       scope.rotation.set(-.25, 0, -.50 + tip); dome.rotation.y = turn
