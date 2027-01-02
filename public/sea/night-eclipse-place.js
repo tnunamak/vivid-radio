@@ -25,16 +25,17 @@ void main(){
 }`
 const F=`
 precision highp float;
-uniform float uOutside,uFinish,uKind;
+uniform float uOutside,uFinish,uKind,uDepthOnly;
 varying vec3 vP,vLocal,vN;varying vec2 vFold;
 ${CUT}
 ${HER}
 void main(){
  if(uOutside<.002)discard;
- vec3 n=normalize(vN)*(gl_FrontFacing?1.:-1.), p=vLocal, view=normalize(cameraPosition-vP);
+ vec3 p=vLocal;
  float k=rise(p.y),x=abs(p.x-sway(k)),w=opening(k),fan=spread(k);
  if(uKind<.5&&p.z>0.&&p.y> -3.&&p.y<8.8&&x<w+fan*.965)discard;
- vec3 c;
+ if(uDepthOnly>.5){gl_FragColor=vec4(0.);return;}
+ vec3 n=normalize(vN)*(gl_FrontFacing?1.:-1.),view=normalize(cameraPosition-vP),c;
  if(uKind<.5){
    // Folded black silk over a full globe, silver running over the shoulders.
    float angle=atan(p.x,p.z),u=angle*16.+p.y*.27+1.1*sin(p.y*.2+angle*3.);
@@ -92,14 +93,14 @@ void main(){
 
 export function* createExterior({THREE,scene,u,resources}){
  const body=new THREE.Group();scene.add(body);
- const add=(g,frag,kind,more={})=>{const m=new THREE.ShaderMaterial({uniforms:{...u,uKind:{value:kind}},vertexShader:V,fragmentShader:frag,side:THREE.DoubleSide,transparent:true,forceSinglePass:true,toneMapped:false,depthWrite:true,blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor,...more}),x=new THREE.Mesh(g,m);x.frustumCulled=false;x.renderOrder=3;body.add(x);resources.push(g,m);return x};
- const skin=new THREE.SphereGeometry(18,48,32);skin.translate(0,11.5,0);
- // While the sun fades it writes no depth, and its far wall would lie over its near wall in level stripes. So its triangles are there twice: as they are, and from the far side to the near one, for the fade.
- const as=skin.index.array,at=skin.attributes.position.array,count=as.length,deep=new Float32Array(count/3),order=new Uint16Array(count/3),both=new Uint16Array(count*2);
- for(let i=0;i<order.length;i++){order[i]=i;deep[i]=at[as[3*i]*3+2]+at[as[3*i+1]*3+2]+at[as[3*i+2]*3+2]}
- order.sort((a,b)=>deep[a]-deep[b]);both.set(as);for(let i=0;i<order.length;i++)for(let j=0;j<3;j++)both[count+3*i+j]=as[3*order[i]+j];
- skin.setIndex(new THREE.BufferAttribute(both,1));body.userData.fading=on=>skin.setDrawRange(on?count:0,count);body.userData.fading(false);yield "the dark sun in order";
- add(skin,F,0);yield "the dark sun";
+ const faces=[],masks=[],alpha={value:0};
+ const add=(g,frag,kind,more={},shared=false)=>{const m=new THREE.ShaderMaterial({uniforms:{...u,uKind:{value:kind},uDepthOnly:{value:shared?1:0}},vertexShader:V,fragmentShader:frag,side:THREE.DoubleSide,transparent:true,forceSinglePass:true,toneMapped:false,depthWrite:true,blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor,...more}),x=new THREE.Mesh(g,m);x.frustumCulled=false;x.renderOrder=3;body.add(x);if(!shared)resources.push(g);resources.push(m);return x};
+ // The nearest skin and folds are one depth picture, even while their colour fades over the room. The mask uses the same cut and folds, but no lighting.
+ function* frame(g,kind){const face=add(g,F,kind);face.material.uniforms.uOutside=alpha;faces.push(face);yield "the dark frame";
+   const mask=add(g,F,kind,{colorWrite:false},true);mask.material.uniforms.uOutside=alpha;mask.renderOrder=2.5;masks.push(mask);yield "the frame depth";}
+ body.userData.frame=a=>{alpha.value=a;const on=a>.002,solid=a>=1;
+   for(let i=0;i<faces.length;i++){const face=faces[i];face.visible=on;masks[i].visible=on&&!solid;face.material.depthWrite=solid;face.material.depthFunc=solid?THREE.LessEqualDepth:THREE.EqualDepth}};
+ const skin=new THREE.SphereGeometry(18,48,32);skin.translate(0,11.5,0);yield* frame(skin,0);
  // Two panels in a single mesh, gathered at the point above. Their outer edges
  // meet the cut sphere, their inner edges sway apart and sink back into the light.
  const pos=[],ix=[],nx=16,ny=28;
@@ -110,9 +111,9 @@ export function* createExterior({THREE,scene,u,resources}){
    yield "hanging silk";
  }
  const curtains=new THREE.BufferGeometry();curtains.setAttribute("position",new THREE.Float32BufferAttribute(pos,3));curtains.setIndex(ix);
- curtains.setAttribute("normal",new THREE.Float32BufferAttribute(Float32Array.from(pos,(_,i)=>i%3===2?1:0),3));add(curtains,F,2);yield "the two folds";
+ curtains.setAttribute("normal",new THREE.Float32BufferAttribute(Float32Array.from(pos,(_,i)=>i%3===2?1:0),3));yield* frame(curtains,2);
  const corona=new THREE.SphereGeometry(27,48,24);corona.translate(0,11.5,0);const outer=add(corona,C,3,{side:THREE.FrontSide,depthWrite:false});outer.renderOrder=5;
  // The crown hangs on a ball that is seen from outside only. It is gone before the lens comes through that ball, or it would go out in one picture.
- const glow=outer.material.uniforms.uOutside={value:0};body.userData.crown=(eye,scale)=>{const k=Math.max(0,Math.min(1,(Math.hypot(eye.x,eye.y-11.5*scale,eye.z)/scale-27.5)/9));glow.value=u.uOutside.value*k*k*(3-2*k)};yield "the crown";
+ const glow=outer.material.uniforms.uOutside={value:0};body.userData.crown=(eye,scale,over)=>{const k=Math.max(0,Math.min(1,(Math.hypot(eye.x,eye.y-11.5*scale,eye.z)/scale-27.5)/over));glow.value=u.uOutside.value*k*k*(3-2*k)};yield "the crown";
  body.visible=false;return body;
 }

@@ -6,9 +6,10 @@ import "./sea-calm-kit.mjs"
 const {choose} = await import("../public/sea/night-choose.js"), {WORLDS} = await import("../public/sea/night-stage.js"), open = WORLDS.filter(w => !w.cut), never = () => Infinity, even = () => 0
 
 test("the song gets the first world that it named, and the next one when that was met lately", () => {
-  assert.equal(choose(open, ["train", "moths", "frost"], never, even).name, "train")
-  assert.equal(choose(open, ["train", "moths", "frost"], name => name === "train" ? 2 : Infinity, even).name, "moths")
-  const met = new Map(open.map((w, i) => [w.name, 40 - i])); met.set("train", 1); met.set("moths", 90); assert.equal(choose(open, ["train", "moths", "frost"], n => met.get(n), even).name, "moths")
+  const [a, b, c] = open.map(w => w.name).reverse() // whichever stand open today, the last rows: the first might come unnamed too
+  assert.equal(choose(open, [a, b, c], never, even).name, a)
+  assert.equal(choose(open, [a, b, c], name => name === a ? 2 : Infinity, even).name, b)
+  const met = new Map(open.map((w, i) => [w.name, 40 - i])); met.set(a, 1); met.set(b, 90); assert.equal(choose(open, [a, b, c], n => met.get(n), even).name, b)
 })
 test("the same song again and again: none comes twice before half of all others could", () => {
   const met = new Map(), seen = []; for (let n = 0; n < 90; n++) { const w = choose(open, ["train", "moths", "frost", "silk"], name => met.has(name) ? n - met.get(name) : Infinity, name => Math.abs(Math.sin(n * 9.1 + name.charCodeAt(0) * 3.3 + name.length)) % 1); met.set(w.name, n); seen.push(w.name) }

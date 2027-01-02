@@ -15,12 +15,12 @@ const HEAD = "float sat(float x){return clamp(x,0.,1.);} float ss(float a,float 
 
 // A spire is a rib that leans on a point of its own: kind 0, and its place along the wall says how much higher than the vault it is.
 // fall: where it falls (x, z), a number of its own, how thick (less than 0: it falls close round the walker and goes with them).  stand: the pillar it goes to (x, z), the heading away from it, reach to the crown.  more: kind (0 rib, 1 web, 2 wall, 3 stays outside), radius on the pillar, place along the wall, strength.  arc: the arc it runs along, reckoned once in threads() (radius, whole angle, foot height, crown height over a wall).  rank: its place in the budget, spread evenly over the whole church.
-// One text, three compilings: CALM is before the great moment (uOpen 0, so every thread still falls straight, k 0), seen from outside (uOwn 0) or from inside (uOwn 1), GREAT is after it (uOpen 1, so k 1 on every thread: the hall is built and the straight fall is gone), and the plain text is everything between. Each cut-out term is exactly zero, or exactly the simpler number, at the state its compiling is used in, and see()/step() swap only at those states, so the picture does not step. uBudget is how much of the church is drawn from where the eye stands (1.08: all of it); a thread whose rank nears it thins and fades, the rest grow wider and brighter by what is missing.
+// One text, three compilings: CALM is before the great moment (uOpen 0, so every thread still falls straight, k 0), seen from outside (uOwn 0) or from inside (uOwn 1), GREAT is after it, from inside only (uOpen 1, so k 1 on every thread: the hall is built and the straight fall is gone), and the plain text is everything between. Each cut-out term is exactly zero, or exactly the simpler number, at the state its compiling is used in, and see()/step() swap only at those states, so the picture does not step. uBudget is how much of the church is drawn from where the eye stands (1.08: all of it); a thread whose rank nears it thins and fades, the rest grow wider and brighter by what is missing.
 export const RAIN_VERT = HEAD + `
 const float SPRING=${F(SPRING)},CROWN=${F(CROWN)},LOW=${F(LOW)},ARCH=${F(ARCH)},HALF=${F(B / 2)};` + /* glsl */`
-attribute vec4 fall,stand,more,arc; attribute float rank; uniform vec3 uEye,uWho; uniform vec4 uHerAt; uniform float uOpen,uOwn,uTime,uPixel,uSoft,uBell,uBellTall,uSway,uFocus,uHigh,uBroad,uBudget,uGate,uExit; uniform vec2 uThin;
+attribute vec4 fall,stand,more,arc; attribute float rank; uniform vec3 uEye,uWho; uniform vec4 uHerAt; uniform float uOpen,uOwn,uTime,uPixel,uSoft,uBell,uBellTall,uSway,uFocus,uHigh,uBroad,uBudget,uGate; uniform vec2 uThin;
 #ifdef GREAT
-varying vec4 vSilver,vGlow; varying vec3 vHer; varying float vX,vD,vOwn,vKind,vPower,vFar,vWide,vHigh; uniform vec4 uHerLight; uniform vec3 uLampAt; uniform float uDeep,uLit,uMoon,uGoldK,uNave;
+varying vec4 vSilver; varying vec3 vHer,vGlow; varying float vX,vD,vOwn,vKind,vPower,vFar,vWide,vHigh; uniform vec4 uHerLight; uniform vec3 uLampAt; uniform float uDeep,uLit,uMoon,uGoldK,uNave;
 #elif defined(CALM)
 varying vec4 vSilver; varying vec3 vHer,vP; varying vec2 vGlow; varying float vX,vD,vOwn,vKind,vPower,vFar,vWide; uniform vec4 uHerLight; uniform vec3 uLampAt; uniform float uMoon,uGoldK;
 #else
@@ -37,7 +37,7 @@ vec3 built(float u,out float d,out vec3 n,out vec3 t){ vec3 away=vec3(sin(stand.
 const float ROOM=2.3;
 void main(){ float u=position.y,web=step(abs(more.x-1.5),1.),d,k,out_,seen,aside,spire,beside; vec3 n,p,T;
 #ifdef GREAT
-  float share=uBudget,density=uBudget; if(uExit>0.&&stand.y<4.9&&more.x<1.5&&abs(sin(stand.w))>.55) share*=1.-.58*uExit;
+  float share=uBudget,density=uBudget;
 #else
   float share=uBudget*(1.-web*max(uThin.x*sat(1.9-.25*abs(fall.x)),stand.y<6.?uThin.y:0.)),density=share; // the front hides most of what is behind the first pillars: half as many sheets do there; over the nave the broad sheets lie over each other many times: from outside there are fewer of them there, each with the light of those that are left out
 #endif
@@ -74,7 +74,7 @@ void main(){ float u=position.y,web=step(abs(more.x-1.5),1.),d,k,out_,seen,aside
   vec3 c=built(u,d,n,T); spire=step(.01,more.z)*(1.-step(.5,more.x)); out_=1.-uOwn; float up=1.+more.z*spire; c.y*=up; T.y*=up;
 #ifdef GREAT
   // the hall stands: the straight fall, the bell and the curtain are gone
-  aside=0.; c.y*=uHigh; T.y*=uHigh; c.x*=uBroad; T.x*=uBroad; p=c; k=1.;
+  aside=out_=0.; c.y*=uHigh; T.y*=uHigh; c.x*=uBroad; T.x*=uBroad; p=c; k=1.;
 #else
   float y=c.y+9.*sq(1.-ss(0.,.4,u)),fx=abs(fall.x); beside=mod(fall.y-uWho.z+ROOM,2.*ROOM)-ROOM;
   // how it falls: straight, and aside round the dry bell. At the great moment the bell grows, and what it pushes away becomes the hall
@@ -100,20 +100,16 @@ void main(){ float u=position.y,web=step(abs(more.x-1.5),1.),d,k,out_,seen,aside
   float w=max(wide+blur,uPixel*far*mix(.62,1.05,web)*(1.+.4*uSoft)); vPower=more.w*mix(wide/w,min(1.,wide/w*mix(1.,2.,ss(25.,90.,far))),out_)*seen*mix(1.,ss(0.,.42,u),step(.72,abs(cos(stand.w)))*step(stand.y,uEye.z)*k)*(fall.w<0.?mix((1.-ss(.6*ROOM,ROOM,abs(beside)))*(1.-.85*ss(.45*ROOM,ROOM,abs(fall.x))),1.,k):1.); w*=.15+.85*tip; vPower*=ss(0.,.5,tip)*(1.+1.5*out_*aside)*mix(1.,mix(.30,1.,ss(9.,34.,far)),web*out_); // from outside each thread begins as a point, and not with a cut
   // the budget: what is left grows wider and brighter by what is missing, the webs narrower and brighter still, so the light in each square metre stays
   float narrow=mix(1.,mix(1.,.60,sat((1.08-uBudget)/.75)),web*out_),ws=sqrt(sqrt(cs)); w*=ws*narrow; vPower*=cs/ws/narrow; vWide=w/(uPixel*far);
-  float cut=1.;
-#ifdef GREAT
-  cut=mix(1.,.86,(1.-uOwn)*(1.-web)*(1.-ss(.5,1.,uBudget)))*mix(min(1.,1.04*sqrt(3.5066/mix(3.5,15.,(1.-uOwn)*(1.-ss(0.,10.,p.y))))),1.,web); // outside the line of a rib is narrower than its strip: nothing is drawn where there is nothing of it
-#endif
-  vX=position.x*cut; vD=d; vOwn=fall.z; vKind=web; vFar=far;
+  vX=position.x; vD=d; vOwn=fall.z; vKind=web; vFar=far;
 #ifdef GREAT
   // The light on the built hall changes slowly along a thread, so it is told at its rows and not for every dot, of which there are many layers: the dots then only need the line, its drops and its foot.
-  vec3 L=vec3(-.61134,.38903,.68914),hd=uHerAt.xyz-p,g=uLampAt-p; float shaft=ss(.50,.64,u)*(1.-step(1.5,more.x)),lam=dot(n,L)*.5+.5,mist=exp(-max(far-8.,0.)/58.*mix(.05,1.,uOwn)); lam=mix(.55,lam*lam*lam*1.9+.04+.20*sat(-n.y),min(dot(n,n),1.));
+  vec3 L=vec3(-.61134,.38903,.68914),hd=uHerAt.xyz-p,g=uLampAt-p; float shaft=ss(.50,.64,u)*(1.-step(1.5,more.x)),lam=dot(n,L)*.5+.5,mist=exp(-max(far-8.,0.)/58.); lam=mix(.55,lam*lam*lam*1.9+.04+.20*sat(-n.y),min(dot(n,n),1.));
   vec3 silver=mix(vec3(.50,.66,1.),vec3(.86,.93,1.),lam); float hr=dot(hd,hd),hs=dot(hd,L),shade=1.-.68*step(0.,hs)*(1.-ss(uHerAt.w*.35,uHerAt.w*1.45+1e-4,length(hd-L*hs))),hk=1./(1.+hr*uHerLight.w),gd=length(g);
   // the vault goes on opening arch by arch into the depth, and a lamp wakes in each side aisle as its arch opens; slow curtains of rain travel the nave
-  float bay=clamp(floor((16.-p.z)/11.),0.,5.),wake=ss(2.+bay*2.4,4.4+bay*2.4,uNave),dz=mod(p.z-5.,11.)-5.5,side1=abs(p.x)/uBroad-6.2,dy=p.y-4.2,curtain=(.74+.26*wake)*(1.+.14*wake*sin(p.z*.45-uTime*.30+fall.z*6.28)),out1=mix(1.15,1.,uOwn);
-  vPower*=ss(1.2,5.,far); vHigh=p.y; vSilver=vec4(silver*(lam*mist*mix(mix(1.35,.62,web),mix(.50,.16,web),shaft)*(.30+.70*(1.-ss(uDeep-7.,uDeep+7.,uWho.z-p.z)))*uMoon*uLit*shade*curtain*out1),mist);
-  vGlow=vec4(uGoldK*mix(1.,.42,shaft)*(.22+.78*sat(dot(n,g/max(gd,.1))*.5+.5))/(1.+sq(gd/15.))*curtain*out1,mist*wake*exp(-side1*side1/10.-dz*dz/16.-dy*dy/10.)*.55*out1,mist*curtain*out1,out1);
-  vHer=silver*uHerLight.rgb*(mix(.55,1.,uOwn)*max((dot(v,hd)*inversesqrt(hr+1e-4)+.08)/1.08,0.)*hk*sqrt(hk)*mist*out1);
+  float bay=clamp(floor((16.-p.z)/11.),0.,5.),wake=ss(2.+bay*2.4,4.4+bay*2.4,uNave),dz=mod(p.z-5.,11.)-5.5,side1=abs(p.x)/uBroad-6.2,dy=p.y-4.2,curtain=(.74+.26*wake)*(1.+.14*wake*sin(p.z*.45-uTime*.30+fall.z*6.28));
+  vPower*=ss(1.2,5.,far); vHigh=p.y; vSilver=vec4(silver*(lam*mist*mix(mix(1.35,.62,web),mix(.50,.16,web),shaft)*(.30+.70*(1.-ss(uDeep-7.,uDeep+7.,uWho.z-p.z)))*uMoon*uLit*shade*curtain),mist);
+  vGlow=vec3(uGoldK*mix(1.,.42,shaft)*(.22+.78*sat(dot(n,g/max(gd,.1))*.5+.5))/(1.+sq(gd/15.))*curtain,mist*wake*exp(-side1*side1/10.-dz*dz/16.-dy*dy/10.)*.55,mist*curtain);
+  vHer=silver*uHerLight.rgb*(max((dot(v,hd)*inversesqrt(hr+1e-4)+.08)/1.08,0.)*hk*sqrt(hk)*mist);
 #elif defined(CALM)
   // the same in the quiet rain: the silver with the haze, the gold of the lamp and her light; the door, her shadow and the beam have edges, they stay with the dots
   vec3 L=vec3(-.61134,.38903,.68914),hd=uHerAt.xyz-p,g=uLampAt-p; float lam=dot(n,L)*.5+.5,mist=exp(-max(far-8.,0.)/mix(400.,20.,uOwn)),hr=dot(hd,hd),hk=1./(1.+hr*uHerLight.w),gd=length(g),out1=mix(1.25+.75*sat((far-35.)*.0133),1.,uOwn); /* far off the haze takes two thirds of it */ lam=mix(.55,lam*lam*lam*1.9+.04+.20*sat(-n.y),min(dot(n,n),1.));
@@ -129,22 +125,22 @@ void main(){ float u=position.y,web=step(abs(more.x-1.5),1.),d,k,out_,seen,aside
   vGlow=vec4(uGoldK*mix(1.,.42,shaft)*(.22+.78*sat(dot(n,g/max(gd,.1))*.5+.5))/(1.+sq(gd/mix(5.,15.,max(k,1.-uOwn))))*curtain*out1,mist*k*wake*exp(-side1*side1/10.-dz*dz/16.-dy*dy/10.)*.55*out1,mist*k*curtain*out1,out1);
   vHer=silver*uHerLight.rgb*(mix(.55,1.,uOwn)*max((dot(v,hd)*inversesqrt(hr+1e-4)+.08)/1.08,0.)*hk*sqrt(hk)*mist*out1);
 #endif
-  gl_Position=projectionMatrix*viewMatrix*vec4(p+side*position.x*cut*w,1.); }`
+  gl_Position=projectionMatrix*viewMatrix*vec4(p+side*position.x*w,1.); }`
 
 export const RAIN_FRAG = HEAD + HER + /* glsl */`
 #ifdef GREAT
 // the built hall: its light comes from the rows (RAIN_VERT)
-uniform float uSoft,uFall,uWave,uWaveGlow,uOwn;
-varying vec4 vSilver,vGlow; varying vec3 vHer; varying float vX,vD,vOwn,vKind,vPower,vFar,vWide,vHigh;
-void main(){ float shed=1.-uOwn,line,own=vOwn,show=1.;
-  if(vKind<.5) line=exp(-vX*vX*mix(3.5,15.,shed*(1.-ss(0.,10.,vHigh))))-.03; // outside, a bundle narrows as it runs out below, and does not end in a cut
+uniform float uSoft,uFall,uWave,uWaveGlow;
+varying vec4 vSilver; varying vec3 vHer,vGlow; varying float vX,vD,vOwn,vKind,vPower,vFar,vWide,vHigh;
+void main(){ float line,own=vOwn,show=1.;
+  if(vKind<.5) line=exp(-vX*vX*3.5)-.03;
   else { float c=(vX+vOwn*7.)*3.,h=fract(floor(c)*.381966+vOwn*53.7),f=fract(c)-.5; show=(1.-.5*uSoft)*(1.-ss(.25,.75,3./vWide)); line=mix(.42,exp(-f*f*40.)*(.5+h),show)*(1.-ss(.75,1.,abs(vX))); own=fract(h*7.31); } // a web carries several fine threads side by side
   // drops: long soft streaks that run down it
   float run=vD*.095-uFall*(.75+.5*own)+own*37.,a=fract(run),b=fract(run*2.7+own*11.),drop=mix(.45,mix(.41,ss(0.,.75,a)*(1.-ss(.88,1.,a)),show)*1.1+.16*ss(.2,.8,b)*(1.-ss(.85,1.,b)),1.-ss(40.,110.,vFar));
-  float foot=ss(0.,mix(1.1,.5,ss(5.,16.,vFar))+14.*shed*(.45+1.15*vOwn),vHigh); foot=mix(foot,foot*foot*foot,shed); line*=vPower; // each thread runs out at its own height, into water at its foot
+  float foot=ss(0.,mix(1.1,.5,ss(5.,16.,vFar)),vHigh); line*=vPower; // each thread runs out into water at its foot
   vec3 col=vSilver.rgb*mix(.30+.95*drop,.10+1.45*drop*drop*(.4+1.2*own),1.-.5*ss(50.,100.,vFar))+vec3(1.,.58,.22)*(vGlow.x*(.15+.95*drop*drop)+vGlow.y*(.35+.65*drop))+vHer;
   float w=(vD-uWave)/2.2; if(uWaveGlow>0.&&abs(w)<4.) col+=vec3(.75,.88,1.)*(vGlow.z*uWaveGlow*exp(-w*w)*(.4+drop)); // the low notes: a wave of brighter drops comes down from the crown
-  col=(col*foot+vec3(.10,.17,.32)*(shed*(1.-ss(0.,2.8,vHigh))*(.30+.70*drop)*.45*vGlow.w))*line;
+  col*=foot*line;
   float solid=min(1.,line*.5*foot*vSilver.a); if(solid+col.r+col.g+col.b<.0012) discard; /* a hundred layers of nearly nothing would still darken what is behind them */ gl_FragColor=vec4(col,solid); }
 #elif defined(CALM)
 // the quiet rain: its light comes from the rows too

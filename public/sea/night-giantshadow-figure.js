@@ -157,11 +157,12 @@ void main(){
     float sl=(1.-ss(0.,.34,s))*.62; sl+=(fold(t.x+.30-.25*(t.y+.5)+.5*sq(t.y+.15),.018)+.7*fold(t.x+.12+.10*(t.y+.5)+.4*sq(t.y+.2),.016))*.30*ss(-.85,-.5,t.y)*(1.-ss(-.45,-.10,t.y));
     lit=mix(sl,.30+1.1*(1.-ss(.0,.9,s)),hand); cloth=1.-hand;
     lit+=fold(t.x+.15*(t.y+.2)-.515,.022)*1.2; }
+  c*=1.+3.6*uDusk; // in the water she has no night behind her: dress, hair and skin grow lighter as it goes
   // the robe is strewn with small lights that answer the lamp
   vec2 g=mat2(.8,.6,-.6,.8)*t*17.; vec2 ce=floor(g); g=fract(g)-.5; float h=hash(ce);
   float dot1=1.-ss(.05,.13,length(g)*(1.+.6*h)); float wave=exp(-sq((d-uRing)/.20));
-  c+=mix(vec3(.10,.15,.30),AMBER,sat(fall*1.6))*dot1*cloth*(.16+.10*sin(uTime*.6+h*30.)+1.1*wave*uAlive)*(.25+.75*uAlive)*mix(1.,.35,(1.-ss(-1.6,-.6,t.y)));
-  c+=AMBER*lit*fall*.66*uLampGlow;
+  c+=mix(vec3(.10,.15,.30),AMBER,sat(fall*1.6))*dot1*cloth*(.16+.10*sin(uTime*.6+h*30.)+1.1*wave*uAlive)*(.25+.75*uAlive)*mix(1.,.35,(1.-ss(-1.6,-.6,t.y)))*(1.-.8*uDusk);
+  c+=AMBER*lit*fall*(.66+.45*uDusk)*uLampGlow;
   vec3 shade=wallAt(vP)*vec3(.32,.27,.24)+vec3(.0015,.002,.006);
-  vec3 colour=mix(shade,c,max(ss(.45,1.,vJ),evening(vP)*ss(.1,.6,vJ))); if(uExtBand>0.)colour=mix(colour,mix(vec3(.0065,.007,.014),c,.17),uDusk);else a*=uRoom; if(a<.003) discard; gl_FragColor=vec4(colour*a,a);
+  vec3 colour=mix(shade,c,max(ss(.45,1.,vJ),evening(vP)*ss(.1,.6,vJ))); if(uExtBand<=0.)a*=uRoom; if(a<.003) discard; gl_FragColor=vec4(colour*a,a);
 }`.replace("HX", H.x.toFixed(3)).replace("HY", H.y.toFixed(3)).replace("HS", H.size.toFixed(3)).replace(/\bCS\b/g, cs).replace(/\bSN\b/g, sn)

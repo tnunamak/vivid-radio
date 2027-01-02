@@ -20,7 +20,7 @@ void main(){
 }`
 // One light: the moon. Near, in the cage, it is a warm lamp; afterwards it is far and pale, and what stands before it gets a bright edge.
 const SOLID=HER+`
-uniform vec3 uMoon; uniform float uBloom; varying vec3 vP,vN,vC;
+uniform vec3 uMoon,uBark; uniform float uBloom; varying vec3 vP,vN,vC;
 void main(){vec3 n=normalize(vN),d=uMoon-vP;float r=dot(d,d); vec3 l=d*inversesqrt(r+.01);
  vec3 e=normalize(cameraPosition-vP),h=normalize(l+e+vec3(.0001)),m=reflect(-e,n);
  float lit=max(dot(n,l),0.), rim=1.-max(dot(n,e),0.); rim*=rim;
@@ -30,7 +30,7 @@ void main(){vec3 n=normalize(vN),d=uMoon-vP;float r=dot(d,d); vec3 l=d*inversesq
  // old gold: what it mirrors is the moon's side of the sky and the dark of the other
  c+=vC*moon*smoothstep(.05,.95,dot(m,l))*near*.62+vec3(.95,.74,.38)*pow(max(dot(n,h),0.),28.)*near*.6;
  c+=mix(vC*.10,vec3(.30,.37,.50),uBloom)*rim*(1.-.9*max(n.y,0.))*(.35+.65*max(0.,-dot(e,l)))*.8;
- gl_FragColor=vec4(c,1.);
+ gl_FragColor=vec4(c+uBark*(vC+.14),1.);
 }`
 // The moon's face: seas with uneven shores, one bright crater with its rays, a warm rim. n: where on the ball.
 const FACE=`float sea(vec3 n,vec3 d,float r){return smoothstep(r-.085,r+.10,dot(n,d));}
@@ -96,10 +96,10 @@ void main(){float x=vL.x,y=abs(x),u=vL.y*vL.z,du=fwidth(u),dx=fwidth(x),v=u+step
 // A solid bent wire; every section has a consistent frame. The two shapes share the same rings.
 function* wires(THREE,list,steps=12,sides=7){
  const pos=[],nor=[],to=[],nn=[],colors=[],ix=[],V=(x,y,z)=>new THREE.Vector3(x,y,z),up=V(0,1,0),across=V(1,0,0);
- for(let i=0;i<list.length;i++){const [closed,opened,r,c,r2=r]=list[i],o=pos.length/3;
+ for(let i=0;i<list.length;i++){const [closed,opened,r,c,r2=r,thin=.5]=list[i],o=pos.length/3;
   for(let j=0;j<=steps;j++){const s=j/steps,p=closed(s),q=opened(s),tan=closed(Math.min(1,s+.001)).sub(closed(Math.max(0,s-.001))).normalize(),t2=opened(Math.min(1,s+.001)).sub(opened(Math.max(0,s-.001))).normalize();
    const x=V(0,0,0).crossVectors(Math.abs(tan.y)>.95?across:up,tan).normalize(),z=V(0,0,0).crossVectors(tan,x),x2=V(0,0,0).crossVectors(Math.abs(t2.y)>.95?across:up,t2).normalize(),z2=V(0,0,0).crossVectors(t2,x2);
-   for(let k=0;k<sides;k++){const a=TAU*k/sides,cs=Math.cos(a),sn=Math.sin(a),nx=x.x*cs+z.x*sn,ny=x.y*cs+z.y*sn,nz=x.z*cs+z.z*sn,mx=x2.x*cs+z2.x*sn,my=x2.y*cs+z2.y*sn,mz=x2.z*cs+z2.z*sn,w=r2*(1-.5*s);pos.push(p.x+nx*r,p.y+ny*r,p.z+nz*r);nor.push(nx,ny,nz);to.push(q.x+mx*w,q.y+my*w,q.z+mz*w);nn.push(mx,my,mz);colors.push(c[0],c[1],c[2]);}
+   for(let k=0;k<sides;k++){const a=TAU*k/sides,cs=Math.cos(a),sn=Math.sin(a),nx=x.x*cs+z.x*sn,ny=x.y*cs+z.y*sn,nz=x.z*cs+z.z*sn,mx=x2.x*cs+z2.x*sn,my=x2.y*cs+z2.y*sn,mz=x2.z*cs+z2.z*sn,w=r2*(1-thin*s);pos.push(p.x+nx*r,p.y+ny*r,p.z+nz*r);nor.push(nx,ny,nz);to.push(q.x+mx*w,q.y+my*w,q.z+mz*w);nn.push(mx,my,mz);colors.push(c[0],c[1],c[2]);}
   }for(let j=0;j<steps;j++)for(let k=0;k<sides;k++){const a=o+j*sides+k,b=o+j*sides+(k+1)%sides;ix.push(a,b,a+sides,b,b+sides,a+sides);}
   // Flat caps, hidden at most junctions but essential for the ends of branches.
   for(let k=1;k<sides-1;k++){ix.push(o,o+k+1,o+k);const e=o+steps*sides;ix.push(e,e+k,e+k+1);}
@@ -118,21 +118,24 @@ function* threads(THREE,list,steps=16){
  const g=new THREE.BufferGeometry();for(const [k,a,m] of [["position",at,3],["aTo",to,3],["aTan",tan,4],["aGo",go,4],["color",col,3]])g.setAttribute(k,new THREE.BufferAttribute(a,m));g.setIndex(ix);yield "bands";return g;
 }
 // An old willow's trunk: ridges of bark that wander and meet, roots that grip, a slow bend. The bark is a real form with its own light and shade, not a pattern, so it stays calm far away.
+// It has a second shape for the way out: thicker, and bent round the moon that has come home, so that from afar it is a tree in the cage and not a post.
+const bend2=y=>{const t=sat((y+2.1)/36.1);return [-1.3-6.3*Math.pow(Math.sin(Math.PI*t),1.3)+.35*Math.sin(y*.5),-1+.5*Math.sin(y*.21)]};
 function* bark(THREE,sides=60,rings=34){
- const n=sides*(rings+1),at=new Float32Array(n*3),col=new Float32Array(n*3),ix=[];
- for(let j=0;j<=rings;j++){const s=j/rings,y=-2.1+36.1*Math.pow(s,1.35),root=Math.exp(-(y+2.1)*.85),r0=mix(.80,.36,ease(0,1,(y+2)/36))+1.0*root,bx=.55*Math.sin(y*.14+.3)-.16,bz=.3*Math.sin(y*.19);
+ const n=sides*(rings+1),at=new Float32Array(n*3),to=new Float32Array(n*3),col=new Float32Array(n*3),ix=[];
+ for(let j=0;j<=rings;j++){const s=j/rings,y=-2.1+36.1*Math.pow(s,1.35),root=Math.exp(-(y+2.1)*.85),r0=mix(.80,.36,ease(0,1,(y+2)/36))+1.0*root,bx=.55*Math.sin(y*.14+.3)-.16,bz=.3*Math.sin(y*.19),[hx,hz]=bend2(y),h0=mix(1.55,.75,ease(0,1,(y+2)/30))+2.1*Math.exp(-(y+2.1)*.5);
   for(let k=0;k<sides;k++){const a=TAU*k/sides,w=a+.20*Math.sin(y*.55+Math.sin(a)*2)+.10*Math.sin(y*1.3+2*a),r1=1-Math.abs(Math.sin(4.5*w)),r2=1-Math.abs(Math.sin(7.5*w+1.1*Math.sin(y*.4))),ridge=.62*r1*r1+.38*r2,toe=1+.55*root*Math.cos(5*a+.7),r=r0*toe*(.86+.24*ridge),i=(j*sides+k)*3;
-   at[i]=bx+r*Math.sin(a);at[i+1]=y;at[i+2]=bz+r*Math.cos(a);const b=.16+.84*ridge;col[i]=.50*b;col[i+1]=.42*b;col[i+2]=.34*b+.02;
+   at[i]=bx+r*Math.sin(a);at[i+1]=y;at[i+2]=bz+r*Math.cos(a);const h=h0*toe*(.84+.26*ridge);to[i]=hx+h*Math.sin(a);to[i+1]=y;to[i+2]=hz+h*Math.cos(a);const b=.16+.84*ridge;col[i]=.50*b;col[i+1]=.42*b;col[i+2]=.34*b+.02;
    if(j<rings){const p=j*sides+k,q=j*sides+(k+1)%sides;ix.push(p,q,p+sides,q,q+sides,p+sides);}}
   if(j%8===7)yield "bark";}
- const g=new THREE.BufferGeometry();g.setAttribute("position",new THREE.BufferAttribute(at,3));g.setAttribute("color",new THREE.BufferAttribute(col,3));g.setIndex(ix);g.computeVertexNormals();yield "trunk";return g;
+ const shape=p=>{const g=new THREE.BufferGeometry();g.setAttribute("position",new THREE.BufferAttribute(p,3));g.setIndex(ix);g.computeVertexNormals();return g},g=shape(at);yield "trunk";
+ g.setAttribute("aTo",new THREE.BufferAttribute(to,3));g.setAttribute("aNor",shape(to).attributes.normal);g.setAttribute("color",new THREE.BufferAttribute(col,3));yield "trunk";return g;
 }
 export function* create({THREE, random, seed=1, width, height}){
  const scene=new THREE.Scene(),eye=new THREE.PerspectiveCamera(50,width/Math.max(1,height),.2,600),V=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z),owned=[],v=value=>({value});
- const her=createHer(THREE,{tall:1.4,reach:7}),u={...her.u,uMoon:v(V(0,8,-2)),uMoonR:v(2.7),uMoonLit:v(1),uDot:v(.001),uFar:v(1),uTrunk:v(new THREE.Vector4(-1.6,-.7,0,34)),uWho:v(new THREE.Vector4(0,0,0,1.9)),uT:v(0),uMorph:v(0),uSway:v(0),uBloom:v(0),uOpen:v(1),uDay:v(1),uPond:v(0),uMeadow:v(0)};
+ const her=createHer(THREE,{tall:1.4,reach:7}),u={...her.u,uMoon:v(V(0,8,-2)),uMoonR:v(2.7),uMoonLit:v(1),uBark:v(V(0,0,0)),uDot:v(.001),uFar:v(1),uTrunk:v(new THREE.Vector4(-1.6,-.7,0,34)),uWho:v(new THREE.Vector4(0,0,0,1.9)),uT:v(0),uMorph:v(0),uSway:v(0),uBloom:v(0),uOpen:v(1),uDay:v(1),uPond:v(0),uMeadow:v(0)};
  const gold=[.78,.45,.12],pale=[.92,.68,.27],dark=[.25,.13,.052],coat=[.085,.11,.14],skin=[.53,.36,.25];
  const mat=(fragment=SOLID,uniforms=u,more={})=>{const m=new THREE.ShaderMaterial({vertexShader:VERT,fragmentShader:fragment,uniforms,vertexColors:true,toneMapped:false,side:THREE.FrontSide,...more});owned.push(m);return m};
- const farLight=v(0),farMoonLight=v(0),solid=mat(),bend=mat(SOLID,u,{defines:{MORPH:1}}),moonMat=mat(MOON),farMoonMat=mat(MOON,{...u,uMoonLit:farMoonLight}),over={transparent:true,depthWrite:false,blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor};
+ const farLight=v(0),farMoonLight=v(0),solid=mat(),bend=mat(SOLID,u,{defines:{MORPH:1}}),home=v(0),barkLight=v(V(0,0,0)),barkMat=mat(SOLID,{...u,uMorph:home,uSway:v(0),uBark:barkLight},{defines:{MORPH:1}}),moonMat=mat(MOON),farMoonMat=mat(MOON,{...u,uMoonLit:farMoonLight}),over={transparent:true,depthWrite:false,blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor};
  const thread=(uniforms)=>{const m=mat(LEAVES,uniforms,{...over,side:THREE.DoubleSide});m.vertexShader=THREAD;return m},hang=v(0),threadMat=thread({...u,uMorph:hang}),boughMat=thread(u),farThread=thread({...u,uMorph:v(1),uFar:farLight}),groundOver={...over,depthWrite:true},floorDay=v(1),groundMat=mat(GROUND,{...u,uDay:floorDay},groundOver),meadowMat=mat(GROUND,{...u,uMeadow:v(1)},groundOver),pondMat=mat(GROUND,{...u,uDay:floorDay,uPond:v(1)},groundOver),skyMat=mat(SKY,u,{...over,side:THREE.BackSide});
  const mesh=(g,c,m=solid,parent=scene)=>{if(!g.attributes.color){const a=new Float32Array(g.attributes.position.count*3);for(let i=0;i<a.length;i++)a[i]=c[i%3];g.setAttribute("color",new THREE.BufferAttribute(a,3));}const o=new THREE.Mesh(g,m);o.frustumCulled=false;parent.add(o);owned.push(g);return o};
  const lathe=(rows,c,parent=scene)=>mesh(new THREE.LatheGeometry(rows.map(([r,y])=>new THREE.Vector2(r,y)),Math.max(...rows.map(a=>a[0]))>=3?96:32),c,solid,parent);
@@ -157,7 +160,11 @@ export function* create({THREE, random, seed=1, width, height}){
  const lint=[];for(let i=0;i<2;i++){const f=s=>polar(13.14,10.7, mix(i? .29:-.29,i?Math.PI:-Math.PI,s));lint.push([f,f,.23,pale,.23]);}
  const lintel=mesh(yield* wires(THREE,lint,32,7),pale,solid);yield "door";
  const perch=lathe([[.02,-1.8],[1.5,-1.8],[1.1,-1.45],[.33,-.8],[.29,5],[.9,5.5],[.01,5.7]],gold);perch.position.z=-2;
- const trunk=mesh(yield* bark(THREE),gold,solid);trunk.name="trunk";trunk.position.set(-1.6,0,-.7);trunk.scale.setScalar(.001);trunk.visible=false;yield "perch";
+ const trunk=mesh(yield* bark(THREE),gold,barkMat);trunk.name="trunk";trunk.position.set(-1.6,0,-.7);trunk.scale.setScalar(.001);trunk.visible=false;yield "perch";
+ // Its boughs, for the way out only: one over the moon, one under it, the others out to the bars. They grow out of the trunk while it bends.
+ const limbs=[];for(const [y,x1,y1,z1,x2,y2,z2,r] of [[24,1,33,1,10,21,2,.62],[3.5,6,1.5,-1,10.5,12.5,1,.6],[11,-9,15,2,-13,14,3,.52],[18,-10,25,0,-12,19,-2,.5],[21,-5,29,5,-2.5,22,10,.45],[22,-2,31,-6,3,23,-10,.45],[27,-3,32,0,-9,25.5,2,.4]]){
+  const [x,z]=bend2(y),f=s=>{const a=(1-s)*(1-s),b=2*s*(1-s),c=s*s;return V(a*x+b*x1+c*x2,a*y+b*y1+c*y2,a*z+b*z1+c*z2)};limbs.push([s=>V(.55*Math.sin(y*.14+.3)-.16,y+.5*s,.3*Math.sin(y*.19)),f,.05,[.25,.21,.18],r,.86]);}
+ const boughs=mesh(yield* wires(THREE,limbs,12,7),gold,barkMat,trunk);boughs.name="boughs";boughs.visible=false;
  const moon=sphere(2.7,0,8,-2,[1,1,1],moonMat);moon.name="moon";yield "moon";
  const bowl=lathe([[.01,-1.8],[4.8,-1.8],[5,-1.6],[4.7,-1.25],[4.3,-1.2],[4.3,-1.55],[.01,-1.55]],gold);bowl.name="bowl";bowl.position.z=-4.6;
  const pond=mesh(new THREE.CircleGeometry(4.35,96),gold,pondMat);pond.name="pond";pond.rotation.x=-Math.PI/2;pond.position.set(0,-1.42,-4.6);pond.renderOrder=4;
@@ -214,7 +221,7 @@ export function* create({THREE, random, seed=1, width, height}){
   top.position.y=37.6-2*bloom;
   for(let i=0;i<hoops.length;i++){const o=hoops[i];if(i){const k=ease(0,.72,bloom);o.visible=k<.995;o.scale.setScalar(mix(1,.14,k));o.position.y=mix([0,9.1,20][i],33.3,k);}else o.position.y=-1.8-.75*bloom*(1-close);}
   {const k=ease(0,.72,bloom);lintel.visible=foliage.visible=littleBirds.visible=k<.995;lintel.scale.setScalar(mix(1,.14,k));foliage.scale.setScalar(mix(1,.14,k));littleBirds.scale.copy(foliage.scale);lintel.position.y=foliage.position.y=littleBirds.position.y=33.3*k*.86;}door.scale.setScalar(Math.max(.001,1-bloom));door.visible=bloom<.995;
-  trunk.scale.setScalar(Math.max(.001,bloom));trunk.position.x=-2.95*bloom*(1-close);trunk.visible=bloom>.002;perch.visible=bloom<.995;perch.scale.setScalar(Math.max(.001,1-bloom));
+  trunk.scale.setScalar(Math.max(.001,bloom));trunk.position.x=-2.95*bloom*(1-close);trunk.visible=bloom>.002;home.value=ease(.1,2.4,gone);boughs.visible=home.value>.002;barkLight.value.set(.50,.36,.62).multiplyScalar(home.value);perch.visible=bloom<.995;perch.scale.setScalar(Math.max(.001,1-bloom));
   const wide=bloom*(1-close),drift=wide*.22*Math.sin(T*.20);eye.position.set(drift,mix(-.15,.5,bloom),mix(11.85,18.3,bloom));const my=mix(4.55,28,bloom)-wide*6,mz=mix(-10.5,-2,bloom)-bloom*wide*55;const pitch=Math.atan2(my-eye.position.y,eye.position.z-mz)-Math.atan(.48*Math.tan(25*Math.PI/180));eye.lookAt(0,eye.position.y+Math.tan(pitch)*50,eye.position.z-50);eye.updateMatrixWorld();
  }
  function composition(own){
