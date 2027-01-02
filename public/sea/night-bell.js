@@ -253,7 +253,7 @@ export function* create({THREE, random, width, height, plan}) {
       if(leaving&&u.uOpenP.value<=0){points.visible=glow.visible=road.visible=false}
       // Exterior bronze closes over the opaque room, then only the uncovered dark ground opens.
       // If the stage is already cutting to the box, finish the matte while it is still a full picture.
-      const solid=leaving&&room&&(inBell||open>.05), matte=leaving&&!solid?(1-ease01(Math.max(0,leaveAge-.5)/.55))*ease01(open/.05):0
+      const solid=leaving&&room&&(inBell||open>.05), matte=leaving&&!solid?(1-ease01(Math.max(0,leaveAge-.5)/1.5))*ease01(open/.05):0
       scene.background = leaving ? (solid?bg:null) : open>.99?bg:null; u.uCover.value=matte
       const c = u.uHerAt.value
       if (she) { tmp.set(mix(she.x, her.at.x, own), mix(she.y, her.at.y, own), mix(she.z, her.at.z, own)).applyMatrix4(back4); const r = mix(1.15, her.radius, own) / SCALE; c.set(tmp.x, tmp.y, tmp.z, r); u.uHerLight.value.w = 1 / (r * her.reach) ** 2 }
