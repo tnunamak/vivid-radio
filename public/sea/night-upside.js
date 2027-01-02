@@ -29,16 +29,17 @@ export function* create({THREE, random, width, height, plan}) {
   const glow = () => { const own = {uAt: {value: new THREE.Vector3()}, uSize: {value: new THREE.Vector3(1, 0, 0)}, uTint: {value: new THREE.Vector3()}}; add("Mesh", card(THREE), GLOW_V, GLOW_F, 4, {...light, depthTest: false}, own); return own }
   const air = glow(), heart = glow(), lamp = glow()
   let tall = height, broad = width; const fit = (w, h) => { tall = h; broad = w; eye.aspect = w / Math.max(1, h); eye.updateProjectionMatrix(); u.uPx.value = h * .5 * eye.projectionMatrix.elements[5] }; fit(width, height)
-  let time = 0, since = -1, back = 0, open = 0, glowNow = .2, rest = 0, spin = 0, round = 0, waltz = 0, lean = 0, out = 0, chime = 0, grav = {x: 0, v: 0}
+  let time = 0, since = -1, back = 0, open = 0, glowNow = .2, rest = 0, spin = 0, round = 0, waltz = 0, lean = 0, out = 0, lull = 0, chime = 0, grav = {x: 0, v: 0}
 
   return {scene, eye, step({dt, music: m}) {
     dt = Math.min(.05, Math.max(0, dt || 0)); time += dt; const after = clamp(m.after), gather = clamp(m.gather)
     if (since < 0 && (clamp(m.release) > .1 || after > .4)) since = 0
     if (since >= 0) since += dt
     const turned = Math.max(0, since), left = Math.max(0, due - time)
-    if (turned > 6 && clamp(m.hush) > .3) back += dt // at rest the hall turns on, until the chandelier hangs again
+    if (back > 0 || turned > 6 && after < .2) back += dt // when the great moment is over the hall turns on, until the chandelier hangs again
     const there = smooth(turned / 2.7), home = smooth(back / 7), q = there * (1 - home)
-    const roll = Math.PI * (there + home) + .05 * Math.sin(Math.PI * clamp((turned - 2.05) / 1.5)) * ease((turned - 2.05) / .5) + (since < 0 ? -.05 * ease(gather) : -.05 * Math.exp(-turned * 2))
+    lull += ((since < 0 ? gather : 0) - lull) * (1 - Math.exp(-dt * 3)) // one smoothed value: the next song may take the held breath away at once
+    const roll = Math.PI * (there + home) + .05 * Math.sin(Math.PI * clamp((turned - 2.05) / 1.5)) * ease((turned - 2.05) / .5) + -.05 * ease(lull)
     rest += ((back > 0 ? 1 : 0) - rest) * (1 - Math.exp(-dt * .5))
     // Weight: first aside, then slantwise, then outward.
     const aside = since < 0 ? .42 * ease(gather / .7) : .42 * Math.exp(-turned * 2.2), wide = since < 0 ? .55 * ease((gather - .55) / .45) : .55 * Math.exp(-turned * 1.5)
