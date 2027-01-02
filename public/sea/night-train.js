@@ -114,6 +114,8 @@ export function* create({THREE, renderer, quality, random, seed, width, height, 
   // As a place in the sea: from outside only the hall, its platform and the waiting train; no sky, no water, nothing that fills the picture. Inside, the
   // hall is round her and its glass is clearer. see() is not called while she is inside, so step() ends by calling it for the inside picture.
   const AWAY = 100, SHUT = [-17.5, -2, -32, 17.5, 26, 12], WIDE = [-17.5, -2, -58, 17.5, 42, 12] // metres the lens flies back on the way out; what is seen of the hall, and of the hall with the chain climbing out of it
+  // The people are drawn only where one can read them: within READ metres of the lens, and not while it is beyond them. Further off they are neither drawn nor moved.
+  const READ = 60, THERE = -17.6; let lensZ = 0, since = 99
   const site = {gate: [0, 7, 10], box: SHUT.slice(), stay: false, glow: .2,
     see(e, own, open, she) {
       // The way out, as the finished music box does it: left counts from when own first falls after the release, and the sea's lens is flown back
@@ -124,23 +126,28 @@ export function* create({THREE, renderer, quality, random, seed, width, height, 
         e.position.x += dx; e.position.y += dy; e.position.z += dz; e.updateMatrixWorld(); for (let i = 0; i < 6; i++) site.box[i] = WIDE[i] - [dx, dy, dz][i % 3]
         if (she) { she.x += dx; she.y += dy; she.z += dz } }
       else if (leftS < 0) for (let i = 0; i < 6; i++) site.box[i] = SHUT[i]
+      if (own < 1) { lensZ = e.position.z; since = 0 }
       u.uOwn.value = own; u.uOpen.value = open; u.uHallLit.value = (1.3 - .3 * own) * (1 + .3 * depart) * (1 + .25 * k); u.uCam.value.copy(e.position)
       for (const o of [dome, water, stars, lines, ringMesh, skyCoaches, skyGlow, coaches, engines, glows, loose, place0]) o.visible = open * (1 - k) > .02 // the sky and ground of the inside are gone by left = 4
       const hallGone = gone > 2.5 && leftS < 0 // after the release she has glided out under the far arch; nothing of the hall until she leaves, when it stands again
-      hallMesh.visible = folk.group.visible = waiting.visible = waitingEngine.visible = !hallGone; chain.visible = depart > .02 && !hallGone
+      hallMesh.visible = waiting.visible = waitingEngine.visible = !hallGone; folk.group.visible = !hallGone && e.position.z > THERE - 1 && read > 0; chain.visible = depart > .02 && !hallGone
       const c = u.uHerAt.value; if (she) c.set(she.x + (her.at.x - she.x) * own, she.y + (her.at.y - she.y) * own, she.z + (her.at.z - she.z) * own, 1.15 + (her.radius - 1.15) * own)
       else c.set(her.at.x, her.at.y, her.at.z, her.radius * her.here)
       u.uHerLight.value.w = 1 / (Math.max(.01, c.w) * her.reach) ** 2
     }}
+  let read = 1
   placeWaiting()
   function step({dt, music, her: h}) {
     dt = Math.min(.05, Math.max(0, Number.isFinite(dt) ? dt : 0)); const m = music ?? {}; n++; t += dt; low = toward(low, sat(m.low), 1.2, dt); if (sat(m.release) > .15 && !gone) gone = 1e-4; if (gone) gone += dt
     full = toward(full, gone ? sat(m.after) : 0, .9, dt); if (leftS >= 0) { leftS += dt; rest = Math.min(1, rest + dt / 6) } // nothing of the great picture fades by the clock, however long she stays: only her leaving begins the way back
     const left = (due - n) / 60, want = gone ? 19 + 13 * ease((s - TOP) / 90) : left > .5 ? Math.max(3, Math.min(20, (LIFTS - 4 - s) / left)) : 9
     v = toward(v, want, gone ? .9 : 1.5, dt); s = Math.min(line.length - 12, s + v * dt); lift = ease(gone / 4.2); tilt = toward(tilt, gone ? 1 : 0, .55, dt); if (departT) { departT += dt; depart = ease(departT / 6) } placeWaiting()
-    if (folk.group.visible) { const warm = u.uHallLit.value; folk.uniforms.uColour.value.set(1.05 * warm, .60 * warm, .30 * warm); folk.set(0, {act: gone && leftS < 0 ? "look up" : "stand"}); folk.set(1, {act: gone && leftS < 0 ? "look up" : "wave"}); folk.step(t) }
+    since++; const near = since > 40 || lensZ - THERE < READ // 40 steps without the sea's lens: she is inside
+    if (near) read = 1; else if (read > 0) read = Math.max(0, read - dt * .8) // time enough to fade, then they rest
+    if (read > 0 && (gone <= 2.5 || leftS >= 0)) { const warm = u.uHallLit.value, show = near ? 1 : 0; folk.uniforms.uColour.value.set(1.05 * warm, .60 * warm, .30 * warm); folk.set(0, {act: gone && leftS < 0 ? "look up" : "stand", show}); folk.set(1, {act: gone && leftS < 0 ? "look up" : "wave", show}); folk.set(2, {show}); folk.set(3, {show}); folk.step(t) }
     u.uT.value = t; u.uLow.value = low; u.uTurn.value += dt * (.12 + .88 * ease(gone / 4)); u.uWake.value = gone; u.uRest.value = rest; u.uLift.value = lift; u.uReveal.value = gone ? LIFTS + 40 + gone * 105 : 0; u.uHeadS.value = s + 4; u.uRose.value = 1 - .38 * tilt; u.uWait.value = s > here + 34 ? 0 : 1; u.uLampOn.value = .85 + .1 * low
     const bright = .86 + .2 * low, out = 1 - ease(rest * 1.5 - .5)
+    if (u.uLeftK.value < .985) { // once the sky of the inside is gone nobody sees its trains, and they are not reckoned either
     for (let i = 0; i < CARS + 1; i++) { stand(line, s - i * COACH, lift, Math.sin(t * 1.7 + i * 1.3) * .006); i ? coaches.setMatrixAt(i - 1, M) : engines.setMatrixAt(0, M); const a = (i ? coaches : engines).geometry.attributes.aGlow; a.array[i ? i - 1 : 0] = bright * (i ? ease(out * 2 - i * .1) : 1); if (i === CARS) shine(i - 1, P.addScaledVector(T, -5.5 * rest), 2.3, 15 - 9 * rest, 3 + 9 * rest, .08 * bright + .62 * rest, 1 + .9 * rest, .40 + .7 * rest, .10 + .36 * rest); else if (i) shine(i - 1, P, 2.3, 15, 3, .08 * bright * out, 1, .40, .10); else { u.uHead.value.copy(P); shine(CARS, P.addScaledVector(T, 5), 3.3, 6, 13, .7, 1.9, 1.12, .48); shine(CARS + 1, P, 3.3, 34, 44, .055, 1, .48, .16) } }
     shine(CARS + 2, u.uLamp.value, 0, 7, 9, .62, 1.3, .58, .17); shine(CARS + 3, u.uLamp.value, -1, 1, 1, 0, 0, 0, 0) // no large pale disc of lamplight hanging in the picture
     for (const g of [coaches, engines]) { g.instanceMatrix.needsUpdate = true; g.geometry.attributes.aGlow.needsUpdate = true } for (const k of ["position", "aSpot", "aHue"]) glows.geometry.attributes[k].needsUpdate = true
@@ -149,6 +156,7 @@ export function* create({THREE, renderer, quality, random, seed, width, height, 
     for (; owedDrops >= 1; owedDrops--) { const back = s + 3 - roll() * CARS * COACH; if (line.rise(back) * lift < .5) continue; across(line, back, lift); line.at(back, lift, P); const side = (roll() < .5 ? -1 : 1) * (.8 + roll() * .4); free(drop, P.x + S.x * side, P.y, P.z + S.z * side, T.x * 2 + (roll() - .5), -.3 - roll(), T.z * 2 + (roll() - .5), t, 1.5 + roll() * 1.4, .13 + .22 * roll() * roll()); drop = (drop + 1) % DROPS; fresh = true }
     for (owedPuffs += dt * 13 * (1 - .8 * rest); owedPuffs >= 1; owedPuffs--) { stand(line, s, lift, 0); free(DROPS + puff, P.x + T.x * 3.5, P.y + 4.9, P.z + T.z * 3.5, T.x * v * .25 + (roll() - .5) * .8, 1.1 + roll() * .6, T.z * v * .25 + (roll() - .5) * .8, t, 4.5 + roll() * 1.5, .7 + .6 * roll()); puff = (puff + 1) % PUFFS; fresh = true }
     if (fresh) for (const k of ["position", "aMove", "aGo"]) loose.geometry.attributes[k].needsUpdate = true
+    }
     // we stand still and look up
     const up = ease(tilt), x = Math.sin(t * .09) * .9, glide = gone ? soft(0, 2.2, gone) : 0 // on the release she and the lens glide out under the far arch (z = -28) in the first two seconds
     by.z = -8 - 29 * glide // her place glides with her, so she is not left behind in the hall
