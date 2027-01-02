@@ -10,8 +10,8 @@ export const VERT = `varying vec4 vAt;uniform mat4 uTo;uniform vec4 uRight,uUp,u
 
 const HELP = `
 varying vec4 vAt;
-uniform float uT,uKick,uLow,uA,uPx,uSeed,uHere,uLev,uKind,uCam,uInside,uMost,uFine,uLamp,uTurn,uAlpha,uPane,uReturn,uLast;
-uniform vec2 uHalf,uTiny; uniform vec3 uTint,uLight;
+uniform float uT,uKick,uLow,uA,uPx,uSeed,uHere,uLev,uKind,uCam,uInside,uMost,uFine,uLamp,uTurn,uAlpha,uLast,uMore;
+uniform vec2 uHalf; uniform vec3 uTint,uLight;
 const float G=${GROW}; const vec2 F=vec2(0.,${FALL_Y}); const vec2 P=F*(1.-G); const float FW=.05;
 vec2 W; float cam,px,lev; // the point of the picture's wall behind this pixel, how far into the room we are (0..1), a pixel's width there, which place
 float h1(float p){ p=fract(p*.1031); p*=p+33.33; p*=p+p; return fract(p); }
@@ -73,16 +73,13 @@ void main(){
   // dark toward the picture's own edge, so that the gold around it shines; inside the place this is gone
   vec2 rim=vec2(uHalf.x/G,1.)-abs(W); float lip=min(rim.x,rim.y); if(lev>uHere+.5) col*=mix(smoothstep(-.02,.30,lip)*.85+.15*smoothstep(-.01,.03,lip),smoothstep(-.005,.05,lip),uInside);
   // calm and dark low down, where our companion swims
-  col*=1.-.62*(1.-smoothstep(-1.,.05,vAt.y))*(1.-.35*uTurn);
+  col*=1.-.62*(1.-smoothstep(-1.,.05,F.y+(vAt.y-F.y)*uMore))*(1.-.35*uTurn);
   float a=(${alpha})*uAlpha;col=min(col,vec3(uMost));gl_FragColor=vec4((max(col,0.)+(fract(52.98*fract(dot(gl_FragCoord.xy,vec2(.0671,.00584))+uT))-.5)*.0016)*a,a);
 }`
 const PLACE = {wall: [0, WALL], birches: [1, BIRCHES], theatre: [2, THEATRE], clouds: [3, CLOUDS], stairs: [4, STAIRS]}
 const only = `if(edge<=FW-px) discard;` // the gold covers it, or the next place lies there
-const ROSE = `if(uPane>.5&&uReturn>.001&&lev>=uHere+4.){ // in the final little picture, the companion herself swims away
-    vec2 j=W-vec2(.15*uTiny.x,-.19+.11*uTiny.y+.035*sin(uT*.75));float w=max(px,.012),bell=cut((length((j-vec2(0.,.035))/vec2(.145,.095))-1.)*.095,w)*smoothstep(-.055,w,j.y);
-    float arms=(1.-smoothstep(.0,.05+w,abs(j.x)))*smoothstep(-.17,-.10,j.y)*(1.-smoothstep(-.03,.0,j.y)); col+=vec3(1.,.34,.54)*(.95*bell+.35*arms+.34*exp(-dot(j,j)/(.025+w*w)))*uReturn; }`
 const paint = names => `${names.map((n, i) => `${i < names.length - 1 ? `if(abs(kind-${PLACE[n][0]}.)<.5) ` : ""}col=${n}();`).join(" else ")} if(whoTall>0.){ vec3 with=col; walker(with,whoAt,whoTall,whoSide,whoTurn,whoPx); col=mix(col,with,whoHere); }
-  ${names[0] === "clouds" ? "" : "float shade=box(from-vec2(0.,-.035),uHalf+FW); col*=1.-.72*exp(-max(shade,0.)*14.);"} ${names[0] === "wall" ? ROSE : ""}`
+  ${names[0] === "clouds" ? "" : "float shade=box(from-vec2(0.,-.035),uHalf+FW); col*=1.-.72*exp(-max(shade,0.)*14.);"}`
 const bodies = names => HELP + WALKER + STAND + names.map(n => PLACE[n][1]).join("")
 // Three looks at the gold, for its edges; in a loop, for the same reason
 const gilt = `
