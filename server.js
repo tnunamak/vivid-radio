@@ -449,6 +449,18 @@ const { normWords, alignLines } = require("./lyric-alignment");
 const lyricTiming = require("./lyric-timing");
 const transcribeTimings = lyricTiming.createTimer({run, gatewayBase:CONFIG.gatewayBase, apiKey:CONFIG.apiKey,
   send:(url,init)=>gateway(url,init,15000)});
+const songWorlds = require("./song-worlds").createSongWorlds({
+  file:path.join(CONFIG.dataDir,"song-worlds.json"), dir:path.join(__dirname,"public/sea"), enabled:Boolean(CONFIG.apiKey) && process.env.SONG_WORLDS !== "0",
+  idle:()=>!generating && !ahead, start:action=>maintenance.start("choosing worlds for songs",action), read:trackInfo,
+  list:async ()=>[...new Set([state.current?.id,...state.queue,...reservePicks(10),...await allPulseIds(AbortSignal.timeout(30000))].filter(Boolean))],
+  ask:async (system,user)=>{
+    const res=await gateway(CONFIG.gatewayBase+"/v1/chat/completions",{method:"POST",signal:AbortSignal.timeout(180000),
+      headers:{"Content-Type":"application/json",Authorization:"Bearer "+CONFIG.apiKey},
+      body:JSON.stringify({model:"fast",max_tokens:3000,stream:false,messages:[{role:"system",content:system},{role:"user",content:user}]})});
+    if(!res.ok)throw Error("choosing worlds: "+res.status);
+    return JSON.parse((await res.json()).choices[0].message.content.match(/\{[\s\S]*\}/)[0]);
+  },
+});
 const pulses = require("./recording-pulse").createRecordingPulse({
   fetch:gateway, start:action=>maintenance.start("finding a beat",action),
   enabled:process.env.WORLD_PULSE !== "0", gatewayBase:CONFIG.gatewayBase, apiKey:CONFIG.apiKey,
@@ -1417,6 +1429,7 @@ app.get("/api/state", (req, res) => {
     startedAt: state.current.startedAt,
     firstAir: state.current.firstAir ?? null,
     elapsedSec: (now - state.current.startedAt) / 1000,
+    worlds: songWorlds.of(state.current.id), // which other worlds suit it (song-worlds.js)
   }) : null;
   const shift=currentShift();
   res.json({
@@ -1807,6 +1820,7 @@ const server = app.listen(listeningSocket || CONFIG.port, () => {
   console.log(`[jam] taste: ${styleIndex.songs.length} indexed songs, ${Object.keys(styleIndex.buckets).length} style buckets`);
   pulses.note(state.current?.id);
   pulses.start();
+  songWorlds.start();
   songArchive.start();
   engineLoop();
 });

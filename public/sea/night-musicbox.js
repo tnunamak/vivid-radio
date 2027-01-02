@@ -15,14 +15,14 @@ const YAW = .40, SHE_W = 256, SHE_H = 352
 export function* create({THREE, renderer, random, width, height, kept}) {
   const scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(50, width / Math.max(1, height), 1, 9000), things = [], v = x => ({value: x})
   const by = new THREE.Vector3(0, 13, 44), her = createHer(THREE, {by, reach: 6})
-  const u = {uClip: v(99), uAside: v(1), uSink: v(1), uArt: v(0), uSeaOwn: v(1), uSeaOpen: v(1), uTime: v(0), uRoll: v(0), uDown: v(0), uSky: v(1), uDay: v(0), uLamp: v(.8), uLampAt: v(new THREE.Vector3()), uFeet: v(new THREE.Vector3()), uBig: v(1.75), uStep: v(0), uLook: v(0), uShow: v(.3), uPix: v(.001),
+  const u = {uClip: v(99), uAside: v(1), uSink: v(1), uArt: v(0), uSeaOwn: v(1), uSeaOpen: v(1), uHall: v(1), uTime: v(0), uRoll: v(0), uDown: v(0), uSky: v(1), uDay: v(0), uLamp: v(.8), uLampAt: v(new THREE.Vector3()), uFeet: v(new THREE.Vector3()), uBig: v(1.75), uStep: v(0), uLook: v(0), uShow: v(.3), uPix: v(.001),
     uScroll: v(0), uWake: v(0), uLow: v(0), uPulse: v(0), uShe: v(null), uOpen: v(0), uLine: v(.84), uAspect: v(1), uGlow: v(1), uSlit: v(1), uFall: v(0)}; Object.assign(u, her.u)
   const add = (g, vs, fs, order, more = {}, to = scene) => { const m = new THREE.ShaderMaterial({uniforms: u, vertexShader: vs, fragmentShader: fs, toneMapped: false, transparent: true, blending: THREE.NoBlending, ...more}), mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; mesh.renderOrder = order; to.add(mesh); things.push(g, m); return mesh }
   const light = {blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, depthWrite: false}, over = {blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, depthWrite: false}
   const many = (base, sets, count) => { const g = new THREE.InstancedBufferGeometry(); g.index = base.index; for (const k in base.attributes) if (k !== "uv") g.setAttribute(k, base.attributes[k]); for (const k in sets) g.setAttribute(k, sets[k]); g.instanceCount = count; things.push(base); return g }
   const inst = (a, n) => new THREE.InstancedBufferAttribute(a instanceof Float32Array ? a : new Float32Array(a), n)
 
-  const hall = add(yield* hallGeometry(THREE), HALL_V, HALL_F, .5, {side: THREE.DoubleSide, depthWrite: false}); yield "hall"; const page = new THREE.PlaneGeometry(2, 2), cover = add(page, COVER_V, COVER_F, 1, {depthWrite: false, blending: THREE.NormalBlending})
+  const hall = add(yield* hallGeometry(THREE), HALL_V, HALL_F, .5, {...over, side: THREE.DoubleSide}); yield "hall"; const page = new THREE.PlaneGeometry(2, 2), cover = add(page, COVER_V, COVER_F, 1, {depthWrite: false, blending: THREE.NormalBlending})
   const beam = add(page, COVER_V, BEAM_F, 9, {...light, depthTest: false}); yield "lid"
 
   // ---- she, and the four pictures of her that hang in all the mirrors
@@ -81,7 +81,11 @@ const lid = new THREE.Group(); lid.position.set(0, BOX_RIM, HINGE_Z); shellM.add
       u.uSink.value = shut ? ease(.3, .95, own) : 0; u.uArt.value = shut ? 0 : 1; u.uGlow.value = mix(shut ? mix(1.1, 2.1, ease(22, 75, dist)) : 1.2, glow, own)
       shellM.visible = lid.visible = keyM.visible = own < .995 || !shut && mine; shellM.position.y = shut ? 0 : -40 * (1 - ease(.5, 3.6, t))
       lid.rotation.x = shut ? -.060 - .008 * Math.sin(T * .5) - .6 * ease(.3, .95, own) : -mix(3.5, 1.74, ease(.8, 4.8, t)); keyM.rotation.x = -u.uRoll.value * 2.2
-      cover.visible = own > .4 && open < .995; hall.visible = hallOn && openSea > .002; beam.visible = beamOn && own > .6
+      cover.visible = own > .4 && open < .995;
+      // Leave the far mirror rows behind before the brighter sea can stand behind them.
+      // A long held picture is unchanged until the lens actually starts to leave.
+      const fade = gone < 0 ? 1 : 1 - ease(0, Math.max(.35, Math.min(1.5, 17 - clock + gone)), gone)
+      u.uHall.value = openSea * fade; hall.visible = hallOn && u.uHall.value > .002; beam.visible = beamOn && own > .6
       dustM.visible = openSea > .02 && own > .02; u.uShow.value = show * own
       shades.instanceCount = pegs.instanceCount = Math.round(pinCount * mix(.35, 1, own)) // from outside, only what the keyhole shows is drawn in full
       shadesM.visible = pegsM.visible = mine && !shut ? t < 3.7 : true // then the box stands round them
@@ -102,7 +106,7 @@ const lid = new THREE.Group(); lid.position.set(0, BOX_RIM, HINGE_Z); shellM.add
       const roll = dt * (.050 + .035 * low) * (1 - .85 * hush) * (clock > 0 ? .6 : 1); u.uRoll.value += roll; u.uStep.value += roll * 44; u.uTime.value = T; u.uLow.value = low; u.uPulse.value = pulse * .6; const look = clock > 0 ? ease(1.2, 2.4, clock) * (1 - rest) : 0; u.uLook.value = look
       if (clock > 0) { turn += dt * (.42 + .25 * low) * (1 - .7 * rest); u.uScroll.value += dt * (.055 + .05 * low) * (1 - .7 * rest) } const fly = clock > 0 ? .55 + .35 * low : 0
       for (const d of [she, small]) { d.u.uTime.value = T; d.u.uFly.value += (fly - d.u.uFly.value) * Math.min(1, dt * 2) } lean.makeRotationZ(.022 * Math.sin(T * .8)); she.u.uTurn.value.makeRotationY(turn).premultiply(lean); place(); her.step(h, eye, dt); site.see(eye, 1, 1) }, // see() is not called while she is inside, so step leaves everything as the inside picture needs it
-    draw() { if (!hall.visible && seen) return; seen = true; const was = renderer.getRenderTarget(), auto = renderer.autoClear; renderer.autoClear = false; const a = renderer.getClearAlpha(); renderer.setClearAlpha(0); 
+    draw() { if (!(hallOn && u.uSeaOpen.value > .002) && seen) return; seen = true; const was = renderer.getRenderTarget(), auto = renderer.autoClear; renderer.autoClear = false; const a = renderer.getClearAlpha(); renderer.setClearAlpha(0); 
       round++; const some = round < 2 ? 1 : gone < 1 ? 2 : 4 /* once the mirrors are far off, one of the four at a time */; for (let i = round % some; i < 4; i += some) { target.viewport.set(i * SHE_W, 0, SHE_W, SHE_H); target.scissor.copy(target.viewport); target.scissorTest = true; renderer.setRenderTarget(target); renderer.clear(); small.u.uTurn.value.makeRotationY(turn + i * 1.5708); renderer.render(shots, shot) } target.scissorTest = false; target.viewport.set(0, 0, SHE_W * 4, SHE_H); renderer.setClearAlpha(a); renderer.autoClear = auto; renderer.setRenderTarget(was) },
     dispose() { for (const t of things) t.dispose(); she.dispose(); small.dispose(); target.dispose() }}
 }
