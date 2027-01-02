@@ -148,3 +148,28 @@ test("eclipse fades one nearest frame, not its back and its room in a second pic
     console.log("partial entry/exit frames",entry,exit,"maximum alpha step",maxStep.toFixed(5),"distinct source programs",programs.size)
   } finally { w.dispose() }
 })
+
+test("orrery keeps the observing deck and lights its planet before it appears", async () => {
+  const {create} = await import("../public/sea/night-orrery.js")
+  const maker = create({THREE, seed:17, width:412, height:892, quality:{detail:.55}, random:()=>.42})
+  let made; do { made=maker.next() } while (!made.done)
+  const w=made.value, all=[]
+  w.scene.traverse(o=>{if(o.material&&o.geometry)all.push(o)})
+  const deck=all.find(o=>o.material.uniforms?.uDeck&&o.geometry.attributes.aKind?.array.includes(21))
+  const planets=all.filter(o=>o.material.uniforms?.uKind&&o.material.uniforms?.uLit)
+  const shell=all.find(o=>o.material.uniforms?.uShellGap&&o.geometry.attributes.aKind?.array.includes(-3))
+  assert.ok(deck&&shell);assert.equal(planets.length,2)
+  const frame=()=>{let tri=0;w.scene.traverseVisible(o=>{if(!o.isMesh)return;tri+=(o.geometry.index?.count??o.geometry.attributes.position.count)/3*(o.count??1)*(o.material.side===THREE.DoubleSide&&o.material.transparent?2:1)});assert.ok(tri<=120000,tri)}
+  for(let i=0;i<7*60;i++){w.step({dt:1/60,music:{build:.4,gather:.15,after:0}});frame()}
+  assert.ok(deck.parent.visible&&deck.material.uniforms.uOuter.value>=.99,"same floor stays under the telescope")
+  let appeared=false
+  for(let i=0;i<16*60;i++){w.step({dt:1/60,music:{release:i<60?1:0,after:1}});frame();for(const o of planets)if(o.visible&&o.parent.visible){appeared=true;assert.ok(o.material.uniforms.uLit.value>=.52,"no unlit disc")}}
+  assert.ok(appeared)
+  const e=w.eye.clone(), she=new THREE.Vector3(0,3,4)
+  w.place.see(e,.99,1,she);w.place.see(e,.95,1,she)
+  for(let i=0;i<180;i++){
+    w.step({dt:1/60,music:{after:1}});e.copy(w.eye);w.place.see(e,.94-i*.003,0,she.set(0,3,4));frame()
+    assert.ok(shell.material.uniforms.uShellGap.value<=1.31);assert.equal(shell.material.uniforms.uReturn.value,0,"the old shell stays whole")
+  }
+  w.dispose()
+})

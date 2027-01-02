@@ -1,15 +1,15 @@
 // The returning camera is borrowed from the stage. Its own pose is restored by the stage
 // after the draw; the compensated box must survive that restoration.
 const sat=x=>Math.max(0,Math.min(1,x)),ease=x=>{const k=sat(x);return k*k*(3-2*k)},soft=x=>{const k=sat(x);return k*k*k*(k*(k*6-15)+10)};
-export const SHUT=[-30,-13,-46,30,25,12],WIDE=[-39,-13,-49,39,40,12];
+export const SHUT=[-30,-13,-46,30,25,12],WIDE=[-30,-13,-46,30,25,12];
 export function makeReturn(THREE){
  const oldP=new THREE.Vector3(),oldQ=new THREE.Quaternion(),q=new THREE.Quaternion(),back=new THREE.Quaternion(),aim=new THREE.Vector3(),corner=new THREE.Vector3(),bound=new Float64Array(6);
  let gone=-1,seenOwn=0;
  return {get gone(){return gone},tick(dt){if(gone>=0)gone+=dt},see(e,own,she,box,released){
    const mine=own<1;if(mine&&gone<0){if(released&&own<seenOwn-1e-5&&seenOwn>.5)gone=0;seenOwn=own}
-   const k=mine&&gone>=0?ease((gone-.3)/3.5):0,scale=1-.35*k;
+   const k=mine&&gone>=0?ease((gone-.3)/3.5):0,scale=1-.14*k;
    if(mine&&gone>=0){oldP.copy(e.position);oldQ.copy(e.quaternion);const fly=soft(gone/5.6),hold=ease(gone/3)*(1-ease((gone-7.2)/3.2)),face=ease(gone/3)*(1-ease((gone-9)/2.2));
-     e.position.x-=e.position.x*hold;e.position.y+=5*fly;e.position.z+=84*fly;
+     e.position.x-=e.position.x*hold;e.position.y+=5*fly;e.position.z+=58*fly;
      const tan=1/Math.abs(e.projectionMatrix.elements[0]),fit=WIDE[5]*scale+(WIDE[3]*scale+Math.abs(e.position.x)*.2)/(Math.max(.06,tan)*.93);e.position.z+=Math.max(0,fit-e.position.z)*k*face;
      q.copy(e.quaternion);aim.set(0,(WIDE[1]+WIDE[4])*.5*scale,(WIDE[2]+WIDE[5])*.5*scale);const point=()=>{e.lookAt(aim);e.quaternion.slerp(q,1-face);e.updateMatrixWorld()};point();
      // How far back all of it is in the picture is known from the first moment; the lens goes there little by little.

@@ -46,7 +46,7 @@ vec3 metal(vec3 P,vec3 N,vec3 V,float polish,float dirt){
 }`
 export const RING_FRAG = AIR + METAL + `
 varying vec3 vP,vN,vTan; varying vec4 vFace; // across, half width, kind, angle
-uniform float uCount,uArc,uLate,uHaze,uNear,uShow;
+uniform float uCount,uArc,uLate,uHaze,uNear,uShow; uniform vec4 uPlanet;
 float seg(vec2 p,vec2 a,vec2 b){vec2 q=p-a,e=b-a;return length(q-e*clamp(dot(q,e)/(dot(e,e)+1e-4),0.,1.));}
 vec2 nine(float i){return vec2(mod(i,3.)-1.,floor(i/3.)-1.)*vec2(.58,.80);}
 // A sign nobody can read: two strokes between nine points, and a ring or a dot.
@@ -98,6 +98,8 @@ void main(){
  vec3 h=normalize(normalize(uLamp-nat(vP))+V);float sb=dot(h,cross(N,T))/(vFace.z>.5&&vFace.z<1.5?.105:.22),gl=exp(-sb*sb)*max(dot(N,h),0.);
  c+=vec3(1.,.74,.38)*gl*lampPower(nat(vP),V)*(.30+.20*polish)*(1.-dirt*.93)*(vFace.z<.5?.4:vFace.z>2.5?.5:1.);
  c+=vec3(1.9,.86,.24)*burning(e)*(vFace.z>1.5?1.6:.34)*(1.-dirt*.7);
+ vec3 ray=nat(vP)-uLamp;float along=clamp(dot(uPlanet.xyz-uLamp,ray)/max(dot(ray,ray),1e-5),0.,1.);
+ float shadow=length(uLamp+ray*along-uPlanet.xyz);c*=mix(1.,.48,step(.01,uPlanet.w)*(1.-smoothstep(uPlanet.w*.82,uPlanet.w*1.15+.001,shadow)));
  float haze=1.-exp(-far*uHaze);haze=max(haze,1.-smoothstep(-.01,.085,-V.y));
  float vis=max(uPlace,uShow);gl_FragColor=vec4(mix(mist,mix(c,mist+vec3(.030,.016,.006)*uOpen,haze),on)*vis,vis);
 }`
