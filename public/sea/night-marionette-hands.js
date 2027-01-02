@@ -77,7 +77,7 @@ export const LAY_FRAG = SUMS + /* glsl */`uniform sampler2D uField,uPuff; unifor
 float both(float a,float b,float k){ float h=max(k-abs(a-b),0.)/k; return max(a,b)+h*h*k*.25; }
 void main(){ vec2 wind=vec2(uTime*.010,uTime*.004); float slow=texture2D(uPuff,s*.075+wind*.5).g,soft=texture2D(uPuff,s*.19-wind*.7+.3).g; vec2 rim=(s-uCloth.xy)/uCloth.zw; rim.y=max(rim.y+.15,0.); if(uEdge>.999&&length(rim)+(soft-.5)*.5>=1.)discard; /* clear there, see the end */ float wisp=texture2D(uPuff,s*vec2(.16,.40)+vec2(slow,-slow)*.5-vec2(uTime*.016,uTime*-.006)).g;
   float thread=texture2D(uPuff,s*vec2(.30,.46)+vec2(wisp-slow,soft-wisp)*.75-vec2(uTime*.024,uTime*-.010)).g;
-  vec2 at=s*.31+vec2(slow,soft)*.16-wind*.35,e=vec2(.030,0.); float puff=texture2D(uPuff,at).r; vec2 round1=vec2(texture2D(uPuff,at+e).r-texture2D(uPuff,at-e).r,texture2D(uPuff,at+e.yx).r-texture2D(uPuff,at-e.yx).r);
+  vec2 at=s*.31+vec2(slow,soft)*.16-wind*.35,e=vec2(.030,0.); float puff=texture2D(uPuff,at).r;
   // the bank: a long slow line, hanging lower where the arms come down
   float line=uTop+(slow-.5)*1.5+(soft-.5)*.9,D=s.y-line+(puff-.45)*.95,light=1.; vec2 n=vec2((slow-.5)*.9,-.55+(soft-.5)*1.6);
   float arms=-9.,hand=-9.; vec2 nh=vec2(0.),na=vec2(0.); float shade=1.;
@@ -87,6 +87,8 @@ void main(){ vec2 wind=vec2(uTime*.010,uTime*.004); float slow=texture2D(uPuff,s
   float k=ss(-.12,.12,hand-arms); vec2 m=mix(na,nh,k); float body=both(hand,arms,.22)-uGone*(.10+.55*thread); light=mix(1.,.40+.60*shade,k);
   float kb=ss(-.35,.45,D-body),kc=sat((D-body+1.5)/2.1); kc*=kc; m=mix(m,n,kc); light=mix(light,1.,kc); D=both(D*.55,body,.45);
   float fray=(puff-.5)*.085+(wisp-.5)*.10+(thread-.5)*.13,wide=mix(.075+.40*uGone,.42,kb),al=ss(-wide,wide,D+fray),veil=ss(.44,.80,thread*.65+wisp*.35)*exp(min(D,0.)*mix(3.4,2.,kb))*.50*(1.-uGone*(1.-kb))*mix(ss(-.32,-.06,D),1.,kb);
+  if(max(al,veil)<.001)discard; // no cloud here
+  vec2 round1=vec2(texture2D(uPuff,at+e).r-texture2D(uPuff,at-e).r,texture2D(uPuff,at+e.yx).r-texture2D(uPuff,at-e.yx).r);
   float far=length(s),near=exp(-max(far-1.,0.)*.58),reach=ss(-.5,.5,uReach-far); vec3 N=vec3(m,sqrt(max(1.-dot(m,m),0.))),to=normalize(vec3(-s,1.0)); N=normalize(vec3(m*.86,.30+N.z*.8)-vec3(round1*mix(.85,1.3,kc),0.));
   float key=sat(dot(N,to)*.66+.34),lit=key*key*light*mix(1.,.8*key,kc),thin=1.-ss(-.02,.16,D),sky=sat(N.y*.65+.35)*(1.-key);
   vec3 c=(vec3(.018,.029,.078)*(.5+.9*soft)+vec3(.038,.060,.135)*sky*(.6+.8*slow))*(.65+.6*puff);

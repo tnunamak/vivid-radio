@@ -24,15 +24,15 @@ void main(){ vec3 d=normalize(vRay); vec3 cam=cameraPosition/2.2; vec2 s=vec2(d.
   float m=.42*a.a+.24*a.r+.22*b.r+.12*e.r,bank=ss(.36,.74,m);
   vec3 c=vec3(.0022,.0045,.0115)+vec3(.0040,.0100,.0225)*bank;
   // behind the dancer the lamp hangs in the haze, hardly seen
-  vec3 o=normalize(vec3(0.,1.25,0.)-cam); vec2 by=d.xy-o.xy; float beam=exp(-sq(by.x/(.050+.20*(1.-ss(-.26,.34,by.y)))));
+  if(uMoon<.9999){ vec3 o=normalize(vec3(0.,1.25,0.)-cam); vec2 by=d.xy-o.xy; float beam=exp(-sq(by.x/(.050+.20*(1.-ss(-.26,.34,by.y)))));
   c+=(vec3(.026,.0175,.0105)*beam*ss(-.24,-.10,by.y)*(.70+.35*a.a)+vec3(.020,.0115,.0060)*exp(-sq(length(by)/.17)))*uWarm*(1.-uMoon);
-  c+=vec3(.0020,.0085,.0200)*exp(-sq(distance(d,o)/.46))*(.15+1.5*bank)*(1.-uMoon);
+  c+=vec3(.0020,.0085,.0200)*exp(-sq(distance(d,o)/.46))*(.15+1.5*bank)*(1.-uMoon); }
   // round the moon the air is calm and blue; high up the evening is left in the undersides of the clouds
   float r=length(s*vec2(1.,.92)); c+=vec3(.012,.021,.048)*(.62*exp(-sq(r/.20))+.30*exp(-r*5.5))*uMoon*(.45+.9*bank);
-  float high=ss(.10,.38,s.y),under=sat(.5+(a.r-texture2D(uPuff,s*.55+w+vec2(0.,-.035)).r)*2.6);
-  c+=(vec3(.100,.030,.040)*under*under+vec3(.012,.014,.040))*ss(.44,.80,m)*high*uRose*.9;
+  float high=ss(.10,.38,s.y)*uRose; if(high>0.&&m>.44){ float under=sat(.5+(a.r-texture2D(uPuff,s*.55+w+vec2(0.,-.035)).r)*2.6);
+  c+=(vec3(.100,.030,.040)*under*under+vec3(.012,.014,.040))*ss(.44,.80,m)*high*.9; }
   vec2 g=s*46.,cell=floor(g),f=fract(g)-.5; float h=h3(vec3(cell,3.)); vec2 at=vec2(h3(vec3(cell,7.)),h3(vec3(cell,11.)))*.6-.3; // a few stars
-  c+=vec3(.72,.80,1.)*ss(.90,1.,h)*exp(-dot(f-at,f-at)*mix(260.,90.,h3(vec3(cell,5.))))*(.45+.25*sin(uTime*(.5+h3(vec3(cell,9.)))+h*40.))*(1.-.9*bank)*ss(-.10,.25,s.y)*(.35+.65*uMoon);
+  if(h>.9)c+=vec3(.72,.80,1.)*ss(.90,1.,h)*exp(-dot(f-at,f-at)*mix(260.,90.,h3(vec3(cell,5.))))*(.45+.25*sin(uTime*(.5+h3(vec3(cell,9.)))+h*40.))*(1.-.9*bank)*ss(-.10,.25,s.y)*(.35+.65*uMoon);
   // the light round the moon lies in the moon's own plane: a ring for whoever looks down, a low shine for whoever stands before the stage
   vec3 P=cam+d*cam.y/max(-d.y,.002); float ring=max(length(P.xz/vec2(1.,uStretch))/${RADIUS.toFixed(2)}-.985,0.); c+=(vec3(1.,.86,.66)*.20*exp(-ring*17.)+vec3(.46,.50,.72)*.060*exp(-ring*3.))*uMoon;
   c*=mix(.50,1.,ss(.04,.56,v.y)); gl_FragColor=vec4((c+(h3(vec3(gl_FragCoord.xy,1.))-.5)*.0012)*uOpen,uOpen); }`
