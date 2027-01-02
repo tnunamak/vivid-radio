@@ -3,9 +3,12 @@
 // and they are one enormous seated person in deep blue evening, bowed over the light, whose hand comes round the flame. Then it breathes, late it opens an eye, and rests.
 // This part holds the room, the ledge with its things, the person, the lamp and the eye; night-giantshadow-figure.js holds the shadows and the figure. No shadow maps.
 import {ROOM, WALL_FRAG, BAND_VERT, BAND_FRAG, COUNT, bands} from "./night-giantshadow-figure.js"
+import {createHer} from "./night-her.js"
+import {sharing} from "./night-join.js"
+import * as P from "./night-giantshadow-place.js"
 export const about = {name: "giantshadow", says: "a finger-sized person carries a lamp along a ledge, and the shadows of a jug, a pear and three eggs glide together into one enormous seated figure who cups a hand round the flame"}
 const sat = x => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0)), ease = (a, b, x) => { const k = sat((x - a) / (b - a)); return k * k * (3 - 2 * k) }, soft = (a, b, x) => { const k = sat((x - a) / (b - a)); return k * k * k * (k * (k * 6 - 15) + 10) }, mix = (a, b, k) => a + (b - a) * k
-const FOV = 46, DUST = 170, FAR = {x: -.62, y: 1.5, z: 15, shift: .18}, STAND = -1.05
+const SCALE=4, FOV = 46, DUST = 170, FAR = {x: -.62, y: 1.5, z: 15, shift: .18}, STAND = -1.05
 // when each shadow sets out after the release: back, breast, pin, head, lap, knee, three fingers, arm, thumb
 const WHEN = [.05, .40, .50, .30, .75, .80, .95, 1.0, .9, .65, .85]
 // the things on the ledge: kind, x, z, half width, half height. 0 jug, 1 pear, 2 cloth, 3 cup, 4 eggs, 5 stick, 6 the person 
@@ -40,10 +43,10 @@ float shape(float kind,vec2 p){
 }
 `
 // the far surface: a plaster wall in lamplight, then deep blue evening; the shadows, then the figure, drawn on it
-const WALL_VERT = /* glsl */`varying vec2 vW; void main(){ vec4 w=modelMatrix*vec4(position,1.); vW=w.xy; gl_Position=projectionMatrix*viewMatrix*w; }`
+const WALL_VERT = /* glsl */`varying vec2 vW; void main(){ vec4 w=modelMatrix*vec4(position,1.); vW=w.xy; w.xyz*=4.; gl_Position=projectionMatrix*viewMatrix*w; }`
 // the ledge: a worn top and its front, lit from the lamp and falling away into umber
 const LEDGE_VERT = /* glsl */`attribute float aFace; uniform float uBoard; varying vec3 vW; varying float vFace;
-void main(){ vec3 p=position; p.x*=mix(1.,.183,uBoard); vW=p; vFace=aFace; gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }`
+void main(){ vec3 p=position; p.x*=mix(1.,.183,uBoard); vW=p; vFace=aFace; gl_Position=projectionMatrix*viewMatrix*vec4(p*4.,1.); }`
 const LEDGE_FRAG = COMMON + /* glsl */`
 uniform vec3 uLampAt; uniform float uLampGlow,uJoin,uBoard; varying vec3 vW; varying float vFace;
 void main(){
@@ -63,7 +66,7 @@ void main(){
 // the plain things, each a designed silhouette with a warm side toward the lamp
 const THING_VERT = /* glsl */`attribute vec4 aPos; attribute vec4 aDat; varying vec2 vP; varying vec3 vW; varying float vKind;
 void main(){ vP=position.xy; vKind=aDat.y; vW=vec3(aPos.x+position.x*aPos.w,aPos.y+position.y*aDat.x,aPos.z);
-gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.); }`
+gl_Position=projectionMatrix*viewMatrix*vec4(vW*4.,1.); }`
 const THING_FRAG = COMMON + SHAPES + /* glsl */`
 uniform vec3 uLampAt; uniform float uLampGlow,uJoin; varying vec2 vP; varying vec3 vW; varying float vKind;
 void main(){
@@ -87,7 +90,7 @@ void main(){
 // somebody no larger than a finger: long coat, walking legs, an arm that lifts and carries
 const MAN_VERT = /* glsl */`uniform vec3 uManAt; uniform vec2 uManSize; varying vec2 vP; varying vec3 vW;
 void main(){ vP=position.xy; vW=vec3(uManAt.x+position.x*uManSize.x,uManAt.y+position.y*uManSize.y,uManAt.z);
-gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.); }`
+gl_Position=projectionMatrix*viewMatrix*vec4(vW*4.,1.); }`
 const MAN_FRAG = COMMON + /* glsl */`
 uniform vec3 uLampAt; uniform float uLampGlow,uJoin,uWalk,uStride,uCarry,uFace,uLook;
 varying vec2 vP; varying vec3 vW;
@@ -118,7 +121,7 @@ void main(){
 // the small lamp: a lantern with a flame, and its halo
 const LAMP_VERT = /* glsl */`uniform vec3 uLampAt; uniform vec2 uLampSize; varying vec2 vP;
 void main(){ vP=position.xy; vec3 w=vec3(uLampAt.x+position.x*uLampSize.x,uLampAt.y+position.y*uLampSize.y,uLampAt.z);
-gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); }`
+gl_Position=projectionMatrix*viewMatrix*vec4(w*4.,1.); }`
 const LAMP_FRAG = COMMON + /* glsl */`
 uniform float uFlick,uLampGlow; varying vec2 vP;
 void main(){
@@ -141,7 +144,7 @@ void main(){
   gl_FragColor=vec4(c,a);
 }`
 const HALO_VERT = /* glsl */`uniform vec3 uLampAt; uniform float uHaloSize; varying vec2 vP;
-void main(){ vP=position.xy; vec4 q=viewMatrix*vec4(uLampAt,1.); q.xy+=position.xy*uHaloSize;
+void main(){ vP=position.xy; vec4 q=viewMatrix*vec4(uLampAt*4.,1.); q.xy+=position.xy*uHaloSize*4.;
 gl_Position=projectionMatrix*q; }`
 const HALO_FRAG = COMMON + /* glsl */`uniform float uHalo,uWide; varying vec2 vP;
 void main(){ float r=length(vP); float g=(exp(-r*r*7.)*.55+exp(-r*3.2)*.30+uWide*(exp(-r*r*420.)*7.+exp(-r*r*60.)*.8))*(1.-ss(.65,1.,r));
@@ -154,7 +157,7 @@ void main(){
   p=mix(p,uLampAt+(p-uLampAt)*vec3(1.5,3.,1.)+vec3(.3,.2,0.),uWide); p.x+=.10*sin(uTime*.31+aSeed.x*30.); p.y+=.05*sin(uTime*.27+aSeed.y*36.);
   float near=exp(-dot(p-uLampAt,p-uLampAt)*mix(1.6,.22,uWide));
   vec4 q=viewMatrix*vec4(p,1.); gl_Position=projectionMatrix*q;
-  float size=(.006+.010*aSeed.y)*(1.+1.2*uWide)*uTall/max(-q.z,.5);
+  float size=4.*(.006+.010*aSeed.y)*(1.+1.2*uWide)*uTall/max(-q.z,.5);
   gl_PointSize=clamp(size,1.2,uTall*.012);
   vA=near*ss(0.,.15,l)*(1.-ss(.75,1.,l))*(.35+.65*aSeed.z);
 }`
@@ -163,32 +166,36 @@ void main(){ float r=length(gl_PointCoord-.5)*2.; float g=exp(-r*r*4.)*(1.-ss(.7
 gl_FragColor=vec4(vec3(1.,.66,.30)*g*vA*.8,0.); }`
 export function* create({THREE, random, width, height}) {
   const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), scene = new THREE.Scene()
-  const eye = new THREE.PerspectiveCamera(FOV, width / Math.max(1, height), .05, 120), owned = []
+  const eye = new THREE.PerspectiveCamera(FOV, width / Math.max(1, height), .2, 480), owned = []
   const u = {}
-  for (const [k, v] of Object.entries({uTime: 0, uJoin: 0, uBreath: 0, uHand: 0, uKick: 0, uLampGlow: 1, uFlick: 0, uHalo: .5, uHaloSize: .85,
+  for (const [k, v] of Object.entries({uTime:0,uRoom:1,uOut:0,uExtBand:0,uExtFade:0,uJoin: 0, uBreath: 0, uHand: 0, uKick: 0, uLampGlow: 1, uFlick: 0, uHalo: .5, uHaloSize: .85,
     uWalk: 0, uStride: 0, uCarry: 0, uFace: 1, uLook: 0, uTall: height})) u[k] = {value: v}
   u.uLampAt = {value: V3(.92, .115, .18)}; u.uManAt = {value: V3(-.4, .19, .30)}
   u.uManSize = {value: new THREE.Vector2(.17, .19)}; u.uLampSize = {value: new THREE.Vector2(.085, .15)}
   u.uLampWall = {value: new THREE.Vector2(2, 1)};
   u.uK = {value: new Float32Array(COUNT)}; u.uOrg = {value: new THREE.Vector2()}; u.uLampF = {value: new THREE.Vector2(.30, .08)}
   for (const [k, v] of Object.entries({uS: 1, uGlide: 0, uGrow: 0, uBoard: 0, uAlive: 0, uManX: 0, uRing: 9, uWide: 0})) u[k] = {value: v}
+  const her=createHer(THREE,{tall:2});Object.assign(u,her.u)
+  // All the old painting is in the same measure; its positions alone are scaled, not its lighting or shapes.
+  const over={blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor}
+  const fade=(f,light)=>f.replace('void main(){','uniform float uRoom; void main(){').replace(/gl_FragColor\s*=\s*([^;]+);/g,light?'gl_FragColor=($1)*uRoom;':'gl_FragColor=($1); gl_FragColor.rgb*=gl_FragColor.a; gl_FragColor*=uRoom; if(gl_FragColor.a<.001)discard;')
   const add = (geometry, vertexShader, fragmentShader, order, more = {}, Kind = THREE.Mesh) => {
     const light = more.light ?? false
-    const material = new THREE.ShaderMaterial({vertexShader, fragmentShader, uniforms: u, side: THREE.DoubleSide, transparent: light || (more.clear ?? false),
-      depthTest: true, depthWrite: !light && !(more.clear ?? false), extensions: {derivatives: true},
-      ...(light ? {blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor} : {})})
-    const mesh = new Kind(geometry, material); mesh.frustumCulled = false; mesh.renderOrder = order; scene.add(mesh); owned.push(geometry, material); return mesh }
+    const material = new THREE.ShaderMaterial({vertexShader, fragmentShader:more.outer?fragmentShader:fade(fragmentShader,light), uniforms: u, side: THREE.DoubleSide, transparent:true,
+      depthTest:true,depthWrite:!light&&!(more.clear??false),extensions:{derivatives:true},...over})
+    const mesh = new Kind(geometry, material);mesh.userData.insideWrite=material.depthWrite;mesh.userData.insideLight=light||!!more.clear;mesh.frustumCulled = false; mesh.renderOrder = order; scene.add(mesh); owned.push(geometry, material); return mesh }
   const quad = new THREE.PlaneGeometry(2, 2)
-  const wall = new THREE.Mesh(new THREE.PlaneGeometry(64, 44), new THREE.ShaderMaterial({vertexShader: WALL_VERT, fragmentShader: COMMON + ROOM + WALL_FRAG, uniforms: u, extensions: {derivatives: true}}))
-  wall.position.set(0, 5, -7); wall.frustumCulled = false; wall.renderOrder = 0; scene.add(wall); owned.push(wall.geometry, wall.material)
-  { const m = new THREE.ShaderMaterial({vertexShader: BAND_VERT, fragmentShader: COMMON + ROOM + BAND_FRAG, uniforms: u, side: THREE.DoubleSide, transparent: true, depthTest: false, depthWrite: false})
-    const mesh = new THREE.Mesh(yield* bands(THREE), m); mesh.frustumCulled = false; mesh.renderOrder = .5; scene.add(mesh); owned.push(mesh.geometry, m) }
+  const wall = new THREE.Mesh(new THREE.PlaneGeometry(64, 44), new THREE.ShaderMaterial({vertexShader:WALL_VERT,fragmentShader:fade(COMMON+ROOM+WALL_FRAG,false),uniforms:u,transparent:true,extensions:{derivatives:true},...over}))
+  wall.userData.insideWrite=true;wall.position.set(0, 5, -7); wall.frustumCulled = false; wall.renderOrder = 0; scene.add(wall); owned.push(wall.geometry, wall.material)
+  const bandGeo=yield* bands(THREE), bandMat=new THREE.ShaderMaterial({vertexShader:BAND_VERT,fragmentShader:COMMON+ROOM+BAND_FRAG,uniforms:u,side:THREE.DoubleSide,transparent:true,depthTest:false,depthWrite:false,...over}), bandMesh=new THREE.Mesh(bandGeo,bandMat)
+  bandMesh.frustumCulled=false;bandMesh.renderOrder=.5;bandMesh.userData.insideLight=true;scene.add(bandMesh);owned.push(bandGeo,bandMat)
+  let ledge
   { // ledge top and front as one drawing
     const at = [-12, 0, -1.7, 12, 0, -1.7, 12, 0, 1.05, -12, 0, 1.05, -12, -8, 1.05, 12, -8, 1.05, 12, 0, 1.05, -12, 0, 1.05]
     const faces = [0, 0, 0, 0, 1, 1, 1, 1], ix = [0, 2, 1, 0, 3, 2, 4, 6, 5, 4, 7, 6]
     const g = new THREE.BufferGeometry()
     g.setAttribute("position", new THREE.Float32BufferAttribute(at, 3)); g.setAttribute("aFace", new THREE.Float32BufferAttribute(faces, 1)); g.setIndex(ix)
-    add(g, LEDGE_VERT, LEDGE_FRAG, 1, {clear: true})
+    ledge=add(g, LEDGE_VERT, LEDGE_FRAG, 1, {clear:true})
   }
   { // the plain things, one drawing, exactly six
     const g = new THREE.InstancedBufferGeometry(); g.index = quad.index; g.setAttribute("position", quad.attributes.position)
@@ -207,17 +214,40 @@ export function* create({THREE, random, width, height}) {
     g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(DUST * 3), 3))
     g.setAttribute("aSeed", new THREE.BufferAttribute(seed, 4))
     add(g, DUST_VERT, DUST_FRAG, 6, {light: true}, THREE.Points) }
+  const inside=scene.children.slice(), outside=add(yield* P.exterior(THREE),P.OUT_V,P.OUT_F,1.7,{outer:true})
+  outside.visible=false;yield* sharing([ledge.material,outside.material])
+  const shadowMat=new THREE.ShaderMaterial({vertexShader:bandMat.vertexShader,fragmentShader:bandMat.fragmentShader,uniforms:{...u,uExtBand:{value:1}},side:THREE.DoubleSide,transparent:true,depthTest:true,depthWrite:false,...over})
+  const shadow=new THREE.Mesh(bandGeo,shadowMat);shadow.visible=false;shadow.renderOrder=2.1;shadow.frustumCulled=false;scene.add(shadow);owned.push(shadowMat);yield "the still life and its shadow"
   const aim = V3(), p = V3()
   let since = -1, home = 0, was = 0, wasKick = 0, px = -.4, face = 1, walk = 0, stride = 0, kick = 0, low = 0, level = 0, build = 0, glow = .9
   let shift = .20, ring = 9
   const lens = () => { eye.aspect = width / Math.max(1, height); eye.fov = FOV; eye.updateProjectionMatrix(); eye.projectionMatrix.elements[9] = -shift
     eye.projectionMatrixInverse.copy(eye.projectionMatrix).invert(); eye.updateMatrixWorld() }
-  return {scene, eye,
-    step({dt, age, music: m}) {
+  let gone=-1,seenOwn=0,ready=false
+  const WIDE=P.BOX,BACK=98,viewAim=V3(0,9,23),before=V3(),corner=V3(),min=V3(),max=V3(),lit=V3(),seen=V3(),turn0=new THREE.Quaternion(),turn1=new THREE.Quaternion(),up=V3(0,1,0),matrix=new THREE.Matrix4()
+  const site={gate:P.GATE.slice(),box:WIDE.slice(),stay:false,glow:.20,
+    see(e,own,open,she){if(!ready)return;const mine=own<1
+      if(mine&&gone<0){if(since>=0&&own<seenOwn-1e-5&&seenOwn>.5)gone=0;seenOwn=own}
+      let dx=0,dy=0,dz=0
+      if(mine&&gone>=0){const fly=soft(0,5.6,gone),hold=ease(0,3,gone)*(1-ease(7.2,10.4,gone)),face=ease(0,3,gone)*(1-ease(9,10.4,gone)),M=e.projectionMatrix.elements
+        before.copy(e.position);turn0.copy(e.quaternion);const fit=WIDE[5]+(WIDE[3]-WIDE[0])*.5*Math.abs(M[0])/.84
+        dx=-before.x*hold;dy=5*fly;dz=Math.max(BACK*fly,(fit-before.z)*ease(0,4,gone)*face);e.position.set(before.x+dx,before.y+dy,before.z+dz)
+        turn1.setFromRotationMatrix(matrix.lookAt(e.position,viewAim,up));e.quaternion.slerp(turn1,face);M[8]*=1-face;M[9]*=1-face;e.projectionMatrixInverse.copy(e.projectionMatrix).invert();e.updateMatrixWorld()
+        // The compensated box stays put on the post-draw call with own=1. Rotation reduces to translation if the two lenses agree.
+        turn1.copy(e.quaternion).invert();turn0.multiply(turn1);min.set(Infinity,Infinity,Infinity);max.set(-Infinity,-Infinity,-Infinity)
+        for(let i=0;i<8;i++){corner.set(WIDE[i&1?3:0],WIDE[i&2?4:1],WIDE[i&4?5:2]).sub(e.position).applyQuaternion(turn0).add(before);min.min(corner);max.max(corner)}
+        site.box[0]=min.x;site.box[1]=min.y;site.box[2]=min.z;site.box[3]=max.x;site.box[4]=max.y;site.box[5]=max.z}
+      const close=mine&&gone>=0?ease(.3,3.8,gone):0,k=mine?Math.max(1-ease(.10,.995,own),close):0,room=ease(0,1,open)*(1-close)
+      u.uOut.value=k;u.uRoom.value=room;u.uExtFade.value=close;outside.visible=k>.002;outside.material.depthWrite=k>.995;shadow.visible=mine&&close>.002
+      for(const o of inside){o.visible=room>.002;o.material.depthWrite=!!o.userData.insideWrite&&room>.995}
+      const a=u.uHerAt.value,l=u.uHerLight.value;if(she){seen.copy(she);seen.x+=dx;seen.y+=dy;seen.z+=dz;seen.lerp(her.at,own)}else seen.copy(her.at);a.set(seen.x,seen.y,seen.z,mix(1.15,her.radius,own));l.set(lit.x,lit.y,lit.z,1/(Math.max(.05,a.w)*her.reach)**2)
+    }}
+  return {scene, eye, place:site,
+    step({dt, age, music: m, her:h}) {
       dt = Math.min(Math.max(dt, 0), .05)
       if (since < 0 && ((m.release > .15 && was <= .15) || m.after > .55)) { since = 0; home = 0 }
       was = m.release
-      if (since >= 0) { since += dt; if (since > 4) { const back = 1 - ease(.02, .94, m.after); home += Math.max(0, Math.min(back - home, dt / 7.5)); if (home > .995 && m.after < .01) since = -1 } }
+      if(since>=0)since+=dt;if(gone>=0)gone+=dt // the giant holds until the sea comes back
       const stay = since < 0 ? 0 : 1 - soft(0, 1, home), open = since < 0 ? 0 : since
       const join = ease(.5, 2.8, open) * stay, hand = ease(1.5, 3, open) * .62 * stay + ease(3, 11, open) * .38 * stay
       const lift = since < 0 ? 0 : ease(.1, .6, since) * (home > 0 ? 1 - ease(.75, .96, home) : 1) // held all the way home, set down last
@@ -247,11 +277,11 @@ export function* create({THREE, random, width, height}) {
       u.uHalo.value = .34 * u.uLampGlow.value; u.uHaloSize.value = mix(.80, 1.9, join); u.uWide.value = join
       // the eye: low and near in the room, then back, until the ledge is a board at the figure's knees
       const aspect = width / Math.max(1, height), broad = ease(.7, 1.6, aspect), k = soft(.1, 3, open) * stay, late = ease(3, 15, open) * stay
-      const eyeZ = mix(mix(6.0, 4.9, broad) - .45 * gather - .25 * build, FAR.z + .7 * late, k)
+      const eyeZ = mix(Math.max(5.50,mix(6.0,4.9,broad)-.45*gather-.25*build), FAR.z+.7*late,k)
       const eyeY = mix(.72, FAR.y, k) + .012 * Math.sin(age * .21) * (1 - k), eyeX = .05 * Math.sin(age * .13) + (FAR.x + .06 * Math.sin(age * .07)) * k
       shift = mix(.20, FAR.shift, k)
       aim.set(FAR.x * k, mix(1.02 + .10 * gather, FAR.y, k), -1); p.set(eyeX, eyeY, eyeZ)
-      eye.position.copy(p); eye.lookAt(aim); eye.rotation.z += .012 * Math.sin(age * .07); lens()
+      eye.position.copy(p).multiplyScalar(SCALE);eye.lookAt(aim.multiplyScalar(SCALE)); eye.rotation.z += .012 * Math.sin(age * .07); lens()
       // where the lamp falls on the wall, and where the figure sits: its lamp is the real lamp
       const tLamp = (eyeZ + 7) / Math.max(eyeZ - .18, .5)
       u.uLampWall.value.set(eyeX + (lampX - eyeX) * tLamp, eyeY + (lampY - eyeY) * tLamp)
@@ -264,7 +294,7 @@ export function* create({THREE, random, width, height}) {
       ring = hit && ring > 2.7 ? -.4 : Math.min(9, ring + dt * .62); u.uRing.value = ring; u.uAlive.value = ease(3, 5, open) * stay
       u.uTime.value = age; u.uJoin.value = join; u.uHand.value = hand
       u.uBreath.value = Math.sin(age * .9) * (.7 + .5 * low) * ease(2, 5, open) * stay
-      u.uKick.value = kick; u.uTall.value = height
+      u.uKick.value=kick;u.uTall.value=height;her.step(h,eye,dt);lit.set(u.uHerLight.value.x,u.uHerLight.value.y,u.uHerLight.value.z);ready=true;site.see(eye,1,1)
     },
     resize(w, h) { width = w; height = h; lens() },
     dispose() { for (const o of new Set(owned)) o.dispose(); quad.dispose() }}

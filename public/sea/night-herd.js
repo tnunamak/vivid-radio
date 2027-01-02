@@ -6,24 +6,27 @@ import {B, KINDS, flesh} from "./night-herd-animals.js"
 import {carried, createGlide, createKeeper, createWalk} from "./night-herd-walk.js"
 import * as S from "./night-herd-shaders.js"
 import {built} from "./night-pieces.js"
+import {createHer} from "./night-her.js"
+import {GATE, SHUT, WIDE, globe} from "./night-herd-globe.js"
 export const about = {name: "herd", says: "a lamplighter on a long ladder lights the stars; then the constellations have bodies, and walk out of the sky past us"}
 const put = (array, at, x, y, z, w) => { array[at] = x; array[at + 1] = y; array[at + 2] = z; if (w !== undefined) array[at + 3] = w }
 const sat = x => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0)), ease = (a, b, x) => { const k = sat((x - a) / (b - a)); return k * k * (3 - 2 * k) }, mix = (a, b, k) => a + (b - a) * k
 // at: where it stands three seconds after the release; to: where it goes, in degrees (0 to the right, 90 towards us); beat: seconds for a round of four steps
+const soft = (a,b,x) => { const k = sat((x-a)/(b-a)); return k*k*k*(k*(k*6-15)+10) }
 const HERD = [
   {kind: "stag", coarse: 1, s: 1, at: [-.24, -4.95], to: 47, beat: 3.3, phase: .10, far: 0, wait: .05, tint: [1, 1, 1.05], look: -.25},
   {kind: "bear", coarse: 1.3, s: 4.3, at: [1.3, -17], to: 138, beat: 19, drag: .95, phase: .55, far: .20, wait: .3, tint: [.9, 1, 1.3], look: .2},
   {kind: "bull", coarse: 1.3, s: 1.25, at: [-1.5, -9.0], to: 52, beat: 3.9, phase: .35, far: .08, wait: .2, tint: [1.15, .9, 1], look: -.2},
   {kind: "horse", coarse: 1.3, s: 1.35, at: [1.05, -9.6], to: 58, beat: 3.6, phase: .80, far: .10, wait: .25, tint: [.9, 1, 1.15], look: 0},
   {kind: "bear", coarse: 1.35, s: 1.7, at: [2.9, -14], to: 155, beat: 5, drag: .8, phase: .2, far: .20, wait: .45, tint: [1, 1, 1.15], look: 0, like: 1}]
-const SKY = 12, RINGS = 26, SPARKS = 15, LAMPS = [["stag", 12], ["stag", 1], ["stag", 3], ["stag", 19], ["horse", 1], ["horse", 4], ["bull", 2], ["bear", 3], ["bear", 1], ["swan", 0]]
+const TAU = Math.PI*2, SKY = 12, RINGS = 26, SPARKS = 15, LAMPS = [["stag", 12], ["stag", 1], ["stag", 3], ["stag", 19], ["horse", 1], ["horse", 4], ["bull", 2], ["bear", 3], ["bear", 1], ["swan", 0]]
 
 export function* create({THREE, renderer, quality, random, seed, width, height, kept}) {
   const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), v = value => ({value}), scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(48, width / Math.max(1, height), .1, 200), made = [], detail = sat(quality?.detail ?? .7)
   // the dust, painted once
   const dust = new THREE.WebGLRenderTarget(512, 512, {wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, depthBuffer: false}); { const m = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({uniforms: {uSeed: v(seed % 41 + .5)}, vertexShader: "varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}", fragmentShader: S.DUST_FRAG, toneMapped: false, depthTest: false})), sc = new THREE.Scene(); m.frustumCulled = false; sc.add(m); kept.push(dust, m.geometry, m.material); yield* built(renderer, sc, eye, dust); const was = renderer.getRenderTarget(); renderer.setRenderTarget(dust); renderer.render(sc, eye); renderer.setRenderTarget(was); m.geometry.dispose(); m.material.dispose() }
-  yield; const u = {uDust: v(dust.texture), uT: v(0), uWake: v(0), uSpan: v(1), uLamp: v(V3(0, 0, -9)), uLampOn: v(1), uPulse: v(0), uSoft: v(9), uThin: v(2), uShow: v(0), uSize: v(new THREE.Vector2(width, height)), uAir: v(new THREE.Vector3(.045, .040, .135))}
-  const add = (geometry, vertexShader, fragmentShader, order, more = {}, extra = {}) => { const m = new THREE.Mesh(geometry, new THREE.ShaderMaterial({uniforms: {...u, ...more}, vertexShader, fragmentShader, toneMapped: false, ...extra})); m.frustumCulled = false; m.renderOrder = order; scene.add(m); made.push(m); return m }
+  yield; const her = createHer(THREE, {tall: 2.3}), u = {...her.u, uSeaFade: v(1), uDust: v(dust.texture), uT: v(0), uWake: v(0), uSpan: v(1), uLamp: v(V3(0, 0, -9)), uLampOn: v(1), uPulse: v(0), uSoft: v(9), uThin: v(2), uShow: v(0), uSize: v(new THREE.Vector2(width, height)), uAir: v(new THREE.Vector3(.045, .040, .135))}
+  const add = (geometry, vertexShader, fragmentShader, order, more = {}, extra = {}) => { const m = new THREE.Mesh(geometry, new THREE.ShaderMaterial({uniforms: {...u, ...more}, vertexShader, fragmentShader: "precision highp float; uniform float uSeaFade;\n"+fragmentShader.replace(/}\s*$/, " gl_FragColor *= uSeaFade; }"), toneMapped: false, ...extra})); Object.assign(m.material.defaultAttributeValues,{aAt:[0,0,0],aStar:[0,0,0,0],aRing:[0,0,0,0],aMore:[0,0,0,0],aFrom:[0,0,0],aTo:[0,0,0],aLine:[0,0,0,0]});m.frustumCulled = false; m.renderOrder = order; scene.add(m); made.push(m); return m }
   const glow = {transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, side: THREE.DoubleSide}
   const grid = (a, b) => { const p = [], ix = []; for (let i = 0; i <= a; i++) for (let j = 0; j <= b; j++) p.push(i / a, j / b - .5, 0); for (let i = 0; i < a; i++) for (let j = 0; j < b; j++) { const k = i * (b + 1) + j; ix.push(k, k + b + 1, k + 1, k + b + 1, k + b + 2, k + 1) } const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(p), 3)); g.setIndex(ix); return g }
   const many = (base, n, parts) => { const g = new THREE.InstancedBufferGeometry(); g.setAttribute("position", base.getAttribute("position")); g.setIndex(base.getIndex()); const all = {}; for (const [name, size] of Object.entries(parts)) { const a = new THREE.InstancedBufferAttribute(new Float32Array(n * size), size); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(name, a); all[name] = a } g.instanceCount = n; return [g, all] }
@@ -46,9 +49,9 @@ export function* create({THREE, renderer, quality, random, seed, width, height, 
   const lamps = LAMPS.map(([kind, i], n) => { const s = stars.filter(s => s.b.kind === kind && !s.b.like)[i]; s.lamp = n; return {s, lit: 0, turn: random() * 6} })
   const chalk = [[0, 4], [1, 6], [2, 5], [3, 7], [8, 2], [4, 2], [6, 1], [9, 0]].map(([i, j]) => ({a: lamps[i].s, b: lamps[j].s, of: null, wait: 0, chalk: 0})), threads = lamps.map(l => ({a: l.s, b: {now: V3()}, of: null, thread: l})); lines.push(...chalk, ...threads)
   const quad = new THREE.PlaneGeometry(2, 2), [starShape, st] = many(quad, stars.length + 1, {aAt: 3, aStar: 4}), [lineShape, li] = many((() => { const g = new THREE.PlaneGeometry(1, 2); g.translate(.5, 0, 0); return g })(), lines.length, {aFrom: 3, aTo: 3, aLine: 4})
-  add(lineShape, S.LINE_VERT, S.LINE_FRAG, 5, {}, glow); add(starShape, S.STAR_VERT, S.STAR_FRAG, 6, {}, glow)
+  add(lineShape, S.STROKE_VERT, S.STROKE_FRAG, 5, {uStroke:v(0)}, glow); add(starShape, S.PARTICLE_VERT, S.PARTICLE_FRAG, 6, {uParticle:v(0)}, glow)
   yield; const [ringShape, ri] = many(quad, RINGS * (SPARKS + 1), {aRing: 4, aMore: 4}); for (let i = 0; i < RINGS; i++) for (let k = 0; k <= SPARKS; k++) { const o = (i * (SPARKS + 1) + k) * 4; ri.aRing.array[o + 3] = -99; ri.aMore.array.set([random() * 6.283, random() * 9, 1, k ? 0 : 1], o) }
-  const rings = add(ringShape, S.RING_VERT, S.RING_FRAG, 4, {}, glow); let ring = 0
+  const rings = add(ringShape, S.PARTICLE_VERT, S.PARTICLE_FRAG, 4, {uParticle:v(1)}, glow); let ring = 0
   const strike = (x, y, z, s) => { for (let k = 0; k <= SPARKS; k++) { const o = (ring * (SPARKS + 1) + k) * 4; ri.aRing.array[o] = x; ri.aRing.array[o + 1] = y; ri.aRing.array[o + 2] = z; ri.aRing.array[o + 3] = clock; ri.aMore.array[o + 2] = s * .42 } ring = (ring + 1) % RINGS; ri.aRing.needsUpdate = ri.aMore.needsUpdate = true }
   // a star of cut glass: a pyramid on every face of a ball of twenty-six faces
   yield; const cut = (() => { const p = [], n = [], c = [], A = V3(), C = V3(), D = V3(), dirs = []; for (let x = -1; x < 2; x++) for (let y = -1; y < 2; y++) for (let z = -1; z < 2; z++) if (x || y || z) dirs.push([x, y, z])
@@ -56,8 +59,46 @@ export function* create({THREE, renderer, quality, random, seed, width, height, 
       for (let i = 0; i < sides; i++) { const at = j => { const t = (j + .5) / sides * 6.28319; return e.clone().multiplyScalar(.34).addScaledVector(a, Math.cos(t) * w).addScaledVector(b, Math.sin(t) * w) }, q = at(i), r = at(i + 1); A.subVectors(r, q); C.subVectors(tip, q); D.crossVectors(A, C).normalize(); for (const [o, co] of [[q, [1, 0, 0]], [r, [0, 1, 0]], [tip, [0, 0, 1]]]) { p.push(o.x, o.y, o.z); n.push(D.x, D.y, D.z); c.push(...co) } } }
     const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(p, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(n, 3)); g.setAttribute("aCut", new THREE.Float32BufferAttribute(c, 3)); return g })()
   const [lampShape, la] = many(cut, lamps.length, {aLamp: 4, aOwn: 3}); lampShape.setAttribute("normal", cut.getAttribute("normal")); lampShape.setAttribute("aCut", cut.getAttribute("aCut")); add(lampShape, S.LAMP_VERT, S.LAMP_FRAG, 2, {}, {side: THREE.DoubleSide})
-  yield; const strip = new THREE.PlaneGeometry(1, 1); strip.translate(0, .5, 0); const lu = {uFoot: v(V3()), uHead: v(V3()), uSide: v(V3()), uRungs: v(44), uShow: v(1)}, ladder = add(strip, S.LADDER_VERT, S.LADDER_FRAG, 1.5, lu, {transparent: true, depthWrite: false, side: THREE.DoubleSide})
+  yield; const strip = new THREE.PlaneGeometry(1, 1); strip.translate(0, .5, 0); const lu = {uFoot: v(V3()), uHead: v(V3()), uSide: v(V3()), uRungs: v(44), uShow: v(1)}, ladder = add(strip, S.STROKE_VERT, S.STROKE_FRAG, 1.5, {...lu,uStroke:v(1)}, {transparent:true,depthWrite:false,side:THREE.DoubleSide,blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor})
 
+  // A whole globe on the way in and out. Its shell fades into the same sky and the original herd.
+  const shell = yield* globe(THREE, u, random); scene.add(shell.root); shell.root.visible = false
+  const riders = [beasts[0], beasts[2], beasts[4]].map(b => {const m = new THREE.Mesh(b.m.geometry,new THREE.ShaderMaterial({uniforms:{...b.m.material.uniforms,uSeaFade:v(1),uShow:v(1),uSwell:v(1)},vertexShader:b.m.material.vertexShader,fragmentShader:b.m.material.fragmentShader,toneMapped:false}));m.visible=false;m.frustumCulled=false;scene.add(m);return {m,b}})
+  yield "outer herd"
+  const natural = made.map(m=>({m,transparent:m.material.transparent,depthWrite:m.material.depthWrite,blending:m.material.blending,src:m.material.blendSrc,dst:m.material.blendDst})), inside = made.map(()=>true)
+  let gone = -1, seenOwn = 0, ready = false
+  const frame = new THREE.PerspectiveCamera(), AWAY = 100, center = V3(0,8,-8)
+  const site = {gate:GATE.slice(),box:SHUT.slice(),stay:false,glow:.24,
+    see(e,own,open,she){
+      if(!ready)return
+      const mine=own<1
+      if(mine && age>=0 && gone<0 && own<seenOwn-1e-5 && seenOwn>.5) gone=0
+      if(mine)seenOwn=own
+      const t=gone, k=t<0?0:ease(.3,3.8,t), entry=1-ease(.12,.95,own)
+      if(mine && t>=0){
+        const fly=soft(0,5.6,t), hold=ease(0,3,t)*(1-ease(7.2,10.4,t)), face=ease(0,3,t)*(1-ease(9,11.5,t)), dx=-e.position.x*hold, dy=4*fly
+        // 100m usually suffices. The narrow upright lens needs a framing floor at the edge of the mathematical box, not an assumed landscape aspect.
+        const tx=1/Math.abs(e.projectionMatrix.elements[0]), ty=1/Math.abs(e.projectionMatrix.elements[5]), x=e.position.x+dx, y=e.position.y+dy
+        const fit=WIDE[5]+Math.max((24+Math.abs(x))/(tx*.90),(22+Math.abs(y-8))/(ty*.90)) + 3
+        const dz=Math.max(AWAY*fly, (fit-e.position.z)*ease(0,4,t)*face)
+        e.position.x+=dx;e.position.y+=dy;e.position.z+=dz;frame.position.copy(e.position);frame.lookAt(center);e.quaternion.slerp(frame.quaternion,face);e.updateMatrixWorld()
+        for(let i=0;i<6;i++)site.box[i]=WIDE[i]-[dx,dy,dz][i%3]
+        if(she){she.x+=dx;she.y+=dy;she.z+=dz}
+      }
+      const cover=mine?(t<0?entry:k):0, insideFade=mine?(t<0?Math.min(ease(.01,.8,open),ease(.05,.75,own)):1-ease(.1,2.75,t)):1
+      shell.show(cover, t<0?.10:mix(.10,1,k),clock)
+      u.uSeaFade.value=insideFade
+      for(let i=0;i<natural.length;i++){
+        const a=natural[i],m=a.m,fading=insideFade<.999; m.visible=inside[i]&&insideFade>.001
+        m.material.transparent=a.transparent||fading; m.material.depthWrite=a.depthWrite&&!fading
+        if(fading && a.blending!==THREE.CustomBlending){m.material.blending=THREE.CustomBlending;m.material.blendSrc=THREE.OneFactor;m.material.blendDst=THREE.OneMinusSrcAlphaFactor}
+        else {m.material.blending=a.blending;m.material.blendSrc=a.src;m.material.blendDst=a.dst}
+      }
+      for(let i=0;i<riders.length;i++){const {m,b}=riders[i],a=clock*.11+i*TAU/3; const orbit=ease(2.85,3.8,t);m.visible=mine&&orbit>.001;m.position.set(20*Math.sin(a),-7+2*Math.sin(a+.4),-8+20*Math.cos(a));m.rotation.y=a+Math.PI*.5;m.scale.setScalar(2.2);m.material.uniforms.uSeaFade.value=orbit;m.material.transparent=orbit<.999;m.material.depthWrite=orbit>.98;m.material.blending=orbit<.999?THREE.CustomBlending:THREE.NormalBlending;m.material.blendSrc=THREE.OneFactor;m.material.blendDst=THREE.OneMinusSrcAlphaFactor}
+      const c=u.uHerAt.value,l=u.uHerLight.value
+      if(she)c.set(mix(she.x,her.at.x,own),mix(she.y,her.at.y,own),mix(she.z,her.at.z,own),mix(1.15,her.radius,own));else c.set(her.at.x,her.at.y,her.at.z,her.radius*her.here)
+      l.w=1/(Math.max(.01,c.w)*her.reach)**2
+    }}
   let clock = 0, pull = 0, climbing = 0, age = -1, was = false, near = 0, tour = 0, low = .3, beat = 0, calm = 0, flap = 0, ticks = 0, note = 0, had = false, side = 0, span = 1
   const at = V3(), p = V3(), q = V3(), hand = V3(), ride = V3(), seat = V3(), CAM = V3(0, .62, 0)
   // a wide picture has room: there the herd spreads out
@@ -75,15 +116,15 @@ export function* create({THREE, renderer, quality, random, seed, width, height, 
   const layout = () => { const c = clock, f = flap; clock = flap = 0; spread(); clock = c; flap = f }
   const hash = x => { const s = Math.sin(x * 127.1 + 3.3) * 43758.5453; return s - Math.floor(s) }
   eye.position.copy(CAM); look(); yield; layout()
-  const step = ({dt, music: m}) => {
-    dt = Math.max(0, Math.min(.05, dt || 0)); clock += dt
-    const go = (m.release || 0) > .15; if (go && !was && (age < 0 || age > 60)) { age = 0 } was = go; if (age >= 0) age += dt
-    low += (sat(m.low) - low) * (1 - Math.exp(-dt * 2)); beat = Math.max(sat(m.hitKick), beat * Math.exp(-dt * 3)); calm += ((age > 9 ? sat(1.15 - 1.3 * sat(m.after)) : 0) - calm) * (1 - Math.exp(-dt * .55))
-    pull += ((age < 0 ? sat(m.gather) : 0) - pull) * (1 - Math.exp(-dt * (age < 0 ? 30 : 6))); const draw = pull, out = Math.max(0, age)
+  const step = ({dt, music: m, her: h}) => {
+    dt = Math.max(0, Math.min(.05, dt || 0)); clock += dt; for(let i=0;i<made.length;i++)made[i].visible=inside[i]
+    const go = (m.release || 0) > .15; if (go && !was && age < 0) { age = 0 } was = go; if (age >= 0) age += dt; if(gone>=0)gone+=dt
+    low += (sat(m.low) - low) * (1 - Math.exp(-dt * 2)); beat = Math.max(sat(m.hitKick), beat * Math.exp(-dt * 3)); calm += ((age > 9 && !site.stay && gone < 0 ? sat(1.15 - 1.3 * sat(m.after)) : 0) - calm) * (1 - Math.exp(-dt * .55))
+    pull += ((age < 0 ? sat(m.gather) : 0) - pull) * (1 - Math.exp(-dt * (age < 0 ? 30 : 6))); const draw = pull, out = Math.min(13, Math.max(0, age))
     near += ((age >= 0 ? 1 : sat(.62 * sat(m.build) + .42 * sat(m.gather))) - near) * (1 - Math.exp(-dt * (age >= 0 ? 3 : 1.6)))
     u.uT.value = clock; u.uWake.value = age < 0 ? .10 * sat(m.level) : Math.max(ease(.1, 2.6, age) * (1 - .62 * calm), .10 * sat(m.level) * (1 - ease(.1, 2.6, age))); u.uPulse.value = beat * .6; u.uShow.value = 1 - calm
     // the beasts
-    const walking = age < 0 ? 0 : 1 + 2.1 * Math.exp(-age / .95)
+    const walking = age < 0 ? 0 : (1 + 2.1 * Math.exp(-age / .95)) * (1-.97*ease(8,13,age))
     for (const b of beasts) { const d = walking * dt * walkOf(b) * (.86 + .30 * low) * (1 - .8 * calm); b.gone += d; b.phase += d / (b.s * b.walk.stride); place(b, out)
       const k = age < 0 ? 0 : ease(.45, 2.2, age - b.wait), a = b.m.material.uniforms; a.uSwell.value = mix(k, .05, ease(.2, 1, calm)); a.uShow.value = age < 0 ? 0 : ease(.15, .7, age - b.wait) * (1 - ease(.45, 1, calm)); a.uStream.value = clock * .012 + b.at[0]; b.m.visible = a.uShow.value > .002
       if (age >= 0) b.walk.legs.forEach(([, right, when], i) => { const n = Math.floor(b.phase - when); if (n !== b.feet[i]) { if (age > .5 && calm < .5) { p.set(b.walk.tips[i], .01, (right ? -1 : 1) * .09).applyMatrix4(b.m.matrixWorld); strike(p.x, p.y, p.z, b.s) } b.feet[i] = n } }) }
@@ -116,7 +157,8 @@ export function* create({THREE, renderer, quality, random, seed, width, height, 
       li.aFrom.array[o3] = l.a.now.x; li.aFrom.array[o3 + 1] = l.a.now.y; li.aFrom.array[o3 + 2] = l.a.now.z; li.aTo.array[o3] = l.b.now.x; li.aTo.array[o3 + 1] = l.b.now.y; li.aTo.array[o3 + 2] = l.b.now.z; li.aLine.array[o] = k; li.aLine.array[o + 1] = b; li.aLine.array[o + 2] = 5; li.aLine.array[o + 3] = l.of ? .35 : 0 })
     st.aAt.needsUpdate = st.aStar.needsUpdate = la.aLamp.needsUpdate = la.aOwn.needsUpdate = li.aFrom.needsUpdate = li.aTo.needsUpdate = li.aLine.needsUpdate = true
     sky.position.set(eye.position.x, eye.position.y, eye.position.z - 60); sky.scale.set(60 * .46 * Math.max(.5, eye.aspect) * 1.3, 40, 1)
+    for(let i=0;i<made.length;i++)inside[i]=made[i].visible;her.step(h,eye,dt);ready=true;site.see(eye,1,1)
   }
   yield; step({dt: 0, music: {}})
-  return {scene, eye, step, resize(w, h) { eye.aspect = Math.max(1, w) / Math.max(1, h); u.uSize.value.set(w, h); look(); if (age < 0) layout() }, dispose() { for (const m of made) { m.geometry.dispose(); m.material.dispose() } dust.dispose(); scene.clear() }}
+  return {scene, eye, place:site, step, resize(w, h) { eye.aspect = Math.max(1, w) / Math.max(1, h); u.uSize.value.set(w, h); look(); if (age < 0) layout() }, dispose() { for (const m of made) { m.geometry.dispose(); m.material.dispose() } for(const r of riders)r.m.material.dispose(); shell.dispose(); dust.dispose(); scene.clear() }}
 }

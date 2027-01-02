@@ -115,8 +115,8 @@ export function* flesh(kind, coarse = 1) {
   for (const p of parts) for (const o of [1, 5]) { const r = p[o + 3] + .03; lo[0] = Math.min(lo[0], p[o] - r); lo[1] = Math.min(lo[1], p[o + 1] - r); hi[0] = Math.max(hi[0], p[o] + r); hi[1] = Math.max(hi[1], p[o + 1] + r); hi[2] = Math.max(hi[2], p[o + 2] + r) }
   const S = 6, nx = Math.ceil((hi[0] - lo[0]) / h / S), ny = Math.ceil((hi[1] - lo[1]) / h / S), nz = Math.ceil(hi[2] / h / S), X = nx * S + 2, Y = ny * S + 2, Z = nz * S + 2, key = (i, j, k) => (k * Y + j) * X + i
   const cells = new Int32Array(X * Y * Z), slots = new Int32Array(X * Y * Z) /* both: 1 + the place in its list, 0 is nothing */, corners = [], value = [], P = [], near = [], R = h * S * .87, val = new Float32Array((S + 1) ** 3), FAR = 99, H = S / 2, sign = new Int8Array(8), known = new Int8Array(val.length)
-  for (let c = 0, scanned = 0, cut = 0; c < nz; c++) for (let b = 0; b < ny; b++) for (let a = 0; a < nx; a++) {
-    if (++scanned % 64 === 0) yield "cubes"; const cx = lo[0] + (a + .5) * S * h, cy = lo[1] + (b + .5) * S * h, cz = (c + .5) * S * h; if (Math.abs(field(parts, cx, cy, cz)) > R * 1.7 + .01) continue; if (++cut % 3 === 0) yield "cubes"
+  for (let c = 0, scanned = 0; c < nz; c++) for (let b = 0; b < ny; b++) for (let a = 0; a < nx; a++) {
+    if (++scanned % 16 === 0) yield "cubes"; const cx = lo[0] + (a + .5) * S * h, cy = lo[1] + (b + .5) * S * h, cz = (c + .5) * S * h; if (Math.abs(field(parts, cx, cy, cz)) > R * 1.7 + .01) continue; yield "cubes"
     const some = parts.filter(p => cone(p, cx, cy, cz) < R * 3 + .09); let at = 0
     // An eighth of the cube that the skin cannot pass needs no distances, only its side: 1 outside, -1 inside. Its corners keep their place in the list where another cube may ask for them.
     for (let o = 0; o < 8; o++) { const d = field(some, cx + ((o & 1) - .5) * H * h, cy + ((o >> 1 & 1) - .5) * H * h, cz + ((o >> 2) - .5) * H * h); sign[o] = Math.abs(d) > R * .85 + .01 ? d < 0 ? -1 : 1 : 0 }
@@ -130,17 +130,17 @@ export function* flesh(kind, coarse = 1) {
       if (!n) continue
       cells[key(a * S + i, b * S + j, c * S + k)] = P.length / 3 + 1; P.push(lo[0] + (a * S + i + sx / n) * h, lo[1] + (b * S + j + sy / n) * h, (c * S + k + sz / n) * h); near.push(some) } }
   const half = P.length / 3, N = [], J = [], W = [], R0 = [], e = h * .25, w = new Float32Array(16), top = [0, 0, 0, 0]
-  for (let v = 0; v < half; v++) { if (v % 90 === 0) yield "skin"; let x = P[v * 3], y = P[v * 3 + 1], z = P[v * 3 + 2], gx, gy, gz; const some = near[v]
+  for (let v = 0; v < half; v++) { if (v % 30 === 0) yield "skin"; let x = P[v * 3], y = P[v * 3 + 1], z = P[v * 3 + 2], gx, gy, gz; const some = near[v]
     for (let t = 0; t < 3; t++) { const f = t < 2 ? field(some, x, y, z) : 0; gx = (field(some, x + e, y, z) - field(some, x - e, y, z)) / 2 / e; gy = (field(some, x, y + e, z) - field(some, x, y - e, z)) / 2 / e; gz = (field(some, x, y, z + e) - field(some, x, y, z - e)) / 2 / e; if (t === 2) break; const g = gx * gx + gy * gy + gz * gz || 1, m = Math.max(-h * .6, Math.min(h * .6, f)) / g; x -= gx * m; y -= gy * m; z -= gz * m }
     P[v * 3] = x; P[v * 3 + 1] = y; P[v * 3 + 2] = z; const l = Math.hypot(gx, gy, gz) || 1; N.push(gx / l, gy / l, gz / l)
     let thick = 0, all = 0
     w.fill(0); const side = Math.min(1, Math.max(0, z / .05)); for (const p of some) { const o = cone(p, x, y, z), d = Math.max(0, o) + .014; const near = 1 / (d * d * d); w[p[0]] += (isLeg(p[0]) ? side : 1) * near; thick += near * (p[4] + p[8]) / 2 * Math.min(1, p[9] + .1); all += near } thick /= all
     let sum = 0, had = 0; for (let n = 0; n < 4; n++) { let b = -1; for (let i = 0; i < 16; i++) if (!(had >> i & 1) && (b < 0 || w[i] > w[b])) b = i; had |= 1 << b; top[n] = b; sum += w[b] } for (let n = 0; n < 4; n++) { J.push(top[n]); W.push(w[top[n]] / sum) } R0.push(thick) }
   yield "skin"
-  for (let v = 0; v < half; v++) { if (v % 800 === 799) yield "other half"; R0.push(R0[v]); P.push(P[v * 3], P[v * 3 + 1], -P[v * 3 + 2]); N.push(N[v * 3], N[v * 3 + 1], -N[v * 3 + 2]); for (let k = 0; k < 4; k++) { J.push(numbered(J[v * 4 + k], true)); W.push(W[v * 4 + k]) } }
+  for (let v = 0; v < half; v++) { if (v % 200 === 199) yield "other half"; R0.push(R0[v]); P.push(P[v * 3], P[v * 3 + 1], -P[v * 3 + 2]); N.push(N[v * 3], N[v * 3 + 1], -N[v * 3 + 2]); for (let k = 0; k < 4; k++) { J.push(numbered(J[v * 4 + k], true)); W.push(W[v * 4 + k]) } }
   yield "other half"; const I = [], find = (i, j, k) => { const v = cells[key(i, j, k < 0 ? -1 - k : k)] - 1; return v < 0 ? -1 : k < 0 ? v + half : v }, quad = (a, b, c, d, flip) => { if (a < 0 || b < 0 || c < 0 || d < 0) return; flip ? I.push(a, c, b, a, d, c) : I.push(a, b, c, a, c, d) }
   let turn = 0; const mirror = v => v < 0 ? v : v < half ? v + half : v - half
-  for (let n = 0; n < corners.length; n++) { if (++turn % 2500 === 0) yield "faces"; const id = corners[n], v = value[n], k = Math.floor(id / X / Y), j = Math.floor(id / X) % Y, i = id % X
+  for (let n = 0; n < corners.length; n++) { if (++turn % 500 === 0) yield "faces"; const id = corners[n], v = value[n], k = Math.floor(id / X / Y), j = Math.floor(id / X) % Y, i = id % X
     const crosses = o => { const n = slots[o]; return n > 0 && v < 0 !== value[n - 1] < 0 }, go = (up, a, b, c, d) => { quad(a, b, c, d, v >= 0); if (k > 0 || up) quad(mirror(a), mirror(b), mirror(c), mirror(d), v < 0) }
     if (j && crosses(key(i + 1, j, k))) go(false, find(i, j - 1, k - 1), find(i, j, k - 1), find(i, j, k), find(i, j - 1, k))
     if (i && crosses(key(i, j + 1, k))) go(false, find(i - 1, j, k - 1), find(i - 1, j, k), find(i, j, k), find(i, j, k - 1))
@@ -152,7 +152,7 @@ export function* flesh(kind, coarse = 1) {
     for (let i = 0; i <= n; i++) { const t = i / n, p = spline(line, t), q = spline(line, Math.min(1, t + .01)), o = spline(line, Math.max(0, t - .01)); let d = [q[0] - o[0], q[1] - o[1], q[2] - o[2]]; const l = Math.hypot(...d); d = d.map(v => v / l); let u = [-d[1], d[0], 0]; const m = Math.hypot(...u) || 1; u = u.map(v => v / m); const w = [d[1] * u[2] - d[2] * u[1], d[2] * u[0] - d[0] * u[2], d[0] * u[1] - d[1] * u[0]]
       for (let k = 0; k < round; k++) { const a = k / round * Math.PI * 2, c = Math.cos(a), e = Math.sin(a), nn = [0, 1, 2].map(v => u[v] * c + w[v] * e), r = Math.max(.0015, p[3]); P.push(p[0] + nn[0] * r, p[1] + nn[1] * r, (p[2] + nn[2] * r) * s); N.push(nn[0], nn[1], nn[2] * s); R0.push(r); bones ? J.push(B[bones[0]], B[bones[1]], 0, 0) : J.push(B.head, 0, 0, 0); bones ? W.push(1 - bones[2], bones[2], 0, 0) : W.push(1, 0, 0, 0) } }
     for (let i = 0; i < n; i++) for (let k = 0; k < round; k++) { const a = from + i * round + k, b = from + i * round + (k + 1) % round, c = a + round, d = b + round; s > 0 ? I.push(a, b, c, b, d, c) : I.push(a, c, b, b, c, d) } }
-  yield; const position = new Float32Array(P); yield; const normal = new Float32Array(N); yield; const thick = new Float32Array(R0), bone = new Uint8Array(J); yield;
-  const weight = Uint8Array.from(W, w => Math.round(w * 255)); yield; const index = new Uint32Array(I)
+  yield; const typed = function* (Kind, a, weight = false) { const out = new Kind(a.length); for(let i=0;i<a.length;i++){out[i]=weight?Math.round(a[i]*255):a[i];if(i%4096===4095)yield "typed skin"}return out }
+  const position=yield* typed(Float32Array,P), normal=yield* typed(Float32Array,N), thick=yield* typed(Float32Array,R0), bone=yield* typed(Uint8Array,J), weight=yield* typed(Uint8Array,W,true), index=yield* typed(Uint32Array,I)
   return {position, normal, thick, bone, weight, index}
 }

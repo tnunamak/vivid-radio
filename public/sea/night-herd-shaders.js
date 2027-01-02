@@ -104,3 +104,10 @@ float no(vec2 p,float n){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mi
 float fb(vec2 p,float n){ float s=0.,a=.5; for(int i=0;i<6;i++){ s+=a*no(p*n+float(i)*7.,n); a*=.52; n*=2.; } return s; }
 float pts(float n,float r,float few){ vec2 p=vUv*n,i=floor(p),f=fract(p); vec2 h=h2(i+.5,n); float k=h2(i+9.5,n).x; float d=length(f-.2-.6*h); return step(few,k)*exp(-d*d/(r*r))*(.35+.65*fract(k*57.)); }
 void main(){ vec2 u=vUv; float a=fb(u,4.),b=fb(u+vec2(.31,.17)+(a-.5)*.25,5.),c=fb(u+vec2(.7,.4)+(b-.5)*.3,6.),t=1.-abs(2.*fb(u+vec2(a,b)*.12,7.)-1.); gl_FragColor=vec4(ss(.22,.78,a),ss(.22,.78,b),clamp(pts(26.,.055,.72)+pts(61.,.10,.80)*.55+pts(120.,.17,.85)*.35,0.,1.),sq(sq(t))*.8+.2*c); }`
+ 
+// Share the two optical programs without changing the original equations. The branch is uniform over a draw.
+const mainOf = s => s.slice(s.indexOf("void main(){")+12,s.lastIndexOf("}"))
+export const PARTICLE_VERT = SUMS + `attribute vec3 aAt; attribute vec4 aStar,aRing,aMore; uniform float uT,uPulse,uParticle; varying vec2 vQ; varying vec4 vS; varying float vTw; varying vec3 vR; void main(){ if(uParticle<.5){` + mainOf(STAR_VERT) + `}else{` + mainOf(RING_VERT) + `}}`
+export const PARTICLE_FRAG = SUMS + `varying vec2 vQ; varying vec4 vS; varying float vTw; varying vec3 vR; uniform float uShow,uT,uParticle; uniform sampler2D uDust; void main(){if(uParticle<.5){` + mainOf(STAR_FRAG) + `}else{` + mainOf(RING_FRAG) + `}}`
+export const STROKE_VERT = SUMS + `attribute vec3 aFrom,aTo;attribute vec4 aLine;uniform vec2 uSize;uniform vec3 uFoot,uHead,uSide;uniform float uStroke;varying vec2 vQ;varying vec4 vL;varying vec3 vP;void main(){if(uStroke<.5){` + mainOf(LINE_VERT) + `}else{` + mainOf(LADDER_VERT) + `}}`
+export const STROKE_FRAG = SUMS + `varying vec2 vQ;varying vec4 vL;varying vec3 vP;uniform vec3 uLamp;uniform float uLampOn,uRungs,uThin,uShow,uStroke;void main(){if(uStroke<.5){` + mainOf(LINE_FRAG) + `}else{` + mainOf(LADDER_FRAG).replace("vec4(c,a)","vec4(c*a,a)") + `}}`

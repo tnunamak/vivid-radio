@@ -9,12 +9,12 @@ const NEAR = 14 // here the head is nearest
 export function* createDragon({THREE, scene, u, random, eye0}) {
   const made = [], keep = x => (made.push(x), x)
   const path = new Float32Array((STEPS + 1) * 3); let length = 1, near = 1
-  function lay(spread) {
+  function* layPieces(spread) {
     const pts = WAY.map(([x, y, d]) => new THREE.Vector3(eye0.x + x * SIDE * spread * d, eye0.y + y * d, eye0.z - d)), curve = new THREE.CatmullRomCurve3(pts, false, "centripetal"); curve.arcLengthDivisions = 1400
     const all = curve.getLengths(); length = all[1400]; near = all[Math.round(1400 * NEAR / (WAY.length - 1))]
-    const p = new THREE.Vector3(); for (let i = 0; i <= STEPS; i++) { curve.getPointAt(i / STEPS, p); p.toArray(path, i * 3) }
+    const p = new THREE.Vector3(); for (let i = 0; i <= STEPS; i++) { curve.getPointAt(i / STEPS, p); p.toArray(path, i * 3); if(i%80===79)yield "path" }
   }
-  lay(1); yield "path"
+  const lay=spread=>{for(const _ of layPieces(spread)){} }; yield "path"
   const at = (s, out) => { const k = Math.min(.99999, Math.max(0, s / length)) * STEPS, i = Math.floor(k), f = k - i, o = i * 3; return out.set(path[o] + (path[o + 3] - path[o]) * f, path[o + 1] + (path[o + 4] - path[o + 1]) * f, path[o + 2] + (path[o + 5] - path[o + 2]) * f) }
   // every disc: where, its right hand, its up, and light. Kept in a small texture, so that the cords can see two discs at once.
   const data = new Float32Array(COUNT * 4 * 3), tex = keep(new THREE.DataTexture(data, COUNT, 3, THREE.RGBAFormat, THREE.FloatType)); tex.needsUpdate = true; u.uBody = {value: tex}; u.uPaint = {value: 0}
@@ -81,11 +81,11 @@ void main(){ vec4 a=projectionMatrix*viewMatrix*vec4(on(aId,position.x),1.), b=p
   return {
     headAt, get flying() { return flying }, get out() { return out }, get lit() { return lit }, lampAt: new THREE.Vector3(),
     go() { if (!flying) { flying = true; arc = 2 } },
-    lay,
-    step(dt, {t: T, low, level, rest, kick}, eye, child) {
+    lay,layPieces,
+    step(dt, {t: T, low, level, rest, kick, hold}, eye, child) {
       wave += dt * (1.5 + 1.5 * level)
       if (flying) { const k = arc < near ? 30 * (1 - .80 * sm(near - 34, near - 4, arc)) : 6 + 15 * sm(near + 6, near + 42, arc); arc += dt * k * length / 400 * (1 + .9 * rest * sm(near, near + 10, arc)) * (.85 + .25 * level) * (1.3) * Math.min(1, .25 + arc / 14) }
-      if (arc > length + sum + 4) { flying = false; arc = 0 }
+      if(hold&&flying) arc=Math.min(arc,near+14); if (arc > length + sum + 4) { flying = false; arc = 0 }
       if (kick > .5 && pulse > 30) { pulse = 0; pulseOn = kick } pulse += dt * 46; pulseOn *= Math.exp(-dt * .8)
       let seen = 0; lit = 0; this.lampAt.set(0, 0, 0)
       for (let i = 0; i < COUNT; i++) {
