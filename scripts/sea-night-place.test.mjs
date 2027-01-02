@@ -76,3 +76,16 @@ test("out of the picture in the picture she draws back evenly, and nothing is se
     w.dispose()
   }
 })
+
+test("into the picture in the picture the lens glides to where the painting is the room, and nothing is see-through", async () => {
+  const {create} = await import("../public/sea/night-droste.js"), smooth = (a, b, x) => { const k = Math.min(1, Math.max(0, (x - a) / (b - a))); return k * k * (3 - 2 * k) }
+  for (const [W, H] of [[412, 892], [1600, 900]]) {
+    const it = create({THREE, seed: 17, width: W, height: H}); let r; do r = it.next(); while (!r.done); const w = r.value, e = w.eye, at = new THREE.Vector3(), [x, y, z] = w.place.gate, music = {level: .5, low: .3, hitKick: 0, build: 0, gather: 0, release: 0, after: 0}; let was = null, leap = 0, last = null
+    for (let n = 0; n < 20 * 60; n++) { w.step({dt: 1 / 60, music}); const far = Math.max(12, 60 - n * 4.3 / 60), keep = [e.position.clone(), e.quaternion.clone(), e.projectionMatrix.clone()]; e.position.set(x, y + 1, z + far); e.quaternion.identity(); e.updateMatrixWorld(); w.place.see(e, 0, smooth(36, 12, far), at)
+      let canvas = false, gold = null; for (const o of w.scene.children) { const k = o.material.uniforms; if (!o.visible || !k?.uLev) continue; assert.equal(k.uAlpha.value, 1, `half there at ${far} m`); if (k.uGold.value && k.uLev.value === 1) { gold = k; canvas = o.scale.y > 5 } }
+      const on = v => canvas ? at.set(0, 16.65 + 17.65 * v, 18.08).project(e).y : v, mid = gold.uMiddle.value.y, up = gold.uUp.value.y, now = [on(mid + up), on(mid - up)]
+      if (was) leap = Math.max(leap, Math.abs(now[0] - was[0]), Math.abs(now[1] - was[1])); was = now; if (canvas) last = far
+      e.position.copy(keep[0]); e.quaternion.copy(keep[1]); e.projectionMatrix.copy(keep[2]); e.projectionMatrixInverse.copy(keep[2]).invert(); e.updateMatrixWorld(); w.place.see(e, 1, 1) }
+    assert.ok(last > 12 && last < 16, `${W}: the room takes over at ${last} m`); assert.ok(leap < .006, `${W}: from one picture to the next its picture moves ${leap} at the most`); w.dispose()
+  }
+})

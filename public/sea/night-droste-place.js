@@ -1,7 +1,7 @@
 // A painting that hangs in the sea: depth in its carved gold and in the room inside it, not a hole painted on the front.
 import {HER} from "./night-her.js"
 export const GATE=[0,4.5,29],BOX=[-18.7,-5.7,16.4,18.7,45.6,34.3],INNER=[14,18],CENTRE=17
-export const OUT_V=`attribute float aKind;varying vec3 vP,vN;varying vec2 vG;varying float vKind;void main(){vP=position;vN=normal;vG=uv;vKind=aKind;gl_Position=projectionMatrix*(viewMatrix*vec4(position,1.));}`
+export const OUT_V=`uniform float uReturn;attribute float aKind;varying vec3 vP,vN;varying vec2 vG;varying float vKind;void main(){vP=position;if(aKind>3.5)vP.z-=15.*uReturn; /* the birches before the canvas step back into the painted wood as she comes */ vN=normal;vG=uv;vKind=aKind;gl_Position=projectionMatrix*(viewMatrix*vec4(vP,1.));}`
 export const OUT_F=HER+`uniform float uT,uOut,uReturn,uLamp;varying vec3 vP,vN;varying vec2 vG;varying float vKind;
 float hashP(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float grainP(vec2 p){vec2 a=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hashP(a),hashP(a+vec2(1.,0.)),f.x),mix(hashP(a+vec2(0.,1.)),hashP(a+1.),f.x),f.y);}

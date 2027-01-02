@@ -20,7 +20,7 @@ export function* create({THREE, seed, width, height}) {
   const sheets=function*(uniforms,from,n,inside){const all=[];for(let lev=from;lev<from+n;lev++){all.push({lev,place:sheet(uniforms,lev,0,inside),gold:sheet(uniforms,lev,1,inside)});yield "a picture in the picture"}return all}
   const room=yield* sheets(u,0,14,true)
   const a0=26/35.3,half0=Math.min(1.15,Math.max(.62,.3+.7*a0)),artU={...u,uAlpha:{value:0},uMost:{value:4},uA:{value:a0},uPx:{value:1.3/Math.max(1,height)},uDepth:{value:.77},uHere:{value:1},uHalf:{value:new THREE.Vector2(half0*GROW,GROW)},uRoll:{value:new THREE.Vector2(1,0)},uMore:{value:1}} // uMore: how many times larger than its canvas the painting lies on it
-  const art=yield* sheets(artU,1,10,false)
+  const art=yield* sheets(artU,0,11,false)
   const solid=new THREE.ShaderMaterial({uniforms:u,vertexShader:P.OUT_V,fragmentShader:P.OUT_F,side:THREE.DoubleSide,transparent:true,depthTest:true,depthWrite:true,...over})
   const outside=new THREE.Mesh(yield* P.frame(THREE),solid);outside.renderOrder=.1;made.push(solid)
   outside.visible=outside.frustumCulled=false;scene.add(outside);yield "the old golden frame"
@@ -40,30 +40,39 @@ export function* create({THREE, seed, width, height}) {
   const V3=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z),WIDE=P.BOX,BACK=98,aim=V3(0,15,24),start=V3(),before=V3(),corner=V3(),min=V3(),max=V3(),lit=V3(),seenP=V3(),turn0=new THREE.Quaternion(),turn1=new THREE.Quaternion(),up=V3(0,1,0),matrix=new THREE.Matrix4(),oldProjectionInverse=new THREE.Matrix4(),oldTurn=new THREE.Quaternion();let rawPrev=null
   const flat=new THREE.Quaternion(),HALF=17.65,MID=16.65,CANVAS=18.08 // the canvas: half its height, its middle and where it hangs
   const smooth=(a,b,x)=>ease((x-a)/(b-a)),soft=(a,b,x)=>{const k=sat((x-a)/(b-a));return k*k*k*(k*(k*6-15)+10)},mix=(a,b,k)=>a+(b-a)*k
+  // go 0: the lens stands before the canvas so that what is painted on it is, dot for dot, the room itself. 1: it stands where it is. Between the two the frame grows or shrinks by the same part in every second
+  const glide=(e,go,off)=>{const M=e.projectionMatrix.elements;artU.uMore.value=Math.pow(Math.max(1,e.aspect/a0),1-go)
+    if(go<1){start.set(0,MID+HALF*FALL_Y*(1-1/artU.uMore.value),CANVAS);e.position.sub(start);const far=e.position.length(),near=HALF*M[5]/artU.uMore.value;e.position.multiplyScalar(go/far);e.position.z+=1-go;e.position.setLength(Math.exp(mix(Math.log(near),Math.log(far),go))).add(start);e.quaternion.slerp(flat,1-go)}
+    M[8]*=off*go;M[9]*=off*go;e.projectionMatrixInverse.copy(e.projectionMatrix).invert();e.updateMatrixWorld()}
+  const envelope=e=>{
+    min.set(Infinity,Infinity,Infinity);max.set(-Infinity,-Infinity,-Infinity)
+    // Map the actual exterior envelope through the modified projection and back through the original sea projection, including its off-axis shift. Previous-frame union covers the stage's pre-draw cut.
+    for(let i=0;i<8;i++){corner.set(WIDE[i&1?3:0],WIDE[i&2?4:1],WIDE[i&4?5:2]).applyMatrix4(e.matrixWorldInverse).applyMatrix4(e.projectionMatrix).applyMatrix4(oldProjectionInverse).applyQuaternion(oldTurn).add(before);min.min(corner);max.max(corner)}
+    const raw=[min.x-3.6,min.y-3.6,min.z-3.6,max.x+3.6,max.y+3.6,max.z+3.6];for(let i=0;i<6;i++)site.box[i]=rawPrev?(i<3?Math.min(raw[i],rawPrev[i]):Math.max(raw[i],rawPrev[i])):raw[i];rawPrev=raw}
   const site={gate:P.GATE.slice(),box:WIDE.slice(),stay:false,glow:.22,
     see(e,k,open,she){if(!ready)return;const mine=k<1
       if(mine&&gone<0){if(seen&&k<seenOwn-1e-5&&seenOwn>.5)gone=0;seenOwn=k}
       let dx=0,dy=0,dz=0
-      if(mine&&gone>=0){const fly=1-soft(9.2,12,gone),hold=1-smooth(7.2,10.4,gone),face=1-smooth(9,10.4,gone),M=e.projectionMatrix.elements
-        before.copy(e.position);oldTurn.copy(e.quaternion);oldProjectionInverse.copy(e.projectionMatrixInverse);const fit=34+19/(Math.tan(50*Math.PI/360)*Math.max(.1,eye.aspect))/.84
+      if(mine&&gone>=0){const fly=1-soft(9.2,12,gone),hold=1-smooth(7.2,10.4,gone),face=1-smooth(9,10.4,gone),fit=34+19/(Math.tan(50*Math.PI/360)*Math.max(.1,eye.aspect))/.84
+        before.copy(e.position);oldTurn.copy(e.quaternion);oldProjectionInverse.copy(e.projectionMatrixInverse)
         dx=-before.x*hold;dy=5*fly;const along=BACK*fly,more=Math.max(0,(fit-before.z)*face-along);dz=along+more*smooth(0,3,more);e.position.set(before.x+dx,before.y+dy,before.z+dz)
         turn1.setFromRotationMatrix(matrix.lookAt(e.position,aim,up));e.quaternion.slerp(turn1,face)
         // She leaves by drawing back out of the painting. At first the lens stands before the canvas so that what is painted on it is, dot for dot, the room that was round her
-        // From there she goes back evenly: in every second the frame gets smaller by the same part
-        const go=soft(0,5.4,gone);artU.uMore.value=Math.pow(Math.max(1,e.aspect/a0),1-go)
-        if(go<1){start.set(0,MID+HALF*FALL_Y*(1-1/artU.uMore.value),CANVAS);e.position.sub(start);const far=e.position.length(),near=HALF*M[5]/artU.uMore.value;e.position.multiplyScalar(go/far);e.position.z+=1-go;e.position.setLength(Math.exp(mix(Math.log(near),Math.log(far),go))).add(start);e.quaternion.slerp(flat,1-go)}
+        glide(e,soft(0,5.4,gone),1-face)
         dx=e.position.x-before.x;dy=e.position.y-before.y;dz=e.position.z-before.z
-        M[8]*=(1-face)*go;M[9]*=(1-face)*go;e.projectionMatrixInverse.copy(e.projectionMatrix).invert();e.updateMatrixWorld()
-        min.set(Infinity,Infinity,Infinity);max.set(-Infinity,-Infinity,-Infinity)
-        // Map the actual exterior envelope through the modified projection and back through the original sea projection, including its off-axis shift. Previous-frame union covers the stage's pre-draw cut.
-        for(let i=0;i<8;i++){corner.set(WIDE[i&1?3:0],WIDE[i&2?4:1],WIDE[i&4?5:2]).applyMatrix4(e.matrixWorldInverse).applyMatrix4(e.projectionMatrix).applyMatrix4(oldProjectionInverse).applyQuaternion(oldTurn).add(before);min.min(corner);max.max(corner)}
-        const raw=[min.x-3.6,min.y-3.6,min.z-3.6,max.x+3.6,max.y+3.6,max.z+3.6];for(let i=0;i<6;i++)site.box[i]=rawPrev?(i<3?Math.min(raw[i],rawPrev[i]):Math.max(raw[i],rawPrev[i])):raw[i];rawPrev=raw}
-      const out=mine&&gone>=0,ext=out?1:mine?1-smooth(.10,.995,k):0,seenRoom=out?0:ease(open)
-      u.uAlpha.value=seenRoom;u.uOut.value=ext;u.uReturn.value=out?1:0;artU.uAlpha.value=ext;u.uMost.value=mix(.45,4,seenRoom*seenRoom);artU.uMost.value=mix(.45,4,ext*ext) // a lamp goes out with its room
-      where(room,u,seenRoom>.002,seen?(ext>.002?7:9):5);
+        envelope(e)}
+      // And she comes in the same way: on the last 45 m the lens goes to where the painting is the room, and then it is the room
+      const out=mine&&gone>=0;let come=0
+      if(mine&&!out){come=k>0?1:Math.max(soft(45,12.5,corner.fromArray(P.GATE).distanceTo(e.position)),ease(open));if(come>.9999)come=1
+        if(come>0&&come<1){before.copy(e.position);oldTurn.copy(e.quaternion);oldProjectionInverse.copy(e.projectionMatrixInverse);glide(e,1-come,1);dx=e.position.x-before.x;dy=e.position.y-before.y;dz=e.position.z-before.z;envelope(e)}else rawPrev=null}
+      const ext=out||mine&&come<1?1:0,seenRoom=1-ext
+      u.uAlpha.value=seenRoom;u.uOut.value=ext;u.uReturn.value=out?1:.5*smooth(0,.4,come);artU.uAlpha.value=ext;u.uMost.value=mix(.45,4,seenRoom*seenRoom);artU.uMost.value=mix(.45,4,ext*ext) // a lamp goes out with its room
+      where(room,u,seenRoom>.002,seen?9:6);
       // On the way in the canvas shows the wood, and when she has fallen through them all the stairwell with the picture of the green room at its bottom, where she has just been
-      artU.uHere.value=out?3:1;if(out){const end=Math.max(.58,(u.uHalf.value.x+.05)*1.12/a0);artU.uDepth.value=mix(u.uDepth.value,PLACES-1+Math.log(end)/Math.log(GROW),soft(.2,5,gone));artU.uHalf.value.copy(u.uHalf.value);artU.uRoll.value.copy(u.uRoll.value)}
-      where(art,artU,ext>.002,out?7:seen?6:5,out?PLACES-1:1,out?artU.uMore.value:1);if(out)for(const x of art)if(x.lev<PLACES-1)x.place.visible=x.gold.visible=false
+      // From far off the wood fills the canvas; as she comes, the gold round it and the green wall come in from its edges, as they are in the room
+      artU.uHere.value=out?3:0;const end=Math.max(.58,(u.uHalf.value.x+.05)*1.12/a0);artU.uDepth.value=out?mix(u.uDepth.value,PLACES-1+Math.log(end)/Math.log(GROW),soft(.2,5,gone)):mix(1,u.uDepth.value,come);artU.uHalf.value.copy(u.uHalf.value);if(!out)artU.uHalf.value.x=mix(half0*GROW,u.uHalf.value.x,come);artU.uRoll.value.copy(u.uRoll.value)
+      const first=out?PLACES-1:come>0?0:1
+      where(art,artU,ext>.002,out?7:6,first,artU.uMore.value);for(const x of art)if(x.lev<first)x.place.visible=x.gold.visible=false
       outside.visible=ext>.002;solid.depthWrite=ext>.002
       const a=u.uHerAt.value,l=u.uHerLight.value;if(she){seenP.copy(she);seenP.x+=dx;seenP.y+=dy;seenP.z+=dz;seenP.lerp(her.at,k)}else seenP.copy(her.at);a.set(seenP.x,seenP.y,seenP.z,mix(1.15,her.radius,k));l.set(lit.x,lit.y,lit.z,1/(Math.max(.05,a.w)*her.reach)**2)
     }}
