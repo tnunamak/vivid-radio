@@ -66,6 +66,9 @@ export function create(ctx) {
   // The crossing and the flight made their plans round the first choice. What they have booked since is theirs.
   const booked = c => moved && [water.plane?.at, water.song?.next].some(at => at != null && Math.abs(at - c.t) < 16)
   const choose = () => { chosen = []; const open = cues.filter(c => c.t > songAt + 14 && !booked(c)), top = Math.max(...open.map(c => c.size)), first = open.find(c => c.size > top - .06); for (const c of [first, ...open.sort((a, b) => b.size - a.size)]) if (c && chosen.length < 2 && (!chosen.length || c.size > .8) && chosen.every(x => Math.abs(x.t - c.t) > 60)) chosen.push(c); chosen.sort((a, b) => a.t - b.t) }
+  // Another world has taken the release of the only fall. Then it falls with the greatest of those that come when that world is gone again, if there is one.
+  const GONE = 46; let gave = null // seconds after its release in which a world may still stand in the sea; gave: the release it had to give away
+  const giveWay = cue => { if (gave === cue) return; gave = cue; if (chosen.length > 1) return; const after = cues.filter(c => c.t > cue.t + GONE && c.t < (water.ends ?? Infinity) - 12); moved = true; const best = after.filter(c => !booked(c)).sort((a, b) => b.size - a.size)[0]; if (best) chosen.push(best) }
   // How much it must hurry, is asked only when it can go; until then, only whether it could still be in time.
   const inTime = (far, left, go) => { if (fallTime(far, tempo) <= left + .05) return 1; if (fallTime(far, tempo * HURRY) > left + .05) return 0; if (!go) return 1; let a = 1, b = HURRY; for (let i = 0; i < 6; i++) { const c = (a + b) / 2; if (fallTime(far, tempo * c) > left) a = c; else b = c } return a }
   // The fall begins up to nine seconds before the release, and its eleven programs take some twenty more, one between two runs of pictures.
@@ -102,18 +105,18 @@ export function create(ctx) {
     was = m.release
     if (!dive.active) {
       // The song's plan names its releases before the first note: take the first of the largest, and a second if it is great and a minute away.
-      if (cues !== water.cues) { first.clear(); songAt = cues ? t : 0; cues = water.cues; chosen = left = null; moved = false } // another song: choose again
+      if (cues !== water.cues) { first.clear(); songAt = cues ? t : 0; cues = water.cues; chosen = left = gave = null; moved = false } // another song: choose again
       if (left && left.t > t + 6) { left = null; songAt = t - 8; choose() } // it was left less than five seconds ahead: a seek or a pause has brought it back
       tempo = mix(.80, 1.05, frame.dial ?? .5)
       // Keep the releases themselves. A pause or seek moves their times in place,
       // and the director reads the next one before this part takes its step.
       if (!chosen && cues?.length) choose()
       while (chosen?.length && chosen[0] !== first.cue && chosen[0].t < t - .1) chosen.shift()
-      const far = Math.log(SPECK * STAND / Math.max(1, camera.position.distanceTo(lead_.copy(lead.position)) - .6)), free = !((water.free ?? 0) > .02 || water.looks || water.match?.on) // worlds that meet do not stop it: it falls from among them
+      const far = Math.log(SPECK * STAND / Math.max(1, camera.position.distanceTo(lead_.copy(lead.position)) - .6)), free = !((water.free ?? 0) > .02 || water.looks || water.match?.on || (water.night?.state ?? "away") !== "away" /* another world still stands there */) // worlds that meet do not stop it: it falls from among them
       const scored = TEST.at === null && cues?.length
       const signal = TEST.at !== null ? t >= TEST.at && dive.count === 0 : !scored && release && (planned?.size ?? promised) > .78 && t - last > 55 && t > 12
       let cue = first.cue ?? (scored ? chosen[0] : signal ? {t} : null); hurry = 1
-      if (scored && cue && cue.t === water.arc?.key && water.arc.wanted) { first.clear(); cue = null } // a place wants to be the song's great moment (arc.js): then nothing falls
+      if (scored && cue && cue.t === water.arc?.key && water.arc.wanted) { first.clear(); giveWay(cue); cue = null } // a place wants to be the song's great moment (arc.js): then nothing falls
       if (scored && cue && cue.t - t < 5 && !(hurry = inTime(far, cue.t - t, whole()))) { first.clear(); left = cue; moved = true; cue = null; songAt = t; choose() }
       if (!free || !cue || cue.t - t >= 9 || moved && (water.plane?.active || water.song?.flying > 0)) first.clear()
       else if (first.start(cue, t, scored ? fallTime(far, tempo * hurry) : 0, scored ? whole : approach) !== null) begin(frame)

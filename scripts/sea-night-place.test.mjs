@@ -89,3 +89,12 @@ test("into the picture in the picture the lens glides to where the painting is t
     assert.ok(last > 12 && last < 16, `${W}: the room takes over at ${last} m`); assert.ok(leap < .006, `${W}: from one picture to the next its picture moves ${leap} at the most`); w.dispose()
   }
 })
+
+test("by itself a place is seen from far off, long before she sets out for it today, and she is there in time", async () => {
+  const LONG = 86, RELEASE = 80, row = n => ({...SILENCE, level: .5, low: .4, air: .4, harmonic: .5, release: n >= RELEASE * 60 && n < RELEASE * 60 + 72 ? 1 - (n / 60 - RELEASE) / 1.2 : 0, after: n >= RELEASE * 60 ? 1 : 0}), plan = Array.from({length: 120 * 60}, (_, n) => row(n)), place = {...world, box: [...world.box], stay: false, see() {}}
+  const kept = WORLDS.splice(0, WORLDS.length, {name: "trial", tint: [1, .8, .6], load: async () => ({create({THREE}) { const eye = new THREE.PerspectiveCamera(50, .46, .1, 400); eye.position.set(0, 2, 20); eye.updateMatrixWorld(); return {scene: new THREE.Scene(), eye, place, step() {}, resize() {}, dispose() {}} }})}), sea = createSea({canvas: card(), width: 412, height: 860, quality: "phone", seed: 2, plan}); TEST.at = null
+  try { await sea.step(plan[0]); if (!sea.water.night) await sea.join({night: stage}); let laid, seen = null, inside = null, first = null, last = 1e9; sea.scene.traverse(o => { if (o.material?.uniforms?.uSolid) laid = o.material.uniforms })
+    for (let n = 1; n < LONG * 60 && inside === null; n++) { sea.step(plan[n]); const s = sea.water.night.state, t = n / 60 - RELEASE; if (s === "approach") seen ??= t; if (s === "inside") inside = t; if (n % 20 === 0) { sea.draw(); await new Promise(setImmediate) } if (s === "approach" && n % 20 === 0 && laid.uClear.value > 0) { const far = 7 / laid.uGlow.value.z / Math.tan(sea.camera.fov * Math.PI / 360); first ??= [far, laid.uClear.value]; last = far } }
+    assert.ok(seen < -55, `seen ${seen} s before the release`); assert.ok(first[0] > 165, `first seen at ${first[0]} m`); assert.ok(first[1] < .2, `and it stands out with ${first[1]}`); assert.ok(inside < -5 && inside > -16 && last < 40, `inside ${inside} s before, from ${last} m`)
+  } finally { WORLDS.splice(0, WORLDS.length, ...kept); sea.dispose() }
+})
