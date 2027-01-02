@@ -127,7 +127,7 @@ export function* create({THREE, random, seed, width, height}) {
   yield "threshold"
   // The shadows of the silk
   const N=128,pix=new Uint8Array(N*N*4),shadeMap=new THREE.DataTexture(pix,N,N);owned.add(shadeMap);shadeMap.magFilter=THREE.LinearFilter;shadeMap.minFilter=THREE.LinearMipmapLinearFilter;shadeMap.generateMipmaps=true
-  for(let y=0;y<N;y++){for(let x=0;x<N;x++)for(let c=0;c<3;c++){const X=(x+.5)/N,Y=(y+.5)/N;let d=1;for(const s of SHADOWS[c]){const dx=s[3]-s[0],dy=s[4]-s[1],k=Math.max(0,Math.min(1,((X-s[0])*dx+(Y-s[1])*dy)/(dx*dx+dy*dy+1e-9)));d=Math.min(d,Math.hypot(X-s[0]-dx*k,Y-s[1]-dy*k)-s[2]-(s[5]-s[2])*k)}pix[4*(y*N+x)+c]=255*ease(.010,-.010,d)}if(y%4===3)yield "shadows"}shadeMap.needsUpdate=true
+  for(let y=0;y<N;y++){for(let x=0;x<N;x++)for(let c=0;c<3;c++){const X=(x+.5)/N,Y=(y+.5)/N;let d=1;for(const s of SHADOWS[c]){const dx=s[3]-s[0],dy=s[4]-s[1],k=Math.max(0,Math.min(1,((X-s[0])*dx+(Y-s[1])*dy)/(dx*dx+dy*dy+1e-9)));d=Math.min(d,Math.hypot(X-s[0]-dx*k,Y-s[1]-dy*k)-s[2]-(s[5]-s[2])*k)}pix[4*(y*N+x)+c]=255*ease(.010,-.010,d)}if(y%2===1)yield "shadows"}shadeMap.needsUpdate=true
   const rooms=SIZE.map((R,i)=>new THREE.Vector4(R,HIGH[i],FOOT[i],0)), walks=SIZE.map((R,i)=>new THREE.Vector4(PI,i%2?-1:1,.3,i%2)), inks=INK.map(c=>V(...c))
   const silkU={...her.u,uT:u.uT,uLamp:u.uLamp,uRoom:U(rooms),uWalk:U(walks),uInk:U(inks),uShade:U(shadeMap),uQuiet:U(1),uWide:U(15.4)}
   const silkMat=mat({uniforms:silkU,vertexShader:SILK_V,fragmentShader:SILK_F,side:THREE.DoubleSide,transparent:true,forceSinglePass:true,blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor})
