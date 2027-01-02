@@ -46,17 +46,17 @@ export function* create({THREE, random, width, height}) {
   const bodyMesh = add(one, BODY_VERT, BODY_FRAG, {side: THREE.DoubleSide, defines: {FAR: 1}, uniforms: {...u, uThere: {value: 1}}}); bodyMesh.renderOrder = 1
 
   // The others: place, size, how they stand turned, and how much later they let go.
-  const at = [[-45, -88, 1.7, 1.1, .0], [-24, -138, 2.1, 2.3, .4], [-70, -182, 2.6, .4, .8], [-52, -256, 3.2, 3.0, 1.1], [62, -122, 1.9, 4.1, .4], [-136, -66, 1.8, 5.2, .8], [52, -226, 2.6, 1.9, 1.1], [-170, -214, 3.0, 3.7, 1.5]]
+  const at = [[-18, -79, 1.7, 1.1, .0], [-32, -105, 2.1, 2.3, .4], [-56, -142, 2.6, .4, .8], [-52, -196, 3.2, 3.0, 1.1], [14, -99, 1.9, 4.1, .4], [-36, -65, 1.8, 5.2, .8], [-13, -173, 2.6, 1.9, 1.1], [-80, -214, 3.0, 3.7, 1.5]]
   yield; const place = new THREE.InstancedBufferAttribute(new Float32Array(at.flatMap(a => a.slice(0, 4))), 4), late = new THREE.InstancedBufferAttribute(new Float32Array(at.map(a => a[4])), 1)
   const far = (made, vs, fs, order) => { const g = shape(made, THREE.InstancedBufferGeometry); g.instanceCount = at.length; g.setAttribute("aPlace", place); g.setAttribute("aLate", late); const m = add(g, vs, fs, {side: THREE.DoubleSide, defines: {FAR: 1}}); m.renderOrder = order; return m }
   const others = [far(yield* net(THREE, 36, FOLDS * 8), CLOTH_VERT, CLOTH_FRAG, 4)]; yield; others.push(far(tubes(8, 6), BODY_VERT, BODY_FRAG, 3))
 
-  yield; const grains = 4200, seeds = new Float32Array(grains * 4); for (let i = 0; i < seeds.length; i++) seeds[i] = random()
+  yield; const grains = 2100, seeds = new Float32Array(grains * 4); for (let i = 0; i < seeds.length; i++) seeds[i] = random()
   yield; const sandGeo = new THREE.BufferGeometry(); sandGeo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(grains * 3), 3)); sandGeo.setAttribute("aSeed", new THREE.BufferAttribute(seeds, 4))
   const sand = add(sandGeo, SAND_VERT, SAND_FRAG, {transparent: true, depthWrite: false, blending: THREE.AdditiveBlending}, THREE.Points); sand.renderOrder = 10
 
   const world=yield* exterior(THREE,scene,kept), site=world.site, outerSee=site.see; let entry=0, entered=false, interiorWide=false, interiorSand=false
-  site.see=(e,own,open,she)=>{ if(own<1&&own>.85)entered=true; outerSee(e,own,open,she); const alpha=world.gone>=0?Math.min(open,1-soft(0,3.7,world.gone)):open*soft(.05,.42,own); u.uPlaceOpen.value=alpha;ground.material.depthWrite=alpha>.998&&world.u.uOutside.value<.002; sky.visible=ground.visible=clothMesh.visible=bodyMesh.visible=alpha>.002; others[0].visible=others[1].visible=alpha>.002&&interiorWide; sand.visible=alpha>.002&&interiorSand }
+  site.see=(e,own,open,she)=>{ if(own<1&&own>.85)entered=true; outerSee(e,own,open,she); const alpha=world.gone>=0?Math.min(open,1-soft(0,3.0,world.gone)):open*soft(.05,.42,own); u.uPlaceOpen.value=alpha;ground.material.depthWrite=alpha>.998&&world.u.uOutside.value<.002; sky.visible=ground.visible=clothMesh.visible=bodyMesh.visible=alpha>.002; others[0].visible=others[1].visible=alpha>.002&&interiorWide; sand.visible=alpha>.002&&interiorSand }
 
   // Everything that moves follows its goal as a weight on a spring does, so nothing ever starts or stops at once.
   yield; const springs = [], spring = (x, w, damp = 1) => { const s = {x, v: 0, w, damp, to: x}; springs.push(s); return s }
@@ -116,16 +116,16 @@ export function* create({THREE, random, width, height}) {
     set(u.uFront.value, 0, 0, 1); set(u.uWaist.value, 0, hip + .02, 0)
 
     for (const s of springs) { s.v += (s.w * s.w * (s.to - s.x) - 2 * s.damp * s.w * s.v) * h; s.x += s.v * h }
-    const skirt = mix(1.25, 2.55, sat(open.x)), hemH = mix(.06, .50, sat(fly.x)) * mix(1, .25, wide) * (1 - .8 * rest.x)
+    const skirt = mix(1.25, 2.55, sat(open.x)), hemH = mix(.30, .63, sat(fly.x)) * mix(1, .25, wide) * (1 - .8 * rest.x)
     u.uPhase.value = phase; u.uAfter.value = wide; u.uSkirtR.value = u.uSkirt.value = skirt; u.uHem.value = skirt * Math.exp(hem); u.uHemH.value = u.uHemY.value = hemH; u.uFly.value = sat(fly.x) * (1 - .6 * wide)
     u.uWave.value = soft(0, .5, hem) * (1 - soft(span - .9, span, hem)) * (out ? 1 : .45); u.uWind.value = wind.x; u.uStill.value = soft(span - .8, span, hem); u.uFar.value = others1; u.uThere.value = Math.max(soft(.01, .9, wide), sat(others1)); u.uGlow.value = sat(lift.x * 2)
     u.uTwist.value.set(twist.subarray(0, 5)); u.uHeave.value.set(heave.subarray(0, 5)); interiorSand = wide > .01; interiorWide = wide > .01 || others1 > .01
 
     // the eye: from afar, nearer and nearer until the breath; the wave lifts it; home again with the cloth
     near.to = Math.max(build.x, gather.x, wide); rise.to = out ? soft(.25, 2.4, since) : sat(hem / span) * .8; look.to = out ? soft(2.2, 5.2, since) : 0
-    const r = rise.x, D = mix(mix(26, 17, sat(near.x)), 33, r), H = mix(mix(2.2, 1.3, sat(near.x)), 15.5 - 4.2 * look.x, r), side = mix(-.055, .030, sat(near.x)) + .30 * look.x * r + .06 * Math.sin(phase * .05)
+    const r = rise.x, D = mix(mix(26, 17, sat(near.x)), 25, r), H = mix(mix(2.2, 1.3, sat(near.x)), 8.6 - 1.5 * look.x, r), side = mix(-.055, .030, sat(near.x)) + .08 * look.x * r + .035 * Math.sin(phase * .05)
     entry+=((entered||out||!site.stay?1:0)-entry)*Math.min(1,dt*.8); const camD=mix(26,D,entry), camSide=side*entry; eye.position.set(Math.sin(camSide)*camD,H,Math.cos(camSide)*camD)
-    const down = Math.atan2(H - 1.1, D), high = mix(.125, .115 - .028 * look.x, r), pitch = -(down + high) // the dancer stands this angle above the middle
+    const down = Math.atan2(H - 1.1, D), high = mix(.125, .035 - .018 * look.x, r), pitch = -mix(down + high, Math.min(down + high,.275),soft(.25,.85,r)) // the dancer stands this angle above the middle
     eye.rotation.set(pitch, camSide, 0, "YXZ"); eye.updateMatrixWorld(); u.uHaze.value = mix(62, 120, r); world.step(dt,m,her,eye); site.see(eye,1,1)
   }
   const resize = (w, h) => { eye.aspect = w / h; eye.updateProjectionMatrix(); u.uTall.value = h }
