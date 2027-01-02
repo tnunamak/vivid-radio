@@ -21,7 +21,7 @@ void main(){ float k=floor(vId.x+.5), id=floor(vId.y+.5), flip=mod(id,2.)<.5?1.:
     vec2 u=vec2(q.x*flip*(j==1?-1.:1.)/${TALL.toFixed(1)}, (q.y-1.4)/${TALL.toFixed(1)}); vec2 in_=step(abs(u-vec2(0.,.5)),vec2(.379,.519)); float vw=mod(view+f*1.,4.); vec4 she=texture2D(uShe,vec2((vw+.5+clamp(u.x,-.379,.379)/.76)*.25,clamp((u.y+.02)/1.04,0.,1.)))*in_.x*in_.y;
     vec3 tint=mix(vec3(1.),vec3(.42,.74,.80),.12+.30*f); col+=rem*she.rgb*tint*dim*1.15; rem*=1.-she.a; dim*=.80; }
   vec2 g=(vP-vec2(0.,11.))/vec2(8.,14.); col+=rem*mix(vec3(.002,.070,.095),vec3(.42,.085,.13),exp(-dot(g,g)*1.5))*dim;
-  float far=clamp((k-1.)/6.,0.,1.); col=mix(col,vec3(.56,.19,.165),pow(max(far,0.),1.3)*.80); col*=mix(.56,1.,far)*(1.-.42*exp(-vSide*vSide*190.)*(1.-far)); // quieter behind her
+  float far=clamp((k-1.)/6.,0.,1.); col=mix(col,vec3(.56,.19,.165),pow(max(far,0.),1.3)*.22); col*=mix(.36,.58,far)*(1.-.86*exp(-vSide*vSide*12.)*(1.-.5*far)); // quieter behind her
   gl_FragColor=vec4(col*uWake*uSeaOpen,uSeaOpen); }`
 // The dark inside of the box: the line of light under the lid, which opens into a wedge. o: how far
 export const COVER_V = `varying vec2 v; void main(){ v=position.xy; gl_Position=vec4(position.xy,.99999,1.); }`
