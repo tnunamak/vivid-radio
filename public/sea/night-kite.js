@@ -3,6 +3,8 @@
 import {NOISE, LAND, SKY_V, SKY_F, GROUND_V, GROUND_F, GRASS_V, GRASS_F, LINE_V, LINE_F, CHILD_V, CHILD_F, landAt} from "./night-kite-shaders.js"
 import {createDragon} from "./night-kite-dragon.js"
 import {createHer} from "./night-her.js"
+import {createLeave, leaving} from "./night-leave.js"
+import {sharing} from "./night-join.js"
 import {makeLantern, GATE, BOX} from "./night-kite-place.js"
 export const about = {name: "kite", says: "a child holds a line into a glowing cloud, and a dragon of a hundred silk lanterns comes down it"}
 const sat = x => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0)), smooth = (a, b, x) => { x = sat((x - a) / (b - a)); return x * x * (3 - 2 * x) }, EMPTY = {}
@@ -46,17 +48,20 @@ export function* create({THREE, quality, random, seed, width, height}) {
   const inside = scene.children.slice(), native = inside.map(x => x.visible), materials = new Map(), openU = {value: 1}; u.uPlaceOpen = openU
   for(const root of inside)root.traverse(o=>{ if(o.material && !materials.has(o.material)){const m=o.material; materials.set(m,m.depthWrite); m.uniforms.uPlaceOpen=openU; m.fragmentShader=m.fragmentShader.replace("void main()", "void oldMain()")+"\nuniform float uPlaceOpen; void main(){oldMain();gl_FragColor.a*=uPlaceOpen;if(gl_FragColor.a<.003)discard;gl_FragColor.rgb*=gl_FragColor.a;}";m.transparent=true;m.premultipliedAlpha=true} })
   const her=createHer(THREE,{tall:1.2}), lantern=yield* makeLantern({THREE,scene,keep,her}); let gone=-1,seenOwn=0,ready=false
+  // The solid exterior dissolves as one depth-writing silhouette; no duplicate depth pass is needed.
+  const leave=createLeave(THREE,scene,{outside:[lantern.mesh],like:child.material});leave.veil.material.premultipliedAlpha=child.material.premultipliedAlpha;yield* sharing([child.material,leave.veil.material]);// Keep the extra shared dispatch small; these two shaders have no preprocessor directives.
+  const compact=s=>s.replace(/\/\/[^\n]*/g,"").replace(/\s*([{}(),;=])\s*/g,"$1").replace(/\s+/g," ").trim();for(const m of [child.material,leave.veil.material,lantern.mesh.material]){m.vertexShader=compact(m.vertexShader);m.fragmentShader=compact(m.fragmentShader)}leave.ready();yield "leave"
   const mix=(a,b,k)=>a+(b-a)*k, soft=(a,b,t)=>smooth(a,b,t), AWAY=124, aim=new THREE.Vector3(), orient=new THREE.Quaternion(), baseRot=new THREE.Quaternion(), fromPos=new THREE.Vector3(), point=new THREE.Vector3(), correction=new THREE.Quaternion(), angles=new THREE.Matrix4(), delta=new THREE.Vector3()
   const site={gate:GATE.slice(),box:BOX.slice(),stay:false,glow:.18,see(e,own,open,she){
     if(!ready)return; const mine=own<1; if(mine&&gone<0){if(shown&&own<seenOwn-1e-5&&seenOwn>.5)gone=0;seenOwn=own}
-    const k=gone<0?0:smooth(.3,3.8,gone), visibleInside=Math.max(0,Math.min(1,open))*(mine?(gone<0?smooth(.12,.72,own):1-k):1)
+    const k=gone<0?0:smooth(.3,3.8,gone), leaves=mine&&gone>=0, exit=leaving(leaves?gone:-1), stays=exit.room>.002, visibleInside=leaves?(stays?1:0):Math.max(0,Math.min(1,open))*(mine?smooth(.12,.72,own):1)
     if(mine&&gone>=0){const fly=soft(0,5.6,gone),hold=smooth(0,3,gone)*(1-smooth(7.2,10.4,gone));fromPos.copy(e.position);baseRot.copy(e.quaternion);delta.set(-e.position.x*hold,9*fly,AWAY*fly);e.position.add(delta)
       // A fixed look for the brief backward flight, then release to the stage. Compensate bounds in the unshifted lens too.
       aim.set(0,14,-5);angles.lookAt(e.position,aim,e.up);orient.setFromRotationMatrix(angles);e.quaternion.slerp(orient,smooth(0,3,gone)*(1-smooth(9,10.4,gone)));e.updateMatrixWorld(); correction.copy(baseRot).multiply(e.quaternion.clone().invert())
       site.box.fill(0);for(let i=0;i<3;i++){site.box[i]=Infinity;site.box[i+3]=-Infinity}for(let i=0;i<8;i++){point.set(BOX[i&1?3:0],BOX[i&2?4:1],BOX[i&4?5:2]).sub(e.position).applyQuaternion(correction).add(fromPos);for(let j=0;j<3;j++){const v=point.getComponent(j);site.box[j]=Math.min(site.box[j],v);site.box[j+3]=Math.max(site.box[j+3],v)}}if(she)she.add(delta)
     }
     openU.value=visibleInside; for(let i=0;i<inside.length;i++)inside[i].visible=native[i]&&visibleInside>.002; for(const [m,write] of materials)m.depthWrite=write&&visibleInside>.995
-    const outside=mine?(gone<0?1-smooth(.45,.995,own):Math.max(k,1-open)):0;lantern.mesh.visible=outside>.002;lantern.u.uAlpha.value=outside;lantern.mesh.material.depthWrite=outside>.995;lantern.u.uAwake.value=shown?Math.max(.1,k):0;lantern.u.uTime.value=T
+    const outside=leaves?exit.out:mine?1-smooth(.45,.995,own):0;lantern.mesh.visible=outside>.002;lantern.u.uAlpha.value=outside;lantern.mesh.material.depthWrite=leaves||outside>.995;if(leaves&&stays)leave.on(exit.room,exit.light,outside);else leave.off();lantern.u.uAwake.value=shown?Math.max(.1,k):0;lantern.u.uTime.value=T
     const c=her.u.uHerAt.value,l=her.u.uHerLight.value; if(she){c.set(mix(she.x,her.at.x,own),mix(she.y,her.at.y,own),mix(she.z,her.at.z,own),mix(1.15,her.radius,own))}else c.set(her.at.x,her.at.y,her.at.z,her.radius*her.here);l.w=1/(Math.max(.01,c.w)*her.reach)**2
   }}
   function fit(w, h, first=false) {
@@ -87,5 +92,5 @@ export function* create({THREE, quality, random, seed, width, height}) {
     eye.updateMatrixWorld(); her.step(h,eye,dt); for(let i=0;i<inside.length;i++)native[i]=inside[i].visible; ready=true; site.see(eye,1,1)
   }
   step({dt: 0, music: EMPTY})
-  return {scene, eye, place:site, step, resize: fit, dispose() { dragon.dispose(); for (const x of made) x.dispose() }}
+  return {scene, eye, place:site, step, resize: fit, dispose() { leave.dispose(); dragon.dispose(); for (const x of made) x.dispose() }}
 }

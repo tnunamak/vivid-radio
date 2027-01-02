@@ -64,14 +64,14 @@ export function* makeLantern({THREE,scene,keep,her}) {
   // The tongue is a thin folded length of silk, lying on the floor and tapering into the throat.
   loft([[0,-.90,4,.35,.07],[0,-.64,9,2.2,.22],[0,-.52,16,3.4,.20],[0,-.50,20,2.8,.18],[0,-.65,22,.4,.10]],scarlet,0,.38,turn,trans([0,0,0]),.8,2,20);yield "tongue carpet"
   // Four concentric bamboo reeds with taut silk between them. The lit scene is at the very back, beyond the reeds.
-  const throat=[[0,4.8,-15,5.45,6.65],[0,4.8,-10,5.45,6.65],[0,4.8,-5,5.50,6.65],[0,4.8,0,5.50,6.7],[0,4.8,5,5.50,6.7],[0,4.8,9,5.5,6.7]]
+  const throat=[[0,4.8,-19.12,4.91,5.77],[0,4.8,-15,5.45,6.65],[0,4.8,-10,5.45,6.65],[0,4.8,0,5.50,6.7],[0,4.8,5,5.50,6.7],[0,4.8,9,5.5,6.7]]
   loft(throat,wine,0,.49,plain,[0,0,0],3,2,32);yield "deep throat"
   for(let j=0;j<4;j++){const z=6-j*5;ring([0,4.8,z],[5.35,6.5,2.5],bronze,1,.25,plain,.025);yield "bamboo throat frame"
     for(const s of [-1,1]){const x=s*3.8,y=8.65+.40*Math.sin(j*1.8);lamp([x,y,z-.75],[.36,.52,.36],j+s*.4);yield "throat lantern"}}
-  // Curved miniature sky inside the far ring, recessed so the real sea remains visible around its edge.
+  // Curved miniature sky overlaps the dark lacquered throat at the far ring; no bare sea between.
   const ps=[],uv=[],ix=[],R=20,A=40
   for(let j=0;j<=R;j++){const r=j/R;for(let i=0;i<=A;i++){const a=i/A*Math.PI*2,x=r*Math.cos(a),y=r*Math.sin(a);ps.push(x*5.15,4.8+y*6.05,-24+5*r*r);uv.push(x*.5+.5,y*.5+.5)}}
-  for(let j=0;j<R;j++)for(let i=0;i<A;i++){const a=j*(A+1)+i,b=a+A+1;ix.push(a,b,a+1,b,b+1,a+1)}
+  for(let j=0;j<R;j++)for(let i=0;i<A;i++){const a=j*(A+1)+i,b=a+A+1;if(j)ix.push(a,b,a+1);ix.push(b,b+1,a+1)}
   const vista=new THREE.BufferGeometry();vista.setAttribute("position",new THREE.Float32BufferAttribute(ps,3));vista.setAttribute("uv",new THREE.Float32BufferAttribute(uv,2));vista.setIndex(ix);vista.computeVertexNormals();append(vista,[0,0,0],[1,1,1],plain,wine,6,.4);yield "distant evening"
   // A single rising S, the same kind of silk discs and three cords as the dragon in the sky.
   const path=new THREE.CatmullRomCurve3([[0,15,2],[1,21,-2],[5,26,-7],[11,29,-13],[13,27,-20],[5,24,-27],[-8,20,-32],[-13,16,-38],[-9,14,-45]].map(a=>new THREE.Vector3(...a))),last=new THREE.Vector3(),a=new THREE.Vector3(),zAxis=new THREE.Vector3(0,0,1)
@@ -129,7 +129,9 @@ void main(){vec3 n=normalize(vN)*(gl_FrontFacing?1.:-1.),view=normalize(cameraPo
   float legs=step(min(abs(b.x-.015),abs(b.x+.016)),.009)*step(-.07,b.y)*step(b.y,0.);float arm=line(b.y-.067-b.x*.8,.009)*step(0.,b.x)*step(b.x,.085);
   float string=line(b.y-.135-b.x*1.75,.003)*step(.082,b.x)*step(b.x,.40);
   col=mix(col,vec3(.008,.011,.018),max(max(head,coat),max(legs,arm)));col+=vec3(.23,.12,.035)*string*.62;
- }else col+=her(vW,n)*mix(vDye,vec3(.8,.46,.17),.32)*.73;if(uAlpha<.003)discard;gl_FragColor=vec4(col*uAlpha,uAlpha);
+ }else col+=her(vW,n)*mix(vDye,vec3(.8,.46,.17),.32)*.73;
+ if(vKind<.5&&abs(vKey-3.)<.01)col*=mix(.28,1.,smoothstep(0.,.45,p.x));
+ float a=abs(uAlpha);if(a<.003)discard;if(uAlpha<0.){if(a<1.){vec2 f=fract(floor(gl_FragCoord.xy)*vec2(123.34,456.21));f+=dot(f,f+45.32);if(fract(f.x*f.y)>=a)discard;}a=1.;}gl_FragColor=vec4(col*a,a);
 }`}))
   const mesh=new THREE.Mesh(g,material);mesh.frustumCulled=false;mesh.renderOrder=9;scene.add(mesh);return {mesh,u}
 }
