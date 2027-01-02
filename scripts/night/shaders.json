@@ -31,7 +31,7 @@
   "mother": {"stops":10,"longest":49,"sum":241,"print":"0b588bb4"},
   "moths": {"stops":10,"longest":70,"sum":209,"print":"1e7ed960"},
   "mountain": {"stops":9,"longest":32,"sum":128,"print":"acd746fc"},
-  "musicbox": {"stops":9,"longest":40,"sum":190,"print":"32f64245"},
+  "musicbox": {"stops":9,"longest":40,"sum":190,"print":"5dbaa64e"},
   "octa": {"stops":7,"longest":44,"sum":168,"print":"de5850ef"},
   "organ": {"stops":8,"longest":54,"sum":236,"print":"3fe6d9f6"},
   "orrery": {"stops":8,"longest":45,"sum":238,"print":"2c782357"},
