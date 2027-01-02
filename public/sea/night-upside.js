@@ -3,6 +3,7 @@
 // then outward: weight itself changes. On the release up becomes down. The hall turns over, and the drop opens: now it stands, a tree of
 // light, its arms spread like a crown, its crystals streaming upward; and over us, on what is the ceiling now, the dancers go round head
 // down, their skirts open towards us like flowers. Only when she leaves does it hang again, all its candles lit.
+import {createLeave, leaving} from "./night-leave.js"
 import {arms, candlePins, candles, card, crystals, dancers, dust, exterior, flames, frame, halos as rings, lowestFirst, sitter, threads} from "./night-upside-geo.js"
 import {ARM_V, CANDLE_V, CRYSTAL_V, DANCER_F, DANCER_V, DUST_F, DUST_V, FLAME_F, FLAME_V, FRAME_V, GLOW_F, GLOW_V, GOLD, HALL_F, HALL_V, PLAIN_F, SITTER_V, THREAD_F, THREAD_V, OUT_V, OUT_F} from "./night-upside-shaders.js"
 import {createHer} from "./night-her.js"
@@ -32,9 +33,9 @@ export function* create({THREE, random, width, height, plan}) {
   const strings = add("LineSegments", yield* threads(THREE), THREAD_V, THREAD_F, 3, light); yield "threads"
   const flame = add("Points", flames(THREE, pins), FLAME_V, FLAME_F, 5, light), flecks = add("Points", yield* dust(THREE, 420, random), DUST_V, DUST_F, 5, light); yield "dust"
   const halos = [], glow = () => { const own = {uAt: {value: new THREE.Vector3()}, uSize: {value: new THREE.Vector3(1, 0, 0)}, uTint: {value: new THREE.Vector3()}}; halos.push(add("Mesh", card(THREE), GLOW_V, GLOW_F, 4, {...light, depthTest: false}, own)); return own }
-  const air = glow(), heart = glow(), lamp = glow()
+  const air = glow(), heart = glow(), lamp = glow(), airTint = new THREE.Vector3(), heartTint = new THREE.Vector3() // of the hall: they go with it
   // What shares a shader draws exactly what it drew alone.
-  yield* sharing([body.material, ribs.material, lights.material]); yield* sharing([strings.material, ...halos.map(h => h.material)]); yield* sharing([dance.material,man.material]); yield* sharing([flame.material,flecks.material]); yield "the shared shaders"
+  yield* sharing([body.material, ribs.material, lights.material]); const way = createLeave(THREE, scene, {outside: [...shells, shine], solid: shells, cleared: false, order: .5}); yield* sharing([strings.material, ...halos.map(h => h.material), way.veil.material]); yield* way.prepare(); yield* sharing([dance.material,man.material]); yield* sharing([flame.material,flecks.material]); yield "the shared shaders"
   let tall = height, broad = width; const fit = (w, h) => { tall = h; broad = w; eye.aspect = w / Math.max(1, h); eye.updateProjectionMatrix(); u.uPx.value = S*h * .5 * eye.projectionMatrix.elements[5] }; fit(width, height)
   let time = 0, since = -1, back = 0, open = 0, glowNow = .2, rest = 0, spin = 0, round = 0, waltz = 0, lean = 0, out = 0, lull = 0, chime = 0, grav = {x: 0, v: 0}, lastOutside = -1, entry = 0, gone = -1, seenOwn = 0, entered = false
 
@@ -57,10 +58,10 @@ export function* create({THREE, random, width, height, plan}) {
   }
 
   const show = (e, own, sky, she) => {
-    const mine = own < 1, k = gone >= 0 ? ease((gone-.3)/2.5) : 0, cover = clamp(sky)*(1-k); u.uCover.value = cover; hall.visible = cover > .001; u.uShell.value = Math.max(ease(1-own), k); shine.visible = u.uShell.value > .001; for (const o of shells) { o.visible = shine.visible; o.material.depthWrite = u.uShell.value > .995 }
+    const mine = own < 1, left = mine && gone >= 0, go = leaving(left ? gone : -1), part = left ? go.room : 1 - (1 - clamp(sky)) ** 2, veiled = left ? part > .002 : mine && part > .002 && part < .998, cover = part > .002 ? 1 : 0; u.uCover.value = cover; hall.visible = cover > .001; u.uShell.value = left ? go.out : ease(1-own); shine.visible = u.uShell.value > .001; for (const o of shells) { o.visible = shine.visible; o.material.depthWrite = u.uShell.value > .995 }
     // As long as the outer house is whole it hides what is behind it: it goes first, and the hall after everything solid, only where nothing stands. While it fades the hall must lie under it
-    whole = shine.visible && u.uShell.value > .995; for (const o of shells) { o.material.transparent = !whole; o.renderOrder = whole ? -1 : 0 } hall.renderOrder = whole ? 3 : -1; hall.material.depthTest = whole; dance.renderOrder = whole ? 4 : 1
-    dance.visible = cover > .001; danceCover.value=ease(cover); flecks.visible = cover > .02 && u.uOpen.value > .02; halos[0].visible = halos[1].visible = cover > .02; halos[2].visible = true
+    whole = !veiled && shine.visible && u.uShell.value > .995; for (const o of shells) { o.material.transparent = !whole; o.renderOrder = whole ? -1 : 0 } hall.renderOrder = whole ? 3 : -1; hall.material.depthTest = whole; dance.renderOrder = whole ? 4 : veiled ? 0 : 1; if (veiled) way.on(part, go.light, u.uShell.value); else way.off()
+    dance.visible = cover > .001; danceCover.value = cover; flecks.visible = part > .02 && u.uOpen.value > .02; flecks.geometry.setDrawRange(0, Math.round(420 * part)); halos[0].visible = halos[1].visible = part > .002; halos[0].material.uniforms.uTint.value.copy(airTint).multiplyScalar(part); halos[1].material.uniforms.uTint.value.copy(heartTint).multiplyScalar(part); halos[2].visible = true
     u.uPx.value = S*tall*.5*e.projectionMatrix.elements[5]
     if(she){ const c=her.u.uHerAt.value; c.set(mix(she.x,her.at.x,own),mix(she.y,her.at.y,own),mix(she.z,her.at.z,own),mix(.85,her.radius,own)); her.u.uHerLight.value.w=1/(Math.max(.01,c.w)*her.reach)**2 }
     else {her.u.uHerAt.value.set(her.at.x,her.at.y,her.at.z,her.radius*her.here);her.u.uHerLight.value.w=1/(Math.max(.01,her.radius)*her.reach)**2}
@@ -103,7 +104,7 @@ export function* create({THREE, random, width, height, plan}) {
     u.uRound.value = round; u.uWaltz.value = waltz * 1.3; u.uBig.value = mix(1.05, 2.45, q); u.uWide.value.x = mix(.86, 1, q); u.uWarm.value = .35 + .65 * ease((turned - .5) / 2)
     seats.forEach((s, i) => { const a = s[0] + round * (s[1] < .6 ? -1 : 1), r = s[1] * u.uWide.value.x; u.uSeats.value[i].set(Math.cos(a) * r, Math.sin(a) * r, 0, 0) })
     const k = Math.min(1, open), ra = 1.35 + spin, rr = mix(4.9, 6.4, k)
-    air.uAt.value.set(0, -14, 0); air.uSize.value.x = mix(13, 21, k); air.uTint.value.set(.52, .235, .068).multiplyScalar(.10 + .10 * (glowNow - .2)); heart.uAt.value.set(0, mix(-13, -12, k), 0); heart.uSize.value.x = mix(6, 9, k); heart.uTint.value.set(.95, .50, .17).multiplyScalar(.05 + .20 * (glowNow - .2))
+    air.uAt.value.set(0, -14, 0); air.uSize.value.x = mix(13, 21, k); airTint.set(.52, .235, .068).multiplyScalar(.10 + .10 * (glowNow - .2)); heart.uAt.value.set(0, mix(-13, -12, k), 0); heart.uSize.value.x = mix(6, 9, k); heartTint.set(.95, .50, .17).multiplyScalar(.05 + .20 * (glowNow - .2))
     const cr = Math.cos(ra), sr = Math.sin(ra), hx = .88 * sr + .58 * cr, cg = Math.cos(grav.x), sg = Math.sin(grav.x); lamp.uAt.value.set(cr * rr + hx * cg - 1.32 * sg, -mix(12, 12.7, k) + hx * sg + 1.32 * cg, sr * rr - .88 * cr + .58 * sr); lamp.uSize.value.x = .85; lamp.uTint.value.set(1.5, .85, .32).multiplyScalar(.45); her.step(h,eye,dt); show(eye,1,1)
-  }, resize: fit, dispose() { for (const o of owned) o.dispose(); scene.clear() }}
+  }, resize: fit, dispose() { way.dispose(); for (const o of owned) o.dispose(); scene.clear() }}
 }
