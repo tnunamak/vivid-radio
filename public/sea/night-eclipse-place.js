@@ -114,6 +114,6 @@ export function* createExterior({THREE,scene,u,resources}){
  curtains.setAttribute("normal",new THREE.Float32BufferAttribute(Float32Array.from(pos,(_,i)=>i%3===2?1:0),3));yield* frame(curtains,2);
  const corona=new THREE.SphereGeometry(27,48,24);corona.translate(0,11.5,0);const outer=add(corona,C,3,{side:THREE.FrontSide,depthWrite:false});outer.renderOrder=5;
  // The crown hangs on a ball that is seen from outside only. It is gone before the lens comes through that ball, or it would go out in one picture.
- const glow=outer.material.uniforms.uOutside={value:0};body.userData.crown=(eye,scale)=>{const k=Math.max(0,Math.min(1,(Math.hypot(eye.x,eye.y-11.5*scale,eye.z)/scale-27.5)/9));glow.value=u.uOutside.value*k*k*(3-2*k)};yield "the crown";
+ const glow=outer.material.uniforms.uOutside={value:0};body.userData.crown=(eye,scale,over)=>{const k=Math.max(0,Math.min(1,(Math.hypot(eye.x,eye.y-11.5*scale,eye.z)/scale-27.5)/over));glow.value=u.uOutside.value*k*k*(3-2*k)};yield "the crown";
  body.visible=false;return body;
 }

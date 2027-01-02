@@ -21,7 +21,7 @@ export function foldAt(x,z,f,swell,front,lift){
 // R and SUN come from the sky's own text, which stands before this one.
 const SILK = `
 varying vec3 vWorld;
-uniform float uInside;
+uniform float uInside,uEdge;
 ${HER}
 void main(){
  if(uInside<.002)discard;
@@ -66,6 +66,9 @@ void main(){
  vec3 haze=mix(vec3(.245,.190,.172),vec3(.135,.060,.062),drain);
  col=mix(col,haze,1.-exp(-pow(max(dist*.00165,0.),1.5)));
  col+=her(vWorld,N)*vec3(.11,.09,.14);
+ // from behind, as she leaves, the cloth would end in a straight line: before that it sinks into the dark that lies under the sky there (night-eclipse.js, under())
+ float q0=max(0.,V.y-.012),s0=V.x/max(.2,V.z);
+ col=mix(col,vec3(.010,.011,.027)+vec3(.081,.042,.069)*exp(-q0*4.6-s0*s0*2.2)+vec3(.008,.007,.017)*exp(-q0*2.),smoothstep(-8.,26.,p.y)*uEdge);
  gl_FragColor=vec4(col*uInside,uInside);
 }`
 // The lights: her kind, very small and far. Each is a bell with a few threads, and its dim double in the silk.
@@ -103,7 +106,7 @@ void main(){
 }`
 export function* createGround({THREE,scene,u,sky,detail=.7,random}){
  const made=[]
- Object.assign(u,{uF:{value:0},uSwell:{value:0},uFront:{value:-700},uLift:{value:0},uFloorDrop:{value:0},uKin:{value:0},uGlow:{value:0}})
+ Object.assign(u,{uF:{value:0},uSwell:{value:0},uFront:{value:-700},uLift:{value:0},uFloorDrop:{value:0},uKin:{value:0},uGlow:{value:0},uEdge:{value:0}})
  const nx=Math.round(84*detail),nz=Math.round(120*detail),apron=8,v=[],ix=[]
  for(let j=0;j<=nz+apron;j++){const q=Math.max(0,(j-apron)/nz),z=j<apron?14+20*(1-j/apron):14-1500*Math.pow(q,2.3),span=20+Math.max(0,14-z)*.62
   for(let i=0;i<=nx;i++)v.push((i/nx*2-1)*span,0,z);if(j%8===7)yield "silk"}
