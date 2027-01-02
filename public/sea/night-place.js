@@ -25,6 +25,11 @@ export function createPlace(THREE, water = null) {
     // What the water takes of its light the water gives back in its own colour (scatterOf in water.js). It is never see-through for being far: what stands behind it stays hidden.
     fragmentShader: HOLD_PLACES ? "#define AIR_IN "+AIR_IN+"\nuniform sampler2D uPicture,uPastPicture; uniform float uHeld,uMix; uniform highp mat3 uHoldNow,uHoldPast; uniform vec4 uRect,uPastRect; uniform vec2 uTexel; uniform highp sampler2D uAirMap; varying vec3 vRay; uniform float uSolid,uSide; uniform vec2 uSize; uniform float uClear; uniform vec4 uGlow; uniform vec3 uTint; vec4 sampleHeld(sampler2D pic,highp mat3 warp,vec4 rect,vec2 v,out bool ok){ highp vec3 p=warp*vec3(v*2.-1.,1.); if(p.z<=1e-7){ok=false;return vec4(0.);} vec2 uv=p.xy/p.z*.5+.5; ok=all(greaterThanEqual(uv,rect.xy))&&all(lessThanEqual(uv,rect.zw)); if(!ok)return vec4(0.); return texture2D(pic,clamp(uv,rect.xy+uTexel*.5,rect.zw-uTexel*.5)); } void main(){ vec2 v=gl_FragCoord.xy/uSize; vec4 c; if(uHeld<.5)c=texture2D(uPicture,v); else {bool ok,was; c=sampleHeld(uPicture,uHoldNow,uRect,v,ok); if(uMix<1.){vec4 old=sampleHeld(uPastPicture,uHoldPast,uPastRect,v,was);if(was&&ok)c=mix(old,c,uMix);} } vec3 a=vRay/(abs(vRay.x)+abs(vRay.y)+abs(vRay.z)); vec2 e=a.y>=0.?a.xz:(1.-abs(a.zx))*vec2(a.x<0.?-1.:1.,a.z<0.?-1.:1.); c=vec4(c.rgb*uClear+textureLod(uAirMap,vec2((e.x*AIR_IN+.5+uSide)*.5,e.y*AIR_IN+.5),0.).rgb*c.a*(uSolid-uClear),c.a*uSolid); vec2 g=(v*2.-1.-uGlow.xy)*vec2(uSize.x/uSize.y,1.)/uGlow.z; float r=dot(g,g); c.rgb+=uTint*uGlow.w*(.34*exp(-r*3.)+.55*exp(-sqrt(r+.02)*2.6)); if(c.a+c.r+c.g+c.b<.003)discard; gl_FragColor=c; }" : "#define AIR_IN "+AIR_IN+"\nuniform sampler2D uPicture; uniform highp sampler2D uAirMap; varying vec3 vRay; uniform float uSolid,uSide; uniform vec2 uSize; uniform float uClear; uniform vec4 uGlow; uniform vec3 uTint; void main(){ vec2 v=gl_FragCoord.xy/uSize; vec4 c=texture2D(uPicture,v); vec3 a=vRay/(abs(vRay.x)+abs(vRay.y)+abs(vRay.z)); vec2 e=a.y>=0.?a.xz:(1.-abs(a.zx))*vec2(a.x<0.?-1.:1.,a.z<0.?-1.:1.); c=vec4(c.rgb*uClear+textureLod(uAirMap,vec2((e.x*AIR_IN+.5+uSide)*.5,e.y*AIR_IN+.5),0.).rgb*c.a*(uSolid-uClear),c.a*uSolid); vec2 g=(v*2.-1.-uGlow.xy)*vec2(uSize.x/uSize.y,1.)/uGlow.z; float r=dot(g,g); c.rgb+=uTint*uGlow.w*(.34*exp(-r*3.)+.55*exp(-sqrt(r+.02)*2.6)); if(c.a+c.r+c.g+c.b<.003)discard; gl_FragColor=c; }"}))
   sheet.renderOrder = -31; sheet.frustumCulled = sheet.visible = false; sheet.userData.shadow = false
+  // Where its picture hides whatever is behind it, and nowhere else: unseen, nearer than everything. What is drawn after it is not painted there (rise() in night-stage.js). Only a dot that covers by 1 exactly is marked. A little less lets a trace of sky through, a little more takes one away, and at a few dots the last smoothing of the edges makes a visible step of it. And what is far below black the sheet itself leaves out (its last line but one).
+  const mask = new THREE.Mesh(sheet.geometry, new THREE.ShaderMaterial({uniforms: u, colorWrite: false, depthFunc: THREE.AlwaysDepth,
+    vertexShader: "uniform vec4 uBox; void main(){ gl_Position=vec4(mix(uBox.xy,uBox.zw,position.xy*.5+.5),-1.,1.); }",
+    fragmentShader: "uniform sampler2D uPicture; uniform vec2 uSize; uniform float uSolid; void main(){ vec4 c=texture2D(uPicture,gl_FragCoord.xy/uSize); if(!(c.a*uSolid==1.&&c.a+c.r+c.g+c.b>=.003))discard; gl_FragColor=vec4(0.); }"}))
+  mask.frustumCulled = false
   const corner = Array.from({length: 8}, V), gate = V(), at = V(), turn = new THREE.Quaternion(), back = new THREE.Quaternion(), up = V().set(0, 1, 0), a = V(), b = V(), q = new THREE.Quaternion(), own = {p: V(), q: new THREE.Quaternion(), m: new THREE.Matrix4(), i: new THREE.Matrix4(), w: new THREE.Matrix4()}
   const now = V(), last = V(), speed = V(), from = V(), dash = V(); let known = false
   const face = yaw => { turn.setFromAxisAngle(up, yaw); back.copy(turn).invert() }, yawOf = d => Math.atan2(-d.x, -d.z)
@@ -33,7 +38,7 @@ export function createPlace(THREE, water = null) {
   const she = V(), place = {
     /** Where something of the sea stands in the world. The same vector each time. */
     where(p) { return she.copy(p).sub(at).applyQuaternion(back).add(gate) },
-    sheet, u, at, box: [0, 0, 0, 1, 1, 1],
+    sheet, mask, u, at, box: [0, 0, 0, 1, 1, 1],
     /** It stands at `to`, and its gate looks to where she comes from. */
     stand(world, to, along) { gate.set(...world.gate); place.box = world.box; at.copy(to); face(yawOf(along)); known = false },
     /** The lens of this step, so that it is known how fast it goes. */
@@ -65,7 +70,7 @@ export function createPlace(THREE, water = null) {
       if (r < l) return null // all of it is behind
       l = clamp(l - pad, -wide, wide); r = clamp(r + pad, -wide, wide); d = clamp(d - pad, -wide, wide); h = clamp(h + pad, -wide, wide); if(!(r-l>.002&&h-d>.002))return null;out??=[0,0,0,0];out[0]=l;out[1]=d;out[2]=r;out[3]=h;return out
     },
-    dispose() { sheet.geometry.dispose(); sheet.material.dispose() },
+    dispose() { sheet.geometry.dispose(); sheet.material.dispose(); mask.material.dispose() },
   }
   return place
 }

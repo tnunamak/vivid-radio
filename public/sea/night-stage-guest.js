@@ -31,7 +31,7 @@ export const foretold = (at, n) => { const t = n / 60, gather = t < at ? ramp(at
   return {kick: 0, low: .3 + .4 * after, air: .3 + .3 * after, pres: .3 + .3 * after, beat: n % 36 === 0, hitKick: 0, hitSnare: 0, hitSwell: t >= at ? Math.exp(at - t) : 0, build: t < at ? ramp(at - 12, at, t) : 0, after, level: .4 + .45 * after, intimacy: .3, harmonic: .55, spark: .2 + .4 * after, airy: .5, gather, release: t >= at ? Math.max(0, 1 - (t - at) / 1.2) : 0, hush: 0} }
 export const foretell = at => Array.from({length: LONG * 60}, (_, n) => foretold(at, n))
 
-export function createGuest(ctx, {name, load}, {seed, release, likeTarget, whole}) {
+export function createGuest(ctx, {name, load}, {seed, release, likeTarget, whole, mask = null}) { // mask: a thing of the stage that is built with a place's own. The place does not need it: if the card refuses it, it is left out
   const {THREE, renderer, post, quality} = ctx, warm = createWarm(renderer), gl = renderer.getContext(), todo = []
   let state = "loading", world = null, module = null, age = 0, size = "", gone = false, waits = 0
   const fail = error => { if (gone || guest.failed) return; guest.failed = true; console.warn(`[jam] the other world "${name}" cannot be shown`, error) }
@@ -47,7 +47,7 @@ export function createGuest(ctx, {name, load}, {seed, release, likeTarget, whole
   function* make() {
     const plan = [], {w: width, h: height} = whole; for (let n = 0; n < LONG * 60; n++) { plan.push(foretold(release, n)); if (n % 600 === 599) yield }
     size = width + "x" + height; const made = module.create({THREE, renderer, quality, random: stream, seed, width, height, plan, kept}); world = typeof made?.next === "function" ? yield* made : made; yield
-    if (!world?.scene || !world.eye || !world.step) throw Error("It is no world"); for (const part of [world.scene, world.front]) part?.traverse(o => { if (o.material && o.geometry) todo.push(o) }); todo.push(lid)
+    if (!world?.scene || !world.eye || !world.step) throw Error("It is no world"); for (const part of [world.scene, world.front]) part?.traverse(o => { if (o.material && o.geometry) todo.push(o) }); todo.push(lid); if (mask && world.place && !mask.userData.ready) todo.push(mask)
   }
   const fits = (w, h) => { const now = w + "x" + h; if (size !== now) { size = now; world.resize?.(w, h) } }
   const guest = {
@@ -66,8 +66,8 @@ export function createGuest(ctx, {name, load}, {seed, release, likeTarget, whole
         const had = count(), all = [o.material].flat(), programs = () => all.map(m => renderer.properties.get(m).currentProgram)
         if (!waits) { renderer.setRenderTarget(post.scene); renderer.compile({traverse: f => f(o), traverseVisible() {}}, world.eye, world.scene) }
         if (programs().some(p => p && !p.isReady()) && ++waits < 600) return
-        waits = 0; for (const p of programs()) if (p && gl.getProgramParameter(p.program, gl.LINK_STATUS) === false) throw Error("Its program does not link")
-        todo.shift(); if (!Array.isArray(o.material) && warm.cold(o, post.scene)) warm.draw(o, world.eye, post.scene); if (slow) { if (count() > had) slow.built(); known.add(key) } })
+        waits = 0; const broken = programs().some(p => p && gl.getProgramParameter(p.program, gl.LINK_STATUS) === false); if (broken && o !== mask) throw Error("Its program does not link")
+        todo.shift(); if (o === mask) { mask.userData.ready = !broken; if (broken) return } if (!Array.isArray(o.material) && warm.cold(o, post.scene)) warm.draw(o, world.eye, post.scene); if (slow) { if (count() > had) slow.built(); known.add(key) } })
       if (state === "trying" && (!slow || slow.may(left, 1))) safely(() => { // the whole of it once, small and unseen, with all it draws for itself
         while (gl.getError()) if (++waits > 9) break // somebody else's
         waits = 0; world.step({t: 0, dt: 1 / 60, n: 0, age: 0, music: foretold(99, 0)}); guest.draw(likeTarget(.1), null, [0, 0, .1, .1]); const error = gl.getError(); if (error) throw Error("GL error " + error); state = "ready" })

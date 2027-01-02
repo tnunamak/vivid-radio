@@ -130,10 +130,11 @@ export function create(ctx) {
   // ---- the target that is seen through the opening
   // Each has its own use and keeps its size: a target whose depth has been looked at cannot be given another one (the card's memory for it is fixed).
   const heldPlace = createHold(THREE), heldCorners=Array.from({length:8},()=>V()), heldAfter=Array.from({length:8},()=>V()), heldBounds=[0,0,0,0], heldDraw=[0,0,0,0], heldNames=["place","place past"], fullPlace=[-1,-1,1,1], directCut=[0,0,1,1]; let placeMoves=false, checkingPlaceEye=false, placeEyeOK=true, drawOwn=0, drawOpen=0; const placeDrawOptions={clear:0,eye:()=>see(drawOwn,drawOpen)}
+  let hides = true // the picture of the sky can have a depth of its own: rise() leaves out of it what a place hides
   const targets = new Map(), let_go = (...names) => { for (const name of names) { const x = targets.get(name); x?.depthTexture?.dispose(); x?.dispose(); targets.delete(name) } }
   const target = (name, scale, deep = false) => {
     const w = Math.max(16, Math.round(whole.w * scale)), h = Math.max(16, Math.round(whole.h * scale)), old = targets.get(name); if (old?.width === w && old.height === h) return old
-    let_go(name); const from = post.scene, {format, type, internalFormat} = from.texture, made = new THREE.WebGLRenderTarget(w, h, {...(name === "place" || name === "place past") ? {type: THREE.HalfFloatType} /* it is clear where the place is not */ : {format, type, internalFormat}, depthBuffer: name !== "sky", samples: name === "sky" ? 0 : from.samples}); if (deep) made.depthTexture = new THREE.DepthTexture(w, h, THREE.UnsignedIntType)
+    let_go(name); const from = post.scene, {format, type, internalFormat} = from.texture, made = new THREE.WebGLRenderTarget(w, h, {...(name === "place" || name === "place past") ? {type: THREE.HalfFloatType} /* it is clear where the place is not */ : {format, type, internalFormat}, depthBuffer: name !== "sky" || hides, samples: name === "sky" ? 0 : from.samples}); if (deep) made.depthTexture = new THREE.DepthTexture(w, h, THREE.UnsignedIntType)
     targets.set(name, made); return made
   }
   const whole = {w: 1, h: 1}; post.fit((w, h) => { whole.w = w; whole.h = h }) // the size of the picture, as it is now
@@ -207,7 +208,7 @@ export function create(ctx) {
     }
     if (guest) return // the one that was not ready in time for the last moment
     row = TEST.name ? WORLDS.find(w => w.name === TEST.name) ?? {name: TEST.name, load: () => import(`./night-${TEST.name}.js`), tint: [.6, .6, .7]} : choose(some, water.named, name => water.almanac?.ago("night-" + name) ?? Infinity, name => water.almanac?.chance("night", name) ?? 0)
-    if (!row) return; guest = night.guest = createGuest({...ctx}, row, {seed: seed + count * 31 + songs & 0xffff, release: cue ? cue.t - night.at : 36, whole, likeTarget: scale => target("trial", scale)}); night.name = row.name; dim.ready(target("sky", 1)) /* for the way out: rise() */; u.uTint.value.setRGB(...row.tint); u.uHeart.value.set(...row.heart ?? [0, 0])
+    if (!row) return; guest = night.guest = createGuest({...ctx}, row, {seed: seed + count * 31 + songs & 0xffff, release: cue ? cue.t - night.at : 36, whole, likeTarget: scale => target("trial", scale), mask: site.mask}); night.name = row.name; /* for the way out: rise() */ if (!dim.ready(target("sky", 1))) { hides = false; let_go("sky"); dim.ready(target("sky", 1)) } u.uTint.value.setRGB(...row.tint); u.uHeart.value.set(...row.heart ?? [0, 0])
   }
 
   // What shines on her in there: `light` of a world, or of its line in the register. {r, g, b, power, x?, y?, z?}: linear, and where it comes from as the lens sees it, from above and behind if it does not say.
@@ -416,12 +417,16 @@ export function create(ctx) {
   // The sky is the dearest of all, so it is painted once, into a picture of its own, and that is laid down twice.
   // After every drawing three.js makes one dot of the four samples of each, colour and depth, for the whole picture. Of all those copies only the last is read, and the drawing that goes on after this makes it.
   // So meanwhile the target says it has no samples: then none is made. But the card's own target is chosen by the same number, so it is right for the moment in which it is bound.
+  // And a place that is left stands before most of that sky. Where it hides it, the sky is not painted: the place's mask lies before it in depth, and is taken away again before anything else is drawn.
+  const lensOfMask = new THREE.Camera()
   function rise() {
     const she = scene.children.find(o => o.userData.lead), sky = scene.children[0], those = scene.children.filter(o => o !== she && o !== object && o !== sky && o.visible), shown = object.visible, near = camera.near * 3, haze = smooth(0, 1, (rising - RISE) / CLEAR)
     const see = (theirs, its) => { for (const o of those) o.visible = theirs; sky.visible = its }, to = renderer.getRenderTarget(), samples = to.samples, into = target => { to.samples = samples; renderer.setRenderTarget(target); to.samples = 0 }
     she.visible = object.visible = false; busy = 2 // nobody else is asked about these
     try {
-      see(false, true); const own = haze > 0 && haze < 1 ? target("sky", 1) : null; into(own ?? to); renderer.render(scene, camera); if (own) { into(to); dim.over(own.texture, 1) } was = renderer.autoClear; renderer.autoClear = false
+      see(false, true); const own = haze > 0 && haze < 1 ? target("sky", 1) : null; into(own ?? to); was = renderer.autoClear
+      if (hides && shown && site.sheet.visible && site.mask.userData.ready && site.u.uHeld.value < .5) { renderer.clear(); renderer.autoClear = false; renderer.render(site.mask, lensOfMask); renderer.render(scene, camera); if (!own) renderer.clearDepth() } else renderer.render(scene, camera)
+      if (own) { into(to); dim.over(own.texture, 1) } renderer.autoClear = false
       if (haze > 0) { see(true, false); between(ROUND, camera.far, haze); if (own) dim.over(own.texture, 1 - haze) }
       see(true, false); between(camera.near, near * (ROUND / near) ** clamp(rising / RISE))
     } finally { to.samples = samples; renderer.setRenderTarget(to); busy = false; she.visible = true; object.visible = shown; for (const o of [sky, ...those]) { hidden.push(o); o.visible = false } }

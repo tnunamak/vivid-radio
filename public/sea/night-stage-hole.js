@@ -39,8 +39,8 @@ export function createDim(THREE, renderer) {
       const {width, height} = texture.image; target ??= new THREE.WebGLRenderTarget(width, height, {type: THREE.HalfFloatType, depthBuffer: false}); if (target.width !== width || target.height !== height) target.setSize(width, height)
       target.texture.minFilter = texture.minFilter; target.texture.magFilter = texture.magFilter; u.a.value = texture; u.k.value = k; renderer.setRenderTarget(target); renderer.render(quad, lens); return target.texture
     },
-    /** Before anybody waits for it: the card's memory for that target, and the program. */
-    ready(to) { const was = renderer.getRenderTarget(); renderer.setRenderTarget(to); renderer.compile(quad, lens); renderer.setRenderTarget(was) },
+    /** Before anybody waits for it: the card's memory for that target, and the program. False if the card refuses such a target. */
+    ready(to) { const was = renderer.getRenderTarget(), gl = renderer.getContext(); renderer.setRenderTarget(to); const state = gl.checkFramebufferStatus(gl.FRAMEBUFFER); renderer.compile(quad, lens); renderer.setRenderTarget(was); return !state || state === gl.FRAMEBUFFER_COMPLETE },
     /** A picture laid over what stands in the target now. k: 0 nothing of it .. 1 it alone. */
     over(texture, k) {
       const m = quad.material, {blending, blendSrc, blendDst, blendAlpha} = m; u.a.value = texture; u.k.value = 1
