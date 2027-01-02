@@ -30,7 +30,7 @@ export function* create({THREE, renderer, random, width, height}) {
   }
   const worldU={...u,uView:{value:V4()},uDawn:{value:1},uPaperMode:{value:1}},lakeU={...worldU,uView:{value:V4()},uOut:{value:1}},over={blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor}
   const windowGeo=new THREE.CircleGeometry(1,48);windowGeo.scale(5.28,6.49,1);windowGeo.translate(0,4.5,26.2)
-  const windowPaper=new THREE.Mesh(windowGeo,new THREE.ShaderMaterial({vertexShader:S.PAPER_VERT,fragmentShader:S.PAPER_FRAG,uniforms:lakeU,side:THREE.DoubleSide,transparent:true,depthTest:true,depthWrite:false,extensions:{derivatives:true},...over}))
+  const windowPaper=new THREE.Mesh(windowGeo,new THREE.ShaderMaterial({vertexShader:S.PAPER_VERT,fragmentShader:S.PAPER_FRAG,uniforms:lakeU,side:THREE.DoubleSide,transparent:true,depthTest:true,depthWrite:true,extensions:{derivatives:true},...over})) // it and the scroll hide what is behind them, however faint they are
   const windowMan=new THREE.Mesh(square,new THREE.ShaderMaterial({vertexShader:S.MAN_VERT,fragmentShader:S.MAN_FRAG,uniforms:worldU,side:THREE.DoubleSide,transparent:true,depthTest:true,depthWrite:false,extensions:{derivatives:true},...over}))
   // Keep sides identical for the shared clip/perspective picture variants.
   paper.material.side=man.material.side=THREE.DoubleSide;windowPaper.renderOrder=.75;windowMan.renderOrder=.85
@@ -68,7 +68,7 @@ export function* create({THREE, renderer, random, width, height}) {
       u.uAlign.value=align;u.uIris.value=iris;u.uDawn.value=leaving?1-ease(1.05,1.30,gone):1
       u.uRoom.value=room;u.uOut.value=ext;lakeU.uOut.value=leaving?ext:1;u.uReturn.value=leaving?1:0;paper.visible=room>.002&&iris<1;man.visible=paper.visible&&u.uDawn.value>0
       paper.renderOrder=leaving?0:1;man.renderOrder=leaving?.1:2
-      outside.visible=windowPaper.visible=windowMan.visible=ext>.002;outside.material.depthWrite=ext>.995;windowPaper.material.depthWrite=ext>.995
+      outside.visible=windowPaper.visible=windowMan.visible=ext>.002
       const a=u.uHerAt.value,l=u.uHerLight.value;if(she){seen.copy(she);seen.x+=dx;seen.y+=dy;seen.z+=dz;seen.lerp(her.at,k)}else seen.copy(her.at);a.set(seen.x,seen.y,seen.z,mix(1.15,her.radius,k));l.set(lit.x,lit.y,lit.z,1/(Math.max(.05,a.w)*her.reach)**2)
     }}
   return {scene, eye, place:site,
