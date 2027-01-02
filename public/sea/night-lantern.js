@@ -146,7 +146,7 @@ export function* create({THREE, random, seed, width, height}) {
   const appearance=(own,open)=>{const away=gone<0?0:ease(.1,2.3,gone), far=gone<0?0:ease(0,1.25,gone), near=gone<0?1:1-ease(0,1,gone), still=gone<0||away<.999, free=released<0?0:released
     // The onion is there until the silk falls. When she leaves it is drawn up round the hall from below, and the rooms sink behind it
     outer.visible=released<0||gone>=0;u.uUp.value=gone<0?99:mix(-15,28,ease(0,2.6,gone));floor.visible=threshold.visible=gone>=0
-    inside.visible=still;ground.visible=gone<1.25;skyU.value=released<0?0:open*ease(0,.8,free)*(1-away);sky.visible=skyU.value>.002;sky.position.copy(eye.position)
+    inside.visible=still;ground.visible=gone<1.25;skyU.value=released<0?ease(.15,.95,open)*(1-ease(.6,1,own)):open*ease(0,.8,free)*(1-away);sky.visible=skyU.value>.002;sky.position.copy(eye.position)
     silkU.uQuiet.value=1-ease(.1,2.4,free);silkU.uWide.value=released<0?15.4:mix(95,16,ease(0,1.1,gone))
     let n=1;for(let i=0;i<RINGS;i++){const fall=released<0?0:soft(start(i),start(i)+2.3,free),on=i?ease(start(i-1)+.05,start(i-1)+1.5,free):1;if(on>.003&&(i<3||far<1))n=i+1;const down=1-(i<3?away:far)
       rooms[i].set(SIZE[i],mix(13+.40*(SIZE[i]+24),HIGH[i],i===RINGS-1?1:fall)*down+.01,FOOT[i]*down,on*(i<3?down:1));walks[i].z=(.45+.16*i)*ease(start(i)+.1,start(i)+1.8,free)*(i>1?near:1-away)-.06}walls.count=n
