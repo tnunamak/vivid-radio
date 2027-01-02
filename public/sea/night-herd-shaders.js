@@ -1,3 +1,4 @@
+import {HER} from "./night-her.js"
 // The light of the herd. One light for everything: the bright heart of the Milky Way behind them, which draws a rim on glass; and one small warm lamp.
 const SUMS = `precision highp float;
 float sq(float x){return x*x;} float ss(float a,float b,float x){x=clamp((x-a)/(b-a),0.,1.);return x*x*(3.-2.*x);} float h1(float x){return fract(sin(x*127.1)*43758.5453);}
@@ -104,3 +105,55 @@ float no(vec2 p,float n){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mi
 float fb(vec2 p,float n){ float s=0.,a=.5; for(int i=0;i<6;i++){ s+=a*no(p*n+float(i)*7.,n); a*=.52; n*=2.; } return s; }
 float pts(float n,float r,float few){ vec2 p=vUv*n,i=floor(p),f=fract(p); vec2 h=h2(i+.5,n); float k=h2(i+9.5,n).x; float d=length(f-.2-.6*h); return step(few,k)*exp(-d*d/(r*r))*(.35+.65*fract(k*57.)); }
 void main(){ vec2 u=vUv; float a=fb(u,4.),b=fb(u+vec2(.31,.17)+(a-.5)*.25,5.),c=fb(u+vec2(.7,.4)+(b-.5)*.3,6.),t=1.-abs(2.*fb(u+vec2(a,b)*.12,7.)-1.); gl_FragColor=vec4(ss(.22,.78,a),ss(.22,.78,b),clamp(pts(26.,.055,.72)+pts(61.,.10,.80)*.55+pts(120.,.17,.85)*.35,0.,1.),sq(sq(t))*.8+.2*c); }`
+ 
+// Share the two optical programs without changing the original equations. The branch is uniform over a draw.
+const mainOf = s => s.slice(s.indexOf("void main(){")+12,s.lastIndexOf("}"))
+export const PARTICLE_VERT = SUMS + `attribute vec3 aAt; attribute vec4 aStar,aRing,aMore; uniform float uT,uPulse,uParticle; varying vec2 vQ; varying vec4 vS; varying float vTw; varying vec3 vR; void main(){ if(uParticle<.5){` + mainOf(STAR_VERT) + `}else{` + mainOf(RING_VERT) + `}}`
+export const PARTICLE_FRAG = SUMS + `varying vec2 vQ; varying vec4 vS; varying float vTw; varying vec3 vR; uniform float uShow,uT,uParticle; uniform sampler2D uDust; void main(){if(uParticle<.5){` + mainOf(STAR_FRAG) + `}else{` + mainOf(RING_FRAG) + `}}`
+export const STROKE_VERT = SUMS + `attribute vec3 aFrom,aTo;attribute vec4 aLine;uniform vec2 uSize;uniform vec3 uFoot,uHead,uSide;uniform float uStroke;varying vec2 vQ;varying vec4 vL;varying vec3 vP;void main(){if(uStroke<.5){` + mainOf(LINE_VERT) + `}else{` + mainOf(LADDER_VERT) + `}}`
+export const STROKE_FRAG = SUMS + `varying vec2 vQ;varying vec4 vL;varying vec3 vP;uniform vec3 uLamp;uniform float uLampOn,uRungs,uThin,uShow,uStroke;void main(){if(uStroke<.5){` + mainOf(LINE_FRAG) + `}else{` + mainOf(LADDER_FRAG).replace("vec4(c,a)","vec4(c*a,a)") + `}}`
+
+// One program for keeper and beast: a full keeper is an unswelled-offset skin at uSwell=1.
+// Their two fragments keep the very same cloth and star-animal equations.
+export const SKIN_FRAG = BEAST_FRAG.slice(0,BEAST_FRAG.indexOf("void main(){")) + `uniform float uSkin,uThin;void main(){if(uSkin<.5){`+mainOf(BEAST_FRAG)+`}else if(uSkin<1.5){`+mainOf(KEEPER_FRAG)+`}else{vec3 N=normalize(vN),V=normalize(cameraPosition-vP),L=normalize(vec3(-.55,.7,.4));float k=ss(-.4,.85,dot(N,L)),f=pow(max(1.-abs(dot(N,V)),0.),2.);vec3 gold=vec3(.94,.52,.14)*(.24+.76*k)+vec3(1.25,.83,.31)*f;gl_FragColor=vec4(gold,1.);}}`
+
+// The same sky inside and deep, turning glass outside: this is a uniform choice, not another shader.
+export const WORLD_VERT = `attribute vec3 color; varying vec3 p,n,c,vD;
+void main(){vec4 w=modelMatrix*vec4(position,1.);n=mat3(modelMatrix)*normal;c=abs(color);
+ if(color.x<0.)w.xyz+=normalize(n)*(clamp(distance(w.xyz,cameraPosition)*.0011,.005,.11)-.023); // a thread of gold is as fine as one is near
+ p=w.xyz;vD=p-cameraPosition;gl_Position=projectionMatrix*viewMatrix*w;}`
+export const WORLD_FRAG = SUMS + SKY + HER + `varying vec3 p,n,c,vD; uniform float uWorld,uFade,uLit,uTurn;
+const vec3 CENTRE=vec3(0.,8.,-8.);
+float doorway(vec3 P){if(P.y>2.55)return length(vec2(P.x,P.y-2.55))-3.65;vec2 q=vec2(abs(P.x)-.6,-.65-P.y);return length(max(q,0.))+min(max(q.x,q.y),0.)-3.05;}
+vec2 globeUV(vec3 d){float u=(atan(d.x,d.z)+uTurn)/6.283185+.5,w=fract(u+.5)-.5;return vec2(fwidth(u)<=fwidth(w)+.0001?u:w,asin(clamp(d.y,-1.,1.))/3.141592+.5);} // two ways round, so that no seam shows
+void main(){if(uWorld<.5){`+mainOf(SKY_FRAG)+`}else{
+ vec3 N=normalize(n),v=normalize(cameraPosition-p);float front=gl_FrontFacing?1.:0.;if(front<.5)N=-N;
+ float door=doorway(p);vec3 l=normalize(vec3(-.65,.65,.36));float lit=ss(-.30,.78,dot(N,l)),edge=pow(max(1.-abs(dot(N,v)),0.),2.8);vec3 col;if(uWorld>5.5&&(p.z>0.&&door<0.||uLit>.101&&distance(p,CENTRE)<17.95))discard; // no thread across the open door, and on the way out none from the other side
+ if(uWorld<1.5){
+   // An opaque optical rendering of one clear sphere: shade the near face, looking through only its cut aperture to the actual far wall.
+   if(p.z>0.&&door<0.)discard;
+   vec3 d=normalize(p-CENTRE),farD=normalize(d-2.*dot(d,v)*v); vec3 nearP=CENTRE+18.*farD;
+   if(front<.5&&length(cameraPosition-CENTRE)>18.1&&!(nearP.z>0.&&doorway(nearP)<0.))discard;
+   vec2 q=globeUV(d);vec4 g=texture2D(uDust,q*vec2(2.,1.4)),h=texture2D(uDust,q*vec2(4.,2.3)+vec2(.13,.29));
+   float yaw=atan(d.x,d.z)+uTurn,band=exp(-sq((d.y-.35*sin(yaw)-.10*sin(yaw*2.))*4.1)),dust=band*(.20+.8*g.g*h.r);
+   vec3 deep=vec3(.014,.032,.078)+vec3(.042,.11,.25)*(.3*g.r+dust)*(.75+.60*uLit)+vec3(.34,.25,.37)*sq(dust);
+   deep+=vec3(.65,.80,1.)*(g.b*g.b*.65+h.b*h.b*.85)*(.5+band);
+   vec3 toEye=normalize(cameraPosition-CENTRE),right=normalize(cross(vec3(0.,1.,0.),toEye)+vec3(.0001,0.,0.));float x=dot(d,right),y=d.y,nv=abs(dot(N,v));
+   float window=exp(-sq((x+.58-.06*y)*9.))*ss(-.81,-.61,y)*ss(.83,.64,y);
+   float echo=exp(-sq((x-.61+.03*y)*13.))*ss(-.64,-.48,y)*ss(.71,.52,y);
+   float rim=pow(max(1.-nv,0.),4.0),rimHot=pow(max(1.-nv,0.),13.);
+   float rimGlow=exp(-abs(door)*3.8)*ss(.3,7.,p.z);
+   col=deep*(.58+.42*lit)+vec3(.36,.52,.65)*(window*.82+echo*.23)*(1.-.65*rim)+
+      vec3(.32,.53,.72)*rim*(.65+.35*lit)+vec3(.78,.90,1.02)*rimHot+vec3(.30,.18,.065)*rimGlow+her(p,N)*.28;
+   if(front<.5)col=deep*.54+vec3(.10,.08,.035)*rimGlow;
+ }else{
+   float fine=ss(.10,.85,1./max(.001,length(fwidth(p))*3.));vec4 g=texture2D(uDust,p.xy*.087+p.z*.026);float brush=.78+.24*g.r+.18*(texture2D(uDust,p.xy*.45+p.z*.17).a-.5)*fine;vec3 softHer=her(p,N);
+   col=c*(.18+.82*lit)*brush+softHer*c*.9+c*.17*edge*lit;
+   if(uWorld>3.5&&uWorld<4.5){ // hand-thick glass, light softly travels down the cut
+      col=vec3(.018,.095,.13)+vec3(.11,.32,.39)*(.15+.85*edge)*(.55+.45*g.g)+vec3(.18,.13,.055)*lit*brush+softHer*.55;
+   }else if(uWorld>4.5){col=c*(.62+.25*lit)+softHer*c*.12;}
+   else{float down=ss(-.3,.8,dot(N,normalize(vec3(.15,-.9,.35)))),broad=pow(max(0.,dot(reflect(-l,N),v)),14.);col+=c*(broad*brush*.55+down*.70)+c*uLit*.12;col*=mix(.19,1.,ss(-14.5,-9.,p.y));}
+ }
+ gl_FragColor=vec4(col*uFade,uFade);
+}}`
+export const seaFragment = frag => "precision highp float; uniform float uSeaFade;\n"+frag.replace(/}\s*$/, " gl_FragColor *= uSeaFade; }")
