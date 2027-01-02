@@ -20,5 +20,8 @@ export function* BANDWAYS(THREE, rnd) {
     yield "other towns" }
   const at = KINDS.map(() => new THREE.Matrix4()), turn = new THREE.Quaternion(), more = new THREE.Quaternion(), e = new THREE.Euler(), axis = new THREE.Vector3(0, 1, 0), where = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1)
   const A = yield* a.array(); yield "other towns"; const B = yield* b.array(); yield "other towns"; const C = yield* c.array()
-  return {table, a: A, b: B, c: C, rows, at, move(t, flow) { for (let i = 0; i < at.length; i++) { const k = KINDS[i]; turn.setFromEuler(e.set(k.lean[0], k.lean[1], k.lean[2])).multiply(more.setFromAxisAngle(axis, t * k.spin)); at[i].compose(where.set(k.at[0], k.at[1], k.at[2] + flow * .95), turn, one) } }}
+  // While it stays, when she leaves (15 here) the far towns roll away or sink one after the other, dwindling as they go, and are gone by 22 s
+  return {table, a: A, b: B, c: C, rows, at, move(t, flow, depart = -1) { for (let i = 0; i < at.length; i++) { const k = KINDS[i], gone = depart < 0 ? 0 : Math.min(1, Math.max(0, (depart - (15 + i * .65)) / 2.6)), e2 = gone * gone * (3 - 2 * gone), sink = i % 2, side = i % 3 - 1 || 1, sc = Math.max(.02, 1 - e2 * e2)
+    turn.setFromEuler(e.set(k.lean[0], k.lean[1], k.lean[2])).multiply(more.setFromAxisAngle(axis, t * k.spin + e2 * (sink ? .6 : 2.2) * side))
+    at[i].compose(where.set(k.at[0] + (sink ? 0 : side * 760 * e2 * e2), k.at[1] - (sink ? 820 : 340) * e2 * e2, k.at[2] + flow * .95 - 500 * e2 * e2), turn, one.set(sc, sc, sc)) } }}
 }
