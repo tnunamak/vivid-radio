@@ -54,6 +54,7 @@ void main(){
   col*=1.-uCoil*.40*body*(.90+.10*sin(turn*150.)); }
  vec2 kq=q-uKiteAt; col+=vec3(.046,.022,.014)*uKite*exp(-dot(kq,kq)*9.)*(.30+.7*smoothstep(.1,.3,y));
  col=mix(col,vec3(.60,.34,.155),(1.-smoothstep(-.02,.004,y)));
+ col=mix(col,vec3(.006,.009,.015),smoothstep(.03,.13,-y)); // below the edge of the world it is as dark as the steppe: while both come in, one sees through the ground
  gl_FragColor=vec4(col,1.);
 }`
 

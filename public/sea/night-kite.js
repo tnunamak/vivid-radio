@@ -19,11 +19,15 @@ export function* create({THREE, quality, random, seed, width, height}) {
   // the ground: fine near us, wide far away
   yield; const nx = 70, nz = 120, gp = [], gi = []; for (let j = 0; j <= nz; j++) { if(j%10===9)yield "ground rows"; const q = j / nz, z = 22 - 900 * Math.pow(q, 2.4), span = 26 + Math.max(0, 22 - z) * 1.15; for (let i = 0; i <= nx; i++) { const s = i / nx * 2 - 1; gp.push((.45 * s + .55 * s * s * s) * span, 0, z) } }
   yield "ground"; for (let j = 0; j < nz; j++) { if(j%10===9)yield "ground indices"; for (let i = 0; i < nx; i++) { const a = j * (nx + 1) + i, b = a + nx + 1; gi.push(a, a + 1, b, a + 1, b + 1, b) }}
+  // and before the gate, where the sea's lens stands as she goes in: a wider cloth of few stitches, which ends under the other's first row
+  const fx = 24, fz = 12, f0 = gp.length / 3; for (let j = 0; j <= fz; j++) for (let i = 0; i <= fx; i++) gp.push((i / fx * 2 - 1) * 70, 0, 72 - 50 * j / fz); for (let j = 0; j < fz; j++) for (let i = 0; i < fx; i++) { const a = f0 + j * (fx + 1) + i, b = a + fx + 1; gi.push(a, a + 1, b, a + 1, b + 1, b) }
   const gg = new THREE.BufferGeometry(); gg.setAttribute("position", new THREE.Float32BufferAttribute(gp, 3)); gg.setIndex(gi); const ground=add(gg, GROUND_V, GROUND_F, 0, {side: THREE.DoubleSide})
   // long grass, blade by blade, as far as a blade can be seen
-  yield "ground"; const wide = Math.max(.5, Math.min(2.1, width / Math.max(1, height))), count = Math.min(10400, Math.round(15500 * detail * Math.min(1.35, .62 + wide * .6))), home = new Float32Array(count * 4), kind = new Float32Array(count * 2)
-  for (let i = 0; i < count; i++) { const back = 9 * random() * random(), far = 2.5 + 92 * Math.pow(random(), 1.5) + 13 * Math.pow(random(), 3), x = (random() * 2 - 1) * (far * .5206 * wide * 1.12 + 2.2); home.set([x, 1 + back - far, .42 + .42 * random(), random()], i * 4); kind.set([random() * 2 - 1, .006 + .006 * random()], i * 2); if (i % 500 === 499) yield "grass" }
-  const bg = new THREE.InstancedBufferGeometry(); bg.setAttribute("position", new THREE.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, -1, .36, 0, 1, .36, 0, -1, .70, 0, 1, .70, 0, 0, 1, 0], 3)); bg.setIndex([0, 1, 2, 1, 3, 2, 2, 3, 4, 3, 5, 4, 4, 5, 6]); bg.setAttribute("aHome", new THREE.InstancedBufferAttribute(home, 4)); bg.setAttribute("aKind", new THREE.InstancedBufferAttribute(kind, 2)); bg.instanceCount = count
+  yield "ground"; const wide = Math.max(.5, Math.min(2.1, width / Math.max(1, height))), FRONT = 1100, count = FRONT + Math.min(10400, Math.round(15500 * detail * Math.min(1.35, .62 + wide * .6))), home = new Float32Array(count * 4), kind = new Float32Array(count * 2)
+  for (let i = 0; i < count - FRONT; i++) { const back = 9 * random() * random(), far = 2.5 + 92 * Math.pow(random(), 1.5) + 13 * Math.pow(random(), 3), x = (random() * 2 - 1) * (far * .5206 * wide * 1.12 + 2.2); home.set([x, 1 + back - far, .42 + .42 * random(), random()], i * 4); kind.set([random() * 2 - 1, .006 + .006 * random()], i * 2); if (i % 500 === 499) yield "grass" }
+  // and round the gate; numbers of their own, so that the rest stays as it grew
+  const own_ = (i, k) => { const x = Math.sin(i * 12.9898 + k * 78.233 + 1.7) * 43758.5453; return x - Math.floor(x) }; for (let i = count - FRONT; i < count; i++) { home.set([(own_(i, 1) * 2 - 1) * (9 + 13 * own_(i, 7)) * Math.min(1.6, wide), 5 + 29 * own_(i, 2), .42 + .42 * own_(i, 3), own_(i, 4)], i * 4); kind.set([own_(i, 5) * 2 - 1, .006 + .006 * own_(i, 6)], i * 2) }
+  yield "grass"; const bg = new THREE.InstancedBufferGeometry(); bg.setAttribute("position", new THREE.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, -1, .36, 0, 1, .36, 0, -1, .70, 0, 1, .70, 0, 0, 1, 0], 3)); bg.setIndex([0, 1, 2, 1, 3, 2, 2, 3, 4, 3, 5, 4, 4, 5, 6]); bg.setAttribute("aHome", new THREE.InstancedBufferAttribute(home, 4)); bg.setAttribute("aKind", new THREE.InstancedBufferAttribute(kind, 2)); bg.instanceCount = count
   const grass=add(bg, GRASS_V, GRASS_F, 1, {side: THREE.DoubleSide})
   const child = add(new THREE.PlaneGeometry(2.6, 2), CHILD_V, CHILD_F, 4, {transparent: true, depthWrite: false}); child.geometry.translate(.15, .9, 0)
   // the line
@@ -52,6 +56,7 @@ export function* create({THREE, quality, random, seed, width, height}) {
   const leave=createLeave(THREE,scene,{outside:[lantern.mesh],like:child.material});leave.veil.material.premultipliedAlpha=child.material.premultipliedAlpha;yield* sharing([child.material,leave.veil.material]);// Keep the extra shared dispatch small; these two shaders have no preprocessor directives.
   const compact=s=>s.replace(/\/\/[^\n]*/g,"").replace(/\s*([{}(),;=])\s*/g,"$1").replace(/\s+/g," ").trim();for(const m of [child.material,leave.veil.material,lantern.mesh.material]){m.vertexShader=compact(m.vertexShader);m.fragmentShader=compact(m.fragmentShader)}leave.ready();yield "leave"
   const mix=(a,b,k)=>a+(b-a)*k, soft=(a,b,t)=>smooth(a,b,t), AWAY=124, aim=new THREE.Vector3(), orient=new THREE.Quaternion(), baseRot=new THREE.Quaternion(), fromPos=new THREE.Vector3(), point=new THREE.Vector3(), correction=new THREE.Quaternion(), angles=new THREE.Matrix4(), delta=new THREE.Vector3()
+  const HEAD_LIGHT=1.5; let lit=0; const litAt=u.uLampAt.value.clone()
   const site={gate:GATE.slice(),box:BOX.slice(),stay:false,glow:.18,see(e,own,open,she){
     if(!ready)return; const mine=own<1; if(mine&&gone<0){if(shown&&own<seenOwn-1e-5&&seenOwn>.5)gone=0;seenOwn=own}
     const k=gone<0?0:smooth(.3,3.8,gone), leaves=mine&&gone>=0, exit=leaving(leaves?gone:-1), stays=exit.room>.002, visibleInside=leaves?(stays?1:0):Math.max(0,Math.min(1,open))*(mine?smooth(.12,.72,own):1)
@@ -62,6 +67,7 @@ export function* create({THREE, quality, random, seed, width, height}) {
     }
     openU.value=visibleInside; for(let i=0;i<inside.length;i++)inside[i].visible=native[i]&&visibleInside>.002; for(const [m,write] of materials)m.depthWrite=write
     const outside=leaves?exit.out:mine?1-smooth(.45,.995,own):0;lantern.mesh.visible=outside>.002;lantern.u.uAlpha.value=outside;// Coming in, too, the silk goes as one picture over the whole steppe: it always hides its own back, and the ground never cuts into it.
+    if(!leaves&&outside>.002){u.uLamp.value=outside*HEAD_LIGHT;u.uLampAt.value.set(GATE[0],GATE[1]-1,24)} // the lit head throws its light on the grass it hangs over
     if(leaves&&stays)leave.on(exit.room,exit.light);else if(!leaves&&outside>.002&&visibleInside>.002)leave.on(1);else leave.off();lantern.u.uAwake.value=shown?Math.max(.1,k):0;lantern.u.uTime.value=T
     const c=her.u.uHerAt.value,l=her.u.uHerLight.value; if(she){c.set(mix(she.x,her.at.x,own),mix(she.y,her.at.y,own),mix(she.z,her.at.z,own),mix(1.15,her.radius,own))}else c.set(her.at.x,her.at.y,her.at.z,her.radius*her.here);l.w=1/(Math.max(.01,c.w)*her.reach)**2
   }}
@@ -89,7 +95,7 @@ export function* create({THREE, quality, random, seed, width, height}) {
       lp[o] = lp[o + 3] = x; lp[o + 1] = lp[o + 4] = y; lp[o + 2] = lp[o + 5] = z; if (i) { ln[o - 6] = ln[o - 3] = x; ln[o - 5] = ln[o - 2] = y; ln[o - 4] = ln[o - 1] = z } }
     const o = M * 6; for (let k = 0; k < 3; k++) ln[o + k] = ln[o + 3 + k] = 2 * lp[o + k] - lp[o - 6 + k]; aP.needsUpdate = aN.needsUpdate = true
     u.uT.value = T; u.uWave.value += dt * (3.2 + 11 * wind); u.uDrift.value += dt * (.055 + .09 * wind); u.uWind.value = wind; u.uFlap.value += dt * (.5 + 1.1 * wind); u.uGlow.value = glow; u.uCoil.value = smooth(.35, .9, build) * (1 - sat(dragon.out * 3)); u.uPull.value = .35 + .5 * wind; u.uGreet.value = greet; u.uLit.value = up; u.uGone.value = 1.02 + .14 * own
-    u.uLamp.value = ease(u.uLamp.value, dragon.lit * (.8 + .5 * level), 1.5, dt); if (dragon.lit > .001) { u.uLampAt.value.lerp(dragon.lampAt, 1 - Math.exp(-dt * 2)); a.copy(u.uLampAt.value).sub(eye.position); u.uKiteAt.value.set(a.x / -a.z, a.y / -a.z) } u.uKite.value = u.uLamp.value
+    u.uLamp.value = lit = ease(lit, dragon.lit * (.8 + .5 * level), 1.5, dt); u.uLampAt.value.copy(litAt); if (dragon.lit > .001) { u.uLampAt.value.copy(litAt.lerp(dragon.lampAt, 1 - Math.exp(-dt * 2))); a.copy(u.uLampAt.value).sub(eye.position); u.uKiteAt.value.set(a.x / -a.z, a.y / -a.z) } u.uKite.value = u.uLamp.value
     eye.updateMatrixWorld(); her.step(h,eye,dt); for(let i=0;i<inside.length;i++)native[i]=inside[i].visible; ready=true; site.see(eye,1,1)
   }
   step({dt: 0, music: EMPTY})
