@@ -12,7 +12,7 @@ test("house makes a sparse upright procession and returns as one complete house"
  for(let n=-24*60;n<=24*60;n++){
    const t=n/60;w.step({dt:1/60,music:music(t)});let e=w.eye
    if(t< -7){ext.position.set(3,18,t< -18?130:82);ext.lookAt(1.56,18,1);ext.updateMatrixWorld();e=ext;w.place.see(e,0,0,she)}
-   else {const own=t>=17?Math.max(0,1-(t-17)/7):1;w.place.see(e,own,own===1?1:1-own,she)}
+   else {const age=Math.min(1,Math.max(0,(t-17)/7)),own=1-age*age*(3-2*age);w.place.see(e,own,own===1?1:1-own,she)}
    let tri=0;w.scene.traverseVisible(o=>{if(o.isMesh){const g=o.geometry;tri+=(g.index?.count??g.attributes.position.count)/3*(g.isInstancedBufferGeometry?g.instanceCount:o.isInstancedMesh?o.count:1)}});peak=Math.max(peak,tri)
    if(!ts.includes(t))continue
    let rooms=0;for(let i=0;i<N;i++)if(tab[i*28+3]>.025)rooms++
@@ -23,7 +23,7 @@ test("house makes a sparse upright procession and returns as one complete house"
    if(t===5||t===8||t===12){
      assert.equal(rooms,28);assert.ok(tab[hero*28+8]>.9);assert.ok(Math.abs(h.x)<.6&&Math.abs(h.y)<.75);assert.ok(tri>0)
      const spans=[Infinity,Infinity,-Infinity,-Infinity], origin=new THREE.Vector3(), rot=new THREE.Quaternion(), c=new THREE.Vector3()
-     let minDepth=Infinity,heroDepth=0
+     let minDepth=Infinity,heroDepth=0,hMin=Infinity,hMax=-Infinity
      for(let i=0;i<N;i++){
        const off=i*28,scale=tab[off+3];if(scale<=.025)continue
        origin.fromArray(tab,off);rot.fromArray(tab,off+4)
@@ -31,12 +31,12 @@ test("house makes a sparse upright procession and returns as one complete house"
        if(i===hero)heroDepth=depth;else minDepth=Math.min(minDepth,depth)
        for(const x of [-tab[off+16],tab[off+16]])for(const y of [0,tab[off+17]]){
          c.set(x*scale,y*scale,0).applyQuaternion(rot).add(origin).project(e)
-         spans[0]=Math.min(spans[0],c.x);spans[1]=Math.min(spans[1],c.y);spans[2]=Math.max(spans[2],c.x);spans[3]=Math.max(spans[3],c.y)
+         if(i===hero){hMin=Math.min(hMin,c.x);hMax=Math.max(hMax,c.x)} spans[0]=Math.min(spans[0],c.x);spans[1]=Math.min(spans[1],c.y);spans[2]=Math.max(spans[2],c.x);spans[3]=Math.max(spans[3],c.y)
        }
      }
-     rows.at(-1).roomBounds=spans.map(x=>+x.toFixed(2));rows.at(-1).minDepth=+minDepth.toFixed(2);rows.at(-1).heroDepth=+heroDepth.toFixed(2);assert.ok(spans.every(x=>Math.abs(x)<1));assert.ok(minDepth>=heroDepth-.01)
+     rows.at(-1).heroWidth=+( (hMax-hMin)/2 ).toFixed(3);if(t===12){assert.ok((hMax-hMin)/2>.68&&(hMax-hMin)/2<.82);assert.ok(Math.abs(h.y)<.45)} rows.at(-1).roomBounds=spans.map(x=>+x.toFixed(2));rows.at(-1).minDepth=+minDepth.toFixed(2);rows.at(-1).heroDepth=+heroDepth.toFixed(2);assert.ok(spans.every(x=>Math.abs(x)<1),JSON.stringify({t,spans,minDepth,heroDepth}));assert.ok(minDepth<heroDepth)
    }
-   if(t===17.5||t===18||t===19||t===24){assert.ok(town.visible);assert.ok(bounds.every(x=>Number.isFinite(x)&&Math.abs(x)<=1.01))}
+   if(t===17){assert.equal(town.visible,false);assert.equal(u.uTown.value,0)} if(t===17.5)assert.ok(u.uTown.value>.20&&u.uTown.value<.30);if(t===18)assert.ok(u.uTown.value>.70&&u.uTown.value<.80);if(t===17.5||t===18||t===19||t===24){assert.ok(town.visible);assert.ok(bounds.every(x=>Number.isFinite(x)&&Math.abs(x)<=1.01))}
  }
  assert.equal(rows.at(-1).rooms,0);assert.ok(peak<=120000,String(peak))
  console.log(JSON.stringify({peak,N,rows}))

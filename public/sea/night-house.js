@@ -5,6 +5,7 @@
 import {FLOOR, LIVES, cloth, court, panes, pipes, props, rails, shell, sillcat, wings} from "./night-house-kit.js"
 import {CLOTH, FOLK, SHELL_IN, SHELL_OUT, SKY, SNOWLANTERN, THINGS, WIDE, WINGPANE} from "./night-house-shaders.js"
 import {createHer} from "./night-her.js"
+import {OUT} from "./night-place.js"
 import {sharing} from "./night-join.js"
 import * as P from "./night-house-place.js"
 import {JOINTS, RHX, RHY, RHZ, between, body, dance, bit, figure, foot, grasp, hand, head, pair, pose, solve, sway} from "./night-house-people.js"
@@ -35,7 +36,7 @@ export function* create({THREE, random, width, height, plan}) {
   const add = (l, a, b, c, d) => { const o = l.a.array, n = l.n++ * l.size; if (n >= o.length) { l.n--; return } o[n] = a; if (l.size > 1) { o[n + 1] = b; o[n + 2] = c; o[n + 3] = d } }
   // ---- what is drawn
   const skyMesh = put(new THREE.PlaneGeometry(2, 2), shade(SKY, {transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor}), -10)
-  { const g = new THREE.BufferGeometry(), a = []; for (let i = 0; i < 520; i++) { if (i % 128 === 127) yield "lanterns"; const d = 75 + 260 * Math.pow(rnd(), 1.2), x = (rnd() * 2 - 1) * .95, y = (rnd() * 2 - 1) * .68; const seed=rnd(); if(i<N-28)a.push(x*d,y*d,-d,seed) } g.setAttribute("aS", new THREE.BufferAttribute(new Float32Array(a), 4)); g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(a.length / 4 * 3), 3)); var far = put(g, shade(SNOWLANTERN, ADD, {uKind: {value: 1}}), -9, THREE.Points) }
+  { const g = new THREE.BufferGeometry(), a = []; for (let i = 0; i < 520; i++) { if (i % 128 === 127) yield "lanterns"; const d = 75 + 260 * Math.pow(rnd(), 1.2), x = (rnd() * 2 - 1) * .95, y = (rnd() * 2 - 1) * .68; const seed=rnd(); if(i<N-28){const yaw=-AIM,side=x*d*.27;a.push(-sin(yaw)*d+cos(yaw)*side,y*d*.68,-cos(yaw)*d-sin(yaw)*side,seed)} } g.setAttribute("aS", new THREE.BufferAttribute(new Float32Array(a), 4)); g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(a.length / 4 * 3), 3)); var far = put(g, shade(SNOWLANTERN, ADD, {uKind: {value: 1}}), -9, THREE.Points) }
   const shellMat=shade(SHELL_OUT,{transparent:true,depthWrite:true,blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor}),draped = shade(CLOTH, {transparent: true, depthWrite: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor}), D = {}
   D.shellIn = many(shell(THREE, true, "in"), shellMat, 0, N, 1, "iR"); yield "shell"; D.plainShellIn = many(shell(THREE, false, "in"), shellMat, 0, N, 1, "iR"); yield "shell"; D.shellOut = many(shell(THREE, true, "out"), shellMat, 0, N, 1, "iR"); yield "shell"; D.plainShellOut = many(shell(THREE, false, "out"), shellMat, 0, N, 1, "iR"); yield "shell"
   D.court = many(court(THREE), shellMat, 0, 1, 1, "iR"); yield "court"; D.wings = many(wings(THREE), shade(WINGPANE,{transparent:true,depthWrite:true,blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor},{uPane:{value:0}}), 1, N, 1, "iR"); yield "wings"
@@ -51,11 +52,11 @@ export function* create({THREE, random, width, height, plan}) {
   // ---- where the eye hangs, and where each room goes when the house lets go
   const START = new THREE.Vector3(8.5, 2.0, 14.4).multiplyScalar(S), v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), q1 = new THREE.Quaternion(), e1 = new THREE.Euler(0, 0, 0, "YXZ"), view = new THREE.Matrix4(), ball = new THREE.Sphere(), sight = new THREE.Frustum(), lensSight = new THREE.Frustum(), lensView = new THREE.Matrix4()
   const AHEAD = new THREE.Vector3(), SIDEWAYS = new THREE.Vector3()
-  const places = () => { const tv = Math.tan(eye.fov * PI / 360), th = tv * eye.aspect, yaw = -AIM; AHEAD.set(-sin(yaw), 0, -cos(yaw)); SIDEWAYS.set(cos(yaw), 0, -sin(yaw)); let k = 0
-    // Two measured arcs around one hero, in screen coordinates. The great room is closest.
-    const front = [[-.58,.78,32],[.52,.83,35],[-.67,-.08,34],[.65,-.12,36],[-.48,-.56,37],[.48,-.52,39]], taken = new Set()
+  let tv=0,th=0; const places = () => { tv = Math.tan(eye.fov * PI / 360); th = tv * eye.aspect; const yaw = -AIM; AHEAD.set(-sin(yaw), 0, -cos(yaw)); SIDEWAYS.set(cos(yaw), 0, -sin(yaw)); let k = 0
+    // A loose procession around one hero, in screen coordinates. The great room is closest.
+    const front = [[-.62,.70,34],[.47,.83,38],[-.72,-.08,31],[.66,-.20,32],[-.42,-.57,14],[.36,-.69,15]], taken = new Set()
     const small=[]
-    for(let i=0;i<10;i++){const a=(i+.5)*PI/10;small.push([.80*cos(a),.62+.25*sin(a),58+i*3]);small.push([-.80*cos(a),-.18-.48*sin(a),65+i*3])}
+    for(let i=0;i<20;i++){const a=.76+i*.61,r=.64+i*.014;small.push([-.05+.87*r*cos(a),.20+.77*r*sin(a),53+i*3])}
     for(const m of rooms){m.tier=3;m.spot=null}
     const seen = rooms.map(m => { v1.set(...m.home).sub(START); v1.y += m.hh * m.s / 2; const z = Math.max(1, v1.dot(AHEAD)); return {m, x: v1.dot(SIDEWAYS) / z / th, y: v1.y / z / tv + RISE} })
     const nears=seen.filter(a=>Math.abs(a.m.r)<=4&&Math.abs(a.m.c)<=5),middles=seen.filter(a=>Math.abs(a.m.r)<=6&&Math.abs(a.m.c)<=8)
@@ -69,25 +70,26 @@ export function* create({THREE, random, width, height, plan}) {
   // The real town house is a separate bounded exterior. Keep all the original floating rooms and dancers as the inside.
   let ownStored=1,openStored=1,entered=false,entryK=0,mineFar=60*S,gone=-1,seenOwn=0,ready=false
   const lensPos=new THREE.Vector3(),ENTRY=new THREE.Vector3(3*S,2.5*S,5.34),ENTRY_LOOK=new THREE.Vector3(3*S,2.5*S,0)
-  const V3=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z),TOWN_BOX=P.BOX,BACK=96,aim=V3(P.X,17,1),before=V3(),corner=V3(),min=V3(),max=V3(),lit=V3(),seenP=V3(),townShift=u.uTownShift.value,sideDir=V3(),upDir=V3(),turn0=new THREE.Quaternion(),turn1=new THREE.Quaternion(),up=V3(0,1,0),matrix=new THREE.Matrix4(),smooth=(a,b,x)=>soft((x-a)/(b-a)),flyEase=(a,b,x)=>ease((x-a)/(b-a))
+  const V3=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z),TOWN_BOX=P.BOX,BACK=96,aim=V3(P.X,17,1),before=V3(),corner=V3(),min=V3(),max=V3(),lit=V3(),seenP=V3(),townShift=u.uTownShift.value,returnShift=V3(),sideDir=V3(),upDir=V3(),turn0=new THREE.Quaternion(),turn1=new THREE.Quaternion(),up=V3(0,1,0),matrix=new THREE.Matrix4(),smooth=(a,b,x)=>soft((x-a)/(b-a)),flyEase=(a,b,x)=>ease((x-a)/(b-a))
   const site={gate:P.GATE.slice(),box:P.SNOW_BOX.slice(),stay:true,
     see(e,own,open,she){if(!ready)return;const mine=own<1
-      if(mine&&gone<0){if(since>=0&&own<seenOwn-1e-5&&seenOwn>.5)gone=0;seenOwn=own}
+      if(she){if(mine&&gone<0&&since>=0&&own<seenOwn-1e-5&&seenOwn>.5)gone=0;seenOwn=own}
+      if(mine&&gone>=0){/* inverse of the stage's smooth(0,OUT,age), not the song clock */ const age=OUT*(.5-sin(Math.asin(2*own-1)/3));gone=Math.max(gone,age)}
       let dx=0,dy=0,dz=0
       if(mine&&gone>=0){const fly=flyEase(.6,2.4,gone),hold=smooth(.3,2.4,gone)*(1-smooth(7.2,10.4,gone)),face=smooth(.35,2.0,gone)*(1-smooth(9,10.4,gone)),M=e.projectionMatrix.elements
         before.copy(e.position);turn0.copy(e.quaternion);const fit=TOWN_BOX[5]+(TOWN_BOX[3]-TOWN_BOX[0])*.5*Math.abs(M[0])/.72
         dx=-(before.x-P.X)*hold;dy=5*fly;dz=Math.max(BACK*fly,(fit-before.z)*smooth(.6,2.4,gone)*face);e.position.set(before.x+dx,before.y+dy,before.z+dz)
         aim.x=P.X+6.8*face;turn1.setFromRotationMatrix(matrix.lookAt(e.position,aim,up));e.quaternion.slerp(turn1,face);M[8]*=1-face;M[9]*=1-face;e.projectionMatrixInverse.copy(e.projectionMatrix).invert();e.updateMatrixWorld()
-        // One intact distant house from the first return picture. Bring its position home as the lens retreats.
+        // One distant house fades in after departure. Bring its position home as the lens retreats.
         const depth=125; sideDir.set(1,0,0).applyQuaternion(e.quaternion);upDir.set(0,1,0).applyQuaternion(e.quaternion)
         townShift.set(0,0,-depth).applyQuaternion(e.quaternion).add(e.position).addScaledVector(sideDir,-.12*depth/Math.abs(M[0])).addScaledVector(upDir,-.08*depth/Math.abs(M[5])).sub(aim)
-        townShift.x+=aim.x-P.X;townShift.multiplyScalar(1-smooth(.6,2.4,gone))
+        townShift.x+=aim.x-P.X;townShift.multiplyScalar(1-smooth(.6,2.4,gone));returnShift.copy(townShift)
         turn1.copy(e.quaternion).invert();turn0.multiply(turn1);min.set(Infinity,Infinity,Infinity);max.set(-Infinity,-Infinity,-Infinity)
         for(let i=0;i<8;i++){corner.set(P.SNOW_BOX[i&1?3:0],P.SNOW_BOX[i&2?4:1],P.SNOW_BOX[i&4?5:2]).add(townShift).sub(e.position).applyQuaternion(turn0).add(before);min.min(corner);max.max(corner)}
         site.box[0]=min.x;site.box[1]=min.y;site.box[2]=min.z;site.box[3]=max.x;site.box[4]=max.y;site.box[5]=max.z}
       const back=mine&&gone>=0,close=back?smooth(1.9,2.7,gone):0,room=back?1-close:open;if(!back)townShift.set(0,0,0)
-      // On the way in the house stands until the lens is through its door. On the way back it is laid stone by stone from the ground, as the lens goes away from it: nothing of it is ever half there
-      const ext=back?.22+.78*smooth(.4,2.4,gone):mine&&e.position.z>5.6?1:0
+      // The entrance stands intact; on departure the existing exterior fades in over 1.5 seconds.
+      const ext=back?smooth(0,1.5,gone):mine&&e.position.z>5.6?1:0
       u.uTown.value=ext;u.uTownReturn.value=back?1:0;town.visible=hall.visible=ext>.002;smoke.visible=ext>.002&&!back
       u.uOwn.value=own;u.uOpen.value=room;u.uFar.value=mix(340,mineFar,own*room);skyMesh.visible=snowMesh.visible=room>.01;far.visible=room>.01&&wide>.02
       for(const l of lists)l.mesh.visible=room>.01&&l.n>0
@@ -101,10 +103,10 @@ export function* create({THREE, random, width, height, plan}) {
   let T = 0, q = 0, beat = 0, gap = .6, sinceBeat = 9, was = false, since = -1, joy = 0, wide = 0, falling = false, low = 0, build = 0, still = 0, fall = 0, drift = 0, toggle = 3, ring = 0, full = 0, company = 0, rest = 0
   const act = () => { if(since>=12&&settleBeat===null)settleBeat=beat; const castBeat=mix(beat,settleBeat??beat,soft((since-12)/3)),pulse = Math.exp(-((beat % 1 + 1) % 1) * 3.2)
     for (const c of cast) { if (c.life === "alone") continue; A[31] = E[31] = c.sizes[0]; B[31] = C[31] = c.sizes[1] ?? 1; const join = soft((build - c.ready) / .2) * (1 - still), k = since < 0 ? 0 : soft((since - 7.8 - c.phase*2.8 - c.wait) / .75) * (1 - soft((c.home ?? 0))), calm = k * joyful
-      const r0 = rowOf(c.life, c.v, 0); live(c.life, c.v, q, pulse * join, A, B); A[9] -= .30 * still; if (c.n > 1) B[9] -= .30 * still; const [x, z, face] = c.floor
+      const r0 = rowOf(c.life, c.v, 0); live(c.life, c.v, q, pulse * join, A, B); A[9] -= .30 * still; const listen=soft((since-3.6)/1.2)*(1-soft((since-7)/1.4)); if(listen>.001)head(A,.13*listen,-.12*listen,.06*listen); if (c.n > 1) B[9] -= .30 * still; const [x, z, face] = c.floor
       if (calm > .001) { if (c.n > 1) { pair(E, C, castBeat, x, z, c.phase * 6) } else dance(E, castBeat, x, z, face + (c.phase - .5) * .5, c.style); between(A, A, E, calm); if (c.n > 1) between(B, B, C, calm) }
       if (c.guest && since >= 0) { // somebody comes through the snow from another room, and stays
-        const t = (since - 6.5 - c.comes) / 1.9, come = ease(t), up = sin(PI * sat(t)), by = soft((since - 6.5 - c.comes - 1.7) / .9) * joyful; B[31] = C[31] = 1; const sx = c.v ? -1 : 1, gx = mix(sx * 7.5, x + sx * .62, come), gz = mix(5.5, z + .05, come)
+        const start=7.2+.55*c.comes,t = (since - start) / 1.9, come = ease(t), up = sin(PI * sat(t)), by = soft((since - start - 1.7) / .9) * joyful; B[31] = C[31] = 1; const sx = c.v ? -1 : 1, gx = mix(sx * 7.5, x + sx * .62, come), gz = mix(5.5, z + .05, come)
         body(B, gx, gz, mix(-sx * 1.5, -sx * .9, come), .02 - 1.3 * up * (1 - come * .6), .25 * up, -.05, .05); foot(B, 0, .10, .42 * up, .25 * up + 1.3 * up * (1 - come * .6)); foot(B, 1, -.10, -.50 * up, .34 * up + 1.3 * up * (1 - come * .6)); head(B, .1, -.05 - .1 * up, .06 * sin(q * .6)); hand(B, 0, mix(.16, .52, up), mix(-.24, .22, up), mix(.16, .12, up), .5); hand(B, 1, mix(-.16, -.52, up), mix(-.24, .18, up), mix(.16, .10, up), .5); const size = soft(t * 3.5); c.here = size
         if (by > 0) { pair(E, C, castBeat, x, z, c.phase * 6); between(A, A, E, by); between(B, B, C, by) } B[31] = Math.max(.01, size); solve(B, joints, r0 + 1) }
       solve(A, joints, r0); if (c.n > 1) solve(B, joints, r0 + 1) } }
@@ -127,7 +129,7 @@ export function* create({THREE, random, width, height, plan}) {
     // the beat as the house hears it: its own clock, drawn to the beats that come
     sinceBeat += dt; if (m.beat) { if (sinceBeat > .28 && sinceBeat < 1.3) { let g = sinceBeat; while (g < .44) g *= 2; while (g > .84) g /= 2; gap += (g - gap) * .35 } sinceBeat = 0; const off = beat - Math.round(beat); beat -= off * .3 } beat += dt / gap
     q += dt * (1 - .96 * still) * (.8 + .5 * sat(m.level)); fall += dt * (1 - .985 * still) * mix(.62, 1, full); if (since >= 0) since += dt
-    if(gone>=0){gone+=dt;falling=true} joyful += ((since >= 0 && (!falling || site.stay) ? 1 : 0) - joyful) * Math.min(1, dt * (falling && !site.stay ? .8 : 9)); if (since > 8.5) company = 1; if (falling) rest += dt // while it stays, everybody goes on dancing as the rooms come home
+    if(gone>=0){if(gone>=OUT-1e-6)gone+=dt;falling=true} joyful += ((since >= 0 && (!falling || site.stay) ? 1 : 0) - joyful) * Math.min(1, dt * (falling && !site.stay ? .8 : 9)); if (since > 8.5) company = 1; if (falling) rest += dt // while it stays, everybody goes on dancing as the rooms come home
     wide = since < 0 ? 0 : falling ? Math.max(0, wide - dt / 3.5) : Math.min(1, wide + dt / 2.9); u.uT.value = T; u.uWide.value = soft(wide * 1.15); u.uGlow.value = .35 + .5 * wide; u.uFar.value = mineFar = mix(58, 105, soft(wide)) * S; u.uFall.value.set(-.32 * fall, -1.05 * fall, .10 * fall); far.visible = wide > .02 && openStored > .01; skyMesh.visible = snowMesh.visible = openStored > .01
     // the eye
     drift += dt * (since < 0 ? 0 : mix(.025, .06, soft((since - 1.5) / 3)) * (falling ? 0 : 1)); if (falling) drift *= Math.exp(-dt * .5); const near = 1.3 * soft(T / 26) * (1 - wide), less_ = less ? .3 : 1
@@ -140,26 +142,27 @@ export function* create({THREE, random, width, height, plan}) {
     // now and then, in the quiet, somebody puts a light on or out
     toggle -= dt * (1 - still); if (toggle < 0 && since < 0) { toggle = 1.1 + 1.5 * (ring * .618 % 1); ring++; const m = rooms[Math.floor((ring * .7548777 % 1) * N)]; if (!m.great && Math.abs(m.c) + Math.abs(m.r) > 3 && !(m.r < 0 && m.c > -2 && m.c < 3)) m.lit = m.lit ? 0 : 1 }
     for (const l of lists) l.n = 0; if (gone < 0) { write(N + 1, 0, 0, since < 0 ? 0 : -16 * ease(since / 2.4), 0, S); add(D.court, N + 1) } // the snow sinks away under the rooms
-    const beatSway = sway(beat), swing = .065 * beatSway * joyful * (less ? .3 : 1), stir = since < 0 ? .075 * soft((build - .5) / .5) * (1 - still) * beatSway : 0, hopp = .16 * (.5 - .5 * Math.cos(beat * 2 * PI)) * joyful // the house feels the beat before it lets go, and its rooms dance as well
+    const turn=2*PI/180*Math.max(0,since-2)*(less?.3:1), tc=cos(turn),ts=sin(turn); const beatSway = sway(beat), swing = .065 * beatSway * joyful * (less ? .3 : 1), stir = since < 0 ? .075 * soft((build - .5) / .5) * (1 - still) * beatSway : 0, hopp = .16 * (.5 - .5 * Math.cos(beat * 2 * PI)) * joyful // the house feels the beat before it lets go, and its rooms dance as well
     for (const m of rooms) { const i = m.i, far2 = hypot(m.home[0] - 3 * S, m.home[1] + 1.6 * S), wave = Math.min(1.5, far2 * .085 / S); const tier=m.tier,settled=1-soft((since-12)/3),late=m.great?.85:m===NB?.65:tier===1?.35:0
-      const end=2.4-(m.great?0:m===NB?.06:tier===1?.22:.42),home=gone<0?0:ease((gone-.12-late)/(end-.12-late));const dissolve=since<0?0:tier===3?ease((since-.65)/2.0):0
-      m.into=(1-.999*dissolve)*(gone<0?1:1-.999*ease((gone-.8-late)/(end-.8-late)))
-      const delay=tier===0?.1:tier===1?.28+wave*.28:tier===2?.65+wave*.38:.3+wave*.3
+      const end=2.4-(m.great?0:m===NB?.06:tier===1?.22:.42),home=gone<0?0:ease((gone-.12-late)/(end-.12-late));const dissolve=since<0?0:tier===3?ease((since-.35)/1.25):0
+      m.into=(1-.999*dissolve)*(gone<0?1:1-.999*ease((gone-.8-late)/(end-.8-late)));if(tier===1&&m.spot[2]<18)m.into*=1-.35*soft((since-.3)/2)
+      const delay=tier===0?.04:tier===1?.16+wave*.20:tier===2?.55+wave*.35:.45+wave*.30
       let o=since<0?0:soft((since-delay)/.75)*(1-.8*home);if(m===nearRoom)o=Math.min(1,o+her.pulse*.18)
       const go=(since<0?0:ease((since-delay)/2.25))*(1-home);m.homeK=home
-      const warmth=soft((since-8-wave*1.8)/2.2),wish=since<0?m.lit*(m.dim??1):m.great?1.12:m===NB?.68:tier===1?mix(.32,.70,warmth):tier===2?mix(.19,.40,warmth):.10
+      const warmth=soft((since-8-wave*1.8)/2.2),wish=since<0?m.lit*(m.dim??1):m.great?1.12:m===NB?.85:tier===1?mix(.78,1.04,cast[LIVES.indexOf(m.life)*VARIANTS+m.v].here):tier===2?mix(.26,.40,warmth):.10
       m.now+=Math.max(-dt*1.3,Math.min(dt*1.5,wish-m.now));m.open=o
       if(m!==NB){
-        e1.set(.022*sin(T*.23+m.a[3])*settled,-AIM+.035*sin(T*.17+m.a[3])*settled,.025*sin(T*.2+m.a[3]*2)*settled);q1.setFromEuler(e1);m.q.identity().slerp(q1,go)
-        v2.set(m.home[0],m.home[1],m.home[2]);v1.set(m.way[0],m.way[1]+.20*S*sin(T*.31+m.a[3])*go*settled,m.way[2]);m.p.lerpVectors(v2,v1,go)
-        if(home>0){const slot=m.great?4:((m.i*7)%11),col=slot%3,row=Math.floor(slot/3);v1.set(P.X+(col-1)*6.2,5.8+row*7.8,7.6).add(townShift);m.p.lerp(v1,home)}
+        v2.set(m.home[0],m.home[1],m.home[2]);v1.set(m.way[0],m.way[1]+.20*S*sin(T*.31+m.a[3])*go*settled,m.way[2]);if(since>=0&&m.great){const k=1-.27*soft((since-3)/9)**1.8;v1.x=START.x+(v1.x-START.x)*k;v1.z=START.z+(v1.z-START.z)*k;v1.y=START.y+(v1.y+m.hh*m.s/2-START.y)*k-m.hh*m.s/2;v1.addScaledVector(SIDEWAYS,-.60*S*soft((since-4)/3)*(1-soft((since-9)/3)))}
+        else if(since>=0&&(tier===1||tier===2)){const [x,y,z]=m.spot,xx=(x+.05)/.87,yy=(y-.20)/.77, X=-.05+(z<18?.71:.80)*(xx*tc-yy*ts), Y=.20+.71*(xx*ts+yy*tc);v1.set(START.x+AHEAD.x*z*S+SIDEWAYS.x*X*z*S*th,START.y+(Y-RISE)*z*S*tv-m.hh*m.s/2,START.z+AHEAD.z*z*S+SIDEWAYS.z*X*z*S*th)}
+        const pitch=tier===1||tier===2?Math.max(-.19,Math.min(.19,Math.atan2(v1.y+m.hh*m.s/2-START.y,m.spot[2]*S))):0; e1.set(pitch+.022*sin(T*.23+m.a[3])*settled,-AIM+.035*sin(T*.17+m.a[3])*settled,.025*sin(T*.2+m.a[3]*2)*settled);q1.setFromEuler(e1);m.q.identity().slerp(q1,go);m.p.lerpVectors(v2,v1,go)
+        if(home>0){const slot=m.great?4:((m.i*7)%11),col=slot%3,row=Math.floor(slot/3);v1.set(P.X+(col-1)*6.2,m.great?10.3:5.8+row*7.8,7.5).add(returnShift);m.p.lerp(v1,home)}
       }
       if (go > .01) { v2.copy(m.p).sub(eye.position); const d = hypot(v2.x, v2.z); if (d < 5) { if (d < .01) v2.set(1, 0, 0); else v2.multiplyScalar(1 / d); m.p.addScaledVector(v2, (5 - d) * go); e1.set(0, (5 - d) / 5 * .8 * go, 0); q1.setFromEuler(e1); m.q.premultiply(q1) } } // no wall through the lens: a room within 5 m of it turns and slips aside
       m.glow = m.now * (1 + .03 * sin(T * 1.7 + m.seed * 60)) * (m.great ? 1.12 : 1 - .22 * still) }
-    { const g=GR,n=NB,depart=since<0?0:ease((since-.2)/2.25),meet=since<0?0:ease((since-4.0)/2.8),home=n.homeK??0
+    { const g=GR,n=NB,depart=since<0?0:ease((since-.2)/2.25),meet=since<0?0:ease((since-4.0)/2.8)*(1-ease((since-9.1)/2.9)),home=n.homeK??0
       v2.set(n.home[0],n.home[1],n.home[2]);v1.set(n.way[0],n.way[1],n.way[2]);n.p.lerpVectors(v2,v1,depart)
       v1.set(CW/2+1.40+CW/2,-.12,-.15).multiplyScalar(S).applyQuaternion(g.q).add(g.p);n.p.lerp(v1,meet)
-      if(home>0){v1.set(P.X+6.2,13.6,7.6).add(townShift);n.p.lerp(v1,home)}
+      if(home>0){v1.set(P.X+6.2,13.6,7.6).add(returnShift);n.p.lerp(v1,home)}
       e1.set(.02,-AIM+.03*sin(T*.24),.018);q1.setFromEuler(e1);n.q.identity().slerp(q1,depart*(1-home)) }
     const go = lone(); act()
     for (const m of rooms) { const i = m.i; write(i, 0, m.p.x, m.p.y, m.p.z, m.s * m.into); write(i, 1, m.q.x, m.q.y, m.q.z, m.q.w); write(i, 2, m.glow, m.open, m.hue, m.seed); write(i, 3, m.lamp[0], m.lamp[1], m.lamp[2], m.open * (.75 + .25 * sin(T * .9 + m.seed * 30)) * (1 - .35 * soft((since - 3) / 4))); write(i, 4, m.hw, m.hh, m.ww, m.arch); write(i, 5, m.sill, m.top, m.c * CW, m.r * CH); write(i, 6, ((m.r % 3) + 3) % 3 === 0 ? 1 : 0, 0, m.ice, m.open * (1.9 + .2 * sin(T * .8 + m.seed * 20)))

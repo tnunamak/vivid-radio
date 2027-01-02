@@ -35,7 +35,7 @@ void main(){vec3 p=vP,n=normalize(vN),V=normalize(cameraPosition-uTownShift-p);f
  else if(vKind>11.5){ // a fir with snow on its boughs
   float s=smoothstep(.35,.75,gr(vec2(atan(p.z-12.,abs(p.x-1.56)-9.4)*3.,p.y*2.2))+.55+.35*vG.y*-1.+.25*n.y);c=mix(vec3(.030,.075,.062),vec3(.62,.70,.84),s)*(.30+.75*side+1.3*warm);}
  else {c=vec3(.36,.58,.72)*(.20+.8*side)+vec3(.20,.32,.44)*edge+vec3(.17,.10,.045)*warm;}
- c+=her(p+uTownShift,n)*vec3(.54,.37,.23);c*=mix(1.,.42+.58*uTown,uTownReturn);if(a<.002)discard;gl_FragColor=vec4(c*a,a);}`
+ c+=her(p+uTownShift,n)*vec3(.54,.37,.23);c*=mix(1.,.42+.58*uTown,uTownReturn);a*=mix(1.,uTown,uTownReturn);if(a<.002)discard;gl_FragColor=vec4(c*a,a);}`
 export function* town(THREE){
  const at=[],nn=[],uv=[],kind=[],ids=[],ix=[],V=(x,y,z)=>new THREE.Vector3(x,y,z)
  const put=function*(g,k,x=0,y=0,z=0,id=0){const o=at.length/3,P=g.attributes.position,N=g.attributes.normal,U=g.attributes.uv;for(let i=0;i<P.count;i++){at.push(P.getX(i)+X+x,P.getY(i)+y,P.getZ(i)+z);nn.push(N.getX(i),N.getY(i),N.getZ(i));uv.push(U?U.getX(i):0,U?U.getY(i):0);kind.push(k);ids.push(id);if(i%160===159)yield "house corners"}if(g.index){for(const q of g.index.array)ix.push(q+o)}else for(let i=0;i<P.count;i++)ix.push(o+i);g.dispose()}
