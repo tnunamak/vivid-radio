@@ -35,7 +35,7 @@ float c=cos(theta),s=sin(theta);p.yz=mat2(c,s,-s,c)*p.yz;n.yz=mat2(c,s,-s,c)*n.y
 p.z+=k*(ring<.5?-.045*side:ring<1.5?.085:ring<2.5?.25:.43);float phi=aMeta.y+turn*k+(ring<.5&&side<0. ? .785398*k : 0.);c=cos(phi);s=sin(phi);p.xy=mat2(c,s,-s,c)*p.xy;n.xy=mat2(c,s,-s,c)*n.xy;
 vec4 w=modelMatrix*vec4(p,1.);vWorld=w.xyz/uScale;vN=normalize(mat3(modelMatrix)*n);vMeta=aMeta;vBary=aBary;vLocal=p;gl_Position=projectionMatrix*viewMatrix*w;
 }`
-const PETAL_FRAG = HER+SKY+`uniform float uHair,uHaze,uHeart,uGone,uScale;uniform vec3 uCenter,uCam;varying vec3 vWorld,vN,vBary,vLocal;varying vec4 vMeta;void main(){vec3 N=normalize(vN);if(!gl_FrontFacing)N=-N;vec3 V=normalize(uCam-vWorld),R=reflect(-V,N);float rg=vMeta.x,ot=step(.5,rg),nv=max(dot(N,V),0.),f=pow(1.-nv,2.7);vec3 col=vec3(.003,.006,.014)+sky(R)*vec3(.28,.43,.81)*(.46+1.04*f+.58*uOpen);float br=smoothstep(.55,1.8,length(vLocal.xy));col+=(vec3(.006,.014,.035)+vec3(.024,.054,.107)*br)*(.22+.31*f)*uOpen*(1.-ot);col+=vec3(.091,.118,.163)*pow(max(dot(R,vec3(-.175,.117,-.977)),0.),48.);vec3 H=uCenter-vWorld;float d=length(H),nl=dot(N,H/max(d,.001)),inn=pow(max(nl+.22,0.)/1.22,.8),tr=max(0.,-nl)*(.028+.054*rg);col+=vec3(.008,.017,.034)*ot*(1.+.82*max(N.y,0.));float dm=length(uCam-vWorld)*.35,nr=ot*clamp(1.6-dm*.02,0.,1.),a=atan(H.y,H.x+.001),sh=.58+.42*smoothstep(-.65,.75,cos(a*8.+rg*.83+uT*.06));col+=nr*(vec3(.028,.011,.006)*sh*sh*(1.-f*.7)-col*.38*(1.-f));col*=mix(1.,.70+.55*max(dot(N,normalize(vec3(-.45,.32,.84))),0.),ot);float e=min(min(vBary.x,vBary.y),vBary.z),mx=max(max(vBary.x,vBary.y),vBary.z),cut=step(.9,e);
+const PETAL_FRAG = HER+SKY+`uniform float uHair,uHaze,uHeart,uGone,uScale;uniform vec3 uCenter,uCam;varying vec3 vWorld,vN,vBary,vLocal;varying vec4 vMeta;void main(){vec3 N=normalize(vN);if(!gl_FrontFacing)N=-N;vec3 V=normalize(uCam-vWorld),R=reflect(-V,N);float rg=vMeta.x,ot=step(.5,rg),nv=max(dot(N,V),0.),f=pow(max(1.-nv,0.),2.7);vec3 col=vec3(.003,.006,.014)+sky(R)*vec3(.28,.43,.81)*(.46+1.04*f+.58*uOpen);float br=smoothstep(.55,1.8,length(vLocal.xy));col+=(vec3(.006,.014,.035)+vec3(.024,.054,.107)*br)*(.22+.31*f)*uOpen*(1.-ot);col+=vec3(.091,.118,.163)*pow(max(dot(R,vec3(-.175,.117,-.977)),0.),48.);vec3 H=uCenter-vWorld;float d=length(H),nl=dot(N,H/max(d,.001)),inn=pow(max(nl+.22,0.)/1.22,.8),tr=max(0.,-nl)*(.028+.054*rg);col+=vec3(.008,.017,.034)*ot*(1.+.82*max(N.y,0.));float dm=length(uCam-vWorld)*.35,nr=ot*clamp(1.6-dm*.02,0.,1.),a=atan(H.y,H.x+.001),sh=.58+.42*smoothstep(-.65,.75,cos(a*8.+rg*.83+uT*.06));col+=nr*(vec3(.028,.011,.006)*sh*sh*(1.-f*.7)-col*.38*(1.-f));col*=mix(1.,.70+.55*max(dot(N,normalize(vec3(-.45,.32,.84))),0.),ot);float e=min(min(vBary.x,vBary.y),vBary.z),mx=max(max(vBary.x,vBary.y),vBary.z),cut=step(.9,e);
 float lvl=min(floor(min(e,.34)/.085),4.),fr=fract(e/.085),cd=min(fr,1.-fr)*.085,contour=(1.-smoothstep(0.,fwidth(e)*1.6+1e-4,cd))*step(.02,e)*(1.-cut);
 col*=1.-.17*lvl*(1.-cut);col+=vec3(.95,.52,.18)*contour*(.10+.30*ot+.55*uGone)*(1.-.10*min(vMeta.w,4.));
 vec3 wanderC=mix(uCenter,vec3(0.,48.57,-28.57),ot),wander=wanderC+vec3(sin(uT*.11)*22.,sin(uT*.073+1.7)*16.,cos(uT*.091)*14.)*mix(.55,1.,ot),wd=wander-vWorld;float wl=length(wd);
@@ -72,7 +72,7 @@ void main(){
 }`
 
 const DOME_FRAG = /* glsl */`
-uniform float uRoom;
+uniform float uSky;
 varying vec3 vDir;
 float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7)) + uSeed) * 43758.5453); }
 void main(){
@@ -84,7 +84,7 @@ void main(){
   float star = 1. - smoothstep(.02, .08, length(f - mix(vec2(.2), vec2(.8), k)));
   col += vec3(.22, .30, .42) * star * step(.97, k.x)
     * smoothstep(.18, .45, d.y) * (.35 + .45 * uGather);
-  gl_FragColor = vec4(col, 1.) * uRoom;
+  gl_FragColor = vec4(col, 1.) * uSky;
 }`
 
 const GROUND_VERT = /* glsl */`
@@ -417,7 +417,7 @@ export function* create({THREE, quality, random, seed, width, height}) {
     uTurn: {value: 0}, uKick: {value: 0}, uCalm: {value: 0},
     uApproach: {value: 0}, uLamp: {value: lampPos},
     uBloom: {value: 0}, uWake: {value: 0}, uFlow: {value: 0}, uSpin: {value: 0}, uWave: {value: 9}, uWaveOn: {value: 0}, uAxis: {value: new THREE.Vector3(0, 0, -1)},
-    uRoom: {value: 1}, uOwn: {value: 1}, uGone: {value: 0}, uPart: {value: 0}, uClose: {value: 0}, uGateGlow: {value: 0}, uScale: {value: S}, uCam: {value: new THREE.Vector3(0, 7, 0)},
+    uRoom: {value: 1}, uSky: {value: 1}, uOwn: {value: 1}, uGone: {value: 0}, uPart: {value: 0}, uClose: {value: 0}, uGateGlow: {value: 0}, uScale: {value: S}, uCam: {value: new THREE.Vector3(0, 7, 0)},
     uHerPulse: {value: 0}, uHerDir: {value: new THREE.Vector3(0, 0, -1)},
   }
   const by = new THREE.Vector3(-2, 1.5, -28), her = createHer(THREE, {by, reach: 3}); Object.assign(u, her.u)
@@ -518,10 +518,11 @@ export function* create({THREE, quality, random, seed, width, height}) {
       const room = open * (1 - ease((mine.retreat - .2) / .6)) * (1 - k) // on the way back the desert gives way before the lens is out
       u.uOwn.value = own; u.uRoom.value = room; u.uCam.value.copy(e.position).divideScalar(S)
       u.uPart.value = mine.retreat > 0 ? 1 : gone >= 0 ? mix(ease((own - .08) / .72), .20, k) : ease((own - .08) / .72) + (own > .5 ? (mine.slide || 0) + 2.6 * (mine.part || 0) : 0) + 9 * ease((own - .42) / .5); u.uClose.value = mine.retreat // after the release the stone's halves part out of the picture as the hall opens, so no flat slabs stand in it; on the way out they stand half open
-      u.uGateGlow.value = Math.max(1 - ease((own - .01) / .17), k); glow.visible = u.uGateGlow.value > .01 // the evening desert in the gap, seen from outside it, and the lamps in it on the way out
+      u.uGateGlow.value = Math.max(1 - ease((own - .01) / .17), k, ease((mine.retreat - .55) / .35)); glow.visible = u.uGateGlow.value > .01 // the evening desert in the gap, seen from outside it, and the lamps in it on the way out
       stone.visible = own < .985 || mine.retreat > 0 || gone >= 0 // its halves are far out of the picture by then
       way.visible = own > .5 && mine.retreat < .85 && k < .85 && mine.bloom < .95; way.position.y = -16 * (1 - ease((own - .5) / .42)) - 14 * ease((mine.retreat - .3) / .45) // they rise from the sand while the stone parts
-      dome.visible = room > .01; for (const h of hazes) h.visible = room > .01
+      u.uSky.value = Math.max(room, .5 * open * ease((mine.retreat - .1) / .5) * (1 - k)); dome.visible = u.uSky.value > .01 // while the eye backs out, the evening stays dimly behind the stone
+      for (const h of hazes) h.visible = room > .01
       tentMesh.visible = lamp.visible = (open > .01 || own > .01) && mine.retreat < .85 && k < .85
       octa.group.visible = mine.bloom < .9 && (open > .01 || own > .01) && k < .98
       hall.visible = heart.visible = u.uBloom.value > .002 && own > .45 && k < .9
