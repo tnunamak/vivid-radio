@@ -75,7 +75,7 @@ float through(vec3 C,vec3 d){float a=(-18.2-C.z)/d.z;return a>0.?aperture((C+d*a
 export const SKY = {
   vertex: `uniform vec2 uView,uRayOff;uniform mat3 uTurn;varying vec2 p;varying vec3 vD;void main(){p=position.xy;vD=uTurn*vec3((p+uRayOff)*uView,-1.);gl_Position=vec4(p,1.,1.);}`,
   fragment: AIR + `
-varying vec2 p;varying vec3 vD;uniform vec3 uHome;uniform sampler2D uCity;uniform vec3 uBand;uniform vec2 uView;uniform float uFocus,uTip,uSeen,uPixel,uCover,uPeek;
+varying vec2 p;varying vec3 vD;uniform vec3 uHome;uniform sampler2D uCity;uniform vec3 uBand;uniform vec2 uView;uniform float uFocus,uTip,uSeen,uPixel,uCover,uPeek,uWide;
 // What the hot air shows is the same picture as the city itself, pressed flat over the horizon, doubled and cut. As the air calms it opens.
 vec4 city(vec2 q){
  if(uFocus>.9995) return texture2D(uCity,q*.5+.5);
@@ -105,7 +105,7 @@ vec3 dusk(vec3 d,vec2 q){
  vec4 k=city(q);return c*(1.-k.a)+k.rgb;
 }
 ${ARCH}void main(){
- vec3 d=normalize(vD);float peek=uPeek>.001&&d.z<-.0001?through(cameraPosition,d)*uPeek*(1.-uCover):0.,all=uCover+peek;if(all<=.001)discard;
+ vec3 d=normalize(vD);float peek=uPeek>.001&&d.z<-.0001?mix(through(cameraPosition,d),1.,uWide)*uPeek*(1.-uCover):uWide*uPeek*(1.-uCover),all=uCover+peek;if(all<=.001)discard;
  gl_FragColor=vec4(dusk(d,uPeek>.001?d.xy/max(-d.z,.05)/uHome.xy-vec2(uHome.z,0.):p),1.)*all;
 }`}
 export const SAND = {
@@ -119,15 +119,15 @@ vec4 flags(vec2 q){
  float bare=smoothstep(.27,.40,lies)*(1.-smoothstep(-soft,soft,e));float lip=exp(-pow(abs(e+.05),2.)*420.)*sign(-f.x);
  return vec4(vec3(.72,.55,.42)*(.74+.40*h21(id+3.))*(.86+.28*n1)*(1.+.35*lip),bare);
 }
-varying vec3 vP;varying vec2 vG;uniform float uCover,uScale,uGateFloor,uPeek;
+varying vec3 vP;varying vec2 vG;uniform float uCover,uScale,uGateFloor,uPeek,uWide;
 void main(){
  vec3 P=vP*uScale;float seen=uCover;
  if(uGateFloor>.5){ // the floor in the gate; and it has run out of the doorway towards her, and is lost at its edges
   float out_=smoothstep(-18.2,-4.,P.z),ragged=1.5*(vn(P.xz*.75)-.5);vec3 d=normalize(P-cameraPosition);
-  seen=max(d.z<-.0001&&P.z<-18.2?through(cameraPosition,d):0.,step(-18.2,P.z)*mix((1.-smoothstep(.45,1.,out_+ragged*.22))*(1.-smoothstep(-1.5,.3,abs(P.x)-3.9-1.5*out_+ragged)),1.,uGateFloor-1.))*uPeek;seen=max(seen,uCover);} // while she swims in it spreads to all sides, and lies whole until the sand inside has covered it
+  seen=mix(max(d.z<-.0001&&P.z<-18.2?through(cameraPosition,d):0.,step(-18.2,P.z)*(1.-smoothstep(.45,1.,out_+ragged*.22))*(1.-smoothstep(-1.5,.3,abs(P.x)-3.9-1.5*out_+ragged))),1.,uWide)*uPeek;seen=max(seen,uCover);} // in the last metres before the gate it spreads to all sides, and lies whole until the sand inside has covered it
  if(seen<=.001)discard;
- vec3 c=sandAt(vP,cameraPosition/uScale,uScale,step(uGateFloor,.5),vG);
- if(uGateFloor>.5){float in_=smoothstep(-17.2,-19.6,P.z)*smoothstep(-31.5,-28.6,P.z); // between the walls less of the sky comes down, and the lamps lie on the floor
+ vec3 c=sandAt(vP,cameraPosition/uScale,uScale,1.-uGateFloor,vG);
+ if(uGateFloor>.5){float in_=smoothstep(-17.2,-19.6,P.z)*smoothstep(-31.5,-28.6,P.z)*smoothstep(7.,5.4,abs(P.x)); // between the walls less of the sky comes down, and the lamps lie on the floor
   vec2 l0=vec2(abs(P.x)-3.7,P.z+20.7),l1=vec2(l0.x,P.z+26.6);
   c*=1.-in_*(.62-.27*smoothstep(3.9,2.2,abs(P.x)));
   vec4 stone=flags(P.xz);stone.a*=smoothstep(-23.5,-22.5,P.z)*(1.-smoothstep(-14.,-13.,P.z))*.92;c=mix(c,stone.rgb*(vec3(.95,.84,.78)*dot(c,vec3(.5,.5,.25))+vec3(.02,.03,.05)),stone.a);
