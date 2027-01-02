@@ -52,12 +52,12 @@ void main(){ vec4 t=texture2D(uPanes,vUv,1.6),b=texture2D(uPanes,vUv,3.6); float
  vec3 c=mix(mix(vec3(.050,.120,.36),vec3(.44,.040,.050),ss(.15,.45,kind)),vec3(.50,.40,.26),ss(.6,.95,kind)); float cut=mix(.55,1.,ss(.05,.75,t.g))*(.55+.75*mix(t.b,b.b,.4)); vec2 o=(vF-uWho.xz)*vec2(.13,.10);
  gl_FragColor=vec4(c*soft*cut*(.45+.6*n+.6*streak)*uPatch*mix(.22+.78*exp(-dot(o,o)),1.,uLit)*mix(1.,herShade(vec3(vF.x,0.,vF.y),normalize(vec3(-uFall.x,1.,-uFall.z))),.25+.75*uLit)*uOpen,0.); }`
 
-export const PANE_VERT = BASE + POSE + /* glsl */`varying vec3 vL; varying vec4 vA; varying vec3 vP; varying vec2 vQ; varying float vIn; void main(){ vQ=position.xy; vec3 c=cell(); vIn=(c.x-position.y)/c.z; float mid=mix(c.x,b.x,step(a.w,.9)); vec2 l=position.xy; vec3 P; 
+export const PANE_VERT = BASE + POSE + /* glsl */`varying vec3 vL; varying vec4 vA; varying vec3 vP; varying vec2 vQ; varying float vIn,vRim; void main(){ vQ=position.xy; vRim=step(1.5,position.z); vec3 c=cell(); vIn=(c.x-position.y)/c.z; float mid=mix(c.x,b.x,step(a.w,.9)); vec2 l=position.xy; vec3 P; 
  if(position.z>1.5){ vec2 q=vec2(l.x,l.y-c.x)*a.w; P=pose(vec2(q.x,mid+q.y),-(position.z-2.)*.062*min(loose()*3.,1.),loose()); vL=vec3(l,position.z-1.); } else { P=pose(vec2(l.x*c.y*a.w,mid+l.y*c.z*a.w),0.,loose()); vL=vec3((vec2(mod(a.y,2.),floor(a.y*.5))+l*.495+.5)*.5,0.); }
  vA=a; vP=P; gl_Position=projectionMatrix*viewMatrix*vec4(P,1.); }`
-export const PANE_FRAG = BASE + GLASS + /* glsl */`uniform float uR,uRun,uIn; uniform vec4 uOpens; varying vec3 vL,vP; varying vec4 vA; varying vec2 vQ; varying float vIn;
+export const PANE_FRAG = BASE + GLASS + /* glsl */`uniform float uR,uRun,uIn; uniform vec4 uOpens; varying vec3 vL,vP; varying vec4 vA; varying vec2 vQ; varying float vIn,vRim; // a thin rim seen from its edge runs far past its own ends: only vRim stays what it is there
 void main(){ vec2 s=(vP.xy-uSun.xy)/uR; float sun=dot(s,s),glow=.40+.75*exp(-sun*2.)+1.5*exp(-sun*14.)*step(.5,vA.y),seen=uLit; 
- if(vL.z>.5){ float k=vL.z-1.; float run=exp(-sq(fract(atan(vL.x,vL.y-.6)*.159+vA.z-uRun)-.5)*40.); vec3 c=vec3(.10,.34,.95)*(.35+1.1*run)*glow; c=mix(c,vec3(.5,.03,.02)*(.3+run)*glow,step(.5,vA.y)*step(vA.y,1.5)*.8); c+=vec3(1.1,.62,.26)*sq(sat(vIn*1.3))*(.25+.8*glow)*.55; gl_FragColor=vec4(c*(1.-k)*(1.-k)*seen*1.3,(1.-k*.9)*.9*sat(uOpens.z*6.))*uIn; return; }
+ if(vRim>.5){ float k=sat(vL.z-1.); float run=exp(-sq(fract(atan(vL.x,vL.y-.6)*.159+vA.z-uRun)-.5)*40.); vec3 c=vec3(.10,.34,.95)*(.35+1.1*run)*glow; c=mix(c,vec3(.5,.03,.02)*(.3+run)*glow,step(.5,vA.y)*step(vA.y,1.5)*.8); c+=vec3(1.1,.62,.26)*sq(sat(vIn*1.3))*(.25+.8*glow)*.55; gl_FragColor=vec4(c*(1.-k)*(1.-k)*seen*1.3,(1.-k*.9)*.9*sat(uOpens.z*6.))*uIn; return; }
  vec4 t=texture2D(uPanes,vL.xy); vec4 n=texture2D(uUneven,vL.xy*1.7+vA.z*vec2(3.1,5.3)),m=texture2D(uUneven,vL.xy*5.+vA.z*vec2(7.1,1.3)); float d=(t.r-.5)*.1,e=max(fwidth(d),.0006),a=ss(-e*.3,e*1.4,d); 
  float kind=max(t.a,step(vA.w,.42)*.5),tone=own(t.b,vA.z,vA.y),l=t.g*.03;
  float lead=ss(.0016,.0018+max(e*1.3,.0018),l)*ss(.002,.005+e,d),thin=sat(.5+1.5*(n.g-.5)+1.0*(n.r-.5)+.7*(m.g-.5)+.22*exp(-l/.005)); 
@@ -172,6 +172,6 @@ void main(){
   if(vP.z>77.&&vP.y<.02)c=vec3(.24,.21,.26)*stone*(.14+.64*max(0.,N.y)+.19*dif)+vec3(.16,.066,.019)*exp(-abs(vP.x)*.5);
   c+=her(vP,N)*vec3(.46,.42,.37)*stone;float alpha=uExt*(vS>2.5&&vS<3.5&&vP.y<0.?ss(-9.7,-7.5,vP.y):vP.y<0.?ss(-10.1,-8.2,vP.y):1.);
   if(alpha<=.001)discard;gl_FragColor=vec4(c*alpha,alpha);return;}
- vec3 L=vec3(0.,24.,2.)-vP;float d=length(L.xz),n=texture2D(uUneven,vec2(vP.x+vP.z,vP.y)*.07).r,f=sat(dot(vN.xz,L.xz)/max(d,1e-3)),flute=.7+.3*cos(atan(vN.z,vN.x+1e-4)*8.);vec3 c=vec3(.0032,.0042,.0075)*(.4+uMoon)+vec3(.030,.060,.155)*uLit*sq(f)*flute*exp(-d/34.)*exp(-sq((vP.y-20.)/22.))*1.4;c+=vec3(.010,.013,.020)*uMoon*f*flute*exp(-vP.y*.12);
+ vec3 L=vec3(0.,24.,2.)-vP;float d=length(L.xz),n=texture2D(uUneven,vec2(vP.x+vP.z,vP.y)*.07).r,f=sat(dot(vN.xz,L.xz)/max(d,1e-3)),flute=.7+.3*cos(atan(vN.z,vN.x+1e-4)*8.);vec3 c=vec3(.0032,.0042,.0075)*(.4+uMoon)+vec3(.030,.060,.155)*uLit*sq(f)*flute*exp(-d/34.)*exp(-sq((vP.y-20.)/22.))*1.4;c+=vec3(.010,.013,.020)*uMoon*f*flute*exp(-max(vP.y,0.)*.12);
  c+=vec3(.075,.095,.15)*uMoon*(1.-sat(uLit))*f*flute*(.45+.55*exp(-max(vP.y-16.,0.)*.045));
  c+=her(vP,normalize(vN+vec3(0.,0.,.001)))*vec3(.45,.42,.45);gl_FragColor=vec4(c*(.45+1.1*n)*uOpen,uOpen);}`
