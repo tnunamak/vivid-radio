@@ -53,7 +53,7 @@
   "upside": {"stops":8,"longest":47,"sum":168,"print":"62d42453"},
   "wings": {"stops":8,"longest":52,"sum":196,"print":"e4ac96db"},
   "circus": {"stops":7,"longest":19,"sum":64,"print":"4bf6b794"},
-  "cards": {"stops":7,"longest":48,"sum":100,"print":"38b0e636"},
+  "cards": {"stops":7,"longest":49,"sum":101,"print":"b202d1b6"},
   "mill": {"stops":6,"longest":19,"sum":53,"print":"f1340fae"},
   "watch": {"stops":6,"longest":26,"sum":88,"print":"1b09db57"},
   "cage": {"stops":10,"longest":37,"sum":153,"print":"7d948532"},
