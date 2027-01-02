@@ -61,7 +61,9 @@ ${HER}
 float lash(vec2 p, float w) { float e = (abs(p.x) - .315) / .205; w *= 1.1 - .6 * min(e * e, 1.); float y = .030 - .062 * (1. - e * e); return (1. - smoothstep(w * .4, w, abs(p.y - y))) * (1. - smoothstep(.75, 1.05, abs(e))); }
 // a crack that runs out from the door, in the direction a, as far as far: it wanders, and ends in a hair
 float crack(float r, float way, float a, float far, float fine) { float off = way - a - .16 * sin(r * 13. + a * 7.) - .07 * sin(r * 37. + a * 3.); return (1. - smoothstep(.35, 1., abs(off) * r / (max(.0085 * (1. - r / far), 0.) + fine))) * step(r, far); }
+float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 void main() {
+  if (uSeal < 1. && hash(floor(gl_FragCoord.xy)) >= uSeal) discard;
   vec3 see = normalize(uEye - vWorld), moonDir = normalize(vec3(-.50, .60, .62)), c; vec3 gold = vec3(1.05, .66, .24);
   if (vKind > 2.5) { // a leaf of the crown: a ridge along its middle, carved veins, a bright edge
     vec3 n = normalize(cross(dFdx(vWorld), dFdy(vWorld))); n *= sign(n.z + 1e-5); float back = step(3.5, vKind), e = abs(vFace.x), t = vFace.y, fine = fwidth(t);
@@ -73,8 +75,7 @@ void main() {
   // the door's true curve, cut dot by dot, in metres from its middle
   vec2 dp = vFace * 20. + vec2(5.5, 8.); float dv = dp.y / 5., du = dp.x / 3. - (.16 * dv - .08 * dv * dv), df = du / (1. - .22 * dv * dv); df = df * df + dv * dv - 1.;
   if (vKind < 1.5 && df < 0.) discard;
-  // after the great moment the porcelain flows out from the door over all the faces, with a seam of gold before it
-  float r = length(dp) * .05, seam = uSeal - r * (1. + .035 * sin(vFace.x * 7. + vFace.y * 5.)); if (seam < 0.) discard;
+  float r = length(dp) * .05;
   vec4 t = texture2D(uPicture, vFace * .5 + .5);
   vec3 n = normalize(vec3(-.8 * t.x, -.8 * t.y + .20, 1.)); if (vKind > .5 && vKind < 1.5) n = -n;
   float moon = max(dot(n, moonDir) * 1.0, 0.) * mix(.26, 1., t.z);
@@ -107,7 +108,6 @@ void main() {
     c += mix(vec3(.85, .30, .22), vec3(1.15, .72, .34), clamp(vFace.y * 3. + .5, 0., 1.)) * exp(-dot(q, q)) * uWake * 1.5;
   }
   c += her(vWorld, n) * vec3(.75, .80, .95);
-  c = mix(c, vec3(1.9, 1.05, .36), (1. - smoothstep(0., .045, seam)) * (1. - smoothstep(1.55, 1.9, uSeal)));
   }
   gl_FragColor = vec4(max(c, 0.) * uShellA, uShellA);
 }`

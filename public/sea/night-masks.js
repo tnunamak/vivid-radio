@@ -32,7 +32,7 @@ export function* create({THREE, random, width, height}) {
   const wall = function* (list, rings, parts, mend = false) { const g = yield* mask(THREE, rings, parts); yield "wall"; for (const [name, key] of [["aAt", "at"], ["aHow", "how"], ["aHair", "hair"]]) g.setAttribute(name, new THREE.InstancedBufferAttribute(new Float32Array(list.flatMap(o => o[key])), 4)); g.instanceCount = list.length; return add(g, L.MASK_VERT, L.MASK_FRAG, 1, false, true, mend) }
   yield* wall(near, 12, 44); yield "wall"; const many = yield* wall(far, 5, 18), few = far.findIndex(o => Math.hypot(o.at[0] - GATE[0], (o.at[1] - GATE[1]) * .8) > 9.5); yield "wall"; const locks = yield* wall(hair, 4, 14, true); yield "wall"
   const quad = new THREE.PlaneGeometry(2, 2); const back = add(quad, L.BACK_VERT, L.BACK_FRAG, 2, true, true) // after the wall: depth must keep the sky behind the faces, or it paints over them
-  const path = new THREE.BoxGeometry(26, .15, .46); path.translate(0, -.075, 1.16); { const n = path.attributes.normal, top = new Float32Array(n.count); for (let i = 0; i < n.count; i++) top[i] = n.getY(i) > .5 ? 1 : n.getZ(i) > .5 ? .35 : 0; path.setAttribute("aTop", new THREE.BufferAttribute(top, 1)) }
+  const path = new THREE.BoxGeometry(13.75, .15, .46); path.translate(-.475, -.075, 1.16); { const n = path.attributes.normal, top = new Float32Array(n.count); for (let i = 0; i < n.count; i++) top[i] = n.getY(i) > .5 ? 1 : n.getZ(i) > .5 ? .35 : 0; path.setAttribute("aTop", new THREE.BufferAttribute(top, 1)) }
   const road = add(path, L.PATH_VERT, L.PATH_FRAG, 3, true), man = add(quad, L.MAN_VERT, L.MAN_FRAG, 4, true)
   const shell = add(yield* shellGeometry(THREE), SHELL_VERT, SHELL_FRAG, 5, true); yield "shell"
   yield* sharing([back.material, road.material, man.material, shell.material]) // one shader for the sky, the path, the man and her shell; the wall keeps its own
@@ -48,11 +48,11 @@ export function* create({THREE, random, width, height}) {
       if (own < 1 && gone >= 0) { const fly = soft(0, 5.6, gone), hold = ease(0, 3, gone) * (1 - ease(7.2, 10.4, gone)), dx = (MID[0] - e.position.x) * hold, dy = 1.5 * fly, dz = AWAY * fly
         e.position.x += dx; e.position.y += dy; e.position.z += dz; e.updateMatrixWorld(); for (let i = 0; i < 6; i++) site.box[i] = WIDE[i] - [dx, dy, dz][i % 3]
         if (she) { she.x += dx; she.y += dy; she.z += dz } }
-      u.uEye.value.copy(e.position); u.uOwn.value = own * (1 - k); u.uSkyA.value = openSea * (1 - k); u.uWake.value = k
+      u.uEye.value.copy(e.position); u.uOwn.value = own * (1 - k); u.uSkyA.value = gone < 0 ? openSea : -1 - ease(.5, 1, gone) - ease(1, 1.5, gone); u.uWake.value = k
       u.uShellA.value = gone >= 0 ? 1 : 1 - ease(.75, .995, own); shell.visible = u.uShellA.value > .002; const whole = shell.material.depthWrite = u.uShellA.value > .98; shell.renderOrder = whole ? 0 : 5
-      // as she leaves, the porcelain flows from the door over the faces, then the crown opens; only what the door shows of the wall is drawn while she is whole
-      u.uSeal.value = gone < 0 ? 9 : 2.1 * ease(0, 2.6, gone); u.uCrown.value = gone < 0 ? 1 : ease(1.3, 4.6, gone); u.uDoor.value = gone < 0 ? (own < .999 ? 1 : 99) : mix(99, 1, soft(2.5, 3.6, gone)); many.geometry.instanceCount = own <= 0 && (gone < 0 || gone > 3.6) ? few : far.length; locks.visible = own > .5 && since >= 0
-      back.visible = u.uSkyA.value > .002
+      // The whole porcelain dissolves over the closed room; then the room darkens and dissolves outside the gate.
+      u.uSeal.value = gone < 0 ? 9 : ease(0, .5, gone); u.uCrown.value = gone < 0 ? 1 : ease(1.3, 4.6, gone); u.uDoor.value = gone < 0 ? (own < .999 ? 1 : 99) : u.uSkyA.value; many.geometry.instanceCount = own <= 0 && (gone < 0 || gone > 3.6) ? few : far.length; locks.visible = own > .5 && since >= 0
+      back.visible = gone < 0 ? u.uSkyA.value > .002 : gone < 1.5
       const c = u.uHerAt.value, l = u.uHerLight.value
       if (she && own < 1) c.set(mix(she.x, her.at.x, own), mix(she.y, her.at.y, own), mix(she.z, her.at.z, own), mix(1.15, her.radius, own))
       else c.set(her.at.x, her.at.y, her.at.z, her.radius * her.here)
