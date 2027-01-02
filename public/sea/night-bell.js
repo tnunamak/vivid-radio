@@ -205,6 +205,9 @@ export function* create({THREE, random, width, height, plan}) {
   const wallSpot = (a, b, tall, S) => { const [y, r] = LEDGE[b], [y1, r1] = LEDGE[b + 1], h = tall * S / 2 + .9, R = r + (r1 - r) * h / (y1 - y); return onWall.set(Math.cos(a) * R, y + h, Math.sin(a) * R) }
   // From outside one looks in only by the mouth, at y = -46, and by the arch, which lies in the box HOLE; the bronze hides the rest
   const HOLE = [["x", -ARCH[0] - 1, ARCH[0] + 1], ["y", -47, ARCH[1] + ARCH[2] + 1], ["z", 43, 55]]
+  // The figures outside lie in the draw by how near the gate they are. On the way out the lens stands at another side: once, before any of them is drawn, they are put in order from there, or those behind the bell would show through its open mouth
+  let faced = false; const face = turn => { faced = true; const {outer: from, round} = shell.userData, index = shell.geometry.index, old = index.array.slice(from); let at = from, was = from; for (const r of round) { r.was = was; was = r.end; r.off = Math.abs(Math.atan2(Math.sin(r.at - turn), Math.cos(r.at - turn))) - r.wide }
+    round.sort((a, b) => a.off - b.off); for (const r of round) { const part = old.subarray(r.was - from, r.end - from); index.array.set(part, at); r.end = at += part.length } index.addUpdateRange(from, old.length); index.needsUpdate = true }
   let outer = false; const shut = (p, r) => { if (!outer || p.y < -44 || Math.hypot(p.x, p.z) > radiusAt(p.y) + 1) return false
     if (E.y < -44) { const f = (-46 - E.y) / (p.y - E.y); if (Math.hypot(E.x + (p.x - E.x) * f, E.z + (p.z - E.z) * f) < 49 + (f > 0 ? 1.2 * r * f * p.distanceTo(E) / (p.y - E.y) : r)) return false } // as large as the ball is there, seen from the lens
     let t0 = 0, t1 = 1; for (const [q, lo, hi] of HOLE) { const d = p[q] - E[q] || 1e-9, a = (lo - r - E[q]) / d, b = (hi + r - E[q]) / d; t0 = Math.max(t0, Math.min(a, b)); t1 = Math.min(t1, Math.max(a, b)) } return t0 > t1 } // the look to p passes beside the arch
@@ -214,7 +217,7 @@ export function* create({THREE, random, width, height, plan}) {
     sides.setFromProjectionMatrix(toBell.multiplyMatrices(lens.projectionMatrix, lens.matrixWorldInverse).multiply(bell.matrixWorld))
     const off = Math.hypot(E.x, E.z); outer = shell.visible && (off > 58 || E.y < -52)
     { const {within, outer: bare, round} = shell.userData, in1 = gone >= 0 ? inBell : E.y > -44 ? E.y < 50 && off < radiusAt(E.y) - 1 : off < 46 && u.uOwn.value >= .5 /* right under the mouth its lip hides them, as long as the wall inside is drawn */, turn = Math.atan2(E.z, E.x); let end = in1 ? within : bare // from inside, nothing of the outer side; from outside, nobody who goes round behind it: one who stands out 4 from a wall of 40 is gone .47 past its edge
-      if (!in1) { const edge = Math.acos(Math.min(1, 40 / off)) + .47; for (const r of round) if (off < 58 || Math.abs(Math.atan2(Math.sin(r.at - turn), Math.cos(r.at - turn))) < edge + r.wide) end = r.end }
+      if (!in1 && (gone < 0 || off > 46)) { if (gone >= 0 && !faced) face(turn); const edge = Math.acos(Math.min(1, 40 / off)) + .47; for (const r of round) if (off < 58 && gone < 0 || Math.abs(Math.atan2(Math.sin(r.at - turn), Math.cos(r.at - turn))) < edge + r.wide) end = r.end }
       let first = u.uCover.value > 0 ? 0 : 6; if(first===6&&gone>=0&&inBell&&!sides.intersectsBox(lowCasting)){first=shell.userData.lowEnd;if(!sides.intersectsBox(shell.userData.gateBox))first=shell.userData.gateEnd} shell.geometry.setDrawRange(first, end-first) }
     if(gone>=0&&outAt>=0)return; // static backing takes over when the eye crosses; no wandering figures outside
     const far = gone >= 0 ? !inBell && u.uInside.value<.5 : u.uOwn.value < .5, e = Math.max(E.z, 52), k = (e + 42) / Math.max(e - 48, 4), stand = u.uStand.value * 1.45, age = u.uAge.value, ring = rings[0]
@@ -253,7 +256,7 @@ export function* create({THREE, random, width, height, plan}) {
       if(leaving&&u.uOpenP.value<=0){points.visible=glow.visible=road.visible=false}
       // Exterior bronze closes over the opaque room, then only the uncovered dark ground opens.
       // If the stage is already cutting to the box, finish the matte while it is still a full picture.
-      const solid=leaving&&room&&(inBell||open>.05), matte=leaving&&!solid?(1-ease01(Math.max(0,leaveAge-.5)/1.5))*ease01(open/.05):0
+      const solid=leaving&&room&&inBell, matte=leaving?(solid?0:(1-ease01(leaveAge/1.5))*ease01(open/.05)):open>.99?0:ease01((open-.1)/.85) /* on the way in the same dark closes softly behind the bell, before the sea is no longer drawn */
       scene.background = leaving ? (solid?bg:null) : open>.99?bg:null; u.uCover.value=matte
       const c = u.uHerAt.value
       if (she) { tmp.set(mix(she.x, her.at.x, own), mix(she.y, her.at.y, own), mix(she.z, her.at.z, own)).applyMatrix4(back4); const r = mix(1.15, her.radius, own) / SCALE; c.set(tmp.x, tmp.y, tmp.z, r); u.uHerLight.value.w = 1 / (r * her.reach) ** 2 }

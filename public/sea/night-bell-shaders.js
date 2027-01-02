@@ -58,7 +58,7 @@ vec4 outside(vec3 p,vec3 N){
   col+=vec3(.06,.17,.20)*f*clamp(.45+.7*N.x,.3,1.)+(b+F*.25)*vec3(1.5,.78,.33)*uLampI*max(dot(N,l/sqrt(d)),0.)/(1.+d*.0016)+(b+.05)*hers;
   col*=clamp(.78+.45*N.y+.22*k*k,.45,1.); if(uOut>0.){ float q=max(0.,1.-(p.y+60.-uOut*26.)*(p.y+60.-uOut*26.)*.0025); col+=(b+F*.6)*vec3(1.3,.72,.30)*q*q+(b+F*.3)*vec3(1.5,.75,.28)*clamp(uOut*.3-.3,0.,1.)*max(-N.y,0.)*.6; } // one slow shiver of light
   float al=clamp(3.-p.y*.0256,0.,1.); return vec4(col*al*mix(uOut>0.?1.25:1.5,1.,uOwn),al); } // the sea takes some of it
-vec3 castInside(vec3 p){ return vec3(.008,.012,.020)+vec3(.028,.013,.004)*smoothstep(-46.,-25.,p.y)*(1.-smoothstep(-20.,55.,p.y)); }
+vec3 castInside(vec3 p){ return vec3(.016,.012,.018)+vec3(.100,.030,.012)*smoothstep(-46.,-25.,p.y)*(1.-smoothstep(-20.,55.,p.y)); }
 void main(){
   vec3 N=normalize(vN),p=vP;
   if(vPart>12.9){ if(uCover<=0.) discard; float r=length(p.xy*vec2(.72,1.)),a=(1.-smoothstep(1.7*uCover-.4,1.7*uCover+.4,r))*smoothstep(0.,.4,uCover); vec3 c=vec3(.004,.010,.020)*mix(.35,1.,smoothstep(.4,1.,uCover)); gl_FragColor=vec4(c*a,a);return; }
