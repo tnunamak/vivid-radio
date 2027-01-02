@@ -6,6 +6,7 @@
 // (targets, geometries, materials) also goes into the list `kept` that it is given, for a song can go on without it, and then that is freed here. scripts/night/same.mjs proves all three.
 // Whatever goes wrong in it is caught here. `failed` says so, and from then on it is never asked again.
 import {createWarm} from "./warm.js"
+import {createUploads} from "./night-pieces.js"
 
 const LONG = 90
 const SPARE = 3 // thousandths of a second of each picture, for making a world
@@ -32,7 +33,7 @@ export const foretold = (at, n) => { const t = n / 60, gather = t < at ? ramp(at
 export const foretell = at => Array.from({length: LONG * 60}, (_, n) => foretold(at, n))
 
 export function createGuest(ctx, {name, load}, {seed, release, likeTarget, whole}) {
-  const {THREE, renderer, post, quality} = ctx, warm = createWarm(renderer), gl = renderer.getContext(), todo = []
+  const {THREE, renderer, post, quality} = ctx, warm = createWarm(renderer), uploads = createUploads(renderer), gl = renderer.getContext(), todo = []
   let state = "loading", world = null, module = null, age = 0, size = "", gone = false, waits = 0
   const fail = error => { if (gone || guest.failed) return; guest.failed = true; console.warn(`[jam] the other world "${name}" cannot be shown`, error) }
   const safely = f => { if (guest.failed || gone) return false
@@ -55,6 +56,8 @@ export function createGuest(ctx, {name, load}, {seed, release, likeTarget, whole
     /** A little more of what has to be done before its first picture. Once a picture, never in a step. left: seconds to the opening; without it there is no regard for a phone that stops, and everything comes at once, as the tools want it. */
     prepare(left = null) {
       if (gone || guest.failed || state === "loading" || state === "ready") return
+      if (gl.isContextLost?.() === true) { uploads.dispose(); fail(Error("Graphics context lost while making a world")); return }
+      if (uploads.pending) return safely(() => uploads.next())
       const slow = dear && left !== null ? turns ??= createTurns(() => ctx.water.uniforms.uTime.value) : null; if (slow) { turns.picture(looked.lengthSq() ? looked.angleTo(ctx.camera.quaternion) : null); looked.copy(ctx.camera.quaternion) }
       if (state === "fetched") { work = make(); state = "making" }
       if (state === "making") return safely(() => { // at least one piece, and another only if one as long as those before it still fits
@@ -67,7 +70,7 @@ export function createGuest(ctx, {name, load}, {seed, release, likeTarget, whole
         if (!waits) { renderer.setRenderTarget(post.scene); renderer.compile({traverse: f => f(o), traverseVisible() {}}, world.eye, world.scene) }
         if (programs().some(p => p && !p.isReady()) && ++waits < 600) return
         waits = 0; for (const p of programs()) if (p && gl.getProgramParameter(p.program, gl.LINK_STATUS) === false) throw Error("Its program does not link")
-        todo.shift(); if (!Array.isArray(o.material) && warm.cold(o, post.scene)) warm.draw(o, world.eye, post.scene); if (slow) { if (count() > had) slow.built(); known.add(key) } })
+        todo.shift(); if (!Array.isArray(o.material) && warm.cold(o, post.scene)) uploads.capture(() => warm.draw(o, world.eye, post.scene)); if (slow) { if (count() > had) slow.built(); known.add(key) } })
       if (state === "trying" && (!slow || slow.may(left, 1))) safely(() => { // the whole of it once, small and unseen, with all it draws for itself
         while (gl.getError()) if (++waits > 9) break // somebody else's
         waits = 0; world.step({t: 0, dt: 1 / 60, n: 0, age: 0, music: foretold(99, 0)}); guest.draw(likeTarget(.1), null, [0, 0, .1, .1]); const error = gl.getError(); if (error) throw Error("GL error " + error); state = "ready" })
@@ -80,7 +83,7 @@ export function createGuest(ctx, {name, load}, {seed, release, likeTarget, whole
       fits(target.width, target.height); world.draw?.()
       const back = eye?.(); renderer.autoClear = true; renderer.setClearColor(0, clear); target.scissorTest = !!cut; if (cut) target.scissor.set(...cut); else target.scissor.set(0, 0, target.width, target.height)
       try { renderer.setRenderTarget(target); if (covered) { lid.material.uniforms.uAt.value.set(...covered); renderer.render(lids, world.eye); renderer.autoClear = false } renderer.render(world.scene, world.eye) } finally { back?.(); target.scissorTest = false; target.scissor.set(0, 0, target.width, target.height) } }) },
-    dispose() { if (gone) return; gone = true; todo.length = 0; warm.dispose(); lid.geometry.dispose(); lid.material.dispose(); try { if (work) { work.return(); for (const o of kept) o.dispose() } world?.dispose?.() } catch (error) { console.warn(`[jam] "${name}" left something behind`, error) } world = work = null },
+    dispose() { if (gone) return; gone = true; todo.length = 0; uploads.dispose(); warm.dispose(); lid.geometry.dispose(); lid.material.dispose(); try { if (work) { work.return(); for (const o of kept) o.dispose() } world?.dispose?.() } catch (error) { console.warn(`[jam] "${name}" left something behind`, error) } world = work = null },
   }
   Promise.resolve().then(load).then(m => { if (gone) return; if (typeof m?.create !== "function") throw Error("It is no world"); module = m; state = "fetched" }).catch(fail)
   return guest
