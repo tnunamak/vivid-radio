@@ -50,6 +50,6 @@
   "tea": {"stops":11,"longest":39,"sum":122,"print":"223c7c10"},
   "train": {"stops":10,"longest":26,"sum":138,"print":"a4b20498"},
   "umbrellas": {"stops":12,"longest":60,"sum":197,"print":"971b7a0e"},
-  "upside": {"stops":12,"longest":42,"sum":152,"print":"d84dc099"},
+  "upside": {"stops":8,"longest":47,"sum":168,"print":"5d82425c"},
   "wings": {"stops":8,"longest":52,"sum":196,"print":"e4ac96db"}
 }
