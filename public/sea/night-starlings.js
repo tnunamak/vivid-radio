@@ -77,9 +77,9 @@ export function* create({THREE, quality, random, width, height}) {
       const mine=own<1;if(mine&&gone<0){if(since>=0&&own<seenOwn-1e-5&&seenOwn>.5){gone=0;u.uSettle.value=0}seenOwn=own}
       // On the actual way back the bird stays whole until the sea is there, then the paper flock is on the tree.
       let dx=0,dy=0,dz=0;if(mine&&gone>=0)[dx,dy,dz]=pullBack(e)
-      const left=mine&&gone>=0,go=leaving(left?gone:-1),k=left?go.out:mine?1-ease(.10,.99,own):0,part=left?go.room:1-(1-ease(0,1,open))**2,veiled=mine&&part<.995&&part>.002||left&&part>.002,room=part>.002?1:0 // the room is always whole: what fades it, fades it as one picture
-      u.uOut.value=k; outside.visible=k>.002; solid.depthWrite=k>.995; outside.geometry.groups=outside.geometry.userData.solid
-      u.uOpen.value=room; onTree.value=left?1-k:ease(0,.7,part) /* the painted evening in the split is gone before the real one is clear: two suns otherwise */; if(veiled)leave.on(part,go.light,k);else leave.off()
+      const left=mine&&gone>=0,go=leaving(left?gone:-1),k=left?go.out:mine?1-ease(.10,.99,own):0,part=left?go.room:1-(1-ease(0,1,open))**2,veiled=mine&&part>.002&&(left||part<.995||k>.002) /* the tree comes over the finished room until it is gone: with the room's depth the hill would cut its roots off in one picture */,room=part>.002?1:0 // the room is always whole: what fades it, fades it as one picture
+      u.uOut.value=k; outside.visible=k>.002; outside.geometry.groups=outside.geometry.userData.solid
+      u.uOpen.value=room; onTree.value=left?1-k:ease(0,.7,part) /* the painted evening in the split is gone before the real one is clear: two suns otherwise */; outside.geometry.setDrawRange(onTree.value<1?0:12,Infinity) /* and then its two sheets are left out: nobody sees them, and they are large */; if(veiled)leave.on(part,go.light,k);else leave.off()
       for(const o of inside){o.visible=room>.002&&(o!==first||u.uFirstSize.value>.002);o.material.depthWrite=o.userData.insideWrite&&room>.995;o.material.transparent=o.userData.insideLight||room<.995}
       u.uEye.value.copy(e.position); const M=e.projectionMatrix.elements
       u.uRay.value.set(M[0],M[5],M[8],M[9]); u.uPixel.value=2/M[5]/Math.max(1,height)

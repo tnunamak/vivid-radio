@@ -71,9 +71,9 @@ export function* hall(THREE) {
   list.push([tube(1.7, 1.7, .35, 24), 6, [0, 18.6, 10.35], [Math.PI / 2, 0, 0]], [new THREE.TorusGeometry(1.7, .20, 8, 28), 0, [0, 18.6, 10.55]], [box(.5, 2.6, .5), 0, [0, 21.6, 9.8]], [new THREE.SphereGeometry(.42, 10, 8), 1, [0, 23.2, 9.8]]) // the clock over the gate, and a lamp on the crest
   for (const side of [-1, 1]) { list.push([box(.9, 7, 38), 4, [side * 15.7, 3.5, -9]], [box(1.5, .7, 38), 4, [side * 15.7, 7.1, -9]], [box(1.7, .8, 38), 4, [side * 15.7, .4, -9]])
     for (let i = 0; i < 6; i++) { const z = 5.5 - i * 6.2; list.push([box(.22, 3.4, 2.3), 5, [side * 16.2, 3.7, z]], [box(.5, 7, .9), 4, [side * 16.15, 3.5, z - 3.1]]) } } // stone walls, lit windows, buttresses
-  list.push([box(32.5, .30, 68), 8, [0, -.09, 0]], [box(5.6, .95, 62), 8, [-12.4, .48, 3]], [box(5.6, .95, 62), 8, [12.4, .48, 3]]) // the wet floor, a hand above the water, runs out through the gate and ends there without an edge, or farther out, under her, as soon as the hall is open round her (in the shader); the platforms
-  for (const cx of [0, -6.5]) { for (const dx of [-.8, .8]) list.push([box(.15, .20, 92), 7, [cx + dx, .20, -12]])
-    for (let z = 33; z > -57; z -= 2) list.push([box(2.7, .12, .55), 0, [cx, .09, z]]); yield "the tracks" } // two tracks, which lead in from before the gate and out at the far end, on over the water
+  list.push([box(32.5, .30, 106), 8, [0, -.09, 19]], [box(5.6, .95, 100), 8, [-12.4, .48, 22]], [box(5.6, .95, 100), 8, [12.4, .48, 22]]) // the wet floor, a hand above the water, runs out through the gate and ends there without an edge, or farther out, under her, as soon as the hall is open round her (in the shader); the platforms
+  for (const cx of [0, -6.5]) { for (const dx of [-.8, .8]) list.push([box(.15, .20, 130), 7, [cx + dx, .20, 7]])
+    for (let z = 71; z > -57; z -= 2) list.push([box(2.7, .12, .55), 0, [cx, .09, z]]); yield "the tracks" } // two tracks, which lead in from before the gate and out at the far end, on over the water
   for (const z of [4, -9, -22]) for (const side of [-1, 1]) list.push([tube(.06, .10, 3.4), 0, [side * 10.6, 2.65, z]], [new THREE.SphereGeometry(.27, 12, 8), 1, [side * 10.6, 4.55, z]], [box(2.2, .14, .6), 0, [side * 13.6, 1.45, z + 2.4]], [box(2.2, .7, .14), 0, [side * 13.6, 1.85, z + 2.05]]) // platform lamps and benches
   list.push([box(.55, .42, .22), 2, [-10.35, 1.18, -1.1]]) // a case; who waits here comes from night-folk.js
   yield "the hall"; return yield* join(THREE, list)

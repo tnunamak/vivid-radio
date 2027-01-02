@@ -35,7 +35,8 @@ export function* exterior(THREE, random){
   const vertex=(p,n,k=0,a=p,grain=[1,0,0,0])=>{at.push(p.x,p.y,p.z);norm.push(n.x,n.y,n.z);kind.push(k);anchors.push(a.x,a.y,a.z);bark.push(...grain)}
   // ---- two sheets of faint light that always face the lens: the evening behind the crown, and the glow in the split. They come first, behind all
   const glow=(a,w,h,k,back)=>{const o=at.length/3;for(const [x,y] of [[-1,-1],[1,-1],[1,1],[-1,1]])vertex(V(x*w,y*h,0),V(0,0,1),k,a,[x,y,back,1]);ix.push(o,o+1,o+2,o,o+2,o+3)}
-  glow(V(0,20,24),38,33,-1,17);glow(V(0,1.8,24),9.5,13,-2,6)
+  // The world's picture is cut at BOX: the light behind the crown has to end inside it, else it ends in a straight line in the sea.
+  glow(V(0,13.5,24),23,25.5,-1,17);glow(V(0,1.8,24),9.5,13,-2,6)
 
   // ---- the body. limbs: [from, to, radius there, radius here, folds]
   const limbs=[],ends=[],join=(list,folds)=>{for(let i=1;i<list.length;i++)limbs.push([list[i-1],list[i],folds])}

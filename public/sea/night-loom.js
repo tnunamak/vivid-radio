@@ -33,7 +33,7 @@ const CARD = (() => {
   const uniforms = ["precision highp float;", "varying vec2 vP;", "uniform vec4 uArm;", "uniform vec2 uLampAt;", "uniform float uLamp,uFull,uT,uLean,uOpen,uSwift,uShow,uDir,uCard;"]
   return [...uniforms, ...bodies, "void main(){ if(uCard<.5) card0(); else if(uCard<1.5) card1(); else card2(); }"].join("\n")
 })()
-const faded = (f, mode) => f.replace("void main()", "void picture()") + "\nuniform float uInside,uSky;" + "\nvoid main(){ picture(); float a=gl_FragColor.a*" + (mode === "sky" ? "uSky" : "uInside") + "; gl_FragColor=vec4(gl_FragColor.rgb*a,a);" + (mode === "card" ? " if(uCard<.5)gl_FragColor.a=0.;" : "") + " }"
+const faded = (f, mode) => f.replace("void main()", "void picture()") + "\nuniform float uInside,uSky;" + "\nvoid main(){ picture(); float a=gl_FragColor.a*" + (mode === "sky" ? "(uSky<0.?clamp(-2.2*uSky-.6-normalize(vDir).y,0.,1.):uSky)" : "uInside") + "; gl_FragColor=vec4(gl_FragColor.rgb*a,a);" + (mode === "card" ? " if(uCard<.5)gl_FragColor.a=0.;" : "") + " }"
 
 
 export function* create({THREE, quality, random, seed, width, height}) {
@@ -158,7 +158,8 @@ export function* create({THREE, quality, random, seed, width, height}) {
       const out=mine&&gone>=0, soon=mine&&age>=0&&own>.5;
       const shell=out?ease((gone-1.2)/.6):0, room=out?1-ease((gone-1.8)/.6):soon?1:ease(own)
       u.uOutside.value=mine?Math.max(1-ease(own),shell):0;
-      u.uSky.value=out?1-ease((gone-2.4)/.6):soon?1:ease(open/.75);
+      // Leaving, the dark round the frame clears from above downward (below 0): all at once, the sea's haze would come back in one picture.
+      u.uSky.value=out?ease((gone-2.4)/1.5)-1:soon?1:ease(open/.75);
       u.uInside.value=room; u.uBack.value=out?0:clamp((open-.75)/.25); bodySky.value=ease(open)*(out?1-k:1) // preserve the weaver's scale
       sky.position.copy(e.position) // a sphere centred at this lens fills every ray, also on a borrowed lens
       body.visible=u.uOutside.value>.002; body.material.depthWrite=own<.05||shell>=.999;
@@ -170,7 +171,7 @@ export function* create({THREE, quality, random, seed, width, height}) {
           if(P.getX(i)!==Math.fround(x)||P.getY(i)!==Math.fround(y)){P.setXYZ(i,x,y,-15.6);changed=true}}
         if(changed){P.clearUpdateRanges();P.addUpdateRange(0,12);P.needsUpdate=true}
       }
-      for(const o of inside) o.visible=(shown.get(o) ?? true) && (o===sky?u.uSky.value:u.uInside.value)>0;
+      for(const o of inside) o.visible=(shown.get(o) ?? true) && (o===sky?u.uSky.value:u.uInside.value)!==0;
       const c=u.uHerAt.value,l=u.uHerLight.value; if (she) c.set(lerp(she.x,her.at.x,own),lerp(she.y,her.at.y,own),lerp(she.z,her.at.z,own),lerp(1.15,her.radius,own)); else c.set(her.at.x,her.at.y,her.at.z,her.radius*her.here);
       l.copy(lit); l.w=1/(Math.max(.05,c.w)*her.reach)**2;
     }}
