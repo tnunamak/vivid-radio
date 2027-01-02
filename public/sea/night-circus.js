@@ -62,8 +62,10 @@ void main(){if(uRoom<.001)discard;float f=sin(3.14159*vUV.x); f*=f;
  vec3 c=mix(vec3(.95,.48,.18),vec3(.61,.28,.22),uBloom)*f*h*uRoom*.12;
  if(length(c)<.001)discard; gl_FragColor=vec4(c,0.);}`
 const POINT_V=`
-attribute vec3 aTint;attribute float aSize; uniform float uPix; varying vec3 vC;
-void main(){vC=aTint;vec4 p=modelViewMatrix*vec4(position,1.);
+attribute vec3 aTint;attribute float aSize; uniform float uPix,uShine,uNear; varying vec3 vC;
+void main(){vec4 p=modelViewMatrix*vec4(position,1.);
+ // As she leaves the lens goes back between the lamps of the door: each grows out of nothing.
+ vC=aTint*mix(1.,smoothstep(4.,26.,-p.z),uNear)*uShine;
  gl_PointSize=clamp(aSize*uPix/max(1.,-p.z),1.,27.);gl_Position=projectionMatrix*p;}`
 const POINT_F=`
 varying vec3 vC;void main(){vec2 p=gl_PointCoord*2.-1.; float r=dot(p,p);if(r>=1.)discard;
@@ -72,10 +74,12 @@ export function* create({THREE,random,seed,width,height}) {
  let rng=(seed|0)||17; random??=()=>{rng=Math.imul(rng,1664525)+1013904223|0;return (rng>>>0)/4294967296}
  const V=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z), scene=new THREE.Scene(), eye=new THREE.PerspectiveCamera(64,width/Math.max(1,height),.15,450), her=createHer(THREE,{tall:2.1,reach:5})
  const root=new THREE.Group();scene.add(root);
- const u={...her.u,uBloom:{value:0},uT:{value:0},uGlow:{value:0},uRoom:{value:1},uPix:{value:height*.8}}, roomBloom={value:0}, owned=[], color=(r,g,b)=>new THREE.Color().setRGB(r,g,b)
+ const u={...her.u,uBloom:{value:0},uT:{value:0},uGlow:{value:0},uRoom:{value:1},uPix:{value:height*.8},uShine:{value:1},uNear:{value:0}}, roomBloom={value:0}, owned=[], color=(r,g,b)=>new THREE.Color().setRGB(r,g,b)
  const mat=(vertexShader,fragmentShader,more={})=>{const m=new THREE.ShaderMaterial({vertexShader,fragmentShader,uniforms:u,toneMapped:false,...more});owned.push(m);return m}
  const opaque={blending:THREE.NoBlending},solid=mat(SOLID_V,LIT,opaque), clothMat=mat(CLOTH_V,CLOTH_F,{...opaque,side:THREE.DoubleSide,forceSinglePass:true});yield "materials";const additive={transparent:true,depthWrite:false,blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor}
  const skyMat=mat(SKY_V,SKY_F,{...additive,side:THREE.BackSide}), beamMat=mat(BEAM_V,BEAM_F,{...additive,side:THREE.DoubleSide}), pointMat=mat(POINT_V,POINT_F,additive);skyMat.uniforms={...u,uBloom:roomBloom};beamMat.uniforms={...u,uBloom:roomBloom}
+ // The column of light in the ring, and the dust in it, go little by little as the evening opens.
+ const column={value:1},coneMat=beamMat.clone(),dustMat=pointMat.clone();coneMat.uniforms={...u,uBloom:roomBloom,uRoom:column};dustMat.uniforms={...u,uShine:column};owned.push(coneMat,dustMat)
  const add=(g,m,order=0)=>{const o=new THREE.Mesh(g,m);o.renderOrder=order;o.frustumCulled=false;root.add(o);owned.push(g);return o}
  const M=new THREE.Matrix4(), Q=new THREE.Quaternion(), P=V(), S=V(), UP=V(0,1,0), D=V(), I=new THREE.Quaternion()
  const colors={red:color(.52,.076,.065),cream:color(.91,.63,.33),wood:color(.27,.116,.057),gold:color(.85,.44,.12),lamp:color(1.18,.86,.36),grass:color(.16,.24,.12),earth:color(.15,.12,.095),sand:color(.32,.21,.12),bench:color(.16,.095,.07),skin:color(.89,.52,.27),coat:color(.26,.09,.1),trouser:color(.17,.16,.19),rope:color(.94,.57,.25),star:color(1.25,.94,.52)}
@@ -139,7 +143,7 @@ export function* create({THREE,random,seed,width,height}) {
  const beam=(a,b,wa,wb,axis=V(0,0,1))=>{const A=V(...a),B=V(...b),side=V().crossVectors(B.clone().sub(A),axis).normalize(),at=iv.length/3;
  for(let i=0;i<=8;i++){const k=i/8,p=A.clone().lerp(B,k),w=mix(wa,wb,k);for(let j=0;j<2;j++){const v=p.clone().addScaledVector(side,(j?1:-1)*w);iv.push(v.x,v.y,v.z);iuv.push(j,k)}if(i<8){const n=at+2*i;ii.push(n,n+1,n+2,n+1,n+3,n+2)}}}
  beam([0,29,-24],[0,1,-24],.2,5.4);beam([-.2,29,-24],[.4,1,-23.8],.15,3.1,V(1,0,0))
- const beamGeo=()=>{const g=new THREE.BufferGeometry();g.setAttribute("position",new THREE.Float32BufferAttribute(iv,3));g.setAttribute("uv",new THREE.Float32BufferAttribute(iuv,2));g.setIndex(ii);iv.length=iuv.length=ii.length=0;return g};const cone=add(beamGeo(),beamMat,22);cone.visible=false;yield "beam"
+ const beamGeo=()=>{const g=new THREE.BufferGeometry();g.setAttribute("position",new THREE.Float32BufferAttribute(iv,3));g.setAttribute("uv",new THREE.Float32BufferAttribute(iuv,2));g.setIndex(ii);iv.length=iuv.length=ii.length=0;return g};const cone=add(beamGeo(),coneMat,22);cone.visible=false;yield "beam"
  for(let i=0;i<6;i++){const x=-16+i*6.4;beam([x,19,-38],[x*2.5,84,-130],.45,5)}const afterBeams=add(beamGeo(),beamMat,22);afterBeams.visible=false;yield "evening beams"
  const farPts=[];for(let i=0;i<110;i++){const x=(random()-.5)*180,y=12+random()*100,z=-65-random()*140;farPts.push([x,y,z,.25+random()*.5,.78,.52,.31]);if(i%20===19)yield "stars"}
  // The wires actually join the lights. Beyond the canopy the landscape is full of smaller tents, not just points.
@@ -147,17 +151,17 @@ export function* create({THREE,random,seed,width,height}) {
  const ways=[[-23,38,-65,-6,40,-65],[5,43,-82,29,42,-82],[-32,55,-112,-11,54,-112],[8,59,-126,40,57,-126],[-42,58,-155,-13,60,-155],[15,71,-169,48,72,-169]]
  for(const w of ways){const a=w.slice(0,3),b=w.slice(3);routes.push({a,b});farPts.push([...a,1.2,1.1,.74,.3],[...b,1.1,1.1,.74,.3])}
  
- const pointGeo=(list)=>{const g=new THREE.BufferGeometry();g.setAttribute("position",new THREE.Float32BufferAttribute(list.flatMap(p=>p.slice(0,3)),3));g.setAttribute("aSize",new THREE.Float32BufferAttribute(list.map(p=>p[3]),1));g.setAttribute("aTint",new THREE.Float32BufferAttribute(list.flatMap(p=>p.slice(4,7)),3));const p=new THREE.Points(g,pointMat);p.frustumCulled=false;p.renderOrder=30;root.add(p);owned.push(g);return p}
+ const pointGeo=(list,m=pointMat)=>{const g=new THREE.BufferGeometry();g.setAttribute("position",new THREE.Float32BufferAttribute(list.flatMap(p=>p.slice(0,3)),3));g.setAttribute("aSize",new THREE.Float32BufferAttribute(list.map(p=>p[3]),1));g.setAttribute("aTint",new THREE.Float32BufferAttribute(list.flatMap(p=>p.slice(4,7)),3));const p=new THREE.Points(g,m);p.frustumCulled=false;p.renderOrder=30;root.add(p);owned.push(g);return p}
  const firstFarLamp=farPts.length;for(let i=1;i<routes.length;i++)farPts.push([0,0,0,.6,1.4,.75,.22]); const lamps=pointGeo(pts), stars=pointGeo(farPts);stars.visible=false;yield "lamps and stars"
  const exitMoon=pointGeo([[0,33,-48,2,1.1,.83,.48]]);exitMoon.visible=false;yield 'small moon';
- const dustPts=[];for(let i=0;i<72;i++){const y=3+random()*22,r=2.7*(1-y/29),a=random()*TAU;dustPts.push([Math.sin(a)*r,y,-24+Math.cos(a)*r,.1+random()*.16,.39,.21,.095])}const dust=pointGeo(dustPts);dust.visible=false;yield "dust"
+ const dustPts=[];for(let i=0;i<72;i++){const y=3+random()*22,r=2.7*(1-y/29),a=random()*TAU;dustPts.push([Math.sin(a)*r,y,-24+Math.cos(a)*r,.1+random()*.16,.39,.21,.095])}const dust=pointGeo(dustPts,dustMat);dust.visible=false;yield "dust"
  const folk=yield* createFolk(THREE,{count:routes.length,seed,kinds:[0],glow:false});root.add(folk.group);folk.high.value=height/2;folk.uniforms.uHerAt=u.uHerAt;folk.uniforms.uHerLight=u.uHerLight;
  folk.uniforms.uColour.value.set(.16,.11,.08);folk.uniforms.uSky.value.set(.045,.05,.08);folk.uniforms.uRim.value.set(.95,.52,.25);
  const hand=(i,side)=>{const n=(i*FOLK_WIDE+3*(HAND+side))*4, d=folk.data, p=folk.people[i].now;
  const x=(side?1:-1)*FRAME[0].shx,y=FRAME[0].sh-FRAME[0].ua-FRAME[0].fa;
  return V(d[n]*x+d[n+1]*y+d[n+3],d[n+4]*x+d[n+5]*y+d[n+7],d[n+8]*x+d[n+9]*y+d[n+11])}
  // The tent and its island never cease to be solid; only the evening beyond them is a room.
-  const leave=createLeave(THREE,scene,{outside:[...sizes,cloth,lamps,exitMoon],solid:[],like:beamMat});leave.veil.material.forceSinglePass=true;yield* sharing([beamMat,leave.veil.material]);leave.ready();yield "the way out"
+  const leave=createLeave(THREE,scene,{outside:[...sizes,cloth,lamps,exitMoon],solid:[],like:beamMat});leave.veil.material.forceSinglePass=true;yield* sharing([beamMat,coneMat,leave.veil.material]);leave.ready();yield "the way out"
   let T=0,clock=-1, gone=-1, seenOwn=0, bloom=0, beat=0, was=0, room=1, wave=0, localCounts=base.slice(), fullCounts=base.slice(),outerCounts=base.slice()
  const grip={bones:new Float32Array(BONES*12),lamp:new Float32Array(3)}, gripPose=new Float32Array(folk.people[0].pose.length); const compact=()=>mix(1,.67,ease(.3,2.8,gone)), bound=()=>WIDE.map((v,i)=>MID[i%3]+(v-MID[i%3])*compact()), resizeForm=()=>{const k=compact();root.scale.setScalar(k);root.position.set(...MID).multiplyScalar(1-k);root.updateMatrixWorld(true)}
  const site={gate:GATE,box:CLOSED.slice(),stay:false,glow:.2,see(e,own,open,she){
@@ -173,12 +177,12 @@ export function* create({THREE,random,seed,width,height}) {
  }else if(gone<0){for(let i=0;i<6;i++)site.box[i]=mix(CLOSED[i],WIDE[i],bloom)}
  room=gone<0?open:leaving(gone).room>.003?1:0;showRoom(own);if(she){const v=u.uHerAt.value;v.set(mix(she.x,her.at.x,own),mix(she.y,her.at.y,own),mix(she.z,her.at.z,own),mix(1.15,her.radius,own));u.uHerLight.value.w=1/(Math.max(.01,v.w)*her.reach)**2}
  }}
- const showRoom=(own=1)=>{const go=leaving(gone),left=gone>=0&&own<1,veiled=left&&room>.002&&(go.room<.998||go.light<.998),far=room>.003&&(gone>=0||bloom>.01);const moonK=ease(2.95,3.3,gone);exitMoon.visible=room<.002&&moonK>.001;if(exitMoon.visible){const a=exitMoon.geometry.attributes.aTint;a.setXYZ(0,1.1*moonK,.83*moonK,.48*moonK);a.needsUpdate=true}u.uRoom.value=room;sky.visible=room>.001;cone.visible=room>.001&&roomBloom.value<.998;dust.visible=room>.003&&roomBloom.value<.998;stars.visible=afterBeams.visible=farTents.visible=far;folk.group.visible=room>.003;roomWires.visible=veiled&&roomWires.count>0;
+ const showRoom=(own=1)=>{const go=leaving(gone),left=gone>=0&&own<1,veiled=left&&room>.002&&(go.room<.998||go.light<.998),far=room>.003&&(gone>=0||bloom>.01);const moonK=ease(2.95,3.3,gone);exitMoon.visible=room<.002&&moonK>.001;if(exitMoon.visible){const a=exitMoon.geometry.attributes.aTint;a.setXYZ(0,1.1*moonK,.83*moonK,.48*moonK);a.needsUpdate=true}u.uRoom.value=room;sky.visible=room>.001;column.value=room*(1-ease(.45,.97,roomBloom.value));cone.visible=dust.visible=column.value>.003;stars.visible=afterBeams.visible=farTents.visible=far;folk.group.visible=room>.003;roomWires.visible=veiled&&roomWires.count>0;
     for(let i=0;i<sizes.length;i++){sizes[i].count=(veiled||left&&room<=.002?outerCounts:far?fullCounts:localCounts)[i];sizes[i].visible=sizes[i].count>0}
     if(veiled)leave.on(go.room,go.light,go.out);else{leave.off();solid.transparent=clothMat.transparent=false}}
  const resize=(w,h)=>{eye.aspect=w/Math.max(1,h);eye.updateProjectionMatrix();u.uPix.value=h*.8;folk.high.value=h/2}
  resize(width,height);eye.position.set(0,5,-5);eye.lookAt(0,11,-25);eye.updateMatrixWorld()
- function step({dt,music:m={},her:h}){dt=Math.max(0,Math.min(.05,dt||0));T+=dt;u.uT.value=T;const kick=sat(Math.max(m.hitKick??0,m.beat?1:0));if(kick>.5&&was<=.5)beat++;was=kick;wave+=(beat-wave)*Math.min(1,dt*6);if(clock<0&&(m.release>.15||m.after>.5))clock=0;if(clock>=0)clock+=dt;if(gone>=0)gone+=dt;resizeForm();
+ function step({dt,music:m={},her:h}){dt=Math.max(0,Math.min(.05,dt||0));T+=dt;u.uT.value=T;const kick=sat(Math.max(m.hitKick??0,m.beat?1:0));if(kick>.5&&was<=.5)beat++;was=kick;wave+=(beat-wave)*Math.min(1,dt*6);if(clock<0&&(m.release>.15||m.after>.5))clock=0;if(clock>=0)clock+=dt;if(gone>=0)gone+=dt;u.uNear.value=ease(0,.45,gone);resizeForm();
  bloom=ease(0,3.7,clock)*(1-leaving(gone).out);u.uBloom.value=bloom;roomBloom.value=gone>=0?1:bloom;const lap=lamps.geometry.attributes.position;for(const a of lampMove)lap.setXYZ(a.i,mix(a.p[0],a.q[0],bloom),mix(a.p[1],a.q[1],bloom),mix(a.p[2],a.q[2],bloom));lap.needsUpdate=true;u.uGlow.value+=((.2+.6*bloom+.1*sat(m.after))-u.uGlow.value)*Math.min(1,dt*2);
  if(gone<0){eye.position.set(0,5+1.6*bloom,-5+2.4*bloom);eye.lookAt(0,12+5*bloom,-27-10*bloom);eye.updateMatrixWorld();room=1}else room=leaving(gone).room>.003?1:0;
  // Keep the inside picture alive until the stage really leaves, then draw only the changed solid tent.
