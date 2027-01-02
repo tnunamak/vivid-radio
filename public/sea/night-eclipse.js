@@ -7,7 +7,7 @@ import {createExterior} from "./night-eclipse-place.js"
 export const about = {name:"eclipse", says:"the last sunlight thins into a white crown above a plain of dark silk"}
 const sat = x => Math.max(0,Math.min(1,Number.isFinite(x)?x:0))
 const SKY = `
-uniform float uT,uCover,uTotal,uFull,uSeed,uApproach,uShadow,uDiamond,uSun;
+uniform float uT,uCover,uTotal,uFull,uSeed,uApproach,uShadow,uDiamond,uSun,uRise;
 const vec3 SUN=vec3(-.069,.168,-.98337); // at its largest it stands a quarter of its width above the silk
 const float R=.072;
 float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7))+uSeed)*43758.5453);}
@@ -55,7 +55,7 @@ vec3 sky(vec3 d){
    float mask=smoothstep(rad-.0008,rad+.0018,r);
    col+=vec3(.69,.79,.88)*corona*mask*(.025+2.75*uTotal);
    col+=vec3(.82,.89,1.)*inner*(.09+.73*uTotal)*mask;
-   col+=vec3(5.9,5.6,4.8)*disk*(1.-moon);
+   col+=vec3(5.9,5.6,4.8)*uRise*disk*(1.-moon);
    col+=vec3(.30,.21,.13)*exp(-r*13.)*(1.-drain);
    float rose=pow(max(.5+.5*cos(a*5.+.8),0.),24.)*exp(-pow(abs((r-rad*1.045)/(rad*.055)),2.));
    col+=vec3(1.25,.16,.09)*rose*uTotal;
@@ -99,7 +99,7 @@ const ease=x=>{const k=sat(x);return k*k*(3-2*k)},soft=x=>{const k=sat(x);return
 export function* create({THREE,seed,width,height,quality,random}){
  const scene=new THREE.Scene(),eye=new THREE.PerspectiveCamera(52,width/Math.max(1,height),.1,4200),resources=[];
  const by=new THREE.Vector3(0,2,-13),her=createHer(THREE,{by}),lit=new THREE.Vector4();
- const u={uSun:{value:1},uInside:{value:1},uSky:{value:1},uOutside:{value:0},uFinish:{value:0},uScale:{value:1},...her.u,uT:{value:0},uCover:{value:0},uTotal:{value:0},uFull:{value:0},uSeed:{value:((seed??0)%997)*.041},uLow:{value:0},uApproach:{value:0},uShadow:{value:0},uDiamond:{value:0}};
+ const u={uSun:{value:1},uRise:{value:1},uInside:{value:1},uSky:{value:1},uOutside:{value:0},uFinish:{value:0},uScale:{value:1},...her.u,uT:{value:0},uCover:{value:0},uTotal:{value:0},uFull:{value:0},uSeed:{value:((seed??0)%997)*.041},uLow:{value:0},uApproach:{value:0},uShadow:{value:0},uDiamond:{value:0}};
  const add=(g,vs,fs,opts={})=>{const m=new THREE.ShaderMaterial({uniforms:u,vertexShader:vs,fragmentShader:fs,toneMapped:false,...opts});const x=new THREE.Mesh(g,m);scene.add(x);resources.push(g,m);return x};
  yield;const dome=add(new THREE.SphereGeometry(1900,40,24),`varying vec3 vDir;void main(){vDir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,SKY+`varying vec3 vDir;uniform float uSky;void main(){if(uSky<.002)discard;gl_FragColor=vec4(sky(vDir)*uSky,uSky);}`,{side:THREE.BackSide,depthWrite:false,transparent:true,blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor});
  dome.renderOrder=0;dome.frustumCulled=false;
@@ -127,6 +127,8 @@ export function* create({THREE,seed,width,height,quality,random}){
      // Let the frame thin in the first second of the borrowed lens, without taking the crown with it.
      // On the way out it comes in softly, as the lens draws back from the door.
      const frame=leaves?go.out*ease((e.position.z-13.5*scale-7)/16):mine?1-ease((own-.02)/.18):0;
+     // The sun over the plain is six times as bright as white: a sixth of it would already be the whole disc. On the way in it begins low, so that it comes up in the same second as the plain.
+     u.uRise.value=mine&&!leaves?mix(.06,1,ease((own-.1)/.3)):1;
      sun.visible=Math.max(frame,u.uOutside.value)>.002;sun.userData.frame(frame);sun.userData.crown(e.position,scale,leaves?30:9);u.uEdge.value=leaves?ease((gone-.4)/.8):0;if(leaves&&stays)leave.on(go.room,go.light);else leave.off();
      dome.visible=u.uSky.value>.002;ground.cloth.visible=ground.kin.visible=u.uInside.value>.002;
      // One ground, drawn over the sky. It cannot write an opaque near edge or come up through the borrowed lens.
