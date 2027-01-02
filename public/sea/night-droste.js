@@ -12,14 +12,14 @@ const sat = x => x > 0 ? x < 1 ? x : 1 : 0, ease = x => { const k = sat(x); retu
 
 export function* create({THREE, seed, width, height}) {
   const scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(50, width / Math.max(1, height), .2, 480)
-  const her=createHer(THREE,{tall:2.3});const u = {...her.u,uAlpha:{value:1},uMost:{value:4},uOut:{value:0},uReturn:{value:0},uMore:{value:1},uT: {value: 0}, uKick: {value: 0}, uLow: {value: 0}, uJourney:{value:0}, uA: {value: 1}, uPx: {value: 0}, uSeed: {value: (seed ?? 17) % 29}, uDepth: {value: 0}, uHere: {value: 0}, uLamp: {value: .8}, uTurn: {value: 0}, uHalf: {value: new THREE.Vector2()}, uRoll: {value: new THREE.Vector2(1, 0)}}
+  const her=createHer(THREE,{tall:2.3});const u = {...her.u,uAlpha:{value:1},uMost:{value:4},uOut:{value:0},uReturn:{value:0},uAct:{value:0},uEntry:{value:1},uMore:{value:1},uT: {value: 0}, uKick: {value: 0}, uLow: {value: 0}, uJourney:{value:0}, uA: {value: 1}, uPx: {value: 0}, uSeed: {value: (seed ?? 17) % 29}, uDepth: {value: 0}, uHere: {value: 0}, uLamp: {value: .8}, uTurn: {value: 0}, uHalf: {value: new THREE.Vector2()}, uRoll: {value: new THREE.Vector2(1, 0)}}
   const over={blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor},plane=new THREE.PlaneGeometry(2,2),made=[]
   // levels: how many places deep one sees. Each has a sheet for itself and one for the gold round its picture
   const frags=[...FRAGS,GILDED],sheet=(uniforms,lev,gold,inside)=>{const kind=lev%PLACES,o=new THREE.Mesh(plane,new THREE.ShaderMaterial({uniforms:{...uniforms,uGold:{value:gold},uLev:{value:lev},uKind:{value:kind},uCam:{value:0},uTint:{value:new THREE.Vector3(...LAMPS[kind])},uBackTint:{value:new THREE.Vector3(...BACKS[(kind+1)%PLACES])},uLight:{value:new THREE.Vector3(...LAMPS[kind].slice(3)).normalize()},uInside:{value:0},uTo:{value:new THREE.Matrix4().set(1,0,0,0, 0,1,0,0, 0,0,0,1, 0,0,0,1)},uFine:{value:0},uLast:{value:0},uRight:{value:new THREE.Vector4()},uUp:{value:new THREE.Vector4()},uMiddle:{value:new THREE.Vector4()}},vertexShader:VERT,fragmentShader:frags[gold?3:KINDS[kind]],side:THREE.DoubleSide,depthTest:!inside,depthWrite:false,transparent:true,...over}))
     o.frustumCulled=false;o.renderOrder=(inside?3:.2)+gold*(inside?.5:.05)+lev*.002;if(!inside){o.scale.set(13,17.65,1);o.position.set(0,16.65,18.08);o.onBeforeRender=(_,__,e)=>o.material.uniforms.uTo.value.multiplyMatrices(e.projectionMatrix,e.matrixWorldInverse).multiply(o.matrixWorld)}scene.add(o);made.push(o.material);return o}
   const sheets=function*(uniforms,from,n,inside){const all=[];for(let lev=from;lev<from+n;lev++){all.push({lev,place:sheet(uniforms,lev,0,inside),gold:sheet(uniforms,lev,1,inside)});yield "a picture in the picture"}return all}
   const room=yield* sheets(u,0,TERMINAL+1,true)
-  const a0=26/35.3,half0=Math.min(1.15,Math.max(.62,.3+.7*a0)),artU={...u,uAlpha:{value:0},uMost:{value:4},uA:{value:a0},uPx:{value:1.3/Math.max(1,height)},uDepth:{value:.77},uHere:{value:1},uHalf:{value:new THREE.Vector2(half0*GROW,GROW)},uRoll:{value:new THREE.Vector2(1,0)},uMore:{value:1}} // uMore: how many times larger than its canvas the painting lies on it
+  const a0=26/35.3,half0=Math.min(1.15,Math.max(.62,.3+.7*a0)),artU={...u,uAct:{value:0},uAlpha:{value:0},uMost:{value:4},uA:{value:a0},uPx:{value:1.3/Math.max(1,height)},uDepth:{value:.77},uHere:{value:1},uHalf:{value:new THREE.Vector2(half0*GROW,GROW)},uRoll:{value:new THREE.Vector2(1,0)},uMore:{value:1}} // uMore: how many times larger than its canvas the painting lies on it
   const art=yield* sheets(artU,0,TERMINAL+1,false)
   const solid=new THREE.ShaderMaterial({uniforms:u,vertexShader:P.OUT_V,fragmentShader:P.OUT_F,side:THREE.DoubleSide,transparent:true,depthTest:true,depthWrite:true,...over})
   const outside=new THREE.Mesh(yield* P.frame(THREE),solid);outside.renderOrder=.1;made.push(solid)
@@ -28,13 +28,15 @@ export function* create({THREE, seed, width, height}) {
   const snow=new THREE.Mesh(yield* P.flurry(THREE),snowM);snow.frustumCulled=snow.visible=false;snow.renderOrder=10;scene.add(snow);made.push(snowM);yield "the few flakes that come out"
   // Where the places lie on the picture, and their gold. Everything is measured on the wall of the outermost place still in sight, first; n places further in it is GROW^n as large
   const P0=FALL_Y*(1-GROW),lay=(o,mid,hx,hy,g,y,zoom,A,cos,sin)=>{const k=o.material.uniforms,Y=(y+g*mid-FALL_Y)/zoom,X=hx*g/zoom,H=hy*g/zoom;k.uRight.value.set(X*cos/A,-X*sin,hx,0);k.uUp.value.set(H*sin/A,H*cos,0,hy);k.uMiddle.value.set(Y*sin/A,Y*cos+FALL_Y,0,mid)}
+  // The exterior is a fixed, unrolled canvas. Intersect each rectangle with it and trim the underlying texture coordinates by the same affine transform.
+  const crop=(o)=>{const k=o.material.uniforms,c=k.uMiddle.value,r=k.uRight.value,h=k.uUp.value;for(let i=0;i<2;i++){const d=i?h:r;const x=c.getComponent(i),w=d.getComponent(i),lo=Math.max(-1,x-w),hi=Math.min(1,x+w);if(hi<=lo||w<1e-12){o.visible=false;return}c.addScaledVector(d,((lo+hi)*.5-x)/w);d.multiplyScalar((hi-lo)/(2*w))}}
   const where=(list,U,shown,first=Math.max(Math.floor(U.uDepth.value)-2,U.uHere.value),wider=1)=>{const d=U.uDepth.value,half=U.uHalf.value,near0=Math.pow(GROW,d-first),zoom=near0*wider,A=U.uA.value,{x:cos,y:sin}=U.uRoll.value
     let g=1,y=0,px=U.uPx.value*near0
     for(const {lev,place,gold} of list){const on=shown&&lev>=first;place.visible=gold.visible=on;if(!on)continue
       const last=lev===TERMINAL;const near=(lev-d)*Math.log(GROW);for(let face=0;face<2;face++){const o=face?gold:place,k=o.material.uniforms;k.uFine.value=Math.min(px,.045);k.uLast.value=last?1:0;k.uInside.value=smooth(-.9,.1,near);k.uCam.value=1-Math.exp(-Math.log(1+Math.exp(5*near))/5)}
       if(lev===first){const k=place.material.uniforms;k.uRight.value.set(1,0,zoom*A*cos,zoom*A*sin);k.uUp.value.set(0,1,-zoom*sin,zoom*cos);k.uMiddle.value.set(0,0,zoom*sin*FALL_Y,FALL_Y-zoom*cos*FALL_Y)}
       else lay(place,0,half.x/GROW*1.01,half.y/GROW*1.01,g,y,zoom,A,cos,sin)
-      lay(gold,P0,half.x+.052+Math.min(px,.045)*1.5,half.y+.052+Math.min(px,.045)*1.5,g,y,zoom,A,cos,sin);y+=g*P0;g*=GROW;px/=GROW}}
+      lay(gold,P0,half.x+.052+Math.min(px,.045)*1.5,half.y+.052+Math.min(px,.045)*1.5,g,y,zoom,A,cos,sin);if(list===art){crop(place);crop(gold)}y+=g*P0;g*=GROW;px/=GROW}}
   function resize(w, h) { const a = w / Math.max(1, h), half = Math.min(1.15, Math.max(.62, .3 + .7 * a)); eye.aspect = a; eye.updateProjectionMatrix(); u.uA.value = a; u.uPx.value = artU.uPx.value=1.3 / Math.max(1, h); u.uHalf.value.set(half * GROW, GROW) }
   resize(width, height)
   // depth: how many pictures we have gone through. from and to: the fall that is on
@@ -55,12 +57,12 @@ export function* create({THREE, seed, width, height}) {
     see(e,k,open,she){if(!ready)return;const mine=k<1
       if(mine&&gone<0){if(seen&&k<seenOwn-1e-5&&seenOwn>.5)gone=0;seenOwn=k}
       let dx=0,dy=0,dz=0
-      if(mine&&gone>=0){const fly=1-soft(9.2,12,gone),hold=1-smooth(7.2,10.4,gone),face=1-smooth(9,10.4,gone),launch=soft(0,.80,gone),fit=34+19/(Math.tan(50*Math.PI/360)*Math.max(.1,eye.aspect))/.84
+      if(mine&&gone>=0){const fly=1-soft(9.8,12,gone),hold=1-smooth(9.2,11.0,gone),face=1-smooth(9.6,11.0,gone),launch=soft(0,.80,gone),fit=34+19/(Math.tan(50*Math.PI/360)*Math.max(.1,eye.aspect))/.84
         before.copy(e.position);oldTurn.copy(e.quaternion);oldProjectionInverse.copy(e.projectionMatrixInverse)
         dx=-before.x*hold*launch;dy=5*fly*launch;const along=BACK*fly,more=Math.max(0,(fit-before.z)*face-along);dz=(along+more*smooth(0,3,more))*launch;e.position.set(before.x+dx,before.y+dy,before.z+dz)
-        turn1.setFromRotationMatrix(matrix.lookAt(e.position,aim,up));e.quaternion.slerp(turn1,face*launch)
+        aim.x=4.5*face*smooth(1.1,2.8,gone);turn1.setFromRotationMatrix(matrix.lookAt(e.position,aim,up));e.quaternion.slerp(turn1,face*launch)
         // She leaves by drawing back out of the painting. At first the lens stands before the canvas so that what is painted on it is, dot for dot, the room that was round her
-        glide(e,gone<.80?1-launch:soft(.80,mix(4.4,6.4,smooth(.6,1.4,eye.aspect)),gone),1-face*launch)
+        glide(e,gone<.80?1-launch:mix(soft(.80,4.4,gone),smooth(.80,5.4,gone),smooth(.6,1.4,eye.aspect)),1-face*launch)
         dx=e.position.x-before.x;dy=e.position.y-before.y;dz=e.position.z-before.z
         envelope(e)}
       // And she comes in the same way: on the last 45 m the lens goes to where the painting is the room, and then it is the room
@@ -73,11 +75,15 @@ export function* create({THREE, seed, width, height}) {
       where(room,u,seenRoom>.002);
       // The canvas returns from the green room to its bright wood; the next picture is still there.
       // From far off the wood fills the canvas; as she comes, the gold round it and the green wall come in from its edges, as they are in the room
-      artU.uHere.value=0;const end=Math.max(.84,(u.uHalf.value.x+.05)*1.26/a0);artU.uDepth.value=out?mix(u.uDepth.value,PLACES+1+Math.log(end)/Math.log(GROW),soft(.80,3.0,gone)):mix(1,u.uDepth.value,come);artU.uHalf.value.copy(u.uHalf.value);if(!out)artU.uHalf.value.x=mix(half0*GROW,u.uHalf.value.x,come);artU.uRoll.value.copy(u.uRoll.value)
-      const first=out?Math.max(0,Math.floor(artU.uDepth.value)-2):come>0?0:1
-      where(art,artU,ext>.002,first,artU.uMore.value);for(const x of art)if(x.lev<first)x.place.visible=x.gold.visible=false
+      const settled=out&&gone>=1.6,turnBack=out?soft(.80,1.6,gone):0
+      artU.uHere.value=settled?PLACES:0
+      artU.uDepth.value=out?mix(u.uDepth.value,PLACES+1,turnBack):mix(1,u.uDepth.value,come)
+      artU.uHalf.value.copy(u.uHalf.value);artU.uHalf.value.x=out?mix(u.uHalf.value.x,half0*GROW,turnBack):mix(half0*GROW,u.uHalf.value.x,come)
+      artU.uRoll.value.set(1,0);if(out)artU.uMore.value=mix(artU.uMore.value,1,turnBack)
+      const first=settled?PLACES+1:out?Math.max(0,Math.floor(artU.uDepth.value)-2):come>0?0:1
+      where(art,artU,ext>.002,first,artU.uMore.value)
       outside.visible=ext>.002;solid.depthWrite=ext>.002
-      const snowLight=seen?(out?1-smooth(2.4,3.0,gone):smooth(.28,.8,from)*.35*(1-smooth(0,1.8,fell))+smooth(13,16,fell)):smooth(.28,.8,lean)*mix(.35,1,come);
+      const snowLight=seen?(out?1-smooth(.9,1.6,gone):smooth(.28,.8,from)*.35*(1-smooth(0,1.8,fell))+smooth(13,16,fell)):smooth(.28,.8,lean)*mix(.35,1,come);
       snowU.uOut.value=.65*snowLight;snow.visible=snowLight>.002
       const a=u.uHerAt.value,l=u.uHerLight.value;if(she){seenP.copy(she);seenP.x+=dx;seenP.y+=dy;seenP.z+=dz;seenP.lerp(her.at,k)}else seenP.copy(her.at);a.set(seenP.x,seenP.y,seenP.z,mix(1.15,her.radius,k));l.set(lit.x,lit.y,lit.z,1/(Math.max(.05,a.w)*her.reach)**2)
     }}
@@ -91,8 +97,8 @@ export function* create({THREE, seed, width, height}) {
       if (to > from) { // the fall: heavy at first, then faster and faster, and a long soft landing
         fell += dt; const want=(.16+.5*ease(fell/1.6)+.28*ease((fell-2)/3))*mix(.79,1,smooth(2.6,4.8,fell)),left = to - .13 + .011 * Math.min(fell,5) - depth; speed += (Math.min(want, left * 1.05) - speed) * Math.min(1, dt * 7); depth = Math.min(to-.075,depth+Math.max(0,speed)*dt)
         u.uTurn.value += (ease((depth - to + .36) / .22) - u.uTurn.value) * Math.min(1, dt * 1.4)
-      } else { const want=AFAR+(.24-AFAR)*smooth(0,18,age)+.65*sat(m.build)+(LEAN-.89+Math.max(0,Math.log(eye.aspect/.92)/Math.log(1/GROW)))*ease(m.gather);leanTarget=Math.max(leanTarget,want,mix(AFAR,.24,smooth(0,18,age)));leanAim+=(leanTarget-leanAim)*Math.min(1,dt*.9);lean+=(leanAim-lean)*Math.min(1,dt*1.4);depth=lean }
-      u.uJourney.value=seen?smooth(.10,1.07,from)*(1-smooth(2,7,fell))+smooth(8,16,fell):smooth(.10,1.07,lean);u.uDepth.value = depth+.36*smooth(8,16,fell); u.uLamp.value += (.72 + .22 * sat(m.level) + .2 * u.uTurn.value - u.uLamp.value) * dt * 1.5
+      } else { const want=AFAR+(.76-AFAR)*smooth(0,18,age)+.65*sat(m.build)+(LEAN-.89+Math.max(0,Math.log(eye.aspect/.92)/Math.log(1/GROW)))*ease(m.gather);leanTarget=Math.max(leanTarget,want,mix(AFAR,.76,smooth(0,18,age)));leanAim+=(leanTarget-leanAim)*Math.min(1,dt*.9);lean+=(leanAim-lean)*Math.min(1,dt*1.4);depth=lean }
+      u.uJourney.value=seen?smooth(.10,1.07,from)*(1-smooth(2,7,fell))+smooth(8,16,fell):smooth(.10,1.07,lean);u.uDepth.value = depth+.50*smooth(8,16,fell);u.uAct.value=soft(9,12,fell)*(1-soft(13.2,16,fell));u.uEntry.value=seen?0:1; u.uLamp.value += (.72 + .22 * sat(m.level) + .2 * u.uTurn.value - u.uLamp.value) * dt * 1.5
       const k = to > from ? sat((depth - from) / (to - .11 - from)) : 0, roll = 2 * Math.PI * ease((k - .18) / .82) + .012 * Math.sin(age * .31) * ease(fell/.6) * (1 - k); u.uRoll.value.set(Math.cos(roll),Math.sin(roll));eye.position.set(0,mix(4.5,8,k),mix(23.5,60,k));eye.lookAt(0,mix(4.5,12,k),18);eye.updateMatrixWorld();her.step(h,eye,dt);lit.set(u.uHerLight.value.x,u.uHerLight.value.y,u.uHerLight.value.z);ready=true;site.see(eye,1,1)
     },
     dispose(){plane.dispose();outside.geometry.dispose();snow.geometry.dispose();for(const m of new Set(made))m.dispose()},

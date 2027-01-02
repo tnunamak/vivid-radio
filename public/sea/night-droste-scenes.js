@@ -23,7 +23,7 @@ vec3 birches(){
     else if(i>3){ sd=sign(q.x); float cw=.125+.02*fi, u=(abs(q.x)-.305*z-.03)/cw, n=floor(u); if(n<0.) continue; id=n+fi*11.+(sd>0.?50.:0.)+uSeed; if(h1(id)<.20+.05*fi&&n>.5) continue; xc=sd*(.305*z+.03+(n+.45+.35*(h1(id+2.)-.5))*cw); r=.026+.014*h1(id+5.); }
     a=trunk(q,xc,r,id,sd,wide(z),z,c); if(a<=0.) continue;
     if(i<3) col=mix(col,mix(air*1.15,c*(1.+.65*uReturn),.16+.16*fi),a); else if(i<4) col=mix(col,mix(vec3(.018,.034,.080),c*.55,smoothstep(-.1,.6,q.y)),a*smoothstep(-.43,-.30,q.y)); else { a*=here(z); float far=length(vec2(xc,(z-1.)*.8)); col=mix(col,c*(.10+.95*exp(-far*far*7.))*(1.+1.4*uReturn),a); } }
-  { float z=mix(.68,1.04,uJourney); stand(at(z)-vec2(mix(-.30,-.09,uJourney),-.40),.165,1.,max(smoothstep(.7,1.,uJourney),smoothstep(.51,.77,cam)),wide(z),here(z)); }
+  { float coming=uAct*step(5.5,lev)*step(lev,6.5),z=mix(mix(.68,1.04,uJourney),.58,coming);float x=mix(mix(-.30,-.09,uJourney),-.17,coming);stand(at(z)-vec2(x,-.40),.165,1.,max(smoothstep(.7,1.,uJourney),smoothstep(.51,.77,cam)),wide(z),here(z)); }
   return col;
 }`
 export const CLOUDS = `

@@ -18,6 +18,8 @@ vec3 wall(){
   // a rail, and dark wood under it
   if(rail<aa){ vec3 wood=vec3(.030,.017,.010)*(.5+.7*grain)*(.5+2.5*pool); vec2 pane=vec2(mod(w.x+.14,.28)-.14,w.y+.52); float field=box(pane,vec2(.105,.07)); wood*=1.+.9*exp(-abs(field)/.006)*sign(-pane.y+.01);
   wood=mix(wood,vec3(.045,.029,.018)*(.36+1.5*pool)*(.6+.6*board)*(.45+.55*smoothstep(.0,.06,abs(fract(fl.x*7.)-.5)))*(.5+.5*smoothstep(.0,.12,1.-z))+(vec3(.08,.22,.48)*exp(-fl.x*fl.x*7.)*(.46+.54*smoothstep(.0,.14,abs(fract(fl.x*5.+fl.y*.35)-.5)))+vec3(.025,.055,.12)*exp(-fl.x*fl.x*38.))*smoothstep(.25,.95,z)*(.35+.9*sheen)*pulse,(1.-smoothstep(-aa,aa,w.y+.44))); col=mix(wood,col,smoothstep(-aa,aa,rail)); } col+=vec3(.22,.12,.05)*pool*exp(-abs(rail-.012)/.006)*1.3; col*=1.-.55*(1.-smoothstep(.0,.03,-rail))*step(rail,0.);
+  if(uEntry>.5&&lev<.5&&w.y<-.15){float blue=1.-smoothstep(-.40,-.15,w.y),snow=.38+.62*grain;col=mix(col,vec3(.085,.19,.39)*snow*(.30+.7*exp(-fl.x*fl.x*7.)),blue);}
+  col+=AMBER*.36*lanternSpill(w);
   // the lamp: a half tube of brass on a bent arm, and the light under it
   vec2 l=at(.965)-vec2(0.,.732); float la=wide(.965), tube=max(box(l,vec2(.125,.010))-.008,-(l.y+.012)), arm=abs(length(l-vec2(0.,-.016))-.034)-.0035; arm=max(arm,-l.y);
   col=mix(col,vec3(.30,.17,.05)*(.3+1.1*smoothstep(-.01,.018,l.y)),cut(min(tube,arm),la+.0008)); col+=vec3(3.6,2.0,.82)*pulse*cut(box(l+vec2(0.,.013),vec2(.112,.0012))-.002,la+.0015);

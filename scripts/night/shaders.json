@@ -11,7 +11,7 @@
   "circus": {"stops":7,"longest":19,"sum":64,"print":"4bf6b794"},
   "dancer": {"stops":8,"longest":58,"sum":212,"print":"fbee6414"},
   "dandelion": {"stops":8,"longest":71,"sum":200,"print":"27cf5990"},
-  "droste": {"stops":6,"longest":58,"sum":248,"print":"6bf9c306"},
+  "droste": {"stops":6,"longest":61,"sum":252,"print":"17a23762"},
   "eclipse": {"stops":7,"longest":40,"sum":132,"print":"e4a7f9b5"},
   "fern": {"stops":8,"longest":48,"sum":202,"print":"4c2a143b"},
   "ferro": {"stops":6,"longest":40,"sum":127,"print":"457d0f58"},

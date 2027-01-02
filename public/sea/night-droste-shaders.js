@@ -10,7 +10,7 @@ export const VERT = `varying vec4 vAt;uniform mat4 uTo;uniform vec4 uRight,uUp,u
 
 const HELP = `
 varying vec4 vAt;
-uniform float uT,uKick,uLow,uJourney,uReturn,uA,uPx,uSeed,uHere,uLev,uKind,uCam,uInside,uMost,uFine,uLamp,uTurn,uAlpha,uLast,uMore;
+uniform float uT,uKick,uLow,uJourney,uReturn,uA,uPx,uSeed,uHere,uLev,uKind,uCam,uInside,uMost,uFine,uLamp,uTurn,uAlpha,uLast,uMore,uAct,uEntry;
 uniform vec2 uHalf; uniform vec3 uTint,uLight,uBackTint;
 const float G=${GROW}; const vec2 F=vec2(0.,${FALL_Y}); const vec2 P=F*(1.-G); const float FW=.05;
 vec2 W; float cam,px,lev; // the point of the picture's wall behind this pixel, how far into the room we are (0..1), a pixel's width there, which place
@@ -26,6 +26,7 @@ float cut(float d,float w){ return clamp(.5-.5*d/w,0.,1.); }
 float box(vec2 p,vec2 b){ vec2 d=abs(p)-b; return length(max(d,0.))+min(max(d.x,d.y),0.); }
 float seg(vec2 p,vec2 a,vec2 b){ vec2 q=p-a,e=b-a; return length(q-e*clamp(dot(q,e)/dot(e,e),0.,1.)); }
 const vec3 AMBER=vec3(1.,.50,.17);
+float lanternSpill(vec2 w){vec2 q=(w-P-vec2(-.12,-uHalf.y+.025))*vec2(4.8,4.0);return uAct*exp(-dot(q,q))*step(4.5,lev)*step(lev,5.5);}
 #define ROUNDS(n) if(float(i)>float(n)-.5+uPx) break;
 `
 const WALKER = `
@@ -61,7 +62,7 @@ vec3 gold(vec2 q,float d,vec3 light,vec3 tint){
   float lit=max(dot(n,light),0.), up=.5+.5*n.y; vec3 h=normalize(light+vec3(-q*.8,1.)); float shine=pow(max(dot(normalize(n),h),0.),26.);
   vec3 c=vec3(.62,.34,.085)*(.035+.07*up+.62*lit*lit)*tint+vec3(1.3,.84,.34)*shine*.85*tint;
   c*=.62+.38*smoothstep(-.9,.6,vein+1.-cutleaf); c*=.55+.45*smoothstep(0.,.10,abs(t-.34)+.02); c*=1.-.25*k.y;
-  return c*smoothstep(0.,.07,t);
+  return (c+AMBER*.21*lanternSpill(q+P))*smoothstep(0.,.07,t);
 }`
 export const LAMPS = [[1.25, 1.06, .85, 0, .75, .62], [.62, .72, .95, -.35, .5, .75], [1.2, .82, .55, 0, -.62, .72], [1, .82, .86, .3, .62, .7], [1.05, .86, .62, -.55, .35, .75]] // the colour and the way of the light in each place
 // What is there, then what the whole picture does with it

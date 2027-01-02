@@ -148,3 +148,27 @@ test("eclipse fades one nearest frame, not its back and its room in a second pic
     console.log("partial entry/exit frames",entry,exit,"maximum alpha step",maxStep.toFixed(5),"distinct source programs",programs.size)
   } finally { w.dispose() }
 })
+
+test("droste's lantern arrives and the real exterior canvas loses all unbounded sheets", async()=>{
+  const {create}=await import("../public/sea/night-droste.js"),smooth=(a,b,x)=>{let t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t)}
+  for(const [width,height] of [[412,892],[1280,720]]){
+    const it=create({THREE,seed:17,width,height});let r;do r=it.next();while(!r.done);const w=r.value,e=w.eye,at=new THREE.Vector3(),music={level:.5,low:.3,hitKick:0,build:0,gather:0},act=[]
+    for(let n=0;n<=16*60;n++){w.step({dt:1/60,music:{...music,release:n<60?1:0,after:1}});if(n%60===0&&n>=8*60){const o=w.scene.children.find(o=>o.visible&&o.material.uniforms.uLev?.value===5&&o.scale.y<5);act.push([o.material.uniforms.uAct?.value??0,o.material.uniforms.uDepth.value])}}
+    const frame=w.scene.children.find(o=>o.renderOrder===.1),snow=w.scene.children.find(o=>o.renderOrder===10),v=new THREE.Vector3()
+    for(let n=1;n<=10*60;n++){w.step({dt:1/60,music:{...music,release:0,after:1}});const t=n/60,own=1-smooth(0,7,t),keep=[e.position.clone(),e.quaternion.clone(),e.projectionMatrix.clone()];e.position.x+=.45*t;e.updateMatrixWorld();w.place.see(e,own,1-smooth(.3,6,t),at)
+      if(t>=2&&n%6===0){
+        assert.ok(frame.visible&& !snow.visible,"only the physical picture stays")
+        let first=99,seen=0;const b=[Infinity,Infinity,-Infinity,-Infinity],pos=frame.geometry.attributes.position
+        for(let i=0;i<pos.count;i++){v.fromBufferAttribute(pos,i).project(e);b[0]=Math.min(b[0],v.x);b[1]=Math.min(b[1],v.y);b[2]=Math.max(b[2],v.x);b[3]=Math.max(b[3],v.y)}
+        for(const o of w.scene.children){if(!o.visible||o===frame)continue;const k=o.material.uniforms;assert.ok(o.scale.y>5&&k.uLev,"no visible interior sheet or flake");first=Math.min(first,k.uLev.value);seen++
+          for(let i=0;i<o.geometry.attributes.position.count;i++){const p=o.geometry.attributes.position,x=k.uMiddle.value.x+p.getX(i)*k.uRight.value.x+p.getY(i)*k.uUp.value.x,y=k.uMiddle.value.y+p.getX(i)*k.uRight.value.y+p.getY(i)*k.uUp.value.y
+            assert.ok(Math.abs(x)<=1+1e-8&&Math.abs(y)<=1+1e-8,"actual vertex of painted sheet lies inside the physical canvas");v.set(o.position.x+x*o.scale.x,o.position.y+y*o.scale.y,o.position.z).project(e);assert.ok(v.x>=b[0]-1e-6&&v.x<=b[2]+1e-6&&v.y>=b[1]-1e-6&&v.y<=b[3]+1e-6,"actual projected sheet vertex stays within frame")
+          }
+        }assert.equal(first,6,"wood, not green wall");assert.ok(seen>=8,"recursive depth is still painted")
+      }
+      e.position.copy(keep[0]);e.quaternion.copy(keep[1]);e.projectionMatrix.copy(keep[2]);e.projectionMatrixInverse.copy(keep[2]).invert();e.updateMatrixWorld();w.place.see(e,1,1)
+    }
+    assert.ok(act[0][0]===0&&act[2][0]>.1&&act[4][0]>.95&&act[5][0]>.95&&act.at(-1)[0]<.01,"walker approaches, lifts lamp, rests and turns back");assert.ok(act.at(-1)[1]-act[0][1]>.6,"frame visibly grows")
+    w.dispose()
+  }
+})
