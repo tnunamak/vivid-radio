@@ -51,7 +51,7 @@ export function* town(THREE){
    if(prev<x1)yield* box((prev+x1)/2,(y0+y1)/2,8.3,x1-prev,y1-y0,1,0)}
  yield* row(-3.2,8.2,-10,-3,[[-6.25,2.8,-.65,5.5]]);yield* row(-3.2,8.2,3,10,[[6.25,2.8,-.65,5.5]])
  // Round-topped door, width six and height nine. The stone above the semicircle is actually cut around it.
- for(let i=0;i<24;i++){const l=-3+6*i/24,r=-3+6*(i+1)/24,a=3+Math.sqrt(Math.max(0,9-l*l)),b=3+Math.sqrt(Math.max(0,9-r*r));const s=new THREE.Shape();s.moveTo(l,a);s.lineTo(r,b);s.lineTo(r,8.2);s.lineTo(l,8.2);const g=new THREE.ExtrudeGeometry(s,{depth:1,bevelEnabled:false});yield* put(g,0,0,0,7.8);if(i%3===2)yield "door masonry"}
+ for(let i=0;i<24;i++){const l=-3+6*i/24,r=-3+6*(i+1)/24,a=3+Math.sqrt(10.24-l*l),b=3+Math.sqrt(10.24-r*r);const s=new THREE.Shape();s.moveTo(l,a);s.lineTo(r,b);s.lineTo(r,8.2);s.lineTo(l,8.2);const g=new THREE.ExtrudeGeometry(s,{depth:1,bevelEnabled:false});yield* put(g,0,0,0,7.8);if(i%3===2)yield "door masonry"}
  for(let i=0;i<14;i++){const a=i/14*Math.PI,b=(i+1)/14*Math.PI,s=new THREE.Shape();s.moveTo(2.96*Math.cos(a),3+2.96*Math.sin(a));s.lineTo(3.42*Math.cos(a),3+3.42*Math.sin(a));s.lineTo(3.42*Math.cos(b),3+3.42*Math.sin(b));s.lineTo(2.96*Math.cos(b),3+2.96*Math.sin(b));yield* put(new THREE.ExtrudeGeometry(s,{depth:1.32,bevelEnabled:false}),1,0,0,7.74);if(i%3===2)yield "arch stones"}
  for(let s of [-1,1]){yield* box(s*3.19,0,8.40,.46,6,1.32,1)
    // The two heavy wooden leaves turn inward, from their hinges into the house, preserving clear central passage.
