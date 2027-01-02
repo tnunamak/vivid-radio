@@ -79,6 +79,9 @@ export const WORLDS = [
   {name: "circus", load: () => import("./night-circus.js"), tint: [1, .66, .50], heart: [0, .26], light: music => ({r: 1.16, g: .78, b: .62, power: .70 * (music.after ?? 0)})}, // the tent opens, and the rope goes on from star to star
   {name: "cards", load: () => import("./night-cards.js"), tint: [1, .80, .68], heart: [0, .24], light: music => ({r: 1.12, g: .84, b: .80, power: .70 * (music.after ?? 0)})}, // a house of cards lifts and lies down as a staircase into the night
   {name: "mill", load: () => import("./night-mill.js"), tint: [1, .84, .60], heart: [0, .24], light: music => ({r: 1.14, g: .88, b: .66, power: .70 * (music.after ?? 0)})}, // a mill grinds stars, and its sails turn the Milky Way
+  {name: "cage", load: () => import("./night-cage.js"), tint: [1, .88, .70], heart: [0, .26], light: music => ({r: .92, g: .92, b: 1.10, power: .70 * (music.after ?? 0)})}, // a moon is let out of its cage, and the bars are the branches of a willow
+  {name: "watch", load: () => import("./night-watch.js"), tint: [1, .80, .50], heart: [0, .22], light: music => ({r: 1.18, g: .88, b: .56, power: .70 * (music.after ?? 0)})}, // a pocket watch: its wheels glide apart and are round lands in the night sky
+  {name: "lantern", load: () => import("./night-lantern.js"), tint: [1, .78, .56], heart: [0, .24], light: music => ({r: 1.14, g: .84, b: .66, power: .70 * (music.after ?? 0)})}, // halls of silk inside one lantern: the walls turn to gauze, and it is one of hundreds
 ]
 export const ON = true // false: no other world at all, and nothing of this part is made
 export const EVERY = 2 // one song in so many has one
