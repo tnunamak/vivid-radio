@@ -32,7 +32,31 @@ export function* create({THREE, quality, random, width, height}) {
 
   const landPaint = paint(LAND_V, LAND_F), kinds = (yield* seasons(THREE)).map((g, i) => { const m = new THREE.InstancedMesh(keep(g), landPaint, Math.max(1, perKind[i])); m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); g.setAttribute("aOn", new THREE.InstancedBufferAttribute(new Float32Array(Math.max(1, perKind[i])), 1).setUsage(THREE.DynamicDrawUsage)); scene.add(m); return m })
   const land = (g, parent) => { if (!g.attributes.aOn) g.setAttribute("aOn", new THREE.InstancedBufferAttribute(new Float32Array([-1]), 1)); const o = new THREE.InstancedMesh(keep(g), landPaint, 1); o.setMatrixAt(0, new THREE.Matrix4()); o.frustumCulled = false; kept.push(o); parent.add(o); return o } // one of a kind, drawn as the many are, so that one shader does for all
-  const home = new THREE.Group(); scene.add(home); land(yield* garden(THREE, random), home)
+  const home = new THREE.Group(); scene.add(home);
+  // Keep the identical triangle stream and material, but give the guest's four-dot
+  // warm-up three separately uploadable pages. Each has at most 48000 * 24 bytes.
+  // The complete, original sphere is used for sorting every page, so equal-depth
+  // opaque triangles stay in their former order (by consecutive object ids).
+  const gardenGeometry = yield* garden(THREE, random), position = gardenGeometry.attributes.position
+  const bounds = new THREE.Box3(), point = new THREE.Vector3(), sphere = new THREE.Sphere()
+  for (let i = 0; i < position.count; i++) {
+    bounds.expandByPoint(point.fromBufferAttribute(position, i))
+    if (i % 8192 === 8191) yield "garden bounds"
+  }
+  bounds.getCenter(sphere.center); let r2 = 0
+  for (let i = 0; i < position.count; i++) {
+    r2 = Math.max(r2, sphere.center.distanceToSquared(point.fromBufferAttribute(position, i)))
+    if (i % 8192 === 8191) yield "garden bounds"
+  }
+  sphere.radius = Math.sqrt(r2)
+  for (let start = 0; start < position.count; start += 48000) {
+    const end = Math.min(start + 48000, position.count), page = new THREE.BufferGeometry()
+    for (const [name, a] of Object.entries(gardenGeometry.attributes))
+      page.setAttribute(name, new THREE.BufferAttribute(a.array.subarray(start * a.itemSize, end * a.itemSize), a.itemSize, a.normalized).setUsage(a.usage))
+    page.boundingSphere = sphere.clone()
+    land(page, home)
+  }
+  gardenGeometry.dispose()
   show(sheets(THREE), paint(LINEN_V, LINEN_F, {side: THREE.DoubleSide}), home)
   const made = yield* somebody(THREE), who = new THREE.Group(); home.add(who); who.position.set(WHO[0], 1.05, WHO[1]); land(made.body, who)
   const arms = [-1, 1].map(q => { const up = land(made.arm, who), low = land(made.fore, up); up.position.set(q * .205, 1.50, 0); low.position.y = .34; return {up, low, q} }); land(made.basket, home).position.set(WHO[0] + 1.15, 1.05, WHO[1] + .5)

@@ -12,8 +12,8 @@ const KINDS = [
 // a closed line through the points, rounded, drawn k times as large out of the wing's root
 function outline(g, points, k) { const at = points.map(([a, b]) => [a * k, .08 + (b - .08) * k]), n = at.length; g.beginPath(); g.moveTo(at[0][0], at[0][1])
   for (let i = 0; i < n - 1; i++) { const p = at[Math.max(0, i - 1)], q = at[i], r = at[i + 1], s = at[Math.min(n - 1, i + 2)]; g.bezierCurveTo(q[0] + (r[0] - p[0]) / 6, q[1] + (r[1] - p[1]) / 6, r[0] - (s[0] - q[0]) / 6, r[1] - (s[1] - q[1]) / 6, r[0], r[1]) } g.closePath() }
-export function* paintWings(THREE, random, size = 1024) {
-  const half = size / 2, canvas = () => { const c = document.createElement("canvas"); c.width = c.height = size; return [c, c.getContext("2d")] }, [colour, g] = canvas(), [shape, m] = canvas(); m.fillStyle = "#000"; m.fillRect(0, 0, size, size)
+export function* paintWings(THREE, random, renderer, kept, size = 1024) {
+  const half = size / 2, canvas = () => { const c = document.createElement("canvas"); c.width = c.height = size; return [c, c.getContext("2d")] }, [colour, g] = canvas(), [shape, m] = canvas(); m.fillStyle = "#000"; m.fillRect(0, 0, size, size); yield "wing canvases"
   for (let i = 0; i < KINDS.length; i++) { const kind = KINDS[i], x0 = (i % 2) * half, y0 = (i >> 1) * half, [root, deep, main, pale, band, warm, hem] = kind.hue
     for (const c of [g, m]) { c.save(); c.beginPath(); c.rect(x0, y0, half, half); c.clip(); c.translate(x0, y0 + half / 2); c.scale(half * .97, -half / 2 * .97) }
     g.fillStyle = hem; g.fillRect(-.1, -1.1, 1.3, 2.2); m.fillStyle = "#fff"
@@ -32,7 +32,11 @@ export function* paintWings(THREE, random, size = 1024) {
     if (kind.eye) { const [a, b, r] = kind.eye, disc = (k, fill, da = 0) => { g.beginPath(); g.ellipse(a + da, b, r * k, r * k * 1.25, 0, 0, 7); g.fillStyle = fill; g.fill() }; disc(1.25, hem); disc(1.05, pale); disc(.80, i === 0 ? "#1c2a8c" : band); disc(.52, "#05030a"); disc(.16, "#fff", -r * .16) }
     for (const c of [g, m]) c.restore() }
   const made = (c, srgb) => { const t = new THREE.CanvasTexture(c); t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.flipY = false; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 4; return t }
-  return {colour: made(colour, true), shape: made(shape, false)}
+  // The two 1024-square canvases are four MiB each. Keep their exact full-resolution atlas, but give the card one 256-square page per picture. A render-target texture allocates its storage without uploading an empty four-MiB buffer; Three's public copyTextureToTexture writes raw pages into that storage. Mipmaps are made only after the last page, so filtering across the page edges is unchanged. Both canvases are opaque: shape starts with a full black fill, and every clipped colour quadrant is covered by the hem fill before source-over painting. getImageData therefore doesn't lose partially premultiplied colours.
+  if (typeof renderer.copyTextureToTexture !== "function") { const c=made(colour,true),s=made(shape,false); kept.push(c,s); return {colour:c,shape:s,owned:[c,s]} } // the CPU-only paper renderer has no texture transfer
+  const pages = function* (context,srgb) { const to=new THREE.WebGLRenderTarget(size,size,{depthBuffer:false,generateMipmaps:false,minFilter:THREE.LinearMipmapLinearFilter,magFilter:THREE.LinearFilter,colorSpace:srgb?THREE.SRGBColorSpace:THREE.NoColorSpace,anisotropy:4}); kept.push(to); const was=renderer.getRenderTarget(); try { renderer.setRenderTarget(to) } finally { renderer.setRenderTarget(was) } yield false;
+    for(let y=0;y<size;y+=256)for(let x=0;x<size;x+=256){const w=Math.min(256,size-x),h=Math.min(256,size-y),page=context.getImageData(x,y,w,h),tex=new THREE.DataTexture(new Uint8Array(page.data.buffer,page.data.byteOffset,page.data.byteLength),w,h);tex.flipY=false;to.texture.generateMipmaps=x+w===size&&y+h===size;renderer.copyTextureToTexture(new THREE.Vector2(x,y),tex,to.texture);tex.dispose();yield false}return to }
+  const c=yield* pages(g,true),s=yield* pages(m,false);return {colour:c.texture,shape:s.texture,owned:[c,s]}
 }
 // two wings of across x along squares, and the body between them: x is side times a, y is b, z tells the body
 export function mothGeometry(THREE, across, along, body) { const p = [], f = []

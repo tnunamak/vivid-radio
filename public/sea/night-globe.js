@@ -31,14 +31,40 @@ export function* create({THREE, random, width, height}) {
     else { g.setAttribute("position", new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3)); g.setIndex([0, 1, 2, 0, 2, 3]) }
     for (const [name, [a, k]] of Object.entries(parts)) g.setAttribute(name, new THREE.InstancedBufferAttribute(a, k)); g.instanceCount = n; return g }
 
+  // The guest warms a mesh at a time. Keep each upload below 1200 KiB, including its
+  // local index, without changing a corner's floats or the order of triangles.
+  const chunks = function* (g) {
+    const attrs=Object.entries(g.attributes), index=g.index.array, P=g.attributes.position, limit=1140*1024, stride=attrs.reduce((n,[,a])=>n+a.itemSize*a.array.BYTES_PER_ELEMENT,0)
+    if(attrs.reduce((n,[,a])=>n+a.array.byteLength,g.index.array.byteLength)<=limit)return [g]
+    // All parts have the original sort centre: transparent Three draws then break ties
+    // by object id, and the parts are created consecutively in triangle order.
+    const lo=new THREE.Vector3(Infinity,Infinity,Infinity),hi=new THREE.Vector3(-Infinity,-Infinity,-Infinity),p=new THREE.Vector3()
+    for(let i=0;i<P.count;i++){p.fromBufferAttribute(P,i);lo.min(p);hi.max(p);if(i%1024===1023)yield "sort centre"}
+    const centre=lo.add(hi).multiplyScalar(.5);let radius=0
+    for(let i=0;i<P.count;i++){radius=Math.max(radius,centre.distanceToSquared(p.fromBufferAttribute(P,i)));if(i%1024===1023)yield "sort radius"}
+    const sphere=new THREE.Sphere(centre,Math.sqrt(radius)),map=new Int32Array(P.count).fill(-1),out=[]
+    let vertices=[], indices=[]
+    const flush=function*(){if(!indices.length)return;const h=new THREE.BufferGeometry()
+      for(const [name,a] of attrs){const f=new a.array.constructor(vertices.length*a.itemSize),k=a.itemSize
+        for(let i=0;i<vertices.length;i++){for(let j=0;j<k;j++)f[i*k+j]=a.array[vertices[i]*k+j];if(i%512===511)yield "buffer part"}h.setAttribute(name,new THREE.BufferAttribute(f,k,a.normalized));yield "buffer part"}
+      h.setIndex(new THREE.BufferAttribute(new Uint16Array(indices),1));h.boundingSphere=sphere.clone();out.push(h)
+      for(let i=0;i<vertices.length;i++)map[vertices[i]]=-1;vertices=[];indices=[];yield "buffer part"}
+    for(let i=0;i<index.length;i+=3){let add=0;for(let j=0;j<3;j++)if(map[index[i+j]]<0)add++
+      if(indices.length&&((vertices.length+add)*stride+(indices.length+3)*2>limit||vertices.length+add>65535))yield* flush()
+      for(let j=0;j<3;j++){const old=index[i+j];if(map[old]<0){map[old]=vertices.length;vertices.push(old)}indices.push(map[old])}if(i%1536===1533)yield "triangle part"}
+    yield* flush();g.dispose();return out
+  }
+  const addParts=function* (geometry,vertexShader,fragmentShader,order,extra){const pieces=yield* chunks(geometry),first=add("Mesh",pieces[0],vertexShader,fragmentShader,order,extra),out=[first]
+    for(const g of pieces.slice(1)){const m=new THREE.Mesh(g,first.material);m.frustumCulled=false;m.renderOrder=order;scene.add(m);made.push(m);out.push(m);yield "mesh part"}return out}
+
   // the dark, the tree and the many
   yield "before"; const tree = yield* grow(random, place, near), E = [OUT.x, OUT.y, OUT.z], far = p => Math.hypot(p[0] - E[0], p[1] - E[1], p[2] - E[2])
   const away = new Map(tree.balls.map(p => [p, far(p)])), many = tree.balls.sort((a, b) => away.get(b) - away.get(a)); yield "the order"; const when = p => .35 + 1.75 * Math.sqrt(sat(far(p) / 190)) + .25 * random(), look = many.map(p => { const r = random(), k = r < .17 ? 0 : r < .31 ? 1 : r < .44 ? 2 : r < .60 ? 3 : r < .76 ? 4 : r < .90 ? 5 : 6; return [k, random(), when(p), 0] })
   const dark = add("Mesh", new THREE.PlaneGeometry(2, 2, 28, 56), G.DARK_VERT, G.DARK_FRAG, 0, {transparent: true, blending: THREE.NoBlending, depthWrite: false}) /* marked as the others are, or it would always be drawn before them */
   const lit = yield* bark(tree, [...near.map((n, i) => [...n.slice(0, 4), HUE[i].map(x => x * 1.1), ON[i]]), ...many.map((p, i) => [...p, HUE[look[i][0]], look[i][2]])])
-  yield "scale"; for (let i = 0; i < tree.position.length; i++) tree.position[i] *= S // the one scale round the whole of it: tree, balls, eye and lights
+  yield "scale"; for (let i = 0; i < tree.position.length; i++){tree.position[i] *= S;if(i%8192===8191)yield "scale"} // the one scale round the whole of it: tree, balls, eye and lights
   const sink = new Float32Array(tree.position.length / 3); for (let i = 0; i < tree.metal; i++) sink[i] = 1 // the wood sinks on the way back; caps and threads do not
-  const wood = plain({position: [tree.position, 3], normal: [tree.normal, 3], aLight: [lit, 4], aSink: [sink, 1]}); wood.setIndex(new THREE.BufferAttribute(tree.index, 1)); const trunk = add("Mesh", wood, TREE_VERT, TREE_FRAG, 1, {...over, depthWrite: true, uniforms: {...u, uCap: v(0)}})
+  const wood = plain({position: [tree.position, 3], normal: [tree.normal, 3], aLight: [lit, 4], aSink: [sink, 1]}); wood.setIndex(new THREE.BufferAttribute(tree.index, 1)); const trunks = yield* addParts(wood, TREE_VERT, TREE_FRAG, 1, {...over, depthWrite: true, uniforms: {...u, uCap: v(0)}}), trunk=trunks[0]
   yield "cap"; const capAt = [], capLight = new Float32Array(56 * 4); for (let i = 0; i < tree.index.length; i += 3) if (tree.index[i] >= tree.metal && tree.index[i] < tree.metal + 56) capAt.push(tree.index[i] - tree.metal, tree.index[i + 1] - tree.metal, tree.index[i + 2] - tree.metal)
   for (let i = 0; i < 56; i++) capLight.set([1.6, .95, .45, -1], i * 4) // lit by the village windows, always
   const capGeo = plain({position: [tree.position.subarray(tree.metal * 3, (tree.metal + 56) * 3), 3], normal: [tree.normal.subarray(tree.metal * 3, (tree.metal + 56) * 3), 3], aLight: [capLight, 4], aSink: [new Float32Array(56), 1]}); capGeo.setIndex(capAt)
@@ -46,22 +72,23 @@ export function* create({THREE, random, width, height}) {
   const crowd = add("Mesh", cards(many.length, {aBall: [new Float32Array(many.flatMap(p => p.map(x => x * S))), 4], aLook: [new Float32Array(look.flat()), 4]}), G.MANY_VERT, G.MANY_FRAG, 2, over)
   yield "the many"
   // the seven near ones: sky behind, what stands in them, what falls in them, glass in front
-  const ids = own => ({aBall: [Float32Array.from(own ? [0] : [6, 5, 4, 3, 2, 1]), 1]}), all = yield* scenery(random), others = []; let pane, wall, house
+  const ids = own => ({aBall: [Float32Array.from(own ? [0] : [6, 5, 4, 3, 2, 1]), 1]}), all = yield* scenery(random), others = []; let pane, wall, houses
   const part = (from, to) => plain({position: [all.position.subarray(from * 3, to * 3), 3], normal: [all.normal.subarray(from * 3, to * 3), 3], color: [all.color.subarray(from * 3, to * 3), 3], aux: [all.aux.subarray(from * 4, to * 4), 4]})
   // Our own village, the nearest first: from the street and from outside the eye looks at it from the front, and what a house or a hill hides is then not painted before it
   const front = function* (from, to, first) { const I = all.index, list = new THREE.BufferAttribute(new Uint32Array(to - from), 1), rows = Array.from({length: 100}, () => []), P = all.position; yield "the rows"
     for (let t = from; t < to; t += 3) { rows[Math.max(0, Math.min(99, Math.floor((1 - (P[I[t] * 3 + 2] + P[I[t + 1] * 3 + 2] + P[I[t + 2] * 3 + 2]) / 3) * 50)))].push(t); if ((t - from) % 24576 === 24573) yield "the rows" }
-    let k = 0; for (const row of rows) for (const t of row) for (let j = 0; j < 3; j++) list.array[k++] = I[t + j] - first; return list }
+    let k = 0; for (const row of rows) {for (const t of row) for (let j = 0; j < 3; j++) list.array[k++] = I[t + j] - first;yield "the indices"} return list }
   const nearest = yield* front(0, all.cut, 0), nearestThere = yield* front(all.cut, all.index.length, all.split)
   const FALL = [[1500, .0062, [.30, .32, .46]], [0], [420, .010, [.16, .24, .28]], [0], [150, .024, [1.0, .32, .04]], [170, .017, [1.0, .52, .60]], [130, .008, [.3, .4, .45]]]
   for (const own of [false, true]) { yield "what falls" // the others first, and then our own over everything: from inside nothing of what lies beyond its sky may show
     const at = [], col = [], kind = [], n = own ? 1 : G.NEAR - 1
     for (const h of all.halos) if (!h[0] === own) { at.push(h[1], h[2], h[3]); col.push(h[5] * h[8], h[6] * h[8], h[7] * h[8]); kind.push(h[0], h[4], 0, h[9]) }
     for (const [i, [count, size, colour]] of FALL.entries()) if (!i === own) for (let j = 0; j < count; j++) { const a = random() * 6.2832, r = Math.sqrt(random()) * .97, m = .6 + .8 * random(); at.push(Math.cos(a) * r, 2 * random() - 1, Math.sin(a) * r); col.push(...colour.map(x => x * m)); kind.push(i, size * (.6 + .8 * random()), 1, random()) }
-    const o = own ? 7 : 3, set = [add("Mesh", cards(n, ids(own), !own), G.WALL_VERT, G.WALL_FRAG, o, {...over, depthTest: !own}),
-      add("Mesh", own ? part(0, all.split) : part(all.split, all.position.length / 3), SCENE_VERT, SCENE_FRAG, o + 1, {side: THREE.DoubleSide, transparent: true, blending: THREE.NoBlending}),
-      add("Points", plain({position: [new Float32Array(at), 3], color: [new Float32Array(col), 3], aKind: [new Float32Array(kind), 4]}), SPECK_VERT, SPECK_FRAG, o + 2, over), add("Mesh", cards(n, ids(own), !own), G.GLASS_VERT, G.GLASS_FRAG, o + 3, over)]
-    if (own) { [wall, house, , pane] = set; house.geometry.setIndex(nearest) } else { set[1].geometry.setIndex(nearestThere); others.push(...set) }
+    const o=own?7:3, back=add("Mesh",cards(n,ids(own),!own),G.WALL_VERT,G.WALL_FRAG,o,{...over,depthTest:!own}), town=own?part(0,all.split):part(all.split,all.position.length/3)
+    town.setIndex(own?nearest:nearestThere)
+    const parts=yield* addParts(town,SCENE_VERT,SCENE_FRAG,o+1,{side:THREE.DoubleSide,transparent:true,blending:THREE.NoBlending})
+    const specks=add("Points",plain({position:[new Float32Array(at),3],color:[new Float32Array(col),3],aKind:[new Float32Array(kind),4]}),SPECK_VERT,SPECK_FRAG,o+2,over), glass=add("Mesh",cards(n,ids(own),!own),G.GLASS_VERT,G.GLASS_FRAG,o+3,over)
+    if(own){wall=back;houses=parts;pane=glass}else others.push(back,...parts,specks,glass)
   }
 
   // The seven near balls are solid: where they stand, the dark, the tree and the many are not reckoned. This puts down their backs, and no colour
@@ -74,11 +101,11 @@ export function* create({THREE, random, width, height}) {
     see(e, own, open, she) {
       if (!mine) return; u.uOwn.value = own; u.uOpen.value = open
       pane.visible = own < .99 || e.position.length() > .98 * S // the glass is drawn for the sea's lens too, not only once our own eye is out
-      dark.visible = open > .01; trunk.visible = crowd.visible = mine.beyond && open > .01; for (const o of others) o.visible = mine.beyond && open > .01
+      dark.visible = open > .01; crowd.visible = mine.beyond && open > .01; for(const o of trunks)o.visible=crowd.visible; for (const o of others) o.visible = mine.beyond && open > .01
       // on the way back, while it stays: the others go out one after another, far to near, shrinking to a spark; this one stays whole
       const away = site.stay && mine.out > .5 ? sat(Math.max(1 - open, (1 - own) * .85)) : 0; u.uAway.value = away; cap.visible = !trunk.visible || away > .3
       // With nothing of the tree about, the houses and the snow go first and the sky inside the ball only where it shows between them. It lies at the end of sight (WALL_VERT), or it would cover the houses in the back
-      const alone = own < 1 && !trunk.visible && open <= .01; wall.renderOrder = alone ? 8 : 7; house.renderOrder = alone ? 7 : 8; wall.material.depthTest = alone
+      const alone = own < 1 && !trunk.visible && open <= .01; wall.renderOrder = alone ? 8 : 7; for(const o of houses)o.renderOrder=alone?7:8; wall.material.depthTest = alone
       // The tree hides the dark behind it: as long as it is quite solid it goes first, and the dark only where no branch stands
       const solid = trunk.visible && Math.max(open, ease(0, .05, away)) > .9999; dark.renderOrder = solid ? 1.5 : 0; stamp.visible = trunk.visible; stamp.geometry.instanceCount = solid ? G.NEAR : 1 /* the others let the dark through while their sky closes */
       for (let i = 1; i < G.NEAR; i++) { const sh = ease(.74 - .16 * sat((NEAR[i][2] - 9) / 3.5), .94 - .16 * sat((NEAR[i][2] - 9) / 3.5), away); u.uBall.value[i].w = near[i][3] * S * mix(1, .02, sh); u.uSpark.value[i] = 3 * sh * sh * (1 - sh) }
@@ -114,11 +141,11 @@ export function* create({THREE, random, width, height}) {
       // the sweeper: a stroke with every second beat of a calm heart; at the great moment they stop and look out
       still += ((going ? 1 : .8 * ease(.3, 1, sat(m.gather))) - still) * Math.min(1, dt * 1.8); sweep += dt * 2.5 * (1 - still); stroll += (1 - ease(0, .8, sat(m.gather)) - stroll) * Math.min(1, dt * .8); if (going) stroll *= 1 - Math.min(1, dt * .8); path += dt * (1 - still); { const x = FIGURE[0] - (.030 - .030 * Math.cos(path * .23)) * stroll, z = FIGURE[2] + .050 * Math.sin(path * .17) * stroll; u.uFoot.value.set(x, ground(0, x, z), z) } // they work their way about, and stand under the lamp when the great moment comes
       u.uFig.value.set(mix(.18 * Math.sin(sweep * .5), .75, still), .42 * Math.sin(sweep) * (1 - still), .10 * Math.sin(sweep - .6) * (1 - still))
-      const beyond = k > .02; pane.visible = eye.position.z > .98 * S; dark.visible = trunk.visible = crowd.visible = beyond; cap.visible = !beyond; for (const o of others) o.visible = beyond
+      const beyond = k > .02; pane.visible = eye.position.z > .98 * S; dark.visible = crowd.visible = beyond; for(const o of trunks)o.visible=beyond; cap.visible = !beyond; for (const o of others) o.visible = beyond
       // she swims low over the snowy street, and out in the great picture before the ball, still over its ground; each stroke sends a ring over the glass
       by_.set(mix(1.8, 10, k), mix(-3.6, -24, k), mix(0, 30, k)); her.step(h, eye, dt); if (her.pulse > .6 && stroke <= .6) rippleAt = age; stroke = her.pulse
       herRGB.copy(u.uHerLight.value); mine = {beyond, out: k}; site.see(eye, 1, 1) // while she is inside nobody else calls it: without it her light on the snow goes out in one picture, and the last ring stands still on the glass
     },
-    dispose() { for (const m of made) { m.geometry.dispose(); m.material.dispose() } },
+    dispose() { for (const m of made)m.geometry.dispose();for(const m of new Set(made.map(o=>o.material)))m.dispose() },
   }
 }

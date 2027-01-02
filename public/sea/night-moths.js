@@ -14,7 +14,7 @@ const K = 2 * Math.PI / 15, HH = 45, FOV = 56, LAMP_Y = -2.2, LAMP_TH = .16, STE
 export function* create({THREE, renderer, random, width, height, kept}) {
   const scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(FOV, width / Math.max(1, height), .3, 460), things = [], v = x => ({value: x})
   const bark = new THREE.WebGLRenderTarget(512, 1024, {depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping}); bark.texture.anisotropy = 4
-  const square = new THREE.PlaneGeometry(2, 2), wings = yield* paintWings(THREE, random); kept.push(bark, square); things.push(bark, square, wings.colour, wings.shape)
+  const square = new THREE.PlaneGeometry(2, 2); kept.push(bark, square); yield "wing targets"; const wings = yield* paintWings(THREE, random, renderer, kept); things.push(bark, square, ...wings.owned)
   { const m = new THREE.ShaderMaterial({vertexShader: BAKE_V, fragmentShader: BAKE_F, depthTest: false}), s = new THREE.Scene(), q = new THREE.Mesh(square, m); q.frustumCulled = false; s.add(q); kept.push(m); const lens = new THREE.Camera(); yield* built(renderer, s, lens, bark)
     const was = renderer.getRenderTarget(); renderer.setRenderTarget(bark); renderer.render(s, lens); renderer.setRenderTarget(was); m.dispose(); yield "the bark" }
   const by = new THREE.Vector3(0, FLOOR * S + 2, 12), her = createHer(THREE, {by}) // her place: between us and the foot of the tower
