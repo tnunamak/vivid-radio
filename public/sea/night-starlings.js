@@ -32,7 +32,7 @@ export function* create({THREE, quality, random, width, height}) {
   const person=add(quad, L.MAN_VERT, L.MAN_FRAG, 5, true)
   const first = add(quad, L.BIRD_VERT, L.BIRD_FRAG, 6, true); yield* sharing([person.material, first.material]) // one program, the same two silhouettes
 
-  const inside = scene.children.slice(), solid = new THREE.ShaderMaterial({uniforms:u, vertexShader:P.TREE_V, fragmentShader:P.TREE_F, side:THREE.DoubleSide, transparent:true, depthWrite:true, toneMapped:false, blending:THREE.CustomBlending, blendSrc:THREE.OneFactor, blendDst:THREE.OneMinusSrcAlphaFactor}), outside = new THREE.Mesh(yield* P.exterior(THREE, random), solid); outside.frustumCulled=false; outside.visible=false; outside.renderOrder=4.8; scene.add(outside); owned.push(outside.geometry,solid); yield "the tree in the sea"
+  const inside = scene.children.slice(), solid = new THREE.ShaderMaterial({uniforms:u, vertexShader:P.TREE_V, fragmentShader:P.TREE_F, side:THREE.DoubleSide, transparent:true, depthWrite:true, toneMapped:false, blending:THREE.CustomBlending, blendSrc:THREE.OneFactor, blendDst:THREE.OneMinusSrcAlphaFactor}), outside = new THREE.Mesh(yield* P.exterior(THREE, random), [solid]); outside.frustumCulled=false; outside.visible=false; outside.renderOrder=4.8; scene.add(outside); owned.push(outside.geometry,solid); yield "the tree in the sea"
   // The eye always looks level, and the picture is moved on its plate as in a view camera: the place where the person stands is pinned to a point of the picture, and all the rest follows from where the eye is.
   const farSmoke = V3(), overTree = V3(), last = V3(-L.SUN[0] * FAR, LOW, FAR) /* there the eye, the person and the sun are in one line */
   let P0 = 1, P5 = 1, aside = 1, aspect = 1, sheet = 13, lastX = 0, lastY = 0
@@ -75,7 +75,7 @@ export function* create({THREE, quality, random, width, height}) {
       // On the actual way back the bird stays whole until the sea is there, then the paper flock is on the tree.
       let dx=0,dy=0,dz=0;if(mine&&gone>=0)[dx,dy,dz]=pullBack(e)
       const settle=mine&&gone>=0?ease(.3,3.8,gone):0,k=mine?Math.max(1-ease(.10,.99,own),settle):0,room=ease(0,1,open)*(1-settle)
-      u.uOut.value=k; outside.visible=k>.002; outside.material.depthWrite=k>.995
+      u.uOut.value=k; outside.visible=k>.002; solid.depthWrite=k>.995; outside.geometry.groups=outside.geometry.userData[k>.995?'solid':'faint']
       u.uOpen.value=room
       for(const o of inside){o.visible=room>.002&&(o!==first||u.uFirstSize.value>.002);o.material.depthWrite=o.userData.insideWrite&&room>.995;o.material.transparent=o.userData.insideLight||room<.995}
       u.uEye.value.copy(e.position); const M=e.projectionMatrix.elements

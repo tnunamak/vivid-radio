@@ -59,7 +59,7 @@ export function* exterior(THREE, random){
       N.set(v[1]+v[3]+v[5]+v[7]-v[0]-v[2]-v[4]-v[6],v[2]+v[3]+v[6]+v[7]-v[0]-v[1]-v[4]-v[5],v[4]+v[5]+v[6]+v[7]-v[0]-v[1]-v[2]-v[3]).normalize();P.set(X0+(i+x/n)*C,Y0+(j+y/n)*C,Z0+(k+z/n)*C)
       cell[g]=at.length/3;vertex(P,N,0,P,[P.x*.95+P.y*.12,P.y*.20,P.z*.95,1.6])} // the grain runs up the trunk
     yield "its skin"}
-  for(let k=1;k<nz-1;k++){for(let j=1;j<ny-1;j++)for(let i=1;i<nx-1;i++){const g=i+nx*(j+ny*k),s=G[g]<0;for(const [e,a,b] of [[1,nx,nx*ny],[nx,1,nx*ny],[nx*ny,1,nx]])if(s!==G[g+e]<0){const A=cell[g],B=cell[g-a],D=cell[g-b],F=cell[g-a-b];if(A>=0&&B>=0&&D>=0&&F>=0)ix.push(A,B,F,A,F,D)}if(j%24===0)yield "its skin"}yield "its skin"}
+  const slabs=[[0,ix.length]];for(let k=1;k<nz-1;k++){if(k%11===1)slabs.push([ix.length,0]);for(let j=1;j<ny-1;j++)for(let i=1;i<nx-1;i++){const g=i+nx*(j+ny*k),s=G[g]<0;for(const [e,a,b] of [[1,nx,nx*ny],[nx,1,nx*ny],[nx*ny,1,nx]])if(s!==G[g+e]<0){const A=cell[g],B=cell[g-a],D=cell[g-b],F=cell[g-a-b];if(A>=0&&B>=0&&D>=0&&F>=0)ix.push(A,B,F,A,F,D)}if(j%24===0)yield "its skin"}yield "its skin"}slabs.push([ix.length,0])
 
   // ---- branches, twigs and the ends of the roots
   function tube(points,radii,sides){const off=at.length/3;let arc=random()*40
@@ -86,5 +86,8 @@ export function* exterior(THREE, random){
   const n=at.length/3,g=new THREE.BufferGeometry(),P16=new Int16Array(n*4),N8=new Int8Array(n*4),S16=new Int16Array(n*4),G16=new Int16Array(n*4)
   for(let i=0;i<n;i++){for(let j=0;j<3;j++){P16[i*4+j]=Math.round(at[i*3+j]*K);N8[i*4+j]=Math.round(norm[i*3+j]*127);S16[i*4+j]=Math.round(anchors[i*3+j]*K)}S16[i*4+3]=kind[i];for(let j=0;j<4;j++)G16[i*4+j]=Math.round(bark[i*4+j]*K);if(i%6000===5999)yield "its points"}
   g.setAttribute("position",new THREE.BufferAttribute(P16,4));g.setAttribute("normal",new THREE.BufferAttribute(N8,4,true));g.setAttribute("spot",new THREE.BufferAttribute(S16,4));g.setAttribute("grain",new THREE.BufferAttribute(G16,4));yield "its points"
-  const faces=new Uint16Array(ix.length);for(let i=0;i<faces.length;i++)faces[i]=ix[i];g.setIndex(new THREE.BufferAttribute(faces,1));return g
+  const faces=new Uint16Array(ix.length);for(let i=0;i<faces.length;i++)faces[i]=ix[i];g.setIndex(new THREE.BufferAttribute(faces,1))
+  // The same faces in two orders. As they lie, from the far side to the near one: so it comes into sight and goes. And once it stands solid, the near side of the trunk first, so that its hidden far wall is not painted only to be covered.
+  slabs.forEach((s,i)=>{s[1]=(slabs[i+1]?.[0]??ix.length)-s[0]});const [light,...skin]=slabs,rest=skin.pop(),as=list=>list.filter(s=>s[1]).map(([start,count])=>({start,count,materialIndex:0}))
+  g.userData={faint:as([[0,ix.length]]),solid:as([light,...skin.reverse(),rest])};g.groups=g.userData.faint;return g
 }
