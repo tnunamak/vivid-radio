@@ -4,13 +4,13 @@
 import {STAIRS, THEATRE, WALL} from "./night-droste-rooms.js"
 import {BIRCHES, CLOUDS} from "./night-droste-scenes.js"
 
-export const GROW = .38, FALL_Y = .38 // how large the next picture is in its place, and the height of the point we fall toward
+export const GROW = .40, FALL_Y = .38 // how large the next picture is in its place, and the height of the point we fall toward
 // uRight, uUp, uMiddle: where the rectangle lies on the picture (x, y), and which piece of its place's wall that is (z, w). uTo: the picture on the screen
 export const VERT = `varying vec4 vAt;uniform mat4 uTo;uniform vec4 uRight,uUp,uMiddle;void main(){vAt=uMiddle+position.x*uRight+position.y*uUp;gl_Position=uTo*vec4(vAt.xy,0.,1.);}`
 
 const HELP = `
 varying vec4 vAt;
-uniform float uT,uKick,uLow,uA,uPx,uSeed,uHere,uLev,uKind,uCam,uInside,uMost,uFine,uLamp,uTurn,uAlpha,uPane,uReturn;
+uniform float uT,uKick,uLow,uA,uPx,uSeed,uHere,uLev,uKind,uCam,uInside,uMost,uFine,uLamp,uTurn,uAlpha,uPane,uReturn,uLast;
 uniform vec2 uHalf,uTiny; uniform vec3 uTint,uLight;
 const float G=${GROW}; const vec2 F=vec2(0.,${FALL_Y}); const vec2 P=F*(1.-G); const float FW=.05;
 vec2 W; float cam,px,lev; // the point of the picture's wall behind this pixel, how far into the room we are (0..1), a pixel's width there, which place
@@ -26,15 +26,13 @@ float cut(float d,float w){ return clamp(.5-.5*d/w,0.,1.); }
 float box(vec2 p,vec2 b){ vec2 d=abs(p)-b; return length(max(d,0.))+min(max(d.x,d.y),0.); }
 float seg(vec2 p,vec2 a,vec2 b){ vec2 q=p-a,e=b-a; return length(q-e*clamp(dot(q,e)/dot(e,e),0.,1.)); }
 const vec3 AMBER=vec3(1.,.50,.17);
-// A phone builds all that a shader calls once for every call, and writes out a loop that it can count. In a loop with this in front it does neither: n rounds, and it cannot know that.
 #define ROUNDS(n) if(float(i)>float(n)-.5+uPx) break;
 `
 const WALKER = `
-// The one who walks through all of them: a hooded coat and a small lantern. q from the feet, s the height, side the hand, turn 1 looks at us
 void walker(inout vec3 col,vec2 q,float s,float side,float turn,float w){
   q/=s; w/=s; float go=(1.-turn)*sin(uT*3.1); q.y-=.012*abs(go);
   vec2 lamp=vec2(side*(.33+.03*sin(uT*1.55)),.40+.16*turn); float far=length(q-lamp);
-  float near=exp(-far*far*3.4)+.22*exp(-far*1.5); col=col*(1.+AMBER*13.*near)+AMBER*(.11*near+.20*exp(-far*far*30.));
+  float near=exp(-far*far*3.4)+.22*exp(-far*1.5); col=col*(1.+AMBER*9.*near)+AMBER*(.11*near+.20*exp(-far*far*30.));
   float y=clamp((q.y-.10)/.62,0.,1.), coat=max(abs(q.x)-mix(.20,.075,y*y*.6+y*.4),max(.10-q.y,q.y-.74));
   float hood=length((q-vec2(0.,.80))*vec2(1.15,.9))-.10; hood=min(hood,max(abs(q.x+.45*side*(q.y-.86))-.030,abs(q.y-.91)-.08));
   float legs=max(abs(abs(q.x)-.05+.5*go*sign(q.x)*(.14-q.y))-.030,abs(q.y-.06)-.09), arm=seg(q,vec2(side*.07,.62),lamp+vec2(0.,.10))-.028;
@@ -84,7 +82,7 @@ const ROSE = `if(uPane>.5&&uReturn>.001&&lev>=uHere+4.){ // in the final little 
     vec2 j=W-vec2(.15*uTiny.x,-.19+.11*uTiny.y+.035*sin(uT*.75));float w=max(px,.012),bell=cut((length((j-vec2(0.,.035))/vec2(.145,.095))-1.)*.095,w)*smoothstep(-.055,w,j.y);
     float arms=(1.-smoothstep(.0,.05+w,abs(j.x)))*smoothstep(-.17,-.10,j.y)*(1.-smoothstep(-.03,.0,j.y)); col+=vec3(1.,.34,.54)*(.95*bell+.35*arms+.34*exp(-dot(j,j)/(.025+w*w)))*uReturn; }`
 const paint = names => `${names.map((n, i) => `${i < names.length - 1 ? `if(abs(kind-${PLACE[n][0]}.)<.5) ` : ""}col=${n}();`).join(" else ")} if(whoTall>0.){ vec3 with=col; walker(with,whoAt,whoTall,whoSide,whoTurn,whoPx); col=mix(col,with,whoHere); }
-  ${names[0] === "clouds" ? "" : "float shade=box(from-vec2(0.,-.035),uHalf+FW); col*=1.-.72*exp(-max(shade,0.)*26.);"} ${names[0] === "wall" ? ROSE : ""}`
+  ${names[0] === "clouds" ? "" : "float shade=box(from-vec2(0.,-.035),uHalf+FW); col*=1.-.72*exp(-max(shade,0.)*14.);"} ${names[0] === "wall" ? ROSE : ""}`
 const bodies = names => HELP + WALKER + STAND + names.map(n => PLACE[n][1]).join("")
 // Three looks at the gold, for its edges; in a loop, for the same reason
 const gilt = `
@@ -92,4 +90,4 @@ const gilt = `
 /** The places, in the order in which they are painted. The theatre's also paints, where uGold is one, the frames of all places, which are laid over them. */
 export const KINDS = [0, 1, 3, 2, 0] // which shader paints the wall, the birches, the theatre, the clouds, the stairs; GILDED is the last
 export const FRAGS = [...[["wall", "stairs"], ["birches"], ["clouds"]].map(names => bodies(names) + main(only, "vec3 col; " + paint(names)))]
-export const GILDED = bodies(["theatre"]) + GOLD + "uniform float uGold;" + main(`if(uGold>.5){ if(d>=FW+px*1.5||d<=0.&&px<=.16) discard; } else ${only}`, `vec3 col=vec3(0.); if(uGold>.5){ ${gilt} } else { ${paint(["theatre"])} }`, "uGold>.5?1.-smoothstep(FW-px,FW+px,edge):1.")
+export const GILDED = bodies(["theatre"]) + GOLD + "uniform float uGold;" + main(`if(uGold>.5){ if(d>=FW+px*1.5||d<=0.&&uLast<.5) discard; } else ${only}`, `vec3 col=vec3(0.); if(uGold>.5){ if(d<=0.){float f=exp(-abs(from.y+uHalf.y*.58)/max(.016,px));col=vec3(.94,.40,.12)*(.07+.95*f);}else{ ${gilt} } } else { ${paint(["theatre"])} }`, "uGold>.5?1.-smoothstep(FW-px,FW+px,edge):1.")
