@@ -31,23 +31,34 @@ const instanced = function* (THREE, geo, sets, count) { const g = new THREE.Inst
   for (const [k, list, n] of sets) { let a; if (list instanceof Numbers) a = yield* list.array(); else a = new Float32Array(list); g.setAttribute(k, new THREE.InstancedBufferAttribute(a, n)) } g.instanceCount = count; return g }
 
 // Heights are measured from the root, away from it. col.r 0: stays as it is; 1: the great ring, which grows wider as the crown opens.
+export const CROWNS = [[9,3.3,6.7,.8],[12,6.0,12.0,1.1],[9,4.8,17.8,.5]] // count, closed radius, height below chain, extra open radius
 export function* frame(THREE) {
   const s = sink(), stem = [], knots = [[1.6, .55], [4.9, .8], [7.4, .62], [9.4, 1.0], [11.2, .7]]
-  for (let i = 0; i <= 110; i++) { const y = 12.6 * i / 110; let r = .17 + .5 * Math.exp(-y * 1.5); for (const [k, big] of knots) r += big * Math.exp(-((y - k) ** 2) / .16) + big * .42 * Math.exp(-((Math.abs(y - k) - .8) ** 2) / .014); stem.push([i === 110 ? .01 : r, y]); if (i % 32 === 31) yield "frame" }
+  for (let i = 0; i <= 110; i++) { const y = 19.5 * i / 110; let r = .17 + .5 * Math.exp(-y * 1.5); for (const [k, big] of knots) r += big * Math.exp(-((y - k) ** 2) / .16) + big * .42 * Math.exp(-((Math.abs(y - k) - .8) ** 2) / .014); stem.push([i === 110 ? .01 : r, y]); if (i % 32 === 31) yield "frame" }
   yield* lathe(s, stem, 20, [0, 1, 0]); yield* lathe(s, [[2.9, 0], [2.7, .16], [1.9, .26], [1.6, .5], [.5, .8]], 36, [0, .5, 0]); yield "frame"
   yield* lathe(s, [[1.0, 4.75], [1.25, 4.9], [1.12, 5.1], [1.3, 5.3], [1.0, 5.42]], 32, [0, 1, 0]); yield "frame"
-  yield* lathe(s, [[4.74, 11.82], [4.98, 11.86], [4.84, 11.96], [4.86, 12.14], [5.06, 12.22], [4.92, 12.34], [4.72, 12.32], [4.70, 12.0], [4.74, 11.82]], 96, [1, 1, 0])
+  for (let tier=0;tier<CROWNS.length;tier++) {
+    const [,R,Y]=CROWNS[tier], b=.14+.025*tier, profile=[[R-b,Y-.24],[R+b,Y-.24],[R+b*1.4,Y-.16],[R+b*.65,Y-.08],[R+b*.65,Y+.09],[R+b*1.35,Y+.15],[R+b,Y+.23],[R-b,Y+.23],[R-b,Y-.24]];
+    yield* lathe(s,profile,64,[tier+1,1,0]); yield "a crown"
+  }
+  yield* lathe(s,[[.2,18.3],[.65,18.6],[.45,18.85],[.16,19.3],[.01,19.65]],24,[0,1,0])
   return yield* finish(THREE, s.d)
 }
 // Arms: the shader bends each one along its own curve. aCol: place along it, angle about the axis, radius.
-export function* arms(THREE, count) {
-  const s = sink(), n = 26, seg = 7
-  for (let a = 0; a < count; a++) { const base = s.at(); for (let j = 0; j <= n; j++) for (let i = 0; i <= seg; i++) { const w = i / seg * TAU; s.put([Math.cos(w), Math.sin(w), 0], [0, 0, 0], [j / n, a / count * TAU, .15 - .07 * j / n + .07 * Math.exp(-((j / n - .55) ** 2) / .0012)]) }
-    for (let j = 0; j < n; j++) for (let i = 0; i < seg; i++) { const q = base + j * (seg + 1) + i; s.d.idx.push(q, q + 1, q + seg + 1, q + 1, q + seg + 2, q + seg + 1) } yield "arms" }
-  return yield* finish(THREE, s.d)
+export function* arms(THREE) {
+  const s=sink(), n=18, seg=6
+  for(let tier=0;tier<CROWNS.length;tier++) for(let a=0;a<6;a++) {
+    const base=s.at(), angle=a/6*TAU+.16*tier
+    for(let j=0;j<=n;j++) for(let i=0;i<=seg;i++) {
+      const w=i/seg*TAU,t=j/n; s.put([Math.cos(w),Math.sin(w),0],[0,0,0],[t,angle+10*tier,.13-.055*t+.045*Math.sin(t*Math.PI)])
+    }
+    for(let j=0;j<n;j++) for(let i=0;i<seg;i++) {const q=base+j*(seg+1)+i; s.d.idx.push(q,q+1,q+seg+1,q+1,q+seg+2,q+seg+1)}
+    yield "a crown arm"
+  }
+  return yield* finish(THREE,s.d)
 }
 // Crystals on strands. aOn: layer, place along the strand, angle, chance.
-const LAYERS = [[56, 20], [56, 20], [34, 14], [64, 5]]
+const LAYERS = [[12, 8], [12, 8], [9, 6]]
 export function* crystals(THREE, random) {
   const on = new Numbers(), s = sink(), p = [[0, 1, 0], [1, .12, 0], [0, .12, 1], [-1, .12, 0], [0, .12, -1], [0, -1, 0]]
   for (const [a, b, c] of [[0, 2, 1], [0, 3, 2], [0, 4, 3], [0, 1, 4], [5, 1, 2], [5, 2, 3], [5, 3, 4], [5, 4, 1]]) { const A = p[a], B = p[b], C = p[c], u = B.map((v, i) => v - A[i]), w = C.map((v, i) => v - A[i]), n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]], l = Math.hypot(...n), k = s.at(); for (const q of [A, B, C]) s.put(q, n.map(v => v / l), [0, 0, 0]); s.d.idx.push(k, k + 1, k + 2) }
@@ -60,16 +71,16 @@ export function* threads(THREE) {
   g.setAttribute("aOn", new THREE.Float32BufferAttribute(yield* on.array(), 4)); yield "threads"; g.setAttribute("position", new THREE.Float32BufferAttribute(new Float32Array(on.length / 4 * 3), 3)); return g
 }
 // Candles stand on pins: on the great ring (kind 1) and on the arms (kind 0, place along the arm). Always upright, whatever up is.
-export function candlePins(count) {
-  const pins = []; for (let i = 0; i < 12; i++) pins.push([1, 0, (i + .5) / 12 * TAU, i % 3 ? 0 : 1]); for (let a = 0; a < count; a++) { pins.push([0, 1, a / count * TAU, a % 3 === 0 ? 1 : 0]); pins.push([0, .76, a / count * TAU, a % 3 === 1 ? 1 : 0]) } return pins
+export function candlePins() {
+  const pins=[]
+  CROWNS.forEach(([count],tier)=>{ for(let i=0;i<count;i++) pins.push([tier,0,(i+.5*tier)/count*TAU,1]) })
+  return pins
 }
 export function* candles(THREE, pins) {
   const s = sink(); yield* lathe(s, [[.05, -.34], [.16, -.26], [.34, -.02], [.42, .06], [.13, .08]], 10, GOLD); yield "candles"; yield* lathe(s, [[.13, .06], [.12, .7], [.115, 1.1], [.02, 1.14]], 8, (y, j) => [1.2, .8, .42].map(v => v * (.22 + .78 * (j / 3) ** 2)))
   const g = yield* finish(THREE, s.d); return yield* instanced(THREE, g, [["aPin", pins.flat(), 4]], pins.length)
 }
 export function flames(THREE, pins) { const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(new Float32Array(pins.length * 3), 3)); g.setAttribute("aPin", new THREE.Float32BufferAttribute(pins.flat(), 4)); return g }
-// Crystal dust that streams out of the crown, and light in the air. aOn: angle, chance, chance, chance.
-export function* dust(THREE, n, random) { const g = new THREE.BufferGeometry(), on = []; for (let i = 0; i < n; i++) { on.push(random() * TAU, random(), random(), random()); if (i % 128 === 127) yield "dust" } g.setAttribute("aOn", new THREE.Float32BufferAttribute(on, 4)); g.setAttribute("position", new THREE.Float32BufferAttribute(new Float32Array(n * 3), 3)); return g }
 export function card(THREE) { return new THREE.PlaneGeometry(2, 2) }
 
 // A couple, 1.8 tall, feet at 0. She looks along -z from z = .36, he along +z from z = -.36. aCol: part (0 skirt 1 bodice 2 skin 3 her hair 4 his coat 5 white shirt 6 his hair), height in the skirt, 0.
@@ -89,10 +100,26 @@ function* couple(THREE) {
 }
 // aSeat: angle in the round, radius, colour, chance.
 export function* dancers(THREE, seats) { const g = yield* couple(THREE); return yield* instanced(THREE, g, [["aSeat", seats.flat(), 4]], seats.length) }
-// Somebody who sits on the great ring, legs over the edge, a lamp held out.
-export function* sitter(THREE) {
-  const s = sink(), A = [5, 1, 0]; yield* lathe(s, [[.20, 0], [.22, .10], [.15, .36], [.19, .62], [.10, .72], [.05, .78]], 12, [4, 1, 0]); yield* ball(s, [0, .92, 0], .13, 1.15, [2, 1, 0]); yield* ball(s, [0, .97, -.03], .14, 1, [3, 1, 0]); yield "sitter"
-  for (const x of [-.09, .09]) yield* wire(s, curve(THREE, [[x, .06, 0], [x, .10, .34], [x * 1.2, -.34, .42]], 7), .07, 6, [4, 0, 0]); yield* wire(s, curve(THREE, [[.18, .6, 0], [.36, .5, .16], [.52, .56, .34]], 6), .045, 6, A); return yield* finish(THREE, s.d)
+// Three small recognisable things left on the floor. Their local origin follows a separate, eased lift in the same dancer shader.
+export function* keepsakes(THREE) {
+  const f=sink()
+  // Pale glove: a softly tapered palm and five separate fingers.
+  yield* lathe(f,[[.10,0],[.23,.12],[.24,.38],[.17,.64],[.08,.73]],12,[7,1,0],0,0,1,.55)
+  for(let i=0;i<4;i++) yield* wire(f,[[(-1.5+i)*.12,.52,0],[(-1.5+i)*.14,.77+.065*(i===1||i===2),.015],[(-1.5+i)*.14,.87+.075*(i===1||i===2),.055]],.055,6,[7,1,0])
+  yield* wire(f,[[.19,.24,0],[.30,.39,.02],[.34,.51,.05]],.064,6,[7,1,0]); yield "the glove"
+  // Folded ivory/gold fan; one continuous corrugated shell with a gold hinge.
+  const n=24,base=f.at()
+  for(let i=0;i<=n;i++){
+    const a=-1.02+2.04*i/n, z=.035*Math.cos(i*Math.PI), col=[8,i%2?.64:.94,0]
+    for(const r of [.11,1.02]) f.put([Math.sin(a)*r,Math.cos(a)*r,z*r],[0,0,1],col)
+  }
+  for(let i=0;i<n;i++){const q=base+2*i; f.d.idx.push(q,q+1,q+2,q+1,q+3,q+2)}
+  yield* ball(f,[0,.09,0],.105,.6,[8,1,0],5); yield "the fan"
+  // Ribbon, wide silk rather than a line of light.
+  const b=f.at(),m=24
+  for(let i=0;i<=m;i++){const t=i/m, x=.20*Math.sin(t*5), y=1.7*t, z=.28*Math.sin(t*7); for(const side of [-1,1]) f.put([x+side*(.11+.035*Math.sin(t*4)),y,z],[0,0,1],[9,.72+.22*Math.sin(t*5),0])}
+  for(let i=0;i<m;i++){const q=b+i*2; f.d.idx.push(q,q+1,q+2,q+1,q+3,q+2)}
+  return yield* instanced(THREE,yield* finish(THREE,f.d),[["aSeat",[0,0,0,0],4]],1)
 }
 
 // The outer house of crystal: a small crown, three tiers of curved arms with a flame on each, the great ring, strings of cut glass between them and a bag of them below. The bead curtains leave a full doorway.
