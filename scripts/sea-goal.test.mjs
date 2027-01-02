@@ -37,3 +37,9 @@ test("it stands for whoever swims by hand, and else the distance is empty", () =
   run(8); const first = water.goal?.id; run(20); assert.equal(water.goal?.id, first, "none is made for nobody"); assert.ok(!part.object.visible, "nobody steers"); water.free = 1; run(6); assert.ok(part.object.visible, "somebody swims"); water.free = 0; run(STAY - 2); assert.ok(part.object.visible, "it stays a while"); run(9); assert.ok(!part.object.visible, "and goes")
   water.cues = [{t: frame.t + 20, size: 1}]; run(6); assert.ok(!part.object.visible, "the great moment of a ride is not its own"); part.dispose()
 })
+test("before a world closes round her its light steps back, and it comes back softly", () => {
+  const camera = new THREE.PerspectiveCamera(50, 1.78, .05, 220), water = createWater(), lead = {position: new THREE.Vector3(0, 0, -7), velocity: new THREE.Vector3(0, 0, -4)}; water.cues = []; water.free = 1; water.night = {covers: false}
+  const part = create({THREE, water, camera, seed: 17, patient: false, post: {scene: {height: 800}}}), frame = {t: 0, dt: 1 / 60, lead, music: {}, camera}, light = part.object.userData.glow.material.uniforms.uClose, {glow} = part.object.userData; let most = 0
+  const run = s => { for (let i = 0; i < s * 60; i++) { const was = light.value; frame.t += frame.dt; camera.updateMatrixWorld(); part.step(frame); part.draw(frame); most = Math.max(most, Math.abs(light.value - was)) } }
+  run(6); assert.ok(part.object.visible && light.value > .9); most = 0; water.night.covers = true; run(1.6); assert.equal(light.value, 0); assert.ok(!glow.visible, "and it costs nothing"); water.night.covers = false; run(1.6); assert.ok(light.value > .9 && glow.visible); assert.ok(most < .03, `by ${most} from one picture to the next at most`); part.dispose()
+})

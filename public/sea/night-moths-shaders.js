@@ -32,11 +32,7 @@ vec3 barkLit(vec3 c,vec3 N,vec3 P,float shade){ return c*shade*barkLight(N,P); }
 `
 
 export const MOTH_V = COMMON + LIGHT + HER + `
-// What is the same for a moth at all times comes as numbers (night-moths.js, sit and goal).
-// aSeat: angle, height, own number, size. aFly: how open to the light it sits (2 more: on the ring), 0 fine / 1 plain / 2 spark, how fast it beats its wings, second number.
-// aHome: how far from the middle, the slant of the bark there, when it wakes, how much of the embers of the gate it has (-1: it looks into the court)
-// aGoal: where it flies: how far out, how high, how fast round, how large. aLook: kind of wing, how much in the dark, how much it turns to us
-attribute vec4 aSeat, aFly, aHome, aGoal; attribute vec3 aLook; uniform float uStroke, uLost; // uRest: she has left, the flock draws in close round the lantern and the court becomes a small island; uLost: the seconds its wheeling has lost by that. The light is reckoned at the corners; only what is drawn on a wing is done for each point
+attribute vec4 aSeat, aFly, aHome, aGoal; attribute vec3 aLook; uniform float uStroke, uLost, uThin;
 varying vec4 vUv, vOwn; varying vec2 vLife, vBark, vGlow; varying vec3 vLit, vHer, vA, vB, vC;
 void main(){
   float rnd=aSeat.z, rn2=aFly.w, spark=step(1.5,aFly.y), s=sign(position.x), a=abs(position.x), b=position.y, body=position.z, ring=step(1.5,aFly.x), th=aSeat.x, y=aSeat.y; vec4 A=fract(sin(rnd*vec4(2101.,5207.,6989.,639.5))*47453.5);
@@ -46,47 +42,58 @@ void main(){
   float calm=ease(0.,.6,uRest-.4*rn2); yT=mix(yT,y,calm); rT=mix(rT,(2.75-.034*(y+11.))*(1.+1.1*A.x*A.x),calm);
   float phi=th+aGoal.z*(q0-uLost), R=mix(aHome.x,rT,E)+1.3*sin(PI*E)*(1.-E), Y=max(mix(y,yT,E),-10.7+.4*rn2);
   vec3 er=vec3(sin(phi),0.,cos(phi)), et=vec3(cos(phi),0.,-sin(phi)), up=vec3(0.,1.,0.), P=vec3(er.x*R,Y,er.z*R);
+  vec3 see=normalize(uEyeAt-P);
+  float wide=mix(.40+.20*A.y,1.22,o), size=aSeat.w*mix(1.,aGoal.w,E)*mix(1.,ease(0.,.5,q),spark);
+  vec2 ed=normalize(uEyeAt.xz); float aside=dot(P.xz,vec2(ed.y,-ed.x)); size*=1.-.55*E*ease(0.,3.,dot(P.xz,ed))*exp(-aside*aside*.22);
+  // far off, fewer copies with the same light in sum: each shrinks away over a wide band as the keep falls, the rest grow a little
+  float key=fract(rnd*61.7+.318), vis=1.-ease(uThin,uThin+.25,key); size*=sqrt(vis/(uThin+.125*(1.-ease(.75,1.,uThin))));
+  float shade=1.; // behind the lantern itself, nothing of it is seen
+  if(o>.99){ vec2 d=P.xz-uEyeAt.xz; float t=-dot(uEyeAt.xz,d)/max(dot(d,d),.001);
+    if(t>0.&&t<1.) shade=ease(1.15+1.5*clamp((8.-Y)/19.,0.,1.)-.5,1.15+1.5*clamp((8.-Y)/19.,0.,1.)+.5,length(uEyeAt.xz+d*t)); size*=sqrt(shade); }
+  vec4 clip=projectionMatrix*viewMatrix*vec4(P*S,1.);
+  if(vis<=0.||shade<=0.||clip.w<-.3||abs(clip.x)>clip.w+size*2.6*S*projectionMatrix[0][0]||abs(clip.y)>clip.w+size*2.2*S*projectionMatrix[1][1]){ gl_Position=vec4(2.,2.,2.,1.); return; }
   float bank=sin(uTime*.7+rnd*50.);
-  vec3 n0=(aHome.w<-.5?-1.:1.)*normalize(er-et*aHome.y), f0=normalize(up+et*(A.x-.5)*.57-n0*.02); vec3 see=normalize(uEyeAt-P);
+  vec3 n0=er, f0=up;
+  if(E<1.){ n0=(aHome.w<-.5?-1.:1.)*normalize(er-et*aHome.y); f0=normalize(up+et*(A.x-.5)*.57-n0*.02);
+    if(q<=0.&&(dot(n0,see)<-.30||spark>.5)){ gl_Position=vec4(2.,2.,2.,1.); return; } }
   vec3 n1=normalize(er*.9+see*aLook.z+up*(.25*bank)), f1=normalize(et*.75+up*(.62+.2*bank)+er*.25*(rn2-.5));
   float turn=ease(.05,.7,E); vec3 N=normalize(mix(n0,n1,turn)), F=mix(f0,f1,turn); F=normalize(F-N*dot(F,N)); vec3 X=cross(F,N);
-  // the trembling near the lamp, and the whole bark standing on end as the breath is drawn in
-  vec3 nl0=P-uLampP; float near=exp(-dot(nl0,nl0)*.148)*(1.-o), now=uTime*.34+A.x, part=fract(now);
-  float shiver=near*step(.42-.30*uBuild,fract(A.y+floor(now)*.381))*ease(0.,.06,part)*(1.-ease(.10,.34,part))*(.6+.4*sin(uTime*34.+rnd*9.));
-  // where she swims by, the sleepers stir with each of her strokes, and the red under the grey is seen
-  vec3 by=P*S-uHerAt.xyz; float stir=(1.-o)*uStroke*exp(-dot(by,by)/(30.*uHerAt.w*uHerAt.w+4.)); shiver+=stir*(.55+.45*A.y);
-  float lift=.10+.10*(A.z-.5)+shiver*.8+near*(.12*uGather+.10*uKick)+uGather*.16*(.5+.5*sin(rnd*80.+uTime*3.));
+  float shiver=0., lift=.10+.10*(A.z-.5);
+  if(o<.999){ vec3 nl0=P-uLampP; float near=exp(-dot(nl0,nl0)*.148)*(1.-o), now=uTime*.34+A.x, part=fract(now);
+    shiver=near*step(.42-.30*uBuild,fract(A.y+floor(now)*.381))*ease(0.,.06,part)*(1.-ease(.10,.34,part))*(.6+.4*sin(uTime*34.+rnd*9.));
+    vec3 by=P*S-uHerAt.xyz; shiver+=(1.-o)*uStroke*exp(-dot(by,by)/(30.*uHerAt.w*uHerAt.w+4.))*(.55+.45*A.y);
+    lift+=shiver*.8+near*(.12*uGather+.10*uKick)+uGather*.16*(.5+.5*sin(rnd*80.+uTime*3.)); }
   float beat=uTime*aFly.z+rnd*90., slow=sin(beat-1.);
-  float an=mix(lift-.10,.24+(.55+.25*uLow)*sin(beat)+.55*slow*a,o)+(1.-o)*o*3.6, wide=mix(.40+.20*A.y,1.22,o), size=aSeat.w*mix(1.,aGoal.w,E)*mix(1.,ease(0.,.5,q),spark);
-  // who passes between us and the lantern makes itself small, so that the lantern stays to be seen
-  vec2 ed=normalize(uEyeAt.xz); float aside=dot(P.xz,vec2(ed.y,-ed.x)); size*=1.-.55*E*ease(0.,3.,dot(P.xz,ed))*exp(-aside*aside*.22);
+  float an=mix(lift-.10,.24+(.55+.25*uLow)*sin(beat)+.55*slow*a,o)+(1.-o)*o*3.6;
   float cx=a*wide*cos(an), cz=a*wide*sin(an)+mix(.03+.22*(.5-.5*b)+.07*(1.-a*a),.02,o), cy=b*mix(.98+.42*A.w,1.,o)-.16*(1.-o)+o*a*.10*slow;
   vec3 L=vec3(s*cx,cy,cz), nl=normalize(vec3(-s*sin(an)+s*a*.16*a*(1.-o),.10*(1.-o),cos(an)));
   if(body>.5){ float fat=b>.9?.05:b>-.1?.115:.03; L=vec3(s*a*fat,(b*.5+.0)*.9,.05+(1.-a)*.13+.12*(1.-o)*(.5-.5*b)); nl=normalize(vec3(s*a,.0,.8)); if(a<.001) L.x=0.; }
-  P+=(X*L.x+F*L.y+N*L.z)*size; float under=max(-10.97+.05*rn2-P.y,0.); P.y+=under; P+=er*(aHome.w<-.5?-.8:.8)*under; /* what would hang through the floor lies on it, like the foot of a root */ vec3 Nw=normalize(X*nl.x+F*nl.y+N*nl.z); if(dot(Nw,see)<0.) Nw=-Nw;
-  vUv=vec4(a,b,aLook.x,body); vLife=vec2(o,rnd); vBark=vec2((aSeat.x*mix(1.,5.5,ring)+(s*a*.5*(1.-body))*size/3.6)/PI,(aSeat.y+b*.8*size)/22.5); vOwn=vec4(.35+.5*A.y,A.z*.5,.60+.65*A.w,step(.62,A.x));
-  float foot=.30+.70*ease(-11.2,-9.2,P.y); vLit=barkLight(Nw,P)*(.30+.70*(aFly.x-2.*ring))*foot; float edge=1.-abs(dot(er,see)); vLit+=vec3(.9,1.5,1.9)*edge*edge*(1.-uOwn); vHer=her(P*S,Nw)*2.6; vGlow=vec2(uEmber*max(aHome.w,0.)*foot,(.10*uBuild+.46*uGather)*exp(-.018*(P.y-uLampAt.y)*(P.y-uLampAt.y))); vGlow.x+=shiver*.30;
-  // open: the lantern shines on the wings and through them
+  P+=(X*L.x+F*L.y+N*L.z)*size; float under=max(-10.97+.05*rn2-P.y,0.); P.y+=under; P+=er*(aHome.w<-.5?-.8:.8)*under; vec3 Nw=normalize(X*nl.x+F*nl.y+N*nl.z); if(dot(Nw,see)<0.) Nw=-Nw;
+  vUv=vec4(a,b,aLook.x,body); vLife=vec2(o,rnd);
+  if(o<.999){ vBark=vec2((aSeat.x*mix(1.,5.5,ring)+(s*a*.5*(1.-body))*size/3.6)/PI,(aSeat.y+b*.8*size)/22.5); vOwn=vec4(.35+.5*A.y,A.z*.5,.60+.65*A.w,step(.62,A.x));
+    float foot=.30+.70*ease(-11.2,-9.2,P.y); vLit=barkLight(Nw,P)*(.30+.70*(aFly.x-2.*ring))*foot; float edge=1.-abs(dot(er,see)); vLit+=vec3(.9,1.5,1.9)*edge*edge*(1.-uOwn); vHer=her(P*S,Nw)*2.6;
+    vGlow=vec2(uEmber*max(aHome.w,0.)*foot+shiver*.30,(.10*uBuild+.46*uGather)*exp(-.018*(P.y-uLampAt.y)*(P.y-uLampAt.y))); }
+  else { vBark=vec2(0.); vOwn=vec4(0.); vLit=vec3(0.); vHer=her(P*S,Nw)*2.6; vGlow=vec2(0.); }
   float glow=uBare*1.9*exp(-max(0.,R-3.5)*.16), inw=dot(Nw,-er), toward=max(0.,inw), g=(.50+.75*A.z)*(.45+.75*abs(dot(Nw,see)))*(1.+.9*ease(.1,.45,o)*(1.-ease(.5,.98,o)));
   float hazy=clamp((length(P-uEyeAt)-30.)*.022,0.,.85)*uOwn, dim=E*max(aLook.y,.75*(1.-ease(-7.,5.,Y))); vec3 dark=mix(vec3(1.),vec3(.30,.18,.42),dim)*(1.-hazy);
   vA=dark*(g*(.16+.08*uLevel+vec3(1.,.74,.50)*glow*(.30+.95*toward)+vec3(.17,.24,.31)*max(0.,dot(Nw,uMoon)))+vHer*.35)+.07*hazy; vB=dark*(g*g*glow*.75*(1.-toward)); vC=uHaze*1.2*hazy+vec3(.006,.003,.014)*dim;
-  gl_Position=projectionMatrix*viewMatrix*vec4(P*S,1.);
-  // asleep on the far side or above the picture: not drawn
-  if(q<=0.&&(dot(n0,see)<-.30||spark>.5)) gl_Position=vec4(2.,2.,2.,1.); }`
+  gl_Position=projectionMatrix*viewMatrix*vec4(P*S,1.); }`
 export const MOTH_F = `
 uniform sampler2D uBark, uWing, uShape; varying vec4 vUv, vOwn; varying vec2 vLife, vBark, vGlow; varying vec3 vLit, vHer, vA, vB, vC;
 float ramp(float a,float b,float x){ return clamp((x-a)/(b-a),0.,1.); }
-void main(){ float rnd=vLife.y, o=vLife.x, a=vUv.x, b=vUv.y, k=floor(vUv.z+.5); vec4 t=texture2D(uBark,vBark);
+void main(){ float rnd=vLife.y, o=vLife.x, a=vUv.x, b=vUv.y, k=floor(vUv.z+.5);
   vec2 cell=vec2(mod(k,2.),floor(k*.5+.01)), at=(cell+vec2(a*.97,.5-b*.485))*.5;
-  float hb=b+.25, sh=hb>0.?sqrt(max(0.,1.-hb*hb*.64)):pow(max(0.,1.+hb*1.3333),vOwn.x); sh=sh*.96+.07*sin(b*13.+rnd*50.)+.04*sin(b*31.+rnd*90.)+(t.r-.3)*.16-(t.g-.5)*.25;
-  float closed=clamp((sh-a)*3.+.5,0.,1.), open=texture2D(uShape,at).r, mk=vUv.w>.5?1.:mix(closed,open,smoothstep(.05,.6,o));
+  vec4 t=vec4(0.); float mk, sh=0.;
+  if(o>=.999) mk=vUv.w>.5?1.:texture2D(uShape,at).r; // awake, the bark under it is exactly nothing: not reckoned
+  else { t=texture2D(uBark,vBark);
+    float hb=b+.25; sh=hb>0.?sqrt(max(0.,1.-hb*hb*.64)):pow(max(0.,1.+hb*1.3333),vOwn.x); sh=sh*.96+.07*sin(b*13.+rnd*50.)+.04*sin(b*31.+rnd*90.)+(t.r-.3)*.16-(t.g-.5)*.25;
+    float closed=clamp((sh-a)*3.+.5,0.,1.), open=texture2D(uShape,at).r; mk=vUv.w>.5?1.:mix(closed,open,smoothstep(.05,.6,o)); }
   float al=clamp((mk-.45)/max(fwidth(mk),.02)+.5,0.,1.); if(al<.06) discard;
-  // asleep it is bark: its own tone, a pale worn rim, and on some a dusty band
-  float in1=sh-a, low=1.-ramp(.1,.6,b), worn=(1.-ramp(.03,.22,in1))*(1.-ramp(-.2,.4,b)); vec2 band=1.-clamp(abs(vec2(in1-.26-.05*sin(b*17.+a*6.),in1-.44))*vec2(14.,22.)-.3,0.,1.);
-  vec3 cb=mix(vec3(.16,.16,.165),vec3(.46,.46,.47),t.g*1.25-.15); cb=mix(cb,vec3(.30,.19,.12),.55*ramp(.45,.75,vOwn.y+t.g*.5)); cb=mix(cb*vOwn.z,vec3(.055,.030,.020),.85*t.b)*(1.-.85*t.r)*(1.-.7*t.a);
-  cb*=(.80+.20*sin(a*19.+b*3.+rnd*40.+t.g*9.))*(.55+.45*ramp(0.,.10,a))*(1.-vOwn.w*low*(.42*band.x+.25*band.y)); cb+=.10*worn*(.5+1.2*vOwn.w);
-  float lip=ramp(0.,.5,in1); vec3 c=cb*(vLit*(1.-.66*ramp(-.25,.95,b))+vHer)*(.55+.45*lip)+vec3(1.,.42,.11)*(vGlow.x*(.05+.9*(1.-ramp(.0,.22,in1))+1.6*t.r*t.r)+vGlow.y*(ramp(.55,1.05,b)*(.15+1.2*t.r)+.5*t.r*t.r*t.r));
-  // awake it is a painted wing
+  vec3 c=vec3(0.);
+  if(o<.999){ float in1=sh-a, low=1.-ramp(.1,.6,b), worn=(1.-ramp(.03,.22,in1))*(1.-ramp(-.2,.4,b)); vec2 band=1.-clamp(abs(vec2(in1-.26-.05*sin(b*17.+a*6.),in1-.44))*vec2(14.,22.)-.3,0.,1.);
+    vec3 cb=mix(vec3(.16,.16,.165),vec3(.46,.46,.47),t.g*1.25-.15); cb=mix(cb,vec3(.30,.19,.12),.55*ramp(.45,.75,vOwn.y+t.g*.5)); cb=mix(cb*vOwn.z,vec3(.055,.030,.020),.85*t.b)*(1.-.85*t.r)*(1.-.7*t.a);
+    cb*=(.80+.20*sin(a*19.+b*3.+rnd*40.+t.g*9.))*(.55+.45*ramp(0.,.10,a))*(1.-vOwn.w*low*(.42*band.x+.25*band.y)); cb+=.10*worn*(.5+1.2*vOwn.w);
+    float lip=ramp(0.,.5,in1); c=cb*(vLit*(1.-.66*ramp(-.25,.95,b))+vHer)*(.55+.45*lip)+vec3(1.,.42,.11)*(vGlow.x*(.05+.9*(1.-ramp(.0,.22,in1))+1.6*t.r*t.r)+vGlow.y*(ramp(.55,1.05,b)*(.15+1.2*t.r)+.5*t.r*t.r*t.r)); }
   vec3 w=texture2D(uWing,at).rgb; if(vUv.w>.5) w=mix(vec3(.10,.035,.03),vec3(.55,.30,.16),ramp(.2,1.,b)*(1.-a)); w*=mix(1.15,.55,ramp(.55,1.,a))*(.62+.38*ramp(0.,.22,a));
   gl_FragColor=vec4(mix(c,w*(vA+w*vB)+vC,smoothstep(0.,.25,o*1.35-.35*a-.05)),al); }`
 
@@ -94,15 +101,25 @@ void main(){ float rnd=vLife.y, o=vLife.x, a=vUv.x, b=vUv.y, k=floor(vUv.z+.5); 
 export const SKIN_V = COMMON + `attribute vec4 aSkin; varying vec3 vP, vN; varying vec2 vB; varying vec4 vS;
 void main(){ float th=aSkin.x; vec3 er=vec3(sin(th),0.,cos(th)), et=vec3(cos(th),0.,-sin(th)); vP=position; if(aSkin.w>1.5) vP.xz*=land(th); vN=normalize(er-et*aSkin.z-vec3(0.,step(1.5,aSkin.w)*.8,0.)); vS=aSkin; vB=vec2(th*mix(1.,5.5,step(.5,aSkin.w))/PI,vP.y/22.5); gl_Position=projectionMatrix*viewMatrix*vec4(vP*S,1.); }`
 export const SKIN_F = COMMON + LIGHT + HER + `varying vec3 vP, vN; varying vec2 vB; varying vec4 vS;
-void main(){ vec4 t=texture2D(uBark,vB); float ring=step(.5,vS.w), root=step(1.5,vS.w), wall=ring-root; t.ba*=1.-root; vec2 g=vec2(vS.x*10.26,max(vS.y+11.,0.)/5.7), d=vec2((vS.x-.16)*3.4,vS.y+2.2); g*=g; g.y*=g.y; float way=sqrt(g.x+g.y); // below 1 is the gate
+void main(){ vec4 t=texture2D(uBark,vB); float ring=step(.5,vS.w), root=step(1.5,vS.w), wall=ring-root;
+  if(root>.5){ t.ba=vec2(0.); vec3 N=normalize(vN); if(!gl_FrontFacing) N=-N; // the root under the floor: no gate, no embers, nothing torn away
+    vec3 c=barkTone(t)*.75*(barkLight(N,vP)*.6+her(vP*S,N)*2.)*(1.-(.35+.6*ease(11.,20.,-vS.y)));
+    c+=vec3(1.,.46,.13)*((.10*uBuild+.55*uGather)*(.4+.6*exp(-.02*(vS.y+2.2)*(vS.y+2.2))))*t.r*t.r; gl_FragColor=vec4(c,1.); return; } t.ba*=1.-root; vec2 g=vec2(vS.x*10.26,max(vS.y+11.,0.)/5.7), d=vec2((vS.x-.16)*3.4,vS.y+2.2); g*=g; g.y*=g.y; float way=sqrt(g.x+g.y); // below 1 is the gate
   float gone=ease(.15,.75,uFly-mix(1.95*(1.-exp(-length(d)*.115)),.20+.40*abs(vS.x),ring))*(1.-root); float torn=way-1.-max(0.,.34*(.6-t.g)+.22*(t.r-.2)); /* only torn away: no scrap is left standing in the opening */ if(t.g*.7+t.a*.1+.15<gone||wall>.5&&torn<0.) discard;
   vec3 N=normalize(vN); if(!gl_FrontFacing) N=-N; vec3 tone=barkTone(t)*mix(.35,.75,ring), c=tone*(barkLight(N,vP)*.6+her(vP*S,N)*2.)*(1.-root*(.35+.6*ease(11.,20.,-vS.y)))*mix(.25+.75*ease(-11.,-9.,vS.y),1.,root); float warm=wall*uEmber*exp(-max(way-1.,0.)*4.5);
   c+=vec3(1.,.46,.13)*(((.10*uBuild+.55*uGather)*(.4+.6*exp(-.02*d.y*d.y))+1.6*warm)*t.r*t.r+warm*(.02+.75*t.g*t.g*t.g*(1.-.8*t.b)*(1.-.65*ease(0.,.25,torn)))); c*=mix(1.,.10+.90*ease(0.,.10,torn),wall)*mix(1.,.35+.65*ease(-11.,-9.6,vS.y),wall); /* its lip is charred, and its feet stand in the dark */ gl_FragColor=vec4(c,1.); }`
 
 // The floor of the court: old earth and roots, in which the lamp and the lantern lie. It ends at the ring, and grows out to all sides as the sea gives way
-export const GROUND_V = COMMON + `varying vec3 vP; void main(){ vP=vec3(position.x,-11.,position.y); gl_Position=projectionMatrix*viewMatrix*vec4(vP*S,1.); }`
+export const GROUND_V = COMMON + `varying vec3 vP; void main(){ float edge=20.2+230.*uOpen*uOpen*uOpen, rim=20.2*land(atan(position.x,position.y)), l=length(position.xy);
+  vec2 q=position.xy*min(1.,max(rim+.6,edge)/max(l,.001)); vP=vec3(q.x,-11.,q.y); gl_Position=projectionMatrix*viewMatrix*vec4(vP*S,1.); }`
 export const GROUND_F = COMMON + LIGHT + HER + `varying vec3 vP;
-void main(){ float l=length(vP.xz), far=length(vP-uEyeAt); float edge=20.2+230.*uOpen*uOpen*uOpen, rim=20.2*land(atan(vP.x,vP.z)); vec4 t=texture2D(uBark,vP.xz*.045); float a=l+(t.g-.5)*.5*(1.-uOpen)<rim?1.:uOpen*(1.-smoothstep(edge*.4,edge,l)); if(a<.01||uEyeAt.y<-11.) discard;
+void main(){ float l=length(vP.xz), far=length(vP-uEyeAt);
+  if(uOpen<.01&&uOwn<.01&&uBare>.99&&uEyeAt.y>=-11.){ vec4 t=texture2D(uBark,vP.xz*.045); float rim=20.2*land(atan(vP.x,vP.z)); if(l+(t.g-.5)*.5>=rim) discard; // outside after the moment: no sky-grown earth, no mist, no embers
+    vec4 w=texture2D(uBark,vP.zx*.013+.3); vec3 V=(uEyeAt-vP)/far, N=normalize(vec3((t.r-.35)*.5,1.,(t.g-.5)*.6)); float wet=w.g*w.g*1.6;
+    vec3 c=mix(vec3(.030,.032,.036),vec3(.085,.080,.078),t.g)*(1.-.75*t.r); vec3 o=barkLit(c*1.6,N,vP,.55)+(c*3.+.05*wet)*her(vP*S,N)*mix(1.,.5,uBare);
+    float ax=abs(vP.x*V.z-vP.z*V.x)/max(length(V.xz),.05), before=step(0.,dot(vP.xz,V.xz));
+    o+=uBare*(c*vec3(1.,.42,.12)*9.*exp(-max(l-1.5,0.)*.20)+vec3(1.,.40,.10)*.20*wet*before*exp(-ax*ax*.22)*exp(-l*.055)*(.6+.8*t.g));
+    o*=mix(.12,1.,ease(0.,.22,1.-l/rim)); gl_FragColor=vec4(o,1.); return; } float edge=20.2+230.*uOpen*uOpen*uOpen, rim=20.2*land(atan(vP.x,vP.z)); vec4 t=texture2D(uBark,vP.xz*.045); float a=l+(t.g-.5)*.5*(1.-uOpen)<rim?1.:uOpen*(1.-smoothstep(edge*.4,edge,l)); if(a<.01||uEyeAt.y<-11.) discard;
   vec4 w=texture2D(uBark,vP.zx*.013+.3); vec3 V=(uEyeAt-vP)/far, N=normalize(vec3((t.r-.35)*.5,1.,(t.g-.5)*.6)); float wet=w.g*w.g*1.6;
   vec3 c=mix(vec3(.030,.032,.036),vec3(.085,.080,.078),t.g)*(1.-.75*t.r); vec3 o=barkLit(c*1.6,N,vP,.55)+(c*3.+.05*wet)*her(vP*S,N)*mix(1.,.5,uBare);
   vec2 g=vec2(vP.x,vP.z-13.)*vec2(.16,.11); o+=c*vec3(1.,.44,.13)*uEmber*3.2*exp(-dot(g,g))*(.5+.9*t.g); // the embers of the gate shine in on the floor
