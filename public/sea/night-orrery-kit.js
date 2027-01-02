@@ -14,6 +14,8 @@ vec3 air(vec3 d){
  c+=vec3(.20,.088,.026)*uOpen*exp(-h*9.-az*az*5.);
  return c*(1.-.22*uOpen);
 }
+// The line of the far hills round us: below it there is land, and no sky.
+float ridge(float az){return .012+.022*noise(vec2(az*5.+3.,1.))+.010*noise(vec2(az*17.,4.));}
 // How far the light has climbed: one where it has been, nought above it.
 float reached(float e,float soft){return 1.-smoothstep(uFront-soft,uFront,e);}
 float burning(float e){float q=(e-uFront+.115)/.050;return exp(-q*q)*uFire;}`
@@ -57,7 +59,7 @@ void main(){
  vec3 V=normalize(cameraPosition-vP),N=normalize(vN),T=normalize(vTan),B=cross(N,T);
  float e=-V.y+uLate,on=max(reached(e,.17),uShow),far=length(cameraPosition-vP)*2.8571;
  vec3 mist=air(-V);
- if(on<.004)discard;
+ if(on<.004||-V.y<ridge(atan(-V.x,V.z)))discard; // the far foot of a ring stands behind the hills
  float s=vFace.w*uCount/6.2831853,across=vFace.x*vFace.y; // in divisions, in lengths
  float px=fwidth(s)*uArc+fwidth(across); // one picture point, in lengths
  float grime=noise(vec2(s*.33,across*.11+uLate*40.)),polish=.86+.14*noise(vec2(s*.05,vFace.y+across*.9)),dirt=.06+.30*smoothstep(.5,.95,grime);

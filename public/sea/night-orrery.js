@@ -25,7 +25,7 @@ void main(){vec3 d=normalize(vO);vec3 c=air(d);float e=d.y,az=atan(d.x,-d.z);
  float on=reached(e+.10,.20);if(on>.002){vec2 m=vec2(atan(s.y,s.x)/6.2831853*24.,acos(clamp(s.z,-1.,1.))/3.14159*12.),w=fwidth(m);w.x=min(w.x,.2);vec2 q=abs(fract(m+.5)-.5)/max(w,vec2(1e-4));
   float line=max(1.-smoothstep(.2,1.2,q.x),1.-smoothstep(.2,1.2,q.y)),stud=exp(-dot(q,q)*.12);
   c+=vec3(.30,.165,.060)*(line*.30+stud*.9)*on*(.25+.9*exp(-e*2.4))*smoothstep(.02,.12,e);}
- float hills=.012+.022*noise(vec2(az*5.+3.,1.))+.010*noise(vec2(az*17.,4.));c=mix(c,vec3(.014,.024,.056)+vec3(.05,.022,.008)*uOpen*exp(-az*az*6.),(1.-smoothstep(hills-.002,hills+.002,e))*.75);
+ float hills=ridge(az);c=mix(c,vec3(.014,.024,.056)+vec3(.05,.022,.008)*uOpen*exp(-az*az*6.),(1.-smoothstep(hills-.002,hills+.002,e))*.75);
  gl_FragColor=vec4(c*uPlace,uPlace);}`
 const FAN_VERT = `varying vec2 vQ; uniform vec3 uLamp; uniform float uLean; void main(){vec2 q=vec2(position.x*330.,-7.+position.y*520.);vQ=q;vec3 right=vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0]);vec3 up=normalize(vec3(0.,1.,0.)-right*right.y);
  vec3 a=right*cos(uLean)+up*sin(-uLean),b=up*cos(uLean)+right*sin(uLean);gl_Position=projectionMatrix*viewMatrix*vec4((uLamp+a*q.x+b*q.y)*.35,1.);}`
