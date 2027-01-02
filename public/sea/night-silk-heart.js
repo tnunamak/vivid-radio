@@ -38,21 +38,21 @@ export const HALO_FRAG = NOISE + /* glsl */`uniform float uHalo; varying vec2 v;
 export const AIR_VERT = "varying vec2 v; void main(){ v=position.xy*.5+.5; gl_Position=vec4(position.xy,.9999,1.); }"
 export const AIR_FRAG = NOISE + /* glsl */`uniform float uBloom,uTime,uAspect,uSky; uniform vec2 uMid; varying vec2 v; void main(){ vec2 p=(v-uMid)*vec2(uAspect,1.); float r=dot(p,p),m=vn(p*3.+vec2(0.,-uTime*.02))*.6+vn(p*7.+uTime*.015)*.4;
   vec3 c=mix(vec3(.004,.005,.030),vec3(.010,.022,.105),ss(.05,.95,v.y)*(.7+.6*m)); c+=(vec3(.10,.055,.20)*exp(-r*5.)+vec3(.05,.03,.02)*exp(-r*22.))*uBloom*(.45+m);
-  vec2 g=p*46.,i=floor(g),o=fract(g)-.5; float h=hash(i); o-=.6*(vec2(hash(i+7.),hash(i+19.))-.5); c+=vec3(.75,.85,1.)*step(.90,h)*exp(-dot(o,o)*(90.+260.*fract(h*77.)))*(.35+.25*sin(uTime*(.5+h)+h*90.))*uBloom; gl_FragColor=vec4(c,1.)*uSky; }`
+  vec2 g=p*46.,i=floor(g),o=fract(g)-.5; float h=hash(i); o-=.6*(vec2(hash(i+7.),hash(i+19.))-.5); if(h>=.90)c+=vec3(.75,.85,1.)*exp(-dot(o,o)*(90.+260.*fract(h*77.)))*(.35+.25*sin(uTime*(.5+h)+h*90.))*uBloom; gl_FragColor=vec4(c,1.)*uSky; }`
 
 // Somebody small in a hooded cloak that falls in folds to the ground, a lantern held out before them.
 export const MAN_VERT = /* glsl */`uniform vec3 uManAt; uniform float uManSize,uBloom; varying vec2 v; void main(){ v=position.xy; vec4 q=viewMatrix*vec4(uManAt*${M.toFixed(1)},1.); q.xy+=vec2(position.x*.9,position.y+1.)*uManSize*.5*${M.toFixed(1)}; float b=mix(5.,2.,uBloom); q.xyz*=1.-b/max(length(q.xyz),b*1.6); /* a little nearer, and by as much smaller: its feet do not sink into the cloth */ gl_Position=projectionMatrix*q; }`
 export const MAN_FRAG = NOISE + HER + /* glsl */`uniform float uLamp,uBloom,uTime; uniform vec3 uManAt,uEye; varying vec2 v;
 float seg(vec2 p,vec2 a,vec2 b,float r,float R){vec2 d=b-a;float h=sat(dot(p-a,d)/dot(d,d));return length(p-a-d*h)-mix(r,R,h);}
 float both(float a,float b,float k){float h=sat(.5+.5*(b-a)/k);return mix(b,a,h)-k*h*(1.-h);}
-void main(){ vec2 p=vec2(v.x*.9,v.y); float sway=sin(uTime*1.7)*.012,down=sat((.60-p.y)/1.55),mid=.02*sin(p.y*2.6+.5)+sway*down,x=p.x-mid; // down: 0 at the neck, 1 at the hem
+void main(){ vec2 p=vec2(v.x*.9,v.y);float sway=sin(uTime*1.7)*.012,down=sat((.60-p.y)/1.55),mid=.02*sin(p.y*2.6+.5)+sway*down,x=p.x-mid; // down: 0 at the neck, 1 at the hem
   float wide=.245*sqrt(sat(down*7.))-.035*ss(.1,.35,down)+.165*down*down,hem=-.955+.018*sin(x*19.+1.)+.05*x*x,cloak=max((abs(x)-wide)*.93,max(hem-p.y,p.y-.60));
   float hood=both(length((p-vec2(.005,.745))*vec2(1.,.86))-.128,seg(p,vec2(-.03,.80),vec2(-.155,.79),.075,.012),.05),body=both(cloak,hood,.07);
-  vec2 hand=vec2(.505,.285+sway),lamp=hand-vec2(-.012,.190); float arm=both(seg(p,vec2(.15,.44),vec2(.315,.205),.085,.080),seg(p,vec2(.315,.205),hand-vec2(.05,.01),.088,.050),.03);
-  float d=min(both(body,arm,.045),length(p-hand)-.030),e=max(fwidth(p.y),.006); vec2 l=p-lamp; // the lantern: a ring, a roof, a floor, two bars, and the flame between them
+  vec2 hand=vec2(.505,.285+sway),lamp=hand-vec2(-.012,.190);float arm=both(seg(p,vec2(.15,.44),vec2(.315,.205),.085,.080),seg(p,vec2(.315,.205),hand-vec2(.05,.01),.088,.050),.03);
+  float d=min(both(body,arm,.045),length(p-hand)-.030),e=max(fwidth(p.y),.006);vec2 l=p-lamp; // the lantern: a ring, a roof, a floor, two bars, and the flame between them
   float iron=min(min(abs(length(l-vec2(0.,.125))-.040)-.008,max(abs(l.y-.082)-.016,abs(l.x)-.058+.5*(l.y-.066))),min(max(abs(l.y+.075)-.012,abs(l.x)-.056),max(abs(abs(l.x)-.046)-.006,abs(l.y)-.08)));
-  float solid=1.-ss(-e,e,min(d,iron)),far=dot(l,l),glow=exp(-far*260.)*3.+exp(-far*42.)*.75+exp(-far*6.)*.20; glow*=1.-ss(.10,.38,length(l));
-  // it is dark, and round: the light lies on the side of the lantern, on each fold that looks that way, and on the face in the hood
-  float fold=x/max(wide,.05),bend=cos(fold*8.5+p.y*1.6+.6)*ss(.12,.6,down)*.75; vec3 N=normalize(vec3(fold*.95+bend,.25*(1.-down),.75)),L=vec3(l*-1.,.22); float near=length(L),lit=sat(dot(N,L/near))*.34/(.10+near*near)*step(d,e);
-  float face=1.-ss(-.02,.02,length((p-vec2(.072,.725))*vec2(1.,.72))-.052); vec3 c=vec3(.012,.008,.022)+vec3(1.,.42,.13)*uLamp*(lit*.13+.10*ss(-.05,0.,d)/(.25+near*near)*ss(-.1,.25,p.x))+vec3(.62,.27,.12)*face*uLamp*.55;
+  float solid=1.-ss(-e,e,min(d,iron)),far=dot(l,l),glow=0.; if(far<.1444)glow=(exp(-far*260.)*3.+exp(-far*42.)*.75+exp(-far*6.)*.20)*(1.-ss(.10,.38,sqrt(far)));
+  // dark and round: lantern light on the folds and the face in the hood
+  float fold=x/max(wide,.05),bend=cos(fold*8.5+p.y*1.6+.6)*ss(.12,.6,down)*.75;vec3 N=normalize(vec3(fold*.95+bend,.25*(1.-down),.75)),L=vec3(l*-1.,.22);float near=length(L),lit=sat(dot(N,L/near))*.34/(.10+near*near)*step(d,e);
+  float face=1.-ss(-.02,.02,length((p-vec2(.072,.725))*vec2(1.,.72))-.052);vec3 c=vec3(.012,.008,.022)+vec3(1.,.42,.13)*uLamp*(lit*.13+.10*ss(-.05,0.,d)/(.25+near*near)*ss(-.1,.25,p.x))+vec3(.62,.27,.12)*face*uLamp*.55;
   c+=vec3(.30,.20,.30)*her(uManAt*${M.toFixed(1)}+vec3(0.,.9,0.),normalize(uEye-uManAt))*ss(-.10,0.,d)*.6; gl_FragColor=vec4(c*solid+vec3(1.,.62,.26)*glow*uLamp*mix(1.,.35,step(iron,0.)),solid); }`
