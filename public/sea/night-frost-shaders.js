@@ -5,12 +5,14 @@ export const LONG = 122, DEEP = 6
 export const path = a => -8 + 17 * Math.sin((a - 24) * .0245) + .05 * (a - 24)
 
 const COMMON = `
-uniform float uT,uSeed,uHead,uLight,uFront,uSink,uLamp,uReveal,uVeil,uKick,uDusk,uOpen,uRest,uBlock,uCave;
+uniform float uT,uSeed,uHead,uLight,uFront,uSink,uLamp,uReveal,uVeil,uKick,uDusk,uOpen;
 uniform vec3 uLampAt;uniform sampler2D uGrain;
 const float LONG=${LONG.toFixed(1)},DEEP=${DEEP.toFixed(1)};
 float hash(vec2 p){p=fract(p*vec2(.1031,.1030)+uSeed*.013);p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x*7.13);}
 float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return texture2D(uGrain,(i+f+.5)/256.).r;}
-float path(float a){return -8.+17.*sin((a-24.)*.0245)+.05*(a-24.);}
+`
+const PATH = `float path(float a){return -8.+17.*sin((a-24.)*.0245)+.05*(a-24.);}`
+const LIGHT = PATH + `
 // How much of the being shines at a place s metres behind its head: the light runs from the head to the tail.
 float alight(float s){return 1.-smoothstep(uFront-34.,uFront,s);}
 // The glow that reaches the ice round the being and round the lamp, 0..1
@@ -22,11 +24,13 @@ float pool(vec2 p){
  return along*wide*uLight*(1.-.62*uSink)+uLamp*(.62*exp(-l/70.)+.30*exp(-sqrt(l)/21.));
 }`
 
-export const WORLD_VERT = `varying vec3 vP,vN,vL;varying vec2 vUv;
-void main(){vL=position;vUv=uv;vN=normal;vec4 w=modelMatrix*vec4(position,1.);vP=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}`
+// While the place opens, its lake and its sky are there in the middle of the picture first, and closed there. The ice mirrors into them and leaves them closed.
+const ROOM = `varying vec3 vQ;float room(){float r=1.65*uOpen;return 1.-smoothstep(r-.15,r,length(vQ.xy/vQ.z));}`
+export const WORLD_VERT = `varying vec3 vP,vN,vL,vQ;varying vec2 vUv;
+void main(){vL=position;vUv=uv;vN=normal;vec4 w=modelMatrix*vec4(position,1.);vP=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;vQ=gl_Position.xyw;}`
 
 // ---- sky: a cold pale band over the far shore, ink above; below the horizon the same again, for the ice to mirror ----
-export const SKY_FRAG = `${COMMON}
+export const SKY_FRAG = `${COMMON}${ROOM}
 varying vec3 vL;uniform vec2 uGoes;
 void main(){vec3 d=normalize(vL);float h=abs(d.y),az=atan(d.x,-d.z);
  vec3 c=mix(vec3(.0035,.008,.026),vec3(.020,.045,.094),exp(-h*4.6));
@@ -36,10 +40,10 @@ void main(){vec3 d=normalize(vL);float h=abs(d.y),az=atan(d.x,-d.z);
  vec2 g=vec2(az,h)*64.,id=floor(g),f=fract(g);float k=hash(id+3.1);
  float star=(1.-smoothstep(.02,.085,length(f-vec2(.25+.5*hash(id+7.7),.25+.5*hash(id+1.9)))))*step(.93,k)*smoothstep(.16,.42,h);
  c+=vec3(.34,.44,.60)*star*(.35+.65*fract(k*77.))*(1.-.4*uReveal);
- gl_FragColor=vec4(c*uOpen,uOpen);}`
+ float a=room();if(a<.001)discard;gl_FragColor=vec4(c*uOpen*a,a);}`
 
 // ---- mountains: snow on real slopes, lit from the lake at their foot ----
-export const MOUNTAIN_FRAG = `${COMMON}
+export const MOUNTAIN_FRAG = `${COMMON}${ROOM}
 varying vec3 vP,vN,vL;uniform vec3 uFoot;
 void main(){vec3 n=normalize(vN);float y=vL.y,below=step(vP.y,0.);
  float fine=noise(vL.xz*.045+y*.02),finer=noise(vec2(vL.x*.16+y*.05,vL.z*.10-y*.16));
@@ -58,20 +62,20 @@ void main(){vec3 n=normalize(vN);float y=vL.y,below=step(vP.y,0.);
  float mist=exp(-y/20.)*(.60+.40*noise(vec2(vL.x*.012+uT*.03,y*.05)));
  float by=exp(-abs(vL.x-uFoot.x+90.)/190.);
  c=mix(c,mix(haze*1.05,vec3(.030,.090,.090)+vec3(.15,.25,.10)*by,uReveal),mist*.92);
- gl_FragColor=vec4(c*uOpen,uOpen);}`
+ float a=room();if(a<.001)discard;gl_FragColor=vec4(c*uOpen*a,a);}`
 
 // ---- the near shore: a low snowy cape, its bare trees and the house: nearly black, rimmed by what shines behind and below ----
-export const LAND_FRAG = `${COMMON}
+export const LAND_FRAG = `${COMMON}${ROOM}
 varying vec3 vP,vN,vL;varying vec2 vUv;
 void main(){float snow=vUv.x,up=clamp(vL.y/7.,0.,1.);
  vec3 c=mix(vec3(.004,.008,.016),vec3(.016,.030,.052)*(.5+.5*noise(vL.xz*.4)),snow);
  c+=vec3(.030,.055,.034)*uReveal*snow*(1.-up*.5)+vec3(.014,.026,.016)*uReveal*(1.-snow);
- gl_FragColor=vec4(c*uOpen,uOpen);}`
-export const WINDOW_FRAG = `${COMMON}
+ float a=room();if(a<.001)discard;gl_FragColor=vec4(c*uOpen*a,a);}`
+export const WINDOW_FRAG = `${COMMON}${ROOM}
 varying vec2 vUv;
 void main(){vec2 p=(vUv-.5)*vec2(22.,22.);vec2 b=abs(p)-vec2(.80,1.0);float in_=1.-smoothstep(-.12,.22,max(b.x,b.y));
  float r=length(p),edge=1.-smoothstep(6.,11.,r);
- gl_FragColor=vec4((vec3(5.2,2.5,.72)*in_+vec3(1.,.42,.11)*(.42*exp(-r*1.05)+.050*exp(-r*.36))*edge)*uOpen,0.);}`
+ gl_FragColor=vec4((vec3(5.2,2.5,.72)*in_+vec3(1.,.42,.11)*(.42*exp(-r*1.05)+.050*exp(-r*.36))*edge)*uOpen*room(),0.);}`
 
 // What lies over the ice and over the being in it: snow dust, how much of the light below it hides, and the edge of the lake while the place opens
 const OVER = `
@@ -83,15 +87,15 @@ float dustAt(vec2 p,float dist){
  return smoothstep(.44,.80,lines+.06*uKick)*where_*(.35+.65*smoothstep(6.,40.,dist));
 }
 float hides(float dust,float glow){return dust*.60*(1.-.55*min(1.,glow*1.6));}
-float shoreAt(vec2 p){return mix(1.,smoothstep(230.,55.,length(p-vec2(0.,-40.))),1.-uOpen);}`
+float shoreAt(vec2 p){return mix(1.,(1.-smoothstep(55.,230.,length(p-vec2(0.,-40.)))),1.-uOpen);}`
 
 // ---- the ice ----
-export const ICE_FRAG = `${COMMON}${OVER}
+export const ICE_FRAG = `${COMMON}${LIGHT}${OVER}${ROOM}
 ${HER}
 varying vec3 vP;uniform float uRun,uRunGlow;
 // One standing sheet of broken ice. f: metres to the side of it at the surface; n: its normal; r2: how far the sight slides per metre of depth.
 float gGlow;
-void sheet(float f,float fw,vec2 n,float u,vec2 r2,float tall,float strong,float dist,inout vec3 c){
+void sheet(float f,float fw,vec2 n,float u,vec2 r2,float tall,float strong,inout vec3 c){
  float dn=dot(r2,n)+.10;dn=abs(dn)<.03?.03:dn;
  float y=-f/dn,ragged=tall*(.45+.75*noise(vec2(u*.55,n.x*9.)));
  float dw=fw/abs(dn);
@@ -104,7 +108,7 @@ void sheet(float f,float fw,vec2 n,float u,vec2 r2,float tall,float strong,float
  c+=lit*strong*(face*(1.7-.7*min(1.,gGlow*3.))*(.16+.84*grain*grain)*(.35+.65*y/max(ragged,.1)*min(1.,gGlow*3.)+.35*(1.-min(1.,y/max(ragged,.1))))+line*1.15);
 }
 float gWide;
-void fracture(vec2 p,float ang,float off,float bend,float phase,float tall,vec2 r2,float dist,inout vec3 c){
+void fracture(vec2 p,float ang,float off,float bend,float phase,float tall,vec2 r2,inout vec3 c){
  vec2 n=vec2(cos(ang),sin(ang)),tn=vec2(-n.y,n.x);
  float u=dot(p,tn),f=dot(p,n)-off+bend*sin(u*.021+phase)+bend*.035*sin(u*.11+phase*3.)+.05*sin(u*.9+phase)+.025*sin(u*3.7);
  float fw=fwidth(f)*.75+.004;
@@ -115,7 +119,7 @@ void fracture(vec2 p,float ang,float off,float bend,float phase,float tall,vec2 
  float len=13.+11.*fract(h*31.);
  for(int i=0;i<32;i++){if(float(i)>1.5+uKick*1e-6)break; // always twice, the long one and the fine one; but a phone that could count them would write the sheet out twice
   if(i==1){end=0.;if(go>0.&&go<len&&h>.18&&h<.86){float cs=inversesqrt(1.+tg*tg);g=(f*side-go*tg*(1.-.011*go)-.18*sin(go*.8+h*9.))*cs;end=smoothstep(0.,1.5,go)*(1.-smoothstep(len*.55,len,go))*.72;gw=gWide;m=(n*side-tn*tg)*cs;w=u*1.7;tall*=.45;}}
-  if(end>0.)sheet(g,gw,m,w,r2,tall,end,dist,c);}
+  if(end>0.)sheet(g,gw,m,w,r2,tall,end,c);}
 }
 void main(){
  vec3 V=vP-cameraPosition;float dist=length(V);V/=dist;vec2 p=vP.xz;
@@ -136,7 +140,7 @@ void main(){
    i==0?-3.5:i==1?15.:i==2?-38.:i==3?-92.:-27.,
    i==0?5.:i==1?7.:i==2?6.:i==3?8.:6.,
    i==0?.3:i==1?1.7:i==2?2.9:i==3?4.1:5.3,
-   i==0?2.6:i==1?2.2:i==2?2.8:i==3?2.4:2.6,r2,dist,c);}
+   i==0?2.6:i==1?2.2:i==2?2.8:i==3?2.4:2.6,r2,c);}
  // bubbles, caught one over the other while the lake froze; only in a few places
  if(dist<40.){float some=smoothstep(.62,.80,noise(p*.085+4.));
   if(some>0.){float near=1.-smoothstep(16.,40.,dist);
@@ -155,10 +159,10 @@ void main(){
  c=mix(c,pale,hides(dust,gGlow));
  c+=her(vec3(p.x,0.,p.y),vec3(0.,1.,0.))*vec3(.10,.17,.15)*(.35+.65*gGlow);
  float shore=shoreAt(p);
- gl_FragColor=vec4(c*uOpen*shore,fres*.86*(1.-.75*dust)*uOpen*shore);}`
+ gl_FragColor=vec4(c*uOpen*shore*room(),fres*.86*(1.-.75*dust)*uOpen*shore);}`
 
 // ---- the being, seen through the ice: light that is added to the ice, on a square that goes with it. Apart from the ice, for both together are too long a text for a phone to build in one go ----
-export const BEING_FRAG = `${COMMON}${OVER}
+export const BEING_FRAG = `${COMMON}${LIGHT}${OVER}
 varying vec3 vP;
 float soft(float d,float b){return smoothstep(-b,b,d);}
 // Body, fins and tail as seen from above through milk: s behind the head, v to the side. No outline anywhere: light that thins out.
@@ -207,7 +211,7 @@ void main(){
  gl_FragColor=vec4(being(q,p+r2*(DEEP-1.6))*(1.-hides(dustAt(p,dist),pool(p+r2*1.5)))*uOpen*shoreAt(p),0.);}`
 
 // ---- the veil: what the glow becomes in the mist: two drapes that stand over the being and go with it ----
-export const VEIL_VERT = `${COMMON}
+export const VEIL_VERT = `${COMMON}${PATH}
 uniform float uNo;varying vec3 vS;
 void main(){float e=(position.x-.5)*2.,h=position.y,wide=78.+34.*uNo,mid=max(uHead-26.+uNo*46.,-cameraPosition.z+74.);
  float x=e*wide,fold=15.*sin(x*.045+uT*.21+uNo*2.)+7.*sin(x*.118-uT*.33+uNo*4.);
@@ -225,13 +229,13 @@ void main(){float e=vS.x,h=vS.y,x=vS.z;
  gl_FragColor=vec4(c*fall*on*uVeil*(.06+1.9*rays*rays*rays)*mix(.95,.60,uNo)*uOpen,0.);}`
 
 // ---- snow in the air, a few grains that catch the light ----
-export const GRAIN_VERT = `${COMMON}
+export const GRAIN_VERT = `${COMMON}${LIGHT}
 uniform float uPx;varying float vK;
 void main(){vec3 q=position;q.x+=uT*(2.2+1.6*fract(q.y*7.))+uKick*.0;q.z+=uT*.6;
  vec3 o=cameraPosition+vec3(0.,0.,-34.);q.x=mod(q.x-o.x+30.,60.)-30.+o.x;q.z=mod(q.z-o.z+34.,68.)-34.+o.z;
  q.y+=.35*sin(uT*.7+q.x*.4);vec4 m=viewMatrix*vec4(q,1.);float d=-m.z;
  vK=smoothstep(3.,9.,d)*(1.-smoothstep(38.,62.,d))*(.16+1.5*pool(q.xz))*(.4+.6*fract(position.x*3.7));
- gl_PointSize=clamp(uPx*.05/d,1.,4.);gl_Position=projectionMatrix*m;}`
+ gl_PointSize=clamp(uPx*.05/d,1.,4.);gl_Position=projectionMatrix*m;float r=1.65*uOpen;vK*=1.-smoothstep(r-.15,r,length(gl_Position.xy/gl_Position.w));}`
 export const GRAIN_FRAG = `varying float vK;uniform float uOpen;void main(){vec2 p=gl_PointCoord-.5;float k=1.-smoothstep(.1,.5,length(p));gl_FragColor=vec4(vec3(.42,.50,.40)*k*vK*uOpen,0.);}`
 
 // ---- the block in the sea and the walls of its cleft: one program. The line of sight is bent into the ice and followed to the face where it leaves, so each face has its own depth: thin ice is pale,
@@ -251,7 +255,7 @@ ${HER}void main(){
  if(uShard<0.){ // the walls of the cleft: pale at the edge, then blue, then night, and the being's glow somewhere in it
   float in_=vUv.x*15.;c=vec3(.42,.66,.76)*exp(-in_*vec3(.95,.50,.36))*(.16+.95*max(0.,dot(n,normalize(vec3(-.45,.45,.55)))))*(.55+.75*noise(vec2(vP.y*1.7+vP.z*.5,vP.z*.35+vUv.y*5.))+.2*fine)+vec3(.003,.012,.030)*(.6+big);
   vec3 o=uGlowAt-vP;float g=length(o),d=length(o-V*min(dot(o,V),0.));c+=mix(vec3(.12,.50,.34),vec3(.62,.66,.28),exp(-g*.4))*uCave*(.25+.75*max(0.,dot(n,o/g)))*exp(-g*.30)*.55+mix(vec3(.05,.34,.24),vec3(.95,.92,.42),exp(-d*.9))*exp(-d*.62)*uCave*.9+vec3(.10,.30,.17)*uRest*(.25+.75*mid)*exp(-in_*.12);
-  c+=her(vP+uAt,n)*vec3(.34,.46,.50);alpha*=1.-uOpen*smoothstep(.22,.62,vUv.x);}
+  c+=her(vP+uAt,n)*vec3(.34,.46,.50);alpha*=1.-uOpen*(1.-uRest)*smoothstep(.22,.62,vUv.x);}
  else{
   highp float y=vP.y,k=clamp((y+1.6)/12.6,0.,1.),side=vP.x-.10*(y-4.5)-.35*tri(y*.09+.2),hole=9.;
   if(uShard<.5&&n.z>.6&&y>-6.&&y<15.){hole=abs(side)-3.2*sqrt(clamp(k/.10,0.,1.))*pow(clamp((1.-k)/.42,0.,1.),.62)*(1.+.17*tri(y*.105+(side<0.?.05:.55))+.06*tri(y*.31+.2*sign(side)))+.07;if(hole<0.)discard;hole=length(vec2(hole,max(0.,abs(y-4.7)-6.3)));}
