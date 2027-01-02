@@ -23,9 +23,10 @@ float thick(float s,float g){return mix(.0042+.0190*pow(max(1.-s,0.),.9),.0022+.
 `
 // The backdrop; and with uHill the hill of moss and roots, which is there for the sea's lens only
 export const SKY = [`${AIR}${HERF}uniform float uHill;uniform vec3 uAt;varying vec3 vD,vN,vIn,vHer;varying float vCloud;void main(){vD=position;vN=normal;if(uHill<.5){vec3 d=normalize(position);vec2 q=vec2(atan(d.x,-d.z)*3.,d.y*7.);vCloud=vn(q+vec2(uT*.03,0.))*.65+vn(q*2.3+vec2(-uT*.04,uT*.02))*.35;}else vCloud=0.;vec3 P=position+uAt,n=normalize(normal);vIn=uHill>.5?inner(P,n,uAt):vec3(0.);vHer=uHill>.5?herL(P,n):vec3(0.);gl_Position=projectionMatrix*modelViewMatrix*vec4(position+(uHill>.5?uAt:cameraPosition),1.);}`, `${AIR}uniform float uHill,uOwn,uRoom;uniform vec3 uAt;varying vec3 vD,vN,vIn,vHer;varying float vCloud;
-void main(){if(uHill>.5){vec3 P=vD+uAt,n=normalize(vN),V=normalize(cameraPosition-P);float up=ss(-.25,.65,n.y),a=vn(vD.xz*.55+vD.y*.3),b=vn(vD.xz*3.1+vec2(vD.y*2.9,7.))*.6+vn(vD.zx*8.7+vD.y*5.)*.4,c=vn(vec2(atan(vD.x,vD.z+51.)*26.+2.*a,vD.y*.16));
+void main(){if(uHill>.5){vec3 P=vD+uAt,n=normalize(vN),V=normalize(cameraPosition-P);float up=ss(-.25,.65,n.y),a=vn(vD.xz*.55+vD.y*.3),b=vn(vD.xz*3.1+vec2(vD.y*2.9,7.))*.6+vn(vD.zx*8.7+vD.y*5.)*.4,c=up<1.?vn(vec2(atan(vD.x,vD.z+51.)*26.+2.*a,vD.y*.16)):0.; // the roots show on its sides only
+
  vec3 m=mix(vec3(.20,.085,.032)*(.35+1.2*c*c),mix(vec3(.014,.040,.012),vec3(.060,.105,.022),ss(.15,.85,a*.6+b*.4)),up);n=normalize(n+vec3(a-.5,0.,b-.5)*.8);
- vec3 o=m*(vec3(.10,.16,.15)*(.5+.5*n.y)*uLight+vIn*(1.9+1.2*uOpen+2.2*(1.-uOpen)*ss(45.,150.,length(cameraPosition-P)))*(.45+b)+vec3(.20,.42,.12)*uOpen*uLight*up);o+=mix(vec3(.030,.018,.010),vec3(.020,.045,.018),up)*pow(max(1.-dot(n,V),0.),3.)*(.4+b);o+=m*vHer;o*=ss(-46.,-20.,vD.y)*.85+.15;
+ float edge=max(1.-dot(n,V),0.);vec3 o=m*(vec3(.10,.16,.15)*(.5+.5*n.y)*uLight+vIn*(1.9+1.2*uOpen+2.2*(1.-uOpen)*ss(45.,150.,length(cameraPosition-P)))*(.45+b)+vec3(.20,.42,.12)*uOpen*uLight*up);o+=mix(vec3(.030,.018,.010),vec3(.020,.045,.018),up)*edge*edge*edge*(.4+b);o+=m*vHer;o*=ss(-46.,-20.,vD.y)*.85+.15;
  float k=1.-ss(.5,.95,uOwn);gl_FragColor=vec4(o,1.)*k;return;}
  vec3 d=normalize(vD);
  gl_FragColor=vec4(air(d)*(.80+.42*vCloud)*mix(.30,1.,uOwn),1.)*uRoom;}`]
@@ -35,7 +36,7 @@ export const SHAFT = [`varying vec3 vD;void main(){vD=position;gl_Position=proje
 float n1(float x,float y){vec2 i=vec2(floor(x),y);float f=fract(x);f=f*f*(3.-2.*f);return mix(h2(i),h2(i+vec2(1.,0.)),f);} // vn(vec2(x,y)) with whole y, exactly
 void main(){vec3 d=normalize(vD),q=d-uSun;if(q.y>.10)discard;float r=length(q),a=atan(q.x,-q.y);float n=n1(a*5.+uT*.035,3.)*n1(a*11.-uT*.05,9.);n=ss(.16,.62,n); // for every dot: reckoned at corners only, the shafts smear away
  float k=n*exp(-r*1.9)*ss(.03,.30,r)*(1.-ss(-.08,.10,q.y))*uShaft*(.80+.35*sin(uT*.5+a*2.));
- gl_FragColor=vec4(vec3(.62,.60,.20)*k*ss(.45,1.,uRoom),0.);}`]
+ gl_FragColor=vec4(vec3(.62,.60,.20)*k*ss(.55,1.,uRoom),0.);}`]
 // Stalk and coil: a band that always faces us, rounded by light, with down standing out at its edge
 export const STEM = [`${AIR}${FROND}${HERF}varying vec3 vP,vW,vF,vAir,vIn,vHer,vLamp;varying vec4 vS;varying float vPix,vG,vH;
 void main(){Frond f=frond();float s=position.z;vec4 q=V(position.x);
@@ -47,13 +48,13 @@ void main(){float x=vS.y,ax=abs(x),inside=clamp((1.-ax)*vPix+.5,0.,1.);vec3 to=v
  float id=floor(q),hr=h1(id+(x>0.?57.:3.)),spike=1.-abs(fract(q)-.5)*2.,hair=ss(0.,.5,(.10+.34*hr)*(1.-.6*vG)-max(ax-1.,0.)-(1.-spike)*.16);
  hair=mix(hair,clamp(1.-(ax-1.)/.26,0.,1.)*.55*(1.-.6*vG),ss(.35,1.2,fq));alpha=max(inside,hair*.8);if(alpha<.004)discard;}
  float xx=clamp(x,-1.,1.);vec3 n=normalize(vW*xx+vF*sqrt(max(0.,1.-xx*xx)));vec3 L=normalize(uSun*420.+cameraPosition-vP);
- float fine=.72+.28*sin(vS.x*9.+h1(floor(x*9.))*6.)*(1.-ss(.6,1.6,fwidth(vS.x*9.)));
+ float fine=.72,fw=fwidth(vS.x*9.);if(fw<1.6)fine+=.28*sin(vS.x*9.+h1(floor(x*9.))*6.)*(1.-ss(.6,1.6,fw)); // fibres, where they are wide enough to be seen
  float m=min(ax,1.),rim=ss(-.35,.95,dot(n,L)+.55*m*m*m),edge=m*m*m*m*m;
  vec3 copper=vec3(.62,.27,.10),green=mix(vec3(.10,.17,.06),vec3(.30,.42,.08),uOpen);
  vec3 body=mix(copper,green,clamp(vG*1.3,0.,.8+.17*uOpen));
  vec3 c=body*(.030+.045*uOpen+.22*A*uOpen)*fine*(.6+.6*n.y)+body*A*(rim*1.0*fine+edge*2.4)+step(1.,ax)*copper*A*1.1;
  c+=mix(body,vec3(.34,.40,.09),.55)*vLamp*.8;c+=body*vHer;
- float out_=1.-uOwn;c+=(body*vec3(.16,.22,.20)*(.35+.65*max(n.y,0.)+1.6*edge)*uLight+(body+vec3(.05,.03,.005))*vIn*(.75*fine+1.1*edge)*(1.+.9*uOpen)*(1.+1.1*(1.-uOpen)*ss(45.,150.,far)))*out_*ss(-60.,-10.,vP.y-uAt.y);c=mix(c,vec3(.016,.034,.009)*(.5+fine)*(.4+1.6*rim),out_*(1.-ss(.2,3.2,vH+.9*sin(vS.x*5.+x*3.)))*.9);
+ float out_=1.-uOwn;c+=(body*vec3(.16,.22,.20)*(.35+.65*max(n.y,0.)+1.6*edge)*uLight+(body+vec3(.05,.03,.005))*vIn*(.75*fine+1.1*edge)*(1.+.9*uOpen)*(1.+1.1*(1.-uOpen)*ss(45.,150.,far)))*out_*ss(-60.,-10.,vP.y-uAt.y);if(vH<4.1)c=mix(c,vec3(.016,.034,.009)*(.5+fine)*(.4+1.6*rim),out_*(1.-ss(.2,3.2,vH+.9*sin(vS.x*5.+x*3.)))*.9); // moss at the foot
  c=mix(c*mix(1.7,1.,uOwn),A,max(1.-exp(-max(0.,far*2.-25.)*uHaze),.9*uRoom*uOwn*(1.-ss(-.46,-.16,d.y))));alpha*=uFade;gl_FragColor=vec4(c*alpha,alpha);}`]
 // A side leaf, rolled a little later than its stalk
 export const LEAF=[`${AIR}${FROND}${HERF}attribute vec4 iP;uniform float uHaze;varying vec3 vTh,vAir,vIn,vHer,vLamp;varying vec4 vS;varying vec3 vK;varying float vVeil,vThin;
