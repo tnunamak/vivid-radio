@@ -23,7 +23,7 @@ export function* create({THREE, renderer, quality, random, seed, width, height, 
 
   // what is not in the mirror
   const dome = put(new THREE.Mesh(keep(new THREE.SphereGeometry(1900, 32, 20)), shade(DOME, {side: THREE.BackSide, depthWrite: false})), -3)
-  const water = put(new THREE.Mesh(keep(new THREE.PlaneGeometry(3600, 1822).rotateX(-Math.PI / 2).translate(0, 0, -939)), shade(WATER)), -1)
+  const water = put(new THREE.Mesh(keep(new THREE.PlaneGeometry(3600, 1828).rotateX(-Math.PI / 2).translate(0, 0, -936)), shade(WATER)), -1)
   const spots = (rows, count) => { const g = keep(new THREE.BufferGeometry()); for (const [name, [size, list]] of Object.entries(rows)) g.setAttribute(name, new THREE.BufferAttribute(list instanceof Float32Array ? list : new Float32Array(list), size)); if (count) g.setDrawRange(0, count); return g }
   const sown = {position: [3, []], aStar: [2, []]}
   for (let i = 0; i < 520; i++) { const az = (rnd() - .5) * 2.6, h = .07 + .85 * rnd(), flat = Math.sqrt(1 - h * h); sown.position[1].push(Math.sin(az) * flat * 1800, h * 1800, -Math.cos(az) * flat * 1800); sown.aStar[1].push(Math.pow(rnd(), 1.9) * ease((h - .05) / .2), rnd()); if (i % 128 === 127) yield "stars" }

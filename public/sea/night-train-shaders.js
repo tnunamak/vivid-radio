@@ -130,12 +130,12 @@ vec3 wet(vec3 p, vec3 R, float soft){
   vec3 amber = vec3(.60, .25, .062) * uHallLit, c = amber * (.42 + .05 * sin(z * 2.026) * (1. - soft)) * (.55 + .45 * exp(-max(0., 10. - z) * .03)) * (1. - .7 * smoothstep(7., 13., z));
   if (R.z < -.02) { float t = (-28. - p.z) / R.z; vec2 q = p.xy + R.xy * t; float e = .25 + t * (.015 + .05 * soft), sd = q.y < 8. ? abs(q.x) - 8. : length(q - vec2(0., 8.)) - 8., h = R.y;
     vec3 dusk = mix(vec3(.010, .034, .110), vec3(.003, .010, .040), smoothstep(.03, .6, h)) + vec3(.62, .22, .17) * exp(-h * 8.) * uRose;
-    c = mix(c, dusk * (.35 + .65 * uOpen), 1. - smoothstep(-e, e, sd)); c *= 1. - .8 * (1. - smoothstep(.1, .5 + e, abs(sd - .4))); }
+    c = mix(c, dusk * (.35 + .65 * uOpen), 1. - smoothstep(-e, e, sd)); c *= 1. - .5 * (1. - smoothstep(.1, .8 + e, abs(sd - .4))); }
   if (p.x > -5. && R.x < -.01) { float t = (-5.1 - p.x) / R.x, y = p.y + R.y * t - 2.34, w = p.z + R.z * t; c = mix(c, vec3(.006, .008, .016), (1. - smoothstep(1.2, 1.6, abs(y + .5))) * (1. - uDepart)); c += vec3(1.05, .42, .09) * (1. - smoothstep(.1, 1.1, abs(y))) * (.75 + .25 * sin(w * 5.46)) * (1. - uDepart); }
   for (int i = 0; i < 3; i++) for (int k = 0; k < 2; k++) { vec3 D = vec3(k == 0 ? -10.6 : 10.6, 4.55, 4. - 13. * float(i)) - p; float far = length(D); D /= far; vec2 m = vec2(D.x * R.z - D.z * R.x, D.y - R.y) * vec2(1., .16); c += vec3(1.5, .68, .20) * uHallLit * exp(-dot(m, m) * 1500. / (1. + soft * 3.)) * step(0., -R.z); }
   return c; }`
 export const PLACE = [`attribute float aPart; uniform float uFlip, uWait; varying vec3 vW, vN, vL; varying float vPart; void main(){ vec4 w = modelMatrix * vec4(position, 1.); if (aPart > 1.5 && aPart < 2.5 && position.x > -8.) w.xyz += vec3(0., -60., 0.) * step(uWait, .01); vW = w.xyz; vL = position; vN = mat3(modelMatrix) * normal; vPart = aPart; ${SHOW} }`,
-  NOISE + HER + `varying vec3 vW, vN, vL; varying float vPart; uniform vec3 uCam, uLamp; uniform float uRose, uLampOn, uHallLit, uOwn, uOpen, uT, uLeftK, uDepart;` + WET + `
+  NOISE + HER + `varying vec3 vW, vN, vL; varying float vPart; uniform vec3 uCam, uLamp; uniform float uRose, uLampOn, uHallLit, uOwn, uOpen, uT, uLeftK, uDepart, uWake;` + WET + `
 void main(){ if (vW.y < -.4) discard; vec3 N = normalize(vN), V = normalize(uCam - vW); float rim = pow(abs(1. - abs(dot(N, V))), 2.);
   vec3 L = uLamp - vW; float d = length(L);
   vec3 col = vec3(.0022, .0042, .0105) + vec3(.008, .016, .042) * max(N.y, 0.) + vec3(.05, .024, .030) * uRose * rim + vec3(2.4, 1.0, .27) * uLampOn * max(0., dot(N, L / max(d, .01))) / (1. + d * d * .9) * .55;
@@ -177,5 +177,8 @@ void main(){ if (vW.y < -.4) discard; vec3 N = normalize(vN), V = normalize(uCam
     float key = .72 + .55 * max(0., dot(N, normalize(vec3(.45, .38, .81)))), fw = fwidth(vL.x) + fwidth(vL.y) + fwidth(vL.z);
     float grain = (noise(vL.xz * 13. + vL.y * 7.) - .5) * .16 * clamp(1. - fw * 5., 0., 1.);
     col *= key * (1. + grain); }
-  if (vL.y < 1.3 && (vPart < .5 || (vPart > 6.5 && vPart < 8.5))) alpha *= 1. - smoothstep(6.5, 11.6, vL.z - 21. * uOpen * (1. - uLeftK) + 1.6 * (noise(vec2(vL.x * .5, 3.)) - .5)); // floor, platforms, rails and sleepers run out before the gate without an edge: no beam across her way
+  if (vL.y < 1.3 && (vPart < .5 || (vPart > 6.5 && vPart < 8.5))) { // floor, platforms, rails and sleepers run out before the gate without an edge: no beam across her way
+    alpha *= 1. - smoothstep(6.5, 11.6, vL.z - 21. * uOpen * (1. - uLeftK) + 1.6 * (noise(vec2(vL.x * .5, 3.)) - .5));
+    if (vPart < 7.5) alpha *= smoothstep(-57., -36., vL.z) * mix(uOpen * (1. - uLeftK) * (1. - smoothstep(.7, 2.2, uWake)), 1., smoothstep(-31., -28., vL.z)); // the rails go on over the water and are lost in the dusk; nothing of that from outside, nor once she is out
+    else if (vL.y < .2) alpha *= smoothstep(-33.5, -28.5, vL.z + 3.4 * (noise(vec2(vL.x * .55, vL.z * .35 + 11.)) - .5) + .5 * sin(uT * .5 + vL.x * .3)); } // the sea laps over the last stones
   gl_FragColor = vec4(col, alpha); }`]

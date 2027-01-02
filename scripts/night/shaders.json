@@ -48,7 +48,7 @@
   "silk": {"stops":9,"longest":59,"sum":131,"print":"b4a1e6ae"},
   "starlings": {"stops":8,"longest":50,"sum":154,"print":"ed441b31"},
   "tea": {"stops":11,"longest":39,"sum":122,"print":"223c7c10"},
-  "train": {"stops":8,"longest":65,"sum":196,"print":"4e2d4719"},
+  "train": {"stops":8,"longest":70,"sum":200,"print":"30d83158"},
   "umbrellas": {"stops":12,"longest":60,"sum":197,"print":"971b7a0e"},
   "upside": {"stops":12,"longest":42,"sum":152,"print":"d84dc099"},
   "wings": {"stops":8,"longest":52,"sum":196,"print":"e4ac96db"}
