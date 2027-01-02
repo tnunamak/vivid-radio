@@ -302,7 +302,7 @@ void main(){
       water.towns = []; water.meetings = []
       const gain = .25 + .75 * level01(music.level); drum = reduced ? 0 : Math.max(drum * Math.exp(-dt * 6), kick ? k * gain : 0); snare = reduced ? 0 : Math.max(snare * Math.exp(-dt * 6), tap ? s * gain : 0); if (drum < .01) drum = 0; if (snare < .01) snare = 0; folded += (drum - folded) * Math.min(1, dt * 28); leant += (snare - leant) * Math.min(1, dt * 28); sing += ((level01(music.harmonic) * .5 + level01(music.airy) * .5) - sing) * Math.min(1, dt * 1.5); loud += ((Number.isFinite(music.level) ? level01(music.level) : .5) - loud) * Math.min(1, dt * .1)
       cloud.uDrum.value.set(folded, beatAge); cloud.uSing.value = sing; cloud.uSnare.value.set(Math.cos(.15 * leant), Math.sin(.15 * leant)) // a few pictures to get there, so that it is a movement and no jump
-      const rest = (water.stage?.crowd ?? 1) < .2 || !!water.match?.on // the ear rests after a release: nothing new arrives, and what is here withdraws
+      const rest = (water.stage?.crowd ?? 1) < .2 || !!water.match?.on || water.night?.goal?.left < 60 // the ear rests after a release, and the last minute of the way to a place is that place's: nothing new arrives, and what is here withdraws
       here += ((rest ? 0 : 1) - here) * Math.min(1, dt * .8)
       const busy = rest || water.stage && (water.stage.focus === "wonder" || water.stage.focus === "meet") // one great thing at a time
       // While we look at a wonder nothing passes by. But something may come and join it: once a visit, after a moment in which it was alone.

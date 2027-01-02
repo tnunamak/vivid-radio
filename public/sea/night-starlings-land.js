@@ -12,17 +12,19 @@ void main(){
   // amber over the hills, rose above it, and the night that waits at the top
   vec3 c=mix(vec3(.50,.175,.062),vec3(.36,.135,.135),ss(0.,.11,up)); c=mix(c,vec3(.185,.095,.205),ss(.06,.22,up)); c=mix(c,vec3(.050,.048,.150),ss(.17,.38,up)); c=mix(c,vec3(.016,.022,.075),ss(.34,.56,up));
   // high thin clouds, combed by the wind and lit from below
-  vec2 w=vec2(vQ.x*3.4+y*2.6+uTime*.0035,y*15.-vQ.x*3.2); float m=0.,f=.52; for(int i=0;i<4;i++){ m+=f*vn(w); w=w*vec2(2.1,1.9)+vec2(3.7,8.1); f*=.5; }
-  float veil=ss(.05,.13,y)*(1.-ss(.30,.60,y)),lit=ss(.47,.74,m); c*=1.-.28*(1.-ss(.26,.50,m))*veil; c+=mix(vec3(.50,.17,.085),vec3(.25,.085,.15),ss(.10,.34,y))*lit*veil*(.55+.55*uBloom)*(.55+.45*sunny);
+  float veil=ss(.05,.13,y)*(1.-ss(.30,.60,y)); if(veil>0.){ vec2 w=vec2(vQ.x*3.4+y*2.6+uTime*.0035,y*15.-vQ.x*3.2); float m=0.,f=.52; for(int i=0;i<4;i++){ m+=f*vn(w); w=w*vec2(2.1,1.9)+vec2(3.7,8.1); f*=.5; }
+  float lit=ss(.47,.74,m); c*=1.-.28*(1.-ss(.26,.50,m))*veil; c+=mix(vec3(.50,.17,.085),vec3(.25,.085,.15),ss(.10,.34,y))*lit*veil*(.55+.55*uBloom)*(.55+.45*sunny); }
   // the one light, soft and hot
   float low=1.-.22*uHold-.45*uLate; c+=WARM*(1.5*exp(-d*24.)+.50*exp(-d*7.)+.10*exp(-d*2.5))*low;
   // and what of it comes through the great bird: long rays, and a warmth behind its wings
-  float q=atan(s.x,max(s.y,.001)),ray=vn(vec2(q*7.+uTime*.05,1.))*.6+vn(vec2(q*17.-uTime*.07,7.))*.4; c+=WARM*vec3(.9,.8,1.)*.55*ss(.42,.85,ray)*exp(-d*5.2)*ss(.02,.10,d)*ss(-.02,.05,s.y)*uBloom;
+  if(s.y>-.02&&uBloom>0.){ float q=atan(s.x,max(s.y,.001)),ray=vn(vec2(q*7.+uTime*.05,1.))*.6+vn(vec2(q*17.-uTime*.07,7.))*.4; c+=WARM*vec3(.9,.8,1.)*.55*ss(.42,.85,ray)*exp(-d*5.2)*ss(.02,.10,d)*ss(-.02,.05,s.y)*uBloom; }
   vec2 e=(v-uAt)*vec2(uAspect,1.); c*=1.-.30*uBloom*ss(.20,.46,y); c+=vec3(.30,.105,.060)*exp(-dot(e-vec2(.0,-.10),e-vec2(.0,-.10))*5.)*uBloom*(1.+.35*uLate);
   c=mix(c,vec3(4.4,2.5,1.05)*(1.-.45*ss(.0,.028,d)),1.-ss(.0235,.0295+uPixel,d));
   // the valley: five ranges in the mist, the nearer the darker, and far down in it a river that holds the light
   float pw=uPixel*1.2+.0006;
-  for(int i=0;i<5;i++){ float k=float(i),n=k/4.,base=.010-.012*k-.0085*k*k,fr=10.-1.5*k,h=vn(vec2(vQ.x*fr+k*7.3+2.,k*3.1))*.65+vn(vec2(vQ.x*fr*3.1+k*5.,k+9.))*.25+vn(vec2(vQ.x*fr*9.,k+4.))*.10;
+  for(int i=0;i<5;i++){ float k=float(i),n=k/4.,base=.010-.012*k-.0085*k*k; // a range is reckoned only where it can be seen: not over its highest top, nor where the next one hides it all; the river lies a little above its range
+    if(y>max(base+.55*(.030+.018*k),i==2?-.006:-1.)+pw||(i<4&&y<base-.0205-.017*k-.45*(.048+.018*k)-pw)) continue;
+    float fr=10.-1.5*k,h=vn(vec2(vQ.x*fr+k*7.3+2.,k*3.1))*.65+vn(vec2(vQ.x*fr*3.1+k*5.,k+9.))*.25+vn(vec2(vQ.x*fr*9.,k+4.))*.10;
     float r=base+(h-.45)*(.030+.018*k),below=max(r-y,0.); vec3 top=mix(vec3(.33,.125,.115),vec3(.028,.020,.060),sqrt(n)),mist=mix(vec3(.50,.19,.095),vec3(.090,.052,.130),sqrt(n)); mist=mix(mist,mist*vec3(1.5,1.2,.95),sunny);
     vec3 land=mix(mist,top,exp(-below*(70.-9.*k))); land+=WARM*.16*(1.-n)*sunny*exp(-below*160.);
     c=mix(c,land,1.-ss(r-pw,r+pw,y));
@@ -36,8 +38,8 @@ void main(){
 export function hill(x, z) { const r = x * x * .64 + z * z, far = r / (r + 30), e = Math.max(0, x - .9 + .05 * z); return -9 * r / (r + 484) - 8.5 * e * e / (e * e + 60) - .5 * Math.max(0, e - 5) - .25 * Math.max(0, -z - 5) + .16 * Math.sin(x * .35 + 1) * Math.sin(z * .30 + .4) * far + .10 * Math.sin(x * 1.1 + 2) * far }
 export function* ground(THREE, nx = 72, nz = 64) {
   const at = [], normal = [], index = [], way = (i, n, size) => { const k = i / n * 2 - 1; return size * (.11 * k + .89 * k * k * k) }
-  for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) { const x = way(i, nx, 130), z = way(j, nz, 90), e = .05, a = hill(x - e, z) - hill(x + e, z), b = hill(x, z - e) - hill(x, z + e), l = Math.hypot(a, 2 * e, b); at.push(x, hill(x, z), z); normal.push(a / l, 2 * e / l, b / l); if (i === nx && j % 8 === 7) yield "the hill" }
-  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const p = j * (nx + 1) + i, q = p + nx + 1; index.push(p, q, p + 1, p + 1, q, q + 1) }
+  for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) { const x = way(i, nx, 130), z = way(j, nz, 90), e = .05, a = hill(x - e, z) - hill(x + e, z), b = hill(x, z - e) - hill(x, z + e), l = Math.hypot(a, 2 * e, b); at.push(x, hill(x, z), z); normal.push(a / l, 2 * e / l, b / l); if (i === nx && j % 2 === 1) yield "the hill" }
+  for (let j = 0; j < nz; j++){ for (let i = 0; i < nx; i++) { const p = j * (nx + 1) + i, q = p + nx + 1; index.push(p, q, p + 1, p + 1, q, q + 1) } if(j%8===7)yield "hill indices" }
   const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(at, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(normal, 3)); g.setIndex(index); return g
 }
 export const HILL_VERT = /* glsl */`varying vec3 vP,vN; void main(){ vP=position; vN=normal; gl_Position=projectionMatrix*viewMatrix*vec4(position,1.); }`
@@ -58,7 +60,7 @@ export function* grass(THREE, random, count = 6400) {
   g.setAttribute("position", new THREE.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, -.60, .5, 0, .60, .5, 0, 0, 1, 0], 3)); g.setIndex([0, 1, 2, 1, 3, 2, 2, 3, 4])
   const tufts = Array.from({length: 260}, () => [random(), random()])
   for (let i = 0; i < count; i++) { let x, z; const k = random() * 2 - 1, edge = i > count * .55; if (edge) { x = (k * .30 + k * k * k * .70) * 26; z = -2.2 + 3.2 * random() } else { const t = tufts[i % 260], a = random() * 6.2832, r = .55 * Math.sqrt(random()); z = .6 + 13.5 * t[1] ** 1.4 + Math.sin(a) * r; x = (t[0] * 2 - 1) * (9 - .30 * z) + Math.cos(a) * r }
-    root.set([x, hill(x, z) - .03, z, random()], i * 4); if (i % 800 === 799) yield "the grass" }
+    root.set([x, hill(x, z) - .03, z, random()], i * 4); if (i % 180 === 179) yield "the grass" }
   g.setAttribute("root", new THREE.InstancedBufferAttribute(root, 4)); g.instanceCount = count; return g
 }
 export const GRASS_VERT = KIT + /* glsl */`attribute vec4 root; uniform float uTime,uPixel,uWind,uBloom; uniform vec3 uEye; varying vec3 vC;
@@ -86,10 +88,10 @@ export function* tree(THREE, foot) {
     tube(line, radii, SIDES[level])
     for (let c = 0; c < MANY[level]; c++) {
       const k = level ? .30 + .70 * (c + .8) / MANY[level] : .66 + .34 * (c + .6) / MANY[level], i = Math.min(n, Math.round(k * n)), turn = c * 2.4 + random() * 1.1 + level * .7, o = ways[i]
-      const to = !level && !c ? unit([.95, .42, .12]) /* the long bough over the person */ : unit([o[0] + Math.cos(turn) * .95, o[1] * .75 + .18 + .28 * random(), o[2] + Math.sin(turn) * .60]); yield* limb(line[i], to, radii[i] * .68, level + 1) }; if (level === 2) yield "the tree"
+      const to = !level && !c ? unit([.95, .42, .12]) /* the long bough over the person */ : unit([o[0] + Math.cos(turn) * .95, o[1] * .75 + .18 + .28 * random(), o[2] + Math.sin(turn) * .60]); yield* limb(line[i], to, radii[i] * .68, level + 1) }; if (level === 3) yield "the tree"
   }
   yield* limb(foot, unit([-.30, 1, 0]), .36, 0)
-  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(at, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(normal, 3)); g.setAttribute("thick", new THREE.Float32BufferAttribute(thick, 1)); g.setIndex(index); return g
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(at, 3)); yield "tree positions"; g.setAttribute("normal", new THREE.Float32BufferAttribute(normal, 3)); g.setAttribute("thick", new THREE.Float32BufferAttribute(thick, 1)); yield "tree normals"; g.setIndex(index); return g
 }
 export const TREE_VERT = KIT + /* glsl */`attribute float thick; uniform vec3 uEye; uniform float uTime,uPixel,uWind; varying vec3 vP,vN;
 void main(){ vec3 p=position; float up=max(p.y-1.5,0.); p.x+=up*up*.0022*(.5+uWind)*sin(uTime*.7+p.x*.3)+.012*sin(uTime*1.7+p.x*3.+p.y*2.)*ss(3.,6.,p.y); p+=normal*max(thick,uPixel*length(uEye-p)*.36); vP=p; vN=normal; gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }`

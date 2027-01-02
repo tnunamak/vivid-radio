@@ -8,7 +8,7 @@ vec3 air(vec3 d){
  c+=vec3(.42,.135,.020)*pow(max(s,0.),30.)*exp(-sq((e-.0)/.11));c*=.66+.34*sq(s);return c;}
 vec3 far(vec3 c,vec3 w,float dist){vec3 d=(w-cameraPosition)/dist;return mix(c,air(d),1.-exp(-max(0.,dist-60.)*.00060));}
 `
-// Three pictures that repeat, drawn once, all by one shader, which a phone builds once: height, its two slopes, and something soft in the fourth place.
+// Three pictures that repeat, drawn once, all by one shader, which a phone builds once: height, its two slopes, and something soft in the fourth place. The fourth kind is the ink the trees are drawn with (treePicture).
 const BAKE = `
 varying vec2 v;uniform float uKind,uSeed;
 vec2 h2(vec2 p,vec2 m){p=mod(p,m)+uSeed;return fract(sin(vec2(dot(p,vec2(127.1,311.7)),dot(p,vec2(269.5,183.3))))*43758.5453);}
@@ -23,13 +23,13 @@ float height(vec2 p,bool rock,bool stone,bool soft){vec2 q=soft||rock?p:p+.3,m=v
   else{if(k==5){if(soft)break;q=p+(rock?vec2(s*.05,s*.11):vec2(s,-s)*.06);m=rock?vec2(4.,8.):vec2(4.);a=rock?.55:.5;s=0.;}if(rock&&k>8)break;
    float g=gn(q*m,m);s+=a*(k<5?g:rock?1.-pow(abs(g)*2.2,.8):1.-abs(g)*2.4);m*=2.;a*=k<5||rock?.5:.52;}}
  return stone?sqrt(max(0.,1.-d*d))*r*1.4:soft?clamp(.5+s*1.25,0.,1.):clamp(rock?s*.95:s*1.05-.10,0.,1.);}
-void main(){float e=1./512.,h=0.,w=0.;vec2 g=vec2(0.);bool stone=uKind>.5&&uKind<1.5;if(stone)w=h2(floor(v*14.),vec2(14.)).x;
+void main(){if(uKind>2.5){gl_FragColor=vec4(v.xxx,1.);return;}float e=1./512.,h=0.,w=0.;vec2 g=vec2(0.);bool stone=uKind>.5&&uKind<1.5;if(stone)w=h2(floor(v*14.),vec2(14.)).x;
  for(int i=0;i<6;i++){if(stone&&i==5)break;vec2 o=i==0?vec2(0.):i==1?vec2(e,0.):i==2?-vec2(e,0.):i==3?vec2(0.,e):i==4?-vec2(0.,e):vec2(.5);float x=height(v+o,uKind<.5,stone,i==5);if(i==0)h=x;else if(i==1)g.x=x;else if(i==2)g.x-=x;else if(i==3)g.y=x;else if(i==4)g.y-=x;else w=x;}
  g/=2.*e;gl_FragColor=vec4(h,clamp(g/36.+.5,0.,1.),w);}`
-export const bakeMaterial = (THREE, seed) => new THREE.ShaderMaterial({uniforms: {uKind: {value: 0}, uSeed: {value: seed % 61}}, vertexShader: "varying vec2 v;void main(){v=position.xy*.5+.5;gl_Position=vec4(position.xy,0.,1.);}", fragmentShader: BAKE, depthTest: false})
+export const bakeMaterial = (THREE, seed) => new THREE.ShaderMaterial({uniforms: {uKind: {value: 0}, uSeed: {value: seed % 61}}, vertexShader: "attribute vec3 color;uniform float uKind;varying vec2 v;void main(){bool ink=uKind>2.5;v=ink?color.rr:position.xy*.5+.5;gl_Position=vec4(ink?vec2(position.x*.5,position.y)-1.:position.xy,0.,1.);}", fragmentShader: BAKE, side: THREE.DoubleSide, depthTest: false})
 export const SKY_VERT = `varying vec3 vD;void main(){vD=position;gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*position,1.);gl_Position.z=gl_Position.w*.99999;}`
 // Banks of cloud, one behind the other: each has its own height, and the nearer, the darker and the more violet.
-export const SKY_FRAG = AIR + `varying vec3 vD;uniform sampler2D uCloud;uniform float uDrift,uT;
+export const SKY_FRAG = AIR + `varying vec3 vD;uniform sampler2D uCloud;uniform float uDrift,uT,uOpenSky;
 void main(){vec3 d=normalize(vD);float az=atan(d.x,-d.z),e=d.y;vec3 c=air(d);float s=max(0.,dot(d,S));
  // thin veils above
  {vec4 t=texture2D(uCloud,vec2(az*.30+uDrift*.10,e*1.3+.2)),t2=texture2D(uCloud,vec2(az*.55+uDrift*.16+.4,e*3.6));float a=ss(.44,.90,t.w*.66+t2.w*.38)*ss(-.04,.12,e);vec3 lit=mix(vec3(.17,.056,.17),vec3(.60,.175,.150),exp(-abs(e-.04)*9.)*(.35+.65*s));c=mix(c,lit,a*.55);}
@@ -39,17 +39,11 @@ void main(){vec3 d=normalize(vD);float az=atan(d.x,-d.z),e=d.y;vec3 c=air(d);flo
   float lit=exp(-max(0.,h)*(20.-2.5*k))*(.45+.55*ss(.25,.75,w.w))+.16*(in1.w-.5);
   vec3 dark=mix(vec3(.150,.048,.120),vec3(.016,.010,.046),pow(max(k/4.,0.),.6)),light=mix(vec3(.72,.215,.150),vec3(.072,.028,.098),pow(max(k/4.,0.),.55));
   c=mix(c,mix(dark,light,clamp(lit,0.,1.))*(.62+.38*s),min(a,.96));}
- gl_FragColor=vec4(c,1.);}`
+ gl_FragColor=vec4(c*uOpenSky,uOpenSky);}`
 // Near clouds that stand in space, so that we pass them. aPuff: width, height, a number, how much of the light it takes.
 export const PUFF_VERT = `attribute vec3 aAt;attribute vec4 aPuff;varying vec2 vU;varying vec4 vI;varying vec3 vW;uniform float uDrift;
 void main(){vU=position.xy*2.-1.;vec3 p=aAt;p.x+=uDrift*60.;vec4 m=viewMatrix*vec4(p,1.);m.xy+=vU*aPuff.xy;vW=p;vI=vec4(aPuff.zw,ss(40.,130.,-m.z),0.);gl_Position=vI.z>.004?projectionMatrix*m:vec4(2.,2.,2.,1.);}`
-export const PUFF_FRAG = AIR + `varying vec2 vU;varying vec4 vI;varying vec3 vW;uniform sampler2D uCloud;
+export const PUFF_FRAG = AIR + `varying vec2 vU;varying vec4 vI;varying vec3 vW;uniform sampler2D uCloud;uniform float uOpenSky;
 void main(){float r=dot(vU,vU);if(r>1.||vI.z<=0.)discard;vec4 t=texture2D(uCloud,vU*vec2(.24,.13)+vI.x*vec2(.37,.61)),t2=texture2D(uCloud,vU*vec2(.62,.36)+vI.x*.7);
  float a=ss(.34,.95,(t.w*.75+t2.w*.32)*1.10-.55*r+.10)*(1.-r)*vI.z;float lit=clamp(.38+(t2.w-.5)*.9+(t.w-.5)*.5+vU.y*.9,0.,1.);vec3 c=mix(vec3(.034,.016,.070),mix(vec3(.095,.036,.115),vec3(.62,.19,.145),vI.y),lit);
- float dist=distance(cameraPosition,vW);gl_FragColor=vec4(far(c,vW,dist),a*.9);}`
-// Mist that pours from the edges of the wings and lies under the island. aMist: size, which place, a number, 0 under the island or 1 from the wings.
-export const MIST_VERT = `attribute vec3 aAt;attribute vec4 aMist;varying vec2 vU;varying vec3 vI,vW;uniform float uT,uPour,uWind;
-void main(){vU=position.xy*2.-1.;float wing=aMist.w,age=fract(uT*(wing>.5?.16:.035)+aMist.z);vec3 p=aAt;if(wing>.5){p.x+=age*26.;p.y-=age*age*30.;}else{p.y-=age*9.;p.x+=uWind*age*40.;}
- vec4 w=modelMatrix*vec4(p,1.);vW=w.xyz;vec4 m=viewMatrix*w;float s=aMist.x*(.55+1.1*age);m.xy+=vU*s*mix(vec2(1.25,.8),vec2(1.9,.9),wing);vI=vec3(sin(age*3.14159)*mix(.30,.40*uPour,wing)*ss(25.,70.,-m.z),aMist.z,wing);gl_Position=vI.x>.004?projectionMatrix*m:vec4(2.,2.,2.,1.);}`
-export const MIST_FRAG = AIR + `varying vec2 vU;varying vec3 vI,vW;uniform sampler2D uCloud;
-void main(){float r=dot(vU,vU);if(r>1.||vI.x<.003)discard;float t=texture2D(uCloud,vU*.17+vI.y*vec2(3.7,1.9)).x;float a=(1.-r)*(1.-r)*ss(.2,.85,t)*vI.x;gl_FragColor=vec4(far(mix(vec3(.20,.075,.17),vec3(.55,.20,.17),vI.z*.7),vW,distance(cameraPosition,vW)),a);}`
+ float dist=distance(cameraPosition,vW);float pa=a*.9*uOpenSky;gl_FragColor=vec4(far(c,vW,dist)*pa,pa);}`
