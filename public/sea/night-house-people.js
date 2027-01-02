@@ -26,7 +26,7 @@ export function foot(p, right, l, f, up = 0, x = p[PX], z = p[PZ], yaw = p[YAW])
 // a hand in the frame of the chest: to the left, up, forward; or at a place in the room
 export function hand(p, right, l, u, f, el = .25) { const t = torso(p), s = p[SIZE], at = right ? RHX : LHX; for (let i = 0; i < 3; i++) p[at + i] = t.c[i] + (t.cl[i] * l + t.cu[i] * u + t.cf[i] * f) * s; p[right ? REL : LEL] = el }
 export function grasp(p, right, x, y, z, el = .25) { const at = right ? RHX : LHX; p[at] = x; p[at + 1] = y; p[at + 2] = z; p[right ? REL : LEL] = el }
-export const between = (out, a, b, k) => { for (let i = 0; i < NP; i++) out[i] = mix(a[i], b[i], k); return out }
+export const between = (out, a, b, k) => { for (let i = 0; i < NP; i++) { let d = b[i] - a[i]; if (i === YAW) d -= 2 * PI * Math.round(d / (2 * PI)); out[i] = a[i] + d * k } return out } // yaw by the shortest way: a full turn in the dance is no turn at all, not a spin in one step
 
 // ---- from a pose to joints
 const A = [0, 0, 0], B = [0, 0, 0], pole = [0, 0, 0], fx = [0, 0, 0], ux = [0, 0, 0]
