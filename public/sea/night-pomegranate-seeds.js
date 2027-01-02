@@ -16,7 +16,7 @@ vec3 dusk(vec3 d){float x=dot(d,normalize(cross(uAxis,uUp))),h=dot(d,uUp),g=max(
 h+=x*x*(.5-.9*smoothstep(-.1,.3,h))+.05*sin(x*5.+1.)*smoothstep(.15,.5,abs(x));
 vec3 c=mix(vec3(.016,.078,.088),vec3(.003,.022,.038),smoothstep(.06,.46,h));
 c=mix(c,vec3(.088,.026,.046),1.-smoothstep(-.17,.20,h)); c=mix(c,vec3(.012,.004,.012),1.-smoothstep(-.42,-.08,h));
-return c+vec3(.170,.052,.050)*pow(g,70.)+vec3(.56,.235,.105)*pow(g,700.);}`
+return c+vec3(.170,.052,.050)*pow(max(g,0.),70.)+vec3(.56,.235,.105)*pow(max(g,0.),700.);}`
 
 export function* addSeeds(THREE, o) {
   const {mat, add, resources, seeds} = o
