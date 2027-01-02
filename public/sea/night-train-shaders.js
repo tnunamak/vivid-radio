@@ -145,7 +145,7 @@ void main(){ if (vW.y < -.4) discard; vec3 N = normalize(vN), V = normalize(uCam
   else if (vPart > 2.5 && vPart < 3.5) { // the long glass roof: iron ribs, and between them old panes glowing warm, uneven, a few dark; clearer from inside
     float ang = atan(vL.x, max(vL.y - 7., .01)), h = hash(vec2(floor((ang + 1.5708) / .0654), floor((vL.z + 28.) / 1.55)));
     float rib = max(smoothstep(.90, 1., abs(sin((vL.z - 9.6) * 2.026))), smoothstep(.92, 1., abs(sin(ang * 48.))));
-    float deep = exp(-max(0., 10. - vL.z) * .035), lamps = .78 + .42 * abs(sin(ang)) * (.55 + .45 * pow(.5 + .5 * cos((vL.z - 4.) * .483), 3.));
+    float deep = exp(-max(0., 10. - vL.z) * .035), lamps = .78 + .42 * abs(sin(ang)) * (.55 + .45 * pow(max(.5 + .5 * cos((vL.z - 4.) * .483),0.), 3.));
     float warm = (.45 + .55 * deep) * uHallLit * (.82 + .32 * h) * lamps; // finer panes, more alike, no dark fields, brighter toward the platform lamps
     col = mix(vec3(.010, .026, .062), vec3(.92, .42, .11) * warm, .42 + .34 * rim) + her(vW, N) * vec3(.10, .07, .04);
     col = mix(col, vec3(.004, .007, .016) + vec3(.10, .045, .012) * warm, rib * .85);

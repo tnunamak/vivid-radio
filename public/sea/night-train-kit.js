@@ -2,9 +2,9 @@
 /** Pieces of any geometry, each with its part, joined to one. */
 function* join(THREE, pieces) {
   const all = []; for (const [g, part, at = [0, 0, 0], turn = [0, 0, 0]] of pieces) { const own = g.index ? g.toNonIndexed() : g; own.applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(...turn)).setPosition(...at)); if (own !== g) g.dispose(); all.push([own, part]); yield "pieces" }
-  const count = all.reduce((n, [g]) => n + g.attributes.position.count, 0), position = new Float32Array(count * 3), normal = new Float32Array(count * 3), aPart = new Float32Array(count); let n = 0
-  for (const [g, part] of all) { position.set(g.attributes.position.array, n * 3); normal.set(g.attributes.normal.array, n * 3); aPart.fill(part, n, n += g.attributes.position.count); g.dispose(); yield "pieces" }
-  const made = new THREE.BufferGeometry(); for (const [name, array, size] of [["position", position, 3], ["normal", normal, 3], ["aPart", aPart, 1]]) made.setAttribute(name, new THREE.BufferAttribute(array, size)); return made
+  const count = all.reduce((n, [g]) => n + g.attributes.position.count, 0), position = new Float32Array(count * 3), normal = new Int8Array(count * 4), aPart = new Float32Array(count); let n = 0
+  for (const [g, part] of all) { position.set(g.attributes.position.array, n * 3); const N = g.attributes.normal.array; for (let i = 0, k = n * 4; i < N.length; i += 3, k += 4) { normal[k] = Math.round(N[i] * 127); normal[k + 1] = Math.round(N[i + 1] * 127); normal[k + 2] = Math.round(N[i + 2] * 127) } /* a byte for each is enough, and the card gets a third less at once */ aPart.fill(part, n, n += g.attributes.position.count); g.dispose(); yield "pieces" }
+  const made = new THREE.BufferGeometry(); for (const [name, array, size] of [["position", position, 3], ["normal", normal, 4], ["aPart", aPart, 1]]) made.setAttribute(name, new THREE.BufferAttribute(array, size, name === "normal")); return made
 }
 export const COACH = 9.9 // metres from one coach to the next
 export function* coach(THREE) {
