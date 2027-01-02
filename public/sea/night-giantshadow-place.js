@@ -70,7 +70,7 @@ export function* exterior(THREE){
  // Shape-preserving cubic coordinates through the original meridian knots. Parameterise by chord length,
  // so that the two fruit poles can turn horizontally rather than end as cones. Refine the curved arcs, not the flat ones.
  const meridian=(rows,fruit)=>{const d=rows.slice(1).map((p,i)=>{const a=p[0]-rows[i][0],b=p[1]-rows[i][1],h=Math.hypot(a,b);return [a/h,b/h,h]})
-  const m=rows.map((p,i)=>[0,1].map(k=>i===0?d[0][k]:i===rows.length-1?d.at(-1)[k]:d[i-1][k]*d[i][k]<=0?0:2*d[i-1][k]*d[i][k]/(d[i-1][k]+d[i][k])))
+  const m=rows.map((p,i)=>[0,1].map(k=>i===0?d[0][k]:i===rows.length-1?d.at(-1)[k]:fruit?(d[i-1][k]*d[i][2]+d[i][k]*d[i-1][2])/(d[i-1][2]+d[i][2]):d[i-1][k]*d[i][k]<=0?0:2*d[i-1][k]*d[i][k]/(d[i-1][k]+d[i][k])))
   if(fruit){m[0]=[1,0];m[m.length-1]=[-1,0]}
   return (i,u)=>{const A=rows[i],B=rows[i+1],h=d[i][2],q=u*u,v=q*u,linear=!fruit&&(i===0||i>=10),out=[0,0,0,0]
    for(let k=0;k<2;k++){if(linear){out[k]=A[k]+(B[k]-A[k])*u;out[k+2]=B[k]-A[k]}else{out[k]=(2*v-3*q+1)*A[k]+(v-2*q+u)*h*m[i][k]+(-2*v+3*q)*B[k]+(v-q)*h*m[i+1][k];out[k+2]=(6*q-6*u)*A[k]+(3*q-4*u+1)*h*m[i][k]+(-6*q+6*u)*B[k]+(3*q-2*u)*h*m[i+1][k]}}
@@ -106,7 +106,7 @@ export function* exterior(THREE){
  yield* fineLathe([[0,0],[3,.4],[5,1.7],[5.9,4],[5.7,7.3],[4.8,9.7],[3.5,11.1],[2.3,14.4],[1.0,16.4],[0,17]],2,10.6,19.6,60,.009);yield "pear"
  yield* tube([[10.6,16,19.6],[11.0,18.3,20.1],[11.9,19.4,20.0]],.37,4.2);yield "the pear stem"
  {const p=[],uv=[],ix=[];for(let i=0;i<=10;i++){const t=i/10,w=.91*Math.sin(Math.PI*t)*(.9-.28*t);for(const s of [-1,0,1]){p.push(11.34+3.2*t,18.62-.65*t+.38*Math.sin(Math.PI*t)-.33*Math.abs(s)*w,20.02+s*w+.45*t);uv.push(t,(s+1)*.5)}if(i)for(let j=0;j<2;j++){const a=(i-1)*3+j;ix.push(a,a+1,a+3,a+1,a+4,a+3)}}const g=new THREE.BufferGeometry();g.setAttribute("position",new THREE.Float32BufferAttribute(p,3));g.setAttribute("uv",new THREE.Float32BufferAttribute(uv,2));g.setIndex(ix);g.computeVertexNormals();yield* put(g,4.4);yield "dry pear leaf"}
- for(const [x,z,s,c] of [[8.6,33,1,3],[13.1,35,.84,3.2],[17.8,32,.94,3.4]]){const rows=[[0,0],[1.5,.35],[2.45,1.65],[2.8,3.1],[2.6,4.7],[1.8,6.1],[.8,6.7],[0,6.9]].map(([r,y])=>[r*s,y*s]);yield* fineLathe(rows,c,x,z,44,.009*s);yield "eggs"}
+ for(const [x,z,s,c] of [[8.6,33,1,3],[13.1,35,.84,3.2],[17.8,32,.94,3.4]]){const rows=Array.from({length:13},(_,i)=>{const t=Math.PI*i/12,c=Math.cos(t);return [i%12?2.79*Math.sin(t)*(1+.12*c)*s:0,3.45*(1-c)*s]});yield* fineLathe(rows,c,x,z,44,.009*s);yield "eggs"}
  // A small shaped fragment of plaster is the receiving surface, with rounded shoulders and a solid back.
  {const q=new THREE.Shape();q.moveTo(-20,0);q.bezierCurveTo(-24,8,-20,21,-14,28);q.bezierCurveTo(-7,36,7,35,15,28);q.bezierCurveTo(21,21,23,6,19,0);q.closePath();const g=new THREE.ExtrudeGeometry(q,{depth:1.3,bevelEnabled:true,bevelSize:.65,bevelThickness:.5,bevelSegments:2,curveSegments:18});yield* put(g,4,0,0,7);yield "old plaster"}
  // A real tiny lamp at the foot of the plaster, visible beyond the handle.
