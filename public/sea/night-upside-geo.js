@@ -5,7 +5,7 @@ const TAU = Math.PI * 2, GOLD = [.86, .43, .13], DARK = [.30, .14, .05]
 function sink() { const d = {pos: new Numbers(), nor: new Numbers(), col: new Numbers(), idx: []}; return {d, at: () => d.pos.length / 3, put(p, n, c) { d.pos.push(...p); d.nor.push(...n); d.col.push(...c) }} }
 // A round body about an upright line through (x, z): profile of [radius, height].
 function* lathe(s, profile, seg, colour, x = 0, z = 0, wide = 1, deep = 1) {
-  const base = s.at(), every = Math.max(1, Math.round(384 / (seg + 1))) // a few hundred points at a time
+  const base = s.at(), every = Math.max(1, Math.round(128 / (seg + 1))) // a few hundred points at a time
   for (let j = 0; j < profile.length; j++) {
     const [r, y] = profile[j], a = profile[Math.max(0, j - 1)], b = profile[Math.min(profile.length - 1, j + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nr = (b[1] - a[1]) / l, ny = -(b[0] - a[0]) / l, c = typeof colour === "function" ? colour(y, j) : colour
     for (let i = 0; i <= seg; i++) { const w = i / seg * TAU; s.put([x + Math.cos(w) * r * wide, y, z + Math.sin(w) * r * deep], [Math.cos(w) * nr, ny, Math.sin(w) * nr], c) }
@@ -14,7 +14,7 @@ function* lathe(s, profile, seg, colour, x = 0, z = 0, wide = 1, deep = 1) {
   for (let j = 0; j < profile.length - 1; j++) { for (let i = 0; i < seg; i++) { const q = base + j * (seg + 1) + i; s.d.idx.push(q, q + seg + 1, q + 1, q + 1, q + seg + 1, q + seg + 2) } if (j % every === every - 1) yield "shape" }
 }
 function* wire(s, pts, radius, seg, colour) {
-  const base = s.at(), every = Math.max(1, Math.round(384 / (seg + 1))) // a few hundred points at a time
+  const base = s.at(), every = Math.max(1, Math.round(128 / (seg + 1))) // a few hundred points at a time
   for (let j = 0; j < pts.length; j++) {
     const p = pts[j], a = pts[Math.max(0, j - 1)], b = pts[Math.min(pts.length - 1, j + 1)], t = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], l = Math.hypot(...t); t.forEach((v, k) => t[k] = v / l)
     const side = Math.abs(t[1]) > .95 ? [1, 0, 0] : [-t[2], 0, t[0]], sl = Math.hypot(...side); side.forEach((v, k) => side[k] = v / sl)
@@ -43,7 +43,7 @@ export function* frame(THREE) {
 export function* arms(THREE, count) {
   const s = sink(), n = 26, seg = 7
   for (let a = 0; a < count; a++) { const base = s.at(); for (let j = 0; j <= n; j++) for (let i = 0; i <= seg; i++) { const w = i / seg * TAU; s.put([Math.cos(w), Math.sin(w), 0], [0, 0, 0], [j / n, a / count * TAU, .15 - .07 * j / n + .07 * Math.exp(-((j / n - .55) ** 2) / .0012)]) }
-    for (let j = 0; j < n; j++) for (let i = 0; i < seg; i++) { const q = base + j * (seg + 1) + i; s.d.idx.push(q, q + 1, q + seg + 1, q + 1, q + seg + 2, q + seg + 1) } if (a % 2 === 1) yield "arms" }
+    for (let j = 0; j < n; j++) for (let i = 0; i < seg; i++) { const q = base + j * (seg + 1) + i; s.d.idx.push(q, q + 1, q + seg + 1, q + 1, q + seg + 2, q + seg + 1) } yield "arms" }
   return yield* finish(THREE, s.d)
 }
 // Crystals on strands. aOn: layer, place along the strand, angle, chance.
@@ -51,17 +51,17 @@ const LAYERS = [[56, 20], [56, 20], [34, 14], [64, 5]]
 export function* crystals(THREE, random) {
   const on = new Numbers(), s = sink(), p = [[0, 1, 0], [1, .12, 0], [0, .12, 1], [-1, .12, 0], [0, .12, -1], [0, -1, 0]]
   for (const [a, b, c] of [[0, 2, 1], [0, 3, 2], [0, 4, 3], [0, 1, 4], [5, 1, 2], [5, 2, 3], [5, 3, 4], [5, 4, 1]]) { const A = p[a], B = p[b], C = p[c], u = B.map((v, i) => v - A[i]), w = C.map((v, i) => v - A[i]), n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]], l = Math.hypot(...n), k = s.at(); for (const q of [A, B, C]) s.put(q, n.map(v => v / l), [0, 0, 0]); s.d.idx.push(k, k + 1, k + 2) }
-  let made = 0; for (let k = 0; k < LAYERS.length; k++) { const [many, long] = LAYERS[k]; for (let i = 0; i < many; i++) for (let j = 0; j < long; j++) { on.push(k, (j + .6) / long, (i + (k % 2) * .5) / many * TAU, random()); if (++made % 256 === 0) yield "crystals" } }
+  let made = 0; for (let k = 0; k < LAYERS.length; k++) { const [many, long] = LAYERS[k]; for (let i = 0; i < many; i++) for (let j = 0; j < long; j++) { on.push(k, (j + .6) / long, (i + (k % 2) * .5) / many * TAU, random()); if (++made % 128 === 0) yield "crystals" } }
   const g = yield* finish(THREE, s.d); return yield* instanced(THREE, g, [["aOn", on, 4]], on.length / 4)
 }
 export function* threads(THREE) {
   const on = new Numbers(), g = new THREE.BufferGeometry(); let made = 0
-  for (let k = 0; k < 3; k++) { const many = LAYERS[k][0]; for (let i = 0; i < many; i++) for (let j = 0; j < 14; j++) for (const e of [0, 1]) { on.push(k, (j + e) / 14, (i + (k % 2) * .5) / many * TAU, 0); if (++made % 256 === 0) yield "threads" } }
+  for (let k = 0; k < 3; k++) { const many = LAYERS[k][0]; for (let i = 0; i < many; i++) for (let j = 0; j < 14; j++) for (const e of [0, 1]) { on.push(k, (j + e) / 14, (i + (k % 2) * .5) / many * TAU, 0); if (++made % 128 === 0) yield "threads" } }
   g.setAttribute("aOn", new THREE.Float32BufferAttribute(yield* on.array(), 4)); yield "threads"; g.setAttribute("position", new THREE.Float32BufferAttribute(new Float32Array(on.length / 4 * 3), 3)); return g
 }
 // Candles stand on pins: on the great ring (kind 1) and on the arms (kind 0, place along the arm). Always upright, whatever up is.
 export function candlePins(count) {
-  const pins = []; for (let i = 0; i < 12; i++) pins.push([1, 0, (i + .5) / 12 * TAU, i % 3 ? 0 : 1]); for (let a = 0; a < count; a++) { pins.push([0, 1, a / count * TAU, 0]); pins.push([0, .76, a / count * TAU, 0]) } return pins
+  const pins = []; for (let i = 0; i < 12; i++) pins.push([1, 0, (i + .5) / 12 * TAU, i % 3 ? 0 : 1]); for (let a = 0; a < count; a++) { pins.push([0, 1, a / count * TAU, a % 3 === 0 ? 1 : 0]); pins.push([0, .76, a / count * TAU, a % 3 === 1 ? 1 : 0]) } return pins
 }
 export function* candles(THREE, pins) {
   const s = sink(); yield* lathe(s, [[.05, -.34], [.16, -.26], [.34, -.02], [.42, .06], [.13, .08]], 10, GOLD); yield "candles"; yield* lathe(s, [[.13, .06], [.12, .7], [.115, 1.1], [.02, 1.14]], 8, (y, j) => [1.2, .8, .42].map(v => v * (.22 + .78 * (j / 3) ** 2)))
@@ -76,7 +76,7 @@ export function card(THREE) { return new THREE.PlaneGeometry(2, 2) }
 function* couple(THREE) {
   const s = sink(), skirt = [], W = .40, M = -.34
   for (let j = 0; j <= 14; j++) { const h = j / 14; skirt.push([.115 + .88 * Math.pow(1 - h, 1.25), .10 + .98 * h]) }
-  yield* lathe(s, skirt, 54, y => [0, (y - .10) / .98, 0], 0, W)
+  yield* lathe(s, skirt, 30, y => [0, (y - .10) / .98, 0], 0, W)
   yield* lathe(s, [[.115, 1.08], [.125, 1.18], [.155, 1.30], [.16, 1.38], [.12, 1.42]], 14, [1, 1, 0], 0, W, 1.15, .8); yield* lathe(s, [[.13, 1.41], [.06, 1.47], [.045, 1.55]], 10, [2, 1, 0], 0, W, 1.2, .8); yield "couple"
   yield* ball(s, [0, 1.64, W - .015], .10, 1.18, [2, 1, 0]); yield* ball(s, [0, 1.68, W + .025], .115, 1.05, [3, 1, 0]); yield* ball(s, [0, 1.75, W + .11], .07, 1, [3, 1, 0], 6); yield "couple"
   for (const x of [-.085, .085]) yield* wire(s, curve(THREE, [[x, .0, M + .05 * Math.sign(x)], [x, .5, M], [x * .9, .95, M]], 5), t => .062 + .03 * t, 7, [4, 0, 0])
@@ -94,3 +94,43 @@ export function* sitter(THREE) {
   const s = sink(), A = [5, 1, 0]; yield* lathe(s, [[.20, 0], [.22, .10], [.15, .36], [.19, .62], [.10, .72], [.05, .78]], 12, [4, 1, 0]); yield* ball(s, [0, .92, 0], .13, 1.15, [2, 1, 0]); yield* ball(s, [0, .97, -.03], .14, 1, [3, 1, 0]); yield "sitter"
   for (const x of [-.09, .09]) yield* wire(s, curve(THREE, [[x, .06, 0], [x, .10, .34], [x * 1.2, -.34, .42]], 7), .07, 6, [4, 0, 0]); yield* wire(s, curve(THREE, [[.18, .6, 0], [.36, .5, .16], [.52, .56, .34]], 6), .045, 6, A); return yield* finish(THREE, s.d)
 }
+
+// The outer house of crystal: a small crown, three tiers of curved arms with a flame on each, the great ring, strings of cut glass between them and a bag of them below. The bead curtains leave a full doorway.
+// Within it hangs the closed drop itself, whose stem is the stem of the whole. aCol r: gold, cut glass, flame; g: chance, or which flame wakes; b: curtain swing (other parts stay rigid). Three pieces, for the card gets one in a picture.
+export const TIERS = [[8, 5.6, -5.2, -1.2], [12, 9, -10.6, -4.4], [16, 11.55, -15.6, -9.2]] // flames, how far out, how high they stand, where their arms leave the stem
+export function* exterior(THREE, random) {
+  let s = sink(); const list = [], part = function* () { list.push(yield* finish(THREE, s.d)); s = sink() }, metal = [0, 0, 0], eight = [[0,2,1],[0,3,2],[0,4,3],[0,1,4],[5,1,2],[5,2,3],[5,3,4],[5,4,1]]
+  const diamond = (x, y, z, r, h, col) => { const w = random() * 1.57, c = Math.cos(w) * r, d = Math.sin(w) * r, p = [[0,h*.62,0],[c,0,d],[-d,0,c],[-c,0,-d],[d,0,-c],[0,-h,0]] // cut long below, each turned its own way
+    for (const [a, b, e] of eight) { const A = p[a], t = p[b].map((v, i) => v - A[i]), v = p[e].map((q, i) => q - A[i]), n = [t[1]*v[2]-t[2]*v[1], t[2]*v[0]-t[0]*v[2], t[0]*v[1]-t[1]*v[0]], l = Math.hypot(...n) || 1, k = s.at(); for (const q of [A, p[b], p[e]]) s.put([q[0]+x, q[1]+y, q[2]+z], n.map(v => v / l), col); s.d.idx.push(k, k + 1, k + 2) } }
+  const glass = (swing = 0) => [1, random(), swing], round = (a, r, y) => [Math.cos(a) * r, y, Math.sin(a) * r]
+  // a moulded ring: a round bead, a hollow, a broad belly, a hollow, a bead
+  const ring = function* (R, y, big, n) { const cut = []; for (const [at, h, r] of [[.62, .20, .10], [0, .46, .24], [-.62, .20, .10]]) for (let i = 0; i <= 6; i++) { const w = (i / 6 - .5) * Math.PI; cut.push([R + big * (r * Math.cos(w) * 1.4 + .05), y - big * (at - Math.sin(w) * h) * -1]) } cut.sort((a, b) => a[1] - b[1]); cut.push([R - .12 * big, cut[cut.length - 1][1]], [R - .12 * big, cut[0][1]], cut[0]); yield* lathe(s, cut, n, metal) }
+  yield* ring(3.1, -2.2, .7, 40); yield* ring(11.5, -16.1, 1.25, 72); yield* lathe(s, [[.25, .62], [1.3, .55], [2.5, .34], [3.1, .06], [3.12, -.12], [2.6, -.42], [1.7, -.66], [.5, -1]], 24, metal); yield "the rings"
+  for (let i = 0; i < 12; i++) { const a = i / 12 * TAU; yield* wire(s, curve(THREE, [round(a, .3, -.5), round(a, 1.5, -.4), round(a, 2.7, -1.1), round(a, 3.15, -1.9)], 8), .07, 6, metal); diamond(...round(a, 3.15, -3.05), .2, .6, glass()); if (i % 3 === 2) yield "the crown" }
+  for (let tier = 0; tier < 3; tier++) { const [many, R, Y, start] = TIERS[tier]
+    for (let a = 0; a < many; a++) { const th = TAU * (a + .5 * tier) / many, x = Math.cos(th) * R, z = Math.sin(th) * R, big = .8 + .12 * tier
+      // an arm leaves the stem, sinks, and comes up under its flame; on its back lies a scroll
+      yield* wire(s, curve(THREE, [round(th, .5, start), round(th, R * .16, start + .5), round(th, R * .40, Y + .3), round(th, R * .66, Y - 1.75), round(th, R * .88, Y - 1.65), round(th, R, Y - .15)], 16), t => .20 - .09 * t + .10 * Math.exp(-((t - .5) ** 2) / .0015), 6, metal)
+      yield* wire(s, Array.from({length: 14}, (_, i) => { const w = i / 13 * 4.6, r = 1.05 * big * (1 - .80 * i / 13); return round(th, R * .52 + Math.cos(w - 1.9) * r, Y + .25 + Math.sin(w - 1.9) * r) }), t => .10 - .05 * t, 4, metal)
+      yield* lathe(s, [[.05, Y - .42], [.16, Y - .30], [.10, Y - .18], [.30, Y - .06], [.52, Y + .10], [.55, Y + .15], [.20, Y + .10], [.17, Y + .22], [.19, Y + .34], [.13, Y + .36]], 8, metal, x, z); yield* lathe(s, [[.115, Y + .34], [.11, Y + 1.3], [.02, Y + 1.34]], 7, [3, 0, 0], x, z)
+      for (let i = 0; i < 5; i++) { const w = i / 5 * TAU; diamond(x + Math.cos(w) * .5, Y - .25, z + Math.sin(w) * .5, .085, .34, glass()) }
+      diamond(x, Y - .95, z, .17, .55, glass()); const wakes = (a + 2 * tier) % 3 === 0 ? 0 : 1
+      yield* lathe(s, [[.01, Y + 1.30], [.085, Y + 1.42], [.105, Y + 1.55], [.07, Y + 1.78], [.03, Y + 1.98], [.005, Y + 2.14]], 7, [2, wakes, 0], x, z)
+      for (let j = 1; j < 9; j++) { const k = j / 9, b = th + k * TAU / many, sag = Math.sin(k * Math.PI), chord = 1 - .5 * (TAU / many / 2) ** 2 * sag; diamond(Math.cos(b) * R * chord, Y - .30 - (.9 + .25 * tier) * sag, Math.sin(b) * R * chord, .10 + .06 * sag, .26 + .14 * sag, glass()) } // and a string of glass to the next
+      yield "a tier" } }
+  yield* part()
+  // strings from the crown over the tiers to the great ring, and the bag below it
+  for (let i = 0; i < 24; i++) { const a = (i + .5) * TAU / 24, line = curve(THREE, [round(a, 3.15, -2.7), round(a, 5.2, -7.8), round(a, 8.1, -12.2), round(a, 11.4, -15.3)], 60); yield* wire(s, line.filter((_, j) => j % 6 === 0), .022, 3, metal); for (let j = 2; j < 60; j += 3) diamond(...line[j], .10 + .05 * random(), .25 + .07 * random(), glass()); yield "the strings"
+    if (Math.sin(a) < .91) { const tail = curve(THREE, [round(a, 11.4, -17), round(a, 10.5, -19.6), round(a, 7.4, -23.0), round(a, 4.2, -25.7), round(a, 1.6, -27.1)], 24); yield* wire(s, tail.filter((_, j) => j % 3 === 0), .022, 3, metal); for (let j = 1; j < 24; j++) diamond(...tail[j], .14 + .06 * random(), .34 + .1 * random(), glass()); yield "the bag" } }
+  yield* lathe(s, [[1.9, -26.9], [2.0, -27.05], [1.7, -27.2], [.9, -27.5], [.5, -27.9], [.62, -28.15], [.3, -28.4], [.05, -28.5]], 24, metal); diamond(0, -29.1, 0, .42, .9, glass())
+  yield* part()
+  // Above, a pendant of interlinked loops dwindles into a closed finial.
+  for (let j = 0; j < 7; j++) { const y = .4 + j * .83, r = .42 * (1 - .075 * j); yield* wire(s, Array.from({length: 17}, (_, i) => { const a = i / 16 * TAU; return j % 2 ? [0, y + .54 * Math.cos(a), r * Math.sin(a)] : [r * Math.sin(a), y + .54 * Math.cos(a), 0] }), .075, 4, metal); yield "chain" }
+  yield* ball(s, [0, 6.2, 0], .19, 1.4, metal, 5)
+  // A clear space between two glass curtains, 7.2 m wide; the way in is through the volume under the last ring.
+  for (const side of [-1, 1]) for (let j = 0; j < 7; j++) { const x = side * (2.7 + .65 * j), z = Math.sqrt(11.15 ** 2 - x * x), y0 = -16.8, y1 = -29.6 + .30 * j, swing = side * (.25 + .06 * j)
+    yield* wire(s, [[x, y0, z], [x, (y0 + y1) / 2, z], [x, y1, z]], .022, 3, [0, 0, swing]); for (let k = 0; k < 16; k++) { diamond(x, y0 + (y1 - y0) * (k + .45) / 16, z, (k % 4 ? .075 : .13) + .03 * random(), (k % 4 ? .15 : .30) + .05 * random(), glass(swing)); if (k % 9 === 8) yield "the curtain" } diamond(x, y1 - .25, z, .2, .62, glass(swing)); yield "the curtain" }
+  yield* part(); return list
+}
+/** The warm light round each flame outside: a card that turns to the lens. normal: its corner; aCol r 4, g which flame wakes. */
+export function halos(THREE) { const s = sink(); TIERS.forEach(([many, R, Y], tier) => { for (let a = 0; a < many; a++) { const th = TAU * (a + .5 * tier) / many, k = s.at(); for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) s.put([Math.cos(th) * R, Y + 1.7, Math.sin(th) * R], [x, y, 0], [4, (a + 2 * tier) % 3 === 0 ? 0 : 1, 0]); s.d.idx.push(k, k + 1, k + 2, k, k + 2, k + 3) } }); return finish(THREE, s.d) }
