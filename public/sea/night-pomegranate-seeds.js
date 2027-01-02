@@ -1,30 +1,22 @@
 // The seeds of the pomegranate and the shader words every part of it shares:
 // the five segments and how each is carried, the dusk, the walker's lamp.
 import {normals} from "./night-pieces.js"
+import {HER} from "./night-her.js"
 
 export const SEGMENTS = 5
 export const COMMON = `
-uniform float uT, uOpen, uGather, uBuild, uKick, uLow, uLevel, uCrownAmt, uLampAmt, uSeam, uReveal, uFly, uDrift;
-uniform vec3 uCrownPos, uLampPos, uAxis, uUp, uGlow, uHeart;
-uniform vec4 uTurn[5]; uniform vec3 uTo[5]; uniform vec3 uFrom[5];
-float hash1(float n) { return fract(sin(n * 127.1) * 43758.5453); }
-vec3 quatRot(vec4 q, vec3 p) { return p + 2. * cross(q.xyz, cross(q.xyz, p) + q.w * p); }
-vec3 rotAxis(vec3 p, vec3 ax, float a) { float c = cos(a), s = sin(a); return p * c + cross(ax, p) * s + ax * dot(ax, p) * (1. - c); }
-// A segment is carried whole: turned about its own middle, and moved.
-vec3 carry(vec3 p, float seg) { int i = int(seg + .5); return quatRot(uTurn[i], p - uFrom[i]) + uTo[i]; }
-vec3 carryDir(vec3 d, float seg) { int i = int(seg + .5); return quatRot(uTurn[i], d); }
-// The evening outside: blue-green above, rose below, one soft glow.
-vec3 dusk(vec3 d) {
-  float x = dot(d, normalize(cross(uAxis, uUp))), h = dot(d, uUp), g = max(dot(d, uGlow), 0.);
-  h += x * x * (.5 - .9 * smoothstep(-.1, .3, h)) + .05 * sin(x * 5. + 1.) * smoothstep(.15, .5, abs(x));   // no level line anywhere
-  vec3 c = mix(vec3(.016, .078, .088), vec3(.003, .022, .038), smoothstep(.06, .46, h));
-  c = mix(c, vec3(.088, .026, .046), (1.-smoothstep(-.17,.20, h)));
-  c = mix(c, vec3(.012, .004, .012), (1.-smoothstep(-.42,-.08, h)));
-  c += vec3(.170, .052, .050) * pow(max(g,0.), 70.);
-  c += vec3(.56, .235, .105) * pow(max(g,0.), 700.);
-  return c;
-}
-`
+uniform float uT,uOpen,uGather,uBuild,uKick,uLow,uLevel,uCrownAmt,uLampAmt,uSeam,uReveal,uFly,uDrift,uAway;
+uniform vec3 uCrownPos,uLampPos,uAxis,uUp,uGlow,uHeart; uniform vec4 uTurn[5]; uniform vec3 uTo[5],uFrom[5];
+float hash1(float n){return fract(sin(n*127.1)*43758.5453);}
+vec3 quatRot(vec4 q,vec3 p){return p+2.*cross(q.xyz,cross(q.xyz,p)+q.w*p);}
+vec3 rotAxis(vec3 p,vec3 ax,float a){float c=cos(a),s=sin(a);return p*c+cross(ax,p)*s+ax*dot(ax,p)*(1.-c);}
+vec3 carry(vec3 p,float seg){int i=int(seg+.5);return quatRot(uTurn[i],p-uFrom[i])+uTo[i];}
+vec3 carryDir(vec3 d,float seg){int i=int(seg+.5);return quatRot(uTurn[i],d);}
+vec3 dusk(vec3 d){float x=dot(d,normalize(cross(uAxis,uUp))),h=dot(d,uUp),g=max(dot(d,uGlow),0.);
+h+=x*x*(.5-.9*smoothstep(-.1,.3,h))+.05*sin(x*5.+1.)*smoothstep(.15,.5,abs(x));
+vec3 c=mix(vec3(.016,.078,.088),vec3(.003,.022,.038),smoothstep(.06,.46,h));
+c=mix(c,vec3(.088,.026,.046),1.-smoothstep(-.17,.20,h)); c=mix(c,vec3(.012,.004,.012),1.-smoothstep(-.42,-.08,h));
+return c+vec3(.170,.052,.050)*pow(g,70.)+vec3(.56,.235,.105)*pow(g,700.);}`
 
 export function* addSeeds(THREE, o) {
   const {mat, add, resources, seeds} = o
@@ -73,18 +65,22 @@ export function* addSeeds(THREE, o) {
         size = mix(size, aGoal.w, k);
         vec3 spin = normalize(vec3(sin(aInfo.x * 91.), .7, cos(aInfo.x * 57.)));
         float ang = k * (2. + aInfo.x * 5.) + uT * (.14 + .2 * fract(aInfo.x * 9.7)) * k;
-        if (aInfo.w > .5) {                                       // the lamplighter's: it lies still, long side level
-          vec3 r = normalize(cross(uAxis, uUp)), b = cross(uUp, r);
-          local = mix(local, r * position.y + uUp * position.x + b * position.z, k); nrm = normalize(mix(nrm, r * normal.y + uUp * normal.x + b * normal.z, k)); axis = normalize(mix(axis, r, k));
+        if (aInfo.w > .5) {                                       // a turning frame that stays a rotation, never a needle
+          vec3 r = normalize(cross(uAxis, uUp));
+          vec3 e = carryDir(quatRot(aQuat, vec3(1., 0., 0.)), aSeg);
+          vec3 ey = normalize(mix(axis, r, k)), ex = mix(e, uUp, k); ex = normalize(ex - ey * dot(ex, ey)); vec3 ez = cross(ex, ey);
+          local = (ex * position.x + ey * position.y + ez * position.z) * mix(swell, 1., k); nrm = ex * normal.x + ey * normal.y + ez * normal.z; axis = ey;
         } else { local = rotAxis(local, spin, ang); nrm = rotAxis(nrm, spin, ang); axis = rotAxis(axis, spin, ang); }
+        center = mix(center, uHeart, .62 * k * smoothstep(aInfo.x * .5, aInfo.x * .5 + .5, uAway));   // as she leaves they gather round the fruit
       }
       vFree = k; vScale = size; vCenter = center; vAxis = axis; vNorm = nrm;
       vWorld = center + local * size;
-      gl_Position = projectionMatrix * viewMatrix * vec4(vWorld, 1.);
-    }`, COMMON + `
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(vWorld, 1.);
+    }`, HER + COMMON + `
+    uniform float uOwn; uniform vec3 uEye;
     varying vec3 vNorm, vWorld, vAxis, vCenter; varying vec4 vInfo; varying float vFree, vScale, vSeam;
     void main() {
-      vec3 n = normalize(vNorm), v = normalize(cameraPosition - vWorld);
+      vec3 n = normalize(vNorm), v = normalize(uEye - vWorld);
       float ndv = clamp(dot(n, v), 0., 1.);
       vec3 across = n - v * ndv;
       vec3 albedo = mix(vec3(.15, .011, .019), vec3(.34, .030, .046), vInfo.x);
@@ -94,7 +90,6 @@ export function* addSeeds(THREE, o) {
       float transC = pow(max(dot(v, -lc), 0.), 2.5), transL = pow(max(dot(v, -ll), 0.), 3.);
       float diffC = pow(abs(.5 + .5 * dot(n, lc)), 2.), diffL = pow(abs(.5 + .5 * dot(n, ll)), 2.);
 
-      // the kernel, seen through the flesh: how near the bent ray passes to the axis
       vec3 a0 = vCenter - vAxis * vScale * .62, seg = vAxis * vScale * 1.30;
       vec3 rd = normalize(-v - across * .22), w0 = vWorld - a0;
       float bb = dot(rd, seg), cc = dot(seg, seg), dd = dot(rd, w0), ee = dot(seg, w0), den = cc - bb * bb;
@@ -102,13 +97,11 @@ export function* addSeeds(THREE, o) {
       float away = length(w0 + rd * max(bb * ts - dd, 0.) - seg * ts);
       float kr = vScale * (.045 + .205 * pow(max(4. * ts * (1. - ts), 0.), .8) * (1.15 - .5 * ts)), kernel = exp(-away * away / (kr * kr));
 
-      // ---- pressed in the vault: garnet, woken by the crown and the lamp ----
       vec3 wall = albedo * (.10 + .10 * uLevel);
       wall += albedo * vec3(1.15, .32, .30) * crownAtt * (transC * 1.5 + diffC * .35);
       wall += albedo * vec3(1.20, .55, .25) * lampAtt * (diffL * 1.25 + transL * .5);
-      float wave = pow(max(.5 + .5 * sin(vInfo.z * 11. - uT * .8 + vInfo.x * .9),0.), 5.);                    // light runs slowly out along the rows
+      float wave = pow(max(.5 + .5 * sin(vInfo.z * 11. - uT * .8 + vInfo.x * .9),0.), 5.);
       wall += vec3(.85, .16, .07) * (kernel * .5 + .07) * wave * (.16 + .5 * uLow) * (1. - .6 * uGather) * (1. - .6 * uOpen);
-      // opened: the evening comes in over the torn tips and runs along the rows
       vec3 lg = uHeart - vWorld; float gd = length(lg); lg /= max(gd, .001);
       float reach = exp(-max(gd - 28., 0.) * .038) * uOpen;
       wall += albedo * vec3(3.1, .55, .62) * reach * (.22 + .95 * pow(abs(.5 + .5 * dot(n, lg)), 2.));
@@ -120,26 +113,26 @@ export function* addSeeds(THREE, o) {
       wall += vec3(1.5, .86, .55) * pow(max(dot(n, normalize(lg + v)), 0.), 110.) * reach * .9;
       wall *= (1. - .22 * uGather) * mix(mix(.46, 1., smoothstep(-7., 15., vWorld.y)), 1., uOpen);
 
-      // ---- loose in the air: a clear ruby with the evening behind it ----
       vec3 col = wall;
       if (vFree > .001) {
-        vec3 through = normalize(-v - across * 1.25);            // a round drop turns what is behind it upside down
+        vec3 through = normalize(-v - across * 1.25);
         float thick = ndv * 1.5;
         vec3 ruby = exp(-vec3(.16, 2.7, 2.1) * (thick + .18));
         vec3 gem = (dusk(through) * vec3(1.7, 2.4, 2.4) + vec3(.05, .02, .02)) * ruby;
         gem += vec3(1.05, .030, .060) * pow(max(dot(through, uGlow), 0.), 14.) * .40 * (.35 + .65 * ndv);
         gem += vec3(.16, .005, .012) * (.25 + .75 * ndv) * .5;
-        float pip = smoothstep(.16, .86, kernel);                 // a pale kernel with an edge, lit from the glow's side, and its light in the flesh
+        float pip = smoothstep(.16, .86, kernel);
         gem += vec3(.60, .03, .035) * kernel * (.35 + .7 * uLow);
         gem = mix(gem, vec3(1.20, .47, .25) * (.30 + .9 * uLow) * (.45 + .75 * pow(max(.5 + .5 * dot(n, normalize(uUp - v * .4)),0.), 1.5)), pip * .86);
         gem += vec3(1., .22, .12) * lampAtt * diffL * .35;
-        gem *= mix(.07, 1., smoothstep(.06, .50, ndv));           // the dark rim
+        gem *= mix(.07, 1., smoothstep(.06, .50, ndv));
         gem += dusk(reflect(-v, n)) * pow(abs(1. - ndv), 4.) * .9;
         vec3 key = normalize(uUp * .75 + v * .85 - cross(uUp, uAxis) * .45);
         gem += vec3(1.9, 1.55, 1.3) * smoothstep(.985, .996, dot(n, normalize(key + v)));
         col = mix(wall, gem, vFree);
       }
-      gl_FragColor = vec4(col, 1.);
+      col = col * herShade(vWorld, normalize(mix(lc, lg, uOpen))) + albedo * her(vWorld, n);
+      gl_FragColor = vec4(mix(col * 1.6, col, uOwn), 1.);
     }`)
   const put = function* (list, geometry, order) {
     const g = new THREE.InstancedBufferGeometry(); g.index = geometry.index
