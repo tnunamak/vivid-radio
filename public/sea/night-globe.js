@@ -63,8 +63,8 @@ export function* create({THREE, random, width, height}) {
   const dark = add("Mesh", new THREE.PlaneGeometry(2, 2, 28, 56), G.DARK_VERT, G.DARK_FRAG, 0, {transparent: true, blending: THREE.NoBlending, depthWrite: false}) /* marked as the others are, or it would always be drawn before them */
   const lit = yield* bark(tree, [...near.map((n, i) => [...n.slice(0, 4), HUE[i].map(x => x * 1.1), ON[i]]), ...many.map((p, i) => [...p, HUE[look[i][0]], look[i][2]])])
   yield "scale"; for (let i = 0; i < tree.position.length; i++){tree.position[i] *= S;if(i%8192===8191)yield "scale"} // the one scale round the whole of it: tree, balls, eye and lights
-  const sink = new Float32Array(tree.position.length / 3); for (let i = 0; i < tree.metal; i++) sink[i] = 1 // the wood sinks on the way back; caps and threads do not
-  const wood = plain({position: [tree.position, 3], normal: [tree.normal, 3], aLight: [lit, 4], aSink: [sink, 1]}); wood.setIndex(new THREE.BufferAttribute(tree.index, 1)); const trunks = yield* addParts(wood, TREE_VERT, TREE_FRAG, 1, {...over, depthWrite: true, uniforms: {...u, uCap: v(0)}}), trunk=trunks[0]
+  const sink = new Float32Array(tree.position.length / 3), treeAway=v(0); for (let i = 0; i < tree.metal; i++) sink[i] = 1+sat(tree.tone[i]/2.6); sink.fill(-1,tree.metal,tree.metal+56) // same attribute: wood width, other threads 0, the one cap is handed over to its own mesh
+  const wood = plain({position: [tree.position, 3], normal: [tree.normal, 3], aLight: [lit, 4], aSink: [sink, 1]}); wood.setIndex(new THREE.BufferAttribute(tree.index, 1)); const trunks = yield* addParts(wood, TREE_VERT, TREE_FRAG, 1, {...over, depthWrite: true, uniforms: {...u, uAway:treeAway, uCap: v(0)}}), trunk=trunks[0]
   yield "cap"; const capAt = [], capLight = new Float32Array(56 * 4); for (let i = 0; i < tree.index.length; i += 3) if (tree.index[i] >= tree.metal && tree.index[i] < tree.metal + 56) capAt.push(tree.index[i] - tree.metal, tree.index[i + 1] - tree.metal, tree.index[i + 2] - tree.metal)
   for (let i = 0; i < 56; i++) capLight.set([1.6, .95, .45, -1], i * 4) // lit by the village windows, always
   const capGeo = plain({position: [tree.position.subarray(tree.metal * 3, (tree.metal + 56) * 3), 3], normal: [tree.normal.subarray(tree.metal * 3, (tree.metal + 56) * 3), 3], aLight: [capLight, 4], aSink: [new Float32Array(56), 1]}); capGeo.setIndex(capAt)
@@ -101,13 +101,14 @@ export function* create({THREE, random, width, height}) {
     see(e, own, open, she) {
       if (!mine) return; u.uOwn.value = own; u.uOpen.value = open
       pane.visible = own < .99 || e.position.length() > .98 * S // the glass is drawn for the sea's lens too, not only once our own eye is out
-      dark.visible = open > .01; crowd.visible = mine.beyond && open > .01; for(const o of trunks)o.visible=crowd.visible; for (const o of others) o.visible = mine.beyond && open > .01
+      dark.visible = open > .01; crowd.visible = mine.beyond && open > .01; for (const o of others) o.visible = crowd.visible
       // on the way back, while it stays: the others go out one after another, far to near, shrinking to a spark; this one stays whole
-      const away = site.stay && mine.out > .5 ? sat(Math.max(1 - open, (1 - own) * .85)) : 0; u.uAway.value = away; cap.visible = !trunk.visible || away > .3
+      const away = site.stay && mine.out > .5 ? sat(Math.max(1 - open, (1 - own) * .85)) : 0; u.uAway.value = away;
+      const fade=site.stay&&mine.out>.5?Math.max(ease(15.5,19,since),away>0?1-open:0):0;treeAway.value=fade;for(const o of trunks)o.visible=crowd.visible&&fade<1;cap.visible=!trunk.visible||fade>0||away>.3
       // With nothing of the tree about, the houses and the snow go first and the sky inside the ball only where it shows between them. It lies at the end of sight (WALL_VERT), or it would cover the houses in the back
       const alone = own < 1 && !trunk.visible && open <= .01; wall.renderOrder = alone ? 8 : 7; for(const o of houses)o.renderOrder=alone?7:8; wall.material.depthTest = alone
       // The tree hides the dark behind it: as long as it is quite solid it goes first, and the dark only where no branch stands
-      const solid = trunk.visible && Math.max(open, ease(0, .05, away)) > .9999; dark.renderOrder = solid ? 1.5 : 0; stamp.visible = trunk.visible; stamp.geometry.instanceCount = solid ? G.NEAR : 1 /* the others let the dark through while their sky closes */
+      const solid = crowd.visible && Math.max(open, ease(0, .05, away)) > .9999; dark.renderOrder = solid ? 1.5 : 0; stamp.visible = crowd.visible; stamp.geometry.instanceCount = solid ? G.NEAR : 1 /* the others let the dark through while their sky closes */
       for (let i = 1; i < G.NEAR; i++) { const sh = ease(.74 - .16 * sat((NEAR[i][2] - 9) / 3.5), .94 - .16 * sat((NEAR[i][2] - 9) / 3.5), away); u.uBall.value[i].w = near[i][3] * S * mix(1, .02, sh); u.uSpark.value[i] = 3 * sh * sh * (1 - sh) }
       const dim = mix(1, .25, mine.out); u.uHerLight.value.set(herRGB.x * dim, herRGB.y * dim, herRGB.z * dim, 1) // a quarter of her strength in the great picture
       if (she) { const c = u.uHerAt.value, r = mix(1.15, her.radius, own) / S; c.set(mix(she.x, her.at.x, own) / S, mix(she.y, her.at.y, own) / S, mix(she.z, her.at.z, own) / S, r); u.uHerLight.value.w = 1 / (r * her.reach) ** 2; if (Math.hypot(she.x, she.y, she.z) > .2) u.uShe.value.set(she.x / S, she.y / S, she.z / S)
