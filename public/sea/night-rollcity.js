@@ -10,7 +10,7 @@ import {BANDWAYS} from "./night-rollcity-bands.js"
 import {Numbers} from "./night-pieces.js"
 export const about = {name: "rollcity", says: "a town inside a tube tips over, lets go of its weight, and unrolls into the air"}
 const sat = x => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0)), ease = x => { x = sat(x); return x * x * x * (x * (x * 6 - 15) + 10) }, soft = x => { x = sat(x); return x * x * (3 - 2 * x) }, mix = (a, b, k) => a + (b - a) * k
-const CLOSER = 9, SPAN = 104, LEAN = .17 // rows of houses drawn with all their parts; how far off the bridge is at the release; how far the town leans then, and afterwards
+const CLOSER = 9, SPAN = 104, LEAN = .17, QUAY = 47.5 // rows of houses drawn with all their parts; how far off the bridge is at the release; how far the town leans then, and afterwards; where it stands while she comes, with no house near the gate's cut
 export function* create({THREE, random, seed, width, height, plan}) {
   const scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(60, width / Math.max(1, height), .2, 3000), rnd = random ?? (() => .5), kept = [], keep = x => { kept.push(x); return x }
   const less = !!(plan?.reduced || globalThis.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches), TIP = Math.PI * (less ? .25 : 1), SHIFT = -(Math.PI - TIP)
@@ -26,11 +26,11 @@ export function* create({THREE, random, seed, width, height, plan}) {
   // the town itself
   const rows = yield* layout(rnd), town = shade(TOWN, FADE, {uPlain: {value: 0}, uAfar: {value: 0}}), most = Math.max(...rows.map(r => r.length)), close = (yield* houses(THREE)).map(g => { const room = most * (CLOSER + 4), a = slots(g, "iA", 4, new Float32Array(room * 4), true), b = slots(g, "iB", 4, new Float32Array(room * 4), true); put(g, town, 0); return {g, a, b, n: 0} })
   const distant = plain(THREE), far = {g: distant, a: slots(distant, "iA", 4, new Float32Array(most * 54 * 4), true), b: slots(distant, "iB", 4, new Float32Array(most * 54 * 4), true), c: slots(distant, "iC", 3, new Float32Array(most * 54 * 3), true), n: 0}; yield "houses"; put(distant, shade(TOWN, FADE, {uPlain: {value: 1}, uAfar: {value: 0}}), 0); yield "houses"
-  let first = null, lastLim = null, lastBase = 0, seeOpen = 1
-  const settle = (s, lim = 1e4) => { const from = Math.floor((s - 40) / PITCH), limQ = Math.ceil(lim / PITCH) * PITCH; lastBase = s; if (from === first && limQ === lastLim) return; first = from; lastLim = limQ; far.n = 0; for (const c of close) c.n = 0
-    for (let i = 0; i < 53 && i * PITCH - 40 <= lim + PITCH; i++) { const r = from + i, list = rows[((r % ROWS) + ROWS) % ROWS]; for (let j = 0; j < list.length; j++) { const h = list[j], t = TYPES[h[0]], near = i < CLOSER + 3, to = near ? close[h[0]] : far, n = to.n++, A = to.a.array, B = to.b.array
-      A[n * 4] = h[1]; A[n * 4 + 1] = r * PITCH + h[2]; A[n * 4 + 2] = near ? h[3] : h[3] * t.w; A[n * 4 + 3] = near ? h[4] : h[4] * t.wall; B[n * 4] = near ? h[5] : h[5] * t.d; B[n * 4 + 1] = h[6]; B[n * 4 + 2] = h[7]; B[n * 4 + 3] = t.stiff
-      if (!near) { const C = far.c.array; C[n * 3] = h[4] * t.top; C[n * 3 + 1] = t.turn; C[n * 3 + 2] = t.ridge } } }
+  let first = null, lastLim = null, lastBase = 0, seeOpen = 1, shrinks = 0, lastCut = 0 // shrinks: while the town rolls up, within how many metres of the two cuts its houses are small, so that none is left as a cut passes
+  const settle = (s, lim = 1e4) => { const from = Math.floor((s - 40) / PITCH), limQ = Math.ceil(lim / PITCH) * PITCH; lastBase = s; const cut = u.uCut.value.x + u.uS.value, end = u.uCut.value.y + u.uS.value, edge = shrinks > 0 ? cut : 0; if (from === first && limQ === lastLim && edge === lastCut) return; lastCut = edge; first = from; lastLim = limQ; far.n = 0; for (const c of close) c.n = 0
+    for (let i = 0; i < 53 && i * PITCH - 40 <= lim + PITCH; i++) { const r = from + i, list = rows[((r % ROWS) + ROWS) % ROWS]; for (let j = 0; j < list.length; j++) { const h = list[j], t = TYPES[h[0]], near = i < CLOSER + 3, to = near ? close[h[0]] : far, n = to.n++, A = to.a.array, B = to.b.array, size = shrinks > 0 ? Math.max(.01, soft(Math.min(r * PITCH + h[2] - cut, end - r * PITCH - h[2]) / shrinks)) : 1
+      A[n * 4] = h[1]; A[n * 4 + 1] = r * PITCH + h[2]; A[n * 4 + 2] = (near ? h[3] : h[3] * t.w) * size; A[n * 4 + 3] = (near ? h[4] : h[4] * t.wall) * size; B[n * 4] = (near ? h[5] : h[5] * t.d) * size; B[n * 4 + 1] = h[6]; B[n * 4 + 2] = h[7]; B[n * 4 + 3] = t.stiff
+      if (!near) { const C = far.c.array; C[n * 3] = h[4] * t.top * size; C[n * 3 + 1] = t.turn; C[n * 3 + 2] = t.ridge } } }
     for (const c of close) { c.g.instanceCount = c.n; c.a.needsUpdate = c.b.needsUpdate = true } far.g.instanceCount = far.n; far.a.needsUpdate = far.b.needsUpdate = far.c.needsUpdate = true }
   const groundRows = []; for (let s = BACK; s < BACK + STEP * (SEGS - 1); s += STEP) groundRows.push(s); groundRows.push(FRONT); groundRows.sort((a, b) => a - b)
   const groundMesh = put(yield* (function* () { const p = new Numbers(), ix = new Numbers(); for (let j = 0; j < groundRows.length; j++) { for (let i = 0; i <= 40; i++) { p.push(mix(-GIRTH / 2, GIRTH / 2, i / 40), groundRows[j], 0); if (i < 40 && j < groundRows.length - 1) { const n = j * 41 + i; ix.push(n, n + 1, n + 42, n, n + 42, n + 41) } } if (j % 16 === 15) yield "ground" } const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(yield* p.array(), 3)); yield "ground"; g.setIndex(new THREE.BufferAttribute(yield* ix.array(Uint16Array), 1)); return g })(), shade(GROUND, {side: THREE.DoubleSide, ...FADE}, {uAfar: {value: 0}}), 1); yield "ground"
@@ -84,7 +84,7 @@ export function* create({THREE, random, seed, width, height, plan}) {
         q[0] += nx * d; q[1] += ny * d; q[2] += nz * d; q[3] = nx; q[4] = ny; q[5] = nz; q[6] = ux / l; q[7] = uy / l; q[8] = uz / l } }
     tWay.needsUpdate = true; return bent }
 
-  let T = 0, roll = 0, turned = -TIP + LEAN + .40 * (less ? .4 : 1), push = 0, was = false, since = -1, tipFrom = 0, s = 0, v = 0, open = 0, low = 0, lit = .5, glow = 0, falling = false, hold = 0, left = SPAN, flow = 0, floats = 0, out1 = false, gone = 0 // out1: the sea is coming back round her; gone: for how long
+  let T = 0, roll = 0, turned = -TIP + LEAN + .40 * (less ? .4 : 1), push = 0, was = false, since = -1, tipFrom = 0, s = QUAY, v = 0, open = 0, low = 0, lit = .5, glow = 0, falling = false, entered = false, going = 0, hold = 0, left = SPAN, flow = 0, floats = 0, out1 = false, gone = 0 // out1: the sea is coming back round her; gone: for how long
   const spot = new THREE.Vector3(), goal = new THREE.Vector3(), gaze = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0)
   const frame = (w, h) => { eye.aspect = w / Math.max(1, h); eye.fov = eye.aspect > 1 ? 52 : 60; eye.updateProjectionMatrix(); u.uPx.value = h / 2 / Math.tan(eye.fov * Math.PI / 360) }
   let mine = null
@@ -92,13 +92,14 @@ export function* create({THREE, random, seed, width, height, plan}) {
     low += (sat(m.low) - low) * Math.min(1, dt * 2.5); glow += (full - glow) * Math.min(1, dt * .8); lit += (.36 + .14 * sat(m.level) + .22 * full - lit) * Math.min(1, dt * .9)
     if (on && !was && since < 0) { since = 0; tipFrom = turned } was = on
     if (since < 0) { push += (sat(m.hitKick) * .020 - push * 1.4) * Math.min(1, dt * 3); turned = Math.max(-TIP + LEAN - .06, turned + ((-TIP + LEAN - turned) * .034 - push * .5 * (less ? .4 : 1)) * dt) } else { since += dt; turned = tipFrom + TIP * (ease(since / 3) + 2 * soft(since / 3)) / 3 }
-    // the quiet glide runs out by itself, so the bridge stands at the same place whenever the release comes
-    const want = since < 0 ? (START - s) * .035 : mix(2, 14, soft((since - 1.2) / 3)) * mix(.45, 1, full); v += (want - v) * Math.min(1, dt * 1.6); s += v * dt; u.uS.value = s
+    // A house whose middle passes the gate's cut is gone at once. So the town glides only while she is inside: seen from without it stands, before and after.
+    // The quiet glide runs out by itself, so the bridge stands at the same place whenever the release comes
+    const want = since < 0 ? (START - s) * .035 * (entered || !site.stay) : mix(2, 14, soft((since - 1.2) / 3)) * mix(.45, 1, full); going += (want - going) * Math.min(1, dt * 1.6); v += ((out1 ? 0 : want) - v) * Math.min(1, dt * 1.6); if (roll >= 1) v = 0; s += v * dt; u.uS.value = s
     if (since > 7 && full < .55 && !site.stay) falling = true; if (since > .7) open = falling ? Math.max(0, open - dt * 1.3) : Math.min(6.6, open + dt * 2.7)
     if (out1) { gone += dt; roll = Math.min(1, roll + dt / 4.2) } // as long as she is inside the town stays unrolled, in some songs for half a minute. When the sea comes back round her it rolls itself up, and the whole wheel stands behind her
     const back = site.stay && since > 0 ? soft((since - 8) / 7) : 0 // by then the eye has gone back before the gate, so that the wheel closes in front of her and not round her
     const shut = ease(roll), openNow = open * (1 - shut), bent = lay(turned, openNow, .25 * Math.sin(T * .07)), wide = soft((openNow - .2) / 4.2); lastBase = s - 50 * back * (1 - shut); if (!out1) settle(lastBase, wide < .5 ? mix(CAP, 900, seeOpen * seeOpen) + PITCH : 1e4)
-    if (since > .35) { floats += dt; flow += v * dt } u.uFloat.value = floats; u.uFlow.value = flow; u.uOpen.value = wide; u.uT.value = T; u.uLow.value = low; u.uLit.value = lit; u.uGlow.value = glow * .5
+    if (since > .35) { floats += dt; flow += going * dt } u.uFloat.value = floats; u.uFlow.value = flow; u.uOpen.value = wide; u.uT.value = T; u.uLow.value = low; u.uLit.value = lit; u.uGlow.value = glow * .5
     const departing = site.stay && since > 0 && gone < 7
     for (const x of adrift) x.visible = floats > 0; for (const x of others) x.visible = openNow > .3 || departing; thread.visible = wide < .98 && roll < .5
     const shrink = soft(gone / 6); site.box[2] = mix(-58, -48, shrink); site.box[4] = mix(28, 34, shrink) // the box draws in with the far towns, to the wheel and the umbrella over it
@@ -128,7 +129,7 @@ export function* create({THREE, random, seed, width, height, plan}) {
   const leaveRoom = (open, barrel) => {
     const shut = ease(roll), from = out1 ? mix(BACK, FRONT, shut) : barrel > .5 ? FRONT : -1e4,
       to = out1 ? mix(BACK + STEP * (SEGS - 1), CAP, shut) : barrel > .5 ? mix(CAP, 900, open * open) : 1e4
-    u.uCut.value.set(from, to); groundRange(); settle(lastBase, !out1 && barrel <= .5 ? 1e4 : to + PITCH)
+    u.uCut.value.set(from, to); groundRange(); shrinks = out1 ? 40 * (1 - roll) : 0; settle(lastBase, !out1 && barrel <= .5 ? 1e4 : to + PITCH)
     const a = out1 ? soft((gone - 3.0) / 1.1) : (1 - open) * barrel
     capMat.uniforms.uCut.value.set(out1 ? to : -1e4, 1e4) // the closing end disc follows the very same cut, not a separate plane
     capMat.uniforms.uFade.value = a; cap.visible = a > .01; capMat.depthWrite = a > .004
@@ -138,7 +139,7 @@ export function* create({THREE, random, seed, width, height, plan}) {
   }
   const site = {gate: [0, 0, 6], box: [-24.5, -24.5, -58, 24.5, 28, 6], glow: 0, stay: false, // the clock in the hub is the gate's own light
     see(e, own, open, she) {
-      if (!mine) return; if (she && own < 1 && since > 5) out1 = true; seeOpen = open; u.uOwn.value = own; u.uPlace.value = open; leaveRoom(open, mine.barrel)
+      if (!mine) return; if (she && own < 1 && since > 5) out1 = true; if (she && own > 0) entered = true; seeOpen = open; u.uOwn.value = own; u.uPlace.value = open; leaveRoom(open, mine.barrel)
       for (const x of others) { x.material.uniforms.uFade.value = site.stay ? mine.othersFade : open * mine.othersFade; x.visible = mine.others && (open > .02 || site.stay); x.material.depthWrite = x.material.uniforms.uFade.value > .004 } // solid while they roll away: no see-through towns
       if (she) { const c = u.uHerAt.value; c.set(mix(she.x, her.at.x, own), mix(she.y, her.at.y, own), mix(she.z, her.at.z, own), mix(1.15, her.radius, own)); u.uHerLight.value.w = 1 / (c.w * her.reach) ** 2 }
       else { u.uHerAt.value.set(her.at.x, her.at.y, her.at.z, her.radius * her.here); u.uHerLight.value.w = 1 / (her.radius * her.reach) ** 2 } }}
