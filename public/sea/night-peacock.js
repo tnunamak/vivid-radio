@@ -12,16 +12,17 @@ const sat = x => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0)), mix = (a,
 const M=8, FLOOR=4, PLANE = 1.921 // at this distance half the picture's height is one
 
 const BACK = /* glsl */ `
-uniform float uOpen, uAfter,uInside,uDusk; varying vec2 vPlane;
+uniform float uOpen, uAfter,uInside,uDusk,uExit; varying vec2 vPaint;varying vec3 vRay;
 void main() {
+  vec2 vPlane=vPaint;if(uExit>.5)vPlane=vRay.z<-.001?(cameraPosition.xy+vRay.xy*(-1.921*8.-cameraPosition.z)/vRay.z-vec2(0.,4.))/8.:vec2(20.);
   float d = length((vPlane - vec2(0., -.20)) * vec2(1., .9)), up = smoothstep(.50, .95, uOpen);
   vec3 col = vec3(.008, .070, .090) * (1. - up) * exp(-dot(vPlane - vec2(.1, .55), vPlane - vec2(.1, .55)) * 1.5) + up * (vec3(.55, .24, .05) * exp(-d * d * 7.) + vec3(.01, .07, .08) * exp(-d * d * 1.4));
   vec2 hush=(vPlane-vec2(-.22,.19))*vec2(2.2,1.5);col+=vec3(.018,.048,.058)*exp(-dot(hush,hush))*(1.-smoothstep(.07,.50,uOpen));
   // While she enters, a dark blue dusk stands behind the walls of feathers
-  vec3 dusk=mix(vec3(.004,.016,.046),vec3(.010,.060,.105),exp(-pow(abs(vPlane.y+.15)*1.6,2.)));float rest=uDusk*(1.-uInside);
+  vec3 dusk=mix(vec3(.004,.016,.046),vec3(.010,.060,.105),exp(-pow(abs(vPlane.y+.15)*1.6,2.)));float rest=uDusk*(1.-uInside);dusk*=1.-uExit;
   gl_FragColor = vec4(col * mix(1., smoothstep(-.75, .0, vPlane.y), up)*uInside+dusk*rest,uInside+rest);
 }`
-const PLAIN = /* glsl */ `varying vec2 vPlane; void main() { vPlane = position.xy; gl_Position = projectionMatrix * viewMatrix * vec4(vec3(position.xy,-${PLANE})*8.+vec3(0.,4.,0.),1.); gl_Position.z = .999 * gl_Position.w; }`
+const PLAIN = /* glsl */ `uniform float uExit;varying vec2 vPaint;varying vec3 vRay;void main(){vPaint=position.xy;vRay=vec3(0.);if(uExit>.5){vec2 p=position.xy/vec2(7.,4.);vRay=(vec4((p+vec2(projectionMatrix[2][0],projectionMatrix[2][1]))/vec2(projectionMatrix[0][0],projectionMatrix[1][1]),-1.,0.)*viewMatrix).xyz;gl_Position=vec4(p,.999,1.);}else{gl_Position=projectionMatrix*viewMatrix*vec4(vec3(position.xy,-1.921)*8.+vec3(0.,4.,0.),1.);gl_Position.z=.999*gl_Position.w;}}`
 
 // Somebody in a long coat, lamp held out; the quad is 2 high, feet at the lower edge
 const SOMEBODY = /* glsl */ `
@@ -52,7 +53,7 @@ void main() {
 
 export function* create({THREE, random, width, height}) {
   const scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(55,width/Math.max(1,height),.16,650), v=value=>({value}),her=createHer(THREE,{tall:1.2,reach:7})
-  const u = {uInside:v(1),uDusk:v(0),uOuter:v(0),uWake:v(0),uT:v(0), uOpen: v(0), uGather: v(0), uAfter: v(0), uTurn: v(0), uSpread: v(.8), uWide: v(1), uLamp: v(new THREE.Vector2()), uLampPow: v(1), uStep: v(0), uLook: v(new THREE.Vector2()),
+  const u = {uInside:v(1),uDusk:v(0),uExit:v(0),uReveal:v(1),uOuter:v(0),uWake:v(0),uT:v(0), uOpen: v(0), uGather: v(0), uAfter: v(0), uTurn: v(0), uSpread: v(.8), uWide: v(1), uLamp: v(new THREE.Vector2()), uLampPow: v(1), uStep: v(0), uLook: v(new THREE.Vector2()),
     uSize: v(6), uFlow: v(0), uBough: v(new THREE.Vector4()), uBoughMore: v(new THREE.Vector3(2.6, .15, 0)), uRing: v(new THREE.Vector3(-9, -9, -9)), uRingPow: v(new THREE.Vector3())}
   Object.assign(u,her.u); const plumes=yield* createPlumes({THREE,uniforms:u,random}); scene.add(...plumes.meshes);yield "inner plumes"
   const outside=yield* exterior(THREE,u,random,scene);yield "outside"
@@ -64,7 +65,7 @@ export function* create({THREE, random, width, height}) {
   const downGeo = new THREE.BufferGeometry(); downGeo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(DRIFT * 3), 3)); downGeo.setAttribute("aDown", new THREE.BufferAttribute(seeds, 4))
   const downMat = new THREE.ShaderMaterial({uniforms: u, vertexShader: DOWN, fragmentShader: DOWN_LIGHT, transparent: true, depthWrite: false, depthTest: false, blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneFactor,blendSrcAlpha:THREE.ZeroFactor,blendDstAlpha:THREE.OneFactor}), down = new THREE.Points(downGeo, downMat); down.frustumCulled = false; down.renderOrder = 4; scene.add(down);yield "down"
 
-  let t = 0, open = 0, fired = false, gather = 0, after = 0, near = 0, low = 0, walk = 0, since=9,next=0,turn=0,clock=-1,gone=-1,seenOwn=0,ready=false
+  let t = 0, open = 0, fired = false, gather = 0, after = 0, near = 0, low = 0, walk = 0, since=9,next=0,turn=0,clock=-1,gone=-1,seenOwn=0,ready=false,revealAt=-1
   const shape = (w, h) => { const a = w / Math.max(1, h); eye.aspect = a; eye.updateProjectionMatrix(); u.uSpread.value = a * 1.5 + .12; u.uWide.value = 1 + .55 * Math.max(0, a - .46); u.uSize.value = Math.max(3, h / 130) }
   shape(width, height)
   const rings=[u.uRing.value,u.uRingPow.value],axis=["x","y","z"]
@@ -81,9 +82,14 @@ export function* create({THREE, random, width, height}) {
         if(gone>=3.8&&gone<=9.1)for(let hall=0;hall<3;hall++){let span=0;for(const q of corners){p.copy(q).project(e);span=Math.max(span,Math.abs(p.x),Math.abs(p.y))}if(span<.90)break;e.position.z+=Math.max(2,(span/.88-1)*e.position.distanceTo(centre));e.lookAt(centre);e.updateMatrixWorld()}}
       e.updateMatrixWorld();comp.copy(e.quaternion).invert().premultiply(beforeQ);lo.set(Infinity,Infinity,Infinity);hi.set(-Infinity,-Infinity,-Infinity);for(const q of corners){p.copy(q).sub(e.position).applyQuaternion(comp).add(from);lo.min(p);hi.max(p)}site.box.splice(0,6,...lo.toArray(),...hi.toArray());if(she){she.sub(from).applyQuaternion(comp.clone().invert()).add(e.position)}
     }
-    const inner=left?1-k:ramp(.025,.80,own),outer=left?k:1-ramp(.32,.96,own),a=inner*(left?1-k:1),hall=left?0:1-ramp(.43,.97,own);u.uInside.value=a;u.uOuter.value=outer;u.uWake.value=k
-    for(const q of plumes.meshes)q.visible=a>.003; // the hearts write their depth while they fade too: else the far feathers shine through the near ones, and jump away at the end
-    u.uDusk.value=left?0:ramp(.4,1,room);back.visible=Math.max(a*room,u.uDusk.value)>.002;down.visible=man.visible=a>.003;outside.set(k,outer,hall,left?0:(1-ramp(.06,.72,open))*(1-ramp(.18,.66,own)))
+    let a=ramp(.025,.80,own),outer=1-ramp(.32,.96,own),hall=1-ramp(.43,.97,own),dusk=ramp(.4,1,room),reveal=1
+    // Darken the closed room first. Once the lens is outside, the bird is
+    // opaque from its first (black) picture and gains its colour before the
+    // black screen behind its silhouette opens onto the sea.
+    const leaving=mine&&left; if(leaving){if(revealAt<0&&gone>=.45&&e.position.z>=WIDE[5]+4)revealAt=gone;a=revealAt>=0?0:1-ramp(0,WIDE[5]+4,e.position.z);outer=revealAt>=0?1:0;hall=0;reveal=revealAt<0?0:ramp(0,.5,gone-revealAt);dusk=revealAt<0?1:1-ramp(.5,1.05,gone-revealAt)}
+    u.uExit.value=leaving?1:0;u.uReveal.value=reveal;u.uInside.value=a;u.uOuter.value=outer;u.uWake.value=k
+    for(const q of plumes.meshes)q.visible=a>.003;
+    u.uDusk.value=dusk;back.visible=Math.max(a*room,dusk)>.002;down.visible=man.visible=a>.003;outside.set(k,outer,hall,left?0:(1-ramp(.06,.72,open))*(1-ramp(.18,.66,own)),left)
     const c=u.uHerAt.value,l=u.uHerLight.value;if(she)c.set(mix(she.x,herAt.x,own),mix(she.y,herAt.y,own),mix(she.z,herAt.z,own),mix(1.15,herAt.w,own));else c.copy(herAt);l.copy(herLight);l.w=1/(Math.max(.05,c.w)*her.reach)**2
   }}
   return {scene,eye,place:site,
