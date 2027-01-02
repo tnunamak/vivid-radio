@@ -73,6 +73,8 @@ void main(){
  col+=vec3(.150,.092,.052)*pow(max(far,0.),2.2)*(.55+.45*g);
  col+=lamp(vW)*(.006+.05*g)*(.5+fibre)*far;
  col=mix(col,vec3(.235,.145,.090),smoothstep(120.,700.,dist));
+ // the blades end a hundred metres out: from there on the ground itself has their grain, until it is too far to see
+ float beyond=smoothstep(55.,105.,dist)*(1.-smoothstep(190.,420.,dist)); col*=1.+beyond*1.5*(N(vec2(p.x*1.5,p.y*.24)).y*.6+N(vec2(p.x*.33+9.,p.y*.07)).z*.4-.5);
  gl_FragColor=vec4(col,1.);
 }`
 export const GRASS_V = NOISE + LAND + `
