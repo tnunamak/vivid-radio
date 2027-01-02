@@ -16,15 +16,15 @@ const LOOP = -74, HUB = [0, 138, -330], LEAN = .30, CARS = 9 // the loop of rail
 
 export function* create({THREE, renderer, quality, random, seed, width, height, plan, kept = []}) {
   const scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(56, width / Math.max(1, height), .5, 2600), rnd = random ?? (() => .5), keep = x => { kept.push(x); return x }
-  const u = Object.fromEntries(Object.entries({uT: 0, uSeed: (seed ?? 17) % 97, uRose: 1, uLow: 0, uRun: 1, uFlip: 1, uPx: 800, uTurn: 0, uWake: 0, uRest: 0, uLift: 0, uReveal: 0, uSolid: 0, uHeadS: 0, uTail: CARS * COACH, uWait: 1, uLampOn: 1, uOwn: 1, uOpen: 1, uHallLit: 1, uLeftK: 0, uDepart: 0}).map(([k, value]) => [k, {value}]))
+  const u = Object.fromEntries(Object.entries({uT: 0, uSeed: (seed ?? 17) % 97, uRose: 1, uLow: 0, uRun: 1, uFlip: 1, uPx: 800, uTurn: 0, uWake: 0, uRest: 0, uLift: 0, uReveal: 0, uSolid: 0, uHeadS: 0, uTail: CARS * COACH, uWait: 1, uLampOn: 1, uOwn: 1, uOpen: 1, uHallLit: 1, uLeftK: 0, uDepart: 0, uDay: 1, uShut: 1}).map(([k, value]) => [k, {value}]))
   const by = new THREE.Vector3(0, 4, -8), her = createHer(THREE, {by, reach: 7}); Object.assign(u, her.u)
   Object.assign(u, {uCam: {value: new THREE.Vector3()}, uHead: {value: new THREE.Vector3()}, uLamp: {value: new THREE.Vector3()}, uRes: {value: new THREE.Vector2(width, height)}, uMirror: {value: null}, uLong: {value: null}})
-  const shade = ([vertexShader, fragmentShader], more) => keep(new THREE.ShaderMaterial({uniforms: u, vertexShader, fragmentShader, toneMapped: false, ...more})), LIGHT = {transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, premultipliedAlpha: true}, INK = {transparent: true, depthWrite: false, premultipliedAlpha: true, side: THREE.DoubleSide}
+  const shade = ([vertexShader, fragmentShader], more) => keep(new THREE.ShaderMaterial({uniforms: u, vertexShader, fragmentShader, toneMapped: false, ...more})), ROOM = {...u, uDay: {value: 1}} /* what is lit whether the evening is there or not: the hall and its train */, SHEET = {transparent: true, premultipliedAlpha: true}, LIGHT = {transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, premultipliedAlpha: true}, INK = {transparent: true, depthWrite: false, premultipliedAlpha: true, side: THREE.DoubleSide}
   const put = (thing, order = 0) => { thing.frustumCulled = false; thing.renderOrder = order; scene.add(thing); return thing }
 
   // what is not in the mirror
-  const dome = put(new THREE.Mesh(keep(new THREE.SphereGeometry(1900, 32, 20).scale(-1, 1, 1)), shade(DOME, {depthWrite: false})), -3) // turned inside out, so that it can have one shader with the water
-  const water = put(new THREE.Mesh(keep(new THREE.PlaneGeometry(3600, 1828).rotateX(-Math.PI / 2).translate(0, 0, -936)), shade(WATER)), -1)
+  const dome = put(new THREE.Mesh(keep(new THREE.SphereGeometry(1900, 32, 20).scale(-1, 1, 1)), shade(DOME, {...SHEET, depthWrite: false})), -3) // turned inside out, so that it can have one shader with the water
+  const water = put(new THREE.Mesh(keep(new THREE.PlaneGeometry(3600, 1828).rotateX(-Math.PI / 2).translate(0, 0, -936)), shade(WATER, SHEET)), -4)
   const spots = (rows, count) => { const g = keep(new THREE.BufferGeometry()); for (const [name, [size, list]] of Object.entries(rows)) g.setAttribute(name, new THREE.BufferAttribute(list instanceof Float32Array ? list : new Float32Array(list), size)); if (count) g.setDrawRange(0, count); return g }
   const sown = {position: [3, []], aStar: [2, []]}
   for (let i = 0; i < 520; i++) { const az = (rnd() - .5) * 2.6, h = .07 + .85 * rnd(), flat = Math.sqrt(1 - h * h); sown.position[1].push(Math.sin(az) * flat * 1800, h * 1800, -Math.cos(az) * flat * 1800); sown.aStar[1].push(Math.pow(rnd(), 1.9) * ease((h - .05) / .2), rnd()); if (i % 128 === 127) yield "stars" }
@@ -62,23 +62,23 @@ export function* create({THREE, renderer, quality, random, seed, width, height, 
     for (let t = 0; t < trains; t++) { const f = start + t / trains * Math.PI * 2, d = place(r, lean, roll, f, a).length(), strength = Math.pow(rnd(), .8), own = 4 + Math.floor(rnd() * 5); for (let c = 0; c < own; c++) { all.mid.push(...HUB); all.ring.push(r, lean, roll, speed); all.ride.push(f, c * COACH, wakes(d), strength) } } yield "the wheel" }
   const ringMesh = put(new THREE.Mesh(keep(yield* strips(THREE, rings)), shade(RINGS, INK)), 2); yield "rings"
   const body = keep(yield* coach(THREE)), front = keep(yield* engine(THREE)), instanced = (from, lists) => { const g = keep(new THREE.InstancedBufferGeometry()); g.instanceCount = lists.mid.length / 3; for (const k in from.attributes) g.setAttribute(k, from.attributes[k]); for (const [name, list, size] of [["aMid", lists.mid, 3], ["aRing", lists.ring, 4], ["aRide", lists.ride, 4]]) g.setAttribute(name, new THREE.InstancedBufferAttribute(new Float32Array(list), size)); return g }
-  const carSky = shade([CAR_SKY, CAR], {side: THREE.DoubleSide}), carNear = shade([CAR_NEAR, CAR], {side: THREE.DoubleSide})
+  const carSky = shade([CAR_SKY, CAR], {side: THREE.DoubleSide}), carNear = shade([CAR_NEAR, CAR], {side: THREE.DoubleSide}), carRoom = shade([CAR_NEAR, CAR], {side: THREE.DoubleSide, uniforms: ROOM})
   const skyCoaches = put(new THREE.Mesh(instanced(body, all), carSky)); yield "sky trains"; const skyGlow = put(new THREE.Points(spots({position: [3, new Array(all.mid.length).fill(0)], aMid: [3, all.mid], aRing: [4, all.ring], aRide: [4, all.ride]}), shade(GLOW_SKY, LIGHT)), 4); yield "sky trains"
 
   // our train
-  const M = new THREE.Matrix4(), some = (from, count) => { const g = keep(from.clone()), glow = new THREE.InstancedBufferAttribute(new Float32Array(count).fill(1), 1); g.setAttribute("aGlow", glow); const m = put(new THREE.InstancedMesh(g, carNear, count)); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); keep(m); return m }
+  const M = new THREE.Matrix4(), some = (from, count, stuff = carNear) => { const g = keep(from.clone()), glow = new THREE.InstancedBufferAttribute(new Float32Array(count).fill(1), 1); g.setAttribute("aGlow", glow); const m = put(new THREE.InstancedMesh(g, stuff, count)); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); keep(m); return m }
   const coaches = some(body, CARS), engines = some(front, 1), GLOWS = CARS + 4, glowAt = new Float32Array(GLOWS * 3), spot = new Float32Array(GLOWS * 4), hue = new Float32Array(GLOWS * 3), glows = put(new THREE.Points(spots({position: [3, glowAt], aSpot: [4, spot], aHue: [3, hue]}), shade(GLOW_NEAR, LIGHT)), 5)
   const shine = (i, p, lift, size, least, much, r, g, b) => { glowAt[i * 3] = p.x; glowAt[i * 3 + 1] = p.y + lift; glowAt[i * 3 + 2] = p.z; spot[i * 4] = size; spot[i * 4 + 1] = least; spot[i * 4 + 2] = much; hue[i * 3] = r; hue[i * 3 + 1] = g; hue[i * 3 + 2] = b }
   const stand = (on, s, lift, sway) => { on.at(s - 3.4, lift, A); on.at(s + 3.4, lift, B); T.subVectors(B, A).normalize(); S.crossVectors(UP, T).normalize(); S.y += sway; S.normalize(); const U = V.crossVectors(T, S); P.addVectors(A, B).multiplyScalar(.5); return M.makeBasis(S, U, T).setPosition(P) }, V = new THREE.Vector3()
 
   // the platform inside the loop: the train passes before it, and then nobody waits there any more
   const place0 = put(new THREE.Mesh(keep(yield* platform(THREE)), shade(PLACE, {side: THREE.DoubleSide, transparent: true}))); place0.position.set(-7.5, 0, LOOP + 7.4); place0.rotation.y = -.42; place0.scale.setScalar(1.16); place0.updateMatrixWorld(); u.uLamp.value.set(...LAMP).applyMatrix4(place0.matrixWorld)
-  const hallMesh = put(new THREE.Mesh(keep(yield* hall(THREE)), shade(PLACE, {side: THREE.DoubleSide, transparent: true})), 2); yield "the hall"
+  const hallMesh = put(new THREE.Mesh(keep(yield* hall(THREE)), shade(PLACE, {side: THREE.DoubleSide, transparent: true, uniforms: ROOM})), 2); yield "the hall"
   // who is in the hall: at the end of the wet floor, beside the rails, an old one and a child look out over the water, and the child waves to the trains; a traveller waits under the lamp, somebody sits on the bench
   const folk = yield* createFolk(THREE, {count: 4, seed: seed ?? 17, kinds: [3, 2, 1, 4], glow: false, order: 2.5}); scene.add(folk.group); kept.push(folk); folk.uniforms.uHerAt = u.uHerAt; folk.uniforms.uHerLight = u.uHerLight
   folk.uniforms.uSide.value.set(.55, .45, .70); folk.uniforms.uSky.value.set(.050, .050, .105); folk.uniforms.uRim.value.set(.52, .24, .25)
   folk.set(0, {at: [3.45, .065, -17.6], turn: 3.35, tall: 1.66, kind: 3, act: "stand"}); folk.set(1, {at: [2.55, .065, -18.0], turn: 2.95, tall: 1.16, kind: 2, act: "wave"}); folk.set(2, {at: [13.5, 1.03, -6.62], turn: -.1, tall: 1.68, kind: 1, act: "sit"}); folk.set(3, {at: [10.0, .955, -9.7], turn: -.6, tall: 1.78, kind: 4, act: "stand", coat: [.42, .36, .25]})
-  const waiting = some(body, 3), waitingEngine = some(front, 1), chain = some(body, 6); chain.visible = false
+  const waiting = some(body, 3, carRoom), waitingEngine = some(front, 1, carRoom), chain = some(body, 6, carRoom); chain.visible = false
   let here = LIFTS; { let near = 1e9; for (let s = marks[first - 1]; s < LIFTS + 10; s++) { const d = line.at(s, 0, P).distanceTo(place0.position); if (d < near) { near = d; here = s } } }
 
   // drops and steam: born here, and then their own way in the shader
@@ -91,7 +91,7 @@ export function* create({THREE, renderer, quality, random, seed, width, height, 
   share([lines.material, ringMesh.material]) // and one for every line there is, the rails of the ground and of the sky together
   // the mirror
   const target = () => keep(new THREE.WebGLRenderTarget(2, 2, {type: THREE.HalfFloatType, depthBuffer: true})), mirror = target(), long = target(); u.uMirror.value = mirror.texture; u.uLong.value = long.texture
-  const pull = {scene: new THREE.Scene(), eye: new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1)}, sheet = new THREE.Mesh(keep(new THREE.PlaneGeometry(2, 2)), shade(LONG, {depthTest: false, depthWrite: false, uniforms: {uMirror: {value: mirror.texture}}})); sheet.frustumCulled = false; pull.scene.add(sheet)
+  const pull = {scene: new THREE.Scene(), eye: new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1)}, sheet = new THREE.Mesh(keep(new THREE.PlaneGeometry(2, 2)), shade(LONG, {...SHEET, depthTest: false, depthWrite: false, uniforms: {uMirror: {value: mirror.texture}}})); sheet.frustumCulled = false; pull.scene.add(sheet)
   share([water.material, sheet.material, dome.material]) // the sky, the water and the sheet that draws its mirror long share one shader
   let tallPx = height; const fit = (w, h) => { tallPx = h; eye.aspect = w / Math.max(1, h); eye.fov = eye.aspect < 1 ? 56 : 46; eye.updateProjectionMatrix(); u.uRes.value.set(w, h); u.uPx.value = h * .5 * eye.projectionMatrix.elements[5]; for (const t of [mirror, long]) t.setSize(Math.max(2, Math.ceil(w / 2)), Math.max(2, Math.ceil(h / 4))) }; fit(width, height); yield* built(renderer, pull.scene, pull.eye, long)
 
@@ -128,7 +128,9 @@ export function* create({THREE, renderer, quality, random, seed, width, height, 
       else if (leftS < 0) for (let i = 0; i < 6; i++) site.box[i] = SHUT[i]
       if (own < 1) { lensZ = e.position.z; since = 0 }
       u.uOwn.value = own; u.uOpen.value = open; u.uHallLit.value = (1.3 - .3 * own) * (1 + .3 * depart) * (1 + .25 * k); u.uCam.value.copy(e.position)
-      for (const o of [dome, water, stars, lines, ringMesh, skyCoaches, skyGlow, coaches, engines, glows, loose, place0]) o.visible = open * (1 - k) > .02 // the sky and ground of the inside are gone by left = 4
+      // The evening in the arch comes in two steps, and goes the same way back: first it is a dark that closes before the sea, whole and even, then the light rises in it. So it is never there all at once, over no sea, and nothing shines through anything else
+      const day = u.uDay.value = ease2(.34, 1, open * (1 - k)), shut = u.uShut.value = ease2(0, .36, open * (leftS < 0 ? 1 : 1 - ease2(1.8, 4.6, leftS))); dome.visible = shut > .003; water.visible = dome.visible && day > .002 // while it is dark the dome alone closes all of it
+      for (const o of [stars, lines, ringMesh, skyCoaches, skyGlow, coaches, engines, glows, loose, place0]) o.visible = day > .002
       const hallGone = gone > 2.5 && leftS < 0 // after the release she has glided out under the far arch; nothing of the hall until she leaves, when it stands again
       hallMesh.visible = waiting.visible = waitingEngine.visible = !hallGone; folk.group.visible = !hallGone && e.position.z > THERE - 1 && read > 0; chain.visible = depart > .02 && !hallGone
       const c = u.uHerAt.value; if (she) c.set(she.x + (her.at.x - she.x) * own, she.y + (her.at.y - she.y) * own, she.z + (her.at.z - she.z) * own, 1.15 + (her.radius - 1.15) * own)
