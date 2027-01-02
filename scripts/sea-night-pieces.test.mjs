@@ -44,7 +44,7 @@ test("no world is longer than four thousandths of a second in one piece", async 
 // What the card is given in one picture while a world is made ready: counted, not timed (first.mjs), so it is the same on any PC. A shader that somebody waits for stops the picture as long as the card
 // takes to build it: there is no right number of those but none (night-pieces.js, built). Bytes only take their time: the limits stand a little above what all but a few worlds need. These lists only get shorter too.
 const KB = 1024, GIVEN = {waited: 0, points: 1200 * KB, pictures: 700 * KB}
-const MORE = {waited: {}, points: {sand: 2500 * KB, orrery: 1700 * KB}, pictures: {paper: 4352 * KB}}
+const MORE = {waited: {}, points: {sand: 2500 * KB}, pictures: {paper: 4352 * KB}}
 test("no world gives the card too much in one picture, and none waits for a shader", async () => {
   const wrong = []; for (const {name} of WORLDS) { const rows = await first(name); for (const k in GIVEN) { const most = Math.max(...rows.map(r => r[k])), may = MORE[k][name] ?? GIVEN[k]
     if (most > may) wrong.push(`${name}: ${most} ${k === "waited" ? "shaders waited for" : `bytes of ${k}`} in one picture, ${may} is the most`); else if (name in MORE[k] && most <= GIVEN[k]) wrong.push(`${name} needs no more than others now: take it out of the list (${k})`) } }
