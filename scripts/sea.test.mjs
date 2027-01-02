@@ -79,6 +79,12 @@ test("on the last minute of the way to a place the other animals make room for i
   const plain = loud(null), far = loud({left: 80}), near = loud({left: 30}); assert.equal(plain.swarm, true, "the song is loud enough to call the swarm"); assert.deepEqual(far, plain)
   assert.equal(near.swarm, false, "the swarm stays away"); assert.ok(near.host < plain.host * .4, `of the many a few stay: ${near.host}, ${plain.host}`); assert.ok(near.host > 0)
 })
+// A power of what is below 0 is whatever the card likes. An AMD chip answers "no number", and sixteen strips of the bell were gone there.
+test("no point of the bell is a power of something below zero", async () => {
+  const {shapeGlsl} = await import("../public/sea/hero-shape.js"), body = shapeGlsl.match(/float lobe\(float a\)\{return ([^;]+);\}/)[1]
+  const lobe = new Function("a", "const {pow, abs, sin} = Math; return " + body.replace(/(\d)\.(?!\d)/g, "$1")); let most = 0; for (let a = 0; a < 6.3; a += .001) most = Math.max(most, lobe(a)); assert.ok(most > 1, "a lobe is a hair more than 1 in its middle")
+  const taken = [...shapeGlsl.matchAll(/pow\((.+?),[\d.]+\)/g)].map(m => m[1]); assert.ok(taken.length > 0); for (const of of taken) assert.match(of, /^(abs|max|clamp)\(/, `pow(${of}, ...) may be a power of something below 0`)
+})
 test("the tip of one strand cannot pull the next rope along with it", async () => {
   const THREE = await import("three"), {createStrands, NODES, ARMS} = await import("../public/sea/hero-strands.js")
   const ropes = createStrands(THREE, () => .4, 3), other = createStrands(THREE, () => .4, 3)
