@@ -64,7 +64,8 @@ export function* makeLantern({THREE,scene,keep,her}) {
   // The tongue is a thin folded length of silk, lying on the floor and tapering into the throat.
   loft([[0,-.90,4,.35,.07],[0,-.64,9,2.2,.22],[0,-.52,16,3.4,.20],[0,-.50,20,2.8,.18],[0,-.65,22,.4,.10]],scarlet,0,.38,turn,trans([0,0,0]),.8,2,20);yield "tongue carpet"
   // Four concentric bamboo reeds with taut silk between them. The lit scene is at the very back, beyond the reeds.
-  const throat=[[0,4.8,-19.12,4.91,5.77],[0,4.8,-15,5.45,6.65],[0,4.8,-10,5.45,6.65],[0,4.8,0,5.50,6.7],[0,4.8,5,5.50,6.7],[0,4.8,9,5.5,6.7]]
+  // The face is turned a little and the throat is not: so its rim goes over with the face, and ends inside the skin all the way round.
+  const throat=[[0,4.8,-19.12,4.91,5.77],[0,4.8,-15,5.45,6.65],[0,4.8,-10,5.45,6.65],[0,4.8,0,5.50,6.7],[0,4.8,5,5.50,6.7],[-.8,4.95,10.5,5.47,6.5]]
   loft(throat,wine,0,.49,plain,[0,0,0],3,2,32);yield "deep throat"
   for(let j=0;j<4;j++){const z=6-j*5;ring([0,4.8,z],[5.35,6.5,2.5],bronze,1,.25,plain,.025);yield "bamboo throat frame"
     for(const s of [-1,1]){const x=s*3.8,y=8.65+.40*Math.sin(j*1.8);lamp([x,y,z-.75],[.36,.52,.36],j+s*.4);yield "throat lantern"}}
