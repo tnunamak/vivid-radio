@@ -10,7 +10,7 @@ export function* hallGeometry(THREE) {
 export const HALL_V = `attribute vec4 aCell; uniform float uScroll; varying vec2 vP; varying vec3 vId; varying float vSide;
 void main(){ float k=aCell.x, R=aCell.z, go=uScroll*(mod(k,2.)<.5?-1.:1.)*(.75+.25*k), i=aCell.y+fract(go), id=aCell.y-floor(go), a=(i+position.x)*${CELL.toFixed(1)}/R, far=R+${EYE_Z.toFixed(1)}, x=sin(a)*R;
   float s=x/far; vec3 w=vec3(x,aCell.w+(position.y+.5)*${HIGH.toFixed(1)}+.95*s*s/(1.+5.*s*s)*far,-cos(a)*R); vP=vec2(position.x*${CELL.toFixed(1)},(position.y+.5)*${HIGH.toFixed(1)}); vId=vec3(k,id,a); vSide=s; gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); }`
-export const HALL_F = `precision highp float; varying vec2 vP; varying vec3 vId; varying float vSide; uniform sampler2D uShe; uniform float uTime,uWake,uLow,uPulse;
+export const HALL_F = `precision highp float; varying vec2 vP; varying vec3 vId; varying float vSide; uniform sampler2D uShe; uniform float uTime,uWake,uLow,uPulse,uSeaOpen;
 float arch(vec2 p){ return p.y<24.?max(abs(p.x)-9.2,1.2-p.y):length(vec2(p.x,(p.y-24.)*.82))-9.2; }
 void main(){ float k=floor(vId.x+.5), id=floor(vId.y+.5), flip=mod(id,2.)<.5?1.:-1., view=mod(id*1.+k*2.,4.); vec3 col=vec3(0.); float rem=1., dim=1.; vec2 c=vec2(0.,13.5), sh=vec2(vId.z*7.+.9*sin(id*2.4+k),.8); float px=fwidth(vP.y)*.7+.02;
   for(int j=0;j<2;j++){ float f=float(j), s=pow(.56,f); vec2 q=(vP-c-sh*f*.9)/s+c; float w=px/s, d=arch(q), o=smoothstep(-w,w,d);
@@ -22,10 +22,10 @@ void main(){ float k=floor(vId.x+.5), id=floor(vId.y+.5), flip=mod(id,2.)<.5?1.:
     vec3 tint=mix(vec3(1.),vec3(.42,.74,.80),.12+.30*f); col+=rem*she.rgb*tint*dim*1.15; rem*=1.-she.a; dim*=.80; }
   vec2 g=(vP-vec2(0.,11.))/vec2(8.,14.); col+=rem*mix(vec3(.002,.070,.095),vec3(.42,.085,.13),exp(-dot(g,g)*1.5))*dim;
   float far=clamp((k-1.)/6.,0.,1.); col=mix(col,vec3(.56,.19,.165),pow(max(far,0.),1.3)*.80); col*=mix(.56,1.,far)*(1.-.42*exp(-vSide*vSide*190.)*(1.-far)); // quieter behind her
-  gl_FragColor=vec4(col*uWake,1.); }`
+  gl_FragColor=vec4(col*uWake*uSeaOpen,uSeaOpen); }`
 // The dark inside of the box: the line of light under the lid, which opens into a wedge. o: how far
 export const COVER_V = `varying vec2 v; void main(){ v=position.xy; gl_Position=vec4(position.xy,.99999,1.); }`
-export const COVER_F = `precision highp float; varying vec2 v; uniform float uOpen,uLine,uTime,uAspect,uGlow,uWake,uSlit;
+export const COVER_F = `precision highp float; varying vec2 v; uniform float uOpen,uLine,uTime,uAspect,uGlow,uWake,uSlit,uSeaOwn;
 float h(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); } float n(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1.,0.)),f.x),mix(h(i+vec2(0.,1.)),h(i+vec2(1.)),f.x),f.y); }
 void main(){ float x=v.x, o=uOpen, up=uLine+.018*x+.0035*uSlit+o*(1.05+.55*x)+o*o*1.1, lo=uLine+.018*x-.0035*uSlit-o*(1.25-.45*x)-o*o*1.6, w=.0022+.02*o; float y=v.y, hole=smoothstep(lo-w,lo+w,y)*(1.-smoothstep(up-w,up+w,y));
   float mid=exp(-x*x*1.3), below=max(0.,lo-y), above=max(0.,y-up); vec3 warm=vec3(1.,.55,.20);
@@ -33,8 +33,8 @@ void main(){ float x=v.x, o=uOpen, up=uLine+.018*x+.0035*uSlit+o*(1.05+.55*x)+o*
   vec3 lid=vec3(.010,.0060,.0050)+warm*(.20*exp(-above*60.)+.05*exp(-above*9.))*mid*uGlow; lid+=vec3(.9,.52,.20)*.30*(exp(-pow(abs((above-.030)/.006),2.))+.6*exp(-pow(abs((above-.052)/.003),2.)))*(.12*uGlow+1.3*min(1.,o*3.))*(.3+.7*mid);
   vec3 c=y>(up+lo)*.5?lid:wall; // the line itself: at its own edge it stays bright when the lid lifts, and what is behind it comes out of the light
   float line=hole*(1.-smoothstep(.015,.17,o)), deep=exp(-max(0.,up-y)*7.); vec3 glow=mix(warm*vec3(1.,1.15,1.6)*1.7,vec3(.95,.34,.20),smoothstep(.02,.22,o)); line*=mix(1.,.30+.70*deep,smoothstep(.004,.05,o));
-  gl_FragColor=vec4(mix(c*(1.-hole)+glow*(.25+.75*mid)*uGlow*hole,c,0.),max(1.-hole,line)); }`
+  gl_FragColor=vec4(mix(c*(1.-hole)+glow*(.25+.75*mid)*uGlow*hole,c,0.),max(1.-hole,line)*smoothstep(.55,.98,uSeaOwn)); }`
 // The light that falls in, in front of everything dark: a soft wedge with threads in it
-export const BEAM_F = `precision highp float; varying vec2 v; uniform float uOpen,uLine,uTime,uAspect,uFall;
+export const BEAM_F = `precision highp float; varying vec2 v; uniform float uOpen,uLine,uTime,uAspect,uFall,uSeaOwn;
 float h(float p){ return fract(sin(p*127.1)*43758.5453); } float n(float p){ float i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(h(i),h(i+1.),f); }
-void main(){ vec2 p=vec2((v.x+.10)*uAspect,v.y-1.75); float a=p.x/-p.y, r=-p.y; float t=n(a*26.+uTime*.10)*.5+.15+n(a*9.+3.)*.5; float cone=exp(-a*a*26.)*(1.-smoothstep(1.2,2.9,r)); gl_FragColor=vec4(vec3(1.,.56,.38)*cone*t*t*uFall*.8,1.); }`
+void main(){ vec2 p=vec2((v.x+.10)*uAspect,v.y-1.75); float a=p.x/-p.y, r=-p.y; float t=n(a*26.+uTime*.10)*.5+.15+n(a*9.+3.)*.5; float cone=exp(-a*a*26.)*(1.-smoothstep(1.2,2.9,r)); gl_FragColor=vec4(vec3(1.,.56,.38)*cone*t*t*uFall*.8*smoothstep(.6,.97,uSeaOwn),1.); }`
