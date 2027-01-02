@@ -10,11 +10,11 @@ void main(){ vec3 p=position,n=normal; vUV=grain; vKind=kind; vThin=1.;
   if(kind>.5&&kind<1.5){ // a thread always shows its broad side; n is the way it runs, grain.x the side and its number, and it is never thinner than a dot
     float d=distance(p,cameraPosition),id=abs(grain.x),w=.026+.050*fract(id*.3713),least=d*.00072,s=sign(grain.x); vUV.x=fract(id*.618034); p.y+=.10*sin(uT*.7+id*3.+grain.y*5.)*grain.y*(1.-grain.y)*4.; n=normalize(cross(n,p-cameraPosition)); p+=n*s*max(w,least); vThin=min(1.,w/least*1.5); }
   else if(kind>1.5&&kind<2.5){ // it hangs from the upper beam alone: folds run through it, wider and deeper further down, and its foot swings out of the frame
-    float h=1.-grain.y,A=.55+2.7*h,w1=grain.x*10.+h*2.2-uT*.9,w2=grain.x*21.-uT*1.3+h*4.; p.x*=1.-.13*h*h-.03*h*sin(uT*.6+h*4.); p.x+=1.3*h*h*sin(uT*.5); p.y+=h*(.7*sin(grain.x*5.+uT*.5)+.25*cos(w1)*A);
+    float h=1.-grain.y,A=.8+3.35*h,w1=grain.x*10.+h*2.2-uT*.9,w2=grain.x*21.-uT*1.3+h*4.;p.x*=1.-.055*h*h-.025*h*sin(uT*.6+h*4.);p.x+=h*h*sin(uT*.5);p.y+=h*(.7*sin(grain.x*5.+uT*.5)+.25*cos(w1)*A);
     p.z+=A*sin(w1)+.35*A*sin(w2)+h*h*(2.6+1.6*sin(uT*.5+.8)); n=normalize(vec3(-A*(.30*cos(w1)+.22*cos(w2)),.25*h,1.)); }
-  else if(kind>2.5&&kind<4.5){ vec3 R=normalize(vec3(viewMatrix[0][0],0.,viewMatrix[2][0]*(kind>3.5?.35:0.))); /* never turned so far that it goes through the night behind it */ float s=kind>3.5?mix(1.,.46,uSky):1.; p=vec3(${LAMP.join(",")})+vec3(kind>3.5?-2.4*s:0.,kind>3.5?-.8*s:0.,kind>3.5?.9:-.6)+R*grain.x*(kind>3.5?4.2:10.)*s+vec3(0.,1.,0.)*grain.y*(kind>3.5?4.2:10.)*s; }
-  else if(kind>4.5&&kind<5.5){ float g=grain.x,a=g*2.4+uT*(.10+.03*sin(g)),flap=sin(uT*3.1+g*7.)*.55; vec3 c=vec3((18.5+2.5*sin(g*3.))*cos(a),11.+13.*sin(g*1.7)+1.5*sin(uT*.4+g),5.+10.*sin(a)); vec3 o=position*1.75; o.y+=abs(o.x)*flap; float t=a+1.5708; p=c+vec3(o.x*cos(t)-o.z*sin(t),o.y,o.x*sin(t)+o.z*cos(t)); }
-  vP=(modelMatrix*vec4(p,1.)).xyz; vN=n; gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
+  else if(kind>2.5&&kind<4.5){ vec3 R=normalize(vec3(viewMatrix[0][0],0.,viewMatrix[2][0]*(kind>3.5?.35:0.))); /* never turned so far that it goes through the night behind it */ float s=kind>3.5?mix(1.,.46,uSky):1.; p=vec3(${LAMP.join(",")})+vec3(kind>3.5?-2.4*s:0.,kind>3.5?-.8*s:0.,kind>3.5?.9:-.6)+R*grain.x*(kind>3.5?5.6:10.)*s+vec3(0.,1.,0.)*grain.y*(kind>3.5?5.6:10.)*s; }
+  else if(kind>4.5&&kind<5.5){ float g=grain.x,a=g*2.4+uT*(.10+.03*sin(g)),flap=sin(uT*3.1+g*7.)*.55; vec3 c=vec3((17.8+1.8*sin(g*3.))*cos(a),11.+11.*sin(g*1.7)+1.5*sin(uT*.4+g),5.+8.*sin(a)); vec3 o=position*1.28; o.y+=abs(o.x)*flap; float t=a+1.5708; p=c+vec3(o.x*cos(t)-o.z*sin(t),o.y,o.x*sin(t)+o.z*cos(t)); }
+  vP=(modelMatrix*vec4(p,1.)).xyz;vN=n;gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
 }`
 const F = /* glsl */`
 precision highp float;
@@ -23,12 +23,12 @@ uniform float uFinish,uT,uOutside,uSky,uLow,uLevel;
 ${HER}
 float hill(float x,float y,float h,float a,float f,float s){ return smoothstep(-.004,.004,h+a*sin(x*f+s)+a*.4*sin(x*f*2.7+s*2.)-y); }
 void main(){
-  vec3 P=vP,c=vec3(0.); float a=1.;
+  vec3 P=vP,c=vec3(0.);float a=1.;
   if(vKind>1.5&&vKind<2.5||vKind>4.5&&vKind<5.5){ a=smoothstep(.15,.75,uFinish)*smoothstep(3.,15.,cameraPosition.z-P.z); if(a<.01)discard; } // the land is there when it is woven, and never right before the lens
-  vec3 to=normalize(cameraPosition-P),n=normalize(vN),d=vec3(${LAMP.join(",")})-P; n*=dot(n,to)<0.?-1.:1.; float r2=dot(d,d),near=1./(1.+r2*.020); vec3 light=her(P,n);
+  vec3 to=normalize(cameraPosition-P),n=normalize(vN),d=vec3(${LAMP.join(",")})-P; n*=dot(n,to)<0.?-1.:1.;float r2=dot(d,d),near=1./(1.+r2*.02);vec3 light=her(P,n);
   if(vKind<.5){ // old dark wood, turned and carved, warm on the side of the lamp, with the blue of the night on its edges
     float g=.80+.13*sin(vUV.x*57.+.5*sin(vUV.y*.45)+.3*sin(vUV.y*1.3))+.07*sin(vUV.x*145.+vUV.y*.6),warm=max(dot(n,normalize(d)),0.)*near,rim=pow(max(1.-max(dot(n,to),0.),0.),3.),up=.5+.5*dot(n,normalize(vec3(-.4,.7,.6)));
-    c=vec3(.085,.040,.030)*g*(.30+1.0*up*up)*(1.+1.9*uFinish)+vec3(.075,.060,.19)*rim+vec3(1.5,.60,.22)*g*warm*2.2+vec3(.75,.42,.26)*g*light;
+    c=vec3(.085,.040,.030)*g*(.30+1.0*up*up)*(1.+.42*uFinish)+vec3(.075,.06,.19)*rim*(1.-.48*uFinish)+vec3(1.5,.60,.22)*g*warm*(2.2-uFinish)+vec3(.75,.42,.26)*g*light;
   }else if(vKind<1.5){ // the threads of the inside, in their colours; lights run along them to the lamp, and there all turn to gold
     float t=vUV.x,q=vUV.y,gold=1./(1.+r2*.035); vec3 b=t<.55?mix(vec3(.10,.13,.62),vec3(.34,.10,.78),t/.55):mix(vec3(.34,.10,.78),vec3(.12,.34,.95),(t-.55)/.45); b=mix(b,vec3(.95,.24,.60),step(.88,fract(t*17.3)));
     float run=pow(max(.5+.5*sin(q*9.-uT*1.2+t*40.),0.),7.);
@@ -42,13 +42,13 @@ void main(){
     float w=.33-p.y,rx=p.x-.60-.085*sin(w*17.+.4)*smoothstep(0.,.1,w)+w*.25,wide=.010+.14*w; c=mix(c,mix(vec3(.16,.24,.48),vec3(1.25,.80,.45),pow(max(.5+.5*sin(w*90.+uT*1.6+floor(rx/wide*3.)*2.),0.),2.)),(1.-smoothstep(.8,1.1,abs(rx)/max(wide,.004)))*smoothstep(0.,.02,w));
     c=mix(c,vec3(.006,.045,.075),hill(p.x,p.y,.10,.022,8.,4.6)*(1.-step(abs(rx),wide)));
     vec2 q=p*vec2(560.,520.),kept=vec2(1.)-smoothstep(vec2(1.2),vec2(3.),fwidth(q)); c*=(1.+.16*sin(q.x)*kept.x+.16*sin(q.y)*kept.y)*(.10+1.15*fold*fold+.85*pow(max(fold,0.),9.))+light*.5;
-    float fringe=.070+.040*fract(sin(floor(p.x*210.)*12.9898)*43758.5)+.010*sin(p.x*19.),line=abs(fract(p.x*210.)-.5),foot=step(p.y,.12); a*=1.-foot+foot*step(.12-fringe,p.y)*smoothstep(.36,.24,line); c=mix(c,vec3(.80,.46,.30)*(.3+.9*fold),foot*.8); // it ends in its own warp
+    float fringe=.050+.035*fract(sin(floor(p.x*210.)*12.9898)*43758.5)+.010*sin(p.x*19.),line=abs(fract(p.x*210.)-.5),foot=step(p.y,.12); a*=1.-foot+foot*step(.12-fringe,p.y)*smoothstep(.36,.24,line); c=mix(c,vec3(.80,.46,.30)*(.3+.9*fold),foot*.8); // it ends in its own warp
     if(a<.02)discard;
-  }else if(vKind<3.5){ float r=dot(vUV,vUV); if(r>1.)discard; float s=sqrt(r),e=(1.-r)*(1.-r); c=(vec3(1.5,.62,.20)*(exp(-s*13.)*1.1+exp(-s*4.6)*.50+exp(-s*2.2)*.07)+vec3(2.5,1.9,1.2)*smoothstep(.055,.035,s))*e*(.9+.2*uLevel); a=0.; }
+  }else if(vKind<3.5){ float r=dot(vUV,vUV); if(r>1.)discard; float s=sqrt(r),e=(1.-r)*(1.-r); c=(vec3(1.5,.62,.20)*(exp(-s*13.)*1.1+exp(-s*4.6)*.50)+vec3(2.5,1.9,1.2)*smoothstep(.055,.035,s))*e*(.9+.2*uLevel); a=0.; }
   else if(vKind<4.5){ // somebody in a long coat, arms lifted to the threads, on a narrow bridge
     vec2 p=vUV*2.1; float arm=.55+.12*sin(uT*.9),b=min(length(p-vec2(0.,1.16))-.20,length(p-vec2(0.,1.24))-.19); float y=clamp((p.y+1.15)/2.05,0.,1.); b=min(b,max(abs(p.x+.05*sin(p.y*3.+uT*.8)*(1.-y))-mix(.62,.20,pow(max(y,0.),.62)),abs(p.y+.12)-1.05)); b=min(b,length(vec2(p.x*.62,p.y-.80))-.155);
-    for(int i=0;i<2;i++){ float s=float(i)*2.-1.; vec2 A=vec2(s*.20,.78),B=vec2(s*.98,.62+s*.22+arm*.45)-A; float h=clamp(dot(p-A,B)/dot(B,B),0.,1.); b=min(b,length(p-A-B*h)-mix(.12,.055,h)); }
-    b=min(b,max(abs(p.y+1.20)-.045,abs(p.x)-2.0)); float f=fwidth(b)+.004; a=1.-smoothstep(-f,f,b); if(a<.02)discard; c=vec3(.016,.010,.030)+vec3(1.15,.45,.14)*smoothstep(-.10,0.,b)*smoothstep(-1.6,1.2,p.x+p.y*.4)*.8;
+    for(int i=0;i<2;i++){ float s=float(i)*2.-1.; vec2 A=vec2(s*.20,.78),B=vec2(s*.99,.82+s*.18+arm*.55)-A; float h=clamp(dot(p-A,B)/dot(B,B),0.,1.); b=min(b,length(p-A-B*h)-mix(.12,.055,h)); }
+    b=min(b,max(abs(p.y+1.20)-.045,abs(p.x)-2.0)); float f=fwidth(b)+.004; a=1.-smoothstep(-f,f,b); if(a<.02)discard; c=vec3(.016,.010,.030)+vec3(1.15,.45,.14)*smoothstep(-.10,0.,b)*smoothstep(-1.6,1.2,p.x+p.y*.4)*1.25;
   }else if(vKind<5.5){ float s=.55+.45*abs(n.y); c=mix(vec3(1.0,.62,.34),vec3(.95,.36,.46),step(.5,fract(vUV.x*.37)))*1.25*s*(.85+.25*sin(vUV.y*40.)); }
   else { vec2 p=vUV; float s=length((p-vec2(.03,-.12))*vec2(1.,1.15)),e=smoothstep(1.,.86,max(abs(p.x),abs(p.y))); c=mix(vec3(.060,.020,.095),vec3(.010,.009,.040),smoothstep(0.,.8,s))*e; float stay=1.-smoothstep(.55,1.,uSky); a=.94*e*stay; c*=stay; }
   a*=uOutside; gl_FragColor=vec4(c*(vKind>2.5&&vKind<3.5?uOutside:vKind>5.5?uOutside:a),a);
@@ -78,7 +78,7 @@ export function* loomBody(THREE,u,random) {
   sheet(()=>LAMP,4);
 
   // ---- the land that is woven, before the tents, from the upper beam down to its fringe
-  {const X=44,Y=30,o=pos.length/3;for(let j=0;j<=Y;j++){for(let i=0;i<=X;i++)point([-16.4+32.8*i/X,-9.5+33.8*j/Y,8],[0,0,1],i/X,j/Y,2);if(j%8===7)yield "the land"}for(let j=0;j<Y;j++)for(let i=0;i<X;i++){const g=o+j*(X+1)+i;ids.push(g,g+1,g+X+2,g,g+X+2,g+X+1)}}
+  {const X=44,Y=30,o=pos.length/3;for(let j=0;j<=Y;j++){for(let i=0;i<=X;i++)point([-19.2+38.4*i/X,-6.8+31.1*j/Y,8],[0,0,1],i/X,j/Y,2);if(j%8===7)yield "the land"}for(let j=0;j<Y;j++)for(let i=0;i<X;i++){const g=o+j*(X+1)+i;ids.push(g,g+1,g+X+2,g,g+X+2,g+X+1)}}
   for(let i=0;i<9;i++){const o=pos.length/3,s=1+.35*random();for(const [x,y,z] of [[0,.1,1.25],[.16,0,.1],[0,.05,-1.3],[-.16,0,.1],[1.0,.05,.25],[2.0,.1,-.55],[.9,0,-.35],[-1.0,.05,.25],[-2.0,.1,-.55],[-.9,0,-.35]])point([x*s,y*s,z*s],[.2,.9,.35],i+.5,x*.1,5);ids.push(o,o+1,o+2,o,o+2,o+3,o+1,o+4,o+6,o+4,o+5,o+6,o+3,o+7,o+9,o+7,o+8,o+9)}
   yield "birds";
   const g=new THREE.BufferGeometry();

@@ -140,7 +140,7 @@ float when(float back){ float k = clamp((uFly - aFrom.w - back) / (4.6 + aLook.y
 vec3 way(float k){
   float s = aFrom.z, wide = uHalf / 15., o = 1. - k;
   vec3 a = clothAt(vec2(aFrom.x * wide, aFrom.y)) + vec3(0., 0., .4);
-  vec3 b = a + vec3(-s * 3.5 + 7. * (aLook.y - .3), 3.5 - 8. * aLook.y, 20.), c = vec3(-s * (.5 + 3. * aLook.y) * wide, 2. + 3.4 * aLook.y, -30.), d = vec3(s * 9. * wide, 4. + 5. * aLook.y, -11.);
+  vec3 b=a+vec3(-s*3.5+7.*(aLook.y-.3),1.2-6.5*aLook.y,20.),c=vec3(-s*(.5+3.*aLook.y)*wide,1.+2.3*aLook.y,-30.),d=vec3(s*5.8*wide,1.5+3.*aLook.y,-11.);
   return a * o * o * o + 3. * b * o * o * k + 3. * c * o * k * k + d * k * k * k;
 }
 `
@@ -158,7 +158,7 @@ void main(){
   float a1 = (.20 + .50 * beat) * mix(.3, 1., free), a2 = (-.12 + .62 * sin(uT * (5.2 + aLook.y * 2.) + aLook.y * 20. - 1.1)) * mix(.3, 1., free);
   float inner = min(span, .5), outer = span - inner;
   vec2 wing = vec2(cos(a1) * inner + cos(a2) * outer, sin(a1) * inner + sin(a2) * outer);
-  vec3 p = at + (r * wing.x * sign(position.x) + up * wing.y + f * position.y) * (.66 + .16 * aLook.y) * (1. + 1.1 * smoothstep(.05, .45, k));
+  vec3 p = at + (r * wing.x * sign(position.x) + up * wing.y + f * position.y) * (.66 + .16 * aLook.y) * (1. + .70 * smoothstep(.05, .45, k));
   vB = position.xy; vTone = aLook.x; vFree = free;
   vShow = smoothstep(0., .8, fell(aFrom.x) - aFrom.y - .6) * (1. - smoothstep(.86, .97, k)) * uOpen * uOpen;
   gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.);

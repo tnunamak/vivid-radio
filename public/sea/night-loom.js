@@ -105,17 +105,17 @@ export function* create({THREE, quality, random, seed, width, height}) {
   {
     const from = new Float32Array(BIRDS * 4), look = new Float32Array(BIRDS * 2)
     for (let i = 0; i < BIRDS; i++) {
-      from.set([-10.5 + i * 1.28 + random() * .6, 14.2 - Math.abs(i - 3) * .78 + random() * .8 - (i > 7 ? .6 : 0), i % 2 ? 1 : -1, 2.2 + ((i * 4) % BIRDS) * .62 + random() * .25], i * 4)
+      from.set([-10.5 + i * 1.28 + random() * .6, 12.8 - Math.abs(i - 3) * .78 + random() * .8 - (i > 7 ? .6 : 0), i % 2 ? 1 : -1, 2.2 + ((i * 4) % BIRDS) * .62 + random() * .25], i * 4)
       look.set([(i * .37 + random() * .2) % 1, (i * .618 + random() * .15) % 1], i * 2)
     }
-    const pos = [], idx = [], chord = [[0, .36, -.44], [.25, .46, -.24], [.5, .54, -.10], [.8, .40, -.04], [1.08, .14, -.12], [1.36, -.26, -.32]]
+    const pos = [], idx = [], chord = [[0, .36, -.44], [.25, .45, -.25], [.5, .50, -.12], [.8, .41, -.08], [1.08, .21, -.15], [1.36, -.19, -.29]]
     for (const s of [-1, 1]) for (let j = 0; j < chord.length; j++) {
       const b = pos.length / 3
       pos.push(s * chord[j][0], chord[j][1], 0, s * chord[j][0], chord[j][2], 0)
       if (j < chord.length - 1) idx.push(b, b + 1, b + 2, b + 1, b + 3, b + 2)
     }
     const t = pos.length / 3
-    pos.push(0, .86, 0, .11, .4, 0, -.11, .4, 0, 0, -.1, 0, .13, -.92, 0, -.13, -.92, 0); idx.push(t, t + 1, t + 2, t + 3, t + 4, t + 5)
+    pos.push(0, .65, 0, .13, .4, 0, -.13, .4, 0, 0, -.1, 0, .13, -.92, 0, -.13, -.92, 0); idx.push(t, t + 1, t + 2, t + 3, t + 4, t + 5)
     const birds = add(many({pos, idx}, BIRDS, {aFrom: [from, 4], aLook: [look, 2]}), BIRD_VERT, BIRD_FRAG, 8)
     const trails = add(many(ribbon(30), BIRDS, {aFrom: [from.slice(), 4], aLook: [look.slice(), 2]}), TRAIL_VERT, TRAIL_FRAG, 7)
     yield; yield* sharing([birds.material, trails.material]) // a phone stops for every shader it builds: these two are one
@@ -126,17 +126,17 @@ export function* create({THREE, quality, random, seed, width, height}) {
   let age = -1, was = false, open = 0, low = 0, level = 0, gather = 0, build = 0, full = 0, near = 0, fresh = 0, swing = 0
   let pass = -1, passT = 0, passLong = 1, from = BOTTOM, to = BOTTOM, wait = 0, heard = false, turn = 0, sincePluck = 0, next = Math.floor(random() * 97), raise = 0, kick = 0, taken = true
 
-  const AWAY=100, SHUT=[-23,-17,-18,23,34,14], WIDE=[-25,-17,-18,25,34,18], HALF=21 /* half as wide as the frame; the birds fly further out */, soft=x=>{const k=clamp(x);return k*k*k*(k*(k*6-15)+10)}, fromEye=new THREE.Vector3(), fromQ=new THREE.Quaternion(), toQ=new THREE.Quaternion(), inverseQ=new THREE.Quaternion(), aim=new THREE.Vector3(), corner=new THREE.Vector3(), bounds=new Float64Array(6)
+  const AWAY=100, SHUT=[-23,-17,-18,23,34,14], WIDE=[-27,-19,-18,27,35,22], HALF=22 /* half as wide as the frame; the birds fly further out */, soft=x=>{const k=clamp(x);return k*k*k*(k*(k*6-15)+10)}, fromEye=new THREE.Vector3(), fromQ=new THREE.Quaternion(), toQ=new THREE.Quaternion(), inverseQ=new THREE.Quaternion(), aim=new THREE.Vector3(), corner=new THREE.Vector3(), bounds=new Float64Array(6)
   const site = {gate: [0,.8,12], box: SHUT.slice(), stay: false, glow: .18,
     see(e, own, open, she) {
       if (!siteReady) return; const mine=own<1;
       if(mine&&gone<0){if(age>=0&&own<seenOwn-1e-5&&seenOwn>.5){gone=0;leaving=true}seenOwn=own}
-      const k=gone<0?0:ease((gone-.3)/3.5), draw=mine&&gone>=0?k:0, size=1
+      const k=gone<0?0:ease((gone-.3)/2.6), draw=mine&&gone>=0?k:0, size=1
       body.scale.setScalar(size)
       if(mine&&gone>=0){
         // The stage's eye is put back after the draw. Fly it backwards and keep the loom before it until she has seen it whole.
         fromEye.copy(e.position);fromQ.copy(e.quaternion);
-        const fly=soft(gone/5.6), hold=ease(gone/3)*(1-ease((gone-7.2)/3.2)), face=ease(gone/3)*(1-ease((gone-9)/2.2))
+        const fly=soft(gone/5.6) /* it stays: given back, the lens would stand in the place's own box and not get free of it */, hold=ease(gone/3)*(1-ease((gone-7.2)/3.2)), face=ease(gone/3)*(1-ease((gone-9)/2.2))
         e.position.x-=e.position.x*hold;e.position.y+=5*fly;e.position.z+=AWAY*fly
         // Portrait projection is narrower than the eye's own fov; the stage also turns with her.
         // Fit gently by 3.8s, for a whole loom a little over two thirds of the width, then return its look.
