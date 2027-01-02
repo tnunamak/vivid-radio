@@ -10,6 +10,7 @@ import {createHer} from "./night-her.js"
 import {loomBody} from "./night-loom-place.js"
 import {sharing} from "./night-join.js"
 import {BG_VERT, BG_FRAG, WARP_VERT, WARP_FRAG, CLOTH_VERT, CLOTH_FRAG} from "./night-loom-shaders.js"
+import {createLookBack} from "./night-leave.js"
 import {
   CARD_VERT, LAMP_FRAG, WEAVER_FRAG, SHUTTLE_FRAG, WEFT_VERT, WEFT_FRAG,
   BIRD_VERT, BIRD_FRAG, TRAIL_VERT, TRAIL_FRAG,
@@ -127,6 +128,7 @@ export function* create({THREE, quality, random, seed, width, height}) {
   let pass = -1, passT = 0, passLong = 1, from = BOTTOM, to = BOTTOM, wait = 0, heard = false, turn = 0, sincePluck = 0, next = Math.floor(random() * 97), raise = 0, kick = 0, taken = true
 
   const AWAY=100, SHUT=[-23,-17,-18,23,34,14], WIDE=[-27,-19,-18,27,35,22], HALF=22 /* half as wide as the frame; the birds fly further out */, soft=x=>{const k=clamp(x);return k*k*k*(k*(k*6-15)+10)}, fromEye=new THREE.Vector3(), fromQ=new THREE.Quaternion(), toQ=new THREE.Quaternion(), inverseQ=new THREE.Quaternion(), aim=new THREE.Vector3(), corner=new THREE.Vector3(), bounds=new Float64Array(6)
+  const lookBack = createLookBack(THREE)
   const site = {gate: [0,.8,12], box: SHUT.slice(), stay: false, glow: .18,
     see(e, own, open, she) {
       if (!siteReady) return; const mine=own<1;
@@ -134,16 +136,16 @@ export function* create({THREE, quality, random, seed, width, height}) {
       const k=gone<0?0:ease((gone-.3)/2.6), size=1
       body.scale.setScalar(size)
       if(mine&&gone>=0){
-        // The stage's eye is put back after the draw. Fly it backwards and keep the loom before it until she has seen it whole.
-        fromEye.copy(e.position);fromQ.copy(e.quaternion);
-        const fly=soft(gone/5.6) /* it stays: given back, the lens would stand in the place's own box and not get free of it */, hold=ease(gone/3)*(1-ease((gone-7.2)/3.2)), face=ease(gone/3)*(1-ease((gone-9)/2.2))
+        // The stage's eye is put back after the draw. Fly it backwards, so that she sees the loom whole.
+        lookBack.from(e,gone);fromEye.copy(e.position);fromQ.copy(e.quaternion);
+        const fly=soft(gone/5.6), hold=ease(gone/3), face=hold
         e.position.x-=e.position.x*hold;e.position.y+=5*fly;e.position.z+=AWAY*fly
         // Portrait projection is narrower than the eye's own fov; the stage also turns with her.
-        // Fit gently by 3.8s, for a whole loom a little over two thirds of the width, then return its look.
+        // Fit gently by 3.8s, for a whole loom a little over two thirds of the width.
         const centreY=(WIDE[1]+WIDE[4])*.5*size, centreZ=(WIDE[2]+WIDE[5])*.5*size, aspectTan=1/Math.abs(e.projectionMatrix.elements[0]);
         const fit=WIDE[5]*size+(HALF+Math.abs(e.position.x)*.2)/(Math.max(.06,aspectTan)*.96)
         e.position.z+=Math.max(0,fit-e.position.z)*k*face
-        toQ.copy(e.quaternion);aim.set(0,centreY-4,centreZ);e.lookAt(aim);e.quaternion.slerp(toQ,1-face);e.updateMatrixWorld();
+        toQ.copy(e.quaternion);aim.set(0,centreY-4,centreZ);e.lookAt(aim);e.quaternion.slerp(toQ,1-face);lookBack.to(e,fromEye,fromQ);
         // Account for the view correction as well as its translation: map the corners into the stage's original view.
         // If the correction is a translation only, this is exactly WIDE - [dx,dy,dz].
         inverseQ.copy(e.quaternion).invert();bounds.set([Infinity,Infinity,Infinity,-Infinity,-Infinity,-Infinity]);

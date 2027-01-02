@@ -5,6 +5,7 @@
 import {HALL, RAIN_FRAG, RAIN_VERT, plot, threads} from "./night-rain-threads.js"
 import * as R from "./night-rain-room.js"
 import {createHer} from "./night-her.js"
+import {createLookBack} from "./night-leave.js"
 import {ahead, createClock} from "./night-clock.js"
 export const about = {name: "rain", says: "somebody small walks through silver threads of rain that bend aside round a lifted hand: then the same threads bend into the vaults of a cathedral as high as the sky"}
 const sat = x => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0)), ease = (a, b, x) => { const k = sat((x - a) / (b - a)); return k * k * (3 - 2 * k) }, soft = (a, b, x) => { const k = sat((x - a) / (b - a)); return k * k * k * (k * (k * 6 - 15) + 10) }, mix = (a, b, k) => a + (b - a) * k
@@ -32,7 +33,7 @@ export function* create({THREE, random, width, height, kept = []}) {
   const budget = d => d <= 5 ? 1.08 : d <= 14 ? mix(1.08, .72, (d - 5) / 9) : d <= 30 ? mix(.72, .54, (d - 14) / 16) : d <= 60 ? mix(.54, .48, (d - 30) / 30) : mix(.48, 1 / 3, Math.min(1, (d - 60) / 70))
   yield* rain(t => t.fall[3] > 0, 24, 1); const bell = add(quad, R.WHO_VERT, R.WHO_FRAG, 2, true, {uPart: {value: 0}}); yield* rain(t => t.fall[3] < 0, 30, 3); const walker = add(quad, R.WHO_VERT, R.WHO_FRAG, 4, true, {uPart: {value: 1}}); const rose = add(quad, R.WHO_VERT, R.WHO_FRAG, 2.5, true, {uPart: {value: 3}})
 
-  const p = V3(), way = V3(), song = createClock(), rawP = V3(), corner = V3(), rawQ = new THREE.Quaternion(), ownQ = new THREE.Quaternion(), inv = new THREE.Quaternion(), turnQ = new THREE.Quaternion(); let lampSize = 7, gold = .3, since = -1, home = 0, was = 0, walk = 0, low = 0, level = 0, wave = 99, wasKick = 0, rise = 0, fov = 46, deep = 42, left = false, backT = 0, naveT = 0, departedAt = -1, close = 0
+  const p = V3(), way = V3(), song = createClock(), rawP = V3(), corner = V3(), rawQ = new THREE.Quaternion(), ownQ = new THREE.Quaternion(), inv = new THREE.Quaternion(), lookBack = createLookBack(THREE); let lampSize = 7, gold = .3, since = -1, home = 0, was = 0, walk = 0, low = 0, level = 0, wave = 99, wasKick = 0, rise = 0, fov = 46, deep = 42, left = false, backT = 0, naveT = 0, departedAt = -1, close = 0
   const lens = () => { eye.fov = fov; eye.updateProjectionMatrix(); eye.projectionMatrix.elements[9] = -rise; eye.projectionMatrixInverse.copy(eye.projectionMatrix).invert(); eye.updateMatrixWorld()
     const f = 1 / Math.tan(fov * Math.PI / 360); u.uBack.value.multiplyMatrices(eye.matrixWorld, eye.projectionMatrixInverse);
     u.uPixel.value = 2 / f / height; u.uAspect.value = eye.aspect; u.uBroad.value = 1 + .8 * ease(.7, 1.6, eye.aspect); u.uHorizon.value = rise - Math.tan(eye.rotation.x) * f; u.uZoom.value = 2.36 / f } // the lens is shifted; also in resize, which comes between two steps
@@ -49,12 +50,10 @@ export function* create({THREE, random, width, height, kept = []}) {
       const leaving = left && she && real < 1, gone = leaving ? since - departedAt : 0, own = leaving ? Math.min(real, 1 - ease(0, 2.2, gone)) : real
       if (leaving) { const quiet = ease(.1, 1.9, gone); u.uOpen.value *= 1 - quiet; for (const [name, value] of QUIET) u[name].value = mix(u[name].value, value, quiet) }
       if (leaving) {
-        // The sea's own lens swims on; keep the church in the borrowed lens while she leaves, then turn off it.
+        // The sea's own lens swims on; draw back from the church while she leaves, then it has its place.
         // Map the drawn church's actual exterior box back into the unmodified lens, for stage.bounds before the next see().
-        rawP.copy(e.position); rawQ.copy(e.quaternion); const lend = 1-ease(0,.88,real)
-        e.position.lerp(p,lend); e.quaternion.slerp(ownQ,lend)
-        const fly = ease(Math.max(26.6,departedAt+5.4),Math.max(28.8,departedAt+7.6),since)
-        e.quaternion.premultiply(turnQ.setFromAxisAngle(way.set(0,1,0),1.32*fly*lend)); e.updateMatrixWorld()
+        lookBack.from(e,gone); rawP.copy(e.position); rawQ.copy(e.quaternion); const lend = 1-ease(0,.88,real)
+        e.position.lerp(p,lend); e.quaternion.slerp(ownQ,lend); lookBack.to(e,rawP,rawQ)
         inv.copy(e.quaternion).invert(); const b=wide(), box=site.box
         box[0]=box[1]=box[2]=Infinity; box[3]=box[4]=box[5]=-Infinity
         const extend = () => {corner.sub(e.position).applyQuaternion(inv).applyQuaternion(rawQ).add(rawP)

@@ -5,6 +5,7 @@
 // climbs in one great slow curve, and what
 // looked like stars were the headlamps of other trains all along: a wheel of lit windows round the height of the sky.
 import {share} from "./night-join.js"
+import {createLookBack} from "./night-leave.js"
 import {CAR, CAR_NEAR, CAR_SKY, DOME, GLOW_NEAR, GLOW_SKY, LINES, LONG, LOOSE, PLACE, RINGS, STARS, WATER} from "./night-train-shaders.js"
 import {COACH, LAMP, coach, engine, hall, platform, strips, way} from "./night-train-kit.js"
 import {createHer} from "./night-her.js"
@@ -115,15 +116,15 @@ export function* create({THREE, renderer, quality, random, seed, width, height, 
   // hall is round her and its glass is clearer. see() is not called while she is inside, so step() ends by calling it for the inside picture.
   const AWAY = 100, SHUT = [-17.5, -2, -32, 17.5, 26, 12], WIDE = [-17.5, -2, -58, 17.5, 42, 12] // metres the lens flies back on the way out; what is seen of the hall, and of the hall with the chain climbing out of it
   // The people are drawn only where one can read them: within READ metres of the lens, and not while it is beyond them. Further off they are neither drawn nor moved.
-  const READ = 60, THERE = -17.6; let lensZ = 0, since = 99
+  const lookBack = createLookBack(THREE), READ = 60, THERE = -17.6; let lensZ = 0, since = 99
   const site = {gate: [0, 7, 10], box: SHUT.slice(), stay: false, glow: .2,
     see(e, own, open, she) {
       // The way out, as the finished music box does it: left counts from when own first falls after the release, and the sea's lens is flown back
-      // before the whole hall, held facing it for ten seconds and then let go, so from 18 s after the release it is never empty or beside the picture.
+      // before the whole hall, so that from 18 s after the release the picture is never empty. Then the hall has its place, and she swims past it.
       if (own < 1 && leftS < 0) { if (gone && own < seenOwn - 1e-5 && seenOwn > .5) { leftS = 0; if (!departT) departT = 1e-4 } seenOwn = own }
       const k = leftS < 0 ? 0 : ease2(.3, 3.3, leftS); u.uLeftK.value = k
-      if (own < 1 && leftS >= 0) { const fly = soft(0, 5.6, leftS), hold = ease2(0, 3, leftS) * (1 - ease2(7.2, 10.4, leftS)), dx = -e.position.x * hold, dy = 7 * fly, dz = AWAY * fly
-        e.position.x += dx; e.position.y += dy; e.position.z += dz; e.updateMatrixWorld(); for (let i = 0; i < 6; i++) site.box[i] = WIDE[i] - [dx, dy, dz][i % 3]
+      if (own < 1 && leftS >= 0) { lookBack.from(e, leftS); const fly = soft(0, 5.6, leftS); e.position.x *= 1 - ease2(0, 3, leftS); e.position.y += 7 * fly; e.position.z += AWAY * fly; const {x: dx, y: dy, z: dz} = lookBack.to(e)
+        for (let i = 0; i < 6; i++) site.box[i] = WIDE[i] - [dx, dy, dz][i % 3]
         if (she) { she.x += dx; she.y += dy; she.z += dz } }
       else if (leftS < 0) for (let i = 0; i < 6; i++) site.box[i] = SHUT[i]
       if (own < 1) { lensZ = e.position.z; since = 0 }

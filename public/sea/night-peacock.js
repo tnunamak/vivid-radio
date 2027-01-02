@@ -5,6 +5,7 @@
 import {createPlumes,ROOM,RISE} from "./night-peacock-plumes.js"
 import {createHer} from "./night-her.js"
 import {exterior,SHUT,WIDE,GATE} from "./night-peacock-place.js"
+import {createLookBack} from "./night-leave.js"
 
 export const about = {name: "peacock", says: "a dark curtain of feathers sweeps open into a wheel of eyes as large as the sky"}
 
@@ -71,16 +72,17 @@ export function* create({THREE, random, width, height}) {
   const rings=[u.uRing.value,u.uRingPow.value],axis=["x","y","z"]
   const soft=x=>{x=sat(x);return x*x*x*(x*(x*6-15)+10)}, ramp=(a,b,x)=>ease((x-a)/(b-a)), AWAY=98
   const from=new THREE.Vector3(),centre=new THREE.Vector3(0,21.5,-2),beforeQ=new THREE.Quaternion(),aimQ=new THREE.Quaternion(),comp=new THREE.Quaternion(),corners=Array.from({length:8},(_,i)=>new THREE.Vector3(WIDE[i&1?3:0],WIDE[i&2?4:1],WIDE[i&4?5:2])),p=new THREE.Vector3(),lo=new THREE.Vector3(),hi=new THREE.Vector3(),herAt=new THREE.Vector4(),herLight=new THREE.Vector4()
+  const lookBack=createLookBack(THREE);
   const site={gate:GATE.slice(),box:SHUT.slice(),stay:false,glow:.16,see(e,own,room,she){if(!ready)return; const mine=own<1
     if(mine&&gone<0){if(clock>=0&&own<seenOwn-1e-5&&seenOwn>.5)gone=0;seenOwn=own}
     const left=gone>=0,k=left?ramp(.3,3.8,gone):0
     if(mine&&left)for(let i=0;i<8;i++)corners[i].set(mix(SHUT[i&1?3:0],WIDE[i&1?3:0],k),mix(SHUT[i&2?4:1],WIDE[i&2?4:1],k),mix(SHUT[i&4?5:2],WIDE[i&4?5:2],k))
-    if(mine&&left){const fly=soft(gone/5.6),hold=ramp(0,3,gone)*(1-ramp(7.2,10.4,gone)),aimHold=ramp(0,3,gone)*(1-ramp(9.1,10.4,gone));from.copy(e.position);beforeQ.copy(e.quaternion)
+    if(mine&&left){lookBack.from(e,gone);const fly=soft(gone/5.6),hold=ramp(0,3,gone),aimHold=hold;from.copy(e.position);beforeQ.copy(e.quaternion)
       e.position.x*=1-hold;e.position.y+=5*fly;e.position.z+=AWAY*fly
-      if(gone<=10.4){const need=WIDE[5]+(WIDE[3]+.6)*e.projectionMatrix.elements[0]/.82,z=Math.max(e.position.z,mix(e.position.z,need,ramp(.8,4,gone)*(1-ramp(9.2,10.4,gone))));e.position.z=mix(Math.max(z,need),z,ramp(.3,1.7,gone));e.lookAt(centre);e.position.z=z /* she leaves from right beneath the bird: at first aim as from the place she flies to, or the lens would tip straight up */;aimQ.copy(e.quaternion);e.quaternion.copy(beforeQ).slerp(aimQ,aimHold);e.updateMatrixWorld()
+      {const need=WIDE[5]+(WIDE[3]+.6)*e.projectionMatrix.elements[0]/.82,z=Math.max(e.position.z,mix(e.position.z,need,ramp(.8,4,gone)));e.position.z=mix(Math.max(z,need),z,ramp(.3,1.7,gone));e.lookAt(centre);e.position.z=z /* she leaves from right beneath the bird: at first aim as from the place she flies to, or the lens would tip straight up */;aimQ.copy(e.quaternion);e.quaternion.copy(beforeQ).slerp(aimQ,aimHold);e.updateMatrixWorld()
         // Actual lens fit: the upright screen is narrow, and the sea can turn. Check all corners rather than assume a translation alone makes them visible.
-        if(gone>=3.8&&gone<=9.1)for(let hall=0;hall<3;hall++){let span=0;for(const q of corners){p.copy(q).project(e);span=Math.max(span,Math.abs(p.x),Math.abs(p.y))}if(span<.90)break;e.position.z+=Math.max(2,(span/.88-1)*e.position.distanceTo(centre));e.lookAt(centre);e.updateMatrixWorld()}}
-      e.updateMatrixWorld();comp.copy(e.quaternion).invert().premultiply(beforeQ);lo.set(Infinity,Infinity,Infinity);hi.set(-Infinity,-Infinity,-Infinity);for(const q of corners){p.copy(q).sub(e.position).applyQuaternion(comp).add(from);lo.min(p);hi.max(p)}site.box.splice(0,6,...lo.toArray(),...hi.toArray());if(she){she.sub(from).applyQuaternion(comp.clone().invert()).add(e.position)}
+        if(gone>=3.8)for(let hall=0;hall<3;hall++){let span=0;for(const q of corners){p.copy(q).project(e);span=Math.max(span,Math.abs(p.x),Math.abs(p.y))}if(span<.90)break;e.position.z+=Math.max(2,(span/.88-1)*e.position.distanceTo(centre));e.lookAt(centre);e.updateMatrixWorld()}}
+      lookBack.to(e,from,beforeQ);comp.copy(e.quaternion).invert().premultiply(beforeQ);lo.set(Infinity,Infinity,Infinity);hi.set(-Infinity,-Infinity,-Infinity);for(const q of corners){p.copy(q).sub(e.position).applyQuaternion(comp).add(from);lo.min(p);hi.max(p)}site.box.splice(0,6,...lo.toArray(),...hi.toArray());if(she){she.sub(from).applyQuaternion(comp.clone().invert()).add(e.position)}
     }
     let a=ramp(.025,.80,own),outer=1-ramp(.32,.96,own),hall=1-ramp(.43,.97,own),dusk=ramp(.4,1,room),reveal=1
     // She leaves: the wheel stays lit while the bird, opaque and in its colours, rises out of its heart; only when it stands whole does

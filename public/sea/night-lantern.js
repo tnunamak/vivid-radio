@@ -1,6 +1,7 @@
 // A lantern in the sea, and the many lanterns in its light. One metre here is one metre there.
 import {createHer, HER} from "./night-her.js"
 import {createFolk,BONES,INKS} from "./night-folk.js"
+import {createLookBack} from "./night-leave.js"
 export const about = {name:"lantern", says:"a lamplighter walks through silk; the light changes sides, and behind the gauze are lanterns inside lanterns, lit from the heart outward"}
 const PI = Math.PI, TAU = 2 * PI, sat = x => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0)), ease = (a,b,x) => { const k = sat((x-a)/(b-a)); return k*k*(3-2*k) }, soft = (a,b,x) => { const k = sat((x-a)/(b-a)); return k*k*k*(k*(k*6-15)+10) }, mix = (a,b,k) => a+(b-a)*k
 const FLOOR = -2, GATE = [0,3,17.9], OUTSIDE = [-19.2,-20,-19.2,19.2,27,19.2], WIDE = [-24,-24,-24,24,30,24], RINGS = 6
@@ -153,14 +154,15 @@ export function* create({THREE, random, seed, width, height}) {
     const part=released<0?0:soft(0,2.6,free);veils.visible=part<.999;if(veils.visible){for(let i=0;i<4;i++){const s=i%2?1:-1,b=i>>1;put(veils,i,s*((b?2.75:2.35)+(b?9:7)*part),FLOOR+.06+3*part,b?2.2:7.2,b?2.5:1.9,11,1,0,s*(b?-.50:-.62),0)}veils.instanceMatrix.needsUpdate=true}
     folk.group.visible=true;if(gone>=0&&!farHidden){farHidden=true;for(let i=1;i<=RINGS;i++)folk.set(i,{show:0})}
   }
+  const lookBack=createLookBack(THREE);
   const site={gate:GATE.slice(),box:OUTSIDE.slice(),stay:false,glow:.2,
     see(e,own,open,she){if(she||e!==eye||own<1){if(released>=0&&gone<0&&own<seenOwn-1e-5&&seenOwn>.5)gone=0;seenOwn=own}
-      if(gone>=0&&own<1){const fly=soft(0,5.6,gone),hold=ease(0,3,gone)*(1-ease(9,10.4,gone)),frame=ease(.5,3.8,gone)
+      if(gone>=0&&own<1){lookBack.from(e,gone);const fly=soft(0,5.6,gone),hold=ease(0,3,gone),frame=ease(.5,3.8,gone)
         original.copy(e.position);rawQ.copy(e.quaternion);e.position.z+=100*fly;e.position.y+=3*fly;e.position.x*=1-hold
         // Keep a minimum portrait distance through the first look back, including its front depth.
         const tan=1/Math.max(.01,e.projectionMatrix.elements[5]),wide=tan*e.aspect,dist=19.2+19.2/Math.max(.08,wide*.91)
         e.position.z=mix(e.position.z,Math.max(dist,e.position.z),frame*hold);e.position.y=mix(e.position.y,centre.y+3,hold)
-        farEye.position.copy(e.position);farEye.lookAt(centre);q.copy(farEye.quaternion);e.quaternion.copy(rawQ).slerp(q,hold);e.updateMatrixWorld(true)
+        farEye.position.copy(e.position);farEye.lookAt(centre);q.copy(farEye.quaternion);e.quaternion.copy(rawQ).slerp(q,hold);lookBack.to(e,original,rawQ)
         // For the translation alone this is WIDE minus delta; turning the lens needs the equivalent rotated bounds too.
         inverse.copy(e.quaternion).invert();lo.set(Infinity,Infinity,Infinity);hi.set(-Infinity,-Infinity,-Infinity)
         for(let i=0;i<8;i++){corner.set(WIDE[i&1?3:0],WIDE[i&2?4:1],WIDE[i&4?5:2]).sub(e.position).applyQuaternion(inverse).applyQuaternion(rawQ).add(original);lo.min(corner);hi.max(corner)}

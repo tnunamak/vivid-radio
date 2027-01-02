@@ -3,7 +3,7 @@
 import {NOISE, LAND, SKY_V, SKY_F, GROUND_V, GROUND_F, GRASS_V, GRASS_F, LINE_V, LINE_F, CHILD_V, CHILD_F, landAt} from "./night-kite-shaders.js"
 import {createDragon} from "./night-kite-dragon.js"
 import {createHer} from "./night-her.js"
-import {createLeave, leaving} from "./night-leave.js"
+import {createLeave, leaving, createLookBack} from "./night-leave.js"
 import {sharing} from "./night-join.js"
 import {makeLantern, GATE, BOX} from "./night-kite-place.js"
 export const about = {name: "kite", says: "a child holds a line into a glowing cloud, and a dragon of a hundred silk lanterns comes down it"}
@@ -57,12 +57,13 @@ export function* create({THREE, quality, random, seed, width, height}) {
   const compact=s=>s.replace(/\/\/[^\n]*/g,"").replace(/\s*([{}(),;=])\s*/g,"$1").replace(/\s+/g," ").trim();for(const m of [child.material,leave.veil.material,lantern.mesh.material]){m.vertexShader=compact(m.vertexShader);m.fragmentShader=compact(m.fragmentShader)}leave.ready();yield "leave"
   const mix=(a,b,k)=>a+(b-a)*k, soft=(a,b,t)=>smooth(a,b,t), AWAY=124, aim=new THREE.Vector3(), orient=new THREE.Quaternion(), baseRot=new THREE.Quaternion(), fromPos=new THREE.Vector3(), point=new THREE.Vector3(), correction=new THREE.Quaternion(), angles=new THREE.Matrix4(), delta=new THREE.Vector3()
   const HEAD_LIGHT=1.5; let lit=0; const litAt=u.uLampAt.value.clone()
+  const lookBack=createLookBack(THREE);
   const site={gate:GATE.slice(),box:BOX.slice(),stay:false,glow:.18,see(e,own,open,she){
     if(!ready)return; const mine=own<1; if(mine&&gone<0){if(shown&&own<seenOwn-1e-5&&seenOwn>.5)gone=0;seenOwn=own}
     const k=gone<0?0:smooth(.3,3.8,gone), leaves=mine&&gone>=0, exit=leaving(leaves?gone:-1), stays=exit.room>.002, visibleInside=leaves?(stays?1:0):Math.max(0,Math.min(1,open)) /* whole when she goes in: from there on the sea is gone, and what is not here is black */
-    if(mine&&gone>=0){const fly=soft(0,5.6,gone),hold=smooth(0,3,gone)*(1-smooth(7.2,10.4,gone));fromPos.copy(e.position);baseRot.copy(e.quaternion);delta.set(-e.position.x*hold,9*fly,AWAY*fly);e.position.add(delta)
-      // A fixed look for the brief backward flight, then release to the stage. Compensate bounds in the unshifted lens too.
-      aim.set(0,14,-5);angles.lookAt(e.position,aim,e.up);orient.setFromRotationMatrix(angles);e.quaternion.slerp(orient,smooth(0,3,gone)*(1-smooth(9,10.4,gone)));e.updateMatrixWorld(); correction.copy(baseRot).multiply(e.quaternion.clone().invert())
+    if(mine&&gone>=0){lookBack.from(e,gone);const fly=soft(0,5.6,gone),hold=smooth(0,3,gone);fromPos.copy(e.position);baseRot.copy(e.quaternion);delta.set(-e.position.x*hold,9*fly,AWAY*fly);e.position.add(delta)
+      // A fixed look for the brief backward flight. Compensate bounds in the unshifted lens too.
+      aim.set(0,14,-5);angles.lookAt(e.position,aim,e.up);orient.setFromRotationMatrix(angles);e.quaternion.slerp(orient,hold);delta.copy(lookBack.to(e,fromPos,baseRot)); correction.copy(baseRot).multiply(e.quaternion.clone().invert())
       site.box.fill(0);for(let i=0;i<3;i++){site.box[i]=Infinity;site.box[i+3]=-Infinity}for(let i=0;i<8;i++){point.set(BOX[i&1?3:0],BOX[i&2?4:1],BOX[i&4?5:2]).sub(e.position).applyQuaternion(correction).add(fromPos);for(let j=0;j<3;j++){const v=point.getComponent(j);site.box[j]=Math.min(site.box[j],v);site.box[j+3]=Math.max(site.box[j+3],v)}}if(she)she.add(delta)
     }
     openU.value=visibleInside; for(let i=0;i<inside.length;i++)inside[i].visible=native[i]&&visibleInside>.002; for(const [m,write] of materials)m.depthWrite=write

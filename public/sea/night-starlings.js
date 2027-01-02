@@ -1,7 +1,7 @@
 // Early evening, a bare tree on a soft hill over a valley of mist, and somebody small who holds up a hand on which one bird sits. Far off hangs a smoke, comes nearer, and is a flock that folds and turns.
 // Then the hand goes up, the bird flies, and the ten thousand pour together behind it into one bird as large as the sky. On leaving, the flock gathers on the crown of the great tree in the sea.
 // The birds are in night-starlings-flock.js; the sky, the hill, the tree, the person and the first bird in night-starlings-land.js.
-import {createLeave, leaving} from "./night-leave.js"
+import {createLeave, leaving, createLookBack} from "./night-leave.js"
 import {FLOCK_FRAG, FLOCK_VERT, flock} from "./night-starlings-flock.js"
 import * as L from "./night-starlings-land.js"
 import * as P from "./night-starlings-place.js"
@@ -54,15 +54,16 @@ export function* create({THREE, quality, random, width, height}) {
   let since = -1, home = 0, was = 0, wasKick = 0, near = 0, fold = 0, level = 0, low = 0, hold = 0, build = 0, pulse = 9, stroke = 0, push = 0, flutter = 0, restless = 0
   let gone=-1,seenOwn=0,ready=false; const lit=V3(),seen=V3(),before=V3(),corner=V3(),aim=V3(0,4,24),min=V3(),max=V3(),turn0=new THREE.Quaternion(),turn1=new THREE.Quaternion(),UP=V3(0,1,0),frame=new THREE.Matrix4()
   const BACK=92,WIDE=P.BOX
+  const lookBack=createLookBack(THREE);
   const pullBack=e=>{
-    // The lens in the sea turns away from the tree. Fly back before it, then let the lens go.
-    const fly=soft(0,5.6,gone),hold=ease(0,3,gone)*(1-ease(7.2,10.4,gone)),face=ease(0,3,gone)*(1-ease(9,10.4,gone))
+    // The lens in the sea turns away from the tree. Fly back before it.
+    lookBack.from(e,gone);const fly=soft(0,5.6,gone),hold=ease(0,3,gone),face=hold
     before.copy(e.position);turn0.copy(e.quaternion);const M=e.projectionMatrix.elements
     const fit=30+20*Math.max(Math.abs(M[0])/.90,Math.abs(M[5])*1.15) // the crown fills the picture's width, or in a wide one the tree its height
-    const dx=-before.x*hold,dy=5*fly,dz=Math.max(BACK*fly,(fit-before.z)*ease(0,4,gone)*face)
+    let dx=-before.x*hold,dy=5*fly,dz=Math.max(BACK*fly,(fit-before.z)*ease(0,4,gone)*face)
     e.position.set(before.x+dx,before.y+dy,before.z+dz)
     turn1.setFromRotationMatrix(frame.lookAt(e.position,aim,UP)); e.quaternion.slerp(turn1,face)
-    M[8]*=1-face;M[9]*=1-face;e.projectionMatrixInverse.copy(e.projectionMatrix).invert();e.updateMatrixWorld()
+    M[8]*=1-face;M[9]*=1-face;e.projectionMatrixInverse.copy(e.projectionMatrix).invert();({x:dx,y:dy,z:dz}=lookBack.to(e,before,turn0))
     // Same cut as the moved lens. With rotation unchanged this is exactly WIDE - [dx,dy,dz].
     // Transform the eight corners back through the original lens rotation if it has turned.
     turn1.copy(e.quaternion).invert();turn0.multiply(turn1);min.set(Infinity,Infinity,Infinity);max.set(-Infinity,-Infinity,-Infinity)

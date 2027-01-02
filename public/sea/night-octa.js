@@ -13,6 +13,7 @@
 import {PETALS_VERT, PETALS_FRAG, HEART_VERT, HEART_FRAG, petals} from "./night-octa-hall.js"
 import {HER, createHer} from "./night-her.js"
 import {sharing} from "./night-join.js"
+import {createLookBack} from "./night-leave.js"
 const S = .35 // one scale round the whole scene: the stone is 11 m across, its middle 25 m up and 88 m beyond the gate
 
 export const about = {name: "octa", says: "a dark eight-faced body over a desert at blue hour; it opens, panel behind panel, into a hall of mirror petals with edges of gold, and each shows the evening and one small lamp"}
@@ -503,18 +504,17 @@ export function* create({THREE, quality, random, seed, width, height}) {
   // As a place in the sea. Outside, only the stone stands there, light in its pointed gap; the desert, tents and far stone are not
   // drawn until she is near, and then only through the gap, for the panels hide the rest. Its own haze is almost nothing outside, for the
   // sea's lies before it. The hall is round the eye, so it is never drawn by the sea's lens. On the way out, as the music box does it,
-  // gone starts in see() when own first falls after the release, the lens it is given flies back and is held before the stone a while,
+  // gone starts in see() when own first falls after the release, the lens it is given flies back before the stone,
   // and the stone goes to its outside form still changed by the great moment: a half-open flower of glass, every petal with the same
   // depth and gold edge, whole, solid and lit by gone = 4, the inside's sky and ground gone by then.
   const AWAY = 112, SHUT = [-17.5, -6, -29, 17.5, 40, 5], WIDE = [-21, -6, -31, 21, 40, 6]
-  const gateAt = new THREE.Vector3(0,7,4), site = {gate: gateAt.toArray(), glow: .2, box: SHUT.slice(), stay: false,
+  const lookBack = createLookBack(THREE), gateAt = new THREE.Vector3(0,7,4), site = {gate: gateAt.toArray(), glow: .2, box: SHUT.slice(), stay: false,
     see(e, own, open, she) {
       if (!mine) return
       if (own < 1) { if (since >= 0 && gone < 0 && own < seenOwn - 1e-5 && seenOwn > .5) gone = 0; seenOwn = own }
       const k = gone < 0 ? 0 : ease((gone - .3) / 3.5)
-      if (own < 1 && gone >= 0) { // the sea's lens turns sideways with her: for a while the stone stays before it, then it lets it go
-        const fly = soft(0, 5.6, gone), hold = ease(gone / 3) * (1 - ease((gone - 7.2) / 3.2)), dx = -e.position.x * hold, dy = 6 * fly, dz = AWAY * fly
-        e.position.x += dx; e.position.y += dy; e.position.z += dz; e.updateMatrixWorld()
+      if (own < 1 && gone >= 0) { // the sea's lens goes sideways with her, past the stone
+        lookBack.from(e, gone); const fly = soft(0, 5.6, gone); e.position.x *= 1 - ease(gone / 3); e.position.y += 6 * fly; e.position.z += AWAY * fly; const {x: dx, y: dy, z: dz} = lookBack.to(e)
         for (let i = 0; i < 6; i++) site.box[i] = WIDE[i] - [dx, dy, dz][i % 3]
         if (she) { she.x += dx; she.y += dy; she.z += dz }
       } else if (gone < 0) for (let i = 0; i < 6; i++) site.box[i] = SHUT[i]

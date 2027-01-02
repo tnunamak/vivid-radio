@@ -14,7 +14,7 @@ import {path, WORLD_VERT, SKY_FRAG, MOUNTAIN_FRAG, LAND_FRAG, WINDOW_FRAG, ICE_F
 import {createMountains, createCape, createBlock} from "./night-frost-land.js"
 import {createHer} from "./night-her.js"
 import {sharing} from "./night-join.js"
-import {createLeave, leaving} from "./night-leave.js"
+import {createLeave, leaving, createLookBack} from "./night-leave.js"
 import {createClock} from "./night-clock.js"
 export const about = {name: "frost", says: "a kind being of light, long as a river, swims away under the frozen lake, and mountains appear"}
 const sat = x => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0)), ramp = (a, b, x) => { const k = sat((x - a) / (b - a)); return k * k * (3 - 2 * k) }, soft = (a, b, x) => { const k = sat((x - a) / (b - a)); return k * k * k * (k * (k * 6 - 15) + 10) }
@@ -59,16 +59,15 @@ export function* create({THREE, quality, random, seed, width, height}) {
   const mix = (a, b, k) => a + (b - a) * k
   // As a place in the sea: shut, only the block and the glow deep in its cleft; as it opens the lake and its sky close round her; inside, the block is gone. After the release she may stay as long as
   // she likes: only when see() comes with own < 1 is she leaving, and gone counts the seconds. By then we have gone far out over the lake, so the block then stands AWAY metres before where we are.
-  const AWAY = 92, SHUT = [-19.5, -18, -14.5, 20.5, 27.5, 7.5], MIDDLE = new THREE.Vector3(0, 5.5, -2), stands = new THREE.Vector3(), ahead = new THREE.Vector3(), up = new THREE.Vector3(), aside = new THREE.Vector3(), way = new THREE.Vector3(); let past = 1
+  const AWAY = 92, SHUT = [-19.5, -18, -14.5, 20.5, 27.5, 7.5], MIDDLE = new THREE.Vector3(0, 5.5, -2), stands = new THREE.Vector3(), ahead = new THREE.Vector3(), up = new THREE.Vector3(), way = new THREE.Vector3(), lookBack = createLookBack(THREE)
   const site = {gate: [0, 4.5, 5], box: SHUT.slice(), stay: false, glow: .2,
     see(e, own, open, she) {
       if (own < 1 && released && gone < 0) { gone = 0; e.getWorldDirection(ahead); ahead.y = 0; ahead.normalize(); stands.copy(eye.position).addScaledVector(ahead, AWAY).add(way.set(0, 9, 0)) }
       const shut = gone < 0, left = !shut && own < 1, go = leaving(left ? gone : -1), openNow = shut ? open : go.room > .002 ? 1 : 0, at = u.uAt.value
       if (!shut) at.copy(stands).sub(MIDDLE); else at.set(0, 0, 0)
-      if (left) { // the sea's lens goes aside with her: for a while the block is kept before it, and then it lets it go, on the side on which she leaves it
-        const hold = ramp(0, 3.4, gone) * (1 - ramp(7.6, 11, gone)); e.getWorldDirection(ahead); up.set(0, 1, 0).applyQuaternion(e.quaternion); aside.set(1, 0, 0).applyQuaternion(e.quaternion)
-        if (gone < 7.6) past = way.copy(stands).sub(e.position).dot(aside) > 0 ? -1 : 1
-        way.copy(stands).addScaledVector(ahead, -AWAY).addScaledVector(up, -11).sub(e.position).multiplyScalar(hold).addScaledVector(aside, past * 80 * ramp(8, 12.4, gone)); e.position.add(way); e.updateMatrixWorld()
+      if (left) { // the sea's lens goes aside with her, past the block
+        lookBack.from(e, gone); e.getWorldDirection(ahead); up.set(0, 1, 0).applyQuaternion(e.quaternion)
+        way.copy(stands).addScaledVector(ahead, -AWAY).addScaledVector(up, -11).sub(e.position).multiplyScalar(ramp(0, 3.4, gone)); e.position.add(way); way.copy(lookBack.to(e))
         for (let i = 0; i < 6; i++) site.box[i] = SHUT[i] + at.getComponent(i % 3) - way.getComponent(i % 3)
         if (she) { she.x += way.x; she.y += way.y; she.z += way.z } }
       u.uOpen.value = openNow; u.uBlock.value = shut ? 1 - ramp(.55, 1, own) : go.out; u.uRest.value = shut ? 0 : 1

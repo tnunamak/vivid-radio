@@ -7,6 +7,7 @@ import * as S from "./night-ink-shaders.js"
 import * as P from "./night-ink-place.js"
 import {createHer} from "./night-her.js"
 import {sharing} from "./night-join.js"
+import {createLookBack} from "./night-leave.js"
 export const about = {name: "ink", says: "somebody kneels on an endless sheet and sets down one black stroke that does not dry: the ink wanders, runs together, and is a horse as large as the sky that leaps before a red sun"}
 const sat = x => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0)), ease = (a, b, x) => { const k = sat((x - a) / (b - a)); return k * k * (3 - 2 * k) }, soft = (a, b, x) => { const k = sat((x - a) / (b - a)); return k * k * k * (k * (k * 6 - 15) + 10) }, mix = (a, b, k) => a + (b - a) * k
 const DONE = 3.1, FIRST = [-.40, .44, -.22, .74, .02, .42, .26, .66], on = (i, s) => { const k = 1 - s; return k * k * k * FIRST[i] + 3 * k * k * s * FIRST[i + 2] + 3 * k * s * s * FIRST[i + 4] + s * s * s * FIRST[i + 6] }
@@ -43,14 +44,15 @@ export function* create({THREE, renderer, random, width, height}) {
   const room = () => { const now = width > height; if (now === broad) return; broad = now; low.set(now ? -2 : -1.15, -.6); size.set(now ? 4 : 2.3, 2.9); drawn.setSize(now ? 960 : 640, now ? 696 : 806); if (water.ok) water.size(now ? 144 : 96, now ? 104 : 120, now ? 448 : 320, now ? 324 : 404) }
   place()
   const V3=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z),WIDE=P.BOX,BACK=98,aim=V3(0,13,27),before=V3(),corner=V3(),min=V3(),max=V3(),lit=V3(),seen=V3(),turn0=new THREE.Quaternion(),turn1=new THREE.Quaternion(),up=V3(0,1,0),matrix=new THREE.Matrix4(),sun=V3(),edge=V3(),target=V4()
+  const lookBack = createLookBack(THREE)
   const site={gate:P.GATE.slice(),box:WIDE.slice(),stay:false,glow:.22,
     see(e,k,open,she){if(!ready)return;const mine=k<1
       if(mine){lastOutside=frame;farOnly=k<.10&&open<.1;if(gone<0){if(since>=0&&k<seenOwn-1e-5&&seenOwn>.5)gone=0;seenOwn=k}}
       let dx=0,dy=0,dz=0
-      if(mine&&gone>=0){const fly=soft(0,5.6,gone),hold=ease(0,3,gone)*(1-ease(7.2,10.4,gone)),face=ease(0,3,gone)*(1-ease(9,10.4,gone)),M=e.projectionMatrix.elements
+      if(mine&&gone>=0){lookBack.from(e,gone);const fly=soft(0,5.6,gone),hold=ease(0,3,gone),face=hold,M=e.projectionMatrix.elements
         before.copy(e.position);turn0.copy(e.quaternion);const fit=WIDE[5]+(WIDE[3]-WIDE[0])*.5*Math.abs(M[0])/.84
         dx=-before.x*hold;dy=5*fly;dz=Math.max(BACK*fly,(fit-before.z)*ease(0,4,gone)*face);e.position.set(before.x+dx,before.y+dy,before.z+dz)
-        turn1.setFromRotationMatrix(matrix.lookAt(e.position,aim,up));e.quaternion.slerp(turn1,face);M[8]*=1-face;M[9]*=1-face;e.projectionMatrixInverse.copy(e.projectionMatrix).invert();e.updateMatrixWorld()
+        turn1.setFromRotationMatrix(matrix.lookAt(e.position,aim,up));e.quaternion.slerp(turn1,face);M[8]*=1-face;M[9]*=1-face;e.projectionMatrixInverse.copy(e.projectionMatrix).invert();({x:dx,y:dy,z:dz}=lookBack.to(e,before,turn0))
         turn1.copy(e.quaternion).invert();turn0.multiply(turn1);min.set(Infinity,Infinity,Infinity);max.set(-Infinity,-Infinity,-Infinity)
         for(let i=0;i<8;i++){corner.set(WIDE[i&1?3:0],WIDE[i&2?4:1],WIDE[i&4?5:2]).sub(e.position).applyQuaternion(turn0).add(before);min.min(corner);max.max(corner)}
         site.box[0]=min.x;site.box[1]=min.y;site.box[2]=min.z;site.box[3]=max.x;site.box[4]=max.y;site.box[5]=max.z}

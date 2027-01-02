@@ -1,6 +1,7 @@
 // A little moon held in a gilt bird cage. On the release the bars remember the tree they came from.
 import {createHer, HER, ALONE} from "./night-her.js"
 import {createFolk, folkBones, BONES} from "./night-folk.js"
+import {createLookBack} from "./night-leave.js"
 export const about = {name:"cage", says:"a moon is let out of its golden cage, and the bars become the branches of a willow"}
 const sat=x=>Math.max(0,Math.min(1,Number.isFinite(x)?x:0)), mix=(a,b,k)=>a+(b-a)*k, ease=(a,b,x)=>{const k=sat((x-a)/(b-a));return k*k*(3-2*k)},soft=(a,b,x)=>{const k=sat((x-a)/(b-a));return k*k*k*(10+k*(-15+6*k))}
 const TAU=2*Math.PI, SHUT=[-17,-5.2,-17,17,42,23], WIDE=[-20,-5.2,-20,20,44,23]
@@ -204,11 +205,12 @@ export function* create({THREE, random, seed=1, width, height}){
  const featherGeo=new THREE.SphereGeometry(1,10,6);const f0=mesh(featherGeo,[.62,.50,.20]);scene.remove(f0);const feathers=new THREE.InstancedMesh(featherGeo,solid,36);scene.add(feathers);
  for(let i=0;i<36;i++){const a=TAU*random(),r=5.4+4*random();dummy.position.set(Math.sin(a)*r,-1.72,-2+Math.cos(a)*r);dummy.rotation.set(0,a,0);dummy.scale.set(.075,.02,.34);dummy.updateMatrix();feathers.setMatrixAt(i,dummy.matrix);}yield "feathers";
  let T=0,release=-1,gone=-1,seenOwn=0,bloom=0,pulse=0,close=0,frameHer=ALONE,interior=1;const target=V(0,18,0),before=V(),originalQ=new THREE.Quaternion(),delta=V(),corner=V(),inv=new THREE.Quaternion();
+ const lookBack=createLookBack(THREE);
  const site={gate:[0,3.2,13.15],box:SHUT.slice(),stay:false,glow:.2,see(e,own,open,she){
   if(release>=0&&gone<0&&own<seenOwn-1e-5&&seenOwn>.5)gone=0;seenOwn=own;
   // In: first an even dark closes before the sea, then the light rises in it. Out: the willow goes home while the night still stands whole behind it, then the night grows dark, and only then it goes.
   const out=gone>=0,inside=out?ease(0,.30,open)*(1-ease(2.3,4.4,gone)):ease(0,.36,open);u.uOpen.value=inside;u.uDay.value=out?1:ease(.34,1,open);/* out: the night thins into the water as it is */floorDay.value=out?u.uDay.value:1;hang.value=bloom*(1-ease(.1,1.5,gone));tiles.visible=pond.visible=inside>.002;sky.visible=inside>.002;meadow.visible=inside>.002;canopy.forEach((m,i)=>m.visible=bloom>.03&&(i===3||inside>.01&&hang.value>.02));farLight.value=ease(.6,3.7,release)*(1-ease(.15,1.1,gone));farMoonLight.value=.85;{const k=Math.max(.001,farLight.value);for(let i=0;i<farMoons.length;i++){const [x,y,z,r]=farMoons[i];dummy.position.set(x,y,z);dummy.rotation.set(0,0,0);dummy.scale.setScalar(r*k);dummy.updateMatrix();fm.setMatrixAt(i,dummy.matrix);}fm.instanceMatrix.needsUpdate=true;};distant.visible=inside>.01&&farLight.value>.002;
-  if(own<1&&gone>=0){before.copy(e.position);originalQ.copy(e.quaternion);const fly=.75*soft(0,3.6,gone)+.25*soft(0,5.6,gone),hold=ease(0,3,gone)*(1-ease(7.2,10.4,gone));e.position.z+=98*fly;e.position.y+=7*fly;e.position.x*=1-hold;const saved=e.quaternion.clone();e.lookAt(target);e.quaternion.slerp(saved,1-ease(0,3,gone)*(1-ease(9.2,10.8,gone)));e.updateMatrixWorld();
+  if(own<1&&gone>=0){lookBack.from(e,gone);before.copy(e.position);originalQ.copy(e.quaternion);const fly=.75*soft(0,3.6,gone)+.25*soft(0,5.6,gone),hold=ease(0,3,gone);e.position.z+=98*fly;e.position.y+=7*fly;e.position.x*=1-hold;const saved=e.quaternion.clone();e.lookAt(target);e.quaternion.slerp(saved,1-hold);lookBack.to(e,before,originalQ);
    // Compensate the sea's pre-draw crop in its unmodified reference frame, including the re-aim.
    inv.copy(e.quaternion).invert();const box=site.box;for(let i=0;i<3;i++){box[i]=Infinity;box[i+3]=-Infinity;}
    for(let i=0;i<8;i++){corner.set(WIDE[i&1?3:0],WIDE[i&2?4:1],WIDE[i&4?5:2]).sub(e.position).applyQuaternion(inv).applyQuaternion(originalQ).add(before);for(let j=0;j<3;j++){const x=corner.getComponent(j);box[j]=Math.min(box[j],x);box[j+3]=Math.max(box[j+3],x);}}

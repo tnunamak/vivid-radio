@@ -8,6 +8,7 @@ import {Numbers, built} from "./night-pieces.js"
 import {TALL, EYE_Y, EYE_Z, hallGeometry, HALL_V, HALL_F, COVER_V, COVER_F, BEAM_F} from "./night-musicbox-hall.js"
 import {R, AXIS_Z, TEETH, GAP, DRUM_V, DRUM_F, PIN_V, PIN_F, TOOTH_V, TOOTH_F, WHEEL_V, WHEEL_F, WALK_V, WALK_F, GLOW_V, GLOW_F, DUST_V, DUST_F, SHADE_V, SHADE_F} from "./night-musicbox-brass.js"
 import {BOX_RX, BOX_RIM, BOX_Z, HINGE_Z, boxGeometry, lidGeometry, keyGeometry, SHELL_V, SHELL_F} from "./night-musicbox-box.js"
+import {createLookBack} from "./night-leave.js"
 export const about = {name: "musicbox", says: "the lid of a music box opens over an old brass drum, and a dancer as tall as a tower rises into a ballroom of mirrors without end"}
 const sat = x => x > 0 ? x < 1 ? x : 1 : 0, mix = (a, b, k) => a + (b - a) * k, ease = (a, b, x) => { const k = sat((x - a) / (b - a)); return k * k * (3 - 2 * k) }, soft = (a, b, x) => { const k = sat((x - a) / (b - a)); return k * k * k * (k * (k * 6 - 15) + 10) }
 const YAW = .40, SHE_W = 256, SHE_H = 352
@@ -68,13 +69,13 @@ const lid = new THREE.Group(); lid.position.set(0, BOX_RIM, HINGE_Z); shellM.add
   // As a place in the sea: the keyhole is the gate, the eye begins just behind it; the great picture is not touched by the clock, only by her leaving.
   // Then the eye flies back as far as it came from, the box rises round the dancer, and behind her, like a moon, comes the open lid with the ballroom in it.
   const AWAY = 98, STANDS = 20, SHUT = [-25, -17, 5, 30, 34, 57], WIDE = [-27, -18, -2, 30, 74, 58] // metres back; her height on the box; what is seen of it
+  const lookBack = createLookBack(THREE)
   const site = {gate: [0, 14, 55], box: SHUT.slice(), stay: false, glow: .15,
     see(e, own, openSea, she) {
       if (!ready) return; const mine = own < 1, t = gone, k = gone < 0 ? 0 : ease(.3, 3.8, t), dist = e.position.z - 55
       if (mine && gone < 0) { if (own < seenOwn - 1e-5 && seenOwn > .5) gone = 0; seenOwn = own }
-      if (mine && gone >= 0) { // the sea's lens goes sideways with her: for a while the box stays before it, then it lets it go
-        const fly = soft(0, 5.6, t), hold = ease(0, 3, t) * (1 - ease(7.2, 10.4, t)), dx = -e.position.x * hold, dy = 5 * fly, dz = AWAY * fly
-        e.position.x += dx; e.position.y += dy; e.position.z += dz; e.updateMatrixWorld(); for (let i = 0; i < 6; i++) site.box[i] = WIDE[i] - [dx, dy, dz][i % 3]
+      if (mine && gone >= 0) { // the sea's lens goes sideways with her, past the box
+        lookBack.from(e, gone); const fly = soft(0, 5.6, t); e.position.x *= 1 - ease(0, 3, t); e.position.y += 5 * fly; e.position.z += AWAY * fly; const {x: dx, y: dy, z: dz} = lookBack.to(e); for (let i = 0; i < 6; i++) site.box[i] = WIDE[i] - [dx, dy, dz][i % 3]
         if (she) { she.x += dx; she.y += dy; she.z += dz } }
       const shut = gone < 0
       u.uClip.value = shut ? mix(1.0, 30, own * own) : mix(30, .9, ease(.2, 2.4, t)); u.uSeaOwn.value = own; u.uSeaOpen.value = openSea; u.uAside.value = shut ? Math.max(own, ease(36, 15, dist)) : 1

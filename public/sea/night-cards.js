@@ -2,6 +2,7 @@
 import {createHer, HER} from "./night-her.js"
 import {createFolk} from "./night-folk.js"
 import {HEAD, HAIR, FRAME} from "./night-folk-pose.js"
+import {createLookBack} from "./night-leave.js"
 export const about = {name: "cards", says: "a house of playing cards rises into a double staircase of living pictures and golden stars"}
 const sat = x => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0)), mix = (a,b,k) => a+(b-a)*k, ease = (a,b,x) => {const t=sat((x-a)/(b-a));return t*t*(3-2*t)}, soft = (a,b,x) => {const t=sat((x-a)/(b-a));return t*t*t*(t*(6*t-15)+10)}
 const SHUT = [-23,-7,-23,23,46,23], OPEN = [-32,-9,-32,32,69,32], WIDE = [-25,-9,-25,25,52,25], GATE = [0,4.1,17]
@@ -143,6 +144,7 @@ export function* create({THREE,random,width,height}) {
   const N=people.length,folk=yield* createFolk(THREE,{count:N+1,seed:Math.floor(random()*1e8),kinds:[0,1]});scene.add(folk.group);keep(folk);
   folk.uniforms.uHerAt=u.uHerAt;folk.uniforms.uHerLight=u.uHerLight;folk.uniforms.uSide.value.set(-.3,.85,.45);folk.uniforms.uColour.value.set(.84,.55,.30);folk.uniforms.uSky.value.set(.13,.19,.31);
   let quietAge=0,headYaw=0,frameDt=0;
+  const lookBack=createLookBack(THREE);
   let T=0,clock=-1,gone=-1,seenOwn=0,beat=0,frameBox=WIDE.slice(),show=0;
   const positionAt=(arm,slot,wide,out)=>{const length=list[arm].length,angle=(slot/(length-1))*Math.PI*2+.20+arm*Math.PI,rad=mix(14.3,15.8,wide),rise=mix(41.9,44.0,wide);
     const f=slot/(length-1),drop=11*wide*ease(.52,1,f),side=(arm?-1:1)*4.8*wide*ease(.73,1,f);return out.set(rad*Math.sin(angle)+side,.7+rise*f-drop,rad*Math.cos(angle));};
@@ -170,9 +172,9 @@ export function* create({THREE,random,width,height}) {
       if(own<1&&gone<0&&clock>=0&&seenOwn>.5&&own<seenOwn-1e-5){gone=0;}
       if(she||own<1)seenOwn=own;
       if(own<1&&gone>=0){
-        oldP.copy(e.position);oldQ.copy(e.quaternion);const f=soft(0,5.6,gone),hold=ease(0,3.4,gone)*(1-ease(9.2,12.1,gone)),widthFit=23/(Math.tan(54*Math.PI/360)*Math.max(.1,width/height))/.68+23;
+        lookBack.from(e,gone);oldP.copy(e.position);oldQ.copy(e.quaternion);const f=soft(0,5.6,gone),hold=ease(0,3.4,gone),widthFit=23/(Math.tan(54*Math.PI/360)*Math.max(.1,width/height))/.68+23;
         e.position.z+=80*f;e.position.y+=5*f;e.position.x*=1-hold;e.position.y=mix(e.position.y,23.0,hold);e.position.z=mix(e.position.z,Math.max(83,widthFit*.78),hold);
-        e.lookAt(extAim);frameQ.copy(e.quaternion);e.quaternion.copy(oldQ).slerp(frameQ,hold);e.updateMatrixWorld();offset.copy(e.position).sub(oldP);newInv.copy(e.quaternion).invert();
+        e.lookAt(extAim);frameQ.copy(e.quaternion);e.quaternion.copy(oldQ).slerp(frameQ,hold);lookBack.to(e,oldP,oldQ);offset.copy(e.position).sub(oldP);newInv.copy(e.quaternion).invert();
         const b=bodyBox;frameBox=[Infinity,Infinity,Infinity,-Infinity,-Infinity,-Infinity];
         for(let i=0;i<8;i++){boxCorner(b,i,bound).sub(e.position).applyQuaternion(newInv).applyQuaternion(oldQ).add(oldP);
           for(let k=0;k<3;k++){frameBox[k]=Math.min(frameBox[k],bound.getComponent(k),b[k]-offset.getComponent(k));frameBox[k+3]=Math.max(frameBox[k+3],bound.getComponent(k),b[k+3]-offset.getComponent(k));}}

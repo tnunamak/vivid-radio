@@ -8,6 +8,7 @@
 import {S, QUAD_VERT, SKY_FRAG, BLADE_VERT, BLADE_FRAG, STEM_VERT, STEM_FRAG, CARD_VERT, HEAD_FRAG, SEED_VERT, SEED_FRAG, WHO_FRAG, SPARK_VERT, SPARK_FRAG} from "./night-dandelion-shaders.js"
 import {createHer} from "./night-her.js"
 import {createClock} from "./night-clock.js"
+import {createLookBack} from "./night-leave.js"
 export const about = {name: "dandelion", says: "a dandelion clock as high as a tower lets its passengers go into the morning"}
 const sat = x => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0)), mix = (a, b, k) => a + (b - a) * k, ease = x => { x = sat(x); return x * x * x * (x * (x * 6 - 15) + 10) }
 const N = 360, HIGH = 52, RIM = 62
@@ -122,18 +123,17 @@ export function* create({THREE, random, width, height}) {
   const view = (own, open) => { u.uOwn.value = own; u.uOpen.value = open;u.uSeal.value=own<1?(gone>=0?ease((gone-.4)/2.1):1-open):0; sky.visible = dustMesh.visible = open > .01; for (const m of meadow) { m.visible = open * u.uDawn.value > .01; m.material.uniforms.uFade.value = open * u.uDawn.value } } // no sky, no grass and no pollen while it is shut: only the sphere, its stem lost below, and the heart through the curtain
   const show = () => { const rest = place(); seeds(rest); people(rest); her.step(herIn, eye, lastDt); u.uHerAt.value.set(her.at.x / S, her.at.y / S, her.at.z / S, her.radius / S * her.here); u.uHerLight.value.w *= S * S; view(1, 1) } // see() is not called while she is inside, so the step sets all the inside picture needs
   const SHUT = [-19, -4, -19, 19, 34, 19], WIDE = [-21.5, -6, -20.5, 21.5, 35.5, 20.5] // what is seen of it, shut and on the way out
-  const back = {d: v3(), was: v3(), want: v3(), r: v3(), u: v3(), f: v3()}
-  // The sea's lens turns after her as she leaves. It is flown back and held so that the sphere hangs whole in the upper part of the picture, wherever the lens looks; then it is let go and the sphere drifts out
-  function hold(e) { const {d, was, want, r, u: up, f} = back, M = e.matrixWorld, m = e.projectionMatrix.elements, across = 1 / m[0], high = 1 / m[5], D = Math.max(RIM * S / (.70 * across), RIM * S / (.62 * high))
+  const lookBack = createLookBack(THREE), back = {want: v3(), r: v3(), u: v3(), f: v3()}
+  // The sea's lens turns after her as she leaves. It is flown back and held so that the sphere hangs whole in the upper part of the picture, wherever the lens looks; then the sphere has its place, and the lens drifts past it
+  function hold(e) { const {want, r, u: up, f} = back, M = e.matrixWorld, m = e.projectionMatrix.elements, across = 1 / m[0], high = 1 / m[5], D = Math.max(RIM * S / (.70 * across), RIM * S / (.62 * high))
     e.updateMatrixWorld(); r.setFromMatrixColumn(M, 0); up.setFromMatrixColumn(M, 1); f.setFromMatrixColumn(M, 2)
-    want.set(H.x, H.y, H.z).multiplyScalar(S).addScaledVector(f, D).addScaledVector(r, .10 * across * D).addScaledVector(up, -.26 * high * D).sub(e.position).multiplyScalar(ease(gone / 5))
-    if (gone === 0) { d.set(0, 0, 0); was.set(0, 0, 0) } const k = 1 - ease((gone - 8.8) / 2.6); d.x += (want.x - was.x) * k; d.y += (want.y - was.y) * k; d.z += (want.z - was.z) * k; was.copy(want); return d }
+    want.set(H.x, H.y, H.z).multiplyScalar(S).addScaledVector(f, D).addScaledVector(r, .10 * across * D).addScaledVector(up, -.26 * high * D).sub(e.position).multiplyScalar(ease(gone / 5)); return want }
   const site = {gate: [0, 9, 14.1], box: SHUT.slice(), stay: false, glow: .3,
     see(e, own, open, she) { ownSeen = own; if (own > .02 && own < .99 && fly <= 2) entering = true
       if (own < 1) { if (gone < 0 && fly >= 0 && own < seenOwn - 1e-5 && seenOwn > .5) gone = 0; seenOwn = own } // she is leaving, and only after the release
       let openSea = open
-      if (own < 1 && gone >= 0) { const {x: dx, y: dy, z: dz} = hold(e)
-        e.position.x += dx; e.position.y += dy; e.position.z += dz; for (let i = 0; i < 6; i++) site.box[i] = WIDE[i] - [dx, dy, dz][i % 3]
+      if (own < 1 && gone >= 0) { lookBack.from(e, gone); e.position.add(hold(e)); const {x: dx, y: dy, z: dz} = lookBack.to(e)
+        for (let i = 0; i < 6; i++) site.box[i] = WIDE[i] - [dx, dy, dz][i % 3]
         if (she) { she.x += dx; she.y += dy; she.z += dz }
         openSea = 1 - ease((gone - 1.2) / 2.6) // its sky and ground are gone by gone 4; the sphere stands by itself in the dark
       } else if (gone < 0) for (let i = 0; i < 6; i++) site.box[i] = SHUT[i]

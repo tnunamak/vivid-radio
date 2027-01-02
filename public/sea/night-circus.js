@@ -1,6 +1,6 @@
 // A travelling circus asleep on its island. At the release its canopy lifts like a flower and the high wire continues into the evening.
 import {createHer, HER} from "./night-her.js"
-import {createLeave, leaving} from "./night-leave.js"
+import {createLeave, leaving, createLookBack} from "./night-leave.js"
 import {sharing} from "./night-join.js"
 import {createFolk, WIDE as FOLK_WIDE} from "./night-folk.js"
 import {HAND, FRAME, BONES, folkBones} from "./night-folk-pose.js"
@@ -165,14 +165,15 @@ export function* create({THREE,random,seed,width,height}) {
   const leave=createLeave(THREE,scene,{outside:[...sizes,cloth,lamps,exitMoon],solid:[],like:beamMat});leave.veil.material.forceSinglePass=true;yield* sharing([beamMat,coneMat,leave.veil.material]);leave.ready();yield "the way out"
   let T=0,clock=-1, gone=-1, seenOwn=0, bloom=0, beat=0, was=0, room=1, wave=0, localCounts=base.slice(), fullCounts=base.slice(),outerCounts=base.slice()
  const grip={bones:new Float32Array(BONES*12),lamp:new Float32Array(3)}, gripPose=new Float32Array(folk.people[0].pose.length); const compact=()=>mix(1,.67,ease(.3,2.8,gone)), bound=()=>WIDE.map((v,i)=>MID[i%3]+(v-MID[i%3])*compact()), resizeForm=()=>{const k=compact();root.scale.setScalar(k);root.position.set(...MID).multiplyScalar(1-k);root.updateMatrixWorld(true)}
+ const lookBack=createLookBack(THREE);
  const site={gate:GATE,box:CLOSED.slice(),stay:false,glow:.2,see(e,own,open,she){
  // The stage's restore calls see(eye,1,1); do not undo the compensated box or reset the exit clock there.
  if(clock>=0&&gone<0&&own<seenOwn-1e-5&&seenOwn>.5){gone=0} if(own<1||gone<0)seenOwn=own;
- if(own<1&&gone>=0){const fly=soft(0,5.6,gone)*(1-ease(9,12,gone)),hold=ease(0,3,gone)*(1-ease(7.2,10.4,gone)),dx=-e.position.x*hold,dy=(14-e.position.y)*fly;
+ if(own<1&&gone>=0){lookBack.from(e,gone);const fly=soft(0,5.6,gone),hold=ease(0,3,gone),dx=-e.position.x*hold,dy=(14-e.position.y)*fly;
  const ext=bound(),original=e.position.clone(), oldQ=e.quaternion.clone(), dz=100*fly; e.position.x+=dx;e.position.y+=dy;e.position.z+=dz;
  // Fit the actual portrait lens conservatively as it finishes the pullback; the outside form is only 58 m wide.
- {const want=ext[5]+((ext[3]+1)*e.projectionMatrix.elements[0])*1.12;e.position.z=Math.max(e.position.z,mix(original.z,want,ease(.25,3.8,gone)*(1-ease(9,12,gone))));}
- e.lookAt(...MID);e.quaternion.copy(oldQ.clone().slerp(e.quaternion,ease(0,3.8,gone)*(1-ease(9,12,gone))));e.updateMatrixWorld();
+ {const want=ext[5]+((ext[3]+1)*e.projectionMatrix.elements[0])*1.12;e.position.z=Math.max(e.position.z,mix(original.z,want,ease(.25,3.8,gone)));}
+ e.lookAt(...MID);e.quaternion.copy(oldQ.clone().slerp(e.quaternion,ease(0,3.8,gone)));lookBack.to(e,original,oldQ);
  // Express the moved view's bounds in the original lens's coordinates: for translation alone this is WIDE minus the same displacement.
  const inverse=e.quaternion.clone().invert();for(let i=0;i<6;i++)site.box[i]=i<3?Infinity:-Infinity;for(let i=0;i<8;i++){const p=V(ext[i&1?3:0],ext[i&2?4:1],ext[i&4?5:2]).sub(e.position).applyQuaternion(inverse).applyQuaternion(oldQ).add(original);for(let j=0;j<3;j++){const v=p.getComponent(j);site.box[j]=Math.min(site.box[j],v);site.box[j+3]=Math.max(site.box[j+3],v)}} for(let j=0;j<3;j++){site.box[j]-=2.5;site.box[j+3]+=2.5}
  }else if(gone<0){for(let i=0;i<6;i++)site.box[i]=mix(CLOSED[i],WIDE[i],bloom)}

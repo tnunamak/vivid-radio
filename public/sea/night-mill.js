@@ -2,7 +2,7 @@
 // the room opens into a landscape, the millstone is a hill of villages, and its four sails are the arms of the sky.
 // Geometry is sewn into a few solid, coloured sheets; only stars and flour are points.
 import {createHer, HER} from "./night-her.js"
-import {createLeave, leaving} from "./night-leave.js"
+import {createLeave, leaving, createLookBack} from "./night-leave.js"
 import {createFolk} from "./night-folk.js"
 import {BUNDLE, CHEST} from "./night-folk-pose.js"
 export const about = {name:"mill", says:"a windmill grinds stars into shining flour, and its sails turn the arms of the Milky Way above a land of golden villages"}
@@ -133,15 +133,16 @@ export function* create({THREE,random,seed,width,height,kept=[]}) {
   way.ready();for(const x of outer)for(const t of x.children)kept.push(t.material);yield "the closed room"
   heaven.visible=land.visible=caughtMesh.visible=quietProps.visible=folk.group.visible=false; let T=0,clock=-1,gone=-1,seenOwn=0,low=0,turn=.36,was=0,ready=false
   const aim=V3(), oldView=new THREE.Matrix4(), mapped=new THREE.Matrix4(), target=new THREE.PerspectiveCamera(), targetQ=new THREE.Quaternion(), corner=V3(), light=V3(), here=V3()
+  const lookBack = createLookBack(THREE)
   const site={gate:GATE.slice(),box:BOX.slice(),stay:false,glow:.2,see(e,own,open,she){
     if(!ready)return
     if(clock>=0&&gone<0&&own<seenOwn-1e-5&&seenOwn>.5)gone=0
     seenOwn=own
     if(gone>=0&&own<1){
-      oldView.copy(e.matrixWorld)
-      const fly=soft(0,5.6,gone)*(1-ease(8.5,11.5,gone)), hold=ease(0,3,gone)*(1-ease(8,10.4,gone)), fix=ease(.3,2.9,gone)*(1-ease(8,10.8,gone)) // and back: else the lens never lets go of it, and she is not free
+      lookBack.from(e,gone)
+      const fly=soft(0,5.6,gone), hold=ease(0,3,gone), fix=ease(.3,2.9,gone)
       e.position.z+=AWAY*fly;e.position.y+=6*fly;e.position.x-=e.position.x*hold
-      e.position.lerp(here.set(0,22,mix(106,123,soft(3,5.6,gone))),fix);target.position.copy(e.position);target.up.set(0,1,0);target.lookAt(0,21.5,0);targetQ.copy(target.quaternion);e.quaternion.slerp(targetQ,fix);e.updateMatrixWorld()
+      e.position.lerp(here.set(0,22,mix(106,123,soft(3,5.6,gone))),fix);target.position.copy(e.position);target.up.set(0,1,0);target.lookAt(0,21.5,0);targetQ.copy(target.quaternion);e.quaternion.slerp(targetQ,fix);lookBack.to(e,here,targetQ);oldView.makeRotationFromQuaternion(targetQ).setPosition(here)
       // Undo the fly in the bounds that the sea uses, including the borrowed eye's direction; the next picture can be scissored safely.
       mapped.multiplyMatrices(oldView,e.matrixWorldInverse);const b=site.box;b[0]=b[1]=b[2]=Infinity;b[3]=b[4]=b[5]=-Infinity
       for(let i=0;i<8;i++){corner.set(WIDE[i&1?3:0],WIDE[i&2?4:1],WIDE[i&4?5:2]).applyMatrix4(mapped);for(let j=0;j<3;j++){b[j]=Math.min(b[j],corner.getComponent(j)-2.5);b[j+3]=Math.max(b[j+3],corner.getComponent(j)+2.5)}}

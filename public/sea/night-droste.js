@@ -5,6 +5,7 @@
 import {FALL_Y, FRAGS, GILDED, GROW, KINDS, LAMPS, VERT} from "./night-droste-shaders.js"
 import * as P from "./night-droste-place.js"
 import {createHer} from "./night-her.js"
+import {createLookBack} from "./night-leave.js"
 
 export const about = {name: "droste", says: "a picture in a picture without end, and on the release we fall through every frame"}
 const PLACES = 5, AFAR = -.18, LEAN = .62 // in pictures: how far back we stand while it is quiet, and how close we lean before the fall
@@ -49,16 +50,17 @@ export function* create({THREE, seed, width, height}) {
     // Map the actual exterior envelope through the modified projection and back through the original sea projection, including its off-axis shift. Previous-frame union covers the stage's pre-draw cut.
     for(let i=0;i<8;i++){corner.set(WIDE[i&1?3:0],WIDE[i&2?4:1],WIDE[i&4?5:2]).applyMatrix4(e.matrixWorldInverse).applyMatrix4(e.projectionMatrix).applyMatrix4(oldProjectionInverse).applyQuaternion(oldTurn).add(before);min.min(corner);max.max(corner)}
     const raw=[min.x-3.6,min.y-3.6,min.z-3.6,max.x+3.6,max.y+3.6,max.z+3.6];for(let i=0;i<6;i++)site.box[i]=rawPrev?(i<3?Math.min(raw[i],rawPrev[i]):Math.max(raw[i],rawPrev[i])):raw[i];rawPrev=raw}
+  const lookBack=createLookBack(THREE);
   const site={gate:P.GATE.slice(),box:WIDE.slice(),stay:false,glow:.22,
     see(e,k,open,she){if(!ready)return;const mine=k<1
       if(mine&&gone<0){if(seen&&k<seenOwn-1e-5&&seenOwn>.5)gone=0;seenOwn=k}
       let dx=0,dy=0,dz=0
-      if(mine&&gone>=0){const fly=1-soft(9.2,12,gone),hold=1-smooth(7.2,10.4,gone),face=1-smooth(9,10.4,gone),fit=34+19/(Math.tan(50*Math.PI/360)*Math.max(.1,eye.aspect))/.84
+      if(mine&&gone>=0){lookBack.from(e,gone);const fit=34+19/(Math.tan(50*Math.PI/360)*Math.max(.1,eye.aspect))/.84
         before.copy(e.position);oldTurn.copy(e.quaternion);oldProjectionInverse.copy(e.projectionMatrixInverse)
-        dx=-before.x*hold;dy=5*fly;const along=BACK*fly,more=Math.max(0,(fit-before.z)*face-along);dz=along+more*smooth(0,3,more);e.position.set(before.x+dx,before.y+dy,before.z+dz)
-        turn1.setFromRotationMatrix(matrix.lookAt(e.position,aim,up));e.quaternion.slerp(turn1,face)
+        dx=-before.x;dy=5;const more=Math.max(0,fit-before.z-BACK);dz=BACK+more*smooth(0,3,more);e.position.set(before.x+dx,before.y+dy,before.z+dz)
+        turn1.setFromRotationMatrix(matrix.lookAt(e.position,aim,up));e.quaternion.copy(turn1)
         // She leaves by drawing back out of the painting. At first the lens stands before the canvas so that what is painted on it is, dot for dot, the room that was round her
-        glide(e,soft(0,5.4,gone),1-face)
+        glide(e,soft(0,5.4,gone),0);lookBack.to(e,before,oldTurn)
         dx=e.position.x-before.x;dy=e.position.y-before.y;dz=e.position.z-before.z
         envelope(e)}
       // And she comes in the same way: on the last 45 m the lens goes to where the painting is the room, and then it is the room

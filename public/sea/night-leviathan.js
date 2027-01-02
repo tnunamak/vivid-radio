@@ -10,6 +10,7 @@ import {sharing} from "./night-join.js"
 import * as K from "./night-leviathan-skin.js"
 import {PUFF_FRAG, PUFF_VERT, SKY_FRAG, SKY_VERT, bakeMaterial} from "./night-leviathan-air.js"
 import {createClock} from "./night-clock.js"
+import {createLookBack} from "./night-leave.js"
 export const about = {name: "leviathan", says: "the wooded island in the dusk is alive: it opens an old kind eye, then spreads its wings and carries its lit windows away"}
 const sat = x => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0)), ease = (a, b, x) => { const k = sat((x - a) / (b - a)); return k * k * (3 - 2 * k) }, soft = (a, b, x) => { const k = sat((x - a) / (b - a)); return k * k * k * (k * (k * 6 - 15) + 10) }, mix = (a, b, k) => a + (b - a) * k
 const S = .42, GATE = [RING.x * S, RING.y * S, RING.z * S] // metres of the sea: the middle of the ring
@@ -48,22 +49,22 @@ export function* create({THREE, renderer, quality, random, seed, width, height, 
   const of = (...texts) => made.map(m => m.material).filter(m => texts.some(f => m.fragmentShader === SUMS + f)); yield "small things"; yield* sharing(of(K.GLOW_FRAG, K.DROP_FRAG, PUFF_FRAG)); yield "small things"; const soft3 = of(K.HANG_FRAG, K.LASH_FRAG, K.TREE_FRAG), firm = of(K.WING_FRAG, K.HOUSE_FRAG); yield* sharing(soft3, THREE.DoubleSide); yield "small things"; yield* sharing(firm); K.finish(soft3, "vertexShader"); K.finish(firm, "vertexShader", "fragmentShader"); yield "small things"
   // the way we go: in by the arch, along the path to the village, down to the eye when it opens, then back and up until the whole creature stands in the picture.
   // It holds there, living slowly, however long she stays; only when she leaves (see called with own < 1 after the release) does it settle, wings half spread.
-  const at = V3(), to = V3(), eyeNow = V3(), dir = V3(), side = V3(), tmp = V3(), inverse = new THREE.Matrix4(), LEFT = {release: 0, after: 1, build: 0}, of3 = ([x, y, z]) => V3(x, y, z).multiplyScalar(S)
+  const at = V3(), to = V3(), eyeNow = V3(), dir = V3(), tmp = V3(), inverse = new THREE.Matrix4(), LEFT = {release: 0, after: 1, build: 0}, of3 = ([x, y, z]) => V3(x, y, z).multiplyScalar(S)
   // in the being's own measure: through the ring and up the street; on the release between ring and slope along its side to the eye; then far back
   const WAY = new THREE.CatmullRomCurve3([[.3, 11.4, 30], [-6, 11.6, 26.5], [-14, 10.4, 26], [-26, 7, 29], [-36, 5, 28], [-39, 4.7, 25.6]].map(of3), false, "centripetal"), STREET_TO = of3([.1, 16.6, 13]), BACK = of3([-170, 54, 210]), BACK_TO = of3([10, -12, 0])
   const near = () => 1 - .25 * ease(.5, 1.4, eye.aspect) // a wide picture has room for the whole of it from nearer by
-  let clock = 0, k = 0, age = -1, was = false, beat = 0, breath = 0, flap = 0, swim = 0, walk = 3, way = 1, low = 0, tide = 0, calm = 0, gone = -1 /* seconds since she left */, past = 1, leaving = false, ready = false
+  let clock = 0, k = 0, age = -1, was = false, beat = 0, breath = 0, flap = 0, swim = 0, walk = 3, way = 1, low = 0, tide = 0, calm = 0, gone = -1 /* seconds since she left */, leaving = false, ready = false
   const song = createClock()
   const M3 = u.uTurn.value
   // As a place in the sea: from afar the sleeping island, its arch and lantern and a few lit windows; no sky and no cloud banks until she is in by the gate.
+  const lookBack = createLookBack(THREE)
   const site = {gate: GATE.slice(), box: SHUT.slice(), stay: false, glow: .08,
     see(e, own, open, she) {
       if (!ready) return
       const out = age >= 0 && own < .999; if (out && !leaving) { leaving = true; gone = 0 }
-      if (out) { // the sea's lens goes aside with her: for a while the whole giant is kept before it, and then it lets it go
-        const hold = ease(0, 4.5, gone) * (1 - ease(7.8, 11.2, gone)), f = near(); e.getWorldDirection(tmp); dir.set(0, 1, 0).applyQuaternion(e.quaternion); side.set(1, 0, 0).applyQuaternion(e.quaternion)
-        if (gone < 7.8) past = to.set(...MIDDLE).sub(e.position).dot(side) > 0 ? -1 : 1 // it goes out of the picture on the side on which she leaves it
-        tmp.multiplyScalar(-AWAY * f).addScaledVector(dir, -11 * f).add(to.set(...MIDDLE)).sub(e.position).multiplyScalar(hold).addScaledVector(side, past * 75 * ease(8.2, 12.6, gone)); e.position.add(tmp); e.updateMatrixWorld(); for (let i = 0; i < 6; i++) site.box[i] = WIDE[i] - tmp.getComponent(i % 3)
+      if (out) { // the sea's lens goes aside with her: it stands before the whole giant, and then swims past it
+        const f = near(); lookBack.from(e, gone); e.getWorldDirection(tmp); dir.set(0, 1, 0).applyQuaternion(e.quaternion)
+        tmp.multiplyScalar(-AWAY * f).addScaledVector(dir, -11 * f).add(to.set(...MIDDLE)).sub(e.position).multiplyScalar(ease(0, 4.5, gone)); e.position.add(tmp); tmp.copy(lookBack.to(e)); for (let i = 0; i < 6; i++) site.box[i] = WIDE[i] - tmp.getComponent(i % 3)
         if (she) { she.x += tmp.x; she.y += tmp.y; she.z += tmp.z } }
       u.uOpenSky.value = open; u.uFar.value = (1 - own) * (age < 0 ? ease(16, 80, e.position.distanceTo(tmp.set(...GATE))) : .8); u.uLit.value = 1 + .35 * (1 - own) + 1.1 * u.uFar.value
       skyMesh.visible = puffMesh.visible = open > .01;

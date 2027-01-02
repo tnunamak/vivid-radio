@@ -2,6 +2,7 @@
 // A watch made of brass worlds. The little seconds door is the way into the escapement; the spring releases a sky of turning lands.
 import {createHer, HER} from "./night-her.js"
 import {createFolk} from "./night-folk.js"
+import {createLookBack} from "./night-leave.js"
 export const about = {name:"watch", says:"a pocket watch whose brass wheels rise into a sky of little turning worlds"}
 const sat = x => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0)), ease = (a,b,x) => { const k=sat((x-a)/(b-a)); return k*k*(3-2*k) }, mix=(a,b,k)=>a+(b-a)*k
 const TAU=2*Math.PI, GATE=[0,-3.3,5], BOX=[-40,-11,-30,19,39,7], WIDE=BOX.slice()
@@ -117,13 +118,14 @@ export function* create({THREE, random, width,height}){
  let lower=0;const visible=(own,open)=>{exterior.visible=own<.98||gone>=0;room.visible=own>.02&&open>.004&&gone<4.8;// on the way in the back of the case draws together and the little wheel rises out of the way; nothing vanishes at once
   {const out=gone>=0,a=out?0:ease(.06,.66,own),b=out?0:ease(.22,.82,own);backCase.scale.setScalar(Math.max(.001,1-a));backCase.visible=a<.995;tiny.position.y=-3.1+11*b;tiny.visible=b<.995;}sky.visible=room.visible&&open>.004;// out: the towns go home before a night that still stands whole; then it goes as it is, violet and with its clouds
   skyU.uOpen.value=gone<0?ease(0,.36,open)*ease(.02,.45,own)/* she is in before it is there: it comes up, and not in one picture */:ease(0,.30,open)*(1-ease(2.7,4.7,gone));skyU.uDay.value=gone<0?ease(.34,1,open):1;far.visible=room.visible&&show>.04&&own>=.98&&gone<0;deep.visible=room.visible&&show<.97&&gone<0;folk.group.visible=room.visible&&lower<60&&gone<0;if(gone<0)bridge.position.y=-lower-9*(1-ease(.02,.5,own));/* the bridge rises into the door */};
+ const lookBack=createLookBack(THREE);
  const site={gate:GATE.slice(),box:BOX.slice(),stay:false,glow:.34,see(e,own,open,she){
   if(release>=0&&gone<0&&seenOwn>.5&&own<seenOwn-1e-5)gone=0;if(own<1||gone<0)seenOwn=own;visible(own,open);
-  if(gone>=0&&own<1){const orig=e.position.clone(),oq=e.quaternion.clone(),back=1-ease(9,12,gone),fly=ease(0,3.65,gone)*back,hold=ease(0,3,gone)*(1-ease(7.2,10.4,gone));exterior.visible=true;far.visible=room.visible&&gone<1.3;bridge.visible=crank.visible=shaft.visible=folk.group.visible=deep.visible=false;for(let i=0;i<wheels.length;i++)wheels[i].g.visible=room.visible&&(i===1?gone<2.8:gone<1.58);
+  if(gone>=0&&own<1){lookBack.from(e,gone);const orig=e.position.clone(),oq=e.quaternion.clone(),fly=ease(0,3.65,gone),hold=ease(0,3,gone);exterior.visible=true;far.visible=room.visible&&gone<1.3;bridge.visible=crank.visible=shaft.visible=folk.group.visible=deep.visible=false;for(let i=0;i<wheels.length;i++)wheels[i].g.visible=room.visible&&(i===1?gone<2.8:gone<1.58);
    // the closed watch grows out of the ruby in the middle of the great town, while the towns go home into it; it is never there all at once
    {const g=ease(.05,2.6,gone),r=wheels[1].g.position;exterior.scale.setScalar(Math.max(.001,g));exterior.position.set(r.x*(1-g),r.y*(1-g),(r.z+3)*(1-g));}
    exterior.updateMatrixWorld(true);const ext=new THREE.Box3().setFromObject(exterior),centre=ext.getCenter(V()),size=ext.getSize(V());const want=ext.max.z+(size.x*.5+2)*e.projectionMatrix.elements[0]*1.24;
-   e.position.x=mix(e.position.x,centre.x,hold);e.position.y=mix(e.position.y,centre.y,fly);e.position.z=Math.max(orig.z+100*fly,mix(orig.z,want,ease(.2,2.8,gone)*back));e.lookAt(centre);e.quaternion.copy(oq.clone().slerp(e.quaternion,ease(0,2.8,gone)*back));e.updateMatrixWorld();
+   e.position.x=mix(e.position.x,centre.x,hold);e.position.y=mix(e.position.y,centre.y,fly);e.position.z=Math.max(orig.z+100*fly,mix(orig.z,want,ease(.2,2.8,gone)));e.lookAt(centre);e.quaternion.copy(oq.clone().slerp(e.quaternion,ease(0,2.8,gone)));lookBack.to(e,orig,oq);
    // Crop is measured before the lens is moved. Include the actual moving lid, hands, door gear, chain and every instance in the old view coordinates, and pad for the next frame.
    const inverse=e.quaternion.clone().invert(),bounds=new THREE.Box3();for(let i=0;i<8;i++){const p=V(i&1?ext.max.x:ext.min.x,i&2?ext.max.y:ext.min.y,i&4?ext.max.z:ext.min.z).sub(e.position).applyQuaternion(inverse).applyQuaternion(oq).add(orig);bounds.expandByPoint(p)}bounds.expandByScalar(5.2);
    for(let j=0;j<3;j++){site.box[j]=bounds.min.getComponent(j);site.box[j+3]=bounds.max.getComponent(j)}

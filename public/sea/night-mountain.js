@@ -3,6 +3,7 @@
 import {LIFTED, PIVOT, TERRACE, figure} from "./night-mountain-stone.js"
 import * as S from "./night-mountain-shaders.js"
 import {createHer} from "./night-her.js"
+import {createLookBack} from "./night-leave.js"
 export const about = {name: "mountain", says: "a small person lets one paper lantern go before a dark mountain; then thousands rise, and in their light the mountain is a seated figure that holds the person in its hands"}
 const sat = x => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0)), ease = (a, b, x) => { const k = sat((x - a) / (b - a)); return k * k * (3 - 2 * k) }, soft = (a, b, x) => { const k = sat((x - a) / (b - a)); return k * k * k * (k * (k * 6 - 15) + 10) }, mix = (a, b, k) => a + (b - a) * k
 const MANY = 2800, BOW = 1.12, SCALE = 4 // one of its metres is four of the sea's: the figure stands some 40 m high, its terrace 12 m up
@@ -58,14 +59,15 @@ export function* create({THREE, random, width, height}) {
   const lens = () => { eye.updateProjectionMatrix(); eye.projectionMatrix.elements[9] = -shift; eye.projectionMatrixInverse.copy(eye.projectionMatrix).invert(); u.uPixel.value = Math.tan(eye.fov * Math.PI / 360) * 2 / height; u.uAspect.value = eye.aspect; u.uBroad.value = Math.max(1, eye.aspect * 1.9) } // the lens is shifted up; also in resize, which comes between two steps
   // As a place in the sea: the seated figure itself, seen from far off dark with the lantern lit between its hands; she comes in over the terrace, between the open hands.
   // Its own sky and clouds and the mist at its foot grow with `open`; the stone and the pines are its walls and stand always. Her light is in the figure's own measure.
+  const lookBack = createLookBack(THREE)
   const site = {gate: [0, 13, 25], box: WIDE.slice(), glow: 0, stay: false,
     see(e, own, open, she) {
       if (own < 1 && since < 0) approached = true
       if (own > .96 && own < 1 && approached && !entered) { entered = true; enteredAt = lastAge }
       const sea=own<1;
       if(sea&&goneTime<0){if(since>4&&seenOwn>.5&&own<seenOwn-1e-5){goneTime=0;bowed=base.bow}seenOwn=own}
-      if(sea&&goneTime>=0){const fly=soft(0,5.6,goneTime),hold=ease(0,3,goneTime)*(1-ease(7.2,10.4,goneTime)),before=e.position.clone(),q=e.quaternion.clone(),dx=-e.position.x*hold,dy=6*fly,dz=136*fly;
-        e.position.x+=dx;e.position.y+=dy;e.position.z+=dz;aimCam.position.copy(e.position);aimCam.lookAt(0,15,4);e.quaternion.slerp(aimCam.quaternion,ease(.5,3.5,goneTime)*(1-ease(9,12,goneTime)));e.updateMatrixWorld();
+      if(sea&&goneTime>=0){lookBack.from(e,goneTime);const fly=soft(0,5.6,goneTime),hold=ease(0,3,goneTime),before=e.position.clone(),q=e.quaternion.clone(),dx=-e.position.x*hold,dy=6*fly,dz=136*fly;
+        e.position.x+=dx;e.position.y+=dy;e.position.z+=dz;aimCam.position.copy(e.position);aimCam.lookAt(0,15,4);e.quaternion.slerp(aimCam.quaternion,ease(.5,3.5,goneTime));lookBack.to(e,before,q);
         const inv=e.quaternion.clone().invert(),lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity];for(let i=0;i<8;i++){const p=V3(WIDE[i&1?3:0],WIDE[i&2?4:1],WIDE[i&4?5:2]).sub(e.position).applyQuaternion(inv).applyQuaternion(q).add(before);for(let j=0;j<3;j++){lo[j]=Math.min(lo[j],p.getComponent(j));hi[j]=Math.max(hi[j],p.getComponent(j))}}for(let j=0;j<3;j++){site.box[j]=lo[j];site.box[j+3]=hi[j]}if(she)she.sub(before).applyQuaternion(q.clone().invert()).applyQuaternion(e.quaternion).add(e.position)}
       const k=sea&&goneTime>=0?ease(.3,3.8,goneTime):0, opened=sea?open*(1-k):1; u.uOpen.value=opened; sky.visible=opened>.002; u.uEye.value.copy(e.position).divideScalar(SCALE); u.uOwn.value=own; u.uDraw.value=k;ground.scale.set(mix(1,.78,k),mix(1,.82,k),mix(1,.78,k));swarm.visible=since>=0&&home<.98&&k<.999;
       // on the way back (own falling after the great moment) she bows again into her cloud cap, the many sail off, and the first lantern comes home to the terrace; the path lanterns stay lit

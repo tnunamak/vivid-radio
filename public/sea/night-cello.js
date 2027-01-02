@@ -8,6 +8,7 @@ import * as S from "./night-cello-shaders.js"
 import {createClock} from "./night-clock.js"
 import {createHer} from "./night-her.js"
 import {share} from "./night-join.js"
+import {createLookBack} from "./night-leave.js"
 export const about = {name: "cello", says: "inside a cello as large as a cathedral, the dust stands up as sound and the lid opens to the evening"}
 const sat = x => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0)), mix = (a, b, k) => a + (b - a) * k, ramp = (a, b, x) => { const k = sat((x - a) / (b - a)); return k * k * (3 - 2 * k) }, soft = (a, b, x) => { const k = sat((x - a) / (b - a)); return k * k * k * (k * (k * 6 - 15) + 10) }
 const LOW = HIGH + TILT * (TAIL - F_MID) // how high the belly lies over the tail: it leans, so that the f-holes look at us
@@ -77,18 +78,19 @@ export function* create({THREE, quality, random, seed, width, height}) {
   // clock, only by her leaving, and then the belly stands a hand open with the light falling out
   const AWAY = 76, SHUT_BOX = [-16, -10, 9, 8, 44, 27], WIDE = [-16, -10, 9, 8, 44, 28] // metres back; what is seen of it, shut and on the way out
   const oldEye=v3(), oldRot=new THREE.Quaternion(), lookRot=new THREE.Quaternion(), undoRot=new THREE.Quaternion(), correction=new THREE.Quaternion(), exitAim=v3(), exitMatrix=new THREE.Matrix4(), corner=v3()
+  const lookBack = createLookBack(THREE)
   const site = {gate: [0, 9, 17.6], box: SHUT_BOX.slice(), stay: false, glow: .35,
     see(e, own, openSea, she) {
       if (!ready) return
       if (own < 1) alone = 0
       if (own < 1 && gone < 0 && since >= 0) { if (own < seenOwn - 1e-5 && seenOwn > .5) gone = 0; seenOwn = own } // she is leaving, after the release: only now may it draw itself together
       if (own < .99 && since >= 0) left = true
-      if (own < 1 && gone >= 0) { // She leaves as she came, by the f-hole: back and down to it, out through the middle of it, and then the lens lets the whole cello come into the picture. Later it goes sideways with her: for a while the cello stays before it, then it lets it go
-        const fly = soft(.2, 6.4, gone), hold = ramp(0, 3, gone) * (1 - ramp(7.2, 10.4, gone)), through = ramp(0, 1.3, gone) * (1 - ramp(2.2, 4.6, gone))
-        oldEye.copy(e.position); oldRot.copy(e.quaternion); e.position.set(mix(e.position.x * (1 - hold), 0, through), mix(e.position.y + 4 * fly, 9, through), e.position.z + AWAY * fly)
-        // It looks straight in while it passes the wood, and turns to the middle of the cello only when that is far enough; then back to the sea.
+      if (own < 1 && gone >= 0) { // She leaves as she came, by the f-hole: back and down to it, out through the middle of it, and then the lens lets the whole cello come into the picture. Later it goes sideways with her, past the cello
+        const fly = soft(.2, 6.4, gone), hold = ramp(0, 3, gone), through = ramp(0, 1.3, gone) * (1 - ramp(2.2, 4.6, gone))
+        lookBack.from(e, gone); oldEye.copy(e.position); oldRot.copy(e.quaternion); e.position.set(mix(e.position.x * (1 - hold), 0, through), mix(e.position.y + 4 * fly, 9, through), e.position.z + AWAY * fly)
+        // It looks straight in while it passes the wood, and turns to the middle of the cello only when that is far enough.
         const far = ramp(22, 62, e.position.z); exitAim.set(-4 * far, mix(9, 17, far), mix(-70, 16, far))
-        exitMatrix.lookAt(e.position,exitAim,e.up);lookRot.setFromRotationMatrix(exitMatrix);e.quaternion.slerp(lookRot,ramp(0,3,gone)*(1-ramp(9,10.4,gone)));e.updateMatrixWorld()
+        exitMatrix.lookAt(e.position,exitAim,e.up);lookRot.setFromRotationMatrix(exitMatrix);e.quaternion.slerp(lookRot,hold);lookBack.to(e,oldEye,oldRot)
         // The stage clips by its unshifted lens. Transform the eight bounds into that lens (ordinary subtraction if not turned).
         correction.copy(oldRot).multiply(undoRot.copy(e.quaternion).invert());for(let i=0;i<3;i++){site.box[i]=Infinity;site.box[i+3]=-Infinity}
         for(let i=0;i<8;i++){corner.set(WIDE[i&1?3:0],WIDE[i&2?4:1],WIDE[i&4?5:2]).sub(e.position).applyQuaternion(correction).add(oldEye);for(let k=0;k<3;k++){const v=corner.getComponent(k);site.box[k]=Math.min(site.box[k],v);site.box[k+3]=Math.max(site.box[k+3],v)}}

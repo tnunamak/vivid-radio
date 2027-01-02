@@ -7,7 +7,7 @@ import * as H from "./night-marionette-hands.js"
 import * as S from "./night-marionette-stage.js"
 import {built} from "./night-pieces.js"
 import {sharing} from "./night-join.js"
-import {createLeave, leaving as leaveMix} from "./night-leave.js"
+import {createLeave, leaving as leaveMix, createLookBack} from "./night-leave.js"
 import {createHer} from "./night-her.js"
 import {createClock} from "./night-clock.js"
 export const about = {name: "marionette", says: "a dancer on a small stage hangs on fine threads; far above two hands of evening cloud hold them, and let go, and the stage is the full moon"}
@@ -155,12 +155,12 @@ export function* create({THREE, renderer, random, width, height, kept = []}) {
     if (x1 <= x0 || y1 <= y0) return; target.viewport.set(j * H.WIDE, 0, H.WIDE, H.TALL); target.scissor.set(j * H.WIDE + x0, y0, x1 - x0, y1 - y0); target.scissorTest = true; renderer.setRenderTarget(target); renderer.render(h.into, cam) }
   const reach = h => { const B = [9, 9, -9, -9]; for (const P of [h.own.uJoint.value, h.own.uPalm.value]) for (let i = 0; i < P.length; i += 4) grown(B, P[i], P[i + 1]); return B } // what is further from the hand is only how far it is, and that stays
   // The way out: the sea's lens turns aside after her, so for a while it is carried back with the whole theatre before it, hands and all, and then lets it go on the side on which she leaves it. The box goes the other way by as much.
-  const AWAY = 118, SHUT = [-18, -13, -9, 18, 32.5, 37], WIDE = [-29, -13, -9, 29, 67, 37], CENTRE = V3(0, 24, 14), off = V3(), side = V3(); let past = 1
+  const AWAY = 118, SHUT = [-18, -13, -9, 18, 32.5, 37], WIDE = [-29, -13, -9, 29, 67, 37], CENTRE = V3(0, 24, 14), off = V3(), lookBack = createLookBack(THREE)
   const site = {gate: [0, 5.5, 29.2], box: SHUT.slice(), stay: false, glow: .2,
     see(e, own, open, she) { const mine = own < 1, t = Math.max(gone, 0)
       if (mine && gone < 0 && since > 3) { if (own < seenOwn - 1e-5 && seenOwn > .5) { gone = 0; leaving = true } seenOwn = own } // gone starts only after the release, when own first falls
-      if (mine && gone >= 0) { const hold = ease(0, 4.5, t) * (1 - ease(9.2, 12.4, t)); e.getWorldDirection(off); side.set(1, 0, 0).applyQuaternion(e.quaternion); if (t < 9.2) past = p.copy(CENTRE).sub(e.position).dot(side) > 0 ? -1 : 1
-        off.multiplyScalar(-AWAY).add(CENTRE).sub(e.position).multiplyScalar(hold).addScaledVector(side, past * 80 * ease(9.4, 13, t)); e.position.add(off); e.updateMatrixWorld(); for (let i = 0; i < 6; i++) site.box[i] = WIDE[i] - off.getComponent(i % 3)
+      if (mine && gone >= 0) { lookBack.from(e, gone); e.getWorldDirection(off)
+        off.multiplyScalar(-AWAY).add(CENTRE).sub(e.position).multiplyScalar(ease(0, 4.5, t)); e.position.add(off); off.copy(lookBack.to(e)); for (let i = 0; i < 6; i++) site.box[i] = WIDE[i] - off.getComponent(i % 3)
         if (she) { she.x += off.x; she.y += off.y; she.z += off.z } lens.copy(e.matrixWorld) }
       else if (mine) for (let i = 0; i < 6; i++) site.box[i] = (since > 3 ? WIDE : SHUT)[i] // the stage holds this very list
       // Draw the outside over one closed room, and only then let that room go as a single picture.

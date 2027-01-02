@@ -5,6 +5,7 @@ import * as L from "./night-masks-light.js"
 import {createHer} from "./night-her.js"
 import {sharing} from "./night-join.js"
 import {GATE, MID, SHUT, WIDE, shellGeometry, SHELL_VERT, SHELL_FRAG} from "./night-masks-place.js"
+import {createLookBack} from "./night-leave.js"
 export const about = {name: "masks", says: "somebody small with a lamp walks along a moonlit wall of sleeping porcelain faces: they turn round, hold the evening sky in their hollows, and are together one sleeping face"}
 const sat = x => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0)), ease = (a, b, x) => { const k = sat((x - a) / (b - a)); return k * k * (3 - 2 * k) }, soft = (a, b, x) => { const k = sat((x - a) / (b - a)); return k * k * k * (k * (k * 6 - 15) + 10) }, mix = (a, b, k) => a + (b - a) * k
 const {GREAT, UP} = L, ACROSS = 1.50, ROWS = 1.70, LANES = 9, ALONG = 36, FOV = 46, HERE = -3 /* where along the wall the one with the lamp stops, and the eye */
@@ -41,12 +42,13 @@ export function* create({THREE, random, width, height}) {
   const lens = () => { eye.updateProjectionMatrix(); eye.projectionMatrix.elements[9] = -rise; eye.projectionMatrixInverse.copy(eye.projectionMatrix).invert() } // the lens is shifted up; also in resize, which comes between two steps
   // As a place in the sea: the door in her cheek is the gate, the eye begins just behind it along the path; the great picture is not touched by the clock, only by her leaving.
   // Then the lens flies back, her eyes open a little with evening sky in them, and she stands whole and lit in the dark.
+  const lookBack = createLookBack(THREE)
   const AWAY = 100, site = {gate: GATE.slice(), box: SHUT.slice(), stay: false, glow: .2,
     see(e, own, openSea, she) {
       const k = gone < 0 ? 0 : ease(.3, 3.8, gone)
       if (own < 1 && gone < 0 && since >= 0) { if (own < seenOwn - 1e-5 && seenOwn > .5) gone = 0; seenOwn = own }
-      if (own < 1 && gone >= 0) { const fly = soft(0, 5.6, gone), hold = ease(0, 3, gone) * (1 - ease(7.2, 10.4, gone)), dx = (MID[0] - e.position.x) * hold, dy = 1.5 * fly, dz = AWAY * fly
-        e.position.x += dx; e.position.y += dy; e.position.z += dz; e.updateMatrixWorld(); for (let i = 0; i < 6; i++) site.box[i] = WIDE[i] - [dx, dy, dz][i % 3]
+      if (own < 1 && gone >= 0) { lookBack.from(e, gone); const fly = soft(0, 5.6, gone); e.position.x += (MID[0] - e.position.x) * ease(0, 3, gone); e.position.y += 1.5 * fly; e.position.z += AWAY * fly; const {x: dx, y: dy, z: dz} = lookBack.to(e)
+        for (let i = 0; i < 6; i++) site.box[i] = WIDE[i] - [dx, dy, dz][i % 3]
         if (she) { she.x += dx; she.y += dy; she.z += dz } }
       u.uEye.value.copy(e.position); u.uOwn.value = own * (1 - k); u.uSkyA.value = gone < 0 ? openSea : -1 - ease(.5, 1, gone) - ease(1, 1.5, gone); u.uWake.value = k
       u.uShellA.value = gone >= 0 ? 1 : 1 - ease(.75, .995, own); shell.visible = u.uShellA.value > .002; const whole = shell.material.depthWrite = u.uShellA.value > .98; shell.renderOrder = whole ? 0 : 5

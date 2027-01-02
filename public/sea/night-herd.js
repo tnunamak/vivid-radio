@@ -9,7 +9,7 @@ import {built} from "./night-pieces.js"
 import {createHer} from "./night-her.js"
 import {GATE, SHUT, WIDE, globe} from "./night-herd-globe.js"
 import {atlas} from "./night-herd-atlas.js"
-import {createLeave, leaving} from "./night-leave.js"
+import {createLeave, leaving, createLookBack} from "./night-leave.js"
 import {sharing} from "./night-join.js"
 export const about = {name: "herd", says: "a lamplighter on a long ladder lights the stars; then the constellations have bodies, and walk out of the sky past us"}
 const put = (array, at, x, y, z, w) => { array[at] = x; array[at + 1] = y; array[at + 2] = z; if (w !== undefined) array[at + 3] = w }
@@ -68,6 +68,7 @@ export function* create({THREE, renderer, quality, random, seed, width, height, 
   const natural = made.map(m=>({m,transparent:m.material.transparent,depthWrite:m.material.depthWrite,blending:m.material.blending,src:m.material.blendSrc,dst:m.material.blendDst})), inside = made.map(()=>true)
   let gone = -1, seenOwn = 0, ready = false, skyWide = 20
   const frame = new THREE.PerspectiveCamera(), AWAY = 100, center = V3(0,8,-8), before=V3(), boxPoint=V3(), lensQ=new THREE.Quaternion(), backQ=new THREE.Quaternion(), earlier=V3()
+  const lookBack = createLookBack(THREE)
   const site = {gate:GATE.slice(),box:SHUT.slice(),stay:false,glow:.24,
     see(e,own,open,she){
       if(!ready)return
@@ -76,17 +77,17 @@ export function* create({THREE, renderer, quality, random, seed, width, height, 
       if(mine)seenOwn=own
       const t=gone, left=mine&&t>=0, go=leaving(left?t:-1), k=go.out, entry=1-ease(.12,.95,own)
       if(mine && t>=0){
-        const fly=soft(0,5.6,t), hold=ease(0,3,t)*(1-ease(7.2,10.4,t)), face=ease(0,3,t)*(1-ease(9,11.5,t)), dx=-e.position.x*hold, dy=mix(4*fly,11-e.position.y,face)
+        lookBack.from(e,gone);const fly=soft(0,5.6,t), hold=ease(0,3,t), face=hold, dx=-e.position.x*hold, dy=mix(4*fly,11-e.position.y,face)
         // The real sea is already retreating. Match a desired angular size in either direction, rather than adding 100m to whatever distance it has reached.
         const tx=1/Math.abs(e.projectionMatrix.elements[0]), ty=1/Math.abs(e.projectionMatrix.elements[5]), x=e.position.x+dx, y=e.position.y+dy
         const desired=-8+Math.hypot(18,18/(tx*.67)), fit=WIDE[5]+Math.max((WIDE[3]+Math.abs(x))/(tx*.94),(Math.max(33-y,y+15.5))/(ty*.94))+2
         const dz=mix(AWAY*fly, Math.max(desired,fit)-e.position.z,ease(0,4,t)*face)
-        before.copy(e.position);lensQ.copy(e.quaternion);e.position.x+=dx;e.position.y+=dy;e.position.z+=dz;frame.position.copy(e.position);frame.lookAt(center);e.quaternion.slerp(frame.quaternion,face);e.updateMatrixWorld()
+        before.copy(e.position);lensQ.copy(e.quaternion);e.position.x+=dx;e.position.y+=dy;e.position.z+=dz;frame.position.copy(e.position);frame.lookAt(center);e.quaternion.slerp(frame.quaternion,face);const way=lookBack.to(e,before,lensQ)
         // The compositor cuts with the sea's unmodified lens, one frame before see(). Transform every physical box corner into the equivalent point in that lens, not just the translation: the yaw/pitch change was clipping the globe. The margin covers the next smooth frame.
         backQ.copy(e.quaternion).invert().premultiply(lensQ); for(let i=0;i<6;i++)site.box[i]=i<3?Infinity:-Infinity
         for(let mask=0;mask<8;mask++){boxPoint.set(WIDE[mask&1?3:0],WIDE[mask&2?4:1],WIDE[mask&4?5:2]).sub(e.position).applyQuaternion(backQ).add(before)
           for(let axis=0;axis<3;axis++){const v=boxPoint.getComponent(axis);site.box[axis]=Math.min(site.box[axis],v-3);site.box[axis+3]=Math.max(site.box[axis+3],v+3)}}
-        if(she){she.x+=dx;she.y+=dy;she.z+=dz}
+        if(she)she.add(way)
       }
       // Keep the entire night solid; the globe comes in over it as one depth-tested exterior, then the whole night darkens and dissolves.
       const cover=mine?(t<0?entry:k):0, insideFade=left?(go.room>.002?1:0):mine?Math.min(ease(.01,.8,open),ease(.05,.75,own)):1

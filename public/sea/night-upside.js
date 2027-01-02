@@ -3,7 +3,7 @@
 // then outward: weight itself changes. On the release up becomes down. The hall turns over, and the drop opens: now it stands, a tree of
 // light, its arms spread like a crown, its crystals streaming upward; and over us, on what is the ceiling now, the dancers go round head
 // down, their skirts open towards us like flowers. Only when she leaves does it hang again, all its candles lit.
-import {createLeave, leaving} from "./night-leave.js"
+import {createLeave, leaving, createLookBack} from "./night-leave.js"
 import {arms, candlePins, candles, card, crystals, dancers, dust, exterior, flames, frame, halos as rings, lowestFirst, sitter, threads} from "./night-upside-geo.js"
 import {ARM_V, CANDLE_V, CRYSTAL_V, DANCER_F, DANCER_V, DUST_F, DUST_V, FLAME_F, FLAME_V, FRAME_V, GLOW_F, GLOW_V, GOLD, HALL_F, HALL_V, PLAIN_F, SITTER_V, THREAD_F, THREAD_V, OUT_V, OUT_F} from "./night-upside-shaders.js"
 import {createHer} from "./night-her.js"
@@ -68,11 +68,12 @@ export function* create({THREE, random, width, height, plan}) {
   }
   // The way out: the sea's lens turns aside after her, so for a while it is carried back with the whole chandelier before it, and then lets it go on the side on which she leaves it. The box goes the other way by as much.
   const CENTRE = new THREE.Vector3(0, -26, 0), off = new THREE.Vector3(), corner = new THREE.Vector3(), inverse = new THREE.Quaternion(), fitMax = (a,b) => {const d=Math.max(0,4-Math.abs(a-b));return Math.max(a,b)+d*d/16}
+  const lookBack = createLookBack(THREE)
   const place = {gate: GATE.slice(), box: SHUT.slice(), stay: false, glow: 0, see(e, own, sky, she) {
     const mine = own < 1
     if (mine && gone < 0) { lastOutside = time; if (since >= 0 && own < seenOwn - 1e-5 && seenOwn > .5) gone = 0; seenOwn = own }
-    if (mine && gone >= 0) { const hold = ease(gone / 4.5) * (1 - ease((gone - 9.2) / 2.8)); e.getWorldDirection(off); inverse.copy(e.quaternion).invert(); let distance=AWAY;for(let j=0;j<8;j++){corner.set(WIDE[j&1?3:0],WIDE[j&2?4:1],WIDE[j&4?5:2]).sub(CENTRE).applyQuaternion(inverse);distance=fitMax(fitMax(distance,corner.z+Math.abs(corner.x)*e.projectionMatrix.elements[0]/.84),corner.z+Math.abs(corner.y)*e.projectionMatrix.elements[5]/.84)}
-      off.multiplyScalar(-distance).add(CENTRE).sub(e.position).multiplyScalar(hold); e.position.add(off); e.updateMatrixWorld(); for (let i = 0; i < 6; i++) place.box[i] = WIDE[i] - off.getComponent(i % 3) + (i < 3 ? -2.5 : 2.5)
+    if (mine && gone >= 0) { lookBack.from(e, gone); const hold = ease(gone / 4.5); e.getWorldDirection(off); inverse.copy(e.quaternion).invert(); let distance=AWAY;for(let j=0;j<8;j++){corner.set(WIDE[j&1?3:0],WIDE[j&2?4:1],WIDE[j&4?5:2]).sub(CENTRE).applyQuaternion(inverse);distance=fitMax(fitMax(distance,corner.z+Math.abs(corner.x)*e.projectionMatrix.elements[0]/.84),corner.z+Math.abs(corner.y)*e.projectionMatrix.elements[5]/.84)}
+      off.multiplyScalar(-distance).add(CENTRE).sub(e.position).multiplyScalar(hold); e.position.add(off); off.copy(lookBack.to(e)); for (let i = 0; i < 6; i++) place.box[i] = WIDE[i] - off.getComponent(i % 3) + (i < 3 ? -2.5 : 2.5)
       if (she) { she.x += off.x; she.y += off.y; she.z += off.z } }
     show(e, own, sky, she)
   }}

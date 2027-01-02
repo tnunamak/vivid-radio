@@ -1,6 +1,6 @@
 // A slow total eclipse over an endless plain of dark silk. The horizon responds
 // slowly; the diamond and the bright strands occupy only a small part of the picture.
-import {createLeave, leaving} from "./night-leave.js"
+import {createLeave, leaving, createLookBack} from "./night-leave.js"
 import {createGround} from "./night-eclipse-ground.js"
 import {createHer} from "./night-her.js"
 import {createExterior} from "./night-eclipse-place.js"
@@ -108,16 +108,17 @@ export function* create({THREE,seed,width,height,quality,random}){
  const EMPTY={};let elapsed=0,cover=0,total=0,full=0,low=0,hold=0,approach=0,shadow=0,diamond=0,travel=0,stand=0,returnAge=-1,fullSeen=false,last=false,released=-1,gone=-1,seenOwn=0;
  eye.position.set(0,2.15,8);eye.lookAt(-1.8,4.3,-64);
  const SHUT=[-29,-18,-29,29,41,29],WIDE=SHUT.slice(),AWAY=100,oldP=new THREE.Vector3(),oldQ=new THREE.Quaternion(),q=new THREE.Quaternion(),back=new THREE.Quaternion(),aim=new THREE.Vector3(),corner=new THREE.Vector3(),box=new Float64Array(6);
+ const lookBack=createLookBack(THREE);
  const site={gate:[0,2.5,15.5],box:SHUT.slice(),stay:false,glow:.14,
    see(e,own,open,she){const mine=own<1;if(mine&&gone<0){if(released>=0&&own<seenOwn-1e-5&&seenOwn>.5)gone=0;seenOwn=own}
      const k=mine&&gone>=0?ease((gone-.3)/3.5):0,scale=mix(1,.65,k);sun.scale.setScalar(scale);u.uScale.value=scale;
-     if(mine&&gone>=0){oldP.copy(e.position);oldQ.copy(e.quaternion);const fly=soft(gone/5.6)*(1-soft((gone-9.3)/2.5)),from=e.position.z,hold=ease(gone/3)*(1-ease((gone-7.2)/3.2)),face=ease(gone/3)*(1-ease((gone-9)/2.2));
+     if(mine&&gone>=0){lookBack.from(e,gone);oldP.copy(e.position);oldQ.copy(e.quaternion);const fly=soft(gone/5.6),from=e.position.z,hold=ease(gone/3),face=hold;
        e.position.x-=e.position.x*hold;e.position.y+=5*fly;e.position.z+=AWAY*fly;
        // Keep the whole crown in the portrait lens even when the sea follows her sideways.
        const tan=1/Math.abs(e.projectionMatrix.elements[0]),fit=WIDE[5]*.65+(WIDE[3]*.65+Math.abs(e.position.x)*.2)/(Math.max(.06,tan)*.74);
        // Back through the door at an even pace, so that one sees its frame come in from the edges; only then far off, till the whole crown is in the picture.
        const walk=24*(gone<.5?.5*((gone/.5)**3-.5*(gone/.5)**4):gone-.25),off=soft((gone-1.35)/2.2);e.position.z=off<1?mix(from+walk,fit,off):e.position.z+Math.max(0,fit-e.position.z)*face;
-       q.copy(e.quaternion);{const z=e.position.z-60,w=Math.sqrt(z*z+400);aim.set(0,11.5*scale-4,(z-w)/2)} /* at first the sun in the sea stands behind the lens: till that has passed it, it looks straight on, or it would whip round */e.lookAt(aim);e.quaternion.slerp(q,1-face);e.updateMatrixWorld();
+       q.copy(e.quaternion);{const z=e.position.z-60,w=Math.sqrt(z*z+400);aim.set(0,11.5*scale-4,(z-w)/2)} /* at first the sun in the sea stands behind the lens: till that has passed it, it looks straight on, or it would whip round */e.lookAt(aim);e.quaternion.slerp(q,1-face);lookBack.to(e,oldP,oldQ);
        back.copy(e.quaternion).invert();box.set([Infinity,Infinity,Infinity,-Infinity,-Infinity,-Infinity]);for(let i=0;i<8;i++){corner.set(WIDE[i&1?3:0]*scale,WIDE[i&2?4:1]*scale,WIDE[i&4?5:2]*scale).sub(e.position).applyQuaternion(back).applyQuaternion(oldQ).add(oldP);for(let j=0;j<3;j++){const x=corner.getComponent(j);box[j]=Math.min(box[j],x);box[j+3]=Math.max(box[j+3],x)}}for(let i=0;i<6;i++)site.box[i]=box[i]+(i<3?-2.5:2.5);
        if(she)she.add(e.position).sub(oldP);
      }

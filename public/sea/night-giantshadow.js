@@ -6,6 +6,7 @@ import {ROOM, WALL_FRAG, BAND_VERT, BAND_FRAG, COUNT, bands} from "./night-giant
 import {createHer} from "./night-her.js"
 import {sharing} from "./night-join.js"
 import * as P from "./night-giantshadow-place.js"
+import {createLookBack} from "./night-leave.js"
 export const about = {name: "giantshadow", says: "a finger-sized person carries a lamp along a ledge, and the shadows of a jug, a pear and three eggs glide together into one enormous seated figure who cups a hand round the flame"}
 const sat = x => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0)), ease = (a, b, x) => { const k = sat((x - a) / (b - a)); return k * k * (3 - 2 * k) }, soft = (a, b, x) => { const k = sat((x - a) / (b - a)); return k * k * k * (k * (k * 6 - 15) + 10) }, mix = (a, b, k) => a + (b - a) * k
 const SCALE=4, FOV = 46, DUST = 170, FAR = {x: -.62, y: 1.5, z: 15, shift: .18}, STAND = -1.05
@@ -229,14 +230,15 @@ export function* create({THREE, random, width, height}) {
     eye.projectionMatrixInverse.copy(eye.projectionMatrix).invert(); eye.updateMatrixWorld() }
   let gone=-1,seenOwn=0,ready=false
   const WIDE=P.WIDE,BACK=98,viewAim=V3(0,9,23),before=V3(),corner=V3(),min=V3(),max=V3(),lit=V3(),seen=V3(),FLAME=V3(-3.96,41.45,-.55),flame=V3(),glowAt=V3(),turn0=new THREE.Quaternion(),turn1=new THREE.Quaternion(),up=V3(0,1,0),matrix=new THREE.Matrix4()
+  const lookBack=createLookBack(THREE);
   const site={gate:P.GATE.slice(),box:P.BOX.slice(),stay:false,glow:.20,
     see(e,own,open,she){if(!ready)return;const mine=own<1
       if(mine&&gone<0){if(since>=0&&own<seenOwn-1e-5&&seenOwn>.5)gone=0;seenOwn=own}
       let dx=0,dy=0,dz=0
-      if(mine&&gone>=0){const fly=soft(0,5.6,gone),hold=ease(0,3,gone)*(1-ease(7.2,10.4,gone)),face=ease(0,3,gone)*(1-ease(9,10.4,gone)),M=e.projectionMatrix.elements
+      if(mine&&gone>=0){lookBack.from(e,gone);const fly=soft(0,5.6,gone),hold=ease(0,3,gone),face=hold,M=e.projectionMatrix.elements
         before.copy(e.position);turn0.copy(e.quaternion);const fit=WIDE[5]+(WIDE[3]-WIDE[0])*.5*Math.abs(M[0])/.84
         dx=-before.x*hold;dy=5*fly;dz=Math.max(BACK*fly,(fit-before.z)*ease(0,4,gone)*face);e.position.set(before.x+dx,before.y+dy,before.z+dz)
-        viewAim.y=mix(9,24,ease(.3,3.8,gone));turn1.setFromRotationMatrix(matrix.lookAt(e.position,viewAim,up));e.quaternion.slerp(turn1,face);M[8]*=1-face;M[9]*=1-face;e.projectionMatrixInverse.copy(e.projectionMatrix).invert();e.updateMatrixWorld()
+        viewAim.y=mix(9,24,ease(.3,3.8,gone));turn1.setFromRotationMatrix(matrix.lookAt(e.position,viewAim,up));e.quaternion.slerp(turn1,face);M[8]*=1-face;M[9]*=1-face;e.projectionMatrixInverse.copy(e.projectionMatrix).invert();({x:dx,y:dy,z:dz}=lookBack.to(e,before,turn0))
         // The compensated box stays put on the post-draw call with own=1. Rotation reduces to translation if the two lenses agree.
         turn1.copy(e.quaternion).invert();turn0.multiply(turn1);min.set(Infinity,Infinity,Infinity);max.set(-Infinity,-Infinity,-Infinity)
         for(let i=0;i<8;i++){corner.set(WIDE[i&1?3:0],WIDE[i&2?4:1],WIDE[i&4?5:2]).sub(e.position).applyQuaternion(turn0).add(before);min.min(corner);max.max(corner)}
