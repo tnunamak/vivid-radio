@@ -46,8 +46,12 @@ export function* create({THREE, random, width, height}) {
   const crowd = add("Mesh", cards(many.length, {aBall: [new Float32Array(many.flatMap(p => p.map(x => x * S))), 4], aLook: [new Float32Array(look.flat()), 4]}), G.MANY_VERT, G.MANY_FRAG, 2, over)
   yield "the many"
   // the seven near ones: sky behind, what stands in them, what falls in them, glass in front
-  const ids = own => ({aBall: [Float32Array.from(own ? [0] : [6, 5, 4, 3, 2, 1]), 1]}), all = yield* scenery(random), others = []; let pane
+  const ids = own => ({aBall: [Float32Array.from(own ? [0] : [6, 5, 4, 3, 2, 1]), 1]}), all = yield* scenery(random), others = []; let pane, wall, house
   const part = (from, to) => plain({position: [all.position.subarray(from * 3, to * 3), 3], normal: [all.normal.subarray(from * 3, to * 3), 3], color: [all.color.subarray(from * 3, to * 3), 3], aux: [all.aux.subarray(from * 4, to * 4), 4]})
+  // Our own village, the nearest first: from the street and from outside the eye looks at it from the front, and what a house or a hill hides is then not painted before it
+  const nearest = new THREE.BufferAttribute(new Uint32Array(all.split), 1); { const rows = Array.from({length: 100}, () => []), P = all.position; yield "the rows"
+    for (let t = 0; t < all.split; t += 3) { rows[Math.max(0, Math.min(99, Math.floor((1 - (P[t * 3 + 2] + P[t * 3 + 5] + P[t * 3 + 8]) / 3) * 50)))].push(t); if (t % 24576 === 24573) yield "the rows" }
+    let k = 0; for (const row of rows) for (const t of row) { nearest.array[k++] = t; nearest.array[k++] = t + 1; nearest.array[k++] = t + 2 } }
   const FALL = [[1500, .0062, [.30, .32, .46]], [0], [420, .010, [.16, .24, .28]], [0], [150, .024, [1.0, .32, .04]], [170, .017, [1.0, .52, .60]], [130, .008, [.3, .4, .45]]]
   for (const own of [false, true]) { yield "what falls" // the others first, and then our own over everything: from inside nothing of what lies beyond its sky may show
     const at = [], col = [], kind = [], n = own ? 1 : G.NEAR - 1
@@ -56,7 +60,7 @@ export function* create({THREE, random, width, height}) {
     const o = own ? 7 : 3, set = [add("Mesh", cards(n, ids(own), !own), G.WALL_VERT, G.WALL_FRAG, o, {...over, depthTest: !own}),
       add("Mesh", own ? part(0, all.split) : part(all.split, all.position.length / 3), SCENE_VERT, SCENE_FRAG, o + 1, {side: THREE.DoubleSide, transparent: true, blending: THREE.NoBlending}),
       add("Points", plain({position: [new Float32Array(at), 3], color: [new Float32Array(col), 3], aKind: [new Float32Array(kind), 4]}), SPECK_VERT, SPECK_FRAG, o + 2, over), add("Mesh", cards(n, ids(own), !own), G.GLASS_VERT, G.GLASS_FRAG, o + 3, over)]
-    if (own) pane = set[3]; else others.push(...set)
+    if (own) { [wall, house, , pane] = set; house.geometry.setIndex(nearest) } else others.push(...set)
   }
 
   let age = 0, out = 0, going = 0, since = 0, lean = 0, swirl = .1, puff = 0, sweep = 0, turn = 0, wake = 0, stroll = 1, path = 0, home = 0, still = 0, went = 0, mine = null, rippleAt = -9, stroke = 0, sheWas = 1e9
@@ -69,6 +73,8 @@ export function* create({THREE, random, width, height}) {
       dark.visible = open > .01; trunk.visible = crowd.visible = mine.beyond && open > .01; for (const o of others) o.visible = mine.beyond && open > .01
       // on the way back, while it stays: the others go out one after another, far to near, shrinking to a spark; this one stays whole
       const away = site.stay && mine.out > .5 ? sat(Math.max(1 - open, (1 - own) * .85)) : 0; u.uAway.value = away; cap.visible = !trunk.visible || away > .3
+      // With nothing of the tree about, the houses and the snow go first and the sky inside the ball only where it shows between them. It lies at the end of sight (WALL_VERT), or it would cover the houses in the back
+      const alone = own < 1 && !trunk.visible && open <= .01; wall.renderOrder = alone ? 8 : 7; house.renderOrder = alone ? 7 : 8; wall.material.depthTest = alone
       for (let i = 1; i < G.NEAR; i++) { const sh = ease(.74 - .16 * sat((NEAR[i][2] - 9) / 3.5), .94 - .16 * sat((NEAR[i][2] - 9) / 3.5), away); u.uBall.value[i].w = near[i][3] * S * mix(1, .02, sh); u.uSpark.value[i] = 3 * sh * sh * (1 - sh) }
       const dim = mix(1, .25, mine.out); u.uHerLight.value.set(herRGB.x * dim, herRGB.y * dim, herRGB.z * dim, 1) // a quarter of her strength in the great picture
       if (she) { const c = u.uHerAt.value, r = mix(1.15, her.radius, own) / S; c.set(mix(she.x, her.at.x, own) / S, mix(she.y, her.at.y, own) / S, mix(she.z, her.at.z, own) / S, r); u.uHerLight.value.w = 1 / (r * her.reach) ** 2; if (Math.hypot(she.x, she.y, she.z) > .2) u.uShe.value.set(she.x / S, she.y / S, she.z / S)

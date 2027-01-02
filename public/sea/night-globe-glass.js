@@ -70,7 +70,7 @@ void main(){
   int i=int(aBall+.5); vec4 b=uBall[i]; vec3 to=b.xyz-cameraPosition; float d=length(to); vK=i; vTurn=uTurn[i]; vLit=uLit[i]*(1.+uSpark[i]); vO=-to/b.w; vFar=d/b.w;
   mat3 back=transpose(mat3(viewMatrix));
   if(d<b.w*1.5){ vRay=back*vec3(position.x/projectionMatrix[0][0],position.y/projectionMatrix[1][1],-1.); gl_Position=vec4(position.xy,${front ? "-.99" : ".9999"},1.); }
-  else { vec3 f=to/d,r=normalize(cross(f,vec3(0.,1.,0.))),u=cross(r,f); float s=b.w*d/sqrt(d*d-b.w*b.w)*1.05; vec3 w=(r*position.x+u*position.y)*s+to; ${front ? "w*=(d-b.w)/d;" : ""} vRay=w; gl_Position=projectionMatrix*viewMatrix*vec4(cameraPosition+w,1.); }
+  else { vec3 f=to/d,r=normalize(cross(f,vec3(0.,1.,0.))),u=cross(r,f); float s=b.w*d/sqrt(d*d-b.w*b.w)*1.05; vec3 w=(r*position.x+u*position.y)*s+to; ${front ? "w*=(d-b.w)/d;" : ""} vRay=w; gl_Position=projectionMatrix*viewMatrix*vec4(cameraPosition+w,1.); ${front ? "" : "if(i==0) gl_Position.z=.9999*gl_Position.w; "}}
 }`
 export const WALL_VERT = CARD(false), GLASS_VERT = CARD(true)
 const RAY = `
@@ -110,7 +110,7 @@ void main(){
   soil*=.72+.5*layer; soil+=(vK==0?vec3(.30,.30,.46):hue*.5)*exp(-deep*60.)*.5; soil*=.35+.65*h; soil*=vLit; soil=mix(soil,vec3(.20,.22,.36)*(.7+.3*h),out_*(1.-smoothstep(1.1,2.6,vFar))); soil+=vec3(.16,.17,.26)*exp(-deep*26.)*out_; }
   vec3 R=reflect(d,n); vec3 at=cameraPosition+d*(-b-h)*uBall[vK].w;
   vec3 far_=mix(vec3(.010,.020,.040),vec3(.05,.11,.16),smoothstep(-.5,.7,R.y));
-  vec3 inner=-normalize(vO+d*(-b+h)), R2=reflect(d,inner), front,behind; others(at,R,R2,e>.55,front,behind);
+  vec3 inner=-normalize(vO+d*(-b+h)), R2=reflect(d,inner), front=vec3(0.),behind=vec3(0.); if(uAway<.95) others(at,R,R2,e>.55,front,behind); // gone out, they are in no glass
   add+=(front*.80*(1.-.75*under)+far_)*(.035+1.3*f); add+=behind*.16*(.2+f)*(1.-under)*smoothstep(.55,.7,e);
   vec3 ri=normalize(cross(-vO,vec3(0.,1.,0.))); float a=atan(dot(n,normalize(cross(ri,-vO))),dot(n,ri)); // the angle round the disc, seen from the eye
   float rim=smoothstep(.945,.990,e)*in_; float round_=.55+.45*sin(a*1.+.6)+.35*sin(a*3.-1.); add+=(vec3(.62,.80,1.)*.55+hue*.55)*rim*max(round_,.16)*(1.+uRing*1.5);
