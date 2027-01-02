@@ -33,6 +33,11 @@ export function* sorted(list, k, some = 1500) {
   return runs[0] ?? []
 }
 
+/** Turns each triangle so that the side its light is reckoned for is its front. Then the far side of the wood, which nobody sees, need not be painted. */
+export function* facing(ix, at, normal) {
+  for (let i = 0; i < ix.length; i += 3) { if (i % 9000 === 8997) yield "the faces"; const a = ix[i] * 3, b = ix[i + 1] * 3, c = ix[i + 2] * 3, x = at[b] - at[a], y = at[b + 1] - at[a + 1], z = at[b + 2] - at[a + 2], X = at[c] - at[a], Y = at[c + 1] - at[a + 1], Z = at[c + 2] - at[a + 2]
+    if ((y * Z - z * Y) * (normal[a] + normal[b] + normal[c]) + (z * X - x * Z) * (normal[a + 1] + normal[b + 1] + normal[c + 1]) + (x * Y - y * X) * (normal[a + 2] + normal[b + 2] + normal[c + 2]) < 0) { const k = ix[i + 1]; ix[i + 1] = ix[i + 2]; ix[i + 2] = k } }
+}
 /** Of the small blossoms of a whole crown in bloom, those that lie under others wherever the great picture is seen from get a size below zero. rows: x y z size .. kind, from far to near.
  *  Seen from each of the eyes they are laid on a grid from the nearest to the farthest, and what is left of a cell is what the next one can still show. */
 export const EYES = [[-130, 10, 290], [-45, 15, 290], [40, 5, 290], [120, 15, 290]] // in units of the tree: the great picture and its turn, and the way the sea's lens goes as she leaves
@@ -82,6 +87,6 @@ export function* tree(THREE, random) {
   const points = at.length / 3, g = new THREE.BufferGeometry(), put = function* (name, list, n) { g.setAttribute(name, new THREE.Float32BufferAttribute(yield* list.array(), n)); yield name }
   yield* put("position", at, 3); yield* put("normal", normal, 3); yield* put("how", how, 4)
   const corners = new (points > 65535 ? Uint32Array : Uint16Array)(ix.length); for (let i = 0; i < ix.blocks.length; i++) { corners.set(ix.blocks[i].subarray(0, ix.length - i * 8192), i * 8192); yield "a list" } // from long numbers to short ones is slow
-  g.setIndex(new THREE.BufferAttribute(corners, 1)); yield "the order of the wood"
+  yield* facing(corners, g.attributes.position.array, g.attributes.normal.array); g.setIndex(new THREE.BufferAttribute(corners, 1)); yield "the order of the wood"
   return {wood: g, grains: order, flowers, trunk: limb.trunk.l, twig: limb.twig.l, foot: far.trunk(0) - 20} // foot: how far the first bud is from where the roots begin
 }
