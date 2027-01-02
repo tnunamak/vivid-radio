@@ -16,6 +16,7 @@ export const about = {name: "bell", says: "inside a bell as large as a cathedral
 
 const sat = x => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0)), mix = (a, b, k) => a + (b - a) * k, TAU = Math.PI * 2
 const ease01 = x => { x = sat(x); return x * x * x * (x * (x * 6 - 15) + 10) }
+const night = clear => { clear = sat(clear); return 1 - (clear * clear * (3 - 2 * clear)) ** 2 } // how much of the bell's own night lies over the whole water; the square, for the eye sees an even change so
 const TOP = 62.5, LONG = 25.5, HELD = .53, STRUCK = -.63, FALL = 1.25, PATH = 3 // the clapper's hinge, its length, how far out it is held, where it strikes, how long it falls; the ledge of the lamp
 const SCALE = .45, LIFT = 20.2, FAR = 190 /* how far off it hangs at last, so that the whole of it is in the picture */ // one turn round the whole of it and one scale: 49 m tall and 42 m across in the sea, rim at y=-.5, arch in the rim facing +z, its middle at y=3
 
@@ -254,9 +255,9 @@ export function* create({THREE, random, width, height, plan}) {
       u.uOwn.value=own;u.uInside.value=room?1:0;u.uLeave.value=leaveAge;u.uMotionFade.value=leaving?(outAt>=0?1:ease01((-30-E.y)/16.2)):0
       u.uOpenP.value = leaving ? 1-ease01(gone/.9) : open
       if(leaving&&u.uOpenP.value<=0){points.visible=glow.visible=road.visible=false}
-      // Exterior bronze closes over the opaque room, then only the uncovered dark ground opens.
+      // Exterior bronze closes over the opaque room, then the uncovered dark ground thins, all of it at once.
       // If the stage is already cutting to the box, finish the matte while it is still a full picture.
-      const solid=leaving&&room&&inBell, matte=leaving?(solid?0:(1-ease01(leaveAge/1.5))*ease01(open/.05)):open>.99?0:ease01((open-.1)/.85) /* on the way in the same dark closes softly behind the bell, before the sea is no longer drawn */
+      const solid=leaving&&room&&inBell, matte=leaving?(solid?0:night(leaveAge/1.5)*ease01(open/.05)):open>.99?0:night(1-open) /* on the way in the same night closes behind the bell, before the sea is no longer drawn */
       scene.background = leaving ? (solid?bg:null) : open>.99?bg:null; u.uCover.value=matte
       const c = u.uHerAt.value
       if (she) { tmp.set(mix(she.x, her.at.x, own), mix(she.y, her.at.y, own), mix(she.z, her.at.z, own)).applyMatrix4(back4); const r = mix(1.15, her.radius, own) / SCALE; c.set(tmp.x, tmp.y, tmp.z, r); u.uHerLight.value.w = 1 / (r * her.reach) ** 2 }
