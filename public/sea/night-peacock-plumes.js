@@ -74,6 +74,9 @@ void main() {
   float turn = dot(t, to / max(gap, .01)), hue = clamp(gap * 3.1 + .30 * turn + .12 * own, 0., 1.);
   vec3 burn = mix(mix(vec3(.03, .75, .80), vec3(.05, .62, .22), smoothstep(.12, .45, hue)), vec3(.80, .26, .05), smoothstep(.48, .85, hue));
   vec3 col = quiet + burn * fall * (.12 + .88 * pow(abs(1. - turn * turn), 2.)) * gloss * 1.1 * mix(1., .4, vSelf.z);
+  // The upper-left sixth of the quiet curtain catches a broad, reflected light; the foot where she swims remains blue-black. Gone completely by the wheel.
+  vec2 hush=(vPlane-vec2(-.24,.29))*vec2(2.0,1.7);float readable=exp(-dot(hush,hush))*(1.-smoothstep(.07,.51,uOpen));
+  col+=vec3(.025,.18,.17)*readable*(.35+.65*graze)*(.42+.58*gloss)+vec3(.12,.052,.018)*readable*shaft*.64;
   // --- the wheel: one light behind its foot, green and bronze hair
   float near = exp(-far * far * 1.35);
   vec3 air = mix(vec3(.003, .026, .040), vec3(.42, .17, .035), near);

@@ -16,6 +16,7 @@ uniform float uOpen, uAfter,uInside; varying vec2 vPlane;
 void main() {
   float d = length((vPlane - vec2(0., -.20)) * vec2(1., .9)), up = smoothstep(.50, .95, uOpen);
   vec3 col = vec3(.008, .070, .090) * (1. - up) * exp(-dot(vPlane - vec2(.1, .55), vPlane - vec2(.1, .55)) * 1.5) + up * (vec3(.55, .24, .05) * exp(-d * d * 7.) + vec3(.01, .07, .08) * exp(-d * d * 1.4));
+  vec2 hush=(vPlane-vec2(-.22,.19))*vec2(2.2,1.5);col+=vec3(.018,.048,.058)*exp(-dot(hush,hush))*(1.-smoothstep(.07,.50,uOpen));
   if(uInside<.002)discard; gl_FragColor = vec4(col * mix(1., smoothstep(-.75, .0, vPlane.y), up)*uInside,uInside);
 }`
 const PLAIN = /* glsl */ `varying vec2 vPlane; void main() { vPlane = position.xy; gl_Position = projectionMatrix * viewMatrix * vec4(vec3(position.xy,-${PLANE})*8.+vec3(0.,4.,0.),1.); gl_Position.z = .999 * gl_Position.w; }`
@@ -75,11 +76,11 @@ export function* create({THREE, random, width, height}) {
       e.position.x*=1-hold;e.position.y+=5*fly;e.position.z+=AWAY*fly
       if(gone>=.3&&gone<=10.4){const need=WIDE[5]+(WIDE[3]+.6)*e.projectionMatrix.elements[0]/.82;e.position.z=Math.max(e.position.z,mix(e.position.z,need,ramp(.8,4,gone)*(1-ramp(9.2,10.4,gone))));e.lookAt(centre);aimQ.copy(e.quaternion);e.quaternion.copy(beforeQ).slerp(aimQ,aimHold);e.updateMatrixWorld()
         // Actual lens fit: the upright screen is narrow, and the sea can turn. Check all corners rather than assume a translation alone makes them visible.
-        if(gone>=3.8&&gone<=9.1)for(let pass=0;pass<3;pass++){let span=0;for(const q of corners){p.copy(q).project(e);span=Math.max(span,Math.abs(p.x),Math.abs(p.y))}if(span<.90)break;e.position.z+=Math.max(2,(span/.88-1)*e.position.distanceTo(centre));e.lookAt(centre);e.updateMatrixWorld()}}
+        if(gone>=3.8&&gone<=9.1)for(let hall=0;hall<3;hall++){let span=0;for(const q of corners){p.copy(q).project(e);span=Math.max(span,Math.abs(p.x),Math.abs(p.y))}if(span<.90)break;e.position.z+=Math.max(2,(span/.88-1)*e.position.distanceTo(centre));e.lookAt(centre);e.updateMatrixWorld()}}
       e.updateMatrixWorld();comp.copy(e.quaternion).invert().premultiply(beforeQ);lo.set(Infinity,Infinity,Infinity);hi.set(-Infinity,-Infinity,-Infinity);for(const q of corners){p.copy(q).sub(e.position).applyQuaternion(comp).add(from);lo.min(p);hi.max(p)}site.box.splice(0,6,...lo.toArray(),...hi.toArray());if(she){she.sub(from).applyQuaternion(comp.clone().invert()).add(e.position)}
     }
-    const inner=left?1-k:ramp(.08,.93,own),outer=left?k:1-ramp(.20,.90,own),a=inner*(left?1-k:1);u.uInside.value=a;u.uOuter.value=outer;u.uWake.value=k
-    for(const q of plumes.meshes){q.visible=a>.003;q.material.depthWrite=q===plumes.meshes[0]&&a>.985}back.visible=a*room>.002;down.visible=man.visible=a>.003;outside.set(k,outer)
+    const inner=left?1-k:ramp(.025,.80,own),outer=left?k:1-ramp(.32,.96,own),a=inner*(left?1-k:1),hall=left?0:1-ramp(.43,.97,own);u.uInside.value=a;u.uOuter.value=outer;u.uWake.value=k
+    for(const q of plumes.meshes){q.visible=a>.003;q.material.depthWrite=q===plumes.meshes[0]&&a>.985}back.visible=a*room>.002;down.visible=man.visible=a>.003;outside.set(k,outer,hall)
     const c=u.uHerAt.value,l=u.uHerLight.value;if(she)c.set(mix(she.x,herAt.x,own),mix(she.y,herAt.y,own),mix(she.z,herAt.z,own),mix(1.15,herAt.w,own));else c.copy(herAt);l.copy(herLight);l.w=1/(Math.max(.05,c.w)*her.reach)**2
   }}
   return {scene,eye,place:site,
