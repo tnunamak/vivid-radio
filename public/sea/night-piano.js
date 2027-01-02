@@ -59,7 +59,7 @@ export function* create({THREE,random,width,height}){
  const body=show(finish(b),solid,"outer piano");yield "body"
  const lidB=B();push(lidB,plan(.65),dark,0,0,0,1,1,1,-Math.PI/2);push(lidB,plan(.15),[.35,.18,.065],0,-.17,0,.97,.94,1,-Math.PI/2);for(let i=0;i<edge.length-1;i++){const a=edge[i],d=edge[i+1];ribbon(lidB,[.14,.31,.56],a,d,.35,.12);if(i%8===7)yield "lid edge"}const lid=show(finish(lidB),lidMat,"raised lid");lid.geometry.translate(0,0,10);lid.position.set(0,3.9,-10);yield "lid"
  // Inner gold frame and a dark arched back. Near hammer on the left provides scale.
- const bridgeB=B();cube(bridgeB,wood,0,2.65,-23,12,1.7,60);for(const x of [-6,-3,3,6]){cube(bridgeB,gold,x,3.55,-23,.28,.38,60);yield "bridge rail"}
+ const bridgeB=B();cube(bridgeB,wood,0,2.62,-23,12,1.7,60);for(const x of [-6,-3,3,6]){cube(bridgeB,gold,x,3.55,-23,.28,.38,60);yield "bridge rail"}
  for(let j=0;j<12;j++){cube(bridgeB,gold,0,3.3,3-j*4.7,12,.23,.4);yield "frame crossbar"}
  const bridge=show(finish(bridgeB),solid,"gold bridge");yield "bridge"
  const wallsB=B();for(const side of [-1,1])for(let j=0;j<80;j++){const f=j/79,z=2-j*1.12,x=side*mix(14,2.8,f),t=13+4*Math.sin(j*.23+side),y=3.6+t*.5;push(wallsB,new THREE.PlaneGeometry(1,1),q=>{let k=sat((q.y-3.6)/t),v=(1-k)*(1-k);return [mix(.028,.56,v),mix(.025,.32,v),mix(.04,.12,v)]},x,y,z,.10+t*.002,t,1);if(j%20===19)yield "gold string wall"}const walls=show(finish(wallsB),solid,"hall sides");yield "hall of strings"
