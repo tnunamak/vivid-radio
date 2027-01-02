@@ -25,7 +25,7 @@ import {choose} from "./night-choose.js"
 /** The worlds. Another one is one more line. tint: the light its opening gives far off, linear. heart: where in its picture (-1..1) its main thing stands, which is then in the middle of
  *  the small opening. light: what shines on the lead in there, if the world does not say so itself (`light` below). cut: it does not stand in the sea yet (night-place.js), one would
  *  only be cut to it: it waits until it does, and comes only when asked for by name.
- *  Rain does stand in it and waits too: it is too much work on the way in (Jan 2 2027). */
+ *  Rain and rose do stand in it and wait too: rain is too much work on the way in, rose on the way out (Jan 2 2027). */
 export const WORLDS = [
   {name: "eclipse", load: () => import("./night-eclipse.js"), tint: [1, .84, .64], heart: [-.16, .15], light: music => ({r: .80, g: .92, b: 1.12, power: .92 * (music.after ?? 0)})},
   {name: "octa", load: () => import("./night-octa.js"), tint: [.95, .56, .74], heart: [0, .34], light: music => ({r: 1.08, g: .70, b: .84, power: .80 * (music.after ?? 0)})}, // a dark body over a desert that opens into a flower
@@ -79,7 +79,7 @@ export const WORLDS = [
   {name: "marionette", load: () => import("./night-marionette.js"), tint: [1, .66, .54], heart: [0, .40], light: music => ({r: 1.14, g: .80, b: .62, power: .72 * (music.after ?? 0)})}, // somebody in red dances on threads; they end in two hands of evening cloud, which let go, and the stage is the moon
   {name: "starlings", load: () => import("./night-starlings.js"), tint: [1, .62, .50], heart: [.20, .20], light: music => ({r: 1.24, g: .74, b: .46, power: .85 * (music.after ?? 0)})}, // somebody under an old tree lets one bird fly from the hand, and the whole flock pours after it and is one swallow as large as the sky
   {name: "meadow", load: () => import("./night-meadow.js"), tint: [1, .66, .56], heart: [.04, .18], light: music => ({r: 1.10, g: .84, b: .90, power: .65 * (music.after ?? 0)})}, // somebody with a lantern walks through poppies and cornflowers at dusk, and the meadow is two sleeping faces that lean against each other
-  {name: "rose", load: () => import("./night-rose.js"), tint: [.68, .74, 1], heart: [-.04, .26], light: music => ({r: 1.02, g: .84, b: 1.10, power: .70 * (music.after ?? 0)})}, // somebody sweeps petals of light on a stone floor: they are a rose window as large as the sky, and it opens, a flower of glass
+  {name: "rose", cut: true, load: () => import("./night-rose.js"), tint: [.68, .74, 1], heart: [-.04, .26], light: music => ({r: 1.02, g: .84, b: 1.10, power: .70 * (music.after ?? 0)})}, // somebody sweeps petals of light on a stone floor: they are a rose window as large as the sky, and it opens, a flower of glass
   {name: "circus", load: () => import("./night-circus.js"), tint: [1, .66, .50], heart: [0, .26], light: music => ({r: 1.16, g: .78, b: .62, power: .70 * (music.after ?? 0)})}, // the tent opens, and the rope goes on from star to star
   {name: "cards", load: () => import("./night-cards.js"), tint: [1, .80, .68], heart: [0, .24], light: music => ({r: 1.12, g: .84, b: .80, power: .70 * (music.after ?? 0)})}, // a house of cards lifts and lies down as a staircase into the night
   {name: "mill", load: () => import("./night-mill.js"), tint: [1, .84, .60], heart: [0, .24], light: music => ({r: 1.14, g: .88, b: .66, power: .70 * (music.after ?? 0)})}, // a mill grinds stars, and its sails turn the Milky Way
