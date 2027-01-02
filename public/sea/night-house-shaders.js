@@ -25,20 +25,18 @@ const SHELL_VERT = BASE + `attribute vec3 aHook; attribute float iR; varying vec
 void main(){ vec4 st=room(iR,2), e=room(iR,4), g=room(iR,5); float o=st.y, kind=aHook.z; vec3 off=position; if(kind>8.5) off=vec3(position.xy*e.z*e.w*(1.-o),0.);
  float ww=mix(e.z,e.x-.10,o), x=aHook.x*aHook.x>2.?sign(aHook.x)*e.x:aHook.x*ww, y=aHook.y<.5?0.:aHook.y<1.5?mix(g.x,${f(FLOOR - .02)},o):aHook.y<2.5?mix(g.y,e.y-.12,o):e.y; if(kind<2.5||kind>8.5) off.z*=1.; if(kind==1.&&abs(aHook.x)<1.5) off.xy*=1.-o*.45;
  vec3 p=vec3(x,y,0.)+off; vP=p; vH=aHook.x; vN=normal; vK=kind; vU=p.xy+g.zw; vSt=st; vLamp=room(iR,3); vEdge=vec4(ww,g.x,mix(g.y,e.y-.12,o),e.w*e.z*(1.-o)); vSize=vec4(e.xy,room(iR,6).xy); vW=turn(room(iR,1),normal); vWP=stand(iR,p); gl_Position=projectionMatrix*viewMatrix*vec4(vWP,1.); ${TAIL} }`
-export const SHELL_IN = [SHELL_VERT, HER + LIGHT + `
+export const SHELL = [SHELL_VERT, HER + LIGHT + `
 varying vec3 vP,vN,vW,vWP; varying vec2 vC,vU; varying float vK,vD,vH; varying vec4 vSt,vLamp,vEdge,vSize; uniform float uT,uFar;
 void main(){ float k=floor(vK+.5); vec3 n=normalize(vN), c; vec3 warm=flame(vSt.z)*vSt.x; float px=max(fwidth(vU.x)+fwidth(vU.y),1e-4);
+  if(k>2.5&&k<5.5){
   vec3 a; float w=abs(vN.x)>.5?vP.z:vP.x; if(k==3.){ float id=vSt.w*5., q; vec3 p0=id<1.?vec3(.60,.40,.26):id<2.?vec3(.52,.24,.19):id<3.?vec3(.40,.42,.30):id<4.?vec3(.55,.46,.34):vec3(.36,.34,.44); vec2 m=vec2(w,vP.y)*vec2(4.,4.); float fine=1.-ss(.12,.5,px*4.);
     if(id<2.) q=.5+.5*cos(w*25.); else { vec2 t=fract(m+vec2(.5*mod(floor(m.y),2.),0.))-.5; q=(1.-ss(.16,.34,length(t*vec2(1.25,1.))+.06*sin(atan(t.y,t.x+1e-4)*5.))); } a=p0*(1.-.30*q*fine); if(vP.y<1.0) a=mix(a,vec3(.34,.20,.12)*(1.-.35*ss(.45,.5,abs(fract(w*2.2)-.5))*fine),(1.-ss(.98,1.,vP.y))); a*=1.-.5*(1.-ss(0.,.03,abs(vP.y-1.))); }
   else if(k==4.) a=vec3(.34,.19,.10)*(.8+.35*hash(floor(vec2(vP.x*6.,1.)))); else a=vec3(.52,.47,.42);
   float corner=ss(0.,.55,vSize.x-.1-abs(vP.x)+(abs(vN.x)>.5?9.:0.))*ss(0.,.5,vP.z+${f(DEEP)}+(abs(vN.z)>.5?9.:0.))*ss(-.05,.5,vP.y-${f(FLOOR)}+(k==4.?9.:0.));
   c=a*(lamplight(vP,n,vLamp,vSt)*(.55+.45*corner)+vec3(.010,.016,.040)*(1.-vSt.x)*(1.+2.*ss(-2.,0.,vP.z))+her(vWP,normalize(vW))*.45);
- gl_FragColor=vec4(finish(c,vD,vC,uFar),1.); }`]
-export const SHELL_OUT = [SHELL_VERT, HER + LIGHT + `
-varying vec3 vP,vN,vW,vWP; varying vec2 vC,vU; varying float vK,vD,vH; varying vec4 vSt,vLamp,vEdge,vSize; uniform float uT,uFar;
-void main(){ float k=floor(vK+.5); vec3 n=normalize(vN), c; vec3 warm=flame(vSt.z)*vSt.x; float px=max(fwidth(vU.x)+fwidth(vU.y),1e-4);
+ gl_FragColor=vec4(finish(c,vD,vC,uFar),1.); return; }
   vec3 stone=vec3(.205,.212,.262)*(.85+.3*hash(vSt.ww)); float h=noise(vU*3.1)*.6+noise(vU*11.)*.4, near=1.-ss(.02,.10,px); vec2 m=vec2(0.);
-  if(k==0.||k==7.||k>8.5){ float e=.035; m=vec2(noise((vU+vec2(e,0.))*14.)-noise((vU-vec2(e,0.))*14.),noise((vU+vec2(0.,e))*14.)-noise((vU-vec2(0.,e))*14.))*.35*near; stone*=.72+.56*h; if(vSize.z>.5){ vec2 b=vec2(vU.x/.75,vU.y/.4); b.x+=.5*mod(floor(b.y),2.); vec2 g=abs(fract(b)-.5)*vec2(.75,.4); float j=(1.-ss(0.,.026,min(.375-g.x,.2-g.y))); stone*=(1.-.55*j*near)*(.84+.32*hash(floor(b))); m.y+=(fract(b.y)-.5)*.22*near; }
+  if(k==0.||k==7.||k>8.5){ m=vec2(dFdx(h),dFdy(h))*.85*near; stone*=.72+.56*h; if(vSize.z>.5){ vec2 b=vec2(vU.x/.75,vU.y/.4); b.x+=.5*mod(floor(b.y),2.); vec2 g=abs(fract(b)-.5)*vec2(.75,.4); float j=(1.-ss(0.,.026,min(.375-g.x,.2-g.y))); stone*=(1.-.55*j*near)*(.84+.32*hash(floor(b))); m.y+=(fract(b.y)-.5)*.22*near; }
  }
   if(k==2.) stone=vec3(.78,.80,.90); if(k==1.) stone*=1.38; if(k==6.){ stone*=.55+.35*h; if(vN.y>.5) stone=vec3(.70,.72,.82); if(vN.z<-.5) stone*=.7; }
   vec3 w=normalize(vW+vec3(-m.x,-m.y,0.)); float raking=clamp(dot(w,vec3(-.52,.66,.54)),0.,1.); vec3 cold=vec3(.25,.285,.39)*(.17+.95*raking*raking)+vec3(.030,.036,.062)*(.5+.5*w.y);
@@ -49,14 +47,15 @@ void main(){ float k=floor(vK+.5); vec3 n=normalize(vN), c; vec3 warm=flame(vSt.
   c+=spill*(1.-.25*uWide);
  c+=her(vWP,normalize(vW))*mix(stone,vec3(.5),.35)*1.2;
  float afar=1.-uOwn;c*=1.+afar*(vH>2.5?2.6:1.1);if(vH>2.5&&vP.z>10.)c+=stone*vec3(1.,.6,.28)*1.4*(exp(-.55*length(vP-vec3(-3.5,6.3,19.2)))+exp(-.55*length(vP-vec3(9.5,6.3,19.2)))); // moonlit stone outside, arch lanterns on the piers; own=1 unchanged
- float alpha=1.-step(2.5,vH)*ss(.04,.5,uWide); if(alpha<.01) discard;
+ float alpha=1.-step(2.5,vH)*ss(.04,.5,uWide); if(vH>4.5&&k==2.){vec2 p=vec2(vP.x-3.,vP.z);float edge=(1.-ss(19.,34.4,abs(p.x)))*(1.-ss(17.,32.4,p.y));float tread=floor(p.y* .82),x=p.x-(mod(tread,2.)>.5?.37:-.37),z=fract(p.y*.82)-.5;float print=1.-ss(.24,.68,length(vec2(x*.95,z*1.6)));float door=exp(-dot(vec2(p.x*.15,(p.y-2.)*.07),vec2(p.x*.15,(p.y-2.)*.07)));c=mix(vec3(.15,.23,.38),vec3(.72,.63,.46),door*.72)*(.90+.12*h)*(1.-.24*print)+her(vWP,normalize(vW))*.38;alpha*=edge;}if(alpha<.01)discard;
  gl_FragColor=vec4(finish(c,vD,vC,uFar)*alpha,alpha); }`]
+export const SHELL_IN=SHELL,SHELL_OUT=SHELL
 // wings of the windows, their glass with ice on it
 const WING = BASE + `attribute vec3 aHook; attribute float iR; varying vec2 vC,vQ; varying float vD,vIce; varying vec4 vSt; varying vec3 vP;
 void main(){ vec4 st=room(iR,2), e=room(iR,4), g=room(iR,5), m=room(iR,6); float o=st.y, a=m.w, s=aHook.x, ww=mix(e.z,e.x-.10,o), across=position.z*e.z+position.x, y=(aHook.y<1.5?g.x:g.y)+position.y; float arch=e.w*e.z*(1.-o);
  if(aHook.y>1.5&&aHook.z>.5) y+=0.; vec3 p=vec3(s*(ww-across*cos(a)),y+(mix(.0,.25,o)*0.),-.10+across*sin(a)+.02*aHook.z); vP=vec3(s*across,y,0.); vQ=vec2(position.z,(y-g.x)/(g.y-g.x)); vIce=m.z; vSt=st; gl_Position=projectionMatrix*viewMatrix*vec4(stand(iR,p),1.); ${TAIL} }`
 export const WINGPANE = [WING, LIGHT + `varying vec2 vC,vQ; varying float vD,vIce; varying vec4 vSt; varying vec3 vP; uniform float uFar,uPane;
-void main(){ if(uPane<.5){ vec3 c=vec3(.030,.030,.050)+flame(vSt.z)*vSt.x*.035; gl_FragColor=vec4(finish(c,vD,vC,uFar),1.); return; } vec2 q=vP.xy*vec2(1.,1.)+vIce*17.; vec2 e=min(vQ,1.-vQ); float edge=min(e.x*.9,e.y*1.5), n=noise(q*5.)*.5+noise(q*12.+noise(q*6.)*3.)*.35, fern=pow(max(abs(sin(q.x*23.+6.*noise(q*4.)+q.y*9.))*abs(sin(q.y*19.-7.*noise(q*3.+4.))),0.),3.), reach=.03+.15*max(0.,vIce-.45)/.55, ice=(1.-ss(0.,reach,max(0.,edge-reach*1.1*n)))*(.30+.55*fern+.3*n)*step(.45,vIce);
+void main(){ if(uPane<.5){ vec3 c=vec3(.030,.030,.050)+flame(vSt.z)*vSt.x*.035; gl_FragColor=vec4(finish(c,vD,vC,uFar),1.); return; } vec2 q=vP.xy*vec2(1.,1.)+vIce*17.; vec2 e=min(vQ,1.-vQ); float edge=min(e.x*.9,e.y*1.5), n0=noise(q*5.),n1=noise(q*12.+n0*3.),n=n0*.5+n1*.35, fern=pow(max(abs(sin(q.x*23.+6.*n0+q.y*9.))*abs(sin(q.y*19.-7.*n1)),0.),3.), reach=.03+.15*max(0.,vIce-.45)/.55, ice=(1.-ss(0.,reach,max(0.,edge-reach*1.1*n)))*(.30+.55*fern+.3*n)*step(.45,vIce);
  float gl=(1.-ss(0.,.10,abs(vQ.x*.6+vQ.y-.9-.05*sin(vP.x*9.))-.10))*.030; vec3 cold=vec3(.25,.36,.66), c=cold*(ice*.16+gl+.006)+flame(vSt.z)*vSt.x*ice*.10; float a=ice*.40; gl_FragColor=vec4(finish(c,vD,vC,uFar)*1.,a); }`]
 // curtains: thin cloth that the lamp shines through; when the window flies open they go out into the night
 export const CLOTH = [BASE + `attribute float iR; varying vec2 vC,vQ; varying float vD,vFold; varying vec4 vSt; varying float vSeed;

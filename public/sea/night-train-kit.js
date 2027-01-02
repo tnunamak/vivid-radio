@@ -49,7 +49,7 @@ export function* strips(THREE, rows) {
 
 /** The station hall she swims into: a half-round roof of iron ribs and glass over stone walls, a clock over its open end, and inside a platform, two tracks
     and room for the waiting train. The gate is the arch in its near end (z = 10, 16 m wide, 16 m high); the far end (z = -28) is open the same way.
-    Parts for the PLACE shader: 0 iron and dark wood, 1 a lamp, 2 somebody waiting, 3 glass, 4 stone, 5 a lit window, 6 the clock, 7 a rail, 8 the floor, 9 the fan glass of either end, 10 dusk at the far end. */
+    Parts for the PLACE shader: 0 iron and dark wood, 1 a lamp, 2 somebody waiting, 3 glass, 4 stone, 5 a lit window, 6 the clock, 7 a rail, 8 the floor, 9 the fan glass of either end. The far end is open: through it, the evening sea. */
 export function* hall(THREE) {
   const box = (w, h, d) => new THREE.BoxGeometry(w, h, d), tube = (a, b, h, n = 10) => new THREE.CylinderGeometry(a, b, h, n), list = []
   const arc = (r, cy, n = 24) => Array.from({length: n + 1}, (_, i) => { const a = Math.PI - i / n * Math.PI; return [Math.cos(a) * r, cy + Math.sin(a) * r] })
@@ -58,21 +58,20 @@ export function* hall(THREE) {
   const end = (r, cy, open, openY) => { const s = shape([[-r, 0], ...arc(r, cy), [r, 0]]), hole = new THREE.Path([[-open, 0], [-open, openY], ...arc(open, openY).slice(1, -1), [open, openY], [open, 0]].map(([x, y]) => new THREE.Vector2(x, y))); s.holes.push(hole); const g = new THREE.ExtrudeGeometry(s, {depth: .9, bevelEnabled: false}); g.deleteAttribute("uv"); return g }
   list.push([band(16, 7, .5, 38), 3, [0, 0, -28]]) // the glass vault: panes between iron ribs, a lantern from every side
   for (let i = 0; i <= 12; i++) list.push([new THREE.TorusGeometry(16.05, .17, 6, 36, Math.PI), 0, [0, 7, 9.6 - i * 3.1]]) // its ribs, across
-  for (let i = 1; i < 24; i++) { const a = i / 24 * Math.PI; list.push([box(.13, .13, 38), 0, [Math.cos(a) * 16.05, 7 + Math.sin(a) * 16.05, -9], [0, 0, a]]) } // and the thin iron along it, a pane every 7.5 degrees
+  for (let i = 1; i < 48; i++) { const a = i / 48 * Math.PI; list.push([box(.09, .09, 38), 0, [Math.cos(a) * 16.05, 7 + Math.sin(a) * 16.05, -9], [0, 0, a]]) } // and the thin iron along it, a pane every 3.75 degrees
   for (const z of [9.1, -28.9]) { list.push([end(16, 7, 8, 8), 9, [0, 0, z]], [new THREE.TorusGeometry(8, .38, 8, 28, Math.PI), 0, [0, 8, z + (z > 0 ? .95 : -.05)]])
     // a fan of thin iron over the end glass: ribs out from the springing of the arch, and two rings across them
     const face = z + (z > 0 ? .98 : -.08)
-    for (let i = 0; i <= 12; i++) { const a = i / 12 * Math.PI, dx = Math.cos(a), dy = Math.sin(a), r0 = 8.45, r1 = Math.min(15.7, -dy + Math.sqrt(Math.max(1, 255 - (1 - dy * dy)))) - .25
-      if (r1 > r0 + .6) list.push([box(r1 - r0, .17, .17), 0, [dx * (r0 + r1) / 2, 8 + dy * (r0 + r1) / 2, face], [0, 0, a]]) }
-    for (const r of [11, 13.8]) list.push([new THREE.TorusGeometry(r, .10, 6, 40, Math.PI), 0, [0, 8, face]])
+    for (let i = 0; i <= 24; i++) { const a = i / 24 * Math.PI, dx = Math.cos(a), dy = Math.sin(a), r0 = 8.45, r1 = Math.min(15.7, -dy + Math.sqrt(Math.max(1, 255 - (1 - dy * dy)))) - .25
+      if (r1 > r0 + .6) list.push([box(r1 - r0, .11, .11), 0, [dx * (r0 + r1) / 2, 8 + dy * (r0 + r1) / 2, face], [0, 0, a]]) }
+    for (const r of [9.7, 11.2, 12.7, 14.2]) list.push([new THREE.TorusGeometry(r, .07, 6, 48, Math.PI), 0, [0, 8, face]])
     for (const x of [-8, 8]) list.push([box(.7, 8, .7), 0, [x, 4, z + .45]])
     list.push([band(8.7, 8, .7, 2.6), 0, [0, 0, z > 0 ? 7.4 : -28]]) } // the arch, with depth to it, at either end
-  { const dusk = new THREE.ExtrudeGeometry(shape([[-8, 0], [-8, 8], ...arc(8, 8).slice(1, -1), [8, 8], [8, 0]]), {depth: .3, bevelEnabled: false}); dusk.deleteAttribute("uv")
-    list.push([dusk, 10, [0, 0, -30.8]], [tube(.05, .05, 5), 0, [0, 14, -29.6]], [new THREE.SphereGeometry(.34, 12, 8), 1, [0, 11.1, -29.6]]) } // dusk and a lamp beyond the far arch, not the sea; it fades as the train draws out
+  // the far arch stands open: no panel, no hanging lamp in it; from the first moment inside, the evening sea and the lit train on it
   list.push([tube(1.7, 1.7, .35, 24), 6, [0, 18.6, 10.35], [Math.PI / 2, 0, 0]], [new THREE.TorusGeometry(1.7, .20, 8, 28), 0, [0, 18.6, 10.55]], [box(.5, 2.6, .5), 0, [0, 21.6, 9.8]], [new THREE.SphereGeometry(.42, 10, 8), 1, [0, 23.2, 9.8]]) // the clock over the gate, and a lamp on the crest
   for (const side of [-1, 1]) { list.push([box(.9, 7, 38), 4, [side * 15.7, 3.5, -9]], [box(1.5, .7, 38), 4, [side * 15.7, 7.1, -9]], [box(1.7, .8, 38), 4, [side * 15.7, .4, -9]])
     for (let i = 0; i < 6; i++) { const z = 5.5 - i * 6.2; list.push([box(.22, 3.4, 2.3), 5, [side * 16.2, 3.7, z]], [box(.5, 7, .9), 4, [side * 16.15, 3.5, z - 3.1]]) } } // stone walls, lit windows, buttresses
-  list.push([box(32.5, .35, 36), 8, [0, -.18, -11]], [box(5.6, .95, 31), 8, [-12.4, .48, -11]], [box(.22, .10, 31), 5, [-9.55, .99, -11]], [box(5.6, .95, 31), 8, [12.4, .48, -11]], [box(.22, .10, 31), 5, [9.55, .99, -11]]) // the floor and the platform, ending inside the gate and fading into the dark there (in the shader)
+  list.push([box(32.5, .35, 36), 8, [0, -.18, -11]], [box(5.6, .95, 31), 8, [-12.4, .48, -11]], [box(5.6, .95, 31), 8, [12.4, .48, -11]]) // the floor and the platform, ending inside the gate and fading into the dark there (in the shader)
   for (const cx of [0, -6.5]) { for (const dx of [-.8, .8]) list.push([box(.15, .20, 35), 7, [cx + dx, .16, -11.5]])
     for (let z = 5; z > -29; z -= 2) list.push([box(2.7, .12, .55), 0, [cx, .03, z]]) } // two tracks; they do not end in the air before the gate
   for (const z of [4, -9, -22]) for (const side of [-1, 1]) list.push([tube(.06, .10, 3.4), 0, [side * 10.6, 2.65, z]], [new THREE.SphereGeometry(.27, 12, 8), 1, [side * 10.6, 4.55, z]], [box(2.2, .14, .6), 0, [side * 13.6, 1.45, z + 2.4]], [box(2.2, .7, .14), 0, [side * 13.6, 1.85, z + 2.05]]) // platform lamps and benches

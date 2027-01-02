@@ -121,10 +121,8 @@ export function court(THREE) { const b = bag(THREE)
   box(2.2, 3.8, 11, 13.2, 14.2, 18.3, 3, 1) // the keystone
   // two lanterns on brackets on the piers, lighting the stones (their light is in the shell shader)
   for (const lx of [-3.5, 9.5]) { box(lx - .12, lx + .12, 7.1, 7.35, 18, 19.3, 3, 1); box(lx - .55, lx + .55, 5.6, 7.0, 18.7, 19.7, 4, 8); box(lx - .7, lx + .7, 7.0, 7.25, 18.55, 19.85, 3, 1); box(lx - .4, lx + .4, 5.35, 5.6, 18.85, 19.55, 3, 1) }
-  // cobbles: a causeway from the arch to the front, and a broken apron at the foot; nothing flat and pale, and no straight edge
-  for (let i = 0; i < 4; i++) { const z0 = 17 - i * 4.25, z1 = z0 - 4.25, w0 = 5 + i * .8, w1 = w0 + .8, y0 = -4 - i * .4, y1 = y0 - .4
-    quad([[3 - w0, y0, z0], [3 - w1, y1, z1], [3 + w1, y1, z1], [3 + w0, y0, z0]], [0, 1, 0]); quad([[3 - w0, y0, z0], [3 - w0 - .8, y0 - 1.8, z0], [3 - w1 - .8, y1 - 1.8, z1], [3 - w1, y1, z1]], [-1, 0, 0], 3, 6); quad([[3 + w0, y0, z0], [3 + w1, y1, z1], [3 + w1 + .8, y1 - 1.8, z1], [3 + w0 + .8, y0 - 1.8, z0]], [1, 0, 0], 3, 6) }
-  for (let i = 0; i < 6; i++) { const x0 = -30 + i * 11, x1 = x0 + 9.5, z = 19 + (i % 3) * 1.6; quad([[x0, -22.3, 17], [x0 + 1, -22.3, z], [x1 - 1, -22.3, z], [x1, -22.3, 17]], [0, 1, 0]) }
+  // One snow apron, with a long feathered outer edge in the shared shell shader (tag 5). No cut-off cobble slabs beneath the door.
+  for(let z=0;z<32.4;z+=4){const z1=Math.min(32.4,z+4);for(let x=-34.4;x<34.4;x+=4){const x1=Math.min(34.4,x+4),y=(x,z)=>-4.15-.036*z-.10*Math.cos(x*.17+z*.12);quad([[3+x,y(x,z),z],[3+x,y(x,z1),z1],[3+x1,y(x1,z1),z1],[3+x1,y(x1,z),z]],[0,1,0],5,2)}}
   // the rock foot: four slopes closing under house and court to a point of stone below, snow on its ledges
   quad([[-30, -22.4, 17], [-20, -46, 8], [26, -46, 8], [36, -22.4, 17]], [0, .36, .93], 3, 6); quad([[36, -22.4, -14], [26, -46, -9], [-20, -46, -9], [-30, -22.4, -14]], [0, .36, -.93], 3, 6)
   quad([[-30, -22.4, -14], [-20, -46, -9], [-20, -46, 8], [-30, -22.4, 17]], [-.93, .36, 0], 3, 6); quad([[36, -22.4, 17], [26, -46, 8], [26, -46, -9], [36, -22.4, -14]], [.93, .36, 0], 3, 6)

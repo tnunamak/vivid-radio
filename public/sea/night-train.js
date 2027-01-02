@@ -1,6 +1,7 @@
 // A night train comes over a plain under a hand of water. In the sea it is a place: a small old station hall stands alone in the dark like a lantern, its open
-// end a high arch of iron and glass with a clock over it, and under the arch the platform, the rails and the waiting train. She swims in through the arch; on
-// the way back the hall stands lit, and out of its other end a chain of lit windows climbs into the dark. On the release its rails lift off the ground and it
+// end a high arch of iron and glass with a clock over it, and under the arch the platform, the rails and the waiting train; through its far arch, open from
+// the first moment, the evening sea. She swims in through the arch; on the release she glides out under the far arch and the hall is gone behind her, and on
+// the way back it stands lit again, a chain of lit windows climbing out of its far end. On the release its rails lift off the ground and it
 // climbs in one great slow curve, and what
 // looked like stars were the headlamps of other trains all along: a wheel of lit windows round the height of the sky.
 import {share} from "./night-join.js"
@@ -120,7 +121,8 @@ export function* create({THREE, renderer, quality, random, seed, width, height, 
       else if (leftS < 0) for (let i = 0; i < 6; i++) site.box[i] = SHUT[i]
       u.uOwn.value = own; u.uOpen.value = open; u.uHallLit.value = (1.3 - .3 * own) * (1 + .3 * depart) * (1 + .25 * k); u.uCam.value.copy(e.position)
       for (const o of [dome, water, stars, lines, ringMesh, skyCoaches, skyGlow, coaches, engines, glows, loose, place0]) o.visible = open * (1 - k) > .02 // the sky and ground of the inside are gone by left = 4
-      hallMesh.visible = waiting.visible = waitingEngine.visible = true; chain.visible = depart > .02
+      const hallGone = gone > 2.5 && leftS < 0 // after the release she has glided out under the far arch; nothing of the hall until she leaves, when it stands again
+      hallMesh.visible = waiting.visible = waitingEngine.visible = !hallGone; chain.visible = depart > .02 && !hallGone
       const c = u.uHerAt.value; if (she) c.set(she.x + (her.at.x - she.x) * own, she.y + (her.at.y - she.y) * own, she.z + (her.at.z - she.z) * own, 1.15 + (her.radius - 1.15) * own)
       else c.set(her.at.x, her.at.y, her.at.z, her.radius * her.here)
       u.uHerLight.value.w = 1 / (Math.max(.01, c.w) * her.reach) ** 2
@@ -134,7 +136,7 @@ export function* create({THREE, renderer, quality, random, seed, width, height, 
     u.uT.value = t; u.uLow.value = low; u.uTurn.value += dt * (.12 + .88 * ease(gone / 4)); u.uWake.value = gone; u.uRest.value = rest; u.uLift.value = lift; u.uReveal.value = gone ? LIFTS + 40 + gone * 105 : 0; u.uHeadS.value = s + 4; u.uRose.value = 1 - .38 * tilt; u.uWait.value = s > here + 34 ? 0 : 1; u.uLampOn.value = .85 + .1 * low
     const bright = .86 + .2 * low, out = 1 - ease(rest * 1.5 - .5)
     for (let i = 0; i < CARS + 1; i++) { stand(line, s - i * COACH, lift, Math.sin(t * 1.7 + i * 1.3) * .006); i ? coaches.setMatrixAt(i - 1, M) : engines.setMatrixAt(0, M); const a = (i ? coaches : engines).geometry.attributes.aGlow; a.array[i ? i - 1 : 0] = bright * (i ? ease(out * 2 - i * .1) : 1); if (i === CARS) shine(i - 1, P.addScaledVector(T, -5.5 * rest), 2.3, 15 - 9 * rest, 3 + 9 * rest, .08 * bright + .62 * rest, 1 + .9 * rest, .40 + .7 * rest, .10 + .36 * rest); else if (i) shine(i - 1, P, 2.3, 15, 3, .08 * bright * out, 1, .40, .10); else { u.uHead.value.copy(P); shine(CARS, P.addScaledVector(T, 5), 3.3, 6, 13, .7, 1.9, 1.12, .48); shine(CARS + 1, P, 3.3, 34, 44, .055, 1, .48, .16) } }
-    shine(CARS + 2, u.uLamp.value, 0, 7, 9, .62, 1.3, .58, .17); shine(CARS + 3, u.uLamp.value, -1, 17, 20, .09, 1, .42, .11)
+    shine(CARS + 2, u.uLamp.value, 0, 7, 9, .62, 1.3, .58, .17); shine(CARS + 3, u.uLamp.value, -1, 1, 1, 0, 0, 0, 0) // no large pale disc of lamplight hanging in the picture
     for (const g of [coaches, engines]) { g.instanceMatrix.needsUpdate = true; g.geometry.attributes.aGlow.needsUpdate = true } for (const k of ["position", "aSpot", "aHue"]) glows.geometry.attributes[k].needsUpdate = true
     // water from the wheels while it climbs; steam always
     let fresh = false; const sheds = gone && s - LIFTS > 6 ? Math.exp(-Math.max(0, s - LIFTS - 110) * .012) * (1 - rest) : 0; owedDrops += dt * 260 * sheds
@@ -142,7 +144,9 @@ export function* create({THREE, renderer, quality, random, seed, width, height, 
     for (owedPuffs += dt * 13 * (1 - .8 * rest); owedPuffs >= 1; owedPuffs--) { stand(line, s, lift, 0); free(DROPS + puff, P.x + T.x * 3.5, P.y + 4.9, P.z + T.z * 3.5, T.x * v * .25 + (roll() - .5) * .8, 1.1 + roll() * .6, T.z * v * .25 + (roll() - .5) * .8, t, 4.5 + roll() * 1.5, .7 + .6 * roll()); puff = (puff + 1) % PUFFS; fresh = true }
     if (fresh) for (const k of ["position", "aMove", "aGo"]) loose.geometry.attributes[k].needsUpdate = true
     // we stand still and look up
-    const up = ease(tilt), x = Math.sin(t * .09) * .9; eye.position.set(x, 4 + .25 * Math.sin(t * .21) + 1.2 * up, 3 - Math.min(3, t * .07) + 4 * up); eye.lookAt(x * .7 + Math.sin(t * .13) * up * 1.2, eye.position.y - 3 + (17.5 + 1.2 * Math.sin(t * .17)) * up, eye.position.z - 100); u.uCam.value.copy(eye.position); dome.position.set(eye.position.x, 0, eye.position.z); stars.position.copy(dome.position); her.step(h, eye, dt); site.see(eye, 1, 1)
+    const up = ease(tilt), x = Math.sin(t * .09) * .9, glide = gone ? soft(0, 2.2, gone) : 0 // on the release she and the lens glide out under the far arch (z = -28) in the first two seconds
+    by.z = -8 - 29 * glide // her place glides with her, so she is not left behind in the hall
+    eye.position.set(x, 4 + .25 * Math.sin(t * .21) + 1.2 * up, 3 - Math.min(3, t * .07) + 4 * up - 41 * glide); eye.lookAt(x * .7 + Math.sin(t * .13) * up * 1.2, eye.position.y - 3 + (17.5 + 1.2 * Math.sin(t * .17)) * up, eye.position.z - 100); u.uCam.value.copy(eye.position); dome.position.set(eye.position.x, 0, eye.position.z); stars.position.copy(dome.position); her.step(h, eye, dt); site.see(eye, 1, 1)
   }
   return {scene, eye, step, place: site,
     draw() { if (u.uOpen.value < .99) return; const was = renderer.getRenderTarget(); eye.updateMatrixWorld(); for (const o of unseen) o.visible = false; u.uFlip.value = -1; u.uPx.value *= .5

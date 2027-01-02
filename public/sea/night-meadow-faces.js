@@ -30,7 +30,7 @@ const steps = v => { const n = 5, i = Math.floor(v * n), f = v * n - i; return m
 /** wide: for a wide window. -> {N, M: columns and rows, flat: [r, g, b, how much of a head] for each texel, blossoms} */
 export function* drawing(wide) {
   const N = wide ? COLUMNS.wide : COLUMNS.upright, M = ROWS, rgba = new Float32Array(N * M * 4), px = PX, X0 = -N * PX / 2, Y0 = LOW, SUB = 4, MOST = 40
-  yield "grass"; for (let i = 0; i < N * M; i++) { rgba[i * 4] = .06; rgba[i * 4 + 1] = .17; rgba[i * 4 + 2] = .21; if (i % 50000 === 49999) yield "grass" }
+  yield "grass"; for (let i = 0; i < N * M; i++) { rgba[i * 4] = .06; rgba[i * 4 + 1] = .17; rgba[i * 4 + 2] = .21; if (i % 8000 === 7999) yield "grass" }
   const row = new Float32Array(N), count = new Uint8Array(M * SUB), cuts = new Float64Array(M * SUB * MOST), ways = new Int8Array(M * SUB * MOST)
   /** Fills an outline, row by row. paint(x, y) gives [r, g, b, how much, whose]; or each(row, from, to) is given how much of each texel is covered. dear: what one texel of this paint costs */
   function* fill(poly, paint, dear = 1, each = null) {
@@ -38,13 +38,13 @@ export function* drawing(wide) {
     count.fill(0, from * SUB, (to + 1) * SUB) // every edge says where it cuts the quarter rows that it crosses
     for (let i = 0, k = poly.length - 1; i < poly.length; k = i++) { const ax = poly[k][0], ay = poly[k][1], bx = poly[i][0], by = poly[i][1]; if (ay === by) continue; const least = Math.min(ay, by), most = Math.max(ay, by), slope = (bx - ax) / (by - ay)
       for (let q = Math.max(from * SUB, Math.floor((least - Y0) / px * SUB - .5)), end = Math.min((to + 1) * SUB - 1, Math.ceil((most - Y0) / px * SUB - .5)); q <= end; q++) { const y = Y0 + (q + .5) / SUB * px; if (y < least || y >= most || count[q] >= MOST) continue
-        const x = (ax + (y - ay) * slope - X0) / px; let at = q * MOST + count[q]++; while (at > q * MOST && cuts[at - 1] > x) { cuts[at] = cuts[at - 1]; ways[at] = ways[at - 1]; at-- } cuts[at] = x; ways[at] = ay < by ? 1 : -1 } }
+        const x = (ax + (y - ay) * slope - X0) / px; let at = q * MOST + count[q]++; while (at > q * MOST && cuts[at - 1] > x) { cuts[at] = cuts[at - 1]; ways[at] = ways[at - 1]; at-- } cuts[at] = x; ways[at] = ay < by ? 1 : -1 } if(i%24===23)yield "outline" }
     for (let j = from; j <= to; j++) { let first = N, last = 0
       for (let q = j * SUB; q < (j + 1) * SUB; q++) { let wind = 0
         for (let c = q * MOST, end = c + count[q] - 1; c < end; c++) { wind += ways[c]; if (!wind) continue; const a = Math.max(0, cuts[c]), b = Math.min(N, cuts[c + 1]); if (b <= a) continue; const start = Math.floor(a); if (start < first) first = start; if (b > last) last = Math.ceil(b)
           for (let i = start; i < b; i++) row[i] += i >= a && i + 1 <= b ? 1 / SUB : (Math.min(i + 1, b) - Math.max(i, a)) / SUB } }
       if (each) { if (last > first) each(j, first, last, row) } else for (let i = first; i < last; i++) if (row[i] > .002) { const c = paint(X0 + (i + .5) * px, Y0 + (j + .5) * px), k = Math.min(1, row[i]) * c[3], o = (j * N + i) * 4; rgba[o] += (c[0] - rgba[o]) * k; rgba[o + 1] += (c[1] - rgba[o + 1]) * k; rgba[o + 2] += (c[2] - rgba[o + 2]) * k; rgba[o + 3] += (c[4] - rgba[o + 3]) * k; work += dear }
-      if (last > first) row.fill(0, first, last); if ((work += 40) > 2600) { work = 0; yield "a tone" } }
+      if (last > first) row.fill(0, first, last); if ((work += 40) > 550) { work = 0; yield "a tone" } }
   }
   /** A shape as a soft relief: itself, blurred at some sizes [texels, height], only in the part of the sheet where it lies. -> slope(x, y): how it rises to the right and upwards, for one texel */
   function* relief(poly, sizes) {
@@ -53,11 +53,11 @@ export function* drawing(wide) {
     yield* fill(poly, null, 1, (j, first, last, row) => { const o = (j - j0) * w - i0; for (let i = first; i < last; i++) mask[o + i] = Math.min(1, row[i]) })
     for (const [R, tall] of sizes) { const n = 2 * R + 1; let from = mask
       for (let pass = 0; pass < 3; pass++) {
-        for (let j = 0; j < h; j++) { const o = j * w; let s = from[o] * R; for (let i = 0; i <= R; i++) s += from[o + Math.min(w - 1, i)]; for (let i = 0; i < w; i++) { b[o + i] = s / n; s += from[o + (i + R + 1 < w ? i + R + 1 : w - 1)] - from[o + (i > R ? i - R : 0)] } if (j % 120 === 119) yield "relief" }
-        sum.fill(0); for (let j = -R; j <= R; j++) { const o = Math.max(0, Math.min(h - 1, j)) * w; for (let i = 0; i < w; i++) sum[i] += b[o + i] }
-        for (let j = 0; j < h; j++) { const o = j * w, next = Math.min(h - 1, j + R + 1) * w, gone = Math.max(0, j - R) * w; for (let i = 0; i < w; i++) { a[o + i] = sum[i] / n; sum[i] += b[next + i] - b[gone + i] } if (j % 120 === 119) yield "relief" }
+        for (let j = 0; j < h; j++) { const o = j * w; let s = from[o] * R; for (let i = 0; i <= R; i++) s += from[o + Math.min(w - 1, i)]; for (let i = 0; i < w; i++) { b[o + i] = s / n; s += from[o + (i + R + 1 < w ? i + R + 1 : w - 1)] - from[o + (i > R ? i - R : 0)] } if (j % 8 === 7) yield "relief" }
+        sum.fill(0); for (let j = -R; j <= R; j++) { const o = Math.max(0, Math.min(h - 1, j)) * w; for (let i = 0; i < w; i++) sum[i] += b[o + i]; if(j%6===0)yield "relief" }
+        for (let j = 0; j < h; j++) { const o = j * w, next = Math.min(h - 1, j + R + 1) * w, gone = Math.max(0, j - R) * w; for (let i = 0; i < w; i++) { a[o + i] = sum[i] / n; sum[i] += b[next + i] - b[gone + i] } if (j % 8 === 7) yield "relief" }
         from = a }
-      for (let i = 0; i < w * h; i++) out[i] += a[i] * tall; yield "relief" }
+      for(let i=0;i<w*h;i++){out[i]+=a[i]*tall;if(i%4096===4095)yield "relief"}yield "relief" }
     return {right(x, y) { const o = place(x, y); return o < 0 ? 0 : (out[o + 1] - out[o - 1]) / 2 }, up(x, y) { const o = place(x, y); return o < 0 ? 0 : (out[o + w] - out[o - w]) / 2 }}
     function place(x, y) { const i = Math.floor((x - X0) / px) - i0, j = Math.floor((y - Y0) / px) - j0; return i < 1 || j < 1 || i > w - 2 || j > h - 2 ? -1 : j * w + i } }
   const rows = []; for (let who = 0; who < 2; who++) rows.push(yield* head(who, fill, relief))
@@ -75,8 +75,8 @@ function* plant(rows, rgba, N, M) {
     const some = front.filter((_, i) => i % 3 === 0), side = front.side; let apart = 0; for (let i = 1; i < some.length; i++) apart = Math.max(apart, Math.sqrt((some[i][0] - some[i - 1][0]) ** 2 + (some[i][1] - some[i - 1][1]) ** 2))
     const nearer = (x, y, d) => { for (let i = 0; i < some.length;) { const dx = some[i][0] - x, dy = some[i][1] - y, far = Math.sqrt(dx * dx + dy * dy); if (far < d) return true; i += Math.max(1, Math.floor((far - d) / apart)) } return false } // is the outline nearer than this? What is far off is stepped over
     for (let d = .0035; d < .46; d += .0050 + .012 * d) for (let n = 0; n < front.length - 1; n++) { const a = front[n], b = front[n + 1], dx = b[0] - a[0], dy = b[1] - a[1], m = Math.sqrt(dx * dx + dy * dy) || 1, parts = Math.max(1, Math.round(m / .005))
-      for (let q = 0; q < parts; q++) { const x = a[0] + dx * q / parts + side * dy / m * d, y = a[1] + dy * q / parts - side * dx / m * d, o = look(x, y); if (++work % 500 === 0) yield "blossoms"; if (o < 0 || rgba[o + 3] < .9 - .55 * dice() ** 2 || d > .02 && nearer(x, y, .9 * d)) continue; put(x, y, o, 1, mix(.0075 / Math.max(.009, usual(o)), 1, smooth(.004, .055, d))) } }
-    for (const stream of streams) for (let n = 0; n < stream.length - 1; n++) { const a = stream[n], b = stream[n + 1], parts = Math.max(1, Math.round(Math.sqrt((b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2) / .007)); for (let q = 0; q < parts; q++) { const x = mix(a[0], b[0], q / parts), y = mix(a[1], b[1], q / parts), o = look(x, y); if (++work % 700 === 0) yield "blossoms"; if (o < 0 || rgba[o + 3] > .93 || rgba[o + 3] < .12 + .6 * dice()) continue; put(x, y, o, 1.12, 1) } }
+      for (let q = 0; q < parts; q++) { const x = a[0] + dx * q / parts + side * dy / m * d, y = a[1] + dy * q / parts - side * dx / m * d, o = look(x, y); if (++work % 120 === 0) yield "blossoms"; if (o < 0 || rgba[o + 3] < .9 - .55 * dice() ** 2 || d > .02 && nearer(x, y, .9 * d)) continue; put(x, y, o, 1, mix(.0075 / Math.max(.009, usual(o)), 1, smooth(.004, .055, d))) } }
+    for (const stream of streams) for (let n = 0; n < stream.length - 1; n++) { const a = stream[n], b = stream[n + 1], parts = Math.max(1, Math.round(Math.sqrt((b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2) / .007)); for (let q = 0; q < parts; q++) { const x = mix(a[0], b[0], q / parts), y = mix(a[1], b[1], q / parts), o = look(x, y); if (++work % 150 === 0) yield "blossoms"; if (o < 0 || rgba[o + 3] > .93 || rgba[o + 3] < .12 + .6 * dice()) continue; put(x, y, o, 1.12, 1) } }
     // where the outline frays: single ones that stand outside already
     for (let n = 0; n < front.length - 1; n++) { const a = front[n], b = front[n + 1], dx = b[0] - a[0], dy = b[1] - a[1], m = Math.sqrt(dx * dx + dy * dy) || 1, d = -.006 - .030 * dice() ** 2, o = look(a[0] + side * dy / m * .02, a[1] - side * dx / m * .02); if (dice() > .55 || o < 0 || rgba[o + 3] < .6) continue; put(a[0] + side * dy / m * d, a[1] - side * dx / m * d, o, .62, .8) }
   }

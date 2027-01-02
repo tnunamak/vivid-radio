@@ -1,7 +1,8 @@
 // Every shader of the meadow. One metre is one unit; the picture lies on the ground, WIDE metres to an upright phone's width.
+import {HER} from "./night-her.js"
 export const WIDE = 100, DEEP = 1.16 // DEEP: the drawing is stretched away from us, for we see it slanting
-const COMMON = `
-uniform float uTime, uTall, uLit, uPool, uLampOn, uWind, uGust, uGap, uBreath, uTop, uTrail, uDusk, uMelt, uBloom, uRing, uRingOn, uFlow; uniform vec3 uEye, uLamp, uRight; 
+const COMMON = HER+`
+uniform float uInnerAlpha,uTime, uTall, uLit, uPool, uLampOn, uWind, uGust, uGap, uBreath, uTop, uTrail, uDusk, uMelt, uBloom, uRing, uRingOn, uFlow; uniform vec3 uEye, uLamp, uRight; 
 float hash(vec2 p){ p=fract(p*vec2(123.34,345.45)); p+=dot(p,p+34.345); return fract(p.x*p.y); }
 float noise(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y); }
 // the wind: long waves that run over the land from the left and from us
@@ -12,7 +13,7 @@ vec3 lit(vec3 c, vec2 at, float w){
   float behind=at.y-uLamp.z, trail=uTrail*smoothstep(-1.,1.5,behind)*exp(-max(behind,0.)/mix(5.,11.,uTop))*exp(-d.x*d.x/mix(2.2,3.5,uTop));
   float r=length(at*vec2(1.,1./${DEEP})), ring=uRingOn*exp(-(r-uRing)*(r-uRing)/60.);
   vec3 air=mix(vec3(.10,.15,.24)*uDusk,vec3(.60,.60,.66),uLit);
-  return c*(air*mix(.72+.62*w,.60+.90*w,uTop)+vec3(1.9,1.02,.42)*lamp+vec3(.75,.55,.42)*trail+vec3(.70,.44,.18)*ring); }
+  return c*(air*mix(.72+.62*w,.60+.90*w,uTop)+vec3(1.9,1.02,.42)*lamp+vec3(.75,.55,.42)*trail+vec3(.70,.44,.18)*ring+her(vec3(at.x,.8,at.y),vec3(0.,1.,0.))*.20); }
 // the hair blows: the farther from the foreheads, the more
 float blow(vec2 p){ float a=abs(p.x), k=smoothstep(22.,62.,a)*uTop; return k*(2.3*sin(a*.085-uFlow+p.y*.03)+1.1*sin(a*.17-uFlow*1.6-p.y*.06)); }
 // the two halves of the picture stand apart by the gap, and breathe
@@ -24,13 +25,13 @@ void main(){ float y=(vAt.y-uHorizon)*uTan, x=vAt.x*uAspect*uTan; // tangents fr
   vec3 c=mix(vec3(.040,.078,.125),vec3(.005,.012,.030),smoothstep(.0,.42,y)); c=mix(vec3(.17,.125,.155),c,smoothstep(-.01,.16,y)); c=mix(vec3(.66,.29,.12),c,smoothstep(-.03,.085,y+.02*x*x));
   vec2 m=vec2(x*2.6+uTime*.006,y*15.); m.y+=.5*noise(vec2(x*5.,y*9.)); float cl=noise(m)*.55+noise(m*2.3+5.)*.28+noise(m*5.1)*.17; float bank=smoothstep(.50,.78,cl); c=mix(c,c*.55+vec3(.20,.080,.055)*exp(-y*9.),bank*.8*smoothstep(.02,.08,y)*(1.-smoothstep(.16,.40,y)));
   vec2 g=vec2(x,y)*46.; float s=hash(floor(g)); vec2 f=fract(g)-.5-(vec2(hash(floor(g)+3.),hash(floor(g)+7.))-.5)*.7; c+=vec3(.5,.6,.9)*step(.93,s)*exp(-dot(f,f)*260.)*smoothstep(.10,.3,y)*(.7+.3*sin(uTime*1.3+s*90.));
-  float hill=.012+.022*noise(vec2(x*7.,1.))+.010*noise(vec2(x*40.,5.)); c=mix(vec3(.012,.020,.045),c,smoothstep(hill-.003,hill+.003,y)); gl_FragColor=vec4(c*uDusk,1.); }`
+  float hill=.012+.022*noise(vec2(x*7.,1.))+.010*noise(vec2(x*40.,5.)); c=mix(vec3(.012,.020,.045),c,smoothstep(hill-.003,hill+.003,y)); if(uInnerAlpha<.002)discard; gl_FragColor=vec4(c*uDusk*uInnerAlpha,uInnerAlpha); }`
 export const GROUND_VERT = COMMON + `varying vec3 vP; void main(){ vec3 p=vec3(position.x*900.,0.,uEye.z-position.y*900.); vP=p; gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }`
 export const GROUND_FRAG = COMMON + `varying vec3 vP; uniform sampler2D uPicture; uniform vec4 uMap; uniform vec2 uSides; uniform float uNear;
 void main(){ vec2 p=vP.xz; float s=p.x<0.?-1.:1., a=abs(p.x)/(1.+uBreath*.02), b=a-uGap; b=a-uGap*exp(-max(b,0.)/45.); float in_=smoothstep(-.2,.7,b); vec2 q=vec2(s*max(b,0.),(p.y-blow(p))/(1.+uBreath*.008));
   float w=wave(p), far=distance(vP,uEye), melt=smoothstep(35.,190.,far)*uTop; q+=(w-.5)*vec2(.9,.5)*uTop; vec2 t=(q-uMap.xy)*uMap.zw; vec4 c=texture2D(uPicture,t); vec2 e=vec2(1.-smoothstep(uSides.x,uSides.y,abs(q.x)),(1.-smoothstep(77.6,99.9,q.y))*smoothstep(-86.,-63.7,q.y)); 
   vec3 grass=vec3(.008,.026,.032)*(1.+uTop*.8*w)*(.75+.45*noise(p*vec2(.05,.09))+.7*noise(p*vec2(.9,.5))); vec3 col=mix(grass,c.rgb*c.rgb,c.a*in_*e.x*e.y*mix(uNear,1.,melt));
-  col=lit(col,p,w); col*=mix(.55,.72,uTop); col*=1.-.50*uBloom*c.a*in_; float fog=1.-exp(-far*.006*(1.-uTop)); col=mix(col,vec3(.035,.040,.075)*uDusk,fog); gl_FragColor=vec4(col,1.); }`
+  col=lit(col,p,w); col*=mix(.55,.72,uTop); col*=1.-.50*uBloom*c.a*in_; float fog=1.-exp(-far*.006*(1.-uTop)); col=mix(col,vec3(.035,.040,.075)*uDusk,fog); if(uInnerAlpha<.002)discard; gl_FragColor=vec4(col*uInnerAlpha,uInnerAlpha); }`
 // one point for a flower, or far away for a handful of them. at: its place, and in the last number how far its neighbours stand (0, 1, 2), + 4 where the flowers near us stand, + 8 on a head, + 16 * how large a blossom of the picture is; b: colour and a number of its own
 export const DOT_VERT = COMMON + `attribute vec4 at, b; varying vec4 vC; varying float vSoft, vId;
 void main(){ vec3 place=at.xyz*128.; float facts=floor(at.w*32767.+.5), across=floor(facts/16.); facts-=across*16.; across/=255.; float grown=step(7.5,facts); facts-=grown*8.; float within=step(3.5,facts); facts-=within*4.; float s=facts<.5?.8:facts<1.5?.447:.267;
@@ -39,8 +40,8 @@ void main(){ vec3 place=at.xyz*128.; float facts=floor(at.w*32767.+.5), across=f
   gl_Position=projectionMatrix*v; gl_PointSize=max(px,2.)+1.; vSoft=1.6/max(px,2.); vId=b.w+(big?1.:0.);
   vec3 own_=b.rgb*b.rgb, near_=place.x<0.?(b.w<.62?vec3(.62,.035,.02):b.w<.93?vec3(.80,.26,.10):vec3(.85,.62,.48)):(b.w<.55?vec3(.05,.09,.62):b.w<.9?vec3(.30,.20,.72):vec3(.72,.76,.90)); own_=mix(mix(own_,near_*(.7+.5*b.w),grown*(1.-smoothstep(20.,42.,length(place.xz-vec2(0.,12.))))),own_,uMelt); vec3 c=lit(own_,p,w); float fog=1.-exp(-d*.006*(1.-uTop)); c=mix(c,vec3(.035,.040,.075)*uDusk,fog*.8);
   vC=vec4(c,min(1.,px/2.)*(s>.7?1.:smoothstep(1.1,2.4,apart))*mix(1.,uMelt,within)); if(big) vC.a=smoothstep(.02,.3,uBloom); else vC.a*=1.-.96*smoothstep(.25,1.,uBloom)*grown; if(vC.a<.004) gl_Position=vec4(0.,0.,9.,1.); }`
-export const DOT_FRAG = `varying vec4 vC; varying float vSoft, vId; void main(){ vec2 q=gl_PointCoord*2.-1.; float r=length(q)*(1.+vSoft*.5), k=atan(q.y,q.x+1e-4), big=step(1.,vId), rest=clamp(vSoft*2.2,0.,1.), lobe=cos(k*5.+vId*40.), edge=.86+mix(.12,.16,big*(1.-rest))*lobe; float in_=1.-smoothstep(edge-vSoft-.1,edge+.05,r);
-  vec3 c=vC.rgb*(.78+.45*r); c*=1.-.7*(1.-smoothstep(.12,.30,r))*(1.-min(1.,vSoft*2.)); c*=mix(1.,(.80+.30*lobe*smoothstep(.2,.6,r))*(1.08-.10*r),big*(1.-rest)); gl_FragColor=vec4(c,1.)*in_*vC.a; }`
+export const DOT_FRAG = `uniform float uInnerAlpha; varying vec4 vC; varying float vSoft, vId; void main(){ vec2 q=gl_PointCoord*2.-1.; float r=length(q)*(1.+vSoft*.5), k=atan(q.y,q.x+1e-4), big=step(1.,vId), rest=clamp(vSoft*2.2,0.,1.), lobe=cos(k*5.+vId*40.), edge=.86+mix(.12,.16,big*(1.-rest))*lobe; float in_=1.-smoothstep(edge-vSoft-.1,edge+.05,r);
+  vec3 c=vC.rgb*(.78+.45*r); c*=1.-.7*(1.-smoothstep(.12,.30,r))*(1.-min(1.,vSoft*2.)); c*=mix(1.,(.80+.30*lobe*smoothstep(.2,.6,r))*(1.08-.10*r),big*(1.-rest)); gl_FragColor=vec4(c,1.)*in_*vC.a*uInnerAlpha; }`
 // one flower: stem (part 0) and head (part 1). a: place, height, size; b: colour, kind; c: numbers of its own
 export const FLOWER_VERT = COMMON + `attribute vec4 a, b, c; uniform vec2 uSlice; uniform sampler2D uPicture; uniform vec4 uMap; varying vec4 vC; varying vec3 vQ; varying vec4 vK; varying float vRim;
 void main(){ vec2 p=part(a.xy); float w=wave(p), lean=(w-.3)*(.22+.5*uGust)+.03*sin(uTime*1.7+c.x*6.283); float d=distance(vec3(p.x,a.z,p.y),uEye), ahead=uEye.z-p.y;
@@ -69,7 +70,7 @@ void main(){ vec2 q=vQ.xy; float s=vQ.z, in_=0., top=uTop; vec3 c=vC.rgb, rim=ve
       float r=length(q*vec2(1.,mix(1.15,1.,top))), k=atan(q.y,q.x+1e-4), g=.5+.5*cos(k*13.+id+r*9.)*cos(k*8.-r*17.+id)*smoothstep(.1,.5,r); in_=1.-smoothstep(.78+.14*g-s,.80+.14*g+s+.04,r); c=c*(.62+.42*g)*(.80+.45*q.y+.25*r)+rim*smoothstep(.4,.95,r)*max(0.,.4+q.y); }
     else { // an ear of grass
       float w2=.16*sqrt(max(0.,1.-q.y*q.y))*(.8+.3*sin(q.y*24.)); in_=smoothstep(-s,s+.02,w2-abs(q.x))*step(abs(q.y),1.); c=c+rim*.25; } }
-  float a=in_*vC.a; gl_FragColor=vec4(c*a,a); }`
+  float a=in_*vC.a*uInnerAlpha; gl_FragColor=vec4(c*a,a); }`
 // Somebody with a straw hat and a lantern, from behind
 export const WALK_VERT = COMMON + `uniform float uStep; varying vec2 vQ; void main(){ vQ=vec2(position.x*1.,position.y+1.); vec3 up=normalize(vec3(0.,1.-.75*uTop,-uTop)); vec3 P=vec3(uLamp.x-.46,0.,uLamp.z)+uRight*position.x+up*(position.y+1.)*(1.-.45*uTop)+vec3(0.,.02*abs(sin(uStep)),0.); gl_Position=projectionMatrix*viewMatrix*vec4(P,1.); }`
 export const WALK_FRAG = COMMON + `uniform float uStep; varying vec2 vQ;
@@ -81,11 +82,11 @@ void main(){ vec2 p=vQ; float sw=sin(uStep), px=1.3*fwidth(p.y); p.x+=.015*sw;
   vec2 h=p-vec2(0.,1.575); h.y-=.10*h.x*sin(.35); float droop=-.55*h.x*h.x*(1.-uTop), brim=(length(vec2(h.x,(h.y-droop)/mix(.10,.85,uTop)))-.30)*mix(.14,.8,uTop), crown=max(length((h-vec2(0.,.0))/vec2(.135,.155))-1.,-h.y*8.-1.*uTop)*.13; float hat=min(brim,crown); float lan=length(max(abs(p-vec2(.46,1.02))-vec2(.030,.055),0.))-.030, wire=max(abs(length(p-vec2(.46,1.11))-.06)-.008,1.10-p.y);
   float near=exp(-dot(p-vec2(.46,1.02),p-vec2(.46,1.02))*3.2), side=smoothstep(-.25,.30,p.x); vec3 cloth=vec3(.010,.014,.032)*(uDusk+uLit)+vec3(.50,.22,.07)*near*side*side*smoothstep(-.10,.0,body)*1.1*uLampOn, straw=vec3(.050,.040,.045)*(uDusk*.7+uLit*3.)+vec3(.95,.50,.17)*near*(.25+side)*uLampOn;
   straw*=.85+.15*sin(h.y*190.+h.x*14.); straw*=1.-.75*smoothstep(.030,.015,abs(h.y-.022))*step(crown,0.)*(1.-uTop); straw+=vec3(.16,.085,.065)*smoothstep(-.030,.0,hat)*smoothstep(-.02,.06,h.y-droop)*uDusk;
-  float a1=1.-smoothstep(-px,px,body), a2=1.-smoothstep(-px,px,hat), a3=1.-smoothstep(-px,px,min(lan,wire)); vec3 c=mix(cloth,straw,a2); float a=max(a1,a2); c=mix(c,lan<0.?vec3(7.,4.2,1.7)*uLampOn:vec3(.02),a3); a=max(a,a3); a*=smoothstep(.45,.95,p.y+uTop); gl_FragColor=vec4(c*a,a); }`
+  float a1=1.-smoothstep(-px,px,body), a2=1.-smoothstep(-px,px,hat), a3=1.-smoothstep(-px,px,min(lan,wire)); vec3 c=mix(cloth,straw,a2); float a=max(a1,a2); c=mix(c,lan<0.?vec3(7.,4.2,1.7)*uLampOn:vec3(.02),a3); a=max(a,a3); a*=smoothstep(.45,.95,p.y+uTop)*uInnerAlpha; gl_FragColor=vec4(c*a,a); }`
 export const HALO_VERT = `uniform vec3 uLamp; uniform float uHalo; varying vec2 vQ; void main(){ vQ=position.xy; vec4 v=viewMatrix*vec4(uLamp,1.); v.xy+=position.xy*uHalo; gl_Position=projectionMatrix*v; }`
-export const HALO_FRAG = `uniform float uLampOn, uTop; varying vec2 vQ; void main(){ float r=length(vQ), g=max(0.,1.-r); g=g*g; float h=g*g*g; h=h*h*h*h*g*g; vec3 c=vec3(1.,.50,.17)*(g*g*mix(.16,.45,uTop)+g*g*g*g*g*g*mix(1.3,9.,uTop))*uLampOn+vec3(1.,.82,.5)*h*26.*uTop; gl_FragColor=vec4(c,0.); }`
+export const HALO_FRAG = `uniform float uInnerAlpha,uLampOn, uTop; varying vec2 vQ; void main(){ float r=length(vQ), g=max(0.,1.-r); g=g*g; float h=g*g*g; h=h*h*h*h*g*g; vec3 c=vec3(1.,.50,.17)*(g*g*mix(.16,.45,uTop)+g*g*g*g*g*g*mix(1.3,9.,uTop))*uLampOn+vec3(1.,.82,.5)*h*26.*uTop; gl_FragColor=vec4(c*uInnerAlpha,0.); }`
 // petals that the same wind carries, between us and the land
 export const PETAL_VERT = COMMON + `attribute vec4 a; uniform float uLoose, uRise; varying vec4 vC; varying vec2 vTurn; void main(){ float z=mix(.35,2.4,a.z*a.z), x=fract(a.x+uWind*.55/z)*2.8-1.4, y=fract(a.y+uRise*.5/z+.06*uWind/z)*2.5-1.25; y+=.10*sin(x*3.+a.w*6.283)+.03*sin(uTime*1.3+a.w*40.);
   float px=uTall*.0068/z*(.7+.6*a.w); gl_Position=vec4(x,y,0.,1.); gl_PointSize=px*2.+1.; float spin=uTime*(.5+a.w)+a.x*40.; vTurn=vec2(spin,.35+.60*abs(sin(spin*.7+a.y*9.)));
   vec3 c=x<0.?mix(vec3(.80,.12,.06),vec3(.95,.62,.42),step(.45,a.w)):mix(vec3(.16,.22,.80),vec3(.72,.74,.98),step(.45,a.w)); float show=step(a.x*.2+a.w*.8,uLoose)*smoothstep(-1.,-.25,y)*smoothstep(0.,.3,1.35-abs(x)); vC=vec4(c*mix(.30,.85,uLit),show*min(1.,px/2.)*smoothstep(.35,.6,z)*.9); }`
-export const PETAL_FRAG = `varying vec4 vC; varying vec2 vTurn; void main(){ vec2 q=gl_PointCoord*2.-1.; float s=sin(vTurn.x), c=cos(vTurn.x); q=vec2(c*q.x-s*q.y,s*q.x+c*q.y); q.y/=vTurn.y; q.y+=.35*q.x*q.x; float r=length(q*vec2(1.,1.25)), a=(1.-smoothstep(.55,.95,r))*vC.a; gl_FragColor=vec4(vC.rgb*(.7+.5*q.x)*a,a); }`
+export const PETAL_FRAG = `uniform float uInnerAlpha; varying vec4 vC; varying vec2 vTurn; void main(){ vec2 q=gl_PointCoord*2.-1.; float s=sin(vTurn.x), c=cos(vTurn.x); q=vec2(c*q.x-s*q.y,s*q.x+c*q.y); q.y/=vTurn.y; q.y+=.35*q.x*q.x; float r=length(q*vec2(1.,1.25)), a=(1.-smoothstep(.55,.95,r))*vC.a*uInnerAlpha; gl_FragColor=vec4(vC.rgb*(.7+.5*q.x)*a,a); }`
