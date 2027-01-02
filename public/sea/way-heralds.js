@@ -22,7 +22,7 @@ export const PIECES = {
   peacock: [FEATHER, 1, QUILL, 1.45, [.10, .26, .10], [.10, .58, .26]], wings: [FEATHER, 0, QUILL, 1.3, [.72, .80, 1.0], [1.0, .98, .95]],
   pomegranate: [DROP, 0, TUMBLES, .66, [1.0, .16, .14], [.72, .012, .05]], ferro: [DROP, 0, HANGS, .8, [.05, .02, .04], [.55, .14, .18]], upside: [DROP, 0, HANGS, .85, [1.0, .82, .55], GOLD], bell: [DROP, 0, HANGS, .8, GOLD, [.52, .20, .07]],
   ink: [DROP, 0, HANGS, .7, [.06, .03, .05], [.70, .10, .07]], rain: [DROP, 0, HANGS, .7, [.72, .84, 1.1], [.25, .36, .75]], leviathan: [DROP, 0, FLOATS, .8, [1.0, .42, .52], [.38, .12, .36]],
-  shell: [DROP, 1, HANGS, .55, [1.0, .84, .84], [.72, .58, .78]], mountain: [DROP, 1, HANGS, .75, [1.0, .62, .22], [.90, .22, .08]], procession: [DROP, 1, HANGS, .7, [1.0, .70, .40], [.44, .28, .85]], moonswing: [DROP, 1, HANGS, .65, [1.0, .96, .86], [.48, .54, .85]],
+  shell: [DROP, 2, ROCKS, .78, [1.0, .70, .42], [.20, .34, .80]], mountain: [DROP, 1, HANGS, .75, [1.0, .62, .22], [.90, .22, .08]], procession: [DROP, 1, HANGS, .7, [1.0, .70, .40], [.44, .28, .85]], moonswing: [DROP, 1, HANGS, .65, [1.0, .96, .86], [.48, .54, .85]],
   hourglass: [DROP, 1, TUMBLES, .34, [1.0, .72, .34], [.80, .34, .10]], sand: [DROP, 1, TUMBLES, .34, [1.0, .74, .44], [.66, .32, .15]], mirage: [DROP, 1, TUMBLES, .34, [1.0, .84, .74], [.80, .46, .40]], eclipse: [DROP, 1, HANGS, .6, [.05, .03, .05], [1.0, .74, .42]], rollcity: [DROP, 1, HANGS, .5, [1.0, .74, .36], [.85, .28, .26]],
   herd: [STAR, 5, HANGS, .75, [1.0, .95, .80], [.34, .52, 1.05]], carousel: [STAR, 5, TUMBLES, .75, [1.0, .88, .62], GOLD], train: [STAR, 5, HANGS, .7, [1.0, .88, .78], [1.0, .42, .52]], globe: [STAR, 6, HANGS, .9, SNOW, [.62, .48, .98]], frost: [STAR, 6, HANGS, .9, [.90, 1.0, 1.05], [.24, .72, .78]], house: [STAR, 6, HANGS, .85, SNOW, [.95, .80, .62]], dandelion: [STAR, 11, FLOATS, .95, [1.0, .95, .82], [.90, .74, .44]],
   organ: [SHEET, 1, FLOATS, 1.0, PAPER, [1.0, .88, .70]], books: [SHEET, 2, FLOATS, .95, PAPER, [1.0, .72, .42]], cello: [SHEET, 1, FLOATS, 1.0, [1.0, .62, .32], PAPER], droste: [SHEET, 3, FLOATS, .9, GOLD, [.95, .72, .40]],
@@ -33,16 +33,18 @@ export const PIECES = {
 const paper = tint => [SHEET, 4, FLOATS, .9, tint.map(x => x * .55), tint]
 
 const PATH = /* glsl */`
-uniform vec3 uFrom,uAxis,uSide,uUp; uniform vec4 uFlow; uniform float uT,uAge,uSpan,uSpeed,uGain,uPx,uWind,uBorn[${WAVES.length}]; // uFlow: how far they have drawn out, the hurry of those that are late, the push of the beat, metres before the gate in which they go
+uniform vec3 uFrom,uAxis,uSide,uUp; uniform vec4 uFlow; uniform float uT,uAge,uSpan,uSpeed,uGain,uPx,uWind,uBorn[${WAVES.length + 1}]; uniform vec3 uCross0,uCross1; // where they come into the picture to cross it, and its middle, both from her // uFlow: how far they have drawn out, the hurry of those that are late, the push of the beat, metres before the gate in which they go
 attribute vec4 aWho,aSlot; // its wave, seconds after that, strand 0 or 1, a lot; metres ahead of her that it swims in the end, its size, seconds of its way to her, and how near it comes
 float ease(float a,float b,float x){float k=clamp((x-a)/(b-a),0.,1.);return k*k*(3.-2.*k);}
 float ageOf(){return uAge-uBorn[int(aWho.x+.5)]-aWho.y;}
-float leads(){return ease(0.,1.,uFlow.x*1.4-.4*aWho.w);}
+bool crosses(){return aWho.x>${WAVES.length}.-.5;} // those that go ahead of the lens as it turns to the place
+float leads(){return crosses()?0.:ease(0.,1.,uFlow.x*1.4-.4*aWho.w);}
 vec3 current(float s){ // the middle of it winds, and it is straight at both its ends. In the end it begins over her
   float w=ease(4.,45.,s)*ease(0.,40.,uSpan-s);
   return uFrom+uAxis*s+uUp*mix(1.2,2.2,uFlow.x)*ease(30.,4.,s)+(uSide*sin(s*.050-uT*.10+1.)+uUp*.6*sin(s*.041+uT*.08+.4))*w*6.*uWind;
 }
 vec3 pathAt(float age,float lag,out float s){ // lag: where it was so many seconds ago. She swims on meanwhile, so that was further back on the way
+  if(crosses()){ float k=(age-lag)/aSlot.z,i=max(1.-k,0.); s=min(aSlot.x,uSpan*.7)*k*k; return uFrom+uCross0*i*i*(1.+.12*aWho.z)+uCross1*2.*i*k+uAxis*s+uUp*(aSlot.w*(.35+.65*i)+1.9*k*k+.4*sin(age*1.9+aWho.w*6.)); } // in from the side that the lens turns away from, over her, and ahead to where the stair begins
   float a=max(age-lag,-2.),J=aSlot.z,lot=aWho.w,x=clamp(a/J,-.1,1.),go=max(a-J*.8,0.),w=leads();
   float loose=mix(uSpan-3.,aSlot.w,1.-pow(1.-x,1.5))+min(go,10.)*ease(0.,9.,go)*(.5+.8*lot)+2.4*sin(go*.28+lot*6.)*ease(0.,6.,go)+uFlow.z*(a<J?-.7:.5);
   s=mix(loose,aSlot.x,w); s+=uFlow.y*max(uSpan-2.-s,0.); float S=max(s-uSpeed*lag*w,mix(-2.5,1.,w));
@@ -51,7 +53,7 @@ vec3 pathAt(float age,float lag,out float s){ // lag: where it was so many secon
   vec2 o=mix(vec2(cos(th),.8*sin(th))*r,vec2(cos(stair),.85*sin(stair))*(1.5+.045*S),w)*mix(.2,1.,near);
   return current(S)+uSide*o.x+uUp*o.y;
 }
-float seenAt(float age,float s){return ease(0.,${FADE}.,age)*mix(1.,ease(1.,uFlow.w,uSpan-s),max(leads(),uFlow.y))*uGain;}
+float seenAt(float age,float s){if(crosses())return ease(0.,.5,age)*ease(1.,.72,age/aSlot.z)*uGain; return ease(0.,${FADE}.,age)*mix(1.,ease(1.,uFlow.w,uSpan-s),max(leads(),uFlow.y))*uGain;}
 `
 const BODY = PATH + /* glsl */`
 uniform vec4 uMove; uniform float uStroke,uLong,uSmall; uniform vec2 uShape; varying vec2 q; varying vec3 vN,vW; varying float vSeen,vLot,vFar,vLead;
@@ -84,6 +86,9 @@ void main(){
     float gap=max(smoothstep(.15,.75,sin(lie*(34.-6.*k)+vLot*9.))*thin,smoothstep(.80,.97,sin(lie*9.+vLot*30.))*.7);
     d=whole*smoothstep(0.,.10,u_)*pow(max(1.-pow(u_,7.),0.),.5)*(1.-.10*sin(lie*40.))-B; d=min(d,.06-gap*.10); d=max(d,.020-B); d=min(d,min(y+1.,.97-y)); hue=t; mark=.20*sin(lie*62.)+.8*band(b,.022)*step(y,.35+.6*(1.-k));
     if(k>.5)eye=length(vec2(b*1.55,(y-.52)*1.05));
+  } else if(kind==3&&k>1.5){ // a small shell, coiled up, its mouth gold
+    float f=mod(atan(y,x)+1.9,6.2832),R=.97*exp(-.155*f),n=floor(max(log(R/max(r,.03)),0.)/.974); d=R-r; float in_=R*exp(-.974*(n+1.)),out_=R*exp(-.974*n),m=(r-in_)/max(out_-in_,.01); f+=6.2832*n;
+    hue=smoothstep(.15,1.5,f); mark=-1.5*smoothstep(.16,.0,min(m,1.-m)*(1.+n))*step(.05,r)-.75*smoothstep(.1,.7,sin(f*3.1+m*1.4))*smoothstep(.9,1.6,f); shine=.55*exp(-(m-.62)*(m-.62)*26.)*(.6+.4*smoothstep(2.,0.,f));
   } else if(kind==3){ // a seed, a drop (0), or something round (1)
     d=mix(.60*pow(max(1.-y*y,0.),.5)*(1.-.42*y),sqrt(max(.81-y*y,0.)),k)-X; hue=smoothstep(.05,.9,length(vec2(x+.10,y+.22))); mark=mix(.35*band(x+.10*y-.06,.035)+.25*sin(x*7.+1.)*step(0.,x),0.,k); shine=exp(-dot(q-vec2(-.17,.02),q-vec2(-.17,.02))*38.)*1.1+.5*exp(-dot(q+vec2(0.,.38),q+vec2(0.,.38))*9.);
   } else if(kind==4){ // a star (5), a snow crystal (6), a dandelion's parachute (11)
@@ -124,21 +129,22 @@ const THREAD_ = /* glsl */`precision mediump float; uniform vec3 uTint; uniform 
 
 export function create(ctx) {
   const {THREE, water, camera, random, quality} = ctx, N = Math.round(28 + 40 * quality.amount), V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), object = new THREE.Group(), owned = []; object.visible = false
-  const who = new Float32Array(N * 4), slot = new Float32Array(N * 4), all = WAVES.reduce((sum, w) => sum + w[1], 0), upTo = WAVES.map((_, i) => WAVES.slice(0, i + 1).reduce((sum, w) => sum + w[1], 0) / all)
+  const M = N + 3, who = new Float32Array(M * 4), slot = new Float32Array(M * 4), all = WAVES.reduce((sum, w) => sum + w[1], 0), upTo = WAVES.map((_, i) => WAVES.slice(0, i + 1).reduce((sum, w) => sum + w[1], 0) / all)
   for (let i = 0, last = -1, n = 0; i < N; i++) { const k = i / (N - 1), wave = Math.min(WAVES.length - 1, upTo.findIndex(x => (i + .5) / N <= x)), late = smooth(.15, .6, k); n = wave === last ? n + 1 : 0; last = wave
     who.set([wave, Math.min(n * (wave < 4 ? 1.9 : .55), 5.5), i % 2, (i * .618034 + .06 * random()) % 1], i * 4); const ahead = 12 + 80 * k // the last to come do not come all the way: they are the first to go in
     slot.set([ahead, .82 + .36 * random(), 15 - 7 * late, (-2 + 9 * ((i * .754878) % 1)) * (1 - late) + ahead * .8 * late], i * 4) }
+  for (let i = 0; i < 3; i++) { who.set([WAVES.length, i * .8, i, (.2 + i * .37) % 1], (N + i) * 4); slot.set([34 + 5 * i, 1.05 - .1 * i, 4.6 + .4 * i, [.9, -1.1, 2.2][i]], (N + i) * 4) } // metres ahead where it ends, size, seconds, how high
   const aWho = new THREE.InstancedBufferAttribute(who, 4), aSlot = new THREE.InstancedBufferAttribute(slot, 4)
-  const grid = (nx, ny, y0) => { const g = new THREE.InstancedBufferGeometry(), p = [], ix = []; for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) p.push(-1 + 2 * i / nx, y0 + (1 - y0) * j / ny, 0)
-    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const a = j * (nx + 1) + i, c = a + nx + 1; ix.push(a, a + 1, c, c, a + 1, c + 1) } g.setAttribute("position", new THREE.Float32BufferAttribute(p, 3)); g.setIndex(ix); g.instanceCount = N; g.setAttribute("aWho", aWho); g.setAttribute("aSlot", aSlot); owned.push(g); return g }
-  const n = (value = 0) => ({value}), w = water.uniforms, born = new Float32Array(WAVES.length), u = {uFrom: n(V()), uAxis: n(V(0, 0, -1)), uSide: n(V(1)), uUp: n(V(0, 1)), uTint: n(new THREE.Color()), uFoot: n(new THREE.Color()), uTip: n(new THREE.Color()), uHer: w.uHeroPos, uHerGlow: w.uHeroGlow, uWhite: w.uPale,
-    uFlow: n(new THREE.Vector4(0, 0, 0, 14)), uMove: n(new THREE.Vector4()), uShape: n(new THREE.Vector2()), uLong: n(1), uSmall: n(11 / N) /* on the stair: the more of them, the smaller */, uStroke: n(), uT: n(), uAge: n(), uSpan: n(120), uSpeed: n(), uGain: n(), uPx: n(900), uWind: n(1), uBorn: n(born)}
+  const grid = (nx, ny, y0, many) => { const g = new THREE.InstancedBufferGeometry(), p = [], ix = []; for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) p.push(-1 + 2 * i / nx, y0 + (1 - y0) * j / ny, 0)
+    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const a = j * (nx + 1) + i, c = a + nx + 1; ix.push(a, a + 1, c, c, a + 1, c + 1) } g.setAttribute("position", new THREE.Float32BufferAttribute(p, 3)); g.setIndex(ix); g.instanceCount = many; g.setAttribute("aWho", aWho); g.setAttribute("aSlot", aSlot); owned.push(g); return g }
+  const n = (value = 0) => ({value}), w = water.uniforms, born = new Float32Array(WAVES.length + 1), u = {uFrom: n(V()), uAxis: n(V(0, 0, -1)), uSide: n(V(1)), uUp: n(V(0, 1)), uTint: n(new THREE.Color()), uFoot: n(new THREE.Color()), uTip: n(new THREE.Color()), uHer: w.uHeroPos, uHerGlow: w.uHeroGlow, uWhite: w.uPale,
+    uFlow: n(new THREE.Vector4(0, 0, 0, 14)), uMove: n(new THREE.Vector4()), uShape: n(new THREE.Vector2()), uLong: n(1), uSmall: n(11 / N) /* on the stair: the more of them, the smaller */, uStroke: n(), uT: n(), uAge: n(), uSpan: n(120), uSpeed: n(), uGain: n(), uPx: n(900), uWind: n(1), uBorn: n(born), uCross0: n(V()), uCross1: n(V())}
   const add = (geometry, vertexShader, fragmentShader, order) => { const material = new THREE.ShaderMaterial({uniforms: u, vertexShader, fragmentShader, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor}), mesh = new THREE.Mesh(geometry, material)
     mesh.frustumCulled = false; mesh.renderOrder = order; mesh.userData.shadow = false; object.add(mesh); owned.push(material) }
-  add(grid(1, 22, 0), THREAD, THREAD_, 41); add(grid(4, 6, -1), BODY, BODY_, 42)
+  add(grid(1, 22, 0, N), THREAD, THREAD_, 41); add(grid(4, 6, -1, M), BODY, BODY_, 42)
 
-  let on = false, gain = 0, late = 1, waves = 0, since = 0, strokes = 0, quiet = 9, push = 0, was = 0; const from = u.uFrom.value, axis = u.uAxis.value, flow = u.uFlow.value, vel = V(), a = V(), up = V(0, 1, 0)
-  const begin = (goal, lead) => { on = object.visible = true; gain = waves = was = 0; since = 9; born.fill(1e5); u.uAge.value = 0; from.copy(lead.position); vel.copy(lead.velocity); const most = Math.max(...goal.tint); u.uTint.value.setRGB(...goal.tint.map(x => (x / most) ** 1.7))
+  let on = false, gain = 0, late = 1, waves = 0, since = 0, strokes = 0, quiet = 9, push = 0, was = 0; const from = u.uFrom.value, axis = u.uAxis.value, flow = u.uFlow.value, vel = V(), a = V(), b = V(), up = V(0, 1, 0); let crossed = false, side = 1; const stood = V()
+  const begin = (goal, lead) => { on = object.visible = true; gain = waves = was = 0; crossed = false; since = 9; born.fill(1e5); u.uAge.value = 0; from.copy(lead.position); vel.copy(lead.velocity); const most = Math.max(...goal.tint); u.uTint.value.setRGB(...goal.tint.map(x => (x / most) ** 1.7))
     const [shape, kind, move, long, foot, tip] = PIECES[water.night.name] ?? paper(goal.tint); u.uShape.value.set(shape, kind); u.uMove.value.set(...move); u.uLong.value = long; u.uFoot.value.setRGB(...foot); u.uTip.value.setRGB(...tip) }
   return {
     object,
@@ -152,6 +158,9 @@ export function create(ctx) {
       vel.lerp(lead.velocity, 1 - Math.exp(-dt * .8)); from.addScaledVector(vel, dt).lerp(lead.position, 1 - Math.exp(-dt * .9)) // her strokes are not theirs
       if (goal) { a.subVectors(goal.position, from); u.uSpan.value = Math.max(4, a.length()); axis.copy(a).normalize(); u.uSide.value.crossVectors(axis, up).normalize(); u.uUp.value.crossVectors(u.uSide.value, axis); u.uWind.value = smooth(14, 32, goal.left); late = smooth(...LATE, goal.left)
         flow.x = clamp((LEAD[0] - goal.left) / (LEAD[0] - LEAD[1])); flow.y = smooth(12, 3, goal.left) * smooth(30, 60, u.uSpan.value + Math.max(0, goal.left - 3) * -4) } // she is still far off when it is time: they hurry in
+      // As soon as it is known where it stands, the lens turns to it, and three pieces cross the picture with it
+      if (goal && !crossed) { if (water.night.state !== "approach") stood.copy(goal.position); else { const way = a.subVectors(goal.position, stood).dot(u.uSide.value); if (Math.abs(way) > 3 || goal.left < 24) { crossed = true; if (goal.left > 15) { born[WAVES.length] = u.uAge.value; side = Math.sign(way) || 1 } } } }
+      if (crossed) { const m = camera.matrixWorld; b.setFromMatrixColumn(m, 2); a.copy(camera.position).sub(from); u.uCross1.value.copy(a).addScaledVector(b, -17); u.uCross0.value.copy(a).addScaledVector(b, -12); b.setFromMatrixColumn(m, 0); u.uCross0.value.addScaledVector(b, -side * (12 / camera.projectionMatrix.elements[0] + 1.2)); b.setFromMatrixColumn(m, 1); u.uCross1.value.addScaledVector(b, 2.6) }
       u.uSpeed.value = Math.max(0, vel.dot(axis)); flow.z = push; flow.w = clamp(u.uSpeed.value * 3.8, 14, 30); u.uT.value = t; u.uAge.value += dt; u.uGain.value = smooth(0, 1, gain) * late
     },
     draw() { u.uPx.value = (ctx.post.scene?.height ?? 900) * camera.projectionMatrix.elements[5] / 2 },
