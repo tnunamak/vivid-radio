@@ -1261,6 +1261,22 @@ test("stall notes name recent work, forget stale work, and stop after forty even
   assert.equal(sent.length, count)
 })
 
+test("every stop is told, also after the fortieth, beside what held the page up, and no address leaves", async () => {
+  const {createReport} = await alone("live.js"), {createRequire} = await import("node:module"), {pieceOk} = createRequire(import.meta.url)("../play-records.js")
+  let now = 0
+  const sent = [], report = createReport({store: null, clock: () => now, post: text => sent.push(JSON.parse(text))})
+  const picture = every => { now += every; report.picture({every, steps: 1, moving: 3, drawing: 5, card: 18}, 700000) }, rows = () => sent.flatMap(x => x.events).filter(e => e[1] === "stops").map(e => e[2])
+  report.open(); picture(16); report.send(); assert.equal(rows().length, 0, "a calm window says nothing")
+  for (let i = 0; i < 45; i++) { picture(120); report.send() }
+  assert.equal(rows().length, 45); assert.deepEqual(rows().at(-1), {stops: [[now, 120]], busy: []}, "the page had nothing to do")
+  report.held({startTime: now + 2.4, duration: 180.2, scripts: [{sourceURL: "https://here/sea/live.js", duration: 90}, {sourceURL: "chrome-extension://abc/x.js", duration: 40}]}, "https://here"); const began = now + 2
+  picture(200); report.send(); assert.deepEqual(rows().at(-1).busy, [[began, 180, 90, 40]]); assert.ok(!JSON.stringify(sent).includes("abc"))
+  for (let i = 0; i < 90; i++) { picture(101); report.held({startTime: now, duration: 60}, "https://here") } picture(900); report.send()
+  assert.ok(rows().at(-1).stops.length <= 40 && rows().at(-1).stops.some(x => x[1] === 900), "the longest stays"); assert.ok(sent.every(pieceOk), "the station takes it")
+  report.work("hidden"); now += 6000; picture(0); const before = rows().length; report.send(); assert.equal(rows().length, before, "a page out of sight is no stop")
+  report.stop(); report.held({startTime: 1, duration: 99}, "https://here"); picture(500); const count = sent.length; report.send(); assert.equal(sent.length, count)
+})
+
 test("the report says whether WebGPU has an adapter, its family and two abilities, and nothing else about the chip", async () => {
   const {adapterOf, createReport} = await alone("live.js"), {createRequire} = await import("node:module"), {pieceOk} = createRequire(import.meta.url)("../play-records.js")
   const info = {vendor: "arm", architecture: "valhall", device: "0x1234", description: "Mali-G715"}, asked = answer => ({requestAdapter: async () => answer})
