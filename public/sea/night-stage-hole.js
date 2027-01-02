@@ -30,9 +30,13 @@ void main(){
 
 // A picture of light, weakened: the shafts of the sea step back as another world comes, and are not cut off.
 export function createDim(THREE, renderer) {
-  const u = {a: {value: null}, k: {value: 1}}, quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({uniforms: u, depthTest: false, depthWrite: false, vertexShader: "varying vec2 v; void main(){v=uv; gl_Position=vec4(position.xy,0.,1.);}",
+  const u = {a: {value: null}, k: {value: 1}}, quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2, 6, 12), /* in fields, so that what lies on it can be turned with a lens (turn) */ new THREE.ShaderMaterial({uniforms: u, depthTest: false, depthWrite: false, vertexShader: "varying vec2 v; void main(){v=uv; gl_Position=vec4(position.xy,0.,1.);}",
     fragmentShader: "varying vec2 v; uniform sampler2D a; uniform float k; void main(){vec4 c=texture2D(a,v); gl_FragColor=vec4(c.rgb*k,c.a);}"})), lens = new THREE.Camera()
   quad.frustumCulled = false; let target = null
+  const corners = quad.geometry.attributes.position, on = quad.geometry.attributes.uv, flat = on.array.slice(), d = new THREE.Vector3(), q = new THREE.Quaternion()
+  const turn = (from, eye) => { if (!from) on.array.set(flat); else { q.copy(from.q).invert().multiply(eye.q); const a = from.p.elements, b = eye.p.elements
+    for (let i = 0; i < corners.count; i++) { d.set((corners.getX(i) + b[8]) / b[0], (corners.getY(i) + b[9]) / b[5], -1).applyQuaternion(q); const z = Math.max(.05, -d.z); on.setXY(i, (a[0] * d.x / z - a[8]) * .5 + .5, (a[5] * d.y / z - a[9]) * .5 + .5) } }
+    on.needsUpdate = true }
   return {
     of(texture, k) {
       if (!texture || k >= 1) return texture; if (k <= 0) return null
@@ -41,11 +45,13 @@ export function createDim(THREE, renderer) {
     },
     /** Before anybody waits for it: the card's memory for that target, and the program. False if the card refuses such a target. */
     ready(to) { const was = renderer.getRenderTarget(), gl = renderer.getContext(); renderer.setRenderTarget(to); const state = gl.checkFramebufferStatus(gl.FRAMEBUFFER); renderer.compile(quad, lens); renderer.setRenderTarget(was); return !state || state === gl.FRAMEBUFFER_COMPLETE },
-    /** A picture laid over what stands in the target now. k: 0 nothing of it .. 1 it alone. */
-    over(texture, k) {
-      const m = quad.material, {blending, blendSrc, blendDst, blendAlpha} = m; u.a.value = texture; u.k.value = 1
+    /** A picture laid over what stands in the target now. k: 0 nothing of it .. 1 it alone. light: how much of its own light it has. from, eye: the lens it was taken with and the one
+     *  that looks now ({q: its turn, p: its projection}), for a picture of what is very far off: it stays where it was in the world while the lens turns. What lies beyond its border is for the texture to say (wrapS, wrapT). */
+    over(texture, k, light = 1, from = null, eye = null) {
+      const m = quad.material, {blending, blendSrc, blendDst, blendAlpha} = m; u.a.value = texture; u.k.value = light
       if (k < 1) Object.assign(m, {blending: THREE.CustomBlending, blendSrc: THREE.ConstantAlphaFactor, blendDst: THREE.OneMinusConstantAlphaFactor, blendAlpha: k})
-      try { renderer.render(quad, lens) } finally { Object.assign(m, {blending, blendSrc, blendDst, blendAlpha}) }
+      if (from) turn(from, eye)
+      try { renderer.render(quad, lens) } finally { Object.assign(m, {blending, blendSrc, blendDst, blendAlpha}); if (from) turn(null) }
     },
     dispose() { target?.dispose(); quad.geometry.dispose(); quad.material.dispose() },
   }

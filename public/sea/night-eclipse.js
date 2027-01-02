@@ -7,7 +7,7 @@ import {createExterior} from "./night-eclipse-place.js"
 export const about = {name:"eclipse", says:"the last sunlight thins into a white crown above a plain of dark silk"}
 const sat = x => Math.max(0,Math.min(1,Number.isFinite(x)?x:0))
 const SKY = `
-uniform float uT,uCover,uTotal,uFull,uSeed,uApproach,uShadow,uDiamond,uSun;
+uniform float uT,uCover,uTotal,uFull,uSeed,uApproach,uShadow,uDiamond,uSun,uRise;
 const vec3 SUN=vec3(-.069,.168,-.98337); // at its largest it stands a quarter of its width above the silk
 const float R=.072;
 float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7))+uSeed)*43758.5453);}
@@ -55,7 +55,7 @@ vec3 sky(vec3 d){
    float mask=smoothstep(rad-.0008,rad+.0018,r);
    col+=vec3(.69,.79,.88)*corona*mask*(.025+2.75*uTotal);
    col+=vec3(.82,.89,1.)*inner*(.09+.73*uTotal)*mask;
-   col+=vec3(5.9,5.6,4.8)*disk*(1.-moon);
+   col+=vec3(5.9,5.6,4.8)*uRise*disk*(1.-moon);
    col+=vec3(.30,.21,.13)*exp(-r*13.)*(1.-drain);
    float rose=pow(max(.5+.5*cos(a*5.+.8),0.),24.)*exp(-pow(abs((r-rad*1.045)/(rad*.055)),2.));
    col+=vec3(1.25,.16,.09)*rose*uTotal;
@@ -99,22 +99,24 @@ const ease=x=>{const k=sat(x);return k*k*(3-2*k)},soft=x=>{const k=sat(x);return
 export function* create({THREE,seed,width,height,quality,random}){
  const scene=new THREE.Scene(),eye=new THREE.PerspectiveCamera(52,width/Math.max(1,height),.1,4200),resources=[];
  const by=new THREE.Vector3(0,2,-13),her=createHer(THREE,{by}),lit=new THREE.Vector4();
- const u={uSun:{value:1},uInside:{value:1},uSky:{value:1},uOutside:{value:0},uFinish:{value:0},uScale:{value:1},...her.u,uT:{value:0},uCover:{value:0},uTotal:{value:0},uFull:{value:0},uSeed:{value:((seed??0)%997)*.041},uLow:{value:0},uApproach:{value:0},uShadow:{value:0},uDiamond:{value:0}};
+ const u={uSun:{value:1},uRise:{value:1},uInside:{value:1},uSky:{value:1},uOutside:{value:0},uFinish:{value:0},uScale:{value:1},...her.u,uT:{value:0},uCover:{value:0},uTotal:{value:0},uFull:{value:0},uSeed:{value:((seed??0)%997)*.041},uLow:{value:0},uApproach:{value:0},uShadow:{value:0},uDiamond:{value:0}};
  const add=(g,vs,fs,opts={})=>{const m=new THREE.ShaderMaterial({uniforms:u,vertexShader:vs,fragmentShader:fs,toneMapped:false,...opts});const x=new THREE.Mesh(g,m);scene.add(x);resources.push(g,m);return x};
  yield;const dome=add(new THREE.SphereGeometry(1900,40,24),`varying vec3 vDir;void main(){vDir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,SKY+`varying vec3 vDir;uniform float uSky;void main(){if(uSky<.002)discard;gl_FragColor=vec4(sky(vDir)*uSky,uSky);}`,{side:THREE.BackSide,depthWrite:false,transparent:true,blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor});
  dome.renderOrder=0;dome.frustumCulled=false;
  yield;const ground=yield* createGround({THREE,scene,u,sky:SKY.slice(0,SKY.indexOf("float hash")),detail:Math.max(.5,Math.min(1,quality?.detail??.7)),random});
- const sun=yield* createExterior({THREE,scene,u,resources});const leave=createLeave(THREE,scene,{outside:sun.children.slice(),solid:sun.children.filter(x=>x.renderOrder<5)});yield* leave.prepare();yield;
+ const sun=yield* createExterior({THREE,scene,u,resources});const leave=createLeave(THREE,scene,{outside:sun.children.slice(),solid:[]});yield;
  const EMPTY={};let elapsed=0,cover=0,total=0,full=0,low=0,hold=0,approach=0,shadow=0,diamond=0,travel=0,stand=0,returnAge=-1,fullSeen=false,last=false,released=-1,gone=-1,seenOwn=0;
  eye.position.set(0,2.15,8);eye.lookAt(-1.8,4.3,-64);
  const SHUT=[-29,-18,-29,29,41,29],WIDE=SHUT.slice(),AWAY=100,oldP=new THREE.Vector3(),oldQ=new THREE.Quaternion(),q=new THREE.Quaternion(),back=new THREE.Quaternion(),aim=new THREE.Vector3(),corner=new THREE.Vector3(),box=new Float64Array(6);
  const site={gate:[0,2.5,15.5],box:SHUT.slice(),stay:false,glow:.14,
    see(e,own,open,she){const mine=own<1;if(mine&&gone<0){if(released>=0&&own<seenOwn-1e-5&&seenOwn>.5)gone=0;seenOwn=own}
      const k=mine&&gone>=0?ease((gone-.3)/3.5):0,scale=mix(1,.65,k);sun.scale.setScalar(scale);u.uScale.value=scale;
-     if(mine&&gone>=0){oldP.copy(e.position);oldQ.copy(e.quaternion);const fly=soft(gone/5.6)*(1-soft((gone-9.3)/2.5)),hold=ease(gone/3)*(1-ease((gone-7.2)/3.2)),face=ease(gone/3)*(1-ease((gone-9)/2.2));
+     if(mine&&gone>=0){oldP.copy(e.position);oldQ.copy(e.quaternion);const fly=soft(gone/5.6)*(1-soft((gone-9.3)/2.5)),from=e.position.z,hold=ease(gone/3)*(1-ease((gone-7.2)/3.2)),face=ease(gone/3)*(1-ease((gone-9)/2.2));
        e.position.x-=e.position.x*hold;e.position.y+=5*fly;e.position.z+=AWAY*fly;
        // Keep the whole crown in the portrait lens even when the sea follows her sideways.
-       const tan=1/Math.abs(e.projectionMatrix.elements[0]),fit=WIDE[5]*scale+(WIDE[3]*scale+Math.abs(e.position.x)*.2)/(Math.max(.06,tan)*.74);e.position.z+=Math.max(0,fit-e.position.z)*k*face;
+       const tan=1/Math.abs(e.projectionMatrix.elements[0]),fit=WIDE[5]*.65+(WIDE[3]*.65+Math.abs(e.position.x)*.2)/(Math.max(.06,tan)*.74);
+       // Back through the door at an even pace, so that one sees its frame come in from the edges; only then far off, till the whole crown is in the picture.
+       const walk=24*(gone<.5?.5*((gone/.5)**3-.5*(gone/.5)**4):gone-.25),off=soft((gone-1.35)/2.2);e.position.z=off<1?mix(from+walk,fit,off):e.position.z+Math.max(0,fit-e.position.z)*face;
        q.copy(e.quaternion);{const z=e.position.z-60,w=Math.sqrt(z*z+400);aim.set(0,11.5*scale-4,(z-w)/2)} /* at first the sun in the sea stands behind the lens: till that has passed it, it looks straight on, or it would whip round */e.lookAt(aim);e.quaternion.slerp(q,1-face);e.updateMatrixWorld();
        back.copy(e.quaternion).invert();box.set([Infinity,Infinity,Infinity,-Infinity,-Infinity,-Infinity]);for(let i=0;i<8;i++){corner.set(WIDE[i&1?3:0]*scale,WIDE[i&2?4:1]*scale,WIDE[i&4?5:2]*scale).sub(e.position).applyQuaternion(back).applyQuaternion(oldQ).add(oldP);for(let j=0;j<3;j++){const x=corner.getComponent(j);box[j]=Math.min(box[j],x);box[j+3]=Math.max(box[j+3],x)}}for(let i=0;i<6;i++)site.box[i]=box[i]+(i<3?-2.5:2.5);
        if(she)she.add(e.position).sub(oldP);
@@ -122,13 +124,18 @@ export function* create({THREE,seed,width,height,quality,random}){
      // There is only one black sun: the one over the plain is gone before the one she leaves is there.
      const leaves=mine&&gone>=0;u.uSun.value=leaves?1-ease(gone/1.7):1;
      const go=leaving(leaves?gone:-1,.5),stays=go.room>.002?1:0;u.uOutside.value=leaves?go.out:mine?1-ease(own):0;u.uInside.value=leaves?stays:ease(own)*ease(open);u.uSky.value=leaves?stays:ease(open);
-     sun.visible=u.uOutside.value>.002;sun.userData.crown(e.position,scale);for(const x of sun.children)if(x.renderOrder<5)x.material.depthWrite=u.uOutside.value>.998;sun.userData.fading(!leaves&&u.uOutside.value<=.998);if(leaves&&stays)leave.on(go.room,go.light,go.out);else leave.off();
+     // Let the frame thin in the first second of the borrowed lens, without taking the crown with it.
+     // On the way out it comes in softly, as the lens draws back from the door.
+     const frame=leaves?go.out*ease((e.position.z-13.5*scale-7)/16):mine?1-ease((own-.02)/.18):0;
+     // The sun over the plain is six times as bright as white: a sixth of it would already be the whole disc. On the way in it begins low, so that it comes up in the same second as the plain.
+     u.uRise.value=mine&&!leaves?mix(.06,1,ease((own-.1)/.3)):1;
+     sun.visible=Math.max(frame,u.uOutside.value)>.002;sun.userData.frame(frame);sun.userData.crown(e.position,scale,leaves?30:9);u.uEdge.value=leaves?ease((gone-.4)/.8):0;if(leaves&&stays)leave.on(go.room,go.light);else leave.off();
      dome.visible=u.uSky.value>.002;ground.cloth.visible=ground.kin.visible=u.uInside.value>.002;
      // One ground, drawn over the sky. It cannot write an opaque near edge or come up through the borrowed lens.
      u.uFloorDrop.value=mine&&u.uInside.value>.002?Math.max(0,ground.height(e.position.x,e.position.z)+1.1-e.position.y):0;
-     ground.cloth.material.depthWrite=u.uInside.value>.998;
+     ground.cloth.material.depthWrite=u.uInside.value>=1;
      // The sky is the dearest thing here. Where the sun or the silk hides all of it, they come first and it is not painted there.
-     dome.renderOrder=!leaves&&u.uOutside.value>.998?4:ground.cloth.visible&&u.uInside.value>.998?1.5:0;
+     dome.renderOrder=!leaves&&frame>=1?4:ground.cloth.visible&&u.uInside.value>=1?1.5:0;
      const c=u.uHerAt.value,l=u.uHerLight.value;if(she)c.set(mix(she.x,her.at.x,own),mix(she.y,her.at.y,own),mix(she.z,her.at.z,own),mix(1.15,her.radius,own));else c.set(her.at.x,her.at.y,her.at.z,her.radius*her.here);l.copy(lit);l.w=1/(Math.max(.05,c.w)*her.reach)**2;
    }}
  const world={scene,eye,place:site,step({dt,music,her:h}){dt=Math.min(.05,Math.max(0,Number.isFinite(dt)?dt:0));elapsed+=dt;

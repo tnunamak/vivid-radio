@@ -4,7 +4,7 @@ import {HALL, NOISE} from "./night-rain-threads.js"
 import {HER} from "./night-her.js"
 const F = x => x.toFixed(2), {W, B, NEAR} = HALL
 export const ROOM_VERT = /* glsl */`uniform mat4 uBack; uniform vec3 uEye; varying vec2 v; varying vec3 vRay; uniform vec4 uCrop; void main(){ v=uCrop.xy+uCrop.zw*position.xy; vec4 q=uBack*vec4(v,1.,1.); vRay=q.xyz/q.w-uEye; gl_Position=vec4(v,.9999,1.); }`
-export const ROOM_FRAG = NOISE + HER + /* glsl */`uniform float uOwn,uOpen,uRoom,uTime,uAspect,uFall,uHorizon,uZoom,uGoldK,uBroad,uNave,uGate,uShape; uniform vec3 uEye,uWho,uLampAt; varying vec2 v; varying vec3 vRay;
+export const ROOM_FRAG = NOISE + HER + /* glsl */`uniform float uOwn,uOpen,uRoom,uTime,uAspect,uFall,uHorizon,uZoom,uGoldK,uBroad,uNave,uGate,uShape,uKeep; uniform vec3 uEye,uWho,uLampAt; varying vec2 v; varying vec3 vRay;
 // where drops fall into the wet: rings that grow and go
 float rings(vec2 q,float t){ vec2 i=floor(q),f=fract(q)-.5; float h=hash(i+.37),s=t*(.55+.5*h)+h*9.,a=fract(s); vec2 o=(vec2(hash(i+floor(s)*1.7),hash(i+floor(s)*2.3+4.))-.5)*.44; float r=length(f-o); return exp(-sq((r-a*.27)/(.016+.02*a)))*sq(1.-a); }
 void main(){ float shape=1.;
@@ -30,6 +30,7 @@ void main(){ float shape=1.;
     c+=(vec3(.20,.27,.46)+vec3(.95,.48,.16)*exp(-length(uLampAt-H)/20.))*lit*ss(.002,.12,uRoom)*there*exp(-sq(row/(.75+.03*to)))*(1.-ss(9.,30.,H.y))*slim*(.35+.7*n)*exp(-to/55.)*.62; }
     { float e=p.x*46.+(n-.5)*.5,i=floor(e),f=fract(e)-.5,h=fract(i*.381966+.17); c+=vec3(.045,.068,.13)*mix(2.6,1.,uOwn)*exp(-f*f*(14.+20.*h))*ss(.1,.9,h)*exp(p.y*2.2-p.x*p.x*1.3)*(1.-.85*uOpen)*(.3+n); }
     float ring=(rings(P.xz*.9,uTime)+.7*rings(P.xz*2.1+5.,uTime*1.2))*exp(-d/10.); c+=ring*(mine*.16+vec3(.035,.052,.10)+vec3(.30,.15,.05)*uOpen*.35); }
+  if(uKeep>0.){ vec2 q=(uEye+vRay*((uEye.z-${F(NEAR)})/max(-vRay.z,1e-3))).xy; float h=max(q.y*.955-14.5,0.); a=max(a,uKeep*ss(-1.,1.,sqrt(max(504.-h*h,0.))-16.25-abs(q.x)/uBroad)*ss(0.,1.,q.y)*(1.-ss(18.,27.,q.y))); }
   a*=shape; gl_FragColor=vec4(c*a,a); }`
 
 // Four small pictures with one shader; the first three turn to us. uPart 2: the gold lamp. 3: the rose of light over the door, which is only there from outside. uPart 0: the dry air under the lifted hand, a little darker than the rain behind it.
@@ -46,7 +47,7 @@ float body(vec2 p){ float w=sin(uStride)*uWalk,sway=.03*sin(uStride*.5)*uWalk; v
   d=min(d,seg(p,vec2(-.075,-.7),vec2(-.085,-.93+.05*max(w,0.)),.05,.045)); d=min(d,seg(p,vec2(.075,-.7),vec2(.085,-.93+.05*max(-w,0.)),.05,.045));
   vec2 e1=mix(vec2(.24,.36),vec2(.33,.27),uArms),h1=mix(vec2(.25,.68),vec2(.62,.47),uArms),e2=mix(vec2(-.19,-.04),vec2(-.33,.27),uArms),h2=mix(vec2(-.21,-.27),vec2(-.62,.47),uArms);
   d=smin(d,min(seg(p,vec2(.11,.20),e1,.062,.055),seg(p,e1,h1,.055,.030)),.03); d=smin(d,min(seg(p,vec2(-.11,.20),e2,.062,.055),seg(p,e2,h2,.055,.030)),.03); return d; }
-void main(){ vec2 p=v; if(uPart>3.5){ float x=abs(p.x)*12.6,z=p.y*68.-22.,ray=(p.x*12.6*uBroad-uEye.x)/max(uEye.z-z,1.)*60.,h=.5+.28*sin(ray*1.1+2.*sin(ray*.5))+.22*sin(ray*4.3+x),a=(1.-ss(10.5,12.6,x))*ss(-90.,-70.,z)*(1.-ss(2.+4.*h,14.+32.*h*h*h,z))*(1.-ss(0.,.4,uOpen)),own=hash(vec2(floor(ray),3.)),thin=exp(-sq(fract(ray)-.5)*16.); // the wet floor of the church, seen from outside: dark, and the lamp lies in it as a long streak
+void main(){ vec2 p=v; if(uPart>3.5){ float x=abs(p.x)*12.6,z=p.y*68.-22.,ray=(p.x*12.6*uBroad-uEye.x)/max(uEye.z-z,1.)*60.,h=.5+.28*sin(ray*1.1+2.*sin(ray*.5))+.22*sin(ray*4.3+x),a=(1.-ss(5.,12.6,x))*ss(-90.,-70.,z)*(1.-ss(1.+3.*h,8.+6.*h,z))*(1.-ss(0.,.4,uOpen)),own=hash(vec2(floor(ray),3.)),thin=exp(-sq(fract(ray)-.5)*16.); // the wet floor of the church, seen from outside: dark, and the lamp lies in it as a long streak
     gl_FragColor=vec4(vec3(.0025,.004,.011)+vec3(1.,.52,.18)*uGoldK*(.20*exp(-x*x*(.9+.02*max(z+47.,0.)))+.035*exp(-x*.5))*(.55+.45*sin(z*3.1+sin(z*1.3+p.x*9.)*1.7))*exp(-max(z+42.,0.)/34.)+vec3(.040,.056,.125)*thin*own*own*ss(0.,5.,x)*exp(-max(z+30.,0.)/40.)+(vec3(.055,.075,.17)*(exp(-max(z+38.,0.)/10.)+.6*ss(4.,11.,x))+vec3(.20,.10,.04)*exp(-max(z+38.,0.)/7.-x*x*.02))*(.45+.55*thin*own),.96)*a; return; }
   if(uPart>2.5){ float r=length(p),t=atan(p.y,p.x),e=fwidth(r)+.012,leaf=abs(sin(t*6.)),in_=abs(sin(t*3.)); // twelve outer lights, six inner ones, and lead between them
     float glass=ss(.20,.20+e*2.,leaf*r)*ss(.52,.52+e,r)*(1.-ss(.80+.07*leaf,.80+.07*leaf+e,r))+ss(.10,.10+e*2.,in_*r)*ss(.17,.17+e,r)*(1.-ss(.43,.43+e,r))+(1.-ss(.11,.11+e,r)),rim=exp(-sq((r-.94)/.035)),fall_=.50+.50*sq(sin(p.x*58.+sin(p.x*23.)*2.))*(.7+.3*sin(p.y*9.+p.x*40.)),pane=mod(floor(t*(r<.47?.9549:1.90986)+(r<.47?.5:0.)),3.),there=(1.-uOwn)*(1.-ss(0.,.25,uOpen));

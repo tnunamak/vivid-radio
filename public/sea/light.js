@@ -20,6 +20,7 @@ export function create(ctx, scene) {
   const {water} = ctx, shadow = createShadow(ctx, scene), keys = createKeys(ctx), contact = createContact(ctx, keys), skip = {}, burst = createBurst(water), place = createPlace(ctx); let now = null, fire = null
   if (!water.glsl.includes(STUB)) throw Error("water.js has no key light to replace")
   water.glsl = water.glsl.replace(STUB, keys.glsl)
+  water.hour = keys.hour
   const turn = water.stepMedium.bind(water); water.stepMedium = (dt, eye) => { turn(dt, eye); keys.step(dt); if (now && dt > 0) { place.step(now, dt); keys.fire(dt); fire.step(now) } } // the light follows the medium, step by step
   keys.step(0); fire = createSunBody(ctx, scene, place)
   return {

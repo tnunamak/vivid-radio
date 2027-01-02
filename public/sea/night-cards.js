@@ -38,9 +38,9 @@ else{
 float corner=ink(suit((vec2(a.x,a.y)-vec2(.72,.76))*vec2(6.2,5.5),vCard.x));base=mix(base,dye,corner);
 float mid=ink(suit(q*vec2(1.5,1.3),vCard.x));float pair=ink(suit(vec2(q.x,(a.y-.44)*2.8)*vec2(2.2,1.3),vCard.x));
 if(court<.5){base=mix(base,dye,max(mid*.92,pair*.72));}
-else if(court>1.5){vec2 m=q*vec2(1.,1.16);float r=length(m),moon=ink(r-.78);
+else if(court>1.5){vec2 m=q*vec2(1.,1.4);float r=length(m),moon=ink(r-.70),in_=max(a.x,1.-(1.-a.y)*1.4);
 float seas=clamp(.54+.29*sin(m.x*9.+m.y*4.)*sin(m.y*8.-m.x*2.)+.17*sin(m.x*19.+m.y*16.),0.,1.);
-vec3 pale=mix(vec3(.67,.69,.83),vec3(1.10,1.00,.72),seas);base=mix(indigo,pale,moon);base=mix(base,gilt,ink(abs(r-.855)-.012));}
+vec3 pale=mix(vec3(.67,.69,.83),vec3(1.10,1.00,.72),seas);base=mix(mix(ivory,indigo,ink(in_-.80)),gilt,ink(abs(in_-.80)-.014));base=mix(mix(base,pale*1.22,moon),gilt,ink(abs(r-.75)-.012));}
 else{
 vec2 b=q;if(b.y<0.)b=-b;b.y-=.27;b*=1.42;
 float tilt=clamp(vFace.x*.012,-.04,.04)*sign(q.y)+.045*uReveal;vec2 h=b-vec2(tilt,.35);
@@ -146,7 +146,7 @@ export function* create({THREE,random,width,height}) {
   let T=0,clock=-1,gone=-1,seenOwn=0,beat=0,frameBox=WIDE.slice(),show=0;
   const positionAt=(arm,slot,wide,out)=>{const length=list[arm].length,angle=(slot/(length-1))*Math.PI*2+.20+arm*Math.PI,rad=mix(14.3,15.8,wide),rise=mix(41.9,44.0,wide);
     const f=slot/(length-1),drop=11*wide*ease(.52,1,f),side=(arm?-1:1)*4.8*wide*ease(.73,1,f);return out.set(rad*Math.sin(angle)+side,.7+rise*f-drop,rad*Math.cos(angle));};
-  const wind=(c,wide,out,qu)=>{if(c.moon){out.set(0,mix(42.0,46.5,wide),-3);qu.identity();return;}positionAt(c.arm,c.slot,wide,out);const angle=c.slot/(list[c.arm].length-1)*Math.PI*2+.20+c.arm*Math.PI;
+  const wind=(c,wide,out,qu)=>{if(c.moon){out.set(0,mix(42.0,46.5,wide),-3);qu.setFromAxisAngle(zAxis.set(0,0,1),-.16+.04*Math.sin(T*.5)).multiply(tQ.setFromAxisAngle(yAxis,.30+.10*Math.sin(T*.37)));return;}positionAt(c.arm,c.slot,wide,out);const angle=c.slot/(list[c.arm].length-1)*Math.PI*2+.20+c.arm*Math.PI;
     A.set(Math.sin(angle),0,Math.cos(angle));B.set(Math.cos(angle),0,-Math.sin(angle));C.crossVectors(A,B).normalize();if(C.y<0){B.negate();C.negate()}mBasis.makeBasis(A,B,C);qu.setFromRotationMatrix(mBasis);};
   const setBox=b=>{for(let i=0;i<6;i++)site.box[i]=b[i];};
   const boxCorner=(b,i,out)=>out.set(b[i&1?3:0],b[i&2?4:1],b[i&4?5:2]);
@@ -202,12 +202,12 @@ export function* create({THREE,random,width,height}) {
   };
   const updateHall=()=>{const k=ease(.1,4.8,clock);for(let i=0;i<hall.length;i++){const c=hall[i],dir=Math.sign(c.p.x||1);tmp.copy(c.p);tmp.x+=dir*k*23;tmp.y+=k*6;sc.copy(c.s);tmpQ.copy(c.q);if(i===10){const lean=.13*ease(1.2,4.1,quietAge)*(1-ease(4.1,8,quietAge))*(1-ease(0,.8,clock));tmpQ.premultiply(tQ.setFromAxisAngle(zAxis.set(0,0,1),lean));}clearLane(tmp,tmpQ,sc,dir);put(inner,i,tmp,tmpQ,sc);}inner.mesh.instanceMatrix.needsUpdate=true;};
   const updateCards=()=>{laneAmount=ease(.12,1.5,clock)*(1-ease(2.5,4.0,clock));laneInv.copy(eye.quaternion).invert();laneRight.set(1,0,0).applyQuaternion(eye.quaternion);const k=clock<0?0:soft(.15,5.2,clock),contract=gone<0?0:ease(.3,3.8,gone),wide=k*(1-contract);for(const c of cards){
-      wind(c,wide,pos,goalQ);const start=c.moon?1.5:.5+2.5*c.slot/(list[c.arm].length-1),v=clock<0?0:soft(start,start+2.8,clock);
+      wind(c,wide,pos,goalQ);if(c.moon)pos.y+=11*contract;/* clear of the stairs, which draw together under it */const start=c.moon?1.5:.5+2.5*c.slot/(list[c.arm].length-1),v=clock<0?0:soft(start,start+2.8,clock);
       const loft=clock<0?0:ease(0,.65,clock)*(1-ease(1.0,3.4,clock));const f=c.moon?mix(0,.95,v):v;
       tmp.copy(c.p).lerp(pos,f);tmp.y+=loft*(1.0+1.2*c.seed);
-      tmpQ.copy(c.q).slerp(goalQ,c.moon?(clock<0?0:soft(.4,2.7,clock)):v);sc.copy(c.s).lerp(c.moon?A.set(8.6,mix(9,10.2,wide),.2):A.set(mix(5.7,8.2,wide),mix(3.45,5.4,wide),.2),v);
+      tmpQ.copy(c.q).slerp(goalQ,c.moon?(clock<0?0:soft(.4,2.7,clock)):v);sc.copy(c.s).lerp(c.moon?A.set(8.8,12.3,.2):A.set(mix(5.7,8.2,wide),mix(3.45,5.4,wide),.2),v);
       if(!c.moon)clearLane(tmp,tmpQ,sc,Math.sign(c.p.x)|| (c.branch?1:-1));c.now.copy(tmp);c.turn.copy(tmpQ);put(card,c.n,tmp,tmpQ,sc);}
-    card.mesh.instanceMatrix.needsUpdate=true;updateHall();stars.set([last.now.x,last.now.y,last.now.z,4],216*4);sg.attributes.aStar.needsUpdate=true;return k;};
+    card.mesh.instanceMatrix.needsUpdate=true;updateHall();stars.set([last.now.x,last.now.y,last.now.z-6,4],216*4);sg.attributes.aStar.needsUpdate=true;return k;};
   const resize=(w,h)=>{height=h;width=w;u.uHigh.value=h*.5;eye.aspect=w/Math.max(1,h);eye.updateProjectionMatrix();};
   return {scene,eye,place:site,resize,step({dt,music:m,her:h}){
       dt=Math.max(0,Math.min(.05,dt||0));frameDt=dt;m??={};T+=dt;if(clock<0&&seenOwn>.5)quietAge+=dt;beat+=(sat(m.hitKick)-beat)*Math.min(1,dt*6);
