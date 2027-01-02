@@ -153,6 +153,7 @@ export function* create({THREE, renderer, random, width, height, kept = []}) {
         if (she) { she.x += off.x; she.y += off.y; she.z += off.z } lens.copy(e.matrixWorld) }
       else if (mine) for (let i = 0; i < 6; i++) site.box[i] = (since > 3 ? WIDE : SHUT)[i] // the stage holds this very list
       u.uOwn.value = own; u.uRoof.value = mine ? 1 : 0; u.uOpen.value = open * (gone < 0 ? 1 : 1 - ease(.3, 3.8, t)); sky.visible = u.uOpen.value > 0 && (mine || u.uTheatre.value < .99) // the hall is closed all round before the release
+      const whole = mine && u.uTheatre.value >= .998; theatre.renderOrder = whole ? 1 : 5; sky.renderOrder = whole ? 5 : 0; sky.material.depthTest = whole // from outside the whole house hides what is behind it: it goes first, and the sky last, only where nothing stands
       const c = u.uHerAt.value, l = u.uHerLight.value; if (she) c.set(mix(she.x, her.at.x, own), mix(she.y, her.at.y, own), mix(she.z, her.at.z, own), mix(1.15, her.radius, own)); else c.set(her.at.x, her.at.y, her.at.z, her.radius * her.here)
       l.w = 1 / (Math.max(c.w, .05) * her.reach) ** 2 }}
   return {scene, eye, place: site, step,

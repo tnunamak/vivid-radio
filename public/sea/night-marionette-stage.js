@@ -216,5 +216,9 @@ export function* theatre(THREE) {
   for (const s of [-1, 1]) { const x = s * 7.5, z = F + 1.3; turned(x, z, [[.05, 13.3], [.05, 8.9]], 9, 0, 6); turned(x, z, [[0, 9], [.18, 8.75], [.25, 8.5], [.85, 8.15], [.85, 8]], 9, 0, 12); turned(x, z, [[.60, 8.05], [.70, 7.6], [.62, 6.6], [.42, 6.2]], 7, 0, 12); turned(x, z, [[.55, 6.35], [.60, 6.2], [.25, 5.95], [.12, 5.7], [0, 5.5]], 9, 0, 12) } // a lantern on each side hangs from the porch
   yield "the lamps"
   const g = new THREE.BufferGeometry(); for (const [name, list, n] of [["position", at, 3], ["normal", no, 3], ["aKind", kind, 1], ["aUV", uv, 2]]) { g.setAttribute(name, new THREE.Float32BufferAttribute(list, n)); yield "the theatre's " + name }
-  g.setIndex(ix); return g
+  // What is in front comes first, half a metre at a time: from the gate the front then hides the house behind it before that is lit
+  const far = Float32Array.from({length: ix.length / 3}, (_, t) => Math.floor((at[ix[t * 3] * 3 + 2] + at[ix[t * 3 + 1] * 3 + 2] + at[ix[t * 3 + 2] * 3 + 2]) / 1.5)); yield "how far back each piece is"
+  const rows = new Map(); far.forEach((z, t) => { if (!rows.has(z)) rows.set(z, []); rows.get(z).push(t) }); yield "the rows"
+  const sorted = []; for (const z of [...rows.keys()].sort((a, b) => b - a)) for (const t of rows.get(z)) sorted.push(ix[t * 3], ix[t * 3 + 1], ix[t * 3 + 2]); yield "front to back"
+  g.setIndex(sorted); return g
 }
