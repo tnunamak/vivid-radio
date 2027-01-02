@@ -53,7 +53,7 @@ function asleep(x, a, q) {
 }
 
 export function* bodyGeometry(THREE, detail) {
-  const nb = Math.round(150 + 56 * detail), nt = Math.round(96 + 50 * detail), nx = nb + nt, na = Math.round(60 + 26 * detail), p = new Float32Array((nx + 1) * (na + 1) * 3), q = new Float32Array(p.length), w = new Float32Array((nx + 1) * (na + 1) * 2), ix = []
+  const nb = Math.round(132 + 50 * detail), nt = Math.round(84 + 44 * detail), nx = nb + nt, na = Math.round(52 + 24 * detail), p = new Float32Array((nx + 1) * (na + 1) * 3), q = new Float32Array(p.length), w = new Float32Array((nx + 1) * (na + 1) * 2), ix = []
   for (let i = 0, k = 0; i <= nx; i++) { const s = i / nb, x = i < nb ? -44 + 84 * (.35 * s * s + .65 * s ** 1.2) : TAIL + (125 - TAIL) * (i - nb) / nt; for (let j = 0; j <= na; j++) { const a = -Math.PI / 2 + j / na * Math.PI * 2, o = skin(x, a), l = asleep(x, a, o); for (let n = 0; n < 3; n++) { p[k] = o[n]; q[k++] = l[n] }
     // where its picture of rock and moss lies: on the head as seen from the side, on the hill and the tail as they lie asleep, or it would be drawn out long there
     const on = smooth(-20, -8, x), t = smooth(TAIL - 8, TAIL + 6, x), c = (i * (na + 1) + j) * 2, e = l[1] - .8 * l[2]; w[c] = x + Math.max(0, x - TAIL) * .8 - (along(WIDE, x) - Math.abs(o[2])) * .8 * smooth(-33, -41, x); w[c + 1] = o[1] + (e + ((a - .8) * 4.4 - e) * t - o[1]) * on } if (i % 2) yield "skin" }

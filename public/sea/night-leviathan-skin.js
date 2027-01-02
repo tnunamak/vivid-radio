@@ -17,7 +17,7 @@ vec3 shade(vec3 pig,vec3 N,vec3 V,float wet){
  float nv=abs(dot(N,V));vec3 c=pig*mix(vec3(.12,.09,.24),vec3(.42,.27,.46),N.y*.5+.5);
  c+=pig*vec3(1.35,.72,.66)*pow(max(0.,dot(N,F)*.85+.15),1.5);
  c+=vec3(1.9,.62,.30)*pow(max(0.,1.-nv),3.)*ss(-.35,.7,dot(N,L))*(.10+pig*3.);
- c+=vec3(1.15,.62,.55)*pow(max(0.,dot(N,normalize(F+V))),60.)*wet;
+ if(wet>.004)c+=vec3(1.15,.62,.55)*pow(max(0.,dot(N,normalize(F+V))),60.)*wet;
  return c;}
 `
 const HERLIT = `varying vec3 vW;\n` + HER + `vec3 c2her(vec3 pig,vec3 N){return pig*her(vW,N)*1.6;}\n`
@@ -83,16 +83,16 @@ void main(){
   float up=e.y-hi;vec4 m=texture2D(uRock,vec2(e.x,up)*vec2(.31,.24)+.2),m2=texture2D(uRock,vec2(e.x*.21,up*.5));m2w=m.x;mossy=ss(.42,.70,m2.w*.8+.45*exp(-sq((up-.26)/.22))-.06)*exp(-sq((up-.24)/.30))*exp(-six(e.x/A))*(.35+.65*ss(.3,.7,m.x));G.xy=mix(G.xy,(m.yz-.5)*3.,mossy*.7);}
  vec3 N=normalize(n-(G-n*dot(G,n))*mix(.35,1.,near));
  // an old pale scar or two
- float sc=exp(-sq((st.x+st.y*.35+27.3+.5*sin(st.y*.9)+.14*sin(st.y*3.7)+.5*(a1.w-.5))/(.05+.06*a2.w)))*ss(-7.5,-5.,st.y)*(1.-ss(3.5,5.5,st.y))+exp(-sq((st.y+.22*st.x+11.2+.5*sin(st.x*.7))/.15))*ss(-24.,-21.,st.x)*(1.-ss(-13.,-9.,st.x));
+ float sc=0.;if(vP.x<-8.&&top<1.)sc=exp(-sq((st.x+st.y*.35+27.3+.5*sin(st.y*.9)+.14*sin(st.y*3.7)+.5*(a1.w-.5))/(.05+.06*a2.w)))*ss(-7.5,-5.,st.y)*(1.-ss(3.5,5.5,st.y))+exp(-sq((st.y+.22*st.x+11.2+.5*sin(st.x*.7))/.15))*ss(-24.,-21.,st.x)*(1.-ss(-13.,-9.,st.x));
  vec3 pig=mix(vec3(.016,.046,.060),vec3(.058,.140,.128),ss(.14,.55,H));pig=mix(pig,vec3(.085,.110,.115)*(.45+.9*s1.w),stone*.75);pig=mix(pig,vec3(.135,.165,.160),clamp(sc,0.,1.)*.6*(1.-top));
  vec3 green=mix(vec3(.012,.040,.026),vec3(.058,.090,.034),H);float moss=max(top,ss(.55,.78,a1.w+.30*n.y)*.85*ss(1.,1.9,around));pig=mix(pig,green,moss);pig=mix(pig,vec3(.030,.055,.020)*(.5+1.1*m2w),mossy);
- float way=top*step(0.,vP.z)*(1.-ss(.22,.42,abs(vP.z-(4.6+1.5*sin(vP.x*.21+.6)+ss(4.,30.,vP.x)*1.6)+.25*(H-.5))))*ss(-24.,-22.,vP.x)*(1.-ss(38.,46.,vP.x));pig=mix(pig,vec3(.20,.14,.14),way*.8);
+ float way=0.;if(top>0.&&vP.z>0.&&vP.x>-24.&&vP.x<46.)way=top*(1.-ss(.22,.42,abs(vP.z-(4.6+1.5*sin(vP.x*.21+.6)+ss(4.,30.,vP.x)*1.6)+.25*(H-.5))))*ss(-24.,-22.,vP.x)*(1.-ss(38.,46.,vP.x));pig=mix(pig,vec3(.20,.14,.14),way*.8);
  N=normalize(uTurn*N);float ao=mix(.38,1.12,ss(.12,.50,H));ao*=1.-.55*clamp(-crease*1.3,0.,1.);
  vec3 c=shade(pig,N,V,(1.-moss)*(.02+.20*ss(.5,.75,a2.w))*near)*ao+c2her(pig,N);
  c*=mix(.24,1.,ss(-13.,1.,vP.y));
  // rows of small lights, like the windows of a cliff town, or something older
- {float line=vP.y+1.2*sin(vP.x*.09)+3.4;float k=floor(line/2.1);vec2 cell=vec2(vP.x/1.55+k*.37,line/2.1);float id=fract(sin(dot(floor(cell),vec2(12.9,78.2)))*437.5);vec2 f=(fract(cell)-.5)*vec2(1.55,2.1)-vec2((id-.5)*.7,0.);
-  float d=length(f),on=step(.50,id)*step(-3.,k)*step(k,-.5)*step(0.,vP.z)*ss(-15.,-11.,vP.x)*(1.-ss(66.,76.,vP.x))*(1.-top);float fw=max(.11,dist*.0016);
+ if(vP.z>0.&&vP.y<-.8&&top<1.&&vP.x>-15.&&vP.x<76.){float line=vP.y+1.2*sin(vP.x*.09)+3.4;float k=floor(line/2.1);vec2 cell=vec2(vP.x/1.55+k*.37,line/2.1);float id=fract(sin(dot(floor(cell),vec2(12.9,78.2)))*437.5);vec2 f=(fract(cell)-.5)*vec2(1.55,2.1)-vec2((id-.5)*.7,0.);
+  float d=length(f),on=step(.50,id)*step(-3.,k)*step(k,-.5)*ss(-15.,-11.,vP.x)*(1.-ss(66.,76.,vP.x))*(1.-top);float fw=max(.11,dist*.0016);
   c+=vec3(2.6,1.15,.34)*on*(ss(fw*1.5,fw*.4,d)*min(1.,.11*.11/(fw*fw)*2.6)+.055*exp(-d*d*7.))*(.45+.7*fract(id*17.)+.5*uBeat*step(.75,id))*(1.+uFar*1.6);}
  if(face&&uOpen>.001){float aa=fwidth(e.y)*1.2+.004;float in1=ss(-aa,aa,hi-e.y)*ss(-aa,aa,e.y-lo)*step(abs(e.x),A);
   float rim=ss(.20,.06,e.y-hi)*step(hi,e.y)+ss(.17,.05,lo-e.y)*step(e.y,lo);rim*=uOpen*step(abs(e.x),A+.1);
