@@ -28,7 +28,7 @@ export function* create({THREE, random, width, height}) {
   for (let i = 0; i < BLADES; i++) { const k = (i * 11 % BLADES) / BLADES, a = (i + .5) / BLADES * Math.PI * 2, far = i % 2; list.push({a: a + .05 * (random() - .5), L: mix(12.1, 12.7, far) + .5 * random(), W: mix(.72, .92, far) + .12 * random(), kind: 1, from: mix(1.16, 1.30, far), to: mix(1.62, 1.90, far) + .2 * (random() - .5), turn: .20 * k * (1 - beforeUs(a)), own: random(), r: mix(.25, .32, far), y: mix(-.06, -.14, far), R: 3.34}) }
   yield "the folds"
   const white = add(petals(THREE, list, 0, WHITE, 34), PETAL_VERT, PETAL_FRAG, 1); yield "white petals"
-  const blades = add(petals(THREE, list, WHITE, list.length, 48), PETAL_VERT, PETAL_FRAG, 2); yield "blades"
+  const blades = add(petals(THREE, list, WHITE, list.length, 34), PETAL_VERT, PETAL_FRAG, 2); yield "blades"
 
   const four = (n, f) => { const a = new Float32Array(n * 4); for (let i = 0; i < n; i++) a.set(f(i), i * 4); return new THREE.InstancedBufferAttribute(a, 4) }
   const strip = (n, which = [0]) => { const at = [], ix = []; for (const w of which) { const o = at.length / 3; for (let j = 0; j <= n; j++) at.push(-1, j / n, w, 1, j / n, w); for (let j = 0; j < n; j++) { const p = o + j * 2; ix.push(p, p + 1, p + 2, p + 1, p + 3, p + 2) } } const g = new THREE.InstancedBufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(at, 3)); g.setIndex(ix); return g }
