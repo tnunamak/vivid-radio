@@ -134,10 +134,11 @@ void main(){ float k=floor(vKind+.5),a=uTheatre; if(a<.004||uRoof<.5&&(vP.z>26.|
   if(h!=0.||k==9.||k==1.||k==8.||k<.5){ vec3 r1=cross(dy,N),r2=cross(N,dx); float det=dot(dx,r1); N=normalize(abs(det)*N-sign(det)*(dFdx(h)*r1+dFdy(h)*r2)*mix(.35,1.,fine)+1e-9); }
   // the lamps: a lantern on each side of the curtain, the light that falls out of it, the row along the gable. Above them the night, and later the hands
   vec3 dif=vec3(.10,.12,.20)*(.30+.85*sat(dot(N,vec3(-.47,.57,.67))))+vec3(.30,.15,.17)*uAbove*sq(.5+.5*N.y),R=reflect(-V,N),shine=vec3(0.),warm=vec3(1.,.60,.28)*w;
-  if(k<1.5||k>7.5)for(int i=0;i<3;i++){ float j=float(i); vec3 d=(i==0?vec3(P.x<0.?-7.5:7.5,7.3,30.9):i==1?vec3(0.,3.,34.):vec3(0.,18.,35.))-P; float r=dot(d,d),s=1./(1.+r*(i==0?.14:i==1?.030:.045)); d*=inversesqrt(r+1e-4); dif+=warm*(i==0?2.6:i==1?.80:1.1)*s*sat(dot(N,d)*.85+.15); shine+=warm*(i==0?4.5:2.6)*s*pow(sat(dot(R,d)),i==0?26.:12.); }
-  float f=sq(1.-sat(dot(N,V))); vec3 c=A*dif;
-  vec3 mirror=mix(vec3(.030,.014,.012),vec3(.30,.19,.13),ss(-.35,.25,R.y)*ss(.95,.15,R.y))+vec3(.16,.19,.32)*ss(.45,.95,R.y)+vec3(.40,.19,.17)*uAbove*ss(.1,.9,R.y);
-  c=mix(c,vec3(1.,.66,.27)*(dif*.17+shine*.75+mirror*(.50+1.1*f)),gold)+E;
+  if(k<1.5||k>7.5)for(int i=0;i<3;i++){ float j=float(i); vec3 d=(i==0?vec3(P.x<0.?-7.5:7.5,7.3,30.9):i==1?vec3(0.,3.,34.):vec3(0.,18.,35.))-P; float r=dot(d,d),s=1./(1.+r*(i==0?.14:i==1?.030:.045)); d*=inversesqrt(r+1e-4); dif+=warm*(i==0?2.6:i==1?.80:1.1)*s*sat(dot(N,d)*.85+.15); if(gold>0.)shine+=warm*(i==0?4.5:2.6)*s*pow(sat(dot(R,d)),i==0?26.:12.); }
+  vec3 c=A*dif;
+  if(gold>0.){ float f=sq(1.-sat(dot(N,V))); vec3 mirror=mix(vec3(.030,.014,.012),vec3(.30,.19,.13),ss(-.35,.25,R.y)*ss(.95,.15,R.y))+vec3(.16,.19,.32)*ss(.45,.95,R.y)+vec3(.40,.19,.17)*uAbove*ss(.1,.9,R.y);
+  c=mix(c,vec3(1.,.66,.27)*(dif*.17+shine*.75+mirror*(.50+1.1*f)),gold); } // stone and walls shine in no mirror
+  c+=E;
   if(k>1.5&&k<3.5){ float fold=.5+.5*sin(vUV.x*22.+sin(vUV.y*3.)*1.2),deep=.18+.82*fold*fold; // red velvet in heavy folds, gold at the hem, footlamps below
     c=vec3(.34,.012,.030)*deep*(.35+.85*uWarm)+vec3(.55,.05,.03)*pow(max(fold,0.),6.)*.5*uWarm; c+=vec3(.45,.26,.07)*ss(.10,.02,vUV.y)*(.4+.6*fold); c+=vec3(.30,.13,.04)*ss(.55,.0,vUV.y)*uWarm; c*=.55+.45*sat(dot(N,V)); }
   else if(k==4.){ vec2 g=vec2((fract(P.z/4.2)-.5)*4.2,(fract((P.y-1.)/4.4)-.5)*4.4); float d=g.y<.6?abs(g.x)-1.35:length(g-vec2(0.,.6))-1.35,in1=ss(.05,-.05,d),rail=ss(-.75,-.85,g.y); // two rows of boxes along the hall, a little lamp in each
