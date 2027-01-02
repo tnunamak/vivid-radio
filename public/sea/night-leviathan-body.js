@@ -53,13 +53,15 @@ function asleep(x, a, q) {
 }
 
 export function* bodyGeometry(THREE, detail) {
+  // the side of the head round the eye, as far as the lid and what goes with it reach: it has a shader of its own
+  const facing = i => { const x = p[i * 3] - EYE_X, y = p[i * 3 + 1] - EYE_Y; return p[i * 3 + 2] > 0 && (Math.hypot(x / 3.75, y / 2.6) < 2.45 || (x + 2.6) ** 2 * .25 + (y + 4.4) ** 2 * .5 < 7) }, fx = []
   const nb = Math.round(132 + 50 * detail), nt = Math.round(84 + 44 * detail), nx = nb + nt, na = Math.round(52 + 24 * detail), p = new Float32Array((nx + 1) * (na + 1) * 3), q = new Float32Array(p.length), w = new Float32Array((nx + 1) * (na + 1) * 2), ix = []
   for (let i = 0, k = 0; i <= nx; i++) { const s = i / nb, x = i < nb ? -44 + 84 * (.35 * s * s + .65 * s ** 1.2) : TAIL + (125 - TAIL) * (i - nb) / nt; for (let j = 0; j <= na; j++) { const a = -Math.PI / 2 + j / na * Math.PI * 2, o = skin(x, a), l = asleep(x, a, o); for (let n = 0; n < 3; n++) { p[k] = o[n]; q[k++] = l[n] }
     // where its picture of rock and moss lies: on the head as seen from the side, on the hill and the tail as they lie asleep, or it would be drawn out long there
     const on = smooth(-20, -8, x), t = smooth(TAIL - 8, TAIL + 6, x), c = (i * (na + 1) + j) * 2, e = l[1] - .8 * l[2]; w[c] = x + Math.max(0, x - TAIL) * .8 - (along(WIDE, x) - Math.abs(o[2])) * .8 * smooth(-33, -41, x); w[c + 1] = o[1] + (e + ((a - .8) * 4.4 - e) * t - o[1]) * on } if (i % 2) yield "skin" }
-  for (let n = 0; n < nx; n++) for (let j = 0; j < na; j++) { const i = n < nt ? nb + n : n - nt /* the tail first: asleep it lies before all else, and what it hides costs nothing */, a = i * (na + 1) + j, b = a + na + 1; ix.push(a, b, a + 1, b, b + 1, a + 1) }
-  yield "skin"; const g = new THREE.BufferGeometry(), l = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(p, 3)); l.setAttribute("position", new THREE.BufferAttribute(q, 3)); yield "skin"; g.setIndex(ix); yield "skin"; l.setIndex(g.index); yield* normals(THREE, g); yield* normals(THREE, l)
-  g.setAttribute("aLie", l.attributes.position); g.setAttribute("aLieN", l.attributes.normal); g.setAttribute("aLay", new THREE.BufferAttribute(w, 2)); return g
+  for (let n = 0; n < nx; n++) for (let j = 0; j < na; j++) { const i = n < nt ? nb + n : n - nt /* the tail first: asleep it lies before all else, and what it hides costs nothing */, a = i * (na + 1) + j, b = a + na + 1; (facing(a) || facing(b) || facing(a + 1) || facing(b + 1) ? fx : ix).push(a, b, a + 1, b, b + 1, a + 1) }
+  yield "skin"; const g = new THREE.BufferGeometry(), l = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(p, 3)); l.setAttribute("position", new THREE.BufferAttribute(q, 3)); yield "skin"; g.setIndex([...ix, ...fx]); yield "skin"; l.setIndex(g.index); yield* normals(THREE, g); yield* normals(THREE, l)
+  g.setAttribute("aLie", l.attributes.position); g.setAttribute("aLieN", l.attributes.normal); g.setAttribute("aLay", new THREE.BufferAttribute(w, 2)); const face = new THREE.BufferGeometry(); for (const k in g.attributes) face.setAttribute(k, g.attributes[k]); face.setIndex(fx); g.setIndex(ix); return {rest: g, face}
 }
 export function grid(THREE, a, b) { const p = [], ix = []; for (let i = 0; i <= a; i++) for (let j = 0; j <= b; j++) p.push(i / a, j / b, 0); for (let i = 0; i < a; i++) for (let j = 0; j < b; j++) { const k = i * (b + 1) + j; ix.push(k, k + b + 1, k + 1, k + b + 1, k + b + 2, k + 1) }
   const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(p), 3)); g.setIndex(ix); return g }
@@ -122,7 +124,7 @@ export function* woods(random, count) {
   return out.sort((a, b) => lie(a)[2] - lie(b)[2])
 }
 // Eight trees drawn once out of many small strokes (five pines, three round ones), as a picture the woods are made of.
-export function* treePicture(THREE, renderer, random, kept) {
+export function* treePicture(THREE, renderer, random, kept, ink) {
   const pos = [], col = [], tri = (...v) => { for (const [x, y, l] of v) { pos.push(x, y, 0); col.push(l, l, l) } }
   const stroke = (x0, y0, x1, y1, w0, w1, l0, l1) => { const dx = x1 - x0, dy = y1 - y0, m = Math.hypot(dx, dy) || 1, a = -dy / m, b = dx / m; tri([x0 - a * w0, y0 - b * w0, l0], [x0 + a * w0, y0 + b * w0, l0], [x1 + a * w1, y1 + b * w1, l1]); tri([x0 - a * w0, y0 - b * w0, l0], [x1 + a * w1, y1 + b * w1, l1], [x1 - a * w1, y1 - b * w1, l1]) }
   for (let n = 0; n < 8; n++) { yield "a tree"; const cx = n % 4 + .5, by = 1 - Math.floor(n / 4) + .015, H = .96
@@ -132,7 +134,7 @@ export function* treePicture(THREE, renderer, random, kept) {
     else { const k = [], R = .27 + .05 * random(); stroke(cx, by, cx, by + .5, .022, .012, .2, .3); for (let i = 0; i < 9; i++) { const a = random() * 6.283, r = Math.sqrt(random()) * R; k.push([cx + Math.cos(a) * r, by + .61 + Math.sin(a) * r * .92, .07 + .08 * random()]); stroke(cx, by + .28, k[i][0], k[i][1], .008, .003, .2, .3) }
       for (let i = 0; i < 620; i++) { const c = k[i % 9], a = random() * 6.283, r = Math.sqrt(random()) * c[2] * 1.15, x = c[0] + Math.cos(a) * r, y = c[1] + Math.sin(a) * r, l = clamp(.42 + (y - by - .62) * .9 - (x - cx) * 1.0 + (random() - .5) * .35), t = random() * 6.283, s = .011 + .010 * random(); stroke(x, y, x + Math.cos(t) * s, y + Math.sin(t) * s, s * .6, s * .3, l, l) } } }
   yield "a tree"; const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(pos), 3)); g.setAttribute("color", new THREE.BufferAttribute(new Float32Array(col), 3))
-  const ink = new THREE.ShaderMaterial({vertexShader: "attribute vec3 color; varying float l; void main(){l=color.r; gl_Position=vec4(position.x*.5-1.,position.y-1.,0.,1.);}", fragmentShader: "varying float l; void main(){gl_FragColor=vec4(vec3(l),1.);}", side: THREE.DoubleSide, depthTest: false}), picture = yield* bake(THREE, renderer, g, ink, 1024, 1024, false, kept); ink.dispose(); return picture
+  ink.uniforms.uKind.value = 3; return yield* bake(THREE, renderer, g, ink, 1024, 1024, false, kept)
 }
 /** The material stays: whoever uses it again must not wait for its shader again. */
 export function* bake(THREE, renderer, geometry, material, w, h, repeat, kept) {

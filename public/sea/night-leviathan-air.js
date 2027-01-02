@@ -8,7 +8,7 @@ vec3 air(vec3 d){
  c+=vec3(.42,.135,.020)*pow(max(s,0.),30.)*exp(-sq((e-.0)/.11));c*=.66+.34*sq(s);return c;}
 vec3 far(vec3 c,vec3 w,float dist){vec3 d=(w-cameraPosition)/dist;return mix(c,air(d),1.-exp(-max(0.,dist-60.)*.00060));}
 `
-// Three pictures that repeat, drawn once, all by one shader, which a phone builds once: height, its two slopes, and something soft in the fourth place.
+// Three pictures that repeat, drawn once, all by one shader, which a phone builds once: height, its two slopes, and something soft in the fourth place. The fourth kind is the ink the trees are drawn with (treePicture).
 const BAKE = `
 varying vec2 v;uniform float uKind,uSeed;
 vec2 h2(vec2 p,vec2 m){p=mod(p,m)+uSeed;return fract(sin(vec2(dot(p,vec2(127.1,311.7)),dot(p,vec2(269.5,183.3))))*43758.5453);}
@@ -23,10 +23,10 @@ float height(vec2 p,bool rock,bool stone,bool soft){vec2 q=soft||rock?p:p+.3,m=v
   else{if(k==5){if(soft)break;q=p+(rock?vec2(s*.05,s*.11):vec2(s,-s)*.06);m=rock?vec2(4.,8.):vec2(4.);a=rock?.55:.5;s=0.;}if(rock&&k>8)break;
    float g=gn(q*m,m);s+=a*(k<5?g:rock?1.-pow(abs(g)*2.2,.8):1.-abs(g)*2.4);m*=2.;a*=k<5||rock?.5:.52;}}
  return stone?sqrt(max(0.,1.-d*d))*r*1.4:soft?clamp(.5+s*1.25,0.,1.):clamp(rock?s*.95:s*1.05-.10,0.,1.);}
-void main(){float e=1./512.,h=0.,w=0.;vec2 g=vec2(0.);bool stone=uKind>.5&&uKind<1.5;if(stone)w=h2(floor(v*14.),vec2(14.)).x;
+void main(){if(uKind>2.5){gl_FragColor=vec4(v.xxx,1.);return;}float e=1./512.,h=0.,w=0.;vec2 g=vec2(0.);bool stone=uKind>.5&&uKind<1.5;if(stone)w=h2(floor(v*14.),vec2(14.)).x;
  for(int i=0;i<6;i++){if(stone&&i==5)break;vec2 o=i==0?vec2(0.):i==1?vec2(e,0.):i==2?-vec2(e,0.):i==3?vec2(0.,e):i==4?-vec2(0.,e):vec2(.5);float x=height(v+o,uKind<.5,stone,i==5);if(i==0)h=x;else if(i==1)g.x=x;else if(i==2)g.x-=x;else if(i==3)g.y=x;else if(i==4)g.y-=x;else w=x;}
  g/=2.*e;gl_FragColor=vec4(h,clamp(g/36.+.5,0.,1.),w);}`
-export const bakeMaterial = (THREE, seed) => new THREE.ShaderMaterial({uniforms: {uKind: {value: 0}, uSeed: {value: seed % 61}}, vertexShader: "varying vec2 v;void main(){v=position.xy*.5+.5;gl_Position=vec4(position.xy,0.,1.);}", fragmentShader: BAKE, depthTest: false})
+export const bakeMaterial = (THREE, seed) => new THREE.ShaderMaterial({uniforms: {uKind: {value: 0}, uSeed: {value: seed % 61}}, vertexShader: "attribute vec3 color;uniform float uKind;varying vec2 v;void main(){bool ink=uKind>2.5;v=ink?color.rr:position.xy*.5+.5;gl_Position=vec4(ink?vec2(position.x*.5,position.y)-1.:position.xy,0.,1.);}", fragmentShader: BAKE, side: THREE.DoubleSide, depthTest: false})
 export const SKY_VERT = `varying vec3 vD;void main(){vD=position;gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*position,1.);gl_Position.z=gl_Position.w*.99999;}`
 // Banks of cloud, one behind the other: each has its own height, and the nearer, the darker and the more violet.
 export const SKY_FRAG = AIR + `varying vec3 vD;uniform sampler2D uCloud;uniform float uDrift,uT,uOpenSky;
