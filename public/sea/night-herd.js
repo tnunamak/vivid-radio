@@ -8,6 +8,7 @@ import * as S from "./night-herd-shaders.js"
 import {built} from "./night-pieces.js"
 import {createHer} from "./night-her.js"
 import {GATE, SHUT, WIDE, globe} from "./night-herd-globe.js"
+import {atlas} from "./night-herd-atlas.js"
 export const about = {name: "herd", says: "a lamplighter on a long ladder lights the stars; then the constellations have bodies, and walk out of the sky past us"}
 const put = (array, at, x, y, z, w) => { array[at] = x; array[at + 1] = y; array[at + 2] = z; if (w !== undefined) array[at + 3] = w }
 const sat = x => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0)), ease = (a, b, x) => { const k = sat((x - a) / (b - a)); return k * k * (3 - 2 * k) }, mix = (a, b, k) => a + (b - a) * k
@@ -61,10 +62,7 @@ export function* create({THREE, renderer, quality, random, seed, width, height, 
   const [lampShape, la] = many(cut, lamps.length, {aLamp: 4, aOwn: 3}); lampShape.setAttribute("normal", cut.getAttribute("normal")); lampShape.setAttribute("aCut", cut.getAttribute("aCut")); add(lampShape, S.LAMP_VERT, S.LAMP_FRAG, 2, {}, {side: THREE.DoubleSide})
   yield; const strip = new THREE.PlaneGeometry(1, 1); strip.translate(0, .5, 0); const lu = {uFoot: v(V3()), uHead: v(V3()), uSide: v(V3()), uRungs: v(44), uShow: v(1)}, ladder = add(strip, S.STROKE_VERT, S.STROKE_FRAG, 1.5, {...lu,uStroke:v(1)}, {transparent:true,depthWrite:false,side:THREE.DoubleSide,blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor})
 
-  // A whole globe on the way in and out. Its shell fades into the same sky and the original herd.
-  const shell = yield* globe(THREE, u, random); scene.add(shell.root); shell.root.visible = false
-  const riders = [beasts[0], beasts[2], beasts[4]].map(b => {const walk=createWalk(b.kind),m = new THREE.Mesh(b.m.geometry,new THREE.ShaderMaterial({uniforms:{...b.m.material.uniforms,uSeaFade:v(1),uShow:v(1),uSwell:v(1),uSkin:v(2),uBone:v(walk.bones)},vertexShader:b.m.material.vertexShader,fragmentShader:b.m.material.fragmentShader,toneMapped:false,transparent:true,forceSinglePass:true,blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor}));m.visible=false;m.frustumCulled=false;scene.add(m);return {m,b,walk}})
-  yield "outer herd"
+  let shell, sheet, sleepers = []
   const natural = made.map(m=>({m,transparent:m.material.transparent,depthWrite:m.material.depthWrite,blending:m.material.blending,src:m.material.blendSrc,dst:m.material.blendDst})), inside = made.map(()=>true)
   let gone = -1, seenOwn = 0, ready = false, skyWide = 20
   const frame = new THREE.PerspectiveCamera(), AWAY = 100, center = V3(0,8,-8), before=V3(), boxPoint=V3(), lensQ=new THREE.Quaternion(), backQ=new THREE.Quaternion(), earlier=V3()
@@ -99,7 +97,8 @@ export function* create({THREE, renderer, quality, random, seed, width, height, 
         if(fading && a.blending!==THREE.CustomBlending){m.material.blending=THREE.CustomBlending;m.material.blendSrc=THREE.OneFactor;m.material.blendDst=THREE.OneMinusSrcAlphaFactor}
         else {m.material.blending=a.blending;m.material.blendSrc=a.src;m.material.blendDst=a.dst}
       }
-      for(let i=0;i<riders.length;i++){const {m,b,walk}=riders[i],a=clock*.10+i*TAU/3; const orbit=ease(2.85,3.8,t),x=9.6*Math.sin(a),y=3.3-2.4*i,z=-8+Math.sqrt(Math.max(1,18.35**2-x*x-(y-8)**2));m.visible=mine&&orbit>.001;m.position.set(x,y,z);m.rotation.y=Math.PI*.5*(1-Math.tanh(3*Math.cos(a)));m.scale.setScalar(1.12);if(m.visible)walk.pose(clock*.26+i*.27,1,.035*Math.sin(clock*.4+i),b.look);m.material.uniforms.uSeaFade.value=orbit;m.material.depthWrite=orbit>.98;m.material.blending=THREE.CustomBlending;m.material.blendSrc=THREE.OneFactor;m.material.blendDst=THREE.OneMinusSrcAlphaFactor}
+      // the herd asleep behind the door: dim shapes, from when one can look in until the night of its own closes round us
+      const doze=mine&&t<0?(1-ease(.05,.8,own))*ease(95,45,e.position.z-GATE[2]):0;for(const m of sleepers){m.visible=doze>.004;m.material.uniforms.uSeaFade.value=doze}
       const c=u.uHerAt.value,l=u.uHerLight.value
       if(she)c.set(mix(she.x,her.at.x,own),mix(she.y,her.at.y,own),mix(she.z,her.at.z,own),mix(1.15,her.radius,own));else c.set(her.at.x,her.at.y,her.at.z,her.radius*her.here)
       l.w=1/(Math.max(.01,c.w)*her.reach)**2
@@ -121,6 +120,13 @@ export function* create({THREE, renderer, quality, random, seed, width, height, 
   const layout = () => { const c = clock, f = flap; clock = flap = 0; spread(); clock = c; flap = f }
   const hash = x => { const s = Math.sin(x * 127.1 + 3.3) * 43758.5453; return s - Math.floor(s) }
   eye.position.copy(CAM); look(); yield; layout()
+  // A whole globe on the way in and out. Its shell fades into the same sky and the original herd. In it the herd sleeps: each in the direction in which it will stand, and as large or larger, only further off.
+  const DOZE = [2.6, 1.12, 2, 1.9], LARGER = [1.5, 1.12, 1.5, 1.5], APART = [1, 1.3, 1.45, 1.6], asleep = []
+  for (let i = 0; i < 4; i++) { const b = beasts[i], near = Math.sign(Math.cos(b.to / 180 * Math.PI)), walk = createWalk(b.kind), k = DOZE[i], out = a => (a.sub(CAM).multiplyScalar(k).add(CAM)), own = stars.filter(s => s.b === b && s.z * near >= 0), m = new THREE.Mesh(b.m.geometry, new THREE.ShaderMaterial({uniforms: {...b.m.material.uniforms, uSeaFade: v(0), uShow: v(1), uSwell: v(1), uSkin: v(3), uBone: v(walk.bones)}, vertexShader: b.m.material.vertexShader, fragmentShader: b.m.material.fragmentShader, toneMapped: false, transparent: true, forceSinglePass: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor}))
+    walk.pose(b.phase, 1, .04 * Math.sin(b.phase * 9), b.look + .12 * Math.sin(b.phase * 5)); place(b, -1); m.position.copy(out(b.m.position.clone())); m.position.x *= APART[i]; m.scale.setScalar(b.m.scale.x * k * LARGER[i]); m.position.y -= .9 * b.m.scale.x * k * (LARGER[i] - 1); m.rotation.copy(b.m.rotation); m.updateMatrixWorld(); m.visible = false; m.frustumCulled = false; m.renderOrder = -.3; scene.add(m); sleepers.push(m)
+    asleep.push({at: own.map(s => carried(V3(), walk.bones, s.bone, s.x, s.y, s.z).applyMatrix4(m.matrixWorld).toArray()), links: lines.filter(l => own.includes(l.a) && own.includes(l.b)).map(l => [own.indexOf(l.a), own.indexOf(l.b)]), big: b.s * k}); yield "the herd asleep" }
+  sheet = yield* atlas(THREE, renderer, {stag: beasts[0].m, bear: beasts[1].m, bull: beasts[2].m, horse: beasts[3].m, swan}, wings, stars, lines, detail > .5 ? 2040 : 1536)
+  shell = yield* globe(THREE, u, random, sheet, asleep); scene.add(shell.root); shell.root.visible = false
   const step = ({dt, music: m, her: h}) => {
     dt = Math.max(0, Math.min(.05, dt || 0)); clock += dt; for(let i=0;i<made.length;i++)made[i].visible=inside[i]
     const go = (m.release || 0) > .15; if (go && !was && age < 0) { age = 0 } was = go; if (age >= 0) age += dt; if(gone>=0)gone+=dt
@@ -165,5 +171,5 @@ export function* create({THREE, renderer, quality, random, seed, width, height, 
     for(let i=0;i<made.length;i++)inside[i]=made[i].visible;her.step(h,eye,dt);ready=true;site.see(eye,1,1)
   }
   yield; step({dt: 0, music: {}})
-  return {scene, eye, place:site, step, resize(w, h) { eye.aspect = Math.max(1, w) / Math.max(1, h); u.uSize.value.set(w, h); look(); if (age < 0) layout() }, dispose() { for (const m of made) { m.geometry.dispose(); m.material.dispose() } for(const r of riders)r.m.material.dispose(); shell.dispose(); dust.dispose(); scene.clear() }}
+  return {scene, eye, place:site, step, resize(w, h) { eye.aspect = Math.max(1, w) / Math.max(1, h); u.uSize.value.set(w, h); look(); if (age < 0) layout() }, dispose() { for (const m of made) { m.geometry.dispose(); m.material.dispose() } for (const m of sleepers) m.material.dispose(); sheet?.dispose(); shell?.dispose(); dust.dispose(); scene.clear() }}
 }
