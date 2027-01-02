@@ -73,7 +73,7 @@ void main(){ swell=texture2D(uPuff,q*.145+vec2(uSide*.31,uTime*.006)).g*2.-1.; f
 
 // Bank, arms and hands as one cloud. s: hand widths from the middle of the picture, y from the moon's middle. uBase: where the wrists are, uTop: where the bank's lower edge lies. Gold and rose where the moon below shines on it, deep blue in its own shade.
 export const LAY_VERT = `uniform vec4 uCloth; uniform vec3 uMiddle; uniform float uSize; varying vec2 s; void main(){ s=uCloth.xy+position.xy*uCloth.zw; vec4 w=viewMatrix*vec4(uMiddle,1.); w.xy+=s*uSize; gl_Position=projectionMatrix*w; }`
-export const LAY_FRAG = SUMS + /* glsl */`uniform sampler2D uField,uPuff; uniform vec4 uBox; uniform vec2 uBase[2]; uniform float uTop,uTime,uShow,uGlow,uReach,uGone; varying vec2 s;
+export const LAY_FRAG = SUMS + /* glsl */`uniform sampler2D uField,uPuff; uniform vec4 uBox; uniform vec2 uBase[2]; uniform float uTop,uTime,uShow,uGlow,uReach,uGone,uEdge; uniform vec4 uCloth; varying vec2 s;
 float both(float a,float b,float k){ float h=max(k-abs(a-b),0.)/k; return max(a,b)+h*h*k*.25; }
 void main(){ vec2 wind=vec2(uTime*.010,uTime*.004); float slow=texture2D(uPuff,s*.075+wind*.5).g,soft=texture2D(uPuff,s*.19-wind*.7+.3).g,wisp=texture2D(uPuff,s*vec2(.16,.40)+vec2(slow,-slow)*.5-vec2(uTime*.016,uTime*-.006)).g;
   float thread=texture2D(uPuff,s*vec2(.30,.46)+vec2(wisp-slow,soft-wisp)*.75-vec2(uTime*.024,uTime*-.010)).g;
@@ -91,5 +91,6 @@ void main(){ vec2 wind=vec2(uTime*.010,uTime*.004); float slow=texture2D(uPuff,s
   float key=sat(dot(N,to)*.66+.34),lit=key*key*light*mix(1.,.8*key,kc),thin=1.-ss(-.02,.16,D),sky=sat(N.y*.65+.35)*(1.-key);
   vec3 c=(vec3(.018,.029,.078)*(.5+.9*soft)+vec3(.038,.060,.135)*sky*(.6+.8*slow))*(.65+.6*puff);
   c+=mix(vec3(.46,.165,.225),vec3(1.10,.76,.46),sat(lit*1.25*near+.05))*lit*(near*1.05+.045)*(.72+.50*puff)+vec3(1.,.60,.42)*thin*near*(.04+.18*key);
-  al*=mix((.80+.28*min(puff+.2,.72))*(1.-ss(.25,1.,uGone+(thread-.5)*2.*uGone*(1.-uGone))),1.,kb); float a=max(al,veil*(1.-al)); gl_FragColor=vec4(c*mix(.12,1.,reach)*uGlow*a,a)*uShow;
+  c=mix(c,c*1.25+vec3(.20,.125,.20)*(.35+.75*key+.45*puff)*(.55+.45*light),uEdge); // alone in the sea they have a light of their own, for it may be bright behind them
+  al*=mix((.80+.28*min(puff+.2,.72))*(1.-ss(.25,1.,uGone+(thread-.5)*2.*uGone*(1.-uGone))),1.,kb); float a=max(al,veil*(1.-al)); vec2 rim=(s-uCloth.xy)/uCloth.zw; rim.y=max(rim.y+.15,0.); a*=mix(1.,ss(1.,.52,length(rim)+(soft-.5)*.5)*ss(1.,.9,max(abs(rim.x),rim.y-.15)),uEdge); /* seen from outside it is one cloud by itself */ gl_FragColor=vec4(c*mix(.12,1.,reach)*uGlow*a,a)*uShow;
 }`
