@@ -7,6 +7,18 @@ export const leaving = (gone, late = 0) => gone < 0 ? {out: 0, room: 1, light: 1
 
 const AFTER = 100 // the outside goes after everything of the room
 
+/** The triangles of a geometry from the near ones (large z) to the far ones, in place: counted into slices, for a sort would stop the picture. */
+function* nearFirst(geometry) {
+  const ix = geometry.index.array, at = geometry.attributes.position, p = at.array, step = at.isInterleavedBufferAttribute ? at.data.stride : at.itemSize, from = at.offset ?? 0, start = geometry.drawRange.start, end = Math.min(ix.length, start + geometry.drawRange.count), n = (end - start) / 3 | 0, N = 512, PART = 4000
+  const z = new Float32Array(n), count = new Uint32Array(N + 1); let low = Infinity, high = -Infinity
+  for (let i = 0, k = start; i < n; i++, k += 3) { const v = z[i] = p[ix[k] * step + from + 2] + p[ix[k + 1] * step + from + 2] + p[ix[k + 2] * step + from + 2]; if (v < low) low = v; if (v > high) high = v; if (i % PART === PART - 1) yield }
+  const slice = (N - 1) / Math.max(1e-6, high - low), was = ix.slice(start, start + 3 * n); yield
+  for (let i = 0; i < n; i++) count[((high - z[i]) * slice | 0) + 1]++; yield
+  for (let i = 0; i < N; i++) count[i + 1] += count[i]
+  for (let i = 0; i < n; i++) { const k = start + 3 * count[(high - z[i]) * slice | 0]++; ix[k] = was[3 * i]; ix[k + 1] = was[3 * i + 1]; ix[k + 2] = was[3 * i + 2]; if (i % PART === PART - 1) yield }
+  geometry.index.needsUpdate = true
+}
+
 /** outside: the things that come in over the room. solid: those of them that hide what is behind them. cleared: false when something stands both in the room and outside, and has to keep its depth; then `order` says where the room ends.
  *  The veil is small: a world can join it with another material of its own (night-join.js), then it is no shader more. like: that one. */
 export function createLeave(THREE, scene, {outside = [], solid = outside, cleared = true, order = AFTER - 1, like = {}} = {}) {
@@ -15,25 +27,20 @@ export function createLeave(THREE, scene, {outside = [], solid = outside, cleare
     blending: THREE.CustomBlending, blendSrc: THREE.ZeroFactor, blendDst: THREE.ConstantColorFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.ConstantAlphaFactor, blendColor: light, blendAlpha: 1}))
   veil.frustumCulled = veil.visible = false; veil.renderOrder = order; scene.add(veil)
   if (cleared) veil.onAfterRender = renderer => { renderer.state.buffers.depth.setMask(true); renderer.clearDepth() } // what comes now stands before all of the room
-  const orders = outside.map(o => o.renderOrder), twins = []
+  const orders = outside.map(o => o.renderOrder)
   return {
     veil,
-    /** Once, when nothing of the materials changes any more: of every solid thing its depth alone, so that while it comes in it does not show its own back. The same shaders. */
-    ready() {
-      for (const o of solid) {
-        const depth = m => { const c = m.clone(); c.uniforms = m.uniforms; c.colorWrite = false; c.depthWrite = true; c.transparent = true; return c }, m = Array.isArray(o.material) ? o.material.map(depth) : depth(o.material)
-        const twin = o.isInstancedMesh ? Object.assign(new THREE.InstancedMesh(o.geometry, m, 0), {count: o.count, instanceMatrix: o.instanceMatrix}) : new THREE.Mesh(o.geometry, m)
-        twin.frustumCulled = twin.visible = false; twin.renderOrder = AFTER; o.add(twin); twins.push(twin)
-      }
-    },
-    /** room, light: what is left of the room and of its light; out: how much of the outside is there. Only while the room goes or comes; else off(). */
-    on(room, light_ = 1, out = 1) {
+    /** Once, before anything of it was drawn: what stands nearer comes first, so that while it comes in it does not show its own back, and nothing has to be drawn twice. She leaves with her eye on the gate, so near is where z is large. A geometry with an order of its own says so: userData.ordered. */
+    *prepare() { for (const o of solid) if (!o.isInstancedMesh && o.geometry.index && !o.geometry.userData.ordered) { yield* nearFirst(o.geometry); yield } },
+    /** The same in one go, for an outside of a few thousand triangles. */
+    ready() { for (const _ of this.prepare()); },
+    /** room, light: what is left of the room and of its light. Only while the room goes or comes; else off(). */
+    on(room, light_ = 1) {
       veil.visible = true; light.setScalar(room * light_); veil.material.blendColor.copy(light); veil.material.blendAlpha = room
       outside.forEach((o, i) => { o.renderOrder = AFTER + 1 + orders[i]; for (const m of [o.material].flat()) m.transparent = true })
       for (const o of solid) for (const m of [o.material].flat()) m.depthWrite = true
-      for (const t of twins) t.visible = out > .002 && out < .998
     },
-    off() { if (!veil.visible) return; veil.visible = false; outside.forEach((o, i) => { o.renderOrder = orders[i] }); for (const t of twins) t.visible = false },
-    dispose() { veil.geometry.dispose(); veil.material.dispose(); for (const t of twins) for (const m of [t.material].flat()) m.dispose() },
+    off() { if (!veil.visible) return; veil.visible = false; outside.forEach((o, i) => { o.renderOrder = orders[i] }) },
+    dispose() { veil.geometry.dispose(); veil.material.dispose() },
   }
 }

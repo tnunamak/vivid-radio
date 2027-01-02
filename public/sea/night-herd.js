@@ -90,9 +90,9 @@ export function* create({THREE, renderer, quality, random, seed, width, height, 
       }
       // Keep the entire night solid; the globe comes in over it as one depth-tested exterior, then the whole night darkens and dissolves.
       const cover=mine?(t<0?entry:k):0, insideFade=left?(go.room>.002?1:0):mine?Math.min(ease(.01,.8,open),ease(.05,.75,own)):1
-      shell.show(cover,t<0?.10:mix(.10,1,k),clock,mine?(t<0?entry:k):0)
-      if(left&&go.room>.002)leave.on(go.room,go.light,k);else leave.off()
-      // The lens is retreating; these four distant forms need fewer of the same skinned triangles during the two-picture overlap.
+      shell.show(cover,t<0?.10:mix(.10,1,k),clock,mine?(t<0?entry:k):0,mine&&t<0)
+      if(left&&go.room>.002)leave.on(go.room,go.light);else leave.off()
+      // The lens is retreating; the two bears need fewer of the same skinned triangles while the globe and the night are both drawn.
       for(const r of retreat)r.m.geometry=left&&go.out>.002&&go.room>.002?r.far:r.near
       u.uSeaFade.value=insideFade
       // On the way in the sky comes first, behind the glass: where the sea has gone there are already stars, and the globe melts into them
@@ -135,9 +135,9 @@ export function* create({THREE, renderer, quality, random, seed, width, height, 
     asleep.push({at: own.map(s => carried(V3(), walk.bones, s.bone, s.x, s.y, s.z).applyMatrix4(m.matrixWorld).toArray()), links: lines.filter(l => own.includes(l.a) && own.includes(l.b)).map(l => [own.indexOf(l.a), own.indexOf(l.b)]), big: b.s * k}); yield "the herd asleep" }
   sheet = yield* atlas(THREE, renderer, {stag: beasts[0].m, bear: beasts[1].m, bull: beasts[2].m, horse: beasts[3].m, swan}, wings, stars, lines, detail > .5 ? 2040 : 1536)
   shell = yield* globe(THREE, u, random, sheet, asleep); scene.add(shell.root); shell.root.visible = false
-  for(const [kind, meshes] of [["bear",[beasts[1].m,beasts[4].m]],["bull",[beasts[2].m]],["horse",[beasts[3].m]],["swan",[swan]]]){const far=yield* grow(kind,2,[]);for(const m of meshes)retreat.push({m,near:m.geometry,far})}
+  {const far=yield* grow("bear",2,[]);for(const {m} of [beasts[1],beasts[4]])retreat.push({m,near:m.geometry,far})}
   leave=createLeave(THREE,scene,{outside:shell.made,solid:shell.made.filter(m=>m.material.uniforms.uWorld.value!==7),like:ladder.material});leave.veil.material.forceSinglePass=true
-  yield* sharing([...made.filter(m=>m.material.vertexShader===S.STROKE_VERT).map(m=>m.material),leave.veil.material]);leave.ready();yield "the room and globe"
+  yield* sharing([...made.filter(m=>m.material.vertexShader===S.STROKE_VERT).map(m=>m.material),leave.veil.material]);yield* leave.prepare();yield "the room and globe"
   // its parts go to the card one by one, drawn into a spot that nobody sees, and not all in the first picture of the globe
   { const spot = new THREE.WebGLRenderTarget(4, 4), page = new THREE.Scene(), parts = [...shell.made.map(m=>[m.geometry,m.material]),...retreat.filter((r,i)=>retreat.findIndex(x=>x.far===r.far)===i).map(r=>[r.far,r.m.material])].map(([g,m]) => { const o = new THREE.Mesh(g, m); o.frustumCulled = o.visible = false; page.add(o); return o }); yield* built(renderer, page, eye, spot)
     for (const o of parts) { o.visible = true; const was = renderer.getRenderTarget(); renderer.setRenderTarget(spot); renderer.render(page, eye); renderer.setRenderTarget(was); o.visible = false; yield false } spot.dispose() }
