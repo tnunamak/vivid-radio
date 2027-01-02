@@ -76,7 +76,7 @@ export function* instrument(THREE) {
 
 // The cello as it stands in the sea: 45 m from endpin to scroll, belly to +z, its right f-hole centred on the gate at (0, 9).
 // aUv: metres across from the centreline, height, kind (10 belly, 11 back, 12 pale wood, 13 dark, 14 ribs and neck, 16 strings).
-export const SHELL_X = -2.6, SHELL_TOP = 23, SHELL_LONG = 34
+export const SHELL_X = -3.4, SHELL_TOP = 23, SHELL_LONG = 34 // centreline left of the gate, so the 6 m gate hole stands clear of it and of its fellow
 const merge = function* (THREE, geos) {
   const position = [], normal = [], aUv = []
   for (const raw of geos) { const g = raw.index ? raw.toNonIndexed() : raw, p = g.attributes.position, q = g.attributes.normal, t = g.attributes.aUv
@@ -102,7 +102,7 @@ export function* outer(THREE) {
   class Snail extends THREE.Curve { getPoint(t, to = new THREE.Vector3()) { const a = t * Math.PI * 4.2 - 1.5, r = 1.55 * (1 - t * .82); return to.set(0, 34.1 + Math.sin(a) * r, 15.3 + Math.cos(a) * r) } }
   const scroll = new THREE.TubeGeometry(new Snail(), 46, .48, 7); scroll.scale(1.7, 1, 1); scroll.translate(SHELL_X, 0, 0)
   const bellyParts = yield* join(THREE, [
-    [new THREE.BoxGeometry(4.6, 1.7, .55), at(SHELL_X, 9, 17.95), 12], [new THREE.BoxGeometry(1.1, .8, .7), at(SHELL_X - 2.1, 8.2, 17.7), 12], [new THREE.BoxGeometry(1.1, .8, .7), at(SHELL_X + 2.1, 8.2, 17.7), 12],
+    [new THREE.BoxGeometry(3.4, 1.7, .55), at(SHELL_X, 9, 17.95), 12], [new THREE.BoxGeometry(1.0, .8, .7), at(SHELL_X - 1.55, 8.2, 17.7), 12], [new THREE.BoxGeometry(1.0, .8, .7), at(SHELL_X + 1.55, 8.2, 17.7), 12], // the bridge stands between the holes, clear of the gate
     [new THREE.BoxGeometry(3.4, 6, .5), at(SHELL_X, -6.5, 17.45, -.08), 13],
     ...[-1.35, -.45, .45, 1.35].map(dx => [new THREE.BoxGeometry(.09, 37, .09), at(SHELL_X + dx, 12, 18.2, .035), 16])])
   const belly = yield* merge(THREE, [yield* shellPlate(THREE, true), bellyParts])
@@ -113,5 +113,6 @@ export function* outer(THREE) {
     [new THREE.CylinderGeometry(.16, .10, 3.4, 6), at(SHELL_X, -12.4, 14.9), 13],
     [new THREE.CylinderGeometry(.34, .34, 3.6, 8), at(-1, 6.5, 15, Math.PI / 2), 12], [new THREE.BoxGeometry(.7, 20, 1.1), at(SHELL_X - 3.3, 6, 15.7), 12]])
   const rest = yield* merge(THREE, [yield* shellPlate(THREE, false), yield* geometryOf(THREE, ribs), restParts])
-  return [belly, rest]
+  const beam = yield* join(THREE, [[new THREE.CylinderGeometry(3.4, 1.9, 9, 24, 1, true), at(0, 9, 21.8, Math.PI / 2), 17]]) // the light out of the gate hole, kind 17: aUv.y runs out along it
+  return [belly, rest, beam]
 }

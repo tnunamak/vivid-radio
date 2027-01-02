@@ -206,8 +206,7 @@ export function* create({THREE, random, width, height}) {
     g.instanceCount = THINGS.length
     add(g, THING_VERT, THING_FRAG, 2, {clear: true})
   }
-  add(quad, MAN_VERT, MAN_FRAG, 3, {clear: true})
-  add(quad, LAMP_VERT, LAMP_FRAG, 4, {clear: true})
+  const man=add(quad,MAN_VERT,MAN_FRAG,3,{clear:true}),lamp=add(quad,LAMP_VERT,LAMP_FRAG,4,{clear:true});yield* sharing([man.material,lamp.material]) // same two pictures in one program
   add(quad, HALO_VERT, HALO_FRAG, 2.5, {light: true})
   { const g = new THREE.BufferGeometry(), seed = new Float32Array(DUST * 4)
     for (let i = 0; i < seed.length; i++) seed[i] = random()
@@ -216,6 +215,7 @@ export function* create({THREE, random, width, height}) {
     add(g, DUST_VERT, DUST_FRAG, 6, {light: true}, THREE.Points) }
   const inside=scene.children.slice(), outside=add(yield* P.exterior(THREE),P.OUT_V,P.OUT_F,1.7,{outer:true})
   outside.visible=false;yield* sharing([ledge.material,outside.material])
+  const backMesh=new THREE.Mesh(yield* P.backdrop(THREE),outside.material);backMesh.visible=false;backMesh.renderOrder=.9;backMesh.frustumCulled=false;scene.add(backMesh);owned.push(backMesh.geometry);yield "the giant\'s light"
   const shadowMat=new THREE.ShaderMaterial({vertexShader:bandMat.vertexShader,fragmentShader:bandMat.fragmentShader,uniforms:{...u,uExtBand:{value:1}},side:THREE.DoubleSide,transparent:true,depthTest:true,depthWrite:false,...over})
   const shadow=new THREE.Mesh(bandGeo,shadowMat);shadow.visible=false;shadow.renderOrder=2.1;shadow.frustumCulled=false;scene.add(shadow);owned.push(shadowMat);yield "the still life and its shadow"
   const aim = V3(), p = V3()
@@ -224,21 +224,21 @@ export function* create({THREE, random, width, height}) {
   const lens = () => { eye.aspect = width / Math.max(1, height); eye.fov = FOV; eye.updateProjectionMatrix(); eye.projectionMatrix.elements[9] = -shift
     eye.projectionMatrixInverse.copy(eye.projectionMatrix).invert(); eye.updateMatrixWorld() }
   let gone=-1,seenOwn=0,ready=false
-  const WIDE=P.BOX,BACK=98,viewAim=V3(0,9,23),before=V3(),corner=V3(),min=V3(),max=V3(),lit=V3(),seen=V3(),turn0=new THREE.Quaternion(),turn1=new THREE.Quaternion(),up=V3(0,1,0),matrix=new THREE.Matrix4()
-  const site={gate:P.GATE.slice(),box:WIDE.slice(),stay:false,glow:.20,
+  const WIDE=P.WIDE,BACK=98,viewAim=V3(0,9,23),before=V3(),corner=V3(),min=V3(),max=V3(),lit=V3(),seen=V3(),turn0=new THREE.Quaternion(),turn1=new THREE.Quaternion(),up=V3(0,1,0),matrix=new THREE.Matrix4()
+  const site={gate:P.GATE.slice(),box:P.BOX.slice(),stay:false,glow:.20,
     see(e,own,open,she){if(!ready)return;const mine=own<1
       if(mine&&gone<0){if(since>=0&&own<seenOwn-1e-5&&seenOwn>.5)gone=0;seenOwn=own}
       let dx=0,dy=0,dz=0
       if(mine&&gone>=0){const fly=soft(0,5.6,gone),hold=ease(0,3,gone)*(1-ease(7.2,10.4,gone)),face=ease(0,3,gone)*(1-ease(9,10.4,gone)),M=e.projectionMatrix.elements
         before.copy(e.position);turn0.copy(e.quaternion);const fit=WIDE[5]+(WIDE[3]-WIDE[0])*.5*Math.abs(M[0])/.84
         dx=-before.x*hold;dy=5*fly;dz=Math.max(BACK*fly,(fit-before.z)*ease(0,4,gone)*face);e.position.set(before.x+dx,before.y+dy,before.z+dz)
-        turn1.setFromRotationMatrix(matrix.lookAt(e.position,viewAim,up));e.quaternion.slerp(turn1,face);M[8]*=1-face;M[9]*=1-face;e.projectionMatrixInverse.copy(e.projectionMatrix).invert();e.updateMatrixWorld()
+        viewAim.y=mix(9,24,ease(.3,3.8,gone));turn1.setFromRotationMatrix(matrix.lookAt(e.position,viewAim,up));e.quaternion.slerp(turn1,face);M[8]*=1-face;M[9]*=1-face;e.projectionMatrixInverse.copy(e.projectionMatrix).invert();e.updateMatrixWorld()
         // The compensated box stays put on the post-draw call with own=1. Rotation reduces to translation if the two lenses agree.
         turn1.copy(e.quaternion).invert();turn0.multiply(turn1);min.set(Infinity,Infinity,Infinity);max.set(-Infinity,-Infinity,-Infinity)
         for(let i=0;i<8;i++){corner.set(WIDE[i&1?3:0],WIDE[i&2?4:1],WIDE[i&4?5:2]).sub(e.position).applyQuaternion(turn0).add(before);min.min(corner);max.max(corner)}
         site.box[0]=min.x;site.box[1]=min.y;site.box[2]=min.z;site.box[3]=max.x;site.box[4]=max.y;site.box[5]=max.z}
       const close=mine&&gone>=0?ease(.3,3.8,gone):0,k=mine?Math.max(1-ease(.10,.995,own),close):0,room=ease(0,1,open)*(1-close)
-      u.uOut.value=k;u.uRoom.value=room;u.uExtFade.value=close;outside.visible=k>.002;outside.material.depthWrite=k>.995;shadow.visible=mine&&close>.002
+      u.uOut.value=k;u.uRoom.value=room;u.uExtFade.value=close;outside.visible=k>.002;outside.material.depthWrite=k>.995;shadow.visible=backMesh.visible=mine&&close>.002
       for(const o of inside){o.visible=room>.002;o.material.depthWrite=!!o.userData.insideWrite&&room>.995}
       const a=u.uHerAt.value,l=u.uHerLight.value;if(she){seen.copy(she);seen.x+=dx;seen.y+=dy;seen.z+=dz;seen.lerp(her.at,own)}else seen.copy(her.at);a.set(seen.x,seen.y,seen.z,mix(1.15,her.radius,own));l.set(lit.x,lit.y,lit.z,1/(Math.max(.05,a.w)*her.reach)**2)
     }}

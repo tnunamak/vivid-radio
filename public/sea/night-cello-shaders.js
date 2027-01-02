@@ -90,27 +90,40 @@ export const RIB_FS = COMMON + LIT + `varying vec3 vP,vN,vUv; varying float vUp;
 
 // The shell in the sea, kinds 10 and up, painted by the rib program so no new program is made. The f-holes are cut by the same
 // drawing as the ones inside, stretched to a house's height; the wood is thick at their rim, and golden dust stands in the light within.
-float fhole(vec2 p){ vec2 q=vec2(2.6-abs(p.x-(${n(SHELL_X)})),p.y-9.); q=vec2(q.x*.990-q.y*.139,q.x*.139+q.y*.990);
- return (texture2D(uF,q/vec2(12.5,13.)+.5).r*2.-1.)*.8; }
+float fhole(vec2 p){ vec2 q=vec2(${n(-SHELL_X)}-abs(p.x-(${n(SHELL_X)})),p.y-9.); q=vec2(q.x*.990-q.y*.139,q.x*.139+q.y*.990)-vec2(.34,.07);
+ return (texture2D(uF,q/vec2(8.2,15.6)+.5).r*2.-1.)*.8; }
 vec4 shellCol(vec3 N,vec3 V){
  float kind=vUv.z, al=kind>14.5&&kind<15.5?smoothstep(.2,.7,uOwnSea):1.-smoothstep(.35,.92,uOwnSea);
  if(kind>14.5&&kind<15.5) return vec4(vec3(.012,.006,.008)*(1.+her(vP,N)*2.)*al,al); // the somebody, dark against the light
- float grain=.5+.5*sin((vP.x-(${n(SHELL_X)}))*23.+sin(vP.y*.7)*1.4+sin(vP.y*2.3+vP.x)*.5);
- float band=.5+.5*sin(vP.y*1.35+vP.x*.8+sin(vP.x*3.1)*1.2);
- vec3 wood=kind>15.5?vec3(.62,.58,.52):kind>13.5?vec3(.30,.135,.075):kind>12.5?vec3(.045,.028,.030):kind>11.5?vec3(.52,.36,.20):kind>10.5?vec3(.34,.16,.09):vec3(.46,.24,.12);
- wood*=.72+.38*grain+.22*band;
+ if(kind>16.5){ // dust standing in the light that falls out of the gate hole, drifting out with it
+   float cell=hash(floor(vP.xy*2.6)+floor(vP.z*1.1-uT*.55)*vec2(7.,13.)), spark=step(.93,cell)*(.5+.5*sin(uT*2.4+cell*60.));
+   float a=(1.-vUv.y)*(1.-vUv.y)*(.05+.20*spark)*(.30+.70*uEve)*mix(.55,1.15,uOut)*al;
+   return vec4(vec3(1.,.58,.26)*a,a); }
+ // Old varnish: deep red brown to amber, fine grain along the body, flamed stripes across it that move as she passes
+ float grain=.5+.5*sin(vP.x*34.+noise(vec2(vP.x*2.2,vP.y*.14))*7.);
+ float band=.5+.5*sin(vP.y*2.6+vP.x*.7+V.x*3.+noise(vec2(vP.y*.5,vP.x*.3))*4.);
+ vec3 wood=kind>15.5?vec3(.62,.58,.52):kind>13.5?vec3(.17,.055,.022):kind>12.5?vec3(.035,.020,.022):kind>11.5?vec3(.44,.29,.15):kind>10.5?vec3(.19,.065,.028):mix(vec3(.145,.040,.016),vec3(.40,.145,.045),band*.75+grain*.25);
+ wood*=.78+.30*grain+.18*band;
  vec3 L=normalize(vec3(-.45,.55,.75)), H=normalize(L-V);
- float dif=max(dot(N,L)*.75+.25,0.), spec=pow(max(dot(N,H),0.),42.), rim=pow(1.-abs(dot(N,V)),3.);
- vec3 col=wood*(vec3(.10,.09,.20)+vec3(1.05,.62,.38)*dif*(.55+.45*uEve))+vec3(1.,.62,.34)*spec*.55*(kind<12.5?1.:.25);
- col+=vec3(.55,.30,.42)*rim*.35; col+=wood*her(vP,N)*1.4;
+ float dif=max(dot(N,L)*.75+.25,0.), spec=pow(max(dot(N,H),0.),64.), rim=pow(1.-abs(dot(N,V)),3.);
+ vec3 col=wood*(vec3(.045,.035,.075)+vec3(1.05,.60,.34)*dif*(.55+.45*uEve))+vec3(1.,.60,.32)*spec*.7*(kind<12.5?1.:.25);
+ col+=vec3(.45,.22,.30)*rim*.16; col+=wood*her(vP,N)*1.6;
+ col+=vec3(1.,.55,.25)*exp(-pow((vP.x-uHerAt.x)*.20,2.))*.16*step(kind,10.5)*(1.-uOwnSea); // one long soft light along the belly, where she is
  if(kind>10.5&&kind<11.5){ // the back: from within, the chamber wall, warm behind the f-holes, dust in it
    if(gl_FrontFacing){ float d=fhole(vP.xy), glow=exp(-max(d,0.)*.55);
      float spark=step(.997,hash(floor(vP.xy*vec2(9.,7.))))*(.5+.5*sin(uT*2.+hash(floor(vP.xy*3.))*40.));
      col=mix(col*.35,vec3(.85,.45,.18)*(.35+.65*glow)+vec3(1.,.7,.35)*spark*glow,uEve); } }
- if(kind<10.5){ float d=fhole(vP.xy); if(d<0.) discard;
-   float thick=exp(-max(d,0.)*1.1); // the cut edge, honey where the light strikes it, and the light that falls out when the belly stands open
-   col=mix(col,vec3(1.15,.58,.24)*(.35+.85*uEve+.9*uOut),thick*.75*step(0.,d));
-   col+=vec3(1.,.55,.22)*exp(-abs(vP.z-16.25)*7.)*.18; // purfling, following the arch down to the edge
+ if(kind<10.5){ float d=fhole(vP.xy);
+   float archK=clamp((vP.z-16.)/1.7,0.,1.); // how far the belly has risen from its edge: the varnish darkens to the edge, with a fine double line in it
+   col*= .42+.58*smoothstep(0.,.55,archK);
+   col*=1.-.55*exp(-pow((archK-.16)*13.,2.))-.35*exp(-pow((archK-.30)*13.,2.));
+   if(d<0.){ // the wood is thick: the cut wall of the hole, honey where the light from inside strikes it; through it, the chamber
+     float deep=fhole(vP.xy+V.xy/max(-V.z,.25)*.9);
+     if(deep<0.) discard;
+     col=mix(vec3(.16,.05,.02),vec3(1.25,.62,.26),smoothstep(-.6,.4,deep))*(.30+.95*uEve+.9*uOut);
+     return vec4(col*al,al); }
+   float thick=exp(-max(d,0.)*1.1);
+   col=mix(col,vec3(1.15,.58,.24)*(.35+.85*uEve+.9*uOut),thick*.75);
    col+=vec3(1.2,.6,.3)*uOut*exp(-max(d,0.)*.35)*.5; }
  col+=vec3(1.,.58,.26)*uOut*.22*(kind<14.5?1.:0.); // opened a hand, light falls out all round the belly
  return vec4(col*al,al); }

@@ -7,8 +7,9 @@ import {HIGH, LONG, NEAR, TAIL, TILT, F_MID, F_SIDE, widthAt, plate, sweep, join
 import * as S from "./night-cello-shaders.js"
 import {createClock} from "./night-clock.js"
 import {createHer} from "./night-her.js"
+import {share} from "./night-join.js"
 export const about = {name: "cello", says: "inside a cello as large as a cathedral, the dust stands up as sound and the lid opens to the evening"}
-const sat = x => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0)), mix = (a, b, k) => a + (b - a) * k, ramp = (a, b, x) => { const k = sat((x - a) / (b - a)); return k * k * (3 - 2 * k) }
+const sat = x => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0)), mix = (a, b, k) => a + (b - a) * k, ramp = (a, b, x) => { const k = sat((x - a) / (b - a)); return k * k * (3 - 2 * k) }, soft = (a, b, x) => { const k = sat((x - a) / (b - a)); return k * k * k * (k * (k * 6 - 15) + 10) }
 const LOW = HIGH + TILT * (TAIL - F_MID) // how high the belly lies over the tail: it leans, so that the f-holes look at us
 const angle = (w, h) => 78 - 7 * ramp(.7, 1.4, w / h) // a wide window comes closer
 const MODES = [[2, 5], [3, 4], [1, 6], [4, 5], [3, 7], [2, 3]]
@@ -57,30 +58,39 @@ export function* create({THREE, quality, random, seed, width, height}) {
 
   // The cello in the sea, leaning a little, drawn first so what it hides costs nothing; through its f-hole the lit chamber is seen
   const shell = new THREE.Group(); shell.position.set(0, 9, 17.6); shell.rotation.set(-.05, 0, .035); scene.add(shell)
-  const [bellyGeo, restGeo] = yield* outer(THREE)
+  const [bellyGeo, restGeo, beamGeo] = yield* outer(THREE)
   const shellBelly = add(bellyGeo, rib, -2, shell), shellRest = add(restGeo, rib, -2, shell)
   shellBelly.position.set(0, -9, -17.6); shellRest.position.set(0, -9, -17.6)
-  const gateGlow = add(quad, paint(S.GLOW_VS, S.GLOW_FS, air, {uWide: val(7), uAt: val(v3(0, 9, 16.8)), uColor: val(new THREE.Color())}), 3)
+  const gateGlow = add(quad, paint(S.GLOW_VS, S.GLOW_FS, air, {uWide: val(8.5), uAt: val(v3(0, 9, 16.2)), uColor: val(new THREE.Color())}), 3)
+  const beam = add(beamGeo, paint(S.RIB_VS, S.RIB_FS, {...solid, depthWrite: false}), 3) // dust in the light that falls out of the gate hole
+  share([flame.material, halo.material, heart.material, gateGlow.material, dust.material]) // the glows and the dust are one program: eight for the whole place
 
-  let t = 0, low = .2, build = 0, gather = 0, full = 0, kick = 0, since = -1, shut = 0, way = 0, shape = 0, form = 0, lift = 0, wave = 0, near = 0, left = false, out = 0, ready = false, swingVal = 0
+  let t = 0, low = .2, build = 0, gather = 0, full = 0, kick = 0, since = -1, shut = 0, way = 0, shape = 0, form = 0, lift = 0, wave = 0, near = 0, left = false, out = 0, ready = false, swingVal = 0, gone = -1 /* seconds since she left */, seenOwn = 0
   const song = createClock()
   const look = v3(), m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p3 = v3(), s3 = v3(), pivot = v3()
   const camera = () => { eye.updateMatrixWorld(); u.uCam.value.copy(eye.position); u.uUnproject.value.multiplyMatrices(eye.matrixWorld, eye.projectionMatrixInverse); u.uCamL.value.copy(eye.position).applyMatrix4(u.uLidInv.value) }
   // As a place in the sea: the right f-hole is the gate, the eye begins just behind it; the great picture is not touched by the
   // clock, only by her leaving, and then the belly stands a hand open with the light falling out
-  const SHUT_BOX = [-13, -14.6, 10, 8, 36.5, 19.5], OPEN_BOX = [-13, -14.6, 10, 8, 36.5, 20.5]
+  const AWAY = 82, SHUT_BOX = [-13.5, -14.6, 10, 7.5, 36.5, 27], WIDE = [-13.5, -15, 9, 7.5, 37, 27] // metres back; what is seen of it, shut and on the way out
   const site = {gate: [0, 9, 17.6], box: SHUT_BOX.slice(), stay: false, glow: .35,
     see(e, own, openSea, she) {
       if (!ready) return
-      if (own < .99 && since >= 0) left = true // she is leaving: only now may it draw itself together
-      u.uOwnSea.value = own; u.uSeaOpen.value = openSea; u.uOut.value = ramp(0, 1, out)
-      shell.visible = gateGlow.visible = own < .98
+      if (own < 1 && gone < 0 && since >= 0) { if (own < seenOwn - 1e-5 && seenOwn > .5) gone = 0; seenOwn = own } // she is leaving, after the release: only now may it draw itself together
+      if (own < .99 && since >= 0) left = true
+      const k = gone < 0 ? 0 : ramp(.3, 3.8, gone), ownEff = own * (1 - k) // by gone 4 s it stands whole, solid and lit, its sky and ground gone, however slowly own falls
+      if (own < 1 && gone >= 0) { // the sea's lens goes sideways with her: for a while the cello stays before it, then it lets it go
+        const fly = soft(0, 5.6, gone), hold = ramp(0, 3, gone) * (1 - ramp(7.2, 10.4, gone)), dx = -e.position.x * hold, dy = 4 * fly, dz = AWAY * fly
+        e.position.x += dx; e.position.y += dy; e.position.z += dz; e.updateMatrixWorld(); for (let i = 0; i < 6; i++) site.box[i] = WIDE[i] - [dx, dy, dz][i % 3]
+        if (she) { she.x += dx; she.y += dy; she.z += dz } }
+      else if (own < 1) for (let i = 0; i < 6; i++) site.box[i] = SHUT_BOX[i]
+      u.uOwnSea.value = ownEff; u.uSeaOpen.value = openSea; u.uOut.value = ramp(0, 1, out)
+      shell.visible = gateGlow.visible = beam.visible = ownEff < .98
       shellBelly.position.z = -17.6 + .95 * ramp(0, 1, out); shellBelly.rotation.x = -.035 * ramp(0, 1, out)
       gateGlow.material.uniforms.uColor.value.setRGB(1, .55, .22).multiplyScalar((.10 + .10 * low + .85 * ramp(0, 1, out)) * (1 - own * .75))
-      halo.material.uniforms.uColor.value.setRGB(.75, .34, .10).multiplyScalar(ramp(.05, .55, own)); flame.material.uniforms.uColor.value.setRGB(4.5, 2.3, .8).multiplyScalar(ramp(.05, .55, own))
-      const inside = own > .02
+      halo.material.uniforms.uColor.value.setRGB(.75, .34, .10).multiplyScalar(ramp(.05, .55, ownEff)); flame.material.uniforms.uColor.value.setRGB(4.5, 2.3, .8).multiplyScalar(ramp(.05, .55, ownEff))
+      const inside = ownEff > .02
       lid.visible = backPlate.visible = ribMesh.visible = blockMesh.visible = man.visible = coat.visible = flame.visible = halo.visible = shafts.visible = dust.visible = heart.visible = inside
-      sky.visible = own > .25 && openSea > .02; others.visible = swingVal > .01 && own > .4
+      sky.visible = ownEff > .25 && openSea > .02; others.visible = swingVal > .01 && ownEff > .4
       const c = u.uHerAt.value
       if (she) c.set(mix(she.x, her.at.x, own), mix(she.y, her.at.y, own), mix(she.z, her.at.z, own), mix(1.15, her.radius, own))
       else c.set(her.at.x, her.at.y, her.at.z, her.radius * her.here)
@@ -91,8 +101,8 @@ export function* create({THREE, quality, random, seed, width, height}) {
       dt = Math.min(.05, Math.max(0, dt || 0)); t += dt; const k = r => 1 - Math.exp(-dt * r)
       low += (sat(music.low) - low) * k(3); build += (sat(music.build) - build) * k(1.5); gather += (sat(music.gather) - gather) * k(2); full += (sat(music.after) - full) * k(1.5); kick = Math.max(kick * Math.exp(-dt * 5), sat(music.hitKick))
       if (since < 0 && sat(music.release) > .1) since = 0; if (since >= 0) since = song.step(since, dt, music) // the song was taken back: this clock runs back too, and waits at 0 for the next release
-      if (left) out = Math.min(1, out + dt / 6) // the camera draws back and it draws in to its outside size, in about six seconds
-      for (let i = 0; i < 6; i++) site.box[i] = mix(SHUT_BOX[i], OPEN_BOX[i], ramp(0, .6, out))
+      if (gone >= 0) { gone += dt; out = ramp(.3, 3.8, gone) } // the belly stands a hand open as the lens flies back, whole by four seconds
+      else if (left) out = Math.min(1, out + dt / 6)
       if ((left || !site.stay) && (!song.back || since <= 0)) shut += ((since > 4 && sat(music.after) < .8 ? 1 : 0) - shut) * k(.75); const on = since < 0 ? 0 : 1 - ramp(.02, .98, shut) // the way back to rest
       swingVal = on * (ramp(.55, 3.1, since) * .90 + .10 * ramp(2.5, 12, since)); const swing = swingVal, turn = swing * 1.32, away = on * (ramp(1.2, 3.4, since) * 14 + ramp(2.5, 16, since) * 22)
       lift = on * ramp(.05, 1.5, since); wave += ((since < 0 ? 0 : on * (Math.exp(-Math.max(0, since - .9) * .55) * .85 + .15)) - wave) * k(5)

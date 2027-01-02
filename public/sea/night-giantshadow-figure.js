@@ -108,7 +108,7 @@ void main(){
   b=mix(b,vec2(-.60,-.20)+mat2(c,-s,s,c)*r,step(.001,w));                                                     // the hand comes round the light
   b+=n*(.008+.006*smoothstep(0.,1.8,b.y));
   vec2 p=mix(a,uOrg+b*uS,k); p.y+=sin(k*3.14159)*.5;
-  vP=p; vec3 world=vec3(p*4.,-28.); if(uExtBand>.5)world=vec3(b*6.1+vec2(0.,18.7),9.15); gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
+  vP=p; vec3 world=vec3(p*4.,-28.); if(uExtBand>.5)world=vec3((b+n*.045)*13.2+vec2(0.,40.5),-.80); gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
 }`
 const H = HEAD, cs = Math.cos(H.turn).toFixed(5), sn = Math.sin(H.turn).toFixed(5)
 export const BAND_FRAG = /* glsl */`
@@ -156,5 +156,5 @@ void main(){
   c+=mix(vec3(.10,.15,.30),AMBER,sat(fall*1.6))*dot1*cloth*(.16+.10*sin(uTime*.6+h*30.)+1.1*wave*uAlive)*(.25+.75*uAlive)*mix(1.,.35,(1.-ss(-1.6,-.6,t.y)));
   c+=AMBER*lit*fall*.66*uLampGlow;
   vec3 shade=wallAt(vP)*vec3(.32,.27,.24)+vec3(.0015,.002,.006);
-  vec3 colour=mix(shade,c,max(ss(.45,1.,vJ),evening(vP)*ss(.1,.6,vJ))); if(uExtBand>.5){ colour=mix(vec3(.022,.014,.025),c,.26);a*=uExtFade*uOut; }else a*=uRoom; if(a<.003) discard; gl_FragColor=vec4(colour*a,a);
+  vec3 colour=mix(shade,c,max(ss(.45,1.,vJ),evening(vP)*ss(.1,.6,vJ))); if(uExtBand>.5){ colour=mix(vec3(.0065,.007,.014),c,.17);a*=uExtFade*uOut; }else a*=uRoom; if(a<.003) discard; gl_FragColor=vec4(colour*a,a);
 }`.replace("HX", H.x.toFixed(3)).replace("HY", H.y.toFixed(3)).replace("HS", H.size.toFixed(3)).replace(/\bCS\b/g, cs).replace(/\bSN\b/g, sn)
