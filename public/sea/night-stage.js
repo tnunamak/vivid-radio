@@ -25,7 +25,7 @@ import {choose} from "./night-choose.js"
 /** The worlds. Another one is one more line. tint: the light its opening gives far off, linear. heart: where in its picture (-1..1) its main thing stands, which is then in the middle of
  *  the small opening. light: what shines on the lead in there, if the world does not say so itself (`light` below). cut: it does not stand in the sea yet (night-place.js), one would
  *  only be cut to it: it waits until it does, and comes only when asked for by name.
- *  Rain and rose do stand in it and wait too: on the way out rain leaves black smears in pale water, and rose is too much work (Jan 2 2027). */
+ *  Rain and rose do stand in it and wait too: on the way out rain leaves black smears in pale water, and rose is too much work; on the way in to kite bright water turns black in one picture (Jan 2 2027). */
 export const WORLDS = [
   {name: "eclipse", load: () => import("./night-eclipse.js"), tint: [1, .84, .64], heart: [-.16, .15], light: music => ({r: .80, g: .92, b: 1.12, power: .92 * (music.after ?? 0)})},
   {name: "octa", load: () => import("./night-octa.js"), tint: [.95, .56, .74], heart: [0, .34], light: music => ({r: 1.08, g: .70, b: .84, power: .80 * (music.after ?? 0)})}, // a dark body over a desert that opens into a flower
@@ -39,7 +39,7 @@ export const WORLDS = [
   {name: "books", cut: true, load: () => import("./night-books.js"), tint: [1, .70, .46], heart: [0, .10], light: music => ({r: 1.22, g: .78, b: .42, power: .80 * (music.after ?? 0)})}, // a canyon of shelves whose books fly up into a golden sky
   {name: "orrery", load: () => import("./night-orrery.js"), tint: [1, .78, .46], heart: [-.20, .12], light: music => ({r: 1.20, g: .84, b: .48, power: .80 * (music.after ?? 0)})}, // a small observatory, and the sky is a brass machine
   {name: "carpet", cut: true, load: () => import("./night-carpet.js"), tint: [1, .58, .66], heart: [.10, .14], light: music => ({r: 1.15, g: .74, b: .62, power: .75 * (music.after ?? 0)})}, // a carpet that unrolls, and its pattern gets up as a garden
-  {name: "kite", load: () => import("./night-kite.js"), tint: [1, .74, .50], heart: [-.30, .06], light: music => ({r: 1.22, g: .70, b: .40, power: .80 * (music.after ?? 0)})}, // a child, a line into a glowing cloud, and the dragon that comes out of it
+  {name: "kite", cut: true, load: () => import("./night-kite.js"), tint: [1, .74, .50], heart: [-.30, .06], light: music => ({r: 1.22, g: .70, b: .40, power: .80 * (music.after ?? 0)})}, // a child, a line into a glowing cloud, and the dragon that comes out of it
   {name: "moonswing", cut: true, load: () => import("./night-moonswing.js"), tint: [.80, .84, 1], heart: [-.04, .24], light: music => ({r: .92, g: .96, b: 1.12, power: .70 * (music.after ?? 0)})}, // a swing that hangs from the moon
   {name: "tea", cut: true, load: () => import("./night-tea.js"), tint: [1, .90, .82], heart: [-.08, .20], light: music => ({r: 1.10, g: .84, b: .62, power: .65 * (music.after ?? 0)})}, // the steam of a bowl of tea, and the land of mountains in it
   {name: "dandelion", load: () => import("./night-dandelion.js"), tint: [1, .84, .56], heart: [-.05, .34], light: music => ({r: 1.18, g: .88, b: .50, power: .75 * (music.after ?? 0)})}, // a dandelion as high as a tower that lets its passengers go
