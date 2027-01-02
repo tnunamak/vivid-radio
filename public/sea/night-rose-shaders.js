@@ -101,9 +101,10 @@ void main(){ float e=max(fwidth(v.y),.002)*1.1; vec2 p=v; float w=uSweep*(1.-uUp
  vec3 light=vec3(.15,.185,.26)*(.34+1.25*up*rim)+(uTint*.62+.28*dot(uTint,vec3(.4,.4,.2)))*(.32+1.15*up*(.3+.7*rim)); vec3 to=uHerAt.xyz-uWho-vec3(0.,1.,0.); light+=her(uWho+vec3(0.,1.,0.),normalize(to))*(.35+1.3*rim*sat(.35+.65*dot(g*sign(dFdy(v.y)),normalize(vec2(-to.x,to.y))))); gl_FragColor=vec4(c*fold*light*a,a)*uIn; }`
 
 // The pillars on both sides of the nave; an upright picture is too narrow for them
-export const PILLAR_VERT = /* glsl */`attribute vec4 a; varying vec3 vP,vN; varying float vS; void main(){ vS=a.w;
+// uBig: where the church from outside stands while the room is still there, and how large (at other times 0, 0, 0, 1)
+export const PILLAR_VERT = /* glsl */`uniform vec4 uBig; attribute vec4 a; varying vec3 vP,vN; varying float vS; void main(){ vS=a.w;
  if(a.w>.5){ vP=position; vN=vec3(0.,0.,1.); } else { float base=1.+.2*(1.-smoothstep(.0,.03,position.y)); vec2 s=position.xz*(1.+.10*cos(atan(position.z,position.x+1e-4)*8.))*base; vP=vec3(a.x+s.x*1.9,position.y*(a.z>0.?a.z:46.),a.y+s.y*1.9); vN=vec3(position.x,0.,position.z); }
- gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.); }`
+ gl_Position=projectionMatrix*viewMatrix*vec4(vP*uBig.w+uBig.xyz,1.); }`
 export const PILLAR_FRAG=BASE+HER+/*glsl*/`varying vec3 vP,vN;varying float vS; uniform float uExt,uTurn,uOpen,uBack; uniform vec4 uOpens;
 // Outside: moonlit edges, candle in the door, window in embers, then burning
 float arch(vec2 p,vec2 c,float w,float h){vec2 q=p-c;return max(max(abs(q.x)-w,-q.y),q.y>h-w?length(vec2(q.x,q.y-(h-w)))-w:q.y-h);}
