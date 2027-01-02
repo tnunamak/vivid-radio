@@ -1,10 +1,11 @@
 // The shaders of night-frost.js. Everything that glows here glows from one being under the ice, so they all share its path and its light.
 // Lengths are metres. "along" is the way over the lake, away from us (minus z); the being's head is at uHead, its tail uHead - LONG.
+import {HER} from "./night-her.js"
 export const LONG = 122, DEEP = 6
 export const path = a => -8 + 17 * Math.sin((a - 24) * .0245) + .05 * (a - 24)
 
 const COMMON = `
-uniform float uT,uSeed,uHead,uLight,uFront,uSink,uLamp,uReveal,uVeil,uKick,uDusk;
+uniform float uT,uSeed,uHead,uLight,uFront,uSink,uLamp,uReveal,uVeil,uKick,uDusk,uOwn,uOpen,uRest,uCurl,uBlock,uCave;
 uniform vec3 uLampAt;uniform sampler2D uGrain;
 const float LONG=${LONG.toFixed(1)},DEEP=${DEEP.toFixed(1)};
 float hash(vec2 p){p=fract(p*vec2(.1031,.1030)+uSeed*.013);p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x*7.13);}
@@ -35,7 +36,7 @@ void main(){vec3 d=normalize(vL);float h=abs(d.y),az=atan(d.x,-d.z);
  vec2 g=vec2(az,h)*64.,id=floor(g),f=fract(g);float k=hash(id+3.1);
  float star=(1.-smoothstep(.02,.085,length(f-vec2(.25+.5*hash(id+7.7),.25+.5*hash(id+1.9)))))*step(.93,k)*smoothstep(.16,.42,h);
  c+=vec3(.34,.44,.60)*star*(.35+.65*fract(k*77.))*(1.-.4*uReveal);
- gl_FragColor=vec4(c,1.);}`
+ gl_FragColor=vec4(c*uOpen,uOpen);}`
 
 // ---- mountains: snow on real slopes, lit from the lake at their foot ----
 export const MOUNTAIN_FRAG = `${COMMON}
@@ -57,7 +58,7 @@ void main(){vec3 n=normalize(vN);float y=vL.y,below=step(vP.y,0.);
  float mist=exp(-y/20.)*(.60+.40*noise(vec2(vL.x*.012+uT*.03,y*.05)));
  float by=exp(-abs(vL.x-uFoot.x+90.)/190.);
  c=mix(c,mix(haze*1.05,vec3(.030,.090,.090)+vec3(.15,.25,.10)*by,uReveal),mist*.92);
- gl_FragColor=vec4(c,1.);}`
+ gl_FragColor=vec4(c*uOpen,uOpen);}`
 
 // ---- the near shore: a low snowy cape, its bare trees and the house: nearly black, rimmed by what shines behind and below ----
 export const LAND_FRAG = `${COMMON}
@@ -65,15 +66,16 @@ varying vec3 vP,vN,vL;varying vec2 vUv;
 void main(){float snow=vUv.x,up=clamp(vL.y/7.,0.,1.);
  vec3 c=mix(vec3(.004,.008,.016),vec3(.016,.030,.052)*(.5+.5*noise(vL.xz*.4)),snow);
  c+=vec3(.030,.055,.034)*uReveal*snow*(1.-up*.5)+vec3(.014,.026,.016)*uReveal*(1.-snow);
- gl_FragColor=vec4(c,1.);}`
+ gl_FragColor=vec4(c*uOpen,uOpen);}`
 export const WINDOW_FRAG = `${COMMON}
 varying vec2 vUv;
 void main(){vec2 p=(vUv-.5)*vec2(22.,22.);vec2 b=abs(p)-vec2(.80,1.0);float in_=1.-smoothstep(-.12,.22,max(b.x,b.y));
  float r=length(p),edge=1.-smoothstep(6.,11.,r);
- gl_FragColor=vec4(vec3(5.2,2.5,.72)*in_+vec3(1.,.42,.11)*(.42*exp(-r*1.05)+.050*exp(-r*.36))*edge,1.);}`
+ gl_FragColor=vec4((vec3(5.2,2.5,.72)*in_+vec3(1.,.42,.11)*(.42*exp(-r*1.05)+.050*exp(-r*.36))*edge)*uOpen,0.);}`
 
 // ---- the ice ----
 export const ICE_FRAG = `${COMMON}
+${HER}
 varying vec3 vP;uniform float uRun,uRunGlow;
 float soft(float d,float b){return smoothstep(-b,b,d);}
 // Body, fins and tail as seen from above through milk: s behind the head, v to the side. No outline anywhere: light that thins out.
@@ -184,7 +186,9 @@ void main(){
  float dust=smoothstep(.44,.80,lines+.06*uKick)*where_*(.35+.65*smoothstep(6.,40.,dist));
  vec3 pale=vec3(.056,.090,.128)+vec3(.13,.21,.12)*gGlow;
  c=mix(c,pale,dust*.60*(1.-.55*min(1.,gGlow*1.6)));
- gl_FragColor=vec4(c,fres*.86*(1.-.75*dust));}`
+ c+=her(vec3(p.x,0.,p.y),vec3(0.,1.,0.))*vec3(.10,.17,.15)*(.35+.65*gGlow);
+ float shore=mix(1.,smoothstep(230.,55.,length(p-vec2(0.,-40.))),1.-uOpen);
+ gl_FragColor=vec4(c*uOpen*shore,fres*.86*(1.-.75*dust)*uOpen*shore);}`
 
 // ---- the veil: what the glow becomes in the mist: two drapes that stand over the being and go with it ----
 export const VEIL_VERT = `${COMMON}
@@ -202,7 +206,7 @@ void main(){float e=vS.x,h=vS.y,x=vS.z;
  float fall=smoothstep(0.,foot+.10,h)*exp(-max(0.,h-foot)*(1.7+3.2*(1.-rays)))*(1.-smoothstep(.66,1.,h));
  float on=exp(-e*e*3.2)*(1.-smoothstep(.72,1.,abs(e)));
  vec3 c=mix(vec3(.46,.62,.18),vec3(.04,.44,.30),smoothstep(.03,.30,h));c=mix(c,vec3(.06,.13,.44),smoothstep(.28,.80,h));
- gl_FragColor=vec4(c*fall*on*uVeil*(.06+1.9*rays*rays*rays)*mix(.95,.60,uNo),1.);}`
+ gl_FragColor=vec4(c*fall*on*uVeil*(.06+1.9*rays*rays*rays)*mix(.95,.60,uNo)*uOpen,0.);}`
 
 // ---- snow in the air, a few grains that catch the light ----
 export const GRAIN_VERT = `${COMMON}
@@ -212,4 +216,51 @@ void main(){vec3 q=position;q.x+=uT*(2.2+1.6*fract(q.y*7.))+uKick*.0;q.z+=uT*.6;
  q.y+=.35*sin(uT*.7+q.x*.4);vec4 m=viewMatrix*vec4(q,1.);float d=-m.z;
  vK=smoothstep(3.,9.,d)*(1.-smoothstep(38.,62.,d))*(.16+1.5*pool(q.xz))*(.4+.6*fract(position.x*3.7));
  gl_PointSize=clamp(uPx*.05/d,1.,4.);gl_Position=projectionMatrix*m;}`
-export const GRAIN_FRAG = `varying float vK;void main(){vec2 p=gl_PointCoord-.5;float k=1.-smoothstep(.1,.5,length(p));gl_FragColor=vec4(vec3(.42,.50,.40)*k*vK,1.);}`
+export const GRAIN_FRAG = `varying float vK;uniform float uOpen;void main(){vec2 p=gl_PointCoord-.5;float k=1.-smoothstep(.1,.5,length(p));gl_FragColor=vec4(vec3(.42,.50,.40)*k*vK*uOpen,0.);}`
+
+// ---- the block in the sea, its cave, and the being deep in it: one program. Clear old ice: white veins, bubbles standing in
+// rows, lit edges round the cave mouth, and her light on the face she passes. The being is stretched out before the release and
+// curled asleep after it; additive, so it adds to the colour and not to the alpha.
+export const BLOCK_VERT = `${COMMON}
+attribute float aKind;attribute vec3 aMid;varying vec3 vP,vN;varying vec2 vUv;varying float vKind;
+void main(){vec3 p=position;vUv=uv;vKind=aKind;vN=normal;
+ if(aKind>2.5){float s=uv.x;vec3 mid=vec3(mix(-2.5,2.5,s)+.35*sin(s*9.-uT*.55),2.05+1.05*sin(s*6.28+uT*.42),-4.25+.25*sin(s*7.-uT*.35));
+  vec3 long_=mid+(position-aMid)*.78;vec3 curled=vec3(0.,3.55,-4.25)+(position-vec3(0.,3.55,-4.25))*(1.+.018*sin(uT*.75));
+  p=mix(long_,curled,uCurl);}
+ vP=p;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`
+export const BLOCK_FRAG = `${COMMON}
+${HER}
+varying vec3 vP,vN;varying vec2 vUv;varying float vKind;
+void main(){vec3 n=normalize(vN);if(!gl_FrontFacing)n=-n;vec3 view=normalize(cameraPosition-vP);
+ float nse=noise(vP.xy*.14+vP.z*.07);
+ if(vKind>2.5){float s=vUv.x,round_=sin(vUv.y*6.2832),breath=.86+.14*sin(uT*.75-s*4.);
+  vec3 c=mix(vec3(.020,.20,.17),vec3(.16,.42,.20),s);c=mix(c,vec3(.48,.46,.20),smoothstep(.55,1.,s));
+  c*=breath*(.55+.75*max(round_,0.))*(.45+.85*uCave);
+  c+=vec3(.95,.82,.42)*exp(-pow((vUv.y-.25)*7.,2.))*.55*uCave*breath; // the bright spine along its back
+  vec2 eye=vec2((s-.965)*9.,vUv.y-.25);c+=vec3(1.2,1.15,.75)*exp(-dot(eye,eye)*22.)*uCurl;
+  gl_FragColor=vec4(c*uBlock,0.);return;}
+ float mouth=pow(pow(abs(vP.x/3.),3.2)+pow(abs((vP.y-4.5)/4.5),3.2),.3125);
+ if(vKind<.5&&vP.z>4.4&&mouth<1.)discard; // the cave mouth, cut smooth in the front face
+ // white veins in three families, wobbled by the one noise look, and bubbles caught in rows while it froze
+ vec2 q=abs(n.z)>.55?vP.xy:abs(n.x)>.55?vP.zy:vP.xz;
+ float vein=0.;for(int i=0;i<3;i++){float fi=float(i);float f=fract(dot(q,vec2(.83-.31*fi,.55+.42*fi))*.30+nse*1.7+fi*2.3);vein+=exp(-pow((f-.5)*13.,2.))*(.5-.11*fi);}
+ vec2 cell=vec2(q.x*.85+floor(q.y*1.15)*.5,q.y*1.15),id=floor(cell),f=fract(cell)-.5;float hh=hash(id+2.7);
+ float bubble=(1.-smoothstep(.10,.17,length(f)))*step(.42,hh)*(1.-smoothstep(55.,110.,length(cameraPosition-vP)));
+ vec3 deep=mix(vec3(.012,.045,.085),vec3(.035,.11,.16),clamp((vP.y+14.)/36.,0.,1.));
+ vec3 key=vec3(.30,.48,.55)*pow(max(dot(n,normalize(vec3(-.55,.65,.75))),0.),1.6);
+ vec3 rim=vec3(.16,.38,.42)*pow(1.-abs(dot(n,view)),3.);
+ vec3 c=deep*(.55+.9*nse)+key*(.35+.65*nse)+rim;
+ c+=vec3(.55,.68,.66)*vein*(.10+.30*max(dot(n,normalize(vec3(-.4,.6,.7))),0.));
+ c+=vec3(.35,.55,.58)*bubble*.35;
+ c+=her(vP,n)*vec3(.30,.42,.40);
+ float caveGlow=uCave*(.55+.45*sin(uT*.6));
+ if(vKind<.5){c+=vec3(.10,.42,.34)*caveGlow*exp(-abs(mouth-1.)*5.5)*step(3.5,vP.z); // light runs along the mouth's edge
+  c+=vec3(.05,.22,.20)*caveGlow*exp(-mouth*mouth*1.4)*.6;}
+ else if(vKind<1.5){float depth=vUv.x,ridge=.72+.28*sin(vUv.y*75.4+depth*7.);
+  c=mix(vec3(.030,.13,.22),vec3(.008,.035,.085),depth)*ridge*(.7+.6*nse);
+  c+=vec3(.12,.48,.38)*caveGlow*(exp(-depth*4.5)*.8+exp(-(1.-depth)*3.2)*.9)*ridge; // lit at the mouth and from the being at the back
+  c+=vec3(.45,.60,.58)*vein*.16+her(vP,n)*vec3(.22,.34,.32);}
+ else{c=vec3(.010,.055,.10)*(.6+.8*nse)+vec3(.06,.34,.26)*caveGlow*exp(-length(vP.xy-vec2(0.,3.6))*.42);
+  c+=vec3(.40,.55,.52)*vein*.12;}
+ if(uBlock<.004)discard;
+ gl_FragColor=vec4(c*uBlock,uBlock);}`

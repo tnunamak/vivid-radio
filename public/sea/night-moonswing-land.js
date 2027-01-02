@@ -37,7 +37,8 @@ void main(){vec2 p=vW.xz; vec3 to=cameraPosition-vW; float dist=length(to); vec3
  vec3 ivory=mix(vec3(.60,.70,.86),vec3(.90,.70,.46),uWarm);
  vec3 c=vec3(.0042,.0085,.024)+vec3(.014,.030,.076)*(.25+.75*hill)*(.55+.55*comb)*(1.+.5*hair);
  float quiet=exp(-pow(abs((p.x-uGlowX)*.055),2.))*(1.-.7*uShow); c+=vec3(.074,.092,.134)*quiet*hill*(.35+.9*rim+.5*comb*rim)*(1.+.7*hair);
- c*=mix(1.,.30+.70*moon,uShow);
+ c*=mix(.78+.22*moon,.30+.70*moon,max(uShow,.35)); // her long shadow is already on the snow before the release
+ float snow=exp(-pow(abs(p.x-uGlowX)*.045,2.))*hill; c+=vec3(.050,.068,.115)*snow*(1.-.55*uShow)*(.55+.45*comb);
  c+=ivory*lit*moon*(.030+.34*face*hill+.30*rim*hill)*(.72+.50*comb)*(.58+.42*path)*(1.+.8*hair)*mix(.20,1.,hill);
  vec3 air=mix(vec3(.030,.060,.140),vec3(.040,.074,.155),uShow*.8); c=mix(c,air+ivory*.10*path*uShow,(1.-exp(-pow(max(0.,dist-66.)*.0072,1.1)))*.96);
  gl_FragColor=vec4(c*uIn,uIn);}`
@@ -60,6 +61,7 @@ void main(){vec2 to=normalize((uLight-vP).xy*vec2(1.,1.)); float toward=dot(vDir
 const WOOD_SHADE = PIECE + LAND + CAST + `void main(){vec3 A=aA.xyz,B=aB.xyz,a=fall(A),b=fall(B),P=mix(a,b,aC.x); vec2 t=b.xz-a.xz; if(dot(t,t)<1e-4)t=vec2(1.,0.); t=normalize(t); float r=max(mix(aA.w,aB.w,aC.x)*1.25,.075); P.xz+=vec2(-t.y,t.x)*aC.y*r; gl_Position=vec4(mapOf(P.xz),0.,1.);}`
 const CHILD_FALL = LAND + CAST.replaceAll("uLight.y-P.y", "uLight.y+34.-P.y").replace("(P-uLight)", "(P-uLight-vec3(0.,34.,0.))") + `uniform vec3 uPlace; uniform float uRoll,uPlane,uSize,uEye; varying vec2 vP; void main(){vP=position.xy*1.9+vec2(0.,.75); vec2 p=vP*uSize; float c=cos(uRoll),s=sin(uRoll); p=vec2(c*p.x-s*p.y,s*p.x+c*p.y)+uPlace.xy; gl_Position=vec4(mapOf(fall(vec3(p.x,p.y+uEye,uPlane)).xz),0.,1.);}`
 
+export const HOUSE = [10.5, 0, -50] // the small house; its one lit window is drawn with the glows in night-moonswing.js
 export function* createLand({THREE, scene, u, random, detail, childShade, kept = []}) {
   const made = [], keep = x => (made.push(x), kept.push(x), x)
   const mat = (vertexShader, fragmentShader, more) => keep(new THREE.ShaderMaterial({uniforms: u, vertexShader, fragmentShader, toneMapped: false, ...more}))
@@ -91,8 +93,8 @@ export function* createLand({THREE, scene, u, random, detail, childShade, kept =
   }
   yield* tree(-10.2, -55, 11, .20); yield* tree(11.6, -57, 7.6, -.22); yield* tree(-5.3, -66, 5.2, .12); if (detail) { yield* tree(-27, -60, 9, .1); yield* tree(31, -58, 11, -.1) } yield "trees"
   // a fence that climbs the hill to the house
-  let last = null; for (let i = 0; i < 34; i++) { const s = i / 33, x = -27 + s * 33.5, z = -35 - 25 * Math.pow(s, 1.1) + 1.2 * Math.sin(s * 8), y = landAt(x, z), tilt = (random() - .5) * .16, top = [x + tilt, y + 1.15 + random() * .15, z]; piece([x, y - .2, z], top, .06, .05); const wire = [[x + tilt * .8, y + .98, z], [x + tilt * .4, y + .55, z]]; if (last) for (let k = 0; k < wire.length; k++) piece(last[k], wire[k], .028, .028); last = wire; if (i % 8 === 7) yield "fence" }
-  const hx = 7.4, hz = -62.5, hy = landAt(hx, hz) - .2; piece([hx, hy, hz], [hx, hy + 2.5, hz], 1.75, 1.75); piece([hx, hy + 2.35, hz], [hx, hy + 4.1, hz], 2.15, .25); piece([hx + .95, hy + 2.5, hz], [hx + .95, hy + 4.3, hz], .2, .2)
+  let last = null; for (let i = 0; i < 34; i++) { const s = i / 33, x = -27 + s * 36.5, z = -35 - 14 * Math.pow(s, 1.1) + 1.2 * Math.sin(s * 8), y = landAt(x, z), tilt = (random() - .5) * .16, top = [x + tilt, y + 1.15 + random() * .15, z]; piece([x, y - .2, z], top, .06, .05); const wire = [[x + tilt * .8, y + .98, z], [x + tilt * .4, y + .55, z]]; if (last) for (let k = 0; k < wire.length; k++) piece(last[k], wire[k], .028, .028); last = wire; if (i % 8 === 7) yield "fence" }
+  const hx = HOUSE[0], hz = HOUSE[2], hy = landAt(hx, hz) - .2; piece([hx, hy, hz], [hx, hy + 4.0, hz], 2.7, 2.7); piece([hx, hy + 3.8, hz], [hx, hy + 6.6, hz], 3.3, .35); piece([hx + 1.5, hy + 4.0, hz], [hx + 1.5, hy + 6.9, hz], .3, .3); HOUSE[1] = hy + 2.3
   // tall tufts here and there: each has its own long shadow
   for (let i = 0; i < 34; i++) { const d = 42 + 20 * random(), x = (random() * 2 - 1) * (2 + d * (i < 60 ? .24 : .8)), y = landAt(x, -d); for (let k = 0; k < 4; k++) { const a = (k - 1.5) * .20 + (random() - .5) * .12, h = .5 + random() * .5; piece([x + a * .3, y - .1, -d], [x + a * h + .08, y + h * .6, -d], .028, .022, 3); piece([x + a * h + .08, y + h * .6, -d], [x + a * h * 2.1 + .2, y + h, -d], .022, .008, 5) } if (i % 8 === 7) yield "tufts" }
   const wood = keep(new THREE.BufferGeometry()); wood.setAttribute("position", new THREE.Float32BufferAttribute(new Float32Array(A.length / 4 * 3), 3)); wood.setAttribute("aA", new THREE.BufferAttribute(yield* A.array(), 4)); yield "wood"; wood.setAttribute("aB", new THREE.BufferAttribute(yield* B.array(), 4)); yield "wood"; wood.setAttribute("aC", new THREE.BufferAttribute(yield* C.array(), 3)); yield "wood"; wood.setIndex(new THREE.BufferAttribute(yield* id.array(A.length > 262140 ? Uint32Array : Uint16Array), 1)); yield "wood"
@@ -100,33 +102,46 @@ export function* createLand({THREE, scene, u, random, detail, childShade, kept =
   // the picture of the shadows, seen straight down
   const shade = keep(new THREE.WebGLRenderTarget(768, 768, {depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter})), under = new THREE.Scene()
   const most = {side: THREE.DoubleSide, depthTest: false, depthWrite: false, transparent: true, blending: THREE.CustomBlending, blendEquation: THREE.MaxEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor}
-  mesh(wood, mat(WOOD_SHADE, `void main(){gl_FragColor=vec4(1.);}`, most), under); yield "shade"
-  mesh(keep(new THREE.PlaneGeometry(2, 2, 8, 8)), mat(CHILD_FALL, childShade, most), under); yield "shade"
+  const woodShade = mesh(wood, mat(WOOD_SHADE, `void main(){gl_FragColor=vec4(1.);}`, most), under); yield "shade"
+  const childFall = mesh(keep(new THREE.PlaneGeometry(2, 2, 8, 8)), mat(CHILD_FALL, childShade, most), under); yield "shade"
   u.uShade.value = shade.texture
-  const gate = mesh(keep(yield* gateGeometry(THREE, random)), mat(GATE_VERT, GATE, {alphaToCoverage: true, side: THREE.DoubleSide}), scene, 1); yield "gate"
-  return {shade, under, gate, parts: [groundMesh, bladeMesh, woodMesh], dispose() { for (const m of made) m.dispose() }}
+  const gate = mesh(keep(yield* gateGeometry(THREE, random)), mat(GATE_VERT, GATE, {side: THREE.DoubleSide, transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor}), scene, 1); yield "gate"
+  return {shade, under, gate, parts: [groundMesh, bladeMesh, woodMesh], mats: {ground: groundMesh.material, blades: bladeMesh.material, wood: woodMesh.material, gate: gate.material, shade: [woodShade.material, childFall.material]}, dispose() { for (const m of made) m.dispose() }}
 }
 
-// The place from outside: a great pale crescent standing in the dark, its lower horn coming down
-// to a gate of pale stone with a lamp in the arch, a thin empty swing hanging in its bow, and a
-// low rocky mound under it all. One draw, one program; her light falls on what she passes.
-const GATE_VERT = `attribute float aKind; attribute float aSway; attribute vec2 aLocal; uniform float uT; varying vec3 vP,vN; varying float vK; varying vec2 vL;
-void main(){vec3 p=position; p.x+=sin(uT*.45)*.20*aSway; p.y+=cos(uT*.45)*.06*aSway; vP=p; vN=normal; vK=aKind; vL=aLocal; gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`
-const GATE = `varying vec3 vP,vN; varying float vK; varying vec2 vL; uniform sampler2D uCloth; uniform float uT,uShow,uWarm,uLow;` + HER + `
+// The place from outside: THE MOON itself, a great bright crescent lying like a boat, 36 m from
+// horn to horn, with the same craters and the same light as the moon inside after the release.
+// Two thin ropes run from near its horns to a swing that hangs in its bow. No arch, no pillars:
+// the gate is the bow of the crescent -- she goes in through the open curve between the horns,
+// under the ropes and over the moon's near edge, where its thickness shows, rough and lit from
+// one side. Inside the bow, first dim, hangs the blue night of the land (drawn with the glows).
+// One draw; her light falls on what she passes. It fades in and out softly (uFade), never by
+// dots: there is no alpha-to-coverage anywhere in this place.
+const GATE_VERT = `attribute float aKind; attribute float aSway; attribute vec2 aLocal; uniform float uT,uSway; varying vec3 vP,vN; varying float vK; varying vec2 vL;
+void main(){vec3 p=position; float sw=sin(uT*.45); p.x+=sw*uSway*aSway; p.y+=cos(uT*.45)*uSway*.10*aSway; vP=p; vN=normal; vK=aKind; vL=aLocal; gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`
+const GATE = `varying vec3 vP,vN; varying float vK; varying vec2 vL; uniform sampler2D uCloth,uMoon; uniform float uT,uShow,uWarm,uLow,uFade;` + HER + `
 void main(){vec3 N=normalize(vN); if(!gl_FrontFacing)N=-N; vec3 V=normalize(cameraPosition-vP);
- vec4 cloth=texture2D(uCloth,vP.xy*.045+vP.z*.013); vec4 grain=texture2D(uCloth,vP.zy*.11+.37);
- vec3 ivory=mix(vec3(.72,.74,.80),vec3(1.02,.86,.62),uWarm);
- vec3 base=vK<.5?ivory*(.62+.55*cloth.r)*mix(.55,1.12,uShow):vK<1.5?mix(vec3(.30,.34,.42),vec3(.52,.50,.46),cloth.g)*(.75+.35*vL.x):vK<2.5?vec3(.10,.09,.10):vK<3.5?vec3(1.25,.78,.38):mix(vec3(.05,.07,.11),vec3(.16,.17,.20),cloth.r);
- if(vK<.5)base*=1.-.38*smoothstep(.58,.78,cloth.b); // the dark seas of the crescent, as on the moon inside
- vec3 lampAt=vec3(0.,12.85,13.55); vec3 toLamp=lampAt-vP; float lampD=length(toLamp);
- float lamp=max(0.,dot(N,toLamp/max(lampD,.01)))*14./(4.+lampD*lampD);
- float sky=.30+.34*max(N.y,0.)+.22*max(dot(N,normalize(vec3(.45,.25,.86))),0.);
- float rim=pow(1.-max(dot(N,V),0.),3.);
- vec3 c=base*(sky+.55*uShow*max(dot(N,normalize(vec3(-.3,-.75,.55))),0.))+base*lamp*vec3(1.,.72,.42)+ivory*rim*(.10+.30*uShow)+base*her(vP,N)*1.6;
- float a=1.;
- if(vK>2.5&&vK<3.5){float r=length(vL); a=r<1.1?pow(max(0.,1.-r),1.6)*.85:1.; c*=1.5+.5*uLow; if(a<.01)discard;}
- if(vK>3.5){a=1.-smoothstep(.72,1.,vL.x); if(a<.02)discard;}
- gl_FragColor=vec4(c,a);}`
+ vec3 ivory=mix(vec3(.88,.86,.86),vec3(1.08,.86,.58),uWarm);
+ vec3 c; float a=1.;
+ if(vK<.5){ // the crescent: the moon's own face, craters and all, on a body with thickness
+  vec2 q=vec2(vP.x,(vP.y-23.))/19.; float r=length(q);
+  vec3 face=texture2D(uMoon,q/2.06+.5).rgb; face=mix(face,face*vec3(1.16,.93,.66),uWarm);
+  float front=smoothstep(.1,.85,N.z), side=1.-abs(N.z); // the rough edge between the faces
+  vec4 cloth=texture2D(uCloth,vP.xy*.06+vP.z*.021);
+  vec3 edge=ivory*(.34+.50*cloth.r)*(.45+.75*max(dot(N,normalize(vec3(-.55,.35,.75))),0.))*(1.-.45*smoothstep(.55,.8,cloth.b));
+  float horn=smoothstep(.16,.0,min(vL.x,1.-vL.x)); // the horns catch the light first
+  c=mix(edge,face*(.92+.55*uShow)+ivory*.22*horn*(.6+.4*uShow),front);
+  c+=ivory*pow(1.-max(dot(N,V),0.),3.)*(.10+.26*uShow+.14*horn);
+  c*=mix(.82,1.12,uShow);
+ } else if(vK<1.5){ // the ropes: pale, with a sheen running down them
+  float run=fract(vL.x*1.4-uT*.07), sheen=exp(-pow(abs((run-.5)*7.),2.));
+  c=mix(vec3(.34,.38,.50),vec3(.55,.46,.34),uWarm)*(.75+.45*uShow)+vec3(.85,.80,.68)*sheen*.35;
+ } else { // the seat of the swing, worn wood lit from above
+  vec4 cloth=texture2D(uCloth,vP.xz*.35);
+  c=mix(vec3(.16,.12,.09),vec3(.34,.25,.16),cloth.g)*(.7+.6*max(N.y,0.))*(.8+.5*uShow)+ivory*.06*max(N.y,0.);
+ }
+ c+=c*her(vP,N)*1.4;
+ a*=uFade; if(a<.004)discard; gl_FragColor=vec4(c*a,a);}`
 
 function* gateGeometry(THREE, random) {
   const P = [], N = [], K = [], L = [], S = [], I = []
@@ -136,59 +151,36 @@ function* gateGeometry(THREE, random) {
   const sub = (a, b) => a.map((x, i) => x - b[i]), add = (a, b) => a.map((x, i) => x + b[i]), mul = (a, s) => a.map(x => x * s)
   const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
   const norm = a => { const l = Math.hypot(...a) || 1; return a.map(x => x / l) }
-  // a straight piece between two places, tapering, with a sway weight at each end
-  const rod = (a, b, ra, rb, kind, sa = 0, sb = 0, seg = 8) => {
+  const rod = (a, b, ra, rb, kind, sa = 0, sb = 0, seg = 7) => {
     const axis = norm(sub(b, a)), u = norm(cross(axis, Math.abs(axis[1]) > .9 ? [1, 0, 0] : [0, 1, 0])), v = cross(axis, u), ring = []
-    for (const [p, r, s] of [[a, ra, sa], [b, rb, sb]]) { const row = []; for (let i = 0; i <= seg; i++) { const t = i / seg * Math.PI * 2, n = add(mul(u, Math.cos(t)), mul(v, Math.sin(t))); row.push(vert(add(p, mul(n, r)), n, kind, [0, 0], s)) } ring.push(row) }
-    for (let i = 0; i < seg; i++) quad(ring[0][i], ring[1][i], ring[1][i + 1], ring[0][i + 1])
+    for (const [p, r, s] of [[a, ra, sa], [b, rb, sb], [a.map((x, i) => x + (b[i] - x) * .5), (ra + rb) / 2, (sa + sb) / 2]]) { const row = []; for (let i = 0; i <= seg; i++) { const t = i / seg * Math.PI * 2, n = add(mul(u, Math.cos(t)), mul(v, Math.sin(t))); row.push(vert(add(p, mul(n, r)), n, kind, [s, 0], s)) } ring.push(row) }
+    for (let i = 0; i < seg; i++) { quad(ring[0][i], ring[2][i], ring[2][i + 1], ring[0][i + 1]); quad(ring[2][i], ring[1][i], ring[1][i + 1], ring[2][i + 1]) }
   }
-  const box = (c, axes, half, kind, local = [0, 0], sway = 0) => {
+  const box = (c, half, kind, sway = 0) => {
+    const axes = [[1, 0, 0], [0, 1, 0], [0, 0, 1]]
     for (let f = 0; f < 6; f++) { const ax = f >> 1, sign = f % 2 ? 1 : -1, o = [0, 1, 2].filter(i => i !== ax), n = mul(axes[ax], sign), row = []
-      for (const [s1, s2] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { let p = add(c, mul(axes[ax], sign * half[ax])); p = add(p, mul(axes[o[0]], s1 * half[o[0]])); p = add(p, mul(axes[o[1]], s2 * half[o[1]])); row.push(vert(p, n, kind, local, sway)) }
+      for (const [s1, s2] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { let p = add(c, mul(axes[ax], sign * half[ax])); p = add(p, mul(axes[o[0]], s1 * half[o[0]])); p = add(p, mul(axes[o[1]], s2 * half[o[1]])); row.push(vert(p, n, kind, [0, 0], sway)) }
       if (sign > 0) quad(row[0], row[1], row[2], row[3]); else quad(row[3], row[2], row[1], row[0]) }
   }
-  const ball = (c, r, kind, scale = [1, 1, 1], local = [2, 0]) => {
-    const seg = 12, rings = 9, rows = []
-    for (let j = 0; j <= rings; j++) { const ph = j / rings * Math.PI, row = []; for (let i = 0; i <= seg; i++) { const th = i / seg * Math.PI * 2, n = [Math.sin(ph) * Math.cos(th), Math.cos(ph), Math.sin(ph) * Math.sin(th)]
-      row.push(vert([c[0] + n[0] * r * scale[0], c[1] + n[1] * r * scale[1], c[2] + n[2] * r * scale[2]], norm([n[0] / scale[0], n[1] / scale[1], n[2] / scale[2]]), kind, local)) } rows.push(row) }
-    for (let j = 0; j < rings; j++) for (let i = 0; i < seg; i++) quad(rows[j][i], rows[j + 1][i], rows[j + 1][i + 1], rows[j][i + 1])
-  }
-  const glow = (c, r) => { const mid = vert(c, [0, 0, 1], 3, [0, 0]), ring = []; for (let i = 0; i <= 24; i++) { const t = i / 24 * Math.PI * 2; ring.push(vert([c[0] + Math.cos(t) * r, c[1] + Math.sin(t) * r, c[2]], [0, 0, 1], 3, [Math.cos(t), Math.sin(t)])) }
-    for (let i = 0; i < 24; i++) tri(mid, ring[i], ring[i + 1]) }
-  // the crescent: a tapering tube on a great arc, lower horn at the gate, upper horn pointed
-  const C = [-4.5, 21, 11], R = 16, arc = s => { const a = (-55 - 180 * s) * Math.PI / 180; return [C[0] + Math.cos(a) * R, C[1] + Math.sin(a) * R, C[2]] }
-  const thick = s => (1.45 + 2.05 * Math.sin(Math.PI * Math.pow(s, .82))) * (1 - .58 * smooth(.72, 1, s))
-  const along = 92, round = 16, rows = []
-  for (let j = 0; j <= along; j++) { const s = j / along, a = (-55 - 180 * s) * Math.PI / 180, c = arc(s), r = thick(s), row = []
-    for (let i = 0; i <= round; i++) { const t = i / round * Math.PI * 2, n = [Math.cos(a) * Math.cos(t), Math.sin(a) * Math.cos(t), Math.sin(t)]
-      row.push(vert([c[0] + n[0] * r, c[1] + n[1] * r, c[2] + n[2] * r * .82], norm([n[0], n[1], n[2] / .82]), 0, [s, 0])) }
-    rows.push(row); if (j % 24 === 23) yield "crescent" }
+  // the crescent: a sweep along the outer circle (centre 0,23,12, radius 19, horns at 198 and
+  // 342 degrees, 36 m apart), fat at the belly, pointed at the horns, thick through z so that
+  // over its near edge one sees the rough side of it, lit from one side
+  const C = [0, 23, 12], along = 110, round = 22, rows = []
+  for (let j = 0; j <= along; j++) { const s = j / along, th = (198 + 144 * s) * Math.PI / 180, belly = Math.sin(Math.PI * s)
+    const w = .14 + 3.3 * Math.pow(belly, .55), thick = .16 + 1.95 * Math.pow(belly, .42), rc = 19 - w
+    const er = [Math.cos(th), Math.sin(th), 0], centre = [C[0] + er[0] * rc, C[1] + er[1] * rc, C[2]], row = []
+    for (let i = 0; i <= round; i++) { const ph = i / round * Math.PI * 2, cp = Math.cos(ph), sp = Math.sin(ph)
+      const rough = 1 + .10 * Math.abs(cp) * Math.sin(s * 210 + ph * 3 + Math.sin(s * 47) * 2) + .05 * Math.abs(cp) * Math.sin(s * 53 - ph * 5)
+      const p = [centre[0] + er[0] * w * cp * rough, centre[1] + er[1] * w * cp * rough, centre[2] + thick * sp * rough]
+      row.push(vert(p, norm([er[0] * cp / w, er[1] * cp / w, sp / thick]), 0, [s, ph / Math.PI], .12)) }
+    rows.push(row); if (j % 22 === 21) yield "crescent" }
   for (let j = 0; j < along; j++) for (let i = 0; i < round; i++) quad(rows[j][i], rows[j + 1][i], rows[j + 1][i + 1], rows[j][i + 1])
   yield "crescent"
-  // lanterns hung along its inner bow, so its roundness shows from far off
-  for (const s of [.30, .55, .80]) { const c = arc(s), inward = norm(sub(C, c)), at = add(add(c, mul(inward, thick(s) * .92)), [0, 0, 1.6]), hang = add(at, [0, -1.35, .55])
-    rod(at, hang, .035, .035, 2); ball(hang, .24, 3); glow(add(hang, [0, 0, .16]), 1.15) }
-  yield "lanterns"
-  // the stone gate under the lower horn: two pillars, an arch of stones, a lamp in the arch
-  for (const side of [-1, 1]) { box([side * 3.45, 6.5, 11], [[1, 0, 0], [0, 1, 0], [0, 0, 1]], [.85, 4.5, 1.85], 1, [side > 0 ? .6 : .2, 0])
-    box([side * 3.45, 11.15, 11], [[1, 0, 0], [0, 1, 0], [0, 0, 1]], [1.05, .35, 2.0], 1, [.45, 0]); box([side * 3.45, 2.35, 11], [[1, 0, 0], [0, 1, 0], [0, 0, 1]], [1.1, .45, 2.05], 1, [.3, 0]) }
-  for (let i = 0; i < 9; i++) { const a = (15 + i * 18.75) * Math.PI / 180, radial = [Math.cos(a), Math.sin(a), 0], tangent = [-Math.sin(a), Math.cos(a), 0]
-    box([Math.cos(a) * 3.55, 11 + Math.sin(a) * 3.55, 11], [tangent, radial, [0, 0, 1]], [.98, .62, 1.85], 1, [i % 2 ? .75 : .25, 0]) }
-  rod([0, 14.35, 12.85], [0, 13.6, 13.55], .07, .07, 2); rod([0, 13.62, 13.55], [0, 13.28, 13.55], .12, .5, 2); ball([0, 12.85, 13.55], .36, 3); glow([0, 12.85, 13.72], 2.5)
-  yield "gate"
-  // the thin empty swing in the bow, over the gate
-  rod([-17.5, 20.3, 11], [-2.2, 15.75, 11], .04, .04, 2, 0, 1, 6); rod([-13.7, 34.1, 11], [0.2, 15.75, 11], .04, .04, 2, 0, 1, 6)
-  box([-1, 15.6, 11], [[1, 0, 0], [0, 1, 0], [0, 0, 1]], [1.3, .09, .38], 2, [0, 0], 1)
+  // two thin ropes from near the horns to the swing in the bow; the swing still moves on the way out
+  rod([-16.9, 16.7, 12], [-1.65, 15.25, 12], .05, .045, 1, 0, 1)
+  rod([16.9, 16.7, 12], [1.65, 15.25, 12], .05, .045, 1, 0, 1)
+  box([0, 15.1, 12], [1.75, .11, .46], 2, 1)
   yield "swing"
-  // the low rocky mound it stands on, fading at its edge
-  const seg = 56, rings = 6, mound = []
-  for (let j = 0; j <= rings; j++) { const q = j / rings, row = []; for (let i = 0; i <= seg; i++) { const t = i / seg * Math.PI * 2, wob = 1 + .10 * Math.sin(t * 5 + 1.7) + .06 * Math.sin(t * 11)
-    const x = -4 + Math.cos(t) * 15 * q * wob, z = 11 + Math.sin(t) * 6.5 * q * wob, y = 2.7 * Math.pow(Math.max(0, 1 - q * q), 1.15) - .6 + .22 * Math.sin(t * 7 + q * 9) * q
-    row.push(vert([x, y, z], norm([-Math.cos(t) * q * .55, 1, -Math.sin(t) * q * .8]), 4, [q, 0])) } mound.push(row) }
-  for (let j = 0; j < rings; j++) for (let i = 0; i < seg; i++) quad(mound[j][i], mound[j + 1][i], mound[j + 1][i + 1], mound[j][i + 1])
-  for (let i = 0; i < 14; i++) { const x = -17 + random() * 25, z = 6.5 + random() * 9; if (Math.abs(x) < 5.5 && z > 8) continue
-    ball([x, .4 + random() * 1.1, z], .7 + random() * 1.5, 4, [1.25, .55, 1], [.45, 0]) }
-  yield "mound"
   const g = new THREE.BufferGeometry()
   g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(N, 3))
   g.setAttribute("aKind", new THREE.Float32BufferAttribute(K, 1)); g.setAttribute("aLocal", new THREE.Float32BufferAttribute(L, 2)); g.setAttribute("aSway", new THREE.Float32BufferAttribute(S, 1))

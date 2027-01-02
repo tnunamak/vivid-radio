@@ -33,3 +33,49 @@ export function* createCape({THREE, random}) {
   const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(pos), 3)); g.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(uv), 2)); g.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(pos.length).fill(.577), 3))
   return {geometry: g, window: [hx - 1.5, y + 2, hz + .3]}
 }
+
+// The place in the sea: one great block of clear old ice, 36 m wide and tall, with a high cave in its front. The shell is a rounded
+// stone (soft, broken edges, never a box), the cave a tube of thick blue walls ending in ice, and deep in it the being: stretched
+// out as a slow long light before the release, curled up asleep on the way back (the shader mixes the two by uCurl).
+// aKind: 0 shell, 1 cave wall, 2 cave back, 3 the being. uv: along, round. aMid: the being's curled middle line.
+export function* createBlock({THREE}) {
+  const pos = [], uv = [], kind = [], mid = [], index = []
+  const push = (p, u, v, k, m = p) => { pos.push(...p); uv.push(u, v); kind.push(k); mid.push(...m); return pos.length / 3 - 1 }
+  const tri = (a, b, c) => index.push(a, b, c), quad = (a, b, c, d) => { tri(a, b, c); tri(a, c, d) }
+  const rough = (x, y, z) => (noise(x * .16 + 9, y * .16 + z * .05) - .5) * 1.5 + (noise(x * .52, y * .52 + 4) - .5) * .45
+  // the shell: rounded-rectangle rings from the front face to the back, swelling a little between, so the edges are soft
+  const ring = (z, s) => { const pts = [], R = 7 * s, hx = 18 * s - R, hy = 18 * s - R, cy = 4; for (const [cx, cyy, a0] of [[hx, cy + hy, 0], [-hx, cy + hy, Math.PI / 2], [-hx, cy - hy, Math.PI], [hx, cy - hy, Math.PI * 1.5]])
+    for (let i = 0; i < 10; i++) { const a = a0 + i / 10 * Math.PI / 2, x = cx + Math.cos(a) * R, y = cyy + Math.sin(a) * R, d = rough(x, y, z) * .35; pts.push([x + Math.cos(a) * d, y + Math.sin(a) * d, z + rough(y, x, z) * .18]) } return pts }
+  const layers = [[5, .93], [4.1, .995], [1.5, 1], [-2, 1], [-6, .99], [-9.6, .96], [-11, .88]], rings = []
+  for (const [z, s] of layers) { rings.push(ring(z, s).map(p => push(p, 0, (p[1] + 14) / 36, 0))); yield "the block" }
+  for (let l = 0; l < rings.length - 1; l++) for (let i = 0; i < 40; i++) { const j = (i + 1) % 40; quad(rings[l][i], rings[l][j], rings[l + 1][j], rings[l + 1][i]) }
+  // front and back faces: grids inside the rounded outline. The cave mouth is cut in the shader, so its rim is smooth and lit
+  const face = (z, s, flip) => { const n = 44, grid = new Map(), R = 7 * s
+    for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) { const x = (i / n * 2 - 1) * 18 * s, y = 4 + (j / n * 2 - 1) * 18 * s, qx = Math.max(Math.abs(x) - (18 * s - R), 0), qy = Math.max(Math.abs(y - 4) - (18 * s - R), 0)
+      if (qx * qx + qy * qy > R * R) continue; const mouth = Math.hypot(x / 4.6, (y - 4.5) / 6.2), d = rough(x, y, z) * Math.min(1, Math.max(0, mouth - .8)); grid.set(i + j * 100, push([x, y, z + (flip ? -d : d) * .55], 0, (y + 14) / 36, 0)) }
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const a = grid.get(i + j * 100), b = grid.get(i + 1 + j * 100), c = grid.get(i + 1 + (j + 1) * 100), d = grid.get(i + (j + 1) * 100); if (a !== undefined && b !== undefined && c !== undefined && d !== undefined) flip ? quad(a, d, c, b) : quad(a, b, c, d) } }
+  face(5, .93, false); yield "the block"; face(-11, .88, true); yield "the block"
+  // the cave: rings of a tall opening, widening a little then closing to the ice at its back
+  const cave = [[5, 3, 4.5, 4.5], [3.4, 3.45, 4.85, 4.5], [1.4, 3.75, 5.15, 4.45], [-.8, 3.85, 5.25, 4.4], [-2.8, 3.6, 5, 4.35], [-4.2, 3.1, 4.4, 4.25], [-5, 2.7, 3.9, 4.2]], tube = []
+  for (let l = 0; l < cave.length; l++) { const [z, hx, hy, cy] = cave[l], row = []
+    for (let i = 0; i < 48; i++) { const a = i / 48 * Math.PI * 2, c = Math.cos(a), s = Math.sin(a), e = .62, x = Math.sign(c) * Math.pow(Math.abs(c), e) * hx, y = cy + Math.sign(s) * Math.pow(Math.abs(s), e) * hy
+      row.push(push([x + rough(x, y, z) * .10, y + rough(y, x, z) * .10, z], l / (cave.length - 1), i / 48, 1)) } tube.push(row); yield "the cave" }
+  for (let l = 0; l < tube.length - 1; l++) for (let i = 0; i < 48; i++) { const j = (i + 1) % 48; quad(tube[l][i], tube[l + 1][i], tube[l + 1][j], tube[l][j]) }
+  const backC = push([0, 4.2, -5.05], 1, .5, 2)
+  for (let i = 0; i < 48; i++) tri(backC, tube.at(-1)[(i + 1) % 48], tube.at(-1)[i])
+  const block = new THREE.BufferGeometry()
+  block.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); block.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2))
+  block.setAttribute("aKind", new THREE.Float32BufferAttribute(kind, 1)); block.setAttribute("aMid", new THREE.Float32BufferAttribute(mid, 3)); block.setIndex(index); block.computeVertexNormals(); yield "the block"
+  // the being curled: a tapering tube wound in a flat spiral, its head raised at the middle, asleep in the cave
+  const p2 = [], uv2 = [], kind2 = [], mid2 = [], ix2 = [], N = 150, M = 8, centre = [0, 3.55, -4.25]
+  const along = s => { const a = .6 + s * Math.PI * 3.35, r = 2.35 * (1 - s * .68); return [centre[0] + Math.cos(a) * r, centre[1] + Math.sin(a) * r * .72 + .55 * Math.pow(s, 6), centre[2] + .35 * Math.sin(s * 9)] }
+  for (let i = 0; i <= N; i++) { if (i % 38 === 37) yield "the being"; const s = i / N, c = along(s), c1 = along(Math.min(1, s + .01)), tan = [c1[0] - c[0], c1[1] - c[1], c1[2] - c[2]], tl = Math.hypot(...tan) || 1
+    const side = [tan[1] / tl, -tan[0] / tl, 0], up = [0, 0, 1], rad = .13 + .30 * Math.sin(Math.PI * Math.min(1, .12 + s * .95)) * (1 - s * .35)
+    for (let j = 0; j <= M; j++) { const a = j / M * Math.PI * 2, ox = (side[0] * Math.cos(a) + up[0] * Math.sin(a)) * rad, oy = (side[1] * Math.cos(a) + up[1] * Math.sin(a)) * rad, oz = Math.sin(a) * rad
+      p2.push(c[0] + ox, c[1] + oy, c[2] + oz); uv2.push(s, j / M); kind2.push(3); mid2.push(...c) } }
+  for (let i = 0; i < N; i++) for (let j = 0; j < M; j++) { const a = i * (M + 1) + j, b = a + M + 1; ix2.push(a, b, a + 1, a + 1, b, b + 1) }
+  const coil = new THREE.BufferGeometry()
+  coil.setAttribute("position", new THREE.Float32BufferAttribute(p2, 3)); coil.setAttribute("uv", new THREE.Float32BufferAttribute(uv2, 2))
+  coil.setAttribute("aKind", new THREE.Float32BufferAttribute(kind2, 1)); coil.setAttribute("aMid", new THREE.Float32BufferAttribute(mid2, 3)); coil.setIndex(ix2); coil.computeVertexNormals()
+  return {block, coil}
+}

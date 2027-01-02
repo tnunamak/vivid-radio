@@ -73,3 +73,45 @@ export function* instrument(THREE) {
   for (const g of [...keep, rest]) { const f = g.index ? g.toNonIndexed() : g; for (const k in all) { const a = f.attributes[k].array; for (let i = 0; i < a.length; i++) all[k].push(a[i]) } if (f !== g) f.dispose(); g.dispose(); yield "far instruments" }
   return yield* geometryOf(THREE, all)
 }
+
+// The cello as it stands in the sea: 45 m from endpin to scroll, belly to +z, its right f-hole centred on the gate at (0, 9).
+// aUv: metres across from the centreline, height, kind (10 belly, 11 back, 12 pale wood, 13 dark, 14 ribs and neck, 16 strings).
+export const SHELL_X = -2.6, SHELL_TOP = 23, SHELL_LONG = 34
+const merge = function* (THREE, geos) {
+  const position = [], normal = [], aUv = []
+  for (const raw of geos) { const g = raw.index ? raw.toNonIndexed() : raw, p = g.attributes.position, q = g.attributes.normal, t = g.attributes.aUv
+    for (let i = 0; i < p.count; i++) { position.push(p.getX(i), p.getY(i), p.getZ(i)); normal.push(q.getX(i), q.getY(i), q.getZ(i)); aUv.push(t.getX(i), t.getY(i), t.getZ(i)) }
+    if (g !== raw) g.dispose(); raw.dispose(); yield "the shell" }
+  return yield* geometryOf(THREE, {position, normal, aUv})
+}
+function* shellPlate(THREE, belly) {
+  const position = [], aUv = [], index = [], nx = 36, ny = 72
+  for (let j = 0; j <= ny; j++) { const s = .5 - .5 * Math.cos(Math.PI * (j / ny * .96 + .02)), ss = Math.min(.9999, Math.max(.0001, (s - .00099) / .99802)), w = widthAt(ss) * SHELL_LONG * 1.12
+    for (let i = 0; i <= nx; i++) { const k = i / nx * 2 - 1, x = SHELL_X + k * w, y = SHELL_TOP - ss * SHELL_LONG, e = edgeAt(Math.min(1, Math.abs(k)) * w / SHELL_LONG / 1.12, ss)
+      position.push(x, y, belly ? 16 + 1.7 * arch(e) : 13.4 - 1.1 * arch(e)); aUv.push(x - SHELL_X, y, belly ? 10 : 11) } if (j % 6 === 5) yield "the shell" }
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const a = j * (nx + 1) + i; index.push(a, a + nx + 1, a + 1, a + 1, a + nx + 1, a + nx + 2) }
+  return yield* geometryOf(THREE, {position, aUv, index})
+}
+export function* outer(THREE) {
+  const at = (x, y, z, rx = 0, ry = 0, rz = 0) => new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, rz)).setPosition(x, y, z)
+  const half = halfOutline(24), ring = [...half, ...half.slice(1, -1).reverse().map(p => [-p[0], p[1]])], n = ring.length
+  const ribs = (() => { const position = [], aUv = [], index = [], layers = [[1, 16], [1.01, 14.7], [1, 13.4], [.94, 13.8], [.94, 15.8]]
+    for (const [wide, z] of layers) for (let i = 0; i <= n; i++) { const p = ring[i % n], x = SHELL_X + p[0] * SHELL_LONG * 1.12 * wide, y = SHELL_TOP - p[1] * SHELL_LONG; position.push(x, y, z); aUv.push(x - SHELL_X, y, 14) }
+    for (let l = 0; l < layers.length - 1; l++) for (let i = 0; i < n; i++) { const a = l * (n + 1) + i, b = a + n + 1; index.push(a, b, a + 1, a + 1, b, b + 1) }
+    return {position, aUv, index} })()
+  class Snail extends THREE.Curve { getPoint(t, to = new THREE.Vector3()) { const a = t * Math.PI * 4.2 - 1.5, r = 1.55 * (1 - t * .82); return to.set(0, 34.1 + Math.sin(a) * r, 15.3 + Math.cos(a) * r) } }
+  const scroll = new THREE.TubeGeometry(new Snail(), 46, .48, 7); scroll.scale(1.7, 1, 1); scroll.translate(SHELL_X, 0, 0)
+  const bellyParts = yield* join(THREE, [
+    [new THREE.BoxGeometry(4.6, 1.7, .55), at(SHELL_X, 9, 17.95), 12], [new THREE.BoxGeometry(1.1, .8, .7), at(SHELL_X - 2.1, 8.2, 17.7), 12], [new THREE.BoxGeometry(1.1, .8, .7), at(SHELL_X + 2.1, 8.2, 17.7), 12],
+    [new THREE.BoxGeometry(3.4, 6, .5), at(SHELL_X, -6.5, 17.45, -.08), 13],
+    ...[-1.35, -.45, .45, 1.35].map(dx => [new THREE.BoxGeometry(.09, 37, .09), at(SHELL_X + dx, 12, 18.2, .035), 16])])
+  const belly = yield* merge(THREE, [yield* shellPlate(THREE, true), bellyParts])
+  const restParts = yield* join(THREE, [
+    [new THREE.BoxGeometry(3.1, 10, 2.1), at(SHELL_X, 26.5, 15.7, .12), 14], [new THREE.BoxGeometry(2.7, 14, .7), at(SHELL_X, 25.6, 17.35, .10), 13],
+    [new THREE.BoxGeometry(2.8, 4.6, 2), at(SHELL_X, 31.8, 15.4, .18), 14], [scroll, null, 14],
+    ...[[-1, 30.6], [1, 31.4], [-1, 32.2], [1, 33]].map(([s, y]) => [new THREE.CylinderGeometry(.22, .22, 3.6, 6), at(SHELL_X + s * 1.6, y, 15.4, 0, 0, Math.PI / 2), 13]),
+    [new THREE.CylinderGeometry(.16, .10, 3.4, 6), at(SHELL_X, -12.4, 14.9), 13],
+    [new THREE.CylinderGeometry(.34, .34, 3.6, 8), at(-1, 6.5, 15, Math.PI / 2), 12], [new THREE.BoxGeometry(.7, 20, 1.1), at(SHELL_X - 3.3, 6, 15.7), 12]])
+  const rest = yield* merge(THREE, [yield* shellPlate(THREE, false), yield* geometryOf(THREE, ribs), restParts])
+  return [belly, rest]
+}

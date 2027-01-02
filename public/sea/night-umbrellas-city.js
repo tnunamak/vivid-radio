@@ -1,9 +1,10 @@
 // The city round the square: its streets are laid like the petals of one great flower, ring behind ring, the inner ones covering the outer. From the ground nobody can know it.
 // Here: the plan, the streets as ribbons of light, the houses along them, and the square itself, wet stone with the lamps lying in it.
+import {HER} from "./night-her.js"
 const TAU = Math.PI * 2, mix = (a, b, k) => a + (b - a) * k
 export const SQUARE = 22
 export const AIR = /* glsl */`
-uniform float uUp,uFar,uFog,uRim; uniform vec3 uHaze;
+uniform float uUp,uFar,uFog,uRim,uCity,uOwn,uGate; uniform vec3 uHaze;
 vec3 air(vec3 c,vec3 w){ float d=distance(w,cameraPosition),k=1.-exp(-d*uFog); k=max(k,smoothstep(uRim*.42,uRim*1.25,length(w.xz+vec2(0.,uRim*.05)))*.94*uUp); return mix(c,uHaze,k); }
 float h1(float n){ return fract(sin(n*127.1)*43758.5453); }
 float h2(vec2 p){ p=mod(p,289.); return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }
@@ -47,7 +48,7 @@ export function leafGeometry(THREE, leaves) {
   const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("aLeaf", new THREE.Float32BufferAttribute(q, 3)); g.setIndex(ix); return g
 }
 export const LEAF_V = `attribute vec3 aLeaf; varying vec3 vW,vQ; void main(){ vW=position; vQ=aLeaf; gl_Position=projectionMatrix*viewMatrix*vec4(position,1.); }`
-export const LEAF_F = AIR + `uniform float uOpen; varying vec3 vW,vQ; void main(){ float r=length(vW.xz),lit=smoothstep(r-6.,r+36.,uOpen); if(r<22.) discard; gl_FragColor=vec4(air(vec3(.006,.005,.016)+petal(vQ,r)*lit*.8*mix(.25,1.,uFar),vW),1.); }`
+export const LEAF_F = AIR + `uniform float uOpen; varying vec3 vW,vQ; void main(){ float r=length(vW.xz),lit=smoothstep(r-6.,r+36.,uOpen); if(r<22.||uCity<.003) discard; gl_FragColor=vec4(air(vec3(.006,.005,.016)+petal(vQ,r)*lit*.8*mix(.25,1.,uFar),vW)*uCity,uCity); }`
 export function* streets(THREE, lines) {
   const pos = [], nor = [], run = [], ix = []
   for (const [i, l] of lines.entries()) { if (i % 60 === 59) yield "streets"; let v = Math.abs(l.pts[0][0] * 7.3) % 97; const first = pos.length / 3
@@ -58,17 +59,17 @@ export function* streets(THREE, lines) {
 export const STREET_V = wide => /* glsl */`uniform float uHigh; attribute vec3 aSide,aRun; varying vec3 vW,vRun; varying float vS;
 void main(){ vec3 p=position; p.xz+=aSide.xy*aRun.y*${wide}*(1.+.45*uHigh); vW=p; vRun=aRun; vS=aSide.z*${wide}; gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }`
 export const STREET_F = AIR + /* glsl */`uniform float uTime,uOpen,uLow; varying vec3 vW,vRun; varying float vS;
-void main(){ float r=length(vW.xz),lit=smoothstep(r-6.,r+36.,uOpen); if(lit<.004) discard;
+void main(){ float r=length(vW.xz),lit=smoothstep(r-6.,r+36.,uOpen); if(lit<.004||uCity<.003) discard;
  float a=abs(vS),body=.42*(1.-smoothstep(.30,1.,a)),v=vRun.x/vRun.y; // v counts street widths
  float pool=.5+.5*cos(v*.62),run=.62+.75*pool*pool,x=(fract(v/7.)-.5)*7.,y=a-.62,spot=exp(-(x*x+y*y)*mix(26.,6.,uFar)); vec3 c=warm(r)*glow(r)*vRun.z*(body*run*mix(.30,1.,uFar)+spot*mix(1.3,.9,uFar))*(.9+.2*uLow);
  c+=warm(r)*glow(r)*vRun.z*mix(.16,1.15,uFar)*exp(-vS*vS*22.)*(.55+.6*pool);
  float way=vS>0.?1.:-1.,go=v*.16-way*uTime*.10,n=floor(go),f=fract(go)-.5,on=step(.45,h1(n+way*3.+floor(vRun.y*10.+.5))); float car=on*exp(-f*f*900.)*exp(-(a-.42)*(a-.42)*60.);
  c+=(way>0.?vec3(1.,.86,.6):vec3(1.,.22,.10))*car*3.2*smoothstep(.3,.7,vRun.z)*glow(r);
  c*=1.+.28*sin(r*.028-uTime*1.15)*uFar; // light goes slowly outward through the streets
- gl_FragColor=vec4(air(c*lit,vW)-air(vec3(0.),vW),1.); }`
+ gl_FragColor=vec4((air(c*lit,vW)-air(vec3(0.),vW))*uCity,0.); }`
 // The same streets once more above the roofs, wide and faint: light in the rain
 export const MIST_F = AIR + /* glsl */`uniform float uTime,uOpen; varying vec3 vW,vRun; varying float vS;
-void main(){ float r=length(vW.xz),lit=smoothstep(r-6.,r+36.,uOpen),a=clamp(1.-abs(vS)/2.9,0.,1.); vec3 c=warm(r+30.)*glow(r)*vRun.z*a*a*.14*mix(.25,1.,uFar); gl_FragColor=vec4(air(c*lit,vW)-air(vec3(0.),vW),1.); }`
+void main(){ float r=length(vW.xz),lit=smoothstep(r-6.,r+36.,uOpen),a=clamp(1.-abs(vS)/2.9,0.,1.); if(uCity<.003) discard; vec3 c=warm(r+30.)*glow(r)*vRun.z*a*a*.14*mix(.25,1.,uFar); gl_FragColor=vec4((air(c*lit,vW)-air(vec3(0.),vW))*uCity,0.); }`
 
 export function* houseGeometry(THREE, houses) {
   const pos = [], nor = [], quad = (a, b, c, d, n) => { for (const p of d ? [a, b, c, a, c, d] : [a, b, c]) { pos.push(...p); nor.push(...n) } }, e = .5, t = 1, k = 1.42, r = .2
@@ -80,14 +81,14 @@ export function* houseGeometry(THREE, houses) {
 export const HOUSE_V = /* glsl */`attribute vec4 aAt,aBig; attribute vec3 aLeaf; varying vec3 vW,vN,vP,vQ; varying vec4 vBig;
 void main(){ vec3 p=position*vec3(aBig.x,aBig.z,aBig.y); vP=p; vBig=aBig; vQ=aLeaf; vec2 c=aAt.zw; vec3 w=vec3(p.x*c.x-p.z*c.y+aAt.x,p.y,p.x*c.y+p.z*c.x+aAt.y); vW=w; vN=vec3(normal.x*c.x-normal.z*c.y,normal.y,normal.x*c.y+normal.z*c.x); gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); }`
 export const HOUSE_F = AIR + /* glsl */`uniform float uOpen; varying vec3 vW,vN,vP,vQ; varying vec4 vBig;
-void main(){ float r=length(vW.xz),lit=smoothstep(r-6.,r+36.,uOpen),near=max(lit,.5*(1.-smoothstep(20.,40.,r))),s=vBig.w; vec3 c,g=warm(r)*glow(r);
+void main(){ if(uCity<.003) discard; float r=length(vW.xz),lit=smoothstep(r-6.,r+36.,uOpen),near=max(lit,.5*(1.-smoothstep(20.,40.,r))),s=vBig.w; vec3 c,g=warm(r)*glow(r);
  if(vN.y<.1){ float up=vP.y/vBig.z; c=vec3(.020,.018,.034)+g*.62*near*mix(.30,1.,uFar)*exp(-up*2.2); vec2 q=vec2((abs(vN.y)<.1?(vP.x+vP.z):0.)*.55,vP.y*.5),i=floor(q),f=abs(q-i-.5); float win=step(.62,h2(i+floor(s*91.)))*(1.-smoothstep(.2,.27,f.x))*(1.-smoothstep(.26,.33,f.y)); c+=vec3(1.,.62,.26)*win*.55*near; }
  else { float cold=clamp(dot(vN,normalize(vec3(-.55,.6,-.6))),0.,1.),eave=1.-clamp((vP.y/vBig.z-1.)/.42,0.,1.); c=mix(vec3(.013,.014,.034),vec3(.036,.036,.082),cold)*(.65+.7*s); c+=g*.07*near*eave*eave; if(vQ.z<6.5) c+=petal(vQ,r)*lit*(.25+.75*cold+.45*s)*mix(.45,1.,uFar); }
- gl_FragColor=vec4(air(c,vW),1.); }`
+ gl_FragColor=vec4(air(c,vW)*uCity,uCity); }`
 
 // The square. Setts lie in rings round its middle; each has its own small tilt, so a lamp's image breaks over them into a long trembling streak.
 export const GROUND_V = `varying vec3 vW; void main(){ vW=position; gl_Position=projectionMatrix*viewMatrix*vec4(position,1.); }`
-export const GROUND_F = AIR + /* glsl */`uniform float uTime,uNear,uDrops,uOpen,uPix,uLow,uBreath; uniform vec3 uLamp[8],uRed; varying vec3 vW;
+export const GROUND_F = AIR + HER + /* glsl */`uniform float uTime,uNear,uDrops,uOpen,uPix,uLow,uBreath; uniform vec3 uLamp[8],uRed; varying vec3 vW;
 void main(){ vec2 p=vW.xz; float r=length(p),a=atan(p.y,p.x); vec3 c=vec3(.010,.011,.026); vec3 gold=vec3(1.,.55,.17);
  if(uNear>.002&&r<60.){ float fp=distance(vW,cameraPosition)*uPix;
   float ring=r/.25,ri=floor(ring),rf=ring-ri,many=max(3.,floor(6.2832*(ri+.5)*.25/.34)),q=(a/6.2832+.5)*many+h1(ri)*.9,qi=floor(q),qf=q-qi; qi=mod(qi,many);
@@ -110,14 +111,23 @@ void main(){ vec2 p=vW.xz; float r=length(p),a=atan(p.y,p.x); vec3 c=vec3(.010,.
   c*=mix(1.,.86,uBreath); }
  // from high above: the heart of the flower, lamps in a ring with their light lying inward and outward like stamens
  if(uUp>.002&&r<40.){ float ray=.5+.5*cos(a*24.+sin(r*.5)*.4),heart=exp(-r*r*.0042)*(.55+.45*ray)+.9*exp(-(r-17.5)*(r-17.5)*.12)*(.45+.55*ray)+1.1*exp(-r*r*.05); vec3 h=gold*heart*mix(.22,.85,uFar)*smoothstep(4.,40.,uOpen)*(1.-smoothstep(21.,25.,r)); c=mix(c,h+vec3(.02,.014,.02),uUp); }
- gl_FragColor=vec4(air(c,vW),1.); }`
+ c+=her(vW,vec3(0.,1.,0.))*vec3(.85,.62,.55)*.30;
+ float disc=mix(1.-smoothstep(16.5,18.6,length(p-vec2(0.,-1.))),1.,smoothstep(.72,.98,uOwn))*mix(.35,1.,max(uGate,uOwn)); if(disc<.003) discard;
+ gl_FragColor=vec4(air(c,vW)*disc,disc); }`
 
 export const RAIN_V = /* glsl */`attribute vec4 aDrop; uniform vec3 uEyeAt,uWind; uniform float uRun,uLong,uPix,uTime,uStill; varying float vA,vE,vS;
 void main(){ vec3 box=vec3(34.,44.,40.),o=aDrop.xyz*box; o.y+=uRun*(.8+.4*aDrop.w); vec3 base=uEyeAt+vec3(0.,-23.5,-10.); vec3 p=mod(o-base+box*.5,box)-box*.5+base; 
  vec3 q=p+uWind*position.y*uLong; vec4 v=viewMatrix*vec4(q,1.); vec3 d=normalize((viewMatrix*vec4(uWind,0.)).xyz),s=normalize(cross(d,normalize(v.xyz))); float z=-v.z,w=max(.013,z*uPix*.85); v.xyz+=s*position.x*w; gl_Position=projectionMatrix*v;
  vE=position.x; vS=position.y; vA=clamp(.013/(z*uPix*.85),.45,1.)*smoothstep(2.,7.,z)*(1.-smoothstep(30.,45.,z)); float tw=sin(uTime*5.+aDrop.w*90.); vA*=mix(1.,.5+2.6*tw*tw*tw*tw,uStill); }`
-export const RAIN_F = /* glsl */`uniform float uThick; uniform vec3 uRainTone; varying float vA,vE,vS; void main(){ float a=(1.-vE*vE)*(1.-vS*vS*.9)*vA*uThick; gl_FragColor=vec4(uRainTone*a,1.); }`
+export const RAIN_F = /* glsl */`uniform float uThick; uniform vec3 uRainTone; varying float vA,vE,vS; void main(){ float a=(1.-vE*vE)*(1.-vS*vS*.9)*vA*uThick; gl_FragColor=vec4(uRainTone*a,0.); }`
 
 // The lamps themselves, as lights in the rain
-export const LAMP_V = `attribute vec4 aLamp; varying vec2 vQ; varying float vA; uniform float uNear; void main(){ vQ=position.xy; vA=aLamp.w*uNear; vec4 v=viewMatrix*vec4(aLamp.xyz,1.); v.xy+=position.xy*1.25; gl_Position=projectionMatrix*v; }`
-export const LAMP_F = `varying vec2 vQ; varying float vA; void main(){ float d=length(vQ),h=clamp(1.-d,0.,1.); gl_FragColor=vec4((vec3(1.,.78,.45)*3.2*(1.-smoothstep(.085,.13,d))+vec3(1.,.5,.17)*(h*h*h*.55+.05*h))*vA,1.); }`
+export const LAMP_V = /* glsl */`attribute vec4 aLamp; attribute float aBead; uniform float uNear,uTime,uOut; varying vec2 vQ; varying float vA,vKind;
+void main(){ vQ=position.xy; vKind=aBead; vec3 at=aLamp.xyz; float size=1.25; vA=aLamp.w*uNear;
+ if(aBead>.5&&aBead<1.5){ float fall=fract(aLamp.y+uTime*.13); at=vec3(sin(aLamp.x)*aLamp.z,25.2-fall*25.2,-1.+cos(aLamp.x)*aLamp.z); size=aLamp.w;
+  vA=uOut*smoothstep(.20,.34,abs(aLamp.x))*(1.-smoothstep(.92,1.,fall))*smoothstep(0.,.04,fall)*1.15; } // the curtain of beads off the great rim, standing apart at the gate (angle 0, facing +z)
+ else if(aBead>1.5){ size=aLamp.w; vA=uOut*1.25; } // the lamp that hangs at the great handle
+ vec4 v=viewMatrix*vec4(at,1.); v.xy+=position.xy*size; gl_Position=projectionMatrix*v; }`
+export const LAMP_F = /* glsl */`varying vec2 vQ; varying float vA,vKind; void main(){ float d=length(vQ),h=clamp(1.-d,0.,1.);
+ vec3 c=vKind>.5&&vKind<1.5?vec3(1.,.72,.42)*(h*h*1.5+.18*h):vec3(1.,.78,.45)*3.2*(1.-smoothstep(.085,.13,d))+vec3(1.,.5,.17)*(h*h*h*.55+.05*h);
+ gl_FragColor=vec4(c*vA,0.); }`

@@ -62,7 +62,7 @@ void main(){vec3 d=normalize(vDir); float dz=max(.02,-d.z); vec2 p=d.xy/dz*uFar;
  vec3 col=mix(vec3(.010,.023,.062),vec3(.0022,.0054,.0175),smoothstep(0.,18.,y))+vec3(.038,.056,.090)*exp(-y*.17);
  // stars, few
  vec2 g=p*.42+7.,id=floor(g); vec3 k=fract(sin(vec3(dot(id,vec2(127.1,311.7)),dot(id,vec2(269.5,183.3)),dot(id,vec2(419.2,371.9))))*43758.5453); float star=exp(-dot2(g-id-.15-.7*k.xy)*mix(760.,300.,smoothstep(.9,1.,k.z)))*step(.70,k.z)*(.14+2.6*(k.z-.70)*(k.z-.70)*6.);
- col+=vec3(.50,.62,.85)*star*uOpen*smoothstep(3.,14.,y)*step(1.01,r);
+ col+=vec3(.50,.62,.85)*star*(.38+.62*uOpen)*smoothstep(3.,14.,y)*step(1.01,r); // a few stars already in the quiet
  // the halo, round the lit side
  float low=away*.5+.5*length(m-vec2(-uTilt.y,-uTilt.x)*uAt.z*.55), halo=exp(-low*.115)*.150+exp(-low*.36)*.26+.010*exp(-abs(away-uAt.z*1.9)*.45);
  halo*=uShow; col+=ivory*mix(vec3(.50,.72,1.14),vec3(1.05,1.,.90),clamp(halo*2.6,0.,1.))*halo;
@@ -72,7 +72,7 @@ void main(){vec3 d=normalize(vDir); float dz=max(.02,-d.z); vec2 p=d.xy/dz*uFar;
  vec4 v1=texture2D(uCloth,p*vec2(.0075,.026)+vec2(uT*.0035,.2)),v2=texture2D(uCloth,p*vec2(.017,.052)+vec2(-uT*.0048,.63)+v1.rg*.12);
  float veil=smoothstep(.50,.78,v1.r*.62+v2.b*.46)*smoothstep(1.5,8.,y); col=mix(col,vec3(.012,.026,.066)+ivory*vec3(.52,.68,1.)*(.30*exp(-away*.085)*mix(.32,1.,uShow)),veil*(.40-.30*disc));
  // the cloud: three banks, the farthest first, a pearl light inside
- float inside=1.-uShow*.55, glow=exp(-dot2(m*vec2(1.,1.15))*.0060)*inside, wide=exp(-away*.062);
+ float inside=1.-uShow*.35, glow=exp(-dot2(m*vec2(1.,1.15))*.0060)*inside*1.35, wide=exp(-away*.062); // in the quiet the hidden moon already lights the cloud from inside
  vec2 to=-m/(away+.5);
  for(int i=0;i<3;i++){float f=float(i),gone=clamp(uOpen*1.5-.25*(2.-f),0.,1.); if(p.y<2.)break;
   float e=10.6+f*2.5,z=.0135+.0045*f,o=.17+f*.31; float here=bank(p,e,z,.0011+.0007*f,o,gone),near=bank(p+to*1.7+vec2(0.,.5),e,z,.0011+.0007*f,o,gone);
@@ -88,8 +88,8 @@ void main(){vec2 c=line(aT.x,aT.y),n=normalize(line(min(1.,aT.x+.01),aT.y)-line(
  c+=vec2(-n.y,n.x)*aT.z*uPix*1.7; gl_Position=projectionMatrix*viewMatrix*vec4(c.x,c.y+cameraPosition.y,uPlane,1.);}`
 export const THREAD = `varying float vS,vSide; varying vec2 vP; uniform vec4 uAt; uniform vec2 uTilt; uniform float uT,uOpen,uShow,uWarm,uLow,uRun,uIn;
 void main(){vec2 m=vP-uAt.xy,q=vec2(m.x*uTilt.x-m.y*uTilt.y,m.x*uTilt.y+m.y*uTilt.x)/uAt.z; float over=(1.-smoothstep(.97,1.,length(q)))*(1.-smoothstep(-.35,-.05,q.y))*uShow;
- float run=fract(vS*1.1+uRun),sheen=exp(-pow(abs((run-.5)*9.),2.)); vec3 c=mix(vec3(.30,.36,.48),vec3(.52,.44,.33),uWarm)*(.62+.5*uShow)+vec3(.85,.80,.68)*sheen*(.35+.65*uLow);
- c=mix(c,vec3(.02,.03,.06),over); float a=exp(-vSide*vSide*4.5)*(1.-vSide*vSide)*.95; a*=mix(1.-smoothstep(9.,16.5,vP.y),1.,smoothstep(.25,.8,uOpen))*uIn; gl_FragColor=vec4(c,a);}`
+ float run=fract(vS*1.1+uRun),sheen=exp(-pow(abs((run-.5)*9.),2.)); vec3 c=mix(vec3(.38,.44,.58),vec3(.52,.44,.33),uWarm)*(.78+.42*uShow)+vec3(.85,.80,.68)*sheen*(.35+.65*uLow);
+ c=mix(c,vec3(.02,.03,.06),over); float a=exp(-vSide*vSide*4.5)*(1.-vSide*vSide)*.95; a*=mix(1.-smoothstep(13.,19.5,vP.y),1.,smoothstep(.25,.8,uOpen))*uIn; gl_FragColor=vec4(c,a);}`
 
 // The child, as a shape worked out from a few bones: on the seat in profile with flying hair and bare feet, or standing in the grass, head back.
 const BODY = `uniform float uStand,uKick,uHair,uT;
@@ -113,8 +113,34 @@ export const CHILD_VERT = `uniform vec3 uPlace; uniform float uRoll,uPlane,uSize
 export const CHILD = `varying vec2 vP; uniform vec3 uPlace; uniform float uPix,uSize,uShow,uWarm,uBoard,uIn;` + BODY + `
 float shape(vec2 p){return mix(seat(p),child(p),step(uBoard,.5));}
 void main(){float w=uPix/uSize*.75,d=shape(vP); float a=1.-smoothstep(-w,w,d); if(a<.01)discard; float top=shape(vP+vec2(0.,.085));
- vec3 c=vec3(.0035,.006,.016)+mix(vec3(.50,.58,.72),vec3(.85,.66,.42),uWarm)*smoothstep(-.01,.08,top)*(.16+.62*uShow); gl_FragColor=vec4(c,a*uPlace.z*uIn);}`
+ vec3 c=vec3(.006,.010,.026)+mix(vec3(.55,.63,.78),vec3(.85,.66,.42),uWarm)*smoothstep(-.01,.08,top)*(.52+.48*uShow)+vec3(.10,.13,.20)*smoothstep(.2,1.3,vP.y)*(.55+.45*uShow); gl_FragColor=vec4(c,a*uPlace.z*uIn);}`
 export const CHILD_SHADE = `varying vec2 vP; uniform vec3 uPlace; uniform float uBoard;` + BODY + `void main(){float d=min(child(vP)+(1.-uPlace.z),seat(vP)); gl_FragColor=vec4(1.-smoothstep(-.02,.05,d));}`
 
 export const DUST_VERT = `attribute vec2 aLife; uniform float uPix,uPx; varying float vA; void main(){vA=aLife.x; vec4 m=viewMatrix*vec4(position.x,position.y+cameraPosition.y,position.z,1.); gl_Position=projectionMatrix*m; gl_PointSize=max(3.,aLife.y*uPx/320.);}`
-export const DUST = `varying float vA; uniform float uWarm,uIn; void main(){vec2 p=gl_PointCoord*2.-1.; float g=(exp(-dot(p,p)*14.)*1.1+.22*exp(-dot(p,p)*3.5))*(1.-smoothstep(.7,1.,length(p))); gl_FragColor=vec4(mix(vec3(1.,.93,.80),vec3(1.1,.80,.48),uWarm)*g*vA*1.5*uIn,1.);}`
+export const DUST = `varying float vA; uniform float uWarm,uIn; void main(){vec2 p=gl_PointCoord*2.-1.; float g=(exp(-dot(p,p)*14.)*1.1+.22*exp(-dot(p,p)*3.5))*(1.-smoothstep(.7,1.,length(p))); gl_FragColor=vec4(mix(vec3(1.,.93,.80),vec3(1.1,.80,.48),uWarm)*g*vA*1.5*uIn,0.);}`
+
+// All the glows in one program: the dim blue night inside the bow of the crescent (kind 0, seen
+// from the sea, giving way softly to the real land and sky as she comes near), a faint halo
+// behind the crescent (kind 1, additive), and the one lit window of the small house (kind 2,
+// inside). Premultiplied; additive light adds to the colour and not to the alpha.
+export const GLOW_VERT = `attribute float aKind; attribute vec2 aLocal; varying float vK; varying vec2 vL; varying vec3 vP;
+void main(){vK=aKind; vL=aLocal; vP=position; gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}`
+export const GLOW = `varying float vK; varying vec2 vL; varying vec3 vP; uniform sampler2D uCloth; uniform float uT,uIn,uShow,uWarm,uLow;
+void main(){float r=length(vL); vec3 c; float a;
+ if(vK<.5){ // the blue night in the bow: deep above, a hill against it below, first dim
+  float hill=smoothstep(.06,-.10,vL.y+.34+.10*sin(vL.x*4.2+1.3)+.05*sin(vL.x*9.));
+  vec4 cloth=texture2D(uCloth,vL*vec2(.5,.9)+vec2(uT*.002,.4));
+  c=mix(vec3(.020,.042,.105),vec3(.006,.014,.045),smoothstep(-.4,.9,vL.y))*(.8+.45*cloth.r);
+  c=mix(c,vec3(.010,.020,.052),hill*.85);
+  c+=vec3(.55,.62,.85)*pow(max(0.,cloth.a-.72),2.)*1.4*(1.-hill); // a few soft stars
+  c+=vec3(1.,.72,.40)*exp(-pow(length((vL-vec2(.42,-.30))*vec2(1.4,1.)),2.)*160.)*.8; // the house window, far off in it
+  a=(1.-smoothstep(.62,1.,r))*(1.-uIn)*.96;
+ } else if(vK<1.5){ // halo behind the crescent, strongest in the bow
+  c=mix(vec3(.45,.58,.92),vec3(.95,.78,.52),uWarm)*(.16+.30*uShow+.08*uLow);
+  a=0.; c*=exp(-r*r*2.6)*(1.-uIn*.85);
+ } else { // the house window from inside: warm, soft at the edges, a cross of frame
+  float frame=smoothstep(.05,.10,abs(vL.x))*smoothstep(.05,.10,abs(vL.y));
+  c=vec3(1.15,.72,.36)*(.55+.45*frame)*(1.+.08*sin(uT*2.7));
+  a=(1.-smoothstep(.72,1.,max(abs(vL.x),abs(vL.y))))*uIn*.95; c*=a; gl_FragColor=vec4(c,a); return;
+ }
+ if(vK<.5)c*=a; if(a<.004&&vK<.5)discard; gl_FragColor=vec4(c,a);}`

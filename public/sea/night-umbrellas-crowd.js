@@ -1,7 +1,8 @@
 // The people and their umbrellas: one cloth on eight ribs that can open into a flower, somebody in a coat who walks or hangs from the handle, and a dog on a lead.
 import {AIR} from "./night-umbrellas-city.js"
+import {HER} from "./night-her.js"
 // The air between us and somebody near: never the haze of the far city
-const NEAR = AIR + `vec3 airy(vec3 c,vec3 w){ return mix(uHaze,c,exp(-distance(w,cameraPosition)*.0075)); }\n`
+const NEAR = AIR + HER + `vec3 airy(vec3 c,vec3 w){ return mix(uHaze,c,exp(-distance(w,cameraPosition)*.0075)); }\n`
 const POSE = /* glsl */`attribute vec4 aHand,aUp,aBody,aMood,aLook; // hand and size; the stick's direction and turn; the body's; lit, open, hanging, seed; colour and pattern
 mat3 stand(vec3 u,float yaw){ u=normalize(u); vec3 f=vec3(sin(yaw),0.,cos(yaw)); vec3 x=normalize(cross(u,f)); return mat3(x,u,cross(x,u)); }
 `
@@ -13,17 +14,17 @@ export function canopyGeometry(THREE, around, rings) {
   for (let j = 0; j < 4; j++) { const a = n + j, b = n + (j + 1) % 4; ix.push(a, b, a + 4, b, b + 4, a + 4) }
   const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(ix); return g
 }
-export const CANOPY_V = POSE + /* glsl */`uniform float uTime; varying vec3 vN,vW,vL; varying vec2 vQ; varying vec4 vMood,vLook; varying float vPart;
+export const CANOPY_V = POSE + /* glsl */`uniform float uTime; varying vec3 vN,vW,vL; varying vec2 vQ; varying vec4 vMood,vLook; varying float vPart,vOut;
 vec3 cloth(float r,float t,float o,float s){ float th=t*6.28318,sag=.5-.5*cos(th*8.),r2=r*r,R=mix(.80,1.10,o); float rim=r2*r2; float q=r*(1.-sag*rim*mix(.07,.17,o));
  float y=mix(.40,.34,o)*(1.-r2)-.05*sag*r*(1.-.4*o)+o*.20*rim*r2+.03*o*sin(uTime*3.1+th*2.+s*40.)*rim; return vec3(cos(th)*q*R,y,sin(th)*q*R); }
-void main(){ float o=aMood.y,s=aMood.w; mat3 m=stand(aUp.xyz,aUp.w); vec3 p,n; vPart=position.z;
+void main(){ float o=aMood.y,s=aMood.w; mat3 m=stand(aUp.xyz,aUp.w); vec3 p,n; vPart=position.z; vOut=step(2.9,s); // seed over 2.9: the great umbrella and its small companions, seen only from outside
  if(position.z>.5){ float th=position.y*6.28318; p=vec3(cos(th)*.018,position.x*1.05-1.,sin(th)*.018); n=vec3(cos(th),0.,sin(th)); }
  else { float r=max(position.x,.001); p=cloth(r,position.y,o,s); vec3 a=cloth(r+.02,position.y,o,s)-p,b=cloth(r,position.y+.004,o,s)-p; n=normalize(cross(b,a)); }
  vL=p; vQ=position.xy; vMood=aMood; vLook=aLook; vec3 w=aHand.xyz+m*(p+vec3(0.,.98,0.))*aHand.w; vN=m*n; vW=w; gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); }`
-export const CANOPY_F = NEAR + /* glsl */`uniform float uPix; varying vec3 vN,vW,vL; varying vec2 vQ; varying vec4 vMood,vLook; varying float vPart;
+export const CANOPY_F = NEAR + /* glsl */`uniform float uPix,uOut; varying vec3 vN,vW,vL; varying vec2 vQ; varying vec4 vMood,vLook; varying float vPart,vOut;
 float line(float d,float w,float aa){ return 1.-smoothstep(w,w+aa,abs(d)); }
 void main(){ float lit=vMood.x,s=vMood.w,r=vQ.x; vec3 col=vLook.rgb,V=normalize(cameraPosition-vW),n=normalize(vN); if(dot(n,V)<0.) n=-n; bool over=dot(normalize(vN),V)>0.;
- if(vPart>.5){ gl_FragColor=vec4(airy(vec3(.03,.025,.035)+vec3(.5,.28,.1)*.3*lit,vW),1.); return; }
+ if(vPart>.5){ float a=mix(1.,uOut,vOut); gl_FragColor=vec4(airy(vec3(.03,.025,.035)+vec3(.5,.28,.1)*.3*lit+her(vW,n)*vec3(.6,.4,.3),vW)*a,a); return; }
  float aa=distance(vW,cameraPosition)*uPix*1.2,pan=vQ.y*8.,pf=abs(fract(pan)-.5)*2.,rib=(1.-pf)*r*.40; float ribs=line(rib,.007,aa*.8+.008)*clamp(.03/aa,0.,1.); // pf: 1 at a rib, 0 in the middle of a panel
  pf=1.-pf; // now 0 at a rib
  float k=vLook.w,x=(1.-pf)*r,pat=0.,fine=clamp(.05/aa,0.,1.);
@@ -42,7 +43,8 @@ void main(){ float lit=vMood.x,s=vMood.w,r=vQ.x; vec3 col=vLook.rgb,V=normalize(
  vec3 thread=mix(col*1.5+vec3(.10,.06,.03),vec3(.95,.62,.32),.35); glow=mix(glow,mix(glow*.34,thread*thin*.72,step(.5,fract(s*7.3))),pat*.48); glow*=1.-.58*ribs; glow*=1.-.5*(1.-smoothstep(.03,.10,r));
  glow+=vec3(1.,.55,.25)*pow(max(1.-clamp(dot(n,V),0.,1.),0.),3.)*.16;
  vec3 c=mix(dark,glow,lit); float bead=smoothstep(.93,.97,r)*pow(max(0.,.5+.5*cos(vQ.y*6.28318*40.)),8.)*clamp(.03/aa,0.,1.); c+=mix(vec3(.10,.13,.20),vec3(1.1,.85,.62),lit)*bead*.8;
- gl_FragColor=vec4(airy(c,vW),1.); }`
+ c+=her(vW,n)*mix(col,vec3(1.,.72,.58),.45)*.85; // her light on the silk she passes, and on the great canopy over the gate
+ float alpha=mix(1.,uOut,vOut); gl_FragColor=vec4(airy(c,vW)*alpha,alpha); }`
 
 // Parts of a person. Local origin is the hand on the handle. part: 0 coat, 1 head, 2 hair or hat, 3 leg, 4 the arm that holds, 5 scarf, 6 cello case, 7 the other arm
 export function personGeometry(THREE, fine) {
@@ -73,7 +75,7 @@ void main(){ float s=vMood.w,hang=vMood.z; vec3 n=normalize(vN),V=normalize(came
  float w=fract(s*5.7); vec3 b=w<.25?vec3(.040,.050,.105):w<.45?vec3(.16,.045,.055):w<.65?vec3(.20,.125,.060):w<.82?vec3(.035,.090,.095):vec3(.15,.13,.125); b*=mix(.55,1.2,hang); if(vPart==1.) b=vec3(.42,.25,.17); if(vPart==2.) b=fract(s*3.3)>.5?vec3(.03,.018,.014):vec3(.016,.018,.03); if(vPart==3.) b=vec3(.014,.014,.024); if(vPart==5.) b=mix(vLook.rgb,vec3(.5,.3,.12),.3)*.8; if(vPart==6.) b=vec3(.055,.022,.016);
  if(red){ if(vPart==0.||vPart==4.||vPart==7.) b=vec3(.30,.25,.22); if(vPart==5.) b=vec3(.75,.03,.035); if(vPart==2.) b=vec3(.05,.022,.014); }
  float below=clamp(.45-.75*n.y,0.,1.),sky=clamp(.5+.5*n.y,0.,1.),rim=pow(max(1.-clamp(dot(n,V),0.,1.),0.),2.5);
- vec3 c=b*(vec3(.20,.26,.46)*sky*.9+vec3(1.,.56,.24)*(.16+below*mix(.35,1.25,hang)))*mix(1.,.42+1.0*clamp((-.55-vY)/1.1,0.,1.),hang); c+=mix(vec3(.05,.06,.10),vec3(.62,.30,.42),hang)*rim*.42; gl_FragColor=vec4(airy(c,vW),1.); }`
+ vec3 c=b*(vec3(.20,.26,.46)*sky*.9+vec3(1.,.56,.24)*(.16+below*mix(.35,1.25,hang)))*mix(1.,.42+1.0*clamp((-.55-vY)/1.1,0.,1.),hang); c+=mix(vec3(.05,.06,.10),vec3(.62,.30,.42),hang)*rim*.42; c+=her(vW,n)*b*1.1; gl_FragColor=vec4(airy(c,vW),1.); }`
 
 export function dogGeometry(THREE) {
   const pos = [], nor = [], tag = [], put = (g, part, k) => { g = g.index ? g.toNonIndexed() : g; const p = g.attributes.position, n = g.attributes.normal; for (let i = 0; i < p.count; i++) { pos.push(p.getX(i), p.getY(i), p.getZ(i)); nor.push(n.getX(i), n.getY(i), n.getZ(i)); tag.push(part, k ? k(p.getX(i), p.getY(i), p.getZ(i)) : 0) } g.dispose() }
@@ -91,4 +93,4 @@ void main(){ float hang=aMood.z,s=aMood.w,k=aTag.y; mat3 m=stand(normalize(aBody
  vec3 w=aHand.xyz+m*p*aHand.w; vN=m*normal; vW=w; vMood=aMood; vMood.w=aTag.x==2.?.9:.53; vLook=aLook; vY=0.; vWho=0.; gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); }`
 // What an umbrella keeps dry and dark under it
 export const SHADE_V = POSE + /* glsl */`varying vec2 vQ; varying float vA; void main(){ vQ=position.xy; vec3 w=vec3(aHand.x+position.x*1.0*aHand.w,0.,aHand.z+.05+position.y*1.0*aHand.w); vA=1.-smoothstep(.0,1.,aMood.z); gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); }`
-export const SHADE_F = `varying vec2 vQ; varying float vA; void main(){ float d=dot(vQ,vQ); if(d>1.) discard; gl_FragColor=vec4(.002,.003,.008,(1.-d*d)*.72*vA); }`
+export const SHADE_F = `varying vec2 vQ; varying float vA; void main(){ float d=dot(vQ,vQ); if(d>1.) discard; float a=(1.-d*d)*.72*vA; gl_FragColor=vec4(vec3(.002,.003,.008)*a,a); }`
