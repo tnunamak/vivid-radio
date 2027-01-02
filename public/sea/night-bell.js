@@ -41,7 +41,7 @@ export function* create({THREE, random, width, height, plan}) {
   const herBy = new THREE.Vector3(0, 16, 10), her = createHer(THREE, {by: herBy}); Object.assign(u, her.u) // she stands on her line of sight, 45 bell-metres off, where her light falls on the wall and the figures
   const add = (geometry, vertexShader, fragmentShader, order, more = {}) => { const m = new THREE.Mesh(keep(geometry), keep(new THREE.ShaderMaterial({uniforms: u, vertexShader, fragmentShader, toneMapped: false, side: THREE.DoubleSide, ...more}))); m.frustumCulled = false; m.renderOrder = order; bell.add(m); return m }
 
-  let shell = null; const within = [] // what only the inside shows
+  let shell = null, innerWall = null; const within = [] // what only the inside shows
   // the wall: one turned surface with its five ledges
   {
     const strips = [], line = (part, ...p) => strips.push([part, p]), at = y => [radiusAt(y), y]
@@ -56,7 +56,7 @@ export function* create({THREE, random, width, height, plan}) {
         for (let j = 0; j <= N; j++) { const g = j / N * TAU, c = Math.cos(g), s = Math.sin(g); pos.push(c * p[i][0], p[i][1], s * p[i][0]); nor.push(-c * dy / l, dr / l, -s * dy / l); part.push(kind)
           if (i && j) { const n = base + i * (N + 1) + j; idx.push(n, n - 1, n - N - 1, n - 1, n - N - 2, n - N - 1) } } yield "wall" } }
     const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(yield* pos.array(), 3)); yield "wall"; g.setAttribute("normal", new THREE.BufferAttribute(yield* nor.array(), 3)); yield "wall"; g.setAttribute("aPart", new THREE.BufferAttribute(yield* part.array(), 1)); g.setIndex(new THREE.BufferAttribute(yield* idx.array(pos.length > 196605 ? Uint32Array : Uint16Array), 1))
-    add(g, WALL_VERT, WALL_FRAG, 2, {side: THREE.FrontSide}) // its normals point in: the outer surface is never seen
+    innerWall = add(g, WALL_VERT, WALL_FRAG, 2, {side: THREE.FrontSide}) // its normals point in: the outer surface is never seen
   }
 
   // The outside, on the wall's own shader: one great casting. A thick curved lip, cords between which a procession stands in relief, a round shoulder, a crown with its loop and a chain
@@ -80,7 +80,7 @@ export function* create({THREE, random, width, height, plan}) {
         if (i && j) { const n = base + i * (B + 1) + j; if (across) high.push(n, n - 1, n - B - 1, n - 1, n - B - 2, n - B - 1); else high.push(n, n - B - 1, n - 1, n - 1, n - B - 1, n - B - 2) } } } } // a turned link is mirrored: its winding turns with it
     link(70.4, 0, 4.6, 1.5, false); for (let k = 0; k < 5; k++) { yield "outside"; link(79.6 + k * 10.6, 3, 3, 1.15, k % 2 === 0) }
     // the arch: its edge, how deep it goes, and the raised frame round it
-    const edge = []; for (let i = 0; i <= 5; i++) edge.push([-ARCH[0], -45 + i * (ARCH[1] + 45) / 5, -1, 0]); for (let i = 1; i < 24; i++) { const a = Math.PI * (1 - i / 24), c = Math.cos(a), s = Math.sin(a), l = Math.hypot(c / ARCH[0], s / ARCH[2]); edge.push([ARCH[0] * c, ARCH[1] + ARCH[2] * s, c / ARCH[0] / l, s / ARCH[2] / l]) } for (let i = 5; i >= 0; i--) edge.push([ARCH[0], -45 + i * (ARCH[1] + 45) / 5, 1, 0])
+    const edge = []; for (let i = 0; i <= 5; i++) edge.push([-ARCH[0], -45 + i * (ARCH[1] + 45) / 5, -1, 0]); for (let i = 1; i < 96; i++) { const a = Math.PI * (1 - i / 96), c = Math.cos(a), s = Math.sin(a), l = Math.hypot(c / ARCH[0], s / ARCH[2]); edge.push([ARCH[0] * c, ARCH[1] + ARCH[2] * s, c / ARCH[0] / l, s / ARCH[2] / l]) } for (let i = 5; i >= 0; i--) edge.push([ARCH[0], -45 + i * (ARCH[1] + 45) / 5, 1, 0])
     const on = (x, y, lift) => { const r = outerR(y) + lift; return [x, y, Math.sqrt(Math.max(0, r * r - x * x))] }, inner = (x, y) => { const r = radiusAt(y) - .7; return [x, y, Math.sqrt(Math.max(0, r * r - x * x))] }
     const ribbon = (rows, e0, e1, want, flip = false) => { const base = count(); rows.forEach(([p, q], i) => { const a = rows[Math.max(0, i - 1)][0], b = rows[Math.min(rows.length - 1, i + 1)][0], t = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], d = [q[0] - p[0], q[1] - p[1], q[2] - p[2]]; let n = [t[1] * d[2] - t[2] * d[1], t[2] * d[0] - t[0] * d[2], t[0] * d[1] - t[1] * d[0]]; const w = want(i), l = Math.hypot(...n) || 1, s = n[0] * w[0] + n[1] * w[1] + n[2] * w[2] < 0 ? -1 / l : 1 / l; n = n.map(v => v * s)
       pos.push(...p); pos.push(...q); nor.push(...n); nor.push(...n); part.push(e0); part.push(e1); if (i) { const m = base + i * 2; if (flip) idx.push(m, m - 2, m + 1, m + 1, m - 2, m - 1); else idx.push(m, m + 1, m - 2, m + 1, m - 1, m - 2) } }) }
@@ -93,8 +93,8 @@ export function* create({THREE, random, width, height, plan}) {
       quads.forEach(([q, n], qi) => { const m = count(); for (const p of q) { pos.push(...p); nor.push(...n); part.push(7.45) } if ((side > 0) !== (qi === 1 || qi === 3)) idx.push(m, m + 2, m + 1, m, m + 3, m + 2); else idx.push(m, m + 1, m + 2, m, m + 2, m + 3) }) }
     // who goes round it: [kind, where], feet at y, drawn flat against a turned wall; out: 1 on the outside, -1 inside
     const relief = function* (kinds, mid, y0, S, R, out, flat, kind) { let all = 0; const wide = kinds.map(k => (ROOM[k] ?? 1) * (FIT[k] ?? 1)); for (const w of wide) all += w
-      let a = mid - (wide[0] / 2) / all * TAU; for (let k = 0; k < kinds.length; k++) { yield "outside"; const s = S * (FIT[kinds[k]] ?? 1), at = a + wide[k] / 2 / all * TAU; a += wide[k] / all * TAU; if (out < 0 && Math.sin(at) > .80) continue // none before the arch
-        const g = figure(THREE, kinds[k], 1.35).body, P = g.attributes.position.array, M = g.attributes.normal.array, base = count(), mr = R(y0 + S * .5), slope = (R(y0 + S) - R(y0)) / S, faces = out > 0 ? new Numbers() : idx; if (out > 0) round.push({at, wide: wide[k] / 2 / all * TAU, faces}); yield "outside"
+      let a = mid - (wide[0] / 2) / all * TAU; for (let k = 0; k < kinds.length; k++) { yield "outside"; const gateElephant = out < 0 && kinds[k] === 'elephant', s = S * (FIT[kinds[k]] ?? 1) * (gateElephant ? .47 : 1), at = gateElephant ? -Math.PI / 2 + .18 : a + wide[k] / 2 / all * TAU; a += wide[k] / all * TAU; if (out < 0 && Math.sin(at) > .80) continue // none before the arch
+        const g = figure(THREE, kinds[k], out < 0 ? 1.25 : 1.35).body, P = g.attributes.position.array, M = g.attributes.normal.array, base = count(), mr = R(y0 + S * .5), slope = (R(y0 + S) - R(y0)) / S, faces = out > 0 ? new Numbers() : idx; if (out > 0) round.push({at, wide: wide[k] / 2 / all * TAU, faces}); yield "outside"
         for (let i = 0; i < P.length; i += 3) { const y = y0 + P[i + 1] * s, ang = at - P[i] * s / mr * out, c = Math.cos(ang), q = Math.sin(ang), r = R(y) + out * (P[i + 2] * s * flat + .15); pos.push(c * r, y, q * r)
           const nx = -M[i] * out, nz = M[i + 2] / flat * .6 * out, ny = M[i + 1] - slope * M[i + 2] * out, l = Math.hypot(nx, ny, nz) || 1; nor.push((-q * nx + c * nz) / l, ny / l, (c * nx + q * nz) / l); part.push(kind) }
         yield "outside"; for (let t = 0; t < g.index.array.length; t += 3) { const [a, b, c] = [g.index.array[t], g.index.array[t + 1], g.index.array[t + 2]], u = [P[b * 3] - P[a * 3], P[b * 3 + 1] - P[a * 3 + 1], P[b * 3 + 2] - P[a * 3 + 2]], v = [P[c * 3] - P[a * 3], P[c * 3 + 1] - P[a * 3 + 1], P[c * 3 + 2] - P[a * 3 + 2]]
@@ -103,7 +103,7 @@ export function* create({THREE, random, width, height, plan}) {
     yield* relief(["lamp", "elephant", "child", "deer", "staff", "giraffe", "sun", "rider", "dog", "horn"], -Math.PI / 2 - .18, -38.4, 15.5, radiusAt, -1, .5, 10.3)
     // the lantern itself, hung on the wall beside the one who leads, and the water
     { const base = count(), g = new THREE.SphereGeometry(.75, 10, 8), P = g.attributes.position.array, M = g.attributes.normal.array; for (let i = 0; i < P.length; i += 3) { pos.push(P[i] + LANTERN[0], P[i + 1] * 1.4 + LANTERN[1], P[i + 2] + LANTERN[2]); nor.push(M[i], M[i + 1], M[i + 2]); part.push(11.5) } for (const i of g.index.array) idx.push(base + i); g.dispose() }
-    yield "outside"; yield* turned([[47.2, -45.4, .5], [36, -45.4, .5], [24, -45.4, .5], [12, -45.4, .5], [.1, -45.4, .5]], 12, 48) // the water faces up, where it is seen from
+    yield "outside"; yield* turned([[47.2, -45.4, .5], [36, -45.4, .5], [24, -45.4, .5], [12, -45.4, .5], [.1, -45.4, .5]], 12, 24) // the water faces up, where it is seen from
     const small = function* (n) { const all = yield* n.array(), out = new Int8Array(all.length / 3 * 4); for (let i = 0; i < all.length / 3; i++) { if (i % 8192 === 8191) yield "outside"; const x = all[i * 3], y = all[i * 3 + 1], z = all[i * 3 + 2], k = 127 / (Math.hypot(x, y, z) || 1); out[i * 4] = Math.round(x * k); out[i * 4 + 1] = Math.round(y * k); out[i * 4 + 2] = Math.round(z * k) } return out } // a direction needs no more than four bytes
     const off = a => Math.abs(Math.atan2(Math.cos(a), Math.sin(a))); round.sort((a, b) => off(a.at) - off(b.at)) // how far from the gate
     const within = idx.length, outer = within + high.length; let all = outer; const upTo = round.map(r => all += r.faces.length), Kind = count() > 65535 ? Uint32Array : Uint16Array, order = new Kind(all); let put = 0; for (const part of [idx, high, ...round.map(r => r.faces)]) { order.set(yield* part.array(Kind), put); put += part.length; yield "outside" }
@@ -141,7 +141,7 @@ export function* create({THREE, random, width, height, plan}) {
   yield "figures"; const walker = figure(THREE, "lamp", 1.35).body, TALL = 5.4, lampU = {...u}
   const one = {aAt: fixed([0, PATH, TALL, .31], 4), aGait: fixed([REACH.lamp, way(PATH)], 2), aSlot: fixed([0, LOFT], 2)}
   Object.assign(lampU, {uLone: value(1), uFeet: value(0), uPace: value(0), uGo: value(0)}) // one shader with those who fly
-  add(many(walker, one, 1), FREE_VERT, FREE_FRAG, 1, {uniforms: lampU})
+  const lampMesh = add(many(walker, one, 1), FREE_VERT, FREE_FRAG, 1, {uniforms: lampU})
   // the way of light: the veil past .75 of its width is under a hundredth of light, so the ribbon ends there
   { const pos = [], idx = []; for (let i = 0; i < POINTS; i++) { pos.push(i, 0, 0, i, .75, 0); if (i) { const n = i * 2; idx.push(n - 2, n - 1, n, n, n - 1, n + 1) } } const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(pos), 3)); g.setIndex(idx)
     u.road = add(g, WAY_VERT, WAY_FRAG, 5, {transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor}) }
@@ -167,6 +167,7 @@ export function* create({THREE, random, width, height, plan}) {
   let due = plan ? plan.findIndex(r => r.release > .15) : -1
   let time = 0, struck = -1, low = .3, gold = 0, stand = 0, gather = 0, warm = 0, lamp = 1, way0 = 0, walk = rand() * TAU, step = 0, az = -Math.PI / 2, plane = 0, angle = 0, fallFrom = null, next = 0, lean = 0, leanPhase = 0, bar = 0, nextRing = 1, calm = 0, entry = 0, outside = false, entered = false, rise = -1, gone = -1, sounded = false, flown = false
   walk = az - .46 // the draw above is kept, so nothing after it shifts; the arch fixes where we stand: behind it, looking in along -z, the lamp .46 round from us as before
+  const shellBounds = new THREE.Box3(), crop = new THREE.Box3(), corners = shell.geometry.attributes.position.array, point = new THREE.Vector3(); for(let i=0;i<corners.length;i+=3){shellBounds.expandByPoint(point.set(corners[i],corners[i+1],corners[i+2]));if(i%6144===6141)yield 'crop bounds'} yield 'crop bounds';
   const look = new THREE.Vector3(), turn = new THREE.Matrix4(), back4 = new THREE.Matrix4(), full = new THREE.Matrix4(), scaled = new THREE.Matrix4().makeScale(SCALE, SCALE, SCALE), tmp = new THREE.Vector3(), gateEye = new THREE.Vector3(0, 3.4, 12.5), start = new THREE.Vector3(), rest = new THREE.Matrix4(), seen = new THREE.Vector3(), to = new THREE.Vector3(), hang = new THREE.Vector3(), BOX = [-24.6, -2.8, -24.6, 24.6, 73, 24.6]
   full.makeTranslation(0, LIFT, 0).multiply(scaled); back4.copy(full).invert()
   const strike = force => { const r = rings[nextRing]; r.set(plane + Math.PI, TOP - LONG * Math.cos(STRUCK), 0, force); nextRing = nextRing === 1 ? 2 : 1 }
@@ -212,6 +213,7 @@ export function* create({THREE, random, width, height, plan}) {
     { const {within, outer: bare, round} = shell.userData, in1 = E.y > -44 ? E.y < 50 && off < radiusAt(E.y) - 1 : off < 46 && u.uOwn.value >= .5 /* right under the mouth its lip hides them, as long as the wall inside is drawn */, turn = Math.atan2(E.z, E.x); let end = in1 ? within : bare // from inside, nothing of the outer side; from outside, nobody who goes round behind it: one who stands out 4 from a wall of 40 is gone .47 past its edge
       if (!in1) { const edge = Math.acos(Math.min(1, 40 / off)) + .47; for (const r of round) if (off < 58 || Math.abs(Math.atan2(Math.sin(r.at - turn), Math.cos(r.at - turn))) < edge + r.wide) end = r.end }
       shell.geometry.setDrawRange(0, end) }
+    if(gone>=.9)return; // only the static casting (incl. depth of gate and chain) survives the opening fade
     const far = u.uOwn.value < .5, e = Math.max(E.z, 52), k = (e + 42) / Math.max(e - 48, 4), stand = u.uStand.value * 1.45, age = u.uAge.value, ring = rings[0]
     const late = (a, b) => Math.hypot(Math.atan2(Math.sin(a - ring.x), Math.cos(a - ring.x)) * (LEDGE[b][1] * .9 + 1), LEDGE[b][0] + 3 - ring.y) / SPEED, back = own => { const x = sat((stand - fract(own * 7.3) * .45) / .42); return x * x * (3 - 2 * x) } // as the shaders have them
     for (const name in wallOf) { const c = wallOf[name], {list, taken, order, size: {tall, wide}} = c; let key = 0, n = 0, body = 0
@@ -230,10 +232,10 @@ export function* create({THREE, random, width, height, plan}) {
   // As a place in the sea. From outside only the bell: no sky of its own, no dust, no glow, no shadows, and its haze almost nothing. Her light is reckoned in bell-metres, as all its shaders are
   const site = {gate: [0, 3, 21.2], box: [...BOX], glow: 0, stay: false, // the arch has its own lamplight
     see(e, own, open, she) {
-      if (own < 1) { outside = true; if (struck >= 0 && sounded) { if (gone < 0) { gone = 0; start.copy(e.position); seen.copy(eye.position); to.set(Math.cos(az), 0, Math.sin(az)); hang.copy(to); if (!entered) { entered = true; entry = rise = 99 } } } else if (own > 0 && !entered) { entered = true; entry = 0 } if (entered && rise < 0 && (own < 1 ? e.position.z < 19 : entry > 4.5)) rise = 0; /* own 1 is no lens: so it is called after each picture */ if (gone >= 0) { seen.copy(e.position); e.getWorldDirection(to) } }
+      if (own < 1) { outside = true; if (struck >= 0 && sounded) { if (gone < 0) { gone = 0; start.copy(e.position); seen.copy(eye.position); to.set(Math.cos(az), 0, Math.sin(az)); hang.copy(to); if (!entered) { entered = true; entry = rise = 99 } } } else if (own > 0 && !entered) { entered = true; entry = 0 } if (entered && rise < 0 && (own < 1 ? e.position.z < 19 : entry > 4.5)) rise = 0; /* own 1 is no lens: so it is called after each picture */ if (gone >= 0 && gone < 9) { seen.copy(e.position); e.getWorldDirection(to) } }
       // from afar nobody sees what is high inside, and from inside nobody sees the shell
-      const hid = gone < 0 ? own <= 0 && open <= 0 : gone > 7; for (const x of within) x.visible = !hid; if (gone < 0) for (const x of sunk) x.visible = !hid && !flown; shell.visible = own < 1 || !outside || entry < 6.5 || gone >= 0 // the sea comes back round her: now the bell may go, and not before
-      u.uOwn.value = own; u.uOpenP.value = open; scene.background = open > .99 ? bg : null; u.uEye.value.copy(e.position).applyMatrix4(back4)
+      const hid = gone >= .9 || own <= 0 && open <= 0; for (const x of within) x.visible = !hid; for (const x of sunk) x.visible = gone < 0 && !hid && !flown; if(gone>=.9){innerWall.visible=lampMesh.visible=road.visible=false;for(const x of Object.values(loose))x.mesh.visible=false} shell.visible = own < 1 || !outside || entry < 6.5 || gone >= 0 // the sea comes back round her: now the bell may go, and not before
+      u.uOwn.value = own; u.uOpenP.value = open * (gone < 0 ? 1 : 1 - ease01(gone/.9)); scene.background = gone < 0 && open > .99 ? bg : null; u.uEye.value.copy(e.position).applyMatrix4(back4)
       const c = u.uHerAt.value
       if (she) { tmp.set(mix(she.x, her.at.x, own), mix(she.y, her.at.y, own), mix(she.z, her.at.z, own)).applyMatrix4(back4); const r = mix(1.15, her.radius, own) / SCALE; c.set(tmp.x, tmp.y, tmp.z, r); u.uHerLight.value.w = 1 / (r * her.reach) ** 2 }
       else { tmp.copy(her.at).applyMatrix4(back4); const r = her.radius / SCALE; c.set(tmp.x, tmp.y, tmp.z, r * her.here); u.uHerLight.value.w = 1 / (r * her.reach) ** 2 } } }
@@ -262,7 +264,7 @@ export function* create({THREE, random, width, height, plan}) {
       warm += (gold - warm) * ease(1.2); way0 += dt * 2.3 * SCALE * stand * (.88 + .24 * low); calm = site.stay ? 0 : struck > 2 ? 1 - stand : 0
       // the walker with the lamp keeps one pace; with the others round them they fall into theirs
       const pace = mix(.95, 2.1, ease01(stand)); const q = sat((struck - .6) / 1.45), go = struck < 0 ? 0 : q * q * (3 - 2 * q) * ease01(stand * 1.5); if (go > .995) walk = az - .12; else walk += dt * .95 / LEDGE[PATH][1] * (1 - go); step += dt * pace / (REACH.lamp * TALL) * 1.5708
-      const away = struck > 3.6 && stand > .99; if (away !== flown) { flown = away; for (const x of sunk) x.visible = !away } // all sunk into the bronze: nothing to draw
+      const away = struck > 3.6 && stand > .99; if (away !== flown) { flown = away; for (const x of sunk) x.visible = !away && gone < 0 } // all sunk into the bronze: nothing to draw
       if (struck > 4 && !moved && stand < .985) shuffle()
       lamp += ((.92 + .10 * Math.sin(time * 5.1) * .5 + .22 * sat(m.hitKick) + .35 * gather - .25 * stand) - lamp) * ease(7)
       const front = walk + .44 * TALL / LEDGE[PATH][1], hy = LEDGE[PATH][0] + .98 * TALL, R = radiusAt(hy) - 1.9; u.uLamp.value.set(Math.cos(front) * R, hy, Math.sin(front) * R)
@@ -275,8 +277,8 @@ export function* create({THREE, random, width, height, plan}) {
       // it lifts first, over the lens wherever that swims, until its mouth is well above it, then it draws off before her, and at last the chain takes it up. Its box goes with it
       if (gone >= 0) { const q = ease01(gone / 4.4), f = ease01((gone - 3) / 5.8), h = (30 + seen.y - start.y) * q * (1 - f) + 27 * f + 135 * ease01((gone - 9.6) / 7), k = ease(1.3) * (1 - ease01((gone - 6.2) / 2.5)), l = Math.hypot(to.x, to.z) || 1
         hang.x += ((seen.x + to.x / l * FAR) / FAR - hang.x) * k; hang.z += ((seen.z + to.z / l * FAR) / FAR - hang.z) * k // where the lens looks, there it comes to hang, and then it stays in its place
-        const x = mix(seen.x - start.x, hang.x * FAR, f), z = mix(seen.z - start.z, hang.z * FAR, f); back4.makeTranslation(x, h, z); full.premultiply(back4); for (let i = 0; i < 6; i++) site.box[i] = BOX[i] + (i % 3 === 0 ? x : i % 3 === 1 ? h : z) }
-      bell.matrixAutoUpdate = false; bell.matrix.copy(full)
+        const track=ease01(gone/.8), x = mix((seen.x - start.x)*track, hang.x * FAR, f), z = mix((seen.z - start.z)*track, hang.z * FAR, f); back4.makeTranslation(x, h, z); full.premultiply(back4);  }
+      bell.matrixAutoUpdate = false; bell.matrix.copy(full);crop.copy(shellBounds).applyMatrix4(full).expandByScalar(1.8);for(let i=0;i<3;i++){site.box[i]=crop.min.getComponent(i);site.box[i+3]=crop.max.getComponent(i)}
       // we turn slowly after the lamp, and at rest we look for it again
       const miss = Math.atan2(Math.sin(walk - az), Math.cos(walk - az)); az += dt * (struck < 0 ? .020 : gone >= 0 ? 0 : site.stay ? .016 : mix(.006, sat(calm) * .30 * (miss - .1), calm)) // while it stays, we turn slowly with the processions until the eye goes out
       if (struck < 0 && left > FALL) plane = az + Math.PI / 2 + .72
