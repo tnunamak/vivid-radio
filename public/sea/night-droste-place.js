@@ -11,7 +11,7 @@ void main(){vec3 p=vP,n=normalize(vN),to=vec3(0.,39.9,32.6)-p,V=normalize(camera
  bool tall=abs(p.x)-14.>abs(p.y-17.)-18.;float w=max(length(dFdx(p.xy)),length(dFdy(p.xy))),along=tall?p.y-17.:p.x;
  if(vKind>.05&&vKind<.15){float x=(fract(along*2.1)-.5)*2.06,r=min(x*x+vG.x*vG.x,1.);vec2 off=tall?vec2(vG.x*sign(p.x),x):vec2(x,vG.x*sign(p.y-17.));n=normalize(vec3(off*(1.-smoothstep(.16,.40,w)),sqrt(1.-r)+.12));}
  vec2 q1=(p.xy+p.z*vec2(.7,.6))*.43,q2=(p.xy+p.z*vec2(.8,.7))*5.3;if(vKind>3.5)q1=vec2(p.x*1.8+p.z*.6,p.y*13.);else if(vKind>.5){q1=vec2(p.x*.34+p.z*.46,p.y*.27);q2=p.xz*vec2(.6,1.1);}float a=grainP(q1),b=grainP(q2);
- float fall=1./(1.+dot(to,to)*.005);to=normalize(to);float lit=max(0.,dot(n,to))*fall,side=max(0.,dot(n,vec3(-.439,.713,.548)));float shine=pow(max(0.,dot(n,normalize(V+to))),18.);vec3 c=vec3(.06,.04,.025);float alpha=uOut;
+ float fall=1./(1.+dot(to,to)*.005);to=normalize(to);float lit=max(0.,dot(n,to))*fall,side=max(0.,dot(n,vec3(-.439,.713,.548)));float shine=pow(max(0.,dot(n,normalize(V+to))),18.);vec3 c=vec3(.06,.04,.025);float shade=uOut;
  if(vKind<.5){ // old gold on red clay: dark in the hollows, clay where hands and brushes have rubbed the ridges
    float high=vKind>.05&&vKind<.15?1.-min(pow(abs(fract(along*2.1)-.5)*2.,2.)+vG.x*vG.x,1.)*.9:vG.y,fine=(b-.5)*(1.-smoothstep(.10,.28,w));
    if(vKind>.15&&vKind<.22){float vein=sin(abs(along)*13.-abs(vG.x)*9.);high*=1.-.22*(.5+.5*vein)*(1.-smoothstep(.10,.26,w));n.xy+=(tall?vec2(0.,1.):vec2(1.,0.))*vein*.12;}
@@ -26,8 +26,8 @@ void main(){vec3 p=vP,n=normalize(vN),to=vec3(0.,39.9,32.6)-p,V=normalize(camera
    vec3 ground=vec3(.050,.077,.090)*(.55+.72*b)*(.45+.65*lit);c=mix(mount,ground,(1.-smoothstep(-.95,-.50,p.y))*edge);}
  else if(vKind<2.2)c=dot(n,V)<0.&&vG.y>1.5?vec3(1.5,.74,.25)*uLamp:vec3(.42,.22,.062)*(.08+.55*side+.5*lit)+vec3(.95,.55,.19)*shine*.5; // brass; the inside of the shade is full of light
  else if(vKind<3.)c=vec3(3.4,1.95,.80)*uLamp;
- else {float bark=smoothstep(.38,.68,a);c=mix(vec3(.075,.08,.105),vec3(.38,.43,.52),.2+.8*side)*(.65+.8*lit)*(1.-.65*bark);alpha*=1.-uReturn;}
- c+=her(p,n)*vec3(.48,.31,.12);gl_FragColor=vec4(c*alpha,alpha);}`
+ else {float bark=smoothstep(.38,.68,a);c=mix(vec3(.075,.08,.105),vec3(.38,.43,.52),.2+.8*side)*(.65+.8*lit)*(1.-.65*bark);shade*=1.-uReturn;}
+ c+=her(p,n)*vec3(.48,.31,.12);gl_FragColor=vec4(c*shade,uOut);}`
 export function* frame(THREE){
  const at=[],norm=[],uv=[],kind=[],ix=[],V=(x,y,z)=>new THREE.Vector3(x,y,z)
  const add=(p,n,k,g=[0,0])=>{at.push(...p);norm.push(...n);uv.push(...g);kind.push(k)}
