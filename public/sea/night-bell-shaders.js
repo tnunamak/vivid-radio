@@ -34,11 +34,11 @@ float sweep(vec3 p){ float a=atan(p.z,p.x)-uTurn; return .50+.72*pow(max(.5+.5*c
 vec3 air(vec3 c,vec3 p){ float d=distance(uEye,p); return mix(c,vec3(.010,.026,.050)*(1.+uAir*.9),(1.-exp(-d*.0068*mix(.06,1.,uOwn)))*.62); }
 `
 export const WALL_VERT = BASE + `
-attribute float aPart; varying vec3 vP,vN; varying float vPart,vAir;
+attribute float aPart; varying vec3 vP,vN; centroid varying float vPart; varying float vAir;
 void main(){ vP=position; vN=normal; vPart=aPart; if(aPart>12.9){ vAir=0.;gl_Position=vec4(position.xy,.99999,1.);return; } vAir=(1.-exp(-distance(uEye,position)*.0068*mix(.06,1.,uOwn)))*.62; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); } // air reckoned at the corners`
 // aPart: 0 wall between the ledges, 1 the lip, 2 the hollow under it, 3 its top, 4 the crown, 5 below the lowest ledge
 export const WALL_FRAG = COMMON + HER + `
-varying vec3 vP,vN; varying float vPart,vAir; uniform float uInside,uLeave,uCover;
+varying vec3 vP,vN; centroid varying float vPart; varying float vAir; uniform float uInside,uLeave,uCover;
 const float H[6]=float[6](${LEDGE.map(l => f(l[0])).join(",")});
 // the wall behind the arch, in the light of the lantern that hangs on it
 vec3 lantern(vec3 p,vec3 N,vec3 b){ vec3 l=vec3(.15,-23.,-30.5)-p; float d=dot(l,l),k=max(dot(N,l)/sqrt(d),0.),o=clamp(uOut*.3-.3,0.,1.); return (b+.015)*(vec3(2.1,1.12,.46)*uLampI*(.14+.86*k)/(1.+d*.0062)+vec3(2.1,1.12,.46)*o*(.15+1.1*max(.5*N.y-dot(N,p)*.014,0.))); }
