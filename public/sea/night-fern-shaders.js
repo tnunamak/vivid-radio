@@ -46,9 +46,9 @@ void main(){Frond f=frond();float s=position.z;vec4 q=V(position.x);
  vec3 L=normalize(uSun*420.+cameraPosition-c*.5); // for the foot, which goes on far down, that of its upper end
  if(position.x<.5)c-=T*(T.y<0.?8.:mix(clamp(ground(c*.5-uAt)*2.+4.,1.,24.)/max(T.y,.4),420.,ss(.5,1.,uOwn)*ss(.5,1.,uOwn)));float vH=T.y<0.?9.:ground(c*.5-uAt);r*=1.+.5*(1.-uOwn)*(1.-ss(0.,4.,vH));vec3 vP=(c+W*r*y)*.5;vS=vec3(s*f.L,y,q.w);float xx=clamp(y,-1.,1.);vec3 n=normalize(W*xx+F*sqrt(max(0.,1.-xx*xx)));
  // All light that changes slowly along a stalk is reckoned here; a dot only adds its roundness, its fibres and the haze before it
- vTo=vP-cameraPosition;float far=length(vTo),out_=(1.-uOwn)*ss(-60.,-10.,vP.y-uAt.y);vec3 A=air(vTo/far),body=mix(vec3(.62,.27,.10),mix(vec3(.10,.17,.06),vec3(.30,.42,.08),uOpen),clamp(q.w*1.3,0.,.8+.17*uOpen)),lamp=lampOn(vP,3.6)*(.30+.70*max(0.,dot(n,normalize(uLamp-vP+F*1.5))));
- vA=A;vB=body*(.030+.045*uOpen+.22*A*uOpen)*.6;vR=body*A;vO=body*vec3(.16,.22,.20)*uLight*out_;
- vI=uOwn<.999?(body+vec3(.05,.03,.005))*inner(vP,n,uAt)*(1.+.9*uOpen)*(1.+1.1*(1.-uOpen)*ss(45.,150.,far))*out_:vec3(0.);
+ vTo=vP-cameraPosition;float far=length(vTo),out_=(1.-uOwn)*ss(-60.,-10.,vP.y-uAt.y),back=(1.-uOwn)*(1.-ss(-44.,-6.,vP.z-uAt.z)),own1=mix(1.,.55+.75*fract(f.seed*7.31),1.-uOwn);vec3 A=air(vTo/far),body=mix(vec3(.62,.27,.10),mix(vec3(.10,.17,.06),vec3(.30,.42,.08),uOpen),clamp(q.w*1.3,0.,.8+.17*uOpen)),lamp=lampOn(vP,3.6)*(.30+.70*max(0.,dot(n,normalize(uLamp-vP+F*1.5))));
+ /* from outside the coils stand one behind the other: copper in front, no two alike, and the far ones sink into teal shadow */ body=mix(body*own1,vec3(.035,.115,.105)*own1,back);vA=A;vB=body*(.030+.045*uOpen+.22*A*uOpen)*.6;vR=body*A;vO=body*vec3(.16,.22,.20)*uLight*out_;
+ vI=uOwn<.999?(body+vec3(.05,.03,.005))*inner(vP,n,uAt)*(1.-.62*back)*(1.+.9*uOpen)*(1.+1.1*(1.-uOpen)*ss(45.,150.,far))*out_:vec3(0.);
  vM=mix(body,vec3(.34,.40,.09),.55)*lamp*.8+body*herL(vP,n);
  vN=vec4(dot(W,L),dot(F,L),W.y,F.y);vQ=vec2(r*uPx/max(1.,distance(cameraPosition*2.,c)),vH);gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.);}`, `uniform float uFade,uOwn,uHaze,uRoom;varying vec3 vB,vR,vA,vO,vI,vM,vTo;varying vec4 vN;varying vec3 vS;varying vec2 vQ;
 #define ss smoothstep
@@ -80,9 +80,9 @@ float sw=sin(uT*(.7+.5*iP.z)+iP.z*40.+s*5.)*(.012+.02*uLow);
 vec3 P=f.at+f.R*q.x+vec3(0.,q.y,0.)+D*r*mix(.72,.95,turn)+D*p.x+W*p.y;P.y-=open*p.x*p.x/max(len,.01)*(.20+sw*3.);P+=Wo*p.x*(sw*open+.02*uLow*open*sin(uT*2.+s*4.));
 vec3 vP=P*.5;vS=vec3(t,position.y,lay);float own_=f.seed+iP.z;vK=vec2(max(wide*uPx/max(1.,distance(cameraPosition*2.,P)),.5),1./keep);vec3 d=vP-cameraPosition;float far=length(d);d/=far;vec3 A=air(d),vIn=uOwn<.999?inner(vP,-d,uAt):vec3(0.),vHer=herL(vP,-d);float sp=uOpen>.001?.22+1.35*ss(.38,.74,vn(vP.xz*.22+vP.y*.14+vec2(uT*(.06+.25*uOpen),own_*7.))):.22;vec3 L=lampOn(vP,5.5);
 // light through the leaf, and how much of it the air hides: both change slowly along a leaflet
-float near=ss(14.,42.5,far);vec3 th=A*mix(.62,1.25,near)+vec3(.30,.26,.08)*uOpen*uLight*sp*(.6+.4*near)*ss(-.45,.35,d.y);float veil=max(1.-exp(-max(0.,far*2.-25.)*uHaze),.75*uRoom*uOwn*(1.-ss(-.50,-.20,d.y)));
+float near=ss(14.,42.5,far);vec3 th=A*mix(.26,1.20,near)+vec3(.30,.26,.08)*uOpen*uLight*sp*(.12+.88*near)*ss(-.45,.35,d.y);float veil=max(1.-exp(-max(0.,far*2.-25.)*uHaze),.75*uRoom*uOwn*(1.-ss(-.50,-.20,d.y)));
 // and the whole colour with it: what the veins darken (vTh), what they leave alone (vGlow, with the air before it), and the three parts of the look of a rolled leaf
-float T_=mix(1.7,1.,uOwn)*(1.-veil);vec3 lf=mix(vec3(.040,.215,.060),vec3(.29,.49,.075),fract(own_*3.7)*.6+.4*t),cl=mix(vec3(.50,.25,.09),vec3(.20,.30,.08),.45),hz=A*veil;
+float T_=mix(1.7,1.,uOwn)*(1.-veil);vec3 lf=mix(vec3(.040,.215,.060),vec3(.19,.42,.070),fract(own_*3.7)*.6+.4*t),cl=mix(vec3(.50,.25,.09),vec3(.20,.30,.08),.45),hz=A*veil;
 vTh=lf*th*T_;vGlow=lf*(.012+L*1.3+vHer+(1.-uOwn)*vIn*1.5)*T_+hz;vIn*=(1.-uOwn)*vec3(.50,.25,.09);L*=vec3(.42,.42,.10);vC0=(cl*(A*.25+.020)+vIn*.2+L*.4)*T_+hz;vC1=(vIn*.6+L*.6)*T_;vC3=cl*A*1.5*T_;gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.);if(len<.02)gl_Position=vec4(2.,2.,2.,1.);}
 `,`uniform float uFade,uOwn;varying vec3 vTh,vGlow,vC0,vC1,vC3;varying vec3 vS;varying vec2 vK;
 #define ss smoothstep

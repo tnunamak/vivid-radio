@@ -58,7 +58,7 @@ export function* create({THREE, random, width, height}) {
     if (since > 7) resting += ((site.stay || sat(m.after) >= .5 ? 0 : 1) - resting) * Math.min(1, dt * .35)
     open = since < 0 ? 0 : soft((since - .25) / 2.6) * (1 - .55 * resting); light += (.62 + .18 * sat(m.level) - .16 * g * (since < 0 ? 1 : 0) + (since < 0 ? 0 : .22) * sat(m.after) - .25 * resting - light) * Math.min(1, dt * .9)
     bend(dt); const up = since < 0 ? 0 : soft(since / 3.6) * 13 + Math.min(12, 0) + 12 * (1 - Math.exp(-since / 15)); rise = up
-    if (!site.stay || since < 0) left = false; outT = left ? outT + dt : 0; const away = u.uAt.value, go = outT * outT / (outT + 2.5); away.set(0, -.16 * Math.max(0, outT - 3) ** 2, -7.5 * go)
+    if (!site.stay || since < 0) left = false; outT = left ? outT + dt : 0; const away = u.uAt.value, go = outT * outT / (outT + 2.5); away.set(0, -.07 * Math.max(0, outT - 3) ** 2, -4.2 * go)
     for (let i = 0; i < 6; i++) site.box[i] = CLOSED[i] + away.getComponent(i % 3) + (since > 0 ? (i < 3 ? -4 : 4) : 0)
     const near = soft((T + 3) / 25), entry = 1 - soft(T / 14); eye.position.set((mix(5, 0, near) + .9 * Math.sin(T * .10)) * .5 - 1.25 * entry, (up + .5 * Math.sin(T * .16)) * .5, 10 * (1 - near) - 12 * entry); look.set(.01 * Math.sin(T * .08), mix(.02, .10, soft(since / 3.2)), -1).add(eye.position); eye.lookAt(look); eye.updateMatrixWorld()
     const k = soft(since / 3.6); by.set(mix(.8, 2.5, k), mix(1.8, 6, k), mix(-13, -34, k)); her.step(hh, eye, dt); const hl = u.uHerLight.value, quarter = mix(1, .25, k); hl.x *= quarter; hl.y *= quarter; hl.z *= quarter
