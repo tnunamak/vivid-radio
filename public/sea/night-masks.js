@@ -32,7 +32,7 @@ export function* create({THREE, random, width, height}) {
   const wall = function* (list, rings, parts, mend = false) { const g = yield* mask(THREE, rings, parts); yield "wall"; for (const [name, key] of [["aAt", "at"], ["aHow", "how"], ["aHair", "hair"]]) g.setAttribute(name, new THREE.InstancedBufferAttribute(new Float32Array(list.flatMap(o => o[key])), 4)); g.instanceCount = list.length; return add(g, L.MASK_VERT, L.MASK_FRAG, 1, false, true, mend) }
   yield* wall(near, 12, 44); yield "wall"; const many = yield* wall(far, 5, 18), few = far.findIndex(o => Math.hypot(o.at[0] - GATE[0], (o.at[1] - GATE[1]) * .8) > 9.5); yield "wall"; const locks = yield* wall(hair, 4, 14, true); yield "wall"
   const quad = new THREE.PlaneGeometry(2, 2); const back = add(quad, L.BACK_VERT, L.BACK_FRAG, 2, true, true) // after the wall: depth must keep the sky behind the faces, or it paints over them
-  const path = new THREE.BoxGeometry(26, .045, .14); path.translate(0, -.022, 1.05); { const n = path.attributes.normal, top = new Float32Array(n.count); for (let i = 0; i < n.count; i++) top[i] = n.getY(i) > .5 ? 1 : n.getZ(i) > .5 ? .35 : 0; path.setAttribute("aTop", new THREE.BufferAttribute(top, 1)) }
+  const path = new THREE.BoxGeometry(26, .15, .46); path.translate(0, -.075, 1.16); { const n = path.attributes.normal, top = new Float32Array(n.count); for (let i = 0; i < n.count; i++) top[i] = n.getY(i) > .5 ? 1 : n.getZ(i) > .5 ? .35 : 0; path.setAttribute("aTop", new THREE.BufferAttribute(top, 1)) }
   const road = add(path, L.PATH_VERT, L.PATH_FRAG, 3, true), man = add(quad, L.MAN_VERT, L.MAN_FRAG, 4, true)
   const shell = add(yield* shellGeometry(THREE), SHELL_VERT, SHELL_FRAG, 5, true); yield "shell"
   yield* sharing([back.material, road.material, man.material, shell.material]) // one shader for the sky, the path, the man and her shell; the wall keeps its own
@@ -69,13 +69,13 @@ export function* create({THREE, random, width, height}) {
 
       u.uTime.value = age; u.uLate.value = ease(4, 16, since) * stay; u.uSince.value = since < 0 ? -9 : since; u.uStay.value = stay; u.uRelief.value = mix(.10, 1, go); u.uBreath.value = .6 + .6 * level; u.uGather.value = gather
       u.uPulse.value = beat * 9; u.uPulseGlow.value = ease(0, .4, beat) * (1 - ease(1.4, 2.8, beat)) * ease(2.5, 4, since) * stay
-      u.uMoon.value = (.42 + .08 * low + .05 * build) * (1 - .25 * gather); u.uLamp.value = (.9 + .08 * Math.sin(age * 3.1) + .06 * Math.sin(age * 7.3)) * (1 + .5 * gather); u.uGreat.value = ease(.25, .95, go); u.uLit.value = mix(.55, .85 + .12 * level, go); u.uSeep.value = .25 * gather + .1 * build
-      u.uManAt.value.set(walk, -.5 * go, 1.05 + .9 * go); u.uManSize.value = mix(.36, .95, ease(.3, 1, go)); u.uGo.value = sat(pace / .2); u.uStep.value = steps; u.uLift.value = gather; u.uGlow.value = 1
-      u.uLampAt.value.set(walk + .13, .15 + .07 * gather, 1.1); u.uPath.value = 1 - ease(.25, .6, go); road.visible = u.uPath.value > .001; man.visible = u.uGlow.value > .001
+      u.uMoon.value = (.42 + .08 * low + .05 * build) * (1 - .25 * gather); u.uLamp.value = (1.15 + .08 * Math.sin(age * 3.1) + .06 * Math.sin(age * 7.3)) * (1 + .5 * gather); u.uGreat.value = ease(.25, .95, go); u.uLit.value = mix(.55, .85 + .12 * level, go); u.uSeep.value = .25 * gather + .1 * build
+      u.uManAt.value.set(walk, -.5 * go, 1.20 + .75 * go); u.uManSize.value = mix(.52, .95, ease(.3, 1, go)); u.uGo.value = sat(pace / .2); u.uStep.value = steps; u.uLift.value = gather; u.uGlow.value = 1
+      u.uLampAt.value.set(walk + .19, .22 + .10 * gather, 1.25); u.uPath.value = 1 - ease(.25, .6, go); road.visible = u.uPath.value > .001; man.visible = u.uGlow.value > .001
 
-      const aspect = width / Math.max(1, height), broad = ease(.7, 1.6, aspect); u.uWide.value = mix(.12, .9, broad) + .55 * ease(3, 15, since) * stay /* a wind rises and lifts the hair */; const D = Math.exp(mix(Math.log(5.3 - .35 * build + .25 * gather), Math.log(60 - 14 * broad + 11 * ease(2.6, 15, since)), go))
+      const aspect = width / Math.max(1, height), broad = ease(.7, 1.6, aspect); u.uWide.value = mix(.12, .9, broad) + .55 * ease(3, 15, since) * stay /* a wind rises and lifts the hair */; const D = Math.exp(mix(Math.log(5.3 - .35 * build + .25 * gather), Math.log(53 - 10 * broad + 11 * ease(2.6, 15, since)), go))
       const turn = mix(.06 * Math.sin(age * .11), .17 * Math.sin(age * .16 + .6), go), lift = mix(-.10, -.06, go), k = soft(.15, 1, go)
-      aim.set(mix(walk - .15, 0, k), mix(1.02, UP, k), mix(0, 4, go)); p.set(aim.x + Math.sin(turn) * Math.cos(lift) * D, aim.y + Math.sin(lift) * D, aim.z + Math.cos(turn) * Math.cos(lift) * D)
+      aim.set(mix(walk - .15, 1.1, k), mix(1.02, UP, k), mix(0, 4, go)); p.set(aim.x + Math.sin(turn) * Math.cos(lift) * D, aim.y + Math.sin(lift) * D, aim.z + Math.cos(turn) * Math.cos(lift) * D)
       eye.position.copy(p); eye.aspect = aspect; eye.fov = FOV; eye.lookAt(aim); eye.rotateZ(.17 * soft(.1, 1, go) + .03 * ease(3, 15, since) * stay /* the great head lies to one side, as sleepers do */); rise = mix(.34, .30, k); lens(); eye.updateMatrixWorld()
       u.uEye.value.copy(p); q.copy(u.uLampAt.value).project(eye); u.uGleam.value.set(q.x, q.y); u.uAspect.value = aspect; u.uHeadAt.value.set(0, rise); u.uHeadSize.value = GREAT / (Math.tan(FOV * Math.PI / 360) * D)
       her.step(h, eye, dt); site.see(eye, 1, 1); locks.visible = go > .01 // see() is not called while she is inside, so step leaves everything as the inside picture needs it
