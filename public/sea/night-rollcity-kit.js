@@ -1,6 +1,6 @@
 // The parts of the rolled-up town, in metres, in straight space: x along the street, y up from the ground, z towards the viewer. The shader bends them into the tube.
 // kind: 0 plaster with windows, 1 roof, 2 trim, 3 arcade, 4 leaves, 5 a window for itself, 6 lamp, 7 dark wood or iron, 8 umbrella, 9 skin of a cloth.
-export const R = 46, GIRTH = Math.PI * 2 * R, PITCH = 27, ROWS = 64, LANES = 7
+export const R = 46, GIRTH = Math.PI * 2 * R, PITCH = 27, ROWS = 64, LANES = 6
 export function mason(THREE) {
   const pos = [], nor = [], uv = [], kind = [], index = []
   const me = {
@@ -59,7 +59,7 @@ export function* layout(rnd) {
       if (what < .13) { // a little square: trees, and sometimes the tower
         if (rnd() < .6) list.push([4, from + long * (.35 + .3 * rnd()), set - 3, 1 + rnd() * .15, .85 + rnd() * .35, 1, rnd(), rnd()]); const n = 3 + Math.floor(rnd() * 3); for (let i = 0; i < n; i++) list.push([5, from + 2 + (long - 4) * i / (n - 1), set + 6 + (rnd() - .5) * 6, .8 + rnd() * .5, .7 + rnd() * .6, .8 + rnd() * .5, rnd(), rnd()]); continue }
       const sets = [[0, 0, 2], [1, 0], [2, 0, 0], [3, 0], [0, 3], [0, 2, 0], [1, 2], [0, 0, 0]], mix = sets[Math.floor(rnd() * sets.length)], sum = mix.reduce((a, k) => a + TYPES[k].w, 0); let x = from
-      for (const k of mix) { const w = TYPES[k].w * long / sum; list.push([k, x + w / 2, set + (rnd() - .5) * 2.4, w / TYPES[k].w * .985, .86 + rnd() * .34, .9 + rnd() * .2, rnd(), Math.min(1, Math.max(0, hue + (rnd() - .5) * .7))]); x += w }
+      for (const k of mix) { const w = TYPES[k].w * long / sum; list.push([k, x + w / 2, set + (rnd() - .5) * 2.4, w / TYPES[k].w * .76, .64 + rnd() * .30, .75 + rnd() * .12, rnd(), Math.min(1, Math.max(0, hue + (rnd() - .5) * .7))]); x += w }
       if (rnd() < .35) list.push([5, from + long * rnd(), set + 10, .6, .6 + rnd() * .3, .6, rnd(), rnd()]) }
     rows.push(list); if (r % 8 === 7) yield "town" }
   return rows }
