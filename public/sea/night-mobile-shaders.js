@@ -4,7 +4,7 @@ import {HER} from "./night-her.js"
 const V = a => `vec3(${a.map(x => x.toFixed(4))})`, LX = LINE.b[0] - LINE.a[0], LZ = LINE.b[2] - LINE.a[2], LL = Math.hypot(LX, LZ)
 const AIR = `
 const vec3 A = ${V(LINE.a)}, B = ${V(LINE.b)}, ACROSS = ${V([-LZ / LL, 0, LX / LL])}, K0 = ${V(SHEETS[0])}, K1 = ${V(SHEETS[1])}, K2 = ${V(SHEETS[2])}, K3 = ${V(SHEETS[3])}; const vec2 TREE = vec2(${TREE[0].toFixed(3)}, ${TREE[1].toFixed(3)});
-uniform float uShow, uT, uEve, uLevel, uNear, uTip, uAir, uGleam, uHalf, uOpen, uMist;
+uniform float uShow, uT, uEve, uLevel, uNear, uTip,uSignal,uAir,uGleam, uHalf, uOpen, uMist;
 uniform vec3 uApex, uHome;
 float h21(vec2 p){ p = fract(p * vec2(.1031, .1130)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x * 43.7); }
 float soft(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h21(i), h21(i + vec2(1., 0.)), f.x), mix(h21(i + vec2(0., 1.)), h21(i + vec2(1., 1.)), f.x), f.y); }
@@ -36,7 +36,7 @@ vec3 air(vec3 col, vec3 p){
   vec3 v = p - cameraPosition; float far = length(v); vec3 d = v / max(far, .001);
   if (uEve > 0.) { float f = 1. - exp(-pow(max(far - 96., 0.) / 100., 1.15) - 1.1 * (1. - smoothstep(-85., -8., p.y)));
   f = clamp(f, 0., .9) * uEve * uOpen; if (f > 0.) col = mix(col, evening(d), f); }
-  float m = mist(p, far); if (m > 0.) col = mix(col, morning(d), m); // the morning is dear, and after the release nobody sees it
+  float m = mist(p, far); if (m > 0.) col = mix(col,mix(morning(d),evening(d),uEve*(1.-shown)), m); // the morning is dear, and after the release nobody sees it
   return col;
 }
 float shade(vec3 q){
@@ -78,7 +78,7 @@ void main(){
   q = modelMatrix * q; n = mat3(modelMatrix) * n;
   float a = uT * 1.5 + position.x * .9 + position.z * .6;
   q.x += s * (sin(a) * .22 * (.4 + uAir));
-  q.z += s * cos(a * 1.3 + position.y * 1.4) * .2 * (.4 + uAir);
+  q.z += s * cos(a * 1.3 + position.y * 1.4) * .2 * (.4 + uAir);if(aOn<0.&&position.z>14.2&&abs(abs(position.x)-2.2)<.48&&position.y>5.5&&position.y<7.4)q.x+=uSignal*(7.4-position.y)*.36;
   vP = q.xyz; vN = n; vC = aColor.rgb; vG = aColor.a * 16. - 8.;
   vHome = aOn < 0. ? 1. : 0.; float since = uSince - aOn * 13., again = fract(since / (21. + 17. * aOn)); if (aOn >= 0.) vG *= .05 + .95 * smoothstep(0., 1.6, since) * (1. - .95 * smoothstep(.80, .84, again) * (1. - smoothstep(.95, .99, again))); // one island after another lights its windows; later each is dark for a while, and lights them again
   gl_Position = projectionMatrix * viewMatrix * q;
@@ -96,11 +96,11 @@ void main(){
   else if(made<3.5){ float line=smoothstep(.30,.62,s1)*(.65+.5*s2); c*=.45+1.15*line; }
   else if(made<4.5)c*=(.6+.55*s1)*(.72+.56*s2);
   else c*=.66+.4*s1+.3*s2;
-  vec3 col=lit(c,n,vP,max(vG,0.))+c*her(vP,n);
+  vec3 col=lit(c,n,vP,max(vG,0.))+c*her(vP,n);float under=(1.-smoothstep(-.45,.25,n.y))*step(.5,made)*step(made,1.5);col+=under*vec3(.105,.074,.158)*(.42+.58*s1)*max(uEve,uOut*.7);
   float rim=pow(clamp(1.-abs(dot(n,normalize(cameraPosition-vP))),0.,1.),2.),moon=max(dot(n,vec3(-.42,.62,.66)),0.);
   col+=(c*(vec3(.75,1.,1.5)*moon*moon*2.1+vec3(.16,.22,.36)*(.6-.4*n.y))+vec3(.030,.044,.070)*rim)*vHome*uOut;
   vec3 L=vec3(q.x<0.?-2.2:2.2,6.15,15.1)-q; float d2=dot(L,L); // the two lanterns of the gate light the wood they hang from, the grass, and the ledges below
-  col+=c*vec3(1.,.58,.27)*((.22+.78*max(dot(n,L/sqrt(d2)),0.))*(made>.5&&made<1.5?24.:5.2)/(1.+.07*d2)*(.94+.06*sin(uT*5.+q.x)))*vHome*max(uOut,uGateK)*(1.-.5*uEve);
+  col+=c*vec3(1.,.58,.27)*((.22+.78*max(dot(n,L/sqrt(max(.001,d2))),0.))*(made>.5&&made<1.5?24.:5.2)/(1.+.07*d2)*(.94+.06*sin(uT*5.+q.x)))*vHome*max(uOut,uGateK)*(1.-.5*uEve);
   col+=c*her(vP,vec3(0.,1.,0.))*2.4*uGateK*vHome*step(.55,n.y)*(1.-smoothstep(2.,4.,q.y));
   if(vHome<.5)shown=uShow;
   gl_FragColor=vec4(air(col,vP)*a,a);
@@ -111,7 +111,7 @@ attribute vec3 aA, aB; attribute vec4 aS; varying vec3 vP; varying float vU, vL,
 void main(){
   float s = position.y; vec3 p = mix(aA, aB, s), d = normalize(aB - aA); p.y += aS.y * 4. * s * (1. - s);
   d = normalize(d * length(aB - aA) + vec3(0., aS.y * 4. * (1. - 2. * s), 0.));
-  vec3 v = cameraPosition - p; float far = length(v); vec3 side = normalize(cross(d, v));
+  vec3 v = cameraPosition - p; float far = length(v); vec3 side=cross(d,v);side/=max(length(side),.0001);
   float r = min(max(aS.x, far * uHalf * (.55 + .75 * clamp(aS.z, 0., 1.))), far * .006) * mix(.6, 1., uEve) * min(1., aS.x * 24.); float held = step(1.25, aS.z);
   r *= mix(1., mix(max(uOut, uThread), mix(1. - .7 * smoothstep(0., 18., length(p.xz - uHome.xz)), 1., uOpen), step(1.9, aS.z)), held); // the garden's own threads are seen from the sea and in the great picture, not by who stands in the garden. Its beam grows thin into the dark
   p += side * position.x * r; vU = position.x; vL = s; vRod = aS.z; vSeed = aS.w; vP = p; gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.);
@@ -119,14 +119,12 @@ void main(){
 export const LINE_F = AIR + `varying vec3 vP; varying float vU, vL, vRod, vSeed; uniform float uOut, uAwayA;
 void main(){
   float round = sqrt(max(0., 1. - vU * vU)), near = exp(-length(uApex - vP) / 60.), home = step(1.25, vRod), rod = clamp(vRod, 0., 1.);
-  vec3 gold = vec3(.42, .225, .070) * (.45 + 1.1 * near) + vec3(.95, .55, .20) * mix(.55, 1., rod) * pow(clamp(.35 + .65 * round - .3 * vU, 0., 1.), 3.) * (.5 + near);
-  gold = mix(gold * .8, gold, rod);
-  float run = abs(fract(vL * .5 - uT * .16 + vSeed) - .5); // a gleam that runs along
-  gold += vec3(1.5, .95, .45) * (1. - smoothstep(0., .07, run)) * uGleam;
-  float eve = max(uEve, home * max(uOut, 1. - uOpen)); vec3 day = eve < 1. ? morning(normalize(vP - cameraPosition)) * 1.06 : vec3(0.); day += vec3(1.1, .85, .5) * (1. - smoothstep(0., .12, run)) * uGleam + vec3(.9, .6, .28) * max(0., uGleam - .55);
+  vec3 gold=mix(vec3(.048,.032,.059),vec3(.25,.14,.071),round*.50+.35*max(vU,0.))*(.60+.55*near);
+  float run=abs(fract(vL*.5-uT*.12+vSeed)-.5);gold+=vec3(.40,.25,.12)*(1.-smoothstep(0.,.045,run))*min(.60,uGleam)*round;
+  float eve=max(uEve,home*max(uOut,1.-uOpen));vec3 day=mix(morning(normalize(vP-cameraPosition))*.78,vec3(.26,.15,.065),round*.35);day+=vec3(.38,.27,.12)*(1.-smoothstep(0.,.10,run))*min(.65,uGleam);
   if (home < .5 && uShow <= 0.) discard;
-  float a = max(uOpen, max(home * max(uOut, 1. - uOpen), uAwayA * (1. - home))); a *= mix(1., 1. - smoothstep(6., 18.5, length(vP.xz - uHome.xz)), step(1.9, vRod) * (1. - uOpen)); if (a < .004) discard;
-  if (home < .5) shown = uShow;
+  float a = max(uOpen, max(home * max(uOut, 1. - uOpen), uAwayA * (1. - home))); a *= mix(1., 1. - smoothstep(6., 18.5, length(vP.xz - uHome.xz)), step(1.9, vRod) * (1. - uOpen)); a*=(1.-smoothstep(.64,1.,abs(vU)));if(a<.004)discard;
+  if(home<.5)shown=uShow;
   gl_FragColor = vec4(air(mix(day, gold, eve) * mix(.45, 1., max(uOpen, home)), vP) * a, a);
 }`
 // Falling water: a strip that leans with the swing and frays into spray.
@@ -147,16 +145,14 @@ void main(){
   c = c * mix(1., 1.7, home * (1. - uOpen)) + home * vec3(.9, .85, .8) * her(vP, normalize(cameraPosition - vP));
   float al = clamp(body, 0., .92) * max(uOpen * uShow, max(home, uAwayA)); gl_FragColor = vec4(air(c, vP) * al, al);
 }`
-export const LAMP_V = `varying vec2 vQ; uniform float uSize; void main(){ vQ = position.xy; vec4 p = modelViewMatrix * vec4(0., 0., 0., 1.); p.xy += position.xy * uSize; gl_Position = projectionMatrix * p; }`
-export const LAMP_F = `varying vec2 vQ; uniform float uOn, uBeat, uOpen;
-void main(){ float r = length(vQ), g = exp(-r * r * 9.) * .30 + exp(-r * r * 60.) * .55; float core = 1. - smoothstep(.060, .085, r); gl_FragColor = vec4((vec3(1., .58, .25) * g * (1. + .25 * uBeat) + vec3(2.6, 1.9, 1.05) * core) * uOn * uOpen * (1. - smoothstep(.7, 1., r)), uOpen); }`
 // Petals and lit motes that float between the islands.
-export const MOTE_V = AIR + `
-attribute vec4 aM; uniform float uPx; varying float vA; varying float vK;
-void main(){ vec3 p = position; float a = aM.x * 6.283; p.x += sin(uT * .21 * (.5 + aM.y) + a) * 7.; float high = mod(aM.z * 120. - uT * (.5 + aM.y), 120.) - 60.; p.y += high; p.z += cos(uT * .17 + a) * 7.; float petal = step(aM.w, .4); // four in ten are petals that fall from our own tree while the mist stands
-  float fell = fract(aM.z * 7. + uT * .045 * (.7 + aM.y)); vec3 own = uHome + vec3(5.2 + (fract(aM.x * 13.) - .5) * 7. - fell * 7. + sin(uT * .8 + a) * .7, 8.4 - 7.3 * fell, -4. + (fract(aM.y * 17.) - .5) * 6. + fell * 9.);
-  p = mix(p, own, petal); vec4 q = viewMatrix * vec4(p, 1.); float far = length(q.xyz); vK = mix(aM.w, 2., petal); vA = mix(uEve * (1. - smoothstep(50., 60., abs(high))), (1. - uEve) * smoothstep(0., .12, fell) * (1. - smoothstep(.85, 1., fell)), petal) * (1. - mist(p, far)) * (.35 + .65 * sin(uT * (.6 + aM.y) + a) * sin(uT * (.6 + aM.y) + a)) * mix(smoothstep(12., 40., far), 1., petal); gl_PointSize = mix(clamp(uPx * (.5 + aM.y) / far, 1., 7.), clamp(uPx * .22 * (.6 + aM.y) / far, 1.5, 8.), petal); gl_Position = projectionMatrix * q; }`
-export const MOTE_F = `varying float vA, vK; uniform float uOpen; void main(){ vec2 q = gl_PointCoord - .5; float s = 1. - smoothstep(.1, .5, length(q)); gl_FragColor = vec4((vK > 1.5 ? vec3(.62, .44, .47) : mix(vec3(1.3, .72, .28), vec3(.9, .42, .5), vK)) * s * vA * uOpen * .75, uOpen); }`
+export const MOTE_V=AIR+`
+attribute vec4 aM;uniform float uPx,uSince;varying float vA,vK;
+void main(){float kind=aM.w;vec3 p=position;float a=aM.x*6.283;float fell=fract(aM.z*7.+uT*.045*(.7+aM.y));
+ if(kind<.5){p=uHome+vec3(5.2+(fract(aM.x*13.)-.5)*7.-fell*7.+sin(uT*.8+a)*.7,8.4-7.3*fell,-4.+(fract(aM.y*17.)-.5)*6.+fell*9.);vA=(1.-uEve)*smoothstep(0.,.12,fell)*(1.-smoothstep(.85,1.,fell));vK=0.;}
+ else{vK=kind;vA=uEve*smoothstep(kind>1.5?6.6:8.,kind>1.5?10.2:12.,uSince);}
+ vec4 q=viewMatrix*vec4(p,1.);float far=max(.1,length(q.xyz));vA*=kind<.5?1.-mist(p,far):1.;gl_PointSize=kind>1.5?clamp(uPx*3.0/far,3.,13.):kind>.5?clamp(uPx*.28/far,1.5,3.):clamp(uPx*.22*(.6+aM.y)/far,1.5,7.);gl_Position=projectionMatrix*q;}`
+export const MOTE_F=`varying float vA,vK;uniform float uOpen;void main(){float d=length(gl_PointCoord-.5);float bright=1.-smoothstep(.12,.24,d),rim=1.-smoothstep(.22,.50,d);float a=vA*uOpen*rim*.88;vec3 c=vK<.5?vec3(.62,.43,.49):mix(vec3(.45,.23,.10),vec3(1.,.82,.47),bright);gl_FragColor=vec4(c*a,a);}`
 
 // The linen: it fills with wind, the low sun comes through it, and so do the shadows of the leaves.
 export const LINEN_V = AIR + `
@@ -166,7 +162,7 @@ void main(){
   for (int i = 0; i < 3; i++) { vec2 q = position.xy + (i == 1 ? vec2(.02, 0.) : i == 2 ? vec2(0., .02) : vec2(0.)); float s = mix(aSheet.x, aSheet.y, q.x), sag = -.55 * 4. * s * (1. - s);
     float w = uT * 1.25 + aSheet.w, belly = sin(3.1416 * clamp(q.x, 0., 1.)) * q.y * (1.35 - .45 * q.y), rip = sin(w * 1.6 - q.y * 4.2 + q.x * 3.) * q.y * .5 + sin(q.x * 19. + aSheet.w * 3. + sin(w) * .8) * .10 * (1. - .6 * q.y);
     float push = (.45 + 1.1 * uAir) * (.62 + .38 * sin(w * .7)) * belly * 1.9 + rip * (.8 + .6 * uAir);
-    P[i] = A + e * s + vec3(0., sag - aSheet.z * q.y * (1. - .10 * push * q.y), 0.) + ACROSS * push + e * .012 * sin(w * 1.1 - q.y * 3.) * q.y; P[i].x += uTip * 8. * q.y; if (i == 0) fold = push; }
+    P[i] = A + e * s + vec3(0., sag - aSheet.z * q.y * (1. - .10 * push * q.y), 0.) + ACROSS * push + e * .012 * sin(w * 1.1 - q.y * 3.) * q.y; P[i].x += uTip*8.*q.y;P[i]+=ACROSS*uSignal*q.y*1.20; if (i == 0) fold = push; }
   vec3 n = cross(P[1] - P[0], P[2] - P[0]); vN = mat3(modelMatrix) * n / max(length(n), 1e-5); vQ = position.xy; vFold = fold;
   vec4 w = modelMatrix * vec4(P[0], 1.); vP = w.xyz; gl_Position = projectionMatrix * viewMatrix * w;
 }`
