@@ -101,6 +101,7 @@ const LONG = 90 // seconds before she is there from when on the way there is led
 const EARLY = 3 // seconds before its time from when on a free line to it is looked for; where free lines are rare the first one is taken, and the way there is so much longer
 const ASK = 25, LOSE = 17 // seconds before the moment: from when to when this asks to be the picture of it (water.arc)
 const SWALLOW = 2.5 // seconds after she is inside in which what still floats before the lens is taken in, one after the other
+const AHEAD = .1 // seconds before she is inside: older than that, the water painted for her entry is not used
 const SINK = 2, GO = .8 // seconds after she is inside in which the water sinks into that world's dark, wherever the world leaves the picture free; and in which the animals far off in it are gone
 const RISE = 2, ROUND = 30, CLEAR = 1.2 // and after she is home, in which the small things round her come back, from the glass outwards to so many metres; then, in so many seconds, what is further off comes out of the haze
 const BELL = 1.15 // metres: half the breadth of her bell
@@ -123,7 +124,7 @@ export function create(ctx) {
     /** An opening is due within half a minute, or overdue: no other part that takes the whole picture is to begin now, for it would still have it then. */
     get soon() { return night.state === "away" && night.at !== null && !guest?.failed && t > night.at - 32 }}
   const at = V(), along = V(0, 0, -1), a = V(), b = V(), c = V(), up = V(0, 1, 0), q = new THREE.Quaternion()
-  let songs = -1, cues = null, owed = false, cue = null, guest = null, count = 0, age = 0, hold = 0, show = 0, covered = false, all = 0, t = 0, gain = 1, radius = RADIUS, lent = null, scout = null, peak = 0, loud = 0, bend = null, scene = null, lead = null, busy = false, near = 0, parting = -1, told = null, over = 0, apartBy = 0, waking = false, veil = 0, won = false, slow = false, row = null, darkness = 0, sight = 20, rising = -1, room = -1, tries = 0, rare = false, place = null, blind = 0, ended = 0
+  let songs = -1, cues = null, owed = false, cue = null, guest = null, count = 0, age = 0, hold = 0, show = 0, covered = false, all = 0, t = 0, gain = 1, radius = RADIUS, lent = null, scout = null, peak = 0, loud = 0, bend = null, scene = null, lead = null, busy = false, near = 0, parting = -1, pace = 0, told = null, over = 0, apartBy = 0, waking = false, veil = 0, won = false, slow = false, row = null, darkness = 0, sight = 20, rising = -1, room = -1, tries = 0, rare = false, place = null, blind = 0, ended = 0
   const stood = V() // where the lens of the last picture was. At the beginning of a step the camera stands where the sea's director wants it
   const u_ = water.uniforms, gaze = pair.gaze, berth = V(), say = state => { if (state !== "approach" && state !== "inside" && water.arc?.winner?.name === night.name) water.arc.claim(night.name, 0) /* it closes before its time: the moment is the sea's again */; night.state = state; age = 0; parting = -1; over = 0 }
   const set0 = water.setMedium; const setMedium = water.setMedium = (...w) => { told = typeof w[0] === "number" ? w : null; return set0.apply(water, w) } // what the song asks for, before this part turns it
@@ -134,8 +135,8 @@ export function create(ctx) {
   let hides = true // the picture of the sky can have a depth of its own: rise() leaves out of it what a place hides
   const targets = new Map(), let_go = (...names) => { for (const name of names) { const x = targets.get(name); x?.depthTexture?.dispose(); x?.dispose(); targets.delete(name) } }
   const target = (name, scale, deep = false) => {
-    const w = Math.max(16, Math.round(whole.w * scale)), h = Math.max(16, Math.round(whole.h * scale)), old = targets.get(name); if (old?.width === w && old.height === h) return old
-    let_go(name); const from = post.scene, {format, type, internalFormat} = from.texture, made = new THREE.WebGLRenderTarget(w, h, {...(name === "place" || name === "place past") ? {type: THREE.HalfFloatType} /* it is clear where the place is not */ : {format, type, internalFormat}, depthBuffer: name !== "sky" || hides, samples: name === "sky" ? 0 : from.samples}); if (name === "sky") made.texture.wrapS = made.texture.wrapT = THREE.MirroredRepeatWrapping /* turned with the lens (sink), it goes on beyond its border */; if (deep) made.depthTexture = new THREE.DepthTexture(w, h, THREE.UnsignedIntType)
+    const w = Math.max(16, Math.round(whole.w * scale)), h = Math.max(16, Math.round(whole.h * scale)), old = targets.get(name), flat = name === "sky" || name === "water"; if (old?.width === w && old.height === h) return old
+    let_go(name); const from = post.scene, {format, type, internalFormat} = from.texture, made = new THREE.WebGLRenderTarget(w, h, {...(name === "place" || name === "place past") ? {type: THREE.HalfFloatType} /* it is clear where the place is not */ : {format, type, internalFormat}, depthBuffer: !flat || name === "sky" && hides, samples: flat ? 0 : from.samples}); if (flat) made.texture.wrapS = made.texture.wrapT = THREE.MirroredRepeatWrapping /* turned with the lens (sink), it goes on beyond its border */; if (deep) made.depthTexture = new THREE.DepthTexture(w, h, THREE.UnsignedIntType)
     targets.set(name, made); return made
   }
   const whole = {w: 1, h: 1}; post.fit((w, h) => { whole.w = w; whole.h = h }) // the size of the picture, as it is now
@@ -209,7 +210,7 @@ export function create(ctx) {
     }
     if (guest) return // the one that was not ready in time for the last moment
     row = TEST.name ? WORLDS.find(w => w.name === TEST.name) ?? {name: TEST.name, load: () => import(`./night-${TEST.name}.js`), tint: [.6, .6, .7]} : choose(some, water.named, name => water.almanac?.ago("night-" + name) ?? Infinity, name => water.almanac?.chance("night", name) ?? 0)
-    if (!row) return; guest = night.guest = createGuest({...ctx}, row, {seed: seed + count * 31 + songs & 0xffff, release: cue ? cue.t - night.at : 36, whole, likeTarget: scale => target("trial", scale), mask: site.mask}); night.name = row.name; /* for the way out: rise() */ if (!dim.ready(target("sky", 1))) { hides = false; let_go("sky"); dim.ready(target("sky", 1)) } u.uTint.value.setRGB(...row.tint); u.uHeart.value.set(...row.heart ?? [0, 0])
+    if (!row) return; guest = night.guest = createGuest({...ctx}, row, {seed: seed + count * 31 + songs & 0xffff, release: cue ? cue.t - night.at : 36, whole, likeTarget: scale => target("trial", scale), mask: site.mask}); night.name = row.name; /* for the way out: rise() */ if (!dim.ready(target("sky", 1))) { hides = false; let_go("sky"); dim.ready(target("sky", 1)) } dim.ready(target("water", .5)) /* and in: sink() */; u.uTint.value.setRGB(...row.tint); u.uHeart.value.set(...row.heart ?? [0, 0])
   }
 
   // What shines on her in there: `light` of a world, or of its line in the register. {r, g, b, power, x?, y?, z?}: linear, and where it comes from as the lens sees it, from above and behind if it does not say.
@@ -269,7 +270,7 @@ export function create(ctx) {
 
   function step(frame) {
     back()
-    const {dt} = frame; t = frame.t; lead = frame.lead; river.step(dt, lead, whole.h, camera); river.object.visible = false; scene = object.parent ?? scene; hook(); plan(); age += dt; if (wet && (wet.at += dt) >= SINK) wet = null; night.k = 0; night.covers = false; const m = conduct(frame.music)
+    const {dt} = frame; pace = dt; t = frame.t; lead = frame.lead; river.step(dt, lead, whole.h, camera); river.object.visible = false; scene = object.parent ?? scene; hook(); plan(); age += dt; if (wet && (wet.at += dt) >= SINK) { wet = null; let_go("water") } night.k = 0; night.covers = false; const m = conduct(frame.music)
     veil = night.state === "home" ? 1 : Math.max(0, veil - dt / 12); night.veil = smooth(0, 1, veil)
     if (ownDark && (night.state === "away" || night.state === "stays") && veil < .6) ownAgain()
     if (rising >= 0 && ((rising += dt) > RISE + CLEAR || night.state !== "away" && night.state !== "stays")) { rising = -1; let_go("sky") }
@@ -415,17 +416,27 @@ export function create(ctx) {
     busy = true; try { between(camera.near, edge()) } finally { busy = false; she.visible = true; sky.visible = shown; for (const o of those) o.visible = false }
   }
   // A place need not fill the picture when she is in: below a gate or beside a wall there may still be open water, and without the sea that is black from one picture to the next. So the water
-  // itself is painted once more, into the picture that rise() has ready for the way out, lies behind the world, turns with the lens, and sinks into the dark. What swims in it beyond the plane
-  // of swallow(), also what that has just taken in, goes on swimming and gives way to the same water. Where the world covers the picture nothing of this is seen.
+  // itself, alone, is painted once more, lies behind the world, turns with the lens, and sinks into the dark. What swims in it beyond the plane of swallow(), also what that has just taken in,
+  // goes on swimming and gives way to the same water. Where the world covers the picture nothing of this is seen.
+  // The picture in which she enters has enough to do. So the water is painted in the one before, and at half size: it is soft. Not earlier: a part of its light
+  // stands still in the picture while the lens turns. Only when that is missing or too old (AHEAD) is it painted where she enters.
   let wet = null // at: seconds since she is in
+  let early = null // the water painted beforehand: the picture, when, and with which lens
+  function paint() {
+    const keep = target("water", .5), sky = scene.children[0], were = scene.children.map(o => o.visible), to = renderer.getRenderTarget(), mode = renderer.autoClear, held = busy
+    for (const o of scene.children) o.visible = o === sky; busy = 2 // nobody else is asked about this one
+    try { renderer.autoClear = true; renderer.setRenderTarget(keep); renderer.render(scene, camera) } finally { renderer.setRenderTarget(to); renderer.autoClear = mode; busy = held; scene.children.forEach((o, i) => { o.visible = were[i] }) }
+    early = {picture: keep, at: t, q: camera.quaternion.clone(), p: camera.projectionMatrix.clone()}
+  }
+  const fresh = most => early && early.picture === targets.get("water") && t >= early.at && t - early.at < most
   const stands = () => night.state === "inside" ? 1 / mix(1 / sight, 1 / camera.far, smooth(0, SWALLOW, age)) : camera.far // so far off the whole picture is, for whoever grades by distance (hook)
   const rays = [[0, 0], [-.6, .6], [.6, .6], [-.6, -.6], [.6, -.6]], hour = z => { let sum = 0; for (const [x, y] of rays) { const e = camera.projectionMatrix.elements; a.set((x + e[8]) / e[0], (y + e[9]) / e[5], -1).applyQuaternion(camera.quaternion); sum += water.hour(camera.position, a, z) } return sum }
   const camera_ = () => ({q: camera.quaternion, p: camera.projectionMatrix})
   function sink(to, broken = false) { // broken: the world has failed just now. Then the picture sinks as it stands
-    const she = scene.children.find(o => o.userData.lead), sky = scene.children[0], shown = sky.visible, ours = object.visible, those = [...hidden], eye = broken ? wet.from ?? camera_() : {q: guest.eye.quaternion, p: guest.eye.projectionMatrix}, keep = target("sky", 1), light = 1 - smooth(0, SINK, wet.at), stay = 1 - smooth(0, GO, wet.at), shade = water.hour ? Math.min(1, hour(camera.far) / hour(stands())) : 1 /* this water is far off, and is graded as if it stood where the world stands: too bright by so much */, mode = renderer.autoClear
+    const she = scene.children.find(o => o.userData.lead), sky = scene.children[0], shown = sky.visible, ours = object.visible, those = [...hidden], eye = broken ? wet.eye ?? camera_() : {q: guest.eye.quaternion, p: guest.eye.projectionMatrix}, keep = target("water", .5), light = 1 - smooth(0, SINK, wet.at), stay = 1 - smooth(0, GO, wet.at), shade = water.hour ? Math.min(1, hour(camera.far) / hour(stands())) : 1 /* this water is far off, and is graded as if it stood where the world stands: too bright by so much */, mode = renderer.autoClear
     she.visible = object.visible = sky.visible = false; busy = 2
     try {
-      if (wet.picture !== keep) { sky.visible = true; renderer.autoClear = true; renderer.setRenderTarget(keep); renderer.render(scene, camera); sky.visible = false; wet.picture = keep; wet.from = {q: eye.q.clone(), p: eye.p.clone()} }
+      if (wet.picture !== keep) { if (!fresh(AHEAD)) paint(); wet.picture = keep; wet.eye = {q: eye.q.clone(), p: eye.p.clone()}; wet.from = {q: eye.q.clone().multiply(camera.quaternion.clone().invert()).multiply(early.q) /* the sea's lens has turned since, and the world is seen through its own */, p: early.p}; early = null }
       renderer.setRenderTarget(to); renderer.autoClear = false; dim.over(keep.texture, 1, stay > 0 ? light : light * shade, wet.from, eye)
       if (stay > 0) { for (const o of those) o.visible = true; between(edge(), camera.far); for (const o of those) o.visible = false; if (stay < 1) dim.over(keep.texture, 1 - stay, light, wet.from, eye); if (shade < 1) dim.over(keep.texture, 1 - shade, 0) /* and they */ }
     } finally { renderer.setRenderTarget(to); renderer.autoClear = mode; busy = false; she.visible = true; object.visible = ours; sky.visible = shown; for (const o of those) o.visible = false }
@@ -454,6 +465,7 @@ export function create(ctx) {
     scene.onBeforeRender = mine = (r, s, eye, to) => {
       if (!busy && !night.bare && eye === camera && to === post.scene && (night.state === "away" || night.state === "stays") && rising >= 0) { before?.call(scene, r, s, eye, to); return rise() }
       if (busy === 2) return
+      if (!busy && !night.bare && place && eye === camera && to === post.scene && night.state === "approach" && (1 - all) * 1.5 <= 1.2 * pace /* it cannot open faster (step): she may be in with the next picture */ && !fresh(1.5 * pace)) { before?.call(scene, r, s, eye, to); return paint() }
       if (busy || night.bare || eye !== camera || to !== post.scene || night.state !== "inside" && night.state !== "home") return before?.call(scene, r, s, eye, to)
       const she = scene.children.find(o => o.userData.lead)
       if (night.state === "home" && seen()) { // the sea without her, as it will be, where the hole shows it
