@@ -61,7 +61,7 @@ vec4 outside(vec3 p,vec3 N){
 vec3 castInside(vec3 p){ return vec3(.016,.012,.018)+vec3(.100,.030,.012)*smoothstep(-46.,-25.,p.y)*(1.-smoothstep(-20.,55.,p.y)); }
 void main(){
   vec3 N=normalize(vN),p=vP;
-  if(vPart>12.9){ if(uCover<=0.) discard; float r=length(p.xy*vec2(.72,1.)),a=(1.-smoothstep(1.7*uCover-.4,1.7*uCover+.4,r))*smoothstep(0.,.4,uCover); vec3 c=vec3(.004,.010,.020)*mix(.35,1.,smoothstep(.4,1.,uCover)); gl_FragColor=vec4(c*a,a);return; }
+  if(vPart>12.9){ if(uCover<=0.) discard; float s=sqrt(max(0.,1.-uCover)); gl_FragColor=vec4(vec3(.004,.010,.020)*uCover+vec3(0.,.009,.026)*s*(1.-s)*4.,uCover);return; } // half way it has a little light of its own, so that pale water goes blue and not violet
   if(!gl_FrontFacing){ if(uOut<=0.||uInside>.5||vPart<5.5||vPart>6.95) discard; } // keep exactly the old fronts, except the dark inner side of the casting on exit
   if(uOwn<.5&&uInside<.5&&vPart<5.5){ float e=max(uEye.z,52.),k=(e+42.)/max(e-48.,4.); if(p.z>-6.||abs(p.x)>11.*k+6.||abs(p.y+35.)>3.+13.*k) discard; } // from outside, seen only through the arch
   float gq=max(p.y-(${f(ARCH[1])}),0.)/${f(ARCH[2])},aw=${f(ARCH[0])}*sqrt(max(0.,1.-gq*gq)); if(vPart<6.95&&p.z>0.&&p.y<${f(ARCH[1]+ARCH[2])}&&p.y>-45.1&&abs(p.x)<aw) discard; // the arch, cut through wall and shell
