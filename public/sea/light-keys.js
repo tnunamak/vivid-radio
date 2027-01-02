@@ -68,8 +68,15 @@ vec3 seaHour(vec3 ray,float z){
 }
 `
   const toward = V(), aim = V().set(0, 1, 0); let lit = 0, begun = false, beyond = 0
+  const ramp = (a, b, x) => { const k = Math.min(1, Math.max(0, (x - a) / (b - a))); return k * k * (3 - 2 * k) }, spot = V(), to = V()
   return {
     own, glsl, state, screen,
+    /** How bright seaHour makes what stands so far off in this direction (ray: its part along the eye is 1), without what does not depend on how far. For whoever shows a thing at another distance than its own. */
+    hour(eye, ray, z) {
+      if (own.uKeyOn.value < .5) return 1; spot.copy(ray).multiplyScalar(Math.min(z, 140)).add(eye); let k = 0; for (let i = 0; i < SLOTS; i++) { const r = slots[i].w; k += weight.getComponent(i) * ramp(r * 2.6 + 38, r * 1.1 + 4, spot.distanceTo(slots[i])) }
+      const at = own.uFireAt.value, hue = own.uFireHue.value, wave = own.uFireWave.value, a = Math.max(0, to.set(at.x, at.y, at.z).sub(eye).normalize().dot(ray) / ray.length()), g = a * a * a * ramp(25, 110, z), w = ramp(wave, wave * .4 - 1, spot.distanceTo(at)), m = Math.min(1, g * g * .75 + g * .25 + w * .32)
+      return (1 + (.2126 * hue.x + .7152 * hue.y + .0722 * hue.z - 1) * m) * (.91 + .07 * own.uKeyPale.value + (.17 - .07 * own.uKeyPale.value) * k)
+    },
     fire(dt) { // the main light leans toward the body, slowly; its colour goes on everything near it
       const s = water.sun; if (!s) return; const u = water.uniforms, level = state.on ? s.level ?? 0 : 0, pale = water.medium.pale, k = begun ? 1 - Math.exp(-dt / 2.5) : 1
       toward.set(s.x, s.y, s.z).sub(u.uHeroPos.value).normalize(); if (level > 0) begun = true

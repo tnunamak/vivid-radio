@@ -75,11 +75,11 @@ export function createGuest(ctx, {name, load}, {seed, release, likeTarget, whole
     /** her: where the jellyfish stands in the picture and how she shines, for a world that answers her (night-her.js). */
     step(music, her) { const n = ++age; safely(() => world.step({t: n / 60, dt: 1 / 60, n, age: n / 60, music, her})) },
     /** Into a target of its own, or into the one the sea is drawn in. covered: middle and half sizes of a disc, in parts of the picture, that will be painted over.
-     *  clear: how solid the picture is where nothing stands. eye: called before, to lend the world another eye; it returns what gives it back. */
-    draw(target, cut = null, covered = null, {clear = 1, eye = null} = {}) { return safely(() => {
+     *  clear: how solid the picture is where nothing stands. eye: called before, to lend the world another eye; it returns what gives it back. under: called first of all, to draw what shows wherever the world leaves the picture free. */
+    draw(target, cut = null, covered = null, {clear = 1, eye = null, under = null} = {}) { return safely(() => {
       fits(target.width, target.height); world.draw?.()
       const back = eye?.(); renderer.autoClear = true; renderer.setClearColor(0, clear); target.scissorTest = !!cut; if (cut) target.scissor.set(...cut); else target.scissor.set(0, 0, target.width, target.height)
-      try { renderer.setRenderTarget(target); if (covered) { lid.material.uniforms.uAt.value.set(...covered); renderer.render(lids, world.eye); renderer.autoClear = false } renderer.render(world.scene, world.eye) } finally { back?.(); target.scissorTest = false; target.scissor.set(0, 0, target.width, target.height) } }) },
+      try { renderer.setRenderTarget(target); if (under) { renderer.clear(); renderer.autoClear = false; under(); renderer.setRenderTarget(target); renderer.clearDepth() } if (covered) { lid.material.uniforms.uAt.value.set(...covered); renderer.render(lids, world.eye); renderer.autoClear = false } renderer.render(world.scene, world.eye) } finally { back?.(); target.scissorTest = false; target.scissor.set(0, 0, target.width, target.height) } }) },
     dispose() { if (gone) return; gone = true; todo.length = 0; warm.dispose(); lid.geometry.dispose(); lid.material.dispose(); try { if (work) { work.return(); for (const o of kept) o.dispose() } world?.dispose?.() } catch (error) { console.warn(`[jam] "${name}" left something behind`, error) } world = work = null },
   }
   Promise.resolve().then(load).then(m => { if (gone) return; if (typeof m?.create !== "function") throw Error("It is no world"); module = m; state = "fetched" }).catch(fail)
