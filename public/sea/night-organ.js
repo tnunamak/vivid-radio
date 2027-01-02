@@ -23,7 +23,7 @@ export function* create({THREE, random, width, height}) {
   const round = grid(THREE, 48, 6, (i, j) => [Math.round(j * 6), (i - .5) * Math.PI]); add(many(THREE, round, [great]), PIPE_VERT, PIPE_FRAG, 0, false, true, THREE.DoubleSide, {GREAT: 1}) // the greatest pipe
   add(many(THREE, rope, pipes.slice(0, near)), LIP_VERT, LIP_FRAG, 0, false, true, THREE.FrontSide) // a closed rope of metal
   yield "mouths"
-  const ground = new THREE.PlaneGeometry(560, 190); ground.rotateX(-Math.PI / 2); ground.translate(0, 0, 45); add(ground, A.SKY_VERT, A.GROUND_FRAG, 2)
+  const ground = new THREE.PlaneGeometry(560, 190); ground.rotateX(-Math.PI / 2); ground.translate(0, 0, 45); const floor = add(ground, A.SKY_VERT, A.GROUND_FRAG, 2, true, true, THREE.FrontSide).material
   const sky = new THREE.PlaneGeometry(560, 300); sky.translate(0, 110, -49); const above = add(sky, A.SKY_VERT, A.SKY_FRAG, 3)
   const sheets = add(many(THREE, cloth, pipes.slice(near - 1)), A.SHEET_VERT, A.SHEET_FRAG, 4, true); sheets.visible = false
   yield "ground and air"
@@ -47,10 +47,10 @@ export function* create({THREE, random, width, height}) {
   const lens = () => { eye.aspect = width / Math.max(1, height); eye.fov = Math.atan(half) * 360 / Math.PI; eye.updateProjectionMatrix(); eye.projectionMatrix.elements[9] = shift; eye.projectionMatrix.elements[8] = aside; eye.projectionMatrixInverse.copy(eye.projectionMatrix).invert() }
   const resize = (w, h) => { width = w; height = h; lens() }
   // As a place in the sea. From outside it is a dark front with light in its gate; the sea's own haze lies before it, so it has none of its own there
-  const site = {gate: [GATE, 2.9, 0], box: [-28, -1, -42, 28, TALL + 1, 12], stay: false,
+  const site = {gate: [GATE, 2.9, 0], box: [-28, -6.5, -42, 28, TALL + 17, 12], stay: false,
     see(e, own, open, she) {
       if (!mine) return; const lens = e.projectionMatrix.elements, at = e.position, edge = 2.6 * lens[0]; u.uEye.value.copy(at); u.uOwn.value = own; if (she) { const c = u.uHerAt.value; c.set(mix(she.x, her.at.x, own), mix(she.y, her.at.y, own), mix(she.z, her.at.z, own), mix(1.15, her.radius, own)); u.uHerLight.value.w = 1 / (c.w * her.reach) ** 2 } else { u.uHerAt.value.set(her.at.x, her.at.y, her.at.z, her.radius * her.here); u.uHerLight.value.w = 1 / (her.radius * her.reach) ** 2 }
-      u.uOpen.value = open; above.visible = open > 0
+      u.uOpen.value = open; above.visible = open > 0; floor.transparent = open < 1; floor.depthWrite = open >= 1 // the shore lies over the feet; inside it hides the sky
       u.uHaze.value = mix(.0012, mine.haze, own * open); u.uCool.value = mix(1.5 - 1. * mine.bloom, mine.cool, own); u.uSeam.value = mix(2.6 - 2. * mine.bloom, mine.seam, own); u.uPixel.value = 2 / lens[5] / Math.max(1, height); u.uGate.value.set(edge, Math.max(17, edge * 2.3)) }}
   return {scene, eye, resize, place: site,
     step({dt, age, music: m, her: h}) {
