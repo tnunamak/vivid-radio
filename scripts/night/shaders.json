@@ -51,6 +51,6 @@
   "train": {"stops":8,"longest":70,"sum":200,"print":"459e6195"},
   "umbrellas": {"stops":12,"longest":60,"sum":197,"print":"971b7a0e"},
   "upside": {"stops":8,"longest":47,"sum":168,"print":"5d82425c"},
-  "watch": {"stops":6,"longest":26,"sum":87,"print":"daaacb83"},
+  "watch": {"stops":6,"longest":26,"sum":88,"print":"1b09db57"},
   "wings": {"stops":8,"longest":52,"sum":196,"print":"e4ac96db"}
 }
