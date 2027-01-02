@@ -1,6 +1,7 @@
 // What the great tree stands on: a mossy island held together by its roots, with a knoll on which the gate of beams stands. Built in metres of the sea. Its roots are wood of the tree.
 // how: what it is (a number over 900; the roots are wood of the tree and have their way from the first bud there), then
 //   GROUND shade of the moon, how open it lies, way from the middle   GRASS way up the blade, shade, its own number   BEAM radius, way round, way along
+import {facing} from "./night-blossom-tree.js"
 export const GROUND = 997, GRASS = 998, BEAM = 999
 export const MOONWARD = [.109, .566, -.817] // from here the moonlight comes over the ground: low, from behind the tree, so that the shadows come toward us
 const sat = x => Math.max(0, Math.min(1, x)), ease = (a, b, x) => { const k = sat((x - a) / (b - a)); return k * k * (3 - 2 * k) }, TAU = Math.PI * 2
@@ -87,5 +88,8 @@ export function* island(THREE, T, clouds, unit, lift) {
   yield "grass"
   const made = function* ([at, normal, how, ix]) { const n = at.length / 3, P = new Float32Array(n * 3); for (let i = 0; i < n; i++) { P[i * 3] = at[i * 3] / unit; P[i * 3 + 1] = (at[i * 3 + 1] - lift) / unit; P[i * 3 + 2] = at[i * 3 + 2] / unit } yield "the island"
     const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(P, 3)); g.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(normal), 3)); yield "the island"; g.setAttribute("how", new THREE.BufferAttribute(new Float32Array(how), 4)); yield "the island"
-    g.setIndex(new THREE.BufferAttribute(new (n > 65535 ? Uint32Array : Uint16Array)(ix), 1)); yield "the island"; return g }
+    const flat = []; for (let i = 0; i < ix.length; i += 3) if (how[ix[i] * 4] === GRASS) flat.push(i); yield "the island" // a blade is seen from both sides: it is there twice
+    const corners = new (n > 65535 ? Uint32Array : Uint16Array)(ix.length + flat.length * 3); corners.set(ix); yield "the island"; yield* facing(corners.subarray(0, ix.length), at, normal)
+    flat.forEach((i, k) => { const o = ix.length + k * 3; corners[o] = corners[i]; corners[o + 1] = corners[i + 2]; corners[o + 2] = corners[i + 1] })
+    g.setIndex(new THREE.BufferAttribute(corners, 1)); yield "the island"; return g }
   return {ground: yield* made([at, normal, how, ix]), roots: yield* made(roots)} }
